@@ -18,9 +18,13 @@
 // Status (36 px toggles, on = --m-btn). As drawn, every character and status starts ON (all = everything shown; the
 // same state as the desktop's "none picked"). The package makes the size steps a pinch on the grid — not built: the
 // sheet keeps − / + beside the shape (the drawn hint line, "Pinch the grid …", is left out until pinch exists).
+// AR5 (2026-10-24): failed rows never show in the Feed (Daniel: "failed generations: fine [hidden]" — History keeps them),
+// so Status is Finished · Running; the tools end with Trending's `Select` (a divider before it; the phone: Filter ·
+// Select / Done) — Select mode's set bar is the page's (FeedNext).
 
 import Sheet from "@/components/shell/Sheet";
 import Segmented from "@/components/shell/Segmented";
+import { SelectButton } from "@/components/trending/TrendingFilter";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import type { FeedOrder, FeedShape, FeedStatus, FilterCharacter } from "@/components/feed/feedItems";
 
@@ -42,7 +46,6 @@ export const FILTER_COPY = {
   statuses: [
     ["done", "Finished"],
     ["running", "Running"],
-    ["failed", "Failed"],
   ] as readonly (readonly [FeedStatus, string])[],
   check: "✓",
   // the phone (phone CHANGES §1 "Copy")
@@ -60,15 +63,18 @@ export const FILTER_COPY = {
 const IC_ROWS = "M3 5h5v6H3z M10 5h11v6H10z M3 13h10v6H3z M15 13h6v6h-6z";
 const IC_SQ = "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z";
 
-export function FeedTools({ shape, filterOpen, phone = false, onShape, onSmaller, onBigger, onFilter }: {
+export function FeedTools({ shape, filterOpen, phone = false, onShape, onSmaller, onBigger, onFilter, select = false, onSelect }: {
   shape: FeedShape;
-  /** the phone (D2, cheap): the Filter alone */
+  /** the phone (D2, cheap): the Filter alone (AR5: + Select) */
   phone?: boolean;
   filterOpen: boolean;
   onShape: () => void;
   onSmaller: () => void;
   onBigger: () => void;
   onFilter: () => void;
+  /** AR5: Select mode is on; onSelect toggles it (absent = no Select tool) */
+  select?: boolean;
+  onSelect?: () => void;
 }) {
   const sq = shape === "square";
   const tip = sq ? FILTER_COPY.squaresTip : FILTER_COPY.rowsTip;
@@ -104,6 +110,7 @@ export function FeedTools({ shape, filterOpen, phone = false, onShape, onSmaller
             </svg>
           </span>
         </button>
+        {onSelect && <SelectButton phone on={select} onToggle={onSelect} />}
       </span>
     );
   return (
@@ -125,6 +132,12 @@ export function FeedTools({ shape, filterOpen, phone = false, onShape, onSmaller
       </button>
       <span className="fd-tooldiv" aria-hidden="true" />
       {filter}
+      {onSelect && (
+        <>
+          <span className="fd-tooldiv" aria-hidden="true" />
+          <SelectButton on={select} onToggle={onSelect} />
+        </>
+      )}
     </span>
   );
 }

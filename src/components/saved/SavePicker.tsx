@@ -68,6 +68,18 @@ export const Glyph = {
       <circle cx="18.5" cy="12" r="1.7" />
     </svg>
   ),
+  /** AR5: the Trash (the tree's row, the Feed's Move to Trash) */
+  trash: (s = 15) => (
+    <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="ic">
+      <path d="M4.5 7h15 M9.5 7V4.5h5V7 M6.5 7l1 12.5h9l1-12.5 M10 10.5v6 M14 10.5v6" />
+    </svg>
+  ),
+  /** AR5: Restore (the arrow back) */
+  restore: (s = 14) => (
+    <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4.5 9.5h10a5 5 0 0 1 0 10H9 M8 5.5l-3.5 4 3.5 4" />
+    </svg>
+  ),
 };
 
 export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {

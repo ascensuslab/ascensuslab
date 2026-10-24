@@ -15,6 +15,11 @@
 //   savedCounts     per item, how many of the user's folders hold it (Trending's bookmark mark — one in(...) a page)
 // A missing table (phase-bg not applied) → SavedMissingError; the routes answer 503 { setup: true } and the tab says
 // "Saved is being set up".
+// AR5 (2026-10-24, phase-bk): the owner's Trash is a SYSTEM folder (saved_folders.system = 'trash') whose pointers name
+// generations (saved_items.generation_id, item_id null) — it lives in src/lib/saved/trash.ts. Here it is kept out of
+// everything: `folders` reads the owner's own folders only (system is null — so Trash is never renamed, moved, nested,
+// deleted, saved into or reached by a path), `saves` the reels' pointers only (item_id set). Before phase-bk there is no
+// `system` column: the read falls back to every folder (there is no Trash folder then).
 
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -41,6 +46,7 @@ import {
   type SavedFolderRow,
 } from "@/lib/saved/model";
 import type { TrendingItem } from "@/lib/trending/types";
+import { isMissingColumn } from "@/lib/saved/trashModel";
 
 /** the tables are not there yet (phase-bg) */
 export class SavedMissingError extends Error {
@@ -256,6 +262,10 @@ function check(e: PgErr, what: string): void {
 }
 const SAVE_COLS = "id, folder_id, item_id, character_id, note, sort, created_at";
 const FOLDER_COLS = "id, parent_id, name, sort, created_at, updated_at";
+/** AR5: phase-bk's `system` column was missing at this time (ms) — the folder reads skip its filter for a minute (one
+ *  refused read a minute per instance until the migration is applied; server-side, never in a browser) */
+let noSystemColumnAt = 0;
+const SYSTEM_RECHECK_MS = 60_000;
 const chunks = <T,>(xs: readonly T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
 /** work after the answer (next/server after() in a request; else in the background) — never throws */
@@ -272,9 +282,20 @@ export function dbSaved(admin: SupabaseClient): SavedDb {
   return {
     async folders(userId) {
       const out: SavedFolderRow[] = [];
+      // AR5: the owner's own folders only (the system Trash stays out — see the header); before phase-bk, every folder
+      let own = Date.now() - noSystemColumnAt > SYSTEM_RECHECK_MS;
       // PostgREST clamps a read at 1,000 rows: page through (a tree of > 20,000 folders is not a tree anyone keeps)
       for (let from = 0; from < 20_000; from += 1000) {
-        const { data, error } = await admin.from("saved_folders").select(FOLDER_COLS).eq("user_id", userId).order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, from + 999);
+        const page = () => {
+          const q = admin.from("saved_folders").select(FOLDER_COLS).eq("user_id", userId);
+          return (own ? q.is("system", null) : q).order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, from + 999);
+        };
+        let { data, error } = await page();
+        if (own && error && isMissingColumn(error)) {
+          noSystemColumnAt = Date.now();
+          own = false;
+          ({ data, error } = await page());
+        }
         check(error, "folders read");
         out.push(...((data ?? []) as SavedFolderRow[]));
         if ((data ?? []).length < 1000) break;
@@ -307,7 +328,8 @@ export function dbSaved(admin: SupabaseClient): SavedDb {
           if (itemIds) r = r.in("item_id", itemIds as string[]);
           const { data, error } = await r.order("created_at", { ascending: false }).order("id", { ascending: true }).range(from, from + 999);
           check(error, "read");
-          out.push(...((data ?? []) as SaveRow[]));
+          // AR5: the reels' pointers only — a Trash pointer (phase-bk) names a generation, its item_id is null
+          out.push(...((data ?? []) as SaveRow[]).filter((r) => !!r.item_id));
           if ((data ?? []).length < 1000) break;
         }
       };

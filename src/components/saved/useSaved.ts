@@ -7,6 +7,10 @@
 
 import { useEffect, useState } from "react";
 import type { SavedEntry, SavedFolderNode } from "@/lib/saved/model";
+import type { GenRow } from "@/lib/jobs";
+
+/** AR5: the Trash row (last in the tree): how many outputs are in Trash; ready false = phase-bk not applied yet */
+export type TrashState = { count: number; ready: boolean };
 
 export type TreeState = {
   folders: SavedFolderNode[] | null;
@@ -15,9 +19,11 @@ export type TreeState = {
   /** "Saved is being set up" (the tables are not there yet — the routes' 503 { setup: true }) */
   setup: boolean;
   error: string | null;
+  /** AR5: the Trash row — shown always (before phase-bk: count 0, ready false) */
+  trash: TrashState;
 };
 
-let state: TreeState = { folders: null, reels: 0, folderCount: 0, setup: false, error: null };
+let state: TreeState = { folders: null, reels: 0, folderCount: 0, setup: false, error: null, trash: { count: 0, ready: false } };
 const subs = new Set<(s: TreeState) => void>();
 let inflight: Promise<void> | null = null;
 const emit = () => subs.forEach((f) => f(state));
@@ -38,9 +44,9 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 /** re-read the tree (one read at a time; every subscriber gets it) */
 export function refreshSavedTree(): Promise<void> {
   if (inflight) return inflight;
-  inflight = call<{ folders: SavedFolderNode[]; reels: number; folder_count: number }>("/api/saved/folders")
+  inflight = call<{ folders: SavedFolderNode[]; reels: number; folder_count: number; trash?: TrashState }>("/api/saved/folders")
     .then((b) => {
-      state = { folders: b.folders, reels: b.reels, folderCount: b.folder_count, setup: false, error: null };
+      state = { folders: b.folders, reels: b.reels, folderCount: b.folder_count, setup: false, error: null, trash: b.trash ?? { count: 0, ready: false } };
     })
     .catch((e: unknown) => {
       const setup = e instanceof SavedApiError && e.setup;
@@ -94,3 +100,18 @@ export const moveSavedItems = (from: string, to: string, ids: readonly string[])
   after(call<{ moved: number; already: number; folder: { id: string; path: string } }>("/api/saved/items", { method: "PATCH", body: JSON.stringify({ from, to, ids }) }));
 export const unsaveItems = (folderId: string | null, ids: readonly string[]) =>
   after(call<{ removed: number }>("/api/saved/items", { method: "DELETE", body: JSON.stringify({ folder_id: folderId, ids }) }));
+
+// ── Trash (AR5, 2026-10-24 — docs/SAVED.md "Trash (AR5)"): nothing is deleted; each re-reads the tree's count once a
+// reader has the tree (the Feed alone does not read it) ──────────────────────────────────────────────────────────────
+const afterTrash = <T,>(p: Promise<T>): Promise<T> => p.then((v) => (state.folders !== null && void refreshSavedTree(), v));
+export type TrashRowView = GenRow & { trashed_at: string | null };
+/** the owner's Trash, newest trashed first; ready false = phase-bk not applied (nothing in it) */
+export const readTrash = () => call<{ rows: TrashRowView[]; total: number; ready: boolean }>("/api/saved/trash");
+/** History's chip: the owner's trashed row ids; ready false = phase-bk not applied */
+export const readTrashedIds = () => call<{ ids: string[]; ready: boolean }>("/api/saved/trash?ids=1");
+/** the Feed's Move {n} to Trash → { trashed, already, missing } */
+export const moveToTrash = (ids: readonly string[]) =>
+  afterTrash(call<{ trashed: number; already: number; missing: string[] }>("/api/saved/trash", { method: "POST", body: JSON.stringify({ ids }) }));
+/** Trash's one verb */
+export const restoreFromTrash = (ids: readonly string[]) =>
+  afterTrash(call<{ restored: number; already: number; missing: string[] }>("/api/saved/trash/restore", { method: "POST", body: JSON.stringify({ ids }) }));

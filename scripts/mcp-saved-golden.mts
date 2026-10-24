@@ -7,6 +7,10 @@
 //   C  the behaviour through the tools: a path created on save, a second save = already, also_in, done_for (a mark by
 //      hand), for {id, name}, recursive, move with `to` created, delete refused then forced, the refusals as isError in
 //      words (a bad id is a schema refusal; another user's folder is never seen)
+//   D  AR5 (2026-10-24) the Feed's Trash: list_feed (the Feed: no failed / cancelled job, nothing in Trash; include:
+//      "trash" adds them with trashed_at; the compact view; next_cursor) · feed_trash (short ids resolved; already /
+//      missing; the Trash folder kept out of list_saved_folders) · feed_restore; before phase-bk: feed_trash and include
+//      "trash" refused in words, list_feed as before; another owner's jobs never touched
 //                                                                       npm run mcp:saved-golden   (exit 0 = all passed)
 globalThis.fetch = (async (input: unknown) => {
   throw new Error(`the golden tried the network: ${String(input).slice(0, 80)}`);
@@ -17,7 +21,8 @@ const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
 const { InMemoryTransport } = await import("@modelcontextprotocol/sdk/inMemory.js");
 const T = await import("@/lib/mcp/tools/saved");
 const { keysOfItem } = await import("@/lib/trending/marks");
-const { MemSaved, memItem } = await import("./saved-memdb");
+const { MemSaved, MemTrash, memItem } = await import("./saved-memdb");
+const { IdError } = await import("@/lib/mcp/ids");
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -39,6 +44,7 @@ const R2 = "profile:instagram:BBB2";
 const R3 = "-1004285810078:3095";
 
 const mem = new MemSaved();
+const trash = new MemTrash(mem);
 mem.characters.set(ELENA, U);
 mem.store.set(R1, memItem(R1, { author_handle: "@lena.moves", media: [{ ...memItem(R1).media[0], duration_seconds: 9 }] }));
 mem.store.set(R2, memItem(R2, { author_handle: "@maya.daily" }));
@@ -58,7 +64,15 @@ const marks: Any = {
 async function connect(userId: string) {
   const server = new McpServer({ name: "golden", version: "0" });
   const ctx: Any = { userId, tokenId: "t", tokenName: "golden", admin: {}, guard: {} };
-  T.registerSaved(server, ctx, { saved: () => mem, marks: () => marks });
+  // AR5: the Trash over the same memory; a job id resolves as get_job's would (a uuid as is; 4+ hex → the owner's one job)
+  const resolveJob = async (_admin: unknown, uid: string, raw: string) => {
+    const t = raw.trim().toLowerCase();
+    if (/^[0-9a-f-]{36}$/.test(t)) return t;
+    const hits = [...trash.gens.values()].filter((g) => g.user_id === uid && g.id.replace(/-/g, "").startsWith(t.replace(/-/g, "")));
+    if (hits.length !== 1) throw new IdError(`No job "${raw}" in this account (list_jobs has yours).`);
+    return hits[0].id;
+  };
+  T.registerSaved(server, ctx, { saved: () => mem, marks: () => marks, trash: () => trash, resolveJob });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await server.connect(a);
   const client = new Client({ name: "golden", version: "0" });
@@ -85,10 +99,10 @@ const keys = (o: Any) => (o && typeof o === "object" ? Object.keys(o) : null);
 {
   const list = await client.listTools();
   const all = list.tools as Any[];
-  check("A the eight tools, each once, in order", all.map((x) => x.name), [...T.SAVED_TOOL_NAMES]);
+  check("A the eleven tools (SV1's eight + AR5's list_feed · feed_trash · feed_restore), each once, in order", all.map((x) => x.name), [...T.SAVED_TOOL_NAMES]);
   check("A each described (≥ 60 chars), every input field described", all.map((x) => x.description.length >= 60 && Object.values(x.inputSchema?.properties ?? {}).every((p: Any) => typeof p.description === "string" && p.description.length > 5)), all.map(() => true));
   check("A facts only: no steering words", all.filter((x) => /\byou should\b|\balways\b|\bnever forget\b|\bmake sure\b/i.test(x.description)).map((x) => x.name), []);
-  check("A the read tools say so (readOnlyHint)", all.filter((x) => x.annotations?.readOnlyHint).map((x) => x.name), ["list_saved_folders", "list_saved"]);
+  check("A the read tools say so (readOnlyHint)", all.filter((x) => x.annotations?.readOnlyHint).map((x) => x.name), ["list_saved_folders", "list_saved", "list_feed"]);
 }
 
 // ── B / C. the answers ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -154,6 +168,55 @@ const keys = (o: Any) => (o && typeof o === "object" ? Object.keys(o) : null);
   const o = await call("list_saved_folders", {}, other);
   const o2 = await call("list_saved", { folder: "Anna" }, other);
   check("C another user sees none of it", [o.body.folders, o2.err], [[], true]);
+}
+
+// ── D. AR5: the Feed's Trash ─────────────────────────────────────────────────────────────────────────────────────────
+{
+  const J = (n: number) => `ab${n}00000-0000-4000-8000-000000000000`;
+  const at = (m: number) => `2026-10-24T08:${String(m).padStart(2, "0")}:00.000Z`;
+  trash.add(U, J(1), { created_at: at(1) });
+  trash.add(U, J(2), { created_at: at(2), mode: "swap", image_urls: ["https://storage.realstagram.ai/generations/u/x/output_0.png"] });
+  trash.add(U, J(3), { created_at: at(3), status: "failed", error: "the key was refused", image_urls: null });
+  trash.add(U, J(4), { created_at: at(4), status: "cancelled", image_urls: null });
+  trash.add(U, J(5), { created_at: at(5), status: "processing", image_urls: null });
+  trash.add(OTHER, J(6), { created_at: at(6) });
+
+  const f0 = await call("list_feed", {});
+  check("D list_feed: {jobs, count}; each job compact (get_job's view)", [f0.err, keys(f0.body), keys(f0.body.jobs[0])?.slice(0, 6)], [false, ["jobs", "count"], ["id", "short_id", "status", "done", "kind", "mode"]]);
+  check("D list_feed: the Feed — no failed / cancelled job, a running one in, newest first; another owner's never", f0.body.jobs.map((j: Any) => `${j.id.slice(0, 3)}:${j.status}`), ["ab5:running", "ab2:done", "ab1:done"]);
+
+  const t1 = await call("feed_trash", { ids: ["ab10", J(2), J(6), "ffff"] });
+  check("D feed_trash: {trashed, already, missing} — a short id resolved; another owner's job and an unknown id = missing", [t1.err, keys(t1.body), t1.body], [false, ["trashed", "already", "missing"], { trashed: 2, already: 0, missing: ["ffff", J(6)] }]);
+  check("D … nothing deleted: the rows marked, one pointer each in the ONE Trash folder; the other owner's row untouched", [
+    trash.gens.size, !!trash.gens.get(J(1))!.trashed_at, !!trash.gens.get(J(2))!.trashed_at, trash.gens.get(J(6))!.trashed_at, trash.pointersOf(U).length, mem.folderRows.filter((f) => f.system === "trash").length,
+  ], [6, true, true, null, 2, 1]);
+  const t2 = await call("feed_trash", { ids: [J(1)] });
+  check("D feed_trash again: already", t2.body, { trashed: 0, already: 1, missing: [] });
+  const f1 = await call("list_feed", {});
+  check("D list_feed after: the trashed ones gone from the Feed", f1.body.jobs.map((j: Any) => j.id.slice(0, 3)), ["ab5"]);
+  const f2 = await call("list_feed", { include: "trash" });
+  check("D list_feed include \"trash\": the Trash too, each with trashed_at", f2.body.jobs.map((j: Any) => `${j.id.slice(0, 3)}:${j.trashed_at ? "T" : "-"}`), ["ab5:-", "ab2:T", "ab1:T"]);
+  const f3 = await call("list_feed", { include: "trash", mode: "swap" });
+  check("D list_feed filters: mode", f3.body.jobs.map((j: Any) => j.id.slice(0, 3)), ["ab2"]);
+  const f4 = await call("list_feed", { include: "trash", limit: 2 });
+  check("D list_feed: a full page answers next_cursor (the last job's created_at)", [f4.body.count, f4.body.next_cursor], [2, at(2)]);
+  const lf = await call("list_saved_folders");
+  check("D the Trash folder never shows among the Saved folders", lf.body.folders.map((f: Any) => f.path).includes("Trash"), false);
+
+  const r1 = await call("feed_restore", { ids: [J(1), J(5), "ab60"] });
+  check("D feed_restore: {restored, already, missing} — one back, one never in Trash, the other owner's short id unknown here", [r1.err, keys(r1.body), r1.body], [false, ["restored", "already", "missing"], { restored: 1, already: 1, missing: ["ab60"] }]);
+  check("D … back in the Feed, its pointer gone", [(await call("list_feed", {})).body.jobs.map((j: Any) => j.id.slice(0, 3)), trash.pointersOf(U).map((p) => p.generation_id)], [["ab5", "ab1"], [J(2)]]);
+  const bad = await call("feed_trash", { ids: [] });
+  check("D feed_trash with no ids: a schema refusal (isError)", bad.err, true);
+
+  // before phase-bk
+  trash.missing = true;
+  const m1 = await call("feed_trash", { ids: [J(1)] });
+  const m2 = await call("list_feed", { include: "trash" });
+  const m3 = await call("list_feed", {});
+  check("D before phase-bk: feed_trash refused in words, nothing written", [m1.err, m1.text, trash.gens.get(J(1))!.trashed_at], [true, "The Trash migration is not applied yet — nothing was moved.", null]);
+  check("D … include \"trash\" refused in words; list_feed as before", [m2.err, m2.text, m3.err, m3.body.count > 0], [true, "The Trash migration is not applied yet — nothing is in Trash.", false, true]);
+  trash.missing = false;
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

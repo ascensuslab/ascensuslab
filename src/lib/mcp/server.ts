@@ -13,6 +13,7 @@
 // export (Hairline E3, 2026-10-12: export_zip) + trending's list_agency_names (E4) — 80 tools; + list_account_types (AT1, 2026-10-16) — 81.
 // saved (SV1, 2026-10-19, docs/SAVED.md: the owner's Saved folders — list_saved_folders · list_saved · save_items · unsave_items ·
 // move_saved · create_saved_folder · rename_saved_folder · delete_saved_folder) — 89.
+// + the Feed's Trash in the saved group (AR5, 2026-10-24, docs/SAVED.md "Trash (AR5)": list_feed · feed_trash · feed_restore) — 92.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerBudget } from "@/lib/mcp/tools/budget";
 import { registerRead } from "@/lib/mcp/tools/read";

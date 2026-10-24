@@ -13,6 +13,10 @@
 //     (progressView.progressOf; the shimmer while the prompt is written), no text — the tooltip carries the words
 //     ("Qwen 2.1 · sampling 42 of 80 · stage 2 of 3"). Wan's running tiles: no bar (no real number).
 //   - sections (By run / By day): the heading "Run fde5" (600) + its facts (--m-mute), padding 16 14 8.
+//   - Select mode (AR5, 2026-10-24 — Trending's tile parts, trending.css): a finished output wears the 20 × 20 checkbox at
+//     left 7, top 7 (the phone 24 × 24 at 6, 6) and, selected, the 2 px ink ring; a click toggles its ROW (every output of
+//     the row lights up — feedItems toggleRow) instead of opening the lightbox (hover play still works); a running output
+//     drops to .45 and cannot be picked until it settles.
 // Pure markup from its props (the page holds the state); scripts/feed-ui-golden.mts renders it.
 
 import { useState } from "react";
@@ -29,14 +33,16 @@ import {
   SQUARE_N,
   SQUARE_N_PHONE,
   fmtClock,
+  rowIdOf,
+  selectableItem,
   tileFlex,
   type FeedItem,
   type FeedSection,
   type FeedShape,
 } from "@/components/feed/feedItems";
 
-/** The tile's words (Feed.dc.html). */
-export const TILE_COPY = { failed: "Failed", open: "Open" } as const;
+/** The tile's words (Feed.dc.html; AR5: Select / Unselect in Select mode). */
+export const TILE_COPY = { failed: "Failed", open: "Open", select: "Select", unselect: "Unselect" } as const;
 
 function Media({ src, video, playing, onDuration }: { src: string; video: boolean; playing: boolean; onDuration?: (s: number) => void }) {
   if (video) return <VideoStill src={src} playing={playing} onDuration={onDuration} className="fd-media" />;
@@ -44,7 +50,21 @@ function Media({ src, video, playing, onDuration }: { src: string; video: boolea
   return <img src={thumbUrl(src, 400)} alt="" className="fd-media" loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />;
 }
 
-export function FeedTile({ it, shape, h, open, onOpen }: { it: FeedItem; shape: FeedShape; h: number; open: boolean; onOpen?: (key: string) => void }) {
+const TICK = "M5 12.5l4.5 4.5L19 7.5";
+
+export function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, canPick = selectableItem }: {
+  it: FeedItem;
+  shape: FeedShape;
+  h: number;
+  open: boolean;
+  onOpen?: (key: string) => void;
+  /** AR5: Select mode — `selected` = its row is in the set; a click toggles through onToggle */
+  select?: boolean;
+  selected?: boolean;
+  onToggle?: (key: string) => void;
+  /** what Select mode may pick (the Feed: a finished output; Saved › Trash: any) */
+  canPick?: (it: FeedItem) => boolean;
+}) {
   const [hover, setHover] = useState(false);
   // an old row carries no length: the file's own, once the hover video (or a poster-less probe) reads it
   const [metaLen, setMetaLen] = useState(0);
@@ -55,24 +75,30 @@ export function FeedTile({ it, shape, h, open, onOpen }: { it: FeedItem; shape: 
   // a running swap: the worker's real number (a Wan tile has none: no bar)
   const live = it.status === "running" && isSwapJob(it.job) ? progressOf(it.job) : null;
   const liveWords = live ? progressLine(modelNameOf(it.job) || "Qwen 2.1", { ...live, elapsed: "" }) : undefined;
+  // Select mode (AR5): a finished output is picked instead of opened; anything else waits (.45)
+  const pickable = select && canPick(it);
+  const on = pickable && selected;
+  const act = pickable ? () => onToggle?.(it.key) : done && !select ? () => onOpen?.(it.key) : null;
   return (
     <div
-      className={`fd-tile ${it.status}${open ? " open" : ""}`}
+      className={`fd-tile ${it.status}${open && !select ? " open" : ""}${select && !pickable ? " off" : ""}${on ? " on" : ""}`}
       title={liveWords}
       style={{ ...(square ? {} : { flex: tileFlex(it.ar, h) }), aspectRatio: square ? "1 / 1" : it.ar.toFixed(4) }}
       data-key={it.key}
       data-id={it.id}
       data-status={it.status}
-      role={done ? "button" : undefined}
-      tabIndex={done ? 0 : undefined}
-      aria-label={done ? `${TILE_COPY.open} ${it.id}` : undefined}
-      onClick={done ? () => onOpen?.(it.key) : undefined}
+      role={act ? "button" : undefined}
+      tabIndex={act ? 0 : undefined}
+      aria-label={pickable ? (on ? `${TILE_COPY.unselect} ${it.id}` : `${TILE_COPY.select} ${it.id}`) : done && !select ? `${TILE_COPY.open} ${it.id}` : undefined}
+      aria-pressed={pickable ? on : undefined}
+      aria-disabled={select && !pickable ? true : undefined}
+      onClick={act ?? undefined}
       onKeyDown={
-        done
+        act
           ? (e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
-                onOpen?.(it.key);
+                act();
               }
             }
           : undefined
@@ -84,6 +110,16 @@ export function FeedTile({ it, shape, h, open, onOpen }: { it: FeedItem; shape: 
       {live && <ProgressBar pct={live.pct} sweep={live.sweep} media label={liveWords} />}
       {it.status === "failed" && <span className="fd-fail">{TILE_COPY.failed}</span>}
       {done && it.video && seconds > 0 && <span className="fd-dur">{fmtClock(seconds)}</span>}
+      {pickable && (
+        <span className={`tr-chk${on ? " on" : ""}`} aria-hidden="true">
+          {on && (
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d={TICK} />
+            </svg>
+          )}
+        </span>
+      )}
+      {on && <span className="tr-ring" aria-hidden="true" />}
     </div>
   );
 }
@@ -97,9 +133,15 @@ export type FeedGridProps = {
   /** the item open in the lightbox (its outline) */
   openKey?: string | null;
   onOpen?: (key: string) => void;
+  /** AR5: Select mode — `selectedRows` = the rows in the set (feedItems rowIdOf); a click toggles through onToggle */
+  select?: boolean;
+  selectedRows?: ReadonlySet<string>;
+  onToggle?: (key: string) => void;
+  /** what Select mode may pick (default: a finished output) */
+  canPick?: (it: FeedItem) => boolean;
 };
 
-export default function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen }: FeedGridProps) {
+export default function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, canPick }: FeedGridProps) {
   const z = Math.max(0, Math.min(4, Math.round(size)));
   const h = (phone ? ROW_H_PHONE : ROW_H)[z];
   const n = (phone ? SQUARE_N_PHONE : SQUARE_N)[z];
@@ -114,9 +156,20 @@ export default function FeedGrid({ sections, shape, size, phone = false, openKey
               {s.facts && <span className="f">{s.facts}</span>}
             </div>
           )}
-          <div className={`fd-grid ${square ? "square" : "rows"}`} style={square ? { gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` } : undefined}>
+          <div className={`fd-grid ${square ? "square" : "rows"}${phone ? " phone" : ""}${select ? " sel" : ""}`} style={square ? { gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` } : undefined}>
             {s.items.map((it) => (
-              <FeedTile key={it.key} it={it} shape={shape} h={h} open={it.key === openKey} onOpen={onOpen} />
+              <FeedTile
+                key={it.key}
+                it={it}
+                shape={shape}
+                h={h}
+                open={it.key === openKey}
+                onOpen={onOpen}
+                select={select}
+                selected={!!selectedRows?.has(rowIdOf(it))}
+                onToggle={onToggle}
+                canPick={canPick}
+              />
             ))}
             {!square && <div className="fd-filler" style={{ flex: ROW_FILLER, height: 0 }} />}
           </div>

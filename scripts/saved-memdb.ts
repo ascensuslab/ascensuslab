@@ -2,12 +2,19 @@
 // It keeps phase-bg's rules the way the database would: one folder name per parent (case aside — the unique index), one
 // pointer per (user, folder, item) (a second insert is ignored — upsert ignoreDuplicates), a folder's delete takes its
 // pointers (the FK cascade), a pointer only to a stored item (the FK). Nothing here reaches a network.
+// AR5 (2026-10-24): MemTrash — phase-bk's rules over the same memory: a generations table (trashed_at), the owner's ONE
+// system Trash folder in the same folder rows (system 'trash' — kept out of MemSaved's folders, as dbSaved's `system is
+// null`), its pointers in the same pointer rows (generation_id set, item_id null — kept out of MemSaved's saves, as
+// dbSaved's filter), one pointer per (owner, folder, generation); `missing` = phase-bk not applied (every call throws
+// TrashMissingError, nothing written).
 import { SavedRefusal, type SavedDb } from "@/lib/saved/store";
 import { SAVED_ERR, type SaveRow, type SavedFolderRow } from "@/lib/saved/model";
+import { TrashMissingError, type FeedQuery, type TrashDb, type TrashRow } from "@/lib/saved/trash";
+import { FEED_HIDDEN_STATUSES, TRASH_ERR } from "@/lib/saved/trashModel";
 import type { TrendingItem } from "@/lib/trending/types";
 
-type FolderRec = SavedFolderRow & { user_id: string };
-type SaveRec = SaveRow & { user_id: string };
+type FolderRec = SavedFolderRow & { user_id: string; system?: string | null };
+type SaveRec = Omit<SaveRow, "item_id"> & { user_id: string; item_id: string | null; generation_id?: string | null };
 
 export class MemSaved implements SavedDb {
   folderRows: FolderRec[] = [];
@@ -28,10 +35,11 @@ export class MemSaved implements SavedDb {
   }
 
   async folders(userId: string) {
-    return this.folderRows.filter((f) => f.user_id === userId).map(({ user_id: _u, ...r }) => (void _u, r));
+    // the owner's own folders (the system Trash stays out — dbSaved's `system is null`)
+    return this.folderRows.filter((f) => f.user_id === userId && !f.system).map(({ user_id: _u, system: _s, ...r }) => (void _u, void _s, r));
   }
   async insertFolder(userId: string, row: { parent_id: string | null; name: string }) {
-    const clash = this.folderRows.some((f) => f.user_id === userId && (f.parent_id ?? null) === (row.parent_id ?? null) && f.name.toLowerCase() === row.name.toLowerCase());
+    const clash = this.folderRows.some((f) => f.user_id === userId && !f.system && (f.parent_id ?? null) === (row.parent_id ?? null) && f.name.toLowerCase() === row.name.toLowerCase());
     if (clash) throw new SavedRefusal(SAVED_ERR.clash(row.name), 409);
     const at = this.now();
     const rec: FolderRec = { id: this.id("f0f0f0f0"), user_id: userId, parent_id: row.parent_id, name: row.name, sort: 0, created_at: at, updated_at: at };
@@ -45,7 +53,7 @@ export class MemSaved implements SavedDb {
     if (!f) return;
     const name = patch.name ?? f.name;
     const parent = "parent_id" in patch ? (patch.parent_id ?? null) : f.parent_id;
-    if (this.folderRows.some((x) => x.user_id === userId && x.id !== id && (x.parent_id ?? null) === (parent ?? null) && x.name.toLowerCase() === name.toLowerCase())) {
+    if (this.folderRows.some((x) => x.user_id === userId && !x.system && x.id !== id && (x.parent_id ?? null) === (parent ?? null) && x.name.toLowerCase() === name.toLowerCase())) {
       throw new SavedRefusal(SAVED_ERR.clash(name), 409);
     }
     Object.assign(f, { name, parent_id: parent, updated_at: this.now() });
@@ -55,11 +63,12 @@ export class MemSaved implements SavedDb {
     this.folderRows = this.folderRows.filter((f) => !(f.user_id === userId && gone.has(f.id)));
     this.saveRows = this.saveRows.filter((s) => !(s.user_id === userId && gone.has(s.folder_id)));
   }
-  async saves(userId: string, q: { folderIds?: readonly string[]; itemIds?: readonly string[] } = {}) {
+  async saves(userId: string, q: { folderIds?: readonly string[]; itemIds?: readonly string[] } = {}): Promise<SaveRow[]> {
+    // the reels' pointers only (a Trash pointer names a generation — dbSaved's filter)
     return this.saveRows
-      .filter((s) => s.user_id === userId && (!q.folderIds || q.folderIds.includes(s.folder_id)) && (!q.itemIds || q.itemIds.includes(s.item_id)))
+      .filter((s): s is SaveRec & { item_id: string } => s.user_id === userId && !!s.item_id && (!q.folderIds || q.folderIds.includes(s.folder_id)) && (!q.itemIds || q.itemIds.includes(s.item_id!)))
       .sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id))
-      .map(({ user_id: _u, ...r }) => (void _u, r));
+      .map(({ user_id: _u, generation_id: _g, ...r }) => (void _u, void _g, r));
   }
   async insertSaves(userId: string, rows: readonly { folder_id: string; item_id: string; character_id: string | null; note: string | null }[]) {
     let n = 0;
@@ -78,6 +87,13 @@ export class MemSaved implements SavedDb {
   }
   async moveSaves(userId: string, ids: readonly string[], to: string) {
     for (const s of this.saveRows) if (s.user_id === userId && ids.includes(s.id)) s.folder_id = to;
+  }
+  /** the golden's own clock and ids, for MemTrash */
+  tick(): string {
+    return this.now();
+  }
+  newId(prefix: string): string {
+    return this.id(prefix);
   }
   async storedIds(ids: readonly string[]) {
     return new Set(ids.filter((id) => this.store.has(id)));
@@ -115,4 +131,103 @@ export function memItem(id: string, o: Partial<TrendingItem> = {}): TrendingItem
     source: "profile",
     ...o,
   };
+}
+
+// ── AR5: the Trash over the same memory ──────────────────────────────────────────────────────────────────────────────
+export type MemGen = TrashRow & { user_id: string; archived_at?: string | null; dismissed_at?: string | null };
+export class MemTrash implements TrashDb {
+  gens = new Map<string, MemGen>();
+  /** phase-bk not applied: every call throws, nothing is written */
+  missing = false;
+  /** the reads list_feed / the store made (the golden reads which filter was asked) */
+  asked: string[] = [];
+  constructor(readonly saved: MemSaved) {}
+  /** as dbTrash words it: a write "nothing was moved", a read "nothing is in Trash" */
+  private gate(read = false) {
+    if (this.missing) throw new TrashMissingError(read ? TRASH_ERR.missingList : TRASH_ERR.missing);
+  }
+  /** a generations row for the fakes */
+  add(userId: string, id: string, o: Partial<MemGen> = {}): MemGen {
+    const g: MemGen = {
+      id, user_id: userId, provider_job_id: null, status: "completed", prompt: "", mode: "video", model: "wan3",
+      params: {}, image_urls: [`https://storage.realstagram.ai/generations/${userId}/${id}/output_0.mp4`], error: null,
+      created_at: "2026-10-24T08:00:00.000Z", completed_at: null, character_id: null, trashed_at: null, ...o,
+    };
+    this.gens.set(id, g);
+    return g;
+  }
+  trashFolderOf(userId: string) {
+    return this.saved.folderRows.find((f) => f.user_id === userId && f.system === "trash") ?? null;
+  }
+  pointersOf(userId: string) {
+    return this.saved.saveRows.filter((r) => r.user_id === userId && !!r.generation_id);
+  }
+  async rows(userId: string, ids: readonly string[]) {
+    this.gate();
+    return ids.flatMap((id) => {
+      const g = this.gens.get(id);
+      return g && g.user_id === userId && !g.archived_at ? [{ id: g.id, trashed_at: g.trashed_at }] : [];
+    });
+  }
+  async folder(userId: string, create: boolean) {
+    this.gate();
+    const f = this.trashFolderOf(userId);
+    if (f || !create) return f?.id ?? null;
+    const at = this.saved.tick();
+    const rec: FolderRec = { id: this.saved.newId("7a5h7a5h"), user_id: userId, parent_id: null, name: "Trash", sort: 0, created_at: at, updated_at: at, system: "trash" };
+    this.saved.folderRows.push(rec);
+    return rec.id;
+  }
+  async setTrashed(userId: string, ids: readonly string[], at: string | null) {
+    this.gate();
+    for (const id of ids) {
+      const g = this.gens.get(id);
+      if (g && g.user_id === userId) g.trashed_at = at;
+    }
+  }
+  async addPointers(userId: string, folderId: string, ids: readonly string[]) {
+    this.gate();
+    for (const id of ids) {
+      if (this.saved.saveRows.some((r) => r.user_id === userId && r.folder_id === folderId && r.generation_id === id)) continue;
+      this.saved.saveRows.push({ id: this.saved.newId("9e9e9e9e"), user_id: userId, folder_id: folderId, item_id: null, generation_id: id, character_id: null, note: null, sort: 0, created_at: this.saved.tick() });
+    }
+  }
+  async dropPointers(userId: string, ids: readonly string[]) {
+    this.gate();
+    this.saved.saveRows = this.saved.saveRows.filter((r) => !(r.user_id === userId && r.generation_id && ids.includes(r.generation_id)));
+  }
+  private mine(userId: string) {
+    return [...this.gens.values()].filter((g) => g.user_id === userId && !g.archived_at);
+  }
+  private out(g: MemGen): TrashRow {
+    const { user_id: _u, archived_at: _a, dismissed_at: _d, ...r } = g;
+    void _u;
+    void _a;
+    void _d;
+    return r;
+  }
+  async list(userId: string, limit: number) {
+    this.gate(true);
+    const all = this.mine(userId).filter((g) => !!g.trashed_at).sort((a, b) => (b.trashed_at ?? "").localeCompare(a.trashed_at ?? "") || a.id.localeCompare(b.id));
+    return { rows: all.slice(0, limit).map((g) => this.out(g)), total: all.length };
+  }
+  async count(userId: string) {
+    this.gate(true);
+    return this.mine(userId).filter((g) => !!g.trashed_at).length;
+  }
+  async trashedIds(userId: string) {
+    this.gate(true);
+    return this.mine(userId).filter((g) => !!g.trashed_at).map((g) => g.id);
+  }
+  async feed(userId: string, q: FeedQuery) {
+    if (this.missing && q.trash) throw new TrashMissingError(TRASH_ERR.missingList);
+    this.asked.push(`feed trash=${q.trash}${this.missing ? " (no column)" : ""}`);
+    const rows = this.mine(userId)
+      .filter((g) => !g.dismissed_at && !FEED_HIDDEN_STATUSES.includes(g.status) && (q.trash || this.missing || !g.trashed_at))
+      .filter((g) => (!q.mode || g.mode === q.mode) && (!q.characterId || g.character_id === q.characterId) && (!q.cursor || g.created_at < q.cursor))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .slice(0, q.limit)
+      .map((g) => this.out(g));
+    return { rows, trashReady: !this.missing };
+  }
 }

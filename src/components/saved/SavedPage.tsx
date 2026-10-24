@@ -16,6 +16,9 @@
 // folders, Sound, Select); 2-up tiles; the filter as a tall sheet (the strip's Filter); Select's action bar = Clear ·
 // Move · Remove · Copy….
 // The tables missing (phase-bg) → "Saved is being set up".
+// AR5 (2026-10-24): `Trash` last in the pane (useSavedTree's trash count) → /saved?folder=trash = Saved › Trash
+// (TrashView.useTrashView): the outputs moved out of the Feed as the Feed's media tiles, always selectable, one verb —
+// `Restore {n}` (header row 1's set bar; the phone's action bar). Row 2 keeps only the count there.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -42,6 +45,8 @@ import SavedTree, { DRAG_TYPE } from "@/components/saved/SavedTree";
 import SavePicker, { Glyph, type PickerMode } from "@/components/saved/SavePicker";
 import { PhoneSetMoveButtons, SetMoveButtons } from "@/components/saved/SetButtons";
 import type { LbSaved } from "@/components/saved/SaveRows";
+import { useTrashView } from "@/components/saved/TrashView";
+import { TRASH_COPY } from "@/lib/saved/trashModel";
 import {
   createSavedFolder,
   deleteSavedFolder,
@@ -118,6 +123,10 @@ export default function SavedPage() {
     keep(store[0], store[1]);
   };
 
+  // ── Saved › Trash (AR5) ──
+  const trashView = !!url.trash;
+  const trash = useTrashView({ on: trashView, phone, shape: prefs.shape });
+
   // ── the data ──
   const tree = useSavedTree();
   const folders = useMemo(() => tree.folders ?? [], [tree.folders]);
@@ -128,6 +137,7 @@ export default function SavedPage() {
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((t) => t + 1), []);
   useEffect(() => {
+    if (trashView) return; // Saved › Trash reads its own (TrashView)
     let on = true;
     readSavedList(url.folder, sub)
       .then((data) => on && setList({ key: listKey, data, error: null, setup: false }))
@@ -139,7 +149,7 @@ export default function SavedPage() {
     return () => {
       on = false;
     };
-  }, [url.folder, sub, listKey, tick]);
+  }, [url.folder, sub, listKey, tick, trashView]);
   const entries: SavedEntry[] | null = list.key === listKey ? (list.data?.entries ?? null) : null;
   const setup = tree.setup || list.setup;
 
@@ -269,7 +279,7 @@ export default function SavedPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [sheetOn]);
-  useHideTabBar(phone && selOn);
+  useHideTabBar(phone && (selOn || (trashView && !!trash.phoneBar)));
 
   // ── the pointers in this view: a reel's save(s) in scope → the move groups / the remove ──
   /** the move groups of these reels: each leaves the folder it sits in here (its newest save in scope) */
@@ -355,7 +365,14 @@ export default function SavedPage() {
     setOpenKey(null);
     endSelect();
     setFolderSheet(false);
-    router.push(to(savedSearch({ ...url, q, folder: id })), { scroll: false });
+    router.push(to(savedSearch({ ...url, q, folder: id, trash: false })), { scroll: false });
+  };
+  /** AR5: Saved › Trash */
+  const goTrash = () => {
+    setOpenKey(null);
+    endSelect();
+    setFolderSheet(false);
+    router.push(to(savedSearch({ ...url, q, folder: null, trash: true })), { scroll: false });
   };
 
   // ── the folders ──
@@ -532,11 +549,12 @@ export default function SavedPage() {
     />
   );
 
-  const crumb = node ? node.path.split(" / ") : [];
+  const crumb = trashView ? [TRASH_COPY.trash] : node ? node.path.split(" / ") : [];
+  const up = trashView || !!node;
   const row1 = (
     <>
       <nav className="svd-crumb" aria-label="Where">
-        <button type="button" className={`t${node ? " up" : ""}`} onClick={() => node && goFolder(null)}>
+        <button type="button" className={`t${up ? " up" : ""}`} onClick={() => up && goFolder(null)}>
           {SAVED_COPY.title}
         </button>
         {crumb.map((c, i) => (
@@ -546,11 +564,16 @@ export default function SavedPage() {
           </span>
         ))}
       </nav>
-      <span className="tr-meta">{meta}</span>
-      {setBar}
+      <span className="tr-meta">{trashView ? (tree.trash.ready ? TRASH_COPY.meta(tree.trash.count) : "") : meta}</span>
+      {trashView ? trash.setBar : setBar}
     </>
   );
-  const row2 = (
+  const row2 = trashView ? (
+    <>
+      <span className="sp" />
+      <Count text={trash.countText} />
+    </>
+  ) : (
     <>
       <Seg label="Type" opts={TYPE_OPTS} value={url.type ?? "all"} onPick={(k) => setUrl({ type: k === "all" ? null : (k as "reel" | "carousel") })} />
       <CharacterDrop chars={chars} value={url.character} onPick={(id) => setUrl({ character: id })} />
@@ -566,7 +589,9 @@ export default function SavedPage() {
 
   const cols = TR_COLS[prefs.zoom] ?? TR_COLS[TR_COLS_DEFAULT];
   const noFolders = !!tree.folders && tree.folders.length === 0;
-  const body = setup ? (
+  const body = trashView ? (
+    trash.body
+  ) : setup ? (
     <div className="tr-empty col" data-saved-setup>
       <b>{SAVED_COPY.setup}</b>
       <span>{SAVED_COPY.setupDetail}</span>
@@ -633,23 +658,26 @@ export default function SavedPage() {
       onMoveFolder={(id, anchor) => setPicker({ mode: { kind: "folder", id }, anchor })}
       onDelete={onDelete}
       onDrop={(id, e) => void onDrop(id, e)}
+      trash={tree.folders ? tree.trash : null}
+      trashOn={trashView}
+      onTrash={goTrash}
     />
   );
 
   return (
-    <div className="tr-root svd-root" data-select={selOn ? "on" : undefined}>
+    <div className="tr-root svd-root" data-select={selOn || (trashView && !!trash.phoneBar) ? "on" : undefined} data-trash={trashView ? "on" : undefined}>
       {phone ? (
         <div className="tr-sub svd-psub">
           <button type="button" className="svd-fbtn" onClick={() => setFolderSheet(true)} data-folder-button>
-            {node ? Glyph.folder(16) : Glyph.bookmark(15)}
-            <span className="l">{node ? node.name : SAVED_COPY.allSaved}</span>
+            {trashView ? Glyph.trash(16) : node ? Glyph.folder(16) : Glyph.bookmark(15)}
+            <span className="l">{trashView ? TRASH_COPY.trash : node ? node.name : SAVED_COPY.allSaved}</span>
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M6 9l6 6 6-6" />
             </svg>
           </button>
           <span className="sp" />
-          <SoundButton phone on={prefs.sound} onToggle={() => setPref("sound", !prefs.sound, [SOUND_KEY, prefs.sound ? "off" : "on"])} />
-          <SelectButton phone on={selOn} onToggle={toggleSelect} />
+          {!trashView && <SoundButton phone on={prefs.sound} onToggle={() => setPref("sound", !prefs.sound, [SOUND_KEY, prefs.sound ? "off" : "on"])} />}
+          {!trashView && <SelectButton phone on={selOn} onToggle={toggleSelect} />}
         </div>
       ) : (
         <div className="tr-heads">
@@ -659,7 +687,13 @@ export default function SavedPage() {
       )}
       {!phone && treePane}
       <div className="tr-scroll svd-scroll" ref={scroller}>
-        {phone && selOn ? <PhoneSelSummary bar={bar} onSelectAll={selectAll} /> : phone && <div className="tr-count">{node ? `${node.path} · ${countText}` : meta}</div>}
+        {phone && trashView ? (
+          (trash.phoneSummary ?? <div className="tr-count">{trash.countText}</div>)
+        ) : phone && selOn ? (
+          <PhoneSelSummary bar={bar} onSelectAll={selectAll} />
+        ) : (
+          phone && <div className="tr-count">{node ? `${node.path} · ${countText}` : meta}</div>
+        )}
         {body}
       </div>
       {phone && folderSheet && (
@@ -682,6 +716,7 @@ export default function SavedPage() {
           {url.folder && <SheetGroup label={SAVED_COPY.includeSub}>{subToggle(true)}</SheetGroup>}
         </FilterSheetFrame>
       )}
+      {phone && trashView && trash.phoneBar}
       {phone && selOn && (
         <PhoneSelBar
           n={bar.rows.length}

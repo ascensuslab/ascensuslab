@@ -10,8 +10,9 @@ import { fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import type { Job } from "@/lib/jobs";
 import { useJobsFeed } from "@/components/feed/useJobsFeed";
 
-export function useFeedJobs(): { jobs: Job[]; characters: CharacterWithAssets[] } {
-  const { jobs, hydrateFilter } = useJobsFeed();
+/** `trashReady` (AR5): phase-bk is applied — the reads leave the rows in Trash out (the page asks the server) */
+export function useFeedJobs(trashReady = false): { jobs: Job[]; characters: CharacterWithAssets[]; dropRows: (ids: readonly string[]) => void } {
+  const { jobs, hydrateFilter, dropRows } = useJobsFeed(trashReady);
   // every kind the Feed shows (the Studio asked for the same four): videos, swap images, upscales, carousel slides
   useEffect(() => {
     hydrateFilter("video");
@@ -37,5 +38,6 @@ export function useFeedJobs(): { jobs: Job[]; characters: CharacterWithAssets[] 
       window.removeEventListener("focus", load);
     };
   }, []);
-  return { jobs, characters };
+  // AR5: rows moved to Trash leave the Feed at once (useJobsFeed dropRows)
+  return { jobs, characters, dropRows };
 }

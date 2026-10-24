@@ -33,6 +33,11 @@ span.svd-cv{cursor:default}
 
 .tr-scroll.svd-scroll{left:260px}
 
+/* AR5: the Trash row, last in the pane (a hairline above it); Saved › Trash's grid = the Feed's media tiles (feed.css) */
+.svd-tsep{height:1px;flex:none;margin:6px 4px;background:var(--m-edge)}
+.svd-trow{flex:none}
+.svd-trash-grid{display:flex;flex-direction:column;gap:2px}
+
 /* header row 1: Saved / Anna / walking reels · the meta */
 .svd-crumb{display:flex;align-items:center;gap:6px;min-width:0;font-size:15px;font-weight:600;white-space:nowrap}
 .svd-crumb .t{appearance:none;border:0;padding:0;background:transparent;font:inherit;font-size:15px;font-weight:600;color:var(--m-ink);cursor:default}

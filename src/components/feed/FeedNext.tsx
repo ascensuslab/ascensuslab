@@ -13,12 +13,22 @@
 // Gone (D9; README "removes manual mode"): the Stone FeedHeader, the "Run…" menu (a manual run starts from Workflows ›
 // Run or the Agent), the old gallery and lightbox (retired with the Studio in U8). "Clear failed" has no place in the
 // Hairline Feed (not drawn).
+// AR5 (2026-10-24 — opus5-changes/2026-10-24-adam-review/BRIEFS.md "AR5"; Daniel: "nobody can really delete — you can
+// just move it from the feed to the saved … failed generations: fine [hidden]"): no failed card (feedItems feedJobsOf;
+// useJobsFeed never reads one), no row in Trash. Select mode = Trending's parts (H3): the strip's `Select` (after Filter),
+// a 44 px band under the strip with the set bar at its right — `{n} selected` · `Select all {n}` · `Clear` · the black
+// `Move {n} to Trash` (desktop); the phone: the summary line atop the grid + the bottom action bar (Clear · Move {n} to
+// Trash), the tab bar hidden. A click on a finished output picks its row; the lightbox stays shut while selecting. Move
+// → POST /api/saved/trash: the rows leave the Feed and the lightbox rail at once, a toast `Moved 2 to Trash · Open`
+// (→ Saved › Trash). Before phase-bk the route answers 503 { setup }: nothing moves, the toast says "The Trash migration
+// is not applied yet — nothing was moved." Nothing is ever deleted; Saved › Trash has Restore.
 // The runs read (was useRunParents, 2026-10-07): every workflow run the rows name (params.workflow.runId) is read once —
 // workflow_runs (RLS select-own; ≤ 100 ids a read): its batch (parent_run_id), its workflow's id / slug and name (the
 // run's definition) — then the batches the children named; kept for the page's life and in sessionStorage (a run's
 // batch and definition never change), so a batch paints as one group and its name from the snapshot on.
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import { useFeedJobs } from "@/components/feed/useFeedJobs";
 import { feedRunOf } from "@/components/feed/jobsView";
 import FeedGrid from "@/components/feed/FeedGrid";
@@ -28,10 +38,14 @@ import {
   DEFAULT_SIZE,
   ambientOf,
   feedItemsOf,
+  feedJobsOf,
+  feedSelOf,
   filterCharactersOf,
   filterItems,
   lightboxItemsOf,
   sectionsOf,
+  selectAllRows,
+  toggleRow,
   type FeedOrder,
   type FeedRunInfo,
   type FeedRuns,
@@ -40,6 +54,12 @@ import {
 } from "@/components/feed/feedItems";
 import { useStripTools } from "@/components/shell/Strip";
 import { useAmbient } from "@/components/shell/Ambient";
+import { useHideTabBar } from "@/components/shell/phoneSlots";
+import { PhoneSelBarFrame, PhoneSelSummaryFrame, SetBarFrame } from "@/components/trending/TrendingSelect";
+import { moveToTrash } from "@/components/saved/useSaved";
+import { Glyph } from "@/components/saved/SavePicker";
+import { toast } from "@/components/ui/feedback";
+import { TRASH_COPY, TRASH_ERR } from "@/lib/saved/trashModel";
 import { createClient } from "@/lib/supabase/client";
 import { thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -179,14 +199,22 @@ const toggled = <T,>(set: ReadonlySet<T>, v: T): Set<T> => {
   return next;
 };
 
-const ALL_STATUSES: readonly FeedStatus[] = ["done", "running", "failed"];
+/** the Status toggles (AR5: a failed row never shows in the Feed — Finished · Running) */
+const ALL_STATUSES: readonly FeedStatus[] = ["done", "running"];
+const NO_ROWS: ReadonlySet<string> = new Set();
+
+
 
 /** The Feed's empty words (the Feed as built, 2026-10-07 — the Hairline round draws no empty Feed). */
 export const EMPTY_COPY = { none: "Nothing yet — runs from the agent and yours land here", filtered: "Nothing here" } as const;
 
-export default function FeedNext({ initialCharacter = null }: { initialCharacter?: string | null } = {}) {
-  const store = useFeedJobs();
-  const runs = useFeedRuns(store.jobs);
+export default function FeedNext({ initialCharacter = null, trashReady = false }: { initialCharacter?: string | null; trashReady?: boolean } = {}) {
+  const store = useFeedJobs(trashReady);
+  const router = useRouter();
+  // AR5: the rows this page moved to Trash (out at once; the route answers, Realtime follows)
+  const [gone, setGone] = useState<ReadonlySet<string>>(NO_ROWS);
+  const jobs = useMemo(() => feedJobsOf(store.jobs, gone), [store.jobs, gone]);
+  const runs = useFeedRuns(jobs);
   const characters = store.characters;
   const phone = useIsPhone();
   const [now] = useState(() => Date.now());
@@ -199,7 +227,7 @@ export default function FeedNext({ initialCharacter = null }: { initialCharacter
   const [statuses, setStatuses] = useState<ReadonlySet<FeedStatus>>(() => new Set());
   const [openKey, setOpenKey] = useState<string | null>(null);
 
-  const all = useMemo(() => feedItemsOf(store.jobs, runs, characters), [store.jobs, runs, characters]);
+  const all = useMemo(() => feedItemsOf(jobs, runs, characters), [jobs, runs, characters]);
   const shown = useMemo(() => filterItems(all, picked, statuses), [all, picked, statuses]);
   const sections = useMemo(() => sectionsOf(shown, order, now), [shown, order, now]);
   // the lightbox walks the page: its order and filters, the finished outputs only
@@ -230,6 +258,47 @@ export default function FeedNext({ initialCharacter = null }: { initialCharacter
     return () => window.removeEventListener("keydown", onKey);
   }, [filterOpen]);
 
+  // ── Select mode (AR5 — see the header): the selected ROWS; null = off ──
+  const [sel, setSel] = useState<ReadonlySet<string> | null>(null);
+  const selOn = sel !== null;
+  const set = useMemo(() => feedSelOf(sel ?? NO_ROWS, all, shown), [sel, all, shown]);
+  const [moving, setMoving] = useState(false);
+  const toggleSelect = useCallback(() => {
+    setOpenKey(null);
+    setFilterOpen(false);
+    setSel((s) => (s ? null : new Set()));
+  }, []);
+  const onToggle = (key: string) => {
+    const it = all.find((x) => x.key === key);
+    if (it) setSel((s) => (s ? toggleRow(s, it) : s));
+  };
+  const selectAll = () => setSel((s) => (s ? selectAllRows(s, shown) : s));
+  const clearSel = () => setSel((s) => (s ? new Set() : s));
+  const move = async () => {
+    const rows = set.rows;
+    const n = set.n;
+    if (!rows.length || moving) return;
+    // before phase-bk: nothing is asked of the route — the soft failure in words, the selection kept
+    if (!trashReady) {
+      toast({ kind: "err", title: TRASH_COPY.notMoved, detail: TRASH_ERR.missing });
+      return;
+    }
+    setMoving(true);
+    try {
+      await moveToTrash(rows);
+      setGone((g) => new Set([...g, ...rows]));
+      store.dropRows(rows);
+      setSel(new Set());
+      toast({ kind: "ok", title: TRASH_COPY.moved(n), action: { label: TRASH_COPY.open, run: () => router.push("/saved?folder=trash") } });
+    } catch (e) {
+      // before phase-bk: "The Trash migration is not applied yet — nothing was moved." (the route's 503 words)
+      toast({ kind: "err", title: TRASH_COPY.notMoved, detail: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setMoving(false);
+    }
+  };
+  useHideTabBar(phone && selOn);
+
   const tools = useMemo(
     () => (
       <FeedTools
@@ -240,9 +309,11 @@ export default function FeedNext({ initialCharacter = null }: { initialCharacter
         onSmaller={() => setSize(size - 1)}
         onBigger={() => setSize(size + 1)}
         onFilter={() => setFilterOpen((o) => !o)}
+        select={selOn}
+        onSelect={toggleSelect}
       />
     ),
-    [shape, size, filterOpen, phone, setShape, setSize],
+    [shape, size, filterOpen, phone, setShape, setSize, selOn, toggleSelect],
   );
   useStripTools(tools);
 
@@ -250,16 +321,44 @@ export default function FeedNext({ initialCharacter = null }: { initialCharacter
     setFilterOpen(false);
     setOpenKey(key);
   };
+  const verbOff = set.n === 0 || moving;
 
   return (
-    <div className="fd-root" data-testid="feed">
+    <div className="fd-root" data-testid="feed" data-select={selOn ? "on" : undefined}>
+      {selOn && !phone && (
+        <div className="tr-root">
+          <div className="fd-selband" data-feed-select>
+            <SetBarFrame n={set.n} hidden={set.hidden} allN={set.allN} none={TRASH_COPY.selectNone} onSelectAll={selectAll} onClear={clearSel}>
+              <button type="button" className="tr-copyset" aria-disabled={verbOff} title={TRASH_COPY.moveTip} onClick={verbOff ? undefined : () => void move()} data-move-trash>
+                {Glyph.trash(14)}
+                {TRASH_COPY.move(set.n)}
+              </button>
+            </SetBarFrame>
+          </div>
+        </div>
+      )}
       <div className="fd-scroll" data-flush="1">
+        {selOn && phone && (
+          <div className="tr-root">
+            <PhoneSelSummaryFrame n={set.n} hidden={set.hidden} allN={set.allN} none={TRASH_COPY.selectNonePhone} onSelectAll={selectAll} />
+          </div>
+        )}
         {shown.length === 0 ? (
           <div className="fd-empty">{all.length === 0 ? EMPTY_COPY.none : EMPTY_COPY.filtered}</div>
         ) : (
-          <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} />
+          <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} />
         )}
       </div>
+      {selOn && phone && (
+        <div className="tr-root">
+          <PhoneSelBarFrame n={set.n} onClear={clearSel}>
+            <button type="button" className="pri" aria-disabled={verbOff} onClick={verbOff ? undefined : () => void move()} data-move-trash>
+              {Glyph.trash(16)}
+              <span className="t">{TRASH_COPY.move(set.n)}</span>
+            </button>
+          </PhoneSelBarFrame>
+        </div>
+      )}
       {filterOpen &&
         (phone ? (
           <FeedFilterSheet
@@ -288,7 +387,7 @@ export default function FeedNext({ initialCharacter = null }: { initialCharacter
             onClose={() => setFilterOpen(false)}
           />
         ))}
-      <Lightbox items={walk} openKey={openKey} onOpen={setOpenKey} />
+      <Lightbox items={walk} openKey={selOn ? null : openKey} onOpen={setOpenKey} />
     </div>
   );
 }

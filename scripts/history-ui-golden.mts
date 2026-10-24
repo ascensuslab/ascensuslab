@@ -17,6 +17,9 @@
 //      old bar row the Studio maps (the REAL Qwen swap 4b6e and Wan bar row dded — scripts/fixtures/studio/); hidden for a
 //      batch, a running run, an old image row; the List's 28 px action, the Board card's button, the phone's 44 px row, the
 //      lightbox items, the run view's item action
+//   TR (slice AR5, 2026-10-24) "in Trash": History lists every row the owner moved out of the Feed; a run holding one wears
+//      the chip — "in Trash" (a run of one), "{n} in Trash" (of several); withTrashed counts the run's rows among the
+//      owner's trashed ids; the List / Board / Strips / phone rows draw it after the result words; none → no chip
 //   npm run history:ui-golden        (exit 0 = N/N OK)
 process.env.TZ = "UTC"; // the day sections and "21:40" are the viewer's local time: pinned for the golden
 import { createElement as h, type ReactElement } from "react";
@@ -61,6 +64,8 @@ import {
   type KidLite,
   type WfGenLite,
   type WfRunLite,
+  trashChipOf,
+  withTrashed,
 } from "@/components/history/historyModel";
 import { outputDisplayId, runShortId } from "@/lib/displayIds";
 import * as Views from "@/components/history/HistoryViews";
@@ -368,6 +373,30 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   check("OS the run view: the item's `Open in the Studio` (desktop's bar + the phone's row) for a finished item of a built-in the Studio makes, by the item's own run", [
     /const studio = it && it\.status === "done" \? studioTargetOfRun\(\{ id: it\.runId, slug: m\.ref, batch: false \}\) : null;/.test(rv), (rv.match(/data-rv="studio"/g) ?? []).length,
   ], [true, 2]);
+}
+
+// ── TR (slice AR5): "in Trash" ─────────────────────────────────────────────────────────────────────────────────────
+{
+  const TRASHED = new Set([BAR, "g-41d2", fdeGens[0].id, fdeGens[3].id, "not-in-history"]);
+  const barT = withTrashed(bar, [BAR], TRASHED);
+  const q41T = withTrashed(q41, ["g-41d2"], TRASHED);
+  const fdeT = withTrashed(fde5, fdeGens.map((g) => g.id), TRASHED);
+  const c1e4T = withTrashed(c1e4, [`g-${C1E4.slice(0, 8)}-kid-0-0`], TRASHED);
+  check("TR1 withTrashed: the run's rows among the owner's trashed ids (a row counted once; none → the run as it was)", [barT.trashed, q41T.trashed, fdeT.trashed, c1e4T === c1e4, withTrashed(bar, [BAR, BAR], TRASHED).trashed, withTrashed(bar, [BAR], new Set()) === bar], [1, 1, 2, true, 1, true]);
+  check("TR2 the chip's words: a run of one / of several (41d2's 4 pictures are one row: \"1 in Trash\") / none", [rowCells(barT).trash, rowCells(q41T).trash, rowCells(fdeT).trash, rowCells(c1e4).trash, trashChipOf({ trashed: 0, items: 1 })], ["in Trash", "1 in Trash", "2 in Trash", null, null]);
+  check("TR3 the run stays whole in History (its tiles, its counts, its spend)", [fdeT.tiles.length, fdeT.done, fdeT.failed, fdeT.spentUsd], [fde5.tiles.length, fde5.done, fde5.failed, fde5.spentUsd]);
+  const a: Views.ViewActions = { expanded: new Set<string>(), copied: null, onToggle: () => {}, onCopy: () => {}, onDownload: () => {}, onOpenTile: () => {} };
+  const runs = [barT, fdeT, c1e4];
+  const secs = sectionsOf(runs, NOW);
+  const chips = (html: string) => [...html.matchAll(/<span class="hh-trash"[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
+  const list = renderToStaticMarkup(withRouter(h(Views.HistoryList, { sections: secs, a })));
+  const board = renderToStaticMarkup(withRouter(h(Views.HistoryBoard, { days: boardDaysOf(runs, NOW), a })));
+  const strips = renderToStaticMarkup(withRouter(h(Views.HistoryStrips, { sections: secs, a })));
+  const plist = renderToStaticMarkup(withRouter(h(Views.PhoneHistoryList, { sections: secs, a })));
+  const pboard = renderToStaticMarkup(withRouter(h(Views.PhoneHistoryBoard, { days: boardDaysOf(runs, NOW), a })));
+  const pstrips = renderToStaticMarkup(withRouter(h(Views.PhoneHistoryStrips, { sections: secs, a })));
+  check("TR4 the chip in every layout (List · Board · Strips · the phone's three), only on the runs holding one", [list, board, strips, plist, pboard, pstrips].map((x) => chips(x).sort()), Array.from({ length: 6 }, () => ["2 in Trash", "in Trash"]));
+  check("TR5 the chip sits after the result words, titled", [/<span class="ok">Finished<\/span><span class="hh-trash" title="Moved out of the Feed — Saved › Trash has Restore" data-trash-chip="true">in Trash<\/span>/.test(list)], [true]);
 }
 
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);

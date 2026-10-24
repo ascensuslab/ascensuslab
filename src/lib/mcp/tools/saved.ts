@@ -4,12 +4,19 @@
 // (src/lib/saved/store.ts): list_saved_folders · list_saved · save_items · unsave_items · move_saved ·
 // create_saved_folder · rename_saved_folder · delete_saved_folder. Facts-only descriptions (R1's rule). The ids are the
 // trending ids as get_trending_item takes them; a folder is its id or its path ("Anna/walking reels", case aside).
+// AR5 (2026-10-24 — the Feed's Trash, docs/SAVED.md "Trash (AR5)"): list_feed (the Feed as the owner sees it: no failed /
+// error / cancelled job, nothing in Trash; include: "trash" adds the Trash, each with trashed_at) · feed_trash (out of
+// the Feed into Saved › Trash — nothing deleted) · feed_restore (back into the Feed). Free primitives, through the same
+// store as the Feed's Select mode (src/lib/saved/trash.ts). Job ids as get_job takes them (uuid, 4+ hex, an output id).
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
-import { answer } from "@/lib/mcp/tools/read";
+import { answer, jobCompact, jobSummary } from "@/lib/mcp/tools/read";
+import { IdError, resolveJobRef } from "@/lib/mcp/ids";
+import { TRASH_MAX_IDS } from "@/lib/saved/trashModel";
+import { TrashMissingError, dbTrash, feedRows, restoreRows, trashRows, type TrashDb, type TrashRow } from "@/lib/saved/trash";
 import { dbMarks, doneForItems, type MarksStore } from "@/lib/trending/marks";
 import { ITEM_ID_RE } from "@/lib/trending/shape";
 import { MAX_DEPTH, MAX_IDS, NOTE_MAX, flatTree, isUuid, type SavedEntry } from "@/lib/saved/model";
@@ -31,8 +38,15 @@ import {
 type Obj = Record<string, unknown>;
 
 /** what the tools reach the store and the marks through (the golden passes memory ones) */
-export type SavedToolDeps = { saved: (admin: SupabaseClient) => SavedDb; marks: (admin: SupabaseClient) => MarksStore };
-const DEPS: SavedToolDeps = { saved: dbSaved, marks: dbMarks };
+export type SavedToolDeps = {
+  saved: (admin: SupabaseClient) => SavedDb;
+  marks: (admin: SupabaseClient) => MarksStore;
+  /** AR5: the Trash's store */
+  trash: (admin: SupabaseClient) => TrashDb;
+  /** AR5: a job id as given (uuid, 4+ hex, an output id) → its uuid (src/lib/mcp/ids.ts) */
+  resolveJob: (admin: SupabaseClient, userId: string, raw: string) => Promise<string>;
+};
+const DEPS: SavedToolDeps = { saved: dbSaved, marks: dbMarks, trash: dbTrash, resolveJob: resolveJobRef };
 
 export const SAVED_TOOL_NAMES = [
   "list_saved_folders",
@@ -43,16 +57,56 @@ export const SAVED_TOOL_NAMES = [
   "create_saved_folder",
   "rename_saved_folder",
   "delete_saved_folder",
+  "list_feed",
+  "feed_trash",
+  "feed_restore",
 ] as const;
 
-/** a store refusal / a missing table → the agent's words */
+/** a store refusal / a missing table (phase-bg, phase-bk) → the agent's words */
 async function run(work: () => Promise<Obj>): Promise<Obj> {
   try {
     return await work();
   } catch (e) {
-    if (e instanceof SavedRefusal || e instanceof SavedMissingError) throw new McpRefusal(e.message);
+    if (e instanceof SavedRefusal || e instanceof SavedMissingError || e instanceof TrashMissingError) throw new McpRefusal(e.message);
     throw e;
   }
+}
+
+// ── AR5: the Feed and its Trash ──────────────────────────────────────────────────────────────────────────────────────
+export type ListFeedArgs = { include?: "trash"; mode?: "video" | "swap" | "upscale" | "carousel" | "model"; character_id?: string; limit?: number; cursor?: string; full?: boolean };
+/** list_feed: the Feed's jobs, compact (get_job's view), + trashed_at for a job in Trash (include: "trash") */
+export async function listFeedTool(db: TrashDb, userId: string, a: ListFeedArgs): Promise<Obj> {
+  if (a.character_id && !isUuid(a.character_id)) throw new McpRefusal("character_id is a character's id (list_characters).");
+  const limit = a.limit ?? 20;
+  const got = await feedRows(db, userId, { trash: a.include === "trash", mode: a.mode ?? null, characterId: a.character_id?.toLowerCase() ?? null, limit, cursor: a.cursor ?? null });
+  const view = (r: TrashRow): Obj => ({ ...(a.full ? jobSummary(r) : jobCompact(r)), ...(r.trashed_at ? { trashed_at: r.trashed_at } : {}) });
+  const next = got.rows.length === limit && got.rows.length ? got.rows[got.rows.length - 1].created_at : null;
+  return { jobs: got.rows.map(view), count: got.rows.length, ...(next ? { next_cursor: next } : {}) };
+}
+/** the ids as given → the uuids (an id that names nothing of the owner's → `unknown`, with its words) */
+async function resolveAll(d: SavedToolDeps, admin: SupabaseClient, userId: string, ids: readonly string[]): Promise<{ uuids: string[]; unknown: string[] }> {
+  const uuids: string[] = [];
+  const unknown: string[] = [];
+  for (const raw of ids) {
+    try {
+      const id = (await d.resolveJob(admin, userId, raw)).toLowerCase();
+      if (!uuids.includes(id)) uuids.push(id);
+    } catch (e) {
+      if (e instanceof IdError) unknown.push(raw);
+      else throw e;
+    }
+  }
+  return { uuids, unknown };
+}
+export async function feedTrashTool(d: SavedToolDeps, admin: SupabaseClient, userId: string, ids: readonly string[]): Promise<Obj> {
+  const { uuids, unknown } = await resolveAll(d, admin, userId, ids);
+  const r = uuids.length ? await trashRows(d.trash(admin), userId, uuids) : { trashed: 0, already: 0, missing: [] };
+  return { trashed: r.trashed, already: r.already, missing: [...unknown, ...r.missing] };
+}
+export async function feedRestoreTool(d: SavedToolDeps, admin: SupabaseClient, userId: string, ids: readonly string[]): Promise<Obj> {
+  const { uuids, unknown } = await resolveAll(d, admin, userId, ids);
+  const r = uuids.length ? await restoreRows(d.trash(admin), userId, uuids) : { restored: 0, already: 0, missing: [] };
+  return { restored: r.restored, already: r.already, missing: [...unknown, ...r.missing] };
 }
 
 // ── the answers (exported: the golden pins their shapes) ────────────────────────────────────────────────────────────
@@ -108,6 +162,7 @@ const slashes = (p: string) => p.replace(/ \/ /g, "/");
 
 // ── the shapes ───────────────────────────────────────────────────────────────────────────────────────────────────────
 const folderRef = z.string().min(1).max(400);
+const jobRef = z.string().trim().min(4).max(64);
 const itemId = z.string().regex(ITEM_ID_RE, "a trending item id");
 const ids = z.array(itemId).min(1).max(MAX_IDS);
 export const SAVED_SHAPES = {
@@ -144,6 +199,23 @@ export const SAVED_SHAPES = {
   delete_saved_folder: {
     id: folderRef.describe("A folder id or path."),
     force: z.boolean().optional().describe("true = delete it even when it holds saves (only the saves go; the reels stay in Trending)."),
+  },
+  list_feed: {
+    include: z.enum(["trash"]).optional().describe('"trash" = the jobs in Trash too, each with trashed_at. Absent = the Feed as the owner sees it.'),
+    mode: z
+      .enum(["video", "swap", "upscale", "carousel", "model"])
+      .optional()
+      .describe('"video" (Wan 3.0), "swap" (Qwen images), "upscale", "carousel" (slides), "model" (run_model runs). Absent = all.'),
+    character_id: z.string().max(64).optional().describe("Only jobs made with this character (an id from list_characters)."),
+    limit: z.number().int().min(1).max(100).optional().describe("How many, newest first: 1–100 (default 20)."),
+    cursor: z.string().datetime({ offset: true }).optional().describe("The next page: the previous answer's next_cursor."),
+    full: z.boolean().optional().describe("true = each job's full row (settings, via, references). Default: the compact row."),
+  },
+  feed_trash: {
+    ids: z.array(jobRef).min(1).max(TRASH_MAX_IDS).describe(`1–${TRASH_MAX_IDS} job ids: a uuid, 4+ hex of it, or an output id ("5e35/c-005").`),
+  },
+  feed_restore: {
+    ids: z.array(jobRef).min(1).max(TRASH_MAX_IDS).describe(`1–${TRASH_MAX_IDS} job ids in Trash (list_feed with include: "trash" shows them).`),
   },
 } as const;
 
@@ -288,5 +360,44 @@ export function registerSaved(server: McpServer, ctx: McpCtx, deps: Partial<Save
           return { path: slashes(f.path), ...(await deleteFolder(db(), u, f.id, !!args.force)) };
         }),
       ),
+  );
+
+  server.registerTool(
+    "list_feed",
+    {
+      title: "List feed",
+      description:
+        "The Feed as the owner sees it, newest first: every job except failed / cancelled ones (list_jobs has those) and the ones " +
+        'in Trash. include: "trash" adds the Trash, each such job with trashed_at. Compact like get_job (full: true = the full ' +
+        "row); filters mode, character_id; a full page answers next_cursor (pass it as cursor). Free, reads only.",
+      inputSchema: SAVED_SHAPES.list_feed,
+      annotations: { readOnlyHint: true },
+    },
+    async (args) => answer("list_feed", () => run(() => listFeedTool(d.trash(ctx.admin), u, args))),
+  );
+
+  server.registerTool(
+    "feed_trash",
+    {
+      title: "Move to Trash",
+      description:
+        "Move jobs out of the Feed into Saved › Trash — nothing is deleted, no file is touched; History and Costs keep them; " +
+        "feed_restore brings them back. A job already in Trash is counted in `already`; an id that names none of the owner's " +
+        "jobs is listed in `missing`. Answers {trashed, already, missing}. Free.",
+      inputSchema: SAVED_SHAPES.feed_trash,
+    },
+    async (args) => answer("feed_trash", () => run(() => feedTrashTool(d, ctx.admin, u, args.ids))),
+  );
+
+  server.registerTool(
+    "feed_restore",
+    {
+      title: "Restore from Trash",
+      description:
+        "Bring jobs back from Saved › Trash into the Feed (the Trash's one action — it is never emptied). A job not in Trash is " +
+        "counted in `already`; an id that names none of the owner's jobs is listed in `missing`. Answers {restored, already, missing}. Free.",
+      inputSchema: SAVED_SHAPES.feed_restore,
+    },
+    async (args) => answer("feed_restore", () => run(() => feedRestoreTool(d, ctx.admin, u, args.ids))),
   );
 }

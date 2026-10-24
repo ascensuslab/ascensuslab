@@ -11,6 +11,15 @@
 //       store untouched); a folder holding saves is refused without force
 //   (h) the routes' bodies: every reader's accepted shape and its refusals' words
 //   (i) the URL (/saved?folder&type&character&sort&q) and the views (the picker's rows, "Already here", the pane, the For)
+//   (k) AR5 (2026-10-24) the Trash: the body reader; Move to Trash over the memory (the ONE system folder made on first
+//       use, one pointer per row, trashed_at set; already / missing; another owner's row never touched); the system folder
+//       kept out of every SV1 rule (the tree, a path, rename / move / delete → "No such folder"; a folder of one's own
+//       named "Trash" beside it); the reels' pointers only in `saves`; Restore (trashed_at cleared, the pointers gone);
+//       the list newest trashed first, the count; phase-bk missing → TrashMissingError, nothing written, the routes'
+//       503 { setup } and the tree's { count 0, ready false }; the query shapes the database is asked (a recording
+//       client: the Trash reads, the folder upsert, the pointers, list_feed's filters + its fallback without the column,
+//       dbSaved's `system is null` + its fallback); the Feed's rule (feedShowsRow, the filter value, isMissingColumn);
+//       the URL ?folder=trash; the pane's Trash row (rendered)
 //                                                                       npm run saved:golden   (exit 0 = N/N OK)
 globalThis.fetch = (async (input: unknown) => {
   throw new Error(`the golden tried the network: ${String(input).slice(0, 80)}`);
@@ -269,6 +278,205 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(j) Trending's answers without the table: the items untouched (no bookmark, no failure)", (await S.withSaved(U, items, admin))[0] === items[0], true);
   const r404 = savedFail(new S.SavedRefusal(M.SAVED_ERR.noFolder, 404));
   check("(j) a refusal keeps its status and words", [r404.status, await r404.json()], [404, { error: M.SAVED_ERR.noFolder }]);
+}
+
+// ── (k) AR5: the Trash ───────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const TM = await import("@/lib/saved/trashModel");
+  const TS = await import("@/lib/saved/trash");
+  const { MemTrash } = await import("./saved-memdb");
+  const { trashFail } = await import("@/lib/saved/route");
+  const G = (n: number) => `9e000000-0000-4000-8000-00000000000${n}`;
+
+  // the body reader
+  check("(k) readTrashIds: lower case, deduped, in order", TM.readTrashIds({ ids: [G(1).toUpperCase(), G(2), G(1)] }), { ok: [G(1), G(2)] });
+  check("(k) readTrashIds: the refusals in words", [TM.readTrashIds(null), TM.readTrashIds({ ids: [] }), TM.readTrashIds({ ids: ["5e35"] }), TM.readTrashIds({ ids: Array.from({ length: 201 }, () => G(1)) })], [
+    { error: "Send { ids: [job ids] }." }, { error: "ids: 1–200 job ids (as list_feed / list_jobs give them)." }, { error: "ids: 1–200 job ids (as list_feed / list_jobs give them)." }, { error: "ids: 1–200 job ids (as list_feed / list_jobs give them)." },
+  ]);
+
+  // Move to Trash over the memory
+  const mem = new MemSaved();
+  const tr = new MemTrash(mem);
+  tr.add(U, G(1), { created_at: "2026-10-24T08:01:00.000Z" });
+  tr.add(U, G(2), { created_at: "2026-10-24T08:02:00.000Z", mode: "swap", image_urls: ["a/output_0.png", "a/output_1.png"] });
+  tr.add(U, G(3), { created_at: "2026-10-24T08:03:00.000Z" });
+  tr.add(OTHER, G(4));
+  await S.createFolder(mem, U, "Anna", null);
+  const t1 = await TS.trashRows(tr, U, [G(1), G(2), G(4), G(9)], "2026-10-24T09:00:00.000Z");
+  check("(k) Move to Trash: 2 trashed; another owner's row and an unknown id = missing", t1, { trashed: 2, already: 0, missing: [G(4), G(9)] });
+  check("(k) … trashed_at set on the two, the other owner's row untouched", [tr.gens.get(G(1))!.trashed_at, tr.gens.get(G(2))!.trashed_at, tr.gens.get(G(4))!.trashed_at, tr.gens.get(G(3))!.trashed_at], ["2026-10-24T09:00:00.000Z", "2026-10-24T09:00:00.000Z", null, null]);
+  const tf = tr.trashFolderOf(U);
+  check("(k) … the ONE system folder made on first use: 'Trash', top level", [!!tf, tf?.name, tf?.parent_id, tf?.system, mem.folderRows.filter((f) => f.system === "trash").length], [true, "Trash", null, "trash", 1]);
+  check("(k) … one pointer per row (generation_id set, item_id null), in the Trash folder", tr.pointersOf(U).map((r) => [r.folder_id === tf?.id, r.generation_id, r.item_id]), [[true, G(1), null], [true, G(2), null]]);
+  const t2 = await TS.trashRows(tr, U, [G(1), G(3)], "2026-10-24T09:05:00.000Z");
+  check("(k) a second Move: the one already there = already (its time kept), no second folder, no second pointer", [t2, tr.gens.get(G(1))!.trashed_at, mem.folderRows.filter((f) => f.system === "trash").length, tr.pointersOf(U).length], [
+    { trashed: 1, already: 1, missing: [] }, "2026-10-24T09:00:00.000Z", 1, 3,
+  ]);
+
+  // the system folder stays out of every SV1 rule
+  const t = await S.tree(mem, U);
+  check("(k) the Saved tree: the owner's folders only (no Trash), its reels count untouched by Trash pointers", [M.flatTree(t.folders).map((f) => f.name), t.folder_count, t.reels], [["Anna"], 1, 0]);
+  check("(k) saves(): the reels' pointers only", (await mem.saves(U)).length, 0);
+  check("(k) Trash by path / rename / move / delete → No such folder", [
+    await refused(S.resolveFolderRef(mem, U, "Trash")), await refused(S.renameFolder(mem, U, tf!.id, "Bin")), await refused(S.moveFolder(mem, U, tf!.id, null)), await refused(S.deleteFolder(mem, U, tf!.id, true)),
+  ], [[404, M.SAVED_ERR.noFolder], [404, M.SAVED_ERR.noFolder], [404, M.SAVED_ERR.noFolder], [404, M.SAVED_ERR.noFolder]]);
+  check("(k) no save into Trash, no nesting under it", [await refused(S.saveItems(mem, U, tf!.id, ["profile:instagram:AAA1"])), await refused(S.createFolder(mem, U, "x", tf!.id))], [[404, M.SAVED_ERR.noFolder], [404, M.SAVED_ERR.noFolder]]);
+  const own = await S.createFolder(mem, U, "Trash", null);
+  check("(k) a folder of one's own named 'Trash' sits beside the system one (the sibling rule covers own folders only)", [own.path, (await S.resolveFolderRef(mem, U, "trash")).id === own.id], ["Trash", true]);
+
+  // the list, the count, Restore
+  const l1 = await TS.listTrash(tr, U);
+  check("(k) the Trash: newest trashed first, the total; the count; History's ids", [l1.rows.map((r) => r.id), l1.total, await tr.count(U), (await TS.trashedIds(tr, U)).ids.sort()], [[G(3), G(1), G(2)], 3, 3, [G(1), G(2), G(3)]]);
+  check("(k) the tree's Trash row: { count, ready }", await TS.trashInfo(tr, U), { count: 3, ready: true });
+  const r1 = await TS.restoreRows(tr, U, [G(1), G(4), G(9)]);
+  check("(k) Restore: back in the Feed; another owner's / unknown = missing", r1, { restored: 1, already: 0, missing: [G(4), G(9)] });
+  check("(k) … trashed_at cleared, its pointer gone, the others kept", [tr.gens.get(G(1))!.trashed_at, tr.pointersOf(U).map((r) => r.generation_id).sort()], [null, [G(2), G(3)]]);
+  const r2 = await TS.restoreRows(tr, U, [G(1)]);
+  check("(k) Restore of a row not in Trash = already", r2, { restored: 0, already: 1, missing: [] });
+  check("(k) nothing is ever deleted: every generations row still there", [...tr.gens.keys()].sort(), [G(1), G(2), G(3), G(4)]);
+
+  // list_feed's rows over the memory
+  tr.add(U, G(5), { created_at: "2026-10-24T08:05:00.000Z", status: "failed" });
+  tr.add(U, G(6), { created_at: "2026-10-24T08:06:00.000Z", status: "cancelled" });
+  tr.add(U, G(7), { created_at: "2026-10-24T08:07:00.000Z", status: "processing" });
+  const f1 = await TS.feedRows(tr, U, { trash: false, limit: 20 });
+  const f2 = await TS.feedRows(tr, U, { trash: true, limit: 20 });
+  check("(k) the Feed's rows: no failed / cancelled, none in Trash; a running one stays", f1.rows.map((r) => r.id), [G(7), G(1)]);
+  check("(k) … include the Trash: the trashed ones too, each with trashed_at", f2.rows.map((r) => `${r.id.slice(-1)}:${r.trashed_at ? "T" : "-"}`), ["7:-", "3:T", "2:T", "1:-"]);
+
+  // phase-bk missing
+  const mem2 = new MemSaved();
+  const tr2 = new MemTrash(mem2);
+  tr2.add(U, G(1));
+  tr2.missing = true;
+  let e1: unknown = null;
+  try {
+    await TS.trashRows(tr2, U, [G(1)]);
+  } catch (e) {
+    e1 = e;
+  }
+  check("(k) phase-bk missing: Move → TrashMissingError in words, nothing written", [e1 instanceof TS.TrashMissingError, (e1 as Error)?.message, tr2.gens.get(G(1))!.trashed_at, mem2.folderRows.length, mem2.saveRows.length], [true, "The Trash migration is not applied yet — nothing was moved.", null, 0, 0]);
+  const res = trashFail(e1);
+  check("(k) … the routes answer 503 { error, setup: true }", [res.status, await res.json()], [503, { error: "The Trash migration is not applied yet — nothing was moved.", setup: true }]);
+  check("(k) … the tree's Trash row still shows (count 0, ready false); History's ids: none", [await TS.trashInfo(tr2, U), await TS.trashedIds(tr2, U)], [{ count: 0, ready: false }, { ids: [], ready: false }]);
+  const f3 = await TS.feedRows(tr2, U, { trash: false, limit: 5 });
+  check("(k) … list_feed's rows: the Feed as before (trashReady false)", [f3.rows.map((r) => r.id), f3.trashReady], [[G(1)], false]);
+
+  // the query shapes (a recording client — the calls the database is asked, in order)
+  type Call = [string, ...unknown[]];
+  const recorder = (answer: (table: string, calls: Call[]) => { data?: unknown; error?: unknown; count?: number }) => {
+    const log: { table: string; calls: Call[] }[] = [];
+    const admin = {
+      from(table: string) {
+        const calls: Call[] = [];
+        log.push({ table, calls });
+        const q: Record<string, unknown> = {};
+        for (const k of ["select", "eq", "in", "is", "not", "order", "range", "limit", "lt", "gt", "update", "upsert", "delete", "insert", "single", "maybeSingle"])
+          q[k] = (...a: unknown[]) => (calls.push([k, ...a]), q);
+        (q as { then: unknown }).then = (res: (v: unknown) => void) => res({ data: null, error: null, count: null, ...answer(table, calls) });
+        return q;
+      },
+    } as unknown as import("@supabase/supabase-js").SupabaseClient;
+    return { admin, log };
+  };
+  const shape = (log: { table: string; calls: Call[] }[]) => log.map((x) => `${x.table}: ${x.calls.map(([k, ...a]) => `${k}(${a.map((v) => JSON.stringify(v)).join(", ")})`).join(".")}`);
+  {
+    const { admin, log } = recorder((table, calls) => (table === "saved_folders" && calls.some((c) => c[0] === "upsert") ? {} : table === "saved_folders" ? { data: log.filter((x) => x.table === "saved_folders").length > 1 ? [{ id: "f-trash" }] : [] } : { data: [{ id: G(1), trashed_at: null }] }));
+    await TS.trashRows(TS.dbTrash(admin), U, [G(1)], "2026-10-24T09:00:00.000Z");
+    check("(k) the queries of Move to Trash (the rows, the folder made once, the pointers, the mark)", shape(log), [
+      `generations: select("id, trashed_at").eq("user_id", "${U}").is("archived_at", null).in("id", ["${G(1)}"])`,
+      `saved_folders: select("id").eq("user_id", "${U}").eq("system", "trash").limit(1)`,
+      `saved_folders: upsert({"user_id":"${U}","parent_id":null,"name":"Trash","system":"trash"}, {"onConflict":"user_id,system","ignoreDuplicates":true})`,
+      `saved_folders: select("id").eq("user_id", "${U}").eq("system", "trash").limit(1)`,
+      `saved_items: upsert([{"user_id":"${U}","folder_id":"f-trash","generation_id":"${G(1)}","item_id":null}], {"onConflict":"user_id,folder_id,generation_id","ignoreDuplicates":true})`,
+      `generations: update({"trashed_at":"2026-10-24T09:00:00.000Z"}).eq("user_id", "${U}").in("id", ["${G(1)}"])`,
+    ]);
+  }
+  {
+    const { admin, log } = recorder((table) => (table === "generations" ? { data: [{ id: G(1), trashed_at: "2026-10-24T09:00:00.000Z" }] } : {}));
+    await TS.restoreRows(TS.dbTrash(admin), U, [G(1)]);
+    check("(k) the queries of Restore (the rows, the mark cleared, the pointers removed)", shape(log), [
+      `generations: select("id, trashed_at").eq("user_id", "${U}").is("archived_at", null).in("id", ["${G(1)}"])`,
+      `generations: update({"trashed_at":null}).eq("user_id", "${U}").in("id", ["${G(1)}"])`,
+      `saved_items: delete().eq("user_id", "${U}").in("generation_id", ["${G(1)}"])`,
+    ]);
+  }
+  {
+    const { admin, log } = recorder(() => ({ data: [], count: 0 }));
+    const db = TS.dbTrash(admin);
+    await db.list(U, 500);
+    await db.count(U);
+    await db.feed(U, { trash: false, limit: 20, mode: "video", characterId: ELENA, cursor: "2026-10-24T08:00:00Z" });
+    await db.feed(U, { trash: true, limit: 5 });
+    const COLS = "id, provider_job_id, status, prompt, mode, model, params, image_urls, error, created_at, completed_at, character_id";
+    check("(k) the queries of the Trash view, the count and list_feed (the Feed's filters)", shape(log), [
+      `generations: select("${COLS}, trashed_at", {"count":"exact"}).eq("user_id", "${U}").is("archived_at", null).not("trashed_at", "is", null).order("trashed_at", {"ascending":false}).limit(500)`,
+      `generations: select("id", {"count":"exact"}).eq("user_id", "${U}").is("archived_at", null).not("trashed_at", "is", null).limit(1)`,
+      `generations: select("${COLS}, trashed_at").eq("user_id", "${U}").is("archived_at", null).is("dismissed_at", null).not("status", "in", "(failed,error,cancelled)").is("trashed_at", null).eq("mode", "video").eq("character_id", "${ELENA}").lt("created_at", "2026-10-24T08:00:00Z").order("created_at", {"ascending":false}).limit(20)`,
+      `generations: select("${COLS}, trashed_at").eq("user_id", "${U}").is("archived_at", null).is("dismissed_at", null).not("status", "in", "(failed,error,cancelled)").order("created_at", {"ascending":false}).limit(5)`,
+    ]);
+  }
+  {
+    const NOCOL = { code: "42703", message: "column generations.trashed_at does not exist" };
+    const { admin, log } = recorder((_t, calls) => (calls.some((c) => c[0] === "select" && String(c[1]).includes("trashed_at")) ? { error: NOCOL } : { data: [] }));
+    const got = await TS.dbTrash(admin).feed(U, { trash: false, limit: 20 });
+    check("(k) list_feed before phase-bk: asked again without the column (trashReady false)", [got.trashReady, log.length, shape(log)[1].includes("trashed_at")], [false, 2, false]);
+    let e: unknown = null;
+    try {
+      await TS.dbTrash(admin).feed(U, { trash: true, limit: 20 });
+    } catch (x) {
+      e = x;
+    }
+    check("(k) … include the Trash before phase-bk → TrashMissingError ('nothing is in Trash')", [e instanceof TS.TrashMissingError, (e as Error)?.message], [true, "The Trash migration is not applied yet — nothing is in Trash."]);
+    let e2: unknown = null;
+    try {
+      await TS.dbTrash(admin).rows(U, [G(1)]);
+    } catch (x) {
+      e2 = x;
+    }
+    check("(k) … the Move's first read → TrashMissingError (nothing written)", [e2 instanceof TS.TrashMissingError, log.filter((x) => x.calls.some((c) => c[0] === "update" || c[0] === "upsert")).length], [true, 0]);
+  }
+  {
+    // dbSaved's folders: the owner's own (system is null); before phase-bk asked again without it
+    const NOCOL = { code: "42703", message: "column saved_folders.system does not exist" };
+    const { admin, log } = recorder((_t, calls) => (calls.some((c) => c[0] === "is" && c[1] === "system") ? { error: NOCOL } : { data: [] }));
+    await S.dbSaved(admin).folders(U);
+    check("(k) dbSaved.folders: `system is null`, then (column missing) the plain read", shape(log), [
+      `saved_folders: select("id, parent_id, name, sort, created_at, updated_at").eq("user_id", "${U}").is("system", null).order("created_at", {"ascending":true}).order("id", {"ascending":true}).range(0, 999)`,
+      `saved_folders: select("id, parent_id, name, sort, created_at, updated_at").eq("user_id", "${U}").order("created_at", {"ascending":true}).order("id", {"ascending":true}).range(0, 999)`,
+    ]);
+  }
+
+  // the Feed's rule, the schema check, the URL
+  check("(k) feedShowsRow: failed / error / cancelled / in Trash out; running and done in", [
+    { status: "failed" }, { status: "error" }, { status: "cancelled" }, { status: "completed", trashed_at: "x" }, { status: "processing" }, { status: "pending" }, { status: "completed", trashed_at: null },
+  ].map((r) => TM.feedShowsRow(r)), [false, false, false, false, true, true, true]);
+  check("(k) the Feed's status filter value", TM.FEED_HIDDEN_IN, "(failed,error,cancelled)");
+  check("(k) isMissingColumn: 42703 / PGRST204 yes; a missing table, other errors, none: no", [
+    TM.isMissingColumn({ code: "42703", message: "" }), TM.isMissingColumn({ code: "PGRST204", message: "" }), TM.isMissingColumn({ code: "PGRST205", message: "Could not find the table" }), TM.isMissingColumn({ code: "23505", message: "dup" }), TM.isMissingColumn(null),
+  ], [true, true, false, false, false]);
+  const tu = M.readSavedUrl(new URLSearchParams("folder=trash"));
+  check("(k) the URL ?folder=trash: the Trash (no folder id), written back", [tu.trash, tu.folder, M.savedSearch(tu), M.savedSearch({ ...tu, trash: false })], [true, null, "folder=trash", ""]);
+  check("(k) the words", [TM.TRASH_COPY.move(2), TM.TRASH_COPY.move(0), TM.TRASH_COPY.restore(3), TM.TRASH_COPY.meta(1), TM.TRASH_COPY.moved(2), TM.TRASH_ERR.missing], [
+    "Move 2 to Trash", "Move to Trash", "Restore 3", "1 in Trash", "Moved 2 to Trash", "The Trash migration is not applied yet — nothing was moved.",
+  ]);
+
+  // the pane's Trash row (rendered)
+  const { createElement: h } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const TreeMod = await import("@/components/saved/SavedTree");
+  const SavedTree = (typeof TreeMod.default === "function" ? TreeMod.default : (TreeMod.default as unknown as { default: typeof TreeMod.default }).default);
+  const nodes = M.buildTree([{ id: "a", parent_id: null, name: "Anna", sort: 0, created_at: "" }], []);
+  const noop = async () => null;
+  const pane = (trashOn: boolean, count: number) =>
+    renderToStaticMarkup(h(SavedTree, { tree: nodes, reels: 0, selected: trashOn ? "trash" : null, open: new Set<string>(), onToggle: () => {}, onSelect: () => {}, onCreate: noop, onRename: noop, onMoveFolder: () => {}, onDelete: noop, trash: { count }, trashOn, onTrash: () => {} }));
+  const p1 = pane(false, 3);
+  const rows = [...p1.matchAll(/data-folder="([^"]*)"/g)].map((m) => m[1]);
+  check("(k) the pane: All saved, the folders, then Trash LAST", rows, ["", "a", "trash"]);
+  const trow = p1.slice(p1.indexOf('data-folder="trash"') - 200);
+  check("(k) the Trash row: the name, the count, no ⋯ menu, no chevron button", [trow.includes(">Trash<"), trow.includes('<span class="k">3</span>'), trow.includes("data-folder-menu"), trow.includes('<button type="button" class="svd-cv"')], [true, true, false, false]);
+  const p2 = pane(true, 0);
+  check("(k) Trash open: its row lit, All saved not; no count at 0", [/class="lib-frow svd-trow on" aria-current="true"/.test(p2), /class="lib-frow on"/.test(p2), p2.slice(p2.indexOf('data-folder="trash"')).includes('class="k"')], [true, false, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

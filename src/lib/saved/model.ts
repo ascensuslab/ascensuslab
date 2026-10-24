@@ -350,13 +350,15 @@ export function sortEntries(entries: readonly SavedEntry[], sort: SavedSort): Sa
 }
 
 // ── the URL ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-export type SavedUrl = SavedFilters & { folder: string | null };
+/** AR5: `?folder=trash` = Saved › Trash (the system folder — its id is not in the URL; it may not exist yet) */
+export type SavedUrl = SavedFilters & { folder: string | null; trash?: boolean };
 export function readSavedUrl(sp: URLSearchParams): SavedUrl {
   const folder = sp.get("folder");
   const type = sp.get("type");
   const character = sp.get("character");
   const sort = sp.get("sort") as SavedSort | null;
   return {
+    ...(folder === "trash" ? { trash: true } : {}),
     folder: isUuid(folder) ? folder.toLowerCase() : null,
     type: type === "reel" || type === "carousel" ? type : null,
     character: isUuid(character) ? character.toLowerCase() : null,
@@ -367,7 +369,8 @@ export function readSavedUrl(sp: URLSearchParams): SavedUrl {
 /** the query string (defaults left out) */
 export function savedSearch(u: SavedUrl): string {
   const sp = new URLSearchParams();
-  if (u.folder) sp.set("folder", u.folder);
+  if (u.trash) sp.set("folder", "trash");
+  else if (u.folder) sp.set("folder", u.folder);
   if (u.type) sp.set("type", u.type);
   if (u.character) sp.set("character", u.character);
   if (u.sort !== "saved") sp.set("sort", u.sort);

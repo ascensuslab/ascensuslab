@@ -662,6 +662,18 @@ The kinds are the Library's top folders (outfit → `outfits`, background → `b
 `mcp:carousel-golden` 108 · `mcp:models-golden` 109 · `mcp:notes-golden` 48 (pins 80 tools) · `workflows:nodes-golden` 274 —
 the counts before / after and why: the slice's NOTES.md.
 
+## The Feed's Trash (AR5, 2026-10-24 — docs/SAVED.md "Trash (AR5)")
+
+Three free primitives in the saved group (`src/lib/mcp/tools/saved.ts`; 89 → **92 tools**), through the same store as the
+Feed's Select mode (`src/lib/saved/trash.ts`). Nothing is ever deleted: a job "in Trash" has `generations.trashed_at` set and
+a pointer in the owner's Trash folder (Saved › Trash); History, Costs and `list_jobs` keep listing it.
+
+| Tool | Input | Answer | Refused |
+|---|---|---|---|
+| `list_feed` | `include?: "trash"`, `mode?`, `character_id?`, `limit?` (1–100, 20), `cursor?`, `full?` | `{jobs (get_job's compact view; + trashed_at for a job in Trash), count, next_cursor?}` — no failed / error / cancelled job, nothing in Trash unless `include: "trash"` | `include: "trash"` before phase-bk ("The Trash migration is not applied yet — nothing is in Trash.") |
+| `feed_trash` | `ids` (1–200 job ids — a uuid, 4+ hex, an output id) | `{trashed, already, missing}` (already = in Trash before; missing = names none of the owner's jobs) | before phase-bk ("The Trash migration is not applied yet — nothing was moved.") |
+| `feed_restore` | `ids` (1–200) | `{restored, already, missing}` (already = not in Trash) | before phase-bk |
+
 ## Known gaps (named, accepted 2026-10-02)
 - ~~The guard is best-effort: two parallel paid calls can each pass by one job / one estimate.~~ Closed 2026-10-12 (E3, the atomic guard above).
 - `continue_run`'s claim (the run row already exists, so nothing covers it) counts for its 6 minutes on top of the paid step it starts — conservative (it fails closed by one job / the run's remaining estimate, for ≤ 6 min).

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { failed } from "@/lib/apiRoute";
 import { SAVED_ERR } from "@/lib/saved/model";
 import { SavedMissingError, SavedRefusal } from "@/lib/saved/store";
+import { TrashMissingError } from "@/lib/saved/trash";
 
 /** a refusal → its status + words; the tables missing → 503 { error, setup: true } (the tab: "Saved is being set up") */
 export function savedFail(err: unknown): NextResponse {
@@ -12,3 +13,10 @@ export function savedFail(err: unknown): NextResponse {
 }
 
 export const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
+
+/** AR5: the Trash routes' failure — phase-bk not applied → 503 { error ("The Trash migration is not applied yet …"),
+ *  setup: true } (nothing was written); else as savedFail */
+export function trashFail(err: unknown): NextResponse {
+  if (err instanceof TrashMissingError) return NextResponse.json({ error: err.message, setup: true }, { status: 503 });
+  return failed(err);
+}

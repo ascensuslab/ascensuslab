@@ -164,6 +164,16 @@ function Avatar({ url, size }: { url: string | null; size: number }) {
   );
 }
 
+/** AR5: "in Trash" — a row the owner moved out of the Feed (History keeps it) */
+function TrashChip({ text }: { text: string | null }) {
+  return text ? (
+    <span className="hh-trash" title={TRASH_TIP} data-trash-chip>
+      {text}
+    </span>
+  ) : null;
+}
+const TRASH_TIP = "Moved out of the Feed — Saved › Trash has Restore";
+
 function Result({ r }: { r: HistRun }) {
   const c = rowCells(r);
   return (
@@ -178,6 +188,7 @@ function Result({ r }: { r: HistRun }) {
           ) : (
             <span className="bad">{c.bad}</span>
           ))}
+        <TrashChip text={c.trash} />
       </div>
       {c.running && (
         <div className="hh-bar">
@@ -317,6 +328,7 @@ function Card({ r, a }: { r: HistRun; a: ViewActions }) {
       <div className="r">
         <span className="ok">{c.ok}</span>
         {c.bad && <span className="bad">{c.bad}</span>}
+        <TrashChip text={c.trash} />
         <span className="sp" />
         <span className="spent num">{c.spent ?? ""}</span>
       </div>
@@ -460,6 +472,7 @@ function PhoneLines({ r }: { r: HistRun }) {
       <span className="l3 num">
         <span className="ok">{c.ok}</span>
         {c.bad && <span className="bad">{c.bad}</span>}
+        <TrashChip text={c.trash} />
       </span>
     </span>
   );
@@ -610,6 +623,7 @@ function PhoneCard({ r, a }: { r: HistRun; a: ViewActions }) {
       <span className="l3 num">
         <span className="ok">{c.ok}</span>
         {c.bad && <span className="bad">{c.bad}</span>}
+        <TrashChip text={c.trash} />
         <span className="fl" />
         <span className="sp">{c.spent ?? ""}</span>
       </span>
@@ -679,6 +693,7 @@ function PhoneStripRow({ r, a }: { r: HistRun; a: ViewActions }) {
           <span className="l3 num">
             <span className="ok">{c.ok}</span>
             {c.bad && <span className="bad">{c.bad}</span>}
+            <TrashChip text={c.trash} />
           </span>
         </div>
         <button type="button" className="hp-copy" aria-label={copied ? PC.copied : PC.copyRun(r.short)} onClick={() => a.onCopy(r)} data-act="copy">

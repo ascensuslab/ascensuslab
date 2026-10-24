@@ -73,7 +73,7 @@ reels · Open` in the rail (the set bar: a toast with Open), no navigation; the 
   at Run exactly as a Trending pick (`Editor.tsx`).
 - The Copy sheet: the Saved set bar's Copy with… hands the selected reels to the sheet as Trending's does.
 
-## MCP (`src/lib/mcp/tools/saved.ts` — 89 tools)
+## MCP (`src/lib/mcp/tools/saved.ts` — 89 tools; AR5 adds the Feed's Trash below — 92)
 `list_saved_folders` · `list_saved {folder?, recursive?, type?, character?, limit}` (compact: id · handle · seconds · folder
 · also_in · for · note · done_for · saved_at) · `save_items {folder (id or path, created when missing), ids, character?,
 note?}` · `unsave_items` · `move_saved {from, to (created when missing), ids}` · `create_saved_folder {path}` ·
@@ -88,3 +88,87 @@ note?}` · `unsave_items` · `move_saved {from, to (created when missing), ids}`
 - The folder ⋯ menu on the phone sits in the folder sheet (no drag on the phone).
 - `sort` on folders / saves is stored but not editable yet (folders by name; saves newest first).
 - The list reads up to 1 000 saves per view (`LIST_MAX`); paging when someone holds more.
+
+## Trash (AR5, 2026-10-24)
+
+Daniel, 2026-10-24 (Adam's review): "nobody can really delete — you can just move it from the feed to the saved … failed
+generations: fine [hidden]". Brief: `opus5-changes/2026-10-24-adam-review/BRIEFS.md` "AR5"; notes + patch:
+`opus5-changes/2026-10-24-adam-review/ar5/`. Walk: `design/showcase/ar5-walk.mjs` (shots `design/showcase/ar5/`).
+
+**The rule — nothing is ever deleted.** "Move to Trash" takes a Feed row out of the Feed: `generations.trashed_at` is
+set and a POINTER to the row (`saved_items.generation_id`) sits in the owner's Trash folder. Trash has ONE verb, **Restore**
+(trashed_at back to null, the pointer gone) — no empty, no delete, no move; no file is touched (originals are sacred).
+History and Costs keep every row (History: an "in Trash" chip); only the Feed, its lightbox rail and the MCP's
+`list_feed` leave a trashed row out. Failed / error / cancelled rows never show in the Feed at all (History keeps them,
+its Failed pill as before); a running row stays until it settles — when it fails, it leaves.
+
+### Data — `supabase/phase-bk-trash.sql` (FOR DANIEL TO REVIEW AND RUN — not applied by the agent)
+- `generations.trashed_at timestamptz` + `generations_trash_idx (user_id, trashed_at desc) where trashed_at is not null`
+  (the Trash view, its count, History's chip). The Feed's `trashed_at is null` rides the existing `generations_live_idx`.
+- `saved_folders.system text` — `'trash'` = the owner's Trash: ONE per owner (`saved_folders_system_idx` unique
+  (user_id, system)), top level (the check), made by the app on first use. The sibling-name index is rebuilt for the
+  owner's own folders only (`where system is null`): a folder of one's own called "Trash" sits beside it.
+- `saved_items.item_id` nullable + `saved_items.generation_id uuid → generations(id) on delete cascade`; the check
+  `saved_items_one_target` (exactly one of item_id / generation_id); `saved_items_generation_key` unique (user_id,
+  folder_id, generation_id); the insert / update policies also require the generation to be the user's own.
+
+### Code
+- `src/lib/saved/trashModel.ts` (pure): the words (`TRASH_COPY`, `TRASH_ERR`), the Feed's rule (`FEED_HIDDEN_STATUSES`,
+  `feedShowsRow`, `FEED_HIDDEN_IN`), `readTrashIds`, `isMissingColumn`.
+- `src/lib/saved/trash.ts` (server): `trashRows` (the rows → the folder made once → the pointers → the mark; `already`,
+  `missing`), `restoreRows`, `listTrash`, `trashInfo` (the tree's row: `{count, ready}`), `trashedIds` (History),
+  `feedRows` (list_feed), `trashReadyServer` (is phase-bk there — one probe per instance, kept). `TrashDb` = `dbTrash(admin)`
+  or the goldens' `MemTrash` (`scripts/saved-memdb.ts`).
+- `src/lib/saved/store.ts`: the system folder is kept out of every SV1 rule — `folders` reads `system is null` (so Trash is
+  never renamed, moved, nested, deleted, saved into or reached by a path), `saves` the reels' pointers only.
+- Routes (session auth): `GET /api/saved/trash` → `{rows, total, ready}` (the Trash, newest trashed first) · `GET
+  /api/saved/trash?ids=1` → `{ids, ready}` (History) · `POST /api/saved/trash {ids}` → `{trashed, already, missing}` ·
+  `POST /api/saved/trash/restore {ids}` → `{restored, already, missing}` · `GET /api/saved/folders` adds `trash: {count,
+  ready}`.
+
+### The Feed (`src/components/feed/`)
+- The reads (`useJobsFeed`): `status not in (failed,error,cancelled)` always; `trashed_at is null` once phase-bk is there —
+  the Feed's page asks the server (`trashReadyServer`) and hands `trashReady` down, so the browser never asks for a column
+  that is not there (no refused read in its console). A Realtime payload of a failed / cancelled / trashed row takes its
+  card out. `feedItems.feedJobsOf` leaves a failed card out (the swap poll's) and the rows moved here.
+- **Select mode** (Trending's H3 parts — `TrendingSelect` `SetBarFrame` / `PhoneSelSummaryFrame` / `PhoneSelBarFrame`):
+  the strip's `Select` after Filter (the phone: Select / Done). Desktop: a 44 px band under the strip with the set bar at
+  its right — `{n} selected` · `Select all {n}` · `Clear` · the black **`Move {n} to Trash`**. The phone: the summary line
+  atop the grid + the bottom action bar (Clear · Move {n} to Trash), the tab bar hidden. A click on a finished output picks
+  its ROW (a swap ×2 lights both; `n` counts the outputs that leave); a running output is .45 and waits. Move → the rows
+  leave the Feed and the lightbox rail at once; the toast `Moved 2 to Trash · Open` (→ Saved › Trash). Before phase-bk
+  the verb answers itself: "Not moved to Trash — The Trash migration is not applied yet — nothing was moved." (the
+  selection kept; nothing asked of the route).
+- The filter's Status is Finished · Running (Failed went — a failed row is never in the Feed).
+
+### Saved › Trash — `/saved?folder=trash`
+- The pane: **Trash** last (a hairline above it, the trash glyph, the count of rows) — no chevron, no ⋯ menu, no drop.
+- The view (`src/components/saved/TrashView.tsx`): the outputs as the Feed's own media tiles (FeedGrid — the still, a video
+  plays on hover), always selectable (a click picks the row), header row 1's set bar `{n} selected · Select all · Clear ·
+  Restore {n}` (the phone: the summary + the action bar Clear · Restore {n}); row 2 the count only. Empty: "Nothing in
+  Trash. Outputs moved out of the Feed land here — Restore brings them back." Before phase-bk: "The Trash migration is not
+  applied yet — nothing is in Trash."
+
+### History
+- Every row stays listed; a run holding a trashed row wears the chip **in Trash** (a run of one) / **{n} in Trash** (of
+  several) after its result words — List, Board, Strips and the phone's three (`historyModel.trashChipOf` / `withTrashed`;
+  the ids from `GET /api/saved/trash?ids=1`).
+
+### MCP (+3 → 92 tools; free primitives)
+`list_feed {include?: "trash", mode?, character_id?, limit?, cursor?, full?}` — the Feed as the owner sees it (no failed /
+cancelled, nothing in Trash; `include: "trash"` adds the Trash, each with `trashed_at`; compact like get_job) ·
+`feed_trash {ids}` → `{trashed, already, missing}` · `feed_restore {ids}` → `{restored, already, missing}` (ids as get_job
+takes them). Before phase-bk: feed_trash / feed_restore / include "trash" refused in words; list_feed as before.
+
+### Goldens
+`saved:golden` (k) · `feed:ui-golden` (p) + the filter repinned · `history:ui-golden` TR · `mcp:saved-golden` D ·
+`mcp:notes-golden` (92 tools) · `mcp:reviews-golden` (the other slices' tools named).
+
+### Not done / open
+- The lightbox has no "Move to Trash" row (Select mode is the one way in, as briefed).
+- A character's page, Search and the shell's default ambient still show a trashed row (only the Feed, its rail and
+  list_feed leave it out — the brief's scope).
+- A row the agent trashes that the Feed would not show (a model run with no character) is counted in Trash but has no tile
+  there (the view draws the Feed's set).
+- The folder read skips its `system is null` filter for a minute after it saw the column missing (per server instance):
+  just after phase-bk is applied, a Trash folder made in that minute could show as a plain folder for that long there.

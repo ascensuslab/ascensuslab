@@ -7,10 +7,13 @@
 // bottom (a top-level folder; New subfolder nests). Rename and a new folder are an inline field (Enter keeps, Esc drops).
 // Delete asks first in the menu ("Delete “walking reels”? Its 6 saved reels leave Saved — the reels stay on Trending.").
 // A row takes a dropped reel (desktop drag from the grid — the page moves it there).
+// AR5 (2026-10-24): `Trash` last (a hairline above it; the trash glyph, the count — outputs moved out of the Feed): no
+// chevron, no ⋯ menu, no drop — it is never renamed, moved, nested or deleted; a click opens Saved › Trash.
 
 import { useRef, useState, type ReactNode } from "react";
 import AnchoredPop from "@/components/workflows/editor/AnchoredPop";
 import { MAX_DEPTH, SAVED_COPY, type SavedFolderNode } from "@/lib/saved/model";
+import { TRASH_COPY } from "@/lib/saved/trashModel";
 import { paneRowsOf, type PaneRow } from "@/components/saved/savedView";
 import { Glyph } from "@/components/saved/SavePicker";
 
@@ -18,10 +21,15 @@ export const DRAG_TYPE = "application/x-rs-saved";
 
 type Edit = { kind: "rename"; id: string } | { kind: "new"; parent: string | null } | null;
 
-export default function SavedTree({ tree, reels, selected, open, onToggle, onSelect, onCreate, onRename, onMoveFolder, onDelete, onDrop }: {
+export default function SavedTree({ tree, reels, selected, open, onToggle, onSelect, onCreate, onRename, onMoveFolder, onDelete, onDrop, trash, trashOn = false, onTrash }: {
   tree: readonly SavedFolderNode[];
   reels: number;
   selected: string | null;
+  /** AR5: the Trash row's count (absent = no Trash row) */
+  trash?: { count: number } | null;
+  /** AR5: Saved › Trash is open */
+  trashOn?: boolean;
+  onTrash?: () => void;
   open: ReadonlySet<string>;
   onToggle: (id: string) => void;
   onSelect: (id: string | null) => void;
@@ -57,7 +65,7 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
   return (
     <nav className="svd-tree" aria-label="Folders">
       <div className="list">
-        <button type="button" className={`lib-frow${selected === null ? " on" : ""}`} aria-current={selected === null ? "true" : undefined} onClick={() => onSelect(null)} data-folder="">
+        <button type="button" className={`lib-frow${selected === null && !trashOn ? " on" : ""}`} aria-current={selected === null && !trashOn ? "true" : undefined} onClick={() => onSelect(null)} data-folder="">
           <span className="svd-cv" />
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true" className="ic">
             <path d="M6.5 3.5h11v17l-5.5-4-5.5 4z" />
@@ -115,6 +123,17 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
           <span className="svd-terr" role="alert">
             {error}
           </span>
+        )}
+        {trash && onTrash && (
+          <>
+            <span className="svd-tsep" aria-hidden="true" />
+            <button type="button" className={`lib-frow svd-trow${trashOn ? " on" : ""}`} aria-current={trashOn ? "true" : undefined} onClick={onTrash} data-folder="trash">
+              <span className="svd-cv" />
+              {Glyph.trash(15)}
+              <span className="n">{TRASH_COPY.trash}</span>
+              {trash.count > 0 && <span className="k">{trash.count.toLocaleString("en-US")}</span>}
+            </button>
+          </>
         )}
       </div>
       {edit?.kind === "new" && edit.parent === null ? (

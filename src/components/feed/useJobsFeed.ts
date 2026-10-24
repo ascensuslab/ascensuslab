@@ -26,6 +26,13 @@
 //   · Never another account's: the key and the stored userId are the auth-checked user's (cachedUser);
 //     a snapshot is read only once that user is known, and written only while it is still the same one.
 //   · Older than 24 h, or not parseable → ignored (the next write replaces it); storage refused → no writes.
+// AR5 (2026-10-24 — Daniel: "nobody can really delete … failed generations: fine [hidden]"): the Feed never shows a
+// failed / error / cancelled row, nor one in Trash (generations.trashed_at — phase-bk). Every select below asks
+// `status not in (failed,error,cancelled)` and, once phase-bk is there (`trashReady` — the Feed's page asks the server,
+// so the browser never asks for a missing column), `trashed_at is null` (feedRead: a read refused for the column anyway
+// is asked again without it, and not asked with it for 5 minutes); a Realtime payload for such a row
+// takes its card OUT (a running row stays until it settles; when it fails, it leaves). History, Costs and the character
+// pages are untouched. `dropRows` takes rows out at once (the Feed's Move to Trash).
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -49,6 +56,7 @@ import {
   type SwapHealState,
   type SwapStatusRow,
 } from "@/components/feed/jobsView";
+import { FEED_HIDDEN_IN, feedShowsRow, isMissingColumn } from "@/lib/saved/trashModel";
 
 const creditsChanged = () => window.dispatchEvent(new Event("credits-changed"));
 
@@ -59,6 +67,30 @@ const SWAP_STATUS_TIMEOUT_MS = 35_000;
 const READ_ROWS_TIMEOUT_MS = 15_000;
 /** How often the self-heal looks for cards due (swapHealDue decides; SWAP_HEAL_MS apart per card). */
 const SWAP_HEAL_TICK_MS = 1_000;
+
+// ── the Feed's rule (AR5 — see the header) ──
+/** a select's builder, as feedFilter calls it (the two PostgREST filters the Feed adds) */
+type FeedFilterable = { not: (col: string, op: string, v: string) => FeedFilterable; is: (col: string, v: null) => FeedFilterable };
+/** phase-bk's trashed_at was missing at this time (ms): the filter is left off for a while */
+let noTrashColumnAt = 0;
+const TRASH_RECHECK_MS = 5 * 60_000;
+/** The Feed's filters on a select: no failed / error / cancelled row; nothing in Trash (when the column is there). */
+export function feedFilter<Q>(q: Q, trash: boolean): Q {
+  const f = (q as unknown as FeedFilterable).not("status", "in", FEED_HIDDEN_IN);
+  return (trash ? f.is("trashed_at", null) : f) as unknown as Q;
+}
+/** A Feed select, asked with the Trash filter; when the column is not there (phase-bk not applied), asked again
+ *  without it (nothing is in Trash then). `run(trash)` builds and runs the select. */
+export async function feedRead<R extends { error: { code?: string | null; message: string } | null }>(run: (trash: boolean) => PromiseLike<R>, ready = true): Promise<R> {
+  const trash = ready && Date.now() - noTrashColumnAt > TRASH_RECHECK_MS;
+  const res = await run(trash);
+  if (trash && res.error && isMissingColumn(res.error)) {
+    noTrashColumnAt = Date.now();
+    return run(false);
+  }
+  return res;
+}
+type FeedRow = GenRow & { trashed_at?: string | null };
 
 /** Rows by id, whole (ROW_COLUMNS) — what the swap poll's refetch and the self-heal merge. */
 const readRows = (ids: string[]) =>
@@ -216,7 +248,8 @@ export const afterReads =
     }
   };
 
-export function useJobsFeed() {
+/** `trashReady` (AR5): phase-bk is applied — the selects ask `trashed_at is null` (see the header) */
+export function useJobsFeed(trashReady = false) {
   const [jobs, setJobs] = useState<Job[]>([]);
 
   // The snapshot (see the header): shown beside the state until the mount's reads finished (`liveAs` = the
@@ -255,27 +288,28 @@ export function useJobsFeed() {
   // dismissed_at in every select, and a Realtime payload for a dismissed row takes the card OUT
   // (a clear from another tab or the character page lands here without a reload). History,
   // Costs and the batch monitor keep showing them — this feed is "recent work", not the record.
-  useUserRowsChannel<GenRow>(
+  useUserRowsChannel<FeedRow>(
     "generations",
     "generations-feed",
     (row) => {
       if (row.archived_at) return;
-      if (row.dismissed_at) {
+      if (row.status === "failed") creditsChanged(); // refund landed server-side
+      // AR5: a failed / cancelled row, or one moved to Trash, leaves the Feed (a cleared one too — phase-ah)
+      if (row.dismissed_at || !feedShowsRow(row)) {
         setJobs((prev) => (prev.some((j) => j.dbId === row.id) ? prev.filter((j) => j.dbId !== row.id) : prev));
         return;
       }
       setJobs((prev) => mergeRows(prev, [row]));
-      if (row.status === "failed") creditsChanged(); // refund landed server-side
     },
     afterReads(() => setLiveAs(peekUser()?.id ?? ""), async ({ supabase, cancelled }) => {
       const hydrate = async () => {
-        const { data: rows } = await supabase
-          .from("generations")
-          .select(ROW_COLUMNS)
-          .is("archived_at", null)
-          .is("dismissed_at", null)
-          .order("created_at", { ascending: false })
-          .limit(HYDRATE_LIMIT);
+        const { data: rows } = await feedRead(
+          (trash) =>
+            feedFilter(supabase.from("generations").select(ROW_COLUMNS).is("archived_at", null).is("dismissed_at", null), trash)
+              .order("created_at", { ascending: false })
+              .limit(HYDRATE_LIMIT),
+          trashReady,
+        );
         if (!cancelled() && rows) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
       };
       // The sweep starts now but nothing waits on it for the first render.
@@ -328,26 +362,26 @@ export function useJobsFeed() {
     hydratedKinds.current.add(f);
     (async () => {
       const supabase = createClient();
-      const base = () =>
-        supabase
-          .from("generations")
-          .select(ROW_COLUMNS)
-          .is("archived_at", null)
-          .is("dismissed_at", null)
+      const base = (trash: boolean) =>
+        feedFilter(supabase.from("generations").select(ROW_COLUMNS).is("archived_at", null).is("dismissed_at", null), trash)
           .order("created_at", { ascending: false })
           .limit(HYDRATE_LIMIT);
-      let res =
-        f === "video" || f === "swap"
-          ? await base().or(FEED_BACKFILL[f])
-          : f === "upscale" || f === "carousel"
-            ? await base().eq("mode", f)
-            : await base().or("mode.is.null,mode.neq.video");
+      let res = await feedRead(
+        (trash) =>
+          f === "video" || f === "swap"
+            ? base(trash).or(FEED_BACKFILL[f])
+            : f === "upscale" || f === "carousel"
+              ? base(trash).eq("mode", f)
+              : base(trash).or("mode.is.null,mode.neq.video"),
+        trashReady,
+      );
       // the shape from before (no model runs) when the JSON path was refused
-      if (res.error && (f === "video" || f === "swap")) res = f === "video" ? await base().in("mode", ["video", "upscale"]) : await base().eq("mode", "swap");
+      if (res.error && (f === "video" || f === "swap"))
+        res = await feedRead((trash) => (f === "video" ? base(trash).in("mode", ["video", "upscale"]) : base(trash).eq("mode", "swap")), trashReady);
       const rows = res.data;
       if (rows?.length) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
     })();
-  }, []);
+  }, [trashReady]);
 
   // Slow fallback while anything is active — covers local dev (no reachable
   // webhook) and dropped Realtime connections.
@@ -359,17 +393,17 @@ export function useJobsFeed() {
       if (!active) return;
       await fetch("/api/reconcile", { method: "POST" }).catch(() => {});
       const supabase = createClient();
-      const { data: rows } = await supabase
-        .from("generations")
-        .select(ROW_COLUMNS)
-        .is("archived_at", null)
-        .is("dismissed_at", null)
-        .order("created_at", { ascending: false })
-        .limit(HYDRATE_LIMIT);
+      const { data: rows } = await feedRead(
+        (trash) =>
+          feedFilter(supabase.from("generations").select(ROW_COLUMNS).is("archived_at", null).is("dismissed_at", null), trash)
+            .order("created_at", { ascending: false })
+            .limit(HYDRATE_LIMIT),
+        trashReady,
+      );
       if (rows) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
     }, FALLBACK_MS);
     return () => clearInterval(t);
-  }, []);
+  }, [trashReady]);
 
   // Swap cards: GET /api/swap/status every 3 s while one runs (see the header). A card counts once
   // it has a row id (the optimistic card has one from the click: the row goes in under it within
@@ -454,6 +488,13 @@ export function useJobsFeed() {
     return cleared;
   }, []);
 
+  // AR5: rows moved to Trash leave at once (the route's answer follows; Realtime confirms)
+  const dropRows = useCallback((ids: readonly string[]) => {
+    const gone = new Set(ids);
+    setSeedOff(true); // the snapshot's copies of those cards must not stand in for them
+    setJobs((prev) => (prev.some((j) => j.dbId && gone.has(j.dbId)) ? prev.filter((j) => !(j.dbId && gone.has(j.dbId))) : prev));
+  }, []);
+
   // `jobs` = what the feed shows (the state, plus the snapshot until live); setJobs / patch act on the state
-  return { jobs: shown, setJobs, patch, hydrateFilter, clearFailed };
+  return { jobs: shown, setJobs, patch, hydrateFilter, clearFailed, dropRows };
 }

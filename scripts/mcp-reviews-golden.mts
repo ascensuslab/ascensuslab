@@ -38,7 +38,9 @@ const S3 = "https://storage.realstagram.ai";
 /** tools other Hairline slices register beside A1 (named, so a stray one still fails the count) */
 const OTHER_SLICES = ["export_zip", "list_agency_names", "list_account_types",
   // SV1 (2026-10-19): the Saved folders' tools
-  "list_saved_folders", "list_saved", "save_items", "unsave_items", "move_saved", "create_saved_folder", "rename_saved_folder", "delete_saved_folder"];
+  "list_saved_folders", "list_saved", "save_items", "unsave_items", "move_saved", "create_saved_folder", "rename_saved_folder", "delete_saved_folder",
+  // AR5 (2026-10-24): the Feed's Trash
+  "list_feed", "feed_trash", "feed_restore"];
 
 const db = new FakeDb();
 db.tables.characters.push({ id: ELENA, user_id: U, name: "Elena/Valentine" });

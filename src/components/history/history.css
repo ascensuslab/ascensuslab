@@ -249,3 +249,7 @@
 /* OS1 (2026-10-19): an opened phone row / card's Open in the Studio — one 44 px outline row under the three actions */
 .hp-studio{display:grid;padding:8px 14px 0}
 .hp-acts.board+.hp-studio{padding:0 14px 12px}
+
+/* AR5 (2026-10-24): "in Trash" — a row moved out of the Feed (History keeps it); a quiet outlined chip after the result */
+.hh-trash{display:inline-flex;align-items:center;height:18px;margin-left:6px;padding:0 6px;box-sizing:border-box;border-radius:3px;flex:none;
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:10.5px;font-weight:600;color:var(--m-mute);white-space:nowrap;vertical-align:middle;line-height:1}

@@ -95,6 +95,16 @@
 .fd-stoggles button.on{background:var(--m-btn);color:var(--m-on-btn)}
 .fd-sch:focus-visible,.fd-step:focus-visible,.fd-stoggles button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
 
+/* Select mode (AR5, 2026-10-24 — Trending's H3 parts, trending.css: .tr-setbar / .tr-copyset / .tr-chk / .tr-ring /
+   .tr-abar): a 44 px band under the strip (top 48, the hairline under it, no background — on the veil, as Trending's
+   header rows) holds the set bar at its right; the grid starts under it (it no longer runs under the strip while
+   selecting); a running output .45, not pickable; a picked one the 2 px ink ring */
+.fd-selband{position:fixed;left:0;right:0;top:48px;height:44px;z-index:5;box-sizing:border-box;padding:0 16px;display:flex;align-items:center;
+  box-shadow:inset 0 -1px 0 var(--m-edge-2);font-size:13px;line-height:normal;color:var(--m-ink);font-family:var(--font-ui);white-space:nowrap}
+.fd-root[data-select] .fd-scroll{top:92px;padding-top:2px}
+.fd-tile.off{opacity:.45}
+.fd-grid.sel .fd-tile.done:not(.off){cursor:pointer}
+
 /* the phone (below 700 px — design/handoff-phone-2026-10-12/CHANGES.md §1 "Layout" / "Grid" / "Section heads"): the
    content region between the 52 px strip and the 64 px tab bar is the only thing that scrolls (padding 2, no bar);
    lengths 10.5/600 at right 5 / bottom 4, "Failed" 11/600 at left 6 / bottom 5, running blur 10; heads padding
@@ -107,4 +117,9 @@
   .fd-dur{right:5px;bottom:4px;font-size:10.5px}
   .fd-fail{left:6px;bottom:5px;font-size:11px}
   .fd-tile.running .fd-media{filter:blur(10px) saturate(.6) brightness(.7)}
+  /* AR5: Select mode on the phone — the 24 × 24 checkbox (radius 5) at 6, 6; the summary line atop the grid; the action
+     bar (80) under it, the tab bar hidden */
+  .fd-grid.phone .tr-chk{left:6px;top:6px;width:24px;height:24px;border-radius:5px}
+  .fd-root[data-select] .fd-scroll{top:calc(52px + env(safe-area-inset-top));padding-top:2px;bottom:calc(80px + env(safe-area-inset-bottom))}
+  .fd-root[data-select] .fd-scroll>.tr-root .tr-count{margin:-2px -2px 0}
 }

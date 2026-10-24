@@ -318,3 +318,28 @@ mechanical sweeps (the old-route grep, the token rename, the shots). Every slice
 ## 7 · What the designer still owes (one small round, after Daniel's answers)
 
 The Agent surfaces (§5) · the run view · the wardrobe (Q15) · login / signup · the phone round.
+
+## 8 · The Feed — Select → "Move to Trash"; failed rows out (AR5, 2026-10-24)
+
+Daniel, 2026-10-24 (Adam's review): "nobody can really delete — you can just move it from the feed to the saved … failed
+generations: fine [hidden]". No designer round — built on Hairline's own parts (Trending's Select mode, Saved's tree).
+Spec: `opus5-changes/2026-10-24-adam-review/BRIEFS.md` "AR5"; the whole record: docs/SAVED.md "Trash (AR5)".
+- **Failed rows never show in the Feed** (failed / error / cancelled): the Feed's reads ask `status not in
+  (failed,error,cancelled)`, a Realtime payload of such a row takes its card out, a running tile stays until it settles.
+  History keeps them (its Failed pill as before). The filter's Status is Finished · Running.
+- **Select mode** — the strip's `Select` after Filter (the phone: Select / Done). Desktop: a 44 px band under the strip
+  (the hairline under it, on the veil — Trending's header-row look), the set bar at its right: `{n} selected` ·
+  `Select all {n}` · `Clear` · the black `Move {n} to Trash` (the trash glyph). The grid starts under the band while
+  selecting. A finished output wears Trending's 20 × 20 checkbox; a click picks its ROW (every output of the row — a swap ×4
+  lights four; `n` counts what leaves); a running output is .45 and cannot be picked; the lightbox stays shut. The phone:
+  the summary line atop the grid (`Tap outputs to select them` · `Select all {n}`), the bottom action bar (Clear · Move
+  {n} to Trash), the tab bar hidden.
+- **Move to Trash** = out of the Feed into Saved › Trash (`generations.trashed_at` + a pointer in the owner's Trash
+  folder — `supabase/phase-bk-trash.sql`, FOR DANIEL): the rows leave the Feed and the lightbox rail at once, the toast
+  `Moved 2 to Trash · Open`. Nothing is deleted: Saved › Trash has Restore (only); History lists the row with an
+  "in Trash" chip; Costs are unchanged. Before phase-bk the verb answers itself: "The Trash migration is not applied yet
+  — nothing was moved." (the page asks the server whether the column is there, so the browser never sends a read the
+  database would refuse).
+- Code: `FeedNext.tsx` (the mode, the band, the verb), `FeedGrid.tsx` (the tiles' checkbox / ring / .45), `FeedFilter.tsx`
+  (the Select tool, Finished · Running), `feedItems.ts` (`feedJobsOf`, `feedSelOf`, `toggleRow`, `selectAllRows`),
+  `useJobsFeed.ts` (`feedFilter`, `feedRead`), `(app)/feed/page.tsx` (`trashReadyServer`). Golden: `feed:ui-golden` (p).
