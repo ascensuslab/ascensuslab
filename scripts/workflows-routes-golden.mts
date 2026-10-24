@@ -44,6 +44,11 @@
 //   CA (slice ST2, 2026-10-17) the Studio's Carousel: Run's body (carouselView.carouselRunBodyOf) as the run route's dry run
 //      on the REAL builtin:carousel and the REAL estimate — slides × $0.028 on the key + the read by the app (8 / 11 / 20) —,
 //      no photo refused, and a slide's Retry body (ONE Nano Banana 2 model run, the edit step's fixed fields)
+//   AR3 (2026-10-24) Trending's Recreate … with Qwen through the run route on the REAL builtin:image and the REAL
+//      estimate: the price's dry run (ONE run on the stand-in photo — nothing created) folded × n by recreatePriceOf
+//      (n × Qwen 2.1 + n × Gemini 3.8 Flash); the Run body = ONE run with `items` (one per post: its photo), the shared
+//      inputs (her, her pictures, 80 / 1), concurrency 3 (2 for two posts), the note, no prompt → n children, each
+//      { ...inputs, photo }; the route's 101-item refusal still stands above the 50-post cap
 //   Z  no answer of this golden names a provider or the GPU host (/atlas|openrouter|runpod/i)
 //   npx tsx scripts/workflows-routes-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 
@@ -1625,6 +1630,17 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   const refused = [bad({ photo: "https://example.com/a.jpg" }), bad({ photo: "" }), bad({ character_id: "elena" }), bad({ extras: Array.from({ length: 6 }, (_, i) => `${S}/uploads/${UID}/${i}.png`) }), bad({ extras: ["https://example.com/x.png"] }), bad({ task: "x".repeat(2001) }), bad({ outfit_id: "red" })];
   check("IM the body's refusals in words (a photo not ours, no photo, a character id that is not one, a sixth extra, an extra not ours, the notes over 2000, an outfit that is not an id); a good one passes", refused.every((x) => x !== "ok") && bad({}) === "ok", refused);
 
+  // AR1 (2026-10-24): the references are a choice — the body reads every role: an id / a URL, or null = not sent (a null
+  // face dropped: Qwen 2.1 needs it); the run route's dry run carries the nulls through to refAssets
+  const choice = P.readImagePrepareBody({ workflow: "builtin:image", photo: PHOTO, character_id: ELENA, outfit_id: null, pictures: { face: FACE, body: null, expressions: "e1", solo: `${S}/uploads/${UID}/solo.png`, full: null }, extras: [] });
+  const noFace = P.readImagePrepareBody({ workflow: "builtin:image", photo: PHOTO, character_id: ELENA, outfit_id: null, pictures: { face: null, body: "b1" }, extras: [] });
+  reset();
+  const dryChoice: Any = choice.ok ? await P.prepareImage(UID, { ...choice.body, dry_run: true }, deps) : null;
+  check("IM AR1 Prepare's body: every role a choice — null = not sent (the face's dropped); the dry run's refAssets carry them (nothing created)",
+    choice.ok && same(choice.body.pictures, { face: FACE, body: null, expressions: "e1", solo: `${S}/uploads/${UID}/solo.png`, full: null }) && noFace.ok && same(noFace.body.pictures, { body: "b1" }) &&
+      dryChoice?.status === "dry_run" && same(dryChoice.inputs.refAssets, { face: FACE, body: null, expressions: "e1", solo: `${S}/uploads/${UID}/solo.png`, full: null }) && !has("createRun"),
+    { choice, refAssets: dryChoice?.inputs?.refAssets });
+
   // what the Image mode's Run sends, as the run route's dry run
   const picks = { face: { url: FACE, assetId: "a0000000-0000-4000-8000-0000000000f1", name: null, forUse: "any", star: true, rule: "default" as const } };
   const rb = IV.imageRunBodyOf({ photo: PHOTO, characterId: ELENA, picks, outfitId: null, extras: [{ url: `${S}/uploads/${UID}/x.png`, name: "x" }], task: "same pose", prompt: "head_swap: … typed", settings: { steps: 40, batch: 3, seed: "7", lut: 0.4, megapixels: 2 } }, PAGE);
@@ -1654,6 +1670,120 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   reset();
   r = await read(runReq(vrb.ref, { ...vrb.body, dryRun: true }));
   check("IM Wan's Run with props + background: accepted by the route, nothing created", r.status === 200 && same(r.body.inputs?.props, [{ url: `${S}/wardrobe/${UID}/props/cup.png`, label: "the red cup" }]) && r.body.inputs?.backgroundId === "0b000000-0000-4000-8000-000000000001" && !has("createRun"), r.body);
+  H.setWorkflowRouteDeps(engine as Any);
+}
+
+// ── IM AR2 the Image mode's edit models through the run route (builtin:image-edit — slice AR2, 2026-10-24) ──────────
+{
+  const P = await import("@/lib/studio/prepare");
+  const MV = await import("@/components/studio/prepareView");
+  const IV = await import("@/components/studio/imageView");
+  const { definition: EDIT_DEF } = await import("@/lib/workflows/builtins/imageEdit");
+  const free = () => ({ usd: 0, estimated: false, text: "", paidBy: "none" as const });
+  const editReg: NodeRegistry = {
+    ...REG,
+    character: node("character", false, [], [], free),
+    script: node("script", false, [], [], free),
+    llm: node("llm", false, [], [{ key: "text", type: "text" }, { key: "usd", type: "number" }], () => ({ usd: 0.004, estimated: true, text: "≈ $0.004 · app", paidBy: "app" })),
+    model: node("model", true, [], [{ key: "image", type: "image" }], (w) => ({ usd: w.model === "openai/gpt-image-2-developer/edit" ? 0.02884 : 0.028, estimated: true, text: `${String(w.model)} · your key`, paidBy: "key" })),
+  };
+  H.setWorkflowRouteDeps({ ...engine, registry: () => editReg, builtins: () => ({ ...BUILTINS, "image-edit": EDIT_DEF }), savedLooks: async (_a: unknown, _u: string, ids: string[]) => new Map(ids.map((id) => [id, null])) } as Any);
+  const PHOTO = `${S}/uploads/${UID}/photos/car-selfie.jpg`;
+  const FACE = `${S}/characters/${UID}/${ELENA}/face.png`;
+  const NANO = "google/nano-banana-2/edit-developer";
+  let t = NOW0;
+  const deps = { sleep: async (ms: number) => void (t += ms), now: () => t };
+  const read2 = (o: Obj) => P.readImagePrepareBody({ workflow: "builtin:image-edit", photo: PHOTO, character_id: ELENA, outfit_id: null, pictures: { face: null, body: FACE }, extras: [], model: NANO, settings: { resolution: "2k", aspect_ratio: "nope", size: "x" }, ...o });
+  const ok = read2({});
+  check("IM AR2 Prepare's body for an edit model: builtin:image-edit, the model, its settings (only the model's own, an unknown value back to its default), the face left out (null)",
+    ok.ok && ok.body.workflow === "builtin:image-edit" && ok.body.model === NANO && same(ok.body.settings, { resolution: "2k" }) && same(ok.body.pictures, { face: null, body: FACE }), ok);
+  const refusedE = [read2({ model: "openai/dall-e" }), read2({ model: undefined }), read2({ settings: "big" })].map((x) => (x.ok ? "ok" : x.error));
+  check("IM AR2 … refused in words: a model that is not one of the three, none, settings that are not an object", refusedE.every((x) => x !== "ok") && /^model is one of google\/nano-banana-2\/edit-developer, xai\/grok-imagine-image-2\.0\/edit, openai\/gpt-image-2-developer\/edit\.$/.test(refusedE[0]), refusedE);
+  check("IM AR2 prepareStopOf on the real built-in: `final` (the edit's prompt)", MV.prepareStopOf(EDIT_DEF) === "final");
+  reset();
+  let r: Any = ok.ok ? await P.prepareImage(UID, { ...ok.body, dry_run: true }, deps) : null;
+  check("IM AR2 a dry run: stopAfter final, nothing created; the inputs carry the model, its settings, the face null", r?.status === "dry_run" && r.workflow === "builtin:image-edit" && r.stop_after === "final" && !has("createRun") &&
+    r.inputs.model === NANO && same(r.inputs.settings, { resolution: "2k" }) && same(r.inputs.refAssets, { face: null, body: FACE }), r);
+  // the real path: the run pauses after `final`; the edit never starts
+  reset();
+  t = NOW0;
+  onAdvance = (run) => {
+    run.status = "paused";
+    run.cost = { estimatedUsd: 0.046, llmUsd: 0, paidUsd: 0 };
+    const done = (key: string, kind: string, outputs: Obj, usd = 0) => stepRow(run.id, key, kind, { status: "done", attempt: 1, usd, outputs, finished_at: iso() });
+    st.steps.set(run.id, [
+      done("who", "character", { references: { body: { url: FACE } } }),
+      done("message", "script", { needWriter: true, roles: ["photo", "body"], images: [PHOTO, FACE], image_urls: null }),
+      done("write", "llm", { text: "Replace the person in the first picture…", usd: 0.0041 }),
+      done("final", "script", { prompt: "Replace the person in the first picture…" }),
+      stepRow(run.id, "edit", "model"),
+    ]);
+  };
+  const PAGE = "5e350000-0000-4000-8000-0000000000e2";
+  r = ok.ok ? await P.prepareImage(UID, { ...ok.body, id: PAGE }, deps) : null;
+  const made = calls.create[0];
+  check("IM AR2 ONE run of builtin:image-edit: stopAfter final, the page's id, the model and its settings in its inputs", calls.create.length === 1 && made.stopAfter === "final" && made.id === PAGE && made.inputs.model === NANO && same(made.inputs.settings, { resolution: "2k" }),
+    made && { stopAfter: made.stopAfter, id: made.id, inputs: made.inputs });
+  check("IM AR2 the paused run → the `final` prompt (\"Prepared with Nano Banana 2 · run 5e35 · $0.0041\"), the workflow named; the edit never started", r?.status === "paused" && r.inputs.prompt === "Replace the person in the first picture…" && r.prepared.cost_usd === 0.0041 && r.workflow === "builtin:image-edit" &&
+    (st.steps.get(PAGE) ?? []).find((x) => x.key === "edit")?.status === "pending" && st.runs.get(PAGE)?.cost.paidUsd === 0, r);
+  r = await P.preparedOfRun(UID, PAGE, deps);
+  check("IM AR2 the page's GET ?run= reads an edit preparation too", r.status === "paused" && r.workflow === "builtin:image-edit" && r.inputs.prompt.startsWith("Replace the person"), r);
+  // what Run sends, as the run route's dry run
+  const rb = IV.imageRunBodyOf({ photo: PHOTO, characterId: ELENA, picks: { face: null, body: { url: FACE, assetId: null, name: null, forUse: "any", star: false, rule: "picked" } } as never, outfitId: null, extras: [], task: "", prompt: "Replace … typed", settings: IV.DEFAULT_IMAGE_SETTINGS, model: "gpt", edit: { gpt: { quality: "high" } } }, PAGE);
+  reset();
+  r = await read(runReq(rb.ref, { ...rb.body, dryRun: true }));
+  const q = IV.editQuoteFromEstimate(r.body.estimate);
+  check("IM AR2 Run on GPT Image 2: ONE run of builtin:image-edit — the prompt as on the page, the model, its settings, the face null — accepted, nothing created; its model step priced on the key (the page's quote read)",
+    rb.ref === "builtin:image-edit" && r.status === 200 && r.body.inputs?.prompt === "Replace … typed" && r.body.inputs?.model === "openai/gpt-image-2-developer/edit" && same(r.body.inputs?.settings, { size: "1024x1024", quality: "high" }) &&
+      r.body.inputs?.refAssets?.face === null && !has("createRun") && q?.usd === 0.02884 && q?.quoted === false, { status: r.status, inputs: r.body.inputs, estimate: r.body.estimate, q });
+  H.setWorkflowRouteDeps(engine as Any);
+}
+
+// ── AR3 Trending's Recreate … with Qwen through the run route (the REAL builtin:image + the REAL estimate) ────────
+{
+  const RC = await import("@/components/trending/recreateModel");
+  const { definition: IMG_DEF } = await import("@/lib/workflows/builtins/image");
+  const { estimateRun } = await import("@/lib/workflows/estimate");
+  const free = () => ({ usd: 0, estimated: false, text: "", paidBy: "none" as const });
+  const imgReg: NodeRegistry = {
+    ...REG,
+    character: node("character", false, [], [], free),
+    script: node("script", false, [], [], free),
+    llm: node("llm", false, [], [{ key: "text", type: "text" }, { key: "usd", type: "number" }], () => ({ usd: 0.004, estimated: true, text: "≈ $0.004 · app", paidBy: "app" })),
+    gpu: node("gpu", true, [], [{ key: "graded", type: "images" }], (w) => ({ usd: 0.064 * (Number(w.batch) || 1), estimated: true, text: "Qwen 2.1 swap ≈ $0.064 · app GPU", paidBy: "app" })),
+  };
+  H.setWorkflowRouteDeps({ ...engine, registry: () => imgReg, builtins: () => ({ ...BUILTINS, image: IMG_DEF }), estimateRun, savedLooks: async (_a: unknown, _u: string, ids: string[]) => new Map(ids.map((id) => [id, null])) } as Any);
+  const refs = { face: { id: "a0000000-0000-4000-8000-0000000000f1", url: `${S}/characters/${UID}/${ELENA}/face.png` }, body: null, expressions: { id: "a0000000-0000-4000-8000-0000000000e1", url: `${S}/characters/${UID}/${ELENA}/sheet.png` } };
+  // the price: ONE run's dry run
+  const pb = RC.recreatePriceBodyOf(ELENA);
+  reset();
+  let r = await read(runReq(pb.ref, pb.body));
+  const est = r.body?.estimate;
+  const swapS = (est?.steps ?? []).find((x: Any) => x.key === "swap");
+  const writeS = (est?.steps ?? []).find((x: Any) => x.key === "write");
+  check("AR3 the price's dry run: builtin:image, ONE run on the stand-in photo, Steps 80 / Batch 1 — accepted, nothing created, nothing advanced",
+    pb.ref === "builtin:image" && r.status === 200 && r.body.dryRun === true && r.body.inputs?.photo === RC.STAND_IN_PHOTO && r.body.inputs?.steps === 80 && r.body.inputs?.batch === 1 && !has("createRun") && !has("advance"), r.body);
+  check("AR3 … priced by the real estimate: the swap $0.064 and the writer $0.004, both the app's; one run", swapS?.usd === 0.064 && swapS?.paidBy === "app" && writeS?.usd === 0.004 && writeS?.paidBy === "app" && est?.items === 1, est);
+  const p3 = RC.recreatePriceOf(est?.steps, 3);
+  check("AR3 … folded for 3 posts: Qwen 2.1 · 3 × $0.064 $0.19 + Gemini 3.8 Flash · 3 × $0.004 $0.01 → ≈ $0.20 estimated", same([p3.lines.map((l) => `${l.label}=${l.amount}`), p3.words], [["Qwen 2.1 · 3 × $0.064=$0.19", "Gemini 3.8 Flash · 3 × $0.004=$0.01"], "≈ $0.20 estimated"]), [p3.lines, p3.words]);
+  // the run: ONE run, one item per post
+  const photos = ["P1", "P2", "P3"].map((x) => `${S}/trending/instagram/${x}/0.jpg`);
+  const rb = RC.recreateRunBodyOf({ characterId: ELENA, refs, photos });
+  reset();
+  r = await read(runReq(rb.ref, rb.body));
+  const made = calls.create[0];
+  check("AR3 Run: ONE run of builtin:image created — 3 items (each its photo), concurrency 3, the note, her id; the shared inputs carry her pictures, 80 / 1, no prompt",
+    r.status === 200 && calls.create.length === 1 && made?.workflow?.slug === "builtin:image" && same(made.items?.map((x: Any) => x.photo), photos) && made.concurrency === 3 && made.params?.note === RC.RECREATE_NOTE && made.characterId === ELENA &&
+    same(made.inputs.refAssets, { face: refs.face.id, body: null, expressions: refs.expressions.id }) && made.inputs.steps === 80 && made.inputs.batch === 1 && !("prompt" in made.inputs) && made.items.every((x: Any) => !("prompt" in x)),
+    made && { concurrency: made.concurrency, params: made.params, inputs: made.inputs, slug: made.workflow?.slug, characterId: made.characterId });
+  const kids = [...st.runs.values()].filter((x) => x.parent_run_id === r.body.id).sort((a, b) => (a.item_index ?? 0) - (b.item_index ?? 0));
+  check("AR3 … n children, each { ...the shared inputs, photo } in the posts' order; the answer counts them; the estimate counted 3 runs",
+    kids.length === 3 && kids.every((k, i) => k.inputs.photo === photos[i] && k.inputs.characterId === ELENA) && r.body.children === 3 && calls.create[0].estimate?.items === 3 && calls.create[0].estimate?.usd === r6(3 * 0.068), { kids: kids.map((k) => k.inputs), answer: r.body, estimate: calls.create[0]?.estimate });
+  const two = RC.recreateRunBodyOf({ characterId: ELENA, refs, photos: photos.slice(0, 2) });
+  reset();
+  r = await read(runReq(two.ref, two.body));
+  check("AR3 two posts → concurrency 2 (never more than the set)", r.status === 200 && calls.create[0]?.concurrency === 2 && calls.create[0]?.items?.length === 2, calls.create[0]);
+  check("AR3 the 50-post cap sits under the route's own (100 items)", RC.RECREATE_MAX < T.WORKFLOW_LIMITS.maxItems && RC.RECREATE_CONCURRENCY <= T.WORKFLOW_LIMITS.maxConcurrency);
   H.setWorkflowRouteDeps(engine as Any);
 }
 

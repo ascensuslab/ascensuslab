@@ -915,17 +915,20 @@ export type SetBar = {
   /** `Select all {n}`: the selectable reels the filters leave */
   allN: number;
 };
-export function setBarOf(selected: ReadonlySet<string>, rows: readonly ReelRow[], shown: readonly ReelRow[]): SetBar {
+/** `pick` = what the set may take (default: reels with a video; AR3 — a profile's library also takes its posts:
+ *  recreateModel.libraryPick) */
+export function setBarOf(selected: ReadonlySet<string>, rows: readonly ReelRow[], shown: readonly ReelRow[], pick: (r: ReelRow) => boolean = selectable): SetBar {
   const shownIds = new Set(shown.map((r) => r.item.id));
-  const picked = rows.filter((r) => selected.has(r.item.id) && selectable(r)).sort(newest);
-  return { rows: picked, hidden: picked.filter((r) => !shownIds.has(r.item.id)).length, allN: shown.filter(selectable).length };
+  const picked = rows.filter((r) => selected.has(r.item.id) && pick(r)).sort(newest);
+  return { rows: picked, hidden: picked.filter((r) => !shownIds.has(r.item.id)).length, allN: shown.filter(pick).length };
 }
 /** Copy ids (R1 addendum): the set's ids as the app shows them (the agency's: "-1004285810078:3492",
  *  "profile:instagram:DeaTVSPP0SO"), one a line, in the set's order (newest first) */
 export const setIdsText = (rows: readonly ReelRow[]): string => rows.map((r) => r.item.id).join("\n");
 
-/** Select all: every selectable reel the filters leave, added to what is selected */
-export const selectAllOf = (selected: ReadonlySet<string>, shown: readonly ReelRow[]): Set<string> => new Set([...selected, ...shown.filter(selectable).map((r) => r.item.id)]);
+/** Select all: every selectable reel the filters leave, added to what is selected (`pick` as setBarOf's) */
+export const selectAllOf = (selected: ReadonlySet<string>, shown: readonly ReelRow[], pick: (r: ReelRow) => boolean = selectable): Set<string> =>
+  new Set([...selected, ...shown.filter(pick).map((r) => r.item.id)]);
 /** a click on a tile in Select mode */
 export const toggleOf = (selected: ReadonlySet<string>, id: string): Set<string> => {
   const n = new Set(selected);

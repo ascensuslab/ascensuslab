@@ -26,6 +26,17 @@
 //       (desktop, under Open workflow) and the phone details sheet's; never on Trending
 //   (n) PG1 (2026-10-19): a running swap tile's 2 px bar at its foot by the worker's percent (the words in its tooltip,
 //       none on the tile; the sweep while the prompt is written); a running Wan tile: none
+//   (p) AR5 (2026-10-24): failed cards out (feedJobsOf — and the rows moved to Trash here); Select mode's rules (a click
+//       picks the ROW — a swap ×2 lights both; a running output cannot be picked; `n` counts the outputs that leave;
+//       hidden; Select all); the grid in Select mode (the checkboxes, the rings, a running tile .45 and aria-disabled,
+//       no "Open"); the strip's Select (desktop after a divider; the phone Select / Done); the set bar (`2 selected` ·
+//       `Select all 5` · `Clear` · `Move 2 to Trash`; nothing selected: the hint, the verb off); the phone's summary and
+//       action bar; the Feed's query (useJobsFeed feedFilter: `status not in (failed,error,cancelled)` + `trashed_at is
+//       null` once phase-bk is there; feedRead: refused for the column → asked again without it; not ready → never asked)
+//   (q) AR3 (2026-10-24): a bulk Image run (Trending's Recreate … with Qwen — one batch, a child per post): its swap rows
+//       join their batch (groupRuns — the carousel group's rule: together, one run), the pictures in item order with the
+//       batch's ids ("ab3c/p-001" …), the workflow's name, a "Run ab3c" section By run; a swap of a run with no batch
+//       and a swap whose batch the Feed has not read stay as before
 //                                                                         npm run feed:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -383,14 +394,14 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
       order: "run",
       characters: filterCharactersOf(ITEMS, []),
       picked: new Set(["aria"]),
-      statuses: new Set<FeedStatus>(["failed"]),
+      statuses: new Set<FeedStatus>(["running"]),
       onOrder: () => {},
       onCharacter: () => {},
       onStatus: () => {},
       onClose: () => {},
     }),
   );
-  check("(k) the filter popover's strings, in order", [...pop.matchAll(/<span class="lab">([^<]*)<\/span>|<button[^>]*>([^<]*)<\/button>|<span class="nm">([^<]*)<\/span>/g)].map((m) => m[1] ?? m[2] ?? m[3]), [
+  check("(k) the filter popover's strings, in order (AR5: no Failed — a failed row is never in the Feed)", [...pop.matchAll(/<span class="lab">([^<]*)<\/span>|<button[^>]*>([^<]*)<\/button>|<span class="nm">([^<]*)<\/span>/g)].map((m) => m[1] ?? m[2] ?? m[3]), [
     "Show",
     "Everything",
     "By run",
@@ -401,12 +412,11 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     "Status",
     "Finished",
     "Running",
-    "Failed",
   ]);
-  check("(k) the picked ones: By run, Aria ✓ (with her count), Failed on", [
+  check("(k) the picked ones: By run, Aria ✓ (with her count), Running on", [
     count(pop, 'aria-checked="true" class="on">By run<'),
     text(pop.match(/<button[^>]*aria-pressed="true"[^>]*class="ch"[^>]*>[\s\S]*?<\/button>|<button type="button" class="ch" aria-pressed="true">[\s\S]*?<\/button>/)?.[0] ?? ""),
-    count(pop, 'aria-pressed="true" class="on">Failed<'),
+    count(pop, 'aria-pressed="true" class="on">Running<'),
   ], [1, "Aria3✓", 1]);
   const toolsHtml = (shape: "rows" | "square", open: boolean) =>
     renderToStaticMarkup(h(FeedTools, { shape, filterOpen: open, onShape: () => {}, onSmaller: () => {}, onBigger: () => {}, onFilter: () => {} }));
@@ -437,19 +447,19 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     );
   const sheet = sheetOf(new Set(), new Set());
   check("(k) the phone filter sheet's words, in order (the shell's Sheet: Filter + Done)", text(sheet.replace(/></g, ">|<")).split("|").filter((x) => x.trim()), [
-    "Filter", "Done", "Show", "Everything", "By run", "By day", "Shape", "Rows", "Squares", "Character", "Elena/Valentine", "5", "Aria", "3", "Status", "Finished", "Running", "Failed",
+    "Filter", "Done", "Show", "Everything", "By run", "By day", "Shape", "Rows", "Squares", "Character", "Elena/Valentine", "5", "Aria", "3", "Status", "Finished", "Running",
   ]);
   check("(k) the sheet: the scrim's name, − / + kept (pinch not built), the drawn pinch hint left out", [count(sheet, 'aria-label="Close the filter"'), count(sheet, 'aria-label="Smaller"'), count(sheet, 'aria-label="Bigger"'), count(sheet, "Pinch")], [1, 1, 1, 0]);
   check("(k) the sheet: Everything and Rows lit, 36 px segmented, full width", [count(sheet, 'class="on" aria-pressed="true">Everything<'), count(sheet, 'class="on" aria-pressed="true">Rows<'), count(sheet, "hl-segc s36 fill")], [1, 1, 2]);
-  check("(k) as drawn: everything on when nothing is picked (two ticks, three toggles on)", [count(sheet, 'class="fd-sch" aria-pressed="true"'), count(sheet, "M5 12.5l4.5 4.5L19 7.5"), count(sheet, 'aria-pressed="true" class="on">')], [2, 2, 3]);
-  const some = sheetOf(new Set(["aria"]), new Set<FeedStatus>(["failed"]), "square");
-  check("(k) one picked: Aria ticked, Elena not; Failed on only; Squares lit", [count(some, "M5 12.5l4.5 4.5L19 7.5"), count(some, 'aria-pressed="true" class="on">Failed<'), count(some, 'aria-pressed="false" class="">Finished<'), count(some, 'class="on" aria-pressed="true">Squares<')], [1, 1, 1, 1]);
+  check("(k) as drawn: everything on when nothing is picked (two ticks, two toggles on — AR5: Finished · Running)", [count(sheet, 'class="fd-sch" aria-pressed="true"'), count(sheet, "M5 12.5l4.5 4.5L19 7.5"), count(sheet, 'aria-pressed="true" class="on">')], [2, 2, 2]);
+  const some = sheetOf(new Set(["aria"]), new Set<FeedStatus>(["running"]), "square");
+  check("(k) one picked: Aria ticked, Elena not; Running on only; Squares lit", [count(some, "M5 12.5l4.5 4.5L19 7.5"), count(some, 'aria-pressed="true" class="on">Running<'), count(some, 'aria-pressed="false" class="">Finished<'), count(some, 'class="on" aria-pressed="true">Squares<')], [1, 1, 1, 1]);
   check("(k) phoneToggle: from all on, a tap keeps the others; all back on → none (everything)", [
     [...phoneToggle(new Set<string>(), "a", ["a", "b", "c"])],
     [...phoneToggle(new Set(["b", "c"]), "a", ["a", "b", "c"])],
     [...phoneToggle(new Set(["b"]), "b", ["a", "b", "c"])],
   ], [["b", "c"], [], []]);
-  check("(k) FILTER_COPY: the statuses", FILTER_COPY.statuses.map(([, l]) => l), ["Finished", "Running", "Failed"]);
+  check("(k) FILTER_COPY: the statuses (AR5: Finished · Running)", FILTER_COPY.statuses.map(([, l]) => l), ["Finished", "Running"]);
 }
 
 // ── (l) the lightbox's item ────────────────────────────────────────────────────────────────────────────────────
@@ -616,6 +626,130 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const tiles = [...html.matchAll(/<div class="fd-tile[^"]*"[^>]*>[\s\S]*?(?=<div class="fd-tile|<div class="fd-filler)/g)].map((m) => m[0]);
   check("(n) the running tiles (newest first): the Wan clip none, a swap ×2 at 42 (both its pictures), a swap writing its prompt (×2, the sweep)", tiles.map((t) => (t.match(/data-pct="(\w+)"/) ?? [])[1] ?? null), [null, "42", "42", "sweep", "sweep"]);
   check("(n) the bar on media at the foot; the words only in the tooltip (no text on the tile)", [count(tiles[1], 'class="pg-bar media"'), /title="Qwen 2\.1 · sampling 42 of 80 · stage 2 of 3"/.test(tiles[1]), text(tiles[1]), /title=/.test(tiles[0])], [1, true, "", false]);
+}
+
+// ── (p) AR5: failed rows out, Select mode, Move to Trash ────────────────────────────────────────────────────────────
+{
+  const FI = await import("@/components/feed/feedItems");
+  const { feedFilter, feedRead } = await import("@/components/feed/useJobsFeed");
+  const TSm = await import("@/components/trending/TrendingSelect");
+  const SetBarFrame = comp(TSm.SetBarFrame);
+  const PhoneSelBarFrame = comp(TSm.PhoneSelBarFrame);
+  const PhoneSelSummaryFrame = comp(TSm.PhoneSelSummaryFrame);
+  const { TRASH_COPY } = await import("@/lib/saved/trashModel");
+
+  // the cards the Feed shows
+  const shownJobs = FI.feedJobsOf(JOBS);
+  check("(p) feedJobsOf: the failed card out (its row stays in History), the rest in order", shownJobs.map((j) => j.id.slice(0, 4)), ["0c41", "a7f0", "0c41", "41d2", "0c41", "5f13"]);
+  check("(p) … and the rows moved to Trash here", FI.feedJobsOf(JOBS, new Set([wide.dbId!, swapJob.dbId!])).map((j) => j.id.slice(0, 4)), ["0c41", "0c41", "0c41", "5f13"]);
+  const ALL = feedItemsOf(shownJobs, RUNS, []);
+  check("(p) the outputs: no failed tile left", [ALL.length, ALL.some((x) => x.status === "failed")], [7, false]);
+
+  // the rules
+  const swap0 = ALL.find((x) => x.id === "41d2/p-001")!;
+  const run3 = ALL.find((x) => x.id === "c1e4/c-003")!; // running
+  const wideIt = ALL.find((x) => x.id === "a7f0")!;
+  check("(p) selectable: finished outputs only (a running one waits)", ALL.map((x) => FI.selectableItem(x)), [true, true, false, true, true, true, true]);
+  let sel = FI.toggleRow(new Set(), swap0);
+  sel = FI.toggleRow(sel, wideIt);
+  sel = FI.toggleRow(sel, run3);
+  const set = FI.feedSelOf(sel, ALL, ALL);
+  check("(p) a click picks the ROW: the swap's two pictures + the wide one = 3 outputs leaving, 2 rows; the running click ignored", [set.rows, set.n, set.hidden, set.allN], [[wideIt.job.dbId, swap0.job.dbId], 3, 0, 6]);
+  const narrowed = ALL.filter((x) => x.id !== "a7f0");
+  const hid = FI.feedSelOf(sel, ALL, narrowed);
+  const hidLine = renderToStaticMarkup(h(SetBarFrame, { n: hid.n, hidden: hid.hidden, allN: hid.allN, onSelectAll: () => {}, onClear: () => {} })).match(/data-sel-line="true">([^<]*)</)?.[1];
+  check("(p) a filter hides one: `3 selected · 1 hidden`, Select all counts what the filter leaves", [hid.hidden, hid.allN, hidLine], [1, 5, "3 selected · 1 hidden"]);
+  check("(p) a second click on the swap: out again (both pictures)", FI.feedSelOf(FI.toggleRow(sel, swap0), ALL, ALL).n, 1);
+  check("(p) Select all: every finished output's row", FI.feedSelOf(FI.selectAllRows(new Set(), ALL), ALL, ALL).rows.length, 5);
+
+  // the grid in Select mode
+  const grid = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(ALL, "all", NOW), shape: "rows", size: 2, select: true, selectedRows: sel, onToggle: () => {} }));
+  const tiles = [...grid.matchAll(/<div class="fd-tile[^"]*"[^>]*>[\s\S]*?(?=<div class="fd-tile|<div class="fd-filler)/g)].map((m) => m[0]);
+  check("(p) the grid: a checkbox on every finished tile, the rings on the picked row's outputs (the swap's two + the wide one)", [count(grid, 'class="tr-chk'), count(grid, 'class="tr-chk on"'), count(grid, 'class="tr-ring"')], [6, 3, 3]);
+  check("(p) the running tile: .45 (off), aria-disabled, no checkbox, not a button", [/class="fd-tile running off"/.test(tiles[2]), /aria-disabled="true"/.test(tiles[2]), count(tiles[2], "tr-chk"), /role="button"/.test(tiles[2])], [true, true, 0, false]);
+  check("(p) a picked tile: aria-pressed, 'Unselect …'; no 'Open' and no lightbox outline while selecting", [/aria-pressed="true"/.test(tiles[3]), /aria-label="Unselect a7f0"/.test(tiles[3]), count(grid, 'aria-label="Open '), count(grid, "fd-tile done open")], [true, true, 0, 0]);
+  const off = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(ALL, "all", NOW), shape: "rows", size: 2 }));
+  check("(p) out of Select mode: no checkbox, the tiles open the lightbox as before", [count(off, "tr-chk"), count(off, 'aria-label="Open ')], [0, 6]);
+
+  // the strip's Select
+  const tools = (phone: boolean, on: boolean) => renderToStaticMarkup(h(FeedTools, { shape: "rows", filterOpen: false, phone, onShape: () => {}, onSmaller: () => {}, onBigger: () => {}, onFilter: () => {}, select: on, onSelect: () => {} }));
+  check("(p) the strip: Select after Filter (a divider between), lit while on; the phone: Select / Done", [
+    text(tools(false, false)).trim(), count(tools(false, false), "fd-tooldiv"), count(tools(false, true), 'class="tr-select on"'), text(tools(true, false)).trim(), text(tools(true, true)).trim(),
+  ], ["Select", 2, 1, "Select", "Done"]);
+
+  // the set bar, the phone's parts
+  const bar = (n: number) =>
+    renderToStaticMarkup(
+      h(SetBarFrame, { n, hidden: 0, allN: 5, none: TRASH_COPY.selectNone, onSelectAll: () => {}, onClear: () => {} }, h("button", { type: "button", className: "tr-copyset", "aria-disabled": n === 0 }, TRASH_COPY.move(n))),
+    );
+  check("(p) the set bar: `2 selected` · `Select all 5` · `Clear` · `Move 2 to Trash`", text(bar(2).replace(/></g, ">|<")).split("|").filter((x) => x.trim()), ["2 selected", "Select all 5", "Clear", "Move 2 to Trash"]);
+  check("(p) nothing selected: the hint, Clear and the verb off", [text(bar(0).replace(/></g, ">|<")).split("|").filter((x) => x.trim()), count(bar(0), 'aria-disabled="true"')], [["Click outputs to select them", "Select all 5", "Clear", "Move to Trash"], 2]);
+  const pbar = renderToStaticMarkup(h(PhoneSelBarFrame, { n: 2, onClear: () => {} }, h("button", { type: "button", className: "pri" }, TRASH_COPY.move(2))));
+  const psum = renderToStaticMarkup(h(PhoneSelSummaryFrame, { n: 0, hidden: 0, allN: 5, none: TRASH_COPY.selectNonePhone, onSelectAll: () => {} }));
+  check("(p) the phone: the action bar Clear · Move 2 to Trash; the summary line's hint + Select all", [text(pbar.replace(/></g, ">|<")).split("|").filter((x) => x.trim()), count(pbar, 'class="hl-abar tr-abar"'), text(psum.replace(/></g, ">|<")).split("|").filter((x) => x.trim())], [
+    ["Clear", "Move 2 to Trash"], 1, ["Tap outputs to select them", "Select all 5"],
+  ]);
+
+  // the Feed's query
+  const rec = () => {
+    const calls: string[] = [];
+    const q: Record<string, unknown> = {};
+    for (const k of ["not", "is"]) q[k] = (...a: unknown[]) => (calls.push(`${k}(${a.map((v) => JSON.stringify(v)).join(", ")})`), q);
+    return { q, calls };
+  };
+  const a1 = rec();
+  feedFilter(a1.q, true);
+  const a2 = rec();
+  feedFilter(a2.q, false);
+  check("(p) the Feed's filters: no failed / error / cancelled; `trashed_at is null` once phase-bk is there", [a1.calls, a2.calls], [
+    ['not("status", "in", "(failed,error,cancelled)")', 'is("trashed_at", null)'], ['not("status", "in", "(failed,error,cancelled)")'],
+  ]);
+  const asked: boolean[] = [];
+  const NOCOL = { code: "42703", message: "column generations.trashed_at does not exist" };
+  const r1 = await feedRead(async (trash) => (asked.push(trash), trash ? { data: null, error: NOCOL } : { data: [], error: null }), true);
+  check("(p) feedRead: refused for the column → asked again without it (the Feed renders)", [asked, r1.error], [[true, false], null]);
+  const asked2: boolean[] = [];
+  await feedRead(async (trash) => (asked2.push(trash), { data: [], error: null }), true);
+  check("(p) … then not asked with the column for a while (no second refusal)", asked2, [false]);
+  const asked3: boolean[] = [];
+  await feedRead(async (trash) => (asked3.push(trash), { data: [], error: null }), false);
+  check("(p) before phase-bk (the page says so): never asked with the column — the browser sees no refused read", asked3, [false]);
+}
+
+// ── (q) AR3: a bulk Image run's children together as the batch ──────────────────────────────────────────────────
+{
+  const IB = "ab3c0000-0000-4000-8000-0000000000b0";
+  const IC = (i: number) => `ab3c0000-0000-4000-8000-0000000000c${i}`;
+  const ip = new Map([0, 1, 2].map((i) => [IC(i), IB]));
+  const pic = (id: string) => `${S}/generations/${USER}/${id}/output_0.png`;
+  const sw = (id: string, startedAt: number, child: number, status: Job["status"] = "done"): Job => ({
+    id, dbId: id, seed: 0, prompt: "", width: 0, height: 0, status, images: status === "done" ? [pic(id)] : [], startedAt, mode: "swap", model: "qwen21-bfs",
+    params: { ...stamp(IC(child), "swap", child), swap: { batch: 1, canvasUrl: `${S}/trending/instagram/P${child}/0.jpg`, refs: { head: `${S}/characters/${USER}/elena/face.jpg` }, characterName: "Elena/Valentine" } },
+  });
+  // newest first, as the Feed sorts: child 1 landed first, a video between, child 2, child 0 still running
+  const s1 = sw("5a000000-0000-4000-8000-000000000001", 900, 1);
+  const vid = row("5a000000-0000-4000-8000-000000000009", 850);
+  const s2 = sw("5a000000-0000-4000-8000-000000000002", 800, 2);
+  const s0 = sw("5a000000-0000-4000-8000-000000000003", 700, 0, "generating");
+  const lone = sw("5a000000-0000-4000-8000-000000000004", 600, 7);
+  const g = groupRuns([s1, vid, s2, s0, lone], ip);
+  check("(q) the batch's swap rows: ONE entry at the newest row's place; a swap of an unknown run passes", g.list.map((j) => j.id.slice(-1)), ["1", "9", "4"]);
+  check("(q) the group: the batch's key, the rows by item index", [g.groups.get(s1.id)?.key, g.groups.get(s1.id)?.items.map((j) => j.id.slice(-1))], [IB, ["3", "1", "2"]]);
+  check("(q) without the parents (the runs not read yet) a child's swap stays apart, as before", groupRuns([s1, s2], new Map()).list.length, 2);
+  check("(q) a single Studio swap run (no batch) is still its own ×n group (unchanged)", groupRuns([swapRow], ip).groups.has("r-swap"), false);
+  const RUNS_I: FeedRuns = new Map<string, { parent: string | null; workflowId: string | null; slug: string | null; name: string }>([
+    [IB, { parent: null, workflowId: null, slug: "builtin:image", name: "Image · Qwen 2.1" }],
+    ...[0, 1, 2].map((i) => [IC(i), { parent: IB, workflowId: null, slug: "builtin:image", name: "Image · Qwen 2.1" }] as [string, { parent: string | null; workflowId: string | null; slug: string | null; name: string }]),
+  ]);
+  const its = feedItemsOf([s1, vid, s2, s0], RUNS_I, []);
+  const mine = its.filter((x) => x.job.mode === "swap");
+  check("(q) the outputs: together, by item (the running child first, its place kept), the batch's ids, the run of 3", [mine.map((x) => x.id), mine.map((x) => x.status), mine.map((x) => (x.run ? `${x.run.id.slice(0, 4)}:${x.run.outputs}` : null))], [
+    ["ab3c/p-001", "ab3c/p-002", "ab3c/p-003"], ["running", "done", "done"], ["ab3c:3", "ab3c:3", "ab3c:3"],
+  ]);
+  check("(q) the order: the batch at its newest row's place, before the video that landed after its first picture", its.map((x) => x.job.id.slice(-1)), ["3", "1", "2", "9"]);
+  check("(q) the name: the workflow's ('Image · Qwen 2.1'); the running tile shows the post's photo", [mine[0].name, mine[0].still], ["Image · Qwen 2.1", `${S}/trending/instagram/P0/0.jpg`]);
+  const byRun = sectionsOf(its, "run", NOW);
+  check("(q) By run: a 'Run ab3c' section holds the three pictures", byRun.filter((x) => x.title === "Run ab3c").map((x) => x.items.length), [3]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

@@ -21,6 +21,8 @@
 // 6, 6), the region code moved to left 34 (the phone 36); a selected tile wears `inset 0 0 0 2px var(--m-ink)` over the
 // media; a click toggles the reel instead of opening the lightbox (hover play still works); carousels drop to opacity
 // .45 and cannot be selected (copying carousels is not in this round).
+// AR3 (2026-10-24): a profile's library also picks its posts (Recreate … with Qwen) — the page hands each tile `canPick`
+// (recreateModel.libraryPick); without it a carousel stays unpickable as above.
 // Saved (SV1, 2026-10-19): a reel in one of the user's Saved folders wears a small white bookmark under the duration
 // (right 8, top 30; tooltip "Saved" / "Saved in 2 folders"). The Saved tab's tiles can be dragged onto a folder (desktop,
 // mouse — `drag`): the cell is draggable and hands the page the reel's id.
@@ -66,9 +68,11 @@ export type TileProps = {
   onDownload?: (id: string) => void;
   /** SV1: the Saved tab's drag onto a folder (desktop) */
   onDragStart?: (id: string, e: React.DragEvent<HTMLDivElement>) => void;
+  /** AR3: whether Select mode may pick this tile (default: anything but a carousel) */
+  canPick?: boolean;
 };
 
-export function ReelTileView({ t, id, media, square, phone, open, sound, library, select = false, selected = false, onOpen, onToggle, onDownload, onDragStart }: TileProps) {
+export function ReelTileView({ t, id, media, square, phone, open, sound, library, select = false, selected = false, onOpen, onToggle, onDownload, onDragStart, canPick }: TileProps) {
   const [hover, setHover] = useState(false);
   const [audible, setAudible] = useState(false);
   const [prog, setProg] = useState(0);
@@ -76,11 +80,12 @@ export function ReelTileView({ t, id, media, square, phone, open, sound, library
   const box = square ? "1 / 1" : t.carousel ? "3 / 4" : "9 / 16";
   const mark = t.mark && !(library && t.mark.kind === "done") ? t.mark : null;
   const doneUnder = library && t.mark?.kind === "done";
-  const pickable = select && !t.carousel;
+  const may = canPick ?? !t.carousel;
+  const pickable = select && may;
   const on = pickable && selected;
   return (
     <div
-      className={`tr-cell${library ? " lib" : ""}${select ? " sel" : ""}${select && t.carousel ? " off" : ""}`}
+      className={`tr-cell${library ? " lib" : ""}${select ? " sel" : ""}${select && !may ? " off" : ""}`}
       data-id={id}
       draggable={onDragStart && !phone ? true : undefined}
       onDragStart={onDragStart && !phone ? (e) => onDragStart(id, e) : undefined}
@@ -101,7 +106,7 @@ export function ReelTileView({ t, id, media, square, phone, open, sound, library
         style={{ aspectRatio: box }}
         aria-label={pickable ? (on ? TR_COPY.unselectTile(t.handle) : TR_COPY.selectTile(t.handle)) : t.aria}
         aria-pressed={pickable ? on : undefined}
-        aria-disabled={select && t.carousel ? true : undefined}
+        aria-disabled={select && !may ? true : undefined}
         onClick={() => (select ? pickable && onToggle?.(id) : onOpen?.(id))}
       >
         {media?.url && media.kind === "image" ? (
@@ -215,7 +220,8 @@ export function ReelTileView({ t, id, media, square, phone, open, sound, library
   );
 }
 
-export type GridRow = { id: string; t: ReelTile; media: TileProps["media"] };
+/** `pick` (AR3): Select mode may pick it (absent = the tile's default rule) */
+export type GridRow = { id: string; t: ReelTile; media: TileProps["media"]; pick?: boolean };
 
 export default function TrendingReels({ rows, cols, shape, phone, openKey, sound, library = false, select = false, selected, onOpen, onToggle, onDownload, onDragStart }: {
   rows: readonly GridRow[];
@@ -255,6 +261,7 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, sound
           onToggle={onToggle}
           onDownload={onDownload}
           onDragStart={onDragStart}
+          canPick={r.pick}
         />
       ))}
     </div>

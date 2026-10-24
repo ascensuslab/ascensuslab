@@ -422,6 +422,46 @@ The lightbox's `Do manually in the Studio` (under Copy this reel…; the phone's
 `Save to…` in the lightbox (under Do manually) and on the set bar puts reels into the user's own folders — pointers to these
 rows, nothing copied; a saved reel's tile wears a bookmark (the answers' `saved` count). The tab, the picker, the MCP: docs/SAVED.md.
 
+## Recreate (AR3, 2026-10-24)
+Daniel: "when you go on profiles … a bunch of posts … select multiple … recreate images with Qwen in bulk … I won't really
+be using this but it just needs to be an option." Brief + notes + patch: `opus5-changes/2026-10-24-adam-review/` (BRIEFS.md
+"AR3", `ar3/`). No designer round — Hairline's own parts (the set bar, the Copy sheet's material). Walk:
+`design/showcase/ar3-walk.mjs` (dry run only), shots `design/showcase/ar3/`.
+- **Select on a profile's Posts.** A library's Select mode now works on Reels AND Posts with ONE selection per library
+  (Reels ↔ Posts keeps it; Highlights leaves the mode). A post is pickable when its slide 1 is a picture
+  (`recreateModel.recreatable` — a post opening on a video, or with no media, is dimmed); the Trending tab's rule is
+  unchanged (reels only). Copy … reels and its price take the set's reels only; Save to… and Copy ids take the whole set.
+- **The verb `Recreate {n} with Qwen…`** (n = the posts in the set): on the Posts tab it is the black one (Copy … reels
+  drops to an underlined text verb); on the Reels tab an underlined text verb before the black Copy. Reels are never
+  recreated: a mixed set says `1 reel skipped`; reels alone → disabled, "reels go through Video". With no skip, the verb
+  shows the price. The phone: the Posts tab's action bar = Clear · Save · the black Recreate (the words under it).
+- **The sheet** (`RecreateSheet.tsx`, the Copy sheet's `page` placement — 440 under the strip; the phone at top 56): the
+  posts (slide 1 of each, ≤ 50 a run — the copy route's batch), ONE character (radio chips; default = the posts' shared
+  For character → the Character filter → the last used → the first with a face), her pictures for Qwen 2.1 shown, not
+  picked (the character step's own rule — `pickAsset` for the qwen21-bfs consumer: the ★ unless a picture is tagged for
+  images / Qwen 2.1; Face · Body · Expressions; a character with no face → "Qwen 2.1 needs a face picture…", Run off),
+  Steps 80 · Batch 1 fixed (shown, not editable), the prompt written per post by Gemini 3.8 Flash (nothing to type — a
+  result's Open in the Studio edits one), the price, Run. AR1's per-role picker is NOT inline (it lives in the Studio,
+  AR2's zone); she keeps the post's clothes (`outfitId: null`, the Studio's "None").
+- **The price**: the run route's dry run of ONE run (`builtin:image` on a stand-in photo, 80 / 1) folded × n by the Run
+  popover's maths — `Qwen 2.1 · n × $0.064` + `Gemini 3.8 Flash · n × $x`, "estimated" (both the app's; QP1 quotes model
+  steps only). The engine prices the writer at its 8192-token ceiling ($0.0307 a post on 2026-10-24), so the estimate
+  sits above the measured ≈ $0.003–0.004.
+- **Run** = two calls from the page: `POST /api/trending/copy { items: [{ id, media: [0] }] }` (slide 1 of each onto our
+  storage — the store's copy when it landed, else the per-user copy; the run route takes only our pictures), then ONE
+  `POST /api/workflows/builtin:image/run { inputs: { characterId, refAssets: { face, body, expressions }, outfitId: null,
+  steps: 80, batch: 1 }, items: [{ photo }…], characterId, concurrency: min(3, n), note: "Recreated from Trending" }` —
+  no `prompt` (the writer runs per item). One batch, n children. Then the sheet closes, the mode ends, a toast
+  ("2 pictures running · follow them in History" + Open History).
+- **Marks**: none. The copy path (`copy-run`) sets no Done mark either (Daniel 2026-10-14: Done is set by hand only) —
+  and no `trending_copies` row is written (those are the reel copies' settle records, guarded by their own note).
+- **The Feed**: a bulk Image run's swap rows now join their batch (`jobsView.groupRuns` — a swap row whose child run has
+  a parent; until AR3 every swap row stood alone): the pictures together at the newest one's place, in item order, the
+  batch's ids (`ab3c/p-001`…), a "Run ab3c" section By run — the carousel group's rule. History lists the batch with its
+  items as any bulk run (no change there).
+- **MCP**: unchanged (`run_workflow builtin:image` with `items` already does this).
+- Goldens: `trending:ui` (n) · `feed:ui` (q) · `workflows:routes` AR3.
+
 ## Open
 Adam: confirm the `models_done` PATCH contract; make `not_done_by` filter (ours is behind `NOT_DONE_BY_FILTER = false`);
 CORS on the media host (then zips go direct, no copy); who/when a mark was made; profiles "mark as posted" per model.

@@ -189,3 +189,26 @@
 .cs-phone .cs-queue{height:48px;margin-top:0;font-size:15px}
 .cs-phone .cs-hint{font-size:12.5px}
 .cs-phone .cs-queued{min-height:48px;font-size:15px}
+
+/* ── AR3 (2026-10-24): the Recreate sheet's own parts (RecreateSheet.tsx — the material, header, sections, chips and
+   footer are the Copy sheet's above): the posts' slide-1 thumbs, her three pictures, the fixed settings ── */
+.rc-posts{display:flex;flex-wrap:wrap;gap:3px}
+.rc-posts .th{width:40px;height:53px;flex:none;border-radius:2px;overflow:hidden;background:var(--m-tile)}
+.rc-posts .th img{width:100%;height:100%;object-fit:cover;display:block}
+.rc-posts .more{width:40px;height:53px;flex:none;border-radius:2px;display:flex;align-items:center;justify-content:center;font-size:11.5px;color:var(--m-mute);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);font-variant-numeric:tabular-nums}
+.rc-refs{display:flex;gap:10px}
+.rc-ref{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11.5px;color:var(--m-mute);white-space:nowrap}
+.rc-ref .th{width:52px;height:68px;border-radius:2px;overflow:hidden;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.rc-ref .th img{width:100%;height:100%;object-fit:cover;display:block}
+.rc-ref.off .th{background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.rc-ref:not(.off) .l{color:var(--m-ink)}
+.rc-fixed{display:flex;gap:6px}
+.rc-fixed>span{height:28px;padding:0 10px;border-radius:6px;background:var(--m-sel);display:flex;align-items:center;gap:6px;font-size:12px;color:var(--m-mute);cursor:default}
+.rc-fixed b{color:var(--m-ink);font-weight:600;font-variant-numeric:tabular-nums}
+.cs-mhint.rc-warn{color:var(--m-red)}
+.cs-chars>button[data-noface]:not(.on){opacity:.6}
+.cs-phone .rc-posts .th,.cs-phone .rc-posts .more{width:44px;height:58px}
+.cs-phone .rc-ref{font-size:13px}
+.cs-phone .rc-ref .th{width:56px;height:74px}
+.cs-phone .rc-fixed>span{height:36px;padding:0 12px;font-size:13.5px}

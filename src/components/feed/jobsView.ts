@@ -261,7 +261,9 @@ export function swapHealDue(
 //                  carousels' rule, groupCarousels): a batch's children's rows join their batch through `parents` (child
 //                  run id → the batch's id; the row's stamp names the CHILD run — the Feed reads the parents); the items by
 //                  item index, then oldest first. A swap row (×n — its own group) and a carousel slide (groupCarousels)
-//                  pass through.
+//                  pass through — except (AR3, 2026-10-24) a swap row of a BATCH's child (a bulk Image run: Trending's
+//                  Recreate … with Qwen, the agent's run_workflow with items), which joins its batch like a video child:
+//                  the batch is one entry, its pictures in item order (the carousel group's rule: together, one run).
 //   modelNameOf  — the model fact in product words ("Wan 3.0" — "never show a model id": "wan3").
 
 /** A row's workflow stamp as the Feed reads it. */
@@ -301,8 +303,14 @@ export type RunGroup<T> = {
   tokenName: string | null;
 };
 
-/** One tile each, so they can join a run's group: a swap row is a ×n group of its own, a carousel slide groupCarousels'. */
-const runGroupable = (j: Job): boolean => !isSwapJob(j) && !isCarouselRow(j);
+/** One tile each, so they can join a run's group: a swap row is a ×n group of its own, a carousel slide groupCarousels'.
+ *  AR3: a swap row of a batch's child joins the batch (its run has a parent). */
+const runGroupable = (j: Job, parents?: RunParents): boolean => {
+  if (isCarouselRow(j)) return false;
+  if (!isSwapJob(j)) return true;
+  const s = feedRunOf(j);
+  return !!s && !!parents?.has(s.runId);
+};
 const itemOf = (j: Job): number => feedRunOf(j)?.itemIndex ?? Number.MAX_SAFE_INTEGER;
 const byItem = (a: Job, b: Job): number => itemOf(a) - itemOf(b) || a.startedAt - b.startedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -313,7 +321,7 @@ export function groupRuns<T extends Job>(list: readonly T[], parents?: RunParent
   const groups = new Map<string, RunGroup<T>>();
   const out: T[] = [];
   for (const j of list) {
-    const key = runGroupable(j) ? runKeyOf(j, parents) : null;
+    const key = runGroupable(j, parents) ? runKeyOf(j, parents) : null;
     if (!key) {
       out.push(j);
       continue;

@@ -16,6 +16,12 @@
 //   (k) Select mode (slice H3 — CHANGES §2, §4 "Queued", §7, §8; plan calls 1 + 6): the toggle, the tiles in the mode
 //       (checkbox, ring, carousels unselectable), the set bar's words (incl. `· 1 hidden`), Select all / Clear, the
 //       estimate, the queued patch, the phone's summary + action bar, the toast
+//   (n) AR3 (2026-10-24) Recreate … with Qwen: what a library may pick (reels + posts whose slide 1 is a picture), the set
+//       split (posts / skipped reels), the verb's words (n, "1 reel skipped", "reels go through Video", the price), the set
+//       bar (the Posts tab: the black Recreate + Copy as a text verb; the Reels tab: Recreate as a text verb), the phone's
+//       bar (the black Recreate in place of Copy, Clear counting the whole set), the tiles (a post pickable with canPick),
+//       her pictures for Qwen 2.1, the default character, the price fold (n × Qwen 2.1 + n × Gemini 3.8 Flash, "estimated"),
+//       the run body (ONE run of builtin:image, one item per post, concurrency ≤ 3, no prompt), the sheet's markup
 //                                                                       npm run trending:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -65,7 +71,14 @@ import {
 import { ReelTileView } from "@/components/trending/TrendingReels";
 import { ProfileCards } from "@/components/trending/TrendingProfiles";
 import { CharacterChips, Count, Seg, SelectButton, SoundButton, networkOpts, regionOpts } from "@/components/trending/TrendingFilter";
-import { PhoneSelBar, PhoneSelSummary, QueuedToast, SetBar } from "@/components/trending/TrendingSelect";
+import { PhoneRecreateButton, PhoneSelBar, PhoneSelSummary, QueuedToast, RecreateVerbButton, SetBar } from "@/components/trending/TrendingSelect";
+import * as RC from "@/components/trending/recreateModel";
+import * as RSheet from "@/components/trending/RecreateSheet";
+import { definition as IMAGE_DEF } from "@/lib/workflows/builtins/image";
+import { getLlmModel } from "@/lib/workflows/llmCatalog";
+import { MODELS } from "@/lib/llm-models";
+import { SWAP_NO_FACE } from "@/lib/swapGraph";
+import type { CharacterWithAssets } from "@/lib/characters";
 import { selectable, selectAllOf, setBarOf, setCharacterOf, setIdsText, setEstimateFallback, toggleOf, withCopies } from "@/components/trending/trendingModel";
 
 let pass = 0;
@@ -551,6 +564,148 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(m) the picker (move): 'Move to', 'Move here'", [/aria-label="Move to"/.test(pm), />Move here<\/button>/.test(pm)], [true, true]);
   check("(m) the desktop picker renders nothing on the server (portalled in the browser)", renderToStaticMarkup(h(SP.default, { mode: { kind: "save", ids: ["x"], characterId: null }, anchor: null, phone: false, onClose: noop, onDone: noop })), "");
   check("(m) the words", [TR_COPY.savedTip(1), TR_COPY.savedTip(3)], ["Saved", "Saved in 3 folders"]);
+}
+
+// (n) AR3 — Recreate {n} with Qwen… (a profile's posts → builtin:image in bulk)
+{
+  const strip = (x: string) => x.replace(/<svg.*?<\/svg>/g, "");
+  const noop = () => {};
+  const pic = (url: string) => ({ kind: "image" as const, url, poster_url: null, width: 1080, height: 1350, duration_seconds: null, bytes: null, content_type: "image/jpeg" });
+  const vid = rows[0].item.media[0];
+  const lib = reelRowsOf(
+    [
+      item("profile:instagram:P1", { type: "carousel", created_at: "2026-10-12T10:00:00.000Z", media: [pic("https://cdn.agency.example/p1-0.jpg"), pic("https://cdn.agency.example/p1-1.jpg")] }),
+      item("profile:instagram:P2", { type: "carousel", created_at: "2026-10-11T10:00:00.000Z", media: [pic("https://storage.realstagram.ai/trending/instagram/P2/0.jpg")] }),
+      item("profile:instagram:P3", { type: "carousel", created_at: "2026-10-10T12:00:00.000Z", media: [vid, pic("https://cdn.agency.example/p3-1.jpg")] }),
+      item("profile:instagram:R1", { created_at: "2026-10-09T10:00:00.000Z" }),
+      item("profile:instagram:P4", { type: "carousel", created_at: "2026-10-08T10:00:00.000Z", media: [] }),
+    ],
+    chars,
+    profiles,
+    [],
+  );
+  const [p1, p2, p3, r1, p4] = lib;
+  check("(n) recreatable: a post whose slide 1 is a picture; a post opening on a video, a reel, a post with no media: no", [p1, p2, p3, r1, p4].map(RC.recreatable), [true, true, false, false, false]);
+  check("(n) a library picks reels (Copy) and posts (Recreate); Trending's rule unchanged", [[p1, p2, p3, r1, p4].map(RC.libraryPick), [p1, r1].map(selectable)], [[true, true, false, true, false], [false, true]]);
+  const sel = new Set([p1, p2, p3, r1].map((r) => r.item.id));
+  const posts = lib.filter((r) => r.item.type === "carousel");
+  const lb = setBarOf(sel, lib, posts, RC.libraryPick);
+  check("(n) the library's bar (on Posts): the posts AND the reel, newest first; the reel hidden; the video-first post never in", [lb.rows.map((r) => r.item.id), lb.hidden, lb.allN], [["profile:instagram:P1", "profile:instagram:P2", "profile:instagram:R1"], 1, 2]);
+  check("(n) the default rule still leaves the posts out (the Trending tab)", setBarOf(sel, lib, posts).rows.map((r) => r.item.id), ["profile:instagram:R1"]);
+  check("(n) Select all on Posts: the pickable posts, the reel kept", [...selectAllOf(new Set([r1.item.id]), posts, RC.libraryPick)].sort(), ["profile:instagram:P1", "profile:instagram:P2", "profile:instagram:R1"]);
+  const rs = RC.recreateSetOf(lb.rows);
+  check("(n) the set: Recreate takes the posts; the reel is skipped", [rs.posts.map((r) => r.item.id), rs.reels], [["profile:instagram:P1", "profile:instagram:P2"], 1]);
+
+  // the verb's words
+  check("(n) the words", [RC.RC_COPY.verb(2), RC.RC_COPY.verb(1), RC.RC_COPY.verb(0), RC.RC_COPY.skipped(1), RC.RC_COPY.skipped(3), RC.RC_COPY.reelsGo, RC.RC_COPY.title(2), RC.RC_COPY.title(1)], [
+    "Recreate 2 with Qwen…", "Recreate 1 with Qwen…", "Recreate with Qwen…", "1 reel skipped", "3 reels skipped", "reels go through Video", "Recreate 2 posts with Qwen", "Recreate 1 post with Qwen",
+  ]);
+  const vMixed = RC.recreateVerbOf({ posts: 2, reels: 1 }, "≈ $0.14");
+  const vPosts = RC.recreateVerbOf({ posts: 2, reels: 0 }, "≈ $0.14");
+  const vReels = RC.recreateVerbOf({ posts: 0, reels: 2 }, "≈ $0.14");
+  const vNone = RC.recreateVerbOf({ posts: 0, reels: 0 });
+  check("(n) two posts + a reel: enabled, '1 reel skipped' (the price gives way); its tooltip says why", [vMixed.label, vMixed.sub, vMixed.disabled, vMixed.tip], ["Recreate 2 with Qwen…", "1 reel skipped", false, "1 reel is skipped — reels go through Video (Copy … reels)"]);
+  check("(n) two posts: the price; reels only: disabled, 'reels go through Video'; nothing: disabled, no sub", [[vPosts.sub, vPosts.disabled], [vReels.label, vReels.sub, vReels.disabled], [vNone.sub, vNone.disabled]], [["≈ $0.14", false], ["Recreate with Qwen…", "reels go through Video", true], [null, true]]);
+  check("(n) no price yet → no sub (never a zero)", RC.recreateVerbOf({ posts: 2, reels: 0 }, null).sub, null);
+
+  // the set bar (desktop)
+  const posTab = strip(renderToStaticMarkup(h(SetBar, { bar: lb, sheetOpen: false, price: "≈ $0.93", onSelectAll: noop, onClear: noop, onCopy: noop, copyN: 1, recreate: { v: vMixed, primary: true, onClick: noop } })));
+  check("(n) the Posts tab's bar: … Copy ids · `Copy 1 reel…` as a text verb · the black `Recreate 2 with Qwen…` + '1 reel skipped'", posTab.replace(/<button type="button" class="ln" aria-disabled="false" title="Copy the selected[^]*?Copy ids<\/button>/, "[ids]"),
+    '<div class="tr-setbar" data-setbar="true"><span class="n" data-sel-line="true">3 selected · 1 hidden</span><button type="button" class="ln" aria-disabled="false" data-select-all="true">Select all 2</button><button type="button" class="ln" aria-disabled="false" data-clear="true">Clear</button>[ids]<button type="button" class="ln" aria-disabled="false" data-copy-set="true">Copy 1 reel…</button><button type="button" class="tr-copyset" aria-disabled="false" title="1 reel is skipped — reels go through Video (Copy … reels)" data-recreate-set="true">Recreate 2 with Qwen…<span class="p">1 reel skipped</span></button></div>');
+  check("(n) Copy ids takes the whole set (posts too)", /data-copy-ids="profile:instagram:P1\nprofile:instagram:P2\nprofile:instagram:R1"/.test(posTab), true);
+  const reelTab = strip(renderToStaticMarkup(h(SetBar, { bar: lb, sheetOpen: false, price: "≈ $0.93", onSelectAll: noop, onClear: noop, onCopy: noop, copyN: 1, recreate: { v: vMixed, primary: false, onClick: noop } })));
+  check("(n) the Reels tab's bar: Recreate as a text verb with its words, then the black `Copy 1 reel… ≈ $0.93` (Copy counts the reels)",
+    /Copy ids<\/button><button type="button" class="ln" aria-disabled="false" title="1 reel is skipped — reels go through Video \(Copy … reels\)" data-recreate-set="true">Recreate 2 with Qwen… · 1 reel skipped<\/button><button type="button" class="tr-copyset" aria-disabled="false" data-copy-set="true">Copy 1 reel…<span class="p">≈ \$0.93<\/span><\/button><\/div>$/.test(reelTab), true);
+  const onlyPosts = strip(renderToStaticMarkup(h(SetBar, { bar: lb, sheetOpen: false, price: null, onSelectAll: noop, onClear: noop, onCopy: noop, copyN: 0, recreate: { v: vPosts, primary: true, onClick: noop } })));
+  check("(n) posts only: Copy… off (no reel), Recreate on with its price", [/aria-disabled="true" data-copy-set="true">Copy…</.test(onlyPosts), /aria-disabled="false"[^>]*data-recreate-set="true">Recreate 2 with Qwen…<span class="p">≈ \$0\.14</.test(onlyPosts)], [true, true]);
+  check("(n) reels only: Recreate disabled, 'reels go through Video'", /class="tr-copyset" aria-disabled="true"[^>]*data-recreate-set="true">Recreate with Qwen…<span class="p">reels go through Video</.test(strip(renderToStaticMarkup(h(RecreateVerbButton, { v: vReels, primary: true, onClick: noop })))), true);
+  check("(n) the black Recreate carries the picture glyph", /data-recreate-set="true"><svg[^>]*><path d="M4 5h16v14H4z"><\/path>/.test(renderToStaticMarkup(h(RecreateVerbButton, { v: vPosts, primary: true, onClick: noop }))), true);
+  check("(n) without `recreate` / `copyN` the bar draws as before (the (k) pin)", strip(renderToStaticMarkup(h(SetBar, { bar: lb, sheetOpen: false, price: null, onSelectAll: noop, onClear: noop, onCopy: noop }))).includes("data-recreate-set"), false);
+
+  // the phone's bar
+  const pb = strip(renderToStaticMarkup(h(PhoneSelBar, { n: 1, all: 3, ids: "x", price: "≈ $0.93", onClear: noop, onCopy: noop, noIds: true, primary: h(PhoneRecreateButton, { v: vMixed, onClick: noop }) })));
+  check("(n) the phone's Posts bar: Clear (the whole set) · the black `Recreate 2 with Qwen…` + '1 reel skipped' under it (two lines) — no Copy ids, no Copy", pb,
+    '<div class="hl-abar tr-abar" role="toolbar" aria-label="Select" data-sel-bar="true"><span class="hl-glass up" aria-hidden="true"></span><button type="button" class="clr" aria-disabled="false" data-clear="true">Clear</button><button type="button" class="pri two" aria-disabled="false" title="1 reel is skipped — reels go through Video (Copy … reels)" data-recreate-set="true"><span class="t">Recreate 2 with Qwen…</span><span class="p">1 reel skipped</span></button></div>');
+  check("(n) the phone's Recreate without words under it: one line (no `two`)", /class="pri" aria-disabled="true"[^>]*data-recreate-set="true">(<svg.*?<\/svg>)?<span class="t">Recreate with Qwen…<\/span><\/button>/.test(renderToStaticMarkup(h(PhoneRecreateButton, { v: vNone, onClick: noop }))), true);
+  check("(n) the phone's Reels bar, posts only picked: Clear on (all 2), Copy… off (n 0)", [/aria-disabled="false" data-clear="true"/.test(renderToStaticMarkup(h(PhoneSelBar, { n: 0, all: 2, price: null, onClear: noop, onCopy: noop }))), /aria-disabled="true" data-copy-set="true"/.test(renderToStaticMarkup(h(PhoneSelBar, { n: 0, all: 2, price: null, onClear: noop, onCopy: noop })))], [true, true]);
+
+  // the tiles: a post is pickable in a library (canPick), not elsewhere
+  const postTile = (canPick?: boolean) =>
+    renderToStaticMarkup(h(ReelTileView, { t: tileOf(p1, elena, chars, { library: true }), id: p1.item.id, media: { kind: "image", url: p1.item.media[0].url, poster_url: null }, square: false, phone: false, open: false, sound: false, library: true, select: true, selected: true, ...(canPick === undefined ? {} : { canPick }) }));
+  check("(n) a post with canPick: the checkbox, the ring, 'Unselect @…'; without: dimmed (the H3 rule)", [/tr-chk on/.test(postTile(true)), /tr-ring/.test(postTile(true)), /aria-label="Unselect @lena\.moves"/.test(postTile(true)), /^<div class="tr-cell lib sel off"/.test(postTile()), /tr-chk/.test(postTile())], [true, true, true, true, false]);
+  check("(n) canPick false dims a reel too (a post opening on a video is never pickable)", /^<div class="tr-cell lib sel off"/.test(renderToStaticMarkup(h(ReelTileView, { t: tileOf(p3, elena, chars, { library: true }), id: p3.item.id, media: null, square: false, phone: false, open: false, sound: false, library: true, select: true, canPick: false }))), true);
+
+  // her pictures for Qwen 2.1 (the character step's own rule), the default character
+  const asset = (id: string, role: "face" | "body" | "expressions", o: { star?: boolean; sort?: number; for_use?: string } = {}) => ({
+    id, character_id: "c-elena", role, url: `https://storage.realstagram.ai/characters/u/c-elena/${id}.png`, name: null, width: null, height: null, is_default: !!o.star, sort: o.sort ?? 0, created_at: "2026-10-01T00:00:00Z", ...(o.for_use ? { for_use: o.for_use } : {}),
+  });
+  const cw = (id: string, a: ReturnType<typeof asset>[]) => ({ id, name: id, assets: { face: a.filter((x) => x.role === "face"), body: a.filter((x) => x.role === "body"), expressions: a.filter((x) => x.role === "expressions"), solo: [], full: [] } }) as unknown as CharacterWithAssets;
+  const refs = RC.recreateRefsOf(cw("c-elena", [asset("f1", "face", { sort: 0 }), asset("f2", "face", { star: true, sort: 1 }), asset("b1", "body", { star: true }), asset("b2", "body", { sort: 1, for_use: "qwen21-bfs" })]));
+  check("(n) her pictures: the ★ face, a body tagged for Qwen 2.1 over the ★ one, no expressions sheet → none", [refs.face?.id, refs.body?.id, refs.expressions], ["f2", "b2", null]);
+  const rcs = [
+    { id: "c-elena", name: "Elena/Valentine", avatar: null, refs },
+    { id: "c-isa", name: "Isabelle", avatar: null, refs: { face: null, body: null, expressions: null } },
+    { id: "c-aria", name: "Aria", avatar: null, refs },
+  ];
+  check("(n) the default character: the posts' shared For → the filter → the last used → the first with a face", [
+    RC.recreateCharacterOf([p1, p2], "c-aria", null, rcs),
+    RC.recreateCharacterOf([p1, { ...p2, character: null }], "c-aria", null, rcs),
+    RC.recreateCharacterOf([{ ...p1, character: null }], null, "c-aria", rcs),
+    RC.recreateCharacterOf([{ ...p1, character: null }], "gone", null, [rcs[1], rcs[2]]),
+  ], ["c-elena", "c-aria", "c-aria", "c-aria"]);
+
+  // the price: ONE run's dry-run steps × n (the Run popover's maths), the model names as the steps disclose them
+  const steps = [
+    { key: "who", kind: "character", usd: 0, paidBy: "none", text: "" },
+    { key: "message", kind: "script", usd: 0, paidBy: "none", text: "" },
+    { key: "write", kind: "llm", usd: 0.004, paidBy: "app", text: "≈ $0.004 · app" },
+    { key: "final", kind: "script", usd: 0, paidBy: "none", text: "" },
+    { key: "swap", kind: "gpu", usd: 0.064, paidBy: "app", text: "Qwen 2.1 swap ≈ $0.064 · app GPU" },
+  ];
+  const p2v = RC.recreatePriceOf(steps, 2);
+  check("(n) 2 posts: `Qwen 2.1 · 2 × $0.064` $0.13 · `Gemini 3.8 Flash · 2 × $0.004` $0.01 → ≈ $0.14 estimated (free steps never shown)", [p2v.lines.map((l) => `${l.label}=${l.amount}`), p2v.totalText, p2v.words], [["Qwen 2.1 · 2 × $0.064=$0.13", "Gemini 3.8 Flash · 2 × $0.004=$0.01"], "≈ $0.14", "≈ $0.14 estimated"]);
+  check("(n) 1 post: the writer's sub-cent figure said as it is; nothing → no words", [RC.recreatePriceOf(steps, 1).lines.map((l) => l.amount), RC.recreatePriceOf(steps, 0).words, RC.recreatePriceOf(null, 2).words], [["$0.06", "$0.0040"], "", ""]);
+  check("(n) Run's label", [RC.runLabelOf(2, "≈ $0.14"), RC.runLabelOf(2, ""), RC.runLabelOf(0, "≈ $0.14")], ["Run 2 · ≈ $0.14", "Run", "Run"]);
+  check("(n) the names are the steps' own: the gpu step's title (no ' swap'), the writer's catalog name; SWAP_NO_FACE's words", [
+    IMAGE_DEF.steps.find((x) => x.key === "swap")?.title, IMAGE_DEF.steps.find((x) => x.key === "write")?.kind, getLlmModel(MODELS.swapPrompt)?.name, RC.RC_COPY.noFace === SWAP_NO_FACE,
+  ], [RC.RECREATE_MODEL, "llm", RC.RECREATE_WRITER, true]);
+
+  // the bodies
+  const pb2 = RC.recreatePriceBodyOf("c-elena");
+  check("(n) the price's dry run: ONE run of builtin:image on the stand-in photo, Steps 80, Batch 1, no outfit picture", pb2, { ref: "builtin:image", body: { inputs: { photo: "https://storage.realstagram.ai/estimate/stand-in.jpg", characterId: "c-elena", steps: 80, batch: 1, outfitId: null }, characterId: "c-elena", dryRun: true } });
+  const photos = ["a", "b", "c", "d", "e"].map((x) => `https://storage.realstagram.ai/trending/instagram/${x}/0.jpg`);
+  const rb5 = RC.recreateRunBodyOf({ characterId: "c-elena", refs, photos });
+  check("(n) the run: ONE run, the shared inputs (her, her pictures by id, no outfit, 80 / 1), one item per post, concurrency 3, the note, no prompt", rb5, {
+    ref: "builtin:image",
+    body: { inputs: { characterId: "c-elena", refAssets: { face: "f2", body: "b2", expressions: null }, outfitId: null, steps: 80, batch: 1 }, items: photos.map((photo) => ({ photo })), characterId: "c-elena", concurrency: 3, note: "Recreated from Trending" },
+  });
+  check("(n) concurrency follows a small set (1 post → 1, 2 → 2); never more than 3", [1, 2, 3, 9].map((k) => RC.recreateRunBodyOf({ characterId: "c", refs, photos: Array.from({ length: k }, () => photos[0]) }).body.concurrency), [1, 2, 3, 3]);
+  check("(n) the copy route's body: slide 1 of each post", RC.recreateCopyBodyOf(["p1", "p2"]), { items: [{ id: "p1", media: [0] }, { id: "p2", media: [0] }] });
+  check("(n) the limits: ≤ 50 posts a run (the copy route's batch), 3 in flight", [RC.RECREATE_MAX, RC.RECREATE_CONCURRENCY, RC.RC_COPY.overMax(64)], [50, 3, "At most 50 posts per run — the first 50 of 64 go."]);
+
+  // the sheet (its markup from props — the data hooks never run here)
+  const RV = (typeof RSheet.RecreateSheetView === "function" ? RSheet : (RSheet as unknown as { default: typeof RSheet }).default).RecreateSheetView;
+  const sheetHtml = (o: Partial<Parameters<typeof RV>[0]> = {}) =>
+    renderToStaticMarkup(h(RV, {
+      phone: false, posts: [p1, p2].map(RSheet.recreatePostOf), skipped: 1, chars: rcs, charId: "c-elena", onPick: noop, price: p2v, priceError: null, state: { kind: "idle" }, onRun: noop, onClose: noop, ...o,
+    }));
+  const sh = sheetHtml();
+  check("(n) the sheet: the page placement, the title, the subtitle, the collapse glyph", [/<aside class="cs-sheet page" aria-label="Recreate 2 posts with Qwen" data-recreate-sheet="true">/.test(sh), />Image · Qwen 2\.1 · slide 1 of each post · a paid run</.test(sh), /aria-label="Collapse" title="Collapse — your settings stay"/.test(sh)], [true, true, true]);
+  check("(n) the sheet: the posts' slide 1 (two thumbs), '2 posts · slide 1 of each', the skipped reel's line", [(sh.match(/<span class="th" title="@lena\.moves">/g) ?? []).length, />2 posts · slide 1 of each</.test(sh), /data-rc-skipped="true">1 reel in the selection is skipped — reels go through Video\.</.test(sh)], [2, true, true]);
+  check("(n) the sheet: ONE character (radio chips), Elena picked; a character without a face marked", [(sh.match(/role="radio"/g) ?? []).length, /aria-checked="true" class="on"[^>]*data-character="c-elena"/.test(sh), /data-character="c-isa" data-noface=""/.test(sh)], [3, true, true]);
+  check("(n) the sheet: her pictures Face · Body (sent) · Expressions · none", [...sh.matchAll(/data-role="([a-z]+)" data-sent="([01])"><span class="th">(?:<img[^>]*\/>)?<\/span><span class="l">([^<]+)</g)].map((m) => `${m[1]}:${m[2]}:${m[3]}`), ["face:1:Face", "body:1:Body", "expressions:0:Expressions · none"]);
+  check("(n) the sheet: Steps 80 · Batch 1 fixed (not editable), the prompt written per post by Gemini 3.8 Flash", [/data-rc-fixed="true"><span aria-disabled="true">Steps <b>80<\/b><\/span><span aria-disabled="true">Batch <b>1<\/b><\/span>/.test(sh), /Written per post by Gemini 3\.8 Flash/.test(sh), /<input|<textarea/.test(sh)], [true, true, false]);
+  check("(n) the sheet's foot: ≈ $0.14, '2 pictures · estimated', the two lines, Run 2 · ≈ $0.14 (on), the hint", [/<span class="v">≈ \$0\.14<\/span><span class="s">2 pictures · estimated<\/span>/.test(sh), (sh.match(/class="cs-line"/g) ?? []).length, /aria-disabled="false" data-rc-run="true">Run 2 · ≈ \$0\.14</.test(sh), /Run is the only step that spends/.test(sh)], [true, 2, true, true]);
+  const nf = sheetHtml({ charId: "c-isa" });
+  check("(n) a character with no face: the words, Run off", [/rc-warn" data-rc-refs-line="true">Isabelle has no face picture yet — Qwen 2\.1 needs a face picture: its head swap is built on it\.</.test(nf), /aria-disabled="true" data-rc-run="true"/.test(nf)], [true, true]);
+  check("(n) no price yet: Run off, 'Asking the price…'; busy: Run says what it does; a refusal shown in its words", [
+    /aria-disabled="true" data-rc-run="true">Run</.test(sheetHtml({ price: RC.recreatePriceOf(null, 2) })) && /Asking the price…/.test(sheetHtml({ price: RC.recreatePriceOf(null, 2) })),
+    /aria-disabled="true" data-rc-run="true">Copying the photos…</.test(sheetHtml({ state: { kind: "busy", words: RC.RC_COPY.copying } })),
+    /data-refused="true"><span class="t">The daily cap is reached\.</.test(sheetHtml({ state: { kind: "error", words: "The daily cap is reached." } })),
+  ], [true, true, true]);
+  const ph = sheetHtml({ phone: true });
+  check("(n) the phone's sheet: the page sheet over a scrim, Collapse, short names, one price line", [/<div class="cs-phone page" data-recreate-sheet="true"><button type="button" class="cs-scrim"/.test(ph), /data-collapse="true">Collapse</.test(ph), />Elena<\/button>/.test(ph), /data-rc-price="true">Qwen 2\.1 \$0\.13 · Gemini 3\.8 Flash \$0\.01 · estimated</.test(ph)], [true, true, true, true]);
+  check("(n) no provider named anywhere in the sheet", /atlas|openrouter|runpod/i.test(sh + ph), false);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

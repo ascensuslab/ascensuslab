@@ -1,5 +1,8 @@
 # Bulk › Photos — bulk swaps with Qwen 2.1 BFS (2026-09-29)
 
+> **Successor (AR3, 2026-10-24):** Bulk is retired (Hairline U8); its photos × one character now live as Trending's
+> `Recreate {n} with Qwen…` on a profile's posts — ONE run of `builtin:image` with `items` (docs/TRENDING.md "Recreate (AR3)").
+
 **What it is.** A Bulk batch of **photos × one character**: every photo becomes one swap (the
 character's head, body and expressions onto the photo, 1–3 images per photo — 1–4 until 2026-09-29: a ×4
 at 1.4 MP ran past the worker's 900 s and failed at sampling) — the Studio's
