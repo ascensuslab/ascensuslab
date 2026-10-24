@@ -46,6 +46,8 @@ const elena = (assets: CharacterAsset[]): CharacterWithAssets => ({
     face: assets.filter((a) => a.role === "face"),
     body: assets.filter((a) => a.role === "body"),
     expressions: assets.filter((a) => a.role === "expressions"),
+    solo: assets.filter((a) => a.role === "solo"),
+    full: assets.filter((a) => a.role === "full"),
   },
 });
 const WAN = { model: "alibaba/wan-3.0-prime/reference-to-video", kind: "video" as const };

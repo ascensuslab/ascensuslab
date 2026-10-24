@@ -37,6 +37,14 @@ and `POST /api/swap` ships that FINISHED string (trimmed) as it is.
 Patches a deep clone of the template exactly as the worker's reference client
 (`client/run_golden.py`) does:
 
+- **AR1 (2026-10-24): the refs are an ordered list** (`swapRefsOf`): canvas, head (REQUIRED — "Qwen 2.1 needs a face
+  picture: its head swap is built on it."), body?, expressions?, solo?, full?, clothing?, extras — the fixed order kept for
+  what goes, `images.image_1…N` with no gaps, ≤ 10 pictures. An absent body / expressions takes its template pair out
+  (601 + 621 / 615 + 622 and the 496 link; the keys after it renumbered in place); a solo / full sheet rides as an added
+  pair before the clothing (900, 902, … — the extras mechanism, generalised). **The worker is unchanged** (it fetches
+  whatever LoadImage URLs the graph holds). The full set builds the pre-AR1 graph byte for byte (`npm run swap:graph` F,
+  fixtures `scripts/fixtures/swap-graph/`); the writer's sheet follows the same list (docs/SWAP_PROMPT.md "AR1").
+
 - `<image1>` canvas → LoadImage 470 · `<image2>` head (the character's default **face** picture) →
   475 · `<image3>` body → 601 · `<image4>` expressions → 615 (found by following 496's
   `images.image_1…4` links back to their LoadImages, as the client does).

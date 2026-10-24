@@ -31,6 +31,8 @@ import {
   FOR_USE_ANY,
   FOR_USE_KINDS,
   FOR_USE_RE,
+  SHEET_ROLES,
+  SHEET_ROLES_MIGRATION,
   emptyAssets,
   groupAssets,
   type Character,
@@ -400,7 +402,7 @@ export async function createCharacter(admin: SupabaseClient, userId: string, fie
   return { ...toCharacter(data as Obj), assets: emptyAssets(), default_outfit: null };
 }
 
-type Refused = { ok: false; status: 400 | 404; error: string };
+type Refused = { ok: false; status: 400 | 404 | 409; error: string };
 
 /** Change one of the user's characters (updated_at = now()). `fields` already read; `avatarUrl` already
  *  checked by the caller (absent = unchanged, null = none); `defaultOutfitId`: absent = unchanged, null =
@@ -574,8 +576,30 @@ export async function addCharacterAsset(
     else isDefault = false;
     ({ data, error } = await insert(isDefault));
   }
+  // AR1: a sheet role refused by the role check (23514) = phase-bi is not applied yet — answered in words, nothing written
+  if (error?.code === "23514" && SHEET_ROLES.includes(role)) return { ok: false, status: 409, error: SHEET_ROLES_MIGRATION };
   if (error) throw charactersDbError(error);
   return { ok: true, asset: data as unknown as CharacterAsset };
+}
+
+/** AR1: the sheet roles (solo / full) can be stored — supabase/phase-bi-sheet-roles.sql is applied. A no-write probe:
+ *  an insert of a `solo` picture for a character id that does not exist — Postgres checks the row's CHECK constraints
+ *  before its foreign keys, so a role the check refuses answers 23514 (not applied) and an accepted one the foreign key's
+ *  23503 (applied); either way nothing is written (a row that somehow went in is deleted at once). Once true, it stays
+ *  true for the process; a "not yet" is asked again after a minute. */
+let sheetsReady: { ok: boolean; at: number } | null = null;
+const NO_CHARACTER_ID = "00000000-0000-0000-0000-000000000000";
+export async function sheetRolesApplied(admin: SupabaseClient, userId: string, now = Date.now()): Promise<boolean> {
+  if (sheetsReady && (sheetsReady.ok || now - sheetsReady.at < 60_000)) return sheetsReady.ok;
+  const { data, error } = await admin
+    .from("character_assets")
+    .insert({ character_id: NO_CHARACTER_ID, user_id: userId, role: "solo", url: "about:blank", is_default: false, sort: 0 })
+    .select("id");
+  if (data?.length) await admin.from("character_assets").delete().in("id", (data as { id: string }[]).map((r) => r.id));
+  if (error && error.code !== "23514" && error.code !== "23503") throw charactersDbError(error);
+  const ok = !error || error.code === "23503";
+  sheetsReady = { ok, at: now };
+  return ok;
 }
 
 /** One of the user's assets by id, or null. */

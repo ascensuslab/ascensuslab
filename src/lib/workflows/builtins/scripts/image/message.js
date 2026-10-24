@@ -1,11 +1,16 @@
 // Image · Qwen 2.1 — script step `message` ("Build the writer message"): the pictures + the notes → the prompt
 // writer's user message — each picture after its <imageN> tag (the numbering Qwen uses too, so both read <image2> as
 // the same picture), then "Images, in order: <image1>, …." and the notes. The order: the photo (the canvas, 1.4 MP),
-// the head, the body, the expression sheet, the clothing when on, the extras (1.0 MP each) — PNG, as the Qwen graph
-// resizes them. A hand-written prompt skips the writer (`needWriter` false). `prefix` = the template's fixed opening
-// (the head-swap trigger), glued in front of the writer's answer by the "Final prompt" step. A port of
-// src/lib/swapPrompt.ts buildMessages() + writeSwapPrompt()'s checks and sizes; the prefix is composeSystem()'s, copied
-// verbatim (the builtins golden pins it). Bundled into ../../scripts.generated.ts by `npm run workflows:scripts`.
+// the head, the body, the expression sheet, the solo sheet, the full sheet, the clothing, the extras (1.0 MP each) —
+// PNG, as the Qwen graph resizes them; a picture that does not go is left out and the numbers close up (AR1,
+// 2026-10-24: src/lib/swapGraph.ts swapRefsOf, the same order). `system` = the writer's instruction sheet for THESE
+// pictures: the composed bfs_fullbody system (`sheet`, imported from swapPrompt.ts composeSystem) with its slot list
+// following the pictures — a port of src/lib/swap/sheet.ts sheetFor (`npm run swap:graph` S holds the two equal on every
+// subset; the standard set gives the sheet back byte for byte). A hand-written prompt skips the writer (`needWriter`
+// false). `prefix` = the template's fixed opening (the head-swap trigger), glued in front of the writer's answer by the
+// "Final prompt" step. A port of src/lib/swapPrompt.ts buildMessages() + writeSwapPrompt()'s checks and sizes; the
+// prefix is composeSystem()'s, copied verbatim (the builtins golden pins it). Bundled into ../../scripts.generated.ts by
+// `npm run workflows:scripts`.
 export default (inputs) => {
   // the bfs_fullbody template's @prefix block (src/lib/swap/bfsFullbodyTemplate.ts), verbatim
   const PREFIX = "head_swap: start with <image1> as the base image, keeping its lighting, environment, and background. remove the head from <image1> completely and replace it with the head from <image2>, strictly preserving the hair, eye color, nose structure from <image2>. copy the direction of the eye, head rotation, micro expressions from <image1>, high quality, sharp details, 4k.";
@@ -13,15 +18,25 @@ export default (inputs) => {
   const TASK_MAX = 2000; // the notes, capped
   const CANVAS_MEGAPIXELS = 1.4; // <image1>: the Qwen graph's canvas resize
   const REF_MEGAPIXELS = 1.0; // the references
+  // AR1: the sheet's NEW slot lines (src/lib/swap/sheet.ts — builtins.ts pins each to it)
+  const NO_BODY_LINE = "- <image2> FACE/HEAD reference: the incoming person. There is no BODY reference.";
+  const SOLO_LINE = "- {tag} SOLO reference: the same incoming person in one front picture. Its pose, framing, clothing and background are not used.";
+  const FULL_LINE = "- {tag} FULL reference: the same incoming person on one sheet, her face, expressions and body together. Its poses, clothing and background are not used.";
+  // the template's own slot lines, found in the sheet (never copied here)
+  const CANVAS_START = "- <image1> CANVAS:";
+  const PERSON_START = "- <image2> FACE/HEAD reference and <image3> BODY reference:";
+  const MORE_START = "- <image4> onward: ADDITIONAL references";
 
-  if (typeof inputs.override === "string" && inputs.override.trim()) return { parts: null, needWriter: false, prefix: PREFIX };
-  // the pictures in <imageN> order: an empty slot left out (no clothing), the extras spread in
-  const images = [];
-  for (const x of [inputs.photo, inputs.face, inputs.body, inputs.expressions, inputs.outfit, inputs.extras]) {
+  if (typeof inputs.override === "string" && inputs.override.trim()) return { parts: null, needWriter: false, prefix: PREFIX, system: null };
+  // the pictures in <imageN> order: an empty slot left out (no body, no clothing …), the extras spread in
+  const given = (x) => x !== null && x !== undefined && x !== "";
+  const slots = [];
+  for (const [role, x] of [["canvas", inputs.photo], ["head", inputs.face], ["body", inputs.body], ["expressions", inputs.expressions], ["solo", inputs.solo], ["full", inputs.full], ["clothing", inputs.outfit], ["extra", inputs.extras]]) {
     if (Array.isArray(x)) {
-      for (const y of x) if (y !== null && y !== undefined && y !== "") images.push(y);
-    } else if (x !== null && x !== undefined && x !== "") images.push(x);
+      for (const y of x) if (given(y)) slots.push([role, y]);
+    } else if (given(x)) slots.push([role, x]);
   }
+  const images = slots.map((s) => s[1]);
   if (!images.length || images.length > MAX_IMAGES || !images.every((u) => typeof u === "string")) throw new Error(`1 to ${MAX_IMAGES} pictures are needed.`);
   const task = inputs.task === undefined || inputs.task === null ? "" : inputs.task;
   if (typeof task !== "string") throw new Error("task must be text.");
@@ -33,5 +48,44 @@ export default (inputs) => {
   });
   const tags = images.map((_, i) => `<image${i + 1}>`).join(", ");
   parts.push({ text: `Images, in order: ${tags}.\n\n${task}` });
-  return { parts, needWriter: true, prefix: PREFIX };
+
+  // the instruction sheet for these pictures (sheet.ts sheetFor, step for step)
+  let system = null;
+  if (typeof inputs.sheet === "string" && inputs.sheet) {
+    const roles = slots.map((s) => s[0]);
+    if (roles[0] !== "canvas" || roles[1] !== "head") throw new Error("The writer needs the photo and her face picture first.");
+    const tag = (n) => `<image${n}>`;
+    const lines = inputs.sheet.split("\n");
+    const i = lines.findIndex((l) => l.startsWith(CANVAS_START));
+    if (i < 0 || !(lines[i + 1] || "").startsWith(PERSON_START) || !(lines[i + 2] || "").startsWith(MORE_START)) throw new Error("The sheet has not the template's slot list.");
+    const at = (role) => roles.indexOf(role) + 1;
+    const last = roles.length;
+    const bodyN = at("body") || at("full");
+    const bodyTag = tag(bodyN || last + 1);
+    const out = [lines[i]];
+    out.push(bodyN ? lines[i + 1].split("<image3>").join(bodyTag) : NO_BODY_LINE);
+    if (at("solo")) out.push(SOLO_LINE.split("{tag}").join(tag(at("solo"))));
+    if (at("full")) out.push(FULL_LINE.split("{tag}").join(tag(at("full"))));
+    const more = [];
+    roles.forEach((r, k) => {
+      if (r === "expressions" || r === "clothing" || r === "extra") more.push(k + 1);
+    });
+    if (more.length) {
+      const runs = [];
+      for (const n of more) {
+        const r = runs[runs.length - 1];
+        if (r && r[r.length - 1] + 1 === n) r.push(n);
+        else runs.push([n]);
+      }
+      const names = [];
+      runs.forEach((r, k) => {
+        if (k === runs.length - 1 && r[r.length - 1] === last) names.push(`${tag(r[0])} onward`);
+        else for (const n of r) names.push(tag(n));
+      });
+      out.push(lines[i + 2].replace("<image4> onward", names.join(", ")));
+    }
+    const rest = lines.slice(i + 3).join("\n").split("<image3>").join(bodyTag);
+    system = [...lines.slice(0, i), ...out].join("\n") + "\n" + rest;
+  }
+  return { parts, needWriter: true, prefix: PREFIX, system };
 };

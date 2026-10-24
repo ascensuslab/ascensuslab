@@ -93,8 +93,8 @@ export type StartSwapInput = {
   outfitId?: string | null;
   /** extra refs after the clothing (<image6>… or <image5>… without one): our R2 URLs, ≤ 5 */
   extraUrls?: string[];
-  /** a picked version per role (the Image tab's pick): character_assets ids of this character;
-   *  a role left out = its ★ default */
+  /** a picked version per role: character_assets ids of this character; face / body / expressions left out = the ★
+   *  default, solo / full left out = not sent, null = not sent (AR1 — the face is required) */
   refAssets?: SwapRefAssets;
   /** Bulk › Photos: the batch's SNAPSHOT of the pictures by URL (our storage; see
    *  SwapRefsOverride in swapSlots.ts) — sent with `refAssets` naming all three roles; a picture
@@ -195,8 +195,11 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
       buildSwapGraph({
         canvasUrl: s.canvasUrl,
         headUrl: s.refs.head,
-        bodyUrl: s.refs.body,
-        expressionsUrl: s.refs.expressions,
+        // AR1: only the pictures that go (an absent role sends nothing; the numbers close up)
+        bodyUrl: s.refs.body ?? null,
+        expressionsUrl: s.refs.expressions ?? null,
+        soloUrl: s.refs.solo ?? null,
+        fullUrl: s.refs.full ?? null,
         extraUrls: s.graphExtras.urls,
         extraLabels: s.graphExtras.labels,
         prompt: text,
@@ -278,7 +281,7 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
 
     // ── 6b. one-click: Gemini writes the prompt, onto the row ───────────────
     if (writes) {
-      const w = await writeSwapPrompt({ imageUrls: s.slots.map((x) => x.url), task: task ?? "" });
+      const w = await writeSwapPrompt({ imageUrls: s.slots.map((x) => x.url), roles: s.slots.map((x) => x.role), task: task ?? "" });
       if (!w.ok) {
         const error = w.refused ? `Gemini refused to write the prompt: ${w.error}` : `The prompt could not be written: ${w.error}`;
         rowId = null;

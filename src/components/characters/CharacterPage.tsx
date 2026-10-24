@@ -33,6 +33,8 @@ import { confirm as confirmDialog } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import { DEFAULT_SIZE, type FeedShape } from "@/components/feed/feedItems";
 import {
+  SHEET_ROLES,
+  SHEET_ROLES_MIGRATION,
   addCharacterAsset,
   characterAvatar,
   fetchCharacters,
@@ -125,6 +127,22 @@ function useAgencyList(): string[] | null {
   return list;
 }
 
+/** AR1: can the sheet roles be stored yet (GET /api/characters/roles — false until phase-bi is applied, with the words);
+ *  null = not known (an upload then goes, and the route answers in the same words). */
+function useSheetRoles(): { ready: boolean | null; words: string } {
+  const [got, setGot] = useState<{ ready: boolean | null; words: string }>({ ready: null, words: SHEET_ROLES_MIGRATION });
+  useEffect(() => {
+    let on = true;
+    apiCall<{ sheets?: boolean; words?: string }>("GET", "/api/characters/roles", undefined, "characters")
+      .then((r) => on && setGot({ ready: r.sheets === true, words: r.words ?? SHEET_ROLES_MIGRATION }))
+      .catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, []);
+  return got;
+}
+
 /** The tags' words and the tile menu (GET /api/characters/uses). */
 function useUses(tags: readonly string[]): { names: UseNames; uses: UseOption[] } {
   const [got, setGot] = useState<{ names: UseNames; uses: UseOption[] }>({ names: {}, uses: [] });
@@ -201,6 +219,7 @@ export default function CharacterPage({ id }: { id: string }) {
   const agencyList = useAgencyList();
   const tags = useMemo(() => (c ? tagsOf(c) : []), [c]);
   const { names: useNames, uses } = useUses(tags);
+  const sheetRoles = useSheetRoles();
   const made = useMadeWith(load === "ok" ? cid : null);
 
   const avatar = c ? characterAvatar(c) : null;
@@ -269,6 +288,11 @@ export default function CharacterPage({ id }: { id: string }) {
   async function addFiles(role: CharacterRole, files: File[]) {
     const cur = cRef.current;
     if (!cur) return;
+    // AR1: a sheet role before phase-bi is applied — said, and nothing is uploaded or written
+    if (SHEET_ROLES.includes(role) && sheetRoles.ready === false) {
+      toast({ title: CH_COPY.sheetsNotYet, detail: sheetRoles.words });
+      return;
+    }
     const pics = files.filter((f) => f.type.startsWith("image/"));
     if (pics.length < files.length) toast({ title: "Pictures only", detail: `${files.length - pics.length} skipped` });
     if (!pics.length) return;

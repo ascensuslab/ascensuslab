@@ -1,6 +1,6 @@
 # Realstagram over MCP — the cheat sheet (R1, 2026-10-15)
 
-One line per tool, 89 tools (SV1, 2026-10-19: + the eight Saved tools). Connect: Costs › Claude connector (`/credits#connect`; the account menu's Connect — the URL `https://www.realstagram.ai/api/mcp/<token>`).
+One line per tool, 92 tools (SV1, 2026-10-19: + the eight Saved tools; AR5, 2026-10-24: + list_feed · feed_trash · feed_restore). Connect: Costs › Claude connector (`/credits#connect`; the account menu's Connect — the URL `https://www.realstagram.ai/api/mcp/<token>`).
 The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs/WORKFLOWS.md (the engine).
 
 **The three things that matter**
@@ -31,7 +31,8 @@ The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs
 - `list_profile_library` — one profile's reels or posts.
 - `list_agency_names` — the agency's model names ↔ our characters.
 - `list_account_types` — the agency's account types (categories of accounts) by country: models, accounts + status, reels (`country`, `model`, `full`).
-- `list_jobs` — the Feed: every job, newest first, compact (`workflow_run` groups by run; `since` by day).
+- `list_feed` — the Feed as the owner sees it: no failed / cancelled job, nothing in Trash (`include: "trash"` adds the Trash, each with `trashed_at`).
+- `list_jobs` — every job, newest first, compact — History's record: failed ones and the ones in Trash too (`workflow_run` groups by run; `since` by day).
 - `get_job` — one job: status, outputs, poster, cost, error (`full: true` = prompt, settings, references).
 - `wait_for_job` — waits ≤ 50 s for a job, then answers like get_job.
 - `list_runs` — History: the workflow runs, newest first.
@@ -51,7 +52,7 @@ The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs
 - `presign_upload` — Claude Code only: a URL to PUT a local file to our storage.
 - `mark_done` · `unmark_done` · `mark_trending` — done marks per character / at the agency.
 - `character_create` · `character_update` · `character_delete` — characters.
-- `character_asset_add` · `character_asset_update` · `character_asset_delete` — a character's face / body / expressions pictures.
+- `character_asset_add` · `character_asset_update` · `character_asset_delete` — a character's face / body / expressions pictures, and (AR1) her solo sheet (one front picture) and full sheet (face + expressions + body in one) — `role: "solo" | "full"`; before phase-bi is applied the add answers "the sheet-roles migration is not applied yet".
 - `save_to_wardrobe` — one of your pictures into the Library.
 - `wardrobe_update` · `wardrobe_move` · `wardrobe_rename_folder` · `wardrobe_delete` — the Library's items and folders.
 - `wardrobe_label` · `wardrobe_label_many` — labels and tags.
@@ -63,11 +64,13 @@ The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs
 - `unsave_items` — take reels out of one folder (the pointers only).
 - `move_saved` — reels from one folder to another (`to` created when missing).
 - `create_saved_folder` · `rename_saved_folder` · `delete_saved_folder` — folders by path / id; delete holding saves needs `force`.
+- `feed_trash` — jobs out of the Feed into Saved › Trash; nothing deleted (History and Costs keep them) → `{trashed, already, missing}`.
+- `feed_restore` — jobs back from Trash into the Feed (Trash's one action; never emptied) → `{restored, already, missing}`.
 
 ## Make
 - `write_video_prompt` — the Wan prompt the analysis would write, nothing sent (≈ $0.01).
 - `generate_video` $ — one Wan 3.0 video of a character from one clip.
-- `generate_image` $ — a character into a photo (Qwen 2.1).
+- `generate_image` $ — a character into a photo (Qwen 2.1). AR1: `ref_assets` is the choice — `face` required (omit = her ★), `body` / `expressions` omit = her ★ · null = not sent, `solo` / `full` only when named; what goes is numbered `<image2>…` in the fixed order with no gaps (≤ 10 pictures with the photo); the writer's sheet follows. `run_workflow builtin:image` takes the same `refAssets` (ids or URLs).
 - `upscale_video` $ — 720p / 1080p at 60 fps.
 - `run_model` $ — any model of the catalog.
 - `plan_carousel` — a carousel's slides and price, free · `generate_carousel` $ · `carousel_again` $ · `retry_carousel_slide` $.

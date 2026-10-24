@@ -6,6 +6,12 @@
 // IMPORTED from src/lib/swapPrompt.ts (composeSystem of the template — the Image bar's own); the inputs are version 2's,
 // key for key; only the notes that named the old switch changed.
 //   who (character) → message → write "Write the prompt" (llm) → final → swap (gpu Qwen 2.1)
+// AR1 (2026-10-24, version 4 — Daniel: "they are engraved in there … multiple choices"): the references are a choice —
+// the face is required (Qwen 2.1's head swap), the body / expressions / solo / full sheets go when picked (refAssets:
+// null = not sent; solo / full only when named); `need` = the face only. The pictures that go are numbered 1..N with no
+// gaps (the message script, the gpu step's graph — src/lib/swapGraph.ts swapRefsOf), and the writer's system is the
+// message script's `system`: the bfs_fullbody sheet (`sheet`, composeSystem's text, imported as before) with its slot
+// list following the pictures (src/lib/swap/sheet.ts — the standard set gives the same text, byte for byte).
 import { MODELS } from "@/lib/llm-models";
 import { BFS_FULLBODY_TEMPLATE } from "@/lib/swap/bfsFullbodyTemplate";
 import { SWAP_PROMPT_MAX_TOKENS, SWAP_PROMPT_SEED, SWAP_PROMPT_TEMPERATURE, composeSystem } from "@/lib/swapPrompt";
@@ -17,8 +23,8 @@ const P = "$steps.who.outputs.job.characters[0]";
 export const definition: WorkflowDefinition = {
   name: "Image · Qwen 2.1",
   slug: "image",
-  version: 3,
-  description: "Today's Image bar, raw: a photo, a character (head / body / expressions versions), clothing on or off, extras, notes — the writer's message built by a script, the prompt written by Gemini 3.8 Flash from the notes and the pictures (a hand-written prompt skips it), the final prompt assembled by a script, then one job of the Qwen 2.1 swap worker on our own GPU.",
+  version: 4,
+  description: "Today's Image bar, raw: a photo, a character (her face, and the body / expressions / solo / full sheet versions you pick), clothing on or off, extras, notes — the writer's message and its sheet built by a script, the prompt written by Gemini 3.8 Flash from the notes and the pictures (a hand-written prompt skips it), the final prompt assembled by a script, then one job of the Qwen 2.1 swap worker on our own GPU.",
   inputs: [
     { key: "photo", type: "image", widget: "photo", label: "Photo", required: true, note: "the canvas — the person in it is replaced" },
     { key: "characterId", type: "character", widget: "character", label: "Character", required: true, roles: ["head", "body", "expressions"] },
@@ -38,7 +44,7 @@ export const definition: WorkflowDefinition = {
       key: "who", kind: "character", title: "Character",
       with: {
         characters: [{ characterId: "$inputs.characterId", outfitId: "$inputs.outfitId", refAssets: "$inputs.refAssets" }],
-        need: ["face", "body", "expressions"],
+        need: ["face"],
       },
     },
     {
@@ -51,28 +57,34 @@ export const definition: WorkflowDefinition = {
             { key: "face", type: "image", optional: true },
             { key: "body", type: "image", optional: true },
             { key: "expressions", type: "image", optional: true },
+            { key: "solo", type: "image", optional: true },
+            { key: "full", type: "image", optional: true },
             { key: "outfit", type: "image", optional: true },
             { key: "extras", type: "images", optional: true },
             { key: "task", type: "text", optional: true },
             { key: "override", type: "text", optional: true },
+            { key: "sheet", type: "text", optional: true },
           ],
-          outputs: [{ key: "parts", type: "json" }, { key: "needWriter", type: "boolean" }, { key: "prefix", type: "text" }],
+          outputs: [{ key: "parts", type: "json" }, { key: "needWriter", type: "boolean" }, { key: "prefix", type: "text" }, { key: "system", type: "text" }],
         },
         photo: "$inputs.photo",
         face: `${P}.face.url`,
         body: `${P}.body.url`,
         expressions: `${P}.expressions.url`,
+        solo: "$steps.who.outputs.solo",
+        full: "$steps.who.outputs.full",
         outfit: `${P}.outfit.url`,
         extras: "$inputs.extras",
         task: "$inputs.task",
         override: "$inputs.prompt",
+        sheet: composeSystem(BFS_FULLBODY_TEMPLATE).system,
       },
     },
     {
       key: "write", kind: "llm", title: "Write the prompt",
       with: {
         model: MODELS.swapPrompt,
-        system: composeSystem(BFS_FULLBODY_TEMPLATE).system,
+        system: "$steps.message.outputs.system",
         parts: "$steps.message.outputs.parts",
         temperature: SWAP_PROMPT_TEMPERATURE,
         max_tokens: SWAP_PROMPT_MAX_TOKENS,
@@ -111,6 +123,8 @@ export const definition: WorkflowDefinition = {
         head: `${P}.face.url`,
         body: `${P}.body.url`,
         expressions: `${P}.expressions.url`,
+        solo: "$steps.who.outputs.solo",
+        full: "$steps.who.outputs.full",
         clothing: `${P}.outfit.url`,
         extras: "$inputs.extras",
         prompt: "$steps.final.outputs.prompt",

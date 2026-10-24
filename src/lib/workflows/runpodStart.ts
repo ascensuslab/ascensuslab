@@ -45,7 +45,7 @@ export type RunpodStartInput = {
   values: Obj;
   /** one of the user's characters → character_id, the R2 folder, params.swap.characterName; "" / null = none */
   characterId?: string | null;
-  /** the asset id each character slot used ({ face?, body?, expressions? }) — kept for Reuse */
+  /** the asset id each character picture that went used ({ face?, body?, expressions?, solo?, full? }) — kept for Reuse */
   refAssets?: unknown;
   /** the wardrobe outfit the clothing came from — kept for Reuse */
   outfitId?: string | null;
@@ -108,8 +108,10 @@ export async function startRunpodJob(admin: SupabaseClient, userId: string, inpu
       if (text.length > MAX_PROMPT_META_CHARS) return refuse("promptMeta is too large.");
       promptMeta = JSON.parse(text) as unknown; // a plain JSON copy, whatever came in
     }
-    const refAssets = parseRefAssets(input.refAssets);
-    if (refAssets === false) return refuse("refAssets must be { face?, body?, expressions? } picture ids.");
+    const parsed = parseRefAssets(input.refAssets);
+    if (parsed === false) return refuse("refAssets must be { face?, body?, expressions?, solo?, full? } picture ids.");
+    // kept for Reuse: the ids of the pictures that went (a role given as null went as nothing — AR1)
+    const refAssets = parsed ? (Object.fromEntries(Object.entries(parsed).filter(([, v]) => typeof v === "string")) as Record<string, string>) : undefined;
     const outfitId = typeof input.outfitId === "string" && input.outfitId ? input.outfitId : null;
 
     // ── 2. the builder: the worker's values → what runs ────────────────────

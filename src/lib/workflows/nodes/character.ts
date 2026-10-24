@@ -58,7 +58,13 @@ const F = (name: string, kind: NodeInput["kind"], label: string, description: st
 
 /** one person of the step: a character of the user's, its outfit (absent = its default, null = none), its picks (a
  *  role absent = the picker's picture; a body / expressions given as null = none of that role — ST4) */
-export type CharacterPick = { characterId: string; outfitId?: string | null; refAssets?: { face?: string; body?: string | null; expressions?: string | null } };
+export type CharacterPick = {
+  characterId: string;
+  outfitId?: string | null;
+  /** AR1 (2026-10-24): + the sheet roles — solo / full go ONLY when picked (an id or one of the user's URLs; absent / null
+   *  = not sent; never the picker's), Subject 1's only (a video job never carries them) */
+  refAssets?: { face?: string; body?: string | null; expressions?: string | null; solo?: string | null; full?: string | null };
+};
 
 /** the step's `characters` → the picks, or the refusal (pure) */
 export function readPicks(v: unknown, fallbackId?: string | null): { ok: true; picks: CharacterPick[] } | { ok: false; error: string } {
@@ -77,9 +83,9 @@ export function readPicks(v: unknown, fallbackId?: string | null): { ok: true; p
       pick.outfitId = item.outfitId === "" ? null : (item.outfitId as string | null);
     }
     if (item.refAssets !== undefined && item.refAssets !== null) {
-      if (!isObj(item.refAssets)) return { ok: false, error: `characters[${i}].refAssets must be { face?, body?, expressions? }.` };
+      if (!isObj(item.refAssets)) return { ok: false, error: `characters[${i}].refAssets must be { face?, body?, expressions?, solo?, full? }.` };
       const r: CharacterPick["refAssets"] = {};
-      for (const role of ["face", "body", "expressions"] as const) {
+      for (const role of ["face", "body", "expressions", "solo", "full"] as const) {
         const x = item.refAssets[role];
         if (typeof x === "string" && x.trim()) r[role] = x.trim();
         // ST4 (2026-10-17, the Studio's "No picture"): null = no picture of that role (body / expressions; the face is
@@ -204,6 +210,8 @@ async function consumerForStep(admin: SupabaseClient, userId: string, runId: str
 }
 
 const PICTURE_ROLES = ["face", "body", "expressions"] as const;
+/** AR1: the sheet roles (Subject 1's, only when picked) */
+const SHEET_ROLES_HERE = ["solo", "full"] as const;
 /** Subject 1's picture ids per role (startSwapJob's params.swap.refAssets): a picked id as given; a picked URL → the
  *  user's picture of that role with that URL (its id), none found → left out; no pick → the picker's for the consumer
  *  (E2; no consumer = the character's ★ default). */
@@ -248,7 +256,7 @@ export const characterNode: NodeDef = {
   maxTimeoutS: 120,
   retryable: true,
   inputs: [
-    F("characters", "json", "People", "1–3 entries { characterId, outfitId? (an id or the picture's URL; absent = the character's default, null = none), refAssets? { face?, body?, expressions? } (ids or URLs) }; empty = the run's character.", {
+    F("characters", "json", "People", "1–3 entries { characterId, outfitId? (an id or the picture's URL; absent = the character's default, null = none), refAssets? { face?, body?, expressions?, solo?, full? } (ids or URLs; null = none of that role; solo / full go only when picked) }; empty = the run's character.", {
       minItems: 1,
       maxItems: MAX_PEOPLE,
       widget: "character",
@@ -259,7 +267,7 @@ export const characterNode: NodeDef = {
     F("notes", "textarea", "Notes", "What the analysis should make happen or keep; empty = the character's saved notes.", { nullable: true, maxLength: 10_000, widget: "notes" }),
     F("extra", "textarea", "Extra instruction", "Appended to the prompt as written; empty = the character's saved one.", { nullable: true, maxLength: 10_000, widget: "extra" }),
     F("describe", "boolean", "Describe the clip", "Add the clip's description to the prompt; empty = the character's saved setting.", { nullable: true, widget: "checkbox" }),
-    F("need", "json", "Pictures needed", "The roles Subject 1 must have a picture for (face · body · expressions); a missing one is refused before anything is spent.", { nullable: true, maxItems: 3, advanced: true }),
+    F("need", "json", "Pictures needed", "The roles Subject 1 must have a picture for (face · body · expressions); a missing one is refused before anything is spent. The Image built-in needs the face only (AR1).", { nullable: true, maxItems: 3, advanced: true }),
   ],
   outputs: [
     { key: "job", type: "job", description: "the video job (every file one of yours)" },
@@ -276,7 +284,10 @@ export const characterNode: NodeDef = {
     { key: "face", type: "image", description: "= image1: Subject 1's face picture" },
     { key: "body", type: "image", description: "= image2: Subject 1's body picture" },
     { key: "expressions", type: "image", description: "= image3: Subject 1's expression sheet" },
-    { key: "references", type: "json", description: "Subject 1's pictures as a job records them: face / body / expressions {assetId, url, for_use, rule}, outfit {id, name, url}, props [{url, label}]" },
+    { key: "references", type: "json", description: "Subject 1's pictures as a job records them: face / body / expressions {assetId, url, for_use, rule}, outfit {id, name, url}, props [{url, label}]; solo / full when picked" },
+    // AR1: the sheet roles — only when picked in refAssets (never the picker's); null = not sent
+    { key: "solo", type: "image", description: "Subject 1's solo sheet (one front picture) when one was picked, else null" },
+    { key: "full", type: "image", description: "Subject 1's full sheet (face, expressions and body in one picture) when one was picked, else null" },
   ],
   estimate: () => ({ usd: 0, estimated: false, text: "free", paidBy: "none" }),
   start: async (ctx, w): Promise<NodeStartResult> => {
@@ -334,6 +345,17 @@ export const characterNode: NodeDef = {
       const job = read.job;
       // the pictures the next steps need (the Image built-in: all three — the swap's rule, in its words)
       const need = Array.isArray(w.need) ? w.need.filter((r): r is "face" | "body" | "expressions" => r === "face" || r === "body" || r === "expressions") : [];
+      // AR1: Subject 1's sheets — only the ones picked (an id of hers of that role, or one of the user's own files)
+      const sheets: { solo: { id: string | null; url: string } | null; full: { id: string | null; url: string } | null } = { solo: null, full: null };
+      for (const role of SHEET_ROLES_HERE) {
+        const v = picks.picks[0]?.refAssets?.[role];
+        if (typeof v !== "string" || !v) continue;
+        const her = await getCharacterForUser(ctx.admin, ctx.userId, builds[0].characterId);
+        const mine = (her?.assets?.[role] ?? []).find((a) => a.id.toLowerCase() === v.toLowerCase() || a.url === v);
+        if (mine) sheets[role] = { id: mine.id, url: mine.url };
+        else if (isUrl(v) && isUserFile(v.trim(), ctx.userId)) sheets[role] = { id: await assetIdByUrl(ctx.admin, ctx.userId, v, role, builds[0].characterId || null), url: v.trim() };
+        else return { ok: false, status: 400, error: `That ${role} sheet isn't ${her?.name || "the character"}'s (an id from her pictures, or one of your own files).` };
+      }
       const subject1 = job.characters[0];
       const lacking = need.find((role) => !subject1 || !hasPic(subject1[role]));
       if (lacking) {
@@ -375,6 +397,12 @@ export const characterNode: NodeDef = {
           b?.rule ? { rule: pickedHere ? ("picked" as const) : b.rule } : {},
         );
       });
+      for (const role of SHEET_ROLES_HERE) {
+        const sh = sheets[role];
+        if (!sh) continue;
+        references[role] = { assetId: sh.id, url: sh.url, rule: "picked" };
+        if (sh.id) refAssets[role] = sh.id;
+      }
       const outfitUrl = subject1 && hasPic(subject1.outfit) ? picUrl(subject1.outfit) : "";
       if (outfitUrl) references.outfit = outfitUrls.has(0) ? { id: null, name: null, url: outfitUrl } : (built.outfit ?? { id: null, name: null, url: outfitUrl });
       if (job.props?.length) references.props = job.props.map((p) => ({ url: p.url, label: p.label }));
@@ -383,6 +411,7 @@ export const characterNode: NodeDef = {
         outputs: {
           job, characterId: builds[0].characterId, characterIds, refs, settings, refAssets,
           image1: face, image2: body, image3: expressions, face, body, expressions, references,
+          solo: sheets.solo?.url ?? null, full: sheets.full?.url ?? null,
         },
       };
     } catch (e) {

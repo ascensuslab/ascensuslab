@@ -37,8 +37,18 @@ import { cachedFetch, invalidate } from "@/lib/clientCache";
 import { wardrobePic, type WardrobeItem } from "@/lib/wardrobe";
 import type { BodyLook } from "@/lib/bodyLook";
 
-export type CharacterRole = "face" | "body" | "expressions";
-export const CHARACTER_ROLES: readonly CharacterRole[] = ["face", "body", "expressions"];
+/** A character picture's role (character_assets.role). AR1 (2026-10-24): + the two sheet roles — `solo` (one front
+ *  picture) and `full` (face + expressions + body in one picture), supabase/phase-bi-sheet-roles.sql. */
+export type CharacterRole = "face" | "body" | "expressions" | "solo" | "full";
+/** every role a character picture can have (the routes, the MCP's character_* tools, the character page) */
+export const CHARACTER_ROLES: readonly CharacterRole[] = ["face", "body", "expressions", "solo", "full"];
+/** the roles a VIDEO job (Wan / Seedance — compose's uploads) takes: the sheets never ride in one */
+export type JobRole = "face" | "body" | "expressions";
+export const JOB_ROLES: readonly JobRole[] = ["face", "body", "expressions"];
+/** AR1: the two sheet roles (they go into a Qwen 2.1 swap only when picked) */
+export const SHEET_ROLES: readonly CharacterRole[] = ["solo", "full"];
+/** AR1: what an upload to a sheet role answers until Fable applies supabase/phase-bi-sheet-roles.sql */
+export const SHEET_ROLES_MIGRATION = "the sheet-roles migration is not applied yet";
 /** A character's defaults for her videos. `body` (V1, 2026-10-14): her saved look — the one-call Video's body inputs
  *  (src/lib/bodyLook.ts), prefilled wherever a run starts with her; absent / null = picture only (a writer's null clears it). */
 export type CharacterSettings = { resolution?: WanResolution; ratio?: WanRatio; describe?: boolean; body?: BodyLook | null };
@@ -106,7 +116,7 @@ const byAssetSort = (a: CharacterAsset, b: CharacterAsset): number =>
 
 /** An empty list for every role. */
 export function emptyAssets(): Record<CharacterRole, CharacterAsset[]> {
-  return { face: [], body: [], expressions: [] };
+  return { face: [], body: [], expressions: [], solo: [], full: [] };
 }
 
 /** Asset rows (any order, any character) → per role, sorted; rows with an unknown role are dropped. */
@@ -203,7 +213,7 @@ export function characterToWan(
   pick: CharacterPick = {},
 ): { character: WanCharacter; background?: WanPic } {
   // E2: with a consumer, each role's picture is the picker's (no consumer = the ★ defaults, as before)
-  const role = (r: CharacterRole) => (pick.use ? (pickAsset(c, r, pick.use)?.asset ?? null) : defaultAsset(c, r));
+  const role = (r: JobRole) => (pick.use ? (pickAsset(c, r, pick.use)?.asset ?? null) : defaultAsset(c, r));
   const face = role("face");
   if (!face) throw new WanJobError(`${c.name} needs a face picture first.`);
   const character: WanCharacter = { name: c.name, gender: c.gender, face: toPic(face) };

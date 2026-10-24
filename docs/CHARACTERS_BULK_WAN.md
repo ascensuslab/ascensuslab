@@ -670,3 +670,24 @@ never wipes it). Prefilled wherever a run of `builtin:video` starts with her: th
 the settings line says "body: …"), MCP `run_workflow` (the same function). No look = picture only.
 Elena's look (bust massive · waist thin · hips wide · butt big, the lines on, clingy off) is seeded by Fable (the SQL in
 `opus5-changes/2026-10-14-trending-hub/v1/NOTES.md`).
+
+## Roles: the solo and full sheets (AR1, 2026-10-24)
+Daniel: "… easily accessible to the character references for that character … multiple choices … maybe for some model it's
+better to have just one, just front view." `character_assets.role` gains two roles — migration
+`supabase/phase-bi-sheet-roles.sql` (FOR DANIEL TO REVIEW AND RUN; the check widened from face / body / expressions to
+those + `solo` + `full`):
+- **`solo`** — one front picture of her ("Solo sheet"); **`full`** — face + expressions + body in one picture ("Full sheet").
+  Versions and a ★ default per role exactly as the three (the partial unique index is per character and role already).
+- `src/lib/characters.ts`: `CharacterRole` = face · body · expressions · solo · full; `CHARACTER_ROLES` = the five (the
+  assets route, the MCP's `character_*` tools, `groupAssets` / `emptyAssets`); **`JOB_ROLES`** = the three a VIDEO job
+  takes (wanJobBuild, the Video mode — the sheets never ride in a Wan / Seedance job); `SHEET_ROLES`; `SHEET_ROLES_MIGRATION`.
+- The character page: two more sections after the Expression sheet — **Solo sheet** ("Add a solo sheet: one front
+  picture") · **Full sheet** ("Add a full sheet: face, expressions and body in one picture") — the same References
+  component (upload, versions, ★, the tile menu). Until phase-bi is applied: `GET /api/characters/roles` answers
+  `{ sheets: false, words }` (a no-write probe — `charactersServer.sheetRolesApplied`: an insert for a character id that
+  does not exist; the role CHECK answers 23514 before the foreign key's 23503), and an upload to a sheet section says
+  "Not added · the sheet-roles migration is not applied yet" in a toast BEFORE anything is uploaded; the assets route and
+  the MCP's `character_asset_add` map a 23514 on a sheet role to the same words (409 / a refusal — never a thrown 500).
+- Who uses them: the Studio's Image mode (Qwen 2.1) — only when picked (docs/STUDIO.md "References (AR1)"); the MCP's
+  `generate_image` `ref_assets.solo / .full`; `run_workflow builtin:image` `refAssets`. `list_characters` lists them under
+  `assets.solo` / `assets.full`; `default_assets` stays the three job roles (a sheet is never a default a job uses).

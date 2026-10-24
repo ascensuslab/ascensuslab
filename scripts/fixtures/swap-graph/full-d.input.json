@@ -1,0 +1,19 @@
+{
+  "canvasUrl": "https://storage.realstagram.ai/generations/u/canvas.webp",
+  "headUrl": "https://storage.realstagram.ai/characters/u/c/refs/head.png",
+  "bodyUrl": "https://storage.realstagram.ai/characters/u/c/refs/body.png",
+  "expressionsUrl": "https://storage.realstagram.ai/characters/u/c/refs/expressions.png",
+  "prompt": "maintain the realism …\n\nhead_swap: start with <image1> … <image2> … <image3> … <image4> …",
+  "seed": 23,
+  "steps": 80,
+  "extraUrls": [
+    "https://storage.realstagram.ai/characters/u/c/refs/x1.png",
+    "https://storage.realstagram.ai/characters/u/c/refs/x2.png",
+    "https://storage.realstagram.ai/characters/u/c/refs/x3.png"
+  ],
+  "extraLabels": [
+    "",
+    "",
+    ""
+  ]
+}

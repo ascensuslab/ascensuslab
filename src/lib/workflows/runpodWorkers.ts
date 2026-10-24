@@ -4,18 +4,19 @@
 // the models layer's FieldSpecs (+ the runner's widget hint), its outputs, its limits and its builder's key. This file
 // maps a builder key to the code that turns the worker's values into what the worker runs, and reads a settled row
 // back into the worker's outputs. A future worker = a JSON entry + a builder here (+ its endpoint wiring, NOTES).
-//   qwen21-bfs → buildSwapGraph (src/lib/swapGraph.ts, unchanged): the values are startSwapJob's PROMPT path with the
+//   qwen21-bfs → buildSwapGraph (src/lib/swapGraph.ts): the values are startSwapJob's PROMPT path with the
 //     pictures given as URLs (no character read) — the same refusals in the same words (the prompt, the batch, the
 //     pictures on our storage, the graph's ranges), the same graph bytes (`npm run workflows:nodes-golden` holds it
 //     to swap-golden's a/b), and the row's own params in startSwapJob's `params.swap` shape, so settleSwapGeneration,
-//     History, Costs and Reuse read a workflow's swap exactly as the bar's.
+//     History, Costs and Reuse read a workflow's swap exactly as the bar's. AR1 (2026-10-24): the face is required, the
+//     body / expressions / solo / full go when given (the numbers close up), ≤ 10 pictures in all.
 // SERVER ONLY (a random seed from node:crypto); everything else here is pure.
 
 import { randomInt } from "node:crypto";
 import { isOwnStorageUrl } from "@/lib/media";
 import { estSwapUsd } from "@/lib/pricing";
 import { MAX_SWAP_PROMPT_CHARS } from "@/lib/swapStart";
-import { SWAP_DEFAULTS, SwapGraphError, buildSwapGraph, swapBatchRefusal } from "@/lib/swapGraph";
+import { SWAP_DEFAULTS, SWAP_LIMITS, SWAP_NO_FACE, SwapGraphError, buildSwapGraph, swapBatchRefusal } from "@/lib/swapGraph";
 import { MAX_SWAP_EXTRAS } from "@/lib/swapSlots";
 import type { NodeInput, NodeOutput, SettledRow } from "@/lib/workflows/types";
 import workersJson from "./runpod.json";
@@ -106,11 +107,13 @@ export function swapOutputsOf(row: Pick<SettledRow, "params" | "image_urls">): {
 }
 
 const refuse = (error: string) => ({ ok: false as const, error });
-const PICTURES = [
-  ["canvas", "The canvas picture is not in our storage."],
-  ["head", "The face picture is not in our storage."],
+/** the character's pictures in <imageN> order after the canvas and the head — AR1: each optional (absent / null / ""
+ *  = not sent; the numbers close up — buildSwapGraph), each on our storage when given */
+const OPTIONAL_PICTURES = [
   ["body", "The body picture is not in our storage."],
   ["expressions", "The expressions picture is not in our storage."],
+  ["solo", "The solo sheet is not in our storage."],
+  ["full", "The full sheet is not in our storage."],
 ] as const;
 
 const qwen21: RunpodBuilder = {
@@ -125,8 +128,17 @@ const qwen21: RunpodBuilder = {
     const batch = given(v.batch) ? (v.batch as number) : SWAP_DEFAULTS.batch;
     const batchRefusal = swapBatchRefusal(batch);
     if (batchRefusal) return refuse(batchRefusal);
-    // 2–4. the pictures, in <imageN> order — every one on our storage (the worker fetches only from there)
-    for (const [k, words] of PICTURES) if (!isOwnStorageUrl(v[k])) return refuse(words);
+    // 2–4. the pictures, in <imageN> order — every one on our storage (the worker fetches only from there); the face
+    // is required (Qwen 2.1's head swap is built on it — AR1), the rest go when given
+    if (!isOwnStorageUrl(v.canvas)) return refuse("The canvas picture is not in our storage.");
+    if (!given(v.head) || v.head === "") return refuse(SWAP_NO_FACE);
+    if (!isOwnStorageUrl(v.head)) return refuse("The face picture is not in our storage.");
+    const pic: Partial<Record<(typeof OPTIONAL_PICTURES)[number][0], string>> = {};
+    for (const [k, words] of OPTIONAL_PICTURES) {
+      if (!given(v[k]) || v[k] === "") continue;
+      if (!isOwnStorageUrl(v[k])) return refuse(words);
+      pic[k] = v[k] as string;
+    }
     const clothing = given(v.clothing) && v.clothing !== "" ? v.clothing : null;
     if (clothing !== null && !isOwnStorageUrl(clothing)) return refuse("The outfit picture is not in our storage.");
     const rawExtras = given(v.extras) ? v.extras : [];
@@ -134,6 +146,8 @@ const qwen21: RunpodBuilder = {
     const extras = rawExtras as string[];
     if (extras.length > MAX_SWAP_EXTRAS) return refuse(`At most ${MAX_SWAP_EXTRAS} extra pictures.`);
     if (!extras.every((u) => isOwnStorageUrl(u))) return refuse("An extra picture is not in our storage.");
+    const total = 2 + Object.keys(pic).length + (clothing ? 1 : 0) + extras.length;
+    if (total > SWAP_LIMITS.pictures) return refuse(`At most ${SWAP_LIMITS.pictures} pictures in all, the photo included — ${total} were given.`);
     // 5. the graph (checks seed / batch / steps / LUT strength / megapixels)
     const seedRandom = !given(v.seed);
     const seed = seedRandom ? randomInt(0, 2 ** 32) : (v.seed as number);
@@ -142,15 +156,15 @@ const qwen21: RunpodBuilder = {
     const megapixels = given(v.megapixels) ? (v.megapixels as number) : undefined; // absent = the template's
     const canvasUrl = v.canvas as string;
     const head = v.head as string;
-    const body = v.body as string;
-    const expressions = v.expressions as string;
     let workflow: Obj;
     try {
       workflow = buildSwapGraph({
         canvasUrl,
         headUrl: head,
-        bodyUrl: body,
-        expressionsUrl: expressions,
+        bodyUrl: pic.body ?? null,
+        expressionsUrl: pic.expressions ?? null,
+        soloUrl: pic.solo ?? null,
+        fullUrl: pic.full ?? null,
         extraUrls: [...(clothing ? [clothing as string] : []), ...extras],
         extraLabels: [...(clothing ? ["clothing"] : []), ...extras.map(() => "")],
         prompt,
@@ -166,8 +180,10 @@ const qwen21: RunpodBuilder = {
     }
     const refs = {
       head,
-      body,
-      expressions,
+      ...(pic.body ? { body: pic.body } : {}),
+      ...(pic.expressions ? { expressions: pic.expressions } : {}),
+      ...(pic.solo ? { solo: pic.solo } : {}),
+      ...(pic.full ? { full: pic.full } : {}),
       ...(clothing ? { clothing: clothing as string } : {}),
       ...(extras.length ? { extras: [...extras] } : {}),
     };

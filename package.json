@@ -17,6 +17,7 @@
     "quote:golden": "tsx scripts/quote-golden.mts",
     "cache:golden": "tsx scripts/cache-golden.mts",
     "swap:golden": "tsx scripts/swap-golden.mts",
+    "swap:graph": "tsx scripts/swap-graph-golden.mts",
     "upscale:golden": "tsx scripts/upscale-golden.mts",
     "mcp:golden": "tsx scripts/mcp-golden.mts",
     "mcp:read-golden": "tsx scripts/mcp-read-golden.mts",

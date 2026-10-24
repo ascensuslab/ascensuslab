@@ -40,7 +40,13 @@ export const CH_COPY = {
     ["face", "Face", "Add a face"],
     ["body", "Body", "Add a full-length body shot"],
     ["expressions", "Expression sheet", "Add an expression sheet"],
+    // AR1 (2026-10-24): the two sheet roles (supabase/phase-bi-sheet-roles.sql) — the Studio's Image mode sends them only
+    // when picked
+    ["solo", "Solo sheet", "Add a solo sheet: one front picture"],
+    ["full", "Full sheet", "Add a full sheet: face, expressions and body in one picture"],
   ] as readonly (readonly [CharacterRole, string, string])[],
+  /** AR1: an upload to a sheet role before Fable applies phase-bi (GET /api/characters/roles says so) */
+  sheetsNotYet: "Not added",
   mainEvery: "Main · every model",
   main: (name: string) => `Main · ${name}`,
   forUse: (name: string) => `For ${name}`,

@@ -1052,8 +1052,11 @@ for (const c of imageCases) {
     run.cost.paidUsd === r6(spendOf(rowB)) && run.cost.llmUsd === 0 && r6(spendOf(rowB)) === r6(spendOf(gens(dbA)[0])), { cost: run.cost, spend: spendOf(rowB) });
 }
 {
-  // a character without a body picture: refused by both before anything is spent — the raw template's character step
-  // (`need`) refuses before the writer is paid, as startSwapJob's resolveSwapSlots does
+  // AR1 (2026-10-24 — the references are a choice; Qwen 2.1 needs the face only): a character without a body picture
+  // RUNS on both paths without one — the same pictures in the same order (canvas, head, expressions — numbered 1..3, no
+  // gap), the same writer request (the sheet for these pictures: the no-body line, the body rules on <image4> — a picture
+  // that does not exist, the template's own "no body swap" path), the same graph (601 + 621 gone, images.image_3 = the
+  // expressions' 622). Before AR1 both refused ("… swap needs …" / "… this needs …").
   llmAnswers = { text: `\n ${CONTINUATION} \n` };
   const noBody = () => {
     const db = seedImage();
@@ -1062,19 +1065,43 @@ for (const c of imageCases) {
   };
   resetLog();
   const dbA = noBody();
-  const a = await startSwapJob(admin(dbA), UID, { characterId: CHAR_Q, canvasUrl: own(MOVED.canvas[1]), task: GOLDEN_TASK, deadlineMs: 285_000, extraParams: { via: VIA } });
+  const a = await startSwapJob(admin(dbA), UID, { characterId: CHAR_Q, canvasUrl: own(MOVED.canvas[1]), task: GOLDEN_TASK, seed: 23, deadlineMs: 285_000, extraParams: { via: VIA } });
   const logA = log;
   resetLog();
   const dbB = noBody();
-  const b = await runBuiltin(dbB, BUILTINS.image, "builtin:image", { photo: own(MOVED.canvas[1]), characterId: CHAR_Q, task: GOLDEN_TASK });
+  const b = await runBuiltin(dbB, BUILTINS.image, "builtin:image", { photo: own(MOVED.canvas[1]), characterId: CHAR_Q, task: GOLDEN_TASK, seed: 23 });
+  const logB = log;
   const run = runOf(dbB, b.runId);
-  check("no body picture: refused by both before anything is spent — no writer call, no row, no job (today: \"… swap needs …\"; raw: the character step's \"… this needs …\")",
-    !a.ok && a.error === "Vlada has no body picture yet — swap needs the face, body and expressions pictures." &&
-    run.status === "failed" && stepOf(dbB, b.runId, "who").error === "Vlada has no body picture yet — this needs the face, body and expressions pictures." &&
-    stepOf(dbB, b.runId, "write").status === "cancelled" && logA.llm.length + log.llm.length + logA.runpod.length + log.runpod.length === 0 &&
-    gens(dbA).length + gens(dbB).length === 0, { a, run: run.error });
+  const idsA = idsOf(dbA);
+  const idsB = idsOf(dbB);
+  const { sheetFor } = await import("@/lib/swap/sheet");
+  const { composeSystem: cs } = await import("@/lib/swapPrompt");
+  const { BFS_FULLBODY_TEMPLATE: TPL } = await import("@/lib/swap/bfsFullbodyTemplate");
+  const wantSystem = cs(sheetFor(TPL, ["canvas", "head", "expressions"])).system;
+  const sysOf = (body: Any) => (Array.isArray(body?.messages) ? body.messages.find((m: Any) => m.role === "system")?.content : undefined);
+  const lastText = (body: Any) => {
+    const user = (body?.messages ?? []).find((m: Any) => m.role === "user");
+    const parts = Array.isArray(user?.content) ? user.content : [];
+    return parts.filter((p: Any) => p.type === "text").map((p: Any) => p.text).pop();
+  };
+  check("AR1 no body picture: BOTH run without it (no refusal) — one writer call and one job each; the run's swap step linked to its row",
+    a.ok && stepOf(dbB, b.runId, "swap").status === "running" && logA.llm.length === 1 && logB.llm.length === 1 && logA.runpod.length === 1 && logB.runpod.length === 1,
+    { a, run: run.error, swap: stepOf(dbB, b.runId, "swap").status });
+  check("AR1 no body picture: WIRE the writer's request = today's, byte for byte; its system = the sheet for (canvas, head, expressions) — \"There is no BODY reference.\", the body rules on <image4>; \"Images, in order: <image1>, <image2>, <image3>.\"",
+    same(logA.llm, logB.llm) && sysOf(logA.llm[0]) === wantSystem && /There is no BODY reference\./.test(wantSystem) && /When there is no <image4>, or it is not a person/.test(wantSystem)
+      && String(lastText(logA.llm[0])).startsWith("Images, in order: <image1>, <image2>, <image3>.\n\n"),
+    { sys: sysOf(logA.llm[0]) === wantSystem, last: String(lastText(logA.llm[0])).slice(0, 60) });
+  const wfA = JSON.parse(logA.runpod[0] ?? "null")?.input?.workflow;
+  check("AR1 no body picture: WIRE RunPod's /run body = today's, byte for byte (ids normalised); the graph without 601 / 621, 496's images.image_1…3 = 619 · 620 · 622",
+    same(logA.runpod.map((x) => normText(x, idsA)), logB.runpod.map((x) => normText(x, idsB))) && wfA && !("601" in wfA) && !("621" in wfA)
+      && same(Object.entries(wfA["496"].inputs).filter(([k]) => k.startsWith("images.")), [["images.image_1", ["619", 0]], ["images.image_2", ["620", 0]], ["images.image_3", ["622", 0]]]),
+    { keys: wfA ? Object.keys(wfA["496"].inputs) : null });
+  check("AR1 no body picture: the rows keep what went — params.swap.refs { head, expressions } (no body), refAssets without a body, on both",
+    !("body" in gens(dbA)[0].params.swap.refs) && !("body" in gens(dbB)[0].params.swap.refs) && same(Object.keys(gens(dbA)[0].params.swap.refs), Object.keys(gens(dbB)[0].params.swap.refs))
+      && !("body" in (gens(dbA)[0].params.swap.refAssets ?? {})) && !("body" in (gens(dbB)[0].params.swap.refAssets ?? {})),
+    { a: gens(dbA)[0]?.params.swap.refs, b: gens(dbB)[0]?.params.swap.refs });
 }
-check("the Image template is the raw one: character → script → llm → script → gpu (version 3)", same(BUILTINS.image.steps.map((s) => s.kind), ["character", "script", "llm", "script", "gpu"]) && BUILTINS.image.version === 3);
+check("the Image template is the raw one: character → script → llm → script → gpu (version 4 — AR1)", same(BUILTINS.image.steps.map((s) => s.kind), ["character", "script", "llm", "script", "gpu"]) && BUILTINS.image.version === 4);
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 // U. Upscale — upscale-golden's F: measure → model{byteplus/video/upscaler}; an uploaded clip at 720p, a finished video

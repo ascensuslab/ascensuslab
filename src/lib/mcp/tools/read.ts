@@ -26,7 +26,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { CHARACTER_ROLES, defaultAsset, forUseOf, type CharacterWithAssets } from "@/lib/characters";
+import { CHARACTER_ROLES, JOB_ROLES, defaultAsset, forUseOf, type CharacterWithAssets } from "@/lib/characters";
 import { listCharactersForUser, readUuid } from "@/lib/charactersServer";
 import { reconcileUserGenerations } from "@/lib/generations";
 import { readCarouselParams } from "@/lib/carousel/types";
@@ -154,7 +154,9 @@ export function characterView(c: CharacterWithAssets): Obj {
       })),
     ]),
   );
-  const uses = Object.fromEntries(CHARACTER_ROLES.map((role) => [role, defaultAsset(c, role)?.id ?? null]));
+  // what a job uses when nothing is picked: the three job roles (AR1: the solo / full sheets go only when named — their ★
+  // shows as is_default in `assets`)
+  const uses = Object.fromEntries(JOB_ROLES.map((role) => [role, defaultAsset(c, role)?.id ?? null]));
   const o = c.default_outfit;
   return {
     id: c.id,
@@ -604,13 +606,14 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
     {
       title: "List characters",
       description:
-        "The user's saved characters, newest first. Each has `assets` = EVERY version of its face / body / expressions pictures " +
+        "The user's saved characters, newest first. Each has `assets` = EVERY version of its face / body / expressions / solo / full pictures " +
         "(id, url, name, is_default = the ★ one, sort, for_use = what it is for: any · video · image · a model id, label = its short name), " +
         "`default_assets` = the ★ asset id per role. For each role a job uses the picture whose for_use is the consuming model (an id or its " +
         "family), else the one tagged with the model's kind (video / image), else the ★ default — a ref_assets pick always wins. " +
         "`default_outfit` (worn unless you pick another outfit or none), and its notes / extra / settings. " +
         "`has_face: false` means the character cannot be used until the user adds a face picture. " +
-        "To use another version, pass its id in `ref_assets` ({face?, body?, expressions?}) to write_video_prompt / generate_video. " +
+        "To use another version, pass its id in `ref_assets` ({face?, body?, expressions?}) to write_video_prompt / generate_video; generate_image also takes " +
+        "solo (one front picture) and full (face + expressions + body in one picture) — sent to Qwen 2.1 only when named, never by default. " +
         "notes / extra = what a job's blank notes / extra fall back to.",
       inputSchema: READ_SHAPES.list_characters,
       annotations: { readOnlyHint: true },

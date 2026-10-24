@@ -33,8 +33,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import {
-  CHARACTER_ROLES, FOR_USE_ANY, characterToWan, defaultAsset, forUseOf, pickAsset,
-  type AssetConsumer, type CharacterAsset, type CharacterRole, type CharacterWithAssets, type PickRule,
+  CHARACTER_ROLES, FOR_USE_ANY, JOB_ROLES, characterToWan, defaultAsset, forUseOf, pickAsset,
+  type AssetConsumer, type CharacterAsset, type CharacterWithAssets, type JobRole, type PickRule,
 } from "@/lib/characters";
 import { ASSET_COLS, charactersDbError, getCharacterForUser, readUuid } from "@/lib/charactersServer";
 import { ownStoragePathError } from "@/lib/upscaleStart";
@@ -79,7 +79,7 @@ export type WanJobBuild = {
   references: JobReferences;
 };
 
-const ROLE_WORD: Record<CharacterRole, string> = { face: "face picture", body: "body picture", expressions: "expression sheet" };
+const ROLE_WORD: Record<JobRole, string> = { face: "face picture", body: "body picture", expressions: "expression sheet" };
 const NOT_OWN = "must be one of your own files on our storage (an upload, a copied trending file, a finished generation, a wardrobe or character picture)";
 
 /** `url` is one of THIS user's files on our storage (the server's rule — upscaleStart's ownStoragePathError). */
@@ -96,7 +96,7 @@ async function readRef(
   admin: SupabaseClient,
   userId: string,
   character: CharacterWithAssets | null,
-  role: CharacterRole,
+  role: JobRole,
   value: string,
 ): Promise<{ url: string; name?: string; assetId?: string; forUse?: string } | string> {
   const id = readUuid(value.trim());
@@ -155,13 +155,14 @@ export async function buildWanJob(admin: SupabaseClient, userId: string, input: 
   }
 
   // ── the picks per role (ref_assets) ────────────────────────────────────────
-  const picks: Partial<Record<CharacterRole, { url: string; name?: string }>> = {};
+  const picks: Partial<Record<JobRole, { url: string; name?: string }>> = {};
   /** E1: the picked picture's id per role (null = a picture given by URL); E2: its tag */
-  const pickIds: Partial<Record<CharacterRole, string | null>> = {};
-  const pickUses: Partial<Record<CharacterRole, string>> = {};
+  const pickIds: Partial<Record<JobRole, string | null>> = {};
+  const pickUses: Partial<Record<JobRole, string>> = {};
   /** ST4 (2026-10-17): the roles given as null — no picture of that role goes (never the face: it is required) */
-  const none = new Set<CharacterRole>();
-  for (const role of CHARACTER_ROLES) {
+  const none = new Set<JobRole>();
+  // a video job takes the three job roles (AR1: the sheet roles never ride in one)
+  for (const role of JOB_ROLES) {
     const v = input.ref_assets?.[role];
     if (v === null && role !== "face") none.add(role);
     if (v === undefined || v === null || (typeof v === "string" && !v.trim())) continue;
@@ -185,7 +186,7 @@ export async function buildWanJob(admin: SupabaseClient, userId: string, input: 
       if (!(e instanceof WanJobError)) throw e;
       blockers.push(`${e.message} Add one on its Characters page, or pick one with ref_assets.face.`);
     }
-    if (person) for (const role of CHARACTER_ROLES) if (picks[role]) person[role] = { ...picks[role] } as WanPic;
+    if (person) for (const role of JOB_ROLES) if (picks[role]) person[role] = { ...picks[role] } as WanPic;
     if (person) for (const role of none) if (role === "body" || role === "expressions") delete person[role];
   }
 
@@ -225,7 +226,7 @@ export async function buildWanJob(admin: SupabaseClient, userId: string, input: 
   // picture won and why
   const references: JobReferences = {};
   if (person) {
-    for (const role of CHARACTER_ROLES) {
+    for (const role of JOB_ROLES) {
       const pic = person[role];
       if (!hasPic(pic) || !picUrl(pic)) continue;
       let ref: PickedReference;

@@ -282,7 +282,7 @@ const videoShape = {
 };
 
 const imageShape = {
-  character_id: z.string().describe("The character whose head, body and expressions go onto the photo: an id (UUID) from list_characters."),
+  character_id: z.string().describe("The character who goes onto the photo: an id (UUID) from list_characters. Her face is required; her ★ body and expressions go unless ref_assets leaves them out."),
   canvas_url: z
     .string()
     .describe("The photo to edit — one of YOUR files on our storage: a trending photo after copy_trending_media, an upload, a frame you made. Its pose and scene stay; the person becomes the character."),
@@ -295,9 +295,19 @@ const imageShape = {
     .optional()
     .describe(`Up to ${MAX_SWAP_EXTRAS} extra reference pictures after the outfit — your own files on our storage.`),
   ref_assets: z
-    .object({ face: z.string().optional(), body: z.string().optional(), expressions: z.string().optional() })
+    .object({
+      face: z.string().optional(),
+      body: z.string().nullable().optional(),
+      expressions: z.string().nullable().optional(),
+      solo: z.string().nullable().optional(),
+      full: z.string().nullable().optional(),
+    })
     .optional()
-    .describe("Per-role picks instead of the ★ defaults: picture ids of THIS character of that role (list_characters → assets)."),
+    .describe(
+      "The references, a choice per role: picture ids of THIS character of that role (list_characters → assets). face: required (Qwen 2.1's head swap is built on it) — omit = her ★ face. " +
+        "body / expressions: omit = her ★ one, null = not sent. solo (one front picture) / full (face + expressions + body in one picture): sent only when named. " +
+        "What goes is numbered <image2>… in the fixed order face, body, expressions, solo, full, the outfit, the extras — no gaps; at most 10 pictures with the photo.",
+    ),
   steps: z
     .number()
     .int()
@@ -496,7 +506,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
         const foreign = extras.flatMap((u, i) => (isUserFile(u.trim(), ctx.userId) ? [] : [i + 1]));
         if (foreign.length) throw new McpRefusal(`Not sent: extra_urls ${foreign.join(", ")} must be your own files on our storage.`);
         const refAssets = parseRefAssets(args.ref_assets);
-        if (refAssets === false) throw new McpRefusal("Not sent: ref_assets must be {face?, body?, expressions?} picture ids.");
+        if (refAssets === false) throw new McpRefusal("Not sent: ref_assets must be {face?, body?, expressions?, solo?, full?} picture ids (null = not sent).");
         const slots = await resolveSwapSlots(ctx.admin, ctx.userId, {
           characterId: args.character_id,
           canvasUrl: args.canvas_url.trim(),

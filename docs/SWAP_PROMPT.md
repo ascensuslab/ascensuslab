@@ -34,6 +34,27 @@ in the HANDOFF. Then re-copy them here: the template into `bfsFullbodyTemplate.t
 | `<image5>` | clothing (optional) | `outfitId`: one of the user's wardrobe outfits. Absent, null or "" means none, and the canvas clothes stay. |
 | next slots | extras (optional, at most 5) | `extraUrls` |
 
+**AR1 (2026-10-24): the slots are a list.** The references are a choice (docs/STUDIO.md "References (AR1)"): the head is
+required (Qwen 2.1's head swap is built on it), the body, the expressions and the two sheet roles — **solo** (one front
+picture) and **full** (face + expressions + body in one) — go when picked. The fixed order is kept for what goes —
+canvas, head, body, expressions, solo, full, clothing, extras — numbered `<image1>`…`<imageN>` with **no gaps**
+(`swapGraph.swapRefsOf`); nothing is sent for an absent role; ≤ 10 pictures in all. With the three standard pictures the
+numbers are the table above, as before. **The instruction sheet follows the list** (`src/lib/swap/sheet.ts sheetFor` —
+the writer's `writeSwapPrompt({ roles })` and the workflow's message script run the same steps; `npm run swap:graph` S):
+- the slot list gets a line per picture that goes and nothing for an absent one; the template's three lines (Daniel's
+  wording) stay byte for byte whenever they hold, only their numbers follow the list: `- <image2> FACE/HEAD reference and
+  <imageB> BODY reference: the same incoming person.` (B = the body, else the full sheet — it holds her body) and
+  `- <imageK> onward: ADDITIONAL references, …` (the expression sheet, the clothing, the extras — `<image4>, <image7>
+  onward` when the sheets sit between them; dropped when none goes);
+- every `<image3>` after the slot list (the body rules) reads the BODY reference's number; with no body-bearing picture
+  it is one past the last picture — the template's own "When there is no <image3> … there is no body swap" path;
+- NEW lines (for review — opus5-changes/2026-10-24-adam-review/ar1/NOTES.md): `- <image2> FACE/HEAD reference: the
+  incoming person. There is no BODY reference.` · `- <imageS> SOLO reference: the same incoming person in one front
+  picture. Its pose, framing, clothing and background are not used.` · `- <imageF> FULL reference: the same incoming
+  person on one sheet, her face, expressions and body together. Its poses, clothing and background are not used.`
+- the standard set (canvas, head, body, expressions, then the clothing / extras) gives the template back byte for byte
+  (`swap:graph` S + `swap:prompt-golden` unchanged + `workflows:parity-golden` — every writer request as before).
+
 This is the same order `POST /api/swap` wires into the graph (`swapStart` / `swapGraph`). Gemini and Qwen
 must see the same pictures in the same order, so that `<image3>` means the same picture to both. Since
 2026-09-29 one function resolves the slots for both routes: `resolveSwapSlots` in `src/lib/swapSlots.ts`. At

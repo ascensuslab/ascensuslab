@@ -276,7 +276,9 @@ export const MANAGE_SHAPES = {
   },
   character_asset_add: {
     character_id: uuid("character_id").describe("The character (an `id` from list_characters)."),
-    role: z.enum(CHARACTER_ROLES as unknown as [CharacterRole, ...CharacterRole[]]).describe("face, body or expressions (the sheet)."),
+    role: z
+      .enum(CHARACTER_ROLES as unknown as [CharacterRole, ...CharacterRole[]])
+      .describe("face, body, expressions (the expression sheet), solo (the solo sheet: one front picture) or full (the full sheet: face + expressions + body in one picture)."),
     url: z
       .string()
       .min(1)
@@ -570,7 +572,7 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
     {
       title: "Add a character picture",
       description:
-        "Record a picture as a new version of a character's face, body or expressions sheet. The picture must ALREADY be on your storage — " +
+        "Record a picture as a new version of a character's face, body, expressions sheet, solo sheet or full sheet. The picture must ALREADY be on your storage — " +
         "this tool uploads nothing: use a url you have (list_wardrobe, list_characters, a generate_image output, copy_trending_media), or put a " +
         "local file there first with presign_upload (scope {kind: \"refs\", character_id}). The first picture of a role, or make_default, becomes " +
         "the ★ default. for_use tags what it is for (e.g. a second expression sheet for videos only); label names it. " + FOR_USE_RULE + " " +

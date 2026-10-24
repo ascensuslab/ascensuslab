@@ -67,6 +67,8 @@ type Row = Obj;
 let seq = 0;
 class FakeDb {
   tables: Record<string, Row[]> = { characters: [], character_assets: [], wardrobe_items: [], generations: [] };
+  /** AR1: the role check before phase-bi (null = every role passes — the migration applied) */
+  roleCheck: string[] | null = null;
   writes = 0;
   from(table: string) {
     return new FakeQuery(this, table);
@@ -161,6 +163,9 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     if (this.op === "insert") {
       const row: Row = { id: `e0000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`, created_at: new Date(Date.UTC(2026, 9, 3, 12, 0, seq)).toISOString(), ...this.payload };
       if (this.table === "characters") Object.assign(row, { template_id: null, notes: row.notes ?? "", extra: row.extra ?? "", settings: row.settings ?? {}, default_outfit_id: row.default_outfit_id ?? null, avatar_url: null, updated_at: row.created_at, gender: row.gender ?? "woman", ...this.payload });
+      if (this.table === "character_assets" && this.db.roleCheck && !this.db.roleCheck.includes(String(row.role))) {
+        return { data: null, error: { code: "23514", message: "new row for relation \"character_assets\" violates check constraint \"character_assets_role_check\"" } };
+      }
       if (this.twoDefaults([...t, row])) return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"character_assets_one_default\"" } };
       if (this.twoActive([...t, row])) return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"atlas_keys_one_active\"" } };
       t.push(row);
@@ -290,7 +295,7 @@ const NAMES = ["character_asset_add", "character_asset_delete", "character_asset
   }
   const add = tools.find((x) => x.name === "character_asset_add");
   check("A character_asset_add: says it uploads nothing and names presign_upload", /uploads nothing/.test(add.description) && /presign_upload/.test(add.description));
-  check("A character_asset_add: role is face | body | expressions", JSON.stringify(add.inputSchema.properties.role.enum) === JSON.stringify(["face", "body", "expressions"]));
+  check("A character_asset_add: role is face | body | expressions | solo | full (AR1: the two sheet roles)", JSON.stringify(add.inputSchema.properties.role.enum) === JSON.stringify(["face", "body", "expressions", "solo", "full"]));
   await h.close();
 }
 
@@ -415,6 +420,21 @@ const NAMES = ["character_asset_add", "character_asset_delete", "character_asset
   check("E2 a label on two lines → words, nothing written", lbad.isError === true && /one line/.test(text(lbad)) && db.writes === writes0, text(lbad));
   const fany = await h.call("character_asset_update", { id: A2, for_use: null });
   check("E2 for_use null → any", sc(fany).asset?.for_use === "any", text(fany));
+  // AR1 (2026-10-24): the two sheet roles — before phase-bi the role check refuses them (23514): words, nothing written;
+  // after it, a solo / full sheet is a version like any other (★ first), listed under assets.solo / .full, never a
+  // default a job uses (default_assets keeps the three job roles)
+  db.roleCheck = ["face", "body", "expressions"];
+  const w0 = db.writes;
+  const sNo = await h.call("character_asset_add", { character_id: NEW, role: "solo", url: WURL });
+  check("AR1 asset_add role solo BEFORE phase-bi: \"Not added: the sheet-roles migration is not applied yet\" — an answer in words, not a thrown 500; nothing written",
+    sNo.isError === true && text(sNo) === "Not added: the sheet-roles migration is not applied yet" && db.writes === w0, text(sNo));
+  db.roleCheck = null;
+  const s1 = await h.call("character_asset_add", { character_id: NEW, role: "solo", url: WURL, name: "front" });
+  const f1 = await h.call("character_asset_add", { character_id: NEW, role: "full", url: `${S}/generations/${UID}/x/output_0.png` });
+  check("AR1 asset_add solo / full AFTER phase-bi: the first of each role is its ★; the character lists assets.solo / assets.full; default_assets stays the three job roles",
+    !s1.isError && sc(s1).asset?.role === "solo" && sc(s1).asset?.is_default === true && !f1.isError && sc(f1).asset?.role === "full" &&
+    sc(f1).character?.assets?.solo?.length === 1 && sc(f1).character?.assets?.full?.length === 1 && JSON.stringify(Object.keys(sc(f1).character?.default_assets ?? {})) === JSON.stringify(["face", "body", "expressions"]),
+    text(f1));
   const a4 = await h.call("character_asset_add", { character_id: NEW, role: "expressions", url: WURL, for_use: "image", label: "pictures sheet" });
   check("E2 asset_add with for_use + label", !a4.isError && sc(a4).asset?.for_use === "image" && sc(a4).asset?.label === "pictures sheet", text(a4));
   // E3: the picture pre-flight on the character-asset path
