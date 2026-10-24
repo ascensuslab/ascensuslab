@@ -213,6 +213,20 @@ check("D at most 4 quotes per dry run; the 5th keeps the list's figure → quote
 const vid = { name: "v", inputs: [], steps: [{ key: "up", kind: "measure", with: { video: "$inputs.clip" } }, { key: "m", kind: "model", with: { model: SD, reference_videos: "$steps.up.outputs.video", resolution: "720p", duration: 7 } }] } as Any;
 const jobs = WQ.quoteJobs(estimateRun(vid, {}, [], registry), { def: vid, inputs: {} });
 check("D a video field from an earlier step → quoted without it, partial", jobs.length === 1 && jobs[0].partial === true && !("reference_videos" in jobs[0].body), jobs);
+// AR2 (2026-10-24): Image · Edit — its model step's model and settings are INPUTS: the quote asks on exactly them (the
+// pictures come from the character step: not on the body), the writer untouched
+asked.length = 0;
+const editDef = BUILTINS["image-edit"];
+const editInputs = { photo: "https://storage.realstagram.ai/uploads/u/photo.jpg", characterId: CHAR, model: NANO, settings: { resolution: "1k" } };
+const editEst = estimateRun(editDef, editInputs, [], registry);
+const editQ = await WQ.quoteSteps(editEst, { key: "k", keyId: "kid", def: editDef, inputs: editInputs, items: [], quote: provider });
+const eStep = editQ.steps.find((s) => s.key === "edit")!;
+check("D Image · Edit (AR2): one quote on { model: the `model` input, its `settings` } — no picture, no prompt; $0.028 quoted; the writer (the app's) untouched",
+  asked.length === 1 && asked[0].model === NANO && asked[0].resolution === "1k" && !("images" in asked[0]) && !("prompt" in asked[0]) && eStep.usd === 0.028 && eStep.quoted === true &&
+    eq(editQ.steps.find((s) => s.key === "write"), editEst.steps.find((s) => s.key === "write")), { asked, eStep });
+const ejobs = WQ.quoteJobs(estimateRun(editDef, { ...editInputs, model: "openai/gpt-image-2-developer/edit", settings: { size: "1024x1536", quality: "high" } }, [], registry), { def: editDef, inputs: { ...editInputs, model: "openai/gpt-image-2-developer/edit", settings: { size: "1024x1536", quality: "high" } } });
+check("D Image · Edit: another model → its own body (GPT Image 2: size + quality — the High · 1024×1536 tier), not partial",
+  ejobs.length === 1 && ejobs[0].model.id === "openai/gpt-image-2-developer/edit" && eq(ejobs[0].body, { size: "1024x1536", quality: "high" }) && ejobs[0].base.usd === 0.08482 && !ejobs[0].partial, ejobs.map((j) => [j.model.id, j.body, j.base.usd, j.partial]));
 
 // ── E. the catalog's overlay ─────────────────────────────────────────────────────────────────────────────────────
 const snapAt = catalog.snapshotSyncedAt();

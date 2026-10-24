@@ -271,3 +271,86 @@ The price line reads the dry run's model step QUOTED on the user's key (docs/MOD
 $0.126 /s × 10 s · quoted on your key $1.26` (Run `$1.26`), Seedance `720p · quoted on your key ≈ $1.27 · 7 s` (the tooltip
 "estimated from the clip" when the quote is partial), the Carousel `8 slides × $0.028 · Nano Banana 2 · quoted on your key`;
 FALLBACK_RATE and the old words stay for the first paint and when no quote answers.
+
+## References (AR1, 2026-10-24)
+Daniel: "they are engraved in there. Instead I want them easily accessible to the character references for that character …
+multiple choices … maybe for some model it's better to have just one, just front view." Brief, notes and patch:
+`opus5-changes/2026-10-24-adam-review/` (BRIEFS.md "AR1", `ar1/NOTES.md`). No designer round: the Video mode's slot rows.
+- **The picker** (Image mode's Character section): one row per role — **Face · Body · Expressions · Solo · Full** — her
+  versions as thumbs (★ badge, the selected ringed, `+N` = the rest · Library… · Upload · **Leave it out**). A thumb picks
+  that version; **the ringed thumb clicked again leaves the role out** (the dashed tile, no tag; "Body: left out · pick one
+  to send it"). Defaults as before: her ★ face, body and expressions (pickAsset for the Qwen 2.1 worker); **Solo and Full
+  start out** (they go only when picked). **The Face cannot be left out** — its row carries the chip `needed by Qwen 2.1`
+  (Qwen's head swap is built on it; no "Leave it out" in its menu). Clothing (Pick… ∣ None) and Extras stay as they were.
+- **The numbering follows what goes** (`imageView.imageSlotsOf` — the order `swapGraph.swapRefsOf` keeps): the photo
+  `<image1>`, then her face, body, expressions, solo, full that go, the clothing, the extras — 1..N, no gaps. The row tags,
+  the clothing's and the extras' tags, the editor's chips, the @ menu and the placeholder ("<image1> is the photo, <image2>
+  her face, <image3> her expressions.") all read it, so a typed prompt's `<imageN>` means what the chip shows. ≤ 10
+  pictures in all, the photo included: a pick past it is refused ("10 pictures in all, the photo included: leave one out
+  to add another."), the extras' add buttons go.
+- **What is sent**: Prepare's `pictures` and Run's `refAssets` name every role — an asset id (a URL for a Library / Upload
+  pick) or **null = not sent** (`imageView.refAssetsOf`; the face is never null). The Image built-in (version 4): the
+  character step needs the face only; its `solo` / `full` outputs = the picked sheets; the message script numbers the
+  pictures that go and writes the writer's sheet for them (docs/SWAP_PROMPT.md "AR1"); the gpu step's graph takes them in
+  the same order (docs/SWAP_QWEN21.md). A typed prompt ships as is — its numbers are the user's (the chips show them).
+- **Open in the Studio (OS1)** keeps the row's exact pictures — a role the swap did not send opens left out (null), a sheet
+  it sent opens picked — and they are editable: a toggle makes the line read `edited since` (`openedSigImage` covers the
+  five roles). Reuse puts a run's choice back (a null stays out).
+- Gates: `studio:ui-golden` AR1 (+ S / Y / OS repinned), `swap:graph` (every subset), `workflows:builtins-golden`,
+  `workflows:parity-golden` (a character without a body: both paths run without it, byte for byte), `workflows:routes-golden`
+  IM AR1; the walk `design/showcase/ar1-walk.mjs` (34 checks: daniel at 1440 / 390 / dark, a real swap row on admin).
+- **Untested on Qwen**: what the fewer-reference results look like is not known yet — Fable runs the paid checks.
+
+## Models (AR2, 2026-10-24)
+Daniel: "we should have Nano Banana, we should have Grok image, we should have ChatGPT image. All of them should be
+available." Brief, notes and patch: `opus5-changes/2026-10-24-adam-review/` (BRIEFS.md "AR2", `ar2/NOTES.md`). No designer
+round: Video's Model seg. Code: `src/lib/imageEdit/models.ts` (the three models' facts, pinned to their schemas),
+`src/lib/imageEdit/sheet.ts` (the writer's sheet), `imageView.ts` (the rules and words), `useImage.ts`, `ImageMode.tsx`.
+- **The switch** (the Image inputs' **Model** section, before How it's made — Video's seg, two by two): **Qwen 2.1** (the
+  worker, `builtin:image`, the default) · **Nano Banana 2** (`google/nano-banana-2/edit-developer`) · **Grok Imagine Image
+  2.0** (`xai/grok-imagine-image-2.0/edit` — the non-developer variant: it takes 5 pictures, its developer twin 3) · **GPT
+  Image 2** (`openai/gpt-image-2-developer/edit`). The user's favourites come first (AR4 — the order only; Qwen's favourite id
+  is the app model `worker:qwen21-bfs`); the chosen model's line under it ("Nano Banana 2 edits the photo with the pictures
+  you pick · on your key"). The draft keeps the model and each edit model's settings (a fresh draft keeps them too).
+- **The same form for all four**: Photo · References (AR1's picker) · Clothing · Extras · Notes · Prompt (+ Prepare) · the
+  settings · the price. Per model:
+  - **references**: Qwen 2.1 needs the Face (its chip, locked); on an edit model **every role is a choice, the Face too**
+    (its ringed thumb clicked again / "Leave it out" in its menu; Prepare and Run send `face: null`). Back on Qwen a face left
+    out comes back (her ★).
+  - **the cap**: the model's pictures in all, the photo included — Qwen 10 · Nano Banana 2 14 · Grok 5 · GPT Image 2 10. A pick
+    past it is refused in words; more already picked than the model takes (e.g. switching to Grok) → the line under the
+    references "Grok Imagine Image 2.0 takes 5 pictures in all, the photo included: leave 2 out." and Prepare / Run wait.
+  - **the tags**: the way the model's prompt names the pictures — Qwen `<image2>`; Nano Banana 2 / GPT Image 2 take a plain
+    list, so the tags read `1st · 2nd · 3rd …` and the placeholder says it in words ("the first picture is the photo, the
+    second her face …"), no chips; Grok's schema documents `<IMAGE_0>`, `<IMAGE_1>` … (0-based) — those, with chips and the @ menu
+    (`TOKEN_RE` + `<IMAGE_n>`).
+  - **the settings**: Qwen's Steps / Batch / Seed / Advanced; an edit model's own schema settings as Video's `sv-set` selects (the
+    phone: 44 px rows) — Nano Banana 2 **Ratio** (Auto first: its schema has no default, nothing sent) · **Resolution** 1K ∣ 2K ∣
+    4K; Grok **Ratio** (auto) · **Resolution** 1K ∣ 2K · **Quality** Low ∣ Medium; GPT Image 2 **Size** (14 sizes, 1024 × 1024) ·
+    **Quality** Low ∣ Medium ∣ High. A changed one is marked. Everything else stays at the schema's default (Grok's num_images,
+    Nano's thinking level / web search / seed, GPT's format).
+  - **the price**: the run route's DRY RUN of `builtin:image-edit` (the model + its settings; nothing run), its model step
+    quoted on the user's key (QP1): `1K · Nano Banana 2 · quoted on your key $0.028` (Run `$0.03`); token-billed GPT Image 2
+    `1024 × 1024 · Medium · GPT Image 2 · quoted on your key ≈ $0.0288` (Run `≈ $0.03`); before the quote answers / without one
+    the price list's default tier `… · $0.028 · estimated`; Grok adds what its schema says each picture sent costs, in words
+    (`… $0.07 + 3 pictures × $0.01` — the quote is asked without the pictures: they come from her character step). The refusal
+    is Video's: no key → "No key for Nano Banana 2 yet. Runs are paid on your own key." + Connect it on Costs; over the balance →
+    Top up.
+- **Prepare** (≈ $0.01, the app's) on an edit model = `POST /api/studio/prepare { workflow: "builtin:image-edit", model,
+  settings, photo, character_id, outfit_id, pictures, extras, task, id }` → ONE run of `builtin:image-edit` stopped after
+  `final` (the writer's answer for THAT model — its sheet names the pictures its way); "Prepared with Nano Banana 2 · run 5e35 ·
+  $0.0041 · Open the run"; a prompt prepared for another model says "Prepared for Nano Banana 2: prepare again for GPT Image
+  2, or run it as it reads."
+- **Run** = ONE run of `builtin:image-edit`: `{ photo, characterId, refAssets (every role, null = not sent), outfitId,
+  extras?, task?, prompt (as it reads — the writer skipped), model, settings }`; the stage: `Nano Banana 2 · running` + the clock
+  (no progress from the provider, no "usually"), done: `Elena · run 9b1c · 1 image · Nano Banana 2 · $0.028`; the outputs'
+  `images`. Reuse puts the model, its settings and the roles back.
+- **The Feed / History name the run by its model**: "Image · Nano Banana 2" (`imageEditNameOf` — the workflow's own name,
+  "Image · Edit", holds no model); History's run view names the model step "Model · <the catalog's name>" from its inputs.
+- **Open in the Studio (OS1)** on an edit model's row (a `builtin:image-edit` run's model row; History's run row too) → Image on
+  that model: the pictures by the run's `roles` (its message step's output — else the row's references), the prompt exactly as
+  sent (`params.run.sent.prompt`), its settings, the notes; `edited since` covers the model and its settings
+  (`fromRow.editFromRow`, `openedSigImage`).
+- Gates: `studio:ui-golden` AR2 (the table = the fixtures' schemas, the tags, the price words, the bodies, the store, the stage,
+  the renders, OS1); `workflows:builtins-golden` AR2; `workflows:routes-golden` IM AR2; `quote:golden` D (Image · Edit); the
+  walk `design/showcase/ar2-walk.mjs` (36 checks: daniel at 1440 light + dark and 390; the edit dry runs mocked in the page).

@@ -60,8 +60,9 @@ export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,59}$/;
 /** slugs a saved workflow may not take: they are route segments under /api/workflows (the UI routes, 2026-10-07) */
 export const RESERVED_SLUGS: readonly string[] = ["runs", "presets", "export", "import", "tick", "advance", "validate", "builtin", "new"];
 export const BUILTIN_PREFIX = "builtin:";
-/** SD1 (2026-10-15): + "seedance" (Video · Seedance 2.5 — builtins/seedance.ts) */
-export const BUILTIN_SLUGS = ["video", "image", "upscale", "carousel", "seedance"] as const;
+/** SD1 (2026-10-15): + "seedance" (Video · Seedance 2.5 — builtins/seedance.ts); AR2 (2026-10-24): + "image-edit" (Image ·
+ *  Edit — the Studio's Nano Banana 2 / Grok Imagine Image 2.0 / GPT Image 2, builtins/imageEdit.ts) */
+export const BUILTIN_SLUGS = ["video", "image", "upscale", "carousel", "seedance", "image-edit"] as const;
 export type BuiltinSlug = (typeof BUILTIN_SLUGS)[number];
 export const isBuiltinRef = (s: string): boolean => s.startsWith(BUILTIN_PREFIX);
 export const builtinSlugOf = (s: string): BuiltinSlug | null => {
@@ -483,6 +484,9 @@ export type JobReferences = {
   face?: JobReferencePicture;
   body?: JobReferencePicture;
   expressions?: JobReferencePicture;
+  /** AR1: the sheet roles, when picked (a Qwen 2.1 swap) */
+  solo?: JobReferencePicture;
+  full?: JobReferencePicture;
   outfit?: { id: string | null; name: string | null; url: string };
   props?: { url: string; label: string }[];
 };

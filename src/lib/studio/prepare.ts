@@ -19,6 +19,9 @@
 //                             `final` (its finished prompt — the writer's answer behind the template's opening and the two
 //                             appends), the same page's id, the same wait → { inputs: { prompt }, notes, prepared }. The
 //                             Gemini call is the app's (≈ a cent); the swap never starts. `dry_run` → the run route's.
+//                             AR2 (2026-10-24): the same for builtin:image-edit (Nano Banana 2 · Grok Imagine Image 2.0 ·
+//                             GPT Image 2 — `model` + its `settings`; every role a choice, the face too): stopped after
+//                             its `final` (the writer's answer for that model), the edit never starts.
 // Deps are injectable (scripts/workflows-routes-golden.mts sections M and IM drive this with the fake engine).
 
 import { getRunRoute, getWorkflowRoute, runWorkflowRoute } from "@/app/api/workflows/_lib/handlers";
@@ -27,7 +30,8 @@ import { isTrimmed } from "@/components/trending/copy/copyModel";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import { isOwnStorageUrl } from "@/lib/media";
 import { MAX_PROPS, PROP_LABEL_ERROR, propLabelOk } from "@/lib/wan/compose";
-import { EXTRAS_MAX, IMAGE_WORKFLOW, TASK_MAX, imagePreparedOf, imageWorkflowInputsOf, type ImagePrepareBody } from "@/components/studio/imageView";
+import { EXTRAS_MAX, IMAGE_WORKFLOW, TASK_MAX, imagePreparedOf, imageWorkflowInputsOf, type ImagePrepareBody, type ImageWorkflow } from "@/components/studio/imageView";
+import { EDIT_MODELS, IMAGE_EDIT_WORKFLOW, editModelOf, editSettingsBody, isImageEditRef } from "@/lib/imageEdit/models";
 import {
   preparedErrorOf, preparedInputsOf, preparedNotesOf, preparedOf, prepareStopOf, studioModelOfWorkflow,
   type PrepareAnswer, type PrepareBody, type StudioModel,
@@ -230,9 +234,10 @@ export async function preparedOfRun(userId: string, runId: string, given: Partia
   if (!UUID_RE.test(runId)) throw new PrepareError(404, "No such run.");
   const view = await viewOf(d, userId, runId.toLowerCase());
   const wf = isObj(view.workflow) ? view.workflow : {};
-  if (wf.slug === "image" || wf.slug === IMAGE_WORKFLOW) {
+  if (wf.slug === "image" || wf.slug === IMAGE_WORKFLOW || isImageEditRef(wf.slug)) {
     const inputs = isObj(view.inputs) ? view.inputs : {};
-    return imageResultOf(view, { pictures: isObj(inputs.refAssets) ? (inputs.refAssets as ImagePrepareBody["pictures"]) : {}, outfitId: typeof inputs.outfitId === "string" ? inputs.outfitId : null });
+    const workflow: ImageWorkflow = isImageEditRef(wf.slug) ? IMAGE_EDIT_WORKFLOW : IMAGE_WORKFLOW;
+    return imageResultOf(view, { pictures: isObj(inputs.refAssets) ? (inputs.refAssets as ImagePrepareBody["pictures"]) : {}, outfitId: typeof inputs.outfitId === "string" ? inputs.outfitId : null }, workflow);
   }
   const m = studioModelOfWorkflow(typeof wf.slug === "string" ? wf.slug : null);
   if (!m) throw new PrepareError(400, "That run is not a preparation of Wan 3.0 or Seedance 2.5.");
@@ -257,12 +262,17 @@ export async function prepareStepsOf(userId: string, runId: string, given: Parti
 // ── the Image built-in (ST3) ─────────────────────────────────────────────────────────────────────────────────────
 export type ImagePrepareResult =
   | ({ status: "paused" } & ReturnType<typeof imagePreparedOf>)
-  | { status: "pending"; pending: true; run_id: string; workflow: typeof IMAGE_WORKFLOW; notes: string[] }
-  | { status: "dry_run"; dry_run: true; workflow: typeof IMAGE_WORKFLOW; stop_after: string; inputs: Obj; estimate: unknown; steps: unknown };
+  | { status: "pending"; pending: true; run_id: string; workflow: ImageWorkflow; notes: string[] }
+  | { status: "dry_run"; dry_run: true; workflow: ImageWorkflow; stop_after: string; inputs: Obj; estimate: unknown; steps: unknown };
 const LABEL_URL = "must be one of your files on our storage";
-/** the Image body → the request, or the refusal in words (pure; the pictures' owner is checked by the engine) */
+/** the Image body → the request, or the refusal in words (pure; the pictures' owner is checked by the engine). AR2:
+ *  builtin:image-edit takes `model` (one of the three edit models) and its `settings`; the face may be left out too */
 export function readImagePrepareBody(v: unknown): { ok: true; body: ImagePrepareBody } | { ok: false; error: string } {
-  if (!isObj(v) || v.workflow !== IMAGE_WORKFLOW) return { ok: false, error: "workflow is builtin:image." };
+  if (!isObj(v) || (v.workflow !== IMAGE_WORKFLOW && v.workflow !== IMAGE_EDIT_WORKFLOW)) return { ok: false, error: "workflow is builtin:image or builtin:image-edit." };
+  const edit = v.workflow === IMAGE_EDIT_WORKFLOW;
+  const em = edit ? editModelOf(typeof v.model === "string" ? v.model : null) : null;
+  if (edit && !em) return { ok: false, error: `model is one of ${EDIT_MODELS.map((m) => m.id).join(", ")}.` };
+  if (edit && v.settings !== undefined && v.settings !== null && !isObj(v.settings)) return { ok: false, error: "settings is an object of the model's own settings." };
   const photo = strOrNull(v.photo);
   if (!photo) return { ok: false, error: "Pick a photo first." };
   if (!isOwnStorageUrl(photo)) return { ok: false, error: `The photo ${LABEL_URL} (a History picture, a copied post, an upload).` };
@@ -272,9 +282,12 @@ export function readImagePrepareBody(v: unknown): { ok: true; body: ImagePrepare
   if (v.id !== undefined && v.id !== null && (typeof v.id !== "string" || !UUID_RE.test(v.id))) return { ok: false, error: "id is a UUID." };
   const pics = isObj(v.pictures) ? v.pictures : {};
   const pictures: ImagePrepareBody["pictures"] = {};
-  for (const role of ["face", "body", "expressions"] as const) {
+  // AR1: every role a choice — an id / a URL, or null = not sent (the face cannot be for Qwen: its head swap is built on
+  // it; AR2: for the edit models it can)
+  for (const role of ["face", "body", "expressions", "solo", "full"] as const) {
     const u = strOrNull(pics[role]);
     if (u) pictures[role] = u;
+    else if (pics[role] === null && (role !== "face" || edit)) pictures[role] = null;
   }
   const extras = Array.isArray(v.extras) ? v.extras.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim()) : [];
   if (extras.length > EXTRAS_MAX) return { ok: false, error: `Extras: at most ${EXTRAS_MAX} pictures.` };
@@ -284,23 +297,25 @@ export function readImagePrepareBody(v: unknown): { ok: true; body: ImagePrepare
   return {
     ok: true,
     body: {
-      workflow: IMAGE_WORKFLOW, photo, character_id: cid, outfit_id: typeof v.outfit_id === "string" ? v.outfit_id.toLowerCase() : null, pictures, extras,
+      workflow: edit ? IMAGE_EDIT_WORKFLOW : IMAGE_WORKFLOW, photo, character_id: cid, outfit_id: typeof v.outfit_id === "string" ? v.outfit_id.toLowerCase() : null, pictures, extras,
       ...(task ? { task } : {}), ...(typeof v.id === "string" ? { id: v.id.toLowerCase() } : {}), ...(v.dry_run === true ? { dry_run: true } : {}),
+      ...(em ? { model: em.id, settings: editSettingsBody(em, isObj(v.settings) ? v.settings : null) } : {}),
     },
   };
 }
-function imageResultOf(view: Obj, sent: { pictures: ImagePrepareBody["pictures"]; outfitId: string | null }): ImagePrepareResult {
+function imageResultOf(view: Obj, sent: { pictures: ImagePrepareBody["pictures"]; outfitId: string | null }, workflow: ImageWorkflow = IMAGE_WORKFLOW): ImagePrepareResult {
   const v = view as unknown as Parameters<typeof imagePreparedOf>[0];
   const status = String(view.status ?? "");
-  if (status === "paused" || status === "done") return { status: "paused", ...imagePreparedOf(v, sent) };
+  if (status === "paused" || status === "done") return { status: "paused", ...imagePreparedOf(v, sent, workflow) };
   if (status === "failed" || status === "cancelled") throw new PrepareError(422, preparedErrorOf(v), { run_id: v.id });
-  return { status: "pending", pending: true, run_id: v.id, workflow: IMAGE_WORKFLOW, notes: [] };
+  return { status: "pending", pending: true, run_id: v.id, workflow, notes: [] };
 }
-/** the Image built-in's Prepare (see the header) */
+/** the Image built-in's Prepare (see the header) — AR2: and builtin:image-edit's (body.workflow) */
 export async function prepareImage(userId: string, body: ImagePrepareBody, given: Partial<PrepareDeps> = {}): Promise<ImagePrepareResult> {
   const d: PrepareDeps = { ...DEFAULT_DEPS, ...given };
   const started = d.now();
-  const def = await definitionOf(d, userId, IMAGE_WORKFLOW);
+  const ref: ImageWorkflow = body.workflow;
+  const def = await definitionOf(d, userId, ref);
   const stopAfter = prepareStopOf(def);
   if (!stopAfter) throw new PrepareError(500, "This workflow has no paid step to stop before.");
   const runBody = {
@@ -310,15 +325,15 @@ export async function prepareImage(userId: string, body: ImagePrepareBody, given
     note: PREPARE_NOTE,
     ...(body.dry_run ? { dryRun: true } : { id: body.id ?? d.newId() }),
   };
-  const a = await answerOf(await d.runRoute(new Request("http://local/run", { method: "POST", body: JSON.stringify(runBody) }), ctxOf(IMAGE_WORKFLOW), asUser(userId)));
+  const a = await answerOf(await d.runRoute(new Request("http://local/run", { method: "POST", body: JSON.stringify(runBody) }), ctxOf(ref), asUser(userId)));
   if (a.dryRun === true) {
-    return { status: "dry_run", dry_run: true, workflow: IMAGE_WORKFLOW, stop_after: String(a.stopAfter ?? stopAfter), inputs: isObj(a.inputs) ? a.inputs : {}, estimate: a.estimate ?? null, steps: a.steps ?? null };
+    return { status: "dry_run", dry_run: true, workflow: ref, stop_after: String(a.stopAfter ?? stopAfter), inputs: isObj(a.inputs) ? a.inputs : {}, estimate: a.estimate ?? null, steps: a.steps ?? null };
   }
   const runId = String(a.id ?? "").toLowerCase();
   if (!UUID_RE.test(runId)) throw new PrepareError(500, "The preparation was not started.");
   const sent = { pictures: body.pictures, outfitId: body.outfit_id };
   for (;;) {
-    const r = imageResultOf(await viewOf(d, userId, runId), sent);
+    const r = imageResultOf(await viewOf(d, userId, runId), sent, ref);
     if (r.status !== "pending") return r;
     if (d.now() - started + PREPARE_POLL_MS > PREPARE_WAIT_MS) return r;
     await d.sleep(PREPARE_POLL_MS);

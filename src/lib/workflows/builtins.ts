@@ -23,6 +23,10 @@
 //   E1 (2026-10-12): every llm and paid step retries ONCE on a transient failure (`retry: { on: "transient", times: 1 }`;
 //             the carousel's edits `on: ["declined", "transient"]`) — the definitions' only change since S3
 //   upscale   measure → model{the BytePlus upscaler} (no call to read, no logic around one)
+//   image-edit (AR2, 2026-10-24) character → script{the pictures in order + the writer's request for the chosen model:
+//             the sheet of src/lib/imageEdit/sheet.ts} → llm "Write the prompt" (skipped for a hand-written prompt) →
+//             script{final prompt} → model{the chosen edit model — Nano Banana 2 · Grok Imagine Image 2.0 · GPT Image 2,
+//             the `model` input; its settings the `settings` input}
 // The inputs are version 2's, key for key (the Run sheet and the presets depend on them; today's bars' defaults — an
 // empty Run sheet behaves like an untouched bar); only the words that named the old switch changed (Daniel, 2026-10-07:
 // the name is removed everywhere — the switch reads "Analyze the clip with Gemini"). Every definition is validated
@@ -43,8 +47,12 @@ import { READ_EDGE, READ_TEMPERATURE } from "@/lib/carousel/read";
 import { CAROUSEL_SUBMIT_PARALLEL, CAROUSEL_WORDS } from "@/lib/carousel/start";
 import { CAROUSEL_STYLES, DEFAULT_PLAN, FACE_VISIBLE, NANO_EDIT_MODEL, NOW_MAX, PER_STYLE, readCount, readPlan } from "@/lib/carousel/types";
 import { MODELS } from "@/lib/llm-models";
+import { getCatalogEntry } from "@/lib/models/catalog";
 import { UPSCALE_RESOLUTIONS } from "@/lib/pricing";
 import { BFS_FULLBODY_TEMPLATE } from "@/lib/swap/bfsFullbodyTemplate";
+import { SHEET_FULL_LINE, SHEET_NO_BODY_LINE, SHEET_SOLO_LINE } from "@/lib/swap/sheet";
+import { EDIT_MODELS, EDIT_MODEL_FACTS, EDIT_PROMPT_MAX } from "@/lib/imageEdit/models";
+import { EDIT_FIRST, EDIT_LINES, EDIT_NAMING, EDIT_SHEET } from "@/lib/imageEdit/sheet";
 import { SWAP_APPENDS, SWAP_DELIMITER } from "@/lib/swap/swapAppends";
 import { SWAP_DEFAULTS, SWAP_LIMITS } from "@/lib/swapGraph";
 import {
@@ -73,6 +81,7 @@ import {
 import { validateDefinition } from "./validate";
 import { definition as carouselDef } from "./builtins/carousel";
 import { definition as imageDef } from "./builtins/image";
+import { EDIT_WRITER, definition as imageEditDef } from "./builtins/imageEdit";
 import { SCRIPTS, type ScriptKey } from "./builtins/scripts.generated";
 import { definition as upscaleDef } from "./builtins/upscale";
 import { definition as videoDef } from "./builtins/video";
@@ -91,6 +100,7 @@ export const BUILTIN_SOURCES: Readonly<Record<BuiltinSlug, WorkflowDefinition>> 
   upscale: upscaleDef,
   carousel: carouselDef,
   seedance: seedanceDef,
+  "image-edit": imageEditDef,
 };
 
 /** each script step of the system workflows: its bundled code's key → [the workflow, the step's key] */
@@ -102,6 +112,8 @@ export const SCRIPT_STEPS: Readonly<Record<ScriptKey, readonly [BuiltinSlug, str
   "video/settings": ["video", "settings"],
   "image/message": ["image", "message"],
   "image/final": ["image", "final"],
+  "image-edit/message": ["image-edit", "message"],
+  "image-edit/final": ["image-edit", "final"],
   "carousel/reading": ["carousel", "reading"],
   "carousel/plan": ["carousel", "plan"],
   "seedance/plan": ["seedance", "plan"],
@@ -267,6 +279,11 @@ const SCRIPT_CONSTANTS: readonly { key: ScriptKey; name: string; want: unknown }
   { key: "image/message", name: "TASK_MAX", want: SWAP_TASK_MAX },
   { key: "image/message", name: "CANVAS_MEGAPIXELS", want: SWAP_CANVAS_MEGAPIXELS },
   { key: "image/message", name: "REF_MEGAPIXELS", want: SWAP_REF_MEGAPIXELS },
+  // AR1: the sheet's new slot lines = src/lib/swap/sheet.ts's
+  { key: "image/message", name: "NO_BODY_LINE", want: SHEET_NO_BODY_LINE },
+  { key: "image/message", name: "SOLO_LINE", want: SHEET_SOLO_LINE },
+  { key: "image/message", name: "FULL_LINE", want: SHEET_FULL_LINE },
+  { key: "image-edit/message", name: "TASK_MAX", want: SWAP_TASK_MAX },
   { key: "image/final", name: "SWAP_APPENDS", want: SWAP_APPENDS },
   { key: "image/final", name: "SWAP_DELIMITER", want: SWAP_DELIMITER },
   { key: "carousel/reading", name: "ANALYSE", want: ANALYSE },
@@ -369,6 +386,76 @@ function seedanceLimitProblems(defs: Defs, p: Problem[]): void {
       expect(p, "seedance.steps.settings → the parameters", set.settings, { resolution: "720p", duration: 11, ratio: "9:16", generate_audio: true, watermark: false, output_format: "mp4" });
     } catch (e) {
       p.push(`seedance's plan / settings scripts do not run on a sample job: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+}
+
+/** Image · Edit's numbers and texts = the code's (AR2 — builtins/imageEdit.ts): the inputs' caps (the Image built-in's
+ *  extras and notes, the prompt), the `model` input = the three models of src/lib/imageEdit/models.ts (each one in the
+ *  catalog), the message / final steps' literal fields = models.ts's facts and sheet.ts's texts verbatim, the writer's
+ *  request (Gemini 3.8 Flash, its sampling), the model step's wiring (the `model` input, the `settings` input, the
+ *  picture list under each model's own field), and the message script run on a sample per model: the pictures in order,
+ *  the sheet with nothing left to fill. Pure. */
+function imageEditLimitProblems(defs: Defs, p: Problem[]): void {
+  const slug = "image-edit" as const;
+  const inputOf = (key: string) => findInput(defs, slug, key, p);
+  const stepOf = (key: string) => findStep(defs, slug, key, p);
+  const extras = inputOf("extras");
+  if (extras) expect(p, "image-edit.inputs.extras.maxItems", extras.maxItems, MAX_SWAP_EXTRAS);
+  const task = inputOf("task");
+  if (task) expect(p, "image-edit.inputs.task.maxLength", task.maxLength, SWAP_TASK_MAX);
+  const prompt = inputOf("prompt");
+  if (prompt) expect(p, "image-edit.inputs.prompt.maxLength", prompt.maxLength, EDIT_PROMPT_MAX);
+  const model = inputOf("model");
+  if (model) {
+    expect(p, "image-edit.inputs.model.options", model.options, EDIT_MODELS.map((m) => m.id));
+    expect(p, "image-edit.inputs.model.default", model.default, EDIT_MODELS[0].id);
+  }
+  for (const m of EDIT_MODELS) if (!getCatalogEntry(m.id)) p.push(`image-edit: the model ${m.id} is not in the catalog`);
+  const msg = stepOf("message");
+  if (msg) {
+    const want: Record<string, unknown> = { models: EDIT_MODEL_FACTS, sheet: EDIT_SHEET, first: EDIT_FIRST, lines: EDIT_LINES, naming: EDIT_NAMING, model: "$inputs.model", refAssets: "$inputs.refAssets" };
+    for (const [k, v] of Object.entries(want)) expect(p, `image-edit.steps.message.with.${k}`, msg.with[k], v);
+  }
+  const fin = stepOf("final");
+  if (fin) expect(p, "image-edit.steps.final.with.models", fin.with.models, EDIT_MODEL_FACTS);
+  const write = stepOf("write");
+  if (write) {
+    const want: Record<string, unknown> = {
+      model: MODELS.swapPrompt, system: "$steps.message.outputs.system", parts: "$steps.message.outputs.parts", temperature: EDIT_WRITER.temperature,
+      max_tokens: EDIT_WRITER.max_tokens, seed: EDIT_WRITER.seed, reasoning: undefined, usdOnRow: true,
+    };
+    if (write.kind !== "llm") p.push("image-edit.steps.write is not an llm step");
+    for (const [k, v] of Object.entries(want)) expect(p, `image-edit.steps.write.with.${k}`, write.with[k], v);
+    expect(p, "image-edit.steps.write.when", write.when, "$steps.message.outputs.needWriter");
+  }
+  const edit = stepOf("edit");
+  if (edit) {
+    const want: Record<string, unknown> = {
+      model: "$inputs.model", inputs: "$inputs.settings", prompt: "$steps.final.outputs.prompt", images: "$steps.message.outputs.images", image_urls: "$steps.message.outputs.image_urls",
+    };
+    if (edit.kind !== "model") p.push("image-edit.steps.edit is not a model step");
+    for (const [k, v] of Object.entries(want)) expect(p, `image-edit.steps.edit.with.${k}`, edit.with[k], v);
+  }
+  checkTimeout(defs, p, slug, "edit", MODEL_RUN_TIMEOUT_MS / 1000);
+  // the message script on a sample, per model: the photo first, a face left out (null) stays out, the list under the
+  // model's own field, nothing left to fill in the sheet
+  if (msg && typeof msg.with.code === "string") {
+    const u = (n: string) => `https://storage.example/u/${n}.jpg`;
+    for (const m of EDIT_MODELS) {
+      try {
+        const out = runScriptCode(msg.with.code, {
+          photo: u("photo"), face: u("face"), body: u("body"), expressions: null, solo: null, full: null, outfit: u("outfit"), extras: [u("x1")],
+          refAssets: { face: null }, task: "keep her smile", model: m.id, models: EDIT_MODEL_FACTS, sheet: EDIT_SHEET, first: EDIT_FIRST, lines: EDIT_LINES, naming: EDIT_NAMING,
+        });
+        const list = [u("photo"), u("body"), u("outfit"), u("x1")];
+        expect(p, `image-edit.steps.message (${m.label}) → roles`, out.roles, ["photo", "body", "clothing", "extra"]);
+        expect(p, `image-edit.steps.message (${m.label}) → ${m.list}`, out[m.list], list);
+        expect(p, `image-edit.steps.message (${m.label}) → the other list`, out[m.list === "images" ? "image_urls" : "images"], null);
+        if (typeof out.system !== "string" || /\{[a-z]+\}/.test(out.system)) p.push(`image-edit.steps.message (${m.label}): the sheet has a blank left (${String(out.system).slice(0, 80)}…)`);
+      } catch (e) {
+        p.push(`image-edit.steps.message does not run on a sample (${m.label}): ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
   }
 }
@@ -483,6 +570,8 @@ export function builtinLimitProblems(defs: Defs = BUILTINS): string[] {
   const prompt = inputOf("image", "prompt");
   if (prompt) expect(p, "image.inputs.prompt.maxLength", prompt.maxLength, MAX_SWAP_PROMPT_CHARS);
   timeoutAtLeast("image", "swap", SWAP_SETTLE_TIMEOUT_MS / 1000);
+  // ── image-edit (AR2, 2026-10-24) ──
+  imageEditLimitProblems(defs, p);
   // ── upscale ──
   const source = inputOf("upscale", "source");
   if (source) expect(p, "upscale.inputs.source.maxSeconds", source.maxSeconds, UPSCALE_MAX_SECONDS);
@@ -554,10 +643,14 @@ export function builtinLimitProblems(defs: Defs = BUILTINS): string[] {
   const videoCalls = defs.video.steps.filter((s) => s.kind === "llm").map((s) => s.key);
   expect(p, "video's llm steps (one Gemini call)", videoCalls, ["analysis"]);
   // swapPrompt.ts writeSwapPrompt: the template's system prompt, 0.4, 8192 tokens, seed 0, no reasoning
+  // AR1 (2026-10-24): the system is the message script's — the template's composed text (its `sheet`, verbatim) with
+  // the slot list following the pictures that go (src/lib/swap/sheet.ts; the standard set = the same text)
   llmStep("image", "write", {
-    model: MODELS.swapPrompt, system: composeSystem(BFS_FULLBODY_TEMPLATE).system, temperature: SWAP_PROMPT_TEMPERATURE,
+    model: MODELS.swapPrompt, system: "$steps.message.outputs.system", temperature: SWAP_PROMPT_TEMPERATURE,
     max_tokens: SWAP_PROMPT_MAX_TOKENS, seed: SWAP_PROMPT_SEED, reasoning: undefined, usdOnRow: true,
   });
+  const imageMessage = stepOf("image", "message");
+  if (imageMessage) expect(p, "image.steps.message.with.sheet", imageMessage.with.sheet, composeSystem(BFS_FULLBODY_TEMPLATE).system);
   // carousel/read.ts readPhoto: no system message, 0.4, no reasoning; the text and the format from the reading script
   llmStep("carousel", "read", { model: MODELS.carouselRead, system: undefined, temperature: READ_TEMPERATURE, reasoning: undefined, usdOnRow: true });
   // the reading script on the default plan = readPhoto's request: mergedPrompt + the photo at 1536 + the strict schema

@@ -411,6 +411,9 @@
    Extras: 56-high tiles with their <imageN> tag (mono) and a × ; Notes a three-line field; the settings: Steps / Batch as
    cells, Seed, the Advanced disclosure (LUT, Size as sliders); the stage: the photo and her version(s) side by side,
    contained (the photo's own shape), sized by how many there are */
+/* AR1: the references are a choice — the Face's chip (Qwen 2.1 needs it); a role left out reads muted */
+.si-need{display:inline-block;max-width:100%;box-sizing:border-box;margin-top:3px;padding:1px 4px;border-radius:3px;box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-mute);font-size:9.5px;font-weight:500;line-height:12px;white-space:normal;text-wrap:balance}
+.sv-slot.out .lab{color:var(--m-mute)}
 .si-extras{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .si-extra{position:relative;width:56px;height:56px;flex:none;border-radius:2px;overflow:hidden;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
 .si-extra img{width:100%;height:100%;object-fit:cover;display:block}
@@ -421,6 +424,9 @@
 .si-addx{display:flex;gap:6px}
 .si-task{height:auto;min-height:62px;padding:7px 9px;line-height:1.45;resize:vertical;font-family:inherit}
 .si-settings{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* AR2: the Image mode's model switch — two by two (four names do not fit one row of the 360 px pane) */
+.sv-seg.si-models{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:26px;height:auto;gap:2px;font-size:12.5px}
+.sv-seg.si-models button{overflow:hidden;text-overflow:ellipsis;padding:0 6px}
 .si-set .sv-seg{flex:1;min-width:0;height:28px}
 .si-adv{appearance:none;grid-column:1/-1;height:24px;padding:0;border:0;background:transparent;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;
   color:var(--m-mute);cursor:pointer;justify-self:start}
@@ -527,6 +533,7 @@
   .sv.phone .sv-seg.four{height:36px;font-size:13px}
   .sv.phone .sv-seg.four button.own{font-size:13px}
   .sv.phone .sv-seg.two{height:40px;font-size:14px}
+  .sv.phone .sv-seg.si-models{grid-auto-rows:38px;font-size:14px}
   .sv.phone .sv-input{height:44px;padding:0 12px;font-size:16px}
   .sv.phone .sv-mline{font-size:13px}
   .sv.phone .sv-ofit{width:64px;height:110px}

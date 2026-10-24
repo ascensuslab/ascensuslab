@@ -12,6 +12,9 @@
 // Each source reads a page (PAGE.*); "Show older" doubles every page. Live: Realtime on workflow_runs + generations
 // (the user's rows) re-reads after a short pause, and a 10 s poll while anything runs (the old 15 s batch refresh,
 // sooner). The character list (names + avatars) is the shared fetchCharacters cache.
+// AR5 (2026-10-24): History keeps every row the owner moved to Trash; a run holding one wears "in Trash" (historyModel
+// withTrashed / trashChipOf). The owner's trashed ids are one small read through GET /api/saved/trash?ids=1
+// (generations_trash_idx); before phase-bk it answers none — nothing is marked.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -19,6 +22,7 @@ import { pageAll } from "@/lib/pageAll";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { fetchBatchAggs } from "@/components/history/batchAggs";
+import { readTrashedIds } from "@/components/saved/useSaved";
 import { groupCarousels } from "@/components/carousel/carouselJobs";
 import { upscaleOf, upscaleUsdOf } from "@/lib/upscaleView";
 import { isWanRow, rowUsd, wanAnalysisUsd, wanAtlasUsd } from "@/lib/useSpend";
@@ -35,6 +39,7 @@ import {
   type KidLite,
   type WfGenLite,
   type WfRunLite,
+  withTrashed,
 } from "@/components/history/historyModel";
 
 type Supabase = ReturnType<typeof createClient>;
@@ -45,7 +50,7 @@ const CHUNK = 120;
 const POLL_MS = 10_000;
 
 const RUN_COLS =
-  "id, status, workflow_id, workflow_slug, name:definition->>name, items, error, cost, characterId:inputs->>characterId, characters:inputs->characters, params, created_at, started_at";
+  "id, status, workflow_id, workflow_slug, name:definition->>name, items, error, cost, characterId:inputs->>characterId, model:inputs->>model, characters:inputs->characters, params, created_at, started_at";
 const KID_COLS = "id, parent_run_id, item_index, status, error";
 const WF_GEN_COLS =
   "id, status, image_urls, error, created_at, run_id:params->workflow->>runId, w:params->width, h:params->height, kind:params->run->>kind, ratio:params->run->inputs->>ratio";
@@ -134,6 +139,16 @@ async function readBatchGens(sb: Supabase, ids: string[]): Promise<Record<string
   return out;
 }
 
+/** AR5: the owner's rows in Trash (GET /api/saved/trash?ids=1 — before phase-bk it answers none, ready false; the route
+ *  asks, so the browser never asks for a column that is not there) — on any failure: none */
+async function readTrashed(): Promise<Set<string>> {
+  try {
+    return new Set((await readTrashedIds()).ids);
+  } catch {
+    return new Set();
+  }
+}
+
 async function readCharacters(): Promise<CharacterIndex> {
   try {
     const list = await fetchCharacters();
@@ -155,6 +170,8 @@ type Raw = {
   bar: { rows: BarGen[]; more: boolean };
   batches: { list: BatchLite[]; more: boolean };
   chars: CharacterIndex;
+  /** AR5: the owner's rows in Trash */
+  trashed: Set<string>;
 };
 
 export type HistoryData = {
@@ -191,14 +208,15 @@ export function useHistoryRuns(): HistoryData {
         again.current = false;
         const sb = createClient();
         const k = scaleRef.current;
-        const [wf, bar, aggs, chars] = await Promise.all([
+        const [wf, bar, aggs, chars, trashed] = await Promise.all([
           readWorkflowRuns(sb, PAGE.runs * k),
           readBarRows(sb, PAGE.bar * k),
           fetchBatchAggs(PAGE.batches * k),
           readCharacters(),
+          readTrashed(),
         ]);
         if (!alive.current) return;
-        setRaw({ wf, bar, batches: { list: aggs as unknown as BatchLite[], more: aggs.length >= PAGE.batches * k }, chars });
+        setRaw({ wf, bar, batches: { list: aggs as unknown as BatchLite[], more: aggs.length >= PAGE.batches * k }, chars, trashed });
         setError(null);
         // a batch already opened keeps its outputs fresh
         const open = [...askedBatches.current];
@@ -247,9 +265,15 @@ export function useHistoryRuns(): HistoryData {
       const o = ownerOf.get(g.run_id);
       if (o) (gensOf.get(o) ?? gensOf.set(o, []).get(o)!).push(g);
     }
-    const wfRuns = raw.wf.runs.map((r) => runFromWorkflow(r, kidsOf.get(r.id) ?? [], gensOf.get(r.id) ?? [], raw.chars));
+    const wfRuns = raw.wf.runs.map((r) => {
+      const gens = gensOf.get(r.id) ?? [];
+      return withTrashed(runFromWorkflow(r, kidsOf.get(r.id) ?? [], gens, raw.chars), gens.map((g) => g.id), raw.trashed);
+    });
     const { list, groups } = groupCarousels(raw.bar.rows);
-    const barRuns = list.map((g) => runFromBar(groups.get(g.id)?.slides ?? [g], barMoney, raw.chars));
+    const barRuns = list.map((g) => {
+      const rows = groups.get(g.id)?.slides ?? [g];
+      return withTrashed(runFromBar(rows, barMoney, raw.chars), rows.map((x) => x.id), raw.trashed);
+    });
     const batchRuns = raw.batches.list.map((b) => runFromBatch(b, batchGens[b.id] ?? null, raw.chars));
     return mergeRuns([
       { runs: wfRuns, more: raw.wf.more },

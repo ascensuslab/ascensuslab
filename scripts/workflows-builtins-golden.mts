@@ -69,7 +69,10 @@ const { buildScriptsModule, GENERATED_FILE } = (await import(pathToFileURL(join(
 const { SCRIPTS } = await import("@/lib/workflows/builtins/scripts.generated");
 type ScriptKey = keyof typeof SCRIPTS;
 const KEYS: ScriptKey[] = [
-  "carousel/plan", "carousel/reading", "image/final", "image/message",
+  "carousel/plan", "carousel/reading",
+  // AR2 (2026-10-24): Image · Edit's two
+  "image-edit/final", "image-edit/message",
+  "image/final", "image/message",
   // SD1 (2026-10-15): Video · Seedance 2.5's nine
   "seedance/brief-check", "seedance/brief-message", "seedance/check", "seedance/patches", "seedance/plan", "seedance/settings",
   "seedance/transcript-agree", "seedance/transcript-pick", "seedance/write-message",
@@ -79,7 +82,7 @@ const KEYS: ScriptKey[] = [
   const built = buildScriptsModule();
   check("X the bundle: scripts.generated.ts = what `npm run workflows:scripts` writes from the .js sources (no drift)",
     readFileSync(GENERATED_FILE, "utf8") === built.text, "run npm run workflows:scripts");
-  check("X the bundle: the eighteen scripts, keys sorted, = SCRIPTS", same(Object.keys(built.scripts), KEYS) && same(built.scripts, SCRIPTS), Object.keys(built.scripts));
+  check("X the bundle: the twenty scripts (AR2: + Image · Edit's two), keys sorted, = SCRIPTS", same(Object.keys(built.scripts), KEYS) && same(built.scripts, SCRIPTS), Object.keys(built.scripts));
   const bad = KEYS.filter((k) => {
     try {
       new vm.Script(`(${SCRIPTS[k]}\n)`);
@@ -442,9 +445,9 @@ const { BFS_FULLBODY_TEMPLATE } = await import("@/lib/swap/bfsFullbodyTemplate")
   const GOLDEN_TASK = String(GRAPH["609"].inputs.prompt);
   const u = (n: string) => `https://storage.example/u/${n}`;
   const cases: [string, Obj][] = [
-    ["the four pictures, the golden task", { photo: u("canvas.webp"), face: u("head.png"), body: u("body.png"), expressions: u("expr.png"), outfit: null, extras: null, task: GOLDEN_TASK, override: null }],
-    ["+ the clothing + two extras", { photo: u("canvas.webp"), face: u("head.png"), body: u("body.png"), expressions: u("expr.png"), outfit: u("clothing.jpeg"), extras: [u("e1.png"), u("e2.png")], task: "keep the beach", override: null }],
-    ["no notes (an empty task)", { photo: u("canvas.webp"), face: u("head.png"), body: u("body.png"), expressions: u("expr.png"), outfit: "", extras: [], task: null, override: "" }],
+    ["the four pictures, the golden task", { photo: u("canvas.webp"), face: u("head.png"), body: u("body.png"), expressions: u("expr.png"), outfit: null, extras: null, task: GOLDEN_TASK, override: null, sheet: system }],
+    ["+ the clothing + two extras", { photo: u("canvas.webp"), face: u("head.png"), body: u("body.png"), expressions: u("expr.png"), outfit: u("clothing.jpeg"), extras: [u("e1.png"), u("e2.png")], task: "keep the beach", override: null, sheet: system }],
+    ["no notes (an empty task)", { photo: u("canvas.webp"), face: u("head.png"), body: u("body.png"), expressions: u("expr.png"), outfit: "", extras: [], task: null, override: "", sheet: system }],
   ];
   for (const [name, inputs] of cases) {
     const images = [inputs.photo, inputs.face, inputs.body, inputs.expressions, inputs.outfit, ...((inputs.extras as string[] | null) ?? [])].filter((x) => typeof x === "string" && x) as string[];
@@ -452,13 +455,13 @@ const { BFS_FULLBODY_TEMPLATE } = await import("@/lib/swap/bfsFullbodyTemplate")
     const got = sx("image/message", inputs);
     const wire = (got.parts ?? []).map((p: Any) => ("text" in p ? { type: "text", text: p.text } : { type: "image_url", image_url: { url: p.file } }));
     const sizes = (got.parts ?? []).filter((p: Any) => "file" in p).map((p: Any) => p.image);
-    check(`X message · ${name}: = buildMessages()'s user message (the <imageN> tags, the pictures in order, "Images, in order: …" + the notes); the system message = composeSystem()'s`,
-      same(wire, (messages[1] as Any).content) && (messages[0] as Any).content === system && got.needWriter === true && got.prefix === prefix, { got: wire.slice(-1), want: (messages[1] as Any).content.slice(-1) });
+    check(`X message · ${name}: = buildMessages()'s user message (the <imageN> tags, the pictures in order, "Images, in order: …" + the notes); the system message = composeSystem()'s — AR1: the script's own \`system\` (the sheet for these pictures) = it, byte for byte`,
+      same(wire, (messages[1] as Any).content) && (messages[0] as Any).content === system && got.system === system && got.needWriter === true && got.prefix === prefix, { got: wire.slice(-1), want: (messages[1] as Any).content.slice(-1), system: got.system === system });
     check(`X message · ${name}: each picture's size = writeSwapPrompt()'s (<image1> ${SP.SWAP_CANVAS_MEGAPIXELS} MP, the rest ${SP.SWAP_REF_MEGAPIXELS} MP, PNG)`,
       same(sizes, images.map((_, i) => ({ megapixels: i === 0 ? SP.SWAP_CANVAS_MEGAPIXELS : SP.SWAP_REF_MEGAPIXELS, format: "png" }))), sizes);
   }
   const hand = sx("image/message", { photo: u("c.png"), face: u("h.png"), task: "x", override: "a finished prompt" });
-  check("X message · a hand-written prompt: no writer (needWriter false, no parts), the prefix still said", same(hand, { parts: null, needWriter: false, prefix }), hand);
+  check("X message · a hand-written prompt: no writer (needWriter false, no parts, no system), the prefix still said", same(hand, { parts: null, needWriter: false, prefix, system: null }), hand);
   const eleven = sx("image/message", { photo: u("c.png"), face: u("h.png"), body: u("b.png"), expressions: u("e.png"), outfit: u("o.png"), extras: [1, 2, 3, 4, 5, 6].map((i) => u(`x${i}.png`)) });
   const longTask = sx("image/message", { photo: u("c.png"), task: "x".repeat(SP.SWAP_TASK_MAX + 1) });
   check("X message refuses in writeSwapPrompt()'s words: 11 pictures (\"1 to 10 pictures are needed.\"), notes over 2,000 characters",
@@ -571,10 +574,11 @@ const PINS: Record<BuiltinSlug, string> = {
   // else — with those fields taken out each definition hashes to its RAW pin again (fd79b808… / 3f0f6bf2… / 95a2f753… /
   // 7ba50069…; opus5-changes/2026-10-12-hairline/e1/NOTES.md)
   video: "fb35f71ad4062a111ae2f516cfb118a324a0c147727badae517f6732fa5379d5", // V1 (2026-10-14): version 4, one Gemini call
-  image: "22d1f1365faef87670bcc3bf80d1bf00a1b2a4118fba58cff7ad7687833c8f6b",
+  image: "5e0eb717244dad5650404f9f971e123371d3ef21ebd8fb4df53e5a1eb71188fb", // AR1 (2026-10-24): version 4 — need the face only, the sheets wired, the system from the message script (was 22d1f136…)
   upscale: "f4c492532608716f6999f4cb61693d688797734266055647fa72fe04a8947376",
   carousel: "c0e21ec69293aeb0dfc229461359cbcea4c10ff47d72fb3f11353c872d462699",
   seedance: "305213dbcdb275525bb848c3598bd67f378a215edfcad9719448334a51ff8811", // SD1 (2026-10-15): version 1
+  "image-edit": "ec59dc86f2ed0ae6db7b148ff55b9fb339992d3453072047be74952b8783e8b9", // AR2 (2026-10-24): version 1 — Nano Banana 2 · Grok Imagine Image 2.0 · GPT Image 2
 };
 for (const slug of T.BUILTIN_SLUGS) {
   const got = createHash("sha256").update(JSON.stringify(B.BUILTIN_SOURCES[slug])).digest("hex");
@@ -614,7 +618,7 @@ for (const slug of T.BUILTIN_SLUGS) {
   check(`S ${slug}: validates against the real registry`, v.ok, v.ok ? "" : v.errors);
   const shaped = await validateDefinition(j, registry, { resolveShapes: true });
   check(`S ${slug}: validates with resolveShapes (the script steps' declared ports + their code compiled; the llm steps' model)`, shaped.ok, shaped.ok ? shaped.notes ?? "" : shaped.errors);
-  const wantVersion = slug === "video" ? 4 : slug === "seedance" ? 1 : 3;
+  const wantVersion = slug === "video" ? 4 : slug === "image" ? 4 : slug === "seedance" || slug === "image-edit" ? 1 : 3; // AR1 (2026-10-24): the Image 4; AR2: Image · Edit 1
   check(`S ${slug}: slug "${slug}", version ${wantVersion}, a name and a description`, j.slug === slug && j.version === wantVersion && typeof j.name === "string" && typeof j.description === "string");
   check(`S ${slug}: raw — every step a node of the six (llm · script · measure · character · model · gpu); no template, no core.*`,
     ((j.steps as Obj[]) ?? []).every((st) => RAW_KINDS.includes(String(st.kind))));
@@ -703,6 +707,14 @@ const CHAINS: Record<BuiltinSlug, Link[]> = {
     ["settings", "script", "Video settings"],
     ["video", "model", "Seedance 2.5"],
   ],
+  // AR2 (2026-10-24): Image · Edit — the chosen edit model (its `model` input), the writer with that model's sheet
+  "image-edit": [
+    ["who", "character", "Character"],
+    ["message", "script", "Build the writer message"],
+    ["write", "llm", "Write the prompt", "$steps.message.outputs.needWriter"],
+    ["final", "script", "Final prompt"],
+    ["edit", "model", "Image edit"],
+  ],
 };
 for (const slug of T.BUILTIN_SLUGS) {
   const got: Link[] = B.BUILTINS[slug].steps.map((s) => {
@@ -781,21 +793,21 @@ for (const slug of T.BUILTIN_SLUGS) {
   // ── image ──
   const I = B.BUILTINS.image;
   const P = "$steps.who.outputs.job.characters[0]";
-  check("W image who (character): the character, its outfit, its picked versions; the face, body and expressions needed (refused before the writer is paid)",
-    same(stepIn("image", "who").with, { characters: [{ characterId: "$inputs.characterId", outfitId: "$inputs.outfitId", refAssets: "$inputs.refAssets" }], need: ["face", "body", "expressions"] }));
+  check("W image who (character): the character, its outfit, its picked versions; AR1: only the face needed (Qwen 2.1's head swap — refused before the writer is paid); body / expressions / the sheets a choice",
+    same(stepIn("image", "who").with, { characters: [{ characterId: "$inputs.characterId", outfitId: "$inputs.outfitId", refAssets: "$inputs.refAssets" }], need: ["face"] }));
   script("image", "message", "image/message", {
     inputs: [
-      port("photo", "image"), port("face", "image", true), port("body", "image", true), port("expressions", "image", true), port("outfit", "image", true),
-      port("extras", "images", true), port("task", "text", true), port("override", "text", true),
+      port("photo", "image"), port("face", "image", true), port("body", "image", true), port("expressions", "image", true), port("solo", "image", true), port("full", "image", true),
+      port("outfit", "image", true), port("extras", "images", true), port("task", "text", true), port("override", "text", true), port("sheet", "text", true),
     ],
-    outputs: [port("parts", "json"), port("needWriter", "boolean"), port("prefix", "text")],
+    outputs: [port("parts", "json"), port("needWriter", "boolean"), port("prefix", "text"), port("system", "text")],
   }, {
-    photo: "$inputs.photo", face: `${P}.face.url`, body: `${P}.body.url`, expressions: `${P}.expressions.url`, outfit: `${P}.outfit.url`,
-    extras: "$inputs.extras", task: "$inputs.task", override: "$inputs.prompt",
+    photo: "$inputs.photo", face: `${P}.face.url`, body: `${P}.body.url`, expressions: `${P}.expressions.url`, solo: "$steps.who.outputs.solo", full: "$steps.who.outputs.full",
+    outfit: `${P}.outfit.url`, extras: "$inputs.extras", task: "$inputs.task", override: "$inputs.prompt", sheet: SP.composeSystem(BFS_FULLBODY_TEMPLATE).system,
   });
-  check("W image write (llm \"Write the prompt\"): MODELS.swapPrompt, composeSystem(bfs_fullbody)'s system text verbatim, the message's parts, 0.4 / 8192 / seed 0 (the writer's constants), its cost on the row through promptMeta; skipped for a hand-written prompt",
+  check("W image write (llm \"Write the prompt\"): MODELS.swapPrompt, the message script's system (AR1: composeSystem(bfs_fullbody)'s text with the slot list following the pictures — the standard set verbatim), the message's parts, 0.4 / 8192 / seed 0 (the writer's constants), its cost on the row through promptMeta; skipped for a hand-written prompt",
     same(stepIn("image", "write").with, {
-      model: MODELS.swapPrompt, system: SP.composeSystem(BFS_FULLBODY_TEMPLATE).system, parts: "$steps.message.outputs.parts",
+      model: MODELS.swapPrompt, system: "$steps.message.outputs.system", parts: "$steps.message.outputs.parts",
       temperature: SP.SWAP_PROMPT_TEMPERATURE, max_tokens: SP.SWAP_PROMPT_MAX_TOKENS, seed: SP.SWAP_PROMPT_SEED, usdOnRow: true,
     }));
   script("image", "final", "image/final", {
@@ -804,7 +816,8 @@ for (const slug of T.BUILTIN_SLUGS) {
   }, { reply: "$steps.write.outputs.text", prefix: "$steps.message.outputs.prefix", override: "$inputs.prompt", usd: "$steps.write.outputs.usd", model: "$steps.write.outputs.model" });
   check("W image swap (gpu qwen21-bfs): the worker's pictures from the character's job, the final prompt + its meta, the inputs' knobs, the character / picture ids / outfit / notes kept for Reuse; 5400 s",
     same(stepIn("image", "swap").with, {
-      worker: "qwen21-bfs", canvas: "$inputs.photo", head: `${P}.face.url`, body: `${P}.body.url`, expressions: `${P}.expressions.url`, clothing: `${P}.outfit.url`,
+      worker: "qwen21-bfs", canvas: "$inputs.photo", head: `${P}.face.url`, body: `${P}.body.url`, expressions: `${P}.expressions.url`,
+      solo: "$steps.who.outputs.solo", full: "$steps.who.outputs.full", clothing: `${P}.outfit.url`,
       extras: "$inputs.extras", prompt: "$steps.final.outputs.prompt", seed: "$inputs.seed", batch: "$inputs.batch", steps: "$inputs.steps", lutStrength: "$inputs.lutStrength",
       megapixels: "$inputs.megapixels", characterId: "$steps.who.outputs.characterId", refAssets: "$steps.who.outputs.refAssets", outfitId: "$inputs.outfitId",
       task: "$inputs.task", promptMeta: "$steps.final.outputs.promptMeta",
@@ -960,16 +973,16 @@ for (const slug of T.BUILTIN_SLUGS) {
 // ── A. the API ────────────────────────────────────────────────────────────────────────────────────────────────────
 {
   const deepFrozen = (v: unknown): boolean => !v || typeof v !== "object" || (Object.isFrozen(v) && Object.values(v as Obj).every(deepFrozen));
-  check("A BUILTINS: the five, in BUILTIN_SLUGS order, deep-frozen", same(Object.keys(B.BUILTINS), [...T.BUILTIN_SLUGS]) && deepFrozen(B.BUILTINS));
+  check("A BUILTINS: the six (AR2: + image-edit), in BUILTIN_SLUGS order, deep-frozen", same(Object.keys(B.BUILTINS), [...T.BUILTIN_SLUGS]) && T.BUILTIN_SLUGS.length === 6 && deepFrozen(B.BUILTINS));
   check("A getBuiltin: by slug and by ref; anything else null",
     B.getBuiltin("video") === B.BUILTINS.video && B.getBuiltin("builtin:image") === B.BUILTINS.image && B.getBuiltin("builtin:carousel") === B.BUILTINS.carousel &&
     B.getBuiltin("nope") === null && B.getBuiltin("builtin:nope") === null && B.getBuiltin("") === null && B.getBuiltin("Video") === null);
   check("A builtinRef: builtin:<slug> (= types.ts BUILTIN_PREFIX; builtinSlugOf reads it back)",
     T.BUILTIN_SLUGS.every((s) => B.builtinRef(s) === `builtin:${s}` && T.builtinSlugOf(B.builtinRef(s)) === s));
   const list = B.listBuiltins();
-  check("A listBuiltins(): { slug, name, version (3; the Video 4; Seedance 1), description, steps: kinds } per built-in, in order",
-    same(list, T.BUILTIN_SLUGS.map((slug) => ({ slug, name: B.BUILTINS[slug].name, version: slug === "video" ? 4 : slug === "seedance" ? 1 : 3, description: B.BUILTINS[slug].description, steps: CHAINS[slug].map((l) => l[1]) }))), list);
-  check("A listBuiltins(): the names", same(list.map((x) => x.name), ["Video · Wan 3.0", "Image · Qwen 2.1", "Upscale · BytePlus", "Carousel · Nano Banana", "Video · Seedance 2.5"]));
+  check("A listBuiltins(): { slug, name, version (3; the Video 4; the Image 4 — AR1; Seedance 1; Image · Edit 1 — AR2), description, steps: kinds } per built-in, in order",
+    same(list, T.BUILTIN_SLUGS.map((slug) => ({ slug, name: B.BUILTINS[slug].name, version: slug === "video" || slug === "image" ? 4 : slug === "seedance" || slug === "image-edit" ? 1 : 3, description: B.BUILTINS[slug].description, steps: CHAINS[slug].map((l) => l[1]) }))), list);
+  check("A listBuiltins(): the names", same(list.map((x) => x.name), ["Video · Wan 3.0", "Image · Qwen 2.1", "Upscale · BytePlus", "Carousel · Nano Banana", "Video · Seedance 2.5", "Image · Edit"]));
   check("A SCRIPT_STEPS: every bundled script is one step of a built-in, and every script step is one bundled script",
     same(Object.keys(B.SCRIPT_STEPS).sort(), KEYS) &&
     T.BUILTIN_SLUGS.every((slug) => B.BUILTINS[slug].steps.filter((s) => s.kind === "script").every((s) => Object.values(B.SCRIPT_STEPS).some(([w, k]) => w === slug && k === s.key))));
@@ -1041,6 +1054,8 @@ for (const slug of T.BUILTIN_SLUGS) {
     upscale: ["source", "characterId", "resolution"],
     carousel: ["photo", "characterId", "faceAssetId", "plan"],
     seedance: ["clip", "characters", "voice", "voiceMode", "notes", "extra", "language", "resolution", "duration", "ratio", "promptOverride"],
+    // AR2: the Image built-in's keys (no Qwen settings) + the model and its settings
+    "image-edit": ["photo", "characterId", "refAssets", "outfitId", "extras", "task", "prompt", "model", "settings"],
   };
   check("I the input keys = version 2's + V1's eleven after extra, in order (the Run sheet, the presets, presetValuesFor)", T.BUILTIN_SLUGS.every((slug) => same(B.BUILTINS[slug].inputs.map((i) => i.key), V2[slug])));
   const inp = (slug: BuiltinSlug, key: string) => B.BUILTINS[slug].inputs.find((i) => i.key === key)!;
@@ -1070,6 +1085,7 @@ for (const slug of T.BUILTIN_SLUGS) {
     upscale: { source: own("clip.mp4"), characterId: C, resolution: "720p" },
     carousel: { photo: own("photo.jpg"), characterId: C, plan: { styles: ["big", "pro"], perStyle: 3 } },
     seedance: { clip: own("reel.mp4"), characters: [{ characterId: C, outfitId: null }], voice: own("voice.mp3"), resolution: "720p", duration: 11 },
+    "image-edit": { photo: own("photo.jpg"), characterId: C, refAssets: { face: null }, task: "keep the beach", model: "openai/gpt-image-2-developer/edit", settings: { size: "1024x1536", quality: "high" } },
   };
   for (const slug of T.BUILTIN_SLUGS) {
     const v = validateDefinition(B.BUILTINS[slug], registry, { sampleInputs: SAMPLES[slug] });
@@ -1077,7 +1093,7 @@ for (const slug of T.BUILTIN_SLUGS) {
     const pv = presetValuesFor(B.BUILTINS[slug], SAMPLES[slug], { mode: "run" });
     check(`I ${slug}: presetValuesFor (run mode) takes the sample, the defaults filled`, pv.ok && B.BUILTINS[slug].inputs.every((i) => i.default === undefined || (pv.ok && i.key in pv.values)), pv.ok ? "" : pv.errors);
   }
-  const required: Record<BuiltinSlug, string[]> = { video: ["clip", "characters"], image: ["photo", "characterId"], upscale: ["source"], carousel: ["photo", "characterId"], seedance: ["clip", "characters"] };
+  const required: Record<BuiltinSlug, string[]> = { video: ["clip", "characters"], image: ["photo", "characterId"], upscale: ["source"], carousel: ["photo", "characterId"], seedance: ["clip", "characters"], "image-edit": ["photo", "characterId"] };
   for (const slug of T.BUILTIN_SLUGS) {
     const pv = presetValuesFor(B.BUILTINS[slug], {}, { mode: "run" });
     const errs = pv.ok ? [] : pv.errors.map((e) => e.path);
@@ -1087,6 +1103,7 @@ for (const slug of T.BUILTIN_SLUGS) {
   const SCRIPT_KEYS: Record<BuiltinSlug, string[]> = {
     video: ["whoMessage", "checkWho", "merge", "prompt", "settings"], image: ["message", "final"], upscale: [], carousel: ["reading", "plan"],
     seedance: ["plan", "transcriptAgree", "transcriptPick", "briefMessage", "briefCheck", "writeMessage", "patches", "check", "settings"],
+    "image-edit": ["message", "final"],
   };
   const on = estimateRun(B.BUILTINS.video, { ...SAMPLES.video, analyze: true }, [], registry);
   const off = estimateRun(B.BUILTINS.video, SAMPLES.video, [], registry);
@@ -1128,6 +1145,72 @@ for (const slug of T.BUILTIN_SLUGS) {
     llm.every((k) => s(k).paidBy === "app" && s(k).usd > 0) && s("video").paidBy === "key" && Math.abs(s("video").usd - 0.300456 * 30) < 1e-6 &&
     ["measure", "who", "plan", "transcriptAgree", "transcriptPick", "briefMessage", "briefCheck", "writeMessage", "patches", "check", "settings"].every((k) => s(k).usd === 0),
     e.steps.map((x: Any) => [x.key, x.usd, x.paidBy, x.text]));
+}
+
+// ── AR2 (2026-10-24): Image · Edit — the scripts in the script node's sandbox, the sheet per model, the estimate ──
+{
+  const { EDIT_MODELS, EDIT_MODEL_FACTS } = await import("@/lib/imageEdit/models");
+  const { EDIT_FIRST, EDIT_LINES, EDIT_NAMING, EDIT_SHEET, editPictureName } = await import("@/lib/imageEdit/sheet");
+  const { registry: reg } = await import("@/lib/workflows/nodes/index");
+  const { estimateRun: est } = await import("@/lib/workflows/estimate");
+  const u = (n: string) => `https://storage.realstagram.ai/uploads/u/${n}.jpg`;
+  const texts = { models: EDIT_MODEL_FACTS, sheet: EDIT_SHEET, first: EDIT_FIRST, lines: EDIT_LINES, naming: EDIT_NAMING };
+  const all = { photo: u("photo"), face: u("face"), body: u("body"), expressions: u("expr"), solo: u("solo"), full: u("full"), outfit: u("outfit"), extras: [u("x1"), u("x2")], task: "keep her smile", ...texts };
+  const NANO = "google/nano-banana-2/edit-developer";
+  const GROK = "xai/grok-imagine-image-2.0/edit";
+  const GPT = "openai/gpt-image-2-developer/edit";
+  const msg = (inputs: Obj) => sx("image-edit/message", inputs);
+  // the full set on Nano Banana 2: nine pictures in the fixed order, under `images`, named in words
+  const n = msg({ ...all, model: NANO });
+  const nineRoles = ["photo", "face", "body", "expressions", "solo", "full", "clothing", "extra", "extra"];
+  check("AR2 message · Nano Banana 2: the photo, face, body, expressions, solo, full, clothing, the extras — under `images` (image_urls null), 9 pictures",
+    same(n.roles, nineRoles) && same(n.images, [u("photo"), u("face"), u("body"), u("expr"), u("solo"), u("full"), u("outfit"), u("x1"), u("x2")]) && n.image_urls === null && n.count === 9 && n.needWriter === true, n);
+  check("AR2 message · Nano Banana 2: each picture after its name in words (\"The first picture\" …), then the order and the notes",
+    n.parts[0].text === "The first picture" && n.parts[1].file === u("photo") && n.parts[1].kind === "image" && !("image" in n.parts[1]) && n.parts[16].text === "The ninth picture" &&
+    n.parts[18].text === "Pictures, in order: the first picture, the second picture, the third picture, the fourth picture, the fifth picture, the sixth picture, the seventh picture, the eighth picture, the ninth picture.\n\nkeep her smile", n.parts);
+  const sheetN = String(n.system);
+  check("AR2 message · Nano Banana 2: the sheet = EDIT_SHEET filled — the model named, one line per picture (its role's line), the photo's name, the person pictures in the first rule, the words rule; no <imageN>, no blank left",
+    sheetN.startsWith("You write the prompt for Nano Banana 2, an image-editing model.") && sheetN.includes("- The first picture: the PHOTO to edit.") && sheetN.includes("- The sixth picture: her FULL sheet") &&
+    sheetN.includes("- The seventh picture: the CLOTHING she wears.") && sheetN.includes("- The ninth picture: an EXTRA reference") &&
+    sheetN.includes("replace the person in the first picture with the incoming person shown in the second picture, the third picture, the fourth picture, the fifth picture and the sixth picture.") &&
+    sheetN.includes(`Name the pictures only as ${EDIT_NAMING.rule.ordinal}.`) && !/<image\d/.test(sheetN) && !/\{[a-z]+\}/.test(sheetN), sheetN);
+  // Grok: its schema's citations, 0-based; 5 pictures at most
+  const g = msg({ ...all, model: GROK, solo: null, full: null, outfit: null, extras: [u("x1")], expressions: null });
+  check("AR2 message · Grok Imagine Image 2.0: under `image_urls` (images null), named <IMAGE_0>… in the parts and the sheet",
+    same(g.image_urls, [u("photo"), u("face"), u("body"), u("x1")]) && g.images === null && g.parts[0].text === "<IMAGE_0>" && g.parts[6].text === "<IMAGE_3>" &&
+    String(g.system).includes("- <IMAGE_0>: the PHOTO to edit.") && String(g.system).includes("shown in <IMAGE_1> and <IMAGE_2>.") && String(g.system).includes(`Name the pictures only as ${EDIT_NAMING.rule.grok}.`), g);
+  const gOver = msg({ ...all, model: GROK });
+  check("AR2 message · Grok: 9 pictures → refused in words before the writer (5 in all, the photo included)", gOver.error === "Grok Imagine Image 2.0 takes 5 pictures in all, the photo included: leave 4 out.", gOver);
+  // every role a choice — the face too (refAssets.face null), the person rule without a picture of her
+  const noFace = msg({ ...all, model: GPT, refAssets: { face: null, body: null, expressions: null }, solo: null, full: null, outfit: null, extras: [] });
+  check("AR2 message · GPT Image 2: the face left out (refAssets.face null) does not go; only the photo → the notes rule (no picture of her)",
+    same(noFace.roles, ["photo"]) && same(noFace.images, [u("photo")]) && String(noFace.system).includes(EDIT_FIRST.notes.replace("{photo}", "the first picture")), noFace);
+  const typed = msg({ ...all, model: GPT, override: "  my own prompt " });
+  check("AR2 message: a hand-written prompt skips the writer (needWriter false, parts / system null) — the pictures still listed",
+    typed.needWriter === false && typed.parts === null && typed.system === null && typed.count === 9 && Array.isArray(typed.images), typed);
+  check("AR2 message: an unknown model / no photo → refused in words",
+    /^No image model "nope" here/.test(String(msg({ ...all, model: "nope" }).error)) && msg({ ...all, photo: null, model: NANO }).error === "Pick a photo first: it is the picture the model edits.");
+  check("AR2 editPictureName (sheet.ts) = the script's naming", editPictureName("ordinal", 0) === "the first picture" && editPictureName("ordinal", 13) === "the fourteenth picture" && editPictureName("grok", 4) === "<IMAGE_4>");
+  // final
+  const fin = (inputs: Obj) => sx("image-edit/final", { models: EDIT_MODEL_FACTS, ...inputs });
+  check("AR2 final: the typed prompt as it is; else the writer's answer trimmed; nothing glued around it",
+    fin({ override: "  typed  ", reply: "x", model: NANO }).prompt === "  typed  " && fin({ reply: "\n  the answer.  \n", model: NANO }).prompt === "the answer.");
+  check("AR2 final: no answer → refused; Grok's 8000 characters → refused in words",
+    fin({ reply: "  ", model: NANO }).error === "The writer gave no prompt." &&
+    fin({ override: "x".repeat(8001), model: GROK }).error === "Grok Imagine Image 2.0 takes a prompt of at most 8000 characters; this one has 8001." &&
+    typeof fin({ override: "x".repeat(8001), model: GPT }).prompt === "string");
+  // the estimate: the writer on the app, the edit on the key at the model's chosen tier
+  const e = (model: string, settings: Obj) => est(B.BUILTINS["image-edit"], { photo: u("photo"), characterId: "c", model, settings }, [], reg);
+  const st = (x: Any, k: string) => x.steps.find((y: Any) => y.key === k) as Any;
+  const nano2k = e(NANO, { resolution: "2k" });
+  const grokLow = e(GROK, { quality: "low", resolution: "1k" });
+  const gpt = e(GPT, { size: "1024x1024", quality: "medium" });
+  check("AR2 estimate: the writer on the app (Gemini 3.8 Flash), the edit on the key at the chosen tier — Nano Banana 2 2K $0.042, Grok low 1K $0.05, GPT Image 2 medium 1024² ≈ $0.02884; the scripts free",
+    st(nano2k, "write").paidBy === "app" && st(nano2k, "write").usd > 0 && st(nano2k, "edit").paidBy === "key" && st(nano2k, "edit").usd === 0.042 &&
+    st(grokLow, "edit").usd === 0.05 && st(gpt, "edit").usd === 0.02884 && ["who", "message", "final"].every((k) => st(gpt, k).usd === 0),
+    [nano2k.steps, grokLow.steps, gpt.steps].map((x: Any) => x.map((y: Any) => [y.key, y.usd, y.paidBy, y.text])));
+  check("AR2 the three models, in the switch's order, each a catalog id the definition's `model` input offers",
+    same(EDIT_MODELS.map((m) => m.id), [NANO, GROK, GPT]) && same(B.BUILTINS["image-edit"].inputs.find((i) => i.key === "model")?.options, [NANO, GROK, GPT]));
 }
 
 console.log(`\n${pass}/${pass + fails.length} passed${fails.length ? ` — ${fails.length} FAILED:\n  ${fails.join("\n  ")}` : ""}`);

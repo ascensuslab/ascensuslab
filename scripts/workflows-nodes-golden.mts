@@ -601,11 +601,27 @@ const ACCEPTS = new Set(["image", "video", "audio", "any"]);
     f("extras").maxItems === MAX_SWAP_EXTRAS && MAX_SWAP_EXTRAS + 1 === SWAP_LIMITS.extraRefs && f("prompt").maxLength === MAX_SWAP_PROMPT_CHARS);
   check("R qwen21-bfs: the defaults are the template's (SWAP_DEFAULTS); megapixels has none (absent = the template's, as startSwapJob)",
     f("batch").default === SWAP_DEFAULTS.batch && f("steps").default === SWAP_DEFAULTS.steps && f("lutStrength").default === SWAP_DEFAULTS.lutStrength && f("megapixels").default === undefined);
-  check("R qwen21-bfs: the inputs in <imageN> order + the run's fields",
-    same(q.inputs.map((x) => x.name), ["canvas", "head", "body", "expressions", "clothing", "extras", "prompt", "seed", "batch", "steps", "lutStrength", "megapixels"]));
+  check("R qwen21-bfs: the inputs in <imageN> order (AR1: + solo, full after the expressions; body / expressions / the sheets optional, the head required) + the run's fields",
+    same(q.inputs.map((x) => x.name), ["canvas", "head", "body", "expressions", "solo", "full", "clothing", "extras", "prompt", "seed", "batch", "steps", "lutStrength", "megapixels"]) &&
+    same(q.inputs.slice(0, 6).map((x) => x.required), [true, true, false, false, false, false]));
   check("R qwen21-bfs: model / mode / folder = the swap row's", q.model === "qwen21-bfs" && q.mode === "swap" && q.folder === "swaps" && q.endpointEnv === "RUNPOD_SWAP_ENDPOINT");
   const est = RUNPOD_BUILDERS["qwen21-bfs"].estimate({ steps: 40, batch: 2 });
   check("R qwen21-bfs: the estimate = estSwapUsd", est === 0.086, est);
+  // AR1 (2026-10-24): the references are a choice — the face required (Qwen's sentence), the rest when given, in order
+  {
+    const { SWAP_NO_FACE } = await import("@/lib/swapGraph");
+    const SB = "https://storage.realstagram.ai/characters/u/c/refs/";
+    const base = { canvas: "https://storage.realstagram.ai/generations/u/c.png", prompt: "p", seed: 1 };
+    const build = (v: Record<string, unknown>) => RUNPOD_BUILDERS["qwen21-bfs"].build({ ...base, ...v });
+    const noFace = build({ body: SB + "b.png" });
+    const built = build({ head: SB + "h.png", expressions: SB + "e.png", full: SB + "f.png", clothing: SB + "o.png" });
+    const wf = built.ok ? (built.built.workflow as Record<string, { inputs: Record<string, unknown> }>) : null;
+    const refs = built.ok ? (built.built.params({}).swap as { refs: Record<string, unknown> }).refs : null;
+    const many = build({ head: SB + "h.png", body: SB + "b.png", expressions: SB + "e.png", solo: SB + "s.png", full: SB + "f.png", clothing: SB + "o.png", extras: [1, 2, 3, 4].map((i) => `${SB}x${i}.png`) });
+    const got = [!noFace.ok && noFace.error, !!wf && !("601" in wf) && Object.keys(wf["496"].inputs).filter((k) => k.startsWith("images.")).length, refs, !many.ok && many.error];
+    check("R AR1 qwen21-bfs: no face → Qwen's sentence; head + expressions + full + clothing → the graph numbers them 1..5 (no body: 601 gone), params.swap.refs keeps what went; 11 pictures refused in words",
+      same(got, [SWAP_NO_FACE, 5, { head: SB + "h.png", expressions: SB + "e.png", full: SB + "f.png", clothing: SB + "o.png" }, "At most 10 pictures in all, the photo included — 11 were given."]), got);
+  }
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -1490,9 +1506,9 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
   const gs = gpuShapeFor({});
   const gq = gpuShapeFor({ worker: "qwen21-bfs", canvas: "$inputs.photo", sharpness: 3 });
   const gn = gpuShapeFor({ worker: "flux-9000" });
-  check("AD gpu: worker (absent = qwen21-bfs) + the worker's inputs from runpod.json + the node's own fields; the worker's outputs; a key it lacks refused",
-    same(names(gs.inputs), ["worker", "canvas", "head", "body", "expressions", "clothing", "extras", "prompt", "seed", "batch", "steps", "lutStrength", "megapixels", "characterId", "refAssets", "outfitId", "task", "promptMeta"]) &&
-    same(gs.inputs.slice(1, 13), RUNPOD_WORKERS["qwen21-bfs"].inputs) && same(keys(gs.outputs), ["graded", "raw", "image", "seed"]) && same(gs.model, { id: "qwen21-bfs", name: "Qwen 2.1 swap" }) &&
+  check("AD gpu: worker (absent = qwen21-bfs) + the worker's inputs from runpod.json (AR1: + solo, full) + the node's own fields; the worker's outputs; a key it lacks refused",
+    same(names(gs.inputs), ["worker", "canvas", "head", "body", "expressions", "solo", "full", "clothing", "extras", "prompt", "seed", "batch", "steps", "lutStrength", "megapixels", "characterId", "refAssets", "outfitId", "task", "promptMeta"]) &&
+    same(gs.inputs.slice(1, 15), RUNPOD_WORKERS["qwen21-bfs"].inputs) && same(keys(gs.outputs), ["graded", "raw", "image", "seed"]) && same(gs.model, { id: "qwen21-bfs", name: "Qwen 2.1 swap" }) &&
     /`sharpness` is not a field of the Qwen 2\.1 swap worker/.test(gq.refused?.sharpness ?? "") && same(names(gn.inputs), ["worker"]) && gn.problemAt === "worker" && /No GPU worker "flux-9000"/.test(gn.problems?.[0] ?? ""), { gs: names(gs.inputs), gn });
 
   // ── the validator on the REAL registry (resolveShapes; the model's schema through getModel → the saved fixture) ──
@@ -1534,9 +1550,12 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
   }
   if (BUILTINS) {
     const shaped = await Promise.all(Object.entries(BUILTINS).map(async ([slug, def]) => [slug, await validateDefinition(def, registry, { resolveShapes: true })] as const));
-    // SD1 (2026-10-15): five — + Video · Seedance 2.5
-    check("AD the five built-ins validate on their EXACT ports (resolveShapes; their models' schemas = the saved fixtures) — no errors, no notes",
-      shaped.length === 5 && shaped.every(([, v]) => v.ok && !v.notes), shaped.filter(([, v]) => !v.ok || v.notes).map(([slug, v]) => ({ slug, v })));
+    // SD1 (2026-10-15): five — + Video · Seedance 2.5; AR2 (2026-10-24): six — + Image · Edit, whose model step's model is its
+    // `model` input: checked against the node's base, ONE note at that field (its exact ports are known when the run reaches it)
+    const notesOf = (v: Any) => (v.notes ?? []).map((n: Any) => n.path);
+    check("AD the six built-ins validate on their EXACT ports (resolveShapes; their models' schemas = the saved fixtures) — no errors; no notes but Image · Edit's one (its model is an input)",
+      shaped.length === 6 && shaped.every(([slug, v]) => v.ok && (slug === "image-edit" ? same(notesOf(v), ["steps[4].with.model"]) : !v.notes)),
+      shaped.filter(([slug, v]) => !v.ok || (slug === "image-edit" ? !same(notesOf(v), ["steps[4].with.model"]) : v.notes)).map(([slug, v]) => ({ slug, notes: (v as Any).notes, errors: (v as Any).errors })));
   } else if (/^The built-in workflow "builtin:/.test(builtinsWhy)) {
     skip("AD the four built-ins validate on their EXACT ports", `builtins.ts does not load yet (S3 rewrites the system workflows): ${builtinsWhy.slice(0, 240)}`);
   } else check("AD the built-ins module loads", false, builtinsWhy);
@@ -1556,7 +1575,7 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
     same(rw.outputs.map((o: Any) => o.key), ["video", "videos", "poster", "urls", "url", "usd", "generationId"]) && !PROVIDER.test(JSON.stringify(routeWan)),
     { kinds: routeWan.map((n: Any) => n.kind), inputs: rw.inputs?.map((f: Any) => [f.name, f.kind, f.accept, f.default]) });
   const routeGpu = await ROUTES.nodesListing(registry, { worker: "qwen21-bfs" });
-  check("AD the routes' listing with worker=qwen21-bfs: the gpu kind alone, the worker's fields", routeGpu.length === 1 && (routeGpu[0] as Any).kind === "gpu" && (routeGpu[0] as Any).inputs.length === 18);
+  check("AD the routes' listing with worker=qwen21-bfs: the gpu kind alone, the worker's fields (AR1: 20 — + solo, full)", routeGpu.length === 1 && (routeGpu[0] as Any).kind === "gpu" && (routeGpu[0] as Any).inputs.length === 20);
   const routeBase = await ROUTES.nodesListing(registry);
   const mine = routeBase.filter((n: Any) => !OTHER_KINDS.includes(n.kind)) as Any[];
   check("AD the routes' listing without a selector: every kind's base, the adaptive three flagged with the sentence (S1's script aside)",

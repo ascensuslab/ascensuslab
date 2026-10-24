@@ -14,7 +14,12 @@
 //     while the view's gpu step runs, the same tick asks GET /api/swap/status for its row (imageView.gpuRowOf) and keeps
 //     the worker's live progress on the run (the card's bar and words — no second timer; the Feed is not on this page).
 //   - Reuse: a run's inputs back on the page. Start over: the page emptied (free).
-// NOTHING here spends but Prepare (≈ $0.01, Gemini, the app's) and Run (the swap, the app's GPU) — both pressed.
+//   - AR2 (2026-10-24): the model switch — Qwen 2.1 (builtin:image, the default) or an edit model (Nano Banana 2 · Grok
+//     Imagine Image 2.0 · GPT Image 2 → builtin:image-edit, on the user's key): the draft keeps the model and each edit
+//     model's settings; Prepare / Run / the price's dry run go to the model's workflow; back on Qwen a face left out comes
+//     back (her ★ — Qwen's head swap is built on it).
+// NOTHING here spends but Prepare (≈ $0.01, Gemini, the app's) and Run (the swap on the app's GPU, an edit on the
+// user's key) — both pressed.
 
 import { useSyncExternalStore } from "react";
 import type { CharacterRole } from "@/lib/characters";
@@ -28,15 +33,17 @@ import { pickOfAsset, type PrepareAnswer, type Picks, type RolePick } from "@/co
 import { readStudioParams, type PhotoSource } from "@/components/studio/studioView";
 import { CAROUSEL_COPY, type StudioPhoto } from "@/components/studio/carouselView";
 import {
-  DEFAULT_IMAGE_SETTINGS, IMAGE_COPY, IMAGE_WORKFLOW, clothingOf, imageDefaultPicks, imagePrepStepsOf, imagePrepareBodyOf, imageReuseOf, imageRunBodyOf,
-  gpuRowOf, imageRunFromView, imageSigOf, looseImageSettings, withExtra,
-  type Clothing, type Extra, type ImagePrepPhase, type ImagePrepared, type ImageRun, type ImageSettings, type OutfitPick,
+  DEFAULT_IMAGE_SETTINGS, IMAGE_COPY, IMAGE_ROLES, IMAGE_WORKFLOW, clothingOf, imageDefaultPicks, imagePrepStepsOf, imagePrepareBodyOf, imageReuseOf, imageRunBodyOf,
+  gpuRowOf, imageModelOf, imageRunFromView, imageSigOf, looseImageSettings, picturesCountOf, withExtra, faceRequired,
+  type Clothing, type EditChoices, type EditQuote, type Extra, type ImageModelKey, type ImagePrepPhase, type ImagePrepared, type ImageRun, type ImageSettings, type OutfitPick,
 } from "@/components/studio/imageView";
+import type { EditModelKey } from "@/lib/imageEdit/models";
 import { seedPhoto, sharePhoto, sharedPhotoFor } from "@/components/studio/photoShare";
 import { fetchSwapProgress } from "@/lib/useSwapProgress";
 import * as St from "@/components/studio/useStudio";
 import * as Car from "@/components/studio/useCarousel";
-import { OPEN_COPY, imageFromRow, type Opened } from "@/components/studio/fromRow";
+import { OPEN_COPY, editFromRow, imageFromRow, rowKindOf, type EditFromRow, type ImageFromRow, type Opened } from "@/components/studio/fromRow";
+const isEdit = (r: ImageFromRow | EditFromRow): r is EditFromRow => "edit" in r && typeof (r as EditFromRow).model === "string";
 import { loadFrom } from "@/components/studio/openFrom";
 
 type Obj = Record<string, unknown>;
@@ -61,11 +68,16 @@ export type ImageDraft = {
   handoff: string | null;
   /** OS1: the run this draft was opened from (Open in the Studio) — the status line; null = not opened */
   opened: Opened | null;
+  /** AR2: the model on the switch (Qwen 2.1 by default) and each edit model's settings (kept across a switch) */
+  model: ImageModelKey;
+  edit: EditChoices;
 };
-const emptyDraft = (settings: ImageSettings = DEFAULT_IMAGE_SETTINGS): ImageDraft => ({
+const emptyDraft = (settings: ImageSettings = DEFAULT_IMAGE_SETTINGS, model: ImageModelKey = "qwen", edit: EditChoices = {}): ImageDraft => ({
   v: 1, photo: null, characterId: null, picks: {}, clothing: { mode: "none", byHand: null }, extras: [], task: "", prompt: "", prepared: null,
-  prep: { state: "idle" }, settings: { ...settings }, runId: null, handoff: null, opened: null,
+  prep: { state: "idle" }, settings: { ...settings }, runId: null, handoff: null, opened: null, model, edit: { ...edit },
 });
+/** a fresh draft that keeps the settings, the model and its settings (a new hand-off, Start over) */
+const freshDraft = (x: ImageDraft): ImageDraft => emptyDraft(x.settings, x.model, x.edit);
 type Store = {
   user: string | null;
   draft: ImageDraft;
@@ -77,11 +89,13 @@ type Store = {
   now: number;
   /** the dry run's price per image, per steps + batch + character */
   rates: Record<string, number | null>;
+  /** AR2: an edit model's dry run (its model step quoted on the key), per model + settings + character */
+  quotes: Record<string, EditQuote | null>;
   /** OS1: the row / run being opened (?from=), and why it could not be */
   opening: string | null;
   openError: string | null;
 };
-let S: Store = { user: null, draft: emptyDraft(), photoBusy: false, photoError: null, askCharacter: false, session: [], now: Date.now(), rates: {}, opening: null, openError: null };
+let S: Store = { user: null, draft: emptyDraft(), photoBusy: false, photoError: null, askCharacter: false, session: [], now: Date.now(), rates: {}, quotes: {}, opening: null, openError: null };
 const subs = new Set<() => void>();
 const emit = () => {
   for (const f of subs) f();
@@ -117,7 +131,11 @@ function load(user: string): ImageDraft | null {
     if (!d || d.v !== 1) return null;
     // an opened draft keeps the run's exact steps (looseImageSettings clamps to the slider's 40–80)
     const settings = d.opened && typeof d.settings?.steps === "number" ? { ...looseImageSettings(d.settings), steps: Math.round(d.settings.steps) } : looseImageSettings(d.settings);
-    return { ...emptyDraft(), ...d, opened: d.opened ?? null, settings, extras: Array.isArray(d.extras) ? d.extras.slice(0, 5) : [] };
+    return {
+      ...emptyDraft(), ...d, opened: d.opened ?? null, settings, extras: Array.isArray(d.extras) ? d.extras.slice(0, 5) : [],
+      // AR2: a draft from before the switch is Qwen 2.1's
+      model: imageModelOf(d.model).key, edit: d.edit && typeof d.edit === "object" ? d.edit : {},
+    };
   } catch {
     return null;
   }
@@ -201,7 +219,7 @@ export function begin(user: string, search: string): void {
   if (fromKey && fromKey !== S.draft.handoff) {
     const old = S.draft.prepared;
     if (old && !old.cancelled) cancelQuietly(old.runId);
-    setDraft((x) => ({ ...emptyDraft(x.settings), handoff: fromKey }));
+    setDraft((x) => ({ ...freshDraft(x), handoff: fromKey }));
     set((s) => ({ ...s, askCharacter: false, opening: p.from!, openError: null }));
     void openFrom(p.from!, fromKey);
   }
@@ -210,7 +228,7 @@ export function begin(user: string, search: string): void {
   else if (key && key !== S.draft.handoff) {
     const old = S.draft.prepared;
     if (old && !old.cancelled) cancelQuietly(old.runId);
-    setDraft((x) => ({ ...emptyDraft(x.settings), characterId: p.for, handoff: key }));
+    setDraft((x) => ({ ...freshDraft(x), characterId: p.for, handoff: key }));
     set((s) => ({ ...s, askCharacter: false }));
     void bringPhoto(p.photo!.source, p.photo!.id, key);
     fillPicks();
@@ -237,7 +255,13 @@ export const charactersLanded = (): void => fillPicks();
 async function openFrom(id: string, why: string): Promise<void> {
   const [got, cs] = await Promise.all([loadFrom(id), St.charactersReady()]);
   if (S.draft.handoff !== why) return;
-  const r = "error" in got ? got : got.row ? imageFromRow(got.row, cs.find((c) => c.id === got.row!.character_id) ?? null) : { error: OPEN_COPY.wrongMode("Carousel") };
+  const her = !("error" in got) && got.row ? (cs.find((c) => c.id === got.row!.character_id) ?? null) : null;
+  // AR2: an edit model's row opens Image on that model (editFromRow); a Qwen 2.1 swap row as before
+  const r =
+    "error" in got ? got
+    : !got.row ? { error: OPEN_COPY.wrongMode("Carousel") }
+    : rowKindOf(got.row) === "edit" ? editFromRow(got.row, got.view, her)
+    : imageFromRow(got.row, her);
   if ("error" in r) {
     set((s) => ({ ...s, opening: null, openError: r.error }));
     return;
@@ -246,6 +270,7 @@ async function openFrom(id: string, why: string): Promise<void> {
   setDraft((x) => ({
     ...x, photo: r.photo, characterId: r.characterId, picks: r.picks, clothing: r.clothing, extras: r.extras, task: r.task, prompt: r.prompt, settings: r.settings,
     prepared: null, prep: { state: "idle" }, runId: null, opened: r.opened,
+    ...(isEdit(r) ? { model: r.model, edit: { ...x.edit, [r.model]: r.edit } } : { model: "qwen" as const }),
   }));
   const url = r.clothing.byHand?.url;
   if (url) {
@@ -261,12 +286,55 @@ export function chooseCharacter(id: string): void {
   set((s) => ({ ...s, askCharacter: false }));
 }
 export const closeAskCharacter = () => set((s) => ({ ...s, askCharacter: false }));
+/** AR1: one more picture would pass the 10 in all (the photo included) — said, nothing changes. AR2: the cap is the
+ *  model's (Qwen 2.1 10 · Nano Banana 2 14 · Grok Imagine Image 2.0 5 · GPT Image 2 10) */
+function noRoom(adding: boolean): boolean {
+  if (!adding) return false;
+  const d = S.draft;
+  const m = imageModelOf(d.model);
+  const n = picturesCountOf({ picks: d.picks, clothing: !!clothingOf(d.clothing, null).sent, extras: d.extras.length });
+  if (n < m.max) return false;
+  toast({ kind: "err", title: "Not added", detail: IMAGE_COPY.picturesFullOf(m.max) });
+  return true;
+}
 export function pickPicture(role: CharacterRole, pick: RolePick): void {
+  if (noRoom(!S.draft.picks[role])) return;
   setDraft((x) => ({ ...x, picks: { ...x.picks, [role]: pick } }));
 }
 export function pickAssetFor(role: CharacterRole, assetId: string): void {
   const a = St.characterOf(S.draft.characterId)?.assets?.[role]?.find((x) => x.id === assetId);
   if (a) pickPicture(role, pickOfAsset(a, "picked"));
+}
+/** AR1: a role left out — nothing of it goes (the face cannot be for Qwen 2.1: its head swap is built on it; AR2: for an
+ *  edit model it can) */
+export function leaveOut(role: CharacterRole): void {
+  if (role === "face" && faceRequired(imageModelOf(S.draft.model))) return;
+  setDraft((x) => ({ ...x, picks: { ...x.picks, [role]: null } }));
+}
+/** AR2: the model switch — the picks stay; back on Qwen 2.1 a face left out comes back (her ★: its head swap is built
+ *  on it). The prompt stays (a prepared one says which model it was written for). */
+export function setModel(key: ImageModelKey): void {
+  const m = imageModelOf(key);
+  setDraft((x) => {
+    let picks = x.picks;
+    if (faceRequired(m) && !x.picks.face) {
+      const c = St.characterOf(x.characterId);
+      const face = c ? imageDefaultPicks(c).face : null;
+      if (face) picks = { ...x.picks, face };
+    }
+    return { ...x, model: m.key, picks };
+  });
+}
+/** AR2: one of an edit model's settings (null = Auto: not sent) */
+export function setEditSetting(model: EditModelKey, key: string, value: string | null): void {
+  setDraft((x) => ({ ...x, edit: { ...x.edit, [model]: { ...(x.edit[model] ?? {}), [key]: value } } }));
+}
+export const setQuote = (key: string, q: EditQuote | null) => set((s) => ({ ...s, quotes: { ...s.quotes, [key]: q } }));
+/** AR1: a thumb clicked — the one in the slot clicked again is left out (the face stays), another one is picked */
+export function toggleAsset(role: CharacterRole, assetId: string): void {
+  const cur = S.draft.picks[role];
+  if (cur && cur.assetId === assetId) return leaveOut(role);
+  pickAssetFor(role, assetId);
 }
 export function pictureFromLibrary(role: CharacterRole): void {
   const c = St.characterOf(S.draft.characterId);
@@ -284,6 +352,7 @@ export function pictureUpload(role: CharacterRole, file: File): void {
 }
 /** Clothing: Pick… opens the wardrobe (her outfits); None = no outfit picture sent */
 export function setClothingMode(mode: Clothing["mode"]): void {
+  if (mode === "pick" && S.draft.clothing.byHand && noRoom(!clothingOf(S.draft.clothing, null).sent)) return;
   setDraft((x) => ({ ...x, clothing: { ...x.clothing, mode } }));
   if (mode === "pick" && !S.draft.clothing.byHand) openOutfits();
 }
@@ -293,8 +362,10 @@ export function openOutfits(): void {
     for: c?.name ?? IMAGE_COPY.clothing,
     folder: "outfits",
     current: S.draft.clothing.byHand?.id ?? null,
-    onPick: (item) =>
-      setDraft((x) => ({ ...x, clothing: item ? { mode: "pick", byHand: { id: item.id, url: item.url, name: displayNameOf(item) } } : { mode: "none", byHand: null } })),
+    onPick: (item) => {
+      if (item && noRoom(!clothingOf(S.draft.clothing, null).sent)) return;
+      setDraft((x) => ({ ...x, clothing: item ? { mode: "pick", byHand: { id: item.id, url: item.url, name: displayNameOf(item) } } : { mode: "none", byHand: null } }));
+    },
   });
 }
 export function extraFromLibrary(): void {
@@ -339,9 +410,12 @@ function pollSteps(runId: string): void {
     setDraft((x) => (x.prep.state === "preparing" && x.prep.runId === runId ? { ...x, prep: { ...x.prep, steps: imagePrepStepsOf(steps) } } : x));
   }, STEPS_MS);
 }
-function landPrepared(a: PrepareAnswer, sig: string): void {
+function landPrepared(a: PrepareAnswer, sig: string, asked: ImageModelKey = S.draft.model): void {
   const text = typeof a.inputs.prompt === "string" ? a.inputs.prompt : "";
-  setDraft((x) => ({ ...x, prompt: text, prep: { state: "idle" }, prepared: { runId: a.run_id, text, cost: a.prepared.cost_usd, notes: a.notes, sig } }));
+  // AR2: the model it was written for — the one on the switch when Prepare was pressed (the answer's workflow decides
+  // between Qwen 2.1 and an edit model)
+  const model: ImageModelKey = a.workflow === "builtin:image-edit" ? (asked === "qwen" ? "nano" : asked) : "qwen";
+  setDraft((x) => ({ ...x, prompt: text, prep: { state: "idle" }, prepared: { runId: a.run_id, text, cost: a.prepared.cost_usd, notes: a.notes, sig, model } }));
 }
 const failPrepare = (runId: string | null, words: string) => setDraft((x) => ({ ...x, prep: { state: "failed", words, runId } }));
 async function follow(runId: string): Promise<void> {
@@ -355,21 +429,24 @@ async function follow(runId: string): Promise<void> {
     await sleep(POLL_MS);
   }
 }
+/** AR2: the model takes fewer pictures than are picked (Prepare and Run wait; the page says how many to leave out) */
+const overMax = (d: ImageDraft): boolean => picturesCountOf({ picks: d.picks, clothing: !!clothingOf(d.clothing, null).sent, extras: d.extras.length }) > imageModelOf(d.model).max;
 export function prepare(): void {
   const d = S.draft;
-  if (!d.photo || !d.characterId || d.prep.state === "preparing" || runningNow() || S.photoBusy) return;
+  if (!d.photo || !d.characterId || d.prep.state === "preparing" || runningNow() || S.photoBusy || overMax(d)) return;
   const id = uuid();
   const sig = sigOf(d);
+  const asked = d.model;
   if (d.prepared && !d.prepared.cancelled) cancelQuietly(d.prepared.runId);
   setDraft((x) => ({ ...x, prep: { state: "preparing", runId: id, steps: imagePrepStepsOf(null) }, prepared: x.prepared ? { ...x.prepared, cancelled: true } : null, opened: null }));
   pollSteps(id);
   const body = imagePrepareBodyOf({
-    photo: d.photo.url, characterId: d.characterId, picks: d.picks, outfitId: clothingOf(d.clothing, null).outfitId, extras: d.extras, task: d.task, id,
+    photo: d.photo.url, characterId: d.characterId, picks: d.picks, outfitId: clothingOf(d.clothing, null).outfitId, extras: d.extras, task: d.task, id, model: d.model, edit: d.edit,
   });
   void (async () => {
     try {
       const r = await postJson<PrepareAnswer & { status: string; pending?: boolean }>("/api/studio/prepare", body);
-      if (r.status === 200 && r.body.inputs) return landPrepared(r.body, sig);
+      if (r.status === 200 && r.body.inputs) return landPrepared(r.body, sig, asked);
       if (r.status === 202) return void follow(id);
       failPrepare((r.body as { run_id?: string }).run_id ?? null, r.body.error ?? `HTTP ${r.status}`);
     } catch (e) {
@@ -426,6 +503,8 @@ async function adopt(id: string): Promise<void> {
     characterName: St.characterOf(typeof inputs.characterId === "string" ? inputs.characterId : null)?.name ?? "",
     steps: typeof inputs.steps === "number" ? inputs.steps : 80, batch: typeof inputs.batch === "number" ? inputs.batch : 1, usd: 0,
     photo: typeof inputs.photo === "string" ? inputs.photo : null,
+    // AR2: an edit run names its model in its inputs
+    model: typeof inputs.model === "string" ? imageModelOf(inputs.model).key : "qwen",
   };
   set((s) => (s.session.some((r) => r.runId === id) ? s : { ...s, session: [...s.session, { ...run, ...imageRunFromView(b) } as ImageRun] }));
   if (S.session.find((r) => r.runId === id)?.status === "running") watch(id);
@@ -433,15 +512,19 @@ async function adopt(id: string): Promise<void> {
 export async function run(price: { usd: number }): Promise<void> {
   const d = S.draft;
   const c = St.characterOf(d.characterId);
-  if (!d.photo || !c || !d.prompt.trim() || runningNow() || d.prep.state === "preparing") return;
+  if (!d.photo || !c || !d.prompt.trim() || runningNow() || d.prep.state === "preparing" || overMax(d)) return;
   const id = uuid();
   const st = d.settings;
-  const local: ImageRun = { runId: id, status: "running", startedAt: Date.now(), images: [], error: null, characterName: c.name, steps: st.steps, batch: st.batch, usd: price.usd, photo: d.photo.url };
+  const edit = !!imageModelOf(d.model).edit;
+  const local: ImageRun = {
+    runId: id, status: "running", startedAt: Date.now(), images: [], error: null, characterName: c.name, steps: edit ? 0 : st.steps, batch: edit ? 1 : st.batch, usd: price.usd, photo: d.photo.url,
+    model: d.model,
+  };
   set((s) => ({ ...s, session: [local, ...s.session] }));
   setDraft((x) => ({ ...x, runId: id }));
   try {
     const { ref, body } = imageRunBodyOf(
-      { photo: d.photo.url, characterId: c.id, picks: d.picks, outfitId: clothingOf(d.clothing, null).outfitId, extras: d.extras, task: d.task, prompt: d.prompt, settings: st },
+      { photo: d.photo.url, characterId: c.id, picks: d.picks, outfitId: clothingOf(d.clothing, null).outfitId, extras: d.extras, task: d.task, prompt: d.prompt, settings: st, model: d.model, edit: d.edit },
       id,
     );
     await runWorkflow(ref, body);
@@ -466,10 +549,23 @@ export async function reuse(id: string): Promise<void> {
   if (!v || v.status !== 200) return toast({ kind: "err", title: "Not reused", detail: v?.body.error ?? "the run could not be read" });
   const r = imageReuseOf(v.body);
   const c = St.characterOf(r.characterId);
+  const rm = imageModelOf(r.model);
+  // AR1: the run's choice per role — a role it named as null went out; a role it does not name is her default (the
+  // sheets: out)
+  const defaults = c ? imageDefaultPicks(c) : {};
+  const named = Object.keys(r.refs).length > 0;
   const picks: Picks = {};
-  for (const role of ["face", "body", "expressions"] as const) {
+  for (const role of IMAGE_ROLES) {
     const ref = r.refs[role];
-    if (!ref) continue;
+    if (ref === null) {
+      picks[role] = null;
+      continue;
+    }
+    if (!ref) {
+      // AR2: an edit run names every role (null = out); Qwen's face is her default when the run did not name it
+      picks[role] = rm.edit && named ? null : (defaults[role] ?? null);
+      continue;
+    }
     const a = c?.assets?.[role]?.find((x) => x.id === ref || x.url === ref);
     picks[role] = a ? pickOfAsset(a, "picked") : { url: ref, assetId: null, name: null, forUse: "any", star: false, rule: "picked" };
   }
@@ -484,7 +580,7 @@ export async function reuse(id: string): Promise<void> {
     ...x,
     photo: r.photo ? (x.photo?.url === r.photo ? x.photo : { url: r.photo, source: "history", id: null, title: c?.name ?? CAROUSEL_COPY.aPicture, runId: id, characterId: r.characterId }) : x.photo,
     characterId: r.characterId,
-    picks: Object.keys(picks).length ? picks : c ? imageDefaultPicks(c) : {},
+    picks: named || c ? picks : {},
     clothing: outfit ? { mode: "pick", byHand: outfit } : { mode: "none", byHand: null },
     extras: r.extras,
     task: r.task,
@@ -494,6 +590,8 @@ export async function reuse(id: string): Promise<void> {
     settings: r.settings,
     handoff: null,
     opened: null,
+    model: rm.key,
+    edit: rm.edit && r.edit ? { ...x.edit, [rm.edit.key]: r.edit } : x.edit,
   }));
 }
 export function startOver(): void {
@@ -501,7 +599,7 @@ export function startOver(): void {
   if (p && !p.cancelled) cancelQuietly(p.runId);
   const prep = S.draft.prep;
   if (prep.state === "preparing") cancelQuietly(prep.runId);
-  setDraft((x) => emptyDraft(x.settings));
+  setDraft((x) => freshDraft(x));
   set((s) => ({ ...s, photoBusy: false, photoError: null, askCharacter: false, opening: null, openError: null }));
 }
 

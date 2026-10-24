@@ -26,6 +26,7 @@ import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
 import { posterUrlOf } from "@/lib/poster";
 import type { LbItem, LbRow, LbSource } from "@/components/lightbox/lightboxModel";
 import { studioTargetOf } from "@/components/studio/fromRow";
+import { imageEditNameOf, isImageEditRef } from "@/lib/imageEdit/models";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
@@ -150,6 +151,12 @@ const BAR_NAMES: Readonly<Record<string, string>> = {
 const OLD_MODELS: Readonly<Record<string, string>> = { sky: "SKY" };
 function nameOf(j: Job, runs: FeedRuns, runKey: string | null): string {
   const run = runKey ? runs.get(runKey) : undefined;
+  // AR2 (2026-10-24): a run of builtin:image-edit is named by the model it ran ("Image · Nano Banana 2")
+  const mine = run ?? (feedRunOf(j) ? runs.get(feedRunOf(j)!.runId) : undefined);
+  if (mine && isImageEditRef(mine.slug)) {
+    const edit = imageEditNameOf(str(j.model));
+    if (edit) return edit;
+  }
   if (run?.name) return run.name;
   const own = feedRunOf(j);
   const child = own ? runs.get(own.runId) : undefined;
@@ -542,3 +549,54 @@ export function studioOf(it: FeedItem): { href: string; hint: string } | null {
   const t = studioTargetOf({ id: j.dbId ?? j.id, status: j.status, mode: j.mode ?? null, model: j.model ?? null, prompt: j.prompt, params: j.params ?? null, character_id: j.characterId ?? null }, { workflowRef: it.workflowRef });
   return t ? { href: t.href, hint: t.hint } : null;
 }
+
+// ── Select mode and the Trash (AR5, 2026-10-24 — opus5-changes/2026-10-24-adam-review/BRIEFS.md "AR5") ──────────────
+// Daniel: "nobody can really delete — you can just move it from the feed to the saved … failed generations: fine
+// [hidden]". The Feed shows no failed card (its rows are not read — useJobsFeed — and a card the swap poll failed, or a
+// Realtime row, is left out here) and no row moved to Trash. Select mode (Trending's parts): a click on a finished
+// output selects its ROW — every output of that row lights up and leaves together (a swap ×4 = 4); a running tile cannot
+// be picked until it settles. The set bar counts OUTPUTS: `{n} selected` and `Move {n} to Trash` = what leaves the Feed.
+// The selection is kept across the filter (a hidden pick stays selected: `3 selected · 1 hidden` — Trending's rule).
+
+/** The cards the Feed shows (see the header): not failed (status "error" — a failed row), not moved to Trash here
+ *  (`gone`: the rows this page moved — the route answers, Realtime follows). */
+export function feedJobsOf(jobs: readonly Job[], gone: ReadonlySet<string> = new Set()): Job[] {
+  return jobs.filter((j) => j.status !== "error" && !(j.dbId && gone.has(j.dbId)));
+}
+/** the row an output is on (its generations id) */
+export const rowIdOf = (it: Pick<FeedItem, "job">): string => it.job.dbId ?? it.job.id;
+/** an output Select mode takes: finished, with its file, on a row the database knows */
+export const selectableItem = (it: FeedItem): boolean => it.status === "done" && !!it.url && !!it.job.dbId;
+
+export type FeedSel = {
+  /** the selected rows, in the Feed's order (what Move to Trash sends) */
+  rows: string[];
+  /** the outputs that leave (every output of those rows in the Feed) */
+  n: number;
+  /** how many of them the filter hides */
+  hidden: number;
+  /** `Select all {n}`: the selectable outputs the filter leaves */
+  allN: number;
+};
+/** Saved › Trash's rule: any output on a row the database knows (a failed row the agent moved there comes back too) */
+export const restorableItem = (it: FeedItem): boolean => !!it.job.dbId;
+type Pick_ = (it: FeedItem) => boolean;
+/** the set bar's numbers for the rows `sel` (see the header); `can` = what may be picked (the Feed: selectableItem) */
+export function feedSelOf(sel: ReadonlySet<string>, all: readonly FeedItem[], shown: readonly FeedItem[], can: Pick_ = selectableItem): FeedSel {
+  const shownKeys = new Set(shown.map((it) => it.key));
+  const picked = all.filter((it) => can(it) && sel.has(rowIdOf(it)));
+  const rows: string[] = [];
+  for (const it of picked) if (!rows.includes(rowIdOf(it))) rows.push(rowIdOf(it));
+  return { rows, n: picked.length, hidden: picked.filter((it) => !shownKeys.has(it.key)).length, allN: shown.filter(can).length };
+}
+/** a click on an output in Select mode: its row in or out */
+export function toggleRow(sel: ReadonlySet<string>, it: FeedItem, can: Pick_ = selectableItem): Set<string> {
+  const next = new Set(sel);
+  if (!can(it)) return next;
+  const id = rowIdOf(it);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  return next;
+}
+/** Select all: every selectable output the filter leaves (its row), added to what is selected */
+export const selectAllRows = (sel: ReadonlySet<string>, shown: readonly FeedItem[], can: Pick_ = selectableItem): Set<string> => new Set([...sel, ...shown.filter(can).map(rowIdOf)]);

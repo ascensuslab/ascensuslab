@@ -17,6 +17,8 @@ import { outputDisplayId, runShortId } from "@/lib/displayIds";
 import { exportNames } from "@/lib/zip";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { studioTargetOf, studioTargetOfRun, type StudioTarget } from "@/components/studio/fromRow";
+import { TRASH_COPY } from "@/lib/saved/trashModel";
+import { imageEditNameOf, isImageEditRef } from "@/lib/imageEdit/models";
 
 /** an output's id (U1's rule, src/lib/displayIds.ts): "fde5/c-005" in a run of several, the run id alone in a run of one */
 const oid = (runId: string, n: number, outputs: number, video: boolean): string => outputDisplayId({ rowId: runId, picture: !video, n }, { id: runId, outputs });
@@ -76,6 +78,8 @@ export type HistRun = {
   /** OS1: Open in the Studio — a finished run of the Image / Video / Carousel built-in (not a batch), or an old bar row
    *  the Studio maps (a Qwen swap, a one-person Wan video, a carousel slide); null = hidden (studio/fromRow.ts) */
   studio?: { href: string; hint: string } | null;
+  /** AR5: how many of its rows the owner moved to Trash (out of the Feed; History keeps them — the "in Trash" chip) */
+  trashed?: number;
 };
 
 // ── words ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -166,6 +170,8 @@ export type RowCells = {
   dlTitle: string;
   /** something to download (a done output) */
   canDownload: boolean;
+  /** AR5: "in Trash" (a run of one) · "2 in Trash" (of several) · null */
+  trash: string | null;
 };
 
 /** a paused run's state cell (the run view has the rest) */
@@ -192,7 +198,22 @@ export function rowCells(r: HistRun): RowCells {
     thumbs: r.tiles.slice(0, 3),
     dlTitle: multi ? "Download all" : "Download",
     canDownload: r.tiles.some((t) => t.state === "done" && !!t.url),
+    trash: trashChipOf(r),
   };
+}
+
+// ── AR5 (2026-10-24): the "in Trash" chip — History lists every row; one the owner moved out of the Feed says so ────
+/** the chip's words: "in Trash" for a run of one, "{n} in Trash" for a run of several; null = none in Trash */
+export function trashChipOf(r: Pick<HistRun, "trashed" | "items">): string | null {
+  const n = r.trashed ?? 0;
+  if (n <= 0) return null;
+  return r.items > 1 ? TRASH_COPY.inTrashN(n) : TRASH_COPY.inTrash;
+}
+/** a run with its count of rows in Trash (`rowIds` = the generations it is made of; `trashed` = the owner's trashed ids) */
+export function withTrashed(r: HistRun, rowIds: readonly string[], trashed: ReadonlySet<string>): HistRun {
+  if (!trashed.size) return r;
+  const n = new Set(rowIds.filter((id) => trashed.has(id))).size;
+  return n ? { ...r, trashed: n } : r;
 }
 
 /** the Board card's 48 px minis: up to 5 for a multi-output run (+N for the rest), the one for a single */
@@ -400,6 +421,8 @@ export type WfRunLite = {
   error: string | null;
   cost: Obj | null;
   characterId: string | null;
+  /** AR2: the run's `model` input (builtin:image-edit names its model there) */
+  model?: string | null;
   created_at: string;
   started_at: string | null;
 };
@@ -503,7 +526,8 @@ export function runFromWorkflow(r: WfRunLite, kids: readonly KidLite[], gens: re
     id: r.id,
     short,
     at: r.started_at ?? r.created_at,
-    workflow: r.name || "Workflow",
+    // AR2: a run of builtin:image-edit is named by its model ("Image · Nano Banana 2")
+    workflow: (isImageEditRef(r.workflow_slug) ? imageEditNameOf(r.model) : null) || r.name || "Workflow",
     workflowRef: wfRef(r),
     ...c,
     items,
@@ -822,7 +846,7 @@ export const phoneRowHref = (r: HistRun): string | null => (r.items <= 1 && r.fa
 /** the expanded tiles' flex on the phone: a 116 px basis (desktop 130) */
 export const phoneTileFlex = (ar: number): string => tileFlex(ar, 116);
 /** the phone result line (the 2 px bar dropped — counts only) */
-export function phoneCells(r: HistRun): { id: string; workflow: string; started: string; character: string | null; avatar: string | null; spent: string | null; ok: string; bad: string; thumbs: HistTile[] } {
+export function phoneCells(r: HistRun): { id: string; workflow: string; started: string; character: string | null; avatar: string | null; spent: string | null; ok: string; bad: string; thumbs: HistTile[]; trash: string | null } {
   const c = rowCells(r);
-  return { id: c.id, workflow: c.workflow, started: c.started, character: c.character, avatar: c.avatar, spent: c.spent, ok: c.ok, bad: c.bad, thumbs: c.thumbs };
+  return { id: c.id, workflow: c.workflow, started: c.started, character: c.character, avatar: c.avatar, spent: c.spent, ok: c.ok, bad: c.bad, thumbs: c.thumbs, trash: c.trash };
 }

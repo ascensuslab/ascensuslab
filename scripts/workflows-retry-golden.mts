@@ -640,9 +640,11 @@ section = "C";
       if (!eq(s.retry, expect)) got.push(`${slug}.${s.key}: ${JSON.stringify(s.retry)}`);
     }
   }
-  check("C4 the five system workflows: every llm and paid step retries once on transient (the Carousel's edits: declined + transient; Seedance's submit never), no other step retries",
+  check("C4 the six system workflows (AR2: + Image · Edit): every llm and paid step retries once on transient (the Carousel's edits: declined + transient; Seedance's submit never), no other step retries",
     got.length === 0 && eq(want, ["video.analysis", "video.video", "image.write", "image.swap", "upscale.upscale", "carousel.read", "carousel.edit",
-      ...["describe", "transcribeA", "transcribeB", "transcribeTiebreak", "observe", "listen", "brief", "briefRepair", "write", "video"].map((k) => `seedance.${k}`)]), { want, got });
+      ...["describe", "transcribeA", "transcribeB", "transcribeTiebreak", "observe", "listen", "brief", "briefRepair", "write", "video"].map((k) => `seedance.${k}`),
+      // AR2 (2026-10-24): Image · Edit — the writer and the edit, once more on transient
+      "image-edit.write", "image-edit.edit"]), { want, got });
   let threw: unknown = null;
   try {
     B.assertBuiltinLimits();

@@ -587,3 +587,80 @@ when NEWER than the snapshot's syncedAt (one select, 10 min in-process — `refr
 and `list_models`); the table absent / empty / unreadable → the snapshot, one logged line; `snapshotSyncedAt()` ("prices as
 of" — `/api/models` `pricesAsOf`, `list_models` `prices_as_of`; no Costs UI reads it) = the newest of the two. The curated set,
 the schemas and the names stay the snapshot's (`npm run models:sync`). Gate: `npm run quote:golden`.
+
+## Favourites + Others (AR4, 2026-10-24)
+Daniel, 2026-10-24 (Adam's review): "there's a lot of fucking models … display a couple that are important to us and then have
+others listed as others … maybe add some to the favorites and they are displayed first." No designer round — Hairline's own
+parts, both themes, 1440 + phone. Slice log: `opus5-changes/2026-10-24-adam-review/ar4/`.
+
+**The Playground catalogue (`/playground`) is three sections** (`catalogView.catalogSections`): **Favourites** (the user's ★, in
+the order starred; hidden when none) → **Important** (the important set, below) → **Others N** — one row, a button, collapsed by
+default ("Show ›" / "Hide ⌄"; its state kept on the device with the view and the size, `rs.playground.catalog`), that opens every
+other catalog model in the catalogue's old order (the used first, the curated, the rest). Nothing shows twice; the filters apply to
+every section (an empty one hides; nothing anywhere → "No model matches these filters."); the meta counts what shows ("413 models ·
+showing 10"); the filter counts stay the catalog's. The list view has the same sections. The phone: the same, two across.
+
+**The important set = DATA**, one file: `src/lib/models/important.json` (`ids`, in order — Daniel edits it). A catalog id, or the
+app's own models: `worker:qwen21-bfs` (Qwen 2.1 BFS — the GPU worker) and `llm:google/gemini-3.8-flash` (the writer), described in
+`src/lib/models/appModels.ts` (name, capability, "for" line, where a click goes, the unit). They are not catalog entries: their tiles
+open where they run (Qwen → `/studio?mode=image`, Gemini → `/workflows/builtin:image`), price "≈ $0.064 / image · app" (`estSwapUsd`
+at the worker's default steps) and "≈ $0.00384 / call · app" (`estimateLlmUsd` — the Workflows library's figure), read by the server
+page; Qwen's tile shows the account's newest swap (a `qwen21-bfs` row → `worker:qwen21-bfs`), the writer's is its glyph. Today's ids:
+Wan 3.0 Prime `alibaba/wan-3.0-prime/reference-to-video` · Seedance 2.5 `bytedance/seedance-2.5/reference-to-video` ·
+`worker:qwen21-bfs` · Nano Banana 2.1 `google/nano-banana-2.1-developer/edit` + `…/reference-to-image` (**not in the committed
+snapshot yet** — skipped until `npm run models:sync` brings them; the golden lists them) · Nano Banana 2 `google/nano-banana-2/edit-
+developer` (what the carousel runs today) · GPT Image 2 `openai/gpt-image-2-developer/edit` · Grok Imagine Image 2.0
+`xai/grok-imagine-image-2.0-developer/edit` · Seedream 4.7 `bytedance/seedream-v4.7/edit` · Flux 2 Pro
+`black-forest-labs/flux-2-pro/edit` · the upscaler in use `byteplus/video/upscaler` (`UPSCALE_MODEL`) · `llm:google/gemini-3.8-flash`.
+
+**The "for" line** (`forWordsOf` / `forLineOf`): one line under a twin's name saying what it is for, from the catalog's own version
+words (the id's last part) and its `developer` flag — `edit` "change a picture with a prompt" · `reference-to-image` "make a new
+picture from references" · `text-to-image` "a new picture from words" · `reference-to-video` "make a new video from references" ·
+`image-to-video` "animate a picture" · `text-to-video` "a new video from words" · … · a developer tier adds "· the cheaper tier,
+same model". Only for a model with a twin (`twinKeyOf`: the id's group with the developer tier folded in — "openai/gpt-image-2-
+developer/edit" and "openai/gpt-image-2/text-to-image" are twins); a model alone keeps its capability only (323 of the 413 tiles
+carry a line). Shown on the tile (≤ 2 lines, 3 on the phone), the list's What it does, the model page's breadcrumb after the name
+(the phone: under the id row) and the Workflows model menu. The model is named; the hosts never (Model disclosure).
+
+**Favourites** — `supabase/phase-bj-model-favourites.sql` (**FOR DANIEL — not applied yet**): `model_favourites (user_id, model_id,
+created_at, pk (user_id, model_id))`, RLS select-own, service-role writes. A table rather than a jsonb on profiles: a ★ is one
+insert / one delete (atomic, idempotent by the key — two quick toggles cannot lose each other), the order is `created_at`, nothing on
+profiles changes. `src/lib/models/favourites.ts` (the store; ≤ 100 a user; the id must be a catalog id or an app model's) behind
+`GET /api/models/favourites` → `{ available, ids }`, `PUT { model }`, `DELETE ?model=` → `{ ok, available, ids }`. **Until the
+migration runs the route answers 200 `{ available: false, ids: [] }`** (no failed request in the console): the grid shows the
+important set + Others, a ★ toasts "Favourites aren't available yet — they switch on once the database is updated; nothing was
+changed" and sends nothing. Client: `src/components/playground/useFavourites.ts` (one store for the page's life; optimistic, put back
+on a refusal) and `Star.tsx` — on every tile (a button beside the link, top-right over the picture; shown on hover and when on,
+always on the phone), in the model page's breadcrumb, in the phone's pushed strip beside Reset.
+
+**Favourites first everywhere a model is picked:** the Workflows model node's menu (`modelMenuOptions` — "Favourites" with a ★ ·
+"Important" · "Others", the group words only when there is more than one; a twin's line under its name), the sidebar's "New from a
+model" picker (`pickerLead` — favourites, the important set, the curated), the Studio's Video model switch (`favouritesFirst` — the
+order only; Wan 3.0 stays the default pick). Not touched: the MCP's `list_models` (the agent asks by id), the ⌘K search's order.
+
+**Gates:** `models:page-golden` 184 → **232** (section J: the file, the twins' line, the app rows, the sections, the pickers' order,
+the store on a fake database incl. the table missing, the renders; three repins — a swap row → `worker:qwen21-bfs`, the first tile's
+and the list row's text now carry the line) · the walk `design/showcase/ar4-walk.mjs` (1440 + 390, light + dark; the real server's
+soft ★, then favourites mocked in the page — nothing written).
+
+## The Image mode's edit models (AR2, 2026-10-24)
+Daniel, 2026-10-24: "we should have Nano Banana, we should have Grok image, we should have ChatGPT image. All of them should
+be available." Three catalog models run from the Studio's Image mode (docs/STUDIO.md "Models (AR2)") through ONE system
+workflow, `builtin:image-edit` (docs/WORKFLOWS.md), on the user's own key; their facts are one file,
+`src/lib/imageEdit/models.ts` (`EDIT_MODELS`), held to the catalog's schemas by `studio:ui-golden` AR2:
+| Model | id | picture list | settings shown (default) | prompt cites the pictures | list price (default tier) |
+|---|---|---|---|---|---|
+| Nano Banana 2 | `google/nano-banana-2/edit-developer` (Daniel: "keep using nano 2 not 2.1" — the carousel's model) | `images` ≤ 14 | aspect_ratio (none → "Auto", not sent) · resolution 1k/2k/4k (1k) | in words ("the first picture") | $0.028 a picture |
+| Grok Imagine Image 2.0 | `xai/grok-imagine-image-2.0/edit` | `image_urls` ≤ 5 | aspect_ratio (auto) · resolution 1k/2k (1k) · quality low/medium (medium) | `<IMAGE_0>`, `<IMAGE_1>` … (its schema's own, 0-based) | $0.07 a picture + $0.01 a picture sent (its schema) |
+| GPT Image 2 | `openai/gpt-image-2-developer/edit` | `images` ≤ 10 | size (1024x1024 of 14) · quality low/medium/high (medium) | in words | ≈ $0.02884 (billed by image tokens: an estimate) |
+- **Grok's variant (recorded):** the brief asked for the variant that takes the most pictures (≥ 5). The "-developer" twin
+  (`xai/grok-imagine-image-2.0-developer/edit`, the cheaper tier — $0.0245 a medium 1K picture) takes **3**; the non-developer
+  takes **5** (both schemas read 2026-10-24) — so the non-developer one runs. One id in `EDIT_MODELS` flips it (its `max` to 3).
+  Its schema + example were saved as fixtures (`scripts/fixtures/models/{schemas,examples}/xai-grok-imagine-image-2.0-edit.json`
+  — the live public files, byte for byte; the snapshot already held its record, unchanged). `important.json` (AR4) still lists
+  the developer twin as the Grok tile — a ★ on it does not move Grok in the Image switch (which orders by the id it runs).
+- **What is never sent**: every other schema field stays at its default (Grok's num_images 1, Nano's thinking level / web search
+  / seed, GPT's output format / moderation).
+- **The price** is the dry run's QP1 quote on the model + the chosen settings (`src/lib/workflows/quote.ts` resolves the step's
+  `model` and `inputs` from the run's inputs). The pictures are not in the quote's body (they come from the character step), so
+  Grok's per-picture charge is added by the Studio in words; the row the run makes records the real charge.

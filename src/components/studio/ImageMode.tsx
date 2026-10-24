@@ -2,28 +2,40 @@
 
 // The Studio · Image (slice ST3, 2026-10-17 — opus5-changes/2026-10-17-studio/st3/BRIEF.md; no designer round: the
 // Studio's skeleton and Video's panes, CHANGES §2–§5 and §9, carry the Image built-in's inputs). Three flush panes under
-// the mode row: inputs 360 (the photo — Carousel's picker, shared —, the character + Head · Body · Expressions, Clothing
+// the mode row: inputs 360 (the photo — Carousel's picker, shared —, the character + Face · Body · Expressions · Solo ·
+// Full — AR1: each a choice, the selected thumb clicked again leaves the role out, the Face "needed by Qwen 2.1" —, Clothing
 // Pick… ∣ None, Extras ≤ 5, Notes, How it's made) ∣ the prompt 540 (Prepare ≈ $0.01, the status block, the prompt —
 // plain text, no @tokens —, the settings: Steps, Batch, Seed, Advanced LUT · Size; the price and Run, billed by the app)
 // ∣ the stage (the photo as "The original", her version(s) beside it, the session strip). Phone: Inputs ∣ Prompt ∣ Stage,
 // the action bar Prepare + Run above the tab bar. The state and the calls: useImage.ts; the words and the rules:
 // imageView.ts. Only Prepare (cents, the app's) and Run (the swap, the app's GPU) spend — both pressed.
+// AR2 (2026-10-24): the Model section (Video's seg, two by two — Qwen 2.1 · Nano Banana 2 · Grok Imagine Image 2.0 · GPT
+// Image 2, favourites first, Qwen the default): on an edit model every reference is a choice (the Face too), the
+// pictures' cap and tags are the model's, the settings are its schema's (Video's `sv-set` selects), the price is the
+// dry run's quote on the key, the refusal (no key / over the balance) Video's.
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { characterAvatar, type CharacterRole } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { runWorkflow } from "@/lib/workflows/client";
+import { useKeyMeta } from "@/components/shell/KeyMeta";
+import { useKeyBalance } from "@/components/playground/usePlaygroundData";
+import { useModelFavourites } from "@/components/playground/useFavourites";
+import { favouritesFirst } from "@/components/playground/catalogView";
 import Sheet from "@/components/shell/Sheet";
 import { useAmbient } from "@/components/shell/Ambient";
-import { ROLES, type StudioModel } from "@/components/studio/prepareView";
-import { STUDIO_COPY, slotMenuOf, slotRowOf, THUMB_W_PHONE, type PhonePane } from "@/components/studio/studioView";
+import { type StudioModel } from "@/components/studio/prepareView";
+import { STUDIO_COPY, slotMenuOf, slotRowOf, THUMB_W, THUMB_W_PHONE, type PhonePane } from "@/components/studio/studioView";
 import { photoLinesOf } from "@/components/studio/carouselView";
 import {
-  BATCH_OPTIONS, CLOTHING_MODES, IMAGE_COPY, IMAGE_DEFAULTS, IMAGE_MODEL, IMAGE_TAGS, LUT_RANGE, SIZE_RANGE, STEP_RANGE, advancedEdited, clothingLineOf, clothingOf, imageTokenThumbs,
+  BATCH_OPTIONS, CLOTHING_MODES, IMAGE_COPY, IMAGE_DEFAULTS, IMAGE_MODEL, IMAGE_ROLES, LUT_RANGE, SIZE_RANGE, STEP_RANGE, advancedEdited, clothingLineOf, clothingOf, imageSlotsOf, imageTokenThumbs,
   extraTilesOf, imagePriceOf, imageRateFromEstimate, imageSessionOf, imageStageOf, imageStatusOf, imageTabsOf, lutText, mpText,
+  IMAGE_MODELS, editChoiceOf, editPriceOf, editQuoteFromEstimate, editRefusalOf, editSettingRows, faceRequired, imageModelOf, overMaxOf, picturesCountOf,
+  type EditQuote, type ImageModelView,
 } from "@/components/studio/imageView";
+import { editSettingsBody, type EditModel } from "@/lib/imageEdit/models";
 import PromptEditor from "@/components/studio/PromptEditor";
 import { MonoNums, ProgressBar } from "@/components/ui/ProgressBar";
 import PhotoPicker from "@/components/studio/PhotoPicker";
@@ -67,8 +79,9 @@ const Down = () => (
 );
 const Spin = ({ on = false }: { on?: boolean }) => <span className={`sv-spin${on ? " on" : ""}`} aria-hidden />;
 
-/** the thumb rows' tokens: the tag each picture is read as (the writer and Qwen number them the same) */
-const TAG_MODEL = { tokens: { face: IMAGE_TAGS.face, body: IMAGE_TAGS.body, expressions: IMAGE_TAGS.expressions } } as unknown as StudioModel;
+/** the slot rows take their tag explicitly (AR1: imageSlotsOf — the number each picture is read as NOW); the model's own
+ *  tokens are never read */
+const TAG_MODEL = { tokens: {} } as unknown as StudioModel;
 
 // ── the view model ──────────────────────────────────────────────────────────────────────────────────────────────────
 /** the dry run's price per image (the run route — nothing run, nothing spent), cached per steps + batch + character;
@@ -89,16 +102,47 @@ function useSwapRate(photo: string | null, characterId: string | null, steps: nu
   return known ?? null;
 }
 
+/** AR2: an edit model's price — the run route's dry run of builtin:image-edit (nothing run, nothing spent; its model step
+ *  quoted on the user's key — QP1), cached per model + settings + character; until it answers, the price list's tier */
+function useEditQuote(m: EditModel | null, photo: string | null, characterId: string | null, chosen: Record<string, string | null> | undefined, quotes: Record<string, EditQuote | null>): EditQuote | null {
+  const settings = m ? editSettingsBody(m, chosen) : null;
+  const key = m && photo && characterId ? `${m.id}|${JSON.stringify(settings)}|${characterId}` : "";
+  const known = key ? quotes[key] : undefined;
+  useEffect(() => {
+    if (!key || !m || known !== undefined) return;
+    const t = setTimeout(() => {
+      Im.setQuote(key, null);
+      runWorkflow("builtin:image-edit", { inputs: { photo, characterId, model: m.id, settings }, characterId, dryRun: true })
+        .then((a) => Im.setQuote(key, "estimate" in a ? editQuoteFromEstimate(a.estimate as never) : null))
+        .catch(() => {});
+    }, 300);
+    return () => clearTimeout(t);
+    // settings is derived from key (its JSON is in it)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, known, photo, characterId, m]);
+  return known ?? null;
+}
+
 function useImage() {
   const s = Im.useImageStore();
   const vs = St.useStudioStore();
   const d = s.draft;
+  const m = imageModelOf(d.model);
   const c = St.characterOf(d.characterId);
   const def = Im.defaultOutfitOf(d.characterId);
   const cloth = clothingOf(d.clothing, def);
-  const rate = useSwapRate(d.photo?.url ?? null, c?.id ?? null, d.settings.steps, d.settings.batch, s.rates);
+  const rate = useSwapRate(m.edit ? null : (d.photo?.url ?? null), c?.id ?? null, d.settings.steps, d.settings.batch, s.rates);
+  const quote = useEditQuote(m.edit, d.photo?.url ?? null, c?.id ?? null, m.edit ? d.edit[m.edit.key] : undefined, s.quotes);
+  const { meta } = useKeyMeta();
+  const balance = useKeyBalance();
+  const hasKey = meta ? meta.keys.length > 0 : true;
   const hasPrompt = !!d.prompt.trim();
-  const price = imagePriceOf({ hasPhoto: !!d.photo, hasPrompt, settings: d.settings, rate });
+  const count = picturesCountOf({ picks: d.picks, clothing: !!cloth.sent, extras: d.extras.length });
+  const over = overMaxOf(m, count);
+  const price = m.edit
+    ? editPriceOf({ m: m.edit, chosen: d.edit[m.edit.key], hasPhoto: !!d.photo, hasPrompt, pictures: Math.min(count, m.max), quote })
+    : { ...imagePriceOf({ hasPhoto: !!d.photo, hasPrompt, settings: d.settings, rate }), quoted: false, tip: IMAGE_COPY.runTip };
+  const refusal = m.edit && d.photo ? editRefusalOf(m.label, { hasKey, balance, usd: price.usd }) : null;
   const run = d.runId ? (s.session.find((r) => r.runId === d.runId) ?? null) : null;
   const running = run?.status === "running";
   const edited = !!d.prepared && d.prompt !== d.prepared.text;
@@ -111,12 +155,15 @@ function useImage() {
     running: running && run ? { runId: run.runId, cancelledPrepared: !!d.prepared?.cancelled } : null,
     runFailed: run?.status === "failed" ? { runId: run.runId, words: run.error ?? "" } : null,
     opened: d.opened ? openedLineOf(d.opened, { prompt: d.prompt, sig: openedSigImage(d) }) : null,
+    model: m.key,
   });
   const preparing = d.prep.state === "preparing";
-  const canPrepare = !!d.photo && !!c && !preparing && !running && !s.photoBusy;
-  const canRun = hasPrompt && !!d.photo && !!c && !running && !preparing && !s.photoBusy;
-  const stage = imageStageOf({ hasPhoto: !!d.photo, run, batch: d.settings.batch, now: s.now });
-  return { s, vs, d, c, def, cloth, price, run, running, edited, status, preparing, canPrepare, canRun, stage };
+  const canPrepare = !!d.photo && !!c && !preparing && !running && !s.photoBusy && !over;
+  const canRun = hasPrompt && !!d.photo && !!c && !running && !preparing && !s.photoBusy && !over && !refusal;
+  const stage = imageStageOf({ hasPhoto: !!d.photo, run, batch: d.settings.batch, now: s.now, edit: !!m.edit });
+  // AR1: what goes and its number (the tags, the chips, the placeholder) — AR2: in the model's naming, to its cap
+  const slots = imageSlotsOf({ picks: d.picks, clothing: !!cloth.sent, extras: d.extras.length, naming: m.naming, max: m.max });
+  return { s, vs, d, m, c, def, cloth, price, refusal, over, run, running, edited, status, preparing, canPrepare, canRun, stage, slots };
 }
 type V = ReturnType<typeof useImage>;
 
@@ -131,7 +178,7 @@ function PhotoSection({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: 
       {!phone && (
         <div className="sv-hd">
           <span className="l">
-            {IMAGE_COPY.photo} <span className="tok">{IMAGE_TAGS.photo}</span>
+            {IMAGE_COPY.photo} <span className="tok">{v.slots.tags.photo}</span>
           </span>
           <button ref={btn} type="button" className="sv-link" onClick={() => onPick(btn.current)} data-change-photo>
             {p ? STUDIO_COPY.change : STUDIO_COPY.pickClip}
@@ -148,7 +195,7 @@ function PhotoSection({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: 
           <div className="meta">
             <span className="h">{who ?? lines.title}</span>
             <span className="m">{lines.meta}</span>
-            <span className="r">{phone ? IMAGE_COPY.photoLinePhone : IMAGE_COPY.photoLine}</span>
+            <span className="r">{v.m.edit ? IMAGE_COPY.photoLineEdit : phone ? IMAGE_COPY.photoLinePhone : IMAGE_COPY.photoLine}</span>
             {phone && (
               <button type="button" className="sv-ol sv-change" onClick={() => onPick(null)} data-change-photo>
                 {STUDIO_COPY.change}
@@ -244,14 +291,16 @@ function CharacterButton({ v, phone }: { v: V; phone: boolean }) {
 }
 
 function SlotMenuBody({ v, role, phone, onDone }: { v: V; role: CharacterRole; phone: boolean; onDone: () => void }) {
-  const menu = slotMenuOf(TAG_MODEL, v.c, role, v.d.picks[role] ?? null);
+  const got = slotMenuOf(TAG_MODEL, v.c, role, v.d.picks[role] ?? null, v.slots.tags[role] ?? "");
+  // AR2: on an edit model the Face can be left out too (Qwen 2.1's head swap needs it)
+  const menu = got.none || role !== "face" || faceRequired(v.m) ? got : { ...got, none: { label: IMAGE_COPY.leaveOut, meta: IMAGE_COPY.leaveOutMeta, on: !v.d.picks.face } };
   const file = useRef<HTMLInputElement>(null);
   return (
     <div className={`sv-slotmenu${phone ? " phone" : ""}`}>
       {!phone && (
         <div className="hd">
           <span className="t">
-            {IMAGE_COPY.roles[role]} <span className="tok">{menu.token}</span>
+            {IMAGE_COPY.roles[role]} {menu.token && <span className="tok">{menu.token}</span>}
           </span>
           <span className="c">{menu.count}</span>
         </div>
@@ -278,6 +327,26 @@ function SlotMenuBody({ v, role, phone, onDone }: { v: V; role: CharacterRole; p
           {r.on && <Tick size={12} />}
         </button>
       ))}
+      {menu.none && (
+        <button
+          type="button"
+          role="menuitemradio"
+          aria-checked={menu.none.on}
+          className={`row none${menu.none.on ? " on" : ""}`}
+          onClick={() => {
+            Im.leaveOut(role);
+            onDone();
+          }}
+          data-slot-none
+        >
+          <span className="nt" style={{ width: Math.round((THUMB_W[role] * 44) / 56) }} aria-hidden />
+          <span className="tx">
+            <span className="n">{IMAGE_COPY.leaveOut}</span>
+            <span className="m">{IMAGE_COPY.leaveOutMeta}</span>
+          </span>
+          {menu.none.on && <Tick size={12} />}
+        </button>
+      )}
       <span className="sep" />
       <button
         type="button"
@@ -310,29 +379,53 @@ function SlotMenuBody({ v, role, phone, onDone }: { v: V; role: CharacterRole; p
     </div>
   );
 }
+/** one role's row (AR1): her versions as thumbs — a click picks one, the one in the slot clicked again leaves the role
+ *  out (the dashed tile then; the Face cannot: "needed by Qwen 2.1"); `+N` = the rest, Library…, Upload, Leave it out */
 function SlotRowView({ v, role, phone }: { v: V; role: CharacterRole; phone: boolean }) {
-  const row = slotRowOf(TAG_MODEL, v.c, role, v.d.picks[role] ?? null);
+  const row = slotRowOf(TAG_MODEL, v.c, role, v.d.picks[role] ?? null, v.slots.tags[role] ?? "");
   const label = IMAGE_COPY.roles[role];
+  // AR2: only Qwen 2.1 locks the Face (its head swap is built on it); an edit model takes any set
+  const face = role === "face" && faceRequired(v.m);
   const more = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const at = useAnchor(open && !phone, more, (r) => ({ left: Math.min(r.right + 8, window.innerWidth - 348), top: Math.max(56, Math.min(r.top - 40, window.innerHeight - 440)), width: 340 }));
   const close = useCallback(() => setOpen(false), [setOpen]);
   return (
-    <div className="sv-slot" role="radiogroup" aria-label={label} data-slot={role}>
+    <div className={`sv-slot${row.empty ? " out" : ""}`} role="group" aria-label={label} data-slot={role} data-on={row.empty ? "0" : "1"}>
       <span className="lab">
         {label}
-        <span className="tok">{row.token}</span>
+        {row.token && <span className="tok">{row.token}</span>}
+        {face && (
+          <span className="si-need" title={IMAGE_COPY.faceNeededTip} data-face-needed>
+            {IMAGE_COPY.faceNeeded}
+          </span>
+        )}
       </span>
+      {row.empty && (
+        <button
+          type="button"
+          aria-pressed={false}
+          title={face ? row.emptyTitle : IMAGE_COPY.leftOut(label)}
+          className="sv-th none on"
+          style={{ width: phone ? THUMB_W_PHONE[role] : THUMB_W[role] }}
+          onClick={() => setOpen(true)}
+          data-thumb="none"
+        >
+          <Plus size={phone ? 16 : 14} />
+        </button>
+      )}
       {row.thumbs.map((t) => (
         <button
           key={t.key}
           type="button"
-          role="radio"
-          aria-checked={t.on}
-          title={t.title}
+          aria-pressed={t.on}
+          title={t.on && !face ? IMAGE_COPY.toggleTip(t.title) : t.title}
           className={`sv-th${t.on ? " on" : ""}`}
           style={{ width: phone ? THUMB_W_PHONE[role] : t.width }}
-          onClick={() => (t.assetId ? Im.pickAssetFor(role, t.assetId) : undefined)}
+          onClick={() => {
+            if (t.assetId) Im.toggleAsset(role, t.assetId);
+            else if (t.on && !face) Im.leaveOut(role);
+          }}
           data-thumb={t.assetId ?? "picked"}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -350,7 +443,7 @@ function SlotRowView({ v, role, phone }: { v: V; role: CharacterRole; phone: boo
       </button>
       {open &&
         (phone ? (
-          <Sheet title={`${label} ${row.token}`} onClose={close}>
+          <Sheet title={`${label}${row.token ? ` ${row.token}` : ""}`} onClose={close}>
             <SlotMenuBody v={v} role={role} phone onDone={close} />
           </Sheet>
         ) : (
@@ -365,7 +458,7 @@ function SlotRowView({ v, role, phone }: { v: V; role: CharacterRole; phone: boo
 function ClothingSection({ v }: { v: V }) {
   const mode = v.d.clothing.mode;
   const l = clothingLineOf(v.d.clothing, v.def);
-  const tag = v.cloth.sent ? "<image5>" : "";
+  const tag = v.cloth.sent ? (v.slots.tags.clothing ?? "") : "";
   return (
     <section className="sv-sec" data-section="clothing">
       <div className="sv-hd">
@@ -416,7 +509,7 @@ function ClothingSection({ v }: { v: V }) {
 }
 
 function ExtrasSection({ v, phone }: { v: V; phone: boolean }) {
-  const x = extraTilesOf(v.d.extras, !!v.cloth.sent);
+  const x = extraTilesOf(v.d.extras, !!v.cloth.sent, v.d.picks, v.m);
   const file = useRef<HTMLInputElement>(null);
   return (
     <section className="sv-sec" data-section="extras">
@@ -457,7 +550,29 @@ function ExtrasSection({ v, phone }: { v: V; phone: boolean }) {
           </div>
         )}
       </div>
-      <span className="sv-line">{x.canAdd ? IMAGE_COPY.extrasLine : IMAGE_COPY.extrasFull}</span>
+      <span className="sv-line">{x.canAdd ? IMAGE_COPY.extrasLine : x.full}</span>
+    </section>
+  );
+}
+
+/** AR2: the model switch (Video's seg, two by two): favourites first (AR4 — the order only; Qwen 2.1 stays the default),
+ *  the chosen model's line under it */
+function ModelSection({ v, phone }: { v: V; phone: boolean }) {
+  const fav = useModelFavourites();
+  const models = useMemo(() => favouritesFirst<ImageModelView>(IMAGE_MODELS, fav.ids, (x) => x.favId), [fav.ids]);
+  return (
+    <section className="sv-sec" data-section="model">
+      <span className="sv-hd l">{IMAGE_COPY.model}</span>
+      <div className="sv-seg si-models" role="radiogroup" aria-label={IMAGE_COPY.model}>
+        {models.map((x) => (
+          <button key={x.key} type="button" role="radio" aria-checked={v.m.key === x.key} className={v.m.key === x.key ? "on" : undefined} onClick={() => Im.setModel(x.key)} data-model={x.key}>
+            {x.label}
+          </button>
+        ))}
+      </div>
+      <span className="sv-mline" data-model-line>
+        {phone ? IMAGE_COPY.modelLinePhone[v.m.key] : IMAGE_COPY.modelLine[v.m.key]}
+      </span>
     </section>
   );
 }
@@ -475,9 +590,14 @@ function InputsPane({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: HT
             <CharacterButton v={v} phone={false} />
           </div>
         )}
-        {ROLES.map((r) => (
+        {IMAGE_ROLES.map((r) => (
           <SlotRowView key={r} v={v} role={r} phone={phone} />
         ))}
+        {v.over && (
+          <span className="sv-err" data-over-max>
+            {v.over}
+          </span>
+        )}
       </section>
       <ClothingSection v={v} />
       <ExtrasSection v={v} phone={phone} />
@@ -496,11 +616,12 @@ function InputsPane({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: HT
           data-task
         />
       </section>
+      <ModelSection v={v} phone={phone} />
       <section className="sv-sec last sc-how" data-section="how">
         <span className="sv-hd l">{IMAGE_COPY.how}</span>
-        <span className="t">{IMAGE_COPY.how1}</span>
+        <span className="t">{v.m.edit ? IMAGE_COPY.howEdit(v.m.label) : IMAGE_COPY.how1}</span>
         <span className="m" data-size-line>
-          {IMAGE_COPY.size(v.d.settings.megapixels)}
+          {v.m.edit ? IMAGE_COPY.sizeEdit : IMAGE_COPY.size(v.d.settings.megapixels)}
         </span>
       </section>
     </>
@@ -511,7 +632,7 @@ function InputsPane({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: HT
 function PrepareButton({ v, phone = false }: { v: V; phone?: boolean }) {
   const again = !!v.d.prepared || v.d.prep.state === "failed";
   return (
-    <button type="button" className={phone ? "sv-pprep" : "sv-prep"} aria-disabled={!v.canPrepare} title={IMAGE_COPY.prepTip} onClick={() => v.canPrepare && Im.prepare()} data-prepare>
+    <button type="button" className={phone ? "sv-pprep" : "sv-prep"} aria-disabled={!v.canPrepare} title={v.m.edit ? IMAGE_COPY.prepTipEdit(v.m.label) : IMAGE_COPY.prepTip} onClick={() => v.canPrepare && Im.prepare()} data-prepare>
       {!phone && <SparkLines />}
       {again ? STUDIO_COPY.prepareAgain : STUDIO_COPY.prepare}
       <span className="p">{IMAGE_COPY.prepPrice}</span>
@@ -629,14 +750,19 @@ function PromptBody({ v, phone }: { v: V; phone: boolean }) {
         ))}
       </div>
     );
-  const placeholder = !v.d.photo ? IMAGE_COPY.placeholderNoPhoto : phone ? IMAGE_COPY.placeholderPhone : IMAGE_COPY.placeholder;
+  const edit = !!v.m.edit;
+  const placeholder = !v.d.photo
+    ? IMAGE_COPY.placeholderNoPhoto
+    : phone
+      ? edit ? IMAGE_COPY.placeholderPhoneEdit : IMAGE_COPY.placeholderPhone
+      : edit ? IMAGE_COPY.placeholderEdit(v.m.label, v.slots.said) : IMAGE_COPY.placeholder(v.slots.said);
   return (
     <PromptEditor
       value={v.d.prompt}
       prepared={v.d.prepared?.text ?? null}
       slots={NO_SLOTS}
       tokenMode="image"
-      byTok={imageTokenThumbs({ photo: v.d.photo, picks: v.d.picks, clothSent: clothingOf(v.d.clothing, Im.defaultOutfitOf(v.d.characterId)).sent, extras: v.d.extras })}
+      byTok={imageTokenThumbs({ photo: v.d.photo, picks: v.d.picks, clothSent: clothingOf(v.d.clothing, Im.defaultOutfitOf(v.d.characterId)).sent, extras: v.d.extras, naming: v.m.naming, max: v.m.max })}
       placeholder={placeholder}
       emptyTitle={STUDIO_COPY.emptySlot}
       disabled={v.running}
@@ -657,7 +783,53 @@ function Cells({ label, options, value, onPick, data, fmt = String }: { label: s
     </div>
   );
 }
+/** AR2: an edit model's own settings (its schema's: ratio / resolution / quality / size) — Video's `sv-set` selects on
+ *  the desktop, its 44 px rows on the phone */
+function EditSettings({ v, m, phone }: { v: V; m: EditModel; phone: boolean }) {
+  const rows = editSettingRows(m, v.d.edit[m.key]);
+  return (
+    <div className={phone ? "sv-psettings si-psettings" : "sv-settings si-settings si-esettings"} data-edit-settings={m.key}>
+      {phone && <span className="hd">{IMAGE_COPY.settings}</span>}
+      {rows.map((r) =>
+        phone ? (
+          <label key={r.key} className={`sv-prow${r.edited ? " mk" : ""}`} data-setting={r.key}>
+            <span className="l">{r.label}</span>
+            <span className="v">{r.value}</span>
+            <Chev size={12} />
+            <select value={r.current} onChange={(e) => Im.setEditSetting(m.key, r.key, editChoiceOf(e.target.value))} aria-label={r.label}>
+              {r.options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <div key={r.key} className="sv-set" data-setting={r.key}>
+            <span className="l">{r.label}</span>
+            <span className={`v box${r.edited ? " mk" : ""}`}>
+              <span className="t">{r.value}</span>
+              <Chev />
+              <select value={r.current} onChange={(e) => Im.setEditSetting(m.key, r.key, editChoiceOf(e.target.value))} aria-label={r.label}>
+                {r.options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </span>
+          </div>
+        ),
+      )}
+      {phone && (v.refusal ? <span className="pr sv-err" data-refused={v.refusal.kind}>{v.refusal.text}</span> : <span className="pr">{v.price.breakdown}</span>)}
+    </div>
+  );
+}
 function Settings({ v, phone }: { v: V; phone: boolean }) {
+  if (v.m.edit) return <EditSettings v={v} m={v.m.edit} phone={phone} />;
+  return <QwenSettings v={v} phone={phone} />;
+}
+function QwenSettings({ v, phone }: { v: V; phone: boolean }) {
   const st = v.d.settings;
   const [adv, setAdv] = useState(advancedEdited(st));
   const row = (label: string, child: ReactNode, key: string) => (
@@ -738,7 +910,7 @@ function RunButton({ v, phone = false, onRan }: { v: V; phone?: boolean; onRan?:
     onRan?.();
   };
   return (
-    <button type="button" className={phone ? "sv-prun" : "sv-run"} aria-disabled={!v.canRun} title={IMAGE_COPY.runTip} onClick={go} data-run>
+    <button type="button" className={phone ? "sv-prun" : "sv-run"} aria-disabled={!v.canRun} title={v.price.tip} onClick={go} data-run>
       {v.running ? <Spin on /> : <PlayGlyph size={phone ? 11 : 10} />}
       {label}
       {v.price.runPrice && <span className="p">{v.price.runPrice}</span>}
@@ -761,9 +933,18 @@ function PromptPane({ v }: { v: V }) {
       </div>
       <Settings v={v} phone={false} />
       <div className="sv-foot">
-        <span className="sv-price" data-price>
-          {v.price.breakdown}
-        </span>
+        {v.refusal ? (
+          <div className="sv-red foot" data-refused={v.refusal.kind}>
+            <span className="w">{v.refusal.text}</span>
+            <Link href={v.refusal.href} className="sv-ol sm">
+              {v.refusal.action}
+            </Link>
+          </div>
+        ) : (
+          <span className="sv-price" title={v.m.edit ? v.price.tip : undefined} data-price data-quoted={v.price.quoted ? "" : undefined}>
+            {v.price.breakdown}
+          </span>
+        )}
         <RunButton v={v} />
       </div>
     </>
@@ -872,7 +1053,7 @@ function StageBody({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: HTM
 }
 /** the running card's line: the model as it reads, the worker's numbers mono (PG1) */
 function CardLine({ line }: { line: string }) {
-  const head = `${IMAGE_MODEL} · `;
+  const head = `${line.startsWith(`${IMAGE_MODEL} · `) ? IMAGE_MODEL : (line.split(" · ")[0] ?? IMAGE_MODEL)} · `;
   return line.startsWith(head) ? (
     <>
       {head}

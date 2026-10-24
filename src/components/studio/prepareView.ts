@@ -16,12 +16,13 @@
 // lists are gone from the hand-off): slotInfoOf, withReplaced, withOutfit, mergeValues, manualInputs, clipInForm,
 // prepareMenuOf, preparedValues — the Studio's slots are its thumb rows (studioView.slotRowOf / slotMenuOf).
 
-import { forUseOf, pickAsset, FOR_USE_ANY, type CharacterAsset, type CharacterRole, type CharacterWithAssets, type PickRule } from "@/lib/characters";
+import { forUseOf, pickAsset, FOR_USE_ANY, type CharacterAsset, type CharacterRole, type CharacterWithAssets, type JobRole, type PickRule } from "@/lib/characters";
 import { runShortId } from "@/lib/displayIds";
 
 // ── the two models (CHANGES §3.5: Wan 3.0 ∣ Seedance 2.5) ────────────────────────────────────────────────────────────
 export type StudioKey = "wan" | "seedance";
-export type StudioRole = CharacterRole | "outfit";
+/** the Video mode's picture slots (the job roles — the sheet roles are the Image mode's, AR1) and the outfit */
+export type StudioRole = JobRole | "outfit";
 /** the slots a prompt cites: the clip, her three pictures, the outfit, the voice (Seedance) */
 export type TokenSlot = "clip" | StudioRole | "voice";
 export type StudioModel = {
@@ -73,7 +74,8 @@ export type RolePick = {
 /** a slot's picture; `null` = "No picture" — the slot emptied by hand (body / expressions, ST4): Prepare and Run send the
  *  role as null so the workflow's character step leaves it out (absent would give her the picker's picture) */
 export type Picks = Partial<Record<CharacterRole, RolePick | null>>;
-export const ROLES: readonly CharacterRole[] = ["face", "body", "expressions"];
+/** the Video mode's roles (Face · Body · Expressions); the Image mode's five are imageView.IMAGE_ROLES (AR1) */
+export const ROLES: readonly JobRole[] = ["face", "body", "expressions"];
 export const assetsOf = (c: CharacterWithAssets, role: CharacterRole): CharacterAsset[] =>
   [...(c.assets?.[role] ?? [])].sort((a, b) => a.sort - b.sort || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
 export const pickOfAsset = (a: CharacterAsset, rule: RolePick["rule"]): RolePick => ({ url: a.url, assetId: a.id, name: a.label ?? a.name ?? null, forUse: forUseOf(a), star: a.is_default, rule });
@@ -89,7 +91,7 @@ export function defaultPicks(c: CharacterWithAssets, modelId: string): Picks {
   return out;
 }
 
-const ROLE_SHORT: Record<CharacterRole, string> = { face: "Face", body: "Body", expressions: "Expressions" };
+const ROLE_SHORT: Record<CharacterRole, string> = { face: "Face", body: "Body", expressions: "Expressions", solo: "Solo", full: "Full" };
 export type RoleOption = { id: string; url: string; label: string; star: boolean; forUse: string; on: boolean };
 /** the slot menu's pictures for a role: every picture of hers in the role (★ = the default; the for_use tag), the current
  *  one lit */
@@ -212,8 +214,9 @@ export type PreparedStep = { key: string; title: string; cost: number };
 export type Prepared = { run_id: string; steps: PreparedStep[]; cost_usd: number };
 export type PrepareAnswer = {
   run_id: string;
-  /** the two video workflows, or the Image built-in (ST3: its answer's inputs are `{ prompt }`, its clip null) */
-  workflow: StudioModel["workflow"] | "builtin:image";
+  /** the two video workflows, or the Image built-ins (ST3: its answer's inputs are `{ prompt }`, its clip null; AR2: +
+   *  builtin:image-edit, the same answer) */
+  workflow: StudioModel["workflow"] | "builtin:image" | "builtin:image-edit";
   /** the model's inputs as the workflow would send them (by the model's input names: prompt, the settings, …) */
   inputs: Record<string, unknown>;
   notes: string[];

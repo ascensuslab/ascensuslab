@@ -19,6 +19,9 @@
 //   Wan workflow row       → params.run.sent.prompt (the body Atlas received; = params.run.inputs.prompt)
 //   Wan bar row            → params.prompt, trimmed (startWanJob submits `override ?? composed.prompt.trim()`; the row keeps
 //                            the composed text with its closing "\n")
+//   an edit model's row    → params.run.sent.prompt (AR2, 2026-10-24: a builtin:image-edit run's model row — Nano Banana 2,
+//                            Grok Imagine Image 2.0, GPT Image 2 → Image on that model: the pictures by the run's `roles`
+//                            (its message step), the prompt, the model's settings)
 
 import { runShortId } from "@/lib/displayIds";
 import { readPlan, type CarouselPlan } from "@/lib/carousel/types";
@@ -27,6 +30,7 @@ import { pickOfAsset, ROLES, type Picks, type RolePick } from "@/components/stud
 import type { Background, Prop, Settings, StudioClip, StudioMode } from "@/components/studio/studioView";
 import type { Clothing, Extra, ImageSettings } from "@/components/studio/imageView";
 import { planStateOf, type PlanState, type StudioPhoto } from "@/components/studio/carouselView";
+import { editModelOf, type EditModelKey } from "@/lib/imageEdit/models";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -44,6 +48,8 @@ export const OPEN_COPY = {
     video: "Opens Video with the clip, her pictures, the outfit, the props, the settings and the prompt exactly as Wan 3.0 got them. Nothing is spent until you press Run.",
     carousel: "Opens Carousel with the photo, the plan and her face. The slides are made again, not the poses. Nothing is spent until you press Run.",
   } as Record<StudioMode, string>,
+  /** AR2: an edit model's row */
+  hintEdit: (model: string) => `Opens Image on ${model} with the photo, her pictures, the clothing, the extras, the settings and the prompt exactly as ${model} got them. Nothing is spent until you press Run.`,
   opening: (run: string) => `Opening run ${run}…`,
   /** the status line, before the mono id */
   openedFrom: "Opened from run ",
@@ -71,13 +77,20 @@ const MODE_WORD: Record<StudioMode, string> = { video: "Video", image: "Image", 
 export type FromRow = { id: string; status?: string | null; mode?: string | null; model?: string | null; prompt?: string | null; params?: unknown; character_id?: string | null };
 /** a workflow run's view, the parts read here (GET /api/workflows/runs/<id>) */
 export type FromView = { id: string; workflow?: { slug?: string | null } | null; inputs?: unknown; steps?: unknown };
-export type RowKind = "swap" | "wanBar" | "wanRun" | "carousel";
+export type RowKind = "swap" | "wanBar" | "wanRun" | "carousel" | "edit";
 export const WAN_MODEL = "alibaba/wan-3.0-prime/reference-to-video";
-export const MODE_OF: Record<RowKind, StudioMode> = { swap: "image", wanBar: "video", wanRun: "video", carousel: "carousel" };
+export const MODE_OF: Record<RowKind, StudioMode> = { swap: "image", wanBar: "video", wanRun: "video", carousel: "carousel", edit: "image" };
 /** the built-in a workflow slug names ("builtin:video" / "video" → "video"), else null */
 export const builtinOf = (slug: unknown): string | null => {
   const s = str(slug).replace(/^builtin:/, "");
-  return ["video", "image", "carousel", "seedance", "upscale"].includes(s) ? s : null;
+  return ["video", "image", "carousel", "seedance", "upscale", "image-edit"].includes(s) ? s : null;
+};
+/** AR2: an edit model's row — its picture list (our files, the photo first) as the run sent it */
+const editListOf = (run: Obj): string[] => {
+  const inputs = isObj(run.inputs) ? run.inputs : {};
+  const m = editModelOf(str(run.model));
+  const list = m ? inputs[m.list] : undefined;
+  return Array.isArray(list) ? list.filter((u): u is string => typeof u === "string" && !!u) : [];
 };
 const paramsOf = (r: FromRow): Obj => (isObj(r.params) ? r.params : {});
 const workflowRunOf = (p: Obj): string | null => {
@@ -126,6 +139,8 @@ export function rowKindOf(r: FromRow): RowKind | null {
   }
   const run = isObj(p.run) ? p.run : null;
   if (run) {
+    // AR2: an edit model's row a builtin:image-edit run made (the workflow stamp: its run view holds the pictures' roles)
+    if (editModelOf(str(run.model)) && workflowRunOf(p) && sentPromptOf(r) && editListOf(run).length) return "edit";
     if (run.model !== WAN_MODEL || !sentPromptOf(r)) return null;
     const inputs = isObj(run.inputs) ? run.inputs : {};
     if (!Array.isArray(inputs.refers)) return null;
@@ -150,6 +165,10 @@ export function studioTargetOf(r: FromRow | null | undefined, o: { workflowRef?:
   if (builtinOf(o.workflowRef) === "carousel" && runId) return target("carousel", runId);
   const kind = rowKindOf(r);
   if (!kind) return null;
+  if (kind === "edit") {
+    const m = editModelOf(str((p.run as Obj).model));
+    return { ...target("image", r.id.toLowerCase()), hint: OPEN_COPY.hintEdit(m?.label ?? "the model") };
+  }
   return target(MODE_OF[kind], r.id.toLowerCase());
 }
 const target = (mode: StudioMode, from: string): StudioTarget => ({ mode, from, href: studioFromHref(mode, from), hint: OPEN_COPY.hint[mode] });
@@ -157,7 +176,7 @@ const target = (mode: StudioMode, from: string): StudioTarget => ({ mode, from, 
 export function studioTargetOfRun(o: { id: string; slug: string | null; batch: boolean }): StudioTarget | null {
   if (o.batch || !UUID_RE.test(o.id)) return null;
   const b = builtinOf(o.slug);
-  const mode: StudioMode | null = b === "image" ? "image" : b === "video" ? "video" : b === "carousel" ? "carousel" : null;
+  const mode: StudioMode | null = b === "image" || b === "image-edit" ? "image" : b === "video" ? "video" : b === "carousel" ? "carousel" : null;
   return mode ? target(mode, o.id.toLowerCase()) : null;
 }
 
@@ -186,8 +205,17 @@ export function openedLineOf(o: Opened, now: { prompt?: string; sig: string }): 
   const exact = (now.prompt ?? "") === o.prompt && now.sig === o.sig;
   return { lead: OPEN_COPY.openedFrom, run: runShortId(o.runId), tail: ` · ${exact ? OPEN_COPY.exact : OPEN_COPY.edited} · `, exact, href: o.href, notes: o.notes };
 }
-export const openedSigImage = (d: { photo: { url: string } | null; picks: Picks; clothing: Clothing; extras: readonly Extra[]; settings: ImageSettings }): string =>
-  JSON.stringify([d.photo?.url ?? null, ROLES.map((r) => d.picks[r]?.url ?? null), d.clothing.mode === "pick" ? (d.clothing.byHand?.url ?? null) : null, d.extras.map((x) => x.url), d.settings]);
+/** AR1: the Image mode's five roles (imageView.IMAGE_ROLES — not imported: imageView imports this file's types) */
+const IMAGE_PICK_ROLES: readonly CharacterRole[] = ["face", "body", "expressions", "solo", "full"];
+/** AR2: on an edit model the model and its settings count too (a Qwen 2.1 draft's signature is as before) */
+export const openedSigImage = (d: {
+  photo: { url: string } | null; picks: Picks; clothing: Clothing; extras: readonly Extra[]; settings: ImageSettings;
+  model?: string; edit?: Partial<Record<EditModelKey, Record<string, string | null>>>;
+}): string => {
+  const base: unknown[] = [d.photo?.url ?? null, IMAGE_PICK_ROLES.map((r) => d.picks[r]?.url ?? null), d.clothing.mode === "pick" ? (d.clothing.byHand?.url ?? null) : null, d.extras.map((x) => x.url), d.settings];
+  const em = d.model && d.model !== "qwen" ? editModelOf(d.model) : null;
+  return JSON.stringify(em ? [...base, em.key, d.edit?.[em.key] ?? {}] : base);
+};
 export const openedSigVideo = (d: { clip: { url: string } | null; picks: Picks; outfitUrl: string | null; background: Background | null; props: readonly Prop[]; settings: Settings }): string =>
   JSON.stringify([d.clip?.url ?? null, ROLES.map((r) => d.picks[r]?.url ?? null), d.outfitUrl, d.background?.url ?? null, d.props.map((p) => [p.url, p.label]), d.settings]);
 
@@ -220,9 +248,10 @@ export function imageFromRow(r: FromRow, c: CharacterWithAssets | null): ImageFr
   const characterId = r.character_id ?? null;
   const wfRun = workflowRunOf(p);
   const runId = wfRun ?? r.id.toLowerCase();
+  // AR1: the row's exact pictures, every role — one the swap did not send stays out (null), editable from there
   const picks: Picks = {};
-  const urls: Record<CharacterRole, string> = { face: str(refs.head), body: str(refs.body), expressions: str(refs.expressions) };
-  for (const role of ROLES) if (urls[role]) picks[role] = pickFromRow(c, role, urls[role], typeof ids[role] === "string" ? (ids[role] as string) : null);
+  const urls: Record<CharacterRole, string> = { face: str(refs.head), body: str(refs.body), expressions: str(refs.expressions), solo: str(refs.solo), full: str(refs.full) };
+  for (const role of IMAGE_PICK_ROLES) picks[role] = urls[role] ? pickFromRow(c, role, urls[role], typeof ids[role] === "string" ? (ids[role] as string) : null) : null;
   const cloth = str(refs.clothing);
   const clothing: Clothing = cloth ? { mode: "pick", byHand: { id: cloth, url: cloth, name: fileNameOf(cloth) } } : { mode: "none", byHand: null };
   const extras: Extra[] = Array.isArray(refs.extras) ? refs.extras.filter((u): u is string => typeof u === "string" && !!u).map((u) => ({ url: u, name: fileNameOf(u) })) : [];
@@ -239,6 +268,64 @@ export function imageFromRow(r: FromRow, c: CharacterWithAssets | null): ImageFr
   const photo: StudioPhoto = { url: str(sw.canvasUrl), source: "history", id: null, title: c?.name ?? name, runId, characterId };
   const out = { photo, characterId, picks, clothing, extras, task: str(sw.task), prompt, settings };
   return { ...out, opened: { rowId: r.id.toLowerCase(), runId, href: openedHrefOf(runId, !!wfRun), kind: "swap", prompt, sig: openedSigImage(out), notes, characterName: c?.name ?? name } };
+}
+
+// ── Image on an edit model (AR2 — a builtin:image-edit run's model row) ──────────────────────────────────────────────
+export type EditFromRow = ImageFromRow & { model: EditModelKey; edit: Record<string, string | null> };
+const EDIT_ROLES: readonly string[] = ["photo", "face", "body", "expressions", "solo", "full", "clothing", "extra"];
+/** the row's pictures with their roles: the run's message step says them in order (`roles`, its list the same URLs);
+ *  else the row's references (E1: face / body / expressions / outfit by URL), the first picture the photo and any other
+ *  one an extra */
+function editRolesOf(list: readonly string[], p: Obj, view: FromView | null): string[] {
+  const steps = view && Array.isArray(view.steps) ? (view.steps as Obj[]) : [];
+  const ms = steps.filter((s) => s.key === "message" && isObj(s.outputs)).pop();
+  const out = ms ? (ms.outputs as Obj) : null;
+  const roles = out && Array.isArray(out.roles) ? (out.roles as unknown[]).map(str) : [];
+  const sent = out ? [...(Array.isArray(out.images) ? out.images : []), ...(Array.isArray(out.image_urls) ? out.image_urls : [])].map(str) : [];
+  if (roles.length === list.length && sent.length === list.length && sent.every((u, i) => u === list[i]) && roles.every((r) => EDIT_ROLES.includes(r))) return roles;
+  const refs = isObj(p.references) ? p.references : {};
+  const urlOf = (k: string) => (isObj(refs[k]) ? str((refs[k] as Obj).url) : "");
+  return list.map((u, i) => {
+    if (i === 0) return "photo";
+    const role = (["face", "body", "expressions"] as const).find((k) => urlOf(k) === u);
+    return role ?? (urlOf("outfit") === u ? "clothing" : "extra");
+  });
+}
+export function editFromRow(r: FromRow, view: FromView | null, c: CharacterWithAssets | null): EditFromRow | { error: string } {
+  const kind = rowKindOf(r);
+  if (kind !== "edit") return { error: kind ? OPEN_COPY.wrongMode(MODE_WORD[MODE_OF[kind]]) : OPEN_COPY.cannot };
+  const p = paramsOf(r);
+  const run = p.run as Obj;
+  const m = editModelOf(str(run.model))!;
+  const list = editListOf(run);
+  const roles = editRolesOf(list, p, view);
+  const refs = isObj(p.references) ? p.references : {};
+  const picks: Picks = {};
+  for (const role of IMAGE_PICK_ROLES) {
+    const k = roles.indexOf(role);
+    // a role the run did not send stays out (null) — on an edit model the face too
+    picks[role] = k >= 0 ? pickFromRow(c, role, list[k], assetIdOf(refs, role)) : null;
+  }
+  const ck = roles.indexOf("clothing");
+  const outfitName = isObj(refs.outfit) ? str((refs.outfit as Obj).name) : "";
+  const clothing: Clothing = ck >= 0 ? { mode: "pick", byHand: { id: list[ck], url: list[ck], name: outfitName || fileNameOf(list[ck]) } } : { mode: "none", byHand: null };
+  const extras: Extra[] = list.filter((_, i) => roles[i] === "extra").map((u) => ({ url: u, name: fileNameOf(u) }));
+  const inputs = isObj(run.inputs) ? run.inputs : {};
+  const edit: Record<string, string | null> = Object.fromEntries(m.settings.map((sp) => [sp.key, typeof inputs[sp.key] === "string" ? (inputs[sp.key] as string) : null]));
+  const vin = view && isObj(view.inputs) ? view.inputs : null;
+  const notes: string[] = [];
+  const name = str(run.characterName);
+  if (!c) notes.push(OPEN_COPY.charGone(name));
+  if (!vin) notes.push(OPEN_COPY.noNote);
+  const characterId = r.character_id ?? (str(run.characterId) || null);
+  const wfRun = workflowRunOf(p)!;
+  const prompt = sentPromptOf(r)!;
+  const photo: StudioPhoto = { url: list[0], source: "history", id: null, title: c?.name ?? name, runId: wfRun, characterId };
+  // the Qwen 2.1 settings are not the row's (an edit has none): its defaults stand, unchanged
+  const settings: ImageSettings = { steps: 80, batch: 1, seed: "", lut: 0.3, megapixels: null };
+  const out = { photo, characterId, picks, clothing, extras, task: vin ? str(vin.task) : "", prompt, settings, model: m.key, edit };
+  const sig = openedSigImage({ ...out, edit: { [m.key]: edit } });
+  return { ...out, opened: { rowId: r.id.toLowerCase(), runId: wfRun, href: openedHrefOf(wfRun, true), kind: "edit", prompt, sig, notes, characterName: c?.name ?? name } };
 }
 
 // ── Video (a Wan 3.0 row: an old bar row, or a workflow's model row) ────────────────────────────────────────────────

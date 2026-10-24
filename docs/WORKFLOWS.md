@@ -345,6 +345,22 @@ Every model call of a system workflow is ONE `llm` step whose fields are the req
   the slides" (one prompt per slide: the fixed bases + the photo's facts + the slide's pose; which pictures each edit takes)
   → `edit` · model · "Nano Banana 2" (`google/nano-banana-2/edit-developer`, map over the slides, 4 at a time, a declined
   slide sent again once, onError skip). Outputs `slides` · `original`.
+- **Image · Edit** (`builtin:image-edit`, version 1 — AR2, 2026-10-24; `builtins/imageEdit.ts`): the Studio's Image mode on an
+  edit model (Nano Banana 2 · Grok Imagine Image 2.0 · GPT Image 2 — `src/lib/imageEdit/models.ts`, on the user's key). Inputs
+  photo · characterId · refAssets (every role a choice, the face too: null = not sent) · outfitId · extras ≤ 5 · task · prompt ·
+  **model** (a select of the three ids, Nano Banana 2 the default) · **settings** (json: the model's own fields by name).
+  `who` · character · "Character" (no `need`) → `message` · script · "Build the writer message" (the pictures that go in the
+  fixed order — photo, face, body, expressions, solo, full, clothing, extras —, the model's picture-list field (`images`, or
+  `image_urls` for Grok; the other null), `roles`, the writer's parts and system: the sheet of `src/lib/imageEdit/sheet.ts`
+  (`sheet` · `first` · `lines` · `naming` and the models' facts `models` ride as LITERAL fields, pinned by builtins.ts) filled
+  for these pictures — "the first picture" … for a plain list, `<IMAGE_0>` … for Grok; refused over the model's cap) → `write`
+  · llm · **"Write the prompt"** (Gemini 3.8 Flash · system ← message · parts ← message · 0.4 · 2048 tokens · seed 0 · usdOnRow;
+  when `$steps.message.outputs.needWriter` — a typed prompt skips it) → `final` · script · "Final prompt" (the typed prompt as
+  it is, else the answer trimmed; Grok's 8000 characters checked) → `edit` · model · "Image edit" (`model` ← `$inputs.model`,
+  `inputs` ← `$inputs.settings`, prompt ← final, `images` / `image_urls` ← message, analysisUsd ← the writer's usd; 5400 s;
+  once more on transient). Outputs `image` · `images` · `prompt`. The model step's model is an input, so `resolveShapes`
+  checks it against the node's base with ONE note (its exact ports are known when the run reaches it); the estimate and the QP1
+  quote resolve the model and its settings from the inputs. Prepare stops after `final` (prepareView.prepareStopOf).
 **Where the words come from**: IMPORTED from Daniel's files, never retyped — `src/lib/wan/templates.ts` (ANALYZE_PROMPT;
 JOB / CHARACTER / PROP), `src/lib/wan/analyze.ts` (`bodySystem()`, `SCHEMA`, `bodySchema()`), `src/lib/wan/bodyWords.ts`,
 `src/lib/swapPrompt.ts` (`composeSystem(BFS_FULLBODY_TEMPLATE)`: the writer's system text and prefix), `src/lib/swap/

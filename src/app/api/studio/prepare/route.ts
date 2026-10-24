@@ -15,6 +15,8 @@ import { PrepareError, prepareImage, prepareStepsOf, prepareStudio, preparedOfRu
 //   POST { workflow: "builtin:image", photo, character_id, outfit_id | null, pictures: { face, body, expressions }, extras?,
 //        task?, id?, dry_run? } (ST3) → builtin:image up to `final` (the swap never starts) → the same answers, its
 //        inputs `{ prompt }`
+//   POST { workflow: "builtin:image-edit", model, settings?, photo, … } (AR2) → builtin:image-edit up to `final` (the edit
+//        never starts) → the same answers
 // Session auth. A refusal of the run route passes through with its status and words.
 
 // the run route's own advance (≤ 120 s) + the poll (≤ 120 s from the start) + the trim of a long clip
@@ -33,7 +35,8 @@ export async function POST(req: NextRequest) {
   const user = await requireUser();
   if (!user) return unauthorized();
   const raw: unknown = await req.json().catch(() => null);
-  if (raw && typeof raw === "object" && (raw as { workflow?: unknown }).workflow === "builtin:image") {
+  const wf = raw && typeof raw === "object" ? (raw as { workflow?: unknown }).workflow : undefined;
+  if (wf === "builtin:image" || wf === "builtin:image-edit") {
     const img = readImagePrepareBody(raw);
     if (!img.ok) return NextResponse.json({ error: img.error }, { status: 400 });
     try {

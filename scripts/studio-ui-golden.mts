@@ -718,9 +718,10 @@ section("S the Image mode (ST3 — the brief §1)");
   TG.assets.face[0].for_use = "image";
   TG.assets.body[1].for_use = "qwen21-bfs";
   TG.assets.expressions[5].for_use = "video";
-  check("S Head · Body · Expressions: Elena (all any) → ★ in each; tagged `image` → wins; tagged with the worker (qwen21-bfs) → wins; a `video` tag never wins for a swap", [
-    ids2(IV.imageDefaultPicks(ELENA_C as never)), ids2(IV.imageDefaultPicks(TG)), IV.IMAGE_COPY.roles, IV.IMAGE_TAGS,
-  ], [{ face: "f23", body: "b45", expressions: "e46" }, { face: "f44", body: "b5f", expressions: "e46" }, { face: "Head", body: "Body", expressions: "Expressions" }, { photo: "<image1>", face: "<image2>", body: "<image3>", expressions: "<image4>" }]);
+  check("S Face · Body · Expressions: Elena (all any) → ★ in each; tagged `image` → wins; tagged with the worker (qwen21-bfs) → wins; a `video` tag never wins for a swap; AR1: Solo · Full start out (null); the numbering of the defaults", [
+    ids2(IV.imageDefaultPicks(ELENA_C as never)), ids2(IV.imageDefaultPicks(TG)), IV.IMAGE_COPY.roles, IV.imageSlotsOf({ picks: IV.imageDefaultPicks(ELENA_C as never), clothing: false, extras: 0 }).tags,
+    [IV.imageDefaultPicks(ELENA_C as never).solo, IV.imageDefaultPicks(ELENA_C as never).full],
+  ], [{ face: "f23", body: "b45", expressions: "e46" }, { face: "f44", body: "b5f", expressions: "e46" }, { face: "Face", body: "Body", expressions: "Expressions", solo: "Solo", full: "Full" }, { photo: "<image1>", face: "<image2>", body: "<image3>", expressions: "<image4>" }, [null, null]]);
 
   // the clothing
   check("S Clothing: None (default) sends outfitId null = no outfit picture, even with her ★ default (the run reader keeps the explicit null); Pick… sends the outfit's id", [
@@ -733,7 +734,7 @@ section("S the Image mode (ST3 — the brief §1)");
   let ex: { url: string; name: string }[] = [];
   for (let i = 0; i < 7; i++) ex = IV.withExtra(ex, { url: `${PH}.x${i}.png`, name: `x${i}` });
   check("S Extras: at most 5 (a sixth refused, a duplicate refused); each labelled with its <imageN> — after the clothing when it goes; the add buttons go at 5", [
-    ex.length, IV.withExtra(ex.slice(0, 2), ex[0]).length, IV.extraTilesOf(ex.slice(0, 2), false).tiles.map((t) => t.tag), IV.extraTilesOf(ex.slice(0, 2), true).tiles.map((t) => t.tag), IV.extraTilesOf(ex, false).canAdd, IV.extraTilesOf(ex, false).count,
+    ex.length, IV.withExtra(ex.slice(0, 2), ex[0]).length, IV.extraTilesOf(ex.slice(0, 2), false, IV.imageDefaultPicks(ELENA_C as never)).tiles.map((t) => t.tag), IV.extraTilesOf(ex.slice(0, 2), true, IV.imageDefaultPicks(ELENA_C as never)).tiles.map((t) => t.tag), IV.extraTilesOf(ex, false, IV.imageDefaultPicks(ELENA_C as never)).canAdd, IV.extraTilesOf(ex, false, IV.imageDefaultPicks(ELENA_C as never)).count,
   ], [5, 2, ["<image5>", "<image6>"], ["<image6>", "<image7>"], false, "5 of 5"]);
   check("S <imageN> tags are tokens (TOKEN_RE) and the Image chips map them to the photo, her pictures, the clothing and the extras", [
     [..."x <image1> y <image12> z <image13> <image 2>".matchAll(SV.TOKEN_RE)].map((m) => m[0]),
@@ -756,16 +757,16 @@ section("S the Image mode (ST3 — the brief §1)");
   // what Prepare and Run send
   const picksI = IV.imageDefaultPicks(ELENA_C as never);
   const pb = IV.imagePrepareBodyOf({ photo: PH, characterId: ELENA, picks: picksI, outfitId: null, extras: ex.slice(0, 1), task: "  same pose ", id: RUNI });
-  check("S Prepare's body: builtin:image, the photo, her, the pictures per role (asset ids), outfit null (None), the extras' URLs, the notes → task; the workflow's inputs from it", [pb, IV.imageWorkflowInputsOf(pb)], [
-    { workflow: "builtin:image", photo: PH, character_id: ELENA, outfit_id: null, pictures: { face: "f23", body: "b45", expressions: "e46" }, extras: [`${PH}.x0.png`], task: "same pose", id: RUNI },
-    { photo: PH, characterId: ELENA, refAssets: { face: "f23", body: "b45", expressions: "e46" }, outfitId: null, extras: [`${PH}.x0.png`], task: "same pose" },
+  check("S Prepare's body: builtin:image, the photo, her, the pictures per role (asset ids; AR1: every role explicit — the sheets null = not sent), outfit null (None), the extras' URLs, the notes → task; the workflow's inputs from it", [pb, IV.imageWorkflowInputsOf(pb)], [
+    { workflow: "builtin:image", photo: PH, character_id: ELENA, outfit_id: null, pictures: { face: "f23", body: "b45", expressions: "e46", solo: null, full: null }, extras: [`${PH}.x0.png`], task: "same pose", id: RUNI },
+    { photo: PH, characterId: ELENA, refAssets: { face: "f23", body: "b45", expressions: "e46", solo: null, full: null }, outfitId: null, extras: [`${PH}.x0.png`], task: "same pose" },
   ]);
   const rb = IV.imageRunBodyOf({ photo: PH, characterId: ELENA, picks: picksI, outfitId: OUTFIT.id, extras: ex.slice(0, 2), task: "same pose", prompt: "head_swap: …", settings: { steps: 40, batch: 2, seed: "77", lut: 0.5, megapixels: 2 } }, RUNI);
   const rb0 = IV.imageRunBodyOf({ photo: PH, characterId: ELENA, picks: picksI, outfitId: null, extras: [], task: "", prompt: "P", settings: IV.DEFAULT_IMAGE_SETTINGS }, RUNI);
   check("S Run's body: ONE run of builtin:image with `prompt` = the page's prompt (the writer skipped), the image inputs, steps, batch, the seed, LUT / Size when set; the defaults send no seed / LUT / Size", [rb.ref, rb.body, rb0.body.inputs], [
     "builtin:image",
-    { inputs: { photo: PH, characterId: ELENA, refAssets: { face: "f23", body: "b45", expressions: "e46" }, outfitId: OUTFIT.id, extras: [`${PH}.x0.png`, `${PH}.x1.png`], task: "same pose", prompt: "head_swap: …", steps: 40, batch: 2, seed: 77, lutStrength: 0.5, megapixels: 2 }, characterId: ELENA, id: RUNI },
-    { photo: PH, characterId: ELENA, refAssets: { face: "f23", body: "b45", expressions: "e46" }, outfitId: null, prompt: "P", steps: 80, batch: 1 },
+    { inputs: { photo: PH, characterId: ELENA, refAssets: { face: "f23", body: "b45", expressions: "e46", solo: null, full: null }, outfitId: OUTFIT.id, extras: [`${PH}.x0.png`, `${PH}.x1.png`], task: "same pose", prompt: "head_swap: …", steps: 40, batch: 2, seed: 77, lutStrength: 0.5, megapixels: 2 }, characterId: ELENA, id: RUNI },
+    { photo: PH, characterId: ELENA, refAssets: { face: "f23", body: "b45", expressions: "e46", solo: null, full: null }, outfitId: null, prompt: "P", steps: 80, batch: 1 },
   ]);
   check("S Run's inputs are the definition's own keys (nothing else is sent)", Object.keys(rb.body.inputs).every((k) => IMG_DEF.inputs.some((i) => i.key === k)), true);
 
@@ -782,7 +783,7 @@ section("S the Image mode (ST3 — the brief §1)");
   };
   const pa = IV.imagePreparedOf(pview as never, { pictures: { face: `${S3}/f44.png` }, outfitId: null });
   check("S the paused preparation → the `final` prompt, the notes (a picture the workflow picked differently; her default outfit that went in with None), the cost (the writer's usd, on the swap's row)", [pa.inputs, pa.notes, pa.prepared.cost_usd, pa.workflow], [
-    { prompt: "maintain the realism … head_swap: start with <image1> … she…" }, ["The head picture is the one the workflow picked.", "Her ★ default outfit Red dress went in as <image5>: the Image workflow sends it when none is picked."], 0.0031, "builtin:image",
+    { prompt: "maintain the realism … head_swap: start with <image1> … she…" }, ["The face picture is the one the workflow picked.", "Her ★ default outfit Red dress went in as <image5>: the Image workflow sends it when none is picked."], 0.0031, "builtin:image",
   ]);
 
   // the status block
@@ -819,7 +820,7 @@ section("S the Image mode (ST3 — the brief §1)");
   check("S Reuse: a run's view → the page (photo, her, refs, the outfit, extras, notes, the prompt as sent, the settings)", IV.imageReuseOf({
     inputs: { photo: PH, characterId: ELENA, refAssets: { face: "f23" }, outfitId: OUTFIT.id, extras: [`${PH}.x0.png`], task: "t", prompt: "P", steps: 40, batch: 2, seed: 5, lutStrength: 0.45 },
     steps: [{ key: "who", outputs: { references: { outfit: { url: OUTFIT.url, name: "Red dress" } } } }],
-  }), { photo: PH, characterId: ELENA, refs: { face: "f23" }, outfit: OUTFIT, extras: [{ url: `${PH}.x0.png`, name: "car-selfie.jpg.x0.png" }], task: "t", prompt: "P", settings: { steps: 40, batch: 2, seed: "5", lut: 0.45, megapixels: null } });
+  }), { photo: PH, characterId: ELENA, refs: { face: "f23" }, outfit: OUTFIT, extras: [{ url: `${PH}.x0.png`, name: "car-selfie.jpg.x0.png" }], task: "t", prompt: "P", settings: { steps: 40, batch: 2, seed: "5", lut: 0.45, megapixels: null }, model: "qwen", edit: null });
 
   // the photo shared with Carousel
   PS.photoShareTestHooks.reset();
@@ -846,13 +847,13 @@ section("S the Image mode (ST3 — the brief §1)");
   ], [true, true, true, true, true, true]);
   istate({ photo: PHOTO, characterId: ELENA, picks: picksI, extras: ex });
   const ifilled = irender("image filled");
-  check("S filled: the photo's lines, Head · Body · Expressions rows (★ ringed, their <imageN>), Clothing Pick… ∣ None (None lit, its line), Extras 5 of 5 (tags <image5>…<image9>, no add), the notes field, How it's made + the size line", [
-    text(ifilled).includes("Elena/ValentineFrom History · run 3c90The person in it is replaced by her."), [...ifilled.matchAll(/data-slot="(\w+)"><span class="lab">(\w+)<span class="tok">([^<]+)</g)].map((m) => `${m[2]}${m[3]}`),
+  check("S filled: the photo's lines, Face · Body · Expressions · Solo · Full rows (★ ringed, their <imageN>; AR1: Solo / Full out — no tag), Clothing Pick… ∣ None (None lit, its line), Extras 5 of 5 (tags <image5>…<image9>, no add), the notes field, How it's made + the size line", [
+    text(ifilled).includes("Elena/ValentineFrom History · run 3c90The person in it is replaced by her."), [...ifilled.matchAll(/data-slot="(\w+)"[^>]*><span class="lab">(\w+)(?:<span class="tok">([^<]+))?/g)].map((m) => `${m[2]}${m[3] ?? ""}`),
     /class="sv-th on" style="width:40px" data-thumb="f23"/.test(ifilled), [...ifilled.matchAll(/data-clothing="(\w+)">([^<]+)</g)].map((m) => m[2]), /aria-checked="true" class="on" data-clothing="none"/.test(ifilled),
     text(ifilled).includes("No outfit picture: she wears what the person in the photo wears."), [...ifilled.matchAll(/data-extra="([^"]+)"/g)].map((m) => m[1].replace(/&lt;|&gt;/g, "")), /data-extra-library/.test(ifilled), text(ifilled).includes("Five extras: remove one to add another."),
     /placeholder="What should change\? e\.g\. same pose, her face and body; keep the background"/.test(ifilled), text(ifilled).includes("Gemini 3.8 Flash writes the swap prompt from your notes and the pictures. Qwen 2.1 replaces the person in the photo with her."),
     text(ifilled).includes("Comes out at 1.4 MP, the template's size, unless Size is set."),
-  ], [true, ["Head&lt;image2&gt;", "Body&lt;image3&gt;", "Expressions&lt;image4&gt;"], true, ["Pick…", "None"], true, true, ["image5", "image6", "image7", "image8", "image9"], false, true, true, true, true]);
+  ], [true, ["Face&lt;image2&gt;", "Body&lt;image3&gt;", "Expressions&lt;image4&gt;", "Solo", "Full"], true, ["Pick…", "None"], true, true, ["image5", "image6", "image7", "image8", "image9"], false, true, true, true, true]);
   check("S filled, the prompt pane: Prepare ≈ $0.01 on; the before line; Steps = a slider 40–80 at 80 (Daniel, 2026-10-17), Batch 1 ∣ 2 ∣ 3 (1 lit), Seed, Advanced (closed); the price + Run ≈ $0.06 (off — no prompt yet)", [
     /aria-disabled="false"[^>]*data-prepare="true">[\s\S]*?Prepare<span class="p">≈ \$0\.01<\/span>/.test(ifilled), text(ifilled).includes("Prepare writes it from the photo, your notes and her pictures, or type your own."),
     [...ifilled.matchAll(/type="range" min="(\d+)" max="(\d+)" step="1"[^>]*data-steps="true" value="(\d+)"/g)].map((m) => `${m[1]}-${m[2]}@${m[3]}`), /data-steps="true" value="80"\/><span class="n">80<\/span>/.test(ifilled), /aria-checked="true" class="on" data-value="1">1</.test(ifilled),
@@ -894,7 +895,10 @@ section("S the Image mode (ST3 — the brief §1)");
     /data-action-bar="true"><span class="hl-glass up"[^>]*><\/span><button[^>]*class="sv-pprep"[\s\S]*?class="sv-prun"/.test(iphone), /class="si-prow" data-setting="steps"/.test(iphoneP), text(iphoneP).includes("1 × 80 steps × $0.064 · Qwen 2.1 · billed by the app · Run needs a prompt"),
   ], ["Inputs,Prompt,Stage", true, true, true, true, true]);
   const iwords = JSON.stringify(IV.IMAGE_COPY);
-  check("S every step names its model; no host name; free never shown; never \"on your key\" (the swap is the app's)", [/atlas|openrouter|runpod/i.test(iwords), /\$0(\.0+)?(?![.\d])/.test(iwords), /\bfree\b/i.test(iwords), /on your key/.test(iwords + [ifilled, iprep, idone].map(text).join(""))], [false, false, false, false]);
+  // AR2: the edit models' words run on the key — Qwen 2.1's (every other word, and the Qwen renders) never say it
+  const AR2_KEYS = ["modelLine", "modelLinePhone", "runningEdit", "runTipEdit", "editQuoted"];
+  const qwenWords = JSON.stringify(Object.fromEntries(Object.entries(IV.IMAGE_COPY).filter(([k]) => !AR2_KEYS.includes(k)))) + JSON.stringify(IV.IMAGE_COPY.modelLine.qwen) + JSON.stringify(IV.IMAGE_COPY.modelLinePhone.qwen);
+  check("S every step names its model; no host name; free never shown; never \"on your key\" for Qwen 2.1 (the swap is the app's)", [/atlas|openrouter|runpod/i.test(iwords), /\$0(\.0+)?(?![.\d])/.test(iwords), /\bfree\b/i.test(iwords), /on your key/.test(qwenWords + [ifilled, iprep, idone].map(text).join(""))], [false, false, false, false]);
   check("S the docs: STUDIO.md has the Image mode; SWAP_QWEN21.md points at the Studio", [/^## Image \(ST3\)/m.test(readFileSync("docs/STUDIO.md", "utf8")), /the Studio's Image mode/.test(readFileSync("docs/SWAP_QWEN21.md", "utf8"))], [true, true]);
 }
 
@@ -1088,8 +1092,8 @@ section("Y the @ menu");
     "@Image 1 · her face", "@Image 2 · her expressions", "@Image 3 · her body", "@Image 4 · the outfit", "@Audio 1 · her voice",
   ]);
   const imChips = IVy.imageTokenThumbs({ photo: { url: "https://storage.realstagram.ai/uploads/u/photo.jpg", name: "photo.jpg" }, picks, clothSent: { url: OUT, name: "red dress" }, extras: [{ url: "https://storage.realstagram.ai/uploads/u/hat.png", name: "hat.png" } as never] });
-  check("Y Image (Qwen): <image1> the photo, <image2…4> her head, body, expressions, <image5> the clothing, <image6> the extra", SV.tokenMenuOf("image", {}, imChips, "").map((r) => `${r.token} · ${r.words}`), [
-    "<image1> · the photo", "<image2> · her head", "<image3> · her body", "<image4> · her expressions", "<image5> · the clothing", "<image6> · extra · hat.png",
+  check("Y Image (Qwen): <image1> the photo, <image2…4> her face, body, expressions, <image5> the clothing, <image6> the extra", SV.tokenMenuOf("image", {}, imChips, "").map((r) => `${r.token} · ${r.words}`), [
+    "<image1> · the photo", "<image2> · her face", "<image3> · her body", "<image4> · her expressions", "<image5> · the clothing", "<image6> · extra · hat.png",
   ]);
   check("Y the filter: what is typed after the @ (\"im2\" → @Image2, \"out\" → the outfit, \"cup\" → the prop, \"vid\" → the clip, \"img6\" in Image → <image6>)", [
     SV.tokenMenuOf("wan", slotsW, wanChips, "im2").map((r) => r.token), SV.tokenMenuOf("wan", slotsW, wanChips, "out").map((r) => r.token), SV.tokenMenuOf("wan", slotsW, wanChips, "cup").map((r) => r.token),
@@ -1199,7 +1203,7 @@ section("OS Open in the Studio (OS1 — the references, the settings and the pro
   const ib = IV.imageRunBodyOf({ photo: im.photo.url, characterId: ANNA, picks: im.picks, outfitId: IV.clothingOf(im.clothing, null).outfitId, extras: im.extras, task: im.task, prompt: im.prompt, settings: im.settings }, "r1").body.inputs;
   check("OS Image Run from there = the typed-prompt path: prompt === the row's (the writer skipped), the same pictures (ids, the removed sheet by its URL), outfitId null, 70 · 2 · seed 4044834480, LUT / Size left to the template as the row had them", [
     ib.prompt === QW.prompt, ib.refAssets, ib.outfitId, [ib.steps, ib.batch, ib.seed], "lutStrength" in ib, "megapixels" in ib, ib.photo === QW.params.swap.canvasUrl,
-  ], [true, { face: "233a86bc-1839-4b94-9f48-32ed9e332e70", body: "0b199283-e165-4090-a787-60e9316e85fc", expressions: QW.params.swap.refs.expressions }, null, [70, 2, 4044834480], false, false, true]);
+  ], [true, { face: "233a86bc-1839-4b94-9f48-32ed9e332e70", body: "0b199283-e165-4090-a787-60e9316e85fc", expressions: QW.params.swap.refs.expressions, solo: null, full: null }, null, [70, 2, 4044834480], false, false, true]);
   const line = FR.openedLineOf(im.opened, { prompt: im.prompt, sig: FR.openedSigImage(im) });
   const edited = FR.openedLineOf(im.opened, { prompt: `${im.prompt} more`, sig: FR.openedSigImage(im) });
   const reseeded = FR.openedLineOf(im.opened, { prompt: im.prompt, sig: FR.openedSigImage({ ...im, settings: { ...im.settings, seed: "" } }) });
@@ -1298,6 +1302,310 @@ section("OS Open in the Studio (OS1 — the references, the settings and the pro
     ["useStudio.ts", "useImage.ts", "useCarousel.ts"].map((f) => /const fromKey = p\.from \? `from:\$\{p\.from\}` : null;/.test(src(f)) && /void openFrom\(p\.from!, fromKey\)/.test(src(f))),
     (src("StudioPage.tsx").match(/params\.from\) router\.replace/g) ?? []).length, /method: "POST"|runWorkflow|postJson/.test(src("openFrom.ts")),
   ], [[true, true, true], 3, false]);
+}
+
+// ── AR1 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// (AR1, 2026-10-24 — opus5-changes/2026-10-24-adam-review/BRIEFS.md "AR1"; Daniel: "they are engraved in there … multiple
+// choices … maybe for some model it's better to have just one, just front view") — the references are a choice
+section("AR1 references are a choice (Face · Body · Expressions · Solo · Full)");
+{
+  const IV = await import("@/components/studio/imageView");
+  const FR = await import("@/components/studio/fromRow");
+  const ImMod = await import("@/components/studio/useImage");
+  const Im = ((ImMod as unknown as { default?: typeof ImMod }).default ?? ImMod) as typeof ImMod;
+  const ImageMode = comp(await import("@/components/studio/ImageMode"));
+  const sheet = (id: string, role: "solo" | "full", star: boolean) => ({ ...asset(id, "face", `${role} ${id}.png`, star), role });
+  const ELENA_S = { ...ELENA_C, assets: { ...ELENA_C.assets, solo: [sheet("s1", "solo", true), sheet("s2", "solo", false)], full: [sheet("u1", "full", true)] } };
+  const PH = `https://storage.realstagram.ai/uploads/${U}/photos/car-selfie.jpg`;
+  const PHOTO = { url: PH, source: "history" as const, id: "abc#1", title: "Elena/Valentine", runId: "3c900000-0000-4000-8000-000000000001", characterId: ELENA };
+  const def = IV.imageDefaultPicks(ELENA_S as never);
+  const pick = (id: string) => ({ url: `${S3}/${id}.png`, assetId: id, name: null, forUse: "any", star: false, rule: "picked" as const });
+  const tags = (p: Record<string, unknown>, clothing = false, extras = 0) => IV.imageSlotsOf({ picks: p as never, clothing, extras });
+
+  check("AR1 the defaults: her ★ face, body and expressions in; Solo and Full out (they go only when picked) — even when she has a ★ solo / full sheet", [
+    Object.fromEntries(Object.entries(def).map(([k, v]) => [k, v ? v.assetId : null])),
+  ], [{ face: "f23", body: "b45", expressions: "e46", solo: null, full: null }]);
+  check("AR1 the numbering follows what goes (swapGraph.swapRefsOf's order: photo, face, body, expressions, solo, full, clothing, extras — no gaps)", [
+    tags(def).tags, tags({ ...def, body: null }, true, 2), tags({ ...def, body: null, solo: pick("s1"), full: pick("u1") }, true).tags,
+    tags({ face: def.face, body: null, expressions: null, solo: null, full: null }).tags, tags({ ...def, solo: pick("s1") }, false, 1).said,
+  ], [
+    { photo: "<image1>", face: "<image2>", body: "<image3>", expressions: "<image4>" },
+    { tags: { photo: "<image1>", face: "<image2>", expressions: "<image3>", clothing: "<image4>" }, extras: ["<image5>", "<image6>"], count: 6, room: 4, said: "<image1> is the photo, <image2> her face, <image3> her expressions, <image4> the clothing, <image5>–<image6> the extras" },
+    { photo: "<image1>", face: "<image2>", expressions: "<image3>", solo: "<image4>", full: "<image5>", clothing: "<image6>" },
+    { photo: "<image1>", face: "<image2>" },
+    "<image1> is the photo, <image2> her face, <image3> her body, <image4> her expressions, <image5> her solo sheet, <image6> the extra",
+  ]);
+  check("AR1 what Prepare / Run send: every role explicit — an id (a URL for a Library / Upload pick) or null = not sent; the face never null", [
+    IV.refAssetsOf({ ...def, body: null, full: { ...pick("u1"), assetId: null, url: "https://storage.realstagram.ai/uploads/u/full.png" } } as never), IV.refAssetsOf({ face: null, body: null } as never),
+  ], [{ face: "f23", body: null, expressions: "e46", solo: null, full: "https://storage.realstagram.ai/uploads/u/full.png" }, { body: null, expressions: null, solo: null, full: null }]);
+  const all = { ...def, solo: pick("s1"), full: pick("u1") };
+  let ex: { url: string; name: string }[] = [];
+  for (let i = 0; i < 5; i++) ex = IV.withExtra(ex, { url: `${PH}.x${i}.png`, name: `x${i}` });
+  const crowded = IV.extraTilesOf(ex.slice(0, 3), true, all as never);
+  check("AR1 ≤ 10 pictures in all, the photo included: every role + the clothing (7) leaves 3 extras — the add buttons go, the words say why", [
+    tags(all, true, 3).count, crowded.canAdd, crowded.tiles.map((t) => t.tag), crowded.full, IV.extraTilesOf(ex.slice(0, 2), true, all as never).canAdd,
+  ], [10, false, ["<image8>", "<image9>", "<image10>"], "10 pictures in all, the photo included: leave one out to add another.", true]);
+
+  // the store: a thumb clicked again leaves the role out (never the face); a sheet's thumb picks it
+  T.set((x) => ({ ...x, characters: [ELENA_S as never], charError: null }));
+  const IT = Im.imageTestHooks;
+  IT.set((x) => ({ ...x, user: null, photoBusy: false, photoError: null, askCharacter: false, session: [], rates: {}, opening: null, openError: null, now: t0, draft: { ...IT.empty(), photo: PHOTO, characterId: ELENA, picks: def } as never }));
+  Im.toggleAsset("body", "b45");
+  const afterBody = IT.get().draft.picks.body;
+  Im.toggleAsset("face", "f23");
+  const afterFace = IT.get().draft.picks.face?.assetId;
+  Im.toggleAsset("solo", "s2");
+  const afterSolo = IT.get().draft.picks.solo?.assetId;
+  Im.toggleAsset("body", "b5f");
+  const bodyBack = IT.get().draft.picks.body?.assetId;
+  Im.leaveOut("face");
+  check("AR1 the toggles: the body's ringed thumb clicked → out (null); the face's → stays (Qwen needs it; leaveOut(face) is refused too); a solo version clicked → in; another body version → in", [
+    afterBody, afterFace, afterSolo, bodyBack, IT.get().draft.picks.face?.assetId,
+  ], [null, "f23", "s2", "b5f", "f23"]);
+
+  // rendered: Body out, Solo in
+  IT.set((x) => ({ ...x, draft: { ...IT.empty(), photo: PHOTO, characterId: ELENA, picks: { ...def, body: null, solo: pick("s1") } } as never }));
+  const html = renderToStaticMarkup(h(ImageMode as never, { phone: false } as never));
+  RENDERS.push({ name: "image ar1 picker", html });
+  const rows = [...html.matchAll(/data-slot="(\w+)" data-on="(\d)"><span class="lab">(\w+)(?:<span class="tok">([^<]+)<\/span>)?/g)].map((m) => `${m[3]}:${m[2]}:${(m[4] ?? "").replace(/&lt;|&gt;/g, "")}`);
+  check("AR1 rendered: the five rows with their tags NOW (Body out → no tag, the dashed tile; Expressions <image3>, Solo <image4>); the Face chip \"needed by Qwen 2.1\"; the Body's dashed tile says it is left out; the placeholder names the numbers", [
+    rows, /data-face-needed="true">needed by Qwen 2\.1</.test(html), /title="Body: left out · pick one to send it" class="sv-th none on"/.test(html),
+    /data-slot="solo" data-on="1">[\s\S]*?class="sv-th on"[^>]*data-thumb="s1"/.test(html), /title="[^"]*goes in · click again to leave it out" class="sv-th on"[^>]*data-thumb="e46"/.test(html),
+    /data-placeholder="Describe the swap, or press Prepare\. A typed prompt goes to Qwen 2\.1 exactly as it reads: &lt;image1&gt; is the photo, &lt;image2&gt; her face, &lt;image3&gt; her expressions, &lt;image4&gt; her solo sheet\."/.test(html),
+  ], [["Face:1:image2", "Body:0:", "Expressions:1:image3", "Solo:1:image4", "Full:0:"], true, true, true, true, true]);
+  IT.set((x) => ({ ...x, draft: { ...IT.empty(), photo: PHOTO, characterId: ELENA, picks: { ...def, body: null } } as never }));
+  const phone = renderToStaticMarkup(h(ImageMode as never, { phone: true } as never));
+  RENDERS.push({ name: "image ar1 picker phone", html: phone });
+  check("AR1 the phone: the same five rows (the phone widths), Body out", [...phone.matchAll(/data-slot="(\w+)" data-on="(\d)"/g)].map((m) => `${m[1]}:${m[2]}`), ["face:1", "body:0", "expressions:1", "solo:0", "full:0"]);
+
+  // OS1: a row's exact pictures, now editable
+  const QW = JSON.parse(readFileSync("scripts/fixtures/studio/qwen-swap.row.json", "utf8"));
+  const row = JSON.parse(JSON.stringify(QW));
+  delete row.params.swap.refs.body;
+  row.params.swap.refs.solo = `${S3}/s1.png`;
+  row.params.swap.refAssets = { face: row.params.swap.refAssets?.face, solo: "s1" };
+  const im = FR.imageFromRow(row, null) as Exclude<ReturnType<typeof FR.imageFromRow>, { error: string }>;
+  const roles = ["face", "body", "expressions", "solo", "full"] as const;
+  check("AR1 OS1: a swap that sent no body and a solo sheet opens with exactly those — Body out (null), Solo in by its URL, Full out; edited since after a role is toggled", [
+    roles.map((r) => (im.picks[r] ? "in" : im.picks[r] === null ? "out" : "?")), im.picks.solo?.url, FR.openedLineOf(im.opened, { prompt: im.prompt, sig: FR.openedSigImage(im) }).exact,
+    FR.openedLineOf(im.opened, { prompt: im.prompt, sig: FR.openedSigImage({ ...im, picks: { ...im.picks, expressions: null } }) }).tail,
+  ], [["in", "out", "in", "in", "out"], `${S3}/s1.png`, true, " · edited since · "]);
+  check("AR1 Reuse: a run's choice comes back — a role sent as null stays out, a sheet by its id", IV.imageReuseOf({ inputs: { photo: PH, characterId: ELENA, refAssets: { face: "f23", body: null, expressions: "e46", solo: "s1", full: null }, prompt: "P" }, steps: [] }).refs, { face: "f23", body: null, expressions: "e46", solo: "s1", full: null });
+  IT.set((x) => ({ ...x, draft: IT.empty() as never }));
+  T.set((x) => ({ ...x, characters: [ELENA_C as never] }));
+}
+
+// ── AR2 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// (AR2, 2026-10-24 — opus5-changes/2026-10-24-adam-review/BRIEFS.md "AR2"; Daniel: "we should have Nano Banana, we should
+// have Grok image, we should have ChatGPT image. All of them should be available.") — the Image mode's model switch
+section("AR2 the model switch (Qwen 2.1 · Nano Banana 2 · Grok Imagine Image 2.0 · GPT Image 2)");
+{
+  const IV = await import("@/components/studio/imageView");
+  const FR = await import("@/components/studio/fromRow");
+  const EM = await import("@/lib/imageEdit/models");
+  const { normalizeSchema } = await import("@/lib/models/schema");
+  const { getCatalogEntry } = await import("@/lib/models/catalog");
+  const ImMod = await import("@/components/studio/useImage");
+  const Im = ((ImMod as unknown as { default?: typeof ImMod }).default ?? ImMod) as typeof ImMod;
+  const ImageMode = comp(await import("@/components/studio/ImageMode"));
+  const PH = `https://storage.realstagram.ai/uploads/${U}/photos/car-selfie.jpg`;
+  const PHOTO = { url: PH, source: "history" as const, id: "abc#1", title: "Elena/Valentine", runId: "3c900000-0000-4000-8000-000000000001", characterId: ELENA };
+  const def = IV.imageDefaultPicks(ELENA_C as never);
+  const NANO = EM.editModelOf("nano")!;
+  const GROK = EM.editModelOf("grok")!;
+  const GPT = EM.editModelOf("gpt")!;
+
+  check("AR2 the four, in order: Qwen 2.1 (the worker, builtin:image, the default) · Nano Banana 2 · Grok Imagine Image 2.0 · GPT Image 2 (builtin:image-edit); their caps and namings; the favourites' ids", [
+    IV.IMAGE_MODELS.map((m) => [m.key, m.label, m.workflow, m.max, m.naming, m.favId]), IV.imageModelOf("nope").key, IV.imageModelOf("xai/grok-imagine-image-2.0/edit").key,
+  ], [[
+    ["qwen", "Qwen 2.1", "builtin:image", 10, "qwen", "worker:qwen21-bfs"],
+    ["nano", "Nano Banana 2", "builtin:image-edit", 14, "ordinal", "google/nano-banana-2/edit-developer"],
+    ["grok", "Grok Imagine Image 2.0", "builtin:image-edit", 5, "grok", "xai/grok-imagine-image-2.0/edit"],
+    ["gpt", "GPT Image 2", "builtin:image-edit", 10, "ordinal", "openai/gpt-image-2-developer/edit"],
+  ], "qwen", "grok"]);
+  // the table = the schemas (scripts/fixtures/models/schemas — the catalog's own) and the price list
+  const facts = EM.EDIT_MODELS.map((m) => {
+    const raw = JSON.parse(readFileSync(`scripts/fixtures/models/schemas/${m.id.replaceAll("/", "-")}.json`, "utf8"));
+    const n = normalizeSchema({ id: m.id, kind: "image" } as never, raw);
+    const field = (k: string) => n.fields.find((f) => f.name === k);
+    const list = field(m.list);
+    const settingsOk = m.settings.every((sp) => {
+      const f = field(sp.key);
+      const vals = (f?.options ?? []).map((o) => String(typeof o === "object" ? (o as { value: unknown }).value : o));
+      return !!f && JSON.stringify(vals) === JSON.stringify(sp.options.map((o) => o.value)) && (f.default === undefined ? sp.default === null : String(f.default) === sp.default);
+    });
+    const promptDoc = String(raw.components.schemas.Input.properties.prompt?.description ?? "");
+    const entry = getCatalogEntry(m.id);
+    return [m.key, list?.kind, list?.accept, list?.maxItems === m.max, settingsOk, /<IMAGE_0>/.test(promptDoc) === (m.naming === "grok"), entry?.kind, !!entry && entry.price.rows.some((r) => r.usd === m.listUsd && r.estimated === m.listEstimated)];
+  });
+  check("AR2 the table = the catalog's schemas: the picture list field (uploads of images, its maxItems = the cap), every setting's options and default (none → Auto), the prompt's citations (only Grok's schema documents <IMAGE_0>), the default tier's list price", facts, [
+    ["nano", "uploads", "image", true, true, true, "image", true], ["grok", "uploads", "image", true, true, true, "image", true], ["gpt", "uploads", "image", true, true, true, "image", true],
+  ]);
+  const grokRaw = JSON.parse(readFileSync("scripts/fixtures/models/schemas/xai-grok-imagine-image-2.0-edit.json", "utf8"));
+  check("AR2 Grok: the non-developer variant (5 pictures; its developer twin takes 3) and its per-picture charge as the schema states it", [
+    grokRaw.components.schemas.Input.properties.image_urls.maxItems, JSON.parse(readFileSync("scripts/fixtures/models/schemas/xai-grok-imagine-image-2.0-developer-edit.json", "utf8")).components.schemas.Input.properties.image_urls.maxItems,
+    /billed at \$0\.01/.test(grokRaw.components.schemas.Input.properties.image_urls.description), GROK.perPictureUsd,
+  ], [5, 3, true, 0.01]);
+
+  // the slots per model
+  const slots = (naming: "qwen" | "ordinal" | "grok", max: number, p: Record<string, unknown> = def, clothing = false, extras = 0) => IV.imageSlotsOf({ picks: p as never, clothing, extras, naming, max });
+  check("AR2 the tags follow the model's naming: Qwen <image2>; a plain list \"2nd\" (the placeholder in words); Grok <IMAGE_1> (0-based); the room is the model's cap", [
+    slots("ordinal", 14, def, true, 2).tags, slots("ordinal", 14, def, false, 2).said, slots("grok", 5, def, true, 2), slots("qwen", 10).tags.body,
+  ], [
+    { photo: "1st", face: "2nd", body: "3rd", expressions: "4th", clothing: "5th" },
+    "the first picture is the photo, the second her face, the third her body, the fourth her expressions, the fifth–sixth the extras",
+    { tags: { photo: "<IMAGE_0>", face: "<IMAGE_1>", body: "<IMAGE_2>", expressions: "<IMAGE_3>", clothing: "<IMAGE_4>" }, extras: [], count: 5, room: 0, said: "<IMAGE_0> is the photo, <IMAGE_1> her face, <IMAGE_2> her body, <IMAGE_3> her expressions, <IMAGE_4> the clothing" },
+    "<image3>",
+  ]);
+  check("AR2 every role a choice on an edit model: the face left out goes as null (Qwen's never); over the cap → the words", [
+    IV.refAssetsOf({ face: null, body: def.body } as never, { faceFree: true }), IV.refAssetsOf({ face: null } as never), IV.picturesCountOf({ picks: def as never, clothing: true, extras: 2 }),
+    IV.overMaxOf(IV.imageModelOf("grok"), 7), IV.overMaxOf(IV.imageModelOf("nano"), 7),
+  ], [
+    { face: null, body: "b45", expressions: null, solo: null, full: null }, { body: null, expressions: null, solo: null, full: null }, 7,
+    "Grok Imagine Image 2.0 takes 5 pictures in all, the photo included: leave 2 out.", null,
+  ]);
+
+  // the settings and the price (QP1's words)
+  check("AR2 the settings rows = the schema's: Nano Ratio (Auto first — no default) · Resolution 1K; Grok Ratio Auto · Resolution · Quality Medium; GPT Size 1024 × 1024 · Quality Medium; a change is marked", [
+    IV.editSettingRows(NANO, {}).map((r) => [r.label, r.value, r.current, r.options.length, r.edited]), IV.editSettingRows(GROK, { quality: "low" }).map((r) => [r.label, r.value, r.edited]),
+    IV.editSettingRows(GPT, { size: "1024x1536" }).map((r) => [r.label, r.value, r.edited]), IV.editChoiceOf(""), EM.editSettingsBody(NANO, { aspect_ratio: null, resolution: "2k" }),
+  ], [
+    [["Ratio", "Auto", "", 11, false], ["Resolution", "1K", "1k", 3, false]], [["Ratio", "Auto", false], ["Resolution", "1K", false], ["Quality", "Low", true]],
+    [["Size", "1024 × 1536", true], ["Quality", "Medium", false]], null, { resolution: "2k" },
+  ]);
+  const price = (m: typeof NANO, quote: { usd: number; quoted: boolean; estimated: boolean } | null, o: Record<string, unknown> = {}) =>
+    IV.editPriceOf({ m, chosen: {}, hasPhoto: true, hasPrompt: true, pictures: 4, quote, ...o } as never);
+  const pq = price(NANO, { usd: 0.028, quoted: true, estimated: false });
+  const pl = price(NANO, null);
+  const pg = price(GPT, { usd: 0.02884, quoted: true, estimated: true });
+  const pk = price(GROK, { usd: 0.07, quoted: true, estimated: false });
+  check("AR2 the price: quoted on the key (exact → \"$0.03\" on Run; token-billed GPT → ≈); before the quote the list's tier, \"estimated\"; Grok's per-picture charge in words; no photo / no prompt words", [
+    [pq.breakdown, pq.runPrice, pq.quoted], [pl.breakdown, pl.runPrice, pl.quoted], [pg.breakdown, pg.runPrice], [pk.breakdown, pk.runPrice, pk.usd],
+    price(NANO, null, { hasPhoto: false }).breakdown, price(NANO, { usd: 0.028, quoted: true, estimated: false }, { hasPrompt: false }).breakdown,
+  ], [
+    ["1K · Nano Banana 2 · quoted on your key $0.028", "$0.03", true], ["1K · Nano Banana 2 · $0.028 · estimated", "≈ $0.03", false],
+    ["1024 × 1024 · Medium · GPT Image 2 · quoted on your key ≈ $0.0288", "≈ $0.03"],
+    ["1K · Medium · Grok Imagine Image 2.0 · quoted on your key $0.07 + 4 pictures × $0.01", "$0.11", 0.11],
+    "Pick a photo to see the price.", "1K · Nano Banana 2 · quoted on your key $0.028 · Run needs a prompt",
+  ]);
+  check("AR2 the dry run's model step → the quote (quoted / estimated); the refusal on the key (Video's words)", [
+    IV.editQuoteFromEstimate({ steps: [{ key: "write", kind: "llm", usd: 0.004 }, { key: "edit", kind: "model", usd: 0.028, text: "1K · $0.028 /pic · quoted on your key $0.028", quoted: true }] }),
+    IV.editQuoteFromEstimate({ steps: [{ key: "edit", kind: "model", usd: 0.02884, text: "… · quoted on your key ≈ $0.0288", quoted: true }] }),
+    IV.editQuoteFromEstimate({ steps: [{ key: "edit", kind: "model", usd: 0.028, text: "1K + Web Search disabled · $0.028 /pic" }] }),
+    IV.editRefusalOf("Nano Banana 2", { hasKey: false, balance: null, usd: 0.03 })?.text, IV.editRefusalOf("Nano Banana 2", { hasKey: true, balance: { usd: 0.01, text: "$0.01" }, usd: 0.03 })?.kind,
+  ], [
+    { usd: 0.028, quoted: true, estimated: false }, { usd: 0.02884, quoted: true, estimated: true }, { usd: 0.028, quoted: false, estimated: true },
+    "No key for Nano Banana 2 yet. Runs are paid on your own key.", "balance",
+  ]);
+
+  // what Prepare and Run send
+  const picksNoFace = { ...def, face: null };
+  const prep = IV.imagePrepareBodyOf({ photo: PH, characterId: ELENA, picks: picksNoFace as never, outfitId: null, extras: [], task: " keep it ", id: RUN, model: "grok", edit: { grok: { quality: "low", aspect_ratio: "9:16" } } });
+  const runB = IV.imageRunBodyOf({ photo: PH, characterId: ELENA, picks: picksNoFace as never, outfitId: null, extras: [{ url: `${PH}.x.png`, name: "x" }], task: "", prompt: "P", settings: IV.DEFAULT_IMAGE_SETTINGS, model: "gpt", edit: {} }, RUN);
+  const runQ = IV.imageRunBodyOf({ photo: PH, characterId: ELENA, picks: def as never, outfitId: null, extras: [], task: "", prompt: "P", settings: IV.DEFAULT_IMAGE_SETTINGS }, RUN);
+  check("AR2 Prepare's body on an edit model: builtin:image-edit, the model's id and its settings (the defaults filled, Auto left out), the face null — its inputs carry model + settings", [
+    prep.workflow, prep.model, prep.settings, prep.pictures.face, IV.imageWorkflowInputsOf(prep).model, IV.imageWorkflowInputsOf(prep).settings,
+  ], ["builtin:image-edit", "xai/grok-imagine-image-2.0/edit", { aspect_ratio: "9:16", resolution: "1k", quality: "low" }, null, "xai/grok-imagine-image-2.0/edit", { aspect_ratio: "9:16", resolution: "1k", quality: "low" }]);
+  check("AR2 Run on an edit model: ONE run of builtin:image-edit — the same pictures and words, the prompt as it reads, the model + its settings; no steps / batch / seed. Qwen 2.1 as before", [
+    runB.ref, Object.keys(runB.body.inputs), runB.body.inputs.model, runB.body.inputs.settings, (runB.body.inputs.refAssets as Record<string, unknown>).face, runQ.ref, "steps" in runQ.body.inputs,
+  ], ["builtin:image-edit", ["photo", "characterId", "refAssets", "outfitId", "extras", "prompt", "model", "settings"], "openai/gpt-image-2-developer/edit", { size: "1024x1024", quality: "medium" }, null, "builtin:image", true]);
+
+  // the store: the switch, the face, the room
+  T.set((x) => ({ ...x, characters: [ELENA_C as never], charError: null }));
+  const IT = Im.imageTestHooks;
+  const base = (d: Record<string, unknown> = {}) => IT.set((x) => ({ ...x, user: null, photoBusy: false, photoError: null, askCharacter: false, session: [], rates: {}, quotes: {}, opening: null, openError: null, now: t0, draft: { ...IT.empty(), photo: PHOTO, characterId: ELENA, picks: def, ...d } as never }));
+  base();
+  Im.setModel("nano");
+  Im.leaveOut("face");
+  const outOnNano = IT.get().draft.picks.face;
+  Im.setModel("qwen");
+  const backOnQwen = IT.get().draft.picks.face?.assetId;
+  Im.setModel("grok");
+  Im.setEditSetting("grok", "quality", "low");
+  check("AR2 the store: on Nano Banana 2 the face can be left out; back on Qwen 2.1 her ★ face returns (locked); a setting kept per model; a fresh draft keeps the model", [
+    outOnNano, backOnQwen, IT.get().draft.model, IT.get().draft.edit, IT.empty().model,
+  ], [null, "f23", "grok", { grok: { quality: "low" } }, "qwen"]);
+
+  // the status words name the model
+  const st = (o: Record<string, unknown>) => IV.imageStatusOf({ hasPhoto: true, prep: { state: "idle" }, prepared: null, edited: false, sig: "s", running: null, runFailed: null, ...o } as never);
+  check("AR2 the status names the model: preparing / prepared (\"Prepared with Nano Banana 2 · run 5e35 · $0.0041 · \") / running on the key; a prompt prepared for another model says so", [
+    (st({ prep: { state: "preparing", runId: RUN, steps: [] }, model: "nano" }) as { text: string }).text, (st({ prepared: { runId: RUN, text: "x", cost: 0.0041, notes: [], sig: "s", model: "nano" }, model: "nano" }) as { text: string }).text,
+    (st({ running: { runId: RUN, cancelledPrepared: false }, model: "gpt" }) as { text: string }).text,
+    (st({ prepared: { runId: RUN, text: "x", cost: 0.0041, notes: [], sig: "s", model: "nano" }, model: "gpt" }) as { notes: { text: string }[] }).notes.map((n) => n.text),
+  ], [
+    "Preparing with Nano Banana 2…", "Prepared with Nano Banana 2 · run 5e35 · $0.0041 · ", "Sent as it reads · run 5e35 · only GPT Image 2 is paid, on your key",
+    ["Prepared for Nano Banana 2: prepare again for GPT Image 2, or run it as it reads."],
+  ]);
+  const stage = IV.imageStageOf({ hasPhoto: true, batch: 1, now: t0 + 12_000, edit: true, run: { runId: RUN, status: "running", startedAt: t0, images: [], error: null, characterName: "Elena", steps: 0, batch: 1, usd: 0.03, photo: PH, model: "nano" } });
+  const done = IV.imageStageOf({ hasPhoto: true, batch: 1, now: t0, edit: true, run: { runId: RUN, status: "done", startedAt: t0, images: ["https://storage.realstagram.ai/o.png"], error: null, characterName: "Elena", steps: 0, batch: 1, usd: 0.028, photo: PH, model: "nano" } });
+  check("AR2 the stage on an edit model: \"Nano Banana 2 · running\" + the clock (no progress, no \"usually\"); done: the model in the line; the outputs' `images` read", [
+    stage.kind === "running" ? [stage.card, stage.time, stage.sub] : stage.kind, done.kind === "done" ? done.sub : done.kind,
+    IV.imageRunFromView({ status: "done", outputs: { image: "https://storage.realstagram.ai/o.png", images: ["https://storage.realstagram.ai/o.png"] }, cost: { paidUsd: 0.028 } }).images,
+  ], [["Nano Banana 2 · running", "0:12", "run 5e35 · Nano Banana 2"], "Elena · run 5e35 · 1 image · Nano Banana 2 · $0.028", ["https://storage.realstagram.ai/o.png"]]);
+  check("AR2 Reuse of an edit run: its model, its settings, a face it left out stays out", (() => {
+    const r = IV.imageReuseOf({ inputs: { photo: PH, characterId: ELENA, model: "openai/gpt-image-2-developer/edit", settings: { size: "1024x1536", quality: "high" }, refAssets: { face: null, body: "b45" }, prompt: "P" }, steps: [] });
+    return [r.model, r.edit, r.refs.face];
+  })(), ["gpt", { size: "1024x1536", quality: "high" }, null]);
+
+  // rendered: Nano Banana 2 on the switch
+  base({ model: "nano", picks: { ...def, face: null }, prompt: "" });
+  const html = renderToStaticMarkup(h(ImageMode as never, { phone: false } as never));
+  RENDERS.push({ name: "image ar2 nano", html });
+  check("AR2 rendered on Nano Banana 2: the switch's four in order, Nano on; the line; no \"needed by Qwen 2.1\" chip; the face out (no tag); the tags 1st…; its settings (Ratio · Resolution) and no Steps / Batch / Seed; the price line; Prepare's tip names it", [
+    [...html.matchAll(/data-model="(\w+)">([^<]+)</g)].map((m) => `${m[1]}:${m[2]}`), /aria-checked="true" class="on" data-model="nano"/.test(html),
+    /data-model-line="true">Nano Banana 2 edits the photo with the pictures you pick · on your key</.test(html), /data-face-needed/.test(html),
+    [...html.matchAll(/data-slot="(\w+)" data-on="(\d)"><span class="lab">(\w+)(?:<span class="tok">([^<]+)<\/span>)?/g)].map((m) => `${m[1]}:${m[2]}:${m[4] ?? ""}`),
+    [...html.matchAll(/data-setting="(\w+)"/g)].map((m) => m[1]), /data-steps/.test(html),
+    /data-price="true"[^>]*>1K · Nano Banana 2 · \$0\.028 · estimated · Run needs a prompt</.test(html), /title="Gemini 3\.8 Flash looks at the photo and her pictures and writes the prompt for Nano Banana 2/.test(html),
+  ], [
+    ["qwen:Qwen 2.1", "nano:Nano Banana 2", "grok:Grok Imagine Image 2.0", "gpt:GPT Image 2"], true, true, false,
+    ["face:0:", "body:1:2nd", "expressions:1:3rd", "solo:0:", "full:0:"], ["aspect_ratio", "resolution"], false, true, true,
+  ]);
+  base({ model: "qwen" });
+  const qhtml = renderToStaticMarkup(h(ImageMode as never, { phone: false } as never));
+  check("AR2 rendered back on Qwen 2.1: the face chip, the <imageN> tags, Steps / Batch / Seed, billed by the app", [
+    /data-face-needed/.test(qhtml), /data-slot="face" data-on="1"><span class="lab">Face<span class="tok">&lt;image2&gt;/.test(qhtml), /data-steps/.test(qhtml), /billed by the app/.test(qhtml), /data-edit-settings/.test(qhtml),
+  ], [true, true, true, true, false]);
+  base({ model: "grok", extras: [{ url: `${PH}.x1.png`, name: "x1" }, { url: `${PH}.x2.png`, name: "x2" }] });
+  const ghtml = renderToStaticMarkup(h(ImageMode as never, { phone: true, pane0: "inputs" } as never));
+  RENDERS.push({ name: "image ar2 grok phone", html: ghtml });
+  check("AR2 the phone on Grok: over its 5 pictures → the words in the inputs (Prepare and Run wait); the switch's phone line", [
+    /data-over-max="true">Grok Imagine Image 2\.0 takes 5 pictures in all, the photo included: leave 1 out\.</.test(ghtml), /data-model-line="true">An edit, 5 pictures at most · on your key</.test(ghtml),
+    /aria-disabled="true"[^>]*data-prepare/.test(ghtml),
+  ], [true, true, true]);
+
+  // OS1: an edit model's row → Image on that model
+  const RID = "9e1d0000-0000-4000-8000-000000000003";
+  const WRUN = "4b6e0000-0000-4000-8000-000000000004";
+  const face = `${S3}/f23.png`;
+  const list = [PH, face, `${S3}/b45.png`, `${PH}.x1.png`];
+  const editRow = {
+    id: RID, status: "completed", mode: "model", model: "openai/gpt-image-2-developer/edit", prompt: null, character_id: ELENA,
+    params: {
+      workflow: { runId: WRUN, slug: "builtin:image-edit" },
+      references: { face: { assetId: "f23", url: face }, body: { assetId: "b45", url: `${S3}/b45.png` } },
+      run: { model: "openai/gpt-image-2-developer/edit", name: "GPT Image 2 Developer Edit", kind: "image", task: "image-to-image", endpoint: "generateImage", resultPath: "result",
+        inputs: { prompt: "Replace the person in the first picture…", images: list, size: "1024x1536", quality: "high" }, sent: { prompt: "Replace the person in the first picture…" },
+        estimate: { usd: 0.03 }, note: null, characterId: ELENA, characterName: "Elena/Valentine", vertical: [] },
+    },
+  };
+  const view = { id: WRUN, workflow: { slug: "builtin:image-edit" }, inputs: { photo: PH, characterId: ELENA, task: "keep the car", model: "openai/gpt-image-2-developer/edit" },
+    steps: [{ key: "message", kind: "script", status: "done", outputs: { roles: ["photo", "face", "body", "extra"], images: list, image_urls: null } }] };
+  const ed = FR.editFromRow(editRow as never, view as never, ELENA_C as never) as Exclude<ReturnType<typeof FR.editFromRow>, { error: string }>;
+  check("AR2 OS1: an edit model's row (a builtin:image-edit run) → Image on GPT Image 2: the pictures by the run's roles (the photo, her face and body by her ids, the extra), the prompt exactly as sent, its settings, the notes from the run; the address and its hint", [
+    FR.rowKindOf(editRow as never), ed.model, ed.photo.url, (["face", "body", "expressions", "solo", "full"] as const).map((r) => ed.picks[r]?.assetId ?? (ed.picks[r] === null ? "out" : "?")),
+    ed.extras.map((x) => x.url), ed.clothing.mode, ed.prompt, ed.edit, ed.task, ed.opened.kind, FR.openedLineOf(ed.opened, { prompt: ed.prompt, sig: FR.openedSigImage({ ...ed, edit: { gpt: ed.edit } }) }).exact,
+    FR.studioTargetOf(editRow as never)?.href, FR.studioTargetOf(editRow as never)?.hint, FR.studioTargetOfRun({ id: WRUN, slug: "builtin:image-edit", batch: false })?.href,
+  ], [
+    "edit", "gpt", PH, ["f23", "b45", "out", "out", "out"], [`${PH}.x1.png`], "none", "Replace the person in the first picture…", { size: "1024x1536", quality: "high" }, "keep the car", "edit", true,
+    `/studio?mode=image&from=${RID}`, "Opens Image on GPT Image 2 with the photo, her pictures, the clothing, the extras, the settings and the prompt exactly as GPT Image 2 got them. Nothing is spent until you press Run.",
+    `/studio?mode=image&from=${WRUN}`,
+  ]);
+  const noView = FR.editFromRow(editRow as never, null, ELENA_C as never) as Exclude<ReturnType<typeof FR.editFromRow>, { error: string }>;
+  check("AR2 OS1 without its run view: the roles from the row's references (face, body), the first picture the photo, the rest extras; the note that the row holds no notes", [
+    (["face", "body"] as const).map((r) => noView.picks[r]?.assetId), noView.extras.length, noView.opened.notes,
+  ], [["f23", "b45"], 1, ["The row does not record its note."]]);
+  IT.set((x) => ({ ...x, draft: IT.empty() as never }));
 }
 
 // ── Q ───────────────────────────────────────────────────────────────────────────────────────────────────────────────

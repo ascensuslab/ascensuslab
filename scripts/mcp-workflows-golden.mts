@@ -1247,17 +1247,20 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   const gi = sc(await h.call("get_workflow", { id: "builtin:image" }));
   const gc = sc(await h.call("get_workflow", { id: "builtin:carousel" }));
   const gu = sc(await h.call("get_workflow", { id: "builtin:upscale" }));
-  check("R the other three: Image's writer (its system text, seed 0, 8192, gated by the message), Carousel's reader (no system, its response format wired), Upscale no call",
-    gi.line === "Write the prompt · Gemini 3.8 Flash → Qwen 2.1 + 3 free steps" && gi.calls.length === 1 && gi.calls[0].system === REAL.BUILTINS.image.steps.find((s) => s.key === "write")!.with.system &&
+  check("R the other three: Image's writer (its system from the message script — AR1: the sheet for the pictures that go —, seed 0, 8192, gated by the message), Carousel's reader (no system, its response format wired), Upscale no call",
+    gi.line === "Write the prompt · Gemini 3.8 Flash → Qwen 2.1 + 3 free steps" && gi.calls.length === 1 && gi.calls[0].system === "<from step message>" &&
+    REAL.BUILTINS.image.steps.find((s) => s.key === "write")!.with.system === "$steps.message.outputs.system" &&
     gi.calls[0].seed === 0 && gi.calls[0].max_tokens === 8192 && gi.calls[0].when === "$steps.message.outputs.needWriter" && same(gi.scripts.map((x: Any) => x.key), ["message", "final"]) &&
     gc.line === "Read the photo · Gemini 3.8 Flash → Nano Banana 2 × n + 3 free steps" && gc.calls[0].system === null && gc.calls[0].response_format === "<from step reading>" &&
     gc.calls[0].parts === "<from step reading>" && same(gc.scripts.map((x: Any) => x.key), ["reading", "plan"]) &&
     gu.line === "BytePlus Video Upscaler + 1 free step" && gu.calls.length === 0 && gu.scripts.length === 0, [gi.line, gc.line, gu.line, gc.calls[0]]);
   const lr = sc(await h.call("list_workflows"));
   // SD1 (2026-10-15): five — + Video · Seedance 2.5 (its nine Gemini calls on one line, then Seedance)
-  check("R list_workflows on the real ones: five system workflows, each with its line", lr.builtins.length === 5 &&
-    lr.builtins[0].line === "Who is who · Gemini 3.8 Flash → Wan 3.0 + 7 free steps" && /^5 system workflows and 1 of the owner's/.test(lr.note) &&
-    lr.builtins[4].name === "Video · Seedance 2.5" && /Seedance 2\.5/.test(lr.builtins[4].line), [lr.note, lr.builtins[4]?.line]);
+  // AR2 (2026-10-24): six — + Image · Edit (the writer → the chosen edit model)
+  check("R list_workflows on the real ones: six system workflows, each with its line", lr.builtins.length === 6 &&
+    lr.builtins[0].line === "Who is who · Gemini 3.8 Flash → Wan 3.0 + 7 free steps" && /^6 system workflows and 1 of the owner's/.test(lr.note) &&
+    lr.builtins[4].name === "Video · Seedance 2.5" && /Seedance 2\.5/.test(lr.builtins[4].line) &&
+    lr.builtins[5].name === "Image · Edit" && /^Write the prompt · Gemini 3\.8 Flash → Image edit/.test(lr.builtins[5].line), [lr.note, lr.builtins[4]?.line, lr.builtins[5]?.line]);
   check("R pure: wiredOrValue / callsLine / capStrings", wf.wiredOrValue("$inputs.notes") === "<from input notes>" && wf.wiredOrValue("$item.url") === "<the map's item>" &&
     wf.wiredOrValue({ $literal: "$steps.x" }) === "$steps.x" && wf.wiredOrValue("plain") === "plain" && wf.wiredOrValue(0.2) === 0.2 &&
     wf.callsLine({ name: "x", version: 1, inputs: [], outputs: [], steps: [
