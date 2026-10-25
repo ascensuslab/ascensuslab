@@ -113,10 +113,38 @@ string and rule — pure), `PhotoPicker.tsx` (the clip picker's frame with 3:4 t
   the definition in the golden) — no read again. It lands as its own model run in History / Feed (note "Retry of moment · 2
   · carousel run 8d2a (the Studio)"); the page reads its row every 4 s and fills the slot; the sub-line counts it.
 - **Session strip:** the runs started here this visit as small stacks (two pictures offset 6 px) with the slide count.
-- **Phone:** Inputs ∣ Plan ∣ Stage; the Plan tab's 72-high rows with 44 targets; the Stage grid with the original first
-  (ringed), then Download all · History · Reuse, then the poses; the action bar = the breakdown + Run (Run moves to Stage).
-- Gates: `studio:ui-golden` section R; `workflows:routes-golden` CA (the dry run prices slides × $0.028 + the read; the
-  retry body); the walk `design/showcase/hairline-st2-walk.mjs` (fixture run views for running / done — never a Run).
+- **The stage = ONE big slide + a strip (CS1, 2026-10-25 — Daniel: "make the carousels more visible in studio … show
+  bigger and i can like select which one i see and see miniature icons of others"; brief, notes, patch:
+  `opus5-changes/2026-10-25-carousel-stage/`).** The ST2 grid (the original 168 × 224 beside a 3-column grid) is gone.
+  - **Big:** the selected entry at the largest 3:4 the pane allows (the pane is a size container: min(its height, its width
+    × 4/3), ≤ 1200; 362 × 482 at 1440 × 900); the original file over its 400 thumb; a made slide or the photo opens the
+    lightbox on a click (Video's; its ← / → move the stage along; a slide carries the photo as its Made from → Side by
+    side); a slide being made = the photo dimmed .45 + the sweep bar; one not started dashed; a declined one red with its
+    words. Its label top-left ("Photo" / "moment · 2"); arrows at its edges (on hover; always on the phone).
+  - **The strip** under it: the photo first (its thumb marked "Photo"), then every slot in plan order — 3:4 thumbs 48 × 64
+    (42 × 56 on the phone), the states as above, the Feed's ink ring on the selected one; centred while it fits, else it
+    scrolls: the wheel over it scrolls it sideways, it keeps the selection in view (the strip alone — never the pane or the
+    page), touch drags it natively.
+  - **Which one is big** (`carouselView.stageFocusOf`, pure): the photo until the first slide lands, then the NEWEST one
+    (the latest `finishedAt` of its edit item; without times, the last made in order) while the set is made; a click /
+    key / arrow / swipe is the user's pick and is kept (no jumping when the next lands); when the set finishes the stage
+    stays where it was; a set opened after it finished (a reload, a session tile) opens on its FIRST slide; a new run on
+    the stage starts over; a pick that vanished (the plan shrank) falls back to the rule.
+  - **Moving:** a click on a thumb; ← / → while the stage has focus (a click inside it; the focus follows the thumbs);
+    the arrows; a swipe left / right on the big slide (the phone). Clamped at the ends (no wrap — the lightbox's rule).
+  - **The words:** the stage header ends with the position — `3 / 8` (the slide's place among the slides), `Photo`.
+  - **Actions** under the strip: this one's Open · Download (the original file) — or its Retry · $0.028 when declined /
+    failed (the existing per-slide retry) — then, after a hairline, the set's as before (Download all · Open in History ·
+    Reuse, once the set is done). The line under: the hint / the leave line / the run's error.
+  - `/studio` now loads `lightbox.css` (it never did: a lightbox opened on a cold /studio — Video's since ST4 too — drew
+    bare).
+- **Phone:** Inputs ∣ Plan ∣ Stage; the Plan tab's 72-high rows with 44 targets; the Stage tab: the header with the
+  position, the big slide as wide as the pane (a short phone: as tall as keeps the strip above the action bar), the strip
+  (56), this one's Open · Download (44) or its Retry, then Download all · History · Reuse (44), the line, the poses; the
+  action bar = the breakdown + Run (Run moves to Stage).
+- Gates: `studio:ui-golden` sections R + CS1; `workflows:routes-golden` CA (the dry run prices slides × $0.028 + the read;
+  the retry body); the walks `design/showcase/hairline-st2-walk.mjs` (ST2's stage selectors are superseded) and
+  `design/showcase/cs1-walk.mjs` (the stage: fixture run views for done / being made — never a Run).
 
 ## Image (ST3)
 (slice ST3, 2026-10-17 — Daniel: "instead of carousel there should be image, and for image there's Qwen 2.1, so we can

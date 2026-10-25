@@ -4,12 +4,14 @@
 // and P-Studio-Carousel*.dc.html are the reference). ST1's skeleton (StudioPage: the mode row, the three flush panes)
 // with Carousel's panes: inputs 360 (the photo, the character + her face pictures, how it's made) ∣ the plan 540 (the
 // four style tiles with their steppers — the old SlidePlan, kept —, the poses Gemini writes, the price and Run) ∣ the
-// stage (the original + a 3-column grid of 3:4 slots that fill in order; the set's actions; the session strip's stacks).
-// Phone (§9): the tabs Inputs ∣ Plan ∣ Stage, the action bar (the breakdown + Run) above the tab bar.
+// stage (CS1, 2026-10-25: ONE big slide — the selected one at the largest 3:4 the pane allows — and under it a strip of
+// the photo and every slot in order; ← / →, the arrows, a swipe; Open · Download · Retry for that slide, the set's actions;
+// the session strip's stacks). Phone (§9): the tabs Inputs ∣ Plan ∣ Stage, the action bar (the breakdown + Run) above the
+// tab bar.
 // The state and the calls: useCarousel.ts; the words and the rules: carouselView.ts. Only Run and a slide's Retry spend.
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from "react";
 import { characterAvatar } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { zipFiles } from "@/lib/zip";
@@ -20,11 +22,14 @@ import Sheet from "@/components/shell/Sheet";
 import { useAmbient } from "@/components/shell/Ambient";
 import { useKeyBalance } from "@/components/playground/usePlaygroundData";
 import { toast } from "@/components/ui/feedback";
+import { downloadUrl } from "@/lib/download";
+import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import { STUDIO_COPY, refusalOf } from "@/components/studio/studioView";
 import type { StudioModel } from "@/components/studio/prepareView";
 import {
-  CAROUSEL_COPY, carouselPriceOf, carouselRunOf, carouselSessionOf, carouselStageOf, carouselTabsOf, faceThumbsOf, photoLinesOf,
-  planOf, plannedOf, posesOf, setZipFiles, slideQuotedFromEstimate, slideRateFromEstimate, tilesOf, type CarouselPane, type CarouselRun, type TileView,
+  CAROUSEL_COPY, carouselLightboxItemsOf, carouselPriceOf, carouselRunOf, carouselSessionOf, carouselStageOf, carouselStripOf, carouselTabsOf, faceThumbsOf,
+  photoLinesOf, pickFocus, planOf, plannedOf, positionOf, posesOf, setZipFiles, slideQuotedFromEstimate, slideRateFromEstimate, stageFocusOf, stepKeyOf, tilesOf,
+  type CarouselPane, type CarouselRun, type StageFocus, type StripEntry, type TileView,
 } from "@/components/studio/carouselView";
 import { Popover, useAnchor } from "@/components/studio/VideoMode";
 import PhotoPicker from "@/components/studio/PhotoPicker";
@@ -103,9 +108,11 @@ function useCar() {
   const running = !!run && run.status === "running";
   const cname = rec?.characterName || St.characterOf(run?.characterId ?? null)?.name || c?.name || "";
   const stage = carouselStageOf({ hasPhoto: !!d.photo, planned, run, characterName: cname });
+  // CS1: the strip — the photo (the run's, else the page's) first, then the slots
+  const strip = carouselStripOf({ stage, run, photo: run?.photo ?? d.photo?.url ?? null });
   const poses = posesOf(run);
   const canRun = !!d.photo && !!c && planned.length > 0 && !running && !s.photoBusy && !refusal;
-  return { s, vs, d, c, faces, plan, planned, price, refusal, run, running, stage, poses, canRun };
+  return { s, vs, d, c, faces, plan, planned, price, refusal, run, running, stage, strip, cname, poses, canRun };
 }
 type V = ReturnType<typeof useCar>;
 
@@ -465,29 +472,171 @@ function PlanPane({ v }: { v: V }) {
   );
 }
 
-// ── the stage (§7.5) ─────────────────────────────────────────────────────────────────────────────────────────────────
-function Slot({ v, s, phone }: { v: V; s: V["stage"]["slots"][number]; phone: boolean }) {
-  const cls = s.state === "made" ? "made" : s.state === "making" ? "making" : s.state === "declined" || s.state === "failed" ? "bad" : "";
+// ── the stage (§7.5; CS1 2026-10-25: ONE big slide, a strip of the others) ─────────────────────────────────────────────
+/** which entry is big, and the moves (CS1): the stage's rule (carouselView.stageFocusOf) kept in the page's state — set
+ *  during render when the rule moves it (React's "adjusting state when a prop changes"; it settles in one pass) */
+type Focus = { entries: StripEntry[]; sel: StripEntry | null; position: string; pick: (key: string) => void; step: (d: 1 | -1) => void };
+function useStageFocus(v: V, stage0?: string): Focus {
+  const entries = v.strip;
+  const runId = v.run?.runId ?? null;
+  const [focus, setFocus] = useState<StageFocus | null>(() => (stage0 ? pickFocus(runId, stage0) : null));
+  const want = stageFocusOf(focus, { runId, entries, making: v.run?.status === "running" });
+  if (want !== focus) setFocus(want);
+  const key = want?.key ?? null;
+  const pick = (k: string) => setFocus(pickFocus(runId, k));
+  return {
+    entries,
+    sel: entries.find((e) => e.key === key) ?? null,
+    position: positionOf(entries, key),
+    pick,
+    step: (d) => {
+      const k = stepKeyOf(entries, key, d);
+      if (k) pick(k);
+    },
+  };
+}
+const canOpenEntry = (e: StripEntry | null): e is StripEntry & { url: string } => !!e?.url && (e.kind === "photo" || e.state === "made");
+const stateCls = (e: StripEntry): string =>
+  e.kind === "photo" ? "photo" : e.state === "made" ? "made" : e.state === "making" ? "making" : e.state === "declined" || e.state === "failed" ? "bad" : "wait";
+const Arrow = ({ d }: { d: 1 | -1 }) => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d={d < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
+  </svg>
+);
+
+/** the selected entry at the largest 3:4 the stage allows: the photo / a made slide (the original over its 400 thumb; a
+ *  click opens it full size), a slide being made (the photo dimmed .45 + the sweep), a slot not started (dashed), a declined
+ *  one (its words); the arrows at its edges (hover on desktop, always on the phone); a swipe moves on the phone */
+function BigSlide({ f, phone, onOpen, onPhotoAr }: { f: Focus; phone: boolean; onOpen: (key: string) => void; onPhotoAr: (ar: number) => void }) {
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const swiped = useRef(0);
+  const e = f.sel;
+  if (!e) return null;
+  const photo = f.entries.find((x) => x.kind === "photo")?.url ?? null;
+  const cls = stateCls(e);
+  const open = canOpenEntry(e);
+  const src = open ? e.url : cls === "making" ? photo : null;
+  const prev = stepKeyOf(f.entries, e.key, -1);
+  const next = stepKeyOf(f.entries, e.key, 1);
   return (
-    <div className={`sc-slot ${cls}`} data-slot-key={s.key} data-state={s.state}>
-      {s.state === "made" && s.url && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={thumbUrl(s.url, phone ? 200 : 400)} alt={s.key} onError={thumbFallback} />
-      )}
-      {(s.state === "declined" || s.state === "failed") && (
-        <div className="dec">
-          <span className="w">{s.words}</span>
-          {s.retry && v.run && (
-            <button type="button" title={CAROUSEL_COPY.retryTip(s.key)} onClick={() => void Car.retrySlide(v.run!.runId, s.i)} data-retry={s.key}>
-              {CAROUSEL_COPY.retry}
-            </button>
-          )}
-        </div>
-      )}
-      <span className="k">{s.key}</span>
+    <div className={`sc-bigwrap${phone ? " phone" : ""}`}>
+      <div
+        className={`sc-big ${cls}${open ? " open" : ""}`}
+        data-big={e.key}
+        data-state={e.state}
+        role={open ? "button" : undefined}
+        aria-label={open ? `${CAROUSEL_COPY.open} ${e.label}` : e.label}
+        title={open && !phone ? CAROUSEL_COPY.openTip : undefined}
+        onClick={open ? () => Date.now() - swiped.current > 400 && onOpen(e.key) : undefined}
+        onTouchStart={(t) => {
+          const p = t.touches[0];
+          touch.current = p && t.touches.length === 1 ? { x: p.clientX, y: p.clientY } : null;
+        }}
+        onTouchEnd={(t) => {
+          const a = touch.current;
+          const p = t.changedTouches[0];
+          touch.current = null;
+          if (!a || !p) return;
+          const dx = p.clientX - a.x;
+          const dy = p.clientY - a.y;
+          if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+          swiped.current = Date.now();
+          f.step(dx < 0 ? 1 : -1);
+        }}
+      >
+        {src && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={src}
+            src={cls === "making" ? thumbUrl(src, 400) : src}
+            alt=""
+            draggable={false}
+            style={cls === "making" ? undefined : { backgroundImage: `url("${thumbUrl(src, 400)}")` }}
+            onLoad={e.kind === "photo" ? (ev) => ev.currentTarget.naturalHeight > 0 && onPhotoAr(ev.currentTarget.naturalWidth / ev.currentTarget.naturalHeight) : undefined}
+          />
+        )}
+        {cls === "making" && <ProgressBar pct={null} sweep media label={e.label} />}
+        {cls === "bad" && <span className="w">{e.words}</span>}
+        <span className="tl">{e.label}</span>
+        {prev && (
+          <button type="button" className="sc-nav l" aria-label={CAROUSEL_COPY.prev} onClick={(ev) => (ev.stopPropagation(), f.step(-1))} data-nav="prev">
+            <Arrow d={-1} />
+          </button>
+        )}
+        {next && (
+          <button type="button" className="sc-nav r" aria-label={CAROUSEL_COPY.next} onClick={(ev) => (ev.stopPropagation(), f.step(1))} data-nav="next">
+            <Arrow d={1} />
+          </button>
+        )}
+      </div>
     </div>
   );
 }
+
+/** the strip under the big slide: the photo ("Photo") then every slot in order, 3:4 thumbs (64 high; 56 on the phone);
+ *  the selected one ringed; it keeps the selection in view (the strip alone scrolls — scrollIntoView would move the pane
+ *  and the page too); the wheel over it scrolls it sideways; touch drags it natively */
+function Strip({ f, phone }: { f: Focus; phone: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const key = f.sel?.key ?? null;
+  const photo = f.entries.find((x) => x.kind === "photo")?.url ?? null;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !key) return;
+    const th = [...el.querySelectorAll<HTMLElement>("[data-entry]")].find((x) => x.dataset.entry === key);
+    if (!th) return;
+    // the keys moved it while a thumb had focus: the focus follows (no scroll — the strip's own below)
+    if (el.contains(document.activeElement) && document.activeElement !== th) th.focus({ preventScroll: true });
+    const l = th.offsetLeft - 4;
+    const r = th.offsetLeft + th.offsetWidth + 4;
+    if (l < el.scrollLeft) el.scrollTo({ left: l, behavior: "smooth" });
+    else if (r > el.scrollLeft + el.clientWidth) el.scrollTo({ left: r - el.clientWidth, behavior: "smooth" });
+  }, [key]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // a native listener: React's wheel handler is passive (it cannot keep the stage from scrolling)
+    const onWheel = (w: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth || Math.abs(w.deltaY) <= Math.abs(w.deltaX)) return;
+      w.preventDefault();
+      el.scrollLeft += w.deltaY;
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+  if (!f.entries.length) return null;
+  return (
+    <div ref={ref} className={`sc-strip${phone ? " phone" : ""}`} aria-label={CAROUSEL_COPY.strip} data-strip>
+      {f.entries.map((e) => {
+        const cls = stateCls(e);
+        const on = e.key === key;
+        const src = canOpenEntry(e) ? e.url : cls === "making" ? photo : null;
+        return (
+          <button
+            key={e.key}
+            type="button"
+            className={`sc-th ${cls}${on ? " on" : ""}`}
+            title={e.words ? `${e.label} · ${e.words}` : e.label}
+            aria-label={e.label}
+            aria-current={on || undefined}
+            onClick={() => f.pick(e.key)}
+            data-entry={e.key}
+            data-state={e.state}
+          >
+            {src && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={thumbUrl(src, 200)} alt="" onError={thumbFallback} draggable={false} />
+            )}
+            {cls === "making" && <ProgressBar pct={null} sweep media />}
+            {e.kind === "photo" && <span className="tg">{e.label}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** the set's own actions as they were: Download all (the zip), Open in History, Reuse */
 function SetActions({ v, phone }: { v: V; phone: boolean }) {
   const r = v.run;
   const [busy, setBusy] = useState(false);
@@ -506,7 +655,7 @@ function SetActions({ v, phone }: { v: V; phone: boolean }) {
     }
   };
   return (
-    <div className={phone ? "sv-acts phone" : "sc-acts"}>
+    <>
       {r.made > 0 && (
         <button type="button" className="sv-ol" disabled={busy} onClick={() => void download()} data-download-all>
           {!phone && <Down />}
@@ -519,12 +668,37 @@ function SetActions({ v, phone }: { v: V; phone: boolean }) {
       <button type="button" className="sv-ol" title={CAROUSEL_COPY.reuseTip} onClick={() => void Car.reuse(r.runId)} data-reuse>
         {CAROUSEL_COPY.reuse}
       </button>
-    </div>
+    </>
   );
 }
-function StageBody({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: HTMLElement | null) => void }) {
+/** the big slide's own actions: Open (the lightbox) · Download (this picture, the original), or its Retry when declined */
+function SlideActions({ v, f, phone, onOpen }: { v: V; f: Focus; phone: boolean; onOpen: (key: string) => void }) {
+  const e = f.sel;
+  const r = v.run;
+  if (!e) return null;
+  return (
+    <>
+      {canOpenEntry(e) && (
+        <>
+          <button type="button" className="sv-ol" title={CAROUSEL_COPY.openTip} onClick={() => onOpen(e.key)} data-open-slide>
+            {CAROUSEL_COPY.open}
+          </button>
+          <button type="button" className="sv-ol" title={CAROUSEL_COPY.downloadTip} onClick={() => void downloadUrl(e.url)} data-download-slide>
+            {!phone && <Down />}
+            {CAROUSEL_COPY.download}
+          </button>
+        </>
+      )}
+      {e.retry && r && (
+        <button type="button" className="sv-ol" title={CAROUSEL_COPY.retryTip(e.key)} onClick={() => void Car.retrySlide(r.runId, e.i)} data-retry={e.key}>
+          {CAROUSEL_COPY.retry}
+        </button>
+      )}
+    </>
+  );
+}
+function StageBody({ v, f, phone, onPick, onOpen, onPhotoAr }: { v: V; f: Focus; phone: boolean; onPick: (a: HTMLElement | null) => void; onOpen: (key: string) => void; onPhotoAr: (ar: number) => void }) {
   const st = v.stage;
-  const photo = v.run?.photo ?? v.d.photo?.url ?? null;
   if (st.kind === "drop") {
     return (
       <div
@@ -532,8 +706,8 @@ function StageBody({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: HTM
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
-          const f = e.dataTransfer.files?.[0];
-          if (f) Car.uploadPhoto(f);
+          const file = e.dataTransfer.files?.[0];
+          if (file) Car.uploadPhoto(file);
         }}
         data-drop
       >
@@ -549,40 +723,47 @@ function StageBody({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: HTM
       </div>
     );
   }
-  const orig = photo && (
-    <div className="sc-orig">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={thumbUrl(photo, 400)} alt="" onError={thumbFallback} />
-      <span className="tl">{CAROUSEL_COPY.original}</span>
-    </div>
-  );
   const hint = phone ? st.hintPhone : st.hint;
+  const setOn = st.kind === "done" || st.kind === "failed";
+  const own = canOpenEntry(f.sel) || (!!f.sel?.retry && !!v.run);
   if (phone) {
     return (
       <>
-        <div className="sc-pgrid" data-grid={st.kind}>
-          {orig}
-          {st.slots.map((s) => (
-            <Slot key={s.key} v={v} s={s} phone />
-          ))}
-        </div>
-        {(st.kind === "done" || st.kind === "failed") && <SetActions v={v} phone />}
+        <BigSlide f={f} phone onOpen={onOpen} onPhotoAr={onPhotoAr} />
+        <Strip f={f} phone />
+        {own && (
+          <div className={`sc-pacts${f.sel?.retry ? " one" : ""}`} data-slide-acts>
+            <SlideActions v={v} f={f} phone onOpen={onOpen} />
+          </div>
+        )}
+        {setOn && (
+          <div className="sv-acts phone" data-set-acts>
+            <SetActions v={v} phone />
+          </div>
+        )}
         {hint && <span className="sv-under">{hint}</span>}
         <Poses v={v} phone />
       </>
     );
   }
   return (
-    <div className="sc-in">
-      <div className="sc-set" data-grid={st.kind}>
-        {orig}
-        <div className="sc-grid">
-          {st.slots.map((s) => (
-            <Slot key={s.key} v={v} s={s} phone={false} />
-          ))}
+    <div className="sc-view" data-grid={st.kind}>
+      <BigSlide f={f} phone={false} onOpen={onOpen} onPhotoAr={onPhotoAr} />
+      <Strip f={f} phone={false} />
+      {(own || setOn) && (
+        <div className="sc-acts" data-stage-acts>
+          {own && (
+            <div className="g" data-slide-acts>
+              <SlideActions v={v} f={f} phone={false} onOpen={onOpen} />
+            </div>
+          )}
+          {setOn && (
+            <div className="g" data-set-acts>
+              <SetActions v={v} phone={false} />
+            </div>
+          )}
         </div>
-      </div>
-      {(st.kind === "done" || st.kind === "failed") && <SetActions v={v} phone={false} />}
+      )}
       {st.kind === "failed" && v.run?.error && <span className="sc-under err">{v.run.error}</span>}
       {hint && <span className="sc-under">{hint}</span>}
     </div>
@@ -631,7 +812,13 @@ function SetBar({ st }: { st: { kind: string; made: number; n: number; sub: stri
 }
 
 // ── the mode ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-export default function CarouselMode({ phone, pane0 = "inputs" }: { phone: boolean; /** the phone tab it opens on (the golden renders each) */ pane0?: CarouselPane }) {
+export default function CarouselMode({ phone, pane0 = "inputs", stage0 }: {
+  phone: boolean;
+  /** the phone tab it opens on (the golden renders each) */
+  pane0?: CarouselPane;
+  /** CS1: the stage entry it opens on, as a click would pick it (the golden renders each) */
+  stage0?: string;
+}) {
   const v = useCar();
   useAmbient(v.d.photo?.url ?? null);
   const [picker, setPicker] = useState<{ anchor: DOMRect | null } | null>(null);
@@ -657,6 +844,34 @@ export default function CarouselMode({ phone, pane0 = "inputs" }: { phone: boole
   }, []);
   const pickerNode = picker && <PhotoPicker phone={phone} anchor={picker.anchor} current={v.d.photo?.url ?? null} onClose={() => setPicker(null)} />;
   const st = v.stage;
+  // CS1: which entry is big; Open → the lightbox (Video's) on the photo + the made slides — its own ← / → move the stage too
+  const f = useStageFocus(v, stage0);
+  const [photoAr, setPhotoAr] = useState<number | null>(null);
+  const [lb, setLb] = useState<string | null>(null);
+  const lbItems = carouselLightboxItemsOf({ entries: f.entries, run: v.run, name: v.cname, photoAr }) as unknown as LbItem[];
+  const lightbox = (
+    <Lightbox
+      items={lbItems}
+      openKey={lb && lbItems.some((x) => x.key === lb) ? lb : null}
+      onOpen={(k) => {
+        setLb(k);
+        if (k) f.pick(k);
+      }}
+    />
+  );
+  /** ← / → while the stage has focus (a click inside it, a thumb, an arrow); the lightbox owns its keys while open */
+  const onStageKey = (e: RKeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    const t = e.target as HTMLElement;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable) return;
+    e.preventDefault();
+    f.step(e.key === "ArrowRight" ? 1 : -1);
+  };
+  const pos = f.position && (
+    <span className="pos" data-pos>
+      {f.position}
+    </span>
+  );
 
   if (phone) {
     const tabs = carouselTabsOf(pane, v.running || st.kind === "done");
@@ -690,13 +905,14 @@ export default function CarouselMode({ phone, pane0 = "inputs" }: { phone: boole
             </>
           )}
           {pane === "stage" && (
-            <div className="sv-pstage sc-pstage">
+            <div className="sv-pstage sc-pstage" tabIndex={-1} onKeyDown={onStageKey} data-stage>
               <div className="hd">
                 <span className="t">{st.title}</span>
                 {st.subPhone && <span className="s">{st.subPhone}</span>}
+                {pos}
                 <SetBar st={st} />
               </div>
-              <StageBody v={v} phone onPick={openPicker} />
+              <StageBody v={v} f={f} phone onPick={openPicker} onOpen={setLb} onPhotoAr={setPhotoAr} />
               <SessionStrip v={v} phone />
             </div>
           )}
@@ -716,6 +932,7 @@ export default function CarouselMode({ phone, pane0 = "inputs" }: { phone: boole
           <RunButton v={v} phone onRan={() => setPane("stage")} />
         </div>
         {pickerNode}
+        {lightbox}
       </div>
     );
   }
@@ -728,18 +945,20 @@ export default function CarouselMode({ phone, pane0 = "inputs" }: { phone: boole
       <main className="sv-mid" aria-label={CAROUSEL_COPY.plan}>
         <PlanPane v={v} />
       </main>
-      <section className="sv-stage" aria-label={CAROUSEL_COPY.stage}>
+      <section className="sv-stage sc-stage" aria-label={CAROUSEL_COPY.stage} tabIndex={-1} onKeyDown={onStageKey} data-stage>
         <div className="sv-shd">
           <span className="t">{st.title}</span>
           {st.sub && <span className="s">{st.sub}</span>}
+          {pos}
           <SetBar st={st} />
         </div>
         <div className="sc-sbody">
-          <StageBody v={v} phone={false} onPick={openPicker} />
+          <StageBody v={v} f={f} phone={false} onPick={openPicker} onOpen={setLb} onPhotoAr={setPhotoAr} />
         </div>
         <SessionStrip v={v} phone={false} />
       </section>
       {pickerNode}
+      {lightbox}
     </div>
   );
 }

@@ -353,26 +353,51 @@
 .sc-pose .t.red{color:var(--m-red)}
 .sc-sbody{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;padding:0 16px;scrollbar-width:thin}
 .sc-sbody>.sv-drop{flex:1;margin:0 0 4px}
-.sc-in{margin:auto 0;display:flex;flex-direction:column;gap:12px;padding:6px 0}
-.sc-set{display:flex;gap:10px;align-items:flex-start}
-.sc-orig{position:relative;width:168px;height:224px;flex:none;border-radius:2px;overflow:hidden;background:var(--m-tile);box-shadow:var(--m-shadow)}
-.sc-orig img{width:100%;height:100%;object-fit:cover;object-position:50% 30%;display:block}
-.sc-orig .tl{position:absolute;left:7px;top:6px;color:#fff;font-size:11px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6)}
-.sc-grid{flex:1;min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.sc-slot{position:relative;aspect-ratio:3/4;box-sizing:border-box;border-radius:2px;overflow:hidden;border:1px dashed var(--m-faint)}
-.sc-slot img{width:100%;height:100%;object-fit:cover;display:block}
-.sc-slot .k{position:absolute;left:6px;top:5px;font-size:10.5px;font-weight:600;color:var(--m-mute);white-space:nowrap}
-.sc-slot.made{border:0;background:var(--m-tile)}
-.sc-slot.made .k{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
-.sc-slot.making{border:0;background:linear-gradient(90deg,var(--m-sel),var(--m-glass-3),var(--m-sel));background-size:200% 100%;animation:sv-sweep 1.4s linear infinite}
-.sc-slot.bad{border:1px solid color-mix(in srgb,var(--m-red) 40%,transparent);background:color-mix(in srgb,var(--m-red) 8%,transparent)}
-.sc-slot .dec{position:absolute;inset:0;padding:8px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;gap:6px}
-.sc-slot .dec .w{font-size:11.5px;line-height:1.35;color:var(--m-red);overflow:hidden;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical}
-.sc-slot .dec button{appearance:none;height:26px;padding:0 8px;border:0;border-radius:5px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
-  font-size:11.5px;font-weight:600;white-space:nowrap;cursor:pointer}
-.sc-slot .dec button:hover{background:var(--m-glass-2)}
-.sc-acts{display:flex;gap:8px;padding-left:178px}
-.sc-under{font-size:12px;line-height:1.4;color:var(--m-mute);padding-left:178px}
+/* CS1 (2026-10-25 — opus5-changes/2026-10-25-carousel-stage/BRIEF.md): ONE big slide — the selected entry at the largest
+   3:4 the pane allows (the pane is a size container: min(its height, its width × 4/3), never past the slide's 1200) — the
+   strip of the photo and every slot under it (3:4 thumbs 64 high, the Feed's ink ring on the selected one), then this
+   slide's actions · the set's (a hairline between), the line under. Hairline's own parts; no tokens of its own. */
+.sc-view{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:2px 0 8px}
+.sc-bigwrap{flex:1;min-height:180px;container-type:size;display:flex;align-items:center;justify-content:center}
+.sc-big{position:relative;height:min(100cqh,calc(100cqw * 4 / 3),1200px);aspect-ratio:3/4;flex:none;box-sizing:border-box;border-radius:2px;overflow:hidden;
+  background:var(--m-tile);box-shadow:var(--m-shadow);touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.sc-big img{width:100%;height:100%;object-fit:contain;display:block;background-position:center;background-size:contain;background-repeat:no-repeat}
+.sc-big.open{cursor:zoom-in}
+.sc-big .tl{position:absolute;left:8px;top:7px;color:#fff;font-size:11px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap;pointer-events:none}
+.sc-big.making{box-shadow:none}
+.sc-big.making img{object-fit:cover;opacity:.45}
+.sc-big .pg-bar{position:absolute;left:0;right:0;bottom:0;border-radius:0}
+.sc-big.wait{background:transparent;box-shadow:none;border:1px dashed var(--m-faint)}
+.sc-big.bad{background:color-mix(in srgb,var(--m-red) 8%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--m-red) 40%,transparent)}
+.sc-big.wait .tl,.sc-big.bad .tl{color:var(--m-mute);text-shadow:none}
+.sc-big .w{position:absolute;left:12px;right:12px;bottom:12px;font-size:12.5px;line-height:1.45;color:var(--m-red)}
+.sc-nav{appearance:none;position:absolute;top:50%;width:32px;height:32px;margin-top:-16px;padding:0;border:0;border-radius:6px;background:rgba(0,0,0,.28);color:#fff;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:opacity .15s ease}
+.sc-nav.l{left:8px}
+.sc-nav.r{right:8px}
+.sc-nav:hover{background:rgba(0,0,0,.45)}
+.sc-big:hover .sc-nav,.sc-nav:focus-visible{opacity:1}
+@media (hover:none){.sc-nav{opacity:1}}
+.sc-strip{position:relative;flex:none;height:64px;display:flex;gap:4px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}
+.sc-strip::-webkit-scrollbar{display:none;width:0;height:0}
+.sc-strip>:first-child{margin-left:auto}
+.sc-strip>:last-child{margin-right:auto}
+.sc-th{appearance:none;position:relative;width:48px;height:64px;flex:none;box-sizing:border-box;padding:0;border:0;border-radius:2px;overflow:hidden;background:var(--m-tile);cursor:pointer}
+.sc-th img{width:100%;height:100%;object-fit:cover;display:block}
+.sc-th.photo img{object-position:50% 30%}
+.sc-th.making img{opacity:.45}
+.sc-th.wait{background:transparent;border:1px dashed var(--m-faint)}
+.sc-th.bad{background:color-mix(in srgb,var(--m-red) 8%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--m-red) 40%,transparent)}
+.sc-th .pg-bar{position:absolute;left:0;right:0;bottom:0;border-radius:0}
+.sc-th .tg{position:absolute;left:0;right:0;bottom:3px;text-align:center;color:#fff;font-size:10px;font-weight:600;line-height:1;text-shadow:0 1px 2px rgba(0,0,0,.6);pointer-events:none}
+.sc-th.on::after{content:"";position:absolute;inset:0;border-radius:2px;box-shadow:inset 0 0 0 2px var(--m-ink);pointer-events:none}
+.sc-th:focus-visible{outline:2px solid var(--m-ink);outline-offset:-5px}
+.sc-stage:focus,.sc-pstage:focus{outline:none}
+.sv-shd .pos{margin-left:auto;flex:none;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.sc-acts{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px}
+.sc-acts .g{display:flex;flex-wrap:wrap;gap:8px}
+.sc-acts .g+.g{padding-left:8px;box-shadow:inset 1px 0 0 var(--m-edge-2)}
+.sc-under{flex:none;font-size:12px;line-height:1.4;color:var(--m-mute);text-align:center}
 .sc-under.err{color:var(--m-red)}
 .sv-session .tiles.stacks{gap:10px}
 .sv-session .t.stack{width:67px;background:transparent;overflow:visible}
@@ -637,9 +662,21 @@
   .sc-pstage .hd{position:relative;display:flex;align-items:baseline;gap:8px;min-width:0}
   .sc-pstage .hd>.pg-bar{left:0;right:0;bottom:-6px}
   .sc-pstage .hd .s{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--m-mute);font-variant-numeric:tabular-nums}
-  .sc-pgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
-  .sc-pgrid .sc-orig{width:auto;height:auto;aspect-ratio:3/4;box-shadow:0 0 0 2px var(--m-ink)}
-  .sc-pgrid .sc-orig .tl,.sc-pgrid .sc-slot .k{left:6px;top:5px;font-size:11px}
+  /* CS1: the big slide as wide as the pane (short phones: as tall as leaves the strip in view), the arrows always (36, a
+     44 target), the strip 56 high, this slide's actions 44 (two, or the Retry alone) over the set's */
+  .sc-bigwrap.phone{flex:none;min-height:0;container-type:normal}
+  /* 364 = what sits around it on the Stage tab, measured at 390 × 844: the header + the mode switch + the tabs + the
+     stage's header (144), the gap + the strip (68), the action bar (72), the tab bar (64), a little air */
+  .sc-bigwrap.phone .sc-big{width:min(100%,calc((100dvh - 364px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)) * 3 / 4));height:auto;box-shadow:none}
+  .sv.phone .sc-big .tl{font-size:12px}
+  .sv.phone .sc-nav{opacity:1;width:36px;height:36px;margin-top:-18px}
+  .sv.phone .sc-nav::before{content:"";position:absolute;inset:-4px}
+  .sc-strip.phone{height:56px}
+  .sc-strip.phone .sc-th{width:42px;height:56px}
+  .sc-pstage .hd .pos{margin-left:auto;flex:none;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+  .sc-pacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%}
+  .sc-pacts.one{grid-template-columns:minmax(0,1fr)}
+  .sc-pacts .sv-ol{height:44px;font-size:14px}
   .sc-pposes{display:flex;flex-direction:column}
   .sc-pposes .hd{padding:6px 0;font-size:13px;font-weight:600;color:var(--m-mute)}
   .sc-pposes .sc-pose{gap:10px;padding:7px 0}

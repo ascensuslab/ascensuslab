@@ -13,6 +13,9 @@
 //     ONE model run of Nano Banana 2 (POST /api/models/run) with the plan step's prompt and pictures for that slide and the
 //     edit step's own fixed fields (pinned against the definition in the golden)
 //   - the session strip's stacks, the phone's tabs (§9)
+//   - CS1 (2026-10-25): the stage as ONE big slide + a strip of the others (the photo first, then every slot in order),
+//     which one is big (the photo until the first slide lands, then the newest while the set is made; a click is kept),
+//     the "3 / 8" words, the lightbox's items (the photo + the made slides)
 
 import {
   CAROUSEL_READ_USD, CAROUSEL_STYLES, CAROUSEL_USD_PER_SLIDE, NANO_EDIT_MODEL, NOW_MAX, PER_STYLE, isCarouselStyle, isDeclinedReason, planSlides, readPlan,
@@ -117,7 +120,18 @@ export const CAROUSEL_COPY = {
   /** not drawn: a run that stopped before any slide (the read failed, say) */
   failedSub: (run: string) => `run ${run} · Nano Banana 2`,
   notMade: "Not made",
-  original: "The original",
+  /** CS1: the photo's entry in the strip, its corner label when big and the header's position */
+  photoEntry: "Photo",
+  /** CS1: the header's position — "3 / 8" */
+  position: (k: number, n: number) => `${k} / ${n}`,
+  /** CS1: the big slide's own actions (the set's stay as they were) */
+  open: "Open",
+  openTip: "Open it full size",
+  download: "Download",
+  downloadTip: "Download this picture, the original file",
+  prev: "Previous",
+  next: "Next",
+  strip: "The photo and the slides",
   hintFilled: "Change the plan and the slots and the price follow.",
   hintRunning: "You can leave the page: the set lands in Feed and History too.",
   hintRunningPhone: "You can leave: the set lands in Feed and History too.",
@@ -346,6 +360,8 @@ export type RunSlide = {
   error: string | null;
   /** made by a Retry */
   retried: boolean;
+  /** CS1: when it landed (its edit item's finishedAt, ms); null = not known (a Retry, a view without times) */
+  doneAt: number | null;
 };
 export type CarouselRun = {
   runId: string;
@@ -397,16 +413,17 @@ export function carouselRunOf(
     const out = it && isObj(it.outputs) ? it.outputs : {};
     const url = str(out.image) || str(out.url) || (Array.isArray(out.urls) ? str(out.urls[0]) : "") || null;
     const error = it && typeof it.error === "string" && it.error ? it.error : null;
+    const fin = typeof it?.finishedAt === "string" ? Date.parse(it.finishedAt) : NaN;
     let state: SlideState;
     if (st === "done" && url) state = "made";
     else if (st === "running") state = "making";
     else if (st === "failed" || st === "cancelled" || st === "skipped" || (st === "done" && !url)) state = isDeclinedReason(error) ? "declined" : "failed";
     else state = runStatus === "running" ? "waiting" : "failed";
-    const slide: RunSlide = { i, key: slideKey(b.style, b.n), style: b.style, n: b.n, sentence: b.sentence, prompt: b.prompt, images: b.images, state, url: state === "made" ? url : null, error: state === "failed" && !error && runStatus === "failed" ? str(view?.error) || null : error, retried: false };
+    const slide: RunSlide = { i, key: slideKey(b.style, b.n), style: b.style, n: b.n, sentence: b.sentence, prompt: b.prompt, images: b.images, state, url: state === "made" ? url : null, error: state === "failed" && !error && runStatus === "failed" ? str(view?.error) || null : error, retried: false, doneAt: state === "made" && Number.isFinite(fin) ? fin : null };
     const r = retries?.[String(i)];
     if (r && (state === "declined" || state === "failed")) {
       if (r.status === "running") return { ...slide, state: "making", retried: true };
-      if (r.status === "done" && r.url) return { ...slide, state: "made", url: r.url, error: null, retried: true };
+      if (r.status === "done" && r.url) return { ...slide, state: "made", url: r.url, error: null, retried: true, doneAt: null };
       return { ...slide, state: isDeclinedReason(r.error) ? "declined" : "failed", error: r.error ?? slide.error, retried: true };
     }
     return slide;
@@ -502,6 +519,129 @@ export function setZipFiles(photo: string | null, slides: readonly RunSlide[]): 
   const out: { url: string; name: string }[] = [];
   if (photo) out.push({ url: photo, name: `00-original.${ext(photo)}` });
   for (const s of slides) if (s.state === "made" && s.url) out.push({ url: s.url, name: `${String(s.i + 1).padStart(2, "0")}-${s.style}_${s.n}.${ext(s.url)}` });
+  return out;
+}
+
+// ── the stage as one big slide + the strip (slice CS1, 2026-10-25 — opus5-changes/2026-10-25-carousel-stage/BRIEF.md) ──
+// Daniel: "make the carousels more visible in studio … show bigger and i can like select which one i see and see miniature
+// icons of others". The strip: the photo first ("Photo"), then every slot in plan order with its state; one entry is big.
+export type StripEntry = {
+  /** "photo", or the slide's key ("now · 1") */
+  key: string;
+  kind: "photo" | "slide";
+  /** the slide's index in the plan; -1 = the photo */
+  i: number;
+  state: "photo" | SlideState;
+  /** the ORIGINAL picture (the photo, a made slide) — thumbs derive from it; null = none yet */
+  url: string | null;
+  /** its corner label when big: "Photo" / "now · 1" */
+  label: string;
+  /** a declined / failed slide's words */
+  words: string | null;
+  /** the slide's Retry is offered (carouselView.canRetry) */
+  retry: boolean;
+  /** when it landed (ms) — the newest is followed while the set is made; null = not known */
+  doneAt: number | null;
+};
+export const PHOTO_KEY = "photo";
+/** the stage's entries: the photo first (when there is one), then the slots as the stage view has them. The drop target
+ *  (no photo) has none. */
+export function carouselStripOf(o: { stage: CarouselStageView; run: CarouselRun | null; photo: string | null }): StripEntry[] {
+  if (o.stage.kind === "drop") return [];
+  const out: StripEntry[] = [];
+  if (o.photo) out.push({ key: PHOTO_KEY, kind: "photo", i: -1, state: "photo", url: o.photo, label: CAROUSEL_COPY.photoEntry, words: null, retry: false, doneAt: null });
+  for (const s of o.stage.slots) {
+    out.push({ key: s.key, kind: "slide", i: s.i, state: s.state, url: s.url, label: s.key, words: s.words, retry: s.retry, doneAt: o.run?.slides[s.i]?.doneAt ?? null });
+  }
+  return out;
+}
+/** the newest slide that landed: the latest `doneAt`; without times, the last made one in plan order. null = none yet */
+export function newestSlideOf(entries: readonly StripEntry[]): StripEntry | null {
+  let best: StripEntry | null = null;
+  for (const e of entries) {
+    if (e.kind !== "slide" || e.state !== "made") continue;
+    if (!best || (e.doneAt ?? -1) > (best.doneAt ?? -1) || ((e.doneAt ?? -1) === (best.doneAt ?? -1) && e.i > best.i)) best = e;
+  }
+  return best;
+}
+/** which entry is big: the run it belongs to, its key, and who chose it ("user" = a click / a key / an arrow / a swipe —
+ *  kept while that entry exists; "auto" = the stage's rule) */
+export type StageFocus = { run: string | null; key: string; by: "auto" | "user" };
+/** the stage's rule (Fable's call ◆ in the brief, plus the done case):
+ *   - a run new on the stage (or none yet): while the set is made → the newest slide that landed, else the photo; a set
+ *     already made (opened after it finished) → its FIRST made slide, else the photo
+ *   - the user's own pick is kept while it exists (no jumping after a click)
+ *   - the rule's pick follows the newest slide while the set is made; once it is done it stays where it was (no jump at
+ *     the end)
+ *  `making` = the run itself works (a Retry of one slide is not "the set being made"). Returns `prev` itself when nothing
+ *  changes (the component stores it during render — it settles in one pass); null = no entries (the drop target). */
+export function stageFocusOf(prev: StageFocus | null, o: { runId: string | null; entries: readonly StripEntry[]; making: boolean }): StageFocus | null {
+  const es = o.entries;
+  if (!es.length) return null;
+  const has = (k: string) => es.some((e) => e.key === k);
+  const first = es.find((e) => e.kind === "photo") ?? es[0];
+  const auto = (key: string): StageFocus => (prev && prev.run === o.runId && prev.by === "auto" && prev.key === key ? prev : { run: o.runId, key, by: "auto" });
+  const fresh = (): StageFocus => {
+    if (o.making) return auto((newestSlideOf(es) ?? first).key);
+    return auto((es.find((e) => e.kind === "slide" && e.state === "made") ?? first).key);
+  };
+  if (!prev || prev.run !== o.runId || !has(prev.key)) return fresh();
+  if (prev.by === "user") return prev;
+  return o.making ? auto((newestSlideOf(es) ?? first).key) : prev;
+}
+/** a click / a key / an arrow / a swipe: that entry is big, and stays */
+export const pickFocus = (runId: string | null, key: string): StageFocus => ({ run: runId, key, by: "user" });
+/** ← / → (and the arrows, the swipe): the neighbour's key, clamped at the ends (the lightbox's rule); null = none there */
+export function stepKeyOf(entries: readonly StripEntry[], key: string | null, d: 1 | -1): string | null {
+  const at = entries.findIndex((e) => e.key === key);
+  if (at < 0) return null;
+  const to = entries[at + d];
+  return to ? to.key : null;
+}
+/** the header's position: "Photo" for the photo, else "3 / 8" (the slide's place among the slides) */
+export function positionOf(entries: readonly StripEntry[], key: string | null): string {
+  const e = entries.find((x) => x.key === key);
+  if (!e) return "";
+  if (e.kind === "photo") return CAROUSEL_COPY.photoEntry;
+  const slides = entries.filter((x) => x.kind === "slide");
+  return CAROUSEL_COPY.position(slides.indexOf(e) + 1, slides.length);
+}
+const RATIOS: [number, number][] = [[1, 1], [4, 5], [3, 4], [2, 3], [9, 16], [5, 4], [4, 3], [3, 2], [16, 9]];
+/** a shape in words ("4:5"); an odd one as "0.82:1" */
+export function ratioWords(ar: number): string {
+  const r = RATIOS.find(([w, h]) => Math.abs(w / h - ar) < 0.01);
+  return r ? `${r[0]}:${r[1]}` : `${ar.toFixed(2)}:1`;
+}
+/** Open → the lightbox (Video's, unchanged): the photo + the made slides in the strip's order; a slide carries the photo as
+ *  its "Made from" (Side by side there). `photoAr` = the photo's measured shape (the slides are 3:4) */
+export function carouselLightboxItemsOf(o: { entries: readonly StripEntry[]; run: CarouselRun | null; name: string; photoAr?: number | null }): {
+  key: string; url: string; video: false; ar: number; ratio: string; id: string; name: string; seconds: 0;
+  sources: { label: string; meta: string; thumb: string | null; video: false; url: string }[]; info: { label: string; value: string }[]; file: { type: string; bytes: null }; thumb: string;
+}[] {
+  const ext = (u: string) => (/\.([a-z0-9]{2,4})$/i.exec(u.split("?")[0].split("#")[0])?.[1] ?? "jpg").toUpperCase();
+  const fileName = (u: string) => (u.split("?")[0].split("/").pop() ?? "").replace(/\.[a-z0-9]{2,5}$/i, "");
+  const photo = o.entries.find((e) => e.kind === "photo")?.url ?? null;
+  const short = o.run ? runShortId(o.run.runId) : null;
+  const slides = o.entries.filter((e) => e.kind === "slide");
+  const pa = o.photoAr && o.photoAr > 0 ? o.photoAr : 3 / 4;
+  const out: ReturnType<typeof carouselLightboxItemsOf> = [];
+  for (const e of o.entries) {
+    if (!e.url) continue;
+    if (e.kind === "photo") {
+      out.push({
+        key: e.key, url: e.url, video: false, ar: pa, ratio: ratioWords(pa), id: fileName(e.url), name: CAROUSEL_COPY.photoEntry, seconds: 0,
+        sources: [], info: short ? [{ label: "Run", value: short }] : [], file: { type: ext(e.url), bytes: null }, thumb: e.url,
+      });
+      continue;
+    }
+    if (e.state !== "made") continue;
+    out.push({
+      key: e.key, url: e.url, video: false, ar: 3 / 4, ratio: "3:4", id: short ? `${short} · ${e.key}` : e.key, name: `${o.name ? `${o.name} · ` : ""}${CAROUSEL_COPY.model}`, seconds: 0,
+      sources: photo ? [{ label: CAROUSEL_COPY.photoEntry, meta: fileName(photo), thumb: photo, video: false, url: photo }] : [],
+      info: [...(short ? [{ label: "Run", value: short }] : []), { label: "Slide", value: `${e.key} · ${slides.indexOf(e) + 1} of ${slides.length}` }],
+      file: { type: ext(e.url), bytes: null }, thumb: e.url,
+    });
+  }
   return out;
 }
 
