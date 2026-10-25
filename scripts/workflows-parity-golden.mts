@@ -764,19 +764,45 @@ const TODAY_UPLOAD_NAME = /^(Image\d+|Video1)-(face|body|expressions|outfit|back
 const extOf = (name: string) => /\.([a-z0-9]+)$/.exec(name)?.[1] ?? "";
 let videoRuns = 0;
 
-async function videoCase(c: GoldenCase, analyze: boolean, promptOverride?: string, bodiesFail = false): Promise<void> {
-  const tag = `${c.name} · analysis ${analyze ? "on" : "off"}${promptOverride !== undefined ? " · a hand-edited prompt" : ""}${bodiesFail ? " · the body-size call fails today = picture only raw" : ""}`;
+/** EX2 (2026-10-25): the case's first `k` references become Subject 1's EXTRAS (her pictures, role extra, each labelled as
+ *  the reference was) — today's path still sends them as misc (her pictures' URLs, the labels), the raw run names them by
+ *  id on the character entry (`extras`) and sends only the rest as `props`: the who step's extrasAsProps puts them back as
+ *  the job's first props, so both paths must ship the same bytes */
+function asHerExtras(seed: ReturnType<typeof seedVideo>, k: number): string[] {
+  const ids: string[] = [];
+  seed.props.slice(0, k).forEach((p, i) => {
+    const from = p.url.slice(OWN.length + 1);
+    const path = `characters/${UID}/${PEOPLE[0].id}/refs/extra-${i}.jpg`;
+    files.set(path, files.get(from)!);
+    const id = idOf("e7e7e7e7", i + 1);
+    seed.db.tables.character_assets.push({ ...assetRow(id, PEOPLE[0].id, "extra", own(path)), is_default: false, sort: i, label: p.label, for_use: "any" });
+    seed.props[i] = { url: own(path), label: p.label };
+    ids.push(id);
+  });
+  return ids;
+}
+async function videoCase(c: GoldenCase, analyze: boolean, promptOverride?: string, bodiesFail = false, herExtras = 0): Promise<void> {
+  const tag = `${c.name} · analysis ${analyze ? "on" : "off"}${promptOverride !== undefined ? " · a hand-edited prompt" : ""}${bodiesFail ? " · the body-size call fails today = picture only raw" : ""}${herExtras ? ` · EX2 her ${herExtras} extra${herExtras > 1 ? "s" : ""} = the first props` : ""}`;
   const answers = analysisAnswers(c);
   llmAnswers = { who: answers.who, bodies: answers.bodies, bodiesFail };
   // (a) today
   resetLog();
   const seedA = seedVideo(c);
+  if (herExtras) asHerExtras(seedA, herExtras);
   const a = await todayVideo(seedA.db, seedA.values, seedA.props, analyze, promptOverride);
   const logA = log;
   const analysisA = todayAnalysis as Any;
   // (b) the raw template
   resetLog();
   const seedB = seedVideo(c);
+  if (herExtras) {
+    const ids = asHerExtras(seedB, herExtras);
+    const rest = seedB.props.slice(herExtras);
+    const entries = seedB.values.characters as Obj[];
+    seedB.values.characters = [{ ...entries[0], extras: ids }, ...entries.slice(1)];
+    if (rest.length) seedB.values.props = rest;
+    else delete seedB.values.props;
+  }
   // V1: the body as inputs — the sizes today's stub answers (when the analysis is on and the call answers), else picture
   // only; the standard lines off (today's path has none)
   const figure = analyze && !bodiesFail ? (c.job.characters.find((g) => g.gender === "woman" && g.body && g.figure)?.figure ?? null) : null;
@@ -799,6 +825,13 @@ async function videoCase(c: GoldenCase, analyze: boolean, promptOverride?: strin
   }
   const rowA = gens(seedA.db)[0];
   const rowB = gens(seedB.db)[0];
+  if (herExtras) {
+    const who = step("who").outputs ?? {};
+    check(`${tag}: the who step — her extras out (labelled), the job's props = her extras first, then the run's own (the misc today's path sent)`,
+      same((who.extras as Obj[]).map((x) => [x.url, x.label]), seedB.props.slice(0, herExtras).map((x) => [x.url, x.label])) &&
+      same(((who.job as Obj).props as Obj[]).map((x) => [x.url, x.label]), seedA.props.map((x) => [x.url, x.label])) &&
+      same(((who.references as Obj).props as Obj[]).map((x) => x.url), seedA.props.map((x) => x.url)), { extras: who.extras, props: (who.job as Obj)?.props });
+  }
   check(`${tag}: the raw run's model step is linked to its deterministic row (a model run of the Wan 3.0 model), still running`,
     !!rowB && step("video").status === "running" && step("video").generation_id === rowB.id && run().status === "running" &&
     rowB.mode === "model" && rowB.model === "alibaba/wan-3.0-prime/reference-to-video", { step: step("video"), adv: b.adv, error: run().error });
@@ -903,9 +936,13 @@ for (const c of CASES) {
 await videoCase(CASES.find((c) => c.name.startsWith("04"))!, false, "@Image1 is the woman, @Image4 is the man; they swap into @Video1 as they are.");
 // a body-size call that fails today = picture only raw: the same prompt (no size words), the rest of the analysis as today
 await videoCase(CASES.find((c) => c.name.startsWith("02"))!, true, undefined, true);
-check("the Video template is the raw one, ONE Gemini call: measure → character → script → llm → script × 4 → model (version 4)",
+// EX2 (2026-10-25): her extras ride as the first props — 07-props with its first reference her extra (the analysis on: the
+// "Who is who" request, the uploads, the generateVideo body and the golden prompt byte for byte) and with both (off)
+await videoCase(CASES.find((c) => c.name.startsWith("07"))!, true, undefined, false, 1);
+await videoCase(CASES.find((c) => c.name.startsWith("07"))!, false, undefined, false, 2);
+check("the Video template is the raw one, ONE Gemini call: measure → character → script → llm → script × 4 → model (version 5 — EX2: the who step's extrasAsProps)",
   same(BUILTINS.video.steps.map((s) => s.kind), ["measure", "character", "script", "llm", "script", "script", "script", "script", "model"]) &&
-  BUILTINS.video.version === 4 && videoRuns === 16);
+  BUILTINS.video.version === 5 && BUILTINS.video.steps[1].with.extrasAsProps === true && videoRuns === 18);
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 // I. Image — swap-golden's a / b, the one-click path: character → llm{swap.prompt} → gpu{qwen21-bfs}
@@ -1101,7 +1138,57 @@ for (const c of imageCases) {
       && !("body" in (gens(dbA)[0].params.swap.refAssets ?? {})) && !("body" in (gens(dbB)[0].params.swap.refAssets ?? {})),
     { a: gens(dbA)[0]?.params.swap.refs, b: gens(dbB)[0]?.params.swap.refs });
 }
-check("the Image template is the raw one: character → script → llm → script → gpu (version 4 — AR1)", same(BUILTINS.image.steps.map((s) => s.kind), ["character", "script", "llm", "script", "gpu"]) && BUILTINS.image.version === 4);
+{
+  // EX1 (2026-10-25 — the slots are POSITIONS; her extras): her "Full sheet" extra in the Face slot + her "Tattoo" extra
+  // toggled on — BOTH paths (the MCP's startSwapJob with refAssets.face = the extra + extraAssets, the Image built-in with
+  // the same refAssets + extraAssets) send the same pictures in the same order (canvas, the full sheet as <image2>, body,
+  // expressions, the tattoo <image5>), the same writer request (the sheet's "kind ≠ slot" line under Daniel's person line,
+  // the tattoo's EXTRA line) and the same RunPod body; the rows keep her extras' ids (refAssets.extras).
+  llmAnswers = { text: `\n ${CONTINUATION} \n` };
+  const [X_FULL, X_TAT] = [idOf("a2a2a2a2", 7), idOf("a2a2a2a2", 8)];
+  const fullUrl = `characters/${UID}/${CHAR_Q}/refs/full-sheet.png`;
+  const tatUrl = `characters/${UID}/${CHAR_Q}/refs/tattoo.png`;
+  files.set(fullUrl, { bytes: await png(190, 170, 150, 128, 96), type: "image/png" });
+  files.set(tatUrl, { bytes: await png(60, 60, 60, 64, 64), type: "image/png" });
+  const withExtras = () => {
+    const db = seedImage();
+    db.tables.character_assets.push(
+      { ...assetRow(X_FULL, CHAR_Q, "extra", own(fullUrl)), is_default: false, sort: 0, label: "Full sheet" },
+      { ...assetRow(X_TAT, CHAR_Q, "extra", own(tatUrl)), is_default: false, sort: 1, label: "Tattoo" },
+    );
+    return db;
+  };
+  resetLog();
+  const dbA = withExtras();
+  const a = await startSwapJob(admin(dbA), UID, { characterId: CHAR_Q, canvasUrl: own(MOVED.canvas[1]), task: GOLDEN_TASK, seed: 23, deadlineMs: 285_000, extraParams: { via: VIA }, refAssets: { face: X_FULL }, extraAssets: [X_TAT] });
+  const logA = log;
+  resetLog();
+  const dbB = withExtras();
+  const b = await runBuiltin(dbB, BUILTINS.image, "builtin:image", { photo: own(MOVED.canvas[1]), characterId: CHAR_Q, task: GOLDEN_TASK, seed: 23, refAssets: { face: X_FULL }, extraAssets: [X_TAT] });
+  const logB = log;
+  const idsA = idsOf(dbA);
+  const idsB = idsOf(dbB);
+  const { sheetFor } = await import("@/lib/swap/sheet");
+  const { composeSystem: cs } = await import("@/lib/swapPrompt");
+  const { BFS_FULLBODY_TEMPLATE: TPL } = await import("@/lib/swap/bfsFullbodyTemplate");
+  const wantSystem = cs(sheetFor(TPL, ["canvas", { role: "head", kind: "extra", label: "Full sheet" }, "body", "expressions", { role: "extra", kind: "extra", label: "Tattoo" }])).system;
+  const sysOf = (body: Any) => (Array.isArray(body?.messages) ? body.messages.find((m: Any) => m.role === "system")?.content : undefined);
+  check("EX1 her full sheet in the Face slot + her Tattoo extra: BOTH run — one writer call and one job each",
+    a.ok && stepOf(dbB, b.runId, "swap").status === "running" && logA.llm.length === 1 && logB.llm.length === 1 && logA.runpod.length === 1 && logB.runpod.length === 1,
+    { a, run: runOf(dbB, b.runId).error, swap: stepOf(dbB, b.runId, "swap").status });
+  check("EX1 WIRE the writer's request = the MCP path's, byte for byte; its system = the sheet with \"- <image2> — here her \"Full sheet\"; use the face on it.\" and \"- <image5>: an EXTRA reference, \"Tattoo\" …\"",
+    same(logA.llm, logB.llm) && sysOf(logA.llm[0]) === wantSystem && wantSystem.includes('- <image2> — here her "Full sheet"; use the face on it.') && wantSystem.includes('- <image5>: an EXTRA reference, "Tattoo" — used for what it shows (the notes say what).'),
+    { same: same(logA.llm, logB.llm), sys: sysOf(logA.llm[0]) === wantSystem });
+  const wfA = JSON.parse(logA.runpod[0] ?? "null")?.input?.workflow;
+  const loadsA = wfA ? Object.values(wfA as Record<string, Any>).filter((n: Any) => n.class_type === "LoadImage").map((n: Any) => String(n.inputs.image).split("/").pop()) : [];
+  check("EX1 WIRE RunPod's /run body = the MCP path's, byte for byte (ids normalised); the full sheet in the head's LoadImage, the tattoo the 5th picture",
+    same(logA.runpod.map((x) => normText(x, idsA)), logB.runpod.map((x) => normText(x, idsB))) && !!wfA && String(wfA["475"]?.inputs?.image ?? "").endsWith("full-sheet.png") && loadsA.includes("tattoo.png"),
+    { loadsA, head: wfA?.["475"]?.inputs?.image });
+  check("EX1 the rows keep her extras' ids (params.swap.refAssets.extras) and the full sheet as the face's id, on both",
+    same(gens(dbA)[0]?.params.swap.refAssets?.extras, [X_TAT]) && same(gens(dbB)[0]?.params.swap.refAssets?.extras, [X_TAT]) && gens(dbA)[0]?.params.swap.refAssets?.face === X_FULL && gens(dbB)[0]?.params.swap.refAssets?.face === X_FULL,
+    { a: gens(dbA)[0]?.params.swap.refAssets, b: gens(dbB)[0]?.params.swap.refAssets });
+}
+check("the Image template is the raw one: character → script → llm → script → gpu (version 5 — EX1)", same(BUILTINS.image.steps.map((s) => s.kind), ["character", "script", "llm", "script", "gpu"]) && BUILTINS.image.version === 5);
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 // U. Upscale — upscale-golden's F: measure → model{byteplus/video/upscaler}; an uploaded clip at 720p, a finished video

@@ -39,12 +39,23 @@
 // default. No paid step downstream, no run row, a model given by reference → no consumer → the ★ defaults (today's
 // rule). The references say which picture won and why ({ assetId, url, for_use, rule }). consumerOf / knownForUse are
 // exported for the MCP (character_asset_update checks a model tag against the catalog with knownForUse).
+// EX1 (2026-10-25 — opus5-changes/2026-10-25-extras/BRIEFS.md "EX1"): a slot is a POSITION — refAssets { face, body,
+// expressions } may name ANY picture of hers (an id, or one of the user's URLs) in any slot: her full-sheet extra may be
+// the face. `kinds` says what each slot's picture is when it is one of hers (its kind, an extra's label) — the writers'
+// sheets read it ("kind ≠ slot"). Her extras: a person's `extras` (ids of her extra pictures, in order) → `extras`
+// [{ url, label, assetId }] (Subject 1's), appended by the built-ins before the run's own extras; references.extras and
+// refAssets.extras record them. AR1's solo / full keys and outputs are gone (an old run's refAssets naming them is read
+// without them — logged once).
+// EX2 (2026-10-25 — opus5-changes/2026-10-25-extras/BRIEFS.md "EX2"): `extrasAsProps` (the Wan built-in sets it) puts
+// Subject 1's extras into the JOB as its first labelled references — before the step's own `props`, within Wan's
+// MAX_PROPS 6 — so an extra IS a prop to Wan (the PROP line carries its label; compose's numbering untouched). Off (the
+// Image and Seedance built-ins): the job as before; the extras ride only in `extras` / `references.extras`.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { pickAsset, type AssetConsumer, type PickRule } from "@/lib/characters";
+import { EXTRA_ROLE, assetById, assetByUrl, extraLabelOf, pickAsset, type AssetConsumer, type PickRule } from "@/lib/characters";
 import { charactersDbError, getCharacterForUser, readUuid } from "@/lib/charactersServer";
 import { buildWanJob, isUserFile, type WanJobInput } from "@/lib/mcp/wanJobBuild";
-import { MAX_PEOPLE, checkJob, uploads } from "@/lib/wan/compose";
+import { MAX_PEOPLE, PROP_LABEL_ERROR, checkJob, propLabelOk, uploads } from "@/lib/wan/compose";
 import { CLIP_MISSING, readWanJob } from "@/lib/wan/request";
 import { WanJobError, hasPic, picUrl, type WanJob } from "@/lib/wan/types";
 import { getCatalogEntry, listCatalog } from "@/lib/models/catalog";
@@ -57,14 +68,20 @@ const F = (name: string, kind: NodeInput["kind"], label: string, description: st
   ({ name, label, description, kind, required: false, ...more });
 
 /** one person of the step: a character of the user's, its outfit (absent = its default, null = none), its picks (a
- *  role absent = the picker's picture; a body / expressions given as null = none of that role — ST4) */
+ *  slot absent = the picker's picture; a body / expressions given as null = none in that slot — ST4) */
 export type CharacterPick = {
   characterId: string;
   outfitId?: string | null;
-  /** AR1 (2026-10-24): + the sheet roles — solo / full go ONLY when picked (an id or one of the user's URLs; absent / null
-   *  = not sent; never the picker's), Subject 1's only (a video job never carries them) */
-  refAssets?: { face?: string; body?: string | null; expressions?: string | null; solo?: string | null; full?: string | null };
+  /** EX1: the picture per SLOT — any picture of hers (an id, or one of the user's URLs), whatever its kind */
+  refAssets?: { face?: string; body?: string | null; expressions?: string | null };
+  /** EX1: her extras to send (ids of her extra pictures — or their URLs), in order; Subject 1's go out as `extras` */
+  extras?: string[];
 };
+/** EX1: at most this many of her extras on one person (each model's own cap is checked where they are sent) */
+export const PERSON_EXTRAS_MAX = 10;
+/** EX1: AR1's sheet keys — an old run's refAssets naming them is read without them (said once in the log) */
+const GONE_SHEET_KEYS = ["solo", "full"] as const;
+let goneSheetsSaid = false;
 
 /** the step's `characters` → the picks, or the refusal (pure) */
 export function readPicks(v: unknown, fallbackId?: string | null): { ok: true; picks: CharacterPick[] } | { ok: false; error: string } {
@@ -83,16 +100,29 @@ export function readPicks(v: unknown, fallbackId?: string | null): { ok: true; p
       pick.outfitId = item.outfitId === "" ? null : (item.outfitId as string | null);
     }
     if (item.refAssets !== undefined && item.refAssets !== null) {
-      if (!isObj(item.refAssets)) return { ok: false, error: `characters[${i}].refAssets must be { face?, body?, expressions?, solo?, full? }.` };
+      if (!isObj(item.refAssets)) return { ok: false, error: `characters[${i}].refAssets must be { face?, body?, expressions? }.` };
       const r: CharacterPick["refAssets"] = {};
-      for (const role of ["face", "body", "expressions", "solo", "full"] as const) {
+      for (const role of ["face", "body", "expressions"] as const) {
         const x = item.refAssets[role];
         if (typeof x === "string" && x.trim()) r[role] = x.trim();
-        // ST4 (2026-10-17, the Studio's "No picture"): null = no picture of that role (body / expressions; the face is
+        // ST4 (2026-10-17, the Studio's "No picture"): null = no picture in that slot (body / expressions; the face is
         // required — a null face is ignored, her face goes as without a pick)
         else if (x === null && role !== "face") r[role] = null;
       }
+      const given = item.refAssets as Obj;
+      if (!goneSheetsSaid && GONE_SHEET_KEYS.some((k) => given[k] !== undefined && given[k] !== null)) {
+        goneSheetsSaid = true;
+        console.warn("[character] refAssets.solo / .full are read as absent since EX1 (2026-10-25): the sheets are her extras now.");
+      }
       pick.refAssets = r;
+    }
+    if (item.extras !== undefined && item.extras !== null) {
+      if (!Array.isArray(item.extras) || !item.extras.every((x) => typeof x === "string" && x.trim())) {
+        return { ok: false, error: `characters[${i}].extras must be a list of her extra pictures' ids.` };
+      }
+      const ids = [...new Set((item.extras as string[]).map((x) => x.trim()))];
+      if (ids.length > PERSON_EXTRAS_MAX) return { ok: false, error: `characters[${i}].extras: at most ${PERSON_EXTRAS_MAX} of her extras.` };
+      if (ids.length) pick.extras = ids;
     }
     picks.push(pick);
   }
@@ -107,9 +137,11 @@ async function firstId(q: PromiseLike<{ data: unknown; error: unknown }>): Promi
   const row = data[0] as { id?: unknown } | undefined;
   return row && typeof row.id === "string" ? row.id : null;
 }
-/** One of the user's character pictures by its URL (of `role`, of `characterId` when given) → its id; null = none. */
-export async function assetIdByUrl(admin: SupabaseClient, userId: string, url: string, role: string, characterId?: string | null): Promise<string | null> {
-  let q = admin.from("character_assets").select("id").eq("user_id", userId).eq("role", role).eq("url", url.trim());
+/** One of the user's character pictures by its URL (of `role` — null = any kind, EX1 —, of `characterId` when given) →
+ *  its id; null = none. */
+export async function assetIdByUrl(admin: SupabaseClient, userId: string, url: string, role: string | null, characterId?: string | null): Promise<string | null> {
+  let q = admin.from("character_assets").select("id").eq("user_id", userId).eq("url", url.trim());
+  if (role) q = q.eq("role", role);
   if (characterId) q = q.eq("character_id", characterId);
   return firstId(q.limit(1));
 }
@@ -210,11 +242,9 @@ async function consumerForStep(admin: SupabaseClient, userId: string, runId: str
 }
 
 const PICTURE_ROLES = ["face", "body", "expressions"] as const;
-/** AR1: the sheet roles (Subject 1's, only when picked) */
-const SHEET_ROLES_HERE = ["solo", "full"] as const;
-/** Subject 1's picture ids per role (startSwapJob's params.swap.refAssets): a picked id as given; a picked URL → the
- *  user's picture of that role with that URL (its id), none found → left out; no pick → the picker's for the consumer
- *  (E2; no consumer = the character's ★ default). */
+/** Subject 1's picture ids per slot (startSwapJob's params.swap.refAssets): a picked id as given; a picked URL → the
+ *  user's picture of hers with that URL (EX1: any kind — the slot is a position), none found → left out; no pick → the
+ *  picker's for the consumer (E2; no consumer = the character's ★ default). */
 async function pictureIds(admin: SupabaseClient, userId: string, characterId: string, pick: CharacterPick, use: AssetConsumer): Promise<Record<string, string>> {
   const character = characterId ? await getCharacterForUser(admin, userId, characterId) : null;
   const out: Record<string, string> = {};
@@ -222,7 +252,7 @@ async function pictureIds(admin: SupabaseClient, userId: string, characterId: st
     const v = pick.refAssets?.[role];
     if (v === null) continue; // ST4: no picture of that role
     if (v) {
-      const id = isUrl(v) ? await assetIdByUrl(admin, userId, v, role, characterId || null) : v;
+      const id = isUrl(v) ? await assetIdByUrl(admin, userId, v, null, characterId || null) : v;
       if (id) out[role] = id;
       continue;
     }
@@ -256,7 +286,7 @@ export const characterNode: NodeDef = {
   maxTimeoutS: 120,
   retryable: true,
   inputs: [
-    F("characters", "json", "People", "1–3 entries { characterId, outfitId? (an id or the picture's URL; absent = the character's default, null = none), refAssets? { face?, body?, expressions?, solo?, full? } (ids or URLs; null = none of that role; solo / full go only when picked) }; empty = the run's character.", {
+    F("characters", "json", "People", "1–3 entries { characterId, outfitId? (an id or the picture's URL; absent = the character's default, null = none), refAssets? { face?, body?, expressions? } (the picture per slot: any of hers — an id or a URL; null = none in that slot), extras? [ids of her extra pictures] }; empty = the run's character.", {
       minItems: 1,
       maxItems: MAX_PEOPLE,
       widget: "character",
@@ -267,6 +297,7 @@ export const characterNode: NodeDef = {
     F("notes", "textarea", "Notes", "What the analysis should make happen or keep; empty = the character's saved notes.", { nullable: true, maxLength: 10_000, widget: "notes" }),
     F("extra", "textarea", "Extra instruction", "Appended to the prompt as written; empty = the character's saved one.", { nullable: true, maxLength: 10_000, widget: "extra" }),
     F("describe", "boolean", "Describe the clip", "Add the clip's description to the prompt; empty = the character's saved setting.", { nullable: true, widget: "checkbox" }),
+    F("extrasAsProps", "boolean", "Her extras as references", "Subject 1's extras go into the job as its first labelled references (props), before `props` — Wan reads each as a picture with its label (the Wan built-in). Off = they ride in the `extras` output only.", { nullable: true, advanced: true }),
     F("need", "json", "Pictures needed", "The roles Subject 1 must have a picture for (face · body · expressions); a missing one is refused before anything is spent. The Image built-in needs the face only (AR1).", { nullable: true, maxItems: 3, advanced: true }),
   ],
   outputs: [
@@ -284,10 +315,10 @@ export const characterNode: NodeDef = {
     { key: "face", type: "image", description: "= image1: Subject 1's face picture" },
     { key: "body", type: "image", description: "= image2: Subject 1's body picture" },
     { key: "expressions", type: "image", description: "= image3: Subject 1's expression sheet" },
-    { key: "references", type: "json", description: "Subject 1's pictures as a job records them: face / body / expressions {assetId, url, for_use, rule}, outfit {id, name, url}, props [{url, label}]; solo / full when picked" },
-    // AR1: the sheet roles — only when picked in refAssets (never the picker's); null = not sent
-    { key: "solo", type: "image", description: "Subject 1's solo sheet (one front picture) when one was picked, else null" },
-    { key: "full", type: "image", description: "Subject 1's full sheet (face, expressions and body in one picture) when one was picked, else null" },
+    { key: "references", type: "json", description: "Subject 1's pictures as a job records them: face / body / expressions {assetId, url, for_use, rule}, outfit {id, name, url}, props [{url, label}], her extras [{assetId, url, label}]" },
+    // EX1: what each slot holds, and her extras
+    { key: "kinds", type: "json", description: "what Subject 1's picture in each slot is when it is one of hers: { face?, body?, expressions? } → { kind: face · body · expressions · extra, label? }" },
+    { key: "extras", type: "json", description: "Subject 1's extras picked in `extras`, in order: [{ url, label, assetId }] ([] = none)" },
   ],
   estimate: () => ({ usd: 0, estimated: false, text: "free", paidBy: "none" }),
   start: async (ctx, w): Promise<NodeStartResult> => {
@@ -307,6 +338,25 @@ export const characterNode: NodeDef = {
         if ("url" in b) backgroundUrl = b.url;
         else backgroundId = b.id;
       }
+      // EX1: Subject 1's extras — each one of HER extra pictures (by id, or by its URL), in the order picked. EX2: read
+      // before the builds — with `extrasAsProps` they are the job's first references (Subject 1's build takes them)
+      const wantExtras = picks.picks[0]?.extras ?? [];
+      const her = wantExtras.length || picks.picks[0]?.refAssets ? await getCharacterForUser(ctx.admin, ctx.userId, picks.picks[0].characterId) : null;
+      const herExtras: { url: string; label: string; assetId: string }[] = [];
+      for (const v of wantExtras) {
+        const a = assetById(her, v) ?? (isUrl(v) ? assetByUrl(her, v.trim()) : null);
+        // (no such character of the user's: her build below refuses it in its own words)
+        if (!her) break;
+        if (!a || a.role !== EXTRA_ROLE) return { ok: false, status: 400, error: `That extra isn't ${her.name || "the character"}'s (an id from her Extras pictures).` };
+        if (!herExtras.some((x) => x.assetId === a.id)) herExtras.push({ url: a.url, label: extraLabelOf(a), assetId: a.id });
+      }
+      const asProps = w.extrasAsProps === true && herExtras.length > 0;
+      if (asProps) {
+        const bad = herExtras.find((x) => !propLabelOk(x.label));
+        if (bad) return { ok: false, status: 400, error: `Her extra "${bad.label}" can't go to Wan as it is labelled: ${PROP_LABEL_ERROR} Rename it on her page.` };
+      }
+      const ownProps = Array.isArray(w.props) ? (w.props as WanJobInput["misc"]) : undefined;
+      const misc = asProps ? [...herExtras.map((x) => ({ url: x.url, label: x.label })), ...(ownProps ?? [])] : ownProps;
       for (const [i, p] of picks.picks.entries()) {
         let outfit = p.outfitId;
         if (typeof outfit === "string" && outfit) {
@@ -324,7 +374,7 @@ export const characterNode: NodeDef = {
           use,
           // the job's own parts ride on Subject 1's build
           ...(i === 0 && backgroundId ? { background_id: backgroundId } : {}),
-          ...(i === 0 && Array.isArray(w.props) ? { misc: w.props as WanJobInput["misc"] } : {}),
+          ...(i === 0 && misc ? { misc } : {}),
           ...(i === 0 && text(w.notes) !== undefined ? { notes: text(w.notes) } : {}),
           ...(i === 0 && text(w.extra) !== undefined ? { extra: text(w.extra) } : {}),
         };
@@ -345,17 +395,6 @@ export const characterNode: NodeDef = {
       const job = read.job;
       // the pictures the next steps need (the Image built-in: all three — the swap's rule, in its words)
       const need = Array.isArray(w.need) ? w.need.filter((r): r is "face" | "body" | "expressions" => r === "face" || r === "body" || r === "expressions") : [];
-      // AR1: Subject 1's sheets — only the ones picked (an id of hers of that role, or one of the user's own files)
-      const sheets: { solo: { id: string | null; url: string } | null; full: { id: string | null; url: string } | null } = { solo: null, full: null };
-      for (const role of SHEET_ROLES_HERE) {
-        const v = picks.picks[0]?.refAssets?.[role];
-        if (typeof v !== "string" || !v) continue;
-        const her = await getCharacterForUser(ctx.admin, ctx.userId, builds[0].characterId);
-        const mine = (her?.assets?.[role] ?? []).find((a) => a.id.toLowerCase() === v.toLowerCase() || a.url === v);
-        if (mine) sheets[role] = { id: mine.id, url: mine.url };
-        else if (isUrl(v) && isUserFile(v.trim(), ctx.userId)) sheets[role] = { id: await assetIdByUrl(ctx.admin, ctx.userId, v, role, builds[0].characterId || null), url: v.trim() };
-        else return { ok: false, status: 400, error: `That ${role} sheet isn't ${her?.name || "the character"}'s (an id from her pictures, or one of your own files).` };
-      }
       const subject1 = job.characters[0];
       const lacking = need.find((role) => !subject1 || !hasPic(subject1[role]));
       if (lacking) {
@@ -397,11 +436,18 @@ export const characterNode: NodeDef = {
           b?.rule ? { rule: pickedHere ? ("picked" as const) : b.rule } : {},
         );
       });
-      for (const role of SHEET_ROLES_HERE) {
-        const sh = sheets[role];
-        if (!sh) continue;
-        references[role] = { assetId: sh.id, url: sh.url, rule: "picked" };
-        if (sh.id) refAssets[role] = sh.id;
+      // EX1: what each slot's picture is (one of hers: its kind, an extra's label) — the writers' "kind ≠ slot"
+      const kinds: Partial<Record<(typeof PICTURE_ROLES)[number], { kind: string; label?: string }>> = {};
+      const herNow = her ?? (await getCharacterForUser(ctx.admin, ctx.userId, builds[0].characterId));
+      PICTURE_ROLES.forEach((role, k) => {
+        const url = [face, body, expressions][k];
+        if (!url) return;
+        const a = assetById(herNow, refAssets[role] ?? null) ?? assetByUrl(herNow, url);
+        if (a && a.url === url) kinds[role] = { kind: a.role, ...(a.role === EXTRA_ROLE ? { label: extraLabelOf(a) } : {}) };
+      });
+      if (herExtras.length) {
+        references.extras = herExtras.map((x) => ({ assetId: x.assetId, url: x.url, label: x.label }));
+        (refAssets as Record<string, unknown>).extras = herExtras.map((x) => x.assetId);
       }
       const outfitUrl = subject1 && hasPic(subject1.outfit) ? picUrl(subject1.outfit) : "";
       if (outfitUrl) references.outfit = outfitUrls.has(0) ? { id: null, name: null, url: outfitUrl } : (built.outfit ?? { id: null, name: null, url: outfitUrl });
@@ -411,7 +457,7 @@ export const characterNode: NodeDef = {
         outputs: {
           job, characterId: builds[0].characterId, characterIds, refs, settings, refAssets,
           image1: face, image2: body, image3: expressions, face, body, expressions, references,
-          solo: sheets.solo?.url ?? null, full: sheets.full?.url ?? null,
+          kinds, extras: herExtras,
         },
       };
     } catch (e) {

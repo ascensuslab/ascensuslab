@@ -16,9 +16,12 @@
 //     prepared run is cancelled. The stage follows it: the run view every 3 s (the steps, the outputs) and the model row
 //     (useModelRuns — the row carries the workflow stamp) for the finished video.
 //   - Reuse: a run's inputs back on the page (its view: the clip, the character entry, the note, the prompt, the settings).
+//   - EX2 (2026-10-25): a slot holds ANY picture of hers (pickAssetFor finds it in every kind); her extras are toggles
+//     (`herExtras` — Wan: the first props, ≤ 6 with them; Seedance: after the outfit) sent as the character entry's
+//     `extras` by Prepare and Run, put back by Reuse (by id) and Open in the Studio (fromRow.videoFromRow).
 
 import { useEffect, useSyncExternalStore } from "react";
-import { fetchCharacters, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
+import { EXTRA_ROLE, assetById, assetByUrl, extraLabelOf, fetchCharacters, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { posterUrlOf } from "@/lib/poster";
 import { uploadFile } from "@/lib/uploadClient";
@@ -33,9 +36,10 @@ import {
   type OutfitLike, type PrepareAnswer, type Picks, type RolePick, type StudioKey, type StudioModel,
 } from "@/components/studio/prepareView";
 import {
-  DEFAULT_SETTINGS, MAX_PROPS, STUDIO_COPY, isOverCap, simplePromptOf, outfitSigOf, prepStepsOf, propLabelOf, readStudioParams, runBodyOf, sentSecondsOf, settingsFromPrepared, withProp,
+  DEFAULT_SETTINGS, MAX_PROPS, STUDIO_COPY, isOverCap, simplePromptOf, outfitSigOf, prepStepsOf, propLabelOf, readStudioParams, runBodyOf, sentSecondsOf, settingsFromPrepared, toggledVideoExtras, withProp,
   type Background, type OutfitChoice, type PrepPhase, type PreparedState, type Prop, type Settings, type StageRun, type StudioClip,
 } from "@/components/studio/studioView";
+import type { HerExtra } from "@/components/studio/imageView";
 import { fetchWardrobe } from "@/lib/wardrobe";
 import { prepareBodyOf } from "@/components/studio/prepareView";
 import { OPEN_COPY, videoFromRow, type Opened } from "@/components/studio/fromRow";
@@ -57,6 +61,8 @@ export type VideoDraft = {
   /** Wan only (ST3 scope extension): the labelled props (≤ 6) and the background (null = keep the clip's) */
   props: Prop[];
   background: Background | null;
+  /** EX2: her extras toggled on, in the order toggled (Wan: before the props, ≤ 6 with them; Seedance: after the outfit) */
+  herExtras: HerExtra[];
   prompt: string;
   prepared: PreparedState | null;
   settings: Record<StudioKey, Settings>;
@@ -71,7 +77,7 @@ export type VideoDraft = {
   opened: Opened | null;
 };
 const emptyDraft = (model: StudioKey = "wan"): VideoDraft => ({
-  v: 1, model, clip: null, characterId: null, picks: {}, outfit: { mode: "auto", byHand: null }, note: "", voice: null, props: [], background: null, prompt: "",
+  v: 1, model, clip: null, characterId: null, picks: {}, outfit: { mode: "auto", byHand: null }, note: "", voice: null, props: [], background: null, herExtras: [], prompt: "",
   prepared: null, settings: { wan: { ...DEFAULT_SETTINGS.wan }, seedance: { ...DEFAULT_SETTINGS.seedance } }, prep: { state: "idle" }, runId: null, handoff: null, sound: true, opened: null,
 });
 
@@ -132,7 +138,7 @@ function load(user: string): VideoDraft | null {
     const d = JSON.parse(raw) as VideoDraft;
     if (!d || d.v !== 1 || !studioModelOf(d.model)) return null;
     const base = emptyDraft(d.model);
-    return { ...base, ...d, opened: d.opened ?? null, props: Array.isArray(d.props) ? d.props.slice(0, MAX_PROPS) : [], background: d.background ?? null, settings: { wan: { ...base.settings.wan, ...d.settings?.wan }, seedance: { ...base.settings.seedance, ...d.settings?.seedance } } };
+    return { ...base, ...d, opened: d.opened ?? null, props: Array.isArray(d.props) ? d.props.slice(0, MAX_PROPS) : [], background: d.background ?? null, herExtras: Array.isArray(d.herExtras) ? d.herExtras : [], settings: { wan: { ...base.settings.wan, ...d.settings?.wan }, seedance: { ...base.settings.seedance, ...d.settings?.seedance } } };
   } catch {
     return null;
   }
@@ -276,7 +282,7 @@ async function openFrom(id: string, why: string): Promise<void> {
   }
   set((s) => ({ ...s, opening: null, openError: null }));
   setDraft((x) => ({
-    ...x, model: "wan", clip: { ...r.clip, poster: posterUrlOf(r.clip.url) }, characterId: r.characterId, picks: r.picks, outfit: r.outfit, note: r.note, props: r.props,
+    ...x, model: "wan", clip: { ...r.clip, poster: posterUrlOf(r.clip.url) }, characterId: r.characterId, picks: r.picks, outfit: r.outfit, note: r.note, props: r.props, herExtras: r.herExtras,
     background: r.background, prompt: r.prompt, settings: { ...x.settings, wan: r.settings }, prepared: null, prep: { state: "idle" }, runId: null, opened: r.opened,
   }));
   const named = [r.outfit.byHand?.url, r.background?.url].filter((u): u is string => !!u);
@@ -302,7 +308,7 @@ async function openFrom(id: string, why: string): Promise<void> {
 export function chooseCharacter(id: string): void {
   const c = characterOf(id);
   const m = studioModelOf(S.draft.model) ?? STUDIO_MODELS[0];
-  setDraft((x) => ({ ...x, characterId: id, picks: c ? defaultPicks(c, m.model) : {}, outfit: { mode: "auto", byHand: null } }));
+  setDraft((x) => ({ ...x, characterId: id, picks: c ? defaultPicks(c, m.model) : {}, outfit: { mode: "auto", byHand: null }, herExtras: [] }));
   set((s) => ({ ...s, askCharacter: false }));
 }
 export const closeAskCharacter = () => set((s) => ({ ...s, askCharacter: false }));
@@ -329,10 +335,26 @@ export function simplePrompt(): void {
   if (d.prepared && !d.prepared.cancelled) cancelQuietly(d.prepared.runId);
   setDraft((x) => ({ ...x, prompt: text, prepared: null, prep: { state: "idle" } }));
 }
+/** a picture of hers into a slot — EX2: any kind (a slot is a position: her full-sheet extra may be the face) */
 export function pickAssetFor(role: CharacterRole, assetId: string): void {
   const c = characterOf(S.draft.characterId);
-  const a = c?.assets?.[role]?.find((x) => x.id === assetId);
+  const a = assetById(c, assetId);
   if (a) pickPicture(role, pickOfAsset(a, "picked"));
+}
+/** EX2: one of her extras toggled in the Extras row (on → off; off → on at the end while one more fits — Wan: with the
+ *  props, ≤ 6; Seedance: its extrasMax) */
+export function toggleHerExtra(assetId: string): void {
+  const d = S.draft;
+  const c = characterOf(d.characterId);
+  const a = assetById(c, assetId);
+  if (!a || a.role !== EXTRA_ROLE) return;
+  const m = studioModelOf(d.model) ?? STUDIO_MODELS[0];
+  const next = toggledVideoExtras(m, d.herExtras, a, m.key === "wan" ? d.props.length : 0);
+  if (next.length === d.herExtras.length && !d.herExtras.some((x) => x.assetId === a.id)) {
+    toast({ kind: "err", title: "Not added", detail: m.key === "wan" ? STUDIO_COPY.refsFull : STUDIO_COPY.extrasFull(m.extrasMax) });
+    return;
+  }
+  setDraft((x) => ({ ...x, herExtras: next }));
 }
 export function pictureFromLibrary(role: CharacterRole): void {
   const c = characterOf(S.draft.characterId);
@@ -349,7 +371,9 @@ export function pictureUpload(role: CharacterRole, file: File): void {
     .catch((e: unknown) => toast({ kind: "err", title: "Not added", detail: `${file.name}: ${e instanceof Error ? e.message : String(e)}` }));
 }
 export function setModel(k: StudioKey): void {
-  setDraft((x) => ({ ...x, model: k }));
+  // EX2: her extras kept, within the new model's room (Wan: ≤ 6 with the props)
+  const m = studioModelOf(k) ?? STUDIO_MODELS[0];
+  setDraft((x) => ({ ...x, model: k, herExtras: x.herExtras.slice(0, m.key === "wan" ? Math.max(0, Math.min(m.extrasMax, MAX_PROPS - x.props.length)) : m.extrasMax) }));
 }
 export const setNote = (note: string) => setDraft((x) => ({ ...x, note }));
 export const setPrompt = (prompt: string) => setDraft((x) => ({ ...x, prompt }));
@@ -421,14 +445,14 @@ export function propFromLibrary(): void {
     onPick: (item) => {
       if (!item) return;
       const name = displayNameOf(item);
-      setDraft((x) => ({ ...x, props: withProp(x.props, { url: item.url, label: propLabelOf(name), name }) }));
+      setDraft((x) => ({ ...x, props: withProp(x.props, { url: item.url, label: propLabelOf(name), name }, x.herExtras.length) }));
     },
   });
 }
 export function propUpload(file: File): void {
   if (!file.type.startsWith("image/")) return toast({ kind: "err", title: "Not added", detail: `${file.name}: a prop is a picture file` });
   uploadFile(file)
-    .then((url) => setDraft((x) => ({ ...x, props: withProp(x.props, { url, label: propLabelOf(file.name), name: file.name }) })))
+    .then((url) => setDraft((x) => ({ ...x, props: withProp(x.props, { url, label: propLabelOf(file.name), name: file.name }, x.herExtras.length) })))
     .catch((e: unknown) => toast({ kind: "err", title: "Not added", detail: `${file.name}: ${e instanceof Error ? e.message : String(e)}` }));
 }
 export const setPropLabel = (i: number, label: string) =>
@@ -527,7 +551,7 @@ export function prepare(): void {
   const body = prepareBodyOf(m, {
     clip: d.clip.url, characterId: d.characterId, picks: d.picks, outfitId: outfit.id ?? outfit.url ?? null,
     voice: m.key === "seedance" ? (d.voice?.url ?? null) : null, note: d.note, id,
-    props: d.props, backgroundId: d.background?.id ?? null,
+    props: d.props, backgroundId: d.background?.id ?? null, herExtras: d.herExtras,
   });
   void (async () => {
     try {
@@ -617,7 +641,7 @@ export async function run(price: { seconds: number; usd: number }): Promise<void
     let clip = p && !p.cancelled && p.model === m.key && p.clipAsked === d.clip.url && p.clipUsed ? p.clipUsed : d.clip.url;
     if (clip === d.clip.url && isOverCap(m, d.clip.seconds)) clip = await trimClip(d.clip.url, m.cap);
     const { ref, body } = runBodyOf(
-      { model: m, clip, characterId: c.id, picks: d.picks, outfit: outfitChoiceOf(d), note: d.note, prompt: d.prompt, settings: st, voice: d.voice?.url ?? null, props: d.props, background: d.background },
+      { model: m, clip, characterId: c.id, picks: d.picks, outfit: outfitChoiceOf(d), note: d.note, prompt: d.prompt, settings: st, voice: d.voice?.url ?? null, props: d.props, background: d.background, herExtras: d.herExtras },
       id,
     );
     await runWorkflow(ref, body);
@@ -664,9 +688,15 @@ export async function reuse(id: string): Promise<void> {
       continue;
     }
     if (typeof r !== "string") continue;
-    const a = c?.assets?.[role]?.find((x) => x.id === r || x.url === r);
+    // EX2: any picture of hers (a slot is a position), by its id or its URL
+    const a = assetById(c, r) ?? assetByUrl(c, r);
     picks[role] = a ? pickOfAsset(a, "picked") : { url: r, assetId: null, name: null, forUse: "any", star: false, rule: "picked" };
   }
+  // EX2: her extras by id (one no longer hers is left out)
+  const herExtras: HerExtra[] = (Array.isArray(person.extras) ? (person.extras as unknown[]) : []).flatMap((x) => {
+    const a = typeof x === "string" ? assetById(c, x) : null;
+    return a && a.role === EXTRA_ROLE ? [{ assetId: a.id, url: a.url, label: extraLabelOf(a) }] : [];
+  });
   const who = Array.isArray(b.steps) ? (b.steps as Obj[]).find((s) => s.key === "who") : undefined;
   const whoRefs = who && isObj(who.outputs) && isObj(who.outputs.references) ? who.outputs.references : {};
   const ofit = isObj(whoRefs.outfit) ? whoRefs.outfit : null;
@@ -703,6 +733,7 @@ export async function reuse(id: string): Promise<void> {
     note: typeof inputs.extra === "string" ? inputs.extra : "",
     props,
     background,
+    herExtras,
     prompt: sent,
     prepared: null,
     prep: { state: "idle" },

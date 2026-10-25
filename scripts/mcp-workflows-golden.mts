@@ -1218,14 +1218,14 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   const tn = wf.nodeView(REAL_REG.template) as Any;
   check("R the other kinds get no rules sentence (template: its own description only)", !tn.description?.includes("Rules:") && !tn.description?.includes("RAW: the fields"), tn.description);
 
-  // get_workflow on the REAL system workflows (version 4)
+  // get_workflow on the REAL system workflows (the Video's version 5 — EX2: the who step's extrasAsProps; was 4)
   reset();
   const h = await harness({ deps: engine({ builtins: () => REAL.BUILTINS, registry: () => REAL_REG }) });
   const g = sc(await h.call("get_workflow", { id: "builtin:video" }));
   const vdef = REAL.BUILTINS.video;
   const vstep = (k: string) => vdef.steps.find((s) => s.key === k)!;
-  check("R get_workflow builtin:video: the definition WHOLE, exactly as the system one (version 4; every text and script in full — nothing cut or scrubbed)",
-    same(g.definition, vdef) && g.version === 4 && g.system === true && g.read_only === true &&
+  check("R get_workflow builtin:video: the definition WHOLE, exactly as the system one (version 5; every text and script in full — nothing cut or scrubbed)",
+    same(g.definition, vdef) && g.version === 5 && g.system === true && g.read_only === true &&
     g.definition.steps.find((s: Any) => s.key === "prompt").with.code === vstep("prompt").with.code && String(vstep("prompt").with.code).length > 20_000 &&
     g.definition.steps.find((s: Any) => s.key === "analysis").with.system === vstep("analysis").with.system, { version: g.version, keys: Object.keys(g) });
   const calls0 = g.calls as Any[];

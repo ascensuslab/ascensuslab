@@ -671,7 +671,38 @@ the settings line says "body: …"), MCP `run_workflow` (the same function). No 
 Elena's look (bust massive · waist thin · hips wide · butt big, the lines on, clingy off) is seeded by Fable (the SQL in
 `opus5-changes/2026-10-14-trending-hub/v1/NOTES.md`).
 
-## Roles: the solo and full sheets (AR1, 2026-10-24)
+## Roles: Face · Body · Expressions · Extras (EX1, 2026-10-25 — supersedes AR1's solo / full below)
+Daniel: "in the character, there should be face, body, expressions, and like extra … that's where everything else will go
+… sometimes it can be face, sometimes it can be a full character sheet." Brief: `opus5-changes/2026-10-25-extras/BRIEFS.md`
+"EX1"; notes `ex1/NOTES.md`. Migration `supabase/phase-bp-extras.sql` (FOR DANIEL TO REVIEW AND RUN; Fable applies on
+"apply"): every `solo` row → `extra` labelled "Solo sheet", every `full` row → `extra` "Full sheet" (their own label kept,
+no ★, nothing else touched), then the role check = `('face','body','expressions','extra')`.
+- **Four kinds, never another**: `CharacterRole` = face · body · expressions · **extra**; a new kind of picture is an extra with
+  a label. `JOB_ROLES` = the three SLOTS (face, body, expressions — the only kinds with a ★ default). An **extra REQUIRES a
+  label** (1–80, one line — the E2 `label` column; "An extra needs a label.") and **never holds a ★** (the first one too;
+  `make_default` / `is_default` refused: "An extra is never the main picture …"; an extra's label cannot be cleared). The
+  writers (`charactersServer.addCharacterAsset` / `updateCharacterAsset`) refuse both — the route answers 400, the MCP a
+  refusal (`AssetRefusal`).
+- **Before phase-bp runs**: the reader (`characters.readAssetRow` — every read: `groupAssets`, the asset reads) shows a
+  solo / full row AS an extra (role `extra`, its label or "Solo sheet" / "Full sheet", no ★), so nothing breaks; `GET
+  /api/characters/roles` answers `{ roles, extras: false, words: "the extras migration is not applied yet" }` from a no-write
+  probe (`charactersServer.extrasApplied` — AR1's: an insert for a character id that does not exist; the CHECK answers 23514
+  before the foreign key's 23503), and the character page answers an upload to Extras with "Not added · the extras migration
+  is not applied yet" BEFORE anything is asked or uploaded; the route / the MCP map a 23514 on an extra to the same words.
+- **The character page**: Face · Body · Expression sheet · **Extras** ("Anything else of hers: a sheet, an angle, a tattoo, a
+  prop she carries. Each one gets a label; the Studio lists them under every slot and as toggles.") — any number of extras,
+  all at the version size (no "Main"), in sort order; each tile = the thumb, its label in place under it (an input, the E2
+  PATCH on blur / Enter; an empty one is not saved), its for_use tag ("Every model" untagged); the tile menu without "Make it
+  the main one" and without the Name field. Add = Upload (the file picker, a drop) → a card per picture with the label field
+  ("What is it? (required)"), Add · Cancel — the file goes up only with its label.
+- **A slot is a POSITION, not a kind** (the Studio, the MCP, the workflows): `refAssets {face, body, expressions}` may name ANY
+  picture of hers (an id, or one of the user's URLs) in any slot — the character node, `swapSlots.resolveSwapSlots` and
+  `wanJobBuild.readRef` all take any kind; the kind only sets the default. Her extras go by id: the character item's `extras`
+  (the node's output `extras` [{url, label, assetId}], `references.extras`, `refAssets.extras`), the Image built-ins'
+  `extraAssets`, the MCP's `generate_image character_extras`. The writers' sheets say a slot holding another kind
+  (docs/SWAP_PROMPT.md "EX1").
+
+## Roles: the solo and full sheets (AR1, 2026-10-24 — SUPERSEDED by EX1 above: they are extras now)
 Daniel: "… easily accessible to the character references for that character … multiple choices … maybe for some model it's
 better to have just one, just front view." `character_assets.role` gains two roles — migration
 `supabase/phase-bi-sheet-roles.sql` (FOR DANIEL TO REVIEW AND RUN; the check widened from face / body / expressions to

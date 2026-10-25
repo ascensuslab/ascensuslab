@@ -11,9 +11,13 @@
 // them to src/lib/imageEdit/*.ts); the logic is in the open (./scripts/image-edit/*.js). The model step's model is the
 // `model` input (its exact ports are known when the run reaches it); the dry run prices it on the user's key (QP1 — the
 // model and its settings resolve from the inputs).
+// EX1 (2026-10-25, version 2 — opus5-changes/2026-10-25-extras/BRIEFS.md): the three slots are POSITIONS (refAssets may
+// name any picture of hers in any slot); her extras (`extraAssets`) go after the clothing with their labels, before the
+// run's own `extras`; the message script reads the slots' kinds (`kinds`) and the crossing suffixes (`cross`). AR1's solo
+// / full are gone.
 import { MODELS } from "@/lib/llm-models";
 import { EDIT_MODELS, EDIT_MODEL_FACTS, EDIT_PROMPT_MAX } from "@/lib/imageEdit/models";
-import { EDIT_FIRST, EDIT_LINES, EDIT_NAMING, EDIT_SHEET } from "@/lib/imageEdit/sheet";
+import { EDIT_CROSS, EDIT_FIRST, EDIT_LINES, EDIT_NAMING, EDIT_SHEET } from "@/lib/imageEdit/sheet";
 import { MODEL_RUN_TIMEOUT_MS } from "@/lib/wanSettle";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 import { SCRIPTS } from "./scripts.generated";
@@ -25,12 +29,13 @@ export const EDIT_WRITER = { temperature: 0.4, max_tokens: 2048, seed: 0 } as co
 export const definition: WorkflowDefinition = {
   name: "Image · Edit",
   slug: "image-edit",
-  version: 1,
-  description: "A photo, a character (the face, body, expressions, solo / full sheet versions you pick — each one optional), clothing on or off, extras, notes — the pictures in order and the writer's request built by a script, the prompt written by Gemini 3.8 Flash for the chosen model (a hand-written prompt skips it), then one edit by Nano Banana 2, Grok Imagine Image 2.0 or GPT Image 2 on your key, the photo first in its picture list.",
+  version: 2,
+  description: "A photo, a character (the picture per slot — any of hers in the Face, Body and Expressions slots, each one optional — and the extras of hers you pick), clothing on or off, extras, notes — the pictures in order and the writer's request built by a script, the prompt written by Gemini 3.8 Flash for the chosen model (a hand-written prompt skips it), then one edit by Nano Banana 2, Grok Imagine Image 2.0 or GPT Image 2 on your key, the photo first in its picture list.",
   inputs: [
     { key: "photo", type: "image", widget: "photo", label: "Photo", required: true, note: "the picture the model edits — the person in it becomes her" },
     { key: "characterId", type: "character", widget: "character", label: "Character", required: true, roles: ["face", "body", "expressions"] },
-    { key: "refAssets", type: "json", widget: "refs", label: "Versions", note: "the picked version per role (★ default when empty); null = that role is not sent — the face too" },
+    { key: "refAssets", type: "json", widget: "refs", label: "Versions", note: "the picture per slot — any of hers (★ default when empty); null = that slot is not sent, the face too" },
+    { key: "extraAssets", type: "json", widget: "refs", label: "Her extras", required: false, maxItems: 5, note: "her extra pictures to send (their ids), each with its label, after the clothing" },
     { key: "outfitId", type: "outfit", widget: "outfit", label: "Clothing", required: false, note: "an outfit picture; the clothing switch = send it or not" },
     { key: "extras", type: "list", item: "image", widget: "refs-grid", label: "Extras", maxItems: 5 },
     { key: "task", type: "text", widget: "notes", label: "Notes", maxLength: 2000, note: "what to change; the prompt is written from it + the pictures" },
@@ -44,7 +49,7 @@ export const definition: WorkflowDefinition = {
   steps: [
     {
       key: "who", kind: "character", title: "Character",
-      with: { characters: [{ characterId: "$inputs.characterId", outfitId: "$inputs.outfitId", refAssets: "$inputs.refAssets" }] },
+      with: { characters: [{ characterId: "$inputs.characterId", outfitId: "$inputs.outfitId", refAssets: "$inputs.refAssets", extras: "$inputs.extraAssets" }] },
     },
     {
       key: "message", kind: "script", title: "Build the writer message",
@@ -56,10 +61,10 @@ export const definition: WorkflowDefinition = {
             { key: "face", type: "image", optional: true },
             { key: "body", type: "image", optional: true },
             { key: "expressions", type: "image", optional: true },
-            { key: "solo", type: "image", optional: true },
-            { key: "full", type: "image", optional: true },
             { key: "outfit", type: "image", optional: true },
+            { key: "herExtras", type: "json", optional: true },
             { key: "extras", type: "images", optional: true },
+            { key: "kinds", type: "json", optional: true },
             { key: "refAssets", type: "json", optional: true },
             { key: "task", type: "text", optional: true },
             { key: "override", type: "text", optional: true },
@@ -69,6 +74,7 @@ export const definition: WorkflowDefinition = {
             { key: "first", type: "json" },
             { key: "lines", type: "json" },
             { key: "naming", type: "json" },
+            { key: "cross", type: "json", optional: true },
           ],
           outputs: [
             { key: "parts", type: "json" }, { key: "needWriter", type: "boolean" }, { key: "system", type: "text" },
@@ -79,10 +85,10 @@ export const definition: WorkflowDefinition = {
         face: `${P}.face.url`,
         body: `${P}.body.url`,
         expressions: `${P}.expressions.url`,
-        solo: "$steps.who.outputs.solo",
-        full: "$steps.who.outputs.full",
         outfit: `${P}.outfit.url`,
+        herExtras: "$steps.who.outputs.extras",
         extras: "$inputs.extras",
+        kinds: "$steps.who.outputs.kinds",
         refAssets: "$inputs.refAssets",
         task: "$inputs.task",
         override: "$inputs.prompt",
@@ -92,6 +98,7 @@ export const definition: WorkflowDefinition = {
         first: EDIT_FIRST,
         lines: EDIT_LINES,
         naming: EDIT_NAMING,
+        cross: EDIT_CROSS,
       },
     },
     {

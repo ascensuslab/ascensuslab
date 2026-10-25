@@ -3,7 +3,7 @@
 // chips, the meta lines, the reference tiles and their tags (E2's `for_use`), the agency picker's rows, every string.
 // Characters.tsx / CharacterPage.tsx draw it; scripts/characters-ui-golden.mts pins it.
 
-import { CHARACTER_ROLES, FOR_USE_ANY, forUseOf, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
+import { CHARACTER_ROLES, EXTRA_ROLE, FOR_USE_ANY, forUseOf, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 
 /** Every string of the two pages (README §6, CHANGES §9 "Copy" — the apostrophes typographic; phone §6 "Copy"). The
  *  ones the spec does not draw are U5's (NOTES): the untagged second version, the kinds' tags, the "…" sheet, "Not
@@ -40,13 +40,22 @@ export const CH_COPY = {
     ["face", "Face", "Add a face"],
     ["body", "Body", "Add a full-length body shot"],
     ["expressions", "Expression sheet", "Add an expression sheet"],
-    // AR1 (2026-10-24): the two sheet roles (supabase/phase-bi-sheet-roles.sql) — the Studio's Image mode sends them only
-    // when picked
-    ["solo", "Solo sheet", "Add a solo sheet: one front picture"],
-    ["full", "Full sheet", "Add a full sheet: face, expressions and body in one picture"],
+    // EX1 (2026-10-25 — opus5-changes/2026-10-25-extras/BRIEFS.md): everything else of hers, each with a label (AR1's
+    // Solo / Full sheet are extras now, "Solo sheet" / "Full sheet")
+    ["extra", "Extras", "Add an extra"],
   ] as readonly (readonly [CharacterRole, string, string])[],
-  /** AR1: an upload to a sheet role before Fable applies phase-bi (GET /api/characters/roles says so) */
-  sheetsNotYet: "Not added",
+  /** EX1: the Extras group's line */
+  extrasSub: "Anything else of hers: a sheet, an angle, a tattoo, a prop she carries. Each one gets a label; the Studio lists them under every slot and as toggles.",
+  /** EX1: an upload to Extras before Fable applies phase-bp (GET /api/characters/roles says so) */
+  extrasNotYet: "Not added",
+  /** EX1: the label an extra needs (asked before it is uploaded; edited in place under its tile) */
+  extraLabel: "Label",
+  extraLabelHint: "e.g. Full sheet, Tattoo",
+  extraLabelAsk: "What is it? (required)",
+  extraAdd: "Add",
+  extraCancel: "Cancel",
+  extraNeedsLabel: "An extra needs a label.",
+  extraEvery: "Every model",
   mainEvery: "Main · every model",
   main: (name: string) => `Main · ${name}`,
   forUse: (name: string) => `For ${name}`,
@@ -125,10 +134,20 @@ export function refTag(a: CharacterAsset, main: boolean, names: UseNames): strin
   return main ? CH_COPY.main(name) : CH_COPY.forUse(name);
 }
 
-/** A role's tiles: the ★ (else the first by sort) first at the main size, the others after it in sort order. */
+/** EX1: an extra's tag (no ★, so no "Main"): untagged "Every model" (an extra goes only where it is picked), tagged
+ *  "For Qwen 2.1" */
+export function extraTag(a: CharacterAsset, names: UseNames): string {
+  const tag = forUseOf(a);
+  if (tag === FOR_USE_ANY) return CH_COPY.extraEvery;
+  return CH_COPY.forUse(names[tag] ?? (tag === "video" ? "videos" : tag === "image" ? "pictures" : tag));
+}
+
+/** A role's tiles: the ★ (else the first by sort) first at the main size, the others after it in sort order. EX1: the
+ *  extras all at the version size, in sort order, none "main" (an extra never holds a ★). */
 export function refTiles(c: Pick<CharacterWithAssets, "assets">, role: CharacterRole, names: UseNames): RefTile[] {
   const list = [...(c.assets?.[role] ?? [])].sort((a, b) => a.sort - b.sort || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
   if (!list.length) return [];
+  if (role === EXTRA_ROLE) return list.map((asset) => ({ asset, main: false, tag: extraTag(asset, names) }));
   const main = list.find((a) => a.is_default) ?? list[0];
   return [main, ...list.filter((a) => a !== main)].map((asset, i) => ({ asset, main: i === 0, tag: refTag(asset, i === 0, names) }));
 }

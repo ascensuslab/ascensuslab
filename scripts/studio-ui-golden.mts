@@ -200,30 +200,35 @@ section("D the thumb rows");
 const rowF = SV.slotRowOf(WAN, ELENA_C as never, "face", picks.face!);
 const rowB = SV.slotRowOf(WAN, ELENA_C as never, "body", picks.body!);
 const rowE = SV.slotRowOf(WAN, ELENA_C as never, "expressions", picks.expressions!);
-check("D per slot: ★ first then her order, the selected lit, the widths 40 / 52 / 84, +N of the hidden (+ when none)", [
+// EX2 (2026-10-25): `+N` = her pictures NOT on the row, every kind (the menu lists them all — EX1's rule for both modes):
+// Elena has 10 — each row shows 2 → "+8" (was the row's own kind only: "+", "+", "+4")
+check("D per slot: ★ first then her order, the selected lit, the widths 40 / 52 / 84, +N of her pictures not on the row", [
   rowF.thumbs.map((t) => [t.assetId, t.on, t.star, t.width]), rowF.more, rowB.thumbs.length, rowB.more, rowE.thumbs.map((t) => [t.assetId, t.on, t.width]), rowE.more, rowE.moreLabel, rowF.moreLabel,
-], [[["f23", true, true, 40], ["f44", false, false, 40]], "+", 2, "+", [["e46", true, 84], ["e2", false, 84]], "+4", "4 more of hers · Library… · Upload", "Library… · Upload"]);
+], [[["f23", true, true, 40], ["f44", false, false, 40]], "+8", 2, "+8", [["e46", true, 84], ["e2", false, 84]], "+8", "8 more of hers · Library… · Upload", "8 more of hers · Library… · Upload"]);
 check("D the tooltip: name · ★ her default · tag (CHANGES §3.2)", [rowE.thumbs[0].title, rowE.thumbs[1].title], ["Frame 46.png · ★ her default · any", "ChatGPT Image 23. sep. 2026, 17_58_31 2.png · any"]);
 const libPick = { url: "https://storage.realstagram.ai/wardrobe/u/misc/sheet.png", assetId: null, name: "sheet.png", forUse: "any", star: false, rule: "picked" as const };
 const rowL = SV.slotRowOf(WAN, ELENA_C as never, "expressions", libPick);
-check("D a Library / Upload pick shows first and lit; the hidden count grows", [rowL.thumbs[0].key.startsWith("picked:"), rowL.thumbs[0].on, rowL.thumbs.length, rowL.more], [true, true, 2, "+5"]);
+check("D a Library / Upload pick shows first and lit; the hidden count grows (EX2: 9 of her 10 not on the row)", [rowL.thumbs[0].key.startsWith("picked:"), rowL.thumbs[0].on, rowL.thumbs.length, rowL.more], [true, true, 2, "+9"]);
 const deep = PV.pickOfAsset(ELENA_C.assets.expressions[5] as never, "picked");
 const rowDeep = SV.slotRowOf(WAN, ELENA_C as never, "expressions", deep);
 check("D the selected one beyond the visible is swapped in (always on screen)", [rowDeep.thumbs.map((t) => t.assetId), rowDeep.thumbs.filter((t) => t.on).length], [["e46", "evi"], 1]);
 check("D Seedance's tokens on the rows (@Image 1 face, @Image 3 body, @Image 2 expressions)", ["face", "body", "expressions"].map((r) => SV.slotRowOf(SD, ELENA_C as never, r as never, picks[r as "face"]).token), ["@Image 1", "@Image 3", "@Image 2"]); // ST4: a filled row (an empty one shows no token)
 state();
 const filled = render("filled");
-check("D markup: one radiogroup per slot with the label + token, the selected thumb ringed (sv-th on), the ★ badge, +4", [
+check("D markup: one radiogroup per slot with the label + token, the selected thumb ringed (sv-th on), the ★ badge, +8 (EX2)", [
   count(filled, /<div class="sv-slot" role="radiogroup" aria-label="(Face|Body|Expressions)" data-slot=/), count(filled, 'class="sv-th on"'), count(filled, 'aria-label="her default">★</span>'),
-  /aria-label="4 more of hers · Library… · Upload" title="4 more of hers · Library… · Upload" data-more="expressions">\+4</.test(filled),
+  /aria-label="8 more of hers · Library… · Upload" title="8 more of hers · Library… · Upload" data-more="expressions">\+8</.test(filled),
   /<span class="lab">Expressions<span class="tok">@Image3<\/span><\/span>/.test(filled), /style="width:84px"/.test(filled),
 ], [3, 3, 3, true, true, true]);
 
 // ── E ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 section("E the slot menu");
 const menu = SV.slotMenuOf(WAN, ELENA_C as never, "expressions", picks.expressions!);
-check("E Expressions @Image3 · 6 of hers; rows by name with ★ her default · any; the selected one", [menu.title, menu.token, menu.count, menu.rows.length, menu.rows[0].name, menu.rows[0].meta, menu.rows[0].on, menu.rows[5].name, menu.rows[5].meta], [
-  "Expressions", "@Image3", "6 of hers", 6, "Frame 46.png", "★ her default · any", true, "VIDEO · expressions (Frame 46) — Wan videos", "any",
+// EX2 (2026-10-25): a slot is a POSITION — the menu lists ALL her pictures, grouped (the slot's kind first): "10 of hers"
+// (was "6 of hers": the expressions alone)
+const exprRows = menu.groups[0].rows;
+check("E Expressions @Image3 · 10 of hers, grouped (Expressions first, then Face, Body); rows by name with ★ her default · any; the selected one", [menu.title, menu.token, menu.count, menu.groups.map((g) => [g.kind, g.rows.length]), exprRows[0].name, exprRows[0].meta, exprRows[0].on, exprRows[5].name, exprRows[5].meta], [
+  "Expressions", "@Image3", "10 of hers", [["expressions", 6], ["face", 2], ["body", 2]], "Frame 46.png", "★ her default · any", true, "VIDEO · expressions (Frame 46) — Wan videos", "any",
 ]);
 
 // ── F ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -718,10 +723,10 @@ section("S the Image mode (ST3 — the brief §1)");
   TG.assets.face[0].for_use = "image";
   TG.assets.body[1].for_use = "qwen21-bfs";
   TG.assets.expressions[5].for_use = "video";
-  check("S Face · Body · Expressions: Elena (all any) → ★ in each; tagged `image` → wins; tagged with the worker (qwen21-bfs) → wins; a `video` tag never wins for a swap; AR1: Solo · Full start out (null); the numbering of the defaults", [
+  check("S Face · Body · Expressions: Elena (all any) → ★ in each; tagged `image` → wins; tagged with the worker (qwen21-bfs) → wins; a `video` tag never wins for a swap; EX1: the three slots only (no Solo / Full); the numbering of the defaults", [
     ids2(IV.imageDefaultPicks(ELENA_C as never)), ids2(IV.imageDefaultPicks(TG)), IV.IMAGE_COPY.roles, IV.imageSlotsOf({ picks: IV.imageDefaultPicks(ELENA_C as never), clothing: false, extras: 0 }).tags,
-    [IV.imageDefaultPicks(ELENA_C as never).solo, IV.imageDefaultPicks(ELENA_C as never).full],
-  ], [{ face: "f23", body: "b45", expressions: "e46" }, { face: "f44", body: "b5f", expressions: "e46" }, { face: "Face", body: "Body", expressions: "Expressions", solo: "Solo", full: "Full" }, { photo: "<image1>", face: "<image2>", body: "<image3>", expressions: "<image4>" }, [null, null]]);
+    Object.keys(IV.imageDefaultPicks(ELENA_C as never)),
+  ], [{ face: "f23", body: "b45", expressions: "e46" }, { face: "f44", body: "b5f", expressions: "e46" }, { face: "Face", body: "Body", expressions: "Expressions", extra: "Extra" }, { photo: "<image1>", face: "<image2>", body: "<image3>", expressions: "<image4>" }, ["face", "body", "expressions"]]);
 
   // the clothing
   check("S Clothing: None (default) sends outfitId null = no outfit picture, even with her ★ default (the run reader keeps the explicit null); Pick… sends the outfit's id", [
@@ -757,16 +762,16 @@ section("S the Image mode (ST3 — the brief §1)");
   // what Prepare and Run send
   const picksI = IV.imageDefaultPicks(ELENA_C as never);
   const pb = IV.imagePrepareBodyOf({ photo: PH, characterId: ELENA, picks: picksI, outfitId: null, extras: ex.slice(0, 1), task: "  same pose ", id: RUNI });
-  check("S Prepare's body: builtin:image, the photo, her, the pictures per role (asset ids; AR1: every role explicit — the sheets null = not sent), outfit null (None), the extras' URLs, the notes → task; the workflow's inputs from it", [pb, IV.imageWorkflowInputsOf(pb)], [
-    { workflow: "builtin:image", photo: PH, character_id: ELENA, outfit_id: null, pictures: { face: "f23", body: "b45", expressions: "e46", solo: null, full: null }, extras: [`${PH}.x0.png`], task: "same pose", id: RUNI },
-    { photo: PH, characterId: ELENA, refAssets: { face: "f23", body: "b45", expressions: "e46", solo: null, full: null }, outfitId: null, extras: [`${PH}.x0.png`], task: "same pose" },
+  check("S Prepare's body: builtin:image, the photo, her, the picture per slot (asset ids; AR1: every slot explicit; EX1: the three slots, no sheets), outfit null (None), the extras' URLs, the notes → task; the workflow's inputs from it", [pb, IV.imageWorkflowInputsOf(pb)], [
+    { workflow: "builtin:image", photo: PH, character_id: ELENA, outfit_id: null, pictures: { face: "f23", body: "b45", expressions: "e46" }, extras: [`${PH}.x0.png`], task: "same pose", id: RUNI },
+    { photo: PH, characterId: ELENA, refAssets: { face: "f23", body: "b45", expressions: "e46" }, outfitId: null, extras: [`${PH}.x0.png`], task: "same pose" },
   ]);
   const rb = IV.imageRunBodyOf({ photo: PH, characterId: ELENA, picks: picksI, outfitId: OUTFIT.id, extras: ex.slice(0, 2), task: "same pose", prompt: "head_swap: …", settings: { steps: 40, batch: 2, seed: "77", lut: 0.5, megapixels: 2 } }, RUNI);
   const rb0 = IV.imageRunBodyOf({ photo: PH, characterId: ELENA, picks: picksI, outfitId: null, extras: [], task: "", prompt: "P", settings: IV.DEFAULT_IMAGE_SETTINGS }, RUNI);
   check("S Run's body: ONE run of builtin:image with `prompt` = the page's prompt (the writer skipped), the image inputs, steps, batch, the seed, LUT / Size when set; the defaults send no seed / LUT / Size", [rb.ref, rb.body, rb0.body.inputs], [
     "builtin:image",
-    { inputs: { photo: PH, characterId: ELENA, refAssets: { face: "f23", body: "b45", expressions: "e46", solo: null, full: null }, outfitId: OUTFIT.id, extras: [`${PH}.x0.png`, `${PH}.x1.png`], task: "same pose", prompt: "head_swap: …", steps: 40, batch: 2, seed: 77, lutStrength: 0.5, megapixels: 2 }, characterId: ELENA, id: RUNI },
-    { photo: PH, characterId: ELENA, refAssets: { face: "f23", body: "b45", expressions: "e46", solo: null, full: null }, outfitId: null, prompt: "P", steps: 80, batch: 1 },
+    { inputs: { photo: PH, characterId: ELENA, refAssets: { face: "f23", body: "b45", expressions: "e46" }, outfitId: OUTFIT.id, extras: [`${PH}.x0.png`, `${PH}.x1.png`], task: "same pose", prompt: "head_swap: …", steps: 40, batch: 2, seed: 77, lutStrength: 0.5, megapixels: 2 }, characterId: ELENA, id: RUNI },
+    { photo: PH, characterId: ELENA, refAssets: { face: "f23", body: "b45", expressions: "e46" }, outfitId: null, prompt: "P", steps: 80, batch: 1 },
   ]);
   check("S Run's inputs are the definition's own keys (nothing else is sent)", Object.keys(rb.body.inputs).every((k) => IMG_DEF.inputs.some((i) => i.key === k)), true);
 
@@ -820,7 +825,7 @@ section("S the Image mode (ST3 — the brief §1)");
   check("S Reuse: a run's view → the page (photo, her, refs, the outfit, extras, notes, the prompt as sent, the settings)", IV.imageReuseOf({
     inputs: { photo: PH, characterId: ELENA, refAssets: { face: "f23" }, outfitId: OUTFIT.id, extras: [`${PH}.x0.png`], task: "t", prompt: "P", steps: 40, batch: 2, seed: 5, lutStrength: 0.45 },
     steps: [{ key: "who", outputs: { references: { outfit: { url: OUTFIT.url, name: "Red dress" } } } }],
-  }), { photo: PH, characterId: ELENA, refs: { face: "f23" }, outfit: OUTFIT, extras: [{ url: `${PH}.x0.png`, name: "car-selfie.jpg.x0.png" }], task: "t", prompt: "P", settings: { steps: 40, batch: 2, seed: "5", lut: 0.45, megapixels: null }, model: "qwen", edit: null });
+  }), { photo: PH, characterId: ELENA, refs: { face: "f23" }, outfit: OUTFIT, extras: [{ url: `${PH}.x0.png`, name: "car-selfie.jpg.x0.png" }], herExtras: [], task: "t", prompt: "P", settings: { steps: 40, batch: 2, seed: "5", lut: 0.45, megapixels: null }, model: "qwen", edit: null });
 
   // the photo shared with Carousel
   PS.photoShareTestHooks.reset();
@@ -847,13 +852,13 @@ section("S the Image mode (ST3 — the brief §1)");
   ], [true, true, true, true, true, true]);
   istate({ photo: PHOTO, characterId: ELENA, picks: picksI, extras: ex });
   const ifilled = irender("image filled");
-  check("S filled: the photo's lines, Face · Body · Expressions · Solo · Full rows (★ ringed, their <imageN>; AR1: Solo / Full out — no tag), Clothing Pick… ∣ None (None lit, its line), Extras 5 of 5 (tags <image5>…<image9>, no add), the notes field, How it's made + the size line", [
+  check("S filled: the photo's lines, the Face · Body · Expressions slots (EX1: positions — the picture in each, ringed, ★, their <imageN>; no Solo / Full rows), Clothing Pick… ∣ None (None lit, its line), Extras 5 of 5 (tags <image5>…<image9>, no add), the notes field, How it's made + the size line", [
     text(ifilled).includes("Elena/ValentineFrom History · run 3c90The person in it is replaced by her."), [...ifilled.matchAll(/data-slot="(\w+)"[^>]*><span class="lab">(\w+)(?:<span class="tok">([^<]+))?/g)].map((m) => `${m[2]}${m[3] ?? ""}`),
-    /class="sv-th on" style="width:40px" data-thumb="f23"/.test(ifilled), [...ifilled.matchAll(/data-clothing="(\w+)">([^<]+)</g)].map((m) => m[2]), /aria-checked="true" class="on" data-clothing="none"/.test(ifilled),
+    /class="sv-th on" style="width:40px" data-thumb="cur"/.test(ifilled), [...ifilled.matchAll(/data-clothing="(\w+)">([^<]+)</g)].map((m) => m[2]), /aria-checked="true" class="on" data-clothing="none"/.test(ifilled),
     text(ifilled).includes("No outfit picture: she wears what the person in the photo wears."), [...ifilled.matchAll(/data-extra="([^"]+)"/g)].map((m) => m[1].replace(/&lt;|&gt;/g, "")), /data-extra-library/.test(ifilled), text(ifilled).includes("Five extras: remove one to add another."),
     /placeholder="What should change\? e\.g\. same pose, her face and body; keep the background"/.test(ifilled), text(ifilled).includes("Gemini 3.8 Flash writes the swap prompt from your notes and the pictures. Qwen 2.1 replaces the person in the photo with her."),
     text(ifilled).includes("Comes out at 1.4 MP, the template's size, unless Size is set."),
-  ], [true, ["Face&lt;image2&gt;", "Body&lt;image3&gt;", "Expressions&lt;image4&gt;", "Solo", "Full"], true, ["Pick…", "None"], true, true, ["image5", "image6", "image7", "image8", "image9"], false, true, true, true, true]);
+  ], [true, ["Face&lt;image2&gt;", "Body&lt;image3&gt;", "Expressions&lt;image4&gt;"], true, ["Pick…", "None"], true, true, ["image5", "image6", "image7", "image8", "image9"], false, true, true, true, true]);
   check("S filled, the prompt pane: Prepare ≈ $0.01 on; the before line; Steps = a slider 40–80 at 80 (Daniel, 2026-10-17), Batch 1 ∣ 2 ∣ 3 (1 lit), Seed, Advanced (closed); the price + Run ≈ $0.06 (off — no prompt yet)", [
     /aria-disabled="false"[^>]*data-prepare="true">[\s\S]*?Prepare<span class="p">≈ \$0\.01<\/span>/.test(ifilled), text(ifilled).includes("Prepare writes it from the photo, your notes and her pictures, or type your own."),
     [...ifilled.matchAll(/type="range" min="(\d+)" max="(\d+)" step="1"[^>]*data-steps="true" value="(\d+)"/g)].map((m) => `${m[1]}-${m[2]}@${m[3]}`), /data-steps="true" value="80"\/><span class="n">80<\/span>/.test(ifilled), /aria-checked="true" class="on" data-value="1">1</.test(ifilled),
@@ -913,7 +918,7 @@ section("V Video · Props and Background (Wan only)");
   check("V at most 6 props (a seventh refused); a picture's name → a label Wan takes (no @, one line, no extension)", [ps.length, SV.propLabelOf("@red_cup.png"), SV.propLabelOf("two\nlines"), SV.propLabelOf(""), SV.propLabelValid("a@b"), SV.propLabelValid("the red cup")], [6, "red cup", "two lines", "the prop", false, true]);
   check("V the Wan job's @ order (compose's uploads()): face, body, expressions, the outfit when it goes, the background, then the props", [
     SV.wanTokensOf({ body: true, expressions: true, outfit: true, background: true, props: 2 }), SV.wanTokensOf({ body: true, expressions: true, outfit: false, background: false, props: 1 }).props,
-  ], [{ face: "@Image1", body: "@Image2", expressions: "@Image3", outfit: "@Image4", background: "@Image5", props: ["@Image6", "@Image7"] }, ["@Image4"]]);
+  ], [{ face: "@Image1", body: "@Image2", expressions: "@Image3", outfit: "@Image4", background: "@Image5", props: ["@Image6", "@Image7"], extras: [] }, ["@Image4"]]); // EX2: + `extras` (her extras' tokens — none here)
   const vb = SV.runBodyOf({ model: WAN, clip: CLIP, characterId: ELENA, picks, outfit: { mode: "own", id: null, url: null }, note: "", prompt: "P", settings: SV.DEFAULT_SETTINGS.wan, voice: null, props: ps.slice(0, 2), background: BG }, RUN2);
   const sb = SV.runBodyOf({ model: SD, clip: CLIP, characterId: ELENA, picks, outfit: { mode: "none", id: null, url: null }, note: "", prompt: "P", settings: SV.DEFAULT_SETTINGS.seedance, voice: null, props: ps, background: BG }, RUN2);
   check("V Run (Wan) sends `props` [{ url, label }] and `backgroundId`; Seedance sends neither (it has no such inputs)", [vb.body.inputs.props, vb.body.inputs.backgroundId, "props" in sb.body.inputs, "backgroundId" in sb.body.inputs], [
@@ -1000,7 +1005,7 @@ section("X ST4 · Simple prompt, No picture, the sound, the widths");
   // No picture: the tokens move up, the bodies say none, the rows / the menu
   check("X the tokens from what is present: Wan without Body → Expressions @Image2, the outfit @Image3, the background @Image4; Seedance without Expressions → Body @Image 2, the outfit @Image 3", [
     SV.slotTokensOf(WAN, { body: false, expressions: true, outfit: true, background: true }), SV.slotTokensOf(SD, { body: true, expressions: false, outfit: true }),
-  ], [{ face: "@Image1", body: null, expressions: "@Image2", outfit: "@Image3", background: "@Image4", props: [] }, { face: "@Image 1", body: "@Image 2", expressions: null, outfit: "@Image 3", background: null, props: [] }]);
+  ], [{ face: "@Image1", body: null, expressions: "@Image2", outfit: "@Image3", background: "@Image4", props: [], extras: [] }, { face: "@Image 1", body: "@Image 2", expressions: null, outfit: "@Image 3", background: null, props: [], extras: [] }]); // EX2: + `extras`
   const rbx = SV.runBodyOf({ model: WAN, clip: CLIP, characterId: ELENA, picks: noBody, outfit: { mode: "own", id: null, url: null }, note: "", prompt: "P", settings: SV.DEFAULT_SETTINGS.wan, voice: null }, RUN2);
   check("X Run and Prepare send an emptied slot as null (the character step leaves the role out — absent would be her picker's picture)", [
     (rbx.body.inputs.characters as { refAssets: unknown }[])[0].refAssets, PV.prepareBodyOf(WAN, { clip: CLIP, characterId: ELENA, picks: { ...picks, expressions: null }, outfitId: null }).pictures,
@@ -1203,7 +1208,7 @@ section("OS Open in the Studio (OS1 — the references, the settings and the pro
   const ib = IV.imageRunBodyOf({ photo: im.photo.url, characterId: ANNA, picks: im.picks, outfitId: IV.clothingOf(im.clothing, null).outfitId, extras: im.extras, task: im.task, prompt: im.prompt, settings: im.settings }, "r1").body.inputs;
   check("OS Image Run from there = the typed-prompt path: prompt === the row's (the writer skipped), the same pictures (ids, the removed sheet by its URL), outfitId null, 70 · 2 · seed 4044834480, LUT / Size left to the template as the row had them", [
     ib.prompt === QW.prompt, ib.refAssets, ib.outfitId, [ib.steps, ib.batch, ib.seed], "lutStrength" in ib, "megapixels" in ib, ib.photo === QW.params.swap.canvasUrl,
-  ], [true, { face: "233a86bc-1839-4b94-9f48-32ed9e332e70", body: "0b199283-e165-4090-a787-60e9316e85fc", expressions: QW.params.swap.refs.expressions, solo: null, full: null }, null, [70, 2, 4044834480], false, false, true]);
+  ], [true, { face: "233a86bc-1839-4b94-9f48-32ed9e332e70", body: "0b199283-e165-4090-a787-60e9316e85fc", expressions: QW.params.swap.refs.expressions }, null, [70, 2, 4044834480], false, false, true]);
   const line = FR.openedLineOf(im.opened, { prompt: im.prompt, sig: FR.openedSigImage(im) });
   const edited = FR.openedLineOf(im.opened, { prompt: `${im.prompt} more`, sig: FR.openedSigImage(im) });
   const reseeded = FR.openedLineOf(im.opened, { prompt: im.prompt, sig: FR.openedSigImage({ ...im, settings: { ...im.settings, seed: "" } }) });
@@ -1304,95 +1309,305 @@ section("OS Open in the Studio (OS1 — the references, the settings and the pro
   ], [[true, true, true], 3, false]);
 }
 
-// ── AR1 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-// (AR1, 2026-10-24 — opus5-changes/2026-10-24-adam-review/BRIEFS.md "AR1"; Daniel: "they are engraved in there … multiple
-// choices … maybe for some model it's better to have just one, just front view") — the references are a choice
-section("AR1 references are a choice (Face · Body · Expressions · Solo · Full)");
+// ── EX1 (was AR1) ───────────────────────────────────────────────────────────────────────────────────────────────────
+// (EX1, 2026-10-25 — opus5-changes/2026-10-25-extras/BRIEFS.md "EX1"; Daniel: "in the character, there should be face,
+// body, expressions, and like extra … sometimes it can be face, sometimes it can be a full character sheet") — a slot is
+// a POSITION: Face · Body · Expressions each hold one picture, any of hers; her extras are toggles in the Extras row.
+// AR1's per-version toggles and its Solo / Full rows are gone (they were this section's checks).
+section("EX1 the slots are positions; her extras");
 {
   const IV = await import("@/components/studio/imageView");
+  const PVx = await import("@/components/studio/prepareView");
   const FR = await import("@/components/studio/fromRow");
   const ImMod = await import("@/components/studio/useImage");
   const Im = ((ImMod as unknown as { default?: typeof ImMod }).default ?? ImMod) as typeof ImMod;
   const ImageMode = comp(await import("@/components/studio/ImageMode"));
-  const sheet = (id: string, role: "solo" | "full", star: boolean) => ({ ...asset(id, "face", `${role} ${id}.png`, star), role });
-  const ELENA_S = { ...ELENA_C, assets: { ...ELENA_C.assets, solo: [sheet("s1", "solo", true), sheet("s2", "solo", false)], full: [sheet("u1", "full", true)] } };
+  const extra = (id: string, label: string, sort: number) => ({ ...asset(id, "face", `${id}.png`, false), role: "extra" as const, label, sort, width: 2000, height: 1000 });
+  const ELENA_X = { ...ELENA_C, assets: { ...ELENA_C.assets, extra: [extra("xt", "Tattoo", 0), extra("xf", "Full sheet", 1), extra("xs", "Solo sheet", 2)] } };
   const PH = `https://storage.realstagram.ai/uploads/${U}/photos/car-selfie.jpg`;
   const PHOTO = { url: PH, source: "history" as const, id: "abc#1", title: "Elena/Valentine", runId: "3c900000-0000-4000-8000-000000000001", characterId: ELENA };
-  const def = IV.imageDefaultPicks(ELENA_S as never);
-  const pick = (id: string) => ({ url: `${S3}/${id}.png`, assetId: id, name: null, forUse: "any", star: false, rule: "picked" as const });
-  const tags = (p: Record<string, unknown>, clothing = false, extras = 0) => IV.imageSlotsOf({ picks: p as never, clothing, extras });
+  const def = IV.imageDefaultPicks(ELENA_X as never);
+  const mine = (id: string) => PVx.pickOfAsset([...ELENA_X.assets.face, ...ELENA_X.assets.body, ...ELENA_X.assets.expressions, ...ELENA_X.assets.extra].find((a) => a.id === id)! as never, "picked");
+  const tags = (p: Record<string, unknown>, clothing = false, extras = 0) => IV.imageSlotsOf({ picks: p as never, clothing, extras, c: ELENA_X as never });
 
-  check("AR1 the defaults: her ★ face, body and expressions in; Solo and Full out (they go only when picked) — even when she has a ★ solo / full sheet", [
-    Object.fromEntries(Object.entries(def).map(([k, v]) => [k, v ? v.assetId : null])),
-  ], [{ face: "f23", body: "b45", expressions: "e46", solo: null, full: null }]);
-  check("AR1 the numbering follows what goes (swapGraph.swapRefsOf's order: photo, face, body, expressions, solo, full, clothing, extras — no gaps)", [
-    tags(def).tags, tags({ ...def, body: null }, true, 2), tags({ ...def, body: null, solo: pick("s1"), full: pick("u1") }, true).tags,
-    tags({ face: def.face, body: null, expressions: null, solo: null, full: null }).tags, tags({ ...def, solo: pick("s1") }, false, 1).said,
+  check("EX1 the defaults: her ★ face, body and expressions in the three slots — nothing else (no Solo / Full; her extras start off)", [
+    Object.fromEntries(Object.entries(def).map(([k, v]) => [k, v ? v.assetId : null])), IV.IMAGE_ROLES,
+  ], [{ face: "f23", body: "b45", expressions: "e46" }, ["face", "body", "expressions"]]);
+  check("EX1 the numbering follows what goes (photo, the slots that hold a picture, the clothing, her extras + the others — no gaps); a slot holding another kind is named by what it is", [
+    tags(def).tags, tags({ ...def, body: null }, true, 2), tags({ ...def, face: mine("xf") }).said, tags({ ...def, face: mine("b45"), body: null }).said,
   ], [
     { photo: "<image1>", face: "<image2>", body: "<image3>", expressions: "<image4>" },
     { tags: { photo: "<image1>", face: "<image2>", expressions: "<image3>", clothing: "<image4>" }, extras: ["<image5>", "<image6>"], count: 6, room: 4, said: "<image1> is the photo, <image2> her face, <image3> her expressions, <image4> the clothing, <image5>–<image6> the extras" },
-    { photo: "<image1>", face: "<image2>", expressions: "<image3>", solo: "<image4>", full: "<image5>", clothing: "<image6>" },
-    { photo: "<image1>", face: "<image2>" },
-    "<image1> is the photo, <image2> her face, <image3> her body, <image4> her expressions, <image5> her solo sheet, <image6> the extra",
+    '<image1> is the photo, <image2> her "Full sheet", <image3> her body, <image4> her expressions',
+    "<image1> is the photo, <image2> her body picture, <image3> her expressions",
   ]);
-  check("AR1 what Prepare / Run send: every role explicit — an id (a URL for a Library / Upload pick) or null = not sent; the face never null", [
-    IV.refAssetsOf({ ...def, body: null, full: { ...pick("u1"), assetId: null, url: "https://storage.realstagram.ai/uploads/u/full.png" } } as never), IV.refAssetsOf({ face: null, body: null } as never),
-  ], [{ face: "f23", body: null, expressions: "e46", solo: null, full: "https://storage.realstagram.ai/uploads/u/full.png" }, { body: null, expressions: null, solo: null, full: null }]);
-  const all = { ...def, solo: pick("s1"), full: pick("u1") };
-  let ex: { url: string; name: string }[] = [];
-  for (let i = 0; i < 5; i++) ex = IV.withExtra(ex, { url: `${PH}.x${i}.png`, name: `x${i}` });
-  const crowded = IV.extraTilesOf(ex.slice(0, 3), true, all as never);
-  check("AR1 ≤ 10 pictures in all, the photo included: every role + the clothing (7) leaves 3 extras — the add buttons go, the words say why", [
-    tags(all, true, 3).count, crowded.canAdd, crowded.tiles.map((t) => t.tag), crowded.full, IV.extraTilesOf(ex.slice(0, 2), true, all as never).canAdd,
-  ], [10, false, ["<image8>", "<image9>", "<image10>"], "10 pictures in all, the photo included: leave one out to add another.", true]);
+  check("EX1 what Prepare / Run send: the three slots only — any picture of hers by its id (her full sheet as the face), a URL for a Library / Upload pick, null = not sent; Qwen's face never null", [
+    IV.refAssetsOf({ ...def, face: mine("xf"), body: null, expressions: { ...mine("e46"), assetId: null, url: "https://storage.realstagram.ai/uploads/u/e.png" } } as never), IV.refAssetsOf({ face: null, body: null } as never),
+  ], [{ face: "xf", body: null, expressions: "https://storage.realstagram.ai/uploads/u/e.png" }, { body: null, expressions: null }]);
 
-  // the store: a thumb clicked again leaves the role out (never the face); a sheet's thumb picks it
-  T.set((x) => ({ ...x, characters: [ELENA_S as never], charError: null }));
+  // the slot menu: every picture of hers, grouped — the slot's kind ★ first, the other kinds, her extras by label (A–Z)
+  const menuF = IV.imageSlotMenuOf(ELENA_X as never, "face", def.face, "<image2>");
+  const menuB = IV.imageSlotMenuOf(ELENA_X as never, "body", def.body, "<image3>");
+  const menuFe = IV.imageSlotMenuOf(ELENA_X as never, "face", def.face, "<image2>", IV.IMAGE_MODELS.find((m) => m.key === "nano")!);
+  check("EX1 the slot menu (the Video mode's pattern): all her pictures grouped — Face (★ first) · Body · Expressions · Extras by label; the slot's own kind first; the one in the slot lit; No picture except on Qwen 2.1's Face", [
+    menuF.groups.map((g) => `${g.title}:${g.rows.map((r) => r.assetId).join(",")}`), menuB.groups.map((g) => g.kind), menuF.groups[0].rows.filter((r) => r.on).map((r) => r.assetId),
+    menuF.groups[3].rows.map((r) => [r.name, r.meta, r.star]), menuF.count, menuF.none, menuB.none?.label, menuFe.none?.label,
+  ], [
+    ["Face:f23,f44", "Body:b45,b5f", "Expressions:e46,e2,ecp,e28,eim,evi", "Extras:xf,xs,xt"], ["body", "face", "expressions", "extra"], ["f23"],
+    [["Full sheet", "extra · any", false], ["Solo sheet", "extra · any", false], ["Tattoo", "extra · any", false]], "13 of hers", null, "No picture", "No picture",
+  ]);
+  const rowF = IV.imageSlotRowOf(ELENA_X as never, "face", mine("xf"), "<image2>");
+  const rowB = IV.imageSlotRowOf(ELENA_X as never, "body", null, "<image3>");
+  check("EX1 the slot row: the picture in it (her full sheet in the Face slot: its label under the tile, its shape's width, no ★), the Face locked on Qwen; an empty Body: the dashed tile, no tag; `+N` = the rest of her pictures", [
+    rowF.cur && [rowF.cur.caption, rowF.cur.width, rowF.cur.star, rowF.cur.title], rowF.locked, rowF.tag, rowF.more, rowB.cur, rowB.tag, rowB.emptyTitle, rowB.more,
+  ], [["Full sheet", 84, false, "Full sheet · in the Face slot · click for all her pictures"], true, "<image2>", "+12", null, "", "Body: no picture goes in · pick one", "+13"]);
+
+  // the store: a slot takes any of her pictures; the Face cannot be emptied on Qwen; her extras toggle (≤ 5 extras in all)
+  T.set((x) => ({ ...x, characters: [ELENA_X as never], charError: null }));
   const IT = Im.imageTestHooks;
   IT.set((x) => ({ ...x, user: null, photoBusy: false, photoError: null, askCharacter: false, session: [], rates: {}, opening: null, openError: null, now: t0, draft: { ...IT.empty(), photo: PHOTO, characterId: ELENA, picks: def } as never }));
-  Im.toggleAsset("body", "b45");
-  const afterBody = IT.get().draft.picks.body;
-  Im.toggleAsset("face", "f23");
-  const afterFace = IT.get().draft.picks.face?.assetId;
-  Im.toggleAsset("solo", "s2");
-  const afterSolo = IT.get().draft.picks.solo?.assetId;
-  Im.toggleAsset("body", "b5f");
-  const bodyBack = IT.get().draft.picks.body?.assetId;
+  Im.pickAssetFor("face", "xf");
+  const faceNow = IT.get().draft.picks.face?.assetId;
   Im.leaveOut("face");
-  check("AR1 the toggles: the body's ringed thumb clicked → out (null); the face's → stays (Qwen needs it; leaveOut(face) is refused too); a solo version clicked → in; another body version → in", [
-    afterBody, afterFace, afterSolo, bodyBack, IT.get().draft.picks.face?.assetId,
-  ], [null, "f23", "s2", "b5f", "f23"]);
+  const faceKept = IT.get().draft.picks.face?.assetId;
+  Im.leaveOut("body");
+  const bodyOut = IT.get().draft.picks.body;
+  Im.toggleHerExtra("xt");
+  Im.toggleHerExtra("xs");
+  const two = IT.get().draft.herExtras.map((x) => [x.assetId, x.label]);
+  Im.toggleHerExtra("xt");
+  const one = IT.get().draft.herExtras.map((x) => x.assetId);
+  IT.set((x) => ({ ...x, draft: { ...x.draft, extras: [1, 2, 3, 4].map((i) => ({ url: `${PH}.x${i}.png`, name: `x${i}` })) } }));
+  // the refusal is a toast (the page's): a window that hears it
+  const toasts: string[] = [];
+  const gw = globalThis as unknown as { window?: unknown };
+  const hadWindow = "window" in gw;
+  if (!hadWindow) gw.window = { dispatchEvent: (e: { detail?: { detail?: string } }) => (toasts.push(String(e.detail?.detail ?? "")), true) };
+  Im.toggleHerExtra("xf");
+  if (!hadWindow) delete gw.window;
+  const capped = [...IT.get().draft.herExtras.map((x) => x.assetId), ...toasts];
+  check("EX1 the store: pickAssetFor puts her full-sheet extra in the Face slot; No picture refused on Qwen's Face, taken on the Body; her extras toggle on in order (with their labels) and off; a sixth extra (hers + the others) refused", [
+    faceNow, faceKept, bodyOut, two, one, capped,
+  ], ["xf", "xf", null, [["xt", "Tattoo"], ["xs", "Solo sheet"]], ["xs"], ["xs", "Five extras in all: leave one out to add another."]]);
 
-  // rendered: Body out, Solo in
-  IT.set((x) => ({ ...x, draft: { ...IT.empty(), photo: PHOTO, characterId: ELENA, picks: { ...def, body: null, solo: pick("s1") } } as never }));
+  // the Extras row and the bodies
+  const row = IV.extraTilesOf([{ url: `${PH}.x1.png`, name: "x1" }], true, def, IV.IMAGE_MODELS[0], { c: ELENA_X as never, on: [{ assetId: "xs", url: `${S3}/xs.png`, label: "Solo sheet" }] });
+  check("EX1 the Extras row: her extras as toggles by label (A–Z), off by default, the one on tagged (after the clothing), the hand-added extra after hers; the count is both", [
+    row.toggles.map((t) => [t.label, t.on, t.tag]), row.tiles.map((t) => t.tag), row.count, row.toggles[2].title,
+  ], [[["Full sheet", false, ""], ["Solo sheet", true, "<image6>"], ["Tattoo", false, ""]], ["<image7>"], "2 of 5", "Tattoo · click to send it"]);
+  const her = [{ assetId: "xs", url: `${S3}/xs.png`, label: "Solo sheet" }];
+  const rb = IV.imageRunBodyOf({ photo: PH, characterId: ELENA, picks: { ...def, face: mine("xf") }, outfitId: null, extras: [{ url: `${PH}.x1.png`, name: "x1" }], task: "", prompt: "P", settings: IV.DEFAULT_IMAGE_SETTINGS, herExtras: her }, "r9").body.inputs;
+  const pb = IV.imagePrepareBodyOf({ photo: PH, characterId: ELENA, picks: def, outfitId: null, extras: [], task: "", herExtras: her });
+  check("EX1 Run / Prepare: her extras by id (`extraAssets` / `extra_assets`), the hand-added extras by URL after; the Face slot's extra by its id", [
+    [rb.refAssets, rb.extraAssets, rb.extras], [pb.extra_assets, IV.imageWorkflowInputsOf(pb).extraAssets],
+  ], [[{ face: "xf", body: "b45", expressions: "e46" }, ["xs"], [`${PH}.x1.png`]], [["xs"], ["xs"]]]);
+  check("EX1 Reuse: a run's extraAssets come back as her extras (ids)", IV.imageReuseOf({ inputs: { photo: PH, characterId: ELENA, refAssets: { face: "xf" }, extraAssets: ["xs"], prompt: "P" }, steps: [] }).herExtras, ["xs"]);
+
+  // rendered: the Face slot holding her full sheet, her Solo sheet toggled on
+  IT.set((x) => ({ ...x, draft: { ...IT.empty(), photo: PHOTO, characterId: ELENA, picks: { ...def, face: mine("xf"), body: null }, herExtras: her } as never }));
   const html = renderToStaticMarkup(h(ImageMode as never, { phone: false } as never));
-  RENDERS.push({ name: "image ar1 picker", html });
+  RENDERS.push({ name: "image ex1 slots", html });
   const rows = [...html.matchAll(/data-slot="(\w+)" data-on="(\d)"><span class="lab">(\w+)(?:<span class="tok">([^<]+)<\/span>)?/g)].map((m) => `${m[3]}:${m[2]}:${(m[4] ?? "").replace(/&lt;|&gt;/g, "")}`);
-  check("AR1 rendered: the five rows with their tags NOW (Body out → no tag, the dashed tile; Expressions <image3>, Solo <image4>); the Face chip \"needed by Qwen 2.1\"; the Body's dashed tile says it is left out; the placeholder names the numbers", [
-    rows, /data-face-needed="true">needed by Qwen 2\.1</.test(html), /title="Body: left out · pick one to send it" class="sv-th none on"/.test(html),
-    /data-slot="solo" data-on="1">[\s\S]*?class="sv-th on"[^>]*data-thumb="s1"/.test(html), /title="[^"]*goes in · click again to leave it out" class="sv-th on"[^>]*data-thumb="e46"/.test(html),
-    /data-placeholder="Describe the swap, or press Prepare\. A typed prompt goes to Qwen 2\.1 exactly as it reads: &lt;image1&gt; is the photo, &lt;image2&gt; her face, &lt;image3&gt; her expressions, &lt;image4&gt; her solo sheet\."/.test(html),
-  ], [["Face:1:image2", "Body:0:", "Expressions:1:image3", "Solo:1:image4", "Full:0:"], true, true, true, true, true]);
+  check("EX1 rendered: three slot rows with their tags NOW (Body out → no tag); the Face shows her full sheet with its label under it + \"needed by Qwen 2.1\"; the Qwen note under the slots; her extras as toggles (Solo sheet on, tagged); the placeholder names her \"Full sheet\"", [
+    rows, /data-face-needed="true">needed by Qwen 2\.1</.test(html), /data-slot="face"[\s\S]*?data-thumb="cur"[\s\S]*?<span class="cap" data-slot-caption="true">Full sheet<\/span>/.test(html),
+    /data-qwen-note="true">A tight face picture works best in the first slot \(Qwen 2\.1 swaps the head\)\.</.test(html),
+    [...html.matchAll(/data-her-extra="(\w+)" data-on="(\d)">[\s\S]*?<span class="lb">([^<]+)<\/span>/g)].map((m) => `${m[3]}:${m[2]}`), /data-on="1">[^]*?<span class="tg">&lt;image4&gt;<\/span>/.test(html.slice(html.indexOf('data-her-extra="xs"'))),
+    /data-placeholder="Describe the swap, or press Prepare\. A typed prompt goes to Qwen 2\.1 exactly as it reads: &lt;image1&gt; is the photo, &lt;image2&gt; her &quot;Full sheet&quot;, &lt;image3&gt; her expressions, &lt;image4&gt; the extra\."/.test(html),
+  ], [["Face:1:image2", "Body:0:", "Expressions:1:image3"], true, true, true, ["Full sheet:0", "Solo sheet:1", "Tattoo:0"], true, true]);
+  IT.set((x) => ({ ...x, draft: { ...IT.empty(), photo: PHOTO, characterId: ELENA, picks: def, model: "nano" } as never }));
+  const nano = renderToStaticMarkup(h(ImageMode as never, { phone: false } as never));
   IT.set((x) => ({ ...x, draft: { ...IT.empty(), photo: PHOTO, characterId: ELENA, picks: { ...def, body: null } } as never }));
   const phone = renderToStaticMarkup(h(ImageMode as never, { phone: true } as never));
-  RENDERS.push({ name: "image ar1 picker phone", html: phone });
-  check("AR1 the phone: the same five rows (the phone widths), Body out", [...phone.matchAll(/data-slot="(\w+)" data-on="(\d)"/g)].map((m) => `${m[1]}:${m[2]}`), ["face:1", "body:0", "expressions:1", "solo:0", "full:0"]);
+  RENDERS.push({ name: "image ex1 slots phone", html: phone });
+  check("EX1 an edit model: no Qwen note, no Face chip; the phone: the same three slots, Body out", [
+    /data-qwen-note/.test(nano), /data-face-needed/.test(nano), [...phone.matchAll(/data-slot="(\w+)" data-on="(\d)"/g)].map((m) => `${m[1]}:${m[2]}`),
+  ], [false, false, ["face:1", "body:0", "expressions:1"]]);
 
-  // OS1: a row's exact pictures, now editable
+  // OS1: a row's pictures restore the positions and her extras; an AR1 row's sheet opens as her extra (+ the note)
   const QW = JSON.parse(readFileSync("scripts/fixtures/studio/qwen-swap.row.json", "utf8"));
-  const row = JSON.parse(JSON.stringify(QW));
-  delete row.params.swap.refs.body;
-  row.params.swap.refs.solo = `${S3}/s1.png`;
-  row.params.swap.refAssets = { face: row.params.swap.refAssets?.face, solo: "s1" };
-  const im = FR.imageFromRow(row, null) as Exclude<ReturnType<typeof FR.imageFromRow>, { error: string }>;
-  const roles = ["face", "body", "expressions", "solo", "full"] as const;
-  check("AR1 OS1: a swap that sent no body and a solo sheet opens with exactly those — Body out (null), Solo in by its URL, Full out; edited since after a role is toggled", [
-    roles.map((r) => (im.picks[r] ? "in" : im.picks[r] === null ? "out" : "?")), im.picks.solo?.url, FR.openedLineOf(im.opened, { prompt: im.prompt, sig: FR.openedSigImage(im) }).exact,
-    FR.openedLineOf(im.opened, { prompt: im.prompt, sig: FR.openedSigImage({ ...im, picks: { ...im.picks, expressions: null } }) }).tail,
-  ], [["in", "out", "in", "in", "out"], `${S3}/s1.png`, true, " · edited since · "]);
-  check("AR1 Reuse: a run's choice comes back — a role sent as null stays out, a sheet by its id", IV.imageReuseOf({ inputs: { photo: PH, characterId: ELENA, refAssets: { face: "f23", body: null, expressions: "e46", solo: "s1", full: null }, prompt: "P" }, steps: [] }).refs, { face: "f23", body: null, expressions: "e46", solo: "s1", full: null });
+  const r1 = JSON.parse(JSON.stringify(QW));
+  r1.params.swap.refs.head = `${S3}/xf.png`;
+  r1.params.swap.refs.extras = [`${S3}/xt.png`, "https://storage.realstagram.ai/uploads/u/hat.png"];
+  r1.params.swap.refAssets = { face: "xf", extras: ["xt"] };
+  const im1 = FR.imageFromRow(r1, ELENA_X as never) as Exclude<ReturnType<typeof FR.imageFromRow>, { error: string }>;
+  const r2 = JSON.parse(JSON.stringify(QW));
+  r2.params.swap.refs.solo = `${S3}/xs.png`;
+  r2.params.swap.refs.clothing = "https://storage.realstagram.ai/wardrobe/u/outfit.png";
+  const im2 = FR.imageFromRow(r2, ELENA_X as never) as Exclude<ReturnType<typeof FR.imageFromRow>, { error: string }>;
+  check("EX1 OS1: her full sheet in the Face slot comes back as her picture (by id); her Tattoo extra toggled on, the hand-added hat a plain extra; an AR1 row's solo sheet → her \"Solo sheet\" extra on, with the note when the clothing went", [
+    im1.picks.face?.assetId, im1.herExtras.map((x) => x.label), im1.extras.map((x) => x.url.split("/").pop()), FR.openedLineOf(im1.opened, { prompt: im1.prompt, sig: FR.openedSigImage(im1) }).exact,
+    FR.openedLineOf(im1.opened, { prompt: im1.prompt, sig: FR.openedSigImage({ ...im1, herExtras: [] }) }).exact, im2.herExtras.map((x) => x.label), im2.opened.notes.includes(FR.OPEN_COPY.sheetMoved),
+  ], ["xf", ["Tattoo"], ["hat.png"], true, false, ["Solo sheet"], true]);
   IT.set((x) => ({ ...x, draft: IT.empty() as never }));
   T.set((x) => ({ ...x, characters: [ELENA_C as never] }));
+}
+
+// ── EX2 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// (EX2, 2026-10-25 — opus5-changes/2026-10-25-extras/BRIEFS.md "EX2"; Daniel: "sometimes it can be face, sometimes it can
+// be a full character sheet … face is required in video swap") — the Video mode's slots are POSITIONS (the menu lists all
+// her pictures, grouped — EX1's slotChoicesOf), her extras are toggles in a new Extras row: Wan reads each as a PROP (the
+// first props, ≤ 6 with the hand-added ones — nothing new in the numbering), Seedance as a reference after the outfit
+// (up to the model's own cap: 30 pictures, the catalog's schema — no longer 4).
+section("EX2 Video: the slots are positions; her extras (Wan: the first props; Seedance: after the outfit)");
+{
+  const FR = await import("@/components/studio/fromRow");
+  const WC = await import("@/lib/wan/compose");
+  const { PERSON_EXTRAS_MAX } = await import("@/lib/workflows/nodes/character");
+  const { SEEDANCE_MAX_IMAGES } = await import("@/lib/workflows/builtins/seedance");
+  const { normalizeSchema } = await import("@/lib/models/schema");
+  const extra = (id: string, label: string, sort: number) => ({ ...asset(id, "face", `${id}.png`, false), role: "extra" as const, label, sort, width: 2000, height: 1000 });
+  const ELENA_X = { ...ELENA_C, assets: { ...ELENA_C.assets, extra: [extra("xt", "Tattoo", 0), extra("xf", "Full sheet", 1), extra("xs", "Solo sheet", 2)] } };
+  const all = [...ELENA_X.assets.face, ...ELENA_X.assets.body, ...ELENA_X.assets.expressions, ...ELENA_X.assets.extra];
+  const mine = (id: string) => PV.pickOfAsset(all.find((a) => a.id === id)! as never, "picked");
+  const TAT = { assetId: "xt", url: `${S3}/xt.png`, label: "Tattoo" };
+  const FULL = { assetId: "xf", url: `${S3}/xf.png`, label: "Full sheet" };
+  const P = (i: number) => ({ url: `https://storage.realstagram.ai/wardrobe/${U}/props/p${i}.png`, label: `the cup ${i}`, name: `p${i}.png` });
+  const slots = { face: mine("xf"), body: null, expressions: mine("e46") };
+
+  // the caps: Wan's 10 pictures and 6 props (compose); Seedance's 30 = its schema's reference_images (the catalog's own)
+  const sdSchema = normalizeSchema({ id: SD.model, kind: "video" } as never, JSON.parse(readFileSync("scripts/fixtures/models/schemas/bytedance-seedance-2.5-reference-to-video.json", "utf8")));
+  check("EX2 the caps: Wan 10 pictures, her extras + the props ≤ 6 (compose's MAX_IMAGES / MAX_PROPS); Seedance 30 pictures = the schema's reference_images maxItems (= SEEDANCE_MAX_IMAGES), her extras ≤ 10 (the character step's PERSON_EXTRAS_MAX; 4 + 10 < 30)", [
+    [WAN.maxImages, WAN.extrasMax], [SD.maxImages, SD.extrasMax], sdSchema.fields.find((f) => f.name === "reference_images")?.maxItems, SEEDANCE_MAX_IMAGES,
+    WAN.maxImages === WC.MAX_IMAGES && WAN.extrasMax === WC.MAX_PROPS, SD.extrasMax === Math.min(PERSON_EXTRAS_MAX, SD.maxImages - 4),
+  ], [[10, 6], [30, 10], 30, 30, true, true]);
+
+  // the slot menu: every picture of hers, grouped — the slot's kind ★ first, the other kinds, her extras by label
+  const mF = SV.slotMenuOf(WAN, ELENA_X as never, "face", slots.face, "@Image1");
+  const mB = SV.slotMenuOf(SD, ELENA_X as never, "body", null, "");
+  check("EX2 the slot menu = EX1's: the slot's kind (★ first), the other two kinds, Extras by label (A–Z, \"extra · any\"); the picture in it lit (her full sheet in the Face); 13 of hers; no No picture on the Face (required — Daniel), Body has it (on when empty)", [
+    mF.groups.map((g) => [g.kind, g.title, g.rows.map((r) => r.key)]), mF.groups[3].rows.map((r) => [r.name, r.meta, r.on]), mF.count, mF.none, mB.none, mB.groups[0].kind,
+  ], [
+    [["face", "Face", ["f23", "f44"]], ["body", "Body", ["b45", "b5f"]], ["expressions", "Expressions", ["e46", "e2", "ecp", "e28", "eim", "evi"]], ["extra", "Extras", ["xf", "xs", "xt"]]],
+    [["Full sheet", "extra · any", true], ["Solo sheet", "extra · any", false], ["Tattoo", "extra · any", false]], "13 of hers", null,
+    { label: "No picture", meta: "Nothing goes in; the pictures after it move up one.", on: true }, "body",
+  ]);
+  // the slot row: another kind of hers in the slot shows first, at its own width, said by what it is
+  const rF = SV.slotRowOf(WAN, ELENA_X as never, "face", slots.face, "@Image1");
+  check("EX2 the slot row: her full sheet in the Face slot shows first, lit, at its shape's width (84 / phone 96), `her \"Full sheet\" in the face slot`, no ★; her faces after it; +N = her pictures not on the row (13 − 3)", [
+    rF.thumbs.map((t) => [t.assetId, t.on, t.star, t.width]), rF.thumbs[0].widthPhone, rF.thumbs[0].title, rF.more, rF.token,
+    SV.slotRowOf(WAN, ELENA_X as never, "body", mine("b45")).thumbs[0].title.startsWith("Frame 45"),
+  ], [[["xf", true, false, 84], ["f23", false, true, 40], ["f44", false, false, 40]], 96, 'her "Full sheet" in the face slot · any', "+10", "@Image1", true]);
+
+  // the numbering: Wan — her extras ARE the first props (nothing new); Seedance — after the outfit
+  check("EX2 the tokens: Wan — her extras the first props (@Image5–6 after the outfit), the hand-added after them, ≤ 6 together; Seedance — after the outfit (@Image 5–6), one fewer when a slot is empty", [
+    SV.wanTokensOf({ body: true, expressions: true, outfit: true, background: false, props: 5, extras: 2 }),
+    SV.slotTokensOf(SD, { body: true, expressions: true, outfit: true, extras: 2 }).extras, SV.slotTokensOf(SD, { body: false, expressions: true, outfit: false, extras: 1 }).extras,
+    SV.slotTokensOf(WAN, { body: false, expressions: true, outfit: false, background: true, props: 1, extras: 1 }),
+  ], [
+    { face: "@Image1", body: "@Image2", expressions: "@Image3", outfit: "@Image4", background: null, props: ["@Image7", "@Image8", "@Image9", "@Image10"], extras: ["@Image5", "@Image6"] },
+    ["@Image 5", "@Image 6"], ["@Image 3"],
+    { face: "@Image1", body: null, expressions: "@Image2", outfit: null, background: "@Image3", props: ["@Image5"], extras: ["@Image4"] },
+  ]);
+  const wt = SV.videoTokenThumbsOf(WAN, { picks: slots as never, outfitUrl: null, background: null, props: [P(0)], herExtras: [TAT], c: ELENA_X as never, thumb: (u) => `t:${u}` });
+  const st = SV.videoTokenThumbsOf(SD, { picks: slots as never, outfitUrl: null, background: null, props: [P(0)], herExtras: [TAT, FULL], c: ELENA_X as never, thumb: (u) => `t:${u}` });
+  check("EX2 the chips: Wan @Image1 = her full sheet in the face slot, @Image3 = Extra · Tattoo (a prop to Wan), @Image4 = the hand-added prop; Seedance @Image 1…30 drawn (its cap — was 4), @Image 3 / 4 = her extras, the rest empty; the @ menu reads them", [
+    wt["@Image1"].title, wt["@Image2"].title, wt["@Image3"], wt["@Image4"].title, Object.keys(st).filter((k) => /^@Image \d+$/.test(k)).length, st["@Image 3"].title, st["@Image 4"].title, st["@Image 5"].title, st["@Image 30"].title,
+    SV.tokenMenuOf("wan", { clip: { thumb: null, title: "the clip" } }, wt).map((r) => `${r.token} ${r.words}`),
+  ], [
+    'her "Full sheet" in the face slot', "Expressions", { thumb: `t:${S3}/xt.png`, title: "Extra · Tattoo" }, "the cup 0", 30, "Extra · Tattoo", "Extra · Full sheet", "No picture in this slot", "No picture in this slot",
+    ["@Video1 the clip", '@Image1 her "Full sheet" in the face slot', "@Image2 her expressions", "@Image3 extra · Tattoo", "@Image4 the cup 0"],
+  ]);
+  check("EX2 TOKEN_RE reads Seedance's @Image 1…30 (and Wan's @Image13…30 as tokens, drawn empty), never @Image 31", [...SV.segmentsOf("@Image 14 @Image 30 @Image 31 @Image13", null).filter((x) => x.kind === "tok").map((x) => x.text)], ["@Image 14", "@Image 30", "@Image13"]);
+
+  // what Run / Prepare send: her extras by id on the character entry; Wan's props after them within 6
+  const six = [0, 1, 2, 3, 4, 5].map(P);
+  const wr = SV.runBodyOf({ model: WAN, clip: CLIP, characterId: ELENA, picks: slots as never, outfit: { mode: "own", id: null, url: null }, note: "", prompt: "P", settings: SV.DEFAULT_SETTINGS.wan, voice: null, props: six, background: null, herExtras: [TAT] }, RUN2).body.inputs;
+  const sr = SV.runBodyOf({ model: SD, clip: CLIP, characterId: ELENA, picks: slots as never, outfit: { mode: "none", id: null, url: null }, note: "", prompt: "P", settings: SV.DEFAULT_SETTINGS.seedance, voice: null, props: six, background: null, herExtras: [TAT, FULL] }, RUN2).body.inputs;
+  const wp = PV.prepareBodyOf(WAN, { clip: CLIP, characterId: ELENA, picks: slots as never, outfitId: null, props: six, herExtras: [TAT] });
+  const sp = PV.prepareBodyOf(SD, { clip: CLIP, characterId: ELENA, picks: slots as never, outfitId: null, herExtras: [TAT, FULL] });
+  check("EX2 Run: the character entry names the picture per slot (her full sheet's id as the face, Body null) and her extras by id (`extras`); Wan's props after them, ≤ 6 together (5 here); Seedance: her extras, no props; Prepare's `extra_assets` the same", [
+    (wr.characters as unknown[])[0], (wr.props as unknown[]).length, (sr.characters as unknown[])[0], "props" in sr, [wp.extra_assets, wp.props?.length, wp.pictures], [sp.extra_assets, "props" in sp],
+    Object.keys(wr).every((k) => WAN_DEF.inputs.some((i) => i.key === k)), Object.keys(sr).every((k) => SD_DEF.inputs.some((i) => i.key === k)),
+  ], [
+    { characterId: ELENA, outfitId: null, refAssets: { face: "xf", body: null, expressions: "e46" }, extras: ["xt"] }, 5,
+    { characterId: ELENA, outfitId: null, refAssets: { face: "xf", body: null, expressions: "e46" }, extras: ["xt", "xf"] }, false,
+    [["xt"], 5, { face: "xf", body: null, expressions: "e46" }], [["xt", "xf"], false], true, true,
+  ]);
+  check("EX2 Simple prompt never names her extras (they ride as props)", SV.simplePromptOf({ model: WAN, name: "Elena", picks: slots as never, outfit: false, background: false }), "Create me a video same as @Video1 but replace the character with the character Elena (@Image1, @Image2).");
+
+  // the Extras row
+  const xw = SV.videoExtrasOf(WAN, ELENA_X as never, [TAT], { picks: slots as never, outfit: false, background: false, props: 1 });
+  const xwFull = SV.videoExtrasOf(WAN, ELENA_X as never, [TAT], { picks: slots as never, outfit: false, background: false, props: 5 });
+  const xs = SV.videoExtrasOf(SD, ELENA_X as never, [TAT, FULL], { picks: slots as never, outfit: false, background: false, props: 6 });
+  const BAD = { ...ELENA_X, assets: { ...ELENA_X.assets, extra: [extra("xb", "the @cup", 0)] } };
+  check("EX2 the Extras row: her extras by label (A–Z), off by default, the one on with its @Image (Wan @Image3, before the prop); the count = hers + the props of 6 (Seedance: hers of 10); full → the words; a label Wan cannot read is flagged", [
+    xw.toggles.map((t) => [t.label, t.on, t.tok, t.width]), xw.count, xw.room, xw.line, [xwFull.count, xwFull.room, xwFull.line], [xs.toggles.map((t) => `${t.label}:${t.tok}`), xs.count, xs.line],
+    xw.toggles[2].title, xw.toggles[0].title, SV.videoExtrasOf(WAN, BAD as never, [], { picks: slots as never, outfit: false, background: false, props: 0 }).toggles.map((t) => [t.bad, t.title]),
+    SV.videoExtrasOf(SD, BAD as never, [], { picks: slots as never, outfit: false, background: false, props: 0 }).toggles[0].bad, SV.videoExtrasOf(WAN, ELENA_C as never, [], { picks: slots as never, outfit: false, background: false, props: 0 }).none,
+  ], [
+    [["Full sheet", false, "", 84], ["Solo sheet", false, "", 84], ["Tattoo", true, "@Image3", 84]], "2 of 6", true, SV.STUDIO_COPY.extrasLine.wan,
+    ["6 of 6", false, "6 in all, her extras and the props: leave one out to add another."], [["Full sheet:@Image 4", "Solo sheet:", "Tattoo:@Image 3"], "2 of 10", SV.STUDIO_COPY.extrasLine.seedance],
+    "Tattoo · goes in as @Image3 · click to leave it out", "Full sheet · click to send it",
+    [[true, "the @cup · Wan reads a label with no @ and on one line: rename it on her page."]], false, true,
+  ]);
+  const ten = Array.from({ length: 10 }, (_, i) => ({ assetId: `x${i}`, url: `u${i}`, label: `L${i}` }));
+  const fullAsset = all.find((a) => a.id === "xf")!;
+  check("EX2 toggling: on at the end, off out; Wan refuses a 7th with the props (5 props + 1 on), Seedance an 11th; a prop past 6 with her extras is refused too", [
+    SV.toggledVideoExtras(WAN, [TAT], fullAsset as never, 1).map((x) => x.label), SV.toggledVideoExtras(WAN, [TAT], all.find((a) => a.id === "xt")! as never, 1), SV.toggledVideoExtras(WAN, [TAT], fullAsset as never, 5).length,
+    SV.toggledVideoExtras(SD, ten, fullAsset as never, 0).length, SV.withProp([0, 1, 2, 3, 4].map(P), P(5), 1).length, SV.withProp([0, 1, 2, 3].map(P), P(5), 1).length,
+  ], [["Tattoo", "Full sheet"], [], 1, 10, 5, 5]);
+
+  // rendered: Wan — her full sheet in the Face slot, Body No picture, her Tattoo on, one prop
+  state({ characters: undefined, picks: slots, herExtras: [TAT], props: [P(0)], prompt: "She wears @Image3 on her arm; @Image1 is her." }, { characters: [ELENA_X as never] });
+  const wh = render("video ex2 wan");
+  const sections = [...wh.matchAll(/data-section="(\w+)"/g)].map((m) => m[1]);
+  // the editor fills its HTML on the client (promptHtml — the chips by token text the pane hands it)
+  const chips = promptHtml("She wears @Image3 on her arm; @Image1 is her.", null, {}, SV.STUDIO_COPY.emptySlot, wt);
+  check("EX2 rendered (Wan): the Extras row between the Outfit and the Props; her extras as toggles (Tattoo on, @Image3), the count 2 of 6 on both rows, the prop @Image4 after it; the Face row shows her full sheet first at 84; Body the dashed tile; the editor's chip for @Image3 = Extra · Tattoo with its picture", [
+    sections.slice(0, 6), [...wh.matchAll(/data-her-extra="(\w+)" data-on="(\d)">[\s\S]*?<span class="lb">([^<]+)<\/span>/g)].map((m) => `${m[3]}:${m[2]}`),
+    /data-her-extra="xt" data-on="1">[\s\S]*?<span class="tg">@Image3<\/span>/.test(wh), text(wh).includes("Extras2 of 6"), text(wh).includes("Props2 of 6"),
+    [...wh.matchAll(/class="tg">(@Image\d)</g)].map((m) => m[1]), /data-slot="face"[\s\S]*?class="sv-th on" style="width:84px" data-thumb="xf"/.test(wh), /data-slot="body"[\s\S]*?data-thumb="none"/.test(wh),
+    /data-tok="@Image3" title="Extra · Tattoo"><img src="[^"]*xt\.png/.test(chips), /data-tok="@Image1" title="her &quot;Full sheet&quot; in the face slot"/.test(chips),
+  ], [["clip", "character", "outfit", "extras", "props", "background"], ["Full sheet:0", "Solo sheet:0", "Tattoo:1"], true, true, true, ["@Image3", "@Image4"], true, true, true, true]);
+  state({ model: "seedance", picks: slots, herExtras: [TAT], prompt: "@Image 3 on her arm." }, { characters: [ELENA_X as never] });
+  const sh = render("video ex2 seedance");
+  check("EX2 rendered (Seedance): the Extras row (1 of 10), no Props; Tattoo on as @Image 3 (face, expressions, then her extras); its chip", [
+    /data-section="extras"/.test(sh), /data-section="props"/.test(sh), text(sh).includes("Extras1 of 10"), /data-her-extra="xt" data-on="1">[\s\S]*?<span class="tg">@Image 3<\/span>/.test(sh),
+    /data-tok="@Image 3" title="Extra · Tattoo"/.test(promptHtml("@Image 3 on her arm.", null, {}, SV.STUDIO_COPY.emptySlot, st)),
+  ], [true, false, true, true, true]);
+  state({ picks: slots, herExtras: [TAT] }, { characters: [ELENA_X as never] });
+  const ph = render("video ex2 phone", true);
+  state({}, { characters: [ELENA_C as never] });
+  const none = render("video ex2 none");
+  check("EX2 the phone: the toggles at the phone's width (96); none of hers → the words and her page", [
+    /data-her-extra="xt" data-on="1"><button type="button" aria-pressed="true" title="[^"]+" class="sv-th on" style="width:96px"/.test(ph),
+    /data-extras-none="true">None of hers yet: a sheet, an angle, a tattoo — add them on her page\. <a class="sv-link inl" href="\/characters\/b990f6fe-fa50-4ce7-a401-861e0102e6e4">Her page<\/a>/.test(none),
+  ], [true, true]);
+
+  // OS1: a Wan row whose first props are her extras → toggled on; the rest stay props (so the numbering opens as it ran)
+  const WW = JSON.parse(readFileSync("scripts/fixtures/studio/wan-workflow.row.json", "utf8"));
+  const WV = JSON.parse(readFileSync("scripts/fixtures/studio/wan-workflow.view.json", "utf8"));
+  const ANNA = "bb767d08-7ecf-48e6-995b-06ff2ac7f056";
+  const AREF = `https://storage.realstagram.ai/characters/${U}/${ANNA}/refs`;
+  const TAT_URL = `${AREF}/1792022227009-d60f1192.png`;
+  const an = (id: string, role: string, file: string, label: string | null = null) => ({ id, character_id: ANNA, role, url: `${AREF}/${file}`, name: file, width: 1000, height: 1000, is_default: false, sort: 0, created_at: "2026-10-01T10:00:00Z", for_use: "any", label });
+  const ANNA_X = {
+    id: ANNA, user_id: U, name: "Anna Lush", gender: "woman", template_id: null, notes: "", extra: "", settings: {}, default_outfit_id: null, avatar_url: null, created_at: "2026-10-01T10:00:00Z", updated_at: "2026-10-25T10:00:00Z",
+    assets: { face: [an("233a86bc-1839-4b94-9f48-32ed9e332e70", "face", "1792021822530-b63e2a08.png")], body: [an("0b199283-e165-4090-a787-60e9316e85fc", "body", "1792074553820-9fac7eb1.png")],
+      expressions: [an("50d6823a-9134-4347-a85b-a890777e0792", "expressions", "1792074801382-c10972cb.png")], extra: [an("a7000000-0000-4000-8000-0000000000a7", "extra", "1792022227009-d60f1192.png", "Tattoo")] },
+    default_outfit: null,
+  };
+  const asRan = FR.videoFromRow(WW, WV, ANNA_X as never) as Exclude<ReturnType<typeof FR.videoFromRow>, { error: string }>;
+  // the same run had her tattoo FIRST (as the who step now puts her extras): swap the two props in the refers, the
+  // references, the prompt step's uploads, and name it on the character entry
+  const r2 = JSON.parse(JSON.stringify(WW));
+  const v2 = JSON.parse(JSON.stringify(WV));
+  const refers = r2.params.run.inputs.refers as { url: string }[];
+  const iT = refers.findIndex((x) => x.url === TAT_URL);
+  [refers[iT - 1], refers[iT]] = [refers[iT], refers[iT - 1]];
+  r2.params.references.props.reverse();
+  const ups = (v2.steps as { key: string; outputs: { uploads: { role: string; url: string }[] } }[]).find((s) => s.key === "prompt")!.outputs.uploads;
+  const k = ups.findIndex((u) => u.url === TAT_URL);
+  [ups[k - 1], ups[k]] = [ups[k], ups[k - 1]];
+  v2.inputs.characters = [{ ...(v2.inputs.characters?.[0] ?? {}), extras: ["a7000000-0000-4000-8000-0000000000a7"] }];
+  const opened = FR.videoFromRow(r2, v2, ANNA_X as never) as Exclude<ReturnType<typeof FR.videoFromRow>, { error: string }>;
+  check("EX2 OS1: a Wan row whose FIRST prop is her extra → it opens toggled on (by the entry's id), the upload stays a prop after it; the real row (her tattoo second, after an upload) keeps both as props — the @ numbering opens exactly as it ran; the line `exactly as sent`, `edited since` once untoggled", [
+    opened.herExtras.map((x) => [x.assetId, x.label]), opened.props.map((p) => p.url.split("/").pop()), asRan.herExtras.length, asRan.props.length,
+    FR.openedLineOf(opened.opened, { prompt: opened.prompt, sig: FR.openedSigVideo({ ...opened, outfitUrl: opened.outfit.byHand?.url ?? null }) }).exact,
+    FR.openedLineOf(opened.opened, { prompt: opened.prompt, sig: FR.openedSigVideo({ ...opened, outfitUrl: opened.outfit.byHand?.url ?? null, herExtras: [] }) }).exact,
+    FR.openedSigVideo({ ...asRan, outfitUrl: asRan.outfit.byHand?.url ?? null }) === FR.openedSigVideo({ ...asRan, outfitUrl: asRan.outfit.byHand?.url ?? null, herExtras: undefined }),
+  ], [[["a7000000-0000-4000-8000-0000000000a7", "Tattoo"]], ["1792326403822-26972370.jpg"], 0, 2, true, false, true]);
+  state({});
 }
 
 // ── AR2 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1461,7 +1676,7 @@ section("AR2 the model switch (Qwen 2.1 · Nano Banana 2 · Grok Imagine Image 2
     IV.refAssetsOf({ face: null, body: def.body } as never, { faceFree: true }), IV.refAssetsOf({ face: null } as never), IV.picturesCountOf({ picks: def as never, clothing: true, extras: 2 }),
     IV.overMaxOf(IV.imageModelOf("grok"), 7), IV.overMaxOf(IV.imageModelOf("nano"), 7),
   ], [
-    { face: null, body: "b45", expressions: null, solo: null, full: null }, { body: null, expressions: null, solo: null, full: null }, 7,
+    { face: null, body: "b45", expressions: null }, { body: null, expressions: null }, 7, // EX1: the three slots (AR1's solo / full keys gone)
     "Grok Imagine Image 2.0 takes 5 pictures in all, the photo included: leave 2 out.", null,
   ]);
 
@@ -1559,7 +1774,7 @@ section("AR2 the model switch (Qwen 2.1 · Nano Banana 2 · Grok Imagine Image 2
     /data-price="true"[^>]*>1K · Nano Banana 2 · \$0\.028 · estimated · Run needs a prompt</.test(html), /title="Gemini 3\.8 Flash looks at the photo and her pictures and writes the prompt for Nano Banana 2/.test(html),
   ], [
     ["qwen:Qwen 2.1", "nano:Nano Banana 2", "grok:Grok Imagine Image 2.0", "gpt:GPT Image 2"], true, true, false,
-    ["face:0:", "body:1:2nd", "expressions:1:3rd", "solo:0:", "full:0:"], ["aspect_ratio", "resolution"], false, true, true,
+    ["face:0:", "body:1:2nd", "expressions:1:3rd"], ["aspect_ratio", "resolution"], false, true, true, // EX1: the three slots
   ]);
   base({ model: "qwen" });
   const qhtml = renderToStaticMarkup(h(ImageMode as never, { phone: false } as never));
@@ -1593,11 +1808,11 @@ section("AR2 the model switch (Qwen 2.1 · Nano Banana 2 · Grok Imagine Image 2
     steps: [{ key: "message", kind: "script", status: "done", outputs: { roles: ["photo", "face", "body", "extra"], images: list, image_urls: null } }] };
   const ed = FR.editFromRow(editRow as never, view as never, ELENA_C as never) as Exclude<ReturnType<typeof FR.editFromRow>, { error: string }>;
   check("AR2 OS1: an edit model's row (a builtin:image-edit run) → Image on GPT Image 2: the pictures by the run's roles (the photo, her face and body by her ids, the extra), the prompt exactly as sent, its settings, the notes from the run; the address and its hint", [
-    FR.rowKindOf(editRow as never), ed.model, ed.photo.url, (["face", "body", "expressions", "solo", "full"] as const).map((r) => ed.picks[r]?.assetId ?? (ed.picks[r] === null ? "out" : "?")),
+    FR.rowKindOf(editRow as never), ed.model, ed.photo.url, (["face", "body", "expressions"] as const).map((r) => ed.picks[r]?.assetId ?? (ed.picks[r] === null ? "out" : "?")),
     ed.extras.map((x) => x.url), ed.clothing.mode, ed.prompt, ed.edit, ed.task, ed.opened.kind, FR.openedLineOf(ed.opened, { prompt: ed.prompt, sig: FR.openedSigImage({ ...ed, edit: { gpt: ed.edit } }) }).exact,
     FR.studioTargetOf(editRow as never)?.href, FR.studioTargetOf(editRow as never)?.hint, FR.studioTargetOfRun({ id: WRUN, slug: "builtin:image-edit", batch: false })?.href,
   ], [
-    "edit", "gpt", PH, ["f23", "b45", "out", "out", "out"], [`${PH}.x1.png`], "none", "Replace the person in the first picture…", { size: "1024x1536", quality: "high" }, "keep the car", "edit", true,
+    "edit", "gpt", PH, ["f23", "b45", "out"], [`${PH}.x1.png`], "none", "Replace the person in the first picture…", { size: "1024x1536", quality: "high" }, "keep the car", "edit", true,
     `/studio?mode=image&from=${RID}`, "Opens Image on GPT Image 2 with the photo, her pictures, the clothing, the extras, the settings and the prompt exactly as GPT Image 2 got them. Nothing is spent until you press Run.",
     `/studio?mode=image&from=${WRUN}`,
   ]);

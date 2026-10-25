@@ -39,7 +39,7 @@
 // character, a picture that is no version any more, an outfit or background not in the wardrobe — is left out and
 // said in `dropped` (words for the person, never a provider's name).
 
-import { SHEET_ROLES, defaultAsset, type CharacterRole, type CharacterWithAssets, type JobRole } from "@/lib/characters";
+import { EXTRA_ROLE, allAssetsOf, defaultAsset, type CharacterRole, type CharacterWithAssets, type JobRole } from "@/lib/characters";
 import { NANO_EDIT_MODEL, readCarouselParams } from "@/lib/carousel/types";
 import { readRunParams, type RunParams } from "@/lib/models/types";
 import { readUpscaleParams, type GenRow } from "@/lib/jobs";
@@ -363,8 +363,9 @@ function pickedVersions(
 ): Partial<Record<CharacterRole, string>> {
   if (!c) return { ...ids };
   const out: Partial<Record<CharacterRole, string>> = {};
+  // EX1: a slot is a position — the picture it ran with may be any of hers (her full-sheet extra as the face)
+  const list = allAssetsOf(c);
   for (const role of ROLES) {
-    const list = c.assets?.[role] ?? [];
     const id = ids[role];
     const a = (id ? list.find((x) => x.id.toLowerCase() === id) : undefined) ?? (urls[role] ? list.find((x) => x.url === urls[role]) : undefined);
     if (!a) {
@@ -615,27 +616,43 @@ function swapRow(row: GenRow, s: Obj, lookups: PresetLookups | undefined): Prese
   const characterId = toId(row.character_id);
   if (!characterId) dropped.push(`Its character${text(s.characterName) ? ` (${text(s.characterName)})` : ""} was deleted — pick one.`);
   const ids: Partial<Record<CharacterRole, string>> = {};
-  for (const role of [...ROLES, ...SHEET_ROLES]) {
+  for (const role of ROLES) {
     const id = toId(obj(s.refAssets)[role]);
     if (id) ids[role] = id;
   }
   const c = findCharacter(lookups, characterId);
   const urls = { face: text(refs.head), body: text(refs.body), expressions: text(refs.expressions) };
   // AR1 (2026-10-24): a body / expressions the swap did not send stays out (null — a row from before AR1 always sent
-  // the three); a solo / full sheet it sent goes back by its id (the sheets go only when picked)
+  // the three)
   const refAssets: Obj = pickedVersions(ids, urls, c, dropped);
   if (urls.face) for (const role of ["body", "expressions"] as const) if (!urls[role]) refAssets[role] = null;
-  for (const role of SHEET_ROLES) {
-    const url = text(refs[role]);
-    const id = ids[role] ?? (c ? (c.assets?.[role] ?? []).find((x) => x.url === url)?.id.toLowerCase() : undefined);
-    if (url && id) refAssets[role] = id;
-    else if (url) dropped.push(`The ${role} sheet it ran with is no version of ${c?.name ?? "the character"} any more — the preset leaves it out.`);
+  // EX1 (2026-10-25): her extras go back by their ids (params.swap.refAssets.extras), their URLs out of the extras; an
+  // AR1 row's solo / full sheet (they are extras now) by its URL
+  const herIds = (Array.isArray(obj(s.refAssets).extras) ? (obj(s.refAssets).extras as unknown[]) : []).map(toId).filter((x): x is string => !!x);
+  const herExtras = c ? allAssetsOf(c).filter((a) => a.role === EXTRA_ROLE) : [];
+  const extraAssets: string[] = [];
+  const herUrls = new Set<string>();
+  for (const id of herIds) {
+    const a = herExtras.find((x) => x.id.toLowerCase() === id);
+    if (a) {
+      extraAssets.push(a.id.toLowerCase());
+      herUrls.add(a.url);
+    } else if (c) dropped.push(`An extra it ran with is no picture of ${c.name} any more — the preset sends it as a plain extra.`);
+  }
+  for (const key of ["solo", "full"] as const) {
+    const url = text(refs[key]);
+    if (!url) continue;
+    const a = herExtras.find((x) => x.url === url);
+    if (a && !extraAssets.includes(a.id.toLowerCase())) {
+      extraAssets.push(a.id.toLowerCase());
+      herUrls.add(a.url);
+    } else if (!a) dropped.push(`The ${key} sheet it ran with is no picture of ${c?.name ?? "the character"} any more — the preset leaves it out.`);
   }
   if (!c && !Object.keys(ids).length && (urls.face || urls.body || urls.expressions)) {
     // a row from before params.swap.refAssets: its pictures match a version only through the character list
     dropped.push("The pictures it ran with were not matched to the character's versions (the character list was not given) — the preset uses the ★ defaults.");
   }
-  const extras = (Array.isArray(refs.extras) ? refs.extras : []).filter((u): u is string => isOwnStorageUrl(u)).slice(0, 5);
+  const extras = (Array.isArray(refs.extras) ? refs.extras : []).filter((u): u is string => isOwnStorageUrl(u) && !herUrls.has(u)).slice(0, Math.max(0, 5 - extraAssets.length));
   const task = typeof s.task === "string" ? s.task : null;
   const batch = num(s.batch);
   const values: Obj = {
@@ -643,7 +660,8 @@ function swapRow(row: GenRow, s: Obj, lookups: PresetLookups | undefined): Prese
     characterId, // row.character_id
     refAssets, // params.swap.refAssets (every role, as it ran; ★ defaults dropped when the character is known; AR1: a role not sent = null)
     outfitId: toId(s.outfitId), // params.swap.outfitId — absent = the clothing was off
-    extras, // params.swap.refs.extras
+    extraAssets: extraAssets.length ? extraAssets : undefined, // EX1: params.swap.refAssets.extras (her extras, by id)
+    extras, // params.swap.refs.extras (without hers)
     task: task ?? undefined, // params.swap.task — the Notes (the one-click path)
     // a prompt-path row (no task): its finished prompt is the row's prompt — a hand-written prompt skips the prompt writer
     prompt: task === null && row.prompt?.trim() ? row.prompt : undefined,

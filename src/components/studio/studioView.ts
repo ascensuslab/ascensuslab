@@ -10,7 +10,7 @@
 //   - what Run sends (§4.5 + the brief §2): ONE workflow run — `promptOverride` = the prompt as on the page, `analyze:
 //     false` (Wan; Seedance skips every LLM step on an override), the character entry, the note as `extra`, the settings
 
-import type { CharacterRole, CharacterWithAssets, JobRole } from "@/lib/characters";
+import { EXTRA_ROLE, extraLabelOf, type CharacterAsset, type CharacterRole, type CharacterWithAssets, type JobRole } from "@/lib/characters";
 import { runShortId } from "@/lib/displayIds";
 import { ITEM_ID_RE } from "@/lib/trending/shape";
 import { WAN_USD_PER_SECOND } from "@/lib/pricing";
@@ -18,9 +18,10 @@ import { MAX_PROPS, MAX_PROP_LABEL, propLabelOk } from "@/lib/wan/compose";
 import { clock } from "@/components/trending/copy/copyModel";
 import { rateOf } from "@/components/run/popoverView";
 import type { OpenedLine } from "@/components/studio/fromRow";
+import type { HerExtra } from "@/components/studio/imageView";
 import {
-  STUDIO_MODELS, assetsOf, forUseTag, prepCost, studioModelOf, ROLES,
-  type Picks, type RolePick, type StudioKey, type StudioModel, type TokenSlot,
+  STUDIO_MODELS, assetsOf, forUseTag, herAssetOf, herPictureCount, prepCost, slotChoicesOf, studioModelOf, ROLES,
+  type Picks, type RolePick, type SlotChoiceGroup, type StudioKey, type StudioModel, type TokenSlot,
 } from "@/components/studio/prepareView";
 
 // ── the words ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -54,7 +55,7 @@ export const STUDIO_COPY = {
   pickCharacter: "Pick a character",
   noCharacters: "No characters yet — add one on Characters first.",
   charGone: "That character is not one of yours any more.",
-  roles: { face: "Face", body: "Body", expressions: "Expressions", solo: "Solo", full: "Full" } as Record<CharacterRole, string>,
+  roles: { face: "Face", body: "Body", expressions: "Expressions", extra: "Extra" } as Record<CharacterRole, string>,
   more: (n: number) => (n > 0 ? `+${n}` : "+"),
   moreLabel: (n: number) => (n > 0 ? `${n} more of hers · Library… · Upload` : "Library… · Upload"),
   starBadge: "her default",
@@ -81,6 +82,24 @@ export const STUDIO_COPY = {
   propLabelTip: "The label Wan reads next to the picture, e.g. the red cup. Click to edit.",
   propLabelBad: "Give it a short label (no @, one line).",
   propRemove: (label: string) => `Remove ${label}`,
+  // EX2 (2026-10-25 — opus5-changes/2026-10-25-extras/BRIEFS.md "EX2"): her extras as toggles (Wan: the first props, ≤ 6
+  // with them; Seedance: after the outfit)
+  extras: "Extras",
+  extrasCount: (n: number, max: number) => `${n} of ${max}`,
+  extrasLine: {
+    wan: "Each goes in as its own @Image with its label, after the outfit and the background and before the props. Say in the note where it goes, by its label.",
+    seedance: "Each goes in as its own @Image after the outfit, named by its label.",
+  } as Record<StudioKey, string>,
+  extrasNone: "None of hers yet: a sheet, an angle, a tattoo — add them on her page.",
+  herPage: "Her page",
+  herExtraOn: (label: string, tok: string) => `${label} · goes in as ${tok} · click to leave it out`,
+  herExtraOff: (label: string) => `${label} · click to send it`,
+  /** Wan: the props and her extras share the 6 */
+  refsFull: `${MAX_PROPS} in all, her extras and the props: leave one out to add another.`,
+  extrasFull: (max: number) => `${max} extras: leave one out to add another.`,
+  extraBadLabel: (label: string) => `${label} · Wan reads a label with no @ and on one line: rename it on her page.`,
+  /** a slot holding another kind of hers (the row's tooltip, the chip): `her "Full sheet"`, `her body picture` */
+  inSlot: (what: string, slot: string) => `${what} in the ${slot.toLowerCase()} slot`,
   background: "Background",
   bgModes: { keep: "Keep the clip's", pick: "Pick…" },
   bgKeep: "The clip's own background and light stay.",
@@ -311,11 +330,13 @@ export function sourceLineOf(c: StudioClip | null, forName: string | null): stri
 
 // ── her pictures (§3.2) ──────────────────────────────────────────────────────────────────────────────────────────────
 /** the thumb widths per role at 56 high (face 40, body 52, expression sheets 84) and how many fit in the row */
-export const THUMB_W: Record<CharacterRole, number> = { face: 40, body: 52, expressions: 84, solo: 42, full: 84 };
-export const THUMB_W_PHONE: Record<CharacterRole, number> = { face: 46, body: 60, expressions: 96, solo: 48, full: 96 };
-const VISIBLE: Record<CharacterRole, number> = { face: 4, body: 3, expressions: 2, solo: 4, full: 2 };
+export const THUMB_W: Record<CharacterRole, number> = { face: 40, body: 52, expressions: 84, extra: 56 };
+export const THUMB_W_PHONE: Record<CharacterRole, number> = { face: 46, body: 60, expressions: 96, extra: 64 };
+const VISIBLE: Record<CharacterRole, number> = { face: 4, body: 3, expressions: 2, extra: 3 };
 export type Thumb = {
   key: string; url: string; assetId: string | null; star: boolean; on: boolean; title: string; width: number;
+  /** EX2: another kind of hers in the slot — its own width on the phone */
+  widthPhone?: number;
   /** OS1: the picture an opened run sent, no longer in her set (labelled "from the run") */
   fromRun?: boolean;
 };
@@ -324,8 +345,25 @@ export type SlotRow = {
   /** ST4: the slot holds no picture (its "No picture", or none of hers) — the dashed tile, no token */
   empty: boolean; emptyTitle: string;
 };
+/** EX2: a picture of hers in words when it sits in a slot of another kind (`her "Full sheet"`, `her body picture`), else
+ *  null — the row's tooltip, the editor's chip (imageView's words for the Image mode) */
+const CROSS_SAID: Record<CharacterRole, string> = { face: "her face picture", body: "her body picture", expressions: "her expression sheet", extra: "" };
+export function crossSaidOf(slot: CharacterRole, a: CharacterAsset | null): string | null {
+  if (!a || a.role === slot) return null;
+  return a.role === EXTRA_ROLE ? `her "${extraLabelOf(a)}"` : CROSS_SAID[a.role];
+}
+/** EX2: a picture's thumb width at 56 high — its kind's (40 / 52 / 84), an extra's by its shape (40–84) */
+export function pictureWidthOf(a: Pick<CharacterAsset, "role" | "width" | "height"> | null, slot: CharacterRole, phone = false): number {
+  const base = phone ? THUMB_W_PHONE : THUMB_W;
+  if (!a) return base[slot];
+  if (a.role !== EXTRA_ROLE) return base[a.role];
+  const h = phone ? 64 : 56;
+  const ar = a.width && a.height ? a.width / a.height : 1;
+  return Math.round(Math.min(phone ? 96 : 84, Math.max(phone ? 46 : 40, h * ar)));
+}
 /** one row per slot: her pictures of the role (★ first, then her order), the one in the slot always among the visible
- *  (a Library pick / an upload shows first), `+N` = the rest */
+ *  (a Library pick / an upload shows first; EX2 — a slot is a POSITION: a picture of hers of another kind shows first too,
+ *  at its own width, said by what it is), `+N` = the rest of her pictures (the menu lists them all — EX1's rule) */
 export function slotRowOf(m: StudioModel, c: CharacterWithAssets | null, role: CharacterRole, cur: RolePick | null | undefined, token?: string | null): SlotRow {
   const all = c ? assetsOf(c, role) : [];
   const star = all.find((a) => a.is_default) ?? null;
@@ -340,11 +378,18 @@ export function slotRowOf(m: StudioModel, c: CharacterWithAssets | null, role: C
     width: THUMB_W[role],
   }));
   if (cur && !thumbs.some((t) => t.on)) {
-    thumbs.unshift({
-      key: `picked:${cur.url}`, url: cur.url, assetId: null, star: false, on: true, width: THUMB_W[role],
-      title: cur.fromRun ? `${cur.name ?? STUDIO_COPY.roles[role]} · ${STUDIO_COPY.fromRun}` : STUDIO_COPY.thumbTip(cur.name ?? STUDIO_COPY.roles[role], false, cur.forUse || "any"),
-      ...(cur.fromRun ? { fromRun: true } : {}),
-    });
+    const her = herAssetOf(c, cur);
+    const cross = crossSaidOf(role, her);
+    if (her && cross) {
+      // EX2: another kind of hers in this slot (her full sheet as the face): hers, shown first, by what it is
+      thumbs.unshift({ key: her.id, url: her.url, assetId: her.id, star: false, on: true, width: pictureWidthOf(her, role), widthPhone: pictureWidthOf(her, role, true), title: `${STUDIO_COPY.inSlot(cross, STUDIO_COPY.roles[role])} · ${forUseTag(her.for_use ?? "")}` });
+    } else {
+      thumbs.unshift({
+        key: `picked:${cur.url}`, url: cur.url, assetId: null, star: false, on: true, width: THUMB_W[role],
+        title: cur.fromRun ? `${cur.name ?? STUDIO_COPY.roles[role]} · ${STUDIO_COPY.fromRun}` : STUDIO_COPY.thumbTip(cur.name ?? STUDIO_COPY.roles[role], false, cur.forUse || "any"),
+        ...(cur.fromRun ? { fromRun: true } : {}),
+      });
+    }
   }
   // ST4: an empty slot draws a dashed tile first — one thumb fewer fits beside it
   const empty = !cur;
@@ -352,31 +397,27 @@ export function slotRowOf(m: StudioModel, c: CharacterWithAssets | null, role: C
   let shown = thumbs.slice(0, cap);
   const sel = thumbs.find((t) => t.on);
   if (sel && !shown.includes(sel)) shown = [...shown.slice(0, cap - 1), sel];
-  const hidden = Math.max(0, thumbs.length - shown.length);
+  // EX2: `+N` = her pictures not on the row (every kind — the menu lists them all)
+  const hidden = Math.max(0, herPictureCount(c) - shown.filter((t) => t.assetId).length);
   const tok = token === undefined ? ((m.tokens as Partial<Record<CharacterRole, string>>)[role] ?? "") : (token ?? "");
   return { role, label: STUDIO_COPY.roles[role], token: empty ? "" : tok, thumbs: shown, hidden, more: STUDIO_COPY.more(hidden), moreLabel: STUDIO_COPY.moreLabel(hidden), empty, emptyTitle: STUDIO_COPY.emptyTile(STUDIO_COPY.roles[role]) };
 }
-export type SlotMenuRow = { key: string; url: string; assetId: string; name: string; meta: string; on: boolean; star: boolean };
-/** the slot menu (§3.7): every picture of hers in the role with its name and "★ her default · any" */
-export function slotMenuOf(m: StudioModel, c: CharacterWithAssets | null, role: CharacterRole, cur: RolePick | null | undefined, token?: string | null): {
-  title: string; token: string; count: string; rows: SlotMenuRow[];
+/** the slot menu (§3.7; EX2 — a slot is a POSITION): ALL her pictures, grouped (prepareView.slotChoicesOf: the slot's own
+ *  kind ★ first, the other two kinds, her extras by label — EX1's menu, shared with the Image mode), then No picture (Body
+ *  / Expressions; the Face is required in Video — Daniel: "face is required in video swap"), Library…, Upload */
+export function slotMenuOf(m: StudioModel, c: CharacterWithAssets | null, role: JobRole, cur: RolePick | null | undefined, token?: string | null): {
+  title: string; token: string; count: string; groups: SlotChoiceGroup[];
   /** ST4: the "No picture" row (Body / Expressions; null for the face — it is required) */
   none: { label: string; meta: string; on: boolean } | null;
 } {
-  const all = c ? assetsOf(c, role) : [];
-  const star = all.find((a) => a.is_default) ?? null;
-  const ordered = star ? [star, ...all.filter((a) => a !== star)] : all;
-  const rows = ordered.map((a, i) => ({
-    key: a.id,
-    url: a.url,
-    assetId: a.id,
-    name: a.label?.trim() || a.name?.trim() || `${STUDIO_COPY.roles[role]} ${i + 1}`,
-    meta: `${a.is_default ? "★ her default · " : ""}${forUseTag(a.for_use ?? "")}`,
-    on: !!cur && (cur.assetId ? cur.assetId === a.id : cur.url === a.url),
-    star: a.is_default,
-  }));
   const none = role === "face" ? null : { label: STUDIO_COPY.noPicture, meta: STUDIO_COPY.noPictureMeta, on: !cur };
-  return { title: STUDIO_COPY.roles[role], token: token === undefined ? ((m.tokens as Partial<Record<CharacterRole, string>>)[role] ?? "") : (token ?? ""), count: STUDIO_COPY.ofHers(all.length), rows, none };
+  return {
+    title: STUDIO_COPY.roles[role],
+    token: token === undefined ? ((m.tokens as Partial<Record<CharacterRole, string>>)[role] ?? "") : (token ?? ""),
+    count: STUDIO_COPY.ofHers(herPictureCount(c)),
+    groups: slotChoicesOf(c, role, cur),
+    none,
+  };
 }
 /** the roles in the inputs pane's order (Face · Body · Expressions — the same for both models; only the tokens differ) */
 export const SLOT_ROLES: readonly JobRole[] = ROLES;
@@ -617,7 +658,8 @@ export function statusOf(o: {
 /** Wan's / Seedance's @tokens, and the Image workflow's <imageN> tags (Daniel, 2026-10-17: "that's how Qwen works, so make sure
  *  that also has a connection just like @Image for Wan") — a <imageN> has no static slot; ImageMode maps it by text (byTok) */
 /** AR2 (2026-10-24): + Grok Imagine Image 2.0's <IMAGE_0>…<IMAGE_4> (its schema's own citations, 0-based) */
-export const TOKEN_RE = /@(?:Video1|Image ?(?:1[0-2]|[1-9])|Audio ?1)(?![0-9A-Za-z])|<image(?:1[0-2]|[1-9])>|<IMAGE_[0-9]>/g;
+/** EX2 (2026-10-25): @Image 1…30 — Seedance's own cap (its references after the outfit are her extras); Wan's go to 12 */
+export const TOKEN_RE = /@(?:Video1|Image ?(?:30|[12][0-9]|[1-9])|Audio ?1)(?![0-9A-Za-z])|<image(?:1[0-2]|[1-9])>|<IMAGE_[0-9]>/g;
 /** the slot a token points at (by its spelling: Wan's without a space, Seedance's with one — their citation orders differ) */
 export function slotOfToken(tok: string): TokenSlot | null {
   const t = tok.trim();
@@ -790,6 +832,9 @@ export type RunInputsSource = {
   /** Wan only (ST3 scope extension): the labelled props and the background */
   props?: readonly Prop[];
   background?: Background | null;
+  /** EX2: her extras toggled on → the character entry's `extras` (ids; Wan: the first props, ≤ 6 with them; Seedance: after
+   *  the outfit) */
+  herExtras?: readonly HerExtra[];
 };
 /** ONE workflow run: the clip, the character entry (outfitId: the outfit's id / URL; null for Own clothes / None), the
  *  note as `extra`, the prompt EXACTLY as on the page as `promptOverride`, `analyze: false` (Wan — only the model is
@@ -805,6 +850,8 @@ export function runBodyOf(s: RunInputsSource, id: string): { ref: StudioModel["w
   const outfitId = s.outfit.mode === "own" || s.outfit.mode === "none" ? null : (s.outfit.id ?? s.outfit.url ?? null);
   const person: Record<string, unknown> = { characterId: s.characterId, outfitId };
   if (Object.keys(refAssets).length) person.refAssets = refAssets;
+  const her = (s.herExtras ?? []).slice(0, s.model.extrasMax);
+  if (her.length) person.extras = her.map((x) => x.assetId);
   const note = s.note.replace(/\s+/g, " ").trim();
   const st = s.settings;
   const inputs: Record<string, unknown> = {
@@ -821,7 +868,9 @@ export function runBodyOf(s: RunInputsSource, id: string): { ref: StudioModel["w
     inputs.audio = st.audio;
     const seed = st.seed.trim();
     if (/^\d{1,10}$/.test(seed)) inputs.seed = Number(seed);
-    if (s.props?.length) inputs.props = s.props.slice(0, MAX_PROPS).map((p) => ({ url: p.url, label: p.label.trim() }));
+    // EX2: her extras come first (the who step puts them before these), ≤ 6 together
+    const room = Math.max(0, MAX_PROPS - her.length);
+    if (s.props?.length && room) inputs.props = s.props.slice(0, room).map((p) => ({ url: p.url, label: p.label.trim() }));
     if (s.background) inputs.backgroundId = s.background.id;
   } else {
     inputs.ratio = "9:16";
@@ -842,12 +891,15 @@ export function propLabelOf(name: string): string {
   return base || "the prop";
 }
 export const propLabelValid = (label: string): boolean => propLabelOk(label);
-/** one more prop (a seventh is refused — the workflow's `props` takes 6) */
-export const withProp = (props: readonly Prop[], p: Prop): Prop[] => (props.length >= MAX_PROPS ? [...props] : [...props, p]);
+/** one more prop (a seventh is refused — the workflow's `props` takes 6; EX2: `herCount` of her extras already go, they
+ *  share the 6) */
+export const withProp = (props: readonly Prop[], p: Prop, herCount = 0): Prop[] => (props.length + herCount >= MAX_PROPS ? [...props] : [...props, p]);
 /** the Wan job's @ order (src/lib/wan compose's uploads(): the face always, the body and the expressions when there, the
- *  outfit when it goes, the background, then the props) → the token each picture is cited by */
-export function wanTokensOf(o: { body: boolean; expressions: boolean; outfit: boolean; background: boolean; props: number }): {
-  face: string; body: string | null; expressions: string | null; outfit: string | null; background: string | null; props: string[];
+ *  outfit when it goes, the background, then the props) → the token each picture is cited by. EX2: her extras ARE the
+ *  first props (the who step's extrasAsProps) — `extras` are the props' first tokens, `props` the hand-added ones after
+ *  them, ≤ 6 together (nothing new in the numbering) */
+export function wanTokensOf(o: { body: boolean; expressions: boolean; outfit: boolean; background: boolean; props: number; extras?: number }): {
+  face: string; body: string | null; expressions: string | null; outfit: string | null; background: string | null; props: string[]; extras: string[];
 } {
   let n = 1;
   const next = () => `@Image${n++}`;
@@ -856,61 +908,120 @@ export function wanTokensOf(o: { body: boolean; expressions: boolean; outfit: bo
   const expressions = o.expressions ? next() : null;
   const outfit = o.outfit ? next() : null;
   const background = o.background ? next() : null;
-  const props = Array.from({ length: Math.min(o.props, MAX_PROPS) }, () => next());
-  return { face, body, expressions, outfit, background, props };
+  const ex = Math.min(o.extras ?? 0, MAX_PROPS);
+  const extras = Array.from({ length: ex }, () => next());
+  const props = Array.from({ length: Math.min(o.props, MAX_PROPS - ex) }, () => next());
+  return { face, body, expressions, outfit, background, props, extras };
 }
+/** EX2: a slot's chip title — the slot's name, or what of hers sits in it when it is another kind (`her "Full sheet" in
+ *  the face slot`) */
+const slotChipTitle = (c: CharacterWithAssets | null | undefined, role: JobRole, p: RolePick | null | undefined): string => {
+  const cross = c ? crossSaidOf(role, herAssetOf(c, p ?? null)) : null;
+  return cross ? STUDIO_COPY.inSlot(cross, STUDIO_COPY.roles[role]) : STUDIO_COPY.slotName[role];
+};
+/** EX2: her extra's chip title (the @ menu reads it as "extra · Full sheet") */
+const extraChipTitle = (label: string): string => `${STUDIO_COPY.roles.extra} · ${label}`;
 /** the editor's chips by token text for a Wan prompt: each token → the picture NOW in its place (a background and props
- *  shift the numbers after the outfit) */
+ *  shift the numbers after the outfit; EX2: her extras are the first props) */
 export function wanTokenThumbsOf(o: {
   picks: Picks; outfitUrl: string | null; background: Background | null; props: readonly Prop[]; thumb: (url: string) => string;
+  /** EX2: her extras toggled on, and her (a slot holding another kind is said by what it is) */
+  herExtras?: readonly HerExtra[]; c?: CharacterWithAssets | null;
 }): Record<string, { thumb: string | null; title: string }> {
-  const t = wanTokensOf({ body: !!o.picks.body, expressions: !!o.picks.expressions, outfit: !!o.outfitUrl, background: !!o.background, props: o.props.length });
+  const her = o.herExtras ?? [];
+  const t = wanTokensOf({ body: !!o.picks.body, expressions: !!o.picks.expressions, outfit: !!o.outfitUrl, background: !!o.background, props: o.props.length, extras: her.length });
   const out: Record<string, { thumb: string | null; title: string }> = {};
   const put = (tok: string | null, url: string | null | undefined, title: string) => {
     if (tok) out[tok] = { thumb: url ? o.thumb(url) : null, title };
   };
-  put(t.face, o.picks.face?.url, STUDIO_COPY.slotName.face);
-  put(t.body, o.picks.body?.url, STUDIO_COPY.slotName.body);
-  put(t.expressions, o.picks.expressions?.url, STUDIO_COPY.slotName.expressions);
+  put(t.face, o.picks.face?.url, slotChipTitle(o.c, "face", o.picks.face));
+  put(t.body, o.picks.body?.url, slotChipTitle(o.c, "body", o.picks.body));
+  put(t.expressions, o.picks.expressions?.url, slotChipTitle(o.c, "expressions", o.picks.expressions));
   put(t.outfit, o.outfitUrl, STUDIO_COPY.slotName.outfit);
   put(t.background, o.background?.url, STUDIO_COPY.background);
+  t.extras.forEach((tok, i) => put(tok, her[i]?.url, extraChipTitle(her[i]?.label ?? "")));
   t.props.forEach((tok, i) => put(tok, o.props[i]?.url, o.props[i]?.label ?? STUDIO_COPY.props));
   return out;
 }
 
 // ── ST4 (2026-10-17): the tokens from what is present, the Simple prompt, the @ menu, the sound, the widths ─────────
 /** the @ tokens of the slots as they are NOW (a slot with no picture is left out and the ones after it move up — Wan:
- *  compose's uploads(); Seedance: its plan's references, each only when present: face, expressions, body, outfit) */
-export function slotTokensOf(m: StudioModel, o: { body: boolean; expressions: boolean; outfit: boolean; background?: boolean; props?: number }): {
-  face: string; body: string | null; expressions: string | null; outfit: string | null; background: string | null; props: string[];
-} & Partial<Record<"solo" | "full", null>> /* AR1: a video job never carries the sheet roles (indexable by any CharacterRole) */ {
-  if (m.key === "wan") return wanTokensOf({ body: o.body, expressions: o.expressions, outfit: o.outfit, background: !!o.background, props: o.props ?? 0 });
+ *  compose's uploads(); Seedance: its plan's references, each only when present: face, expressions, body, outfit). EX2:
+ *  + `extras` — her extras' tokens (Wan: the first props; Seedance: after the outfit, ≤ its extrasMax) */
+export function slotTokensOf(m: StudioModel, o: { body: boolean; expressions: boolean; outfit: boolean; background?: boolean; props?: number; extras?: number }): {
+  face: string; body: string | null; expressions: string | null; outfit: string | null; background: string | null; props: string[]; extras: string[];
+} & Partial<Record<"extra", null>> /* EX1: indexable by any CharacterRole — an extra is no slot of its own */ {
+  if (m.key === "wan") return wanTokensOf({ body: o.body, expressions: o.expressions, outfit: o.outfit, background: !!o.background, props: o.props ?? 0, extras: o.extras ?? 0 });
   let n = 1;
   const next = () => `@Image ${n++}`;
   const face = next();
   const expressions = o.expressions ? next() : null;
   const body = o.body ? next() : null;
   const outfit = o.outfit ? next() : null;
-  return { face, body, expressions, outfit, background: null, props: [] };
+  const extras = Array.from({ length: Math.max(0, Math.min(o.extras ?? 0, m.extrasMax, m.maxImages - (n - 1))) }, () => next());
+  return { face, body, expressions, outfit, background: null, props: [], extras };
 }
 /** the editor's chips by token text for either model: the picture now behind each token, and every other picture token
- *  of the model drawn empty (red, "No picture in this slot") — a prompt written before a slot was emptied shows it */
+ *  of the model drawn empty (red, "No picture in this slot") — a prompt written before a slot was emptied shows it. EX2:
+ *  Seedance draws @Image 1…its cap (30 — the model's, no longer 4); her extras' chips after the outfit (Wan: the first
+ *  props) */
 export function videoTokenThumbsOf(m: StudioModel, o: {
   picks: Picks; outfitUrl: string | null; background: Background | null; props: readonly Prop[]; thumb: (url: string) => string;
+  herExtras?: readonly HerExtra[]; c?: CharacterWithAssets | null;
 }): Record<string, { thumb: string | null; title: string }> {
   const out: Record<string, { thumb: string | null; title: string }> = {};
   const spaced = m.key === "seedance";
-  for (let i = 1; i <= (spaced ? 4 : 12); i++) out[spaced ? `@Image ${i}` : `@Image${i}`] = { thumb: null, title: STUDIO_COPY.emptySlot };
+  for (let i = 1; i <= (spaced ? m.maxImages : 12); i++) out[spaced ? `@Image ${i}` : `@Image${i}`] = { thumb: null, title: STUDIO_COPY.emptySlot };
   if (m.key === "wan") return { ...out, ...wanTokenThumbsOf(o) };
-  const t = slotTokensOf(m, { body: !!o.picks.body, expressions: !!o.picks.expressions, outfit: !!o.outfitUrl });
+  const her = o.herExtras ?? [];
+  const t = slotTokensOf(m, { body: !!o.picks.body, expressions: !!o.picks.expressions, outfit: !!o.outfitUrl, extras: her.length });
   const put = (tok: string | null, url: string | null | undefined, title: string) => {
     if (tok) out[tok] = { thumb: url ? o.thumb(url) : null, title };
   };
-  put(t.face, o.picks.face?.url, STUDIO_COPY.slotName.face);
-  put(t.expressions, o.picks.expressions?.url, STUDIO_COPY.slotName.expressions);
-  put(t.body, o.picks.body?.url, STUDIO_COPY.slotName.body);
+  put(t.face, o.picks.face?.url, slotChipTitle(o.c, "face", o.picks.face));
+  put(t.expressions, o.picks.expressions?.url, slotChipTitle(o.c, "expressions", o.picks.expressions));
+  put(t.body, o.picks.body?.url, slotChipTitle(o.c, "body", o.picks.body));
   put(t.outfit, o.outfitUrl, STUDIO_COPY.slotName.outfit);
+  t.extras.forEach((tok, i) => put(tok, her[i]?.url, extraChipTitle(her[i]?.label ?? "")));
   return out;
+}
+
+// ── EX2 (2026-10-25): the Extras row — her extras as toggles ───────────────────────────────────────────────────────
+export type VideoExtraToggle = { assetId: string; url: string; label: string; on: boolean; tok: string; title: string; width: number; widthPhone: number; /** Wan cannot read its label (an @, a line break) */ bad: boolean };
+/** the Extras row (between the slots and Props): her extras as toggles (by label, A–Z — the slot menu's order; off by
+ *  default, the label under each, its @Image when it goes), the count (Wan: hers + the props of 6; Seedance: hers of its
+ *  extrasMax), whether one more fits, the line under the row (`full` when not) */
+export function videoExtrasOf(m: StudioModel, c: CharacterWithAssets | null, on: readonly HerExtra[], o: { picks: Picks; outfit: boolean; background: boolean; props: number }): {
+  toggles: VideoExtraToggle[]; count: string; room: boolean; line: string; none: boolean;
+} {
+  const mine = c ? [...assetsOf(c, EXTRA_ROLE)].sort((a, b) => extraLabelOf(a).localeCompare(extraLabelOf(b), "en", { sensitivity: "base", numeric: true })) : [];
+  const her = on.slice(0, m.extrasMax);
+  const props = m.key === "wan" ? Math.min(o.props, Math.max(0, MAX_PROPS - her.length)) : 0;
+  const t = slotTokensOf(m, { body: !!o.picks.body, expressions: !!o.picks.expressions, outfit: o.outfit, background: m.key === "wan" && o.background, props, extras: her.length });
+  const n = her.length + props;
+  const max = m.key === "wan" ? MAX_PROPS : m.extrasMax;
+  const room = n < max;
+  const toggles = mine.map((a): VideoExtraToggle => {
+    const k = her.findIndex((x) => x.assetId === a.id);
+    const tok = k >= 0 ? (t.extras[k] ?? "") : "";
+    const label = extraLabelOf(a);
+    const bad = m.key === "wan" && !propLabelOk(label);
+    const w = Math.max(56, pictureWidthOf(a, "body"));
+    return {
+      assetId: a.id, url: a.url, label, on: k >= 0, tok, width: w, widthPhone: Math.round((w * 64) / 56), bad,
+      title: bad ? STUDIO_COPY.extraBadLabel(label) : k >= 0 ? STUDIO_COPY.herExtraOn(label, tok) : STUDIO_COPY.herExtraOff(label),
+    };
+  });
+  const line = room ? STUDIO_COPY.extrasLine[m.key] : m.key === "wan" ? STUDIO_COPY.refsFull : STUDIO_COPY.extrasFull(max);
+  return { toggles, count: STUDIO_COPY.extrasCount(n, max), room, line, none: !mine.length };
+}
+/** her extras with one toggled: on → off; off → on at the end while one more fits (Wan: with the props, ≤ 6; Seedance: its
+ *  extrasMax); the rest kept in the order toggled */
+export function toggledVideoExtras(m: StudioModel, on: readonly HerExtra[], a: Pick<CharacterAsset, "id" | "url" | "label" | "name">, props: number): HerExtra[] {
+  if (on.some((x) => x.assetId === a.id)) return on.filter((x) => x.assetId !== a.id);
+  const max = m.key === "wan" ? MAX_PROPS - props : m.extrasMax;
+  if (on.length >= Math.min(max, m.extrasMax)) return [...on];
+  return [...on, { assetId: a.id, url: a.url, label: extraLabelOf(a) }];
 }
 
 /** Simple prompt (Daniel, 2026-10-17: "a simple prompt should not use Gemini, not any LLM — it should just use a script";

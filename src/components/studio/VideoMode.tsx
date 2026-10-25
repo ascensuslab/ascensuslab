@@ -11,7 +11,7 @@
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { characterAvatar, type CharacterRole } from "@/lib/characters";
+import { characterAvatar, type JobRole } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { posterUrlOf } from "@/lib/poster";
@@ -30,7 +30,7 @@ import { CS_COPY, OUTFIT_MODES, clock, outfitWords, type OutfitMode } from "@/co
 import { STUDIO_MODELS, autoOutfitOf, studioModelOf, type StudioKey, type StudioModel, type TokenSlot } from "@/components/studio/prepareView";
 import {
   MAX_PROPS, SLOT_ROLES, SOUND_VOLUME, STUDIO_COPY, THUMB_W, THUMB_W_PHONE, clipLinesOf, phoneTabsOf, priceOf, propLabelValid, quoteFromEstimate, rateFromEstimate, type RateQuote, refusalOf, sessionOf, settingsRows, slotMenuOf, slotRowOf,
-  slotTokensOf, stageHasTwo, stageLightboxItemsOf, stageOf, statusOf, sentSecondsOf, outfitSigOf, videoTokenThumbsOf, wanTokensOf, type PhonePane, type SettingRow, type StageRun,
+  slotTokensOf, stageHasTwo, stageLightboxItemsOf, stageOf, statusOf, sentSecondsOf, outfitSigOf, videoExtrasOf, videoTokenThumbsOf, wanTokensOf, type PhonePane, type SettingRow, type StageRun,
 } from "@/components/studio/studioView";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import PromptEditor, { type SlotThumbs } from "@/components/studio/PromptEditor";
@@ -244,14 +244,15 @@ function useVideo() {
     running: running && run ? { runId: run.runId, cancelledPrepared: !!d.prepared?.cancelled } : null,
     runFailed: run?.status === "failed" ? { runId: run.runId, words: run.error ?? "" } : null,
     opened: d.opened
-      ? openedLineOf(d.opened, { prompt: d.prompt, sig: openedSigVideo({ clip: d.clip, picks: d.picks, outfitUrl: outfit.mode === "own" || outfit.mode === "none" ? null : outfit.url, background: d.background, props: d.props, settings: st }) })
+      ? openedLineOf(d.opened, { prompt: d.prompt, sig: openedSigVideo({ clip: d.clip, picks: d.picks, outfitUrl: outfit.mode === "own" || outfit.mode === "none" ? null : outfit.url, background: d.background, props: d.props, settings: st, herExtras: d.herExtras }) })
       : null,
   });
   const preparing = d.prep.state === "preparing";
   const canPrepare = !!d.clip && !!c && !preparing && !running;
   const canRun = hasPrompt && !!d.clip && !!c && !running && !preparing && !refusal;
   // ST4: the tokens as the slots are now (an emptied slot moves the ones after it up); Simple prompt (Wan only)
-  const toks = slotTokensOf(m, { body: !!d.picks.body, expressions: !!d.picks.expressions, outfit: !!outfit.url, background: m.key === "wan" && !!d.background, props: m.key === "wan" ? d.props.length : 0 });
+  // EX2: her extras toggled on take their tokens (Wan: the first props; Seedance: after the outfit)
+  const toks = slotTokensOf(m, { body: !!d.picks.body, expressions: !!d.picks.expressions, outfit: !!outfit.url, background: m.key === "wan" && !!d.background, props: m.key === "wan" ? d.props.length : 0, extras: d.herExtras.length });
   const canSimple = m.key === "wan" && !!c && !!d.picks.face && !preparing && !running;
   return { s, d, m, c, st, price, refusal, run, running, outfit, edited, status, preparing, canPrepare, canRun, toks, canSimple };
 }
@@ -398,11 +399,13 @@ function CharacterButton({ v, phone }: { v: V; phone: boolean }) {
   );
 }
 
-function SlotMenuBody({ v, role, phone, onDone }: { v: V; role: CharacterRole; phone: boolean; onDone: () => void }) {
+/** the slot menu (EX2 — a slot is a POSITION): every picture of hers, grouped (the slot's kind ★ first, the other kinds,
+ *  her extras by label — EX1's menu), then No picture (Body / Expressions; the Face is required), Library…, Upload */
+function SlotMenuBody({ v, role, phone, onDone }: { v: V; role: JobRole; phone: boolean; onDone: () => void }) {
   const menu = slotMenuOf(v.m, v.c, role, v.d.picks[role], v.toks[role]);
   const file = useRef<HTMLInputElement>(null);
   return (
-    <div className={`sv-slotmenu${phone ? " phone" : ""}`}>
+    <div className={`sv-slotmenu${phone ? " phone" : ""}`} data-slot-menu={role}>
       {!phone && (
         <div className="hd">
           <span className="t">
@@ -411,27 +414,33 @@ function SlotMenuBody({ v, role, phone, onDone }: { v: V; role: CharacterRole; p
           <span className="c">{menu.count}</span>
         </div>
       )}
-      {menu.rows.map((r) => (
-        <button
-          key={r.key}
-          type="button"
-          role="menuitemradio"
-          aria-checked={r.on}
-          className={`row${r.on ? " on" : ""}`}
-          onClick={() => {
-            St.pickAssetFor(role, r.assetId);
-            onDone();
-          }}
-          data-slot-row={r.assetId}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={thumbUrl(r.url, 200)} alt="" onError={thumbFallback} />
-          <span className="tx">
-            <span className="n">{r.name}</span>
-            <span className="m">{r.meta}</span>
-          </span>
-          {r.on && <Tick size={12} />}
-        </button>
+      {menu.groups.map((g) => (
+        <div key={g.kind} className="grp" role="group" aria-label={g.title} data-slot-group={g.kind}>
+          <span className="gh">{g.title}</span>
+          {g.rows.map((r) => (
+            <button
+              key={r.key}
+              type="button"
+              role="menuitemradio"
+              aria-checked={r.on}
+              className={`row${r.on ? " on" : ""}`}
+              onClick={() => {
+                St.pickAssetFor(role, r.assetId);
+                onDone();
+              }}
+              data-slot-row={r.assetId}
+              data-kind={r.kind}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={thumbUrl(r.url, 200)} alt="" onError={thumbFallback} />
+              <span className="tx">
+                <span className="n">{r.name}</span>
+                <span className="m">{r.meta}</span>
+              </span>
+              {r.on && <Tick size={12} />}
+            </button>
+          ))}
+        </div>
       ))}
       {menu.none && (
         <button
@@ -486,7 +495,7 @@ function SlotMenuBody({ v, role, phone, onDone }: { v: V; role: CharacterRole; p
   );
 }
 
-function SlotRowView({ v, role, phone }: { v: V; role: CharacterRole; phone: boolean }) {
+function SlotRowView({ v, role, phone }: { v: V; role: JobRole; phone: boolean }) {
   const row = slotRowOf(v.m, v.c, role, v.d.picks[role], v.toks[role]);
   const more = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -520,7 +529,7 @@ function SlotRowView({ v, role, phone }: { v: V; role: CharacterRole; phone: boo
           aria-checked={t.on}
           title={t.title}
           className={`sv-th${t.on ? " on" : ""}`}
-          style={{ width: phone ? THUMB_W_PHONE[role] : t.width }}
+          style={{ width: phone ? (t.widthPhone ?? THUMB_W_PHONE[role]) : t.width }}
           onClick={() => (t.assetId ? St.pickAssetFor(role, t.assetId) : undefined)}
           data-thumb={t.assetId ?? "picked"}
         >
@@ -686,13 +695,15 @@ function OutfitSection({ v, phone }: { v: V; phone: boolean }) {
 function PropsSection({ v, phone }: { v: V; phone: boolean }) {
   const { d } = v;
   const file = useRef<HTMLInputElement>(null);
-  const toks = wanTokensOf({ body: !!d.picks.body, expressions: !!d.picks.expressions, outfit: !!v.outfit.url, background: !!d.background, props: d.props.length }).props;
-  const room = d.props.length < MAX_PROPS;
+  // EX2: her extras are the first props — the hand-added ones take the tokens after them, ≤ 6 together
+  const her = d.herExtras.length;
+  const toks = wanTokensOf({ body: !!d.picks.body, expressions: !!d.picks.expressions, outfit: !!v.outfit.url, background: !!d.background, props: d.props.length, extras: her }).props;
+  const room = d.props.length + her < MAX_PROPS;
   return (
     <section className="sv-sec" data-section="props">
       <div className="sv-hd">
         <span className="l">{STUDIO_COPY.props}</span>
-        <span className="tok">{STUDIO_COPY.propsCount(d.props.length)}</span>
+        <span className="tok">{STUDIO_COPY.propsCount(d.props.length + her)}</span>
       </div>
       <div className="sv-props" data-props={d.props.length}>
         {d.props.map((p, i) => {
@@ -741,7 +752,48 @@ function PropsSection({ v, phone }: { v: V; phone: boolean }) {
           </div>
         )}
       </div>
-      <span className="sv-line">{room ? STUDIO_COPY.propsLine : STUDIO_COPY.propsFull}</span>
+      <span className="sv-line">{room ? STUDIO_COPY.propsLine : her ? STUDIO_COPY.refsFull : STUDIO_COPY.propsFull}</span>
+    </section>
+  );
+}
+
+/** Extras (EX2 — opus5-changes/2026-10-25-extras/BRIEFS.md decision 4): her Extras pictures as toggles (by label, off by
+ *  default, the label under each, its @Image when it goes). Wan: they go in as the first props (≤ 6 with the props — the
+ *  count is the two together); Seedance: after the outfit. None of hers → the line and her page. */
+function ExtrasSection({ v, phone }: { v: V; phone: boolean }) {
+  const { d, m, c } = v;
+  if (!c) return null;
+  const x = videoExtrasOf(m, c, d.herExtras, { picks: d.picks, outfit: !!v.outfit.url, background: !!d.background, props: d.props.length });
+  return (
+    <section className="sv-sec" data-section="extras">
+      <div className="sv-hd">
+        <span className="l">{STUDIO_COPY.extras}</span>
+        {!x.none && <span className="tok">{x.count}</span>}
+      </div>
+      {x.none ? (
+        <span className="sv-line" data-extras-none>
+          {STUDIO_COPY.extrasNone}{" "}
+          <Link href={`/characters/${encodeURIComponent(c.id)}`} className="sv-link inl">
+            {STUDIO_COPY.herPage}
+          </Link>
+        </span>
+      ) : (
+        <>
+          <div className="si-extras" data-her-extras={x.toggles.filter((t) => t.on).length}>
+            {x.toggles.map((t) => (
+              <div key={t.assetId} className={`si-her${t.on ? " on" : ""}`} data-her-extra={t.assetId} data-on={t.on ? "1" : "0"}>
+                <button type="button" aria-pressed={t.on} title={t.title} className={`sv-th${t.on ? " on" : ""}`} style={{ width: phone ? t.widthPhone : t.width }} onClick={() => St.toggleHerExtra(t.assetId)}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={thumbUrl(t.url, 200)} alt="" onError={thumbFallback} draggable={false} />
+                  {t.tok && <span className="tg">{t.tok}</span>}
+                </button>
+                <span className={`lb${t.bad ? " bad" : ""}`}>{t.label}</span>
+              </div>
+            ))}
+          </div>
+          <span className="sv-line">{x.line}</span>
+        </>
+      )}
     </section>
   );
 }
@@ -847,6 +899,7 @@ function InputsPane({ v, phone, onPickClip }: { v: V; phone: boolean; onPickClip
         {v.m.key === "seedance" && <VoiceRow v={v} />}
       </section>
       <OutfitSection v={v} phone={phone} />
+      <ExtrasSection v={v} phone={phone} />
       {v.m.key === "wan" && <PropsSection v={v} phone={phone} />}
       {v.m.key === "wan" && <BackgroundSection v={v} />}
       <NoteSection v={v} phone={phone} />
@@ -1019,8 +1072,8 @@ function PromptBody({ v, phone }: { v: V; phone: boolean }) {
   const { d, outfit, m } = v;
   // ST4: both models by token text — an emptied slot moves the tokens after it up; a token with nothing behind it is red
   const byTok = useMemo(
-    () => videoTokenThumbsOf(m, { picks: d.picks, outfitUrl: outfit.url, background: m.key === "wan" ? d.background : null, props: m.key === "wan" ? d.props : [], thumb: (u) => thumbUrl(u, 64) }),
-    [m, d.picks, outfit.url, d.background, d.props],
+    () => videoTokenThumbsOf(m, { picks: d.picks, outfitUrl: outfit.url, background: m.key === "wan" ? d.background : null, props: m.key === "wan" ? d.props : [], herExtras: d.herExtras, c: v.c, thumb: (u) => thumbUrl(u, 64) }),
+    [m, d.picks, outfit.url, d.background, d.props, d.herExtras, v.c],
   );
   if (v.preparing && !v.d.prompt)
     return (

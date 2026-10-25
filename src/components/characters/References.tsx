@@ -13,14 +13,20 @@
 //   for (Every model · videos · pictures · the GPU workers · the curated model families; the tick on the current), its
 //   name (E2's label), remove it.
 //   Phone: the groups stack, each a sideways row (padding 0 16, gap 8); the tiles are not tappable; captions 12 px.
+//   EX1 (2026-10-25 — opus5-changes/2026-10-25-extras/BRIEFS.md): a fourth group, Extras — any number of her other
+//   pictures, each with a LABEL (required: asked before the file goes up — a card with the picture and its label field;
+//   edited in place under its tile, never emptied), no ★ (no "Main", no "Make it the main one"), all at the version
+//   size, in sort order; its line under the group's name.
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { FOR_USE_ANY, forUseOf, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
+import { EXTRA_ROLE, FOR_USE_ANY, forUseOf, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { CH_COPY, refTiles, type UseNames } from "./characterModel";
 
 export type UseOption = { tag: string; name: string };
 export type PendingPic = { uid: number; role: CharacterRole; preview: string };
+/** EX1: a picture chosen for Extras, waiting for its label (nothing uploaded yet) */
+export type LabelPending = { uid: number; preview: string; name: string };
 
 /** The tile menu's words (not drawn: U5's, NOTES). */
 export const REF_MENU = {
@@ -55,9 +61,13 @@ export type ReferencesProps = {
   onSetUse: (a: CharacterAsset, tag: string) => void;
   onSetLabel: (a: CharacterAsset, label: string | null) => void;
   onRemove: (a: CharacterAsset) => void;
+  /** EX1: the pictures chosen for Extras, waiting for their labels; Add uploads one with its label, Cancel drops it */
+  labelling?: readonly LabelPending[];
+  onLabelAdd?: (uid: number, label: string) => void;
+  onLabelCancel?: (uid: number) => void;
 };
 
-export default function References({ c, names, uses, pending, working, phone = false, onAddFiles, onMakeMain, onSetUse, onSetLabel, onRemove }: ReferencesProps) {
+export default function References({ c, names, uses, pending, working, phone = false, onAddFiles, onMakeMain, onSetUse, onSetLabel, onRemove, labelling = [], onLabelAdd, onLabelCancel }: ReferencesProps) {
   const [over, setOver] = useState<CharacterRole | null>(null);
   const [menu, setMenu] = useState<string | null>(null); // the asset whose menu is open
 
@@ -92,11 +102,14 @@ export default function References({ c, names, uses, pending, working, phone = f
         {CH_COPY.groups.map(([role, label, cta]) => {
           const tiles = refTiles(c, role, names);
           const ups = pending.filter((p) => p.role === role);
-          const empty = tiles.length === 0 && ups.length === 0;
+          const extra = role === EXTRA_ROLE;
+          const asking = extra ? labelling : [];
+          const empty = tiles.length === 0 && ups.length === 0 && asking.length === 0;
           const input = `ch-file-${role}`;
           return (
-            <div key={role} className={over === role ? "ch-group over" : "ch-group"} data-role={role} {...drop(role)}>
+            <div key={role} className={`ch-group${over === role ? " over" : ""}${extra ? " ch-xgroup" : ""}`} data-role={role} {...drop(role)}>
               <span className="gl">{label}</span>
+              {extra && <span className="gs">{CH_COPY.extrasSub}</span>}
               <div className="tiles">
                 {tiles.map((t) => (
                   <div key={t.asset.id} className={t.main ? "ch-ref main" : "ch-ref"} data-asset={t.asset.id}>
@@ -118,11 +131,13 @@ export default function References({ c, names, uses, pending, working, phone = f
                         <img src={thumbUrl(t.asset.url, 400)} alt={t.asset.label ?? t.asset.name ?? label} onError={thumbFallback} />
                       </button>
                     )}
+                    {extra && <ExtraLabel a={t.asset} phone={phone} busy={working.has(t.asset.id)} onSave={(l) => onSetLabel(t.asset, l)} />}
                     <span className="tag">{t.tag}</span>
                     {menu === t.asset.id && !phone && (
                       <TileMenu
                         a={t.asset}
                         main={t.main}
+                        extra={extra}
                         uses={uses}
                         onClose={() => setMenu(null)}
                         onMakeMain={() => {
@@ -143,7 +158,7 @@ export default function References({ c, names, uses, pending, working, phone = f
                   </div>
                 ))}
                 {ups.map((u, i) => (
-                  <div key={u.uid} className={tiles.length === 0 && i === 0 ? "ch-ref main up" : "ch-ref up"}>
+                  <div key={u.uid} className={tiles.length === 0 && i === 0 && !extra ? "ch-ref main up" : "ch-ref up"}>
                     <span className="pic">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={u.preview} alt="" />
@@ -151,7 +166,10 @@ export default function References({ c, names, uses, pending, working, phone = f
                     <span className="tag">&nbsp;</span>
                   </div>
                 ))}
-                <label htmlFor={input} className={empty ? "ch-addref big" : "ch-addref"} title={cta}>
+                {asking.map((p, i) => (
+                  <LabelAsk key={p.uid} p={p} focus={i === 0} onAdd={(l) => onLabelAdd?.(p.uid, l)} onCancel={() => onLabelCancel?.(p.uid)} />
+                ))}
+                <label htmlFor={input} className={empty && !extra ? "ch-addref big" : "ch-addref"} title={cta} data-add={role}>
                   <Plus size={phone ? 16 : 14} />
                   {cta}
                 </label>
@@ -177,9 +195,11 @@ export default function References({ c, names, uses, pending, working, phone = f
 }
 
 /** A reference tile's menu (desktop; not drawn — see the header). Esc and a click outside close it. */
-function TileMenu({ a, main, uses, onClose, onMakeMain, onSetUse, onSetLabel, onRemove }: {
+function TileMenu({ a, main, extra = false, uses, onClose, onMakeMain, onSetUse, onSetLabel, onRemove }: {
   a: CharacterAsset;
   main: boolean;
+  /** EX1: an extra — no ★ ("Make it the main one" not offered); its label is edited under its tile */
+  extra?: boolean;
   uses: readonly UseOption[];
   onClose: () => void;
   onMakeMain: () => void;
@@ -220,7 +240,7 @@ function TileMenu({ a, main, uses, onClose, onMakeMain, onSetUse, onSetLabel, on
   );
   return (
     <div className="ch-tmenu hl-pop" ref={ref} role="menu" aria-label={REF_MENU.useFor}>
-      {!main && (
+      {!main && !extra && (
         <button type="button" role="menuitem" className="row" onClick={onMakeMain}>
           <span className="n">{REF_MENU.makeMain}</span>
         </button>
@@ -230,25 +250,108 @@ function TileMenu({ a, main, uses, onClose, onMakeMain, onSetUse, onSetLabel, on
         {row(FOR_USE_ANY, REF_MENU.every)}
         {uses.map((u) => row(u.tag, CH_COPY.forUse(u.name)))}
       </div>
-      <span className="sec">{REF_MENU.label}</span>
-      <input
-        className="lbl"
-        value={label}
-        maxLength={80}
-        placeholder={REF_MENU.labelHint}
-        aria-label={REF_MENU.label}
-        onChange={(e) => setLabel(e.target.value)}
-        onBlur={saveLabel}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            saveLabel();
-            onClose();
-          }
-        }}
-      />
+      {!extra && (
+        <>
+          <span className="sec">{REF_MENU.label}</span>
+          <input
+            className="lbl"
+            value={label}
+            maxLength={80}
+            placeholder={REF_MENU.labelHint}
+            aria-label={REF_MENU.label}
+            onChange={(e) => setLabel(e.target.value)}
+            onBlur={saveLabel}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                saveLabel();
+                onClose();
+              }
+            }}
+          />
+        </>
+      )}
       <button type="button" role="menuitem" className="row bad" onClick={onRemove}>
         <span className="n">{REF_MENU.remove}</span>
       </button>
+    </div>
+  );
+}
+
+/** EX1: an extra's label, edited in place under its tile (the E2 PATCH on blur / Enter; an empty one is not saved — the
+ *  label comes back: an extra needs one). The phone shows it as text. */
+function ExtraLabel({ a, phone, busy, onSave }: { a: CharacterAsset; phone: boolean; busy: boolean; onSave: (label: string) => void }) {
+  const saved = a.label?.trim() ?? "";
+  const [v, setV] = useState(saved);
+  const [was, setWas] = useState(saved);
+  if (was !== saved) {
+    // the stored label changed (a save landed, another tab): show it
+    setWas(saved);
+    setV(saved);
+  }
+  if (phone) return <span className="ch-xlbl t">{saved}</span>;
+  const save = () => {
+    const l = v.trim();
+    if (!l) {
+      setV(saved);
+      return;
+    }
+    if (l !== saved) onSave(l);
+  };
+  return (
+    <input
+      className="ch-xlbl"
+      value={v}
+      maxLength={80}
+      disabled={busy}
+      placeholder={CH_COPY.extraLabelHint}
+      aria-label={`${CH_COPY.extraLabel} · ${saved}`}
+      title={CH_COPY.extraLabel}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        if (e.key === "Escape") {
+          setV(saved);
+          (e.target as HTMLInputElement).blur();
+        }
+      }}
+      data-extra-label={a.id}
+    />
+  );
+}
+
+/** EX1: a picture chosen for Extras, before it goes up: its preview, the label field (required — Add waits for it),
+ *  Add · Cancel */
+function LabelAsk({ p, focus, onAdd, onCancel }: { p: LabelPending; focus: boolean; onAdd: (label: string) => void; onCancel: () => void }) {
+  const [v, setV] = useState("");
+  const ok = v.trim().length > 0;
+  return (
+    <div className="ch-ref ch-ask" data-label-ask={p.uid}>
+      <span className="pic">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={p.preview} alt={p.name} />
+      </span>
+      <input
+        className="ch-xlbl"
+        autoFocus={focus}
+        value={v}
+        maxLength={80}
+        placeholder={CH_COPY.extraLabelAsk}
+        aria-label={`${CH_COPY.extraLabel} · ${p.name}`}
+        onChange={(e) => setV(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && ok) onAdd(v.trim());
+          if (e.key === "Escape") onCancel();
+        }}
+      />
+      <span className="acts">
+        <button type="button" className="ch-xbtn ink" aria-disabled={!ok} title={ok ? undefined : CH_COPY.extraNeedsLabel} onClick={() => ok && onAdd(v.trim())} data-label-add>
+          {CH_COPY.extraAdd}
+        </button>
+        <button type="button" className="ch-xbtn" onClick={onCancel} data-label-cancel>
+          {CH_COPY.extraCancel}
+        </button>
+      </span>
     </div>
   );
 }

@@ -16,8 +16,9 @@
 // lists are gone from the hand-off): slotInfoOf, withReplaced, withOutfit, mergeValues, manualInputs, clipInForm,
 // prepareMenuOf, preparedValues — the Studio's slots are its thumb rows (studioView.slotRowOf / slotMenuOf).
 
-import { forUseOf, pickAsset, FOR_USE_ANY, type CharacterAsset, type CharacterRole, type CharacterWithAssets, type JobRole, type PickRule } from "@/lib/characters";
+import { extraLabelOf, forUseOf, pickAsset, FOR_USE_ANY, type CharacterAsset, type CharacterRole, type CharacterWithAssets, type JobRole, type PickRule } from "@/lib/characters";
 import { runShortId } from "@/lib/displayIds";
+import { MAX_IMAGES as WAN_MAX_IMAGES, MAX_PROPS } from "@/lib/wan/compose";
 
 // ── the two models (CHANGES §3.5: Wan 3.0 ∣ Seedance 2.5) ────────────────────────────────────────────────────────────
 export type StudioKey = "wan" | "seedance";
@@ -39,6 +40,11 @@ export type StudioModel = {
   cap: number;
   /** the token each slot is cited by in the prompt (CHANGES §3.2; "" = not sent — Seedance's clip) */
   tokens: Readonly<Record<TokenSlot, string>>;
+  /** EX2: the pictures one run takes — the model's schema (Wan's refers ≤ 10 images; Seedance's reference_images ≤ 30) */
+  maxImages: number;
+  /** EX2: her extras one run takes — Wan: together with the props (MAX_PROPS 6; to Wan an extra IS a prop, hers first);
+   *  Seedance: after the outfit, ≤ the character step's 10 a person (its PERSON_EXTRAS_MAX; 4 + 10 < 30) */
+  extrasMax: number;
 };
 export const STUDIO_MODELS: readonly StudioModel[] = [
   {
@@ -49,6 +55,8 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     order: ["face", "body", "expressions", "outfit"],
     cap: 14,
     tokens: { clip: "@Video1", face: "@Image1", body: "@Image2", expressions: "@Image3", outfit: "@Image4", voice: "" },
+    maxImages: WAN_MAX_IMAGES,
+    extrasMax: MAX_PROPS,
   },
   {
     key: "seedance",
@@ -58,6 +66,8 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     order: ["face", "expressions", "body", "outfit"],
     cap: 30,
     tokens: { clip: "", face: "@Image 1", expressions: "@Image 2", body: "@Image 3", outfit: "@Image 4", voice: "@Audio 1" },
+    maxImages: 30,
+    extrasMax: 10,
   },
 ];
 export const studioModelOf = (key: string | null | undefined): StudioModel | null => STUDIO_MODELS.find((m) => m.key === key) ?? null;
@@ -79,6 +89,14 @@ export const ROLES: readonly JobRole[] = ["face", "body", "expressions"];
 export const assetsOf = (c: CharacterWithAssets, role: CharacterRole): CharacterAsset[] =>
   [...(c.assets?.[role] ?? [])].sort((a, b) => a.sort - b.sort || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
 export const pickOfAsset = (a: CharacterAsset, rule: RolePick["rule"]): RolePick => ({ url: a.url, assetId: a.id, name: a.label ?? a.name ?? null, forUse: forUseOf(a), star: a.is_default, rule });
+/** EX1: the picture in a slot as one of hers (its kind and an extra's label — by its id, else its URL); null = not
+ *  hers (a Library / Upload pick, a picture from a run no longer in her set). A slot is a position: the kind may
+ *  differ from the slot's. */
+export function herAssetOf(c: CharacterWithAssets | null, p: RolePick | null | undefined): CharacterAsset | null {
+  if (!c || !p) return null;
+  const all = (["face", "body", "expressions", "extra"] as const).flatMap((k) => c.assets?.[k] ?? []);
+  return (p.assetId ? all.find((a) => a.id === p.assetId) : undefined) ?? all.find((a) => a.url === p.url) ?? null;
+}
 
 /** the slots' defaults (CHANGES §3.2 "Which picture is selected first"): per role pickAsset's picture for the model
  *  (tagged with it → "video" → the ★ default) */
@@ -91,7 +109,7 @@ export function defaultPicks(c: CharacterWithAssets, modelId: string): Picks {
   return out;
 }
 
-const ROLE_SHORT: Record<CharacterRole, string> = { face: "Face", body: "Body", expressions: "Expressions", solo: "Solo", full: "Full" };
+const ROLE_SHORT: Record<CharacterRole, string> = { face: "Face", body: "Body", expressions: "Expressions", extra: "Extra" };
 export type RoleOption = { id: string; url: string; label: string; star: boolean; forUse: string; on: boolean };
 /** the slot menu's pictures for a role: every picture of hers in the role (★ = the default; the for_use tag), the current
  *  one lit */
@@ -108,6 +126,52 @@ export function roleOptions(c: CharacterWithAssets | null, role: CharacterRole, 
 }
 /** the tag an option shows: "any" as stored (the slot menu's meta reads "★ her default · any"), else the tag */
 export const forUseTag = (forUse: string): string => (forUse && forUse.trim() ? forUse.trim() : FOR_USE_ANY);
+
+// ── EX1 (2026-10-25): a slot is a POSITION — its menu lists every picture of hers ─────────────────────────────────
+/** the kinds' group titles in a slot menu */
+export const KIND_TITLES: Record<CharacterRole, string> = { face: "Face", body: "Body", expressions: "Expressions", extra: "Extras" };
+const KIND_ORDER: readonly CharacterRole[] = ["face", "body", "expressions"];
+export type SlotChoice = { key: string; url: string; assetId: string; kind: CharacterRole; name: string; meta: string; on: boolean; star: boolean; label: string | null };
+export type SlotChoiceGroup = { kind: CharacterRole; title: string; rows: SlotChoice[] };
+const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+/** a slot's menu (EX1 — opus5-changes/2026-10-25-extras/BRIEFS.md decision 2): ALL of her pictures, grouped — the slot's
+ *  own kind first (★ first, then her order), the other two kinds (each ★ first), then her extras by label (A–Z, their
+ *  order on ties; no ★). The picture in the slot is lit (by its id, else its URL). Empty groups are left out. Pure;
+ *  both Studio modes read it (the Image mode since EX1, the Video mode in EX2). */
+export function slotChoicesOf(c: CharacterWithAssets | null, slot: JobRole, cur: RolePick | null | undefined): SlotChoiceGroup[] {
+  if (!c) return [];
+  const on = (a: CharacterAsset) => !!cur && (cur.assetId ? cur.assetId === a.id : cur.url === a.url);
+  const kinds: CharacterRole[] = [slot, ...KIND_ORDER.filter((k) => k !== slot), "extra"];
+  const out: SlotChoiceGroup[] = [];
+  for (const kind of kinds) {
+    const all = assetsOf(c, kind);
+    let list: CharacterAsset[];
+    if (kind === "extra") list = [...all].sort((a, b) => collator.compare(extraLabelOf(a), extraLabelOf(b)));
+    else {
+      const star = all.find((a) => a.is_default) ?? null;
+      list = star ? [star, ...all.filter((a) => a !== star)] : all;
+    }
+    if (!list.length) continue;
+    out.push({
+      kind,
+      title: KIND_TITLES[kind],
+      rows: list.map((a, i) => ({
+        key: a.id,
+        url: a.url,
+        assetId: a.id,
+        kind,
+        name: kind === "extra" ? extraLabelOf(a) : a.label?.trim() || a.name?.trim() || `${ROLE_SHORT[kind]} ${i + 1}`,
+        meta: kind === "extra" ? `extra · ${forUseTag(a.for_use ?? "")}` : `${a.is_default ? "★ her default · " : ""}${forUseTag(a.for_use ?? "")}`,
+        on: on(a),
+        star: kind !== "extra" && a.is_default,
+        label: kind === "extra" ? extraLabelOf(a) : null,
+      })),
+    });
+  }
+  return out;
+}
+/** EX1: how many pictures she has in all (the menu's count) */
+export const herPictureCount = (c: CharacterWithAssets | null): number => (c ? (["face", "body", "expressions", "extra"] as const).reduce((n, k) => n + (c.assets?.[k]?.length ?? 0), 0) : 0);
 
 // ── the outfit (CHANGES §3.3: the Copy sheet's row, unchanged) ───────────────────────────────────────────────────────
 export type OutfitLike = { id: string; url: string; name: string };
@@ -137,6 +201,9 @@ export type PrepareBody = {
   voice?: string | null;
   /** → the workflow's `extra` input (the Note, CHANGES §3.4) */
   extra?: string;
+  /** EX2: her extras (ids of her extra pictures) → the character entry's `extras` (Wan: the first props; Seedance: after
+   *  the outfit) */
+  extra_assets?: string[];
   /** Wan only (ST3 scope extension): the labelled props → `props`, the background's wardrobe id → `backgroundId` */
   props?: { url: string; label: string }[];
   background_id?: string;
@@ -148,6 +215,8 @@ export type PrepareBody = {
 export function prepareBodyOf(m: StudioModel, s: {
   clip: string; characterId: string; picks: Picks; outfitId: string | null; voice?: string | null; note?: string; id?: string;
   props?: readonly { url: string; label: string }[]; backgroundId?: string | null;
+  /** EX2: her extras toggled on (Wan: ≤ 6 with the props, hers first; Seedance: ≤ its extrasMax) */
+  herExtras?: readonly { assetId: string }[];
 }): PrepareBody {
   const pictures: PrepareBody["pictures"] = {};
   for (const role of ROLES) {
@@ -156,15 +225,18 @@ export function prepareBodyOf(m: StudioModel, s: {
     else if (p === null && role !== "face") pictures[role] = null; // ST4: "No picture"
   }
   const note = (s.note ?? "").replace(/\s+/g, " ").trim();
+  const her = (s.herExtras ?? []).slice(0, m.extrasMax).map((x) => x.assetId);
+  const room = m.key === "wan" ? Math.max(0, MAX_PROPS - her.length) : 0;
   return {
     workflow: m.workflow,
     clip: s.clip,
     character_id: s.characterId,
     outfit_id: s.outfitId,
     pictures,
+    ...(her.length ? { extra_assets: her } : {}),
     ...(m.key === "seedance" && s.voice ? { voice: s.voice } : {}),
     ...(note ? { extra: note } : {}),
-    ...(m.key === "wan" && s.props?.length ? { props: s.props.slice(0, 6).map((p) => ({ url: p.url, label: p.label.trim() })) } : {}),
+    ...(m.key === "wan" && s.props?.length && room ? { props: s.props.slice(0, room).map((p) => ({ url: p.url, label: p.label.trim() })) } : {}),
     ...(m.key === "wan" && s.backgroundId ? { background_id: s.backgroundId } : {}),
     ...(s.id ? { id: s.id } : {}),
   };

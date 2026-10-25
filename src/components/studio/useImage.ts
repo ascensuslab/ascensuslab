@@ -18,11 +18,14 @@
 //     Imagine Image 2.0 · GPT Image 2 → builtin:image-edit, on the user's key): the draft keeps the model and each edit
 //     model's settings; Prepare / Run / the price's dry run go to the model's workflow; back on Qwen a face left out comes
 //     back (her ★ — Qwen's head swap is built on it).
+//   - EX1 (2026-10-25): a slot is a POSITION — a pick from its menu may be any picture of hers (pickAssetFor finds it in
+//     every kind); her extras are toggles (`herExtras`, sent by id before the hand-added extras, ≤ 5 together); AR1's
+//     per-version toggles are gone (a slot's tile opens its menu).
 // NOTHING here spends but Prepare (≈ $0.01, Gemini, the app's) and Run (the swap on the app's GPU, an edit on the
 // user's key) — both pressed.
 
 import { useSyncExternalStore } from "react";
-import type { CharacterRole } from "@/lib/characters";
+import { assetById, type CharacterRole } from "@/lib/characters";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { fetchWardrobe } from "@/lib/wardrobe";
 import { uploadFile } from "@/lib/uploadClient";
@@ -34,8 +37,8 @@ import { readStudioParams, type PhotoSource } from "@/components/studio/studioVi
 import { CAROUSEL_COPY, type StudioPhoto } from "@/components/studio/carouselView";
 import {
   DEFAULT_IMAGE_SETTINGS, IMAGE_COPY, IMAGE_ROLES, IMAGE_WORKFLOW, clothingOf, imageDefaultPicks, imagePrepStepsOf, imagePrepareBodyOf, imageReuseOf, imageRunBodyOf,
-  gpuRowOf, imageModelOf, imageRunFromView, imageSigOf, looseImageSettings, picturesCountOf, withExtra, faceRequired,
-  type Clothing, type EditChoices, type EditQuote, type Extra, type ImageModelKey, type ImagePrepPhase, type ImagePrepared, type ImageRun, type ImageSettings, type OutfitPick,
+  gpuRowOf, imageModelOf, imageRunFromView, imageSigOf, looseImageSettings, picturesCountOf, withExtra, faceRequired, toggledHerExtras, EXTRAS_MAX,
+  type Clothing, type EditChoices, type EditQuote, type Extra, type HerExtra, type ImageModelKey, type ImagePrepPhase, type ImagePrepared, type ImageRun, type ImageSettings, type OutfitPick,
 } from "@/components/studio/imageView";
 import type { EditModelKey } from "@/lib/imageEdit/models";
 import { seedPhoto, sharePhoto, sharedPhotoFor } from "@/components/studio/photoShare";
@@ -71,10 +74,12 @@ export type ImageDraft = {
   /** AR2: the model on the switch (Qwen 2.1 by default) and each edit model's settings (kept across a switch) */
   model: ImageModelKey;
   edit: EditChoices;
+  /** EX1: her extras toggled on in the Extras row, in the order toggled (sent by id before `extras`) */
+  herExtras: HerExtra[];
 };
 const emptyDraft = (settings: ImageSettings = DEFAULT_IMAGE_SETTINGS, model: ImageModelKey = "qwen", edit: EditChoices = {}): ImageDraft => ({
   v: 1, photo: null, characterId: null, picks: {}, clothing: { mode: "none", byHand: null }, extras: [], task: "", prompt: "", prepared: null,
-  prep: { state: "idle" }, settings: { ...settings }, runId: null, handoff: null, opened: null, model, edit: { ...edit },
+  prep: { state: "idle" }, settings: { ...settings }, runId: null, handoff: null, opened: null, model, edit: { ...edit }, herExtras: [],
 });
 /** a fresh draft that keeps the settings, the model and its settings (a new hand-off, Start over) */
 const freshDraft = (x: ImageDraft): ImageDraft => emptyDraft(x.settings, x.model, x.edit);
@@ -131,8 +136,11 @@ function load(user: string): ImageDraft | null {
     if (!d || d.v !== 1) return null;
     // an opened draft keeps the run's exact steps (looseImageSettings clamps to the slider's 40–80)
     const settings = d.opened && typeof d.settings?.steps === "number" ? { ...looseImageSettings(d.settings), steps: Math.round(d.settings.steps) } : looseImageSettings(d.settings);
+    // EX1: her extras (a draft from before has none); AR1's solo / full picks are dropped (a slot is face / body / expressions)
+    const herExtras = (Array.isArray(d.herExtras) ? d.herExtras : []).filter((x) => !!x && typeof x.assetId === "string" && typeof x.url === "string").slice(0, EXTRAS_MAX);
+    const picks = d.picks && typeof d.picks === "object" ? { ...(d.picks.face !== undefined ? { face: d.picks.face } : {}), ...(d.picks.body !== undefined ? { body: d.picks.body } : {}), ...(d.picks.expressions !== undefined ? { expressions: d.picks.expressions } : {}) } : {};
     return {
-      ...emptyDraft(), ...d, opened: d.opened ?? null, settings, extras: Array.isArray(d.extras) ? d.extras.slice(0, 5) : [],
+      ...emptyDraft(), ...d, picks, opened: d.opened ?? null, settings, herExtras, extras: Array.isArray(d.extras) ? d.extras.slice(0, Math.max(0, EXTRAS_MAX - herExtras.length)) : [],
       // AR2: a draft from before the switch is Qwen 2.1's
       model: imageModelOf(d.model).key, edit: d.edit && typeof d.edit === "object" ? d.edit : {},
     };
@@ -162,7 +170,7 @@ export function defaultOutfitOf(characterId: string | null): OutfitPick | null {
 }
 /** what the prepared prompt was written from (a change after Prepare adds the note) */
 export function sigOf(d: ImageDraft): string {
-  return imageSigOf({ photo: d.photo?.url ?? null, picks: d.picks, clothing: clothingOf(d.clothing, defaultOutfitOf(d.characterId)).sent?.url ?? null, extras: d.extras });
+  return imageSigOf({ photo: d.photo?.url ?? null, picks: d.picks, clothing: clothingOf(d.clothing, defaultOutfitOf(d.characterId)).sent?.url ?? null, extras: d.extras, herExtras: d.herExtras });
 }
 /** her pictures per slot, once the characters are known and the slots are empty */
 function fillPicks(): void {
@@ -268,7 +276,7 @@ async function openFrom(id: string, why: string): Promise<void> {
   }
   set((s) => ({ ...s, opening: null, openError: null }));
   setDraft((x) => ({
-    ...x, photo: r.photo, characterId: r.characterId, picks: r.picks, clothing: r.clothing, extras: r.extras, task: r.task, prompt: r.prompt, settings: r.settings,
+    ...x, photo: r.photo, characterId: r.characterId, picks: r.picks, clothing: r.clothing, extras: r.extras, herExtras: r.herExtras, task: r.task, prompt: r.prompt, settings: r.settings,
     prepared: null, prep: { state: "idle" }, runId: null, opened: r.opened,
     ...(isEdit(r) ? { model: r.model, edit: { ...x.edit, [r.model]: r.edit } } : { model: "qwen" as const }),
   }));
@@ -282,7 +290,7 @@ async function openFrom(id: string, why: string): Promise<void> {
 // ── the inputs ───────────────────────────────────────────────────────────────────────────────────────────────────────
 export function chooseCharacter(id: string): void {
   const c = St.characterOf(id);
-  setDraft((x) => ({ ...x, characterId: id, picks: c ? imageDefaultPicks(c) : {}, clothing: { mode: "none", byHand: null } }));
+  setDraft((x) => ({ ...x, characterId: id, picks: c ? imageDefaultPicks(c) : {}, clothing: { mode: "none", byHand: null }, herExtras: [] }));
   set((s) => ({ ...s, askCharacter: false }));
 }
 export const closeAskCharacter = () => set((s) => ({ ...s, askCharacter: false }));
@@ -292,7 +300,7 @@ function noRoom(adding: boolean): boolean {
   if (!adding) return false;
   const d = S.draft;
   const m = imageModelOf(d.model);
-  const n = picturesCountOf({ picks: d.picks, clothing: !!clothingOf(d.clothing, null).sent, extras: d.extras.length });
+  const n = picturesCountOf({ picks: d.picks, clothing: !!clothingOf(d.clothing, null).sent, extras: d.herExtras.length + d.extras.length });
   if (n < m.max) return false;
   toast({ kind: "err", title: "Not added", detail: IMAGE_COPY.picturesFullOf(m.max) });
   return true;
@@ -301,12 +309,13 @@ export function pickPicture(role: CharacterRole, pick: RolePick): void {
   if (noRoom(!S.draft.picks[role])) return;
   setDraft((x) => ({ ...x, picks: { ...x.picks, [role]: pick } }));
 }
+/** EX1: a slot is a position — the pick may be any picture of hers (her full-sheet extra in the Face slot) */
 export function pickAssetFor(role: CharacterRole, assetId: string): void {
-  const a = St.characterOf(S.draft.characterId)?.assets?.[role]?.find((x) => x.id === assetId);
+  const a = assetById(St.characterOf(S.draft.characterId), assetId);
   if (a) pickPicture(role, pickOfAsset(a, "picked"));
 }
-/** AR1: a role left out — nothing of it goes (the face cannot be for Qwen 2.1: its head swap is built on it; AR2: for an
- *  edit model it can) */
+/** AR1: a slot left empty ("No picture") — nothing goes in it (the face cannot be for Qwen 2.1: its head swap is built on
+ *  it; AR2: for an edit model it can) */
 export function leaveOut(role: CharacterRole): void {
   if (role === "face" && faceRequired(imageModelOf(S.draft.model))) return;
   setDraft((x) => ({ ...x, picks: { ...x.picks, [role]: null } }));
@@ -330,11 +339,18 @@ export function setEditSetting(model: EditModelKey, key: string, value: string |
   setDraft((x) => ({ ...x, edit: { ...x.edit, [model]: { ...(x.edit[model] ?? {}), [key]: value } } }));
 }
 export const setQuote = (key: string, q: EditQuote | null) => set((s) => ({ ...s, quotes: { ...s.quotes, [key]: q } }));
-/** AR1: a thumb clicked — the one in the slot clicked again is left out (the face stays), another one is picked */
-export function toggleAsset(role: CharacterRole, assetId: string): void {
-  const cur = S.draft.picks[role];
-  if (cur && cur.assetId === assetId) return leaveOut(role);
-  pickAssetFor(role, assetId);
+/** EX1: one of her extras toggled in the Extras row — on = sent (by id, with its label) after the clothing and before
+ *  the hand-added extras; past five extras in all, or the model's picture cap, it is refused in words */
+export function toggleHerExtra(assetId: string): void {
+  const d = S.draft;
+  const a = assetById(St.characterOf(d.characterId), assetId);
+  if (!a) return;
+  const on = d.herExtras.some((x) => x.assetId === assetId);
+  if (!on) {
+    if (d.herExtras.length + d.extras.length >= EXTRAS_MAX) return toast({ kind: "err", title: "Not added", detail: IMAGE_COPY.herExtrasFull });
+    if (noRoom(true)) return;
+  }
+  setDraft((x) => ({ ...x, herExtras: toggledHerExtras(x.herExtras, a, x.extras.length) }));
 }
 export function pictureFromLibrary(role: CharacterRole): void {
   const c = St.characterOf(S.draft.characterId);
@@ -374,13 +390,13 @@ export function extraFromLibrary(): void {
     folder: "props",
     current: null,
     none: false,
-    onPick: (item) => item && setDraft((x) => ({ ...x, extras: withExtra(x.extras, { url: item.url, name: displayNameOf(item) }) })),
+    onPick: (item) => item && setDraft((x) => ({ ...x, extras: withExtra(x.extras, { url: item.url, name: displayNameOf(item) }, x.herExtras.length) })),
   });
 }
 export function extraUpload(file: File): void {
   if (!file.type.startsWith("image/")) return toast({ kind: "err", title: "Not added", detail: `${file.name}: an extra is a picture file` });
   uploadFile(file)
-    .then((url) => setDraft((x) => ({ ...x, extras: withExtra(x.extras, { url, name: file.name }) })))
+    .then((url) => setDraft((x) => ({ ...x, extras: withExtra(x.extras, { url, name: file.name }, x.herExtras.length) })))
     .catch((e: unknown) => toast({ kind: "err", title: "Not added", detail: `${file.name}: ${e instanceof Error ? e.message : String(e)}` }));
 }
 export const removeExtra = (i: number) => setDraft((x) => ({ ...x, extras: x.extras.filter((_, k) => k !== i) }));
@@ -430,7 +446,7 @@ async function follow(runId: string): Promise<void> {
   }
 }
 /** AR2: the model takes fewer pictures than are picked (Prepare and Run wait; the page says how many to leave out) */
-const overMax = (d: ImageDraft): boolean => picturesCountOf({ picks: d.picks, clothing: !!clothingOf(d.clothing, null).sent, extras: d.extras.length }) > imageModelOf(d.model).max;
+const overMax = (d: ImageDraft): boolean => picturesCountOf({ picks: d.picks, clothing: !!clothingOf(d.clothing, null).sent, extras: d.herExtras.length + d.extras.length }) > imageModelOf(d.model).max;
 export function prepare(): void {
   const d = S.draft;
   if (!d.photo || !d.characterId || d.prep.state === "preparing" || runningNow() || S.photoBusy || overMax(d)) return;
@@ -442,6 +458,7 @@ export function prepare(): void {
   pollSteps(id);
   const body = imagePrepareBodyOf({
     photo: d.photo.url, characterId: d.characterId, picks: d.picks, outfitId: clothingOf(d.clothing, null).outfitId, extras: d.extras, task: d.task, id, model: d.model, edit: d.edit,
+    herExtras: d.herExtras,
   });
   void (async () => {
     try {
@@ -524,7 +541,7 @@ export async function run(price: { usd: number }): Promise<void> {
   setDraft((x) => ({ ...x, runId: id }));
   try {
     const { ref, body } = imageRunBodyOf(
-      { photo: d.photo.url, characterId: c.id, picks: d.picks, outfitId: clothingOf(d.clothing, null).outfitId, extras: d.extras, task: d.task, prompt: d.prompt, settings: st, model: d.model, edit: d.edit },
+      { photo: d.photo.url, characterId: c.id, picks: d.picks, outfitId: clothingOf(d.clothing, null).outfitId, extras: d.extras, task: d.task, prompt: d.prompt, settings: st, model: d.model, edit: d.edit, herExtras: d.herExtras },
       id,
     );
     await runWorkflow(ref, body);
@@ -566,9 +583,15 @@ export async function reuse(id: string): Promise<void> {
       picks[role] = rm.edit && named ? null : (defaults[role] ?? null);
       continue;
     }
-    const a = c?.assets?.[role]?.find((x) => x.id === ref || x.url === ref);
+    // EX1: a slot may hold any picture of hers
+    const a = assetById(c, ref) ?? (c ? [c.assets.face, c.assets.body, c.assets.expressions, c.assets.extra].flat().find((x) => x.url === ref) : undefined) ?? null;
     picks[role] = a ? pickOfAsset(a, "picked") : { url: ref, assetId: null, name: null, forUse: "any", star: false, rule: "picked" };
   }
+  // EX1: her extras the run sent, by id (one no longer hers is left out)
+  const herExtras: HerExtra[] = r.herExtras.flatMap((id) => {
+    const a = assetById(c, id);
+    return a && a.role === "extra" ? [{ assetId: a.id, url: a.url, label: a.label?.trim() || a.name || "Extra" }] : [];
+  });
   let outfit = r.outfit;
   if (outfit && !outfit.url) {
     const item = (await fetchWardrobe().catch(() => [])).find((x) => x.id === outfit!.id);
@@ -582,7 +605,8 @@ export async function reuse(id: string): Promise<void> {
     characterId: r.characterId,
     picks: named || c ? picks : {},
     clothing: outfit ? { mode: "pick", byHand: outfit } : { mode: "none", byHand: null },
-    extras: r.extras,
+    herExtras,
+    extras: r.extras.filter((x) => !herExtras.some((h) => h.url === x.url)).slice(0, Math.max(0, EXTRAS_MAX - herExtras.length)),
     task: r.task,
     prompt: r.prompt,
     prepared: null,

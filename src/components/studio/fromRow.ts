@@ -25,10 +25,10 @@
 
 import { runShortId } from "@/lib/displayIds";
 import { readPlan, type CarouselPlan } from "@/lib/carousel/types";
-import type { CharacterRole, CharacterWithAssets } from "@/lib/characters";
+import { EXTRA_ROLE, allAssetsOf, extraLabelOf, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { pickOfAsset, ROLES, type Picks, type RolePick } from "@/components/studio/prepareView";
 import type { Background, Prop, Settings, StudioClip, StudioMode } from "@/components/studio/studioView";
-import type { Clothing, Extra, ImageSettings } from "@/components/studio/imageView";
+import type { Clothing, Extra, HerExtra, ImageSettings } from "@/components/studio/imageView";
 import { planStateOf, type PlanState, type StudioPhoto } from "@/components/studio/carouselView";
 import { editModelOf, type EditModelKey } from "@/lib/imageEdit/models";
 
@@ -63,6 +63,8 @@ export const OPEN_COPY = {
   noNote: "The row does not record its note.",
   stepsOutside: (n: number) => `The run used ${n} steps; the slider goes 40 to 80 and keeps ${n} until you move it.`,
   charGone: (name: string) => `${name || "Her character"} is not one of yours any more: the pictures still come from the run, but Run needs one of your characters.`,
+  /** EX1: an AR1 row's solo / full sheet went before the clothing; it opens as an extra, after it */
+  sheetMoved: "Her sheet went before the clothing in this run; it now goes as an extra after it, so the prompt's numbers may not match.",
   // the refusals (the hand-off could not be mapped)
   notOpened: "Not opened",
   notFound: "That output is not in your History.",
@@ -205,25 +207,36 @@ export function openedLineOf(o: Opened, now: { prompt?: string; sig: string }): 
   const exact = (now.prompt ?? "") === o.prompt && now.sig === o.sig;
   return { lead: OPEN_COPY.openedFrom, run: runShortId(o.runId), tail: ` · ${exact ? OPEN_COPY.exact : OPEN_COPY.edited} · `, exact, href: o.href, notes: o.notes };
 }
-/** AR1: the Image mode's five roles (imageView.IMAGE_ROLES — not imported: imageView imports this file's types) */
-const IMAGE_PICK_ROLES: readonly CharacterRole[] = ["face", "body", "expressions", "solo", "full"];
+/** the Image mode's three slots (imageView.IMAGE_ROLES — not imported: imageView imports this file's types) */
+const IMAGE_PICK_ROLES: readonly CharacterRole[] = ["face", "body", "expressions"];
 /** AR2: on an edit model the model and its settings count too (a Qwen 2.1 draft's signature is as before) */
 export const openedSigImage = (d: {
   photo: { url: string } | null; picks: Picks; clothing: Clothing; extras: readonly Extra[]; settings: ImageSettings;
   model?: string; edit?: Partial<Record<EditModelKey, Record<string, string | null>>>;
+  /** EX1: her extras toggled on (absent / none = the signature as before) */
+  herExtras?: readonly HerExtra[];
 }): string => {
   const base: unknown[] = [d.photo?.url ?? null, IMAGE_PICK_ROLES.map((r) => d.picks[r]?.url ?? null), d.clothing.mode === "pick" ? (d.clothing.byHand?.url ?? null) : null, d.extras.map((x) => x.url), d.settings];
+  if (d.herExtras?.length) base.push(d.herExtras.map((x) => x.url));
   const em = d.model && d.model !== "qwen" ? editModelOf(d.model) : null;
   return JSON.stringify(em ? [...base, em.key, d.edit?.[em.key] ?? {}] : base);
 };
-export const openedSigVideo = (d: { clip: { url: string } | null; picks: Picks; outfitUrl: string | null; background: Background | null; props: readonly Prop[]; settings: Settings }): string =>
-  JSON.stringify([d.clip?.url ?? null, ROLES.map((r) => d.picks[r]?.url ?? null), d.outfitUrl, d.background?.url ?? null, d.props.map((p) => [p.url, p.label]), d.settings]);
+export const openedSigVideo = (d: {
+  clip: { url: string } | null; picks: Picks; outfitUrl: string | null; background: Background | null; props: readonly Prop[]; settings: Settings;
+  /** EX2: her extras toggled on (absent / none = the signature as before) */
+  herExtras?: readonly HerExtra[];
+}): string => {
+  const base: unknown[] = [d.clip?.url ?? null, ROLES.map((r) => d.picks[r]?.url ?? null), d.outfitUrl, d.background?.url ?? null, d.props.map((p) => [p.url, p.label]), d.settings];
+  if (d.herExtras?.length) base.push(d.herExtras.map((x) => x.url));
+  return JSON.stringify(base);
+};
 
 // ── the pictures ─────────────────────────────────────────────────────────────────────────────────────────────────────
 /** a slot's picture from the row: hers when it is still in her set (by the row's asset id with the same URL, else by the
- *  URL), else the URL itself marked "from the run" — never a re-pick, never her ★ */
+ *  URL — EX1: any kind of hers, a slot is a position), else the URL itself marked "from the run" — never a re-pick,
+ *  never her ★ */
 export function pickFromRow(c: CharacterWithAssets | null, role: CharacterRole, url: string, assetId: string | null): RolePick {
-  const mine = c?.assets?.[role] ?? [];
+  const mine = c ? allAssetsOf(c) : [];
   const a = (assetId ? mine.find((x) => x.id === assetId && x.url === url) : undefined) ?? mine.find((x) => x.url === url);
   if (a) return pickOfAsset(a, "picked");
   return { url, assetId: null, name: fileNameOf(url) || null, forUse: "any", star: false, rule: "picked", fromRun: true };
@@ -236,8 +249,23 @@ const assetIdOf = (refs: Obj, role: CharacterRole): string | null => {
 // ── Image (a Qwen 2.1 swap row) ──────────────────────────────────────────────────────────────────────────────────────
 export type ImageFromRow = {
   photo: StudioPhoto; characterId: string | null; picks: Picks; clothing: Clothing; extras: Extra[]; task: string; prompt: string; settings: ImageSettings;
+  /** EX1: her extras the row sent (toggled on), the rest of its extras in `extras` */
+  herExtras: HerExtra[];
   opened: Opened;
 };
+/** EX1: a row's extras split — hers (by URL among her extras: the ids the row kept first, then any; an AR1 row's solo /
+ *  full sheet is an extra of hers now) toggled on, the rest as plain extras, in the row's order */
+function splitExtras(c: CharacterWithAssets | null, urls: readonly string[], ids: readonly string[]): { her: HerExtra[]; rest: Extra[] } {
+  const mine: CharacterAsset[] = c ? allAssetsOf(c).filter((a) => a.role === EXTRA_ROLE) : [];
+  const her: HerExtra[] = [];
+  const rest: Extra[] = [];
+  for (const u of urls) {
+    const a = mine.find((x) => x.url === u && ids.includes(x.id)) ?? mine.find((x) => x.url === u) ?? null;
+    if (a && !her.some((h) => h.assetId === a.id)) her.push({ assetId: a.id, url: a.url, label: extraLabelOf(a) });
+    else rest.push({ url: u, name: fileNameOf(u) });
+  }
+  return { her, rest };
+}
 export function imageFromRow(r: FromRow, c: CharacterWithAssets | null): ImageFromRow | { error: string } {
   if (rowKindOf(r) !== "swap") return { error: rowKindOf(r) ? OPEN_COPY.wrongMode(MODE_WORD[MODE_OF[rowKindOf(r)!]]) : OPEN_COPY.cannot };
   const p = paramsOf(r);
@@ -248,14 +276,19 @@ export function imageFromRow(r: FromRow, c: CharacterWithAssets | null): ImageFr
   const characterId = r.character_id ?? null;
   const wfRun = workflowRunOf(p);
   const runId = wfRun ?? r.id.toLowerCase();
-  // AR1: the row's exact pictures, every role — one the swap did not send stays out (null), editable from there
+  // AR1: the row's exact pictures, every slot — one the swap did not send stays out (null), editable from there
   const picks: Picks = {};
-  const urls: Record<CharacterRole, string> = { face: str(refs.head), body: str(refs.body), expressions: str(refs.expressions), solo: str(refs.solo), full: str(refs.full) };
+  const urls: Record<string, string> = { face: str(refs.head), body: str(refs.body), expressions: str(refs.expressions) };
   for (const role of IMAGE_PICK_ROLES) picks[role] = urls[role] ? pickFromRow(c, role, urls[role], typeof ids[role] === "string" ? (ids[role] as string) : null) : null;
   const cloth = str(refs.clothing);
   const clothing: Clothing = cloth ? { mode: "pick", byHand: { id: cloth, url: cloth, name: fileNameOf(cloth) } } : { mode: "none", byHand: null };
-  const extras: Extra[] = Array.isArray(refs.extras) ? refs.extras.filter((u): u is string => typeof u === "string" && !!u).map((u) => ({ url: u, name: fileNameOf(u) })) : [];
+  // EX1: an AR1 row's sheets (they went before the clothing) open as extras, first; her extras toggled on
+  const sheets = [str(refs.solo), str(refs.full)].filter(Boolean);
+  const rowExtras = [...sheets, ...(Array.isArray(refs.extras) ? refs.extras.filter((u): u is string => typeof u === "string" && !!u) : [])];
+  const herIds = Array.isArray(ids.extras) ? (ids.extras as unknown[]).filter((x): x is string => typeof x === "string") : [];
+  const { her: herExtras, rest: extras } = splitExtras(c, rowExtras, herIds);
   const notes: string[] = [];
+  if (sheets.length && cloth) notes.push(OPEN_COPY.sheetMoved);
   const seed = num(sw.seed);
   if (seed === null) notes.push(OPEN_COPY.noSeed("Qwen 2.1"));
   const steps = num(sw.steps) ?? 80;
@@ -266,12 +299,14 @@ export function imageFromRow(r: FromRow, c: CharacterWithAssets | null): ImageFr
   };
   const prompt = sentPromptOf(r)!;
   const photo: StudioPhoto = { url: str(sw.canvasUrl), source: "history", id: null, title: c?.name ?? name, runId, characterId };
-  const out = { photo, characterId, picks, clothing, extras, task: str(sw.task), prompt, settings };
+  const out = { photo, characterId, picks, clothing, extras, herExtras, task: str(sw.task), prompt, settings };
   return { ...out, opened: { rowId: r.id.toLowerCase(), runId, href: openedHrefOf(runId, !!wfRun), kind: "swap", prompt, sig: openedSigImage(out), notes, characterName: c?.name ?? name } };
 }
 
 // ── Image on an edit model (AR2 — a builtin:image-edit run's model row) ──────────────────────────────────────────────
 export type EditFromRow = ImageFromRow & { model: EditModelKey; edit: Record<string, string | null> };
+/** the roles a builtin:image-edit message step names (EX1: v2 — photo, the three slots, clothing, extra; an AR2 v1 row's
+ *  solo / full read as extras) */
 const EDIT_ROLES: readonly string[] = ["photo", "face", "body", "expressions", "solo", "full", "clothing", "extra"];
 /** the row's pictures with their roles: the run's message step says them in order (`roles`, its list the same URLs);
  *  else the row's references (E1: face / body / expressions / outfit by URL), the first picture the photo and any other
@@ -309,7 +344,10 @@ export function editFromRow(r: FromRow, view: FromView | null, c: CharacterWithA
   const ck = roles.indexOf("clothing");
   const outfitName = isObj(refs.outfit) ? str((refs.outfit as Obj).name) : "";
   const clothing: Clothing = ck >= 0 ? { mode: "pick", byHand: { id: list[ck], url: list[ck], name: outfitName || fileNameOf(list[ck]) } } : { mode: "none", byHand: null };
-  const extras: Extra[] = list.filter((_, i) => roles[i] === "extra").map((u) => ({ url: u, name: fileNameOf(u) }));
+  // EX1: her extras (references.extras' ids, else by URL among hers; a v1 row's solo / full sheet too), the rest plain
+  const sheetUrls = list.filter((_, i) => roles[i] === "solo" || roles[i] === "full");
+  const herIds = Array.isArray(refs.extras) ? (refs.extras as unknown[]).flatMap((x) => (isObj(x) && typeof x.assetId === "string" ? [x.assetId] : [])) : [];
+  const { her: herExtras, rest: extras } = splitExtras(c, [...sheetUrls, ...list.filter((_, i) => roles[i] === "extra")], herIds);
   const inputs = isObj(run.inputs) ? run.inputs : {};
   const edit: Record<string, string | null> = Object.fromEntries(m.settings.map((sp) => [sp.key, typeof inputs[sp.key] === "string" ? (inputs[sp.key] as string) : null]));
   const vin = view && isObj(view.inputs) ? view.inputs : null;
@@ -323,7 +361,8 @@ export function editFromRow(r: FromRow, view: FromView | null, c: CharacterWithA
   const photo: StudioPhoto = { url: list[0], source: "history", id: null, title: c?.name ?? name, runId: wfRun, characterId };
   // the Qwen 2.1 settings are not the row's (an edit has none): its defaults stand, unchanged
   const settings: ImageSettings = { steps: 80, batch: 1, seed: "", lut: 0.3, megapixels: null };
-  const out = { photo, characterId, picks, clothing, extras, task: vin ? str(vin.task) : "", prompt, settings, model: m.key, edit };
+  const out = { photo, characterId, picks, clothing, extras, herExtras, task: vin ? str(vin.task) : "", prompt, settings, model: m.key, edit };
+  if (sheetUrls.length && ck >= 0) notes.push(OPEN_COPY.sheetMoved);
   const sig = openedSigImage({ ...out, edit: { [m.key]: edit } });
   return { ...out, opened: { rowId: r.id.toLowerCase(), runId: wfRun, href: openedHrefOf(wfRun, true), kind: "edit", prompt, sig, notes, characterName: c?.name ?? name } };
 }
@@ -333,7 +372,24 @@ type Upload = { role: string; url: string; label?: string; index?: number; char?
 export type VideoFromRow = {
   model: "wan"; clip: StudioClip; characterId: string | null; picks: Picks; outfit: { mode: "pick" | "none"; byHand: { id: string; url: string; name: string } | null };
   background: Background | null; props: Prop[]; note: string; prompt: string; settings: Settings; opened: Opened;
+  /** EX2: the row's first props that are her extras (toggled on, in the row's order); the rest stay `props` */
+  herExtras: HerExtra[];
 };
+/** EX2: a Wan row's props split — the LEADING ones that are her Extras pictures (by the ids its run's character entry
+ *  named, else by URL) open as her extras toggled on; from the first that is not, every prop stays a prop (labelled as
+ *  sent) — so the @ numbering opens exactly as the row ran (her extras are the first props: the who step's rule) */
+function splitWanProps(c: CharacterWithAssets | null, props: readonly Prop[], ids: readonly string[]): { her: HerExtra[]; rest: Prop[] } {
+  const mine: CharacterAsset[] = c ? allAssetsOf(c).filter((a) => a.role === EXTRA_ROLE) : [];
+  const her: HerExtra[] = [];
+  let k = 0;
+  for (; k < props.length; k++) {
+    const p = props[k];
+    const a = mine.find((x) => x.url === p.url && ids.includes(x.id)) ?? mine.find((x) => x.url === p.url) ?? null;
+    if (!a || her.some((h) => h.assetId === a.id)) break;
+    her.push({ assetId: a.id, url: a.url, label: extraLabelOf(a) });
+  }
+  return { her, rest: props.slice(k) };
+}
 const uploadOf = (v: unknown): Upload | null => {
   if (!isObj(v) || typeof v.url !== "string" || !v.url || typeof v.role !== "string") return null;
   return { role: v.role, url: v.url, ...(typeof v.label === "string" ? { label: v.label } : {}), ...(typeof v.index === "number" ? { index: v.index } : {}), char: typeof v.char === "number" ? v.char : null };
@@ -418,9 +474,13 @@ export function videoFromRow(r: FromRow, view: FromView | null, c: CharacterWith
   const bgName = isObj(job.background) ? str((job.background as Obj).name) : "";
   const background: Background | null = bu ? { id: bu.url, url: bu.url, name: bgName || fileNameOf(bu.url) } : null;
   const jobProps = Array.isArray(job.props) ? (job.props as unknown[]).filter(isObj) : [];
-  const props: Prop[] = ups
+  const sentProps: Prop[] = ups
     .filter((u) => u.role === "prop")
     .map((u, i) => ({ url: u.url, label: u.label ?? "", name: str(jobProps[u.index ?? i]?.name) || fileNameOf(u.url) }));
+  // EX2: the leading props that are her extras (the run's character entry names them by id) → her extras, toggled on
+  const vin0 = view && isObj(view.inputs) && Array.isArray(view.inputs.characters) && isObj(view.inputs.characters[0]) ? (view.inputs.characters[0] as Obj) : {};
+  const herIds = Array.isArray(vin0.extras) ? (vin0.extras as unknown[]).filter((x): x is string => typeof x === "string") : [];
+  const { her: herExtras, rest: props } = splitWanProps(c, sentProps, herIds);
   const seed = num(st.seed);
   if (seed === null) notes.push(OPEN_COPY.noSeed("Wan 3.0"));
   if (!c) notes.push(OPEN_COPY.charGone(name));
@@ -436,8 +496,8 @@ export function videoFromRow(r: FromRow, view: FromView | null, c: CharacterWith
   const runId = wfRun ?? r.id.toLowerCase();
   const clip: StudioClip = { url: clipUrl, seconds: clipSeconds, poster: null, source: "history", runId };
   const prompt = sentPromptOf(r)!;
-  const out = { model: "wan" as const, clip, characterId, picks, outfit, background, props, note, prompt, settings };
-  const sig = openedSigVideo({ clip, picks, outfitUrl: ou?.url ?? null, background, props, settings });
+  const out = { model: "wan" as const, clip, characterId, picks, outfit, background, props, herExtras, note, prompt, settings };
+  const sig = openedSigVideo({ clip, picks, outfitUrl: ou?.url ?? null, background, props, settings, herExtras });
   return { ...out, opened: { rowId: r.id.toLowerCase(), runId, href: openedHrefOf(runId, !!wfRun), kind, prompt, sig, notes, characterName: c?.name ?? name } };
 }
 

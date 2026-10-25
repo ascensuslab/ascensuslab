@@ -46,8 +46,7 @@ const elena = (assets: CharacterAsset[]): CharacterWithAssets => ({
     face: assets.filter((a) => a.role === "face"),
     body: assets.filter((a) => a.role === "body"),
     expressions: assets.filter((a) => a.role === "expressions"),
-    solo: assets.filter((a) => a.role === "solo"),
-    full: assets.filter((a) => a.role === "full"),
+    extra: assets.filter((a) => a.role === "extra"),
   },
 });
 const WAN = { model: "alibaba/wan-3.0-prime/reference-to-video", kind: "video" as const };
@@ -196,6 +195,51 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
   db.tables.workflow_runs = [];
   check("W5 no run row → no consumer → the ★ default (today's rule)", rn.ok ? [(rn.outputs as Obj).expressions, ((rn.outputs as Obj).references as Obj).expressions] : rn,
     [pic(23), { assetId: aid(23), url: pic(23), for_use: "image", rule: "default" }]);
+
+  // EX1 (2026-10-25 — a slot is a POSITION; her extras): two extras of hers ("Full sheet", "Tattoo" — a label each, no ★)
+  db.tables.character_assets.push(
+    { ...asset(31, "extra", false, 0), label: "Full sheet", user_id: U },
+    { ...asset(32, "extra", false, 1), label: "Tattoo", user_id: U },
+  );
+  db.tables.workflow_runs = [{ id: "run-1", user_id: U, definition: BUILTINS.image }];
+  const rx = await characterNode.start(ctx, { characters: [{ characterId: ELENA, refAssets: { face: aid(31) }, extras: [aid(32)] }], need: ["face"] });
+  const ox = (rx.ok ? rx.outputs : {}) as Obj;
+  check("W8 EX1 her full-sheet extra in the Face slot: the job's face IS it, refAssets.face its id; kinds says what the slot holds (extra \"Full sheet\"), the other slots their own kinds",
+    [rx.ok, ox.face, (ox.refAssets as Obj)?.face, ox.kinds],
+    [true, pic(31), aid(31), { face: { kind: "extra", label: "Full sheet" }, body: { kind: "body" }, expressions: { kind: "expressions" } }]);
+  check("W9 EX1 her extras by id → outputs.extras [{ url, label, assetId }] in order; references.extras + refAssets.extras record them",
+    [ox.extras, (ox.references as Obj)?.extras, (ox.refAssets as Obj)?.extras],
+    [[{ url: pic(32), label: "Tattoo", assetId: aid(32) }], [{ assetId: aid(32), url: pic(32), label: "Tattoo" }], [aid(32)]]);
+  const rbad = await characterNode.start(ctx, { characters: [{ characterId: ELENA, extras: [aid(22)] }] });
+  check("W10 EX1 extras naming a picture of hers that is no extra (her body) → refused in words (400)", rbad.ok ? rbad : [rbad.status, rbad.error], [400, "That extra isn't Elena's (an id from her Extras pictures)."]);
+  const rold = await characterNode.start(ctx, { characters: [{ characterId: ELENA, refAssets: { solo: aid(31), full: null } as Obj }] });
+  check("W11 EX1 an old run's refAssets.solo / .full → read as absent (the sheets are extras now): the run goes on, no extras, nothing of it sent",
+    rold.ok ? [(rold.outputs as Obj).extras, "solo" in ((rold.outputs as Obj).refAssets as Obj), "solo" in (rold.outputs as Obj)] : rold, [[], false, false]);
+  const bx = await buildWanJob(admin, U, { clip_url: CLIP, character_id: ELENA, ref_assets: { face: aid(31) } });
+  check("W12 EX1 buildWanJob (the Video side): her full-sheet extra as the face → the job's face, picked", [bx.blockers, (bx.job.characters[0].face as { url: string }).url, bx.references.face?.rule], [[], pic(31), "picked"]);
+
+  // EX2 (2026-10-25): the Wan built-in's who step — `extrasAsProps`: her extras are the job's FIRST props, before the
+  // step's own, ≤ 6 together (to Wan an extra IS a prop: the PROP line carries its label)
+  db.tables.workflow_runs = [{ id: "run-1", user_id: U, definition: BUILTINS.video }];
+  const own = pic(22).replace(/refs\/[^/]+$/, "refs/cup.png");
+  const rp = await characterNode.start(ctx, { characters: [{ characterId: ELENA, refAssets: { face: aid(31) }, extras: [aid(32)] }], clip: CLIP, props: [{ url: own, label: "the red cup" }], extrasAsProps: true });
+  const op = (rp.ok ? rp.outputs : {}) as Obj;
+  const jp = (op.job as { props?: { url: string; label: string }[] } | undefined)?.props ?? [];
+  check("W13 EX2 extrasAsProps: the job's props = her Tattoo first, then the step's cup; the refs number them after her pictures (@Image4, @Image5 — after the face, body, sheet); references.props both; outputs.extras still hers",
+    [rp.ok, jp.map((p) => [p.url, p.label]), (op.refs as { token: string; role: string; label?: string }[] | undefined)?.filter((x) => x.role === "prop").map((x) => `${x.token}:${x.label}`), ((op.references as Obj)?.props as Obj[] | undefined)?.length, (op.extras as Obj[] | undefined)?.length],
+    [true, [[pic(32), "Tattoo"], [own, "the red cup"]], ["@Image4:Tattoo", "@Image5:the red cup"], 2, 1]);
+  const roff = await characterNode.start(ctx, { characters: [{ characterId: ELENA, extras: [aid(32)] }], clip: CLIP, props: [{ url: own, label: "the red cup" }] });
+  check("W14 EX2 without the switch (the Image / Seedance built-ins): the job's props are the step's own only; her extras ride in `extras`",
+    roff.ok ? [((roff.outputs as Obj).job as { props?: unknown[] }).props?.length, ((roff.outputs as Obj).extras as unknown[]).length] : roff, [1, 1]);
+  const six = Array.from({ length: 6 }, (_, i) => ({ url: own.replace("cup", `cup${i}`), label: `cup ${i}` }));
+  const rover = await characterNode.start(ctx, { characters: [{ characterId: ELENA, extras: [aid(32)] }], clip: CLIP, props: six, extrasAsProps: true });
+  check("W15 EX2 her extra + six props = seven references → refused in Wan's words before anything runs (400)", rover.ok ? rover : [rover.status, /A job takes at most 6 references/.test(rover.error)], [400, true]);
+  const lab = db.tables.character_assets.find((a: Obj) => a.id === aid(32)) as Obj;
+  lab.label = "the @tattoo";
+  const rlab = await characterNode.start(ctx, { characters: [{ characterId: ELENA, extras: [aid(32)] }], clip: CLIP, extrasAsProps: true });
+  lab.label = "Tattoo";
+  check("W16 EX2 an extra whose label Wan cannot read (an @) → refused in words naming it (400)", rlab.ok ? rlab : [rlab.status, rlab.error], [400, `Her extra "the @tattoo" can't go to Wan as it is labelled: Give the reference a short label, e.g. 'the red Porsche'. Rename it on her page.`]);
+  db.tables.workflow_runs = [];
 }
 
 console.log(`${pass}/${total} references checks${pass === total ? "" : " — FAILED"}`);

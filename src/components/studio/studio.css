@@ -670,3 +670,29 @@
 /* OS1 (2026-10-19): a picture an opened run sent that is no longer in her set — "from the run" across the tile's foot */
 .sv-th .run{position:absolute;left:0;right:0;bottom:0;padding:2px 0 3px;background:rgba(0,0,0,.6);color:#fff;font-size:8.5px;font-weight:600;line-height:1;
   text-align:center;white-space:nowrap;overflow:hidden;text-overflow:clip;letter-spacing:-.01em}
+
+/* EX1 (2026-10-25): Image's slots are POSITIONS — the picture in the slot (any of hers) with its caption under it (an
+   extra's label, another kind's name), the slot menu grouped by kind (a small heading per group), the Qwen 2.1 note
+   under the slots; the Extras row starts with her extras as toggles (Video's thumb, its label under it, its tag when it
+   goes) */
+.si-pos{align-items:flex-start}
+.si-pos .lab{padding-top:2px}
+.si-cur{display:flex;flex-direction:column;align-items:flex-start;gap:3px;flex:none}
+.si-cur .cap,.si-her .lb{max-width:96px;font-size:10.5px;line-height:1.25;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sv-slotmenu .grp{display:flex;flex-direction:column;gap:1px}
+.sv-slotmenu .gh{padding:6px 8px 2px;font-size:10.5px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--m-mute)}
+.si-qnote{margin-top:2px}
+.si-her{display:flex;flex-direction:column;align-items:flex-start;gap:3px;flex:none}
+.si-her .sv-th{display:block}
+.si-her .tg{position:absolute;left:3px;bottom:3px;padding:0 3px;border-radius:2px;background:rgba(0,0,0,.6);color:#fff;font-family:var(--font-num);font-size:9.5px;font-weight:600;line-height:14px}
+.si-her.on .lb{color:var(--m-ink)}
+@media (max-width:700px){
+  .sv.phone .si-cur .cap,.sv.phone .si-her .lb{font-size:12px;max-width:110px}
+  .sv.phone .si-her .sv-th{height:64px}
+  .sv-slotmenu.phone .gh{font-size:12px;padding:8px 8px 3px}
+}
+
+/* EX2 (2026-10-25): the Video mode's Extras row — her extras as toggles (the Image row's parts: .si-extras / .si-her);
+   a label Wan cannot read (an @, a line break) in red; "Her page" as an inline link inside the line */
+.si-her .lb.bad{color:var(--m-red)}
+.sv-line .sv-link.inl{display:inline;font-size:inherit;text-decoration:underline;text-underline-offset:2px;color:var(--m-ink)}

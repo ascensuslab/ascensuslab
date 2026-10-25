@@ -492,11 +492,10 @@ export type JobReferences = {
   face?: JobReferencePicture;
   body?: JobReferencePicture;
   expressions?: JobReferencePicture;
-  /** AR1: the sheet roles, when picked (a Qwen 2.1 swap) */
-  solo?: JobReferencePicture;
-  full?: JobReferencePicture;
   outfit?: { id: string | null; name: string | null; url: string };
   props?: { url: string; label: string }[];
+  /** EX1 (2026-10-25): her extras the job sent, in order (the character node's `extras`) */
+  extras?: { assetId: string; url: string; label: string }[];
 };
 
 /** the rows a paid step is linked to, as the settle hook reads them (jobs.ts GenRow's columns) */

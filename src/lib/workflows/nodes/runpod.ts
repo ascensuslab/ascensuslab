@@ -2,7 +2,7 @@
 // future model that gets put into RunPod needs to work like that"; the kind is `gpu`, not the host's name — Fable,
 // 2026-10-07: the kind sits in every definition and the agent reads it, and we never name a host; this file keeps
 // its name, code may) — PAID (app spend: the app's RunPod account, like the swap): one job on a worker of the catalog (src/lib/workflows/runpod.json — `qwen21-bfs` first), its inputs
-// the worker's own (canvas · head · body? · expressions? · solo? · full? · clothing? · extras ≤ 5 · prompt · seed · batch 1–3 · steps
+// the worker's own (canvas · head · body? · expressions? · clothing? · extras ≤ 5 · prompt · seed · batch 1–3 · steps
 // 4–200 · lutStrength · megapixels — the ranges are the swap's), run by runpodStart.ts (startSwapJob's prompt path
 // without the character read: the row in the bar's `params.swap` shape, the submit with the webhook, the stamp).
 // Besides the worker's values, what the row keeps for Reuse: characterId (absent = the run's character), refAssets,
@@ -86,7 +86,7 @@ const GPU_INPUTS: NodeInput[] = [
   }),
   ...WORKER_INPUTS,
   F("characterId", "text", "Character", "The character the pictures are of (the row's character and folder); empty = the run's.", { nullable: true, widget: "character", advanced: true }),
-  F("refAssets", "json", "Picture ids", "{ face?, body?, expressions?, solo?, full? } — the character pictures used (kept for Reuse).", { nullable: true, widget: "refs", advanced: true }),
+  F("refAssets", "json", "Picture ids", "{ face?, body?, expressions?, extras? } — the character pictures used, her extras' ids in order (kept for Reuse).", { nullable: true, widget: "refs", advanced: true }),
   F("outfitId", "text", "Outfit", "The wardrobe outfit the clothing came from (kept for Reuse).", { nullable: true, widget: "outfit", advanced: true }),
   F("task", "textarea", "Notes", "The notes the prompt was written from (kept for Reuse).", { nullable: true, maxLength: 2000, widget: "notes", advanced: true }),
   F("promptMeta", "json", "Prompt writer's answer", "What the prompt writer answered ({ geminiOutput, usd, model }), kept with the row.", { nullable: true, advanced: true }),

@@ -253,3 +253,26 @@ button.pic{cursor:pointer}
   .ch-pgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding:0 0 2px}
   .ch-pgrid .fd-tile{aspect-ratio:9/16 !important}
 }
+
+/* EX1 (2026-10-25): the Extras group — its line under the name; each extra's label in place under its tile (an input
+   that reads as text until focused); a picture waiting for its label (the field, Add · Cancel) */
+.ch-group .gs{max-width:300px;margin-top:-4px;font-size:11.5px;line-height:1.35;color:var(--m-mute)}
+.ch-xgroup .tiles{flex-wrap:wrap}
+.ch-xlbl{width:calc(100% + 4px);height:22px;box-sizing:border-box;margin:0 0 0 -4px;padding:0 4px;border:0;border-radius:3px;outline:0;background:transparent;color:var(--m-ink);
+  font:inherit;font-size:12px;font-weight:500;box-shadow:inset 0 0 0 1px transparent}
+.ch-xlbl:hover{box-shadow:inset 0 0 0 1px var(--m-edge)}
+.ch-xlbl:focus{background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.ch-xlbl.t{display:block;width:100%;height:auto;margin:0;padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-ask .ch-xlbl{width:100%;margin:0;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.ch-ask .acts{display:flex;gap:4px}
+.ch-xbtn{appearance:none;height:24px;padding:0 8px;border:0;border-radius:4px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  color:var(--m-mute);font-size:11.5px;font-weight:600;cursor:pointer}
+.ch-xbtn.ink{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
+.ch-xbtn[aria-disabled="true"]{opacity:.4;cursor:default}
+@media (max-width:700px){
+  .ch-group .gs{padding:0 16px;max-width:none;font-size:12.5px}
+  .ch-xgroup .tiles{flex-wrap:nowrap}
+  .ch-xlbl{font-size:16px;height:30px}
+  .ch-xlbl.t{font-size:12px}
+  .ch-xbtn{height:32px;font-size:13px}
+}

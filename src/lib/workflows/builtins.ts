@@ -50,9 +50,9 @@ import { MODELS } from "@/lib/llm-models";
 import { getCatalogEntry } from "@/lib/models/catalog";
 import { UPSCALE_RESOLUTIONS } from "@/lib/pricing";
 import { BFS_FULLBODY_TEMPLATE } from "@/lib/swap/bfsFullbodyTemplate";
-import { SHEET_FULL_LINE, SHEET_NO_BODY_LINE, SHEET_SOLO_LINE } from "@/lib/swap/sheet";
+import { SHEET_CROSS_LINES, SHEET_CROSS_WHAT, SHEET_EXTRA_LINE, SHEET_NO_BODY_LINE } from "@/lib/swap/sheet";
 import { EDIT_MODELS, EDIT_MODEL_FACTS, EDIT_PROMPT_MAX } from "@/lib/imageEdit/models";
-import { EDIT_FIRST, EDIT_LINES, EDIT_NAMING, EDIT_SHEET } from "@/lib/imageEdit/sheet";
+import { EDIT_CROSS, EDIT_FIRST, EDIT_LINES, EDIT_NAMING, EDIT_SHEET } from "@/lib/imageEdit/sheet";
 import { SWAP_APPENDS, SWAP_DELIMITER } from "@/lib/swap/swapAppends";
 import { SWAP_DEFAULTS, SWAP_LIMITS } from "@/lib/swapGraph";
 import {
@@ -86,7 +86,7 @@ import { SCRIPTS, type ScriptKey } from "./builtins/scripts.generated";
 import { definition as upscaleDef } from "./builtins/upscale";
 import { definition as videoDef } from "./builtins/video";
 import {
-  SEEDANCE_CLIP_MAX_SECONDS, SEEDANCE_DURATIONS, SEEDANCE_LLM, SEEDANCE_MODEL, SEEDANCE_RATIOS, SEEDANCE_RESOLUTIONS, SEEDANCE_SAMPLING,
+  SEEDANCE_CLIP_MAX_SECONDS, SEEDANCE_DURATIONS, SEEDANCE_LLM, SEEDANCE_MAX_IMAGES, SEEDANCE_MODEL, SEEDANCE_RATIOS, SEEDANCE_RESOLUTIONS, SEEDANCE_SAMPLING,
   definition as seedanceDef,
 } from "./builtins/seedance";
 import {
@@ -279,10 +279,12 @@ const SCRIPT_CONSTANTS: readonly { key: ScriptKey; name: string; want: unknown }
   { key: "image/message", name: "TASK_MAX", want: SWAP_TASK_MAX },
   { key: "image/message", name: "CANVAS_MEGAPIXELS", want: SWAP_CANVAS_MEGAPIXELS },
   { key: "image/message", name: "REF_MEGAPIXELS", want: SWAP_REF_MEGAPIXELS },
-  // AR1: the sheet's new slot lines = src/lib/swap/sheet.ts's
+  // AR1 / EX1: the sheet's new lines = src/lib/swap/sheet.ts's
   { key: "image/message", name: "NO_BODY_LINE", want: SHEET_NO_BODY_LINE },
-  { key: "image/message", name: "SOLO_LINE", want: SHEET_SOLO_LINE },
-  { key: "image/message", name: "FULL_LINE", want: SHEET_FULL_LINE },
+  { key: "image/message", name: "EXTRA_LINE", want: SHEET_EXTRA_LINE },
+  { key: "image/message", name: "CROSS_LINES", want: SHEET_CROSS_LINES },
+  { key: "image/message", name: "CROSS_WHAT", want: SHEET_CROSS_WHAT },
+  { key: "image/message", name: "MAX_EXTRAS", want: MAX_SWAP_EXTRAS },
   { key: "image-edit/message", name: "TASK_MAX", want: SWAP_TASK_MAX },
   { key: "image/final", name: "SWAP_APPENDS", want: SWAP_APPENDS },
   { key: "image/final", name: "SWAP_DELIMITER", want: SWAP_DELIMITER },
@@ -297,6 +299,8 @@ const SCRIPT_CONSTANTS: readonly { key: ScriptKey; name: string; want: unknown }
   { key: "carousel/plan", name: "BASE_FACE", want: BASE_FACE },
   { key: "carousel/plan", name: "BASE_HIDDEN", want: BASE_HIDDEN },
   { key: "carousel/plan", name: "FACE_VISIBLE", want: FACE_VISIBLE },
+  // EX2: the Seedance plan's picture cap = the model's (builtins/seedance.ts)
+  { key: "seedance/plan", name: "MAX_IMAGES", want: SEEDANCE_MAX_IMAGES },
 ];
 /** the provider, the LLM provider and the GPU host — never in a built-in's name, description or step title */
 const HOST_RE = /atlas|runpod|run pod|openrouter|open router/i;
@@ -384,6 +388,16 @@ function seedanceLimitProblems(defs: Defs, p: Problem[]): void {
       expect(p, "seedance.steps.settings → reference_audios", set.audios, ["https://storage.example/u/voice.mp3"]);
       expect(p, "seedance.steps.settings → the citation grammar", set.prompt, "@Image1 is Ana. @Audio1 is Ana.");
       expect(p, "seedance.steps.settings → the parameters", set.settings, { resolution: "720p", duration: 11, ratio: "9:16", generate_audio: true, watermark: false, output_format: "mp4" });
+      // EX2: her extras follow the outfit, named by their labels; no body picture = one number fewer before them
+      const withExtras = runScriptCode(plan.with.code, {
+        clip: "https://storage.example/u/reel.mp4", seconds: 11, voice: null, override: null, references: {},
+        extras: [{ url: u("full"), label: "Full sheet", assetId: "x1" }, { url: "https://storage.example/u/t.png", label: "Tattoo", assetId: "x2" }],
+        job: { characters: [{ name: "Ana", gender: "female", face: { url: u("face") }, expressions: { url: u("expressions") } }] },
+      });
+      const ex = withExtras.assets as { images: { role: string; name: string }[] };
+      expect(p, "seedance.steps.plan (her extras) → after the outfit, each named by its label", ex.images.map((x) => [x.role, x.name]), [
+        ["face", "face-ref.jpg"], ["expressions", "face-angles-ref.jpg"], ["extra", "full-sheet.jpg"], ["extra", "tattoo.png"],
+      ]);
     } catch (e) {
       p.push(`seedance's plan / settings scripts do not run on a sample job: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -414,7 +428,7 @@ function imageEditLimitProblems(defs: Defs, p: Problem[]): void {
   for (const m of EDIT_MODELS) if (!getCatalogEntry(m.id)) p.push(`image-edit: the model ${m.id} is not in the catalog`);
   const msg = stepOf("message");
   if (msg) {
-    const want: Record<string, unknown> = { models: EDIT_MODEL_FACTS, sheet: EDIT_SHEET, first: EDIT_FIRST, lines: EDIT_LINES, naming: EDIT_NAMING, model: "$inputs.model", refAssets: "$inputs.refAssets" };
+    const want: Record<string, unknown> = { models: EDIT_MODEL_FACTS, sheet: EDIT_SHEET, first: EDIT_FIRST, lines: EDIT_LINES, naming: EDIT_NAMING, cross: EDIT_CROSS, model: "$inputs.model", refAssets: "$inputs.refAssets" };
     for (const [k, v] of Object.entries(want)) expect(p, `image-edit.steps.message.with.${k}`, msg.with[k], v);
   }
   const fin = stepOf("final");
@@ -445,8 +459,8 @@ function imageEditLimitProblems(defs: Defs, p: Problem[]): void {
     for (const m of EDIT_MODELS) {
       try {
         const out = runScriptCode(msg.with.code, {
-          photo: u("photo"), face: u("face"), body: u("body"), expressions: null, solo: null, full: null, outfit: u("outfit"), extras: [u("x1")],
-          refAssets: { face: null }, task: "keep her smile", model: m.id, models: EDIT_MODEL_FACTS, sheet: EDIT_SHEET, first: EDIT_FIRST, lines: EDIT_LINES, naming: EDIT_NAMING,
+          photo: u("photo"), face: u("face"), body: u("body"), expressions: null, outfit: u("outfit"), extras: [u("x1")],
+          refAssets: { face: null }, task: "keep her smile", model: m.id, models: EDIT_MODEL_FACTS, sheet: EDIT_SHEET, first: EDIT_FIRST, lines: EDIT_LINES, naming: EDIT_NAMING, cross: EDIT_CROSS,
         });
         const list = [u("photo"), u("body"), u("outfit"), u("x1")];
         expect(p, `image-edit.steps.message (${m.label}) → roles`, out.roles, ["photo", "body", "clothing", "extra"]);
@@ -479,6 +493,13 @@ export function builtinLimitProblems(defs: Defs = BUILTINS): string[] {
   }
   const props = inputOf("video", "props");
   if (props) expect(p, "video.inputs.props.maxItems", props.maxItems, MAX_PROPS);
+  // EX2: her extras ride as the job's first props (the character step's switch); Seedance's plan reads them as its own
+  const vwho = stepOf("video", "who");
+  if (vwho) expect(p, "video.steps.who.with.extrasAsProps", vwho.with.extrasAsProps, true);
+  const swho = stepOf("seedance", "who");
+  if (swho) expect(p, "seedance.steps.who.with.extrasAsProps", swho.with.extrasAsProps, undefined);
+  const splan = stepOf("seedance", "plan");
+  if (splan) expect(p, "seedance.steps.plan.with.extras", splan.with.extras, "$steps.who.outputs.extras");
   const override = inputOf("video", "promptOverride");
   if (override) expect(p, "video.inputs.promptOverride.maxLength", override.maxLength, MAX_PROMPT_CHARS);
   const res = inputOf("video", "resolution");

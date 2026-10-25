@@ -272,7 +272,7 @@ $0.126 /s × 10 s · quoted on your key $1.26` (Run `$1.26`), Seedance `720p · 
 "estimated from the clip" when the quote is partial), the Carousel `8 slides × $0.028 · Nano Banana 2 · quoted on your key`;
 FALLBACK_RATE and the old words stay for the first paint and when no quote answers.
 
-## References (AR1, 2026-10-24)
+## References (AR1, 2026-10-24 — the picker below is SUPERSEDED by "Positions + her extras (EX1)")
 Daniel: "they are engraved in there. Instead I want them easily accessible to the character references for that character …
 multiple choices … maybe for some model it's better to have just one, just front view." Brief, notes and patch:
 `opus5-changes/2026-10-24-adam-review/` (BRIEFS.md "AR1", `ar1/NOTES.md`). No designer round: the Video mode's slot rows.
@@ -300,6 +300,75 @@ multiple choices … maybe for some model it's better to have just one, just fro
   `workflows:parity-golden` (a character without a body: both paths run without it, byte for byte), `workflows:routes-golden`
   IM AR1; the walk `design/showcase/ar1-walk.mjs` (34 checks: daniel at 1440 / 390 / dark, a real swap row on admin).
 - **Untested on Qwen**: what the fewer-reference results look like is not known yet — Fable runs the paid checks.
+
+## Positions + her extras (EX1, 2026-10-25 — supersedes AR1's picker above)
+Daniel: "in the character, there should be face, body, expressions, and like extra … sometimes it can be face, sometimes it can
+be a full character sheet, 'cause a full character sheet can have a face, and then some models are better like that." Brief,
+notes and patch: `opus5-changes/2026-10-25-extras/` (BRIEFS.md "EX1", `ex1/NOTES.md`). No designer round: the Video mode's slot
+menu. Code: `imageView.ts` (`imageSlotRowOf`, `imageSlotMenuOf`, `extraTilesOf`, `toggledHerExtras`), `prepareView.ts`
+(`slotChoicesOf` — the grouped menu, pure, for both modes: EX2 brings it to Video), `useImage.ts`, `ImageMode.tsx`.
+- **A slot is a POSITION, not a kind.** The Image mode's rows are **Face · Body · Expressions** (AR1's Solo / Full rows are gone:
+  her sheets are extras). Each row shows the ONE picture in it — any picture of hers (an extra shows its label under the tile,
+  another kind its name: "Body"; a Library / Upload pick; "from the run") — or the dashed tile; the tile and `+N` open the
+  slot's menu. AR1's toggles per version are gone (a click on the tile opens the menu).
+- **The slot menu** (Video's `SlotMenuBody` pattern): ALL her pictures, grouped — the slot's own kind first (★ first, then her
+  order), the other two kinds (★ first), then **Extras by label** (A–Z; "extra · any") —, then **No picture** (Body and
+  Expressions; never on the Face for Qwen 2.1 — its chip "needed by Qwen 2.1"; on an edit model the Face has it too), Library…,
+  Upload. Her full-sheet extra may sit in the Face slot; any extra in the Body slot; the kind only sets the default (★ picks).
+- **A note under the slots, Qwen 2.1 only**: "A tight face picture works best in the first slot (Qwen 2.1 swaps the head)."
+- **The Extras row** starts with **her extras as toggles** (her Extras pictures by label, A–Z, off by default, the label under each;
+  on = ringed with its tag), then the hand-added extras (Library / Upload, as before), then Add — ≤ 5 extras in all (hers + the
+  others: "Five extras in all: leave one out to add another."), within the model's picture cap. A toggled extra goes in the
+  order toggled, after the clothing and before the hand-added ones (`imageSlotsOf` counts both; the chips, the @ menu and the
+  placeholder follow — a slot holding another kind is named by what it is: `<image2> her "Full sheet"`, its chip `her "Full
+  sheet" in the face slot`).
+- **What is sent**: Prepare's `pictures` / Run's `refAssets` = the three slots only (any of her asset ids, a URL for a Library /
+  Upload pick, null = not sent); her extras by id — Prepare `extra_assets`, Run `extraAssets` (the built-ins' new input →
+  the character step's `extras`); the hand-added extras by URL as before. The writer's sheet says what each slot holds
+  (docs/SWAP_PROMPT.md "EX1"; the edit models' sheet the same, as a suffix on the slot's line).
+- **Open in the Studio (OS1)** restores the positions (the row's pictures by her asset id / URL, any kind) and her extras (the
+  row's extras that are her Extras pictures → toggled on; the rest plain extras); an AR1 row's solo / full sheet opens as her
+  extra ("Solo sheet" / "Full sheet" since phase-bp; else a plain extra by its URL) with the note "Her sheet went before the
+  clothing in this run; it now goes as an extra after it, so the prompt's numbers may not match." when the clothing went.
+  `openedSigImage` covers her extras. Reuse puts a run's `extraAssets` back on.
+- Gates: `studio:ui-golden` EX1 (+ S / OS / AR2 repinned to the three slots), `workflows:routes-golden` IM AR1 / EX1,
+  `references:golden` W8–W12, `swap:graph`, `workflows:parity-golden` EX1 (the MCP path = the workflow path, byte for byte, with
+  her full sheet as the face + an extra); the walk `design/showcase/ex1-walk.mjs` (31 checks, 1440 light + dark and 390).
+
+## Video · positions + her extras (EX2, 2026-10-25 — the Video mode's side of EX1)
+Daniel: "sometimes it can be face, sometimes it can be a full character sheet … face is required in video swap." Brief, notes
+and patch: `opus5-changes/2026-10-25-extras/` (BRIEFS.md "EX2", `ex2/NOTES.md`). No designer round: Hairline's own parts (the
+Image mode's grouped menu and toggles). Code: `studioView.ts` (`slotRowOf`, `slotMenuOf`, `wanTokensOf` / `slotTokensOf`'s
+`extras`, `videoTokenThumbsOf`, `videoExtrasOf`, `toggledVideoExtras`, `runBodyOf`), `prepareView.ts` (the models' `maxImages` /
+`extrasMax`, Prepare's `extra_assets`), `useStudio.ts` (`herExtras`, `toggleHerExtra`), `fromRow.ts`, `VideoMode.tsx`.
+- **A slot is a POSITION** (Wan and Seedance). The slot menu = EX1's (`prepareView.slotChoicesOf`): ALL her pictures, grouped —
+  the slot's own kind (★ first), the other two kinds, **Extras by label** —, then **No picture** (Body / Expressions only: the
+  **Face stays required**), Library…, Upload. A picture of another kind in a slot shows FIRST on its row, at its own width (an
+  extra by its shape), said by what it is (`her "Full sheet" in the face slot`); `+N` = her pictures not on the row (every
+  kind — the menu lists them all). The editor's chip for that slot says the same.
+- **The Extras row** (between the Outfit and the Props): her Extras pictures as toggles (by label, A–Z; off by default; the
+  label under each; its @Image when on). None of hers → "None of hers yet: a sheet, an angle, a tattoo — add them on her
+  page." + Her page.
+  - **Wan**: a toggled extra IS a prop — the first props, before the hand-added ones, **≤ 6 together** (the Extras and the
+    Props rows both count the two: "2 of 6"; full → "6 in all, her extras and the props: leave one out to add another."; the
+    Props' add buttons go). The numbering is compose's (face, body?, expressions?, outfit?, background?, then the props — her
+    extras first); a label Wan cannot read (an @, a line break) is drawn red and refused by the run in words. The PROP line
+    carries the label; `src/lib/wan/**` untouched (`wan:golden` 7/7). Simple prompt never names them.
+  - **Seedance**: appended after the outfit (`@Image 5…`; fewer fixed pictures = fewer numbers), each named by its label for
+    the director's brief; ≤ 10 (the character step's per-person cap — the model itself takes 30: the editor draws `@Image 1…30`,
+    no longer 4).
+- **What is sent**: Prepare's `pictures` / Run's `refAssets` = the three slots (any picture of hers by id; a URL for a Library /
+  Upload pick; null = No picture); her extras by id — Prepare `extra_assets`, Run's character entry `extras` (the built-ins:
+  Wan's who step `extrasAsProps`, Seedance's plan — docs/WORKFLOWS.md). The model switch keeps her extras within the new
+  model's room.
+- **Reuse** puts a run's `extras` back by id; **Open in the Studio (OS1)** reads a Wan row's LEADING props that are her Extras
+  pictures (the run's entry names them by id, else by URL) as her extras toggled on — from the first prop that is not, every
+  prop stays a prop, so the @ numbering opens exactly as it ran; `openedSigVideo` covers them ("edited since" once one is
+  toggled).
+- Gates: `studio:ui-golden` EX2 (+ D / E / V / X repinned: `+N` counts every kind; the menu is grouped; the tokens carry
+  `extras`), `workflows:parity-golden` V (07-props with her extra = the MCP path byte for byte), `seedance:golden` E,
+  `references:golden` W13–W16 (the node's `extrasAsProps`), `workflows:routes-golden` EX2, `workflows:builtins-golden` (v5 / v2
+  pins, the cap = the schema); the walk `design/showcase/ex2-walk.mjs` (1440 light + dark, 390; dry runs only).
 
 ## Models (AR2, 2026-10-24)
 Daniel: "we should have Nano Banana, we should have Grok image, we should have ChatGPT image. All of them should be

@@ -67,7 +67,7 @@ type Row = Obj;
 let seq = 0;
 class FakeDb {
   tables: Record<string, Row[]> = { characters: [], character_assets: [], wardrobe_items: [], generations: [] };
-  /** AR1: the role check before phase-bi (null = every role passes — the migration applied) */
+  /** AR1 / EX1: the role check before phase-bp (null = every role passes — the migration applied) */
   roleCheck: string[] | null = null;
   writes = 0;
   from(table: string) {
@@ -295,7 +295,7 @@ const NAMES = ["character_asset_add", "character_asset_delete", "character_asset
   }
   const add = tools.find((x) => x.name === "character_asset_add");
   check("A character_asset_add: says it uploads nothing and names presign_upload", /uploads nothing/.test(add.description) && /presign_upload/.test(add.description));
-  check("A character_asset_add: role is face | body | expressions | solo | full (AR1: the two sheet roles)", JSON.stringify(add.inputSchema.properties.role.enum) === JSON.stringify(["face", "body", "expressions", "solo", "full"]));
+  check("A character_asset_add: role is face | body | expressions | extra (EX1: the four kinds — AR1's solo / full are extras now)", JSON.stringify(add.inputSchema.properties.role.enum) === JSON.stringify(["face", "body", "expressions", "extra"]));
   await h.close();
 }
 
@@ -420,21 +420,43 @@ const NAMES = ["character_asset_add", "character_asset_delete", "character_asset
   check("E2 a label on two lines → words, nothing written", lbad.isError === true && /one line/.test(text(lbad)) && db.writes === writes0, text(lbad));
   const fany = await h.call("character_asset_update", { id: A2, for_use: null });
   check("E2 for_use null → any", sc(fany).asset?.for_use === "any", text(fany));
-  // AR1 (2026-10-24): the two sheet roles — before phase-bi the role check refuses them (23514): words, nothing written;
-  // after it, a solo / full sheet is a version like any other (★ first), listed under assets.solo / .full, never a
-  // default a job uses (default_assets keeps the three job roles)
-  db.roleCheck = ["face", "body", "expressions"];
+  // EX1 (2026-10-25): the extras — before phase-bp the role check refuses `extra` (23514): words, nothing written; an
+  // extra needs its label; after it, an extra is a picture with a label and NEVER a ★ (the first one too), listed under
+  // assets.extra; default_assets keeps the three slots; the ★ and an emptied label refused in words
+  db.roleCheck = ["face", "body", "expressions", "solo", "full"];
   const w0 = db.writes;
-  const sNo = await h.call("character_asset_add", { character_id: NEW, role: "solo", url: WURL });
-  check("AR1 asset_add role solo BEFORE phase-bi: \"Not added: the sheet-roles migration is not applied yet\" — an answer in words, not a thrown 500; nothing written",
-    sNo.isError === true && text(sNo) === "Not added: the sheet-roles migration is not applied yet" && db.writes === w0, text(sNo));
+  const xNo = await h.call("character_asset_add", { character_id: NEW, role: "extra", url: WURL, label: "Full sheet" });
+  check("EX1 asset_add role extra BEFORE phase-bp: \"Not added: the extras migration is not applied yet\" — an answer in words, not a thrown 500; nothing written",
+    xNo.isError === true && text(xNo) === "Not added: the extras migration is not applied yet" && db.writes === w0, text(xNo));
   db.roleCheck = null;
-  const s1 = await h.call("character_asset_add", { character_id: NEW, role: "solo", url: WURL, name: "front" });
-  const f1 = await h.call("character_asset_add", { character_id: NEW, role: "full", url: `${S}/generations/${UID}/x/output_0.png` });
-  check("AR1 asset_add solo / full AFTER phase-bi: the first of each role is its ★; the character lists assets.solo / assets.full; default_assets stays the three job roles",
-    !s1.isError && sc(s1).asset?.role === "solo" && sc(s1).asset?.is_default === true && !f1.isError && sc(f1).asset?.role === "full" &&
-    sc(f1).character?.assets?.solo?.length === 1 && sc(f1).character?.assets?.full?.length === 1 && JSON.stringify(Object.keys(sc(f1).character?.default_assets ?? {})) === JSON.stringify(["face", "body", "expressions"]),
-    text(f1));
+  const xBare = await h.call("character_asset_add", { character_id: NEW, role: "extra", url: WURL });
+  const xBlank = await h.call("character_asset_add", { character_id: NEW, role: "extra", url: WURL, label: "   " });
+  check("EX1 asset_add an extra with no label (absent or blank) → \"Not added: An extra needs a label.\"; nothing written",
+    xBare.isError === true && text(xBare) === "Not added: An extra needs a label." && xBlank.isError === true && text(xBlank) === "Not added: An extra needs a label." && db.writes === w0, [text(xBare), text(xBlank)]);
+  const xStar = await h.call("character_asset_add", { character_id: NEW, role: "extra", url: WURL, label: "Full sheet", make_default: true });
+  check("EX1 asset_add an extra with make_default → refused in words (an extra is never the main picture); nothing written",
+    xStar.isError === true && /An extra is never the main picture/.test(text(xStar)) && db.writes === w0, text(xStar));
+  const x1 = await h.call("character_asset_add", { character_id: NEW, role: "extra", url: WURL, label: "Full sheet" });
+  const x2 = await h.call("character_asset_add", { character_id: NEW, role: "extra", url: `${S}/generations/${UID}/x/output_0.png`, label: "Tattoo" });
+  check("EX1 asset_add extras AFTER phase-bp: role extra, the label kept, no ★ (the first one too); the character lists assets.extra (both); default_assets stays the three slots",
+    !x1.isError && sc(x1).asset?.role === "extra" && sc(x1).asset?.is_default === false && sc(x1).asset?.label === "Full sheet" && !x2.isError && sc(x2).asset?.is_default === false &&
+    sc(x2).character?.assets?.extra?.length === 2 && JSON.stringify(Object.keys(sc(x2).character?.default_assets ?? {})) === JSON.stringify(["face", "body", "expressions"]),
+    text(x2));
+  const X1 = String(sc(x1).asset?.id ?? "");
+  const w1 = db.writes;
+  const uStar = await h.call("character_asset_update", { id: X1, is_default: true });
+  const uBlank = await h.call("character_asset_update", { id: X1, label: null });
+  check("EX1 asset_update on an extra: is_default → \"Not changed: An extra is never the main picture …\"; label null → \"Not changed: An extra needs a label.\"; nothing written",
+    uStar.isError === true && /^Not changed: An extra is never the main picture/.test(text(uStar)) && uBlank.isError === true && text(uBlank) === "Not changed: An extra needs a label." && db.writes === w1, [text(uStar), text(uBlank)]);
+  const uName = await h.call("character_asset_update", { id: X1, label: "Full sheet v2" });
+  check("EX1 asset_update an extra's label → renamed", !uName.isError && sc(uName).asset?.label === "Full sheet v2", text(uName));
+  // a row still carrying an AR1 sheet role (phase-bp not yet run) reads as an extra: "Solo sheet", no ★
+  db.tables.character_assets.push({ id: "c0000000-0000-4000-8000-00000000501a", user_id: UID, character_id: NEW, role: "solo", url: WURL, name: null, width: 512, height: 512, is_default: true, sort: 9, created_at: "2026-10-24T10:00:00Z", for_use: "any", label: null });
+  const listed = await h.call("character_asset_update", { id: X1, label: "Full sheet v3" }); // answers the character as list_characters shows it
+  const mine = sc(listed).character as Obj | undefined;
+  const legacy = ((mine?.assets as Obj | undefined)?.extra as Obj[] | undefined)?.find((a) => a.id === "c0000000-0000-4000-8000-00000000501a");
+  check("EX1 a legacy solo row (before phase-bp) is listed as an extra: under assets.extra, label \"Solo sheet\", no ★; no assets.solo key",
+    !!legacy && legacy.label === "Solo sheet" && legacy.is_default === false && !("solo" in ((mine?.assets as Obj) ?? {})), { legacy, keys: Object.keys((mine?.assets as Obj) ?? {}) });
   const a4 = await h.call("character_asset_add", { character_id: NEW, role: "expressions", url: WURL, for_use: "image", label: "pictures sheet" });
   check("E2 asset_add with for_use + label", !a4.isError && sc(a4).asset?.for_use === "image" && sc(a4).asset?.label === "pictures sheet", text(a4));
   // E3: the picture pre-flight on the character-asset path

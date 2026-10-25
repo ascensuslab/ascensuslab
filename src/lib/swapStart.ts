@@ -62,7 +62,7 @@ import { assertSwapReady, runpodWebhookUrl, submitJob } from "@/lib/runpod";
 import { SWAP_DEFAULTS, SwapGraphError, buildSwapGraph, swapBatchRefusal, type SwapGraph } from "@/lib/swapGraph";
 import { swapWritingProgress } from "@/lib/swapProgress";
 import { SWAP_TASK_MAX, writeSwapPrompt } from "@/lib/swapPrompt";
-import { MAX_SWAP_EXTRAS, resolveSwapSlots, type SwapRefAssets, type SwapRefsOverride } from "@/lib/swapSlots";
+import { MAX_SWAP_EXTRAS, resolveSwapSlots, sheetPictureOf, type SwapRefAssets, type SwapRefsOverride } from "@/lib/swapSlots";
 
 export { MAX_SWAP_EXTRAS };
 export type { SwapRefsOverride };
@@ -93,9 +93,11 @@ export type StartSwapInput = {
   outfitId?: string | null;
   /** extra refs after the clothing (<image6>… or <image5>… without one): our R2 URLs, ≤ 5 */
   extraUrls?: string[];
-  /** a picked version per role: character_assets ids of this character; face / body / expressions left out = the ★
-   *  default, solo / full left out = not sent, null = not sent (AR1 — the face is required) */
+  /** a picked picture per slot: character_assets ids of this character (EX1: any kind — a slot is a position); face /
+   *  body / expressions left out = the ★ default, null = not sent (AR1 — the face is required) */
   refAssets?: SwapRefAssets;
+  /** EX1: her extras by id (her extra pictures, with their labels), after the clothing, before `extraUrls`; ≤ 5 together */
+  extraAssets?: string[];
   /** Bulk › Photos: the batch's SNAPSHOT of the pictures by URL (our storage; see
    *  SwapRefsOverride in swapSlots.ts) — sent with `refAssets` naming all three roles; a picture
    *  removed since runs its snapshot URL instead of being refused; the clothing and extras are the
@@ -179,6 +181,7 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
       outfitId: input.outfitId,
       extraUrls: input.extraUrls,
       refAssets: input.refAssets,
+      ...(input.extraAssets?.length ? { extraAssets: input.extraAssets } : {}),
       refsOverride: input.refsOverride,
     });
     if (!resolved.ok) return refuse(resolved.error);
@@ -198,8 +201,6 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
         // AR1: only the pictures that go (an absent role sends nothing; the numbers close up)
         bodyUrl: s.refs.body ?? null,
         expressionsUrl: s.refs.expressions ?? null,
-        soloUrl: s.refs.solo ?? null,
-        fullUrl: s.refs.full ?? null,
         extraUrls: s.graphExtras.urls,
         extraLabels: s.graphExtras.labels,
         prompt: text,
@@ -281,7 +282,8 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
 
     // ── 6b. one-click: Gemini writes the prompt, onto the row ───────────────
     if (writes) {
-      const w = await writeSwapPrompt({ imageUrls: s.slots.map((x) => x.url), roles: s.slots.map((x) => x.role), task: task ?? "" });
+      // EX1: each picture's slot with its kind / label (the sheet's "kind ≠ slot" and extra lines)
+      const w = await writeSwapPrompt({ imageUrls: s.slots.map((x) => x.url), roles: s.slots.map(sheetPictureOf), task: task ?? "" });
       if (!w.ok) {
         const error = w.refused ? `Gemini refused to write the prompt: ${w.error}` : `The prompt could not be written: ${w.error}`;
         rowId = null;

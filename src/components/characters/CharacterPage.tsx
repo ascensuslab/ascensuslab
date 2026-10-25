@@ -22,6 +22,10 @@
 // /api/trending/meta (the agency's names: its `models` — D14), useMadeWith (the character's rows).
 // Writes: PATCH /api/characters (agency_names — the whole list; the settings), /api/characters/assets (upload →
 // record; the ★; for_use / label; remove — the file stays in storage).
+// EX1 (2026-10-25): Face · Body · Expression sheet · Extras. A picture chosen for Extras waits for its label (asked in
+// place: References' LabelAsk) and only then goes up and is recorded with it; until Fable applies
+// supabase/phase-bp-extras.sql (GET /api/characters/roles → { extras: false }) an Extras upload says "Not added · the
+// extras migration is not applied yet" before anything is uploaded.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -33,8 +37,8 @@ import { confirm as confirmDialog } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import { DEFAULT_SIZE, type FeedShape } from "@/components/feed/feedItems";
 import {
-  SHEET_ROLES,
-  SHEET_ROLES_MIGRATION,
+  EXTRAS_MIGRATION,
+  EXTRA_ROLE,
   addCharacterAsset,
   characterAvatar,
   fetchCharacters,
@@ -54,7 +58,7 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import AgencyNames from "./AgencyNames";
 import CharacterSettings from "./CharacterSettings";
 import MadeWith from "./MadeWith";
-import References, { type PendingPic, type UseOption } from "./References";
+import References, { type LabelPending, type PendingPic, type UseOption } from "./References";
 import { CH_COPY, oneMeta, shortCharacterId, tagsOf, withName, withoutName, type UseNames } from "./characterModel";
 import { errText, imageSize, isMigrationError } from "./characterUi";
 import { useCharacterStats, useMadeWith } from "./useCharacterData";
@@ -127,14 +131,14 @@ function useAgencyList(): string[] | null {
   return list;
 }
 
-/** AR1: can the sheet roles be stored yet (GET /api/characters/roles — false until phase-bi is applied, with the words);
- *  null = not known (an upload then goes, and the route answers in the same words). */
-function useSheetRoles(): { ready: boolean | null; words: string } {
-  const [got, setGot] = useState<{ ready: boolean | null; words: string }>({ ready: null, words: SHEET_ROLES_MIGRATION });
+/** EX1: can an extra be stored yet (GET /api/characters/roles — false until phase-bp is applied, with the words); null =
+ *  not known (an upload then goes, and the route answers in the same words). */
+function useExtrasReady(): { ready: boolean | null; words: string } {
+  const [got, setGot] = useState<{ ready: boolean | null; words: string }>({ ready: null, words: EXTRAS_MIGRATION });
   useEffect(() => {
     let on = true;
-    apiCall<{ sheets?: boolean; words?: string }>("GET", "/api/characters/roles", undefined, "characters")
-      .then((r) => on && setGot({ ready: r.sheets === true, words: r.words ?? SHEET_ROLES_MIGRATION }))
+    apiCall<{ extras?: boolean; words?: string }>("GET", "/api/characters/roles", undefined, "characters")
+      .then((r) => on && setGot({ ready: r.extras === true, words: r.words ?? EXTRAS_MIGRATION }))
       .catch(() => {});
     return () => {
       on = false;
@@ -169,6 +173,8 @@ export default function CharacterPage({ id }: { id: string }) {
   const seq = useRef(0);
   const uid = useRef(0);
   const [pending, setPending] = useState<PendingPic[]>([]);
+  // EX1: pictures chosen for Extras, waiting for their labels (their File kept here, nothing uploaded yet)
+  const [labelling, setLabelling] = useState<(LabelPending & { file: File })[]>([]);
   const [working, setWorking] = useState<ReadonlySet<string>>(new Set());
   const [switcher, setSwitcher] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -219,7 +225,7 @@ export default function CharacterPage({ id }: { id: string }) {
   const agencyList = useAgencyList();
   const tags = useMemo(() => (c ? tagsOf(c) : []), [c]);
   const { names: useNames, uses } = useUses(tags);
-  const sheetRoles = useSheetRoles();
+  const extrasReady = useExtrasReady();
   const made = useMadeWith(load === "ok" ? cid : null);
 
   const avatar = c ? characterAvatar(c) : null;
@@ -288,22 +294,31 @@ export default function CharacterPage({ id }: { id: string }) {
   async function addFiles(role: CharacterRole, files: File[]) {
     const cur = cRef.current;
     if (!cur) return;
-    // AR1: a sheet role before phase-bi is applied — said, and nothing is uploaded or written
-    if (SHEET_ROLES.includes(role) && sheetRoles.ready === false) {
-      toast({ title: CH_COPY.sheetsNotYet, detail: sheetRoles.words });
+    // EX1: an extra before phase-bp is applied — said, and nothing is uploaded or written
+    if (role === EXTRA_ROLE && extrasReady.ready === false) {
+      toast({ title: CH_COPY.extrasNotYet, detail: extrasReady.words });
       return;
     }
     const pics = files.filter((f) => f.type.startsWith("image/"));
     if (pics.length < files.length) toast({ title: "Pictures only", detail: `${files.length - pics.length} skipped` });
     if (!pics.length) return;
-    const characterId = cur.id;
-    const items = pics.map((file) => ({ file, uid: ++uid.current, preview: URL.createObjectURL(file) }));
+    // EX1: an extra needs its label first — each picture waits in place for it (nothing goes up before)
+    if (role === EXTRA_ROLE) {
+      setLabelling((l) => [...l, ...pics.map((file) => ({ file, uid: ++uid.current, preview: URL.createObjectURL(file), name: file.name }))]);
+      return;
+    }
+    await uploadMany(cur.id, role, pics.map((file) => ({ file })));
+  }
+
+  /** upload → record, three at a time (the pending tiles meanwhile); EX1: an extra goes with its label */
+  async function uploadMany(characterId: string, role: CharacterRole, list: { file: File; label?: string; preview?: string }[]) {
+    const items = list.map(({ file, label, preview }) => ({ file, label, uid: ++uid.current, preview: preview ?? URL.createObjectURL(file) }));
     setPending((p) => [...p, ...items.map(({ uid: u, preview }) => ({ uid: u, role, preview }))]);
-    await parallel(items, 3, async ({ file, preview }) => {
+    await parallel(items, 3, async ({ file, preview, label }) => {
       try {
         const sz = await imageSize(preview);
         const url = await uploadFile(file, { scope: { kind: "refs", characterId } });
-        await addCharacterAsset({ characterId, role, url, name: file.name, width: sz?.w ?? null, height: sz?.h ?? null });
+        await addCharacterAsset({ characterId, role, url, name: file.name, width: sz?.w ?? null, height: sz?.h ?? null, ...(label ? { label } : {}) });
       } catch (e) {
         toast({ title: "Upload failed", detail: `${file.name}: ${errText(e)}` });
       }
@@ -311,6 +326,20 @@ export default function CharacterPage({ id }: { id: string }) {
     await reload(true);
     setPending((p) => p.filter((x) => !items.some((it) => it.uid === x.uid)));
     for (const it of items) URL.revokeObjectURL(it.preview);
+  }
+
+  /** EX1: a labelled extra goes up (its preview moves to the pending tiles) */
+  function addLabelled(u: number, label: string) {
+    const cur = cRef.current;
+    const item = labelling.find((x) => x.uid === u);
+    if (!cur || !item || !label.trim()) return;
+    setLabelling((l) => l.filter((x) => x.uid !== u));
+    void uploadMany(cur.id, EXTRA_ROLE, [{ file: item.file, label: label.trim(), preview: item.preview }]);
+  }
+  function cancelLabelled(u: number) {
+    const item = labelling.find((x) => x.uid === u);
+    if (item) URL.revokeObjectURL(item.preview);
+    setLabelling((l) => l.filter((x) => x.uid !== u));
   }
 
   async function changeAsset(a: CharacterAsset, run: () => Promise<unknown>, failTitle: string) {
@@ -331,10 +360,10 @@ export default function CharacterPage({ id }: { id: string }) {
   }
 
   async function removePicture(a: CharacterAsset) {
-    const role = CH_COPY.groups.find(([r]) => r === a.role)?.[1].toLowerCase() ?? a.role;
+    const role = a.role === EXTRA_ROLE ? "extra" : (CH_COPY.groups.find(([r]) => r === a.role)?.[1].toLowerCase() ?? a.role);
     const next = (cRef.current?.assets[a.role].length ?? 0) > 1;
     const ok = await confirmDialog({
-      title: a.is_default ? `Remove the main ${role}?` : `Remove this ${role}?`,
+      title: a.is_default ? `Remove the main ${role}?` : a.role === EXTRA_ROLE ? `Remove the extra “${a.label?.trim() || a.name || "Extra"}”?` : `Remove this ${role}?`,
       body: a.is_default
         ? next
           ? "The next picture of this role becomes the main one. The file stays in storage."
@@ -537,6 +566,9 @@ export default function CharacterPage({ id }: { id: string }) {
         onSetUse={(a, tag) => void changeAsset(a, () => setAssetUse(a.id, { for_use: tag }), "The picture could not be changed")}
         onSetLabel={(a, label) => void changeAsset(a, () => setAssetUse(a.id, { label }), "The picture could not be renamed")}
         onRemove={(a) => void removePicture(a)}
+        labelling={labelling}
+        onLabelAdd={addLabelled}
+        onLabelCancel={cancelLabelled}
       />
 
       <section className="ch-sec ch-voice">

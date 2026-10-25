@@ -125,10 +125,13 @@ check("A video", map(VIDEO), {
   seed: "field",
   promptOverride: "text",
 });
+// EX1 (2026-10-25): + extraAssets (her extras by id) — a "versions" input like refAssets: never drawn in the form (the
+// Run popover takes the ★ defaults and no extras of hers — the brief: "unchanged")
 check("A image", map(IMAGE), {
   photo: "photo",
   characterId: "character",
   refAssets: "versions",
+  extraAssets: "versions",
   outfitId: "outfit",
   extras: "field",
   task: "notes",

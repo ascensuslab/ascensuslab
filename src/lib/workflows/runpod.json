@@ -2,7 +2,7 @@
   "qwen21-bfs": {
     "id": "qwen21-bfs",
     "title": "Qwen 2.1 swap",
-    "description": "A character onto a photo — her face (required), and the body, expressions, solo and full sheets you pick — Qwen Image 2.1 with the BFS head LoRA on our own GPU: 1–3 pictures from one finished prompt and one seed, graded back towards the photo.",
+    "description": "A character onto a photo — her face picture (required), and the body and expressions pictures you pick (any of her pictures in any slot), her extras with the extras — Qwen Image 2.1 with the BFS head LoRA on our own GPU: 1–3 pictures from one finished prompt and one seed, graded back towards the photo.",
     "endpointEnv": "RUNPOD_SWAP_ENDPOINT",
     "builder": "qwen21-bfs",
     "model": "qwen21-bfs",
@@ -15,8 +15,6 @@
       { "name": "head", "label": "Face", "description": "<image2>: the face picture (face + hair) — required: the head swap is built on it.", "kind": "upload", "accept": "image", "required": true, "widget": "face" },
       { "name": "body", "label": "Body", "description": "The body picture (proportions) — <image3> when given. Empty = none sent; the pictures after it move up one.", "kind": "upload", "accept": "image", "required": false, "nullable": true, "widget": "refs" },
       { "name": "expressions", "label": "Expressions", "description": "The expression sheet, after the body when given. Empty = none sent.", "kind": "upload", "accept": "image", "required": false, "nullable": true, "widget": "refs" },
-      { "name": "solo", "label": "Solo sheet", "description": "The solo sheet (one front picture), after the expressions when given. Empty = none sent.", "kind": "upload", "accept": "image", "required": false, "nullable": true, "widget": "refs" },
-      { "name": "full", "label": "Full sheet", "description": "The full sheet (face, expressions and body in one picture), after the solo sheet when given. Empty = none sent.", "kind": "upload", "accept": "image", "required": false, "nullable": true, "widget": "refs" },
       { "name": "clothing", "label": "Clothing", "description": "The outfit to wear, after the character's pictures when given. Empty = the photo's clothes stay.", "kind": "upload", "accept": "image", "required": false, "nullable": true, "widget": "outfit" },
       { "name": "extras", "label": "Extra pictures", "description": "Further references after the clothing, numbered on with no gaps (≤ 10 pictures in all, the photo included). The prompt must say what each <imageN> is.", "kind": "uploads", "accept": "image", "required": false, "nullable": true, "minItems": 0, "maxItems": 5, "widget": "refs-grid" },
       { "name": "prompt", "label": "Prompt", "description": "The FINISHED prompt Qwen reads (the prompt writer's output, maybe hand-edited); trimmed.", "kind": "textarea", "required": true, "maxLength": 20000, "widget": "prompt" },

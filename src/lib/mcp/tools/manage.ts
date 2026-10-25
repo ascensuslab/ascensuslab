@@ -34,6 +34,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ASSET_LABEL_MAX, CHARACTER_ROLES, forUseOf, type CharacterAsset, type CharacterRole } from "@/lib/characters";
 import {
+  AssetRefusal,
   addCharacterAsset,
   readAssetUse,
   createCharacter,
@@ -278,7 +279,7 @@ export const MANAGE_SHAPES = {
     character_id: uuid("character_id").describe("The character (an `id` from list_characters)."),
     role: z
       .enum(CHARACTER_ROLES as unknown as [CharacterRole, ...CharacterRole[]])
-      .describe("face, body, expressions (the expression sheet), solo (the solo sheet: one front picture) or full (the full sheet: face + expressions + body in one picture)."),
+      .describe("face, body, expressions (the expression sheet) or extra — any other picture of hers (a full sheet, an angle, a tattoo, a prop she carries): an extra NEEDS a label and is never the ★ default."),
     url: z
       .string()
       .min(1)
@@ -572,10 +573,10 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
     {
       title: "Add a character picture",
       description:
-        "Record a picture as a new version of a character's face, body, expressions sheet, solo sheet or full sheet. The picture must ALREADY be on your storage — " +
+        "Record a picture as a new version of a character's face, body or expressions sheet, or as one of her extras (role extra: any other picture of hers, with a label — required). The picture must ALREADY be on your storage — " +
         "this tool uploads nothing: use a url you have (list_wardrobe, list_characters, a generate_image output, copy_trending_media), or put a " +
         "local file there first with presign_upload (scope {kind: \"refs\", character_id}). The first picture of a role, or make_default, becomes " +
-        "the ★ default. for_use tags what it is for (e.g. a second expression sheet for videos only); label names it. " + FOR_USE_RULE + " " +
+        "the ★ default (never an extra). for_use tags what it is for (e.g. a second expression sheet for videos only); label names it. " + FOR_USE_RULE + " " +
         "Free. Answers the picture and the character as list_characters shows it.",
       inputSchema: MANAGE_SHAPES.character_asset_add,
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -615,8 +616,8 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
     {
       title: "Edit a character picture",
       description:
-        "Make a picture its role's ★ default (is_default: true — the previous default stops being one), reorder it among the role's " +
-        "versions (sort), tag what it is for (for_use: any · video · image · a model id) and/or name it (label). " + FOR_USE_RULE + " " +
+        "Make a picture its role's ★ default (is_default: true — the previous default stops being one; never an extra), reorder it among the role's " +
+        "versions (sort), tag what it is for (for_use: any · video · image · a model id) and/or name it (label — an extra's cannot be cleared). " + FOR_USE_RULE + " " +
         "Free. Answers the picture and the character as list_characters shows it.",
       inputSchema: MANAGE_SHAPES.character_asset_update,
       annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -633,6 +634,10 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
               ...(args.is_default === true ? { isDefault: true as const } : {}),
               ...(args.sort !== undefined ? { sort: args.sort } : {}),
               ...use,
+            }).catch((e: unknown) => {
+              // EX1: an extra's ★ / its label cleared — refused in the core's words
+              if (e instanceof AssetRefusal) throw new McpRefusal(`Not changed: ${e.message}`);
+              throw e;
             })
           : null;
         if (!asset) throw new McpRefusal(NO_ASSET);

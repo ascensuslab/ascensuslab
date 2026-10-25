@@ -45,7 +45,8 @@ export type RunpodStartInput = {
   values: Obj;
   /** one of the user's characters → character_id, the R2 folder, params.swap.characterName; "" / null = none */
   characterId?: string | null;
-  /** the asset id each character picture that went used ({ face?, body?, expressions?, solo?, full? }) — kept for Reuse */
+  /** the asset id each character picture that went used ({ face?, body?, expressions?, extras?: [ids] } — EX1: her
+   *  extras' ids in the order they went) — kept for Reuse */
   refAssets?: unknown;
   /** the wardrobe outfit the clothing came from — kept for Reuse */
   outfitId?: string | null;
@@ -108,10 +109,14 @@ export async function startRunpodJob(admin: SupabaseClient, userId: string, inpu
       if (text.length > MAX_PROMPT_META_CHARS) return refuse("promptMeta is too large.");
       promptMeta = JSON.parse(text) as unknown; // a plain JSON copy, whatever came in
     }
-    const parsed = parseRefAssets(input.refAssets);
-    if (parsed === false) return refuse("refAssets must be { face?, body?, expressions?, solo?, full? } picture ids.");
+    // EX1: her extras' ids ride beside the slots' (kept for Reuse / Open in the Studio)
+    const rawRefs = input.refAssets && typeof input.refAssets === "object" && !Array.isArray(input.refAssets) ? (input.refAssets as Obj) : null;
+    const herExtras = rawRefs && Array.isArray(rawRefs.extras) ? rawRefs.extras.filter((x): x is string => typeof x === "string" && !!x) : [];
+    const parsed = parseRefAssets(rawRefs ? Object.fromEntries(Object.entries(rawRefs).filter(([k]) => k !== "extras")) : input.refAssets);
+    if (parsed === false) return refuse("refAssets must be { face?, body?, expressions?, extras? } picture ids.");
     // kept for Reuse: the ids of the pictures that went (a role given as null went as nothing — AR1)
-    const refAssets = parsed ? (Object.fromEntries(Object.entries(parsed).filter(([, v]) => typeof v === "string")) as Record<string, string>) : undefined;
+    const slotIds = parsed ? (Object.fromEntries(Object.entries(parsed).filter(([, v]) => typeof v === "string")) as Record<string, string>) : undefined;
+    const refAssets: Record<string, string | string[]> | undefined = herExtras.length ? { ...(slotIds ?? {}), extras: herExtras } : slotIds;
     const outfitId = typeof input.outfitId === "string" && input.outfitId ? input.outfitId : null;
 
     // ── 2. the builder: the worker's values → what runs ────────────────────

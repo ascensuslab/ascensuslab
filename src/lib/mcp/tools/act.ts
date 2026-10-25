@@ -299,15 +299,18 @@ const imageShape = {
       face: z.string().optional(),
       body: z.string().nullable().optional(),
       expressions: z.string().nullable().optional(),
-      solo: z.string().nullable().optional(),
-      full: z.string().nullable().optional(),
     })
     .optional()
     .describe(
-      "The references, a choice per role: picture ids of THIS character of that role (list_characters → assets). face: required (Qwen 2.1's head swap is built on it) — omit = her ★ face. " +
-        "body / expressions: omit = her ★ one, null = not sent. solo (one front picture) / full (face + expressions + body in one picture): sent only when named. " +
-        "What goes is numbered <image2>… in the fixed order face, body, expressions, solo, full, the outfit, the extras — no gaps; at most 10 pictures with the photo.",
+      "The three slots, each a POSITION that takes any picture of THIS character (list_characters → assets: a face, a body, an expression sheet or one of her extras — e.g. her \"Full sheet\" extra in face). " +
+        "face: required (Qwen 2.1's head swap is built on it) — omit = her ★ face. body / expressions: omit = her ★ one, null = not sent. " +
+        "What goes is numbered <image2>… in the fixed order face, body, expressions, the outfit, her extras, the extras — no gaps; at most 10 pictures with the photo. " +
+        "A slot holding a picture of another kind is said so to the prompt writer (\"here her Full sheet; use the face on it\").",
     ),
+  character_extras: z
+    .array(z.string())
+    .optional()
+    .describe(`Her extras to send (ids of her extra pictures: list_characters → assets.extra), each with its label, after the outfit and before extra_urls; at most ${MAX_SWAP_EXTRAS} with extra_urls.`),
   steps: z
     .number()
     .int()
@@ -379,6 +382,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
         + "The server checks the job (blockers come back in words, nothing sent), checks the budget and in-flight limit, cuts an over-long clip, "
         + "runs the Gemini analysis (Gemini watches the clip, ≈ $0.01), composes the prompt and submits. Takes ≈ 30–90 s; the video itself renders for minutes: "
         + "follow it with reconcile + get_job (or wait_for_job). To use a picture you made with generate_image, pass its URL in misc or ref_assets. "
+        + "ref_assets takes the picture per slot (any of hers — her full-sheet extra may be the face); her extras go in misc with their labels (run_workflow builtin:video takes them by id on the character entry: `extras`). "
         + "write_video_prompt previews the prompt without sending. "
         + "One clip per call; run_workflow builtin:video with items runs several (one per clip, up to 8 at once). "
         + "A client timeout while this runs does NOT cancel it: the job goes on (list_jobs / get_job show it).",
@@ -506,13 +510,15 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
         const foreign = extras.flatMap((u, i) => (isUserFile(u.trim(), ctx.userId) ? [] : [i + 1]));
         if (foreign.length) throw new McpRefusal(`Not sent: extra_urls ${foreign.join(", ")} must be your own files on our storage.`);
         const refAssets = parseRefAssets(args.ref_assets);
-        if (refAssets === false) throw new McpRefusal("Not sent: ref_assets must be {face?, body?, expressions?, solo?, full?} picture ids (null = not sent).");
+        if (refAssets === false) throw new McpRefusal("Not sent: ref_assets must be {face?, body?, expressions?} picture ids of hers (null = not sent).");
+        const herExtras = (args.character_extras ?? []).map((x) => x.trim()).filter(Boolean);
         const slots = await resolveSwapSlots(ctx.admin, ctx.userId, {
           characterId: args.character_id,
           canvasUrl: args.canvas_url.trim(),
           outfitId: args.outfit_id ?? null,
           extraUrls: extras.map((u) => u.trim()),
           ...(refAssets ? { refAssets } : {}),
+          ...(herExtras.length ? { extraAssets: herExtras } : {}),
         });
         if (!slots.ok) throw new McpRefusal(`Not sent: ${slots.error}`);
         const characterId = slots.value.character.id;
@@ -539,6 +545,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
           outfitId: args.outfit_id ?? null,
           ...(extras.length ? { extraUrls: extras.map((u) => u.trim()) } : {}),
           ...(refAssets ? { refAssets } : {}),
+          ...(herExtras.length ? { extraAssets: herExtras } : {}),
           deadlineMs: Math.max(30_000, deadline - d.now()), // startSwapJob's is relative: ms from its start
           extraParams: stampOf(ctx),
         });

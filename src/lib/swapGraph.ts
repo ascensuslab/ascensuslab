@@ -12,14 +12,15 @@
 //     to 496.inputs["images.image_N"]. The first one is the clothing when there is one (the caller
 //     orders them);
 // AR1 (2026-10-24 — Daniel: "they are engraved in there … multiple choices … maybe for some model it's better to have
-// just one, just front view"): the refs are an ORDERED LIST — swapRefsOf(): canvas, head, body?, expressions?, solo?,
-// full?, clothing?, extras — the fixed order kept for what is present, nothing sent for an absent role, 496's
-// images.image_N numbered 1..N with no gaps. An absent body / expressions takes its template pair OUT (601+621 /
-// 615+622 and its 496 link; the keys after it renumbered in place); a solo / full sheet rides as an added pair before
-// the clothing (the extras mechanism, generalised). The FULL set (body + expressions, no sheets) builds the graph it
-// built before AR1, byte for byte (`npm run swap:graph` holds it to scripts/fixtures/swap-graph/full-*). Qwen 2.1
-// needs the head: the BFS head LoRA is a head swap — no head = SWAP_NO_FACE. The worker is unchanged: it fetches
-// whatever LoadImage URLs the graph holds.
+// just one, just front view"): the refs are an ORDERED LIST — swapRefsOf(): canvas, head, body?, expressions?,
+// clothing?, extras — the fixed order kept for what is present, nothing sent for an absent role, 496's images.image_N
+// numbered 1..N with no gaps. An absent body / expressions takes its template pair OUT (601+621 / 615+622 and its 496
+// link; the keys after it renumbered in place). The FULL set (body + expressions) builds the graph it built before AR1,
+// byte for byte (`npm run swap:graph` holds it to scripts/fixtures/swap-graph/full-*). Qwen 2.1 needs the head: the BFS
+// head LoRA is a head swap — no head = SWAP_NO_FACE. The worker is unchanged: it fetches whatever LoadImage URLs the
+// graph holds. EX1 (2026-10-25): AR1's solo / full pairs are gone — a character's sheets are extras now (her extras ride
+// with the extras, after the clothing); the head / body / expressions slots are POSITIONS that may hold any picture of
+// hers (the graph only sees URLs).
 //   · the finished prompt into 496, the seed into 665 (one seed for all three samplers), the batch
 //     into 613, optionally the megapixels into 613 AND 619 (canvas and output stay equal, or the
 //     result zooms);
@@ -47,10 +48,6 @@ export type SwapGraphInput = {
   bodyUrl?: string | null;
   /** the character's expression sheet — next after the body; absent / null / "" = not sent (AR1) */
   expressionsUrl?: string | null;
-  /** AR1: the character's solo sheet (one front picture), after the expressions; absent = not sent */
-  soloUrl?: string | null;
-  /** AR1: the character's full sheet (face + expressions + body in one picture), after the solo; absent = not sent */
-  fullUrl?: string | null;
   /** the next <imageN> in this order: the clothing first when there is one, then the extras;
    *  at most SWAP_LIMITS.extraRefs. The prompt must say what each <imageN> is. */
   extraUrls?: string[];
@@ -99,21 +96,19 @@ export const SWAP_LIMITS = {
 export const SWAP_NO_FACE = "Qwen 2.1 needs a face picture: its head swap is built on it.";
 
 /** AR1: what each picture of one swap is, in <imageN> order (the writer's slot lines read the same list) */
-export type SwapRefRoleName = "canvas" | "head" | "body" | "expressions" | "solo" | "full" | "clothing" | "extra";
+export type SwapRefRoleName = "canvas" | "head" | "body" | "expressions" | "clothing" | "extra";
 export type SwapRefSlot = { n: number; role: SwapRefRoleName; url: string };
 const given = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
-/** AR1: the pictures of one swap as an ordered list — canvas, head, body?, expressions?, solo?, full?, then the extra
- *  refs (the clothing first when `extraLabels[0]` is "clothing", the rest "extra") — numbered 1..N with no gaps. Pure;
- *  checks nothing (buildSwapGraph does). */
-export function swapRefsOf(input: Pick<SwapGraphInput, "canvasUrl" | "headUrl" | "bodyUrl" | "expressionsUrl" | "soloUrl" | "fullUrl" | "extraUrls" | "extraLabels">): SwapRefSlot[] {
+/** AR1: the pictures of one swap as an ordered list — canvas, head, body?, expressions?, then the extra refs (the
+ *  clothing first when `extraLabels[0]` is "clothing", the rest "extra") — numbered 1..N with no gaps. Pure; checks
+ *  nothing (buildSwapGraph does). */
+export function swapRefsOf(input: Pick<SwapGraphInput, "canvasUrl" | "headUrl" | "bodyUrl" | "expressionsUrl" | "extraUrls" | "extraLabels">): SwapRefSlot[] {
   const out: SwapRefSlot[] = [];
   const add = (role: SwapRefRoleName, url: string) => out.push({ n: out.length + 1, role, url });
   add("canvas", input.canvasUrl);
   add("head", input.headUrl);
   if (given(input.bodyUrl)) add("body", input.bodyUrl);
   if (given(input.expressionsUrl)) add("expressions", input.expressionsUrl);
-  if (given(input.soloUrl)) add("solo", input.soloUrl);
-  if (given(input.fullUrl)) add("full", input.fullUrl);
   (input.extraUrls ?? []).forEach((u, k) => add(input.extraLabels?.[k] === "clothing" ? "clothing" : "extra", u));
   return out;
 }
@@ -259,13 +254,12 @@ export function buildSwapGraph(input: SwapGraphInput): SwapGraph {
   };
   const bodyUrl = opt(input.bodyUrl, "the body picture");
   const expressionsUrl = opt(input.expressionsUrl, "the expressions picture");
-  const sheets = [opt(input.soloUrl, "the solo sheet"), opt(input.fullUrl, "the full sheet")];
   const extras = input.extraUrls ?? [];
   if (!Array.isArray(extras) || extras.length > SWAP_LIMITS.extraRefs) {
     throw new SwapGraphError(`at most ${SWAP_LIMITS.extraRefs} extra reference pictures`);
   }
   extras.forEach((u, k) => readUrl(u, `extra reference picture ${k + 1}`));
-  const total = 2 + [bodyUrl, expressionsUrl, ...sheets].filter((u) => u !== null).length + extras.length;
+  const total = 2 + [bodyUrl, expressionsUrl].filter((u) => u !== null).length + extras.length;
   if (total > SWAP_LIMITS.pictures) throw new SwapGraphError(`at most ${SWAP_LIMITS.pictures} pictures in all, the photo included (${total} given)`);
   if (typeof input.prompt !== "string" || !input.prompt.trim()) throw new SwapGraphError("the prompt is empty");
   const seed = readInt(input.seed, "seed", 0, Number.MAX_SAFE_INTEGER);
@@ -309,11 +303,8 @@ export function buildSwapGraph(input: SwapGraphInput): SwapGraph {
     }
     g[PROMPT_NODE].inputs = next;
   }
-  // the sheets (AR1), the clothing and the extras on the next free slots, no gaps
-  const added = [
-    ...sheets.flatMap((url, k) => (url === null ? [] : [{ url, label: k === 0 ? "solo" : "full" }])),
-    ...extras.map((url, k) => ({ url, label: input.extraLabels?.[k] || "" })),
-  ];
+  // the clothing and the extras on the next free slots, no gaps
+  const added = extras.map((url, k) => ({ url, label: input.extraLabels?.[k] || "" }));
   let free = base.filter((u) => u !== null).length + 1;
   added.forEach(({ url, label: given }, k) => {
     const lid = String(EXTRA_ID_BASE + 2 * k);

@@ -55,6 +55,25 @@ the writer's `writeSwapPrompt({ roles })` and the workflow's message script run 
 - the standard set (canvas, head, body, expressions, then the clothing / extras) gives the template back byte for byte
   (`swap:graph` S + `swap:prompt-golden` unchanged + `workflows:parity-golden` — every writer request as before).
 
+**EX1 (2026-10-25): the slots are POSITIONS; her extras.** AR1's solo / full lines are GONE (a character's sheets are her
+EXTRAS now — docs/CHARACTERS_BULK_WAN.md "Roles: EX1"); the order is canvas, the head / body / expressions slots, the
+clothing, her extras, the other extras. Daniel's three lines stay byte for byte; two kinds of NEW line, both pinned by
+`swap:graph` (S EX1 by hand), the parity golden and builtins.ts (the message script carries them verbatim):
+- **Kind ≠ slot** (Daniel, 2026-10-25, after "will the prompts adapt?"): a slot holding a picture of hers of ANOTHER kind gets a
+  short line right under the line that names the slot — its number, then the brief's suffix. Daniel's person line names two
+  slots (`<image2> FACE/HEAD … and <image3> BODY …`), so the words go on a line of their own, never onto his:
+  `- <image2> — here her "Full sheet"; use the face on it.` · `- <image3> — here her "Full sheet"; use the body on it.` ·
+  (under the ADDITIONAL line) `- <image4> — here her "Solo sheet"; use the expressions on it.` · another kind:
+  `- <image2> — here her body picture; use the face on it.` (`her face picture` · `her body picture` · `her expression
+  sheet`). A Library / Upload pick (no kind known) gets none. Constants: `SHEET_CROSS_LINES`, `SHEET_CROSS_WHAT`.
+- **An extra of hers** (labelled): its own line `- <image6>: an EXTRA reference, "Tattoo" — used for what it shows (the notes
+  say what).` (`SHEET_EXTRA_LINE`) — it is not in the ADDITIONAL line; an extra without a label (the hand-added ones, the MCP's
+  `extra_urls`) stays in the ADDITIONAL line as before.
+- The BODY reference = the picture in the Body slot (whatever its kind); none → the no-body line (AR1).
+- Where the kinds come from: the character node's `kinds` (the workflow — the message script reads it), `resolveSwapSlots`'
+  slots `kind` / `label` (the MCP's `generate_image` → `writeSwapPrompt({ roles })` with `SheetPicture`s). The standard set,
+  with or without each slot's own kind named, gives the template back byte for byte.
+
 This is the same order `POST /api/swap` wires into the graph (`swapStart` / `swapGraph`). Gemini and Qwen
 must see the same pictures in the same order, so that `<image3>` means the same picture to both. Since
 2026-09-29 one function resolves the slots for both routes: `resolveSwapSlots` in `src/lib/swapSlots.ts`. At

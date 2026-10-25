@@ -37,18 +37,29 @@ import { cachedFetch, invalidate } from "@/lib/clientCache";
 import { wardrobePic, type WardrobeItem } from "@/lib/wardrobe";
 import type { BodyLook } from "@/lib/bodyLook";
 
-/** A character picture's role (character_assets.role). AR1 (2026-10-24): + the two sheet roles — `solo` (one front
- *  picture) and `full` (face + expressions + body in one picture), supabase/phase-bi-sheet-roles.sql. */
-export type CharacterRole = "face" | "body" | "expressions" | "solo" | "full";
-/** every role a character picture can have (the routes, the MCP's character_* tools, the character page) */
-export const CHARACTER_ROLES: readonly CharacterRole[] = ["face", "body", "expressions", "solo", "full"];
-/** the roles a VIDEO job (Wan / Seedance — compose's uploads) takes: the sheets never ride in one */
+/** A character picture's KIND (character_assets.role). EX1 (2026-10-25 — opus5-changes/2026-10-25-extras/BRIEFS.md;
+ *  Daniel: "in the character, there should be face, body, expressions, and like extra … that's where everything else will
+ *  go"): four kinds, no other ever again — a new kind of picture is an `extra` with a label (1–80, the E2 `label`
+ *  column; never the ★). AR1's two sheet roles (solo / full) folded into extras: supabase/phase-bp-extras.sql converts
+ *  them ("Solo sheet" / "Full sheet"); until it runs, the reader shows them as extras (readAssetRow). */
+export type CharacterRole = "face" | "body" | "expressions" | "extra";
+/** every kind a character picture can have (the routes, the MCP's character_* tools, the character page) */
+export const CHARACTER_ROLES: readonly CharacterRole[] = ["face", "body", "expressions", "extra"];
+/** the three kinds with a ★ default — and the three SLOTS a job has (Wan / Seedance — compose's uploads — and the
+ *  Image mode's positions): Face · Body · Expressions. EX1: a slot is a position, not a kind — any picture of hers may
+ *  sit in any slot; the kind only sets the default. */
 export type JobRole = "face" | "body" | "expressions";
 export const JOB_ROLES: readonly JobRole[] = ["face", "body", "expressions"];
-/** AR1: the two sheet roles (they go into a Qwen 2.1 swap only when picked) */
-export const SHEET_ROLES: readonly CharacterRole[] = ["solo", "full"];
-/** AR1: what an upload to a sheet role answers until Fable applies supabase/phase-bi-sheet-roles.sql */
-export const SHEET_ROLES_MIGRATION = "the sheet-roles migration is not applied yet";
+/** EX1: the kind every other picture of hers is */
+export const EXTRA_ROLE = "extra" as const;
+/** EX1: what an upload to Extras answers until Fable applies supabase/phase-bp-extras.sql */
+export const EXTRAS_MIGRATION = "the extras migration is not applied yet";
+/** EX1: an extra without a label (the add / update writers refuse it) */
+export const EXTRA_NEEDS_LABEL = "An extra needs a label.";
+/** EX1: an extra never holds a ★ (the writers refuse it) */
+export const EXTRA_NO_DEFAULT = "An extra is never the main picture: only a face, a body and an expression sheet have one.";
+/** EX1: the AR1 sheet roles a row may still carry before phase-bp runs → the label it reads as (an extra) */
+export const LEGACY_EXTRA_LABELS: Readonly<Record<string, string>> = { solo: "Solo sheet", full: "Full sheet" };
 /** A character's defaults for her videos. `body` (V1, 2026-10-14): her saved look — the one-call Video's body inputs
  *  (src/lib/bodyLook.ts), prefilled wherever a run starts with her; absent / null = picture only (a writer's null clears it). */
 export type CharacterSettings = { resolution?: WanResolution; ratio?: WanRatio; describe?: boolean; body?: BodyLook | null };
@@ -114,18 +125,50 @@ export const CHARACTER_NAME_MAX = 80;
 const byAssetSort = (a: CharacterAsset, b: CharacterAsset): number =>
   a.sort - b.sort || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
 
-/** An empty list for every role. */
+/** An empty list for every kind. */
 export function emptyAssets(): Record<CharacterRole, CharacterAsset[]> {
-  return { face: [], body: [], expressions: [], solo: [], full: [] };
+  return { face: [], body: [], expressions: [], extra: [] };
 }
 
-/** Asset rows (any order, any character) → per role, sorted; rows with an unknown role are dropped. */
+/** EX1: a stored row as the app reads it — a row still carrying an AR1 sheet role (solo / full, before
+ *  supabase/phase-bp-extras.sql runs) reads as an EXTRA: role "extra", its label or "Solo sheet" / "Full sheet", no ★ (an
+ *  extra never holds one). Every other row as it is. */
+export function readAssetRow<T extends Pick<CharacterAsset, "role" | "label" | "is_default">>(row: T): T {
+  const legacy = LEGACY_EXTRA_LABELS[row.role as string];
+  if (legacy) return { ...row, role: EXTRA_ROLE, label: row.label?.trim() ? row.label : legacy, is_default: false };
+  if (row.role === EXTRA_ROLE && row.is_default) return { ...row, is_default: false };
+  return row;
+}
+
+/** Asset rows (any order, any character) → per kind, sorted; a legacy sheet row reads as an extra (readAssetRow); rows
+ *  with an unknown role are dropped. */
 export function groupAssets(rows: readonly CharacterAsset[]): Record<CharacterRole, CharacterAsset[]> {
   const out = emptyAssets();
-  for (const a of rows) if (CHARACTER_ROLES.includes(a.role)) out[a.role].push(a);
+  for (const raw of rows) {
+    const a = readAssetRow(raw);
+    if (CHARACTER_ROLES.includes(a.role)) out[a.role].push(a);
+  }
   for (const role of CHARACTER_ROLES) out[role].sort(byAssetSort);
   return out;
 }
+
+/** EX1: every picture of hers, each kind in its order (sort, then the older) — face, body, expressions, extras */
+export function allAssetsOf(c: Pick<CharacterWithAssets, "assets">): CharacterAsset[] {
+  return CHARACTER_ROLES.flatMap((r) => [...(c.assets?.[r] ?? [])].sort(byAssetSort));
+}
+/** EX1: one of her pictures by its id (any kind; case aside), else null */
+export function assetById(c: Pick<CharacterWithAssets, "assets"> | null | undefined, id: string | null | undefined): CharacterAsset | null {
+  if (!c || !id) return null;
+  const low = id.toLowerCase();
+  return allAssetsOf(c).find((a) => a.id.toLowerCase() === low) ?? null;
+}
+/** EX1: one of her pictures by its URL (any kind), else null */
+export function assetByUrl(c: Pick<CharacterWithAssets, "assets"> | null | undefined, url: string | null | undefined): CharacterAsset | null {
+  if (!c || !url) return null;
+  return allAssetsOf(c).find((a) => a.url === url) ?? null;
+}
+/** EX1: an extra's label as it shows (the stored label; never empty for a stored extra — the writers refuse that) */
+export const extraLabelOf = (a: Pick<CharacterAsset, "label" | "name">): string => a.label?.trim() || a.name?.trim() || "Extra";
 
 /** The default asset of a role, else the first by sort, else null. */
 export function defaultAsset(c: CharacterWithAssets, role: CharacterRole): CharacterAsset | null {
@@ -263,8 +306,10 @@ export type NewCharacterAsset = {
   name?: string | null;
   width?: number | null;
   height?: number | null;
-  /** make it the role's default (the first asset of a role always becomes the default) */
+  /** make it the role's default (the first asset of a role always becomes the default; never an extra) */
   makeDefault?: boolean;
+  /** EX1: the picture's label — REQUIRED for an extra (1–80, one line) */
+  label?: string | null;
 };
 
 /** One call to the characters API → its JSON; a failure throws the route's `error` text. */

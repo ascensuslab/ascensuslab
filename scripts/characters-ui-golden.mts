@@ -10,7 +10,8 @@
 //       the open picker's search / section / rows / "Nothing matches"; the phone sizes' classes
 //   (f) References rendered: the group labels, the add tiles' words, the tags, the tile menu's absence on the phone
 //   (g) the server's for_use words (charactersUses) and readAgencyNames
-//   (h) AR1 (2026-10-24): the Solo sheet · Full sheet sections, the roles, the soft failure before phase-bi
+//   (h) EX1 (2026-10-25 — was AR1's Solo / Full sheet sections): the Extras group (a label each, no ★, the label asked
+//       before the upload), the four kinds, the soft failure before phase-bp, the migration
 //        npm run characters:ui-golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
@@ -32,7 +33,7 @@ import {
   withName,
   withoutName,
 } from "@/components/characters/characterModel";
-import { emptyAssets, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
+import { emptyAssets, groupAssets, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { familyOfId, forUseName, prettyModelName, sharedWords, workerUseName } from "@/lib/charactersUses";
 import { readAgencyNames } from "@/lib/charactersServer";
 
@@ -223,47 +224,67 @@ const refs = (phone: boolean) =>
   );
 const rd = refs(false);
 check("(f) the heading + sub", [count(rd, ">References<"), count(rd, ">Each one can have a second version for the models it suits better<")], [1, 1]);
-check("(f) the groups", [count(rd, ">Face<"), count(rd, ">Body<"), count(rd, ">Expression sheet<"), count(rd, ">Solo sheet<"), count(rd, ">Full sheet<")], [1, 1, 1, 1, 1]);
+check("(f) the groups (EX1: + Extras)", [count(rd, ">Face<"), count(rd, ">Body<"), count(rd, ">Expression sheet<"), count(rd, ">Extras<"), count(rd, ">Solo sheet<"), count(rd, ">Full sheet<")], [1, 1, 1, 1, 0, 0]);
 check("(f) the tags in order", [...rd.matchAll(/<span class="tag">([^<]*)<\/span>/g)].map((m) => m[1]), ["Main · every model", "For Nano Banana 2", "Main · Wan 3.0", "For Qwen 2.1"]);
 check("(f) the add tiles (the empty sheet group is the big one)", [count(rd, "Add a face<"), count(rd, "Add a full-length body shot<"), count(rd, 'class="ch-addref big" title="Add an expression sheet"')], [1, 1, 1]);
 check("(f) desktop tiles are buttons (the menu); the phone's are not", [count(rd, '<button type="button" class="pic"'), count(refs(true), '<button type="button" class="pic"')], [4, 0]);
 
-// (h) AR1 (2026-10-24): the two sheet roles — Solo sheet · Full sheet sections (the same component), the roles everywhere
-check("(h) AR1 the five sections in order: Face · Body · Expression sheet · Solo sheet · Full sheet (data-role); each empty sheet group has the big add tile with its words", [
-  [...rd.matchAll(/class="ch-group" data-role="(\w+)"><span class="gl">([^<]+)</g)].map((m) => `${m[1]}:${m[2]}`),
-  count(rd, 'class="ch-addref big" title="Add a solo sheet: one front picture"'), count(rd, 'class="ch-addref big" title="Add a full sheet: face, expressions and body in one picture"'),
-  count(rd, 'id="ch-file-solo"'), count(rd, 'id="ch-file-full"'),
-], [["face:Face", "body:Body", "expressions:Expression sheet", "solo:Solo sheet", "full:Full sheet"], 1, 1, 1, 1]);
+// (h) EX1 (2026-10-25 — was AR1's two sheet sections): the Extras group — any number of her other pictures, a label each
+// (required; shown and edited in place under the tile), no ★ (no "Main", all at the version size), the label asked
+// before the file goes up; the four kinds; the soft failure before phase-bp; the migration
+check("(h) EX1 the four groups in order: Face · Body · Expression sheet · Extras (data-role); the Extras group's line; its add tile (never the big one) with its words", [
+  [...rd.matchAll(/class="ch-group(?: ch-xgroup)?" data-role="(\w+)"><span class="gl">([^<]+)</g)].map((m) => `${m[1]}:${m[2]}`),
+  count(rd, `<span class="gs">${CH_COPY.extrasSub}</span>`),
+  count(rd, 'class="ch-addref" title="Add an extra" data-add="extra"'), count(rd, 'id="ch-file-extra"'), count(rd, 'id="ch-file-solo"') + count(rd, 'id="ch-file-full"'),
+], [["face:Face", "body:Body", "expressions:Expression sheet", "extra:Extras"], 1, 1, 1, 0]);
 {
-  const withSheets: CharacterWithAssets = { ...elena, assets: { ...elena.assets, solo: [asset("solo", { is_default: true }), asset("solo")], full: [asset("full", { is_default: true })] } };
-  const rs = renderToStaticMarkup(h(References, { c: withSheets, names, uses: [], pending: [], working: new Set<string>(), onAddFiles: noop, onMakeMain: noop, onSetUse: noop, onSetLabel: noop, onRemove: noop }));
-  const group = (role: string) => rs.slice(rs.indexOf(`data-role="${role}"`), rs.indexOf("</div></div>", rs.indexOf(`data-role="${role}"`)));
-  check("(h) AR1 versions + ★ in a sheet group: the main tile first (its tag), the second version after it, the small add tile", [
-    count(group("solo"), 'class="ch-ref main"'), count(group("solo"), 'class="ch-ref"'), count(group("solo"), 'class="ch-addref" title="Add a solo sheet: one front picture"'), count(group("full"), 'class="ch-ref main"'),
-    [...group("solo").matchAll(/<span class="tag">([^<]*)<\/span>/g)].map((m) => m[1]),
-  ], [1, 1, 1, 1, ["Main · every model", "Not used yet"]]);
+  const withExtras: CharacterWithAssets = { ...elena, assets: { ...elena.assets, extra: [asset("extra", { label: "Full sheet", sort: 0 }), asset("extra", { label: "Tattoo", sort: 1, for_use: "qwen21-bfs" })] } };
+  const rs = renderToStaticMarkup(h(References, { c: withExtras, names, uses: [], pending: [], working: new Set<string>(), onAddFiles: noop, onMakeMain: noop, onSetUse: noop, onSetLabel: noop, onRemove: noop }));
+  const group = rs.slice(rs.indexOf('data-role="extra"'));
+  check("(h) EX1 extras: every tile at the version size (no \"main\"), in sort order, each with its label in place (an input) and its tag — untagged \"Every model\", tagged \"For Qwen 2.1\"", [
+    count(group, 'class="ch-ref main"'), count(group, 'class="ch-ref"'),
+    [...group.matchAll(/<input class="ch-xlbl"[^>]*? value="([^"]*)"/g)].map((m) => m[1]),
+    [...group.matchAll(/<span class="tag">([^<]*)<\/span>/g)].map((m) => m[1]),
+  ], [0, 2, ["Full sheet", "Tattoo"], ["Every model", "For Qwen 2.1"]]);
+  const phone = renderToStaticMarkup(h(References, { c: withExtras, names, uses: [], pending: [], working: new Set<string>(), phone: true, onAddFiles: noop, onMakeMain: noop, onSetUse: noop, onSetLabel: noop, onRemove: noop }));
+  check("(h) EX1 the phone: the labels as text under the tiles", [...phone.slice(phone.indexOf('data-role="extra"')).matchAll(/<span class="ch-xlbl t">([^<]*)<\/span>/g)].map((m) => m[1]), ["Full sheet", "Tattoo"]);
+  // a picture chosen for Extras waits for its label: its preview, the label field (required), Add (off until typed) · Cancel
+  const asking = renderToStaticMarkup(h(References, { c: elena, names, uses: [], pending: [], working: new Set<string>(), labelling: [{ uid: 7, preview: "blob:x", name: "tattoo.png" }], onAddFiles: noop, onMakeMain: noop, onSetUse: noop, onSetLabel: noop, onRemove: noop }));
+  check("(h) EX1 the label asked before the upload: a card in the Extras group with the preview, the field (\"What is it? (required)\"), Add aria-disabled until a label is typed, Cancel", [
+    count(asking, 'data-label-ask="7"'), count(asking, 'placeholder="What is it? (required)"'), count(asking, 'aria-disabled="true"'), count(asking, ">Cancel<"),
+    asking.indexOf('data-label-ask="7"') > asking.indexOf('data-role="extra"'),
+  ], [1, 1, 1, 1, true]);
+  // an extra's tile menu: no "Make it the main one", no Name field (the label is edited under the tile)
+  const legacy = groupAssets([{ ...asset("face"), role: "solo" as CharacterRole, is_default: true, label: null }, { ...asset("face"), role: "full" as CharacterRole, label: "Mine" }]);
+  check("(h) EX1 a row still carrying an AR1 sheet role (before phase-bp) reads as an extra: \"Solo sheet\" (its own label kept: \"Mine\"), no ★; no solo / full key", [
+    legacy.extra.map((a) => [a.role, a.label, a.is_default]), "solo" in legacy, "full" in legacy,
+  ], [[["extra", "Solo sheet", false], ["extra", "Mine", false]], false, false]);
 }
 {
   const C = await import("@/lib/characters");
-  check("(h) AR1 the roles: CHARACTER_ROLES = the five (the routes, the MCP's character tools); JOB_ROLES = the three a video job takes; the sheet roles; the words before phase-bi; emptyAssets has every role", [
-    C.CHARACTER_ROLES, C.JOB_ROLES, C.SHEET_ROLES, C.SHEET_ROLES_MIGRATION, Object.keys(emptyAssets()),
-  ], [["face", "body", "expressions", "solo", "full"], ["face", "body", "expressions"], ["solo", "full"], "the sheet-roles migration is not applied yet", ["face", "body", "expressions", "solo", "full"]]);
+  check("(h) EX1 the kinds: CHARACTER_ROLES = the four (the routes, the MCP's character tools); JOB_ROLES = the three slots; the words before phase-bp / for a missing label; emptyAssets has every kind", [
+    C.CHARACTER_ROLES, C.JOB_ROLES, C.EXTRAS_MIGRATION, C.EXTRA_NEEDS_LABEL, Object.keys(emptyAssets()), "SHEET_ROLES" in C,
+  ], [["face", "body", "expressions", "extra"], ["face", "body", "expressions"], "the extras migration is not applied yet", "An extra needs a label.", ["face", "body", "expressions", "extra"], false]);
   const page = readFileSync("src/components/characters/CharacterPage.tsx", "utf8");
-  check("(h) AR1 the soft failure: the page reads GET /api/characters/roles and, for a sheet role while it answers false, says the words in a toast BEFORE anything is uploaded (no uploadFile, no record)", [
+  check("(h) EX1 the soft failure: the page reads GET /api/characters/roles and, for an extra while it answers false, says the words in a toast BEFORE anything is asked or uploaded (no label card, no uploadFile, no record); an extra waits for its label first", [
     /apiCall<[^>]*>\("GET", "\/api\/characters\/roles"/.test(page),
-    /if \(SHEET_ROLES\.includes\(role\) && sheetRoles\.ready === false\) \{\s*toast\(\{ title: CH_COPY\.sheetsNotYet, detail: sheetRoles\.words \}\);\s*return;/.test(page),
-    page.indexOf("sheetRoles.ready === false") < page.indexOf("await uploadFile(file"),
+    /if \(role === EXTRA_ROLE && extrasReady\.ready === false\) \{\s*toast\(\{ title: CH_COPY\.extrasNotYet, detail: extrasReady\.words \}\);\s*return;/.test(page),
+    page.indexOf("extrasReady.ready === false") < page.indexOf("setLabelling((l) => [...l") && page.indexOf("setLabelling((l) => [...l") < page.indexOf("await uploadFile(file"),
   ], [true, true, true]);
   const server = readFileSync("src/lib/charactersServer.ts", "utf8");
-  check("(h) AR1 the server: the role check's 23514 on a sheet role → the words (409), never a thrown 500; the probe writes nothing (CHECK before the foreign key)", [
-    /error\?\.code === "23514" && SHEET_ROLES\.includes\(role\)\) return \{ ok: false, status: 409, error: SHEET_ROLES_MIGRATION \}/.test(server),
-    /character_id: NO_CHARACTER_ID/.test(server) && /error\.code === "23503"/.test(server),
-  ], [true, true]);
-  const sql = readFileSync("supabase/phase-bi-sheet-roles.sql", "utf8");
-  check("(h) AR1 the migration: FOR DANIEL TO REVIEW AND RUN, one transaction, drop-if-exists + add — the five roles", [
-    /FOR DANIEL TO REVIEW AND RUN/.test(sql), /^begin;$/m.test(sql) && /^commit;$/m.test(sql), /drop constraint if exists character_assets_role_check/.test(sql),
-    /check \(role in \('face', 'body', 'expressions', 'solo', 'full'\)\)/.test(sql),
+  check("(h) EX1 the server: the role check's 23514 on an extra → the words (409), never a thrown 500; an extra needs a label and never takes the ★ (add + update); the probe writes nothing (CHECK before the foreign key)", [
+    /error\?\.code === "23514" && extra\) return \{ ok: false, status: 409, error: EXTRAS_MIGRATION \}/.test(server),
+    /if \(extra && !input\.label\?\.trim\(\)\) return \{ ok: false, status: 400, error: EXTRA_NEEDS_LABEL \}/.test(server) && /let isDefault = !extra &&/.test(server),
+    /a\.role === EXTRA_ROLE && change\.isDefault === true\) throw new AssetRefusal\(EXTRA_NO_DEFAULT\)/.test(server) && /a\.role === EXTRA_ROLE && change\.label !== undefined && !change\.label\?\.trim\(\)\) throw new AssetRefusal\(EXTRA_NEEDS_LABEL\)/.test(server),
+    /character_id: NO_CHARACTER_ID/.test(server) && /role: EXTRA_ROLE, url: "about:blank"/.test(server) && /error\.code === "23503"/.test(server),
   ], [true, true, true, true]);
+  const sql = readFileSync("supabase/phase-bp-extras.sql", "utf8");
+  check("(h) EX1 the migration: FOR DANIEL TO REVIEW AND RUN, one transaction; the old check dropped first, solo → extra \"Solo sheet\" / full → extra \"Full sheet\" (a label kept, no ★), then the four kinds", [
+    /FOR DANIEL TO REVIEW AND RUN/.test(sql), /^begin;$/m.test(sql) && /^commit;$/m.test(sql),
+    sql.indexOf("drop constraint if exists character_assets_role_check") < sql.indexOf("where role = 'solo'") && sql.indexOf("where role = 'full'") < sql.indexOf("add constraint character_assets_role_check"),
+    /set role = 'extra', label = coalesce\(label, 'Solo sheet'\), is_default = false\s+where role = 'solo';/.test(sql) && /set role = 'extra', label = coalesce\(label, 'Full sheet'\), is_default = false\s+where role = 'full';/.test(sql),
+    /check \(role in \('face', 'body', 'expressions', 'extra'\)\)/.test(sql), !/\bdelete\b/i.test(sql.replace(/--.*$/gm, "")),
+  ], [true, true, true, true, true, true]);
 }
 
 // (g) the server's words + readAgencyNames

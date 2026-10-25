@@ -461,11 +461,15 @@ const { BFS_FULLBODY_TEMPLATE } = await import("@/lib/swap/bfsFullbodyTemplate")
       same(sizes, images.map((_, i) => ({ megapixels: i === 0 ? SP.SWAP_CANVAS_MEGAPIXELS : SP.SWAP_REF_MEGAPIXELS, format: "png" }))), sizes);
   }
   const hand = sx("image/message", { photo: u("c.png"), face: u("h.png"), task: "x", override: "a finished prompt" });
-  check("X message · a hand-written prompt: no writer (needWriter false, no parts, no system), the prefix still said", same(hand, { parts: null, needWriter: false, prefix, system: null }), hand);
-  const eleven = sx("image/message", { photo: u("c.png"), face: u("h.png"), body: u("b.png"), expressions: u("e.png"), outfit: u("o.png"), extras: [1, 2, 3, 4, 5, 6].map((i) => u(`x${i}.png`)) });
+  // EX1: + `extras` (every extra in order, hers first — what the gpu step sends; none here)
+  check("X message · a hand-written prompt: no writer (needWriter false, no parts, no system), the prefix still said, the gpu step's extras (none)", same(hand, { parts: null, needWriter: false, prefix, system: null, extras: [] }), hand);
+  // EX1: the extras (hers + the others) are capped at the worker's five, so 11 pictures cannot be given any more: six
+  // extras are refused in the worker's words; no picture at all keeps writeSwapPrompt()'s
+  const six = sx("image/message", { photo: u("c.png"), face: u("h.png"), body: u("b.png"), expressions: u("e.png"), outfit: u("o.png"), extras: [1, 2, 3, 4, 5, 6].map((i) => u(`x${i}.png`)) });
+  const none = sx("image/message", { task: "x" });
   const longTask = sx("image/message", { photo: u("c.png"), task: "x".repeat(SP.SWAP_TASK_MAX + 1) });
-  check("X message refuses in writeSwapPrompt()'s words: 11 pictures (\"1 to 10 pictures are needed.\"), notes over 2,000 characters",
-    eleven.error === "1 to 10 pictures are needed." && longTask.error === `The task is longer than ${SP.SWAP_TASK_MAX} characters.`, { eleven, longTask });
+  check("X message refuses in writeSwapPrompt()'s words: no picture (\"1 to 10 pictures are needed.\"), notes over 2,000 characters; EX1: six extras (\"At most 5 extra pictures …\")",
+    none.error === "1 to 10 pictures are needed." && six.error === "At most 5 extra pictures (hers and the others together)." && longTask.error === `The task is longer than ${SP.SWAP_TASK_MAX} characters.`, { none, six, longTask });
   // final: the swap-prompt fixture (the golden run's answer → the prompt Qwen read)
   const goldenGemini = SP.pyStrip(readFileSync(join(FIX, "swap-prompt", "gemini_output.txt"), "utf8"));
   const finalFile = readFileSync(join(FIX, "swap-prompt", "final_prompt_to_qwen.txt"), "utf8");
@@ -573,12 +577,12 @@ const PINS: Record<BuiltinSlug, string> = {
   // llm and paid step ({ on: "transient", times: 1 }; the carousel's edits on: ["declined", "transient"]) and nothing
   // else — with those fields taken out each definition hashes to its RAW pin again (fd79b808… / 3f0f6bf2… / 95a2f753… /
   // 7ba50069…; opus5-changes/2026-10-12-hairline/e1/NOTES.md)
-  video: "fb35f71ad4062a111ae2f516cfb118a324a0c147727badae517f6732fa5379d5", // V1 (2026-10-14): version 4, one Gemini call
-  image: "5e0eb717244dad5650404f9f971e123371d3ef21ebd8fb4df53e5a1eb71188fb", // AR1 (2026-10-24): version 4 — need the face only, the sheets wired, the system from the message script (was 22d1f136…)
+  video: "43c1cf97c8c793ede165cafc9fa9bee3144d50eea9ae6c883e0ab1a8ae7db456", // EX2 (2026-10-25): version 5 — the who step's `extrasAsProps` (her extras = the job's first props), the characters / props notes, the description (was fb35f71a… — V1's version 4, one Gemini call)
+  image: "477edcb4dcc9593e92a593fdfde8d801a44dff7bc9e2ac3cf8b996b81d5a321b", // EX1 (2026-10-25): version 5 — the slots are positions, her extras (`extraAssets` → the who step's `extras`), the message's kinds / herExtras / extras out, the gpu step's extras from it, AR1's solo / full gone (was 5e0eb717… — AR1's version 4; before it 22d1f136…)
   upscale: "f4c492532608716f6999f4cb61693d688797734266055647fa72fe04a8947376",
   carousel: "c0e21ec69293aeb0dfc229461359cbcea4c10ff47d72fb3f11353c872d462699",
-  seedance: "305213dbcdb275525bb848c3598bd67f378a215edfcad9719448334a51ff8811", // SD1 (2026-10-15): version 1
-  "image-edit": "ec59dc86f2ed0ae6db7b148ff55b9fb339992d3453072047be74952b8783e8b9", // AR2 (2026-10-24): version 1 — Nano Banana 2 · Grok Imagine Image 2.0 · GPT Image 2
+  seedance: "dfca3518f0374340f2c4b86efbccfdf65bbfeaf1e760c45c7c9ca12716d64394", // EX2 (2026-10-25): version 2 — the plan step's `extras` (← the who step's; after the outfit, named by their labels, ≤ SEEDANCE_MAX_IMAGES), the characters note, the description (was 305213db… — SD1's version 1)
+  "image-edit": "0b17edae1cf1174420e88c69d17271f0bd882e6e7c03ddf3f4dd1e843a805c7e", // EX1 (2026-10-25): version 2 — the slots are positions, her extras, the message's kinds / herExtras / cross, AR1's solo / full gone (was ec59dc86… — AR2's version 1: Nano Banana 2 · Grok Imagine Image 2.0 · GPT Image 2)
 };
 for (const slug of T.BUILTIN_SLUGS) {
   const got = createHash("sha256").update(JSON.stringify(B.BUILTIN_SOURCES[slug])).digest("hex");
@@ -618,7 +622,7 @@ for (const slug of T.BUILTIN_SLUGS) {
   check(`S ${slug}: validates against the real registry`, v.ok, v.ok ? "" : v.errors);
   const shaped = await validateDefinition(j, registry, { resolveShapes: true });
   check(`S ${slug}: validates with resolveShapes (the script steps' declared ports + their code compiled; the llm steps' model)`, shaped.ok, shaped.ok ? shaped.notes ?? "" : shaped.errors);
-  const wantVersion = slug === "video" ? 4 : slug === "image" ? 4 : slug === "seedance" || slug === "image-edit" ? 1 : 3; // AR1 (2026-10-24): the Image 4; AR2: Image · Edit 1
+  const wantVersion = slug === "video" ? 5 : slug === "image" ? 5 : slug === "image-edit" ? 2 : slug === "seedance" ? 2 : 3; // EX1 (2026-10-25): the Image 5, Image · Edit 2 (AR1: the Image 4; AR2: Image · Edit 1); EX2: the Video 5 (was 4), Seedance 2 (was 1)
   check(`S ${slug}: slug "${slug}", version ${wantVersion}, a name and a description`, j.slug === slug && j.version === wantVersion && typeof j.name === "string" && typeof j.description === "string");
   check(`S ${slug}: raw — every step a node of the six (llm · script · measure · character · model · gpu); no template, no core.*`,
     ((j.steps as Obj[]) ?? []).every((st) => RAW_KINDS.includes(String(st.kind))));
@@ -744,8 +748,8 @@ for (const slug of T.BUILTIN_SLUGS) {
   // ── video ──
   const V = B.BUILTINS.video;
   check("W video measure: the clip, refused over 14 s", same(stepIn("video", "measure").with, { video: "$inputs.clip", maxSeconds: 14 }));
-  check("W video who (character): the people, the clip, the background, the props, the notes, the extra, describe — all from the inputs",
-    same(stepIn("video", "who").with, { characters: "$inputs.characters", clip: "$inputs.clip", backgroundId: "$inputs.backgroundId", props: "$inputs.props", notes: "$inputs.notes", extra: "$inputs.extra", describe: "$inputs.describe" }));
+  check("W video who (character): the people, the clip, the background, the props, the notes, the extra, describe — all from the inputs; EX2: her extras ride as the job's first props (extrasAsProps)",
+    same(stepIn("video", "who").with, { characters: "$inputs.characters", clip: "$inputs.clip", backgroundId: "$inputs.backgroundId", props: "$inputs.props", notes: "$inputs.notes", extra: "$inputs.extra", describe: "$inputs.describe", extrasAsProps: true }));
   script("video", "whoMessage", "video/who-message", { inputs: [port("job", "job"), port("seconds", "number", true), port("instructions", "text", true)], outputs: [port("parts", "json")] },
     { job: "$steps.who.outputs.job", seconds: "$steps.measure.outputs.seconds", instructions: "$inputs.instructions" });
   check("W video analysis (llm \"Who is who\"): Gemini 3.8 Flash (MODELS.wanAnalyze), ANALYZE_PROMPT verbatim as the system text, the who-message's parts, 0.2, reasoning on, the strict wan_replace_analysis schema (SCHEMA), its cost on the video's row",
@@ -793,17 +797,17 @@ for (const slug of T.BUILTIN_SLUGS) {
   // ── image ──
   const I = B.BUILTINS.image;
   const P = "$steps.who.outputs.job.characters[0]";
-  check("W image who (character): the character, its outfit, its picked versions; AR1: only the face needed (Qwen 2.1's head swap — refused before the writer is paid); body / expressions / the sheets a choice",
-    same(stepIn("image", "who").with, { characters: [{ characterId: "$inputs.characterId", outfitId: "$inputs.outfitId", refAssets: "$inputs.refAssets" }], need: ["face"] }));
+  check("W image who (character): the character, its outfit, its picked picture per slot (EX1: any of hers), her extras (`extraAssets`); AR1: only the face needed (Qwen 2.1's head swap — refused before the writer is paid); body / expressions a choice",
+    same(stepIn("image", "who").with, { characters: [{ characterId: "$inputs.characterId", outfitId: "$inputs.outfitId", refAssets: "$inputs.refAssets", extras: "$inputs.extraAssets" }], need: ["face"] }));
   script("image", "message", "image/message", {
     inputs: [
-      port("photo", "image"), port("face", "image", true), port("body", "image", true), port("expressions", "image", true), port("solo", "image", true), port("full", "image", true),
-      port("outfit", "image", true), port("extras", "images", true), port("task", "text", true), port("override", "text", true), port("sheet", "text", true),
+      port("photo", "image"), port("face", "image", true), port("body", "image", true), port("expressions", "image", true),
+      port("outfit", "image", true), port("herExtras", "json", true), port("extras", "images", true), port("kinds", "json", true), port("task", "text", true), port("override", "text", true), port("sheet", "text", true),
     ],
-    outputs: [port("parts", "json"), port("needWriter", "boolean"), port("prefix", "text"), port("system", "text")],
+    outputs: [port("parts", "json"), port("needWriter", "boolean"), port("prefix", "text"), port("system", "text"), port("extras", "images")],
   }, {
-    photo: "$inputs.photo", face: `${P}.face.url`, body: `${P}.body.url`, expressions: `${P}.expressions.url`, solo: "$steps.who.outputs.solo", full: "$steps.who.outputs.full",
-    outfit: `${P}.outfit.url`, extras: "$inputs.extras", task: "$inputs.task", override: "$inputs.prompt", sheet: SP.composeSystem(BFS_FULLBODY_TEMPLATE).system,
+    photo: "$inputs.photo", face: `${P}.face.url`, body: `${P}.body.url`, expressions: `${P}.expressions.url`,
+    outfit: `${P}.outfit.url`, herExtras: "$steps.who.outputs.extras", extras: "$inputs.extras", kinds: "$steps.who.outputs.kinds", task: "$inputs.task", override: "$inputs.prompt", sheet: SP.composeSystem(BFS_FULLBODY_TEMPLATE).system,
   });
   check("W image write (llm \"Write the prompt\"): MODELS.swapPrompt, the message script's system (AR1: composeSystem(bfs_fullbody)'s text with the slot list following the pictures — the standard set verbatim), the message's parts, 0.4 / 8192 / seed 0 (the writer's constants), its cost on the row through promptMeta; skipped for a hand-written prompt",
     same(stepIn("image", "write").with, {
@@ -817,8 +821,8 @@ for (const slug of T.BUILTIN_SLUGS) {
   check("W image swap (gpu qwen21-bfs): the worker's pictures from the character's job, the final prompt + its meta, the inputs' knobs, the character / picture ids / outfit / notes kept for Reuse; 5400 s",
     same(stepIn("image", "swap").with, {
       worker: "qwen21-bfs", canvas: "$inputs.photo", head: `${P}.face.url`, body: `${P}.body.url`, expressions: `${P}.expressions.url`,
-      solo: "$steps.who.outputs.solo", full: "$steps.who.outputs.full", clothing: `${P}.outfit.url`,
-      extras: "$inputs.extras", prompt: "$steps.final.outputs.prompt", seed: "$inputs.seed", batch: "$inputs.batch", steps: "$inputs.steps", lutStrength: "$inputs.lutStrength",
+      clothing: `${P}.outfit.url`,
+      extras: "$steps.message.outputs.extras", prompt: "$steps.final.outputs.prompt", seed: "$inputs.seed", batch: "$inputs.batch", steps: "$inputs.steps", lutStrength: "$inputs.lutStrength",
       megapixels: "$inputs.megapixels", characterId: "$steps.who.outputs.characterId", refAssets: "$steps.who.outputs.refAssets", outfitId: "$inputs.outfitId",
       task: "$inputs.task", promptMeta: "$steps.final.outputs.promptMeta",
     }) && stepIn("image", "swap").timeoutS === 5400);
@@ -868,6 +872,17 @@ for (const slug of T.BUILTIN_SLUGS) {
       generate_audio: "$steps.settings.outputs.settings.generate_audio", watermark: "$steps.settings.outputs.settings.watermark", output_format: "$steps.settings.outputs.settings.output_format",
       characterId: "$steps.who.outputs.characterId", characterIds: "$steps.who.outputs.characterIds", budget: { resolution: "$inputs.resolution", duration: 30 },
     }) && stepIn("seedance", "video").timeoutS === 5400 && stepIn("seedance", "video").retry === undefined);
+  // EX2 (2026-10-25): her extras reach the plan from the who step; the picture cap is the MODEL's (its schema — the
+  // catalog's own fixture), not the four fixed references
+  {
+    const SDM = await import("@/lib/workflows/builtins/seedance");
+    const schema = JSON.parse(readFileSync(join(FIX, "models", "schemas", "bytedance-seedance-2.5-reference-to-video.json"), "utf8"));
+    check("W seedance plan: her extras from the who step (`extras`), a port of their own; the cap SEEDANCE_MAX_IMAGES = the schema's reference_images maxItems (30)",
+      stepIn("seedance", "plan").with.extras === "$steps.who.outputs.extras" &&
+      same((stepIn("seedance", "plan").with.ports as Obj).inputs instanceof Array ? ((stepIn("seedance", "plan").with.ports as { inputs: Obj[] }).inputs.find((x) => x.key === "extras") ?? null) : null, { key: "extras", type: "json", optional: true }) &&
+      SDM.SEEDANCE_MAX_IMAGES === schema.components.schemas.Input.properties.reference_images.maxItems && SDM.SEEDANCE_MAX_IMAGES === 30,
+      { with: stepIn("seedance", "plan").with.extras, cap: SDM.SEEDANCE_MAX_IMAGES });
+  }
   check("W seedance: nine Gemini calls as llm steps, the clip only ever in their parts (never a model field)",
     SD.steps.filter((x) => x.kind === "llm").length === 9 && SD.steps.filter((x) => x.kind === "model").length === 1);
   check("W seedance outputs: the video, the prompt that was read, the patched brief, the transcript", same(SD.outputs, [
@@ -963,6 +978,11 @@ for (const slug of T.BUILTIN_SLUGS) {
     ["the outfit before the body", (d) => code(d, "seedance", "plan", 'add("body", ', 'add("bodyX", '), /seedance\.steps\.plan \(a sample job\) → the pictures' order/],
     ["a 31 s length option", (d) => (d.seedance.inputs.find((i) => i.key === "duration")!.options = ["auto", 4, 31]), /seedance\.inputs\.duration\.options/],
     ["the clip sent to Seedance", (d) => (st(d, "seedance", "video").with.reference_videos = "$inputs.clip"), /the clip is never sent to Seedance/],
+    // EX2: her extras — props to Wan, references after the outfit to Seedance
+    ["Wan's extras not as props", (d) => delete st(d, "video", "who").with.extrasAsProps, /video\.steps\.who\.with\.extrasAsProps/],
+    ["Seedance's plan without her extras", (d) => delete st(d, "seedance", "plan").with.extras, /seedance\.steps\.plan\.with\.extras/],
+    ["her extras before the last fixed picture", (d) => code(d, "seedance", "plan", 'images.push({ role: "extra", url: x.url, name, label });', 'images.splice(images.length - 1, 0, { role: "extra", url: x.url, name, label });'), /seedance\.steps\.plan \(her extras\) → after the outfit/],
+    ["a Seedance plan capped at 4 pictures", (d) => code(d, "seedance", "plan", "const MAX_IMAGES = 30;", "const MAX_IMAGES = 4;"), /seedance\/plan.*MAX_IMAGES|MAX_IMAGES/],
   ];
   for (const [name, f, want] of cases) {
     const p = doctor(f);
@@ -980,8 +1000,8 @@ for (const slug of T.BUILTIN_SLUGS) {
   check("A builtinRef: builtin:<slug> (= types.ts BUILTIN_PREFIX; builtinSlugOf reads it back)",
     T.BUILTIN_SLUGS.every((s) => B.builtinRef(s) === `builtin:${s}` && T.builtinSlugOf(B.builtinRef(s)) === s));
   const list = B.listBuiltins();
-  check("A listBuiltins(): { slug, name, version (3; the Video 4; the Image 4 — AR1; Seedance 1; Image · Edit 1 — AR2), description, steps: kinds } per built-in, in order",
-    same(list, T.BUILTIN_SLUGS.map((slug) => ({ slug, name: B.BUILTINS[slug].name, version: slug === "video" || slug === "image" ? 4 : slug === "seedance" || slug === "image-edit" ? 1 : 3, description: B.BUILTINS[slug].description, steps: CHAINS[slug].map((l) => l[1]) }))), list);
+  check("A listBuiltins(): { slug, name, version (3; the Video 5 — EX2; the Image 5 — EX1; Seedance 2 — EX2; Image · Edit 2 — EX1), description, steps: kinds } per built-in, in order",
+    same(list, T.BUILTIN_SLUGS.map((slug) => ({ slug, name: B.BUILTINS[slug].name, version: slug === "image" ? 5 : slug === "video" ? 5 : slug === "image-edit" ? 2 : slug === "seedance" ? 2 : 3, description: B.BUILTINS[slug].description, steps: CHAINS[slug].map((l) => l[1]) }))), list);
   check("A listBuiltins(): the names", same(list.map((x) => x.name), ["Video · Wan 3.0", "Image · Qwen 2.1", "Upscale · BytePlus", "Carousel · Nano Banana", "Video · Seedance 2.5", "Image · Edit"]));
   check("A SCRIPT_STEPS: every bundled script is one step of a built-in, and every script step is one bundled script",
     same(Object.keys(B.SCRIPT_STEPS).sort(), KEYS) &&
@@ -1019,13 +1039,21 @@ for (const slug of T.BUILTIN_SLUGS) {
     "carousel.plan": ["default"],
     "image.megapixels": ["default", "note"],
     "image.prompt": ["maxLength"],
+    // EX1 (2026-10-25): a slot is a position — the picture per slot, any of hers
+    "image.refAssets": ["note"],
+    // EX2 (2026-10-25): the same for Video — the picture per slot (any of hers) and her extras on the entry; the props share
+    // the 6 with them
+    "video.characters": ["note"],
+    "video.props": ["note"],
     "upscale.source": ["required", "note"],
   };
   /** RB2: the raw Upscale takes a finished video as its FILE + its character — no row id */
   const REMOVED = new Set(["upscale.sourceId"]);
   const ADDED = new Set(["upscale.characterId",
     // V1: the one-call Video's instructions + body inputs (Daniel's saved "Wan 3.0 · one call")
-    ...["instructions", "sizes", "bust", "waist", "hips", "butt", "fitLine", "naturalButt", "clingyFabric", "skinLine", "handsLine"].map((k) => `video.${k}`)]);
+    ...["instructions", "sizes", "bust", "waist", "hips", "butt", "fitLine", "naturalButt", "clingyFabric", "skinLine", "handsLine"].map((k) => `video.${k}`),
+    // EX1: her extras by id
+    "image.extraAssets"]);
   for (const slug of T.BUILTIN_SLUGS) {
     const ok = approved[slug];
     if (!ok) continue;
@@ -1050,14 +1078,15 @@ for (const slug of T.BUILTIN_SLUGS) {
   const V2: Record<BuiltinSlug, string[]> = {
     video: ["clip", "characters", "backgroundId", "props", "notes", "extra", "instructions", "sizes", "bust", "waist", "hips", "butt", "fitLine", "naturalButt", "clingyFabric", "skinLine", "handsLine",
       "describe", "analyze", "resolution", "duration", "ratio", "audio", "seed", "promptOverride"],
-    image: ["photo", "characterId", "refAssets", "outfitId", "extras", "task", "prompt", "steps", "batch", "seed", "lutStrength", "megapixels"],
+    // EX1: + extraAssets (her extras) after refAssets
+    image: ["photo", "characterId", "refAssets", "extraAssets", "outfitId", "extras", "task", "prompt", "steps", "batch", "seed", "lutStrength", "megapixels"],
     upscale: ["source", "characterId", "resolution"],
     carousel: ["photo", "characterId", "faceAssetId", "plan"],
     seedance: ["clip", "characters", "voice", "voiceMode", "notes", "extra", "language", "resolution", "duration", "ratio", "promptOverride"],
     // AR2: the Image built-in's keys (no Qwen settings) + the model and its settings
-    "image-edit": ["photo", "characterId", "refAssets", "outfitId", "extras", "task", "prompt", "model", "settings"],
+    "image-edit": ["photo", "characterId", "refAssets", "extraAssets", "outfitId", "extras", "task", "prompt", "model", "settings"],
   };
-  check("I the input keys = version 2's + V1's eleven after extra, in order (the Run sheet, the presets, presetValuesFor)", T.BUILTIN_SLUGS.every((slug) => same(B.BUILTINS[slug].inputs.map((i) => i.key), V2[slug])));
+  check("I the input keys = version 2's + V1's eleven after extra, in order (the Run sheet, the presets, presetValuesFor); EX1: + extraAssets", T.BUILTIN_SLUGS.every((slug) => same(B.BUILTINS[slug].inputs.map((i) => i.key), V2[slug])));
   const inp = (slug: BuiltinSlug, key: string) => B.BUILTINS[slug].inputs.find((i) => i.key === key)!;
   check("I the words: \"Analyze the clip with Gemini\" (one Gemini call · ≈ $0.01 · app), the notes \"read by Gemini\", the Image notes \"the prompt is written from it + the pictures\", \"a hand-written prompt skips the writer\" — the widgets and defaults as version 2's",
     inp("video", "analyze").label === "Analyze the clip with Gemini" && inp("video", "analyze").note === "one Gemini call · ≈ $0.01 · app" && inp("video", "analyze").widget === "enhance" &&
@@ -1150,39 +1179,47 @@ for (const slug of T.BUILTIN_SLUGS) {
 // ── AR2 (2026-10-24): Image · Edit — the scripts in the script node's sandbox, the sheet per model, the estimate ──
 {
   const { EDIT_MODELS, EDIT_MODEL_FACTS } = await import("@/lib/imageEdit/models");
-  const { EDIT_FIRST, EDIT_LINES, EDIT_NAMING, EDIT_SHEET, editPictureName } = await import("@/lib/imageEdit/sheet");
+  const { EDIT_CROSS, EDIT_FIRST, EDIT_LINES, EDIT_NAMING, EDIT_SHEET, editPictureName } = await import("@/lib/imageEdit/sheet");
   const { registry: reg } = await import("@/lib/workflows/nodes/index");
   const { estimateRun: est } = await import("@/lib/workflows/estimate");
   const u = (n: string) => `https://storage.realstagram.ai/uploads/u/${n}.jpg`;
-  const texts = { models: EDIT_MODEL_FACTS, sheet: EDIT_SHEET, first: EDIT_FIRST, lines: EDIT_LINES, naming: EDIT_NAMING };
-  const all = { photo: u("photo"), face: u("face"), body: u("body"), expressions: u("expr"), solo: u("solo"), full: u("full"), outfit: u("outfit"), extras: [u("x1"), u("x2")], task: "keep her smile", ...texts };
+  const texts = { models: EDIT_MODEL_FACTS, sheet: EDIT_SHEET, first: EDIT_FIRST, lines: EDIT_LINES, naming: EDIT_NAMING, cross: EDIT_CROSS };
+  // EX1: AR1's solo / full sheets are her extras now — they come in `herExtras` with their labels, after the clothing
+  const herSheets = [{ url: u("solo"), label: "Solo sheet" }, { url: u("full"), label: "Full sheet" }];
+  const all = { photo: u("photo"), face: u("face"), body: u("body"), expressions: u("expr"), outfit: u("outfit"), herExtras: herSheets, extras: [u("x1"), u("x2")], task: "keep her smile", ...texts };
   const NANO = "google/nano-banana-2/edit-developer";
   const GROK = "xai/grok-imagine-image-2.0/edit";
   const GPT = "openai/gpt-image-2-developer/edit";
   const msg = (inputs: Obj) => sx("image-edit/message", inputs);
   // the full set on Nano Banana 2: nine pictures in the fixed order, under `images`, named in words
   const n = msg({ ...all, model: NANO });
-  const nineRoles = ["photo", "face", "body", "expressions", "solo", "full", "clothing", "extra", "extra"];
-  check("AR2 message · Nano Banana 2: the photo, face, body, expressions, solo, full, clothing, the extras — under `images` (image_urls null), 9 pictures",
-    same(n.roles, nineRoles) && same(n.images, [u("photo"), u("face"), u("body"), u("expr"), u("solo"), u("full"), u("outfit"), u("x1"), u("x2")]) && n.image_urls === null && n.count === 9 && n.needWriter === true, n);
+  const nineRoles = ["photo", "face", "body", "expressions", "clothing", "extra", "extra", "extra", "extra"];
+  check("AR2 / EX1 message · Nano Banana 2: the photo, face, body, expressions, clothing, her extras (her solo / full sheets), the extras — under `images` (image_urls null), 9 pictures",
+    same(n.roles, nineRoles) && same(n.images, [u("photo"), u("face"), u("body"), u("expr"), u("outfit"), u("solo"), u("full"), u("x1"), u("x2")]) && n.image_urls === null && n.count === 9 && n.needWriter === true, n);
   check("AR2 message · Nano Banana 2: each picture after its name in words (\"The first picture\" …), then the order and the notes",
     n.parts[0].text === "The first picture" && n.parts[1].file === u("photo") && n.parts[1].kind === "image" && !("image" in n.parts[1]) && n.parts[16].text === "The ninth picture" &&
     n.parts[18].text === "Pictures, in order: the first picture, the second picture, the third picture, the fourth picture, the fifth picture, the sixth picture, the seventh picture, the eighth picture, the ninth picture.\n\nkeep her smile", n.parts);
   const sheetN = String(n.system);
-  check("AR2 message · Nano Banana 2: the sheet = EDIT_SHEET filled — the model named, one line per picture (its role's line), the photo's name, the person pictures in the first rule, the words rule; no <imageN>, no blank left",
-    sheetN.startsWith("You write the prompt for Nano Banana 2, an image-editing model.") && sheetN.includes("- The first picture: the PHOTO to edit.") && sheetN.includes("- The sixth picture: her FULL sheet") &&
-    sheetN.includes("- The seventh picture: the CLOTHING she wears.") && sheetN.includes("- The ninth picture: an EXTRA reference") &&
-    sheetN.includes("replace the person in the first picture with the incoming person shown in the second picture, the third picture, the fourth picture, the fifth picture and the sixth picture.") &&
+  check("AR2 / EX1 message · Nano Banana 2: the sheet = EDIT_SHEET filled — the model named, one line per picture (its role's line; her extras with their labels), the photo's name, the person pictures (the three slots) in the first rule, the words rule; no <imageN>, no blank left",
+    sheetN.startsWith("You write the prompt for Nano Banana 2, an image-editing model.") && sheetN.includes("- The first picture: the PHOTO to edit.") && sheetN.includes("- The fifth picture: the CLOTHING she wears.") &&
+    sheetN.includes('- The seventh picture: an EXTRA reference, "Full sheet" — used for what it shows (the notes say what).') && sheetN.includes("- The ninth picture: an EXTRA reference, used for what it shows") &&
+    sheetN.includes("replace the person in the first picture with the incoming person shown in the second picture, the third picture and the fourth picture.") &&
     sheetN.includes(`Name the pictures only as ${EDIT_NAMING.rule.ordinal}.`) && !/<image\d/.test(sheetN) && !/\{[a-z]+\}/.test(sheetN), sheetN);
+  // EX1: kind ≠ slot — the suffix on the slot's own line (her full sheet in the Face slot, her face picture in the Body slot)
+  const crossed = msg({ ...all, model: NANO, kinds: { face: { kind: "extra", label: "Full sheet" }, body: { kind: "face" } }, herExtras: [], extras: [] });
+  check('EX1 message · Nano Banana 2: a slot holding another kind of hers gets the suffix on its line — "her FACE … — here her "Full sheet"; use the face on it." · "her BODY … — here her face picture; use the body on it."',
+    String(crossed.system).includes('- The second picture: her FACE, the incoming person\'s face and hair. — here her "Full sheet"; use the face on it.') &&
+    String(crossed.system).includes("- The third picture: her BODY, the incoming person's body shape and skin. — here her face picture; use the body on it.") &&
+    !String(crossed.system).includes("use the expressions on it"), crossed.system);
   // Grok: its schema's citations, 0-based; 5 pictures at most
-  const g = msg({ ...all, model: GROK, solo: null, full: null, outfit: null, extras: [u("x1")], expressions: null });
+  const g = msg({ ...all, model: GROK, herExtras: [], outfit: null, extras: [u("x1")], expressions: null });
   check("AR2 message · Grok Imagine Image 2.0: under `image_urls` (images null), named <IMAGE_0>… in the parts and the sheet",
     same(g.image_urls, [u("photo"), u("face"), u("body"), u("x1")]) && g.images === null && g.parts[0].text === "<IMAGE_0>" && g.parts[6].text === "<IMAGE_3>" &&
     String(g.system).includes("- <IMAGE_0>: the PHOTO to edit.") && String(g.system).includes("shown in <IMAGE_1> and <IMAGE_2>.") && String(g.system).includes(`Name the pictures only as ${EDIT_NAMING.rule.grok}.`), g);
   const gOver = msg({ ...all, model: GROK });
   check("AR2 message · Grok: 9 pictures → refused in words before the writer (5 in all, the photo included)", gOver.error === "Grok Imagine Image 2.0 takes 5 pictures in all, the photo included: leave 4 out.", gOver);
   // every role a choice — the face too (refAssets.face null), the person rule without a picture of her
-  const noFace = msg({ ...all, model: GPT, refAssets: { face: null, body: null, expressions: null }, solo: null, full: null, outfit: null, extras: [] });
+  const noFace = msg({ ...all, model: GPT, refAssets: { face: null, body: null, expressions: null }, herExtras: [], outfit: null, extras: [] });
   check("AR2 message · GPT Image 2: the face left out (refAssets.face null) does not go; only the photo → the notes rule (no picture of her)",
     same(noFace.roles, ["photo"]) && same(noFace.images, [u("photo")]) && String(noFace.system).includes(EDIT_FIRST.notes.replace("{photo}", "the first picture")), noFace);
   const typed = msg({ ...all, model: GPT, override: "  my own prompt " });

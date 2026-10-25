@@ -4,18 +4,21 @@ import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { CHARACTER_ROLES, type CharacterRole } from "@/lib/characters";
 import { isOwnStorageUrl } from "@/lib/media";
 import { checkLibraryPicture } from "@/lib/wardrobeServer";
-import { addCharacterAsset, deleteCharacterAsset, readAssetUse, readUuid, updateCharacterAsset } from "@/lib/charactersServer";
+import { AssetRefusal, addCharacterAsset, deleteCharacterAsset, readAssetUse, readUuid, updateCharacterAsset } from "@/lib/charactersServer";
 import { knownForUse } from "@/lib/workflows/nodes/character";
 
-// A character's pictures (docs/CHARACTERS_BULK_WAN.md §4 + "Wardrobe (2026-09-25b)"): its three
-// references — role face / body / expressions (CHARACTER_ROLES; outfits and backgrounds live in
-// the wardrobe library, /api/wardrobe). The file itself is already on R2: the browser uploads it
-// with uploadFile(file, { scope: { kind: "refs", characterId } }), which files it under
+// A character's pictures (docs/CHARACTERS_BULK_WAN.md §4 + "Wardrobe (2026-09-25b)" + "Roles"): its references —
+// kind face / body / expressions / extra (CHARACTER_ROLES — EX1, 2026-10-25: an extra = any other picture of hers, with
+// a label, never the ★; outfits and backgrounds live in the wardrobe library, /api/wardrobe). The file itself is already
+// on R2: the browser uploads it with uploadFile(file, { scope: { kind: "refs", characterId } }), which files it under
 // characters/{user}/{character}/refs/; this route records it.
-//   POST   { characterId, role, url, name?, width?, height?, makeDefault? } → { asset }
+//   POST   { characterId, role, url, name?, width?, height?, makeDefault?, label? } → { asset }
 //          url must be ours (isOwnStorageUrl) AND under ${R2_PUBLIC}/characters/{user}/{character}/;
-//          the first asset of a role, or makeDefault, becomes the role's default
-//   PATCH  { id, isDefault?: true, sort?, for_use?, label? } → { asset }   (true moves the role's default here;
+//          the first asset of a role, or makeDefault, becomes the role's default (never an extra); an extra needs its
+//          label (1–80, one line — "An extra needs a label."); 400 "the extras migration is not applied yet" for an
+//          extra before supabase/phase-bp-extras.sql
+//   PATCH  { id, isDefault?: true, sort?, for_use?, label? } → { asset }   (true moves the role's default here — never
+//          onto an extra; an extra's label cannot be cleared;
 //          for_use / label — E2's columns, set from the character page's reference tiles (U5): 'any' · 'video' ·
 //          'image' · a model id the catalog or a GPU worker knows (a family prefix is fine); label ≤ 80, null clears)
 //   DELETE { id } → { ok: true }   (a removed default passes to the next by sort; the R2 file stays)
@@ -60,6 +63,9 @@ export async function POST(req: NextRequest) {
   if (width === undefined || height === undefined) return bad("The width and height must be whole pixels.");
   if (body.makeDefault !== undefined && typeof body.makeDefault !== "boolean") return bad("makeDefault must be true or false.");
   const makeDefault = body.makeDefault === true;
+  // EX1: a label (an extra's is required — the core refuses a missing one in words)
+  const use = readAssetUse({ label: body.label });
+  if ("error" in use) return bad(use.error);
 
   // the reference's pre-flight (Hairline E3; Fable's glue 2026-10-13): our storage only, then JPEG / PNG / WebP ≥ 240 × 240
   // read from the file itself — refused in words, nothing written; the size stored is the file's own
@@ -70,6 +76,7 @@ export async function POST(req: NextRequest) {
     // not the user's character → 404 whatever the url says; then the file must be in its folder
     const out = await addCharacterAsset(createAdminClient(), user.id, {
       characterId, role, url: body.url, name, width: pic.width, height: pic.height, makeDefault,
+      ...(use.label !== undefined ? { label: use.label } : {}),
     });
     if (!out.ok) return out.status === 404 ? NextResponse.json(NO_CHARACTER, { status: 404 }) : bad(out.error);
     return NextResponse.json({ asset: out.asset });
@@ -104,6 +111,7 @@ export async function PATCH(req: NextRequest) {
     if (!asset) return NextResponse.json(NO_ASSET, { status: 404 }); // not the user's, or removed in between
     return NextResponse.json({ asset });
   } catch (e) {
+    if (e instanceof AssetRefusal) return bad(e.message); // EX1: an extra's ★ / its label cleared
     return failed(e);
   }
 }

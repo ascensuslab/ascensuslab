@@ -28,18 +28,26 @@
 //     all four; per model: the Face is required only by Qwen, the pictures' cap is the model's (10 · 14 · 5 · 10), the
 //     tags are its own naming (<imageN> · "1st" … · <IMAGE_0> …), the settings are its schema's (Steps / Batch / Seed /
 //     Advanced only for Qwen), the price is the dry run's quote on the key ("quoted on your key" / "estimated").
+//   - EX1 (2026-10-25 — opus5-changes/2026-10-25-extras/BRIEFS.md; Daniel: "in the character, there should be face, body,
+//     expressions, and like extra … sometimes it can be face, sometimes it can be a full character sheet"): the three
+//     slots are POSITIONS, not kinds — Face · Body · Expressions each hold ONE picture, any of hers (her full-sheet
+//     extra in the Face slot), picked from a menu that lists all of her pictures (the slot's kind ★ first, the other
+//     kinds, her extras by label — prepareView.slotChoicesOf), then "No picture" (not on the Face for Qwen 2.1:
+//     "needed by Qwen 2.1"), Library…, Upload; AR1's toggles per version and the Solo / Full rows are gone. Her extras
+//     are toggles in the Extras row (off by default, the label under each), sent by id (`extraAssets`) before the
+//     hand-added extras, ≤ 5 together; the tags count them (imageSlotsOf — the same logic, her extras first).
 //   - PG1 (2026-10-19): the running card draws the worker's live progress (src/lib/progressView.ts) — the run view's gpu
 //     step names its generations row; useImage reads that row's progress from GET /api/swap/status with the same 3 s
 //     tick that reads the view; the card's bar fills by the worker's percent, its line reads
 //     "Qwen 2.1 · sampling 42 of 80 · stage 2 of 3 · 0:48", "usually 1:50" under it; the session tile's 2 px bar too.
 
-import { pickAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
+import { EXTRA_ROLE, extraLabelOf, pickAsset, type CharacterAsset, type CharacterRole, type CharacterWithAssets, type JobRole } from "@/lib/characters";
 import { estSwapSeconds, estSwapUsd } from "@/lib/pricing";
 import { runShortId } from "@/lib/displayIds";
 import { clock } from "@/components/trending/copy/copyModel";
 import { progressLine, progressOf, readProgress, type SwapProgress } from "@/lib/progressView";
 import { approxUsd, rateText, runHref, stepLinesOf, STUDIO_COPY, type StepLine } from "@/components/studio/studioView";
-import { pickOfAsset, prepCost, preparedOf, type Picks, type Prepared, type PrepareAnswer, type RolePick, type ViewLike } from "@/components/studio/prepareView";
+import { assetsOf, herAssetOf, herPictureCount, pickOfAsset, prepCost, preparedOf, slotChoicesOf, type Picks, type Prepared, type PrepareAnswer, type RolePick, type SlotChoiceGroup, type ViewLike } from "@/components/studio/prepareView";
 import type { StudioPhoto } from "@/components/studio/carouselView";
 import type { OpenedLine } from "@/components/studio/fromRow";
 import {
@@ -73,10 +81,10 @@ export const EXTRAS_MAX = 5;
 export const TASK_MAX = 2000;
 /** AR1: every picture of one swap, the photo included (swapGraph SWAP_LIMITS.pictures — the writer's MAX_IMAGES) */
 export const PICTURES_MAX = 10;
-/** AR1: her roles in the Image mode, in <imageN> order after the photo (swapGraph.swapRefsOf) */
-export const IMAGE_ROLES: readonly CharacterRole[] = ["face", "body", "expressions", "solo", "full"];
-/** AR1: the roles that go only when picked (they start out) */
-export const IMAGE_SHEET_ROLES: readonly CharacterRole[] = ["solo", "full"];
+/** the Image mode's three slots (EX1: positions, not kinds), in <imageN> order after the photo (swapGraph.swapRefsOf) */
+export const IMAGE_ROLES: readonly JobRole[] = ["face", "body", "expressions"];
+/** EX1: one of her extras toggled on in the Extras row (sent by id, its label with it) */
+export type HerExtra = { assetId: string; url: string; label: string };
 
 // ── the models (AR2) ─────────────────────────────────────────────────────────────────────────────────────────────────
 export type ImageModelKey = "qwen" | EditModelKey;
@@ -113,16 +121,24 @@ export const IMAGE_COPY = {
   photo: "Photo",
   photoLine: "The person in it is replaced by her. The photo stays as it is.",
   photoLinePhone: "The person in it is replaced by her.",
-  roles: { face: "Face", body: "Body", expressions: "Expressions", solo: "Solo", full: "Full" } as Record<CharacterRole, string>,
+  roles: { face: "Face", body: "Body", expressions: "Expressions", extra: "Extra" } as Record<CharacterRole, string>,
   /** AR1: the Face row's chip (Qwen 2.1's head swap is built on it) */
   faceNeeded: "needed by Qwen 2.1",
   faceNeededTip: "Qwen 2.1 swaps the head from this picture, so the face always goes.",
-  /** AR1: a role left out (the dashed tile's tip, the menu's row) */
-  leaveOut: "Leave it out",
+  /** AR1 / EX1: a slot with no picture (the dashed tile's tip, the menu's row) */
+  leaveOut: "No picture",
   leaveOutMeta: "Nothing goes in; the pictures after it move up one.",
-  leftOut: (role: string) => `${role}: left out · pick one to send it`,
-  toggleTip: (name: string) => `${name} · goes in · click again to leave it out`,
-  sheetsLine: "Solo and Full go only when you pick one.",
+  leftOut: (role: string) => `${role}: no picture goes in · pick one`,
+  /** EX1: a slot is a position — its tile opens the menu of all her pictures */
+  slotTip: (name: string, slot: string) => `${name} · in the ${slot} slot · click for all her pictures`,
+  /** EX1: under the slots, Qwen 2.1 only */
+  qwenFaceNote: "A tight face picture works best in the first slot (Qwen 2.1 swaps the head).",
+  /** EX1: her pictures in all (the slot menu's count) */
+  ofHers: (n: number) => `${n} of hers`,
+  /** EX1: the Extras row's toggles (her extras) */
+  herExtraOn: (label: string, tag: string) => `${label} · goes in as ${tag} · click to leave it out`,
+  herExtraOff: (label: string) => `${label} · click to send it`,
+  herExtrasFull: "Five extras in all: leave one out to add another.",
   picturesFull: `${PICTURES_MAX} pictures in all, the photo included: leave one out to add another.`,
   clothing: "Clothing",
   clothingModes: { pick: "Pick…", none: "None" },
@@ -133,7 +149,7 @@ export const IMAGE_COPY = {
   openLibrary: "Open the Library",
   extras: "Extras",
   extrasCount: (n: number) => `${n} of ${EXTRAS_MAX}`,
-  extrasLine: "Up to 5 more pictures: a prop, a pose, a place. Your notes say what each one is.",
+  extrasLine: "Up to 5 more pictures: her extras, a prop, a pose, a place. Your notes say what each one is.",
   extrasFull: "Five extras: remove one to add another.",
   extrasAdd: "Add an extra picture",
   remove: (tag: string) => `Remove ${tag}`,
@@ -227,7 +243,7 @@ export const IMAGE_COPY = {
 } as const;
 export const mpText = (mp: number): string => `${Number(mp.toFixed(2))} MP`;
 
-// ── her pictures (AR1: Face · Body · Expressions · Solo · Full — each a choice) ─────────────────────────────────────────
+// ── her pictures (EX1: the Face · Body · Expressions slots are positions; her extras toggles) ─────────────────────────────
 export const tagOf = (n: number): string => `<image${n}>`;
 const ORDINAL_TAGS = ["1st", "2nd", "3rd"];
 /** AR2: picture n (1-based) as the model's prompt names it — Qwen <image2>, a plain list "2nd" (the writer says "the
@@ -239,8 +255,10 @@ export function tagFor(naming: ImageModelView["naming"], n: number): string {
 }
 const ORDINAL_WORDS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth", "thirteenth", "fourteenth"];
 /** what goes and its number (AR1 — the fixed order swapGraph.swapRefsOf keeps for what is present): the photo
- *  <image1>, then her face, body, expressions, solo, full that go, the clothing when it goes, the extras — numbered 1..N
- *  with no gaps. `room` = how many more pictures fit (≤ 10 in all, the photo included). */
+ *  <image1>, then the Face, Body and Expressions slots that hold a picture, the clothing when it goes, the extras (EX1:
+ *  hers first, then the hand-added — `extras` counts both) — numbered 1..N with no gaps. `room` = how many more pictures
+ *  fit (≤ 10 in all, the photo included). `said` names a slot holding another kind of her picture by what it is
+ *  (`her "Full sheet"`) when `c` is given. */
 export type ImageSlots = {
   tags: Partial<Record<CharacterRole | "photo" | "clothing", string>>;
   extras: string[];
@@ -249,10 +267,16 @@ export type ImageSlots = {
   /** the placeholder's words: "<image1> is the photo, <image2> her face, …" */
   said: string;
 };
-const SAID: Record<CharacterRole | "photo" | "clothing", string> = {
-  photo: "the photo", face: "her face", body: "her body", expressions: "her expressions", solo: "her solo sheet", full: "her full sheet", clothing: "the clothing",
+const SAID: Record<JobRole | "photo" | "clothing", string> = {
+  photo: "the photo", face: "her face", body: "her body", expressions: "her expressions", clothing: "the clothing",
 };
-export function imageSlotsOf(o: { picks: Picks; clothing: boolean; extras: number; /** AR2: the model's naming and cap (Qwen's by default) */ naming?: ImageModelView["naming"]; max?: number }): ImageSlots {
+/** EX1: a slot's picture in words when it is another kind of hers (`her "Full sheet"`, `her body picture`), else null */
+const CROSS_SAID: Record<CharacterRole, string> = { face: "her face picture", body: "her body picture", expressions: "her expression sheet", extra: "" };
+function crossSaid(slot: JobRole, a: CharacterAsset | null): string | null {
+  if (!a || a.role === slot) return null;
+  return a.role === EXTRA_ROLE ? `her "${extraLabelOf(a)}"` : CROSS_SAID[a.role];
+}
+export function imageSlotsOf(o: { picks: Picks; clothing: boolean; extras: number; /** AR2: the model's naming and cap (Qwen's by default) */ naming?: ImageModelView["naming"]; max?: number; /** EX1: her, for the words of a slot holding another kind */ c?: CharacterWithAssets | null }): ImageSlots {
   const naming = o.naming ?? "qwen";
   const max = o.max ?? PICTURES_MAX;
   const tags: ImageSlots["tags"] = {};
@@ -260,12 +284,12 @@ export function imageSlotsOf(o: { picks: Picks; clothing: boolean; extras: numbe
   let n = 0;
   // a plain list is named in words ("the first picture is the photo, the second her face"); the tokens as they read
   const word = (k: number) => (naming === "ordinal" ? (k === 1 ? "the first picture" : `the ${ORDINAL_WORDS[k - 1] ?? `${k}th`}`) : tagFor(naming, k));
-  const put = (k: CharacterRole | "photo" | "clothing") => {
+  const put = (k: JobRole | "photo" | "clothing", what?: string | null) => {
     tags[k] = tagFor(naming, ++n);
-    said.push(`${word(n)} ${n === 1 ? "is " : ""}${SAID[k]}`);
+    said.push(`${word(n)} ${n === 1 ? "is " : ""}${what ?? SAID[k]}`);
   };
   put("photo");
-  for (const role of IMAGE_ROLES) if (o.picks[role]) put(role);
+  for (const role of IMAGE_ROLES) if (o.picks[role]) put(role, o.c ? crossSaid(role, herAssetOf(o.c, o.picks[role])) : null);
   if (o.clothing) put("clothing");
   const first = n + 1;
   const extras = Array.from({ length: Math.max(0, Math.min(o.extras, EXTRAS_MAX, max - n)) }, () => tagFor(naming, ++n));
@@ -282,50 +306,119 @@ export function imageTokenThumbs(o: {
   /** AR2: the model's naming — a plain list has no tokens in its prompt (no chips) */
   naming?: ImageModelView["naming"];
   max?: number;
+  /** EX1: her extras toggled on (they come before the hand-added extras) */
+  herExtras?: readonly HerExtra[];
+  /** EX1: her, for a slot holding another kind of hers (the chip says what it is: `her "Full sheet" in the face slot`) */
+  c?: CharacterWithAssets | null;
 }): Record<string, { thumb: string | null; title: string }> {
   const out: Record<string, { thumb: string | null; title: string }> = {};
   if (o.naming === "ordinal") return out;
-  const t = imageSlotsOf({ picks: o.picks, clothing: !!o.clothSent, extras: o.extras.length, naming: o.naming, max: o.max });
+  const all = allExtrasOf(o.herExtras ?? [], o.extras);
+  const t = imageSlotsOf({ picks: o.picks, clothing: !!o.clothSent, extras: all.length, naming: o.naming, max: o.max });
   out[t.tags.photo as string] = { thumb: o.photo?.url ?? null, title: o.photo ? `The photo${o.photo.name ? ` · ${o.photo.name}` : ""}` : "The photo" };
   for (const role of IMAGE_ROLES) {
     const p = o.picks[role];
     const tag = t.tags[role];
-    if (p && tag) out[tag] = { thumb: p.url, title: `Her ${IMAGE_COPY.roles[role].toLowerCase()}${p.name ? ` · ${p.name}` : ""}` };
+    if (!p || !tag) continue;
+    const cross = o.c ? crossSaid(role, herAssetOf(o.c, p)) : null;
+    out[tag] = { thumb: p.url, title: cross ? `${cross} in the ${IMAGE_COPY.roles[role].toLowerCase()} slot` : `Her ${IMAGE_COPY.roles[role].toLowerCase()}${p.name ? ` · ${p.name}` : ""}` };
   }
   if (t.tags.clothing && o.clothSent) out[t.tags.clothing] = { thumb: o.clothSent.url, title: `Clothing${o.clothSent.name ? ` · ${o.clothSent.name}` : ""}` };
-  o.extras.forEach((x, i) => { if (t.extras[i]) out[t.extras[i]] = { thumb: x.url, title: `Extra · ${x.name}` }; });
+  all.forEach((x, i) => { if (t.extras[i]) out[t.extras[i]] = { thumb: x.url, title: `Extra · ${x.name}` }; });
   return out;
 }
+/** EX1: every extra that goes, in order — hers (by label) first, then the hand-added (≤ 5 together) */
+export const allExtrasOf = (her: readonly HerExtra[], extras: readonly Extra[]): Extra[] =>
+  [...her.map((x) => ({ url: x.url, name: x.label })), ...extras].slice(0, EXTRAS_MAX);
 /** the clothing's tag and the extras' tags, in order (an empty slot is left out — the message script's rule) */
 export function imageTagsOf(o: { clothing: boolean; extras: number; picks: Picks; naming?: ImageModelView["naming"]; max?: number }): { clothing: string | null; extras: string[] } {
   const t = imageSlotsOf({ picks: o.picks, clothing: o.clothing, extras: o.extras, naming: o.naming, max: o.max });
   return { clothing: t.tags.clothing ?? null, extras: t.extras };
 }
-/** the slots' defaults: per role pickAsset's picture for the Qwen 2.1 worker (tagged with it → tagged "image" → ★) — the
- *  character node's rule for the Image built-in's swap step; AR1: the sheets start out (null — they go only when picked) */
+/** the slots' defaults: per slot pickAsset's picture of its kind for the Qwen 2.1 worker (tagged with it → tagged
+ *  "image" → ★) — the character node's rule for the Image built-in's swap step */
 export function imageDefaultPicks(c: CharacterWithAssets): Picks {
   const out: Picks = {};
   for (const role of IMAGE_ROLES) {
-    if (IMAGE_SHEET_ROLES.includes(role)) {
-      out[role] = null;
-      continue;
-    }
     const won = pickAsset(c, role, { model: IMAGE_WORKER, kind: "image" });
     out[role] = won ? pickOfAsset(won.asset, won.rule) : null;
   }
   return out;
 }
-/** AR1: what Prepare and Run send per role — an asset id (a URL for a Library / Upload pick), or null = not sent; the
- *  face is never null for Qwen (left out when there is none: the run refuses in Qwen's words) — AR2: for an edit model
- *  (`faceFree`) a face left out is null too */
-export function refAssetsOf(picks: Picks, o: { faceFree?: boolean } = {}): Partial<Record<CharacterRole, string | null>> {
-  const out: Partial<Record<CharacterRole, string | null>> = {};
+/** AR1: what Prepare and Run send per slot — an asset id of hers, any kind (a URL for a Library / Upload pick), or null =
+ *  not sent; the face is never null for Qwen (left out when there is none: the run refuses in Qwen's words) — AR2: for
+ *  an edit model (`faceFree`) a face left out is null too */
+export function refAssetsOf(picks: Picks, o: { faceFree?: boolean } = {}): Partial<Record<JobRole, string | null>> {
+  const out: Partial<Record<JobRole, string | null>> = {};
   for (const role of IMAGE_ROLES) {
     const p = picks[role];
     if (p) out[role] = p.assetId ?? p.url;
     else if (role !== "face" || o.faceFree) out[role] = null;
   }
   return out;
+}
+
+// ── EX1: a slot is a POSITION — its tile (the picture in it) and its menu (all of her pictures) ────────────────────────
+/** the thumb's width for a picture at 56 high: her kind's (face 40 · body 52 · sheet 84), an extra by its shape (40–84) */
+export function slotThumbWidth(a: Pick<CharacterAsset, "role" | "width" | "height"> | null, slot: JobRole, phone = false): number {
+  const base: Record<JobRole, number> = phone ? { face: 46, body: 60, expressions: 96 } : { face: 40, body: 52, expressions: 84 };
+  if (!a) return base[slot];
+  if (a.role !== EXTRA_ROLE) return base[a.role as JobRole];
+  const h = phone ? 64 : 56;
+  const ar = a.width && a.height ? a.width / a.height : 1;
+  return Math.round(Math.min(phone ? 96 : 84, Math.max(phone ? 46 : 40, h * ar)));
+}
+export type ImageSlotRow = {
+  role: JobRole; label: string; tag: string;
+  /** the picture in the slot (null = the dashed "No picture" tile) */
+  cur: { url: string; title: string; star: boolean; fromRun: boolean; width: number; widthPhone: number; /** an extra's label / another kind's name under the tile */ caption: string | null } | null;
+  emptyTitle: string; more: string; moreLabel: string;
+  /** the Face on Qwen 2.1: its chip, and no "No picture" */
+  locked: boolean;
+};
+/** a slot's row (EX1): its label, its tag (only when a picture goes), the picture in it — one of hers of any kind (an
+ *  extra shows its label under the tile, another kind its name: "Body"), a Library / Upload pick, or "from the run" —,
+ *  else the dashed tile; `+N` = the rest of her pictures, Library…, Upload */
+export function imageSlotRowOf(c: CharacterWithAssets | null, role: JobRole, cur: RolePick | null | undefined, tag: string, m: Pick<ImageModelView, "edit"> = IMAGE_MODELS[0]): ImageSlotRow {
+  const label = IMAGE_COPY.roles[role];
+  const a = herAssetOf(c, cur ?? null);
+  const total = herPictureCount(c);
+  const hidden = Math.max(0, total - (a ? 1 : 0));
+  const name = a ? (a.role === EXTRA_ROLE ? extraLabelOf(a) : a.label?.trim() || a.name?.trim() || IMAGE_COPY.roles[a.role]) : (cur?.name ?? label);
+  const caption = a ? (a.role === EXTRA_ROLE ? extraLabelOf(a) : a.role !== role ? IMAGE_COPY.roles[a.role] : null) : null;
+  return {
+    role, label, tag: cur ? tag : "",
+    cur: cur ? {
+      url: cur.url,
+      title: cur.fromRun ? `${name} · ${STUDIO_COPY.fromRun}` : IMAGE_COPY.slotTip(name, label),
+      star: !!a && a.role !== EXTRA_ROLE && a.is_default,
+      fromRun: !!cur.fromRun,
+      width: slotThumbWidth(a, role),
+      widthPhone: slotThumbWidth(a, role, true),
+      caption,
+    } : null,
+    emptyTitle: IMAGE_COPY.leftOut(label),
+    more: STUDIO_COPY.more(hidden),
+    moreLabel: STUDIO_COPY.moreLabel(hidden),
+    locked: role === "face" && m.edit === null,
+  };
+}
+export type ImageSlotMenu = {
+  title: string; tag: string; count: string; groups: SlotChoiceGroup[];
+  /** "No picture" (null on the Face for Qwen 2.1 — its head swap is built on it) */
+  none: { label: string; meta: string; on: boolean } | null;
+};
+/** a slot's menu (EX1 — the Video mode's SlotMenuBody pattern): ALL her pictures grouped (prepareView.slotChoicesOf: the
+ *  slot's kind ★ first, the other kinds, her extras by label), then No picture (not on Qwen 2.1's Face), Library…, Upload */
+export function imageSlotMenuOf(c: CharacterWithAssets | null, role: JobRole, cur: RolePick | null | undefined, tag: string, m: Pick<ImageModelView, "edit"> = IMAGE_MODELS[0]): ImageSlotMenu {
+  const locked = role === "face" && m.edit === null;
+  return {
+    title: IMAGE_COPY.roles[role],
+    tag: cur ? tag : "",
+    count: IMAGE_COPY.ofHers(herPictureCount(c)),
+    groups: slotChoicesOf(c, role, cur),
+    none: locked ? null : { label: IMAGE_COPY.leaveOut, meta: IMAGE_COPY.leaveOutMeta, on: !cur },
+  };
 }
 
 // ── the clothing (Pick… · None) ─────────────────────────────────────────────────────────────────────────────────────
@@ -349,21 +442,44 @@ export function clothingLineOf(cl: Clothing, def: OutfitPick | null): { head: st
 // ── the extras ───────────────────────────────────────────────────────────────────────────────────────────────────────
 export type Extra = { url: string; name: string };
 export type ExtraTile = { key: string; url: string; name: string; tag: string };
-/** the extras' tiles with the tags they are read as (AR1: after her pictures that go and the clothing); one more fits
- *  while there are fewer than 5 and the 10-picture rule leaves room (`full` = the words when it does not) */
-export function extraTilesOf(extras: readonly Extra[], clothingGoes: boolean, picks: Picks, m: Pick<ImageModelView, "naming" | "max"> = IMAGE_MODELS[0]): { tiles: ExtraTile[]; canAdd: boolean; count: string; full: string } {
-  const list = extras.slice(0, EXTRAS_MAX);
-  const t = imageSlotsOf({ picks, clothing: clothingGoes, extras: list.length, naming: m.naming, max: m.max });
-  const canAdd = list.length < EXTRAS_MAX && t.room > 0;
+/** EX1: one of her extras as a toggle in the Extras row (off by default; its label under it; its tag when it goes) */
+export type HerExtraToggle = { assetId: string; url: string; label: string; on: boolean; tag: string; title: string; width: number };
+/** the Extras row (EX1): her extras as toggles (by label, A–Z — the slot menu's order), then the hand-added extras' tiles
+ *  with the tags they are read as (after her pictures that go, the clothing and her extras that go); one more fits while
+ *  there are fewer than 5 in all (hers + the others) and the model's picture cap leaves room (`full` = the words when it
+ *  does not) */
+export function extraTilesOf(extras: readonly Extra[], clothingGoes: boolean, picks: Picks, m: Pick<ImageModelView, "naming" | "max"> = IMAGE_MODELS[0], her: { c?: CharacterWithAssets | null; on?: readonly HerExtra[] } = {}): {
+  tiles: ExtraTile[]; toggles: HerExtraToggle[]; canAdd: boolean; count: string; full: string;
+} {
+  const on = (her.on ?? []).slice(0, EXTRAS_MAX);
+  const list = extras.slice(0, Math.max(0, EXTRAS_MAX - on.length));
+  const t = imageSlotsOf({ picks, clothing: clothingGoes, extras: on.length + list.length, naming: m.naming, max: m.max });
+  const n = on.length + list.length;
+  const canAdd = n < EXTRAS_MAX && t.room > 0;
+  const mine = her.c ? [...assetsOf(her.c, EXTRA_ROLE)].sort((a, b) => extraLabelOf(a).localeCompare(extraLabelOf(b), "en", { sensitivity: "base", numeric: true })) : [];
+  const toggles: HerExtraToggle[] = mine.map((a) => {
+    const k = on.findIndex((x) => x.assetId === a.id);
+    const tag = k >= 0 ? (t.extras[k] ?? "") : "";
+    const label = extraLabelOf(a);
+    // at least the hand-added extras' 56 (its <imageN> tag fits), wider for a sheet
+    return { assetId: a.id, url: a.url, label, on: k >= 0, tag, title: k >= 0 ? IMAGE_COPY.herExtraOn(label, tag) : IMAGE_COPY.herExtraOff(label), width: Math.max(56, slotThumbWidth(a, "body")) };
+  });
   return {
-    tiles: list.map((x, i) => ({ key: `${i}:${x.url}`, url: x.url, name: x.name, tag: t.extras[i] ?? "" })),
+    tiles: list.map((x, i) => ({ key: `${i}:${x.url}`, url: x.url, name: x.name, tag: t.extras[on.length + i] ?? "" })),
+    toggles,
     canAdd,
-    count: IMAGE_COPY.extrasCount(list.length),
-    full: list.length >= EXTRAS_MAX ? IMAGE_COPY.extrasFull : m.max === PICTURES_MAX ? IMAGE_COPY.picturesFull : IMAGE_COPY.picturesFullOf(m.max),
+    count: IMAGE_COPY.extrasCount(n),
+    full: n >= EXTRAS_MAX ? IMAGE_COPY.extrasFull : m.max === PICTURES_MAX ? IMAGE_COPY.picturesFull : IMAGE_COPY.picturesFullOf(m.max),
   };
 }
-/** one more extra (a sixth is refused — the workflow's `extras` takes 5) */
-export const withExtra = (extras: readonly Extra[], x: Extra): Extra[] => (extras.length >= EXTRAS_MAX || extras.some((e) => e.url === x.url) ? [...extras] : [...extras, x]);
+/** one more extra (a sixth is refused — the workflow's `extras` takes 5; EX1: `herCount` of hers already go) */
+export const withExtra = (extras: readonly Extra[], x: Extra, herCount = 0): Extra[] => (extras.length + herCount >= EXTRAS_MAX || extras.some((e) => e.url === x.url) ? [...extras] : [...extras, x]);
+/** EX1: her extras with one toggled (on → off; off → on at the end, while fewer than 5 extras go in all); the rest kept */
+export function toggledHerExtras(on: readonly HerExtra[], a: Pick<CharacterAsset, "id" | "url" | "label" | "name">, othersCount: number): HerExtra[] {
+  if (on.some((x) => x.assetId === a.id)) return on.filter((x) => x.assetId !== a.id);
+  if (on.length + othersCount >= EXTRAS_MAX) return [...on];
+  return [...on, { assetId: a.id, url: a.url, label: extraLabelOf(a) }];
+}
 
 // ── the settings ─────────────────────────────────────────────────────────────────────────────────────────────────────
 export type ImageSettings = { steps: number; batch: number; seed: string; lut: number; megapixels: number | null };
@@ -413,7 +529,7 @@ export function imageRateFromEstimate(est: { steps?: readonly { key?: unknown; k
 /** every picture that would go (the photo, her roles that go, the clothing, the extras) — uncapped: an edit model with a
  *  smaller cap than what is picked says how many to leave out (overMaxOf) */
 export const picturesCountOf = (o: { picks: Picks; clothing: boolean; extras: number }): number =>
-  1 + IMAGE_ROLES.filter((r) => !!o.picks[r]).length + (o.clothing ? 1 : 0) + Math.min(o.extras, EXTRAS_MAX);
+  1 + IMAGE_ROLES.filter((r) => !!o.picks[r]).length + (o.clothing ? 1 : 0) + Math.min(o.extras, EXTRAS_MAX); // EX1: `extras` = hers + the others
 /** the model takes fewer pictures than are picked → the words (Prepare and Run wait), else null */
 export function overMaxOf(m: ImageModelView, n: number): string | null {
   return n > m.max ? IMAGE_COPY.overMax(m.label, m.max, n) : null;
@@ -500,20 +616,24 @@ export type ImagePrepareBody = {
   character_id: string;
   /** a wardrobe outfit's id (Pick…), else null (None) */
   outfit_id: string | null;
-  /** her pictures per role: an asset id or a URL; null = not sent (AR1 — every role but the face) */
-  pictures: Partial<Record<CharacterRole, string | null>>;
+  /** her picture per slot: an asset id of hers (any kind — EX1) or a URL; null = not sent (AR1 — every slot but the face) */
+  pictures: Partial<Record<JobRole, string | null>>;
+  /** EX1: her extras by id (→ `extraAssets`), before `extras` */
+  extra_assets?: string[];
   extras: string[];
   /** → `task` (the notes) */
   task?: string;
   id?: string;
   dry_run?: boolean;
 };
-export function imagePrepareBodyOf(s: { photo: string; characterId: string; picks: Picks; outfitId: string | null; extras: readonly Extra[]; task: string; id?: string; /** AR2 */ model?: ImageModelKey; edit?: EditChoices }): ImagePrepareBody {
+export function imagePrepareBodyOf(s: { photo: string; characterId: string; picks: Picks; outfitId: string | null; extras: readonly Extra[]; task: string; id?: string; /** AR2 */ model?: ImageModelKey; edit?: EditChoices; /** EX1 */ herExtras?: readonly HerExtra[] }): ImagePrepareBody {
   const m = imageModelOf(s.model ?? "qwen");
   const pictures: ImagePrepareBody["pictures"] = refAssetsOf(s.picks, { faceFree: !faceRequired(m) });
   const task = s.task.trim();
+  const her = (s.herExtras ?? []).slice(0, EXTRAS_MAX).map((x) => x.assetId);
   return {
-    workflow: m.workflow, photo: s.photo, character_id: s.characterId, outfit_id: s.outfitId, pictures, extras: s.extras.slice(0, EXTRAS_MAX).map((x) => x.url),
+    workflow: m.workflow, photo: s.photo, character_id: s.characterId, outfit_id: s.outfitId, pictures, ...(her.length ? { extra_assets: her } : {}),
+    extras: s.extras.slice(0, Math.max(0, EXTRAS_MAX - her.length)).map((x) => x.url),
     ...(task ? { task } : {}), ...(s.id ? { id: s.id } : {}),
     ...(m.edit ? { model: m.edit.id, settings: editSettingsBody(m.edit, s.edit?.[m.edit.key]) } : {}),
   };
@@ -525,6 +645,7 @@ export function imageWorkflowInputsOf(b: ImagePrepareBody): Obj {
     photo: b.photo,
     characterId: b.character_id,
     ...(Object.keys(b.pictures).length ? { refAssets: { ...b.pictures } } : {}),
+    ...(b.extra_assets?.length ? { extraAssets: [...b.extra_assets] } : {}),
     outfitId: b.outfit_id,
     ...(b.extras.length ? { extras: [...b.extras] } : {}),
     ...(b.task ? { task: b.task } : {}),
@@ -533,7 +654,7 @@ export function imageWorkflowInputsOf(b: ImagePrepareBody): Obj {
 }
 export const IMAGE_NOTES = {
   replaced: (role: string) => `The ${role} is the one the workflow picked.`,
-  roles: { face: "face picture", body: "body picture", expressions: "expression sheet", solo: "solo sheet", full: "full sheet" } as Record<CharacterRole, string>,
+  roles: { face: "face picture", body: "body picture", expressions: "expression sheet", extra: "extra" } as Record<CharacterRole, string>,
   defaultOutfit: (name: string) => `Her ★ default outfit ${name} went in as <image5>: the Image workflow sends it when none is picked.`,
 };
 const outOf = (v: ViewLike, key: string): Obj => {
@@ -574,8 +695,9 @@ export type ImagePrepared = {
 };
 /** what the prepared prompt was written from: a change after Prepare adds a one-line note (CLAUDE.md round 10: "an outfit,
  *  model or note change after Prepare gets a one-line note") */
-export function imageSigOf(o: { photo: string | null; picks: Picks; clothing: string | null; extras: readonly Extra[] }): string {
-  return JSON.stringify([o.photo, IMAGE_ROLES.map((r) => o.picks[r]?.url ?? null), o.clothing, o.extras.map((x) => x.url)]);
+export function imageSigOf(o: { photo: string | null; picks: Picks; clothing: string | null; extras: readonly Extra[]; /** EX1 */ herExtras?: readonly HerExtra[] }): string {
+  const base: unknown[] = [o.photo, IMAGE_ROLES.map((r) => o.picks[r]?.url ?? null), o.clothing, o.extras.map((x) => x.url)];
+  return JSON.stringify(o.herExtras?.length ? [...base, o.herExtras.map((x) => x.url)] : base);
 }
 /** Prepare's phase (Video's PrepPhase without a model: the Image mode has one) */
 export type ImagePrepPhase = { state: "idle" } | { state: "preparing"; runId: string; steps: StepLine[] } | { state: "failed"; words: string; runId: string | null };
@@ -627,18 +749,23 @@ export function imageRunBodyOf(s: {
   photo: string; characterId: string; picks: Picks; outfitId: string | null; extras: readonly Extra[]; task: string; prompt: string; settings: ImageSettings;
   /** AR2: the model on the switch (absent = Qwen 2.1) and the edit models' settings */
   model?: ImageModelKey; edit?: EditChoices;
+  /** EX1: her extras toggled on (by id, before the extras) */
+  herExtras?: readonly HerExtra[];
 }, id: string): { ref: ImageWorkflow; body: { inputs: Obj; characterId: string; id: string } } {
   const m = imageModelOf(s.model ?? "qwen");
-  const refAssets = refAssetsOf(s.picks, { faceFree: !faceRequired(m) }); // AR1: every role explicit — null = not sent
+  const refAssets = refAssetsOf(s.picks, { faceFree: !faceRequired(m) }); // AR1: every slot explicit — null = not sent
   const task = s.task.trim();
+  const her = (s.herExtras ?? []).slice(0, EXTRAS_MAX).map((x) => x.assetId);
+  const hand = s.extras.slice(0, Math.max(0, EXTRAS_MAX - her.length)).map((x) => x.url);
   if (m.edit) {
     // AR2: ONE run of builtin:image-edit — the same pictures and words, the model and its settings (no steps / batch / seed)
     const inputs: Obj = {
       photo: s.photo,
       characterId: s.characterId,
       refAssets,
+      ...(her.length ? { extraAssets: her } : {}),
       outfitId: s.outfitId,
-      ...(s.extras.length ? { extras: s.extras.slice(0, EXTRAS_MAX).map((x) => x.url) } : {}),
+      ...(hand.length ? { extras: hand } : {}),
       ...(task ? { task } : {}),
       prompt: s.prompt,
       model: m.edit.id,
@@ -652,8 +779,9 @@ export function imageRunBodyOf(s: {
     photo: s.photo,
     characterId: s.characterId,
     ...(Object.keys(refAssets).length ? { refAssets } : {}),
+    ...(her.length ? { extraAssets: her } : {}),
     outfitId: s.outfitId,
-    ...(s.extras.length ? { extras: s.extras.slice(0, EXTRAS_MAX).map((x) => x.url) } : {}),
+    ...(hand.length ? { extras: hand } : {}),
     ...(task ? { task } : {}),
     prompt: s.prompt,
     steps: st.steps,
@@ -776,8 +904,10 @@ export function imageSessionOf(runs: readonly ImageRun[], currentId: string | nu
 
 // ── Reuse: a run's view → the page ───────────────────────────────────────────────────────────────────────────────────
 export type ImageReuse = {
-  /** AR1: a role the run left out = null; a role the run's inputs do not name = absent (her default) */
-  photo: string | null; characterId: string | null; refs: Partial<Record<CharacterRole, string | null>>; outfit: OutfitPick | null; extras: Extra[]; task: string; prompt: string;
+  /** AR1: a slot the run left out = null; a slot the run's inputs do not name = absent (her default) */
+  photo: string | null; characterId: string | null; refs: Partial<Record<JobRole, string | null>>; outfit: OutfitPick | null; extras: Extra[]; task: string; prompt: string;
+  /** EX1: her extras the run sent (their ids, in order) */
+  herExtras: string[];
   settings: ImageSettings;
   /** AR2: the model it ran on and, for an edit model, its settings */
   model: ImageModelKey;
@@ -809,6 +939,7 @@ export function imageReuseOf(v: Obj): ImageReuse {
     refs,
     outfit: outfitId ? { id: outfitId, url: o && typeof o.url === "string" ? o.url : "", name: o && typeof o.name === "string" ? o.name : IMAGE_COPY.clothing } : null,
     extras,
+    herExtras: Array.isArray(inputs.extraAssets) ? (inputs.extraAssets as unknown[]).filter((x): x is string => typeof x === "string" && !!x) : [],
     task: str(inputs.task),
     prompt: str(inputs.prompt) || str(out(IMAGE_PROMPT_STEP).prompt),
     settings: looseImageSettings({ steps: inputs.steps, batch: inputs.batch, seed: inputs.seed, lut: inputs.lutStrength, megapixels: inputs.megapixels }),

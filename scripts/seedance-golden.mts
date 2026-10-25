@@ -278,6 +278,29 @@ for (const short of RUNS) {
   check("R no speech → NO SPEECH DETECTED", run("seedance/transcript-pick", { a: { language: "none", speech: false, turns: [] }, b: null }).transcript === "NO SPEECH DETECTED");
 }
 
+// ── E (EX2, 2026-10-25): her extras — references after the outfit, each named by its label, ≤ the model's 30 ──────────
+{
+  const U_ = "https://storage.realstagram.ai/characters/u/c/refs";
+  const job = { characters: [{ name: "Elena", gender: "female", face: { url: `${U_}/xf.png` }, expressions: { url: `${U_}/e.png` }, outfit: { url: "https://storage.realstagram.ai/wardrobe/u/o.jpg" } }] };
+  const extras = [{ url: `${U_}/xt.png`, label: "Tattoo on her left wrist", assetId: "xt" }, { url: `${U_}/xs.webp`, label: "Solo sheet", assetId: "xs" }, { url: `${U_}/xt2.png`, label: "Tattoo on her left wrist", assetId: "xt2" }];
+  const plan = run("seedance/plan", { clip: "https://storage.realstagram.ai/u/reel.mp4", seconds: 9, job, references: { outfit: { name: "Red dress" } }, voice: null, override: null, extras });
+  check("E plan: her extras after the outfit (no body picture = one number fewer), each named by its label — the writer reads what a picture is for from its name; a second of the same name gets -2",
+    same(plan.assets.images.map((x: Any) => [x.role, x.name]), [["face", "face-ref.png"], ["expressions", "face-angles-ref.png"], ["outfit", "outfit-red-dress.jpg"], ["extra", "tattoo-on-her-left-wrist.png"], ["extra", "solo-sheet.webp"], ["extra", "tattoo-on-her-left-wrist-2.png"]]), plan.assets.images);
+  const bm = run("seedance/brief-message", {
+    contract: T.METAPROMPT_BRIEF, guide: T.SEEDANCE_GUIDE, assets: plan.assets, seconds: 9, width: 1080, height: 1920,
+    description: "A woman walks.", transcript: "NO SPEECH DETECTED", heard: null, notes: "Copy the clip.", duration: "auto", ratio: "9:16",
+  });
+  check("E the director's facts list them by name and citation (@Image 4–6), and each is an attachment of its own",
+    /image_4 +-> @Image 4 +tattoo-on-her-left-wrist\.png/.test(bm.facts) && /image_5 +-> @Image 5 +solo-sheet\.webp/.test(bm.facts) && /image_6 +-> @Image 6 +tattoo-on-her-left-wrist-2\.png/.test(bm.facts) &&
+      (bm.parts as Any[]).filter((x) => typeof x.text === "string" && /^attachment \d+ = image_\d+ \(/.test(x.text)).length === 6, bm.facts);
+  const st = run("seedance/settings", { checked: true, assets: plan.assets, prompt: "@Image 1 is her; @Image 4 on her wrist.", duration: "auto", clipSeconds: 9 });
+  check("E settings: reference_images in citation order, her extras last; the wire grammar", same(st.images, [`${U_}/xf.png`, `${U_}/e.png`, "https://storage.realstagram.ai/wardrobe/u/o.jpg", `${U_}/xt.png`, `${U_}/xs.webp`, `${U_}/xt2.png`]) && st.prompt === "@Image1 is her; @Image4 on her wrist.", st.images);
+  const many = Array.from({ length: 27 }, (_, i) => ({ url: `${U_}/m${i}.png`, label: `Extra ${i}` }));
+  check("E plan: past the model's 30 pictures → refused in words, before anything is paid", /Seedance 2\.5 takes at most 30 pictures; this run has 31\. Leave out 1 of her extras\./.test(runErr("seedance/plan", { clip: "https://storage.realstagram.ai/u/reel.mp4", job: { characters: [{ ...job.characters[0], body: { url: `${U_}/b.png` } }] }, extras: many })));
+  const none = run("seedance/plan", { clip: "https://storage.realstagram.ai/u/reel.mp4", seconds: 9, job, references: {}, voice: null, override: null });
+  check("E no extras = the plan as before (face, expressions, outfit)", same(none.assets.images.map((x: Any) => x.role), ["face", "expressions", "outfit"]));
+}
+
 // ── W ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 {
   const B = await import("@/lib/workflows/builtins");

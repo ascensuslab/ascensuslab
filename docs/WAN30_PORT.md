@@ -376,6 +376,13 @@ from Gemini to inputs:
 for the MCP's single-reel `generate_video` and `compose_prompt` (act.ts / prompt.ts — not workflows; a follow-up). The parity golden proves the one-call run ships today's Wan body byte for
 byte when its size inputs = what today's body call answers (and `picture only` = today's failed body call).
 
+**EX2 (2026-10-25) — her extras ride as props.** A character's Extras pictures (a sheet, an angle, a tattoo — each with
+its label) reach Wan as labelled references: the workflow character node's `extrasAsProps` (the Video built-in's who
+step) puts Subject 1's extras into `job.props` FIRST, before the run's own props, ≤ MAX_PROPS 6 together — so compose's
+`uploads()` numbers them like any prop (after the background) and the PROP line carries the label. Nothing in
+`src/lib/wan/**` changed; `npm run wan:golden` 7/7 byte for byte (the parity golden ships 07-props with its first reference
+as her extra = the golden prompt).
+
 ## After the slices (Fable)
 Gate 3 live run on Daniel's go, `webhook_url` confirmation, direct-R2 `refers`
 experiment, docs (`REPORT.md`, `CLAUDE.md`, `docs/TO_IMPLEMENT.md`), memory, the push.

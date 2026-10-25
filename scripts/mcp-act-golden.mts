@@ -558,8 +558,23 @@ for (const [tool, args, est] of [
   reset();
   const bad = await h.call("generate_image", { character_id: ARIA, canvas_url: "https://evil.example/p.jpg", task: "" });
   check("C generate_image: a foreign canvas → refused before the guard", bad.isError === true && at("guard:") < 0 && /canvas_url/.test(text(bad)));
-  const badPick = await h.call("generate_image", { character_id: ARIA, canvas_url: canvas, task: "", ref_assets: { body: F1 } });
-  check("C generate_image: a picked asset of another role → resolveSwapSlots' words before the guard", badPick.isError === true && at("guard:") < 0, text(badPick));
+  // EX1 (2026-10-25): a slot is a POSITION — a picture of hers of another kind is taken (her face in the body slot); a
+  // picture that is not hers (Bea's face) is refused in resolveSwapSlots' words before the guard; her extras by id
+  // (character_extras) must be her EXTRA pictures
+  const otherKind = await h.call("generate_image", { character_id: ARIA, canvas_url: canvas, task: "", ref_assets: { body: F1 } });
+  check("C EX1 generate_image: a picture of hers of another kind (her face in the body slot) → taken (a slot is a position)", otherKind.isError !== true, text(otherKind));
+  reset();
+  const badPick = await h.call("generate_image", { character_id: ARIA, canvas_url: canvas, task: "", ref_assets: { body: BEAF } });
+  check("C generate_image: a picked picture that is not hers → resolveSwapSlots' words before the guard", badPick.isError === true && at("guard:") < 0 && /isn't Aria's/.test(text(badPick)), text(badPick));
+  reset();
+  const notExtra = await h.call("generate_image", { character_id: ARIA, canvas_url: canvas, task: "", character_extras: [F2] });
+  check("C EX1 generate_image: character_extras naming a picture of hers that is no extra → refused in words before the guard", notExtra.isError === true && at("guard:") < 0 && /That extra isn't Aria's/.test(text(notExtra)), text(notExtra));
+  const XTRA = "a0000000-0000-4000-8000-0000000000e7";
+  db.tables.character_assets.push({ id: XTRA, character_id: ARIA, user_id: UID, role: "extra", url: `${S}/characters/${UID}/${ARIA}/refs/full.jpg`, name: "full.jpg", width: null, height: null, is_default: false, sort: 0, created_at: "2026-09-01T00:00:00Z", label: "Full sheet" });
+  reset();
+  const withHer = await h.call("generate_image", { character_id: ARIA, canvas_url: canvas, task: "", ref_assets: { face: XTRA }, character_extras: [XTRA] });
+  check("C EX1 generate_image: her full-sheet extra as the face + character_extras → the core gets refAssets.face = it and extraAssets = [it]",
+    withHer.isError !== true && calls.swap[0]?.refAssets?.face === XTRA && same(calls.swap[0]?.extraAssets, [XTRA]), JSON.stringify(calls.swap[0] ?? text(withHer)));
   await h.close();
 }
 // C8 upscale_video

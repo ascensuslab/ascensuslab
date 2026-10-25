@@ -8,6 +8,9 @@
 // text), listen.py _listen_one (its length unknown before the call: the sentence is left out, as sdwriter does for an
 // unmeasured file), the automation's wardrobe.observe. `write` false = a hand-written prompt (`promptOverride`): the
 // calls are skipped and the prompt goes as written. Bundled into ../../scripts.generated.ts by `npm run workflows:scripts`.
+// EX2 (2026-10-25): her extras (`extras`: the character step's [{ url, label }]) follow the outfit, @Image 5 on (fewer
+// pictures before them = fewer numbers), each named by its label (`full-sheet.png` — the writer reads what a picture is
+// for from its name), at most MAX_IMAGES pictures in all (the model's reference_images cap).
 export default (inputs) => {
   const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
   const picUrl = (p) => (typeof p === "string" ? p : isObj(p) && typeof p.url === "string" ? p.url : "");
@@ -36,6 +39,8 @@ export default (inputs) => {
     return m ? `.${m[1].toLowerCase()}` : fallback;
   };
   const slug = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  /** Seedance 2.5 reference-to-video's reference_images cap (its schema; builtins/seedance.ts SEEDANCE_MAX_IMAGES) */
+  const MAX_IMAGES = 30;
 
   const clip = typeof inputs.clip === "string" ? inputs.clip.trim() : "";
   if (!clip) throw new Error("The step needs `clip`: the reel to copy.");
@@ -57,6 +62,19 @@ export default (inputs) => {
   const outfitUrl = picUrl(person.outfit);
   add("outfit", outfitUrl, `${outfitName && slug(outfitName) ? `outfit-${slug(outfitName)}` : "outfit"}${extOf(outfitUrl, ".jpg")}`);
   if (!images.length || images[0].role !== "face") throw new Error(`${person.name || "The character"} has no face picture yet — Seedance needs the face sheet.`);
+  // EX2: her extras, after the outfit, each named by its label (a second one of the same name gets "-2")
+  const extras = (Array.isArray(inputs.extras) ? inputs.extras : []).filter((x) => isObj(x) && typeof x.url === "string" && x.url);
+  const names = new Set(images.map((im) => im.name));
+  extras.forEach((x, i) => {
+    const label = typeof x.label === "string" ? x.label.trim() : "";
+    const base = slug(label) || `extra-${i + 1}`;
+    const ext = extOf(x.url, ".jpg");
+    let name = `${base}${ext}`;
+    for (let k = 2; names.has(name); k++) name = `${base}-${k}${ext}`;
+    names.add(name);
+    images.push({ role: "extra", url: x.url, name, label });
+  });
+  if (images.length > MAX_IMAGES) throw new Error(`Seedance 2.5 takes at most ${MAX_IMAGES} pictures; this run has ${images.length}. Leave out ${images.length - MAX_IMAGES} of her extras.`);
 
   const voiceUrl = typeof inputs.voice === "string" ? inputs.voice.trim() : "";
   const voice = voiceUrl ? { url: voiceUrl, name: baseName(voiceUrl) || "voice.mp3" } : null;

@@ -9,7 +9,8 @@
 //     pictures on our storage, the graph's ranges), the same graph bytes (`npm run workflows:nodes-golden` holds it
 //     to swap-golden's a/b), and the row's own params in startSwapJob's `params.swap` shape, so settleSwapGeneration,
 //     History, Costs and Reuse read a workflow's swap exactly as the bar's. AR1 (2026-10-24): the face is required, the
-//     body / expressions / solo / full go when given (the numbers close up), ≤ 10 pictures in all.
+//     body / expressions go when given (the numbers close up), ≤ 10 pictures in all. EX1 (2026-10-25): AR1's solo /
+//     full inputs are gone (her sheets are extras now: they come in `extras`).
 // SERVER ONLY (a random seed from node:crypto); everything else here is pure.
 
 import { randomInt } from "node:crypto";
@@ -68,8 +69,8 @@ export type RunpodBuilt = {
 export type RunpodMeta = {
   /** the character's name when the run names one (the chip keeps it if the character is deleted) */
   characterName?: string | null;
-  /** the asset id each character slot used (Reuse restores these pictures) */
-  refAssets?: Record<string, string> | null;
+  /** the asset id each character slot used (Reuse restores these pictures); EX1: + `extras`, her extras' ids */
+  refAssets?: Record<string, string | string[]> | null;
   outfitId?: string | null;
   /** the notes the prompt was written from */
   task?: string | null;
@@ -112,8 +113,6 @@ const refuse = (error: string) => ({ ok: false as const, error });
 const OPTIONAL_PICTURES = [
   ["body", "The body picture is not in our storage."],
   ["expressions", "The expressions picture is not in our storage."],
-  ["solo", "The solo sheet is not in our storage."],
-  ["full", "The full sheet is not in our storage."],
 ] as const;
 
 const qwen21: RunpodBuilder = {
@@ -163,8 +162,6 @@ const qwen21: RunpodBuilder = {
         headUrl: head,
         bodyUrl: pic.body ?? null,
         expressionsUrl: pic.expressions ?? null,
-        soloUrl: pic.solo ?? null,
-        fullUrl: pic.full ?? null,
         extraUrls: [...(clothing ? [clothing as string] : []), ...extras],
         extraLabels: [...(clothing ? ["clothing"] : []), ...extras.map(() => "")],
         prompt,
@@ -182,8 +179,6 @@ const qwen21: RunpodBuilder = {
       head,
       ...(pic.body ? { body: pic.body } : {}),
       ...(pic.expressions ? { expressions: pic.expressions } : {}),
-      ...(pic.solo ? { solo: pic.solo } : {}),
-      ...(pic.full ? { full: pic.full } : {}),
       ...(clothing ? { clothing: clothing as string } : {}),
       ...(extras.length ? { extras: [...extras] } : {}),
     };

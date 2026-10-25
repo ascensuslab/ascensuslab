@@ -1632,14 +1632,20 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
 
   // AR1 (2026-10-24): the references are a choice — the body reads every role: an id / a URL, or null = not sent (a null
   // face dropped: Qwen 2.1 needs it); the run route's dry run carries the nulls through to refAssets
-  const choice = P.readImagePrepareBody({ workflow: "builtin:image", photo: PHOTO, character_id: ELENA, outfit_id: null, pictures: { face: FACE, body: null, expressions: "e1", solo: `${S}/uploads/${UID}/solo.png`, full: null }, extras: [] });
+  // EX1 (2026-10-25): the three slots only (an old solo / full key is not read — her sheets are extras now: `extra_assets`
+  // by id → the run's extraAssets, ≤ 5 with the extras)
+  const XA = "a0000000-0000-4000-8000-00000000e001";
+  const choice = P.readImagePrepareBody({ workflow: "builtin:image", photo: PHOTO, character_id: ELENA, outfit_id: null, pictures: { face: FACE, body: null, expressions: "e1", solo: `${S}/uploads/${UID}/solo.png`, full: null }, extra_assets: [XA], extras: [] });
   const noFace = P.readImagePrepareBody({ workflow: "builtin:image", photo: PHOTO, character_id: ELENA, outfit_id: null, pictures: { face: null, body: "b1" }, extras: [] });
+  const tooMany = P.readImagePrepareBody({ workflow: "builtin:image", photo: PHOTO, character_id: ELENA, outfit_id: null, pictures: {}, extra_assets: [XA, XA.replace("e001", "e002")], extras: [1, 2, 3, 4].map((i) => `${S}/uploads/${UID}/${i}.png`) });
+  const notId = P.readImagePrepareBody({ workflow: "builtin:image", photo: PHOTO, character_id: ELENA, outfit_id: null, pictures: {}, extra_assets: ["tattoo"], extras: [] });
   reset();
   const dryChoice: Any = choice.ok ? await P.prepareImage(UID, { ...choice.body, dry_run: true }, deps) : null;
-  check("IM AR1 Prepare's body: every role a choice — null = not sent (the face's dropped); the dry run's refAssets carry them (nothing created)",
-    choice.ok && same(choice.body.pictures, { face: FACE, body: null, expressions: "e1", solo: `${S}/uploads/${UID}/solo.png`, full: null }) && noFace.ok && same(noFace.body.pictures, { body: "b1" }) &&
-      dryChoice?.status === "dry_run" && same(dryChoice.inputs.refAssets, { face: FACE, body: null, expressions: "e1", solo: `${S}/uploads/${UID}/solo.png`, full: null }) && !has("createRun"),
-    { choice, refAssets: dryChoice?.inputs?.refAssets });
+  check("IM AR1 / EX1 Prepare's body: every slot a choice — null = not sent (the face's dropped), no solo / full key read; her extras by id → extraAssets; six extras in all or a non-id refused in words; the dry run carries them (nothing created)",
+    choice.ok && same(choice.body.pictures, { face: FACE, body: null, expressions: "e1" }) && same(choice.body.extra_assets, [XA]) && noFace.ok && same(noFace.body.pictures, { body: "b1" }) &&
+      !tooMany.ok && /at most 5 pictures \(hers and the others together\)/.test(tooMany.error) && !notId.ok && /extra_assets are ids/.test(notId.error) &&
+      dryChoice?.status === "dry_run" && same(dryChoice.inputs.refAssets, { face: FACE, body: null, expressions: "e1" }) && same(dryChoice.inputs.extraAssets, [XA]) && !has("createRun"),
+    { choice, refAssets: dryChoice?.inputs?.refAssets, extraAssets: dryChoice?.inputs?.extraAssets, tooMany, notId });
 
   // what the Image mode's Run sends, as the run route's dry run
   const picks = { face: { url: FACE, assetId: "a0000000-0000-4000-8000-0000000000f1", name: null, forUse: "any", star: true, rule: "default" as const } };
@@ -1670,6 +1676,31 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   reset();
   r = await read(runReq(vrb.ref, { ...vrb.body, dryRun: true }));
   check("IM Wan's Run with props + background: accepted by the route, nothing created", r.status === 200 && same(r.body.inputs?.props, [{ url: `${S}/wardrobe/${UID}/props/cup.png`, label: "the red cup" }]) && r.body.inputs?.backgroundId === "0b000000-0000-4000-8000-000000000001" && !has("createRun"), r.body);
+
+  // EX2 (2026-10-25): her extras by id — Prepare's `extra_assets` → the character entry's `extras`; Run's entry the same
+  const X1 = "e7000000-0000-4000-8000-0000000000e1";
+  const X2 = "E7000000-0000-4000-8000-0000000000E2";
+  const xb = P.readPrepareBody({ workflow: "builtin:video", clip: CLIP, character_id: ELENA, outfit_id: null, pictures: { face: X1 }, extra_assets: [X2, X2], props: [{ url: `${S}/wardrobe/${UID}/props/cup.png`, label: "cup" }], dry_run: true }, UID);
+  check("EX2 Wan's Prepare body takes her extras (`extra_assets`, ids, once each, lower case) and any picture of hers in the Face slot", xb.ok && same(xb.body.extra_assets, [X2.toLowerCase()]) && xb.body.pictures.face === X1 && same(P.workflowInputsOf(xb.m, xb.body, CLIP).characters, [{ characterId: ELENA, outfitId: null, refAssets: { face: X1 }, extras: [X2.toLowerCase()] }]), xb);
+  const xref = [
+    wbad({ extra_assets: ["tattoo"] }), wbad({ extra_assets: "x" }),
+    wbad({ extra_assets: [X1, X2], props: Array.from({ length: 5 }, (_, i) => ({ url: `${S}/uploads/${UID}/${i}.png`, label: "x" })) }),
+    wbad({ extra_assets: Array.from({ length: 7 }, (_, i) => `e7000000-0000-4000-8000-00000000000${i}`) }),
+  ];
+  const sdx = (n: number) => P.readPrepareBody({ workflow: "builtin:seedance", clip: CLIP, character_id: ELENA, outfit_id: null, pictures: {}, extra_assets: Array.from({ length: n }, (_, i) => `e7000000-0000-4000-8000-0000000000${String(i).padStart(2, "0")}`) }, UID);
+  const xgot = [xref, sdx(10).ok, (sdx(11) as { error?: string }).error];
+  const xwant = [["extra_assets are ids of her extra pictures.", "extra_assets are ids of her extra pictures.", "Her extras and the props: at most 6 together (Wan reads each as a labelled picture).", "Her extras: at most 6 for Wan 3.0."], true, "Her extras: at most 10 for Seedance 2.5."];
+  check("EX2 … refused in words: an extra that is not an id, not a list, Wan's 7th with the props (2 + 5) or alone; Seedance takes 10, not 11", same(xgot, xwant), { got: xgot, want: xwant });
+  reset();
+  if (xb.ok) r = await P.prepareStudio(UID, xb.body, xb.m, { ...deps, seconds: async () => 11, trim: async () => ({ url: CLIP }) });
+  check("EX2 Wan's Prepare dry run sends the entry's `extras` to the run route (accepted, nothing created)", r.status === "dry_run" && same(r.inputs.characters?.[0]?.extras, [X2.toLowerCase()]) && !has("createRun"), r);
+  const xrb = SV.runBodyOf({
+    model: SV.STUDIO_MODELS[0], clip: CLIP, characterId: ELENA, picks, outfit: { mode: "own", id: null, url: null }, note: "", prompt: "P @Image2 @Image3", settings: SV.DEFAULT_SETTINGS.wan, voice: null,
+    props: [{ url: `${S}/wardrobe/${UID}/props/cup.png`, label: "the red cup", name: "cup.png" }], herExtras: [{ assetId: X1, url: `${S}/characters/${UID}/${ELENA}/refs/x1.png`, label: "Tattoo" }],
+  }, "5e35aa00-0000-4000-8000-0000000000e2");
+  reset();
+  r = await read(runReq(xrb.ref, { ...xrb.body, dryRun: true }));
+  check("EX2 Wan's Run with her extra on the entry + a prop: accepted by the route (the entry's `extras` and the prop reach the inputs), nothing created", r.status === 200 && same(r.body.inputs?.characters?.[0]?.extras, [X1]) && r.body.inputs?.props?.length === 1 && !has("createRun"), r.body);
   H.setWorkflowRouteDeps(engine as Any);
 }
 

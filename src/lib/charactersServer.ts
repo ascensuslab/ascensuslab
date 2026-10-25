@@ -23,6 +23,9 @@
 // E2 (2026-10-12, phase-ar): every picture reads `for_use` + `label` (ASSET_COLS); addCharacterAsset /
 // updateCharacterAsset write them (readAssetUse checks the shape; a model id is checked by the caller's `knownModel`,
 // e.g. the catalog). A missing column says "run supabase/phase-ar-asset-for-use.sql".
+// EX1 (2026-10-25, phase-bp): the four kinds face · body · expressions · extra. An extra REQUIRES a label and never holds
+// a ★ (the writers refuse both: EXTRA_NEEDS_LABEL / EXTRA_NO_DEFAULT); every read goes through readAssetRow (a row still
+// carrying an AR1 sheet role reads as an extra), and extrasApplied is the no-write probe of the role check.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -31,10 +34,13 @@ import {
   FOR_USE_ANY,
   FOR_USE_KINDS,
   FOR_USE_RE,
-  SHEET_ROLES,
-  SHEET_ROLES_MIGRATION,
+  EXTRA_NEEDS_LABEL,
+  EXTRA_NO_DEFAULT,
+  EXTRA_ROLE,
+  EXTRAS_MIGRATION,
   emptyAssets,
   groupAssets,
+  readAssetRow,
   type Character,
   type CharacterAsset,
   type CharacterRole,
@@ -467,6 +473,9 @@ export async function deleteCharacter(admin: SupabaseClient, userId: string, id:
 }
 
 // ── asset writes (the /api/characters/assets POST / PATCH / DELETE cores; 2026-10-03) ──────────────
+/** EX1: a change the asset writers refuse in words the user reads (an extra's ★, an extra without a label) — the route
+ *  answers it as a 400, the MCP as a refusal */
+export class AssetRefusal extends Error {}
 // One default per (character, role): the others are unset FIRST — the partial unique index
 // character_assets_one_default refuses a second one (23505), which is also how two uploads racing for an
 // empty role are settled (the loser is stored as a plain asset).
@@ -540,7 +549,12 @@ export async function addCharacterAsset(
   },
   urlError: (url: unknown) => string | null = characterFolderUrlError(userId, input.characterId),
 ): Promise<{ ok: true; asset: CharacterAsset } | Refused> {
-  const { characterId, role, name, width, height, makeDefault } = input;
+  const { characterId, role, name, width, height } = input;
+  // EX1: an extra needs its label and never takes the ★ (the first extra is a plain picture too)
+  const extra = role === EXTRA_ROLE;
+  if (extra && !input.label?.trim()) return { ok: false, status: 400, error: EXTRA_NEEDS_LABEL };
+  if (extra && input.makeDefault) return { ok: false, status: 400, error: EXTRA_NO_DEFAULT };
+  const makeDefault = !extra && input.makeDefault;
   if (!(await ownsCharacter(admin, userId, characterId))) return { ok: false, status: 404, error: "character not found" };
   const url = input.url;
   const urlBad = urlError(url);
@@ -566,8 +580,8 @@ export async function addCharacterAsset(
       .select(ASSET_COLS)
       .single();
 
-  // the first asset of a role, or makeDefault, becomes the default — the old one unset first
-  let isDefault = makeDefault || !hasDefault;
+  // the first asset of a role, or makeDefault, becomes the default — the old one unset first (EX1: never an extra)
+  let isDefault = !extra && (makeDefault || !hasDefault);
   if (isDefault && hasDefault) await unsetDefault(admin, characterId, role, userId);
   let { data, error } = await insert(isDefault);
   if (error?.code === "23505" && isDefault) {
@@ -577,37 +591,37 @@ export async function addCharacterAsset(
     else isDefault = false;
     ({ data, error } = await insert(isDefault));
   }
-  // AR1: a sheet role refused by the role check (23514) = phase-bi is not applied yet — answered in words, nothing written
-  if (error?.code === "23514" && SHEET_ROLES.includes(role)) return { ok: false, status: 409, error: SHEET_ROLES_MIGRATION };
+  // EX1: an extra refused by the role check (23514) = phase-bp is not applied yet — answered in words, nothing written
+  if (error?.code === "23514" && extra) return { ok: false, status: 409, error: EXTRAS_MIGRATION };
   if (error) throw charactersDbError(error);
-  return { ok: true, asset: data as unknown as CharacterAsset };
+  return { ok: true, asset: readAssetRow(data as unknown as CharacterAsset) };
 }
 
-/** AR1: the sheet roles (solo / full) can be stored — supabase/phase-bi-sheet-roles.sql is applied. A no-write probe:
- *  an insert of a `solo` picture for a character id that does not exist — Postgres checks the row's CHECK constraints
- *  before its foreign keys, so a role the check refuses answers 23514 (not applied) and an accepted one the foreign key's
- *  23503 (applied); either way nothing is written (a row that somehow went in is deleted at once). Once true, it stays
- *  true for the process; a "not yet" is asked again after a minute. */
-let sheetsReady: { ok: boolean; at: number } | null = null;
+/** EX1: an `extra` picture can be stored — supabase/phase-bp-extras.sql is applied (AR1's probe, the role changed). A
+ *  no-write probe: an insert of an `extra` picture for a character id that does not exist — Postgres checks the row's
+ *  CHECK constraints before its foreign keys, so a role the check refuses answers 23514 (not applied) and an accepted one
+ *  the foreign key's 23503 (applied); either way nothing is written (a row that somehow went in is deleted at once).
+ *  Once true, it stays true for the process; a "not yet" is asked again after a minute. */
+let extrasReady: { ok: boolean; at: number } | null = null;
 const NO_CHARACTER_ID = "00000000-0000-0000-0000-000000000000";
-export async function sheetRolesApplied(admin: SupabaseClient, userId: string, now = Date.now()): Promise<boolean> {
-  if (sheetsReady && (sheetsReady.ok || now - sheetsReady.at < 60_000)) return sheetsReady.ok;
+export async function extrasApplied(admin: SupabaseClient, userId: string, now = Date.now()): Promise<boolean> {
+  if (extrasReady && (extrasReady.ok || now - extrasReady.at < 60_000)) return extrasReady.ok;
   const { data, error } = await admin
     .from("character_assets")
-    .insert({ character_id: NO_CHARACTER_ID, user_id: userId, role: "solo", url: "about:blank", is_default: false, sort: 0 })
+    .insert({ character_id: NO_CHARACTER_ID, user_id: userId, role: EXTRA_ROLE, url: "about:blank", is_default: false, sort: 0, label: "probe" })
     .select("id");
   if (data?.length) await admin.from("character_assets").delete().in("id", (data as { id: string }[]).map((r) => r.id));
   if (error && error.code !== "23514" && error.code !== "23503") throw charactersDbError(error);
   const ok = !error || error.code === "23503";
-  sheetsReady = { ok, at: now };
+  extrasReady = { ok, at: now };
   return ok;
 }
 
-/** One of the user's assets by id, or null. */
+/** One of the user's assets by id, or null (EX1: as the app reads it — readAssetRow). */
 export async function getCharacterAssetForUser(admin: SupabaseClient, userId: string, id: string): Promise<CharacterAsset | null> {
   const { data, error } = await admin.from("character_assets").select(ASSET_COLS).eq("id", id).eq("user_id", userId).maybeSingle();
   if (error) throw charactersDbError(error);
-  return (data as unknown as CharacterAsset | null) ?? null;
+  return data ? readAssetRow(data as unknown as CharacterAsset) : null;
 }
 
 /** Make one of the user's assets its role's default (true only: another picture takes the ★ instead of
@@ -621,6 +635,9 @@ export async function updateCharacterAsset(
 ): Promise<CharacterAsset | null> {
   const a = await getCharacterAssetForUser(admin, userId, id);
   if (!a) return null;
+  // EX1: an extra keeps a label and never takes the ★ (refused in words — the route answers 400, the MCP a refusal)
+  if (a.role === EXTRA_ROLE && change.isDefault === true) throw new AssetRefusal(EXTRA_NO_DEFAULT);
+  if (a.role === EXTRA_ROLE && change.label !== undefined && !change.label?.trim()) throw new AssetRefusal(EXTRA_NEEDS_LABEL);
   const patch: { is_default?: true; sort?: number; for_use?: string; label?: string | null } = {};
   if (change.isDefault === true && !a.is_default) patch.is_default = true;
   if (typeof change.sort === "number") patch.sort = change.sort;
@@ -638,7 +655,7 @@ export async function updateCharacterAsset(
     res = await update();
   }
   if (res.error) throw charactersDbError(res.error);
-  return (res.data as unknown as CharacterAsset | null) ?? null; // null: removed in between
+  return res.data ? readAssetRow(res.data as unknown as CharacterAsset) : null; // null: removed in between
 }
 
 /** Delete one of the user's assets: the ROW only — the R2 file stays. A removed default passes to the next
@@ -651,10 +668,12 @@ export async function deleteCharacterAsset(
 ): Promise<{ gone: CharacterAsset; promoted: string | null } | null> {
   const { data, error } = await admin.from("character_assets").delete().eq("id", id).eq("user_id", userId).select(ASSET_COLS);
   if (error) throw charactersDbError(error);
-  const gone = (data?.[0] ?? null) as unknown as CharacterAsset | null;
-  if (!gone) return null;
+  const stored = (data?.[0] ?? null) as unknown as CharacterAsset | null;
+  if (!stored) return null;
+  const gone = readAssetRow(stored);
   let promoted: string | null = null;
-  if (gone.is_default) {
+  // EX1: an extra holds no ★, so nothing passes on (readAssetRow: a legacy sheet row is an extra too)
+  if (gone.is_default && gone.role !== EXTRA_ROLE) {
     // the next by sort becomes the role's default
     const { data: next, error: nextErr } = await admin
       .from("character_assets")

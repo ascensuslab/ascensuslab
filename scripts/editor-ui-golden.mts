@@ -225,7 +225,8 @@ for (const [slug, def] of Object.entries(BUILTINS) as [keyof typeof BUILTINS, Wo
   const face = g.wires.find((w) => w.to.node === stId("message") && w.to.port === "face");
   check("A image: the face picture = the job port + its tail", [face?.from.port, face?.from.tail], ["job", ".characters[0].face.url"]);
   const chars = g.wires.filter((w) => w.to.node === stId("who"));
-  check("A image: references inside a list of objects", chars.map((w) => w.to.at), [[0, "characterId"], [0, "outfitId"], [0, "refAssets"]]);
+  // EX1 (2026-10-25): + her extras (`extras: "$inputs.extraAssets"`)
+  check("A image: references inside a list of objects", chars.map((w) => w.to.at), [[0, "characterId"], [0, "outfitId"], [0, "refAssets"], [0, "extras"]]);
   check("A image: the writer is skipped by the message's switch", g.wires.find((w) => w.to.node === stId("write") && w.to.port === "$when")?.from, { node: stId("message"), port: "needWriter", tail: "" });
 }
 {

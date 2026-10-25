@@ -14,6 +14,11 @@
 // settings byte-identical to version 3's but for the instructions line; merge rewritten for the input sizes).
 //   measure → who (character) → whoMessage → analysis "Who is who" (llm) → checkWho → merge (the sizes from the
 //   inputs) → prompt → settings → video (model Wan 3.0); the analysis switch (`analyze`) gates the call and its scripts.
+// EX2 (2026-10-25, version 5 — opus5-changes/2026-10-25-extras/BRIEFS.md "EX2"; Daniel: "in the character, there should
+// be face, body, expressions, and like extra"): a person's picture per slot is ANY picture of hers (her full-sheet extra
+// may be the face); her `extras` (ids of her extra pictures, on the character entry) go into the job as its first
+// labelled references — the who step's `extrasAsProps` — before the run's own `props`, ≤ 6 together: to Wan an extra IS
+// a prop (the PROP line carries its label; src/lib/wan/** untouched, the numbering as compose's uploads()).
 import { MODELS } from "@/lib/llm-models";
 import { BODY_DEFAULTS, BODY_SIZE_MODES, bodySizesOf } from "@/lib/bodyLook";
 import { SCHEMA } from "@/lib/wan/analyze";
@@ -26,16 +31,16 @@ const ANALYZE = "$inputs.analyze";
 export const definition: WorkflowDefinition = {
   name: "Video · Wan 3.0",
   slug: "video",
-  version: 4,
-  description: "A clip, one to three characters, optional outfit / background / props, notes — the clip and the faces read by Gemini 3.8 Flash in one call you can see and edit (who is who); the body sizes are inputs — the character's saved look, or picture only; scripts that check and merge the answer and assemble the Wan prompt from the app's templates, then one run of the Wan 3.0 model.",
+  version: 5,
+  description: "A clip, one to three characters (the picture per slot — any of hers — and her extras), optional outfit / background / props, notes — the clip and the faces read by Gemini 3.8 Flash in one call you can see and edit (who is who); the body sizes are inputs — the character's saved look, or picture only; scripts that check and merge the answer and assemble the Wan prompt from the app's templates, then one run of the Wan 3.0 model.",
   inputs: [
     { key: "clip", type: "video", widget: "clip", label: "Clip", required: true, maxSeconds: 14 },
     {
       key: "characters", type: "list", item: "character", widget: "character", label: "People", required: true,
-      roles: ["face", "body", "expressions"], note: "each entry: characterId · outfitId? · the picked versions per role", minItems: 1, maxItems: 3,
+      roles: ["face", "body", "expressions"], note: "each entry: characterId · outfitId? · refAssets? (the picture per slot: any of hers) · extras? (hers; the first props)", minItems: 1, maxItems: 3,
     },
     { key: "backgroundId", type: "background", widget: "background", label: "Background", required: false, note: "empty = keep the clip's background" },
-    { key: "props", type: "list", item: "image", widget: "misc", label: "Props", note: "labelled pictures; mentioned in the notes as @tokens", maxItems: 6 },
+    { key: "props", type: "list", item: "image", widget: "misc", label: "Props", note: "labelled pictures; mentioned in the notes as @tokens (after her extras, ≤ 6 together)", maxItems: 6 },
     { key: "notes", type: "text", widget: "notes", label: "Notes · read by Gemini", maxLength: 2000 },
     { key: "extra", type: "text", widget: "extra", label: "Extra instruction", maxLength: 1000 },
     {
@@ -77,7 +82,7 @@ export const definition: WorkflowDefinition = {
       key: "who", kind: "character", title: "Characters",
       with: {
         characters: "$inputs.characters", clip: "$inputs.clip", backgroundId: "$inputs.backgroundId", props: "$inputs.props",
-        notes: "$inputs.notes", extra: "$inputs.extra", describe: "$inputs.describe",
+        notes: "$inputs.notes", extra: "$inputs.extra", describe: "$inputs.describe", extrasAsProps: true,
       },
     },
     {

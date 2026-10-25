@@ -28,7 +28,7 @@ import { MODELS } from "@/lib/llm-models";
 import { isOwnStorageUrl } from "@/lib/media";
 import { chatText, openrouterKeySet, type ChatMessage, type ContentPart } from "@/lib/openrouter";
 import { BFS_FULLBODY_TEMPLATE } from "@/lib/swap/bfsFullbodyTemplate";
-import { sheetFor, type SheetRole } from "@/lib/swap/sheet";
+import { sheetFor, type SheetItem, type SheetRole } from "@/lib/swap/sheet";
 import { SWAP_APPENDS, SWAP_DELIMITER } from "@/lib/swap/swapAppends";
 
 // ── the node's settings (golden graph node 609) ──────────────────────────────────
@@ -256,8 +256,9 @@ export type SwapPromptInput = {
    *  clothing and extra references. Own-storage URLs only; 1–10. */
   imageUrls: readonly string[];
   /** AR1: what each picture is, parallel to imageUrls (swapGraph.swapRefsOf's roles) — the instruction sheet follows
-   *  them (src/lib/swap/sheet.ts); absent = today's standard order (canvas, head, body, expressions, the rest extra) */
-  roles?: readonly SheetRole[];
+   *  them (src/lib/swap/sheet.ts); absent = today's standard order (canvas, head, body, expressions, the rest extra).
+   *  EX1: a slot may carry the kind of her picture in it and an extra's label (kind ≠ slot, the extra lines). */
+  roles?: readonly SheetItem[];
   /** the prompt box: the user's short task text, sent as-is (the node does not strip it); ≤ 2000 */
   task: string;
   /** per-slot resize target (MP); default 1.4 for <image1>, 1.0 for the rest (graph nodes
@@ -318,7 +319,7 @@ export async function writeSwapPrompt(input: SwapPromptInput): Promise<SwapPromp
     for (let i = 0; i < bytes.length; i++) pictures.push(await preparePicture(bytes[i], mps[i], what(i)));
 
     // AR1: the sheet for THESE pictures (the standard set = the template, byte for byte)
-    const roles: SheetRole[] = input.roles && input.roles.length === urls.length
+    const roles: SheetItem[] = input.roles && input.roles.length === urls.length
       ? [...input.roles]
       : urls.map((_, i): SheetRole => (["canvas", "head", "body", "expressions"] as const)[i] ?? "extra");
     let sheet = BFS_FULLBODY_TEMPLATE; // fewer than the photo and the face: the template as it is (as before AR1)

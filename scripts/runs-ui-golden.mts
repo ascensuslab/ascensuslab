@@ -502,7 +502,8 @@ const ITEMS = [
   check("R13 a script: From = the steps it reads (+ the switch that gates it) → the message for Gemini + its files", [script.wentIn.map((b) => (b.type === "kv" ? b.rows.map((r) => `${r.k} = ${r.v}`) : b.type)), script.cameOut.map((b) => (b.type === "text" ? `${b.title}:${b.maxH}` : b.type === "files" ? `${b.title}:${b.files.length}` : b.type))], [[["From = Characters, Measure the clip", "Analyze = on"]], ["Message for Gemini:240", "Files in the message:1"]]);
   const prompt = stepColumns(g("prompt"), ctx("prompt", null));
   check("R14 Assemble the Wan prompt: the Prompt where it is made (480)", prompt.cameOut.filter((b) => b.type === "text").map((b) => (b.type === "text" ? `${b.title}:${b.maxH}` : "")), ["Prompt:480"]);
-  check("R15 the facts row: the workflow + version, the date · start · length; Spent = the one Gemini call (the key paid nothing)", factsOf(m, ref.it, NOW), { workflow: "Video · Wan 3.0", version: "v4", date: "Wed 7 Oct · 22:19 · 12 s", spent: "$0.010" });
+  // EX2 (2026-10-25): the live Video built-in is version 5 (the who step's extrasAsProps; was 4)
+  check("R15 the facts row: the workflow + version, the date · start · length; Spent = the one Gemini call (the key paid nothing)", factsOf(m, ref.it, NOW), { workflow: "Video · Wan 3.0", version: "v5", date: "Wed 7 Oct · 22:19 · 12 s", spent: "$0.010" });
   check("R16 times + prices: one decimal under a minute, m:ss over; never \"$0.00\"", [stepSecs(0.4), stepSecs(14.62), stepSecs(0.01), stepSecs(161), itemSecs(27.4), price(0), price(0.007), price(0.76)], ["0.4 s", "14.6 s", "< 0.1 s", "2:41", "27 s", null, "$0.007", "$0.76"]);
   // a finished item: the Wan step's Came out shows the media (opens the lightbox) + Took · Cost on the key
   const done = buildModel(batchRow("done", items), [kid(0, "done")], videoSteps("kid-0", 0, "done").map((s) => ({ ...s, run_id: "kid-0" })));

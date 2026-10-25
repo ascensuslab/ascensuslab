@@ -52,7 +52,7 @@ The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs
 - `presign_upload` — Claude Code only: a URL to PUT a local file to our storage.
 - `mark_done` · `unmark_done` · `mark_trending` — done marks per character / at the agency.
 - `character_create` · `character_update` · `character_delete` — characters.
-- `character_asset_add` · `character_asset_update` · `character_asset_delete` — a character's face / body / expressions pictures, and (AR1) her solo sheet (one front picture) and full sheet (face + expressions + body in one) — `role: "solo" | "full"`; before phase-bi is applied the add answers "the sheet-roles migration is not applied yet".
+- `character_asset_add` · `character_asset_update` · `character_asset_delete` — a character's pictures by kind: face / body / expressions (versions, one ★ each) and **extra** (EX1, 2026-10-25: any other picture of hers — a full sheet, an angle, a tattoo; `label` REQUIRED, never the ★; AR1's solo / full sheets are extras "Solo sheet" / "Full sheet" since phase-bp). Refused in words: an extra without a label ("An extra needs a label."), `make_default` / `is_default` on an extra, an extra's label cleared; before phase-bp is applied the add answers "the extras migration is not applied yet".
 - `save_to_wardrobe` — one of your pictures into the Library.
 - `wardrobe_update` · `wardrobe_move` · `wardrobe_rename_folder` · `wardrobe_delete` — the Library's items and folders.
 - `wardrobe_label` · `wardrobe_label_many` — labels and tags.
@@ -69,8 +69,8 @@ The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs
 
 ## Make
 - `write_video_prompt` — the Wan prompt the analysis would write, nothing sent (≈ $0.01).
-- `generate_video` $ — one Wan 3.0 video of a character from one clip.
-- `generate_image` $ — a character into a photo (Qwen 2.1). AR1: `ref_assets` is the choice — `face` required (omit = her ★), `body` / `expressions` omit = her ★ · null = not sent, `solo` / `full` only when named; what goes is numbered `<image2>…` in the fixed order with no gaps (≤ 10 pictures with the photo); the writer's sheet follows. `run_workflow builtin:image` takes the same `refAssets` (ids or URLs).
+- `generate_video` $ — one Wan 3.0 video of a character from one clip. EX2 (2026-10-25): `ref_assets` = the picture per slot (any of hers — her "Full sheet" extra may be the face; the face required); her extras go in `misc` with their labels (to Wan an extra IS a labelled reference). `run_workflow builtin:video` / `builtin:seedance` take them by id on the character entry: `characters: [{ characterId, refAssets, extras: [ids] }]` — Wan: the first props (≤ 6 with `props`); Seedance: references after the outfit, named by their labels.
+- `generate_image` $ — a character into a photo (Qwen 2.1). `ref_assets {face?, body?, expressions?}` = the three SLOTS, each a position that takes ANY picture of hers by id (EX1: her "Full sheet" extra as the face) — `face` required (omit = her ★), `body` / `expressions` omit = her ★ · null = not sent; `character_extras` = her extras by id (labelled; ≤ 5 with `extra_urls`). What goes is numbered `<image2>…` in the fixed order (face, body, expressions, the outfit, her extras, the extras) with no gaps (≤ 10 pictures with the photo); the writer's sheet follows (a slot holding another kind: "— here her "Full sheet"; use the face on it."). `run_workflow builtin:image` takes the same `refAssets` (ids or URLs) + `extraAssets` (her extras' ids).
 - `upscale_video` $ — 720p / 1080p at 60 fps.
 - `run_model` $ — any model of the catalog.
 - `plan_carousel` — a carousel's slides and price, free · `generate_carousel` $ · `carousel_again` $ · `retry_carousel_slide` $.

@@ -16,6 +16,10 @@
 //   → transcriptPick · observe · [listen] → briefMessage → brief → briefCheck → [briefRepair] → writeMessage → write →
 //   patches → check → settings → video (model Seedance 2.5)
 // `promptOverride` (a hand-written prompt) skips every call (the plan's `write` switch) and goes as written.
+// EX2 (2026-10-25, version 2 — opus5-changes/2026-10-25-extras/BRIEFS.md "EX2"): the picture per slot is ANY picture of
+// hers (her full-sheet extra may be the face); her `extras` (ids on the character entry → the who step's `extras`) are
+// appended to the references after the outfit, each named by its label (the writer reads "what each asset is for" from
+// the names), up to the model's own cap (SEEDANCE_MAX_IMAGES — the catalog schema's reference_images maxItems).
 // The human checkpoint (handoff §6 rule 1): a Plan review stops this workflow after `patches` (src/lib/reviews/store.ts
 // PLAN_STOP_AFTER) — the prompt is read before anything is paid. The paid step is never retried (§3 "Never retry a
 // submit": a lost answer can still be a billed job) — no `retry` on it.
@@ -39,6 +43,9 @@ export const SEEDANCE_LLM = {
   write: "google/gemini-3.7-flash",
 } as const;
 export const SEEDANCE_MODEL = "bytedance/seedance-2.5/reference-to-video";
+/** EX2: the reference pictures one run takes — the model's schema (`reference_images` maxItems 30; the builtins golden pins
+ *  it to scripts/fixtures/models/schemas/bytedance-seedance-2.5-reference-to-video.json, the catalog's own) */
+export const SEEDANCE_MAX_IMAGES = 30;
 /** the longest reel (Seedance's 30 s ceiling — handoff §6 rule 11; a longer reel is trimmed to its first 30 s) */
 export const SEEDANCE_CLIP_MAX_SECONDS = 30;
 export const SEEDANCE_DURATIONS = Array.from({ length: 27 }, (_, i) => i + 4);
@@ -84,14 +91,14 @@ const CLIP_S = SEEDANCE_CLIP_MAX_SECONDS;
 export const definition: WorkflowDefinition = {
   name: "Video · Seedance 2.5",
   slug: "seedance",
-  version: 1,
+  version: 2,
   description:
-    "A reel, one character, an outfit and an optional voice sample — the reel watched, transcribed and described by Gemini (never sent to the video model); the director's brief and the prompt written by Gemini 3.7 Flash from the prompt writer's own texts; the brief checks, the voice patches and the prompt checks as scripts you can read; then one run of Seedance 2.5 reference-to-video in her own voice.",
+    "A reel, one character (the picture per slot — any of hers — and her extras), an outfit and an optional voice sample — the reel watched, transcribed and described by Gemini (never sent to the video model); the director's brief and the prompt written by Gemini 3.7 Flash from the prompt writer's own texts; the brief checks, the voice patches and the prompt checks as scripts you can read; then one run of Seedance 2.5 reference-to-video in her own voice.",
   inputs: [
     { key: "clip", type: "video", widget: "clip", label: "Clip", required: true, maxSeconds: CLIP_S },
     {
       key: "characters", type: "list", item: "character", widget: "character", label: "Character", required: true,
-      roles: ["face", "body", "expressions"], note: "one entry: characterId · outfitId? · the picked versions per role", minItems: 1, maxItems: 1,
+      roles: ["face", "body", "expressions"], note: "one entry: characterId · outfitId? · refAssets? (the picture per slot: any of hers) · extras? (hers; after the outfit)", minItems: 1, maxItems: 1,
     },
     { key: "voice", type: "audio", widget: "upload", label: "Voice sample", required: false, note: "2–30 s of her voice; empty = the writer describes a voice" },
     { key: "voiceMode", type: "select", widget: "cycle", label: "Voice", options: ["accent", "timbre"], default: "accent", note: "accent: timbre, accent and intonation · timbre: never its pacing" },
@@ -114,6 +121,7 @@ export const definition: WorkflowDefinition = {
           inputs: [
             { key: "clip", type: "video" }, { key: "seconds", type: "number", optional: true }, { key: "job", type: "job" },
             { key: "references", type: "json", optional: true }, { key: "voice", type: "audio", optional: true }, { key: "override", type: "text", optional: true },
+            { key: "extras", type: "json", optional: true },
           ],
           outputs: [
             { key: "write", type: "boolean" }, { key: "listen", type: "boolean" }, { key: "pronoun", type: "text" }, { key: "speaker", type: "text" },
@@ -122,7 +130,7 @@ export const definition: WorkflowDefinition = {
           ],
         },
         clip: "$inputs.clip", seconds: "$steps.measure.outputs.seconds", job: "$steps.who.outputs.job", references: "$steps.who.outputs.references",
-        voice: "$inputs.voice", override: "$inputs.promptOverride",
+        voice: "$inputs.voice", override: "$inputs.promptOverride", extras: "$steps.who.outputs.extras",
       },
     },
     {

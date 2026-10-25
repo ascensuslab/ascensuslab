@@ -279,6 +279,7 @@ export const wanJobFields = {
     .optional()
     .describe(
       `Extra labelled reference pictures Wan keeps exactly as pictured (a car, a handbag, a product, a pose made with generate_image). `
+        + `The character's own extras (list_characters → assets.extra: a sheet, an angle, a tattoo) go here too, by their url with their label — to Wan an extra IS a labelled reference. `
         + `At most ${MAX_PROPS}; the whole job takes at most ${MAX_IMAGES} pictures (face, body, expression sheet, outfit and background count too).`,
     ),
   notes: z
@@ -301,7 +302,8 @@ export const wanJobFields = {
     })
     .optional()
     .describe(
-      "Per-role picks instead of the ★ defaults: a picture id (list_characters → assets; any of your characters' pictures) "
-        + "or the URL of one of your own files (e.g. a finished generate_image output). Omit a role = the picture tagged for_use with the Wan model, else \"video\", else its ★ default.",
+      "The picture per slot (any of hers) instead of the ★ defaults: a slot is a position, not a kind — any picture of the character's (list_characters → assets: "
+        + "a face, a body, an expression sheet or one of her extras, e.g. her full sheet as the face) by its id, or the URL of one of your own files (e.g. a finished generate_image output). "
+        + "The face is required. Omit a slot = the picture tagged for_use with the Wan model, else \"video\", else its ★ default.",
     ),
 };

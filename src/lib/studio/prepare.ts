@@ -22,6 +22,11 @@
 //                             AR2 (2026-10-24): the same for builtin:image-edit (Nano Banana 2 · Grok Imagine Image 2.0 ·
 //                             GPT Image 2 — `model` + its `settings`; every role a choice, the face too): stopped after
 //                             its `final` (the writer's answer for that model), the edit never starts.
+//                             EX1 (2026-10-25): `pictures` = the three slots (any picture of hers in each — an id or a
+//                             URL); `extra_assets` = her extras by id (→ `extraAssets`), ≤ 5 with `extras`.
+//   EX2 (2026-10-25) Video: `pictures` = the three slots (any picture of hers in each); `extra_assets` = her extras by id
+//                             (→ the character entry's `extras`: Wan — the first props, ≤ 6 with `props`; Seedance — after
+//                             the outfit, ≤ its extrasMax).
 // Deps are injectable (scripts/workflows-routes-golden.mts sections M and IM drive this with the fake engine).
 
 import { getRunRoute, getWorkflowRoute, runWorkflowRoute } from "@/app/api/workflows/_lib/handlers";
@@ -113,6 +118,11 @@ export function readPrepareBody(v: unknown, userId: string): { ok: true; body: P
   }
   const extra = typeof v.extra === "string" ? v.extra.replace(/\s+/g, " ").trim() : "";
   if (extra.length > 1000) return { ok: false, error: "The note is at most 1000 characters." };
+  // EX2: her extras by id (the character step checks they are hers)
+  if (v.extra_assets !== undefined && v.extra_assets !== null && !Array.isArray(v.extra_assets)) return { ok: false, error: "extra_assets are ids of her extra pictures." };
+  const her = [...new Set((Array.isArray(v.extra_assets) ? v.extra_assets : []).filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim().toLowerCase()))];
+  if (her.some((x) => !UUID_RE.test(x))) return { ok: false, error: "extra_assets are ids of her extra pictures." };
+  if (her.length > m.extrasMax) return { ok: false, error: `Her extras: at most ${m.extrasMax} for ${m.label}.` };
   const voice = m.key === "seedance" ? strOrNull(v.voice) : null;
   // Wan only (ST3 scope extension): the labelled props (≤ 6, our storage, a label compose takes) and the background
   let props: { url: string; label: string }[] = [];
@@ -125,6 +135,7 @@ export function readPrepareBody(v: unknown, userId: string): { ok: true; body: P
     }
   }
   if (m.key !== "wan") props = [];
+  if (m.key === "wan" && her.length + props.length > MAX_PROPS) return { ok: false, error: `Her extras and the props: at most ${MAX_PROPS} together (Wan reads each as a labelled picture).` };
   const bg = m.key === "wan" ? strOrNull(v.background_id) : null;
   if (bg && !UUID_RE.test(bg)) return { ok: false, error: "background_id is a background's id." };
   return {
@@ -132,6 +143,7 @@ export function readPrepareBody(v: unknown, userId: string): { ok: true; body: P
     m,
     body: {
       workflow: m.workflow, clip, character_id: cid, outfit_id: strOrNull(v.outfit_id), pictures,
+      ...(her.length ? { extra_assets: her } : {}),
       ...(voice ? { voice } : {}), ...(extra ? { extra } : {}),
       ...(props.length ? { props } : {}), ...(bg ? { background_id: bg.toLowerCase() } : {}),
       ...(typeof v.id === "string" ? { id: v.id.toLowerCase() } : {}),
@@ -144,6 +156,7 @@ export function readPrepareBody(v: unknown, userId: string): { ok: true; body: P
 export function workflowInputsOf(m: StudioModel, b: PrepareBody, clip: string): Obj {
   const person: Obj = { characterId: b.character_id, outfitId: b.outfit_id };
   if (Object.keys(b.pictures).length) person.refAssets = { ...b.pictures };
+  if (b.extra_assets?.length) person.extras = [...b.extra_assets];
   return {
     clip,
     characters: [person],
@@ -282,22 +295,26 @@ export function readImagePrepareBody(v: unknown): { ok: true; body: ImagePrepare
   if (v.id !== undefined && v.id !== null && (typeof v.id !== "string" || !UUID_RE.test(v.id))) return { ok: false, error: "id is a UUID." };
   const pics = isObj(v.pictures) ? v.pictures : {};
   const pictures: ImagePrepareBody["pictures"] = {};
-  // AR1: every role a choice — an id / a URL, or null = not sent (the face cannot be for Qwen: its head swap is built on
-  // it; AR2: for the edit models it can)
-  for (const role of ["face", "body", "expressions", "solo", "full"] as const) {
+  // AR1: every slot a choice — an id / a URL, or null = not sent (the face cannot be for Qwen: its head swap is built on
+  // it; AR2: for the edit models it can). EX1: any picture of hers in any slot (the engine checks she owns it).
+  for (const role of ["face", "body", "expressions"] as const) {
     const u = strOrNull(pics[role]);
     if (u) pictures[role] = u;
     else if (pics[role] === null && (role !== "face" || edit)) pictures[role] = null;
   }
+  // EX1: her extras by id
+  const her = Array.isArray(v.extra_assets) ? v.extra_assets.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim().toLowerCase()) : [];
+  if (her.some((x) => !UUID_RE.test(x))) return { ok: false, error: "extra_assets are ids of her extra pictures." };
   const extras = Array.isArray(v.extras) ? v.extras.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim()) : [];
-  if (extras.length > EXTRAS_MAX) return { ok: false, error: `Extras: at most ${EXTRAS_MAX} pictures.` };
+  if (extras.length + her.length > EXTRAS_MAX) return { ok: false, error: `Extras: at most ${EXTRAS_MAX} pictures (hers and the others together).` };
   if (extras.some((x) => !isOwnStorageUrl(x))) return { ok: false, error: `Every extra ${LABEL_URL}.` };
   const task = typeof v.task === "string" ? v.task.trim() : "";
   if (task.length > TASK_MAX) return { ok: false, error: `The notes are at most ${TASK_MAX} characters.` };
   return {
     ok: true,
     body: {
-      workflow: edit ? IMAGE_EDIT_WORKFLOW : IMAGE_WORKFLOW, photo, character_id: cid, outfit_id: typeof v.outfit_id === "string" ? v.outfit_id.toLowerCase() : null, pictures, extras,
+      workflow: edit ? IMAGE_EDIT_WORKFLOW : IMAGE_WORKFLOW, photo, character_id: cid, outfit_id: typeof v.outfit_id === "string" ? v.outfit_id.toLowerCase() : null, pictures,
+      ...(her.length ? { extra_assets: [...new Set(her)] } : {}), extras,
       ...(task ? { task } : {}), ...(typeof v.id === "string" ? { id: v.id.toLowerCase() } : {}), ...(v.dry_run === true ? { dry_run: true } : {}),
       ...(em ? { model: em.id, settings: editSettingsBody(em, isObj(v.settings) ? v.settings : null) } : {}),
     },

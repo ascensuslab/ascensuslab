@@ -13,10 +13,15 @@
 // Image 2, favourites first, Qwen the default): on an edit model every reference is a choice (the Face too), the
 // pictures' cap and tags are the model's, the settings are its schema's (Video's `sv-set` selects), the price is the
 // dry run's quote on the key, the refusal (no key / over the balance) Video's.
+// EX1 (2026-10-25): the Face · Body · Expressions rows are POSITIONS — each shows the picture in it (any of hers: her
+// full-sheet extra in the Face slot) and opens the Video mode's slot menu pattern with ALL her pictures grouped (the
+// slot's kind ★ first, the other kinds, her extras by label), then No picture (not on Qwen 2.1's Face), Library…,
+// Upload; a one-line note for Qwen 2.1 under them; the Extras row starts with her extras as toggles (off by default,
+// the label under each), then the hand-added extras, then Add.
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { characterAvatar, type CharacterRole } from "@/lib/characters";
+import { characterAvatar, type JobRole } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { runWorkflow } from "@/lib/workflows/client";
@@ -26,13 +31,13 @@ import { useModelFavourites } from "@/components/playground/useFavourites";
 import { favouritesFirst } from "@/components/playground/catalogView";
 import Sheet from "@/components/shell/Sheet";
 import { useAmbient } from "@/components/shell/Ambient";
-import { type StudioModel } from "@/components/studio/prepareView";
-import { STUDIO_COPY, slotMenuOf, slotRowOf, THUMB_W, THUMB_W_PHONE, type PhonePane } from "@/components/studio/studioView";
+import { STUDIO_COPY, type PhonePane } from "@/components/studio/studioView";
 import { photoLinesOf } from "@/components/studio/carouselView";
 import {
   BATCH_OPTIONS, CLOTHING_MODES, IMAGE_COPY, IMAGE_DEFAULTS, IMAGE_MODEL, IMAGE_ROLES, LUT_RANGE, SIZE_RANGE, STEP_RANGE, advancedEdited, clothingLineOf, clothingOf, imageSlotsOf, imageTokenThumbs,
   extraTilesOf, imagePriceOf, imageRateFromEstimate, imageSessionOf, imageStageOf, imageStatusOf, imageTabsOf, lutText, mpText,
   IMAGE_MODELS, editChoiceOf, editPriceOf, editQuoteFromEstimate, editRefusalOf, editSettingRows, faceRequired, imageModelOf, overMaxOf, picturesCountOf,
+  imageSlotMenuOf, imageSlotRowOf,
   type EditQuote, type ImageModelView,
 } from "@/components/studio/imageView";
 import { editSettingsBody, type EditModel } from "@/lib/imageEdit/models";
@@ -79,9 +84,6 @@ const Down = () => (
 );
 const Spin = ({ on = false }: { on?: boolean }) => <span className={`sv-spin${on ? " on" : ""}`} aria-hidden />;
 
-/** the slot rows take their tag explicitly (AR1: imageSlotsOf — the number each picture is read as NOW); the model's own
- *  tokens are never read */
-const TAG_MODEL = { tokens: {} } as unknown as StudioModel;
 
 // ── the view model ──────────────────────────────────────────────────────────────────────────────────────────────────
 /** the dry run's price per image (the run route — nothing run, nothing spent), cached per steps + batch + character;
@@ -137,7 +139,9 @@ function useImage() {
   const balance = useKeyBalance();
   const hasKey = meta ? meta.keys.length > 0 : true;
   const hasPrompt = !!d.prompt.trim();
-  const count = picturesCountOf({ picks: d.picks, clothing: !!cloth.sent, extras: d.extras.length });
+  // EX1: her extras toggled on count with the hand-added ones
+  const extrasN = d.herExtras.length + d.extras.length;
+  const count = picturesCountOf({ picks: d.picks, clothing: !!cloth.sent, extras: extrasN });
   const over = overMaxOf(m, count);
   const price = m.edit
     ? editPriceOf({ m: m.edit, chosen: d.edit[m.edit.key], hasPhoto: !!d.photo, hasPrompt, pictures: Math.min(count, m.max), quote })
@@ -162,7 +166,7 @@ function useImage() {
   const canRun = hasPrompt && !!d.photo && !!c && !running && !preparing && !s.photoBusy && !over && !refusal;
   const stage = imageStageOf({ hasPhoto: !!d.photo, run, batch: d.settings.batch, now: s.now, edit: !!m.edit });
   // AR1: what goes and its number (the tags, the chips, the placeholder) — AR2: in the model's naming, to its cap
-  const slots = imageSlotsOf({ picks: d.picks, clothing: !!cloth.sent, extras: d.extras.length, naming: m.naming, max: m.max });
+  const slots = imageSlotsOf({ picks: d.picks, clothing: !!cloth.sent, extras: extrasN, naming: m.naming, max: m.max, c });
   return { s, vs, d, m, c, def, cloth, price, refusal, over, run, running, edited, status, preparing, canPrepare, canRun, stage, slots };
 }
 type V = ReturnType<typeof useImage>;
@@ -290,42 +294,48 @@ function CharacterButton({ v, phone }: { v: V; phone: boolean }) {
   );
 }
 
-function SlotMenuBody({ v, role, phone, onDone }: { v: V; role: CharacterRole; phone: boolean; onDone: () => void }) {
-  const got = slotMenuOf(TAG_MODEL, v.c, role, v.d.picks[role] ?? null, v.slots.tags[role] ?? "");
-  // AR2: on an edit model the Face can be left out too (Qwen 2.1's head swap needs it)
-  const menu = got.none || role !== "face" || faceRequired(v.m) ? got : { ...got, none: { label: IMAGE_COPY.leaveOut, meta: IMAGE_COPY.leaveOutMeta, on: !v.d.picks.face } };
+/** a slot's menu (EX1 — the Video mode's SlotMenuBody pattern): every picture of hers, grouped (the slot's kind ★ first,
+ *  the other kinds, her extras by label), then No picture (not on Qwen 2.1's Face), Library…, Upload */
+function SlotMenuBody({ v, role, phone, onDone }: { v: V; role: JobRole; phone: boolean; onDone: () => void }) {
+  const menu = imageSlotMenuOf(v.c, role, v.d.picks[role] ?? null, v.slots.tags[role] ?? "", v.m);
   const file = useRef<HTMLInputElement>(null);
   return (
-    <div className={`sv-slotmenu${phone ? " phone" : ""}`}>
+    <div className={`sv-slotmenu${phone ? " phone" : ""}`} data-slot-menu={role}>
       {!phone && (
         <div className="hd">
           <span className="t">
-            {IMAGE_COPY.roles[role]} {menu.token && <span className="tok">{menu.token}</span>}
+            {menu.title} {menu.tag && <span className="tok">{menu.tag}</span>}
           </span>
           <span className="c">{menu.count}</span>
         </div>
       )}
-      {menu.rows.map((r) => (
-        <button
-          key={r.key}
-          type="button"
-          role="menuitemradio"
-          aria-checked={r.on}
-          className={`row${r.on ? " on" : ""}`}
-          onClick={() => {
-            Im.pickAssetFor(role, r.assetId);
-            onDone();
-          }}
-          data-slot-row={r.assetId}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={thumbUrl(r.url, 200)} alt="" onError={thumbFallback} />
-          <span className="tx">
-            <span className="n">{r.name}</span>
-            <span className="m">{r.meta}</span>
-          </span>
-          {r.on && <Tick size={12} />}
-        </button>
+      {menu.groups.map((g) => (
+        <div key={g.kind} className="grp" role="group" aria-label={g.title} data-slot-group={g.kind}>
+          <span className="gh">{g.title}</span>
+          {g.rows.map((r) => (
+            <button
+              key={r.key}
+              type="button"
+              role="menuitemradio"
+              aria-checked={r.on}
+              className={`row${r.on ? " on" : ""}`}
+              onClick={() => {
+                Im.pickAssetFor(role, r.assetId);
+                onDone();
+              }}
+              data-slot-row={r.assetId}
+              data-kind={r.kind}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={thumbUrl(r.url, 200)} alt="" onError={thumbFallback} />
+              <span className="tx">
+                <span className="n">{r.name}</span>
+                <span className="m">{r.meta}</span>
+              </span>
+              {r.on && <Tick size={12} />}
+            </button>
+          ))}
+        </div>
       ))}
       {menu.none && (
         <button
@@ -339,10 +349,10 @@ function SlotMenuBody({ v, role, phone, onDone }: { v: V; role: CharacterRole; p
           }}
           data-slot-none
         >
-          <span className="nt" style={{ width: Math.round((THUMB_W[role] * 44) / 56) }} aria-hidden />
+          <span className="nt" style={{ width: 34 }} aria-hidden />
           <span className="tx">
-            <span className="n">{IMAGE_COPY.leaveOut}</span>
-            <span className="m">{IMAGE_COPY.leaveOutMeta}</span>
+            <span className="n">{menu.none.label}</span>
+            <span className="m">{menu.none.meta}</span>
           </span>
           {menu.none.on && <Tick size={12} />}
         </button>
@@ -379,75 +389,77 @@ function SlotMenuBody({ v, role, phone, onDone }: { v: V; role: CharacterRole; p
     </div>
   );
 }
-/** one role's row (AR1): her versions as thumbs — a click picks one, the one in the slot clicked again leaves the role
- *  out (the dashed tile then; the Face cannot: "needed by Qwen 2.1"); `+N` = the rest, Library…, Upload, Leave it out */
-function SlotRowView({ v, role, phone }: { v: V; role: CharacterRole; phone: boolean }) {
-  const row = slotRowOf(TAG_MODEL, v.c, role, v.d.picks[role] ?? null, v.slots.tags[role] ?? "");
-  const label = IMAGE_COPY.roles[role];
-  // AR2: only Qwen 2.1 locks the Face (its head swap is built on it); an edit model takes any set
-  const face = role === "face" && faceRequired(v.m);
+/** one slot's row (EX1): a POSITION — the picture in it (any of hers; an extra's label / another kind's name under it),
+ *  else the dashed tile; the tile and `+N` open the slot's menu (all her pictures). The Face on Qwen 2.1 carries its
+ *  chip "needed by Qwen 2.1" (its menu has no No picture). */
+function SlotRowView({ v, role, phone }: { v: V; role: JobRole; phone: boolean }) {
+  const row = imageSlotRowOf(v.c, role, v.d.picks[role] ?? null, v.slots.tags[role] ?? "", v.m);
   const more = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const at = useAnchor(open && !phone, more, (r) => ({ left: Math.min(r.right + 8, window.innerWidth - 348), top: Math.max(56, Math.min(r.top - 40, window.innerHeight - 440)), width: 340 }));
   const close = useCallback(() => setOpen(false), [setOpen]);
+  const cur = row.cur;
   return (
-    <div className={`sv-slot${row.empty ? " out" : ""}`} role="group" aria-label={label} data-slot={role} data-on={row.empty ? "0" : "1"}>
+    <div className={`sv-slot si-pos${cur ? "" : " out"}`} role="group" aria-label={row.label} data-slot={role} data-on={cur ? "1" : "0"}>
       <span className="lab">
-        {label}
-        {row.token && <span className="tok">{row.token}</span>}
-        {face && (
+        {row.label}
+        {row.tag && <span className="tok">{row.tag}</span>}
+        {row.locked && (
           <span className="si-need" title={IMAGE_COPY.faceNeededTip} data-face-needed>
             {IMAGE_COPY.faceNeeded}
           </span>
         )}
       </span>
-      {row.empty && (
+      {cur ? (
+        <span className="si-cur">
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={open}
+            title={cur.title}
+            className="sv-th on"
+            style={{ width: phone ? cur.widthPhone : cur.width }}
+            onClick={() => setOpen((x) => !x)}
+            data-thumb="cur"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={thumbUrl(cur.url, 200)} alt="" onError={thumbFallback} draggable={false} />
+            {cur.star && (
+              <span className="star" aria-label={STUDIO_COPY.starBadge}>
+                ★
+              </span>
+            )}
+            {cur.fromRun && <span className="run">{STUDIO_COPY.fromRun}</span>}
+          </button>
+          {cur.caption && (
+            <span className="cap" data-slot-caption>
+              {cur.caption}
+            </span>
+          )}
+        </span>
+      ) : (
         <button
           type="button"
-          aria-pressed={false}
-          title={face ? row.emptyTitle : IMAGE_COPY.leftOut(label)}
+          aria-haspopup="menu"
+          title={row.emptyTitle}
           className="sv-th none on"
-          style={{ width: phone ? THUMB_W_PHONE[role] : THUMB_W[role] }}
+          style={{ width: phone ? 46 : 40 }}
           onClick={() => setOpen(true)}
           data-thumb="none"
         >
           <Plus size={phone ? 16 : 14} />
         </button>
       )}
-      {row.thumbs.map((t) => (
-        <button
-          key={t.key}
-          type="button"
-          aria-pressed={t.on}
-          title={t.on && !face ? IMAGE_COPY.toggleTip(t.title) : t.title}
-          className={`sv-th${t.on ? " on" : ""}`}
-          style={{ width: phone ? THUMB_W_PHONE[role] : t.width }}
-          onClick={() => {
-            if (t.assetId) Im.toggleAsset(role, t.assetId);
-            else if (t.on && !face) Im.leaveOut(role);
-          }}
-          data-thumb={t.assetId ?? "picked"}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={thumbUrl(t.url, 200)} alt="" onError={thumbFallback} draggable={false} />
-          {t.star && (
-            <span className="star" aria-label={STUDIO_COPY.starBadge}>
-              ★
-            </span>
-          )}
-          {t.fromRun && <span className="run">{STUDIO_COPY.fromRun}</span>}
-        </button>
-      ))}
       <button ref={more} type="button" className={`sv-more${open ? " on" : ""}`} aria-label={row.moreLabel} title={row.moreLabel} onClick={() => setOpen((x) => !x)} data-more={role}>
         {row.more}
       </button>
       {open &&
         (phone ? (
-          <Sheet title={`${label}${row.token ? ` ${row.token}` : ""}`} onClose={close}>
+          <Sheet title={`${row.label}${row.tag ? ` ${row.tag}` : ""}`} onClose={close}>
             <SlotMenuBody v={v} role={role} phone onDone={close} />
           </Sheet>
         ) : (
-          <Popover at={at} label={`${label} pictures`} onClose={close} className="sv-slotpop">
+          <Popover at={at} label={`${row.label} · her pictures`} onClose={close} className="sv-slotpop">
             <SlotMenuBody v={v} role={role} phone={false} onDone={close} />
           </Popover>
         ))}
@@ -509,7 +521,7 @@ function ClothingSection({ v }: { v: V }) {
 }
 
 function ExtrasSection({ v, phone }: { v: V; phone: boolean }) {
-  const x = extraTilesOf(v.d.extras, !!v.cloth.sent, v.d.picks, v.m);
+  const x = extraTilesOf(v.d.extras, !!v.cloth.sent, v.d.picks, v.m, { c: v.c, on: v.d.herExtras });
   const file = useRef<HTMLInputElement>(null);
   return (
     <section className="sv-sec" data-section="extras">
@@ -517,7 +529,18 @@ function ExtrasSection({ v, phone }: { v: V; phone: boolean }) {
         <span className="l">{IMAGE_COPY.extras}</span>
         <span className="tok">{x.count}</span>
       </div>
-      <div className="si-extras" data-extras={x.tiles.length}>
+      <div className="si-extras" data-extras={x.tiles.length} data-her-extras={x.toggles.filter((t) => t.on).length}>
+        {/* EX1: her extras as toggles (off by default), the label under each */}
+        {x.toggles.map((t) => (
+          <div key={t.assetId} className={`si-her${t.on ? " on" : ""}`} data-her-extra={t.assetId} data-on={t.on ? "1" : "0"}>
+            <button type="button" aria-pressed={t.on} title={t.title} className={`sv-th${t.on ? " on" : ""}`} style={{ width: phone ? Math.round((t.width * 64) / 56) : t.width }} onClick={() => Im.toggleHerExtra(t.assetId)}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={thumbUrl(t.url, 200)} alt="" onError={thumbFallback} draggable={false} />
+              {t.tag && <span className="tg">{t.tag}</span>}
+            </button>
+            <span className="lb">{t.label}</span>
+          </div>
+        ))}
         {x.tiles.map((t, i) => (
           <div key={t.key} className="si-extra" title={t.name} data-extra={t.tag}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -593,6 +616,11 @@ function InputsPane({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: HT
         {IMAGE_ROLES.map((r) => (
           <SlotRowView key={r} v={v} role={r} phone={phone} />
         ))}
+        {faceRequired(v.m) && (
+          <span className="sv-line si-qnote" data-qwen-note>
+            {IMAGE_COPY.qwenFaceNote}
+          </span>
+        )}
         {v.over && (
           <span className="sv-err" data-over-max>
             {v.over}
@@ -762,7 +790,7 @@ function PromptBody({ v, phone }: { v: V; phone: boolean }) {
       prepared={v.d.prepared?.text ?? null}
       slots={NO_SLOTS}
       tokenMode="image"
-      byTok={imageTokenThumbs({ photo: v.d.photo, picks: v.d.picks, clothSent: clothingOf(v.d.clothing, Im.defaultOutfitOf(v.d.characterId)).sent, extras: v.d.extras, naming: v.m.naming, max: v.m.max })}
+      byTok={imageTokenThumbs({ photo: v.d.photo, picks: v.d.picks, clothSent: clothingOf(v.d.clothing, Im.defaultOutfitOf(v.d.characterId)).sent, extras: v.d.extras, herExtras: v.d.herExtras, naming: v.m.naming, max: v.m.max, c: v.c })}
       placeholder={placeholder}
       emptyTitle={STUDIO_COPY.emptySlot}
       disabled={v.running}

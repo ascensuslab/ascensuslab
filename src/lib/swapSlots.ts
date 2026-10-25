@@ -13,41 +13,48 @@
 //     snapshot's URL instead of being refused (R2 files stay) — and the snapshot's clothing and
 //     extras by URL, as they are (no wardrobe read; `outfitId` / `extraUrls` are ignored).
 // AR1 (2026-10-24): the references are a CHOICE — face (required: Qwen 2.1's head swap is built on it), body,
-//   expressions, solo, full (the two sheet roles), each picked by id, a role given as null sent as nothing; a face /
-//   body / expressions left out is her ★ default when she has one (else not sent — only the face is refused); a solo /
-//   full left out is not sent (they go only when picked). The order stays fixed for what goes: canvas, head, body,
-//   expressions, solo, full, clothing, extras, numbered 1..N with no gaps (swapGraph.swapRefsOf), ≤ 10 in all.
+//   expressions, each picked by id, a role given as null sent as nothing; a face / body / expressions left out is her ★
+//   default when she has one (else not sent — only the face is refused). The order stays fixed for what goes: canvas,
+//   head, body, expressions, clothing, extras, numbered 1..N with no gaps (swapGraph.swapRefsOf), ≤ 10 in all.
+// EX1 (2026-10-25 — opus5-changes/2026-10-25-extras/BRIEFS.md): the three slots are POSITIONS — a picked id may be ANY
+//   picture of hers (her full sheet in the Face slot), its kind and label ride on the slot (the writer's sheet says it:
+//   "kind ≠ slot"); her extras (`extraAssets`: ids of her extra pictures, with their labels) go after the clothing,
+//   before the extras by URL, ≤ 5 together. AR1's solo / full keys are gone (a refAssets naming them is read without
+//   them — the sheets are extras now).
 // Checks, in this order, each a refusal in the words the user reads (the routes answer 400):
 //   the character is one of the user's ("character not found"); a picked asset is one of THIS
-//   character's with THAT role ("That body picture isn't Aria's"); its three pictures (picked or
+//   character's ("That body picture isn't Aria's"); her extras are hers and extras; its three pictures (picked or
 //   default) exist (the missing one is named) and are on our storage; the outfit is a wardrobe outfit of the user
 //   ("outfit not found") on our storage; the extras are a list of ≤ 5 URLs on our storage; the
 //   canvas is on our storage. Nothing is fetched here — isOwnStorageUrl is the SSRF guard, and
 //   writeSwapPrompt re-checks every URL in front of its fetches.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { defaultAsset, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
+import { EXTRA_ROLE, assetById, defaultAsset, extraLabelOf, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { getCharacterForUser } from "@/lib/charactersServer";
 import { isOwnStorageUrl } from "@/lib/media";
 import { SWAP_LIMITS, SWAP_NO_FACE } from "@/lib/swapGraph";
+import type { SheetPicture } from "@/lib/swap/sheet";
 import { getWardrobeItemForUser } from "@/lib/wardrobeServer";
 
 /** extras after the clothing (the clothing + these fill SWAP_LIMITS.extraRefs = slots 5–10) */
 export const MAX_SWAP_EXTRAS = SWAP_LIMITS.extraRefs - 1;
 
-export type SwapSlotRole = "canvas" | "head" | "body" | "expressions" | "solo" | "full" | "clothing" | "extra";
-/** One picture: its <imageN> number, what it is, our R2 URL. */
-export type SwapSlot = { n: number; role: SwapSlotRole; url: string };
-/** The references as the row keeps them (params.swap.refs) — AR1: only what went (body / expressions optional, the
- *  sheets when picked). */
-export type SwapRefs = { head: string; body?: string; expressions?: string; solo?: string; full?: string; clothing?: string; extras?: string[] };
-/** The character pictures' roles a caller may pick a version for (AR1: + the two sheet roles). */
-export type SwapRefRole = "face" | "body" | "expressions" | "solo" | "full";
-/** A picked version per role (character_assets ids). Left out: face / body / expressions = the ★ default, solo / full
- *  = not sent; null = not sent (AR1 — body / expressions / solo / full; a null face is ignored: it is required). */
+export type SwapSlotRole = "canvas" | "head" | "body" | "expressions" | "clothing" | "extra";
+/** One picture: its <imageN> number, what it is (its slot), our R2 URL; EX1: the kind of the picture when it is one of
+ *  hers (face / body / expressions / extra) and an extra's label — the writer's sheet reads them (kind ≠ slot). */
+export type SwapSlot = { n: number; role: SwapSlotRole; url: string; kind?: CharacterRole; label?: string };
+/** The references as the row keeps them (params.swap.refs) — AR1: only what went (body / expressions optional); EX1:
+ *  `extras` = every extra that went, hers first. */
+export type SwapRefs = { head: string; body?: string; expressions?: string; clothing?: string; extras?: string[] };
+/** The slots a caller may pick a picture for (EX1: any picture of hers in any of them). */
+export type SwapRefRole = "face" | "body" | "expressions";
+/** A picked picture per slot (character_assets ids of hers, any kind). Left out = the slot kind's ★ default; null = not
+ *  sent (AR1 — body / expressions; a null face is ignored: it is required). */
 export type SwapRefAssets = Partial<Record<SwapRefRole, string | null>>;
-/** Which asset each picture that went used (params.swap.refAssets) — AR1: only the roles that went. */
-export type SwapRefAssetIds = Partial<Record<SwapRefRole, string>>;
+/** Which asset each picture that went used (params.swap.refAssets) — AR1: only the slots that went; EX1: + `extras`,
+ *  her extras' ids in the order they went. */
+export type SwapRefAssetIds = Partial<Record<SwapRefRole, string>> & { extras?: string[] };
 /** A Bulk › Photos batch's SNAPSHOT of the pictures (docs/BULK_SWAP.md): the URLs every photo runs,
  *  taken as they are — each one on our storage (checked here). Given with `refAssets` naming all
  *  three roles (the ids the snapshot came from): per role, an id still THIS character's asset of
@@ -63,15 +70,17 @@ export type SwapRefsOverride = {
   extras?: string[];
 };
 
-const PICK_ROLES: readonly SwapRefRole[] = ["face", "body", "expressions", "solo", "full"];
+const PICK_ROLES: readonly SwapRefRole[] = ["face", "body", "expressions"];
+/** EX1: AR1's sheet keys — read as absent (the sheets are her extras now) */
+const GONE_KEYS: readonly string[] = ["solo", "full"];
 /** The body's `refAssets` (both routes): absent / null → undefined; an object whose keys are among face / body /
- *  expressions / solo / full and whose values are ids (non-empty text, ≤ 64) or null (not sent — a null face is
- *  dropped: the face is required) → it; anything else → false (the route answers 400). */
+ *  expressions and whose values are ids (non-empty text, ≤ 64) or null (not sent — a null face is dropped: the face is
+ *  required) → it (EX1: an old `solo` / `full` key is dropped); anything else → false (the route answers 400). */
 export function parseRefAssets(v: unknown): SwapRefAssets | undefined | false {
   if (v === undefined || v === null) return undefined;
   if (typeof v !== "object" || Array.isArray(v)) return false;
   const out: SwapRefAssets = {};
-  const entries = Object.entries(v as Record<string, unknown>);
+  const entries = Object.entries(v as Record<string, unknown>).filter(([k]) => !GONE_KEYS.includes(k));
   if (entries.length > PICK_ROLES.length) return false;
   for (const [k, id] of entries) {
     if (!(PICK_ROLES as readonly string[]).includes(k)) return false;
@@ -85,6 +94,12 @@ export function parseRefAssets(v: unknown): SwapRefAssets | undefined | false {
   return out;
 }
 
+/** EX1: a slot as the writer's sheet reads it (src/lib/swap/sheet.ts: its slot, the kind of her picture in it, an extra's
+ *  label) */
+export function sheetPictureOf(x: Pick<SwapSlot, "role" | "kind" | "label">): SheetPicture {
+  return { role: x.role, ...(x.kind ? { kind: x.kind } : {}), ...(x.label ? { label: x.label } : {}) };
+}
+
 export type SwapSlotsInput = {
   characterId: unknown;
   canvasUrl: unknown;
@@ -92,10 +107,11 @@ export type SwapSlotsInput = {
   outfitId?: unknown;
   /** ≤ 5 URLs on our storage, after the clothing */
   extraUrls?: unknown;
-  /** a picked version per role (character_assets ids of THIS character with THAT role); face / body /
-   *  expressions left out = the ★ default, solo / full left out = not sent, null = not sent (AR1; parseRefAssets
-   *  checks the shape) */
+  /** a picked picture per slot (character_assets ids of THIS character — EX1: any kind); left out = the slot kind's ★
+   *  default, null = not sent (AR1; parseRefAssets checks the shape) */
   refAssets?: SwapRefAssets;
+  /** EX1: her extras (ids of THIS character's extra pictures), after the clothing, before `extraUrls`; ≤ 5 together */
+  extraAssets?: unknown;
   /** Bulk › Photos: the batch's snapshot (see SwapRefsOverride) — `refAssets` must then name all
    *  three roles; `outfitId` / `extraUrls` are ignored */
   refsOverride?: SwapRefsOverride;
@@ -117,13 +133,11 @@ export type SwapSlots = {
   graphExtras: { urls: string[]; labels: string[] };
 };
 
-/** the refs, in <image2>… order, and how a missing one is named (AR1: + the two sheets, which go only when picked) */
-const REF_ROLES: { role: CharacterRole; slot: "head" | "body" | "expressions" | "solo" | "full"; word: string; byDefault: boolean }[] = [
-  { role: "face", slot: "head", word: "face", byDefault: true },
-  { role: "body", slot: "body", word: "body", byDefault: true },
-  { role: "expressions", slot: "expressions", word: "expressions", byDefault: true },
-  { role: "solo", slot: "solo", word: "solo sheet", byDefault: false },
-  { role: "full", slot: "full", word: "full sheet", byDefault: false },
+/** the slots, in <image2>… order, and how a missing one is named */
+const REF_ROLES: { role: SwapRefRole; slot: "head" | "body" | "expressions"; word: string }[] = [
+  { role: "face", slot: "head", word: "face" },
+  { role: "body", slot: "body", word: "body" },
+  { role: "expressions", slot: "expressions", word: "expressions" },
 ];
 
 /** The pictures of one swap for this user (see the header). A refusal is { ok: false, error };
@@ -141,25 +155,25 @@ export async function resolveSwapSlots(
     : null;
   if (!character) return refuse("character not found");
   const ov = input.refsOverride;
-  const own: Partial<Record<"head" | "body" | "expressions" | "solo" | "full", string>> = {};
+  const own: Partial<Record<"head" | "body" | "expressions", string>> = {};
+  /** EX1: what each slot's picture IS (its kind, an extra's label) — a picture by URL (a snapshot's) has none */
+  const what: Partial<Record<"head" | "body" | "expressions", { kind: CharacterRole; label?: string }>> = {};
   const used: SwapRefAssetIds = {};
-  for (const { role, slot, word, byDefault } of REF_ROLES) {
-    const want = input.refAssets?.[role as SwapRefRole];
-    // a Bulk › Photos snapshot names the three pictures by id (the sheets never ride in one)
-    if (ov && !want && byDefault) return refuse("A snapshot of the pictures needs the id of every picture.");
-    if (ov && !byDefault) continue;
+  for (const { role, slot, word } of REF_ROLES) {
+    const want = input.refAssets?.[role];
+    // a Bulk › Photos snapshot names the three pictures by id
+    if (ov && !want) return refuse("A snapshot of the pictures needs the id of every picture.");
     // AR1: null = not sent (the face cannot be left out — parseRefAssets drops a null face)
     if (want === null && role !== "face") continue;
-    let a: Pick<CharacterAsset, "id" | "url"> | null;
+    let a: Pick<CharacterAsset, "id" | "url" | "role" | "label"> | null;
     if (want) {
-      // a picked version: one of THIS character's assets of THAT role (the assets came with the
+      // a picked picture: one of THIS character's (EX1: any kind — the slot is a position; the assets came with the
       // user-scoped character read, so another user's id is never found either)
-      a = (character.assets?.[role] ?? []).find((x) => x.id.toLowerCase() === want.toLowerCase()) ?? null;
+      a = assetById(character, want);
       // a batch snapshot whose picture was removed since: the snapshot's URL, under its old id
-      if (!a && ov && (slot === "head" || slot === "body" || slot === "expressions")) a = { id: want, url: ov[slot] };
+      if (!a && ov) a = { id: want, url: ov[slot], role, label: null };
       if (!a) return refuse(`That ${word} picture isn't ${character.name}'s`);
     } else {
-      if (!byDefault) continue; // a sheet goes only when picked
       a = defaultAsset(character, role);
       if (!a) {
         if (role === "face") return refuse(`${character.name} has no face picture yet — ${SWAP_NO_FACE}`);
@@ -168,9 +182,22 @@ export async function resolveSwapSlots(
     }
     if (!isOwnStorageUrl(a.url)) return refuse(`${character.name}'s ${word} picture is not in our storage.`);
     own[slot] = a.url;
-    used[role as SwapRefRole] = a.id;
+    what[slot] = { kind: a.role, ...(a.role === EXTRA_ROLE ? { label: extraLabelOf(a as CharacterAsset) } : {}) };
+    used[role] = a.id;
   }
   const refAssetIds = used;
+
+  // EX1: her extras — by id, each one of HER extra pictures (with its label), in the order given
+  const herExtras: { id: string; url: string; label: string }[] = [];
+  const rawHer = ov ? [] : (input.extraAssets ?? []);
+  if (!Array.isArray(rawHer) || !rawHer.every((x) => typeof x === "string" && x.trim())) return refuse("Her extras must be a list of picture ids.");
+  for (const id of rawHer as string[]) {
+    const a = assetById(character, id.trim());
+    if (!a || a.role !== EXTRA_ROLE) return refuse(`That extra isn't ${character.name}'s (an id from her Extras pictures).`);
+    if (!isOwnStorageUrl(a.url)) return refuse(`${character.name}'s extra "${extraLabelOf(a)}" is not in our storage.`);
+    if (!herExtras.some((x) => x.id === a.id)) herExtras.push({ id: a.id, url: a.url, label: extraLabelOf(a) });
+  }
+  if (herExtras.length) refAssetIds.extras = herExtras.map((x) => x.id);
 
   // the outfit (the clothing ref) and the extras
   let clothing: string | null = null;
@@ -194,7 +221,7 @@ export async function resolveSwapSlots(
     return refuse("The extra pictures must be a list of URLs.");
   }
   const extras = rawExtras as string[];
-  if (extras.length > MAX_SWAP_EXTRAS) return refuse(`At most ${MAX_SWAP_EXTRAS} extra pictures.`);
+  if (herExtras.length + extras.length > MAX_SWAP_EXTRAS) return refuse(`At most ${MAX_SWAP_EXTRAS} extra pictures.`);
   if (!extras.every((u) => isOwnStorageUrl(u))) return refuse("An extra picture is not in our storage.");
 
   // the canvas
@@ -203,11 +230,12 @@ export async function resolveSwapSlots(
 
   const head = own.head as string;
   const slots: SwapSlot[] = [];
-  const add = (role: SwapSlotRole, url: string) => slots.push({ n: slots.length + 1, role, url });
+  const add = (role: SwapSlotRole, url: string, more: { kind?: CharacterRole; label?: string } = {}) => slots.push({ n: slots.length + 1, role, url, ...more });
   add("canvas", canvasUrl);
-  add("head", head);
-  for (const role of ["body", "expressions", "solo", "full"] as const) if (own[role]) add(role, own[role] as string);
+  add("head", head, what.head);
+  for (const role of ["body", "expressions"] as const) if (own[role]) add(role, own[role] as string, what[role]);
   if (clothing) add("clothing", clothing);
+  for (const x of herExtras) add("extra", x.url, { kind: EXTRA_ROLE, label: x.label });
   for (const u of extras) add("extra", u);
   if (slots.length > SWAP_LIMITS.pictures) return refuse(`At most ${SWAP_LIMITS.pictures} pictures in all, the photo included — ${slots.length} were picked.`);
 
@@ -221,18 +249,16 @@ export async function resolveSwapSlots(
         head,
         ...(own.body ? { body: own.body } : {}),
         ...(own.expressions ? { expressions: own.expressions } : {}),
-        ...(own.solo ? { solo: own.solo } : {}),
-        ...(own.full ? { full: own.full } : {}),
         ...(clothing ? { clothing } : {}),
-        ...(extras.length ? { extras: [...extras] } : {}),
+        ...(herExtras.length || extras.length ? { extras: [...herExtras.map((x) => x.url), ...extras] } : {}),
       },
       clothing,
       outfitId,
-      extras: [...extras],
+      extras: [...herExtras.map((x) => x.url), ...extras],
       slots,
       graphExtras: {
-        urls: [...(clothing ? [clothing] : []), ...extras],
-        labels: [...(clothing ? ["clothing"] : []), ...extras.map(() => "")],
+        urls: [...(clothing ? [clothing] : []), ...herExtras.map((x) => x.url), ...extras],
+        labels: [...(clothing ? ["clothing"] : []), ...herExtras.map(() => ""), ...extras.map(() => "")],
       },
     },
   };
