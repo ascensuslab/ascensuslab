@@ -25,13 +25,25 @@ export function namesOfMeta(models: readonly { id: string; name: string }[]): st
   return [...seen.values()].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
 }
 
-/** The agency's model names (cached AGENCY_NAMES_TTL_MS per source kind). The source's own error is thrown as is. */
-export async function agencyNames(source: Pick<TrendingSource, "kind" | "meta">, now = Date.now()): Promise<AgencyNames & { cached: boolean }> {
+/** The agency's model names (cached AGENCY_NAMES_TTL_MS per source kind). The source's own error is thrown as is.
+ *  2026-10-25 (Daniel: "i think im missing ember and isa"): the agency's /meta `models` lags behind the names its PROFILES
+ *  carry (meta said Anna · Aria · Elena · Katzu while 71 profiles were assigned to "Isa" and 62 to "Ember (no face)"), so
+ *  the list is the UNION of /meta's models and every name on a followed profile's `models`; a failed profiles read keeps
+ *  the meta names alone (never cached as a failure — the next caller asks again). */
+export async function agencyNames(source: Pick<TrendingSource, "kind" | "meta"> & Partial<Pick<TrendingSource, "profiles">>, now = Date.now()): Promise<AgencyNames & { cached: boolean }> {
   const key = source.kind;
   const h = held.get(key);
   if (h && now - h.at < AGENCY_NAMES_TTL_MS) return { ...h.value, cached: true };
   const meta = await source.meta();
-  const value: AgencyNames = { names: namesOfMeta(meta.models), source: source.kind, as_of: new Date(now).toISOString() };
+  let onProfiles: { id: string; name: string }[] = [];
+  if (source.profiles) {
+    try {
+      onProfiles = (await source.profiles()).flatMap((p) => (Array.isArray(p.models) ? p.models : []).map((n) => ({ id: n, name: n })));
+    } catch {
+      onProfiles = [];
+    }
+  }
+  const value: AgencyNames = { names: namesOfMeta([...meta.models, ...onProfiles]), source: source.kind, as_of: new Date(now).toISOString() };
   held.set(key, { at: now, value });
   return { ...value, cached: false };
 }

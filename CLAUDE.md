@@ -50,6 +50,10 @@ the RunPod contract, the docs and Krea2 workflow JSONs). Old image rows still re
   watch `curl -sI https://www.realstagram.ai/login` flip, **then hit one sharp route (`GET /api/workflows` — its module graph loads sharp; `/api/video` was retired 2026-10-13) and
   one ffmpeg route (`POST /api/video/trim`) logged in** — Vercel-only failures (native modules, npm 11's
   blocked install scripts) show only in prod (2026-09-26 lesson; `design/showcase/prod-api-session-check.mjs`).
+  **Workflow steps run on the Trigger.dev worker, deployed SEPARATELY: every push that touches `src/lib/workflows/**`,
+  `src/lib/wan/**`, `src/lib/seedance/**`, `src/lib/swap*`, the character / model nodes or the built-ins is followed by
+  `npm run trigger:deploy` (TRIGGER_ACCESS_TOKEN from `.env.fable`), else production runs the OLD step code (2026-10-25
+  lesson: the Extras round was live on Vercel while the worker still ran the old character node).**
 - **No paid generation by agents or by Fable** (the auto-mode classifier blocks Fable too): Daniel runs
   paid gates in the UI; Fable verifies via the DB (service key), R2 HEAD and ffmpeg. One ≈ $0.01
   Prompt-enhance call is allowed in a walk when the brief says so.
