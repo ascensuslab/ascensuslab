@@ -1174,19 +1174,24 @@ section("X ST4 · Simple prompt, No picture, the sound, the widths");
 
   // the sound
   const runX = { runId: RUN2, model: "wan" as const, status: "done" as const, startedAt: Date.parse("2026-10-17T10:00:00Z"), video: `${CLIP}.out.mp4`, error: null, characterName: NAME, resolution: "480p", seconds: 14, usd: 0.86, clip: { url: CLIP, poster: `${CLIP}.poster.jpg`, seconds: 15 } };
+  // VT2 (2026-10-25 — Daniel's change B; repinned: the speaker is the app's ONE mute, the clips play at the app's one
+  // volume — SOUND_VOLUME 0.5 and the draft's own `sound` / setSound went; src/lib/ui/volume.ts)
+  const Vol = await import("@/lib/ui/volume");
   state({ runId: RUN2 }, { session: [runX] });
   const on = render("done, sound on");
-  state({ runId: RUN2, sound: false }, { session: [runX] });
+  Vol.setVolumeMuted(true);
+  state({ runId: RUN2 }, { session: [runX] });
   const off = render("done, sound off");
-  check("X the speaker: a toggle on both cards (aria-pressed), on by default at volume 0.5; off → both cards and the clip tile muted", [
-    SV.SOUND_VOLUME, count(on, /<button type="button" class="spk" aria-pressed="true" aria-label="Sound" title="Sound on · click to mute"/), count(off, /<button type="button" class="spk off" aria-pressed="false" aria-label="Sound" title="Sound off · click to unmute"/),
-    count(on, 'data-sound-state="on"'), count(off, 'data-sound-state="off"'), T.empty().sound,
-  ], [0.5, 2, 2, 3, 3, true]);
-  check("X the store: setSound; Start over keeps it", (() => {
-    St.setSound(false);
+  check("X VT2 the speaker: the app's mute on both cards (aria-pressed) — heard by default (0.3); the app muted → both cards and the clip tile muted", [
+    Vol.DEFAULT_VOLUME.level, count(on, /<button type="button" class="spk" aria-pressed="true" aria-label="Sound" title="Sound on · click to mute"/), count(off, /<button type="button" class="spk off" aria-pressed="false" aria-label="Sound" title="Sound off · click to unmute"/),
+    count(on, 'data-sound-state="on"'), count(off, 'data-sound-state="off"'),
+  ], [0.3, 2, 2, 3, 3]);
+  check("X VT2 the draft holds no sound (the app's volume does); Start over leaves the app's mute as it was", (() => {
     St.startOver();
-    return T.get().draft.sound;
-  })(), false);
+    const r = ["sound" in T.get().draft, Vol.getVolume().muted];
+    Vol.setVolumeMuted(false);
+    return r;
+  })(), [false, true]);
 
   // the widths
   const cssX = readFileSync("src/components/studio/studio.css", "utf8");

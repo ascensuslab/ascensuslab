@@ -8,7 +8,8 @@
 //     the keys "← → · i · esc" (mono 11), Details · Download · Close (30 × 30).
 //   - The media centred: 9:16 → 680 px tall, 3:4 → 620, 16:9 → 500 (clamped to the room), radius 6, black,
 //     --m-shadow. The ORIGINAL plays (never a re-encode); the controls overlay the bottom: the gradient, play / pause,
-//     "0:05 / 0:12" (12 px tabular), volume, a 2 px bar (click to seek). Sound: this is the app's one unmuted player.
+//     "0:05 / 0:12" (12 px tabular), volume, a 2 px bar (click to seek). Sound: at the app's ONE volume (VT2, 2026-10-25 —
+//     src/lib/ui/volume.ts; the speaker here is the app's mute, the floating control's slider sets the level).
 //   - Arrows 38 × 38, transparent (hover --m-glass-2), 18 px from the media, .35 at the ends.
 //   - Bottom strip 72 px (--m-glass, padding 2): the neighbours at their real shapes, 2 px gaps, centred on the current
 //     one and running off both edges; the others at .55 (hover 1), the current with a 2 px --m-ink inset ring.
@@ -52,7 +53,8 @@
 //     Side by side works in both (the canvas stays the original; the output side is what the stage shows).
 //   - Phone (below 700 px): PhoneLightbox.tsx — the phone package's full-screen layer with the details sheet.
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { audibleOf, followVolume, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
 import Link from "next/link";
 import VideoStill from "@/components/ui/VideoStill";
 import PhoneLightbox from "@/components/lightbox/PhoneLightbox";
@@ -126,13 +128,18 @@ function Thumb({ url, video, width, poster, className, style }: { url: string; v
   return <img src={thumbUrl(url, width)} alt="" className={className} style={style} loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />;
 }
 
-/** The stage's player: the original, autoplaying with sound, looped; our own controls over it. */
+/** The stage's player: the original, autoplaying at the app's volume, looped; our own controls over it. */
 function Player({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
   const ref = useRef<HTMLVideoElement | null>(null);
+  // VT2: the app's one volume — followed while mounted; the speaker mutes / unmutes the app
+  const setRef = useCallback((v: HTMLVideoElement | null) => {
+    ref.current = v;
+    if (v) return followVolume(v);
+  }, []);
+  const muted = !audibleOf(useAppVolume());
   const [t, setT] = useState(0);
   const [len, setLen] = useState(item.seconds);
   const [paused, setPaused] = useState(false);
-  const [muted, setMuted] = useState(false);
   const toggle = () => {
     const v = ref.current;
     if (!v) return;
@@ -149,14 +156,13 @@ function Player({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
   return (
     <>
       <video
-        ref={ref}
+        ref={setRef}
         className="lb-vid"
         src={item.url}
         poster={item.poster ?? posterUrlOf(item.url) ?? undefined}
         autoPlay
         loop
         playsInline
-        muted={muted}
         onClick={toggle}
         onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => {
@@ -177,7 +183,7 @@ function Player({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
             {clockOf(t)} / {clockOf(total)}
           </span>
           <span className="sp" />
-          <button type="button" className="b" aria-label={muted ? "Sound on" : "Sound off"} onClick={() => setMuted((m) => !m)}>
+          <button type="button" className="b" aria-label={muted ? "Sound on" : "Sound off"} onClick={() => toggleVolumeMuted()}>
             <Svg size={14} d={muted ? I_MUTE : I_VOL} sw={1.9} />
           </button>
         </div>

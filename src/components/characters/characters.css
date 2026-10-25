@@ -3,7 +3,7 @@
    layer under the glass strip (fixed, inset 0, padding-top 48 — the Feed's way; [data-flush] hides the bar); the window
    never scrolls. Glass order: -webkit-backdrop-filter BEFORE backdrop-filter (BRIEF-COMMON). */
 
-.ch-scroll{position:fixed;inset:0;overflow:auto;padding:48px 0 24px;box-sizing:border-box;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;
+.ch-scroll{position:fixed;inset:0;overflow:auto;padding:48px 0 68px;box-sizing:border-box;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;
   -webkit-font-smoothing:antialiased}
 :where(.ch-scroll) button{font:inherit;color:inherit}
 .ch-scroll .tnum{font-variant-numeric:tabular-nums}
@@ -35,7 +35,6 @@
 .ch-newtile{box-sizing:border-box;min-height:200px;border:1px dashed var(--m-faint);border-radius:2px;background:transparent;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:8px;color:var(--m-mute);font-size:12.5px;cursor:pointer}
 .ch-newtile:hover{background:var(--m-glass)}
-.ch-ptool{width:44px;height:44px;padding:0;border:0;background:transparent;color:var(--m-ink);display:flex;align-items:center;justify-content:center;cursor:pointer}
 
 /* the New character dialog (the old one's logic, on the popup glass) */
 .ch-dlg-ov{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:var(--m-scrim);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
@@ -194,7 +193,7 @@ button.pic{cursor:pointer}
 
 /* ── the phone (phone CHANGES §6) ── */
 @media (max-width:700px){
-  .ch-scroll{top:calc(52px + env(safe-area-inset-top));bottom:calc(64px + env(safe-area-inset-bottom));padding:0;font-size:15px}
+  .ch-scroll{top:calc(52px + env(safe-area-inset-top));bottom:calc(64px + env(safe-area-inset-bottom));padding:0 0 72px;font-size:15px}
   .ch-pmeta{padding:12px 14px 10px;font-size:13px;color:var(--m-mute)}
   .ch-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 2px 2px}
   .ch-card{border-radius:2px}

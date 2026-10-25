@@ -29,7 +29,7 @@ import { pickOf, usePicks } from "@/components/trending/copy/useCopyData";
 import { CS_COPY, OUTFIT_MODES, clock, outfitWords, type OutfitMode } from "@/components/trending/copy/copyModel";
 import { STUDIO_MODELS, autoOutfitOf, studioModelOf, type StudioKey, type StudioModel, type TokenSlot } from "@/components/studio/prepareView";
 import {
-  MAX_PROPS, SLOT_ROLES, SOUND_VOLUME, STUDIO_COPY, THUMB_W, THUMB_W_PHONE, clipLinesOf, phoneTabsOf, priceOf, propLabelValid, quoteFromEstimate, rateFromEstimate, type RateQuote, refusalOf, sessionOf, settingsRows, slotMenuOf, slotRowOf,
+  MAX_PROPS, SLOT_ROLES, STUDIO_COPY, THUMB_W, THUMB_W_PHONE, clipLinesOf, phoneTabsOf, priceOf, propLabelValid, quoteFromEstimate, rateFromEstimate, type RateQuote, refusalOf, sessionOf, settingsRows, slotMenuOf, slotRowOf,
   slotTokensOf, stageHasTwo, stageLightboxItemsOf, stageOf, statusOf, sentSecondsOf, outfitSigOf, videoExtrasOf, videoTokenThumbsOf, wanTokensOf, type PhonePane, type SettingRow, type StageRun,
 } from "@/components/studio/studioView";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
@@ -39,6 +39,7 @@ import * as St from "@/components/studio/useStudio";
 import OpenedStatus from "@/components/studio/OpenedStatus";
 import { OPEN_COPY, openedLineOf, openedSigVideo } from "@/components/studio/fromRow";
 import { runShortId } from "@/lib/displayIds";
+import { applyVolume, audibleOf, followVolume, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
 
 // ── glyphs ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 const Chev = ({ size = 9, d = "M6 9l6 6 6-6" }: { size?: number; d?: string }) => (
@@ -62,7 +63,8 @@ const SparkLines = () => (
   </svg>
 );
 /** ST4: the speaker on a stage card TOGGLES the sound (it was a drawing with no handler — Daniel: "there's no way to
- *  disable sound, the sound toggle doesn't work"); one state for both cards and the clip tile, kept in the draft */
+ *  disable sound, the sound toggle doesn't work"); VT2 (2026-10-25, Daniel's change B): it is the app's ONE mute now
+ *  (src/lib/ui/volume.ts — the floating control's sound button is the same switch), no per-page sound state */
 const Speaker = ({ on }: { on: boolean }) => (
   <button
     type="button"
@@ -72,7 +74,7 @@ const Speaker = ({ on }: { on: boolean }) => (
     title={on ? STUDIO_COPY.soundOn : STUDIO_COPY.soundOff}
     onClick={(e) => {
       e.stopPropagation();
-      St.setSound(!on);
+      toggleVolumeMuted();
     }}
     onMouseEnter={(e) => e.stopPropagation()}
     data-sound={on ? "on" : "off"}
@@ -95,31 +97,29 @@ const Down = () => (
 const Spin = ({ on = false }: { on?: boolean }) => <span className={`sv-spin${on ? " on" : ""}`} aria-hidden />;
 
 // ── a clip that plays on hover, with sound (§3.1, §5: "Hover plays it with sound") ─────────────────────────────────
-export function HoverClip({ url, poster, className, children, style, title, sound = true, onOpen }: {
+// VT2 (2026-10-25): at the app's one volume (src/lib/ui/volume.ts — was SOUND_VOLUME 0.5 + the draft's own sound)
+export function HoverClip({ url, poster, className, children, style, title, onOpen }: {
   url: string;
   poster: string | null;
   className?: string;
   children?: ReactNode;
   style?: CSSProperties;
   title?: string;
-  /** ST4: the page's sound (the speaker) — muted when off; at SOUND_VOLUME when on */
-  sound?: boolean;
   /** ST4: a click opens it full size (the stage's cards → the lightbox) */
   onOpen?: () => void;
 }) {
   const v = useRef<HTMLVideoElement>(null);
-  // the speaker pressed while it plays: the sound follows at once
+  const sound = audibleOf(useAppVolume());
+  // the app's volume, followed at once while it plays (the speaker, the floating control's slider)
   useEffect(() => {
     const el = v.current;
     if (!el) return;
-    el.volume = SOUND_VOLUME;
-    if (!el.paused) el.muted = !sound;
-  }, [sound]);
+    return followVolume(el);
+  }, []);
   const play = () => {
     const el = v.current;
     if (!el) return;
-    el.volume = SOUND_VOLUME;
-    el.muted = !sound;
+    applyVolume(el);
     void el.play().catch(() => {
       // a browser that wants a press first plays it silent
       el.muted = true;
@@ -292,7 +292,7 @@ function ClipSection({ v, phone, onPick }: { v: V; phone: boolean; onPick: (anch
       )}
       {d.clip && lines ? (
         <div className="sv-clip">
-          <HoverClip url={d.clip.url} poster={d.clip.poster} className="sv-cliptile" sound={d.sound}>
+          <HoverClip url={d.clip.url} poster={d.clip.poster} className="sv-cliptile">
             <span className="len">{clock(d.clip.seconds)}</span>
             <span className="bar">
               <span style={{ width: `${lines.usedPct}%` }} />
@@ -1221,6 +1221,8 @@ function PromptPane({ v }: { v: V }) {
 function StageBody({ v, phone, onPick, onOpen }: { v: V; phone: boolean; onPick: (anchor: HTMLElement | null) => void; onOpen: (key: "out" | "orig") => void }) {
   const { d, m, run } = v;
   St.useTicker(v.running);
+  // VT2: the speaker shows the app's one volume (heard = not muted, level above 0)
+  const heard = audibleOf(useAppVolume());
   const view = stageOf({ model: m, hasClip: !!d.clip, run, now: v.s.now });
   const two = stageHasTwo(view);
   const cap = studioModelOf(run?.model ?? m.key) ?? m;
@@ -1257,10 +1259,10 @@ function StageBody({ v, phone, onPick, onOpen }: { v: V; phone: boolean; onPick:
     <div className={`sv-cards${two ? " two" : ""}`}>
       <div className="row">
         {origUrl && (
-          <HoverClip url={origUrl} poster={origPoster} className="sv-card" sound={d.sound} onOpen={() => onOpen("orig")}>
+          <HoverClip url={origUrl} poster={origPoster} className="sv-card" onOpen={() => onOpen("orig")}>
             <span className="tl">{STUDIO_COPY.original}</span>
             <span className="bl">{origLen}</span>
-            <Speaker on={d.sound} />
+            <Speaker on={heard} />
             <span className="bar">
               <span style={{ width: used }} />
             </span>
@@ -1281,10 +1283,10 @@ function StageBody({ v, phone, onPick, onOpen }: { v: V; phone: boolean; onPick:
           </div>
         )}
         {view.kind === "done" && run?.video && (
-          <HoverClip url={run.video} poster={posterUrlOf(run.video)} className="sv-card" sound={d.sound} onOpen={() => onOpen("out")}>
+          <HoverClip url={run.video} poster={posterUrlOf(run.video)} className="sv-card" onOpen={() => onOpen("out")}>
             <span className="tl">{run.characterName}</span>
             <span className="bl">{clock(run.seconds)}</span>
-            <Speaker on={d.sound} />
+            <Speaker on={heard} />
           </HoverClip>
         )}
         {view.kind === "clip" && phone && <div className="sv-card wait">{STUDIO_COPY.phoneWait}</div>}

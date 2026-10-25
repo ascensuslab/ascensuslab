@@ -11,14 +11,18 @@
 // Download all (the zip helper, the first 50 — D13 — with a toast past that), Open workflow. A done output opens the
 // Panel lightbox (U1's src/components/lightbox — PhoneLightbox below 700 px); a failed one's "Failed" opens its run view.
 // Phone (design/handoff-phone-2026-10-12 CHANGES §4 "History"): "History" is the strip's title (the shell's), the layout
-// button a 44 × 44 strip tool (useStripTools), a 44 px row under the strip holds the week line and the three filters
+// button a 44 × 44 strip tool (until VT2 — now the floating control's), a 44 px row under the strip holds the week line and the three filters
 // (sideways; each opens a bottom Sheet), and the content scrolls under it in the phone layouts of HistoryViews.tsx.
+// VT2 (2026-10-25 — designer round 11 §2–§4 + Daniel's change B; opus5-changes/2026-10-25-view-tools/BRIEF.md): the layout
+// glyph and its divider left the title row (and the phone's strip) — the floating control (ViewTools.tsx) carries the one
+// cycling List / Board / Strips glyph (open point 3: kept) · | · the sound (the app's one volume); the content keeps 68 px
+// (72 on the phone) at its foot, clear of it.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Lightbox from "@/components/lightbox/Lightbox";
 import Sheet from "@/components/shell/Sheet";
-import { useStripTools } from "@/components/shell/Strip";
+import { CycleTool, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { toast } from "@/components/ui/feedback";
 import { useAmbient } from "@/components/shell/Ambient";
@@ -297,18 +301,15 @@ export default function HistoryPage() {
 
   // ── the phone ──
   const phone = useIsPhone();
-  // the layout button as a strip tool (44 × 44, a 32 × 32 visual); a new element each render is fine — the slot's
-  // setter lives in its own context (useStripTools), so this page never re-renders from it
-  const layoutBtn = phone ? (
-        <button type="button" className="hp-lay" aria-label={LAYOUT_TITLE_PHONE[layout]} title={LAYOUT_TITLE_PHONE[layout]} onClick={cycle} data-layout-btn={layout}>
-          <span>
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d={LAYOUT_ICON[layout]} />
-            </svg>
-          </span>
-        </button>
-  ) : null;
-  useStripTools(layoutBtn);
+  // VT2: the floating control — the cycling layout glyph · | · the sound (a new element each render is fine: the slot's
+  // setter lives in its own context, so this page never re-renders from it)
+  useViewTools(
+    <ViewToolsView phone={phone}>
+      <CycleTool phone={phone} d={LAYOUT_ICON[layout]} label={(phone ? LAYOUT_TITLE_PHONE : LAYOUT_TITLE)[layout]} onCycle={cycle} view={layout} />
+      <VtDivider />
+      <SoundTool phone={phone} />
+    </ViewToolsView>,
+  );
   const empty = (
     <>
       {data.error && !data.runs && <div className="hh-empty"><b>{data.error}</b></div>}
@@ -405,12 +406,6 @@ export default function HistoryPage() {
             value={filters[f.kind]}
           />
         ))}
-        <span className="dv" aria-hidden />
-        <button type="button" className="hh-lay" title={LAYOUT_TITLE[layout]} aria-label={LAYOUT_TITLE[layout]} onClick={cycle} data-layout-btn={layout}>
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden>
-            <path d={LAYOUT_ICON[layout]} />
-          </svg>
-        </button>
       </div>
       {empty}
       {shown.length > 0 &&

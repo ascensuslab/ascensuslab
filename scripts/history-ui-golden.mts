@@ -399,5 +399,18 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   check("TR5 the chip sits after the result words, titled", [/<span class="ok">Finished<\/span><span class="hh-trash" title="Moved out of the Feed — Saved › Trash has Restore" data-trash-chip="true">in Trash<\/span>/.test(list)], [true]);
 }
 
+// ── VT2 (2026-10-25 — round 11 §2–§4): the layout glyph left the title row and the phone's strip — the floating control
+//    (ViewTools CycleTool · | · the sound); the content's foot keeps 68 px (72 on the phone) clear of it ──
+{
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync("src/components/history/HistoryPage.tsx", "utf8");
+  const css = readFileSync("src/components/history/history.css", "utf8");
+  check("VT2 the page: the layout glyph in the floating control (CycleTool + the sound); none in the title row or the strip", [
+    /<CycleTool phone=\{phone\} d=\{LAYOUT_ICON\[layout\]\} label=\{\(phone \? LAYOUT_TITLE_PHONE : LAYOUT_TITLE\)\[layout\]\} onCycle=\{cycle\} view=\{layout\} \/>\s*<VtDivider \/>\s*<SoundTool phone=\{phone\} \/>/.test(page),
+    /hh-lay|hp-lay|useStripTools|className="dv"/.test(page),
+  ], [true, false]);
+  check("VT2 the css: the title row's divider and the old buttons gone; the foot 68 (desktop) / 72 (the phone)", [/\.hh-lay|\.hp-lay|\.hh-title \.dv/.test(css), css.includes(".hh-page{position:absolute;inset:0;overflow:auto;padding:0 0 68px;"), css.includes("scrollbar-width:none;padding-bottom:72px;box-sizing:border-box}")], [false, true, true]);
+}
+
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);
 process.exit(fail ? 1 : 0);

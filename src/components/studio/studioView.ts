@@ -1104,8 +1104,8 @@ export function tokenQueryAt(text: string, caret: number): { start: number; quer
   return { start: before.length - m[2].length - 1, query: m[2] };
 }
 
-/** the stage's speaker: sound on by default at half volume (Daniel: "the sound is a bit too loud") */
-export const SOUND_VOLUME = 0.5;
+// (SOUND_VOLUME — the stage at half volume, ST4 — went with VT2, 2026-10-25: the stage plays at the app's one volume,
+// src/lib/ui/volume.ts, default 0.3)
 /** the desktop panes (ST4, Daniel: "the preview in the Side by side should be bigger"): one card → inputs 360 · the prompt
  *  540 · the stage 540; two cards (running / done / failed) → 360 · 440 · 640, the pair 300 × 533 each, gap 12, 14 px
  *  from the pane's edges (the three still sum to 1440; below it the stage and the pair shrink with the window) */

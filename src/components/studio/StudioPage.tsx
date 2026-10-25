@@ -6,12 +6,16 @@
 // clip's blurred still. It renders <VideoMode/> or <CarouselMode/> (ST2 — its hand-off, source line and Start over here) by `?mode=`; switching keeps each mode's
 // draft (per user, per mode — useStudio.ts). Phone (§9): the header carries the Video ∣ Image ∣ Carousel switch
 // (useStripSwitch); each mode draws its tabs and its action bar above the tab bar.
+// VT2 (2026-10-25 — opus5-changes/2026-10-25-view-tools/BRIEF.md §3, Daniel's change B): the floating control with the
+// sound button ALONE (the app's one volume — the stage's clips play at it); the desktop only (the phone's Prepare / Run
+// bar keeps the corner above the tab bar). Nothing else of the Studio's layout changes.
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo } from "react";
 import Segmented from "@/components/shell/Segmented";
 import { useStripSwitch } from "@/components/shell/phoneSlots";
+import { SoundTool, ViewToolsView, useViewTools } from "@/components/shell/ViewTools";
 import { useAccount } from "@/components/shell/AppShell";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { STUDIO_COPY, modeHref, readStudioParams, sourceLineOf, type StudioMode } from "@/components/studio/studioView";
@@ -78,6 +82,13 @@ export default function StudioPage() {
   const id = is.draft;
   const switchNode = useMemo(() => <ModeSwitch mode={params.mode} phone />, [params.mode]);
   useStripSwitch(phone ? switchNode : null);
+  useViewTools(
+    phone ? null : (
+      <ViewToolsView>
+        <SoundTool />
+      </ViewToolsView>
+    ),
+  );
   // Start over empties the page and the address's hand-off (a reload would bring the reel back)
   const startOver = () => {
     if (params.mode === "image") {

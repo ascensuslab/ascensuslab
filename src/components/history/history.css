@@ -2,18 +2,18 @@
    the tokens are src/app/hairline.css's --m-*. Loaded by the route (src/app/(app)/history/page.tsx), never by the
    components (the pure goldens import them; tsx loads no CSS). The page scrolls inside the shell's panel. */
 
-.hh-page{position:absolute;inset:0;overflow:auto;padding:0 0 24px;box-sizing:border-box;color:var(--m-ink);
+.hh-page{position:absolute;inset:0;overflow:auto;padding:0 0 68px;box-sizing:border-box;color:var(--m-ink);
   font-family:var(--font-ui);font-size:13px;line-height:normal}
 .hh-page .num,.st-app .hh-page .num{font-family:inherit;font-variant-numeric:tabular-nums}
 .hh-page a{color:inherit;text-decoration:none}
 .hh-page button{font:inherit;color:inherit}
 
-/* the title row (60 px): "History" + the week · the filters · the divider · the layout icon */
+/* the title row (60 px): "History" + the week · the filters (VT2: the divider and the layout icon left for the floating
+   control — ViewTools.tsx) */
 .hh-title{height:60px;display:flex;align-items:center;gap:12px;padding:0 16px;box-sizing:border-box}
 .hh-title .t{font-size:20px;font-weight:600;letter-spacing:-0.015em}
 .hh-title .m{font-size:12.5px;color:var(--m-mute);padding-top:3px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .hh-title .sp{flex:1}
-.hh-title .dv{width:1px;height:16px;background:var(--m-edge-2);margin:0 2px;flex:none}
 .hh-fwrap{position:relative;display:flex}
 .hh-fbtn{appearance:none;height:28px;padding:0 9px 0 10px;border:0;border-radius:6px;background:transparent;
   box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
@@ -21,9 +21,6 @@
 .hh-fbtn:hover,.hh-fbtn.open{background:var(--m-glass-2)}
 .hh-fbtn.on{box-shadow:inset 0 0 0 1px var(--m-ink)}
 .hh-fbtn:disabled{opacity:.5;cursor:default}
-.hh-lay{appearance:none;width:30px;height:28px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--m-ink);
-  display:flex;align-items:center;justify-content:center;cursor:pointer}
-.hh-lay:hover{background:var(--m-glass-2)}
 /* the filter popovers: the popup glass (.hl-pop), menus 8 px */
 .hh-pop{position:absolute;top:34px;right:0;z-index:30;min-width:220px;max-width:300px;max-height:340px;overflow:auto;padding:6px;
   box-sizing:border-box;border-radius:8px;display:flex;flex-direction:column;color:var(--m-ink)}
@@ -158,12 +155,8 @@
 .hp-fbtn::after{content:"";position:absolute;left:0;right:0;top:-6px;bottom:-6px}
 .hp-fbtn svg{color:var(--m-mute)}
 .hp-fbtn.on{box-shadow:inset 0 0 0 1px var(--m-ink)}
-.hp-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.hp-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding-bottom:72px;box-sizing:border-box}
 .hp-scroll::-webkit-scrollbar{display:none}
-/* the strip's layout button: 44 × 44 with a 32 × 32 visual */
-.hp-lay{appearance:none;width:44px;height:44px;flex:none;padding:0;border:0;background:transparent;color:var(--m-ink);display:flex;align-items:center;
-  justify-content:center;cursor:pointer}
-.hp-lay span{width:32px;height:32px;border-radius:6px;display:flex;align-items:center;justify-content:center}
 /* the filter sheets' rows (48 px) */
 .hp-opts{display:flex;flex-direction:column;margin:0 -8px}
 .hp-opt{appearance:none;border:0;background:transparent;min-height:48px;padding:0 8px;border-radius:6px;display:flex;align-items:center;gap:10px;

@@ -16,13 +16,15 @@
 //      a local blob:/data: preview (a file being uploaded) mounts at once, as it is (no fragment), no slot.
 // `src` not ours and no explicit `poster` (Trending's reels without one) → straight to the probe. The ensure step
 // is capped too (ENSURE_MAX) and remembered per video for the page's life.
-// Hover (`hoverPlay`, default on; never on the phone): a muted looping <video preload="auto"> mounts OVER the
+// Hover (`hoverPlay`, default on; never on the phone): a looping <video preload="auto"> mounts OVER the
 // still and goes on mouseleave — the still never leaves the DOM (no flash). `playing` hands the hover to the
 // parent (a tile whose overlays — ↓, chips — must not stop the clip): it then decides, the still only plays.
-// Keyboard focus never plays; nothing autoplays at rest; never sound (sound lives in the lightbox) — except Trending's
-// Sound toggle (round 9, H1 — CHANGES §3): `sound` given → the hover clip plays unmuted when true; a refused unmuted
-// play (the autoplay rule: no gesture on the page yet) plays muted instead, quietly, and `onAudible` says which;
-// `onProgress` hands the clip's fraction to the tile (it draws its own 2 px line). Without `sound` nothing changes.
+// Keyboard focus never plays; nothing autoplays at rest. VT2 (2026-10-25 — Daniel's change B: "the sound should offer some
+// sort of volume level for the whole app"): the hover clip plays at the app's ONE volume (src/lib/ui/volume.ts — the level,
+// muted when the app is muted or at 0; it follows the floating control's slider while it plays). It was muted everywhere
+// but Trending / Saved with their own Sound toggle (round 9, H1), now gone. A refused unmuted play (the autoplay rule: no
+// gesture on the page yet) plays muted instead, quietly, and `onAudible` says which; `onProgress` hands the clip's
+// fraction to the tile (it draws its own 2 px line).
 // U10 (2026-10-14, the Sources review — Daniel: "I should be able to play the videos"): `touchPlay` lets the parent's
 // `playing` play it on the phone too (a tap on the tile's ▶ — the phone has no hover); `paused` holds that video at its
 // frame (the second tap) instead of taking it away.
@@ -39,6 +41,7 @@ import { GEN_DRAG_TYPE } from "@/lib/media";
 import { POSTER_AT_SECONDS, isPosterUrl, posterEnsureUrl, posterUrlOf, videoOfPoster } from "@/lib/poster";
 import { thumbUrl, type ThumbWidth } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { audibleOf, followVolume, useAppVolume } from "@/lib/ui/volume";
 
 /** Probes (step 4) loading at once, app-wide — the R15 lesson: ~26 metadata loads at once reset the CDN. */
 export const PROBE_MAX = 4;
@@ -181,15 +184,13 @@ export type VideoStillProps = {
   /** added to `rs-vstill` (the page's reveal classes, `flow`) */
   className?: string;
   style?: CSSProperties;
-  /** mouseenter plays it muted over the still (default on; never on the phone) */
+  /** mouseenter plays it over the still at the app's volume (default on; never on the phone) */
   hoverPlay?: boolean;
   /** the parent's hover instead of the still's own (a tile with overlays); needs hoverPlay */
   playing?: boolean;
   /** the phone too: the parent's `playing` plays it there (a tap-to-play tile; needs hoverPlay + playing) */
   touchPlay?: boolean;
-  /** Trending's Sound (round 9): the hover clip plays unmuted when true, muted when false; absent = the muted loop as ever */
-  sound?: boolean;
-  /** with `sound`: whether the clip is heard (false when the browser refused the unmuted play) */
+  /** whether the hover clip is heard (false when the app is muted, or the browser refused the unmuted play) */
   onAudible?: (audible: boolean) => void;
   /** the hover clip's place, 0–1 (the tile's progress line) */
   onProgress?: (fraction: number) => void;
@@ -219,7 +220,6 @@ export default function VideoStill({
   playing,
   touchPlay = false,
   paused = false,
-  sound,
   onAudible,
   onProgress,
   onReady,
@@ -311,34 +311,42 @@ export default function VideoStill({
     [key],
   );
 
-  // hover: a muted loop over the still (the parent's hover when `playing` is given)
+  // hover: a loop over the still (the parent's hover when `playing` is given)
   const phone = useIsPhone();
   const canPlay = hoverPlay && (!phone || (touchPlay && playing !== undefined)) && !!src;
   const ownHover = canPlay && playing === undefined;
   const [hovering, setHovering] = useState(false);
   const on = canPlay && (playing ?? hovering);
-  // `sound` given (Trending): unmuted when asked and allowed, else muted — reported, never an error
+  // VT2: at the app's volume — unmuted when the app is heard and the browser allows it, else muted (reported, never an
+  // error); it follows the slider while it plays; `paused` holds the frame (a tap-to-play tile's second tap)
+  const heard = audibleOf(useAppVolume());
   const hoverRef = useRef<HTMLVideoElement | null>(null);
   const audible = useEffectEvent((a: boolean) => onAudible?.(a));
   useEffect(() => {
     const v = hoverRef.current;
-    if (!on || sound === undefined || !v) return;
+    if (!on || !v) return;
     let alive = true;
-    v.muted = !sound;
-    v.play()
-      .then(() => {
-        if (alive) audible(!v.muted);
-      })
-      .catch(() => {
-        if (!alive) return;
-        v.muted = true;
-        audible(false);
-        v.play().catch(() => {});
-      });
+    const unfollow = followVolume(v);
+    if (paused) {
+      v.pause();
+      audible(!v.muted);
+    } else {
+      v.play()
+        .then(() => {
+          if (alive) audible(!v.muted);
+        })
+        .catch(() => {
+          if (!alive) return;
+          v.muted = true;
+          audible(false);
+          v.play().catch(() => {});
+        });
+    }
     return () => {
       alive = false;
+      unfollow();
     };
-  }, [on, sound]);
+  }, [on, heard, paused]);
 
   const imgUrl = step.kind === "img" ? step.url : step.kind === "ensure" && ensuredUrl ? thumbUrl(ensuredUrl, thumbWidth) : null;
   const clean = src.split("#")[0];
@@ -406,17 +414,7 @@ export default function VideoStill({
           loop
           playsInline
           style={FILL}
-          ref={(v) => {
-            if (sound !== undefined) {
-              hoverRef.current = v;
-              return;
-            }
-            if (v) {
-              v.muted = true;
-              if (paused) v.pause();
-              else if (v.paused) v.play().catch(() => {});
-            }
-          }}
+          ref={hoverRef}
           onLoadedMetadata={(e) => duration(e.currentTarget.duration)}
           onTimeUpdate={
             onProgress

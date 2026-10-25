@@ -71,14 +71,12 @@ export type VideoDraft = {
   runId: string | null;
   /** the address hand-off this draft was made from ("<reel>|<for>") */
   handoff: string | null;
-  /** ST4: the stage's speaker (and the clip tile's hover-play) — on by default; kept across Start over */
-  sound: boolean;
   /** OS1: the run this draft was opened from (Open in the Studio) — the status line; null = not opened */
   opened: Opened | null;
 };
 const emptyDraft = (model: StudioKey = "wan"): VideoDraft => ({
   v: 1, model, clip: null, characterId: null, picks: {}, outfit: { mode: "auto", byHand: null }, note: "", voice: null, props: [], background: null, herExtras: [], prompt: "",
-  prepared: null, settings: { wan: { ...DEFAULT_SETTINGS.wan }, seedance: { ...DEFAULT_SETTINGS.seedance } }, prep: { state: "idle" }, runId: null, handoff: null, sound: true, opened: null,
+  prepared: null, settings: { wan: { ...DEFAULT_SETTINGS.wan }, seedance: { ...DEFAULT_SETTINGS.seedance } }, prep: { state: "idle" }, runId: null, handoff: null, opened: null,
 });
 
 type Store = {
@@ -247,7 +245,7 @@ export function begin(user: string, search: string): void {
     if (fromKey !== S.draft.handoff) {
       const old = S.draft.prepared;
       if (old && !old.cancelled) cancelQuietly(old.runId);
-      setDraft((x) => ({ ...emptyDraft("wan"), handoff: fromKey, sound: x.sound }));
+      setDraft(() => ({ ...emptyDraft("wan"), handoff: fromKey }));
       set((s) => ({ ...s, askCharacter: false, clipBusy: null, clipError: null, opening: p.from!, openError: null }));
       void openFrom(p.from!, fromKey);
     } else emit();
@@ -255,7 +253,7 @@ export function begin(user: string, search: string): void {
     // a new hand-off: a fresh draft (the model stays); a prepared run the old draft left paused is cancelled
     const old = S.draft.prepared;
     if (old && !old.cancelled) cancelQuietly(old.runId);
-    setDraft((x) => ({ ...emptyDraft(x.model), characterId: p.for, handoff: key, sound: x.sound }));
+    setDraft((x) => ({ ...emptyDraft(x.model), characterId: p.for, handoff: key }));
     set((s) => ({ ...s, askCharacter: !p.for }));
     void bringReel(p.reel!);
     fillPicks();
@@ -321,8 +319,7 @@ export function clearPicture(role: CharacterRole): void {
   if (role === "face") return;
   setDraft((x) => ({ ...x, picks: { ...x.picks, [role]: null } }));
 }
-/** ST4: the speaker on the stage's cards (shared by both cards and the clip tile) */
-export const setSound = (on: boolean) => setDraft((x) => ({ ...x, sound: on }));
+// (ST4's setSound went with VT2, 2026-10-25: the stage's speaker is the app's one mute — src/lib/ui/volume.ts)
 /** ST4: Simple prompt — the script's text (studioView.simplePromptOf) into the editor as a typed prompt: no prepared
  *  line, no marks. A paused preparation goes (cancelled — it never paid anything), as a new Prepare does. Wan only. */
 export function simplePrompt(): void {
@@ -754,7 +751,7 @@ export function startOver(): void {
   if (p && !p.cancelled) cancelQuietly(p.runId);
   const prep = S.draft.prep;
   if (prep.state === "preparing") cancelQuietly(prep.runId);
-  setDraft((x) => ({ ...emptyDraft(x.model), sound: x.sound }));
+  setDraft((x) => emptyDraft(x.model));
   set((s) => ({ ...s, clipBusy: null, clipError: null, askCharacter: false, opening: null, openError: null }));
 }
 

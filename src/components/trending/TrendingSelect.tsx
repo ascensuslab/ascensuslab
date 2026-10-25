@@ -23,6 +23,10 @@
 //   AR5 (2026-10-24): the frames — SetBarFrame (`{n} selected` · Select all · Clear + the page's verbs),
 //                   PhoneSelSummaryFrame, PhoneSelBarFrame (Clear + the page's verbs) — the same markup Trending's bars draw,
 //                   for a page whose set is not reels: the Feed (`Move {n} to Trash`) and Saved › Trash (`Restore {n}`).
+//   VT2 (2026-10-25 — Daniel's change A: no Select button anywhere; the hover box and the hold enter the mode): the frames
+//                   gain Done — SetBarFrame's `onDone` (the set bar's right end, Trending's Select look with the word;
+//                   hidden with the rest while a sheet is open) and PhoneSelSummaryFrame's `onDone` (the summary line's
+//                   right end, 13/600 ink — the Select all look).
 //   AR3 (2026-10-24): a profile's library takes reels AND posts — `Recreate {n} with Qwen…` (recreateModel.recreateVerbOf):
 //                   SetBar's `recreate` (the Posts tab: the black primary, Copy … reels drops to an underlined text verb;
 //                   the Reels tab: an underlined text verb before the black Copy) and `copyN` (Copy counts the reels
@@ -75,7 +79,7 @@ export function useSetPrice(rows: readonly ReelRow[], hint: string | null, charI
 
 /** AR5: the set bar's frame — `{n} selected` (`· {h} hidden`) or the hint, then `Select all {n}`, `Clear` and the page's
  *  own verbs (`children`); while a sheet is open, the line alone. Trending's SetBar draws through it. */
-export function SetBarFrame({ n, hidden, allN, none = TR_COPY.selectNone, sheetOpen = false, onSelectAll, onClear, children }: {
+export function SetBarFrame({ n, hidden, allN, none = TR_COPY.selectNone, sheetOpen = false, onSelectAll, onClear, onDone, children }: {
   /** how many are selected */
   n: number;
   hidden: number;
@@ -86,6 +90,8 @@ export function SetBarFrame({ n, hidden, allN, none = TR_COPY.selectNone, sheetO
   sheetOpen?: boolean;
   onSelectAll: () => void;
   onClear: () => void;
+  /** VT2: Done (leave the mode) at the bar's right end; absent = none (the Feed draws its own at the row's end) */
+  onDone?: () => void;
   children?: ReactNode;
 }) {
   return (
@@ -102,6 +108,11 @@ export function SetBarFrame({ n, hidden, allN, none = TR_COPY.selectNone, sheetO
             {TR_COPY.clear}
           </button>
           {children}
+          {onDone && (
+            <button type="button" className="tr-select tr-done" title={TR_COPY.leaveSelectTip} onClick={onDone} data-select-done>
+              {TR_COPY.selectDone}
+            </button>
+          )}
         </>
       )}
     </div>
@@ -136,7 +147,7 @@ export function RecreateVerbButton({ v, primary, onClick }: { v: RecreateVerb; p
   );
 }
 
-export function SetBar({ bar, sheetOpen, price, onSelectAll, onClear, onCopy, extra, copyN, recreate }: {
+export function SetBar({ bar, sheetOpen, price, onSelectAll, onClear, onCopy, extra, copyN, recreate, onDone }: {
   bar: SetBarModel;
   sheetOpen: boolean;
   price: string | null;
@@ -149,13 +160,15 @@ export function SetBar({ bar, sheetOpen, price, onSelectAll, onClear, onCopy, ex
   copyN?: number;
   /** AR3: a library's Recreate verb; `primary` = it is the black one (the Posts tab) and Copy drops to a text verb */
   recreate?: { v: RecreateVerb; primary: boolean; onClick: () => void };
+  /** VT2: Done at the bar's right end */
+  onDone?: () => void;
 }) {
   const n = bar.rows.length;
   const cn = copyN ?? n;
   const ids = setIdsText(bar.rows);
   const [copied, copyIds] = useCopyIds(ids);
   return (
-    <SetBarFrame n={n} hidden={bar.hidden} allN={bar.allN} sheetOpen={sheetOpen} onSelectAll={onSelectAll} onClear={onClear}>
+    <SetBarFrame n={n} hidden={bar.hidden} allN={bar.allN} sheetOpen={sheetOpen} onSelectAll={onSelectAll} onClear={onClear} onDone={onDone}>
       {extra}
       <button type="button" className="ln" aria-disabled={n === 0} title={TR_COPY.copyIdsTip} onClick={n ? copyIds : undefined} data-copy-ids={ids || undefined}>
         {copied ? TR_COPY.copied : TR_COPY.copyIds}
@@ -180,7 +193,7 @@ export function SetBar({ bar, sheetOpen, price, onSelectAll, onClear, onCopy, ex
 }
 
 /** AR5: the phone's summary line in the mode, for any set (`n` selected, `hidden` of them hidden) */
-export function PhoneSelSummaryFrame({ n, hidden, allN, none = TR_COPY.selectNonePhone, onSelectAll }: { n: number; hidden: number; allN: number; none?: string; onSelectAll: () => void }) {
+export function PhoneSelSummaryFrame({ n, hidden, allN, none = TR_COPY.selectNonePhone, onSelectAll, onDone }: { n: number; hidden: number; allN: number; none?: string; onSelectAll: () => void; onDone?: () => void }) {
   return (
     <div className="tr-count sel" data-sel-summary>
       <span className="l" data-sel-line>
@@ -189,12 +202,17 @@ export function PhoneSelSummaryFrame({ n, hidden, allN, none = TR_COPY.selectNon
       <button type="button" className="all" aria-disabled={allN === 0} onClick={allN ? onSelectAll : undefined} data-select-all>
         {TR_COPY.selectAll(allN)}
       </button>
+      {onDone && (
+        <button type="button" className="all done" onClick={onDone} data-select-done>
+          {TR_COPY.selectDone}
+        </button>
+      )}
     </div>
   );
 }
 
-export function PhoneSelSummary({ bar, onSelectAll }: { bar: SetBarModel; onSelectAll: () => void }) {
-  return <PhoneSelSummaryFrame n={bar.rows.length} hidden={bar.hidden} allN={bar.allN} onSelectAll={onSelectAll} />;
+export function PhoneSelSummary({ bar, onSelectAll, onDone }: { bar: SetBarModel; onSelectAll: () => void; onDone?: () => void }) {
+  return <PhoneSelSummaryFrame n={bar.rows.length} hidden={bar.hidden} allN={bar.allN} onSelectAll={onSelectAll} onDone={onDone} />;
 }
 
 /** AR5: the phone's bottom action bar for any set: `Clear` (outline 48) + the page's verbs (`children` — its black primary) */

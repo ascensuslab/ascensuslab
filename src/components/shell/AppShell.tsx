@@ -3,7 +3,8 @@
 // ONE shell for every app route (2026-08-13; Stone 2026-09-26; Hairline since slice U0, 2026-10-12 — moved here from
 // rail/AppShell.tsx). The dock went: every page now sits under the one glass strip (Hairline README "Global look",
 // round 7 CHANGES §1). .st-app = the ambient (the blurred still + its veil) · the strip · <main class="st-panel"> under
-// it (48 px down, full width; each page scrolls inside, never the document) · the phone's tab bar · the run hand-off
+// it (48 px down, full width; each page scrolls inside, never the document) · the phone's tab bar · the page's floating
+// view control (VT2, 2026-10-25 — ViewTools.tsx) · the run hand-off
 // · the ONE toast host. Below 700 px the phone kit (design/handoff-phone-2026-10-12 "The phone system") takes over: the
 // 52 px phone strip (or the pushed one), the content between the strip and the 64 px TabBar (the only thing that
 // scrolls), the TabBar unless a task screen hides it (useHideTabBar → data-tabbar="off"). The pages keep their Stone internals (their own .st-head, panels) until their own slices.
@@ -18,7 +19,8 @@ import Ambient, { AmbientProvider } from "@/components/shell/Ambient";
 import { KeyMetaProvider } from "@/components/shell/KeyMeta";
 import { PhoneSlotsProvider, usePhoneSlots } from "@/components/shell/phoneSlots";
 import { pushedOf } from "@/components/shell/PhoneStrip";
-import Strip, { destOf, StripToolsProvider } from "@/components/shell/Strip";
+import Strip, { destOf } from "@/components/shell/Strip";
+import { ViewToolsLayer, ViewToolsProvider } from "@/components/shell/ViewTools";
 import TabBar, { phoneTabOf } from "@/components/shell/TabBar";
 import { RunHandoff } from "@/components/run/RunHandoff";
 import { ToastHost } from "@/components/ui/feedback";
@@ -53,11 +55,11 @@ export default function AppShell({ initialKeyMeta, account, ambient, children }:
     <AccountProvider account={account}>
       <KeyMetaProvider initial={initialKeyMeta}>
         <AmbientProvider fallback={ambient}>
-          <StripToolsProvider>
+          <ViewToolsProvider>
             <PhoneSlotsProvider>
               <Frame account={account}>{children}</Frame>
             </PhoneSlotsProvider>
-          </StripToolsProvider>
+          </ViewToolsProvider>
         </AmbientProvider>
       </KeyMetaProvider>
     </AccountProvider>
@@ -76,6 +78,8 @@ function Frame({ account, children }: { account: { name: string; email: string |
       <Strip pathname={pathname} name={account.name} email={account.email} reviewsWaiting={waiting} />
       <main className="st-panel">{children}</main>
       {!slots.tabBarHidden && <TabBar active={phoneTabOf(destOf(pathname), pushed)} reviewsWaiting={waiting} />}
+      {/* VT2: the page's floating view control (useViewTools — bottom-right, z 25; hidden under the layers, hairline.css) */}
+      <ViewToolsLayer />
       {/* the run hand-off (every opener asks through useRunSheet → the editor's Run popover / a model's Playground page;
           the Run sheet itself was retired, U8) and the ONE toast host (2026-10-08) */}
       <RunHandoff />

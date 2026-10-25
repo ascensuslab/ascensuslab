@@ -26,6 +26,8 @@
   --m-solid:#ffffff;--m-solid-edge:rgba(0,0,0,.1);
   /* round 10 (README global change 5, ST1 2026-10-17): the text the user changed in a prompt */
   --m-mark:rgba(255,204,0,.26);
+  /* round 11 (VT2, 2026-10-25 — CHANGES §5): the floating control's pressed button and its lift over media */
+  --m-press:rgba(0,0,0,.13);--m-float-sh:0 12px 30px -12px rgba(40,30,30,.32);
 }
 html[data-theme="dark"]{
   --m-ink:#fff;--m-mute:rgba(255,255,255,.7);--m-faint:rgba(255,255,255,.5);--m-veil:rgba(10,10,14,.46);
@@ -36,6 +38,7 @@ html[data-theme="dark"]{
   --m-shadow:0 40px 100px -30px rgba(0,0,0,.75);
   --m-solid:#2b2b30;--m-solid-edge:rgba(255,255,255,.1);
   --m-mark:rgba(255,214,10,.2);
+  --m-press:rgba(255,255,255,.26);--m-float-sh:0 12px 32px -10px rgba(0,0,0,.6);
 }
 /* the system font (D4, README "Typography"): the Stone names, so every page reads it */
 :root{
@@ -96,15 +99,15 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
 .hl-strip a.hl-tab.on{color:var(--m-ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--m-ink)}
 .hl-badge{font-size:11px;font-weight:600;color:var(--m-mute);font-variant-numeric:tabular-nums}
 .hl-spacer{flex:1}
-.hl-right{display:flex;align-items:center;gap:14px}
-.hl-field{appearance:none;border:0;width:300px;height:30px;box-sizing:border-box;border-radius:6px;background:var(--m-glass-2);
+/* VT2 (round 11 §1): logo · tabs · spacer · [running] · search · account on every page — the box's left edge = the viewport
+   − 352 (x 1088 at 1440); narrow desktop (open point 1): the box shrinks to 200 before the tabs touch it */
+.hl-right{display:flex;align-items:center;gap:14px;flex:0 1 auto;min-width:0}
+.hl-field{appearance:none;border:0;width:300px;flex:0 1 300px;min-width:200px;height:30px;box-sizing:border-box;border-radius:6px;background:var(--m-glass-2);
   box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;gap:8px;padding:0 9px 0 10px;cursor:text;
   color:var(--m-ink);font:inherit;text-align:left}
 .hl-field .ph{flex:1;font-size:12.5px;color:var(--m-mute)}
 .hl-field .k{font-size:11px;color:var(--m-mute)}
 .hl-strip a.hl-run{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--m-mute);white-space:nowrap}
-.hl-tools{display:flex;align-items:center;gap:2px}
-.hl-tools:empty{display:none}
 .hl-me{appearance:none;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);
   font-family:var(--font-ui);font-size:11.5px;font-weight:700;cursor:pointer}
 .hl-me.open{box-shadow:0 0 0 3px var(--m-sel)}
@@ -161,6 +164,55 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
 .hl-pal .foot{height:32px;flex:none;display:flex;align-items:center;gap:14px;padding:0 16px;box-shadow:inset 0 1px 0 var(--m-edge);
   font-size:11.5px;color:var(--m-mute);white-space:nowrap}
 .hl-pal .foot .sp{flex:1}
+
+/* ═══ 3a · the floating view control (VT2, 2026-10-25 — round 11, design/handoff-view-tools-2026-10-25/CHANGES.md §2 + §4;
+   ViewTools.dc.html / ViewTools-States.dc.html; src/components/shell/ViewTools.tsx). Fixed bottom-right, z 25: above the
+   content and the strips, under popovers / sheets (z 30) and the lightbox (z 40). One glass object (radius 6, padding 2,
+   the glass on a child span — --m-panel, blur 30 saturate 1.8, the --m-edge-2 ring + --m-float-sh); desktop 36 high
+   (buttons 32, radius 4; divider 1 × 16), the phone 48 (buttons 44; divider 1 × 20). ═══ */
+.vt-float{position:fixed;right:16px;bottom:16px;z-index:25;display:flex;transition:bottom 120ms ease-out}
+.vt{position:relative;isolation:isolate;display:inline-flex;align-items:center;height:36px;padding:2px;box-sizing:border-box;border-radius:6px;
+  color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
+.vt-glass{position:absolute;inset:0;z-index:-1;border-radius:6px;background:var(--m-panel);-webkit-backdrop-filter:blur(30px) saturate(1.8);
+  backdrop-filter:blur(30px) saturate(1.8);box-shadow:inset 0 0 0 1px var(--m-edge-2),var(--m-float-sh);pointer-events:none}
+.vt-div{width:1px;height:16px;flex:none;margin:0 3px;background:var(--m-edge-2)}
+.vt-b{appearance:none;position:relative;width:32px;height:32px;flex:none;padding:0;border:0;border-radius:4px;background:transparent;color:inherit;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background-color 120ms ease-out}
+.vt-b:hover{background:var(--m-sel)}
+.vt-b:active{background:var(--m-press)}
+.vt-b:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.vt-b.off{opacity:.35;cursor:default}
+.vt-b.off:hover,.vt-b.off:active{background:transparent}
+.vt-bdg{position:absolute;right:4px;top:5px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:4px;background:var(--m-btn);
+  color:var(--m-on-btn);font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;display:flex;align-items:center;justify-content:center}
+.vt-cyc,.vt-snd{position:relative;display:flex}
+.vt.ph{height:48px}
+.vt.ph .vt-b{width:44px;height:44px}
+.vt.ph .vt-div{height:20px}
+/* the sound's slider popover (Daniel's change B; ◆ 36 × 120): ABOVE the button, the popup glass, radius 8 — the level, a
+   vertical slider 0–100 (the fill from the foot, a 12 px knob), the mute glyph at its foot */
+.vt-vol{position:absolute;left:50%;bottom:calc(100% + 8px);width:36px;height:120px;margin-left:-18px;box-sizing:border-box;padding:7px 0 4px;
+  border-radius:8px;display:flex;flex-direction:column;align-items:center;gap:6px;background:var(--m-panel);
+  -webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2),0 24px 60px -20px rgba(0,0,0,.45)}
+.vt-vol::after{content:"";position:absolute;left:-8px;right:-8px;top:100%;height:8px} /* the hover bridge to the button */
+.vt-vol .pct{font-size:10.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:12px}
+.vt-vol .trk{position:relative;flex:1;width:20px;min-height:0;cursor:pointer;touch-action:none;outline:none;border-radius:4px}
+.vt-vol .trk::before{content:"";position:absolute;left:8px;top:6px;bottom:6px;width:4px;border-radius:2px;background:var(--m-edge-2)}
+.vt-vol .fill{position:absolute;left:8px;bottom:6px;width:4px;border-radius:2px;background:var(--m-ink)}
+.vt-vol .knob{position:absolute;left:4px;width:12px;height:12px;border-radius:6px;background:var(--m-btn);box-shadow:0 0 0 2px var(--m-panel)}
+.vt-vol .trk:focus-visible{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.vt-vol .mute{appearance:none;width:24px;height:24px;flex:none;padding:0;border:0;border-radius:4px;background:transparent;color:var(--m-mute);
+  display:flex;align-items:center;justify-content:center;cursor:pointer}
+.vt-vol .mute:hover{background:var(--m-sel);color:var(--m-ink)}
+.vt-vol .mute:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+/* not rendered under a layer (CHANGES §2 "Hidden and moved" — display:none, not covered: the glass above would blur it
+   through). One rule per ViewTools.tsx VT_HIDE_UNDER entry (the shell golden checks they agree). */
+.st-app:has(.lb-root) .vt-float,.st-app:has(.plb-root) .vt-float,.st-app:has(.hl-sheet) .vt-float,.st-app:has(.cs-sheet) .vt-float,
+.st-app:has(.cs-phone) .vt-float,.st-app:has(.lib-root) .vt-float,.st-app:has(.hl-psearch) .vt-float,.st-app:has(.hl-pal) .vt-float,
+.st-app:has(.ch-dlg-ov) .vt-float,.st-app:has(.rs-modal-ov) .vt-float{display:none}
+/* the desktop's toasts sit above it (they shared its corner) */
+@media (min-width:701px){.st-app:has(.vt-float) .rs-toasthost{bottom:68px}}
 
 /* ═══ 3b · the phone kit (U0 phone follow-up — design/handoff-phone-2026-10-12/README.md "The phone system";
    P-Feed.dc.html is the reference for every shared part). Below 700 px only; the desktop strip is hidden there. ═══ */
@@ -274,7 +326,6 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
   .hl-pstate.mute{color:var(--m-mute)}
   .hl-pstrip a.hl-prun{height:44px;padding:0 6px;display:flex;align-items:center;gap:5px;font-size:13px;color:var(--m-mute);
     font-variant-numeric:tabular-nums;flex:none}
-  .hl-ptools{display:flex;align-items:center;flex:none}
   .hl-p44{appearance:none;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--m-ink);
     display:flex;align-items:center;justify-content:center;cursor:pointer}
   .hl-pme{width:28px;height:28px;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);font-size:12px;font-weight:700;
@@ -292,6 +343,12 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
   .hl-tabbar a.on,:where(.st-app) .hl-tabbar a.on{color:var(--m-ink)}
   .hl-tabbar a.on .l{font-weight:600}
   .hl-tabbar .n{font-variant-numeric:tabular-nums;color:var(--m-ink)}
+
+  /* the floating view control on the phone (round 11 §4): right 12, bottom 76 (the tab bar + 12); hidden in Select mode
+     and under an action bar; a toast up → it steps to bottom 132 over 120 ms */
+  .vt-float{right:12px;bottom:calc(76px + env(safe-area-inset-bottom))}
+  .st-app:has([data-select]) .vt-float,.st-app:has(.hl-abar) .vt-float,.st-app[data-tabbar="off"] .vt-float{display:none}
+  .st-app:has(.rs-toast) .vt-float,.st-app:has(.tr-toast) .vt-float{bottom:calc(132px + env(safe-area-inset-bottom))}
 }
 
 /* ═══ 4 · the popup glass on the old surfaces (U0: look only — strings and behaviour untouched) ═══ */

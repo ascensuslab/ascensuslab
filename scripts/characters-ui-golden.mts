@@ -306,5 +306,17 @@ check("(g) forUseName from the catalog", ["any", "video", "image", "qwen21-bfs",
 check("(g) readAgencyNames: trimmed, blanks out, repeats out (first spelling kept)", readAgencyNames([" Valentine ", "", "valentine", "Elsa"]), { names: ["Valentine", "Elsa"] });
 check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "error" in readAgencyNames("x"), "error" in readAgencyNames(["a".repeat(81)])], [{}, true, true]);
 
+// VT2 (2026-10-25 — round 11 §2 + §4, open point 4): the character page's rows / squares · − · + float (+ the sound); the
+// list has no control and the phone's strip "+" went (the dashed New character tile is the way in)
+{
+  const page = readFileSync("src/components/characters/CharacterPage.tsx", "utf8");
+  const list = readFileSync("src/components/characters/Characters.tsx", "utf8");
+  const css = readFileSync("src/components/characters/characters.css", "utf8");
+  check("VT2 a character's page: shape · | · − · + · | · the sound in the floating control (the phone: the sound alone)", [
+    /useViewTools\(\s*<ViewToolsView phone=\{phone\}>\s*\{ready && !phone && \(\s*<>\s*<ShapeZoomTools /.test(page), /<SoundTool phone=\{phone\} \/>/.test(page), /useStripTools|fd-tool"/.test(page),
+  ], [true, true, false]);
+  check("VT2 the list: no strip tool, no floating control; the New character tile stays; the foot 68 / 72", [/useStripTools|useViewTools|ch-ptool/.test(list), /className="ch-newtile"/.test(list), css.includes("padding:48px 0 68px;"), css.includes("padding:0 0 72px;font-size:15px}"), css.includes(".ch-ptool")], [false, true, true, true, false]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

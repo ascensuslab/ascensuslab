@@ -9,16 +9,19 @@
 //   destOf decides the lit one. The Agent tab is gone: its badge — the reviews waiting for the user (A1) — sits on
 //   History, where the reviews now live (/reviews lights History), and renders only when there is a count (round 7
 //   CHANGES §1 "Open / not drawn": the empty span the prototype leaves would add 6 px to every tab).
-// - Right group (gap 14): the Search field (a button → the palette; ⌘K / Ctrl-K too), "{n} running" (the runs in flight,
-//   the dock's old source; hidden at 0) → History filtered to Running (D13), the view-tools slot a page fills through
-//   useStripTools(node) (empty in U0), the account button → the account menu.
+// - Right group (gap 14): "{n} running" (the runs in flight, the dock's old source; hidden at 0) → History filtered to
+//   Running (D13), the Search field (a button → the palette; ⌘K / Ctrl-K too), the account button → the account menu.
+//   VT2 (2026-10-25 — round 11, design/handoff-view-tools-2026-10-25/CHANGES.md §1): the header is the SAME on every page —
+//   logo · tabs · spacer · search · account; the page's view tools left it (they float bottom-right: ViewTools.tsx), so
+//   the search box's left edge is the viewport − 352 (x 1088 at 1440) everywhere; the running link sits LEFT of the box
+//   (the spacer absorbs it — the box never moves). Narrow desktop (open point 1): the box shrinks to a 200 px minimum.
 // - Phone (below 700 px; the phone package, design/handoff-phone-2026-10-12): the desktop strip is hidden and the phone
 //   kit's strip is drawn instead (PhoneStrip.tsx: the 52 px root strip with the tab's switch / title, or the pushed
 //   strip), Search opens full screen (PhoneSearch.tsx) and the account menu is the 300 px popover; the tabs are the
 //   TabBar (AppShell).
 // StripView is the pure markup (the shell golden renders it); Strip is the stateful shell around it.
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { BrandMark } from "@/components/shell/BrandMark";
 import Link from "next/link";
 import AccountMenu from "@/components/shell/AccountMenu";
@@ -34,29 +37,6 @@ import { useIsPhone } from "@/lib/useIsPhone";
 // the tabs, the strings and destOf live in dest.ts (the phone kit reads them too, without importing the strip)
 export { destOf, RUNNING_HREF, STRIP_COPY, STRIP_TABS, type StripDest } from "@/components/shell/dest";
 import { destOf, RUNNING_HREF, STRIP_COPY, STRIP_TABS, type StripDest } from "@/components/shell/dest";
-
-// ── the view-tools slot: a page puts its own controls (shape, − / +, Filter) in the strip ──
-const SetToolsCtx = createContext<(n: ReactNode) => void>(() => {});
-const ToolsCtx = createContext<ReactNode>(null);
-
-/** Put `node` in the strip's view-tools slot while the calling page is mounted. The setter lives in its own context,
- *  so the page never re-renders from the slot (no loop when `node` is a new element every render). */
-export function useStripTools(node: ReactNode): void {
-  const set = useContext(SetToolsCtx);
-  useEffect(() => {
-    set(node);
-  }, [node, set]);
-  useEffect(() => () => set(null), [set]);
-}
-
-export function StripToolsProvider({ children }: { children: ReactNode }) {
-  const [node, setNode] = useState<ReactNode>(null);
-  return (
-    <SetToolsCtx.Provider value={setNode}>
-      <ToolsCtx.Provider value={node}>{children}</ToolsCtx.Provider>
-    </SetToolsCtx.Provider>
-  );
-}
 
 // ── the marks ──
 function Logo() {
@@ -85,8 +65,6 @@ export type StripViewProps = {
   /** History's badge — reviews waiting for the user (A1; on the Agent tab until ST1); none at 0 */
   reviewsWaiting?: number;
   menuOpen?: boolean;
-  /** the page's view tools (useStripTools) */
-  tools?: ReactNode;
   /** the open account menu (rendered inside the header, at top 46 / right 10) */
   menu?: ReactNode;
   onSearch?: () => void;
@@ -94,7 +72,7 @@ export type StripViewProps = {
 };
 
 /** The strip's markup, pure (no hooks) — Strip wires it; the shell golden renders it. */
-export function StripView({ active, name, running, reviewsWaiting = 0, menuOpen = false, tools = null, menu = null, onSearch, onMenu }: StripViewProps) {
+export function StripView({ active, name, running, reviewsWaiting = 0, menuOpen = false, menu = null, onSearch, onMenu }: StripViewProps) {
   return (
     <div className="hl-stripwrap">
       <header className="hl-strip">
@@ -115,18 +93,17 @@ export function StripView({ active, name, running, reviewsWaiting = 0, menuOpen 
         </nav>
         <span className="hl-spacer" />
         <div className="hl-right">
-          <button type="button" className="hl-field" aria-label={STRIP_COPY.fieldLabel} title={STRIP_COPY.fieldTitle} onClick={onSearch}>
-            <SearchIcon size={13} stroke={2.2} />
-            <span className="ph">{STRIP_COPY.field}</span>
-            <span className="k">{STRIP_COPY.fieldKey}</span>
-          </button>
           {running > 0 && (
             <Link href={RUNNING_HREF} className="hl-run" data-strip-running>
               <Ring />
               {STRIP_COPY.running(running)}
             </Link>
           )}
-          <div className="hl-tools">{tools}</div>
+          <button type="button" className="hl-field" aria-label={STRIP_COPY.fieldLabel} title={STRIP_COPY.fieldTitle} onClick={onSearch}>
+            <SearchIcon size={13} stroke={2.2} />
+            <span className="ph">{STRIP_COPY.field}</span>
+            <span className="k">{STRIP_COPY.fieldKey}</span>
+          </button>
           <button
             type="button"
             className={`hl-me${menuOpen ? " open" : ""}`}
@@ -152,7 +129,6 @@ export default function Strip({ pathname, name, email, reviewsWaiting = 0 }: {
   reviewsWaiting?: number;
 }) {
   const { inFlight } = useRunsInFlight();
-  const tools = useContext(ToolsCtx);
   const phone = useIsPhone();
   const slots = usePhoneSlots();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -221,7 +197,6 @@ export default function Strip({ pathname, name, email, reviewsWaiting = 0 }: {
           name={name}
           running={inFlight}
           title={slots.switchNode ?? rootTitleOf(active)}
-          tools={tools}
           menuOpen={menuOpen && phone}
           onSearch={openSearch}
           onMenu={toggleMenu}
@@ -234,7 +209,6 @@ export default function Strip({ pathname, name, email, reviewsWaiting = 0 }: {
         running={inFlight}
         reviewsWaiting={reviewsWaiting}
         menuOpen={menuOpen}
-        tools={tools}
         menu={menuOpen && !phone ? <AccountMenu name={name} email={email} onClose={closeMenu} /> : null}
         onSearch={openSearch}
         onMenu={toggleMenu}

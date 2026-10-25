@@ -8,21 +8,19 @@
 //   Dropdowns   padding 0 8px 0 9px, radius 6, the --m-edge-2 ring, the 9 px chevron; a value chosen → --m-glass-3, 600.
 //               Their menus are not drawn: the existing Hairline popover menu (AnchoredPop — plan, call 4), portalled to
 //               <body> (a popup never sits inside an element with its own blur).
-//   Sound       28 × 28, radius 6 (§3): off = the --m-edge-2 ring + the speaker with an ×; on = --m-glass-3, the 1.5 px
-//               --m-ink ring, two waves. Tooltip "Sound on hover · off|on".
-//   Select      padding 0 11px 0 9px, the 13 px checkbox glyph; on = --m-glass-3 + the 1.5 px --m-ink ring, 600 (H3).
+//   (Sound and Select left the row with VT2, 2026-10-25 — Daniel's changes A and B: the app's one volume in the floating
+//   control, src/components/shell/ViewTools.tsx; the hover box / the hold enter Select mode, Done leaves it.)
 //   Count       min-width 64, right-aligned, 12.5 px --m-mute, tabular.
 // The phone (§8): the filter stays a sheet (tall, top 56): Type, Region, Status and Network as 36 high segmented controls;
 // Character as 44 high chips with 28 px round avatars; Tags and Added by as 36 high chips; the header shows the live count. Controls apply at once.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import AnchoredPop from "@/components/workflows/editor/AnchoredPop";
-import { PLATFORM_NAME, PLATFORM_PATH, SPEAKER_PATH, TR_COPY, type OurCharacter, type Platform } from "@/components/trending/trendingModel";
+import { PLATFORM_NAME, PLATFORM_PATH, TR_COPY, type OurCharacter, type Platform } from "@/components/trending/trendingModel";
 
 export type SegOpt = { key: string; label?: string; icon?: string; count?: number | null; aria?: string };
 
 const CHEVRON = "M6 9l6 6 6-6";
-const SELECT = "M4 4h16v16H4z M8.5 12.5l2.5 2.5 4.5-5";
 const TICK = "M5 12.5l4.5 4.5L19 7.5";
 
 function Glyph({ d, size, sw = 1.9 }: { d: string; size: number; sw?: number }) {
@@ -133,29 +131,6 @@ export function CharacterDrop({ chars, value, onPick }: { chars: readonly OurCha
         </>
       )}
     </Drop>
-  );
-}
-
-export function SoundButton({ on, onToggle, phone = false }: { on: boolean; onToggle: () => void; phone?: boolean }) {
-  const label = phone ? TR_COPY.soundPhone(on) : TR_COPY.sound(on);
-  return (
-    <button type="button" className={`tr-sound${on ? " on" : ""}${phone ? " ph" : ""}`} aria-label={label} title={phone ? undefined : label} aria-pressed={on} data-control="sound" onClick={onToggle}>
-      <span className="v">
-        <Glyph d={on ? SPEAKER_PATH.on : SPEAKER_PATH.off} size={phone ? 17 : 15} sw={1.8} />
-      </span>
-    </button>
-  );
-}
-
-/** Select (CHANGES §2): the mode's toggle — on = --m-glass-3 + the 1.5 px --m-ink ring, 600; clicking it again leaves the
- *  mode and clears the selection (the page's). The phone's 44 px text button reads `Done` in the mode (§8). Drawn by H1
- *  (`data-slice="h3"` kept as the marker its walk reads), wired by H3. */
-export function SelectButton({ phone = false, on = false, onToggle }: { phone?: boolean; on?: boolean; onToggle?: () => void }) {
-  return (
-    <button type="button" className={`tr-select${phone ? " ph" : ""}${on ? " on" : ""}`} aria-pressed={on} data-slice="h3" data-control="select" onClick={onToggle}>
-      {!phone && <Glyph d={SELECT} size={13} sw={2} />}
-      {phone && on ? TR_COPY.selectDone : TR_COPY.select}
-    </button>
   );
 }
 

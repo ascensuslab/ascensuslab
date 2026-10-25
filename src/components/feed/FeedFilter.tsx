@@ -1,30 +1,29 @@
 "use client";
 
-// The Feed's view tools and its filter popover (slice U1, 2026-10-12 — Hairline README §1 "Filter popover" +
-// "App shell: top strip › View tools"; round 7 CHANGES §1 "Popup glass" (the Feed filter's row: top 54 / right 12,
-// 296 wide, padding 14, radius 6, --m-panel + blur 40 saturate 1.8, the edge, shadow alpha .5) + "Copy (strip)" (the
-// tools' tooltips); FeedFilter.dc.html's inline values).
-//   - FeedTools: shape toggle · Smaller · Bigger · a 1 × 16 divider · Filter (--m-sel while open) — 30 × 30, radius 6,
-//     hover --m-glass-2. The page hands it to the strip through useStripTools (the shell's slot).
+// The Feed's Filter and its filter popover (slice U1, 2026-10-12 — Hairline README §1 "Filter popover"; round 7 CHANGES §1
+// "Popup glass" (296 wide, padding 14, --m-panel + blur 40 saturate 1.8, the edge, shadow alpha .5); FeedFilter.dc.html's
+// inline values).
 //   - FeedFilter: "Show" (a 30 px segmented control: track --m-sel, the active segment --m-glass-3 + 0 1px 2px
 //     rgba(0,0,0,.15)) · "Character" (32 px rows: 20 px avatar, name, count, ✓; several at once) · "Status" (28 px chips
-//     Finished / Running / Failed; on = --m-btn). A click outside and Esc close it (the page owns Esc). It renders
-//     beside the page, never inside an element with its own backdrop blur (CLAUDE.md round 7: "A popup never sits
-//     inside an element with its own backdrop blur").
-// The phone (below 700 px — design/handoff-phone-2026-10-12/CHANGES.md §1 "Filter sheet" + "Phone decisions"): the strip
-// carries the Filter alone (44 × 44, a 32 × 32 visual, --m-sel while open); FeedFilterSheet is the shell's Sheet
-// ("Filter" + Done, the scrim closes it): Show (36 px segmented) · Shape (36 px segmented Rows · Squares — moved off the
-// strip) · Character (48 px rows: avatar 28 radius 5, name 15, count 13, the tick when on, a hairline under each) ·
-// Status (36 px toggles, on = --m-btn). As drawn, every character and status starts ON (all = everything shown; the
-// same state as the desktop's "none picked"). The package makes the size steps a pinch on the grid — not built: the
-// sheet keeps − / + beside the shape (the drawn hint line, "Pinch the grid …", is left out until pinch exists).
-// AR5 (2026-10-24): failed rows never show in the Feed (Daniel: "failed generations: fine [hidden]" — History keeps them),
-// so Status is Finished · Running; the tools end with Trending's `Select` (a divider before it; the phone: Filter ·
-// Select / Done) — Select mode's set bar is the page's (FeedNext).
+//     Finished / Running; on = --m-btn). A click outside and Esc close it (the page owns Esc). It renders beside the page,
+//     never inside an element with its own backdrop blur (round 7: "A popup never sits inside an element with its own
+//     backdrop blur").
+// VT2 (2026-10-25 — round 11, design/handoff-view-tools-2026-10-25/CHANGES.md §3): the view tools left the header (they
+// float bottom-right — src/components/shell/ViewTools.tsx); Filter moved into the Feed's own 44 px row under the header
+// (FeedFilterButton: 28 high, padding 0 10px 0 8px, radius 6, the 14 px three-bar glyph + "Filter", the --m-edge-2 ring;
+// open: --m-glass-3, the 1.5 px --m-ink ring, 600) and the popover opens UNDER its button — right-aligned to it, 34 px
+// below its top, radius 8 (the popup glass). The Select button is gone (Daniel's change A: the hover box and the hold).
+// The phone (below 700 px — phone CHANGES §1 "Filter sheet"; round 11 §4): Filter floats in the corner control
+// (ViewTools FilterTool, with its count badge); FeedFilterSheet is the shell's Sheet ("Filter" + Done, the scrim closes it):
+// Show (36 px segmented) · Character (48 px rows: avatar 28 radius 5, name 15, count 13, the tick when on, a hairline under
+// each) · Status (36 px toggles, on = --m-btn) · the line "Pinch the grid to make the tiles bigger or smaller." — Rows /
+// Squares moved out of the sheet into the corner control (and the sheet's − / + went: no − / + on the phone, open point 2).
+// As drawn, every character and status starts ON (all = everything shown; the same state as the desktop's "none picked").
+// AR5 (2026-10-24): failed rows never show in the Feed (History keeps them), so Status is Finished · Running.
 
+import { forwardRef, type CSSProperties } from "react";
 import Sheet from "@/components/shell/Sheet";
 import Segmented from "@/components/shell/Segmented";
-import { SelectButton } from "@/components/trending/TrendingFilter";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import type { FeedOrder, FeedShape, FeedStatus, FilterCharacter } from "@/components/feed/feedItems";
 
@@ -55,92 +54,29 @@ export const FILTER_COPY = {
     ["square", "Squares"],
   ] as readonly (readonly [FeedShape, string])[],
   pinch: "Pinch the grid to make the tiles bigger or smaller.",
+  // VT2: the Feed's row (round 11 §3) and Select mode's way out (Daniel's change A)
+  outputs: (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "output" : "outputs"}`,
+  done: "Done",
+  doneTip: "Leave Select mode (esc)",
   sheetTitle: "Filter",
   closeFilter: "Close the filter",
 } as const;
 
-// the icons (Feed.dc.html IC + HairHeader.dc.html, verbatim paths)
-const IC_ROWS = "M3 5h5v6H3z M10 5h11v6H10z M3 13h10v6H3z M15 13h6v6h-6z";
-const IC_SQ = "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z";
-
-export function FeedTools({ shape, filterOpen, phone = false, onShape, onSmaller, onBigger, onFilter, select = false, onSelect }: {
-  shape: FeedShape;
-  /** the phone (D2, cheap): the Filter alone (AR5: + Select) */
-  phone?: boolean;
-  filterOpen: boolean;
-  onShape: () => void;
-  onSmaller: () => void;
-  onBigger: () => void;
-  onFilter: () => void;
-  /** AR5: Select mode is on; onSelect toggles it (absent = no Select tool) */
-  select?: boolean;
-  onSelect?: () => void;
-}) {
-  const sq = shape === "square";
-  const tip = sq ? FILTER_COPY.squaresTip : FILTER_COPY.rowsTip;
-  const filter = (
-    <button
-      type="button"
-      className={`fd-tool${filterOpen ? " on" : ""}`}
-      title={FILTER_COPY.filter}
-      aria-label={FILTER_COPY.filter}
-      aria-expanded={filterOpen}
-      data-tool="filter"
-      onClick={onFilter}
-    >
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+/** VT2: the row's Filter (round 11 §3) — a ref for the popover's anchor. */
+export const FeedFilterButton = forwardRef<HTMLButtonElement, { open: boolean; onClick: () => void; count?: number }>(function FeedFilterButton({ open, onClick, count = 0 }, ref) {
+  return (
+    <button ref={ref} type="button" className={`fd-fbtn${open ? " on" : ""}`} aria-expanded={open} aria-haspopup="dialog" title={FILTER_COPY.filter} data-tool="filter" data-filter-on={count || undefined} onClick={onClick}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
         <path d="M4 6h16 M7 12h10 M10 18h4" />
       </svg>
+      {FILTER_COPY.filter}
     </button>
   );
-  if (phone)
-    return (
-      <span className="fd-tools">
-        <button
-          type="button"
-          className={`fd-ptool${filterOpen ? " on" : ""}`}
-          aria-label={FILTER_COPY.filter}
-          aria-expanded={filterOpen}
-          data-tool="filter"
-          onClick={onFilter}
-        >
-          <span className="v">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-              <path d="M4 6h16 M7 12h10 M10 18h4" />
-            </svg>
-          </span>
-        </button>
-        {onSelect && <SelectButton phone on={select} onToggle={onSelect} />}
-      </span>
-    );
-  return (
-    <span className="fd-tools">
-      <button type="button" className="fd-tool" title={tip} aria-label={tip} data-tool="shape" onClick={onShape}>
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
-          <path d={sq ? IC_SQ : IC_ROWS} />
-        </svg>
-      </button>
-      <button type="button" className="fd-tool" title={FILTER_COPY.smaller} aria-label={FILTER_COPY.smaller} data-tool="smaller" onClick={onSmaller}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <path d="M5 12h14" />
-        </svg>
-      </button>
-      <button type="button" className="fd-tool" title={FILTER_COPY.bigger} aria-label={FILTER_COPY.bigger} data-tool="bigger" onClick={onBigger}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <path d="M12 5v14 M5 12h14" />
-        </svg>
-      </button>
-      <span className="fd-tooldiv" aria-hidden="true" />
-      {filter}
-      {onSelect && (
-        <>
-          <span className="fd-tooldiv" aria-hidden="true" />
-          <SelectButton on={select} onToggle={onSelect} />
-        </>
-      )}
-    </span>
-  );
-}
+});
+
+/** the filters that differ from the defaults (the phone's badge): Show, Character, Status — one each */
+export const feedFilterCount = (order: FeedOrder, picked: ReadonlySet<string>, statuses: ReadonlySet<FeedStatus>): number =>
+  (order !== "all" ? 1 : 0) + (picked.size > 0 ? 1 : 0) + (statuses.size > 0 ? 1 : 0);
 
 export type FeedFilterProps = {
   order: FeedOrder;
@@ -154,10 +90,17 @@ export type FeedFilterProps = {
   onClose: () => void;
 };
 
-export default function FeedFilter({ order, characters, picked, statuses, onOrder, onCharacter, onStatus, onClose }: FeedFilterProps) {
+/** VT2: where the popover sits — under its button, right-aligned to it, 34 px below the button's top (its rect) */
+export function filterPopStyle(anchor: { right: number; top: number } | null, viewportW: number): CSSProperties {
+  if (!anchor) return {};
+  return { right: Math.max(8, Math.round(viewportW - anchor.right)), top: Math.round(anchor.top + 34) };
+}
+
+export default function FeedFilter({ order, characters, picked, statuses, onOrder, onCharacter, onStatus, onClose, anchor = null }: FeedFilterProps & { anchor?: { right: number; top: number } | null }) {
+  const at = filterPopStyle(anchor, typeof window === "undefined" ? 1440 : window.innerWidth);
   return (
     <div className="fd-filtwrap" onClick={onClose} data-feed-filter>
-      <div className="fd-filter" role="dialog" aria-label={FILTER_COPY.filter} onClick={(e) => e.stopPropagation()}>
+      <div className="fd-filter" role="dialog" aria-label={FILTER_COPY.filter} style={at} onClick={(e) => e.stopPropagation()}>
         <div className="grp">
           <span className="lab">{FILTER_COPY.show}</span>
           <div className="seg" role="radiogroup" aria-label={FILTER_COPY.show}>
@@ -204,37 +147,16 @@ export default function FeedFilter({ order, characters, picked, statuses, onOrde
   );
 }
 
-export type FeedFilterSheetProps = FeedFilterProps & {
-  shape: FeedShape;
-  onShape: (s: FeedShape) => void;
-  onSmaller: () => void;
-  onBigger: () => void;
-};
+export type FeedFilterSheetProps = FeedFilterProps;
 
 /** The phone's filter sheet (see the header). Display: a character / status is ON when nothing is picked (all shown) or
  *  when it is picked; a tap on one while all are on keeps only the others. */
-export function FeedFilterSheet({ order, shape, characters, picked, statuses, onOrder, onShape, onSmaller, onBigger, onCharacter, onStatus, onClose }: FeedFilterSheetProps) {
+export function FeedFilterSheet({ order, characters, picked, statuses, onOrder, onCharacter, onStatus, onClose }: FeedFilterSheetProps) {
   return (
     <Sheet title={FILTER_COPY.sheetTitle} closeLabel={FILTER_COPY.closeFilter} onClose={onClose}>
       <div className="fd-sgrp" data-feed-filter>
         <span className="lab">{FILTER_COPY.show}</span>
         <Segmented size={36} fill label={FILTER_COPY.show} value={order} onChange={(k) => onOrder(k as FeedOrder)} items={FILTER_COPY.orders.map(([key, label]) => ({ key, label }))} />
-      </div>
-      <div className="fd-sgrp">
-        <span className="lab">{FILTER_COPY.shape}</span>
-        <div className="fd-shaperow">
-          <Segmented size={36} fill label={FILTER_COPY.shape} value={shape} onChange={(k) => onShape(k as FeedShape)} items={FILTER_COPY.shapes.map(([key, label]) => ({ key, label }))} />
-          <button type="button" className="fd-step" aria-label={FILTER_COPY.smaller} title={FILTER_COPY.smaller} onClick={onSmaller}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <path d="M5 12h14" />
-            </svg>
-          </button>
-          <button type="button" className="fd-step" aria-label={FILTER_COPY.bigger} title={FILTER_COPY.bigger} onClick={onBigger}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <path d="M12 5v14 M5 12h14" />
-            </svg>
-          </button>
-        </div>
       </div>
       {characters.length > 0 && (
         <div className="fd-sgrp chars">
@@ -276,6 +198,9 @@ export function FeedFilterSheet({ order, shape, characters, picked, statuses, on
           })}
         </div>
       </div>
+      <p className="fd-pinch" data-pinch>
+        {FILTER_COPY.pinch}
+      </p>
     </Sheet>
   );
 }

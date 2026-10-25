@@ -431,6 +431,12 @@ be using this but it just needs to be an option." Brief + notes + patch: `opus5-
   (Reels ↔ Posts keeps it; Highlights leaves the mode). A post is pickable when its slide 1 is a picture
   (`recreateModel.recreatable` — a post opening on a video, or with no media, is dimmed); the Trending tab's rule is
   unchanged (reels only). Copy … reels and its price take the set's reels only; Save to… and Copy ids take the whole set.
+- **Select by the box** (VT2, 2026-10-25 — Daniel's change A; docs/HAIRLINE_2026-10.md §10): the Select button is gone
+  (the filter row and the phone's bar); on the desktop a tile the view could pick shows Select mode's checkbox on hover (the
+  region code moves over) — a click on the box enters the mode with it picked, the picture still opens; the phone enters by
+  the hold. Done sits at the set bar's right end (the phone: the summary line's), Esc and the desktop's Clear leave too.
+  The Sound toggle is gone: reels play at the app's one volume (`src/lib/ui/volume.ts`), set by the sound button in the
+  floating control (shape · − · + · sound; the phone: Filter · sound) — the header holds no tools any more.
 - **Press and hold** (HS1, 2026-10-25 — `src/lib/ui/useHold.ts`): 450 ms held still on a tile the view's Select could pick
   (the Trending tab: a reel; a library's Reels / Posts: a reel or a picture-first post; Saved: a reel) enters Select mode
   with it picked; in the mode a hold is a click (a toggle). A carousel on the Trending tab / a video-first post: no hold

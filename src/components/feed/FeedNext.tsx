@@ -33,6 +33,17 @@
 // the real card in its place (the same React key); failed → the card leaves and ONE toast `Run failed · {step}` · Open
 // (→ /history/<run>; a batch: one per batch), only for a run whose card showed (no row of it here); cancelled → it
 // leaves, no toast; a paused review stays (`Waiting for your review · Open`); a Studio Prepare that paused leaves.
+// VT2 (2026-10-25 — designer round 11, design/handoff-view-tools-2026-10-25/CHANGES.md §2–§4, + Daniel's changes A and B;
+// opus5-changes/2026-10-25-view-tools/BRIEF.md): the view tools left the header. Desktop: the Feed's own 44 px row under
+// it (top 48, no background, the hairline) — `{n} outputs` left (the count the filters leave), Filter right (the popover
+// under its button); in Select mode the set bar takes the row's left (`{n} selected` · Select all · Clear · the black Move
+// to Trash) and Done sits at its right end — the row is always there, so entering the mode moves nothing (the grid starts
+// at y 93, its last row clear of the floating control: bottom padding 68). The floating control (ViewTools.tsx): shape ·
+// | · − · + · | · the sound (the app's one volume). NO Select button (change A): a pickable output's hover box enters the
+// mode (FeedGrid), so does the hold (HS1); Done, Esc or Clear leave it. The phone: the page bar (top 52, 44 high,
+// --m-glass + hairline: `{n} outputs`; in the mode `{n} selected` + Select all … Done), the corner control Filter · | ·
+// Rows/Squares · | · the sound (hidden in the mode, under the sheet, stepping up over a toast — hairline.css), the Filter
+// sheet without Rows / Squares; the tile size by a two-finger pinch on the grid (the sheet's line says so).
 // The runs read (was useRunParents, 2026-10-07): every workflow run the rows name (params.workflow.runId) is read once —
 // workflow_runs (RLS select-own; ≤ 100 ids a read): its batch (parent_run_id), its workflow's id / slug and name (the
 // run's definition) — then the batches the children named; kept for the page's life and in sessionStorage (a run's
@@ -43,7 +54,7 @@ import { useRouter } from "next/navigation";
 import { useFeedJobs } from "@/components/feed/useFeedJobs";
 import { feedRunOf } from "@/components/feed/jobsView";
 import FeedGrid from "@/components/feed/FeedGrid";
-import FeedFilter, { FeedFilterSheet, FeedTools, phoneToggle } from "@/components/feed/FeedFilter";
+import FeedFilter, { FILTER_COPY, FeedFilterButton, FeedFilterSheet, feedFilterCount, phoneToggle } from "@/components/feed/FeedFilter";
 import Lightbox from "@/components/lightbox/Lightbox";
 import {
   DEFAULT_SIZE,
@@ -64,11 +75,12 @@ import {
   type FeedShape,
   type FeedStatus,
 } from "@/components/feed/feedItems";
-import { useStripTools } from "@/components/shell/Strip";
+import { FilterTool, ShapeZoomTools, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
 import { QUEUED_COPY, failedToastOf, queuedParentsOf, shownQueued, type EndedRun } from "@/components/feed/queuedRuns";
 import { useAmbient } from "@/components/shell/Ambient";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
-import { PhoneSelBarFrame, PhoneSelSummaryFrame, SetBarFrame } from "@/components/trending/TrendingSelect";
+import { PhoneSelBarFrame, SetBarFrame } from "@/components/trending/TrendingSelect";
+import { TR_COPY } from "@/components/trending/trendingModel";
 import { moveToTrash } from "@/components/saved/useSaved";
 import { Glyph } from "@/components/saved/SavePicker";
 import { toast } from "@/components/ui/feedback";
@@ -212,6 +224,9 @@ const toggled = <T,>(set: ReadonlySet<T>, v: T): Set<T> => {
   return next;
 };
 
+/** VT2: a pinch steps the size once the fingers' span changes by this factor (and again from there) */
+const PINCH_STEP = 1.25;
+
 /** the Status toggles (AR5: a failed row never shows in the Feed — Finished · Running) */
 const ALL_STATUSES: readonly FeedStatus[] = ["done", "running"];
 const NO_ROWS: ReadonlySet<string> = new Set();
@@ -290,11 +305,8 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const selOn = sel !== null;
   const set = useMemo(() => feedSelOf(sel ?? NO_ROWS, all, shown), [sel, all, shown]);
   const [moving, setMoving] = useState(false);
-  const toggleSelect = useCallback(() => {
-    setOpenKey(null);
-    setFilterOpen(false);
-    setSel((s) => (s ? null : new Set()));
-  }, []);
+  // VT2: the mode's way out — Done (the row's right end / the phone's page bar), Esc, Clear on the desktop
+  const endSelect = useCallback(() => setSel(null), []);
   const onToggle = (key: string) => {
     const it = all.find((x) => x.key === key);
     if (it) setSel((s) => (s ? toggleRow(s, it) : s));
@@ -308,7 +320,17 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     setSel(toggleRow(NO_ROWS, it));
   };
   const selectAll = () => setSel((s) => (s ? selectAllRows(s, shown) : s));
-  const clearSel = () => setSel((s) => (s ? new Set() : s));
+  // the desktop's Clear empties the set and leaves the mode (nothing is left to act on — change A); the phone's clears only
+  const clearSel = () => setSel((s) => (s ? (phone ? new Set() : null) : s));
+  // Esc leaves the mode (the open Filter takes its own Esc first)
+  useEffect(() => {
+    if (!selOn || filterOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) setSel(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selOn, filterOpen]);
   const move = async () => {
     const rows = set.rows;
     const n = set.n;
@@ -334,23 +356,52 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   };
   useHideTabBar(phone && selOn);
 
-  const tools = useMemo(
-    () => (
-      <FeedTools
-        shape={shape}
-        filterOpen={filterOpen}
-        phone={phone}
-        onShape={() => setShape(shape === "rows" ? "square" : "rows")}
-        onSmaller={() => setSize(size - 1)}
-        onBigger={() => setSize(size + 1)}
-        onFilter={() => setFilterOpen((o) => !o)}
-        select={selOn}
-        onSelect={toggleSelect}
-      />
-    ),
-    [shape, size, filterOpen, phone, setShape, setSize, selOn, toggleSelect],
+  // VT2: the floating control (desktop shape · | · − · + · | · sound; the phone Filter · | · Rows/Squares · | · sound)
+  const fCount = feedFilterCount(order, picked, statuses);
+  const flipShape = () => setShape(shape === "rows" ? "square" : "rows");
+  useViewTools(
+    <ViewToolsView phone={phone}>
+      {phone && (
+        <>
+          <FilterTool count={fCount} open={filterOpen} onFilter={() => setFilterOpen((o) => !o)} />
+          <VtDivider />
+        </>
+      )}
+      <ShapeZoomTools phone={phone} square={shape === "square"} onShape={flipShape} onSmaller={() => setSize(size - 1)} onBigger={() => setSize(size + 1)} atMin={size <= 0} atMax={size >= 4} />
+      <VtDivider />
+      <SoundTool phone={phone} />
+    </ViewToolsView>,
   );
-  useStripTools(tools);
+  // the Filter's popover sits under its button (round 11 §3)
+  const filterBtn = useRef<HTMLButtonElement | null>(null);
+  const [filterAt, setFilterAt] = useState<{ right: number; top: number } | null>(null);
+  const toggleFilter = () => {
+    const r = filterBtn.current?.getBoundingClientRect();
+    setFilterAt(r ? { right: r.right, top: r.top } : null);
+    setFilterOpen((o) => !o);
+  };
+  // the phone: a two-finger pinch on the grid steps the size (the sheet's line; − / + are not on the phone — open point 2)
+  const pinch = useRef<number | null>(null);
+  const span = (t: React.TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const pinchHandlers = phone
+    ? {
+        onTouchStart: (e: React.TouchEvent) => {
+          pinch.current = e.touches.length === 2 ? span(e.touches) : null;
+        },
+        onTouchMove: (e: React.TouchEvent) => {
+          if (e.touches.length !== 2 || pinch.current === null) return;
+          const d = span(e.touches);
+          const r = d / pinch.current;
+          if (r > PINCH_STEP || r < 1 / PINCH_STEP) {
+            setSize(size + (r > 1 ? 1 : -1));
+            pinch.current = d;
+          }
+        },
+        onTouchEnd: () => {
+          pinch.current = null;
+        },
+      }
+    : {};
 
   const open = (key: string) => {
     setFilterOpen(false);
@@ -358,26 +409,59 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   };
   const verbOff = set.n === 0 || moving;
 
+  const outputsN = shown.filter((it) => !it.queued).length;
   return (
     <div className="fd-root" data-testid="feed" data-select={selOn ? "on" : undefined}>
-      {selOn && !phone && (
+      {!phone && (
         <div className="tr-root">
-          <div className="fd-selband" data-feed-select>
-            <SetBarFrame n={set.n} hidden={set.hidden} allN={set.allN} none={TRASH_COPY.selectNone} onSelectAll={selectAll} onClear={clearSel}>
-              <button type="button" className="tr-copyset" aria-disabled={verbOff} title={TRASH_COPY.moveTip} onClick={verbOff ? undefined : () => void move()} data-move-trash>
-                {Glyph.trash(14)}
-                {TRASH_COPY.move(set.n)}
+          <div className="fd-row" data-feed-row>
+            {selOn ? (
+              <SetBarFrame n={set.n} hidden={set.hidden} allN={set.allN} none={TRASH_COPY.selectNone} onSelectAll={selectAll} onClear={clearSel}>
+                <button type="button" className="tr-copyset" aria-disabled={verbOff} title={TRASH_COPY.moveTip} onClick={verbOff ? undefined : () => void move()} data-move-trash>
+                  {Glyph.trash(14)}
+                  {TRASH_COPY.move(set.n)}
+                </button>
+              </SetBarFrame>
+            ) : (
+              <span className="fd-count" data-feed-count>
+                {FILTER_COPY.outputs(outputsN)}
+              </span>
+            )}
+            <span className="sp" />
+            <FeedFilterButton ref={filterBtn} open={filterOpen} count={fCount} onClick={toggleFilter} />
+            {selOn && (
+              <button type="button" className="tr-select fd-done" title={FILTER_COPY.doneTip} onClick={endSelect} data-select-done>
+                {FILTER_COPY.done}
               </button>
-            </SetBarFrame>
+            )}
           </div>
         </div>
       )}
-      <div className="fd-scroll" data-flush="1">
-        {selOn && phone && (
-          <div className="tr-root">
-            <PhoneSelSummaryFrame n={set.n} hidden={set.hidden} allN={set.allN} none={TRASH_COPY.selectNonePhone} onSelectAll={selectAll} />
-          </div>
-        )}
+      {phone && (
+        <div className="fd-pbar" data-feed-pbar data-sel-summary={selOn ? "" : undefined}>
+          {selOn ? (
+            <>
+              <span className="l on" data-sel-line>
+                {set.n ? TR_COPY.selected(set.n, set.hidden) : TRASH_COPY.selectNonePhone}
+              </span>
+              <button type="button" className="all" aria-disabled={set.allN === 0} onClick={set.allN ? selectAll : undefined} data-select-all>
+                {TR_COPY.selectAll(set.allN)}
+              </button>
+            </>
+          ) : (
+            <span className="l" data-feed-count>
+              {FILTER_COPY.outputs(outputsN)}
+            </span>
+          )}
+          <span className="sp" />
+          {selOn && (
+            <button type="button" className="done" onClick={endSelect} data-select-done>
+              {FILTER_COPY.done}
+            </button>
+          )}
+        </div>
+      )}
+      <div className="fd-scroll" data-flush="1" {...pinchHandlers}>
         {shown.length === 0 ? (
           <div className="fd-empty">{all.length === 0 ? EMPTY_COPY.none : EMPTY_COPY.filtered}</div>
         ) : (
@@ -398,14 +482,10 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
         (phone ? (
           <FeedFilterSheet
             order={order}
-            shape={shape}
             characters={filterChars}
             picked={picked}
             statuses={statuses}
             onOrder={setOrder}
-            onShape={setShape}
-            onSmaller={() => setSize(size - 1)}
-            onBigger={() => setSize(size + 1)}
             onCharacter={(name) => setPicked((p) => phoneToggle(p, name.toLowerCase(), filterChars.map((c) => c.name.toLowerCase())))}
             onStatus={(s) => setStatuses((p) => phoneToggle(p, s, ALL_STATUSES))}
             onClose={() => setFilterOpen(false)}
@@ -420,6 +500,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
             onCharacter={(name) => setPicked((p) => toggled(p, name.toLowerCase()))}
             onStatus={(s) => setStatuses((p) => toggled(p, s))}
             onClose={() => setFilterOpen(false)}
+            anchor={filterAt}
           />
         ))}
       <Lightbox items={walk} openKey={selOn ? null : openKey} onOpen={setOpenKey} />

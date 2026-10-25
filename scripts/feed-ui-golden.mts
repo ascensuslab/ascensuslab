@@ -75,7 +75,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { gpuUsd } from "@/lib/pricing";
 import { feedRunOf, groupRuns, modelNameOf } from "@/components/feed/jobsView";
 import FeedGridMod from "@/components/feed/FeedGrid";
-import FeedFilterMod, { FILTER_COPY, FeedFilterSheet as FeedFilterSheetMod, FeedTools as FeedToolsMod, phoneToggle } from "@/components/feed/FeedFilter";
+import FeedFilterMod, { FILTER_COPY, FeedFilterButton as FeedFilterButtonMod, FeedFilterSheet as FeedFilterSheetMod, feedFilterCount, filterPopStyle, phoneToggle } from "@/components/feed/FeedFilter";
 import {
   ROW_H,
   ROW_H_PHONE,
@@ -108,7 +108,8 @@ import type { CharacterWithAssets } from "@/lib/characters";
 const comp = <T,>(m: T): T => (typeof m === "function" ? m : (m as unknown as { default: T }).default);
 const FeedGrid = comp(FeedGridMod);
 const FeedFilter = comp(FeedFilterMod);
-const FeedTools = comp(FeedToolsMod);
+// VT2: FeedFilterButton is a forwardRef object, rendered as it is
+const FeedFilterButton = FeedFilterButtonMod;
 const FeedFilterSheet = comp(FeedFilterSheetMod);
 const Lightbox = comp(LightboxMod);
 const PhoneLightbox = comp(PhoneLightboxMod);
@@ -451,42 +452,40 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     text(pop.match(/<button[^>]*aria-pressed="true"[^>]*class="ch"[^>]*>[\s\S]*?<\/button>|<button type="button" class="ch" aria-pressed="true">[\s\S]*?<\/button>/)?.[0] ?? ""),
     count(pop, 'aria-pressed="true" class="on">Running<'),
   ], [1, "Aria3✓", 1]);
-  const toolsHtml = (shape: "rows" | "square", open: boolean) =>
-    renderToStaticMarkup(h(FeedTools, { shape, filterOpen: open, onShape: () => {}, onSmaller: () => {}, onBigger: () => {}, onFilter: () => {} }));
-  check("(k) the tools' tooltips (CHANGES §1 Copy)", [...toolsHtml("rows", false).matchAll(/title="([^"]+)"/g)].map((m) => m[1]), ["Rows · switch to squares", "Smaller", "Bigger", "Filter"]);
-  check("(k) squares: the toggle's tooltip; Filter lit while open", [toolsHtml("square", true).match(/title="([^"]+)"/)?.[1], count(toolsHtml("square", true), 'class="fd-tool on"'), count(toolsHtml("rows", false), "fd-tooldiv")], [
-    "Squares · switch to rows",
-    1,
-    1,
-  ]);
-  const ptools = (open: boolean) => renderToStaticMarkup(h(FeedTools, { shape: "rows", filterOpen: open, phone: true, onShape: () => {}, onSmaller: () => {}, onBigger: () => {}, onFilter: () => {} }));
-  check("(k) the phone strip: the Filter alone (44 with a 32 visual, --m-sel while open)", [[...ptools(false).matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]), count(ptools(false), 'class="fd-ptool"'), count(ptools(true), 'class="fd-ptool on"'), count(ptools(false), 'class="v"')], [["Filter"], 1, 1, 1]);
-  const sheetOf = (picked: Set<string>, st: Set<FeedStatus>, shape: "rows" | "square" = "rows") =>
+  // VT2 (2026-10-25 — round 11 §3; repinned: the strip's FeedTools went — the view tools float (ViewTools.tsx, the shell
+  // golden), Filter is the Feed row's own button and its popover opens under it)
+  const fbtn = (open: boolean) => renderToStaticMarkup(h(FeedFilterButton, { open, onClick: () => {} }));
+  check("(k) VT2 the row's Filter: the 14 px glyph + \"Filter\", aria-expanded, .on while open", [
+    /^<button type="button" class="fd-fbtn" aria-expanded="false" aria-haspopup="dialog" title="Filter" data-tool="filter"><svg width="14" height="14"[^>]*><path d="M4 6h16 M7 12h10 M10 18h4"><\/path><\/svg>Filter<\/button>$/.test(fbtn(false)),
+    /class="fd-fbtn on" aria-expanded="true"/.test(fbtn(true)),
+  ], [true, true]);
+  check("(k) VT2 the popover under its button: right-aligned to it, 34 px below its top (no anchor → the CSS fallback)", [filterPopStyle({ right: 1424, top: 56 }, 1440), filterPopStyle({ right: 1360, top: 56 }, 1440), filterPopStyle(null, 1440)], [{ right: 16, top: 90 }, { right: 80, top: 90 }, {}]);
+  check("(k) VT2 the phone's badge: the filters that differ from the defaults (Show · Character · Status)", [feedFilterCount("all", new Set(), new Set()), feedFilterCount("run", new Set(["aria"]), new Set()), feedFilterCount("day", new Set(["aria", "elena"]), new Set<FeedStatus>(["done"]))], [0, 2, 3]);
+  check("(k) VT2 the row's words: `28 outputs` / `1 output`; Done", [FILTER_COPY.outputs(28), FILTER_COPY.outputs(1), FILTER_COPY.done], ["28 outputs", "1 output", "Done"]);
+  const sheetOf = (picked: Set<string>, st: Set<FeedStatus>) =>
     renderToStaticMarkup(
       h(FeedFilterSheet, {
         order: "all",
-        shape,
         characters: filterCharactersOf(ITEMS, []),
         picked,
         statuses: st,
         onOrder: () => {},
-        onShape: () => {},
-        onSmaller: () => {},
-        onBigger: () => {},
         onCharacter: () => {},
         onStatus: () => {},
         onClose: () => {},
       }),
     );
   const sheet = sheetOf(new Set(), new Set());
-  check("(k) the phone filter sheet's words, in order (the shell's Sheet: Filter + Done)", text(sheet.replace(/></g, ">|<")).split("|").filter((x) => x.trim()), [
-    "Filter", "Done", "Show", "Everything", "By run", "By day", "Shape", "Rows", "Squares", "Character", "Elena/Valentine", "5", "Aria", "3", "Status", "Finished", "Running",
+  // VT2 (repinned: round 11 §4 — Rows / Squares left the sheet for the corner control, − / + left the phone (open point 2),
+  // the sheet keeps the pinch line — the pinch is built on the Feed's grid, FeedNext)
+  check("(k) the phone filter sheet's words, in order (the shell's Sheet: Filter + Done; VT2: no Shape; the pinch line last)", text(sheet.replace(/></g, ">|<")).split("|").filter((x) => x.trim()), [
+    "Filter", "Done", "Show", "Everything", "By run", "By day", "Character", "Elena/Valentine", "5", "Aria", "3", "Status", "Finished", "Running", "Pinch the grid to make the tiles bigger or smaller.",
   ]);
-  check("(k) the sheet: the scrim's name, − / + kept (pinch not built), the drawn pinch hint left out", [count(sheet, 'aria-label="Close the filter"'), count(sheet, 'aria-label="Smaller"'), count(sheet, 'aria-label="Bigger"'), count(sheet, "Pinch")], [1, 1, 1, 0]);
-  check("(k) the sheet: Everything and Rows lit, 36 px segmented, full width", [count(sheet, 'class="on" aria-pressed="true">Everything<'), count(sheet, 'class="on" aria-pressed="true">Rows<'), count(sheet, "hl-segc s36 fill")], [1, 1, 2]);
+  check("(k) VT2 the sheet: the scrim's name; no − / +, no Rows / Squares; the pinch line", [count(sheet, 'aria-label="Close the filter"'), count(sheet, 'aria-label="Smaller"'), count(sheet, 'aria-label="Bigger"'), count(sheet, ">Rows<"), count(sheet, 'class="fd-pinch" data-pinch="true">Pinch the grid to make the tiles bigger or smaller.<')], [1, 0, 0, 0, 1]);
+  check("(k) the sheet: Everything lit, 36 px segmented, full width (VT2: one — Show)", [count(sheet, 'class="on" aria-pressed="true">Everything<'), count(sheet, "hl-segc s36 fill")], [1, 1]);
   check("(k) as drawn: everything on when nothing is picked (two ticks, two toggles on — AR5: Finished · Running)", [count(sheet, 'class="fd-sch" aria-pressed="true"'), count(sheet, "M5 12.5l4.5 4.5L19 7.5"), count(sheet, 'aria-pressed="true" class="on">')], [2, 2, 2]);
-  const some = sheetOf(new Set(["aria"]), new Set<FeedStatus>(["running"]), "square");
-  check("(k) one picked: Aria ticked, Elena not; Running on only; Squares lit", [count(some, "M5 12.5l4.5 4.5L19 7.5"), count(some, 'aria-pressed="true" class="on">Running<'), count(some, 'aria-pressed="false" class="">Finished<'), count(some, 'class="on" aria-pressed="true">Squares<')], [1, 1, 1, 1]);
+  const some = sheetOf(new Set(["aria"]), new Set<FeedStatus>(["running"]));
+  check("(k) one picked: Aria ticked, Elena not; Running on only", [count(some, "M5 12.5l4.5 4.5L19 7.5"), count(some, 'aria-pressed="true" class="on">Running<'), count(some, 'aria-pressed="false" class="">Finished<')], [1, 1, 1]);
   check("(k) phoneToggle: from all on, a tap keeps the others; all back on → none (everything)", [
     [...phoneToggle(new Set<string>(), "a", ["a", "b", "c"])],
     [...phoneToggle(new Set(["b", "c"]), "a", ["a", "b", "c"])],
@@ -704,11 +703,16 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const off = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(ALL, "all", NOW), shape: "rows", size: 2 }));
   check("(p) out of Select mode: no checkbox, the tiles open the lightbox as before", [count(off, "tr-chk"), count(off, 'aria-label="Open ')], [0, 6]);
 
-  // the strip's Select
-  const tools = (phone: boolean, on: boolean) => renderToStaticMarkup(h(FeedTools, { shape: "rows", filterOpen: false, phone, onShape: () => {}, onSmaller: () => {}, onBigger: () => {}, onFilter: () => {}, select: on, onSelect: () => {} }));
-  check("(p) the strip: Select after Filter (a divider between), lit while on; the phone: Select / Done", [
-    text(tools(false, false)).trim(), count(tools(false, false), "fd-tooldiv"), count(tools(false, true), 'class="tr-select on"'), text(tools(true, false)).trim(), text(tools(true, true)).trim(),
-  ], ["Select", 2, 1, "Select", "Done"]);
+  // VT2 (2026-10-25 — Daniel's change A; repinned: the strip's Select button is gone — no Select button anywhere): the hover
+  // box enters the mode — on the desktop, outside the mode, on every output the page could pick (FeedGrid's onHold)
+  const hov = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(ALL, "all", NOW), shape: "rows", size: 2, onHold: () => {} }));
+  const hovTiles = [...hov.matchAll(/<div class="fd-tile[^"]*"[^>]*>[\s\S]*?(?=<div class="fd-tile|<div class="fd-filler)/g)].map((m) => m[0]);
+  check("(p) VT2 the hover box: Select mode's checkbox (.tr-chk) on every finished output, `hov` + data-pickbox, titled Select; none on the running one; the tiles still open", [
+    count(hov, '<span class="tr-chk hov" aria-hidden="true" data-pickbox="true" title="Select"></span>'), count(hovTiles[2], "tr-chk"), count(hov, 'aria-label="Open '), count(hov, 'class="tr-chk on"'),
+  ], [6, 0, 6, 0]);
+  const hovPhone = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(ALL, "all", NOW), shape: "rows", size: 2, phone: true, onHold: () => {} }));
+  const hovSel = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(ALL, "all", NOW), shape: "rows", size: 2, select: true, selectedRows: sel, onToggle: () => {}, onHold: () => {} }));
+  check("(p) VT2 no hover box on the phone (the hold enters), none without the mode (no onHold — Made with), none in Select mode (its own boxes)", [count(hovPhone, "tr-chk"), count(off, "tr-chk"), count(hovSel, "tr-chk hov"), count(hovSel, 'class="tr-chk')], [0, 0, 0, 6]);
 
   // the set bar, the phone's parts
   const bar = (n: number) =>
@@ -722,6 +726,14 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(p) the phone: the action bar Clear · Move 2 to Trash; the summary line's hint + Select all", [text(pbar.replace(/></g, ">|<")).split("|").filter((x) => x.trim()), count(pbar, 'class="hl-abar tr-abar"'), text(psum.replace(/></g, ">|<")).split("|").filter((x) => x.trim())], [
     ["Clear", "Move 2 to Trash"], 1, ["Tap outputs to select them", "Select all 5"],
   ]);
+  // VT2: Done — the frames' way out (the set bar's right end; the summary line's)
+  const barDone = renderToStaticMarkup(h(SetBarFrame, { n: 2, hidden: 0, allN: 5, onSelectAll: () => {}, onClear: () => {}, onDone: () => {} }, h("button", { type: "button", className: "tr-copyset" }, TRASH_COPY.move(2))));
+  const barSheet = renderToStaticMarkup(h(SetBarFrame, { n: 2, hidden: 0, allN: 5, sheetOpen: true, onSelectAll: () => {}, onClear: () => {}, onDone: () => {} }));
+  const psumDone = renderToStaticMarkup(h(PhoneSelSummaryFrame, { n: 2, hidden: 0, allN: 5, onSelectAll: () => {}, onDone: () => {} }));
+  check("(p) VT2 Done: last on the set bar (Trending's Select look, the word, \"Leave Select mode (esc)\"), hidden while a sheet is open; last on the phone's summary line", [
+    text(barDone.replace(/></g, ">|<")).split("|").filter((x) => x.trim()), /<button type="button" class="tr-select tr-done" title="Leave Select mode \(esc\)" data-select-done="true">Done<\/button><\/div>$/.test(barDone), count(barSheet, "data-select-done"),
+    text(psumDone.replace(/></g, ">|<")).split("|").filter((x) => x.trim()), /<button type="button" class="all done" data-select-done="true">Done<\/button><\/div>$/.test(psumDone),
+  ], [["2 selected", "Select all 5", "Clear", "Move 2 to Trash", "Done"], true, 0, ["2 selected", "Select all 5", "Done"], true]);
 
   // the Feed's query
   const rec = () => {
@@ -952,9 +964,9 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(r) a hold on a swap ×2's picture: its row picked — 2 selected; a running output is not pickable (no hold)", [byHold.rows, byHold.n, FI.selectableItem(run3), A(false, FI.selectableItem(run3), true)], [[swap0.job.dbId], 2, false, null]);
   check("(r) Saved › Trash (always selecting, restorableItem): a hold toggles any row", A(true, FI.restorableItem(run3), false), "toggle");
 
-  // no markup change: the handlers never render
+  // the handlers never render (VT2 repinned: out of Select mode onHold now also draws the hover box — the rest is the same)
   const g = (o: Record<string, unknown>) => renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(ALL, "all", NOW), shape: "rows", size: 2, ...o }));
-  check("(r) the grid's markup with onHold = without (out of Select mode and in it)", [g({ onHold: () => {} }) === g({}), g({ select: true, selectedRows: new Set(), onToggle: () => {}, onHold: () => {} }) === g({ select: true, selectedRows: new Set(), onToggle: () => {} })], [true, true]);
+  check("(r) the grid's markup with onHold = without + the hover boxes (out of Select mode); the same in it", [g({ onHold: () => {} }).replace(/<span class="tr-chk hov"[^>]*><\/span>/g, "") === g({}), g({ select: true, selectedRows: new Set(), onToggle: () => {}, onHold: () => {} }) === g({ select: true, selectedRows: new Set(), onToggle: () => {} })], [true, true]);
 }
 
 // ── (s) FQ1 (2026-10-25): the queued cards — a run with no row yet ──────────────────────────────────────────────────

@@ -11,12 +11,16 @@
 // Under it (Trending): the handle, `↗ Open original · {host}` (a new tab), the caption (when the item has one). The library
 // (§7): no chip; the caption on two lines, then the date, the done check (16 × 16), ↗ Open original and ↓ Download
 // original (24 × 24; the phone 36). Queued stays on the library's media; its Done is the check under it.
-// Hover (desktop): the reel plays in place over the still with a 2 px progress line; muted unless Sound is on (§3). A
-// muted play is always allowed; an unmuted one only after a gesture on the page — when the browser refuses, the clip
-// plays muted and the toggle keeps its state (no error, no toast — BRIEF §1 "Sound"); the 13 px speaker glyph before
-// the duration says which (on = it plays with sound). Only the hovered tile plays. The clip is VideoStill's hover video
-// (its `sound` / `onAudible` / `onProgress`, driven by this tile's hover through `playing` — the overlays never stop it);
-// the tile draws the progress line. The still never probes the mp4 when the agency gives a poster.
+// Hover (desktop): the reel plays in place over the still with a 2 px progress line, at the app's ONE volume (VT2,
+// 2026-10-25 — src/lib/ui/volume.ts; Trending's own Sound toggle is gone: the sound button in the floating control). A
+// muted play is always allowed; an unmuted one only after a gesture on the page — when the browser refuses, the clip plays
+// muted, quietly (no error, no toast); the 13 px speaker glyph before the duration says which while the app is not muted
+// (on = it plays with sound). Only the hovered tile plays. The clip is VideoStill's hover video (its `onAudible` /
+// `onProgress`, driven by this tile's hover through `playing` — the overlays never stop it); the tile draws the progress
+// line. The still never probes the mp4 when the agency gives a poster.
+// The hover box (VT2 — Daniel's change A): outside Select mode, on a pointer that hovers, a tile the view could pick wears
+// Select mode's checkbox (the region code moves over to 34, as in the mode) — its click enters the mode with the tile
+// picked (`onHold`); the picture still opens the lightbox; Space on a focused tile picks it, Enter opens.
 // Select mode (slice H3 — CHANGES §2 "Tiles in Select mode", §8): a 20 × 20 checkbox at left 7, top 7 (the phone 24 × 24 at
 // 6, 6), the region code moved to left 34 (the phone 36); a selected tile wears `inset 0 0 0 2px var(--m-ink)` over the
 // media; a click toggles the reel instead of opening the lightbox (hover play still works); carousels drop to opacity
@@ -33,6 +37,7 @@
 import { useState } from "react";
 import VideoStill from "@/components/ui/VideoStill";
 import { holdAction, useHold } from "@/lib/ui/useHold";
+import { audibleOf, useAppVolume } from "@/lib/ui/volume";
 import { PLATFORM_PATH, SPEAKER_PATH, TR_COPY, type Platform, type ReelTile } from "@/components/trending/trendingModel";
 
 export function PlatformGlyph({ platform, size = 15, sw = 2 }: { platform: Platform; size?: number; sw?: number }) {
@@ -62,7 +67,6 @@ export type TileProps = {
   square: boolean;
   phone: boolean;
   open: boolean;
-  sound: boolean;
   library: boolean;
   /** Select mode is on (§2) — `selected` = this reel is in the set; `onToggle` replaces `onOpen` */
   select?: boolean;
@@ -78,7 +82,8 @@ export type TileProps = {
   canPick?: boolean;
 };
 
-export function ReelTileView({ t, id, media, square, phone, open, sound, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick }: TileProps) {
+export function ReelTileView({ t, id, media, square, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick }: TileProps) {
+  const sound = audibleOf(useAppVolume());
   const [hover, setHover] = useState(false);
   const [audible, setAudible] = useState(false);
   const [prog, setProg] = useState(0);
@@ -92,6 +97,8 @@ export function ReelTileView({ t, id, media, square, phone, open, sound, library
   // HS1: a hold — in Select mode the toggle (= a click); outside it the page's onHold, on a tile it could pick
   const holds = holdAction({ select, may, enter: !!onHold });
   const hold = useHold(holds === "toggle" ? () => onToggle?.(id) : holds === "enter" ? () => onHold?.(id) : null);
+  // VT2: the hover box (desktop, outside the mode, a tile the view could pick)
+  const pickBox = !phone && !select && may && !!onHold;
   return (
     <div
       className={`tr-cell${library ? " lib" : ""}${select ? " sel" : ""}${select && !may ? " off" : ""}`}
@@ -116,7 +123,24 @@ export function ReelTileView({ t, id, media, square, phone, open, sound, library
         aria-label={pickable ? (on ? TR_COPY.unselectTile(t.handle) : TR_COPY.selectTile(t.handle)) : t.aria}
         aria-pressed={pickable ? on : undefined}
         aria-disabled={select && !may ? true : undefined}
-        onClick={() => (select ? pickable && onToggle?.(id) : onOpen?.(id))}
+        onClick={(e) => {
+          if (select) {
+            if (pickable) onToggle?.(id);
+          } else if (pickBox && (e.target as Element).closest?.("[data-pickbox]")) onHold?.(id);
+          else onOpen?.(id);
+        }}
+        onKeyDown={
+          pickBox
+            ? (e) => {
+                // VT2: Space picks (the mode on with this tile), Enter opens
+                if (e.key === " ") {
+                  e.preventDefault();
+                  onHold?.(id);
+                }
+              }
+            : undefined
+        }
+        onKeyUp={pickBox ? (e) => e.key === " " && e.preventDefault() : undefined}
         {...hold}
       >
         {media?.url && media.kind === "image" ? (
@@ -129,7 +153,6 @@ export function ReelTileView({ t, id, media, square, phone, open, sound, library
             thumbWidth={400}
             hoverPlay={!phone}
             playing={playing}
-            sound={sound}
             onAudible={setAudible}
             onProgress={setProg}
             className="tr-media"
@@ -142,6 +165,7 @@ export function ReelTileView({ t, id, media, square, phone, open, sound, library
         )}
         <span className="tr-shade t" aria-hidden="true" />
         <span className="tr-shade b" aria-hidden="true" />
+        {pickBox && <span className="tr-chk hov" aria-hidden="true" data-pickbox title={TR_COPY.select} />}
         {pickable && (
           <span className={`tr-chk${on ? " on" : ""}`} aria-hidden="true">
             {on && <Svg d={TICK} size={phone ? 13 : 12} sw={3.4} />}
@@ -233,14 +257,13 @@ export function ReelTileView({ t, id, media, square, phone, open, sound, library
 /** `pick` (AR3): Select mode may pick it (absent = the tile's default rule) */
 export type GridRow = { id: string; t: ReelTile; media: TileProps["media"]; pick?: boolean };
 
-export default function TrendingReels({ rows, cols, shape, phone, openKey, sound, library = false, select = false, selected, onOpen, onToggle, onHold, onDownload, onDragStart }: {
+export default function TrendingReels({ rows, cols, shape, phone, openKey, library = false, select = false, selected, onOpen, onToggle, onHold, onDownload, onDragStart }: {
   rows: readonly GridRow[];
   /** the desktop's column count (9 · 8 · 7 · 6 · 5 · 4) */
   cols: number;
   shape: "rows" | "square";
   phone: boolean;
   openKey: string | null;
-  sound: boolean;
   library?: boolean;
   /** Select mode (§2): the selected ids; a click toggles through onToggle */
   select?: boolean;
@@ -253,7 +276,9 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, sound
   /** SV1: the Saved tab's drag onto a folder */
   onDragStart?: TileProps["onDragStart"];
 }) {
-  const square = !phone && shape === "square";
+  // VT2: the phone's corner control carries Rows / Squares on Saved — the 2-up grid crops to 1:1 too (Trending's phone
+  // passes rows: it has no shape tool there)
+  const square = shape === "square";
   return (
     <div className={`tr-grid${phone ? " phone" : ""}${square ? " square" : ""}`} style={phone ? undefined : { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
       {rows.map((r) => (
@@ -265,7 +290,6 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, sound
           square={square}
           phone={phone}
           open={r.id === openKey}
-          sound={sound}
           library={library}
           select={select}
           selected={!!selected?.has(r.id)}

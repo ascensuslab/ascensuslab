@@ -479,5 +479,18 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(k) Trash open: its row lit, All saved not; no count at 0", [/class="lib-frow svd-trow on" aria-current="true"/.test(p2), /class="lib-frow on"/.test(p2), p2.slice(p2.indexOf('data-folder="trash"')).includes('class="k"')], [true, false, false]);
 }
 
+// VT2 (2026-10-25 — designer round 11 + Daniel's changes A and B): Saved's Sound and Select left its rows (the app's one
+// volume in the floating control; the hover box / the hold enter Select mode, Done leaves it)
+{
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  check("VT2 Saved: no Sound / Select buttons, no rs.trending.sound pref; Done on the set bar and the phone's summary", [
+    /SoundButton|SelectButton|SOUND_KEY|rs\.trending\.sound|useStripTools/.test(page), /onDone=\{endSelect\}\s*\/>/.test(page), /<PhoneSelSummary bar=\{bar\} onSelectAll=\{selectAll\} onDone=\{endSelect\} \/>/.test(page),
+  ], [false, true, true]);
+  check("VT2 Saved's floating control: the phone's Filter · | · Rows/Squares · | · the sound; the desktop's shape · | · − · + · | · the sound", [
+    /<FilterTool count=\{badge\} open=\{sheet\}/.test(page), /<ShapeZoomTools\s+phone=\{phone\}/.test(page), /<SoundTool phone=\{phone\} \/>/.test(page),
+  ], [true, true, true]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

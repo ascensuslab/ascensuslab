@@ -11,6 +11,8 @@
 //     name (mono 11 at 80 %), "Output" + the item's id.
 //   - Each player has its OWN controls, the single player's (.lb-ctl: play / pause, "0:05 / 0:12", the sound, the 2 px
 //     track); they move that player only. The original starts muted, the output with the sound; either can be toggled.
+//     VT2 (2026-10-25 — the app's ONE volume, src/lib/ui/volume.ts): both play at the app's level; the output's speaker is
+//     the app's mute (as the single player's), the original's keeps its own (starts muted) and is silent while the app is.
 //     Play / pause / seek on a player's own controls (or a click on the picture) UNLINKS the two; the sound does not.
 //   - The shared bar under the pair (36 px, radius 6, the glass + the edge) is the "together" control: ▶ / ⏸ act on both
 //     ("Play both" / "Pause both"), its track seeks both to one time, its time and track follow the OUTPUT, and its word
@@ -25,6 +27,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { posterUrlOf } from "@/lib/poster";
+import { audibleOf, clampLevel, followVolume, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
 import { LB_COPY, clockOf, followOf, linkWordOf, shortNameOf, togetherStartOf, type LbItem, type LbSource } from "@/components/lightbox/lightboxModel";
 
 const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
@@ -94,6 +97,14 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
   const box = useRef<HTMLDivElement | null>(null);
   const outRef = useRef<HTMLVideoElement | null>(null);
   const srcRef = useRef<HTMLVideoElement | null>(null);
+  // VT2: the output follows the app's volume (its speaker = the app's mute); the original plays at the app's level, muted
+  // by its own speaker (it starts muted) or while the app is
+  const setOutRef = useCallback((v: HTMLVideoElement | null) => {
+    outRef.current = v;
+    if (v) return followVolume(v);
+  }, []);
+  const vol = useAppVolume();
+  const [orgOwnMuted, setOrgOwnMuted] = useState(true);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const xar = item.ar > 0 ? item.ar : 9 / 16;
   const [oar, setOar] = useState(xar);
@@ -111,6 +122,14 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
     linkRef.current = v;
     setLinkedState(v);
   };
+
+  // the original: the app's level; muted by its own speaker or the app's mute
+  useEffect(() => {
+    const v = srcRef.current;
+    if (!v) return;
+    v.volume = clampLevel(vol.level);
+    v.muted = orgOwnMuted || !audibleOf(vol);
+  }, [vol, orgOwnMuted, item.video]);
 
   // the room the pair has (the stage between the arrows / the phone's media area)
   useEffect(() => {
@@ -248,7 +267,7 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
             className="lb-ovid"
             src={url}
             poster={posterUrlOf(url) ?? undefined}
-            muted={org.muted}
+            muted
             playsInline
             onClick={() => ownToggle("org")}
             {...orgEv}
@@ -266,7 +285,7 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
               follow();
             }}
           />
-          <OwnControls c={org} onToggle={() => ownToggle("org")} onSeek={(e) => ownSeek("org", e)} onSound={() => setOrg((c) => ({ ...c, muted: !c.muted }))} />
+          <OwnControls c={org} onToggle={() => ownToggle("org")} onSeek={(e) => ownSeek("org", e)} onSound={() => setOrgOwnMuted((m) => !m)} />
         </>
       ) : (
         // the original picture's own file (never a thumb)
@@ -290,13 +309,12 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
       {item.video ? (
         <>
           <video
-            ref={outRef}
+            ref={setOutRef}
             className="lb-vid"
             src={item.url}
             poster={item.poster ?? posterUrlOf(item.url) ?? undefined}
             autoPlay
             playsInline
-            muted={out.muted}
             onClick={() => ownToggle("out")}
             {...outEv}
             onLoadedMetadata={(e) => {
@@ -325,7 +343,7 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
             }}
             onSeeked={() => follow()}
           />
-          <OwnControls c={{ ...out, len: out.len > 0 ? out.len : item.seconds }} onToggle={() => ownToggle("out")} onSeek={(e) => ownSeek("out", e)} onSound={() => setOut((c) => ({ ...c, muted: !c.muted }))} />
+          <OwnControls c={{ ...out, len: out.len > 0 ? out.len : item.seconds }} onToggle={() => ownToggle("out")} onSeek={(e) => ownSeek("out", e)} onSound={() => toggleVolumeMuted()} />
         </>
       ) : (
         // eslint-disable-next-line @next/next/no-img-element

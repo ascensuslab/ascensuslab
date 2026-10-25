@@ -385,3 +385,56 @@ round — built on the Feed's own tile. Spec: `opus5-changes/2026-10-25-feed-que
   (`listRunsRoute` ?open / ?ids), `feedItems.ts` (`queuedJobOf`, `rk`, `queued`), `FeedGrid.tsx` (the tile), `FeedNext.tsx`
   (the toast), `useFeedJobs.ts`, `useJobsFeed.ts` (`refresh`), `feed.css`. Golden: `feed:ui-golden` (s). Walk:
   `design/showcase/fq1-walk.mjs`.
+
+## 10 · The view tools leave the header; Select by the box; one volume (VT2, 2026-10-25)
+
+Daniel, 2026-10-25: "put the + − and the different views of the content on the bottom right instead but like it's
+floating … so then the search bar is always on the same spot on the top" — the designer's round 11
+(`design/handoff-view-tools-2026-10-25/` README + CHANGES) built as drawn, with Daniel's two changes on top ("okok gogog"):
+no Select button anywhere, and one app-wide volume in the floating control. Brief + log + patch:
+`opus5-changes/2026-10-25-view-tools/`; where the build left the handoff: `design/handoff-view-tools-2026-10-25/DEVIATIONS.md`.
+Walk `design/showcase/vt2-walk.mjs` (shots and the prototypes side by side in `design/showcase/vt2/`).
+
+- **The header** is the same on every page: logo · tabs · spacer · search · account. The search box's left edge is the
+  viewport − 352 (x 1088 at 1440) on Feed, Trending, Saved, History, Characters, a character's page and the Studio; nothing
+  sits between it and the account button. The running link (`2 running`) sits left of the box, inside the spacer, so the
+  box never moves. A narrow desktop shrinks the box to 200 (open point 1). The phone's header is one header on every tab
+  root (Search at x 298, Account at x 342): the page buttons that used to sit there (Filter, Feed's Select, History's view
+  glyph, Characters' `+`) left it. The strip's tools slot (`useStripTools`) is gone. Code: `shell/Strip.tsx`,
+  `shell/PhoneStrip.tsx`, `app/hairline.css` (§1).
+- **The view control** floats bottom-right (`shell/ViewTools.tsx` — the page mounts its own through `useViewTools(node)`,
+  the shell draws the layer): fixed right 16 / bottom 16, z 25 (the phone right 12 / bottom 76), one glass object (radius
+  6, padding 2; 36 high with 32 px buttons, the phone 48 / 44), the new tokens `--m-press` and `--m-float-sh`. Feed, Saved,
+  Trending and a character's page: shape · | · − · + (− / + dim at the ends); History: its one cycling List / Board /
+  Strips glyph (open point 3: kept); the Studio: the sound alone (desktop only — the phone's Prepare / Run bar keeps the
+  corner); the Characters list, Workflows, Playground, Costs: none. The phone: Feed and Saved Filter · | · Rows/Squares,
+  Trending Filter, History the glyph — then the sound; no − / + on the phone (open point 2) — the Feed's size is a
+  two-finger pinch on the grid (the Filter sheet's line). It is not rendered (display:none) under the lightbox, a sheet,
+  the Copy / Recreate sheet, the Library window, Search, the palette or a dialog; it stays under the popovers that drop
+  from the top and in Select mode on the desktop; the phone hides it in Select mode and steps it up to bottom 132 while
+  a toast is up; the desktop's toasts sit above it (bottom 68). Every scroll region it floats over keeps 68 px (72 on the
+  phone) at its foot.
+- **Select** has no button any more (Daniel's change A: "when hovering on content … on the top left a box appears only on
+  hover exactly as it does when u wanna select, and then when clicking that box … other containers also show that box").
+  On the desktop a tile the page could pick (a finished output on the Feed, a reel / a picture-first post on Trending, a
+  reel on Saved) shows Select mode's own checkbox at its top-left on hover (120 ms; Trending's region code moves over as in
+  the mode); a click on the box enters Select mode with that tile picked and every pickable tile shows its box; a click on
+  the picture still opens the lightbox; Space on a focused tile picks it, Enter opens. The phone enters by the hold (HS1).
+  The way out: **Done** (the Feed row's right end, the set bar's right end on Trending / Saved, the phone's page bar /
+  summary line), Esc, or the desktop's Clear. The Feed's desktop row (top 48, 44 high, the hairline) is always there —
+  `{n} outputs` + Filter (the popover under its button), the set bar on its left in the mode — so entering it moves
+  nothing; the phone's Feed has a page bar (top 52, 44 high) with `{n} outputs` / `{n} selected` + Select all … Done.
+- **Sound** is ONE volume for the whole app (Daniel's change B: "so you can set it to low and it won't just blast you …
+  then we won't need to adjust audio anymore"): `src/lib/ui/volume.ts` — `{ level 0–1, muted }` per browser in
+  `localStorage["rs.volume"]`, default 0.3, seeded once from the old `rs.trending.sound` pref ("on" heard, "off" muted).
+  Every video that plays follows it at once: the hover play everywhere (VideoStill — unmuted at the app volume now, muted
+  when muted or at 0, a refused unmuted play falls back to muted), the lightbox and Side by side (the output's speaker is
+  the app's mute; the original keeps its own, starting muted), the Studio's stage (its speaker is the app's mute;
+  SOUND_VOLUME and the draft's sound went), the Playground's stage player. The control: the sound button at the right end
+  of the floating control (`Sound · 30 %` / `Muted`; a click mutes / unmutes); hover (the phone: a long press) opens a
+  36 × 120 popover above it — the level, a vertical slider 0–100 that sets the level live, the mute glyph at its foot; the
+  wheel and the arrow keys step 5 %. Trending's and Saved's Sound toggles are gone.
+- Goldens: `shell:golden` (G — the control, the store, the CSS rules), `feed:ui-golden` ((k) the row's Filter, (p) the
+  hover box, Done), `trending:ui-golden` ((f), (k), (o)), `studio:ui-golden` (X the speaker), `media:ui-golden` (the volume
+  inventory), `history:ui-golden`, `characters:ui-golden`, `saved:golden` (VT2 checks).
+

@@ -5,8 +5,10 @@
 // only (hairline.css hides them above, and the desktop strip below).
 // - Root: 52 px (+ the top safe area), z 20, padding 0 4px 0 14px, the glass on a child span. Logo 22 (→ Feed) · 10 px ·
 //   the tab's switch or title (useStripSwitch; else the route's default below) · spacer · the running link (ring 14 +
-//   the count, 13 --m-mute, 44 tall, aria-label "{n} running" → History filtered to Running) · the page's tool buttons
-//   (useStripTools) · Search 44 × 44 (magnifier 19) · Account 44 × 44 (a 28 × 28 visual, 12/700; the ring while open).
+//   the count, 13 --m-mute, 44 tall, aria-label "{n} running" → History filtered to Running) · Search 44 × 44 (magnifier
+//   19) · Account 44 × 44 (a 28 × 28 visual, 12/700; the ring while open). VT2 (2026-10-25 — round 11 CHANGES §4): the
+//   same on every tab root — the page's tool buttons left it (Filter, Feed's Select, History's view glyph, Characters'
+//   +), so Search sits at x 298 and Account at x 342 everywhere; the tools float in the corner (ViewTools.tsx).
 // - Pushed: the same glass bar, padding 0 16px 0 4px: Back 44 × 44 (chevron M15 5l-7 7 7 7, 20 px, stroke 2) · the
 //   title 17/600 with an ellipsis (mono for an id) · an optional meta (13 --m-mute, "5 of 28") · spacer · one or two
 //   44 × 44 icon buttons or a 13/600 state word.
@@ -93,14 +95,13 @@ export type PhoneStripViewProps = {
   running: number;
   /** the tab's switch or title (the page's, else rootTitleOf) */
   title: ReactNode;
-  tools?: ReactNode;
   menuOpen?: boolean;
   onSearch?: () => void;
   onMenu?: () => void;
 };
 
 /** The root strip, pure (the shell golden renders it). */
-export function PhoneStripView({ name, running, title, tools = null, menuOpen = false, onSearch, onMenu }: PhoneStripViewProps) {
+export function PhoneStripView({ name, running, title, menuOpen = false, onSearch, onMenu }: PhoneStripViewProps) {
   return (
     <div className="hl-pwrap">
       <header className="hl-pstrip">
@@ -119,7 +120,6 @@ export function PhoneStripView({ name, running, title, tools = null, menuOpen = 
             {running}
           </Link>
         )}
-        {tools ? <div className="hl-ptools">{tools}</div> : null}
         <button type="button" className="hl-p44" aria-label={STRIP_COPY.fieldLabel} onClick={onSearch}>
           <SearchIcon size={19} stroke={2} />
         </button>

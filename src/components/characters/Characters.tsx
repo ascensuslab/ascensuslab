@@ -7,8 +7,10 @@
 //   (object-position 50% 25%), the name 14/600 + "196 videos" 12 --m-mute, the four reference chips (20 px, radius 3,
 //   outlined, 11 px; a missing one --m-mute), "Last used today" 11.5 --m-mute; the last cell = the dashed
 //   "New character".
-//   Phone: the root strip's title "Characters" (the shell's) + a 44 × 44 "+" (New character) in the strip; the meta
-//   line; 2 columns; the card's "196 videos" on its own line; the dashed tile (min-height 220).
+//   Phone: the root strip's title "Characters" (the shell's); the meta line; 2 columns; the card's "196 videos" on its own
+//   line; the dashed tile (min-height 220). VT2 (2026-10-25 — round 11 §4, open point 4): the strip's "+" went (the header
+//   is the same on every tab root) — the grid's dashed New character tile is the way in. No floating control here (no
+//   view tools, no video plays on this page).
 // The data: fetchCharacters (the client cache) + useCharacterStats (the same "made with" match as the page's grid).
 // New character (a name + Woman / Man → created and opened) keeps the old dialog's logic on the popup glass.
 
@@ -16,7 +18,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAmbient } from "@/components/shell/Ambient";
-import { useStripTools } from "@/components/shell/Strip";
 import { CHARACTER_NAME_MAX, characterAvatar, createCharacter, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -61,18 +62,6 @@ export default function Characters() {
   // the ambient: the first character's picture (Characters.dc.html: the face, blurred)
   const first = list?.[0] ? characterAvatar(list[0]) : null;
   useAmbient(first ? thumbUrl(first, 400) : null);
-
-  // the phone: New character is the strip's "+" (phone CHANGES §6)
-  const tools = useMemo(
-    () =>
-      phone ? (
-        <button type="button" className="ch-ptool" aria-label={CH_COPY.newCharacter} onClick={() => setCreating(true)}>
-          <PlusIcon size={20} w={2} />
-        </button>
-      ) : null,
-    [phone],
-  );
-  useStripTools(tools);
 
   const missing = !!loadError && isMigrationError(loadError);
   const meta = !list || loadError ? "" : counted ? CH_COPY.allMeta(list.length, total) : CH_COPY.allMeta(list.length, 0).split(" · ")[0];

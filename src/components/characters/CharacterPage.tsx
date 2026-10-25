@@ -11,8 +11,10 @@
 //   "196 videos · last used today" + the id chip (22 px, outlined, mono 11, copies the id, "Copied" 1.4 s); the Agency
 //   names row (AgencyNames).
 //   References (References.tsx), Voice (D7: only the dashed "Add a voice: one clean recording, 10 to 30 seconds"),
-//   Made with {name} (MadeWith.tsx: the Feed's grid and lightbox; the strip tools rows / squares · − · +, kept per
-//   screen in "rs.character.shape" / "rs.character.size"; "Open in the Feed"). No "Edit", no "Make a video".
+//   Made with {name} (MadeWith.tsx: the Feed's grid and lightbox; rows / squares · − · +, kept per screen in
+//   "rs.character.shape" / "rs.character.size"; "Open in the Feed"). No "Edit", no "Make a video".
+//   VT2 (2026-10-25 — round 11 §2; Daniel's change B): rows / squares · − · + left the header for the floating control
+//   (ViewTools.tsx): shape · | · − · + · | · the sound (the app's one volume); the phone: the sound alone.
 //   Phone: the pushed strip (Back to Characters · the name; no buttons on the right); the avatar 56 + the name 22/600 +
 //   the meta 13; the id chip 30 tall in a 44 px button; the Agency names row at touch size + its sheet; the reference
 //   groups stacked as sideways rows; the voice tile; Made with 3-across 9:16. The settings stay desktop-only (the
@@ -32,7 +34,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAmbient } from "@/components/shell/Ambient";
 import { usePushedStrip } from "@/components/shell/phoneSlots";
-import { useStripTools } from "@/components/shell/Strip";
+import { ShapeZoomTools, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
 import { confirm as confirmDialog } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import { DEFAULT_SIZE, type FeedShape } from "@/components/feed/feedItems";
@@ -103,11 +105,6 @@ function useView(): [FeedShape, number, (s: FeedShape) => void, (z: number) => v
   }, []);
   return [shape, size, setShape, setSize];
 }
-
-// the strip tools' icons and tooltips (the Feed's: Feed.dc.html IC, CHANGES §1 "Copy (strip)")
-const IC_ROWS = "M3 5h5v6H3z M10 5h11v6H10z M3 13h10v6H3z M15 13h6v6h-6z";
-const IC_SQ = "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z";
-const TOOLS = { rowsTip: "Rows · switch to squares", squaresTip: "Squares · switch to rows", smaller: "Smaller", bigger: "Bigger" } as const;
 
 /** The agency's names: GET /api/trending/agency-names → `names` (D14; null = not known). Read once per page.
  *  2026-10-25 (Daniel: "i still dont see ember and isa"): the page read /api/trending/meta's `models` directly, which lags
@@ -230,31 +227,19 @@ export default function CharacterPage({ id }: { id: string }) {
   const avatar = c ? characterAvatar(c) : null;
   useAmbient(avatar ? thumbUrl(avatar, 400) : null);
 
-  // the strip tools (desktop): rows / squares · − · + (README §6 "Made with")
-  const tools = useMemo(() => {
-    if (phone || load !== "ok") return null;
-    const tip = shape === "square" ? TOOLS.squaresTip : TOOLS.rowsTip;
-    return (
-      <span className="fd-tools">
-        <button type="button" className="fd-tool" title={tip} aria-label={tip} data-tool="shape" onClick={() => setShape(shape === "rows" ? "square" : "rows")}>
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
-            <path d={shape === "square" ? IC_SQ : IC_ROWS} />
-          </svg>
-        </button>
-        <button type="button" className="fd-tool" title={TOOLS.smaller} aria-label={TOOLS.smaller} data-tool="smaller" onClick={() => setSize(size - 1)}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            <path d="M5 12h14" />
-          </svg>
-        </button>
-        <button type="button" className="fd-tool" title={TOOLS.bigger} aria-label={TOOLS.bigger} data-tool="bigger" onClick={() => setSize(size + 1)}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            <path d="M12 5v14 M5 12h14" />
-          </svg>
-        </button>
-      </span>
-    );
-  }, [phone, load, shape, size, setShape, setSize]);
-  useStripTools(tools);
+  // VT2: the floating control (desktop): rows / squares · | · − · + · | · the sound; the phone: the sound alone
+  const ready = load === "ok";
+  useViewTools(
+    <ViewToolsView phone={phone}>
+      {ready && !phone && (
+        <>
+          <ShapeZoomTools square={shape === "square"} onShape={() => setShape(shape === "rows" ? "square" : "rows")} onSmaller={() => setSize(size - 1)} onBigger={() => setSize(size + 1)} atMin={size <= 0} atMax={size >= 4} />
+          <VtDivider />
+        </>
+      )}
+      <SoundTool phone={phone} />
+    </ViewToolsView>,
+  );
 
   // the phone: a pushed screen (phone §6: Back to Characters · the name, no buttons on the right)
   const pushed = useMemo(() => (c ? { title: c.name, back: "/characters" } : { title: CH_COPY.title, back: "/characters" }), [c]);

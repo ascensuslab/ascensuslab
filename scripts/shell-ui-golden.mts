@@ -149,9 +149,12 @@ const tabsOf = (html: string) =>
   check("the account button: the initial, no ring while closed", [/<button[^>]*class="hl-me"[^>]*>D<\/button>/.test(feed), /aria-expanded="false"/.test(feed)], [true, true]);
   const open = render("strip menu open", StripView, { ...base, active: "feed", menuOpen: true });
   check("the account button: the ring while open", [/class="hl-me open"/.test(open), /aria-expanded="true"/.test(open)], [true, true]);
-  check("the tools slot: empty in U0", /<div class="hl-tools"><\/div>/.test(feed), true);
-  const tooled = render("strip tools", StripView, { ...base, active: "feed", tools: h("button", { title: "Filter" }, "F") });
-  check("the tools slot: a page's node renders inside", /<div class="hl-tools"><button title="Filter">F<\/button><\/div>/.test(tooled), true);
+  // VT2 (2026-10-25 — round 11 §1; repinned: the view-tools slot left the header, the tools float — ViewTools.tsx)
+  check("VT2 the header has no tools slot (round 11 §1: the view tools left it)", [count(feed, "hl-tools"), count(two, "hl-tools")], [0, 0]);
+  check("VT2 the right group: running · search · account — the running link LEFT of the box (the spacer absorbs it)", [
+    /<div class="hl-right"><a [^>]*data-strip-running[^>]*>[\s\S]*?<\/a><button type="button" class="hl-field"[\s\S]*?<\/button><button type="button" class="hl-me"/.test(two),
+    /<div class="hl-right"><button type="button" class="hl-field"[\s\S]*?<\/button><button type="button" class="hl-me"/.test(feed),
+  ], [true, true]);
 }
 
 // ── C · the account menu ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -247,8 +250,8 @@ const GROUPS: Group[] = [
   check("phone strip: the ring + \"2\", aria-label \"2 running\" → /history?status=running", [/href="\/history\?status=running"/.test(rl?.[1] ?? ""), /aria-label="2 running"/.test(rl?.[1] ?? ""), text(rl?.[2] ?? ""), /width="14"/.test(rl?.[2] ?? "")], [true, true, "2", true]);
   const openM = strip(null, { menuOpen: true });
   check("phone strip: the ring on the account visual while open", /<span class="hl-pme open">D<\/span>/.test(openM), true);
-  const tooled = strip(null, { tools: h("button", { "aria-label": "Filter" }, "F") });
-  check("phone strip: the tools slot before Search", /<div class="hl-ptools"><button aria-label="Filter">F<\/button><\/div><button type="button" class="hl-p44" aria-label="Search or jump to">/.test(tooled), true);
+  // VT2 (round 11 §4; repinned: the tools slot left the phone header — Search at x 298, Account at x 342 on every root)
+  check("VT2 phone strip: no tools slot — spacer · Search · Account (the same on every tab root)", [count(feedSw, "hl-ptools"), /<span class="hl-spacer"><\/span><button type="button" class="hl-p44" aria-label="Search or jump to">[\s\S]*?<\/button><button type="button" class="hl-p44" data-account-trigger/.test(feedSw)], [0, true]);
 
   // the pushed strip
   check("pushedOf: /credits is pushed (Costs → the Feed); the roots are not", [pushedOf("/credits"), pushedOf("/credits?x=1"), pushedOf("/feed"), pushedOf("/history")], [{ title: "Costs", back: "/feed" }, { title: "Costs", back: "/feed" }, null, null]);
@@ -360,6 +363,127 @@ const GROUPS: Group[] = [
   check("boot script: none · light · dark · system (OS dark) · system (OS light)", [run(null, true), run("light", true), run("dark", false), run("system", true), run("system", false)], ["light", "light", "dark", "dark", "light"]);
   check("layout: no web fonts", [/next\/font/.test(layout.replace(/\/\/.*$/gm, "")), /figtree|jbmono/i.test(layout.replace(/\/\/.*$/gm, ""))], [false, false]);
   check("layout: the title", /title: "Realstagram",/.test(layout), true);
+}
+
+// ── G · round 11 (VT2, 2026-10-25): the floating view control, the app's one volume, the CSS that hides / moves it ──────
+{
+  const VT = await import("@/components/shell/ViewTools");
+  const VolMod = await import("@/lib/ui/volume");
+  const vt = <T,>(k: string) => named<T>(VT, k);
+  const vo = <T,>(k: string) => named<T>(VolMod, k);
+  const ViewToolsView = vt<AnyComp>("ViewToolsView");
+  const ShapeZoomTools = vt<AnyComp>("ShapeZoomTools");
+  const CycleTool = vt<AnyComp>("CycleTool");
+  const FilterTool = vt<AnyComp>("FilterTool");
+  const SoundTool = vt<AnyComp>("SoundTool");
+  const VtDivider = vt<AnyComp>("VtDivider");
+  const HIDE = vt<readonly string[]>("VT_HIDE_UNDER");
+  const noop = () => {};
+  const desk = render("vt desk", ViewToolsView as AnyComp, {
+    children: [h(ShapeZoomTools as never, { key: "z", square: false, onShape: noop, onSmaller: noop, onBigger: noop } as never), h(VtDivider as never, { key: "d" } as never), h(SoundTool as never, { key: "s" } as never)],
+  });
+  const tools = [...desk.matchAll(/data-tool="([a-z]+)"/g)].map((m) => m[1]);
+  check("VT2 the control: one group \"View\", the glass on a child span; shape · | · − · + · | · sound (CHANGES §2)", [
+    /^<div class="vt" role="group" aria-label="View"><span class="vt-glass" aria-hidden="true"><\/span>/.test(desk), tools, count(desk, 'class="vt-div"'),
+  ], [true, ["shape", "smaller", "bigger", "sound"], 2]);
+  check("VT2 the glyphs and titles (the header's: rows 17 / 1.6, − + 15 / 2; the copy)", [
+    /<button type="button" class="vt-b" aria-label="Rows · switch to squares" title="Rows · switch to squares" data-tool="shape"><svg width="17" height="17"[^>]*stroke-width="1.6"[^>]*><path d="M3 5h5v6H3z M10 5h11v6H10z M3 13h10v6H3z M15 13h6v6h-6z">/.test(desk),
+    /aria-label="Smaller" title="Smaller" data-tool="smaller"><svg width="15" height="15"[^>]*stroke-width="2"[^>]*><path d="M5 12h14">/.test(desk),
+    /aria-label="Bigger" title="Bigger" data-tool="bigger"><svg width="15"[^>]*><path d="M12 5v14 M5 12h14">/.test(desk),
+  ], [true, true, true]);
+  const sq = render("vt squares ends", ShapeZoomTools as AnyComp, { square: true, onShape: noop, onSmaller: noop, onBigger: noop, atMin: true });
+  check("VT2 the shape glyph is the state (squares); the smallest step: − at .35 with aria-disabled, + live", [
+    sq.includes('aria-label="Squares · switch to rows"'), sq.includes('d="M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z"'),
+    /<button type="button" class="vt-b off" aria-label="Smaller" title="Smaller" aria-disabled="true"/.test(sq), /<button type="button" class="vt-b" aria-label="Bigger"/.test(sq),
+  ], [true, true, true, true]);
+  const big = render("vt max", ShapeZoomTools as AnyComp, { square: false, onShape: noop, onSmaller: noop, onBigger: noop, atMax: true });
+  check("VT2 the biggest step: + off", [/class="vt-b off" aria-label="Bigger"/.test(big), /class="vt-b" aria-label="Smaller"/.test(big)], [true, true]);
+  const ph = render("vt phone", ViewToolsView as AnyComp, { phone: true, children: [h(FilterTool as never, { key: "f", count: 2, onFilter: noop } as never), h(VtDivider as never, { key: "d" } as never), h(ShapeZoomTools as never, { key: "z", phone: true, square: false, onShape: noop, onSmaller: noop, onBigger: noop } as never)] });
+  check("VT2 the phone: 48 high (.vt.ph); Filter · 2 on (its badge) · | · Rows/Squares — no − / + (open point 2)", [
+    /^<div class="vt ph"/.test(ph), [...ph.matchAll(/data-tool="([a-z]+)"/g)].map((m) => m[1]), /aria-label="Filter · 2 on"[^>]*><svg width="19"[\s\S]*?<span class="vt-bdg">2<\/span>/.test(ph), /<svg width="20" height="20"[^>]*><path d="M3 5h5v6H3z/.test(ph),
+  ], [true, ["filter", "shape"], true, true]);
+  const f0 = render("vt filter 0", FilterTool as AnyComp, { onFilter: noop });
+  check("VT2 the phone's Filter with nothing on: no badge", [f0.includes('aria-label="Filter"'), count(f0, "vt-bdg")], [true, 0]);
+  const cyc = render("vt cycle", CycleTool as AnyComp, { d: "M4 6h16 M4 12h16 M4 18h16", label: "List · click for Board", onCycle: noop, view: "list" });
+  check("VT2 History: the one cycling glyph (open point 3: kept) — 17 px, its title, data-layout-btn", [/<span class="vt-cyc" data-layout-btn="list"><button type="button" class="vt-b" aria-label="List · click for Board" title="List · click for Board" data-tool="layout"><svg width="17"/.test(cyc)], [true]);
+  // the sound — the app's one volume (the module's state: no window here, the golden sets it)
+  const sound0 = render("vt sound default", SoundTool as AnyComp, {});
+  check("VT2 the sound button: \"Sound · 30 %\" at the default (◆ 0.3), the speaker with its waves, aria-pressed false", [
+    /<span class="vt-snd" data-sound="on"><button type="button" class="vt-b" aria-label="Sound · 30 %" title="Sound · 30 %" aria-pressed="false" data-tool="sound"/.test(sound0),
+    sound0.includes('d="M4 9.5h4l5-4v13l-5-4H4z M16.5 9a4 4 0 0 1 0 6 M19 6.5a7.5 7.5 0 0 1 0 11"'), count(sound0, "data-vol-pop"),
+  ], [true, true, 0]);
+  const pop = render("vt sound popover", SoundTool as AnyComp, { initialOpen: true });
+  check("VT2 the popover: \"30 %\", a vertical slider 0–100 (aria), the fill and the knob at 30 %, the mute glyph at its foot", [
+    /<span class="vt-vol" data-vol-pop="true"><span class="pct" data-vol-level="true">30 %<\/span><span class="trk" role="slider" tabindex="0" aria-label="Volume" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="30" aria-valuetext="30 %"/.test(pop),
+    pop.includes("height:calc((100% - 12px) * 0.3)"), pop.includes("bottom:calc((100% - 12px) * 0.3)"),
+    /<button type="button" class="mute" aria-label="Mute" title="Mute" data-vol-mute="true"><svg width="14"[^>]*><path d="M4 9.5h4l5-4v13l-5-4H4z M17 9.5l5 5 M22 9.5l-5 5">/.test(pop),
+  ], [true, true, true, true]);
+  vo<(m: boolean) => void>("setVolumeMuted")(true);
+  const muted = render("vt sound muted", SoundTool as AnyComp, {});
+  check("VT2 muted: \"Muted\", the speaker with the slash, aria-pressed true", [/data-sound="off"><button type="button" class="vt-b" aria-label="Muted" title="Muted" aria-pressed="true"/.test(muted), muted.includes('d="M4 9.5h4l5-4v13l-5-4H4z M17 9.5l5 5 M22 9.5l-5 5"')], [true, true]);
+  const get = vo<() => { level: number; muted: boolean }>("getVolume");
+  vo<() => void>("toggleVolumeMuted")();
+  const afterToggle = get();
+  vo<(n: number) => void>("setVolumeLevel")(0.6);
+  const sixty = get();
+  vo<(d: 1 | -1) => void>("stepVolume")(1);
+  const step = get();
+  vo<(n: number) => void>("setVolumeLevel")(7);
+  const clampedHi = get().level;
+  vo<(n: number) => void>("setVolumeLevel")(-1);
+  const zero = get();
+  vo<() => void>("toggleVolumeMuted")();
+  const fromZero = get();
+  check("VT2 the store: toggle unmutes · a level 0.6 · +5 % → 0.65 · clamped to 1 · at 0 not heard · unmuting at 0 brings 0.3 back", [afterToggle, sixty, step.level, clampedHi, vo<(v: { level: number; muted: boolean }) => boolean>("audibleOf")(zero), fromZero], [
+    { level: 0.3, muted: false }, { level: 0.6, muted: false }, 0.65, 1, false, { level: 0.3, muted: false },
+  ]);
+  const readVolume = vo<(raw: string | null) => unknown>("readVolume");
+  const seedOf = vo<(l: string | null) => unknown>("seedOf");
+  const clampLevel = vo<(n: unknown) => number>("clampLevel");
+  check("VT2 the stored value: read + clamped; junk → null (the caller seeds)", [readVolume('{"level":0.42,"muted":true}'), readVolume('{"level":3}'), readVolume('{"level":"x"}'), readVolume("nope"), readVolume(null)], [
+    { level: 0.42, muted: true }, { level: 1, muted: false }, { level: 0.3, muted: false }, null, null,
+  ]);
+  check("VT2 the first run seeds from the old Sound pref: \"on\" → heard, \"off\" → muted, none → the default (0.3)", [seedOf("on"), seedOf("off"), seedOf(null)], [{ level: 0.3, muted: false }, { level: 0.3, muted: true }, { level: 0.3, muted: false }]);
+  check("VT2 clampLevel: 0–1, two decimals, NaN → 0.3", [clampLevel(0.333), clampLevel(-2), clampLevel(1.5), clampLevel("0.5"), clampLevel(Number.NaN)], [0.33, 0, 1, 0.5, 0.3]);
+  // applyVolume on a stand-in element
+  const el = { volume: 1, muted: false } as unknown as HTMLVideoElement;
+  vo<(v: HTMLVideoElement, x?: unknown) => void>("applyVolume")(el, { level: 0.6, muted: false });
+  const a1 = [el.volume, el.muted];
+  vo<(v: HTMLVideoElement, x?: unknown) => void>("applyVolume")(el, { level: 0, muted: false });
+  const a2 = [el.volume, el.muted];
+  vo<(v: HTMLVideoElement, x?: unknown) => void>("applyVolume")(el, { level: 0.5, muted: true });
+  check("VT2 applyVolume: volume = level; muted when muted or at 0", [a1, a2, [el.volume, el.muted]], [[0.6, false], [0, true], [0.5, true]]);
+  // a followed video takes a change at once
+  const fv = { volume: 1, muted: true } as unknown as HTMLVideoElement;
+  const unfollow = vo<(v: HTMLVideoElement) => () => void>("followVolume")(fv);
+  vo<(n: number) => void>("setVolumeLevel")(0.6);
+  const followed = [fv.volume, fv.muted];
+  unfollow();
+  vo<(n: number) => void>("setVolumeLevel")(0.2);
+  check("VT2 followVolume: a playing video follows the slider at once (0.6, heard); unfollowed it stays", [followed, [fv.volume, fv.muted]], [[0.6, false], [0.6, false]]);
+  vo<(n: number) => void>("setVolumeLevel")(0.3);
+
+  // the CSS: the tokens, the place, the hidden rules (one per VT_HIDE_UNDER entry), the phone's place / hide / step-up
+  const css = readFileSync("src/app/hairline.css", "utf8");
+  check("VT2 tokens: --m-press / --m-float-sh in both themes (CHANGES §5)", [
+    css.includes("--m-press:rgba(0,0,0,.13);--m-float-sh:0 12px 30px -12px rgba(40,30,30,.32)"), css.includes("--m-press:rgba(255,255,255,.26);--m-float-sh:0 12px 32px -10px rgba(0,0,0,.6)"),
+  ], [true, true]);
+  check("VT2 the place: fixed right 16 / bottom 16, z 25; 36 high, buttons 32 radius 4; hover --m-sel, pressed --m-press, focus the 1.5 ink ring, the ends .35", [
+    css.includes(".vt-float{position:fixed;right:16px;bottom:16px;z-index:25;"), /\.vt\{[^}]*height:36px;padding:2px;[^}]*border-radius:6px/.test(css),
+    /\.vt-b\{[^}]*width:32px;height:32px;[^}]*border-radius:4px/.test(css), css.includes(".vt-b:hover{background:var(--m-sel)}"), css.includes(".vt-b:active{background:var(--m-press)}"),
+    css.includes(".vt-b:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px var(--m-ink)}"), css.includes(".vt-b.off{opacity:.35;"),
+  ], [true, true, true, true, true, true, true]);
+  check("VT2 hidden under every layer in VT_HIDE_UNDER (display:none — the lightbox, the sheets, the Library window, Search, the palette, the dialogs)", HIDE.filter((sel) => !css.includes(`.st-app:has(${sel}) .vt-float`)), []);
+  check("VT2 VT_HIDE_UNDER names the lightbox (both), the sheets (the shell's, Copy / Recreate) and the Library window", [".lb-root", ".plb-root", ".hl-sheet", ".cs-sheet", ".cs-phone", ".lib-root"].every((x) => HIDE.includes(x)), true);
+  const phoneCss = css.slice(css.indexOf("@media (max-width:700px){"));
+  check("VT2 the phone: right 12 / bottom 76; hidden in Select mode / under an action bar / with the tab bar off; a toast up → bottom 132 over 120 ms", [
+    phoneCss.includes(".vt-float{right:12px;bottom:calc(76px + env(safe-area-inset-bottom))}"),
+    phoneCss.includes(".st-app:has([data-select]) .vt-float,.st-app:has(.hl-abar) .vt-float,.st-app[data-tabbar=\"off\"] .vt-float{display:none}"),
+    phoneCss.includes(".st-app:has(.rs-toast) .vt-float,.st-app:has(.tr-toast) .vt-float{bottom:calc(132px + env(safe-area-inset-bottom))}"),
+    css.includes("transition:bottom 120ms ease-out"),
+  ], [true, true, true, true]);
+  check("VT2 the desktop's toasts sit above the control (bottom 68)", css.includes("@media (min-width:701px){.st-app:has(.vt-float) .rs-toasthost{bottom:68px}}"), true);
+  check("VT2 the header: the box 300 shrinking to 200 (open point 1); no .hl-tools rule left", [/\.hl-field\{[^}]*width:300px;flex:0 1 300px;min-width:200px/.test(css), css.includes(".hl-tools")], [true, false]);
 }
 
 // ── every render: no host name in a shown string ─────────────────────────────────────────────────────────────────────

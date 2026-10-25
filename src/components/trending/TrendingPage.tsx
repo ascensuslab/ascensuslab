@@ -39,6 +39,13 @@
 // Posts tab's black verb — Copy … reels drops to a text verb; the Reels tab's text verb), a mixed set says how many reels
 // are skipped ("reels go through Video"). It opens RecreateSheet (the Copy sheet's placement); after Run the sheet closes,
 // the mode ends and a toast points at History. Copy … reels and its price take the set's reels only.
+// VT2 (2026-10-25 — designer round 11 + Daniel's changes A and B; opus5-changes/2026-10-25-view-tools/BRIEF.md): the
+// header is the shell's alone (shape · − · + left it): the floating control (ViewTools.tsx) carries shape · | · − · + ·
+// | · the sound (the app's one volume — Trending's Sound toggle and its "rs.trending.sound" pref are gone; the old pref
+// seeds the mute once, src/lib/ui/volume.ts); the phone's corner holds Filter (+ its badge) · | · the sound (a library:
+// the sound — its Filter stays in the pushed strip). NO Select button (change A): the hover box on a pickable tile (or
+// the hold) enters the mode; Done (the set bar's right end / the phone's summary line), Esc, or the desktop's Clear leave
+// it. The grid's foot keeps 68 px (72 on the phone) clear of the control.
 // Saved (SV1, 2026-10-19 — opus5-changes/2026-10-19-saved/BRIEF.md §3): the lightbox's `Save to…` row and the set bar's
 // `Save to…` (the phone: a bookmark button in the action bar) open the folder picker; a save patches the loaded items'
 // `saved` count at once (the tiles' bookmark), the next read brings it from saved_items. Nothing spent.
@@ -50,7 +57,7 @@ import { toast } from "@/components/ui/feedback";
 import { SAVED_COPY } from "@/lib/saved/model";
 import { downloadUrl } from "@/lib/download";
 import type { TrendingCopiedFile, TrendingCopy, TrendingProfile } from "@/lib/trending/types";
-import { useStripTools } from "@/components/shell/Strip";
+import { FilterTool, ShapeZoomTools, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
 import CopySheet, { type CopyReel } from "@/components/trending/copy/CopySheet";
 import SavePicker from "@/components/saved/SavePicker";
@@ -82,9 +89,7 @@ import {
   FilterSheetFrame,
   MenuRow,
   Seg,
-  SelectButton,
   SheetGroup,
-  SoundButton,
   networkOpts,
   regionOpts,
   type SegOpt,
@@ -150,7 +155,6 @@ import "@/components/trending/trending.css";
 
 const SHAPE_KEY = "rs.trending.shape";
 const COLS_KEY = "rs.trending.cols";
-const SOUND_KEY = "rs.trending.sound";
 const CHAR_KEY = "rs.trending.character";
 /** the Trending tab is read whole up to this many reels; a profile's library this many, then on scroll */
 const TRENDING_CAP = 1000;
@@ -164,7 +168,7 @@ const keep = (k: string, v: string) => {
   }
 };
 
-type Prefs = { shape: "rows" | "square"; zoom: number; sound: boolean; lastChar: string | null };
+type Prefs = { shape: "rows" | "square"; zoom: number; lastChar: string | null };
 /** Select mode: the list it selects in (`key`) and the picked rows by id (kept as picked, so a Type switch that reloads
  *  the list does not drop them — plan, call 1) */
 type SelState = { key: string; picks: ReadonlyMap<string, ReelRow> };
@@ -182,7 +186,7 @@ export default function TrendingPage() {
   const now = useNow(60_000);
 
   // the per-browser choices (read after mount — the server and the hydration pass draw the defaults)
-  const [prefs, setPrefs] = useState<Prefs>({ shape: "rows", zoom: TR_COLS_DEFAULT, sound: false, lastChar: null });
+  const [prefs, setPrefs] = useState<Prefs>({ shape: "rows", zoom: TR_COLS_DEFAULT, lastChar: null });
   useEffect(() => {
     queueMicrotask(() => {
       try {
@@ -191,7 +195,6 @@ export default function TrendingPage() {
         setPrefs({
           shape: localStorage.getItem(SHAPE_KEY) === "square" ? "square" : "rows",
           zoom: Number.isInteger(z) && z >= 0 && z < TR_COLS.length ? z : TR_COLS_DEFAULT,
-          sound: localStorage.getItem(SOUND_KEY) === "on",
           lastChar: c && c !== "all" ? c : null,
         });
       } catch {
@@ -315,13 +318,6 @@ export default function TrendingPage() {
   useEffect(() => {
     if (!selOn) clearInputs("set");
   }, [selOn]);
-  const toggleSelect = () => {
-    if (selOn) endSelect();
-    else if (selKey) {
-      setOpenKey(null);
-      setSelState({ key: selKey, picks: new Map() });
-    }
-  };
   const onToggle = (id: string) => {
     const r = rows.find((x) => x.item.id === id);
     setSelState((s) => {
@@ -350,7 +346,12 @@ export default function TrendingPage() {
       for (const r of shown) if (ids.has(r.item.id) && !m.has(r.item.id)) m.set(r.item.id, r);
       return { ...s, picks: m };
     });
+  // the desktop's Clear empties the set and leaves the mode (VT2 — nothing is left to act on); the phone's clears only
   const clearSel = () => {
+    if (!phone) {
+      endSelect();
+      return;
+    }
     setSelState((s) => (s ? { ...s, picks: new Map() } : s));
     clearInputs("set");
   };
@@ -418,6 +419,15 @@ export default function TrendingPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [sheetOn]);
+  // VT2: Esc leaves the mode (a sheet takes its own Esc first — it collapses, the mode stays)
+  useEffect(() => {
+    if (!selOn || sheetOn) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[data-save-picker]")) setSelState(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selOn, sheetOn]);
   // the phone: the tab bar hides while the mode's action bar is up (§8 "Select")
   useHideTabBar(phone && selOn);
 
@@ -547,7 +557,8 @@ export default function TrendingPage() {
   };
   const toProfiles = () => pushQs(libFrom === "types" ? lastQs.current.types : lastQs.current.profiles);
 
-  // the strip's view tools: desktop shape · − · + (no Filter on Trending — §1); the phone the Filter with its badge (§8)
+  // VT2: the floating control — desktop shape · | · − · + · | · sound; the phone Filter (+ its badge) · | · sound (a
+  // library: the sound alone — its Filter is the pushed strip's)
   const badge = filterBadge(view, { ...url, lib: { ...url.lib, character: libCharId }, types: typeF });
   const zoomBy = (d: number) => {
     const z = Math.max(0, Math.min(TR_COLS.length - 1, prefs.zoom + d));
@@ -563,20 +574,33 @@ export default function TrendingPage() {
       {badge > 0 && <span className="bdg">{badge}</span>}
     </button>
   );
-  useStripTools(
-    phone ? (
-      view === "library" ? null : <span className="fd-tools">{filterBtn}</span>
-    ) : (
-      <ViewTools
-        square={prefs.shape === "square"}
-        onShape={() => {
-          const s = prefs.shape === "square" ? "rows" : "square";
-          setPref("shape", s, [SHAPE_KEY, s]);
-        }}
-        onSmaller={() => zoomBy(-1)}
-        onBigger={() => zoomBy(1)}
-      />
-    ),
+  useViewTools(
+    <ViewToolsView phone={phone}>
+      {phone ? (
+        view !== "library" && (
+          <>
+            <FilterTool count={badge} open={sheet} onFilter={() => setSheet((o) => !o)} />
+            <VtDivider />
+          </>
+        )
+      ) : (
+        <>
+          <ShapeZoomTools
+            square={prefs.shape === "square"}
+            onShape={() => {
+              const sh = prefs.shape === "square" ? "rows" : "square";
+              setPref("shape", sh, [SHAPE_KEY, sh]);
+            }}
+            onSmaller={() => zoomBy(-1)}
+            onBigger={() => zoomBy(1)}
+            atMin={prefs.zoom <= 0}
+            atMax={prefs.zoom >= TR_COLS.length - 1}
+          />
+          <VtDivider />
+        </>
+      )}
+      <SoundTool phone={phone} />
+    </ViewToolsView>,
   );
   // a library on the phone is a pushed screen: back · @handle · "48 reels · 12 posts" · the Filter
   const reelN = shownProfile?.reel_count ?? null;
@@ -681,8 +705,6 @@ export default function TrendingPage() {
         <Seg label={TR_COPY.status} opts={statusOpts(todoN)} value={url.lib.status} onPick={(k) => setLib({ status: k as TrStatus })} />
         <CharacterDrop chars={chars} value={libCharId} onPick={(id) => setLib({ character: id })} />
         <span className="sp" />
-        <SoundButton on={prefs.sound} onToggle={() => setPref("sound", !prefs.sound, [SOUND_KEY, prefs.sound ? "off" : "on"])} />
-        {libKind !== "highlights" && <SelectButton on={selOn} onToggle={toggleSelect} />}
         <Count text={countText} />
       </>
     ) : (
@@ -736,8 +758,6 @@ export default function TrendingPage() {
           )}
         </Drop>
         <span className="sp" />
-        <SoundButton on={prefs.sound} onToggle={() => setPref("sound", !prefs.sound, [SOUND_KEY, prefs.sound ? "off" : "on"])} />
-        <SelectButton on={selOn} onToggle={toggleSelect} />
         <Count text={countText} />
       </>
     );
@@ -752,6 +772,7 @@ export default function TrendingPage() {
       extra={<SetSaveButton n={bar.rows.length} onClick={(r) => setSetSave(r)} />}
       copyN={reelSet.length}
       recreate={recreate}
+      onDone={endSelect}
     />
   );
 
@@ -825,8 +846,6 @@ export default function TrendingPage() {
           size={32}
         />
         <span className="sp" />
-        <SoundButton phone on={prefs.sound} onToggle={() => setPref("sound", !prefs.sound, [SOUND_KEY, prefs.sound ? "off" : "on"])} />
-        {libKind !== "highlights" && <SelectButton phone on={selOn} onToggle={toggleSelect} />}
       </>
     ) : (
       <>
@@ -842,12 +861,6 @@ export default function TrendingPage() {
           size={32}
         />
         <span className="sp" />
-        {view === "reels" && (
-          <>
-            <SoundButton phone on={prefs.sound} onToggle={() => setPref("sound", !prefs.sound, [SOUND_KEY, prefs.sound ? "off" : "on"])} />
-            <SelectButton phone on={selOn} onToggle={toggleSelect} />
-          </>
-        )}
       </>
     );
   const summary =
@@ -1006,10 +1019,9 @@ export default function TrendingPage() {
       <TrendingReels
         rows={tiles}
         cols={cols}
-        shape={prefs.shape}
+        shape={phone ? "rows" : prefs.shape}
         phone={phone}
         openKey={openKey ? openKey.split("#")[0] : null}
-        sound={prefs.sound}
         library={view === "library"}
         select={selOn}
         selected={selected}
@@ -1031,7 +1043,7 @@ export default function TrendingPage() {
         </div>
       )}
       <div className="tr-scroll" ref={scroller} onScroll={onScroll}>
-        {phone && selOn ? <PhoneSelSummary bar={bar} onSelectAll={selectAll} /> : phone && summary && <div className="tr-count">{summary}</div>}
+        {phone && selOn ? <PhoneSelSummary bar={bar} onSelectAll={selectAll} onDone={endSelect} /> : phone && summary && <div className="tr-count">{summary}</div>}
         {body}
       </div>
       {phone && sheet && (
@@ -1071,30 +1083,6 @@ export default function TrendingPage() {
       {queuedToast && !selOn && <QueuedToast n={queuedToast.n} run={queuedToast.run} phone={phone} />}
       <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={onDownload} characterHint={char?.id ?? null} saved={lbSaved} />
     </div>
-  );
-}
-
-/** the strip's view tools on desktop Trending: shape · − · + (FeedTools' look, without its Filter — CHANGES §1) */
-function ViewTools({ square, onShape, onSmaller, onBigger }: { square: boolean; onShape: () => void; onSmaller: () => void; onBigger: () => void }) {
-  const tip = square ? "Squares · switch to rows" : "Rows · switch to squares";
-  return (
-    <span className="fd-tools">
-      <button type="button" className="fd-tool" title={tip} aria-label={tip} data-tool="shape" onClick={onShape}>
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
-          <path d={square ? "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z" : "M3 5h5v6H3z M10 5h11v6H10z M3 13h10v6H3z M15 13h6v6h-6z"} />
-        </svg>
-      </button>
-      <button type="button" className="fd-tool" title="Smaller" aria-label="Smaller" data-tool="smaller" onClick={onSmaller}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <path d="M5 12h14" />
-        </svg>
-      </button>
-      <button type="button" className="fd-tool" title="Bigger" aria-label="Bigger" data-tool="bigger" onClick={onBigger}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <path d="M12 5v14 M5 12h14" />
-        </svg>
-      </button>
-    </span>
   );
 }
 

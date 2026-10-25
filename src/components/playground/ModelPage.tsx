@@ -28,6 +28,7 @@
 // pushed strip beside Reset, the "for" line under the id row.
 
 import Link from "next/link";
+import { volumeRef } from "@/lib/ui/volume";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import VideoStill from "@/components/ui/VideoStill";
@@ -240,7 +241,8 @@ function Stage({ t, phone, err }: { t: Try; phone: boolean; err: string | null }
     <div className={`pg-media-stage ${t.state}`} style={style} data-try={t.id}>
       {t.state === "done" && t.url && t.kind === "video" ? (
         playing ? (
-          <video className="pg-stm" src={t.url} controls autoPlay playsInline />
+          // VT2: the app's one volume (src/lib/ui/volume.ts), followed while mounted
+          <video ref={volumeRef} className="pg-stm" src={t.url} controls autoPlay playsInline />
         ) : (
           <button type="button" className="pg-stplay" aria-label={`Play ${t.id}`} onClick={() => setPlaying(true)}>
             <VideoStill src={t.url} hoverPlay={false} className="pg-stm" />

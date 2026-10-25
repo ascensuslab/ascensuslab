@@ -5,10 +5,28 @@
 
 .fd-root{display:contents}
 
-/* the scroller: full bleed under the glass strip (README "Layout": inset 0, padding 50 2 24 — the 48 px strip + 2 px),
-   its bar hidden ([data-flush], hairline.css). Fixed, so it runs under the strip; the window itself never scrolls. */
-.fd-scroll{position:fixed;inset:0;overflow:auto;padding:50px 2px 24px;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;
+/* the scroller (VT2, round 11 §3 — Shell-ViewTools.dc.html): under the Feed's 44 px row (top 93), padding 2 with 68 at
+   the foot (16 + 36 + 16: the last row scrolls clear of the floating control), its bar hidden ([data-flush],
+   hairline.css); the window itself never scrolls. */
+.fd-scroll{position:fixed;left:0;right:0;top:93px;bottom:0;overflow:auto;padding:2px 2px 68px;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;
   scrollbar-width:none;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
+
+/* the Feed's row (VT2, round 11 §3): top 48, 44 high, padding 0 16px, gap 8, no background (on the ambient, as
+   Trending's rows), the --m-edge-2 hairline under it. Left `{n} outputs` (12.5 --m-mute, tabular) — or Select mode's set
+   bar; right Filter (28 high, padding 0 10px 0 8px, radius 6, the 14 px glyph + the word, the --m-edge-2 ring; open:
+   --m-glass-3 + the 1.5 px ink ring, 600) and, in the mode, Done (Trending's Select look, the word alone) */
+.fd-row{position:fixed;left:0;right:0;top:48px;height:44px;z-index:5;box-sizing:border-box;padding:0 16px;display:flex;align-items:center;gap:8px;
+  box-shadow:inset 0 -1px 0 var(--m-edge-2);font-size:13px;line-height:normal;color:var(--m-ink);font-family:var(--font-ui);white-space:nowrap}
+.fd-row .sp{flex:1;min-width:0}
+.fd-row .tr-setbar{margin-left:0}
+.fd-count{font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.fd-fbtn{appearance:none;height:28px;flex:none;padding:0 10px 0 8px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  display:flex;align-items:center;gap:6px;font:inherit;font-size:12.5px;color:var(--m-ink);cursor:pointer}
+.fd-fbtn:hover{background:var(--m-glass-2)}
+.fd-fbtn.on{background:var(--m-glass-3);box-shadow:inset 0 0 0 1.5px var(--m-ink);font-weight:600}
+.fd-fbtn:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+.fd-done{padding:0 11px;font-weight:600}
+.fd-pbar{display:none}
 .fd-sec{display:flex;flex-direction:column}
 .fd-head{display:flex;align-items:baseline;gap:8px;padding:16px 14px 8px;min-width:0}
 .fd-head .t{font-weight:600;white-space:nowrap}
@@ -42,19 +60,10 @@
 .fd-qline .fd-qopen{flex:none;color:inherit;text-decoration:underline;text-underline-offset:2px}
 .fd-tile.queued.bare .fd-qline{color:var(--m-ink);text-shadow:none}
 
-/* the view tools in the strip (HairHeader.dc.html "tools"): 30 × 30, radius 6, transparent, hover --m-glass-2;
-   Filter on --m-sel while its popover is open; the divider 1 × 16 --m-edge-2, margin 0 4 */
-.fd-tools{display:flex;align-items:center;gap:2px}
-.fd-tool{appearance:none;width:30px;height:30px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--m-ink);display:flex;
-  align-items:center;justify-content:center;cursor:pointer}
-.fd-tool:hover{background:var(--m-glass-2)}
-.fd-tool.on{background:var(--m-sel)}
-.fd-tool:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
-.fd-tooldiv{width:1px;height:16px;background:var(--m-edge-2);margin:0 4px}
-
-/* the filter popover (FeedFilter.dc.html; CHANGES §1 "Popup glass" — the Feed filter: radius 6, shadow alpha .5) */
+/* the filter popover (FeedFilter.dc.html; round 11 §3: under its button — right-aligned to it, 34 px below its top (the
+   page passes the place; the fallback is the row's right end), radius 8, the popup glass, 296 wide) */
 .fd-filtwrap{position:fixed;inset:0;z-index:30}
-.fd-filter{position:absolute;right:12px;top:54px;width:296px;box-sizing:border-box;padding:14px;border-radius:6px;background:var(--m-panel);
+.fd-filter{position:absolute;right:16px;top:90px;width:296px;box-sizing:border-box;padding:14px;border-radius:8px;background:var(--m-panel);
   -webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
   box-shadow:inset 0 0 0 1px var(--m-edge-2),0 24px 60px -20px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:16px;
   color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal;max-height:calc(100vh - 70px);overflow:auto}
@@ -78,7 +87,8 @@
 .fd-filter .chips button.on{background:var(--m-btn);color:var(--m-on-btn)}
 .fd-filter button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
 
-/* the phone's Filter tool + the filter sheet's parts (used at 700 px and below) */
+/* a 44 × 44 strip button with a 32 × 32 visual (Trending's library: the pushed strip's Filter) + the filter sheet's parts
+   (used at 700 px and below) */
 .fd-ptool{appearance:none;width:44px;height:44px;flex:none;padding:0;border:0;border-radius:6px;background:transparent;color:var(--m-ink);display:flex;
   align-items:center;justify-content:center;cursor:pointer}
 .fd-ptool .v{width:32px;height:32px;border-radius:6px;display:flex;align-items:center;justify-content:center}
@@ -88,11 +98,6 @@
 .fd-sgrp .lab{font-size:13px;font-weight:600;color:var(--m-mute)}
 .fd-sgrp.chars{gap:0}
 .fd-sgrp.chars .lab{margin-bottom:4px}
-.fd-shaperow{display:flex;gap:8px;align-items:center}
-.fd-shaperow .hl-segc{flex:1}
-.fd-step{appearance:none;position:relative;width:44px;height:36px;flex:none;padding:0;border:0;border-radius:6px;background:transparent;color:var(--m-ink);
-  box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;justify-content:center;cursor:pointer}
-.fd-step::before{content:"";position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%)}
 .fd-sch{appearance:none;height:48px;padding:0;border:0;background:transparent;display:flex;align-items:center;gap:10px;box-shadow:inset 0 -1px 0 var(--m-edge);
   font:inherit;color:var(--m-ink);text-align:left;cursor:pointer}
 .fd-sch img,.fd-sch i{width:28px;height:28px;flex:none;border-radius:5px;object-fit:cover;background:var(--m-tile)}
@@ -104,16 +109,19 @@
   box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;font-size:13.5px;font-weight:500;cursor:pointer}
 .fd-stoggles button::before{content:"";position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%)}
 .fd-stoggles button.on{background:var(--m-btn);color:var(--m-on-btn)}
-.fd-sch:focus-visible,.fd-step:focus-visible,.fd-stoggles button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+.fd-sch:focus-visible,.fd-stoggles button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+.fd-pinch{margin:0;font-size:13px;color:var(--m-mute)}
 
 /* Select mode (AR5, 2026-10-24 — Trending's H3 parts, trending.css: .tr-setbar / .tr-copyset / .tr-chk / .tr-ring /
-   .tr-abar): a 44 px band under the strip (top 48, the hairline under it, no background — on the veil, as Trending's
-   header rows) holds the set bar at its right; the grid starts under it (it no longer runs under the strip while
-   selecting); a running output .45, not pickable; a picked one the 2 px ink ring */
-.fd-selband{position:fixed;left:0;right:0;top:48px;height:44px;z-index:5;box-sizing:border-box;padding:0 16px;display:flex;align-items:center;
-  box-shadow:inset 0 -1px 0 var(--m-edge-2);font-size:13px;line-height:normal;color:var(--m-ink);font-family:var(--font-ui);white-space:nowrap}
-.fd-root[data-select] .fd-scroll{top:92px;padding-top:2px}
+   .tr-abar; VT2: the set bar takes the Feed row's left — nothing moves): a running output .45, not pickable; a picked one
+   the 2 px ink ring */
 .fd-tile.off{opacity:.45}
+/* VT2 (Daniel's change A): the hover box — Select mode's own checkbox, outside the mode, on an output the page could pick;
+   it fades in over 120 ms on hover / keyboard focus and takes the click (the picture opens); never on a touch screen */
+.tr-chk.hov{opacity:0;pointer-events:auto;cursor:pointer;transition:opacity 120ms ease-out}
+@media (hover:hover){.fd-tile:hover>.tr-chk.hov{opacity:1}}
+.fd-tile:focus-visible>.tr-chk.hov{opacity:1}
+@media (hover:none){.tr-chk.hov{display:none}}
 .fd-grid.sel .fd-tile.done:not(.off){cursor:pointer}
 /* HS1 (2026-10-25): a press and hold enters Select mode (src/lib/ui/useHold.ts) — the Feed's and Trash's tiles keep the
    browser's long-press menu (iOS's callout), text selection and image drag off; Made with (a character's page) has no
@@ -126,7 +134,22 @@
    lengths 10.5/600 at right 5 / bottom 4, "Failed" 11/600 at left 6 / bottom 5, running blur 10; heads padding
    14 12 8, the title 15/600 over the facts 12.5 --m-mute */
 @media (max-width:700px){
-  .fd-scroll{top:calc(52px + env(safe-area-inset-top));bottom:calc(64px + env(safe-area-inset-bottom));padding:2px;font-size:15px}
+  /* VT2 (round 11 §4): the content between the page bar (top 52, 44 high) and the tab bar, 72 at the foot (the corner
+     control); a pinch on it steps the size (pan only — the browser's own pinch-zoom stays off the grid) */
+  .fd-row{display:none}
+  .fd-pbar{position:fixed;left:0;right:0;top:calc(52px + env(safe-area-inset-top));height:44px;z-index:10;display:flex;align-items:center;gap:10px;
+    padding:0 4px 0 12px;box-sizing:border-box;background:var(--m-glass);box-shadow:inset 0 -1px 0 var(--m-edge);color:var(--m-ink);
+    font-family:var(--font-ui);font-size:13px;line-height:normal;white-space:nowrap}
+  .fd-pbar .l{font-size:13px;color:var(--m-mute);font-variant-numeric:tabular-nums;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .fd-pbar .l.on{font-weight:600;color:var(--m-ink)}
+  .fd-pbar .sp{flex:1}
+  .fd-pbar button{appearance:none;flex:none;height:44px;border:0;background:transparent;font:inherit;color:var(--m-ink);cursor:pointer}
+  .fd-pbar .all{padding:0 4px;font-size:13px;font-weight:600}
+  .fd-pbar .all[aria-disabled="true"]{opacity:.35;cursor:default}
+  .fd-pbar .done{padding:0 10px;font-size:14px;font-weight:600}
+  .fd-pbar button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+  .fd-scroll{top:calc(96px + env(safe-area-inset-top));bottom:calc(64px + env(safe-area-inset-bottom));padding:2px 2px 72px;font-size:15px;
+    touch-action:pan-x pan-y}
   .fd-head{flex-direction:column;align-items:stretch;gap:2px;padding:14px 12px 8px}
   .fd-head .t{font-size:15px}
   .fd-head .f{font-size:12.5px;white-space:normal}
@@ -137,6 +160,5 @@
   /* AR5: Select mode on the phone — the 24 × 24 checkbox (radius 5) at 6, 6; the summary line atop the grid; the action
      bar (80) under it, the tab bar hidden */
   .fd-grid.phone .tr-chk{left:6px;top:6px;width:24px;height:24px;border-radius:5px}
-  .fd-root[data-select] .fd-scroll{top:calc(52px + env(safe-area-inset-top));padding-top:2px;bottom:calc(80px + env(safe-area-inset-bottom))}
-  .fd-root[data-select] .fd-scroll>.tr-root .tr-count{margin:-2px -2px 0}
+  .fd-root[data-select] .fd-scroll{bottom:calc(80px + env(safe-area-inset-bottom));padding-bottom:2px}
 }

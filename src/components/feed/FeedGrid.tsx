@@ -20,6 +20,13 @@
 //   - Press and hold (HS1, 2026-10-25 — src/lib/ui/useHold.ts): 450 ms held still on an output the page could pick calls
 //     `onHold` (the Feed: Select mode on, that row picked); in Select mode a hold is the tile's click (a toggle — Saved ›
 //     Trash, always selecting, picks so). Not pickable (a running output): no hold. The click after a hold is swallowed.
+//   - The hover box (VT2, 2026-10-25 — Daniel's change A: "when hovering on content … on the top left a box appears only
+//     on hover exactly as it does when u wanna select, and then when clicking that box … other containers also show that
+//     box"): outside Select mode, on a pointer that hovers (never the phone), an output the page could pick wears Select
+//     mode's own checkbox (the same .tr-chk at 7, 7 — `hov`: it fades in over 120 ms on hover / keyboard focus, the tile
+//     otherwise unchanged); a click on the BOX calls `onHold` (the page enters Select mode with that row picked — every
+//     pickable tile then shows its box); a click on the picture still opens the lightbox. Keyboard: Space on a focused
+//     tile picks it the same way, Enter opens. The Select button is gone (no button anywhere — the box and the hold).
 //   - a queued card (FQ1, 2026-10-25 — feed/queuedRuns.ts: a run with no row yet): the run's input picture blurred as a
 //     running tile's and dimmed (.45) — none: the output's glyph (the Playground tile's) on the ground; its foot line
 //     (`Queued` · "Who is who · Gemini 3.8 Flash" — the full words in the tooltip too) over the sweep bar; paused: `Waiting
@@ -63,7 +70,7 @@ function Media({ src, video, playing, onDuration }: { src: string; video: boolea
 
 const TICK = "M5 12.5l4.5 4.5L19 7.5";
 
-export function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem }: {
+export function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false }: {
   it: FeedItem;
   shape: FeedShape;
   h: number;
@@ -77,6 +84,8 @@ export function FeedTile({ it, shape, h, open, onOpen, select = false, selected 
   onHold?: (key: string) => boolean | void;
   /** what Select mode may pick (the Feed: a finished output; Saved › Trash: any) */
   canPick?: (it: FeedItem) => boolean;
+  /** VT2: outside Select mode the hover box shows on a pickable output (desktop; its click = onHold) */
+  hoverBox?: boolean;
 }) {
   const [hover, setHover] = useState(false);
   // an old row carries no length: the file's own, once the hover video (or a poster-less probe) reads it
@@ -97,6 +106,9 @@ export function FeedTile({ it, shape, h, open, onOpen, select = false, selected 
   // HS1: a hold — in Select mode the toggle (= a click); outside it the page's onHold, on an output it could pick
   const holds = holdAction({ select, may: canPick(it), enter: !!onHold });
   const hold = useHold(holds === "toggle" ? () => onToggle?.(it.key) : holds === "enter" ? () => onHold?.(it.key) : null);
+  // VT2: the hover box — outside Select mode, on an output the page could pick
+  const box = hoverBox && !select && !!onHold && canPick(it);
+  const enter = box ? () => onHold?.(it.key) : null;
   return (
     <div
       className={`fd-tile ${it.status}${q ? ` queued${src ? "" : " bare"}` : ""}${open && !select ? " open" : ""}${select && !pickable ? " off" : ""}${on ? " on" : ""}`}
@@ -111,13 +123,23 @@ export function FeedTile({ it, shape, h, open, onOpen, select = false, selected 
       aria-label={pickable ? (on ? `${TILE_COPY.unselect} ${it.id}` : `${TILE_COPY.select} ${it.id}`) : done && !select ? `${TILE_COPY.open} ${it.id}` : undefined}
       aria-pressed={pickable ? on : undefined}
       aria-disabled={select && !pickable ? true : undefined}
-      onClick={act ?? undefined}
+      onClick={
+        act
+          ? (e) => {
+              // VT2: the box picks (Select mode on with this row); the picture opens
+              if (enter && (e.target as Element).closest?.("[data-pickbox]")) enter();
+              else act();
+            }
+          : undefined
+      }
       onKeyDown={
         act
           ? (e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
-                act();
+                // VT2: Space on a focused output picks it (Enter opens)
+                if (e.key === " " && enter) enter();
+                else act();
               }
             }
           : undefined
@@ -151,6 +173,7 @@ export function FeedTile({ it, shape, h, open, onOpen, select = false, selected 
       )}
       {it.status === "failed" && <span className="fd-fail">{TILE_COPY.failed}</span>}
       {done && it.video && seconds > 0 && <span className="fd-dur">{fmtClock(seconds)}</span>}
+      {box && <span className="tr-chk hov" aria-hidden="true" data-pickbox title={TILE_COPY.select} />}
       {pickable && (
         <span className={`tr-chk${on ? " on" : ""}`} aria-hidden="true">
           {on && (
@@ -185,6 +208,8 @@ export type FeedGridProps = {
 };
 
 export default function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick }: FeedGridProps) {
+  // VT2: the hover box on the desktop only (the phone enters Select mode by the hold)
+  const hoverBox = !phone && !!onHold;
   const z = Math.max(0, Math.min(4, Math.round(size)));
   const h = (phone ? ROW_H_PHONE : ROW_H)[z];
   const n = (phone ? SQUARE_N_PHONE : SQUARE_N)[z];
@@ -213,6 +238,7 @@ export default function FeedGrid({ sections, shape, size, phone = false, openKey
                 onToggle={onToggle}
                 onHold={onHold}
                 canPick={canPick}
+                hoverBox={hoverBox}
               />
             ))}
             {!square && <div className="fd-filler" style={{ flex: ROW_FILLER, height: 0 }} />}

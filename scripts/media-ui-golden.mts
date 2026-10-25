@@ -356,7 +356,7 @@ check("probe: a blob: preview as it is", probeSrc(BLOB), BLOB);
 // file → [how many <video> elements, why each may stay]. Everything else must use VideoStill.
 const ALLOWED_VIDEO: Record<string, [number, string]> = {
   "src/components/playground/ModelPage.tsx": [1, "U4 (2026-10-12): the model page's output stage — a still with ▶ at rest, the player only after the click (controls)"],
-  "src/components/studio/VideoMode.tsx": [1, "ST1 (2026-10-17): the Studio stage — the original and her version play on the stage (sound toggled by the speaker, volume 0.5)"],
+  "src/components/studio/VideoMode.tsx": [1, "ST1 (2026-10-17): the Studio stage — the original and her version play on the stage (VT2: at the app's one volume; the speaker is the app's mute)"],
   "src/components/ui/VideoStill.tsx": [2, "the probe (a video with no poster yet; capped) and the hover player"],
   "src/components/lightbox/Lightbox.tsx": [1, "the Hairline lightbox's stage player (the original, sound, our controls)"],
   "src/components/lightbox/PhoneLightbox.tsx": [1, "the phone lightbox's stage player (the original, sound, the play chip)"],
@@ -391,6 +391,12 @@ const want = Object.fromEntries(Object.entries(ALLOWED_VIDEO).map(([f, [n]]) => 
 const sortObj = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
 check("inventory: <video> only in the players / stages (the allowlist)", sortObj(videoSeen), sortObj(want));
 check("inventory: preload only in the probe / hover and the players", sortObj(preloadSeen), sortObj(ALLOWED_PRELOAD));
+// VT2 (2026-10-25 — Daniel's change B: ONE volume for the whole app): every file that plays a <video> with sound follows
+// src/lib/ui/volume.ts (followVolume / volumeRef / applyVolume); no fixed volume and no own per-page sound pref is left
+const volUsers = Object.keys(ALLOWED_VIDEO).filter((f) => /from "@\/lib\/ui\/volume"/.test(readFileSync(join(root, f), "utf8")) && /followVolume|volumeRef|applyVolume/.test(stripComments(readFileSync(join(root, f), "utf8"))));
+check("VT2 inventory: every player follows the app's one volume (the allowlist, all of it)", volUsers.sort(), Object.keys(ALLOWED_VIDEO).sort());
+const fixed = walk(join(root, "src/components")).filter((p) => /\.volume\s*=\s*[0-9.]|SOUND_VOLUME|rs\.trending\.sound/.test(stripComments(readFileSync(p, "utf8")))).map((p) => relative(root, p));
+check("VT2 inventory: no fixed volume, no SOUND_VOLUME, no rs.trending.sound pref in a component", fixed, []);
 
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

@@ -74,7 +74,9 @@ import {
 } from "@/components/trending/trendingModel";
 import { ReelTileView } from "@/components/trending/TrendingReels";
 import { ProfileCards } from "@/components/trending/TrendingProfiles";
-import { CharacterChips, Count, Seg, SelectButton, SoundButton, networkOpts, regionOpts } from "@/components/trending/TrendingFilter";
+import * as TFilter from "@/components/trending/TrendingFilter";
+import { readFileSync } from "node:fs";
+import { CharacterChips, Count, Seg, networkOpts, regionOpts } from "@/components/trending/TrendingFilter";
 import { PhoneRecreateButton, PhoneSelBar, PhoneSelSummary, QueuedToast, RecreateVerbButton, SetBar } from "@/components/trending/TrendingSelect";
 import * as RC from "@/components/trending/recreateModel";
 import * as RSheet from "@/components/trending/RecreateSheet";
@@ -87,6 +89,7 @@ import { selectable, selectAllOf, setBarOf, setCharacterOf, setIdsText, setEstim
 
 let pass = 0;
 let fail = 0;
+const count = (html: string, needle: string) => html.split(needle).length - 1;
 function check(name: string, got: unknown, want: unknown) {
   const g = JSON.stringify(got);
   const w = JSON.stringify(want);
@@ -223,7 +226,6 @@ const tileHtml = (r: ReelRow, o: { phone?: boolean; library?: boolean; c?: typeo
       square: false,
       phone: !!o.phone,
       open: false,
-      sound: false,
       library: !!o.library,
     }),
   );
@@ -288,11 +290,12 @@ check("(f) Network: logos, not words", [/>TikTok</.test(netHtml), /M14 3v11\.3/.
 check("(f) Region: All · US · FR", [...renderToStaticMarkup(h(Seg, { label: "Region", opts: regionOpts(regionsOf(["FR", "US", "us"])), value: "all", onPick: () => {} })).matchAll(/data-key="([^"]+)"/g)].map((m) => m[1]), ["all", "US", "FR"]);
 const statusHtml = renderToStaticMarkup(h(Seg, { label: "Status", opts: [{ key: "todo", label: "To do", count: 20 }, { key: "done", label: "Done", count: null }, { key: "all", label: "All", count: null }], value: "todo", onPick: () => {} }));
 check("(f) Status: 'To do · 20' ∣ Done ∣ All", statusHtml.replace(/<[^>]+>/g, "|").split("|").filter(Boolean), ["To do", "· 20", "Done", "All"]);
-const sOff = renderToStaticMarkup(h(SoundButton, { on: false, onToggle: () => {} }));
-const sOn = renderToStaticMarkup(h(SoundButton, { on: true, onToggle: () => {} }));
-check("(f) Sound: the tooltips and the two glyphs", [/aria-label="Sound on hover · off" title="Sound on hover · off" aria-pressed="false"/.test(sOff), sOff.includes(SPEAKER_PATH.off), /aria-label="Sound on hover · on"/.test(sOn), sOn.includes(SPEAKER_PATH.on), /class="tr-sound on"/.test(sOn)], [true, true, true, true, true]);
-check("(f) Sound on the phone: 'Sound · off'", /aria-label="Sound · off"/.test(renderToStaticMarkup(h(SoundButton, { on: false, onToggle: () => {}, phone: true }))), true);
-check("(f) Select: drawn (H1), off by default", renderToStaticMarkup(h(SelectButton, {})).replace(/<svg.*<\/svg>/, ""), '<button type="button" class="tr-select" aria-pressed="false" data-slice="h3" data-control="select">Select</button>');
+// VT2 (2026-10-25 — Daniel's changes A and B; repinned: the row's Sound toggle and Select button are gone — the app's one
+// volume in the floating control, the hover box / the hold enter Select mode; the speaker glyph pair stays, the control's)
+check("(f) VT2 the row has no Sound and no Select any more (TrendingFilter exports neither)", ["SoundButton" in TFilter, "SelectButton" in TFilter], [false, false]);
+check("(f) VT2 the speaker pair is the floating control's sound glyph (SPEAKER_PATH = ViewTools' VT_ICON)", [SPEAKER_PATH.on, SPEAKER_PATH.off], [
+  "M4 9.5h4l5-4v13l-5-4H4z M16.5 9a4 4 0 0 1 0 6 M19 6.5a7.5 7.5 0 0 1 0 11", "M4 9.5h4l5-4v13l-5-4H4z M17 9.5l5 5 M22 9.5l-5 5",
+]);
 check("(f) the count", renderToStaticMarkup(h(Count, { text: TR_COPY.count(20) })), '<span class="tr-count-r" data-control="count">20 reels</span>');
 check("(f) the phone's Character chips", [[...renderToStaticMarkup(h(CharacterChips, { chars, value: "c-elena", onPick: () => {}, short: shortName })).matchAll(/data-character="([^"]+)"[^>]*>(?:<img[^>]*>|<i><\/i>)?([^<]+)</g)].map((m) => `${m[1]}=${m[2]}`)], [["all=All", "c-elena=Elena", "c-isa=Isabelle", "c-aria=Aria"]]);
 // the URL (trending-filters.json)
@@ -337,7 +340,7 @@ check("(i) the crumb and the phone's pushed strip", [TR_COPY.crumbStats(48, 12),
 // (j) the strings, verbatim from CHANGES
 check("(j) the row", [TR_COPY.allTags, TR_COPY.allCharacters, TR_COPY.addedBy, TR_COPY.select, TR_COPY.todo, TR_COPY.reels, TR_COPY.carousels], ["All tags", "All characters", "Added by", "Select", "To do", "Reels", "Carousels"]);
 check("(j) the tile", [TR_COPY.doneTip("Elena/Valentine"), TR_COPY.queuedTip("a41c", "Elena/Valentine"), TR_COPY.openOriginal, TR_COPY.downloadOriginal, TR_COPY.queued], ["Done for Elena/Valentine", "Queued in run a41c, for Elena/Valentine", "Open original", "Download original", "Queued"]);
-check("(j) the cards + the library + the phone", [TR_COPY.forLine("Isabelle"), TR_COPY.noCharacter, TR_COPY.openLibrary, TR_COPY.fresh(2), TR_COPY.highlightsHint, TR_COPY.crumbBack, TR_COPY.followedProfiles, TR_COPY.anyone, TR_COPY.sound(true), TR_COPY.characterTip], ["For Isabelle", "No character yet", "Open library", "+2 new", "Highlights hold videos only.", "Profiles", "Followed profiles", "Anyone", "Sound on hover · on", "Character · drives Status and the Done mark"]);
+check("(j) the cards + the library + the phone", [TR_COPY.forLine("Isabelle"), TR_COPY.noCharacter, TR_COPY.openLibrary, TR_COPY.fresh(2), TR_COPY.highlightsHint, TR_COPY.crumbBack, TR_COPY.followedProfiles, TR_COPY.anyone, TR_COPY.characterTip], ["For Isabelle", "No character yet", "Open library", "+2 new", "Highlights hold videos only.", "Profiles", "Followed profiles", "Anyone", "Character · drives Status and the Done mark"]);
 
 // (g) the agency's fields pass through
 const ri = readItem({ id: "profile:instagram:X1", type: "reel", network: "instagram", created_at: "2026-10-12T09:00:00Z", models: [], models_done: ["Elsa"], profile_models: ["Elsa", "Valentine"], media: [{ kind: "video", url: "https://a.example/x.mp4" }] });
@@ -357,11 +360,8 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
 // (k) Select mode and the set bar (H3)
 {
   const strip = (x: string) => x.replace(/<svg.*?<\/svg>/g, "");
-  check("(k) the toggle on: pressed, the on class", strip(renderToStaticMarkup(h(SelectButton, { on: true }))), '<button type="button" class="tr-select on" aria-pressed="true" data-slice="h3" data-control="select">Select</button>');
-  check("(k) the phone's toggle reads Done in the mode", [strip(renderToStaticMarkup(h(SelectButton, { phone: true }))), strip(renderToStaticMarkup(h(SelectButton, { phone: true, on: true })))], [
-    '<button type="button" class="tr-select ph" aria-pressed="false" data-slice="h3" data-control="select">Select</button>',
-    '<button type="button" class="tr-select ph on" aria-pressed="true" data-slice="h3" data-control="select">Done</button>',
-  ]);
+  // VT2 (repinned: the Select toggle is gone — Done leaves the mode): the words
+  check("(k) VT2 Done's words", [TR_COPY.selectDone, TR_COPY.leaveSelectTip], ["Done", "Leave Select mode (esc)"]);
   check("(k) the words (CHANGES §2, §8)", [TR_COPY.selected(3), TR_COPY.selected(3, 1), TR_COPY.selected(2, 0), TR_COPY.selectNone, TR_COPY.selectNonePhone, TR_COPY.selectAll(20), TR_COPY.clear, TR_COPY.copySet(3), TR_COPY.copySet(1), TR_COPY.copySet(0)], [
     "3 selected", "3 selected · 1 hidden", "2 selected", "Click reels to select them", "Tap reels to select them", "Select all 20", "Clear", "Copy 3 reels…", "Copy 1 reel…", "Copy…",
   ]);
@@ -376,8 +376,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
         square: false,
         phone: !!o.phone,
         open: false,
-        sound: false,
-        library: false,
+          library: false,
         select: true,
         selected: on,
       }),
@@ -439,6 +438,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
 
   // the phone: the summary line + the action bar
   check("(k) phone summary: '3 selected · 1 hidden' + 'Select all 4'", renderToStaticMarkup(h(PhoneSelSummary, { bar: b, onSelectAll: noop })), '<div class="tr-count sel" data-sel-summary="true"><span class="l" data-sel-line="true">3 selected · 1 hidden</span><button type="button" class="all" aria-disabled="false" data-select-all="true">Select all 4</button></div>');
+  check("(k) VT2 phone summary + Done at its right end (the phone's way out — the hold enters)", renderToStaticMarkup(h(PhoneSelSummary, { bar: b, onSelectAll: noop, onDone: noop })), '<div class="tr-count sel" data-sel-summary="true"><span class="l" data-sel-line="true">3 selected · 1 hidden</span><button type="button" class="all" aria-disabled="false" data-select-all="true">Select all 4</button><button type="button" class="all done" data-select-done="true">Done</button></div>');
   check("(k) phone summary, nothing yet: 'Tap reels to select them'", />Tap reels to select them</.test(renderToStaticMarkup(h(PhoneSelSummary, { bar: setBarOf(new Set(), all, shownE), onSelectAll: noop }))), true);
   const pbar = strip(renderToStaticMarkup(h(PhoneSelBar, { n: 3, ids: setIdsText(b.rows), price: "≈ $2.29", onClear: noop, onCopy: noop })));
   check("(k) phone action bar: the glass, Clear (outline), the black Copy 3 reels… ≈ $2.29", pbar, '<div class="hl-abar tr-abar" role="toolbar" aria-label="Select" data-sel-bar="true"><span class="hl-glass up" aria-hidden="true"></span><button type="button" class="clr" aria-disabled="false" data-clear="true">Clear</button><button type="button" class="clr" aria-disabled="false" aria-label="Copy the selected reels&#x27; ids, one per line — paste them to Claude (get_trending_item takes them)" data-copy-ids="-100:20\n-100:21\n-100:7">Copy ids</button><button type="button" class="pri" aria-disabled="false" data-copy-set="true"><span class="t">Copy 3 reels…</span><span class="p">≈ $2.29</span></button></div>');
@@ -543,8 +543,8 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     /class="tr-bm" title="Saved"/.test(tileHtml(one)), /class="tr-bm"/.test(tileHtml(qRows[0])), /class="tr-bm"/.test(tileHtml(savedRow, { phone: true })),
   ], [true, true, false, true]);
   check("(m) a tile is draggable only with onDragStart (the Saved tab) and never on the phone", [
-    /^<div class="tr-cell" data-id="-100:20" draggable="true">/.test(renderToStaticMarkup(h(ReelTileView, { t: tileOf(qRows[0], elena, chars), id: qRows[0].item.id, media: null, square: false, phone: false, open: false, sound: false, library: false, onDragStart: noop }))),
-    /draggable/.test(renderToStaticMarkup(h(ReelTileView, { t: tileOf(qRows[0], elena, chars), id: qRows[0].item.id, media: null, square: false, phone: true, open: false, sound: false, library: false, onDragStart: noop }))),
+    /^<div class="tr-cell" data-id="-100:20" draggable="true">/.test(renderToStaticMarkup(h(ReelTileView, { t: tileOf(qRows[0], elena, chars), id: qRows[0].item.id, media: null, square: false, phone: false, open: false, library: false, onDragStart: noop }))),
+    /draggable/.test(renderToStaticMarkup(h(ReelTileView, { t: tileOf(qRows[0], elena, chars), id: qRows[0].item.id, media: null, square: false, phone: true, open: false, library: false, onDragStart: noop }))),
     /draggable/.test(bm),
   ], [true, false, false]);
   const sel = setBarOf(new Set([qRows[0].item.id]), qRows, qRows);
@@ -635,9 +635,9 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
 
   // the tiles: a post is pickable in a library (canPick), not elsewhere
   const postTile = (canPick?: boolean) =>
-    renderToStaticMarkup(h(ReelTileView, { t: tileOf(p1, elena, chars, { library: true }), id: p1.item.id, media: { kind: "image", url: p1.item.media[0].url, poster_url: null }, square: false, phone: false, open: false, sound: false, library: true, select: true, selected: true, ...(canPick === undefined ? {} : { canPick }) }));
+    renderToStaticMarkup(h(ReelTileView, { t: tileOf(p1, elena, chars, { library: true }), id: p1.item.id, media: { kind: "image", url: p1.item.media[0].url, poster_url: null }, square: false, phone: false, open: false, library: true, select: true, selected: true, ...(canPick === undefined ? {} : { canPick }) }));
   check("(n) a post with canPick: the checkbox, the ring, 'Unselect @…'; without: dimmed (the H3 rule)", [/tr-chk on/.test(postTile(true)), /tr-ring/.test(postTile(true)), /aria-label="Unselect @lena\.moves"/.test(postTile(true)), /^<div class="tr-cell lib sel off"/.test(postTile()), /tr-chk/.test(postTile())], [true, true, true, true, false]);
-  check("(n) canPick false dims a reel too (a post opening on a video is never pickable)", /^<div class="tr-cell lib sel off"/.test(renderToStaticMarkup(h(ReelTileView, { t: tileOf(p3, elena, chars, { library: true }), id: p3.item.id, media: null, square: false, phone: false, open: false, sound: false, library: true, select: true, canPick: false }))), true);
+  check("(n) canPick false dims a reel too (a post opening on a video is never pickable)", /^<div class="tr-cell lib sel off"/.test(renderToStaticMarkup(h(ReelTileView, { t: tileOf(p3, elena, chars, { library: true }), id: p3.item.id, media: null, square: false, phone: false, open: false, library: true, select: true, canPick: false }))), true);
 
   // her pictures for Qwen 2.1 (the character step's own rule), the default character
   const asset = (id: string, role: "face" | "body" | "expressions", o: { star?: boolean; sort?: number; for_use?: string } = {}) => ({
@@ -734,10 +734,24 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(o) a library (canPick = libraryPick): a picture-first post enters, a post opening on a video does nothing", [act(post, { canPick: RC.libraryPick(post) }), act(vpost, { canPick: RC.libraryPick(vpost) })], ["enter", null]);
   check("(o) a view without Select mode (no onHold — Highlights): nothing", act(qRows[0], { enter: false }), null);
   check("(o) in the mode a hold is the click: the toggle (a carousel on the Trending tab: still nothing)", [act(qRows[0], { select: true }), act(post, { select: true, canPick: true }), act(qRows[2], { select: true })], ["toggle", "toggle", null]);
-  // no markup change: the handlers never render
-  const tile = (o: Record<string, unknown>) =>
-    renderToStaticMarkup(h(ReelTileView, { t: tileOf(qRows[0], elena, chars), id: qRows[0].item.id, media: { kind: "video", url: qRows[0].item.media[0].url, poster_url: qRows[0].item.media[0].poster_url }, square: false, phone: false, open: false, sound: false, library: false, ...o }));
-  check("(o) the tile's markup with onHold = without (out of the mode and in it)", [tile({ onHold: noop }) === tile({}), tile({ select: true, selected: true, onToggle: noop, onHold: noop }) === tile({ select: true, selected: true, onToggle: noop })], [true, true]);
+  // the handlers never render (VT2 repinned: out of the mode onHold now also draws the hover box — the rest is the same)
+  const tile = (o: Record<string, unknown>, r: ReelRow = qRows[0]) =>
+    renderToStaticMarkup(h(ReelTileView, { t: tileOf(r, elena, chars), id: r.item.id, media: { kind: "video", url: r.item.media[0].url, poster_url: r.item.media[0].poster_url }, square: false, phone: false, open: false, library: false, ...o }));
+  const HOV = '<span class="tr-chk hov" aria-hidden="true" data-pickbox="true" title="Select"></span>';
+  check("(o) the tile's markup with onHold = without + the hover box (out of the mode); the same in it", [tile({ onHold: noop }).replace(HOV, "") === tile({}), tile({ select: true, selected: true, onToggle: noop, onHold: noop }) === tile({ select: true, selected: true, onToggle: noop })], [true, true]);
+  // VT2 (Daniel's change A): the hover box — a pickable tile, the desktop, outside the mode, a view with the mode (onHold)
+  check("(o) VT2 the hover box: before the region code (it moves over on hover, as in the mode); none on a carousel (Trending tab), the phone, in the mode, or without onHold (Highlights)", [
+    tile({ onHold: noop }).includes(`${HOV}<span class="tr-rg">`), count(tile({ onHold: noop }, qRows[2]), "tr-chk"), count(tile({ onHold: noop, phone: true }), "tr-chk"), count(tile({ onHold: noop, select: true, onToggle: noop }), "tr-chk hov"), count(tile({}), "tr-chk"),
+  ], [true, 0, 0, 0, 0]);
+  check("(o) VT2 a library's post (canPick) wears the box too", count(tile({ onHold: noop, canPick: true }, qRows[2]), "tr-chk hov"), 1);
+  const trCss = readFileSync("src/components/trending/trending.css", "utf8");
+  check("(o) VT2 the box's CSS: hidden at rest (opacity 0, 120 ms), shown on hover / focus with the region at 34, never on a touch screen; the grid's foot 68 / 72 clear of the control", [
+    trCss.includes(".tr-tile>.tr-chk.hov{opacity:0;pointer-events:auto;cursor:pointer;transition:opacity 120ms ease-out}"),
+    trCss.includes("@media (hover:hover){.tr-tile:hover>.tr-chk.hov{opacity:1}.tr-tile:hover>.tr-chk.hov~.tr-rg{left:34px}}"),
+    trCss.includes("@media (hover:none){.tr-tile>.tr-chk.hov{display:none}}"),
+    trCss.includes(".tr-scroll{position:fixed;left:0;right:0;top:145px;bottom:0;overflow:auto;padding:2px 2px 68px;"),
+    trCss.includes("padding:0 0 72px;font-size:15px;scrollbar-width:none}"),
+  ], [true, true, true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

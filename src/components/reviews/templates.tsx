@@ -592,8 +592,8 @@ function CustomRow({ it, p }: { it: CustomItem; p: TemplateProps }) {
 
 // ── R1 (2026-10-15): a media list with marks — the custom "mark" item (docs/MCP_CHEATSHEET.md). The Results review is the
 // model (Daniel's own pages in the 14–15 Oct session: "source beside result, sound on hover, click anywhere to select"):
-// the pair (left, e.g. the source) beside the media (right, the result), each plays WITH SOUND on hover (VideoStill's
-// `sound` — a browser that refuses unmuted play plays it muted), a click anywhere on the card marks it Good (again =
+// the pair (left, e.g. the source) beside the media (right, the result), each plays WITH SOUND on hover (VideoStill — at
+// the app's one volume since VT2, 2026-10-25; a browser that refuses unmuted play plays it muted), a click anywhere on the card marks it Good (again =
 // clear), the three marks Good · Needs fix · Skip under it, the owner's note field always there. A filter above the
 // grid (All · To mark · Good · Needs fix · Skip) and "3 good · 2 need a fix" beside it. The phone: a ▶ per media.
 function MarkCell({ m, tag, side, hover, setHover, phone, onBig, alt }: {
@@ -611,7 +611,7 @@ function MarkCell({ m, tag, side, hover, setHover, phone, onBig, alt }: {
   return (
     <div className="rv-mcell" onMouseEnter={() => setHover(side)} onMouseLeave={() => setHover(null)} data-side={side}>
       {video ? (
-        <VideoStill src={m.url} poster={m.poster ?? null} thumbWidth={400} hoverPlay playing={phone ? play : hover === side} touchPlay={phone} sound />
+        <VideoStill src={m.url} poster={m.poster ?? null} thumbWidth={400} hoverPlay playing={phone ? play : hover === side} touchPlay={phone} />
       ) : (
         <Media url={m.url} poster={m.poster} alt={alt} />
       )}

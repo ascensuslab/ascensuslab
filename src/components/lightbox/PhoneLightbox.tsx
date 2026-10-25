@@ -37,8 +37,9 @@
 //   half-filled circle + the word, --m-sel while on); on: the media shows the raw file and the details sheet's Download
 //   saves it (lbShownOf). Lightbox.tsx owns the state (kept across items, off on a fresh open). No key on the phone.
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { followVolume } from "@/lib/ui/volume";
 import VideoStill from "@/components/ui/VideoStill";
 import ActionBar from "@/components/shell/ActionBar";
 import ComparePair from "@/components/lightbox/ComparePair";
@@ -78,6 +79,11 @@ const PHONE_CMP_MAX = 560;
 
 function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
   const ref = useRef<HTMLVideoElement | null>(null);
+  // VT2: the app's one volume (src/lib/ui/volume.ts), followed while mounted
+  const setRef = useCallback((v: HTMLVideoElement | null) => {
+    ref.current = v;
+    if (v) return followVolume(v);
+  }, []);
   const [t, setT] = useState(0);
   const [len, setLen] = useState(item.seconds);
   const [paused, setPaused] = useState(true);
@@ -95,7 +101,7 @@ function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
   return (
     <>
       <video
-        ref={ref}
+        ref={setRef}
         className="plb-vid"
         src={item.url}
         poster={item.poster ?? posterUrlOf(item.url) ?? undefined}

@@ -43,19 +43,22 @@ folder: a second save of it into the same folder is a no-op ("already").
 - The strip: Feed · Studio · Workflows · Playground · Characters · Trending · **Saved** · History. The phone: the Feed
   switch becomes Feed · Trending · Saved; the tab bar lights Feed.
 - Desktop: header row 1 `Saved / Anna / walking reels` · `{n} reels in {m} folders` (the set bar at the right); row 2 Type
-  (All ∣ Reels ∣ Carousels) · Character · Sort · search · Include subfolders (a folder open; remembered per browser) ·
-  Sound · Select · the count. Left the 260 px pane (the Library window's tree look): All saved, the folders (chevrons,
+  (All ∣ Reels ∣ Carousels) · Character · Sort · search · Include subfolders (a folder open; remembered per browser) · the
+  count (VT2, 2026-10-25: Sound and Select left the row — the app's one volume in the floating control; the hover box). Left the 260 px pane (the Library window's tree look): All saved, the folders (chevrons,
   counts, the ⋯ menu Rename · New subfolder · Move to… · Delete — Delete asks first, in words), `+ New folder` at the foot.
   Right Trending's reels grid (hover sound, Done per character, the bookmark left off here). Drag a tile onto a folder row =
   move it there (desktop, mouse; from All saved it saves it there).
 - The lightbox is Trending's (Copy this reel…, Do manually in the Studio, Save to…, Download original, Open original, Copy
   id) + `In: Anna / walking reels` · Move to… · Remove from folder (All saved: "Remove from Saved" = every folder). A reel
   that leaves the view steps the lightbox to its neighbour.
-- Select mode: Trending's set bar + Move to… · Remove (the phone: Clear · the folder · Remove · Copy…).
+- Select mode: Trending's set bar + Move to… · Remove (the phone: Clear · the folder · Remove · Copy…). VT2 (2026-10-25,
+  Daniel's change A): no Select button — a reel's hover box (desktop) or the hold (HS1) enters it; Done (the set bar's right
+  end / the phone's summary line), Esc or the desktop's Clear leave it. The view tools (shape · − · +) and the sound float
+  bottom-right (`shell/ViewTools.tsx`; the phone: Filter · Rows/Squares · the sound).
 - Empty: "Save reels from Trending into folders of your own. Nothing is copied twice." + New folder; an empty folder
   "Nothing in this folder yet."
-- Phone: a 44 px bar (the folder button → a sheet with the pane; Sound; Select), 2-up tiles, the filter sheet behind the
-  strip's Filter.
+- Phone: a 44 px bar (the folder button → a sheet with the pane), 2-up tiles (Squares crops them 1:1), the filter sheet
+  behind the corner control's Filter (VT2 — Sound and Select left the bar).
 
 ## Save to… (Trending and Saved)
 The lightbox rail's `Save to…` (outline, the bookmark) under Do manually; the phone's details sheet the same; Trending's set
@@ -131,10 +134,12 @@ its Failed pill as before); a running row stays until it settles — when it fai
   the Feed's page asks the server (`trashReadyServer`) and hands `trashReady` down, so the browser never asks for a column
   that is not there (no refused read in its console). A Realtime payload of a failed / cancelled / trashed row takes its
   card out. `feedItems.feedJobsOf` leaves a failed card out (the swap poll's) and the rows moved here.
-- **Select mode** (Trending's H3 parts — `TrendingSelect` `SetBarFrame` / `PhoneSelSummaryFrame` / `PhoneSelBarFrame`):
-  the strip's `Select` after Filter (the phone: Select / Done). Desktop: a 44 px band under the strip with the set bar at
-  its right — `{n} selected` · `Select all {n}` · `Clear` · the black **`Move {n} to Trash`**. The phone: the summary line
-  atop the grid + the bottom action bar (Clear · Move {n} to Trash), the tab bar hidden. A click on a finished output picks
+- **Select mode** (Trending's H3 parts — `TrendingSelect` `SetBarFrame` / `PhoneSelBarFrame`; VT2, 2026-10-25 — Daniel's
+  change A, docs/HAIRLINE_2026-10.md §10): no Select button — a finished output's hover box (desktop) or the hold enters
+  it. Desktop: the Feed's own row under the header (`{n} outputs` · Filter) takes the set bar on its left — `{n} selected` ·
+  `Select all {n}` · `Clear` · the black **`Move {n} to Trash`** — and Done at its right end (Esc and Clear leave too);
+  nothing moves. The phone: the page bar (`{n} selected` · Select all … Done) + the bottom action bar (Clear · Move {n} to
+  Trash), the tab bar hidden. A click on a finished output picks
   its ROW (a swap ×2 lights both; `n` counts the outputs that leave); a running output is .45 and waits. Move → the rows
   leave the Feed and the lightbox rail at once; the toast `Moved 2 to Trash · Open` (→ Saved › Trash). Before phase-bk
   the verb answers itself: "Not moved to Trash — The Trash migration is not applied yet — nothing was moved." (the

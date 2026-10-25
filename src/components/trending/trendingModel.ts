@@ -52,12 +52,12 @@ export const TR_COPY = {
   followedProfile: (handle: string) => `Followed profile @${handle.replace(/^@/, "")}`,
   /** not drawn: a Tags dropdown with several picked ("#grwm +2") */
   tagsMore: (first: string, more: number) => (more > 0 ? `${first} +${more}` : first),
-  // Sound (§3) — the desktop's tooltips; the phone's aria-label (P-Trending.dc.html)
-  sound: (on: boolean) => `Sound on hover · ${on ? "on" : "off"}`,
-  soundPhone: (on: boolean) => `Sound · ${on ? "on" : "off"}`,
+  // (Sound's words went with VT2, 2026-10-25: the app's one volume — ViewTools' VT_COPY)
   // Select (§2 — the toggle is drawn here; its behaviour is H3's)
   select: "Select",
   selectDone: "Done",
+  /** VT2: Done's tooltip (the set bar — leaves Select mode) */
+  leaveSelectTip: "Leave Select mode (esc)",
   // Select mode and the set bar (§2, §8 — slice H3)
   selected: (n: number, hidden = 0) => `${n.toLocaleString("en-US")} selected${hidden > 0 ? ` · ${hidden.toLocaleString("en-US")} hidden` : ""}`,
   selectNone: "Click reels to select them",
