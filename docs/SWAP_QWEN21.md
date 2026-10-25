@@ -342,7 +342,37 @@ walk from `stone.css`).
   route clears mode "video" only).
 - **Lightbox**: one item per graded image (a batch of 3 = 3 items); the swap rail (inputs @Image1…,
   task · canvas · settings · cost · file, the written prompt folded) and Download (+ its size) · Reuse
-  as canvas · Run again; R = Run again.
+  as canvas · Run again; R = Run again. (Retired with that Studio; today's lightbox is the Hairline one — its
+  LUT switch came back on 2026-10-25 as "Raw": see "LUT toggle (LT1)" below.)
+
+## LUT toggle (LT1, 2026-10-25)
+
+Daniel, 2026-09-29: "a lut and no lut version in lightbox"; 2026-10-25: "i cant see LUT vs no LUT" — the switch lived in the
+Stone lightbox and did not survive the Hairline redesign. Brief + log: `opus5-changes/2026-10-25-lut-toggle/`.
+- **What the LUT is**: the per-job "tone match" built from the canvas photo (the template's 681 → 682, strength
+  `params.swap.lutStrength`, 0.3 by default — the Studio's Advanced › LUT 0–1). The graded output (`output_<k>.png`) is
+  Qwen's decode pulled toward the photo's tones; the raw one (`raw_<k>.png`) is the plain decode. Both are 16-bit PNG
+  originals on R2, paired 1:1 (`image_urls`: graded 0…n−1, then raw 0…n−1).
+- **The data** (unchanged, already there): `rowToJob` / the Realtime merge / the swap poll's refetch / the session snapshot
+  give the Job its `images` (graded — `gradedSwapImages`) and `rawImages` (`rawSwapImages`: swapOutputs' raw ones · else the
+  files named `raw_<i>.png` · else the URLs after the first `batch`; **[] when they don't pair** — another count).
+  `feedItems.ts`: a finished swap output k carries `raw` = rawImages[k] (`rawOf`; null for anything else); its LbItem
+  carries `raw` + `lut` (absent on every other item).
+- **The toggle** (`Lightbox.tsx`, `PhoneLightbox.tsx`, the "feed" variant only — the Feed and a character's Made with):
+  on an item with a raw, the top bar gets **"Raw"** before "Side by side" (a half-filled circle + the word; `.on` and
+  `aria-pressed` while the raw shows; tooltip "Without the LUT (l)"; the key `l`, the keys hint "← → · i · c · l · esc").
+  On: the stage shows the raw file, Download (the top bar's, the rail's Download original, the phone sheet's) saves it
+  (PNG, no size shown — the graded one's is not its own), the Details rows read `LUT · off (raw) · graded 0.3` and
+  `File · raw_0.png`; off: the graded picture, `LUT · 0.3` (the LUT row sits before File; "on" / "off (raw)" when the
+  strength is not known). Kept while the lightbox stays open (the next swap picture shows its raw too; an item without one
+  shows as it is); a fresh open starts graded. Side by side works in both (the canvas stays the Original; the Output side
+  is the file the stage shows). The phone: "Raw" in the top bar right of the spacer (44 px target, the 32 px pill); no key.
+  No button on a Wan video, an edit-model picture, an old swap whose raws don't pair, on Trending or in a review.
+  The pure part: `lightboxModel.ts` `lbShownOf(item, raw)` (+ `lutText`, `withLutKey`).
+- Not touched: the Studio's Image stage, History, the worker, the LUT strength. Saved › Trash never opens a lightbox
+  (it is always in Select mode); its items carry `raw` all the same (they are built by `feedItemsOf`).
+- Golden: `feed:ui-golden` (t) on the real fixture row; `cache:golden` (4) "LT1 the snapshot keeps a swap's raw decodes".
+  Walk: `design/showcase/lt1-walk.mjs` (shots `design/showcase/lt1/`).
 
 ## NOT here yet (later slices)
 

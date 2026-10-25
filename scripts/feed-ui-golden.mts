@@ -59,6 +59,16 @@
 //       handed over → none; an end the events missed comes back with the poll); paused (stays; a Studio Prepare leaves);
 //       the markup (queued + running, the line, the sweep, no <video>, no button, no $; paused: the Open link, no sweep;
 //       bare: the glyph; Select mode: .45, aria-disabled, no checkbox)
+//   (t) LT1 (2026-10-25): the lightbox's LUT toggle on the REAL Qwen swap row (scripts/fixtures/studio/qwen-swap.row.json —
+//       batch 2: output_0/1 graded, raw_0/1 raw, LUT 0.3): the pairing rule (jobs.ts rawSwapImages: swapOutputs' raw ones ·
+//       the raw_<i> names · the URLs after the batch · none · another count → []); the Job's rawImages; the FeedItem's raw
+//       (raw k for output k; null for a video, a running swap, a swap whose raws don't pair, a non-swap row, a count that
+//       differs); the LbItem's raw / lut (absent on everything else); lbShownOf (off: the graded file + "LUT · 0.3" before
+//       File; on: the raw file, its name in File, "off (raw) · graded 0.3", PNG with no size, the sources kept; the strength
+//       unknown → "on" / "off (raw)"; no raw → the item itself); lutText; the keys with l; the markup: the top bar's "Raw"
+//       before Side by side (its tooltip, aria-pressed), the stage's file, the rail's LUT and File rows, off then on
+//       (`rawOpen`), the next swap picture raw too; never on a Wan video, on Trending or a review; the phone's top-bar Raw
+//       and its media; Side by side's output side = the shown file
 //                                                                         npm run feed:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -80,6 +90,7 @@ import {
   lightboxItemsOf,
   money,
   ratioWords,
+  rawOf,
   sectionsOf,
   tileFlex,
   type FeedRuns,
@@ -88,8 +99,8 @@ import {
 import LightboxMod from "@/components/lightbox/Lightbox";
 import PhoneLightboxMod from "@/components/lightbox/PhoneLightbox";
 import ComparePairMod from "@/components/lightbox/ComparePair";
-import { LB_COPY, compareHeightOf, compareSourceOf, followOf, linkWordOf, shortNameOf, togetherStartOf, type LbItem } from "@/components/lightbox/lightboxModel";
-import { rowToJob, type GenRow, type Job } from "@/lib/jobs";
+import { LB_COPY, compareHeightOf, compareSourceOf, followOf, lbShownOf, linkWordOf, lutText, shortNameOf, togetherStartOf, withLutKey, type LbItem } from "@/components/lightbox/lightboxModel";
+import { rawSwapImages, rowToJob, type GenRow, type Job } from "@/lib/jobs";
 import { readFileSync } from "node:fs";
 import type { CharacterWithAssets } from "@/lib/characters";
 
@@ -1191,6 +1202,91 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(s) no picture: the output's glyph on the ground (bare), the bar on the ground's colours", [/class="fd-tile running queued bare"/.test(bHtml), /class="fd-qglyph"/.test(bHtml), /class="pg-bar sweep"/.test(bHtml)], [true, true, true]);
   const sHtml = grid(before1, { select: true, selectedRows: new Set(), onToggle: () => {} });
   check("(s) Select mode: .45 (off), aria-disabled, no checkbox", [/class="fd-tile running queued off"/.test(sHtml), /aria-disabled="true"/.test(sHtml), /tr-chk/.test(sHtml)], [true, true, false]);
+}
+
+// ── (t) LT1 (2026-10-25): the lightbox's LUT toggle — the raw decode ─────────────────────────────────────────────────
+{
+  const fx = JSON.parse(readFileSync("scripts/fixtures/studio/qwen-swap.row.json", "utf8")) as GenRow;
+  const urls = fx.image_urls ?? [];
+  const [o0, o1, r0, r1] = urls;
+  const fp = fx.params ?? {};
+  const outsOnly = { ...fp, swapOutputs: (fp.swapOutputs as { prefix: string }[]).filter((o) => o.prefix === "output") };
+  const noOuts = { ...fp, swapOutputs: undefined };
+  const ab = ["https://s/a.png", "https://s/b.png", "https://s/c.png", "https://s/d.png"];
+  check("(t) the pairing rule: swapOutputs' raw ones · the raw_<i> names · the URLs after the batch · none · another count → []", [
+    rawSwapImages(urls, fp), rawSwapImages(urls, noOuts), rawSwapImages(ab, { swap: { batch: 2 } }), rawSwapImages([o0, o1], outsOnly), rawSwapImages([o0, o1, r0], noOuts),
+  ], [[r0, r1], [r0, r1], [ab[2], ab[3]], [], []]);
+  const sj = rowToJob(fx);
+  check("(t) the Job: the graded pictures, their raw decodes beside them", [sj.images, sj.rawImages], [[o0, o1], [r0, r1]]);
+  const wan = row("7a110000-0000-4000-8000-000000000001", at(8, 9));
+  const runningSwap: Job = { ...sj, id: "7a120000-0000-4000-8000-000000000001", dbId: "7a120000-0000-4000-8000-000000000001", status: "generating", images: [], rawImages: [], startedAt: at(8, 8) };
+  const unpaired = rowToJob({ ...fx, id: "7a130000-0000-4000-8000-000000000001", image_urls: [o0, o1, r0], params: noOuts, created_at: new Date(at(8, 7)).toISOString() });
+  const its = feedItemsOf([sj, wan, runningSwap, unpaired], new Map(), []);
+  const rawBy = (id: string) => its.filter((x) => (x.job.dbId ?? x.job.id) === id).map((x) => x.raw);
+  check("(t) the FeedItem's raw: raw k for output k; null for a Wan video, a running swap (×2), a swap whose raws don't pair", [rawBy(fx.id), rawBy(wan.id), rawBy(runningSwap.id), rawBy(unpaired.id), unpaired.rawImages], [
+    [r0, r1], [null], [null, null], [null, null], [],
+  ]);
+  check("(t) rawOf's guards: a non-swap row (an edit model's picture) with raws → null; a count that differs → null; not done → null", [
+    rawOf({ ...sj, mode: "model", params: { run: { kind: "image" } } }, 0), rawOf({ ...sj, rawImages: [r0] }, 0), rawOf({ ...sj, status: "generating" }, 0), rawOf(sj, 1),
+  ], [null, null, null, r1]);
+  const sw = its.filter((x) => x.job.dbId === fx.id);
+  const lb0 = lightboxItemOf(sw[0]);
+  const lb1 = lightboxItemOf(sw[1]);
+  const lbW = lightboxItemOf(its.find((x) => x.job.dbId === wan.id)!);
+  check("(t) the LbItem: raw + lut (params.swap.lutStrength) on a swap picture; the graded file stays its url; nothing on the Wan video", [
+    [lb0.raw, lb0.lut, lb0.url, lb1.raw], ["raw" in lbW, "lut" in lbW],
+  ], [[r0, 0.3, o0, r1], [false, false]]);
+  const kv = (rows: readonly { label: string; value: string }[]) => rows.map((r) => `${r.label}: ${r.value}`);
+  const off = lbShownOf(lb0, false);
+  const on = lbShownOf(lb0, true);
+  check("(t) lbShownOf off: the graded file, the LUT row before File (\"0.3\"), the rest as built", [off.url, off.thumb, kv(off.info).slice(-2), off.info.map((r) => r.label), off.file], [
+    o0, o0, ["LUT: 0.3", "File: output_0.png"], ["Run", "Date", "Output", "Length", "Cost", "LUT", "File"], lb0.file,
+  ]);
+  check("(t) lbShownOf on: the raw file (stage, Download, the current row's thumb), File names it, \"off (raw) · graded 0.3\", PNG with no size; the id and the sources kept", [
+    on.url, on.thumb, kv(on.info).slice(-2), on.file, on.id, on.sources.map((x) => x.label), on.key,
+  ], [r0, r0, ["LUT: off (raw) · graded 0.3", "File: raw_0.png"], { type: "PNG", bytes: null }, lb0.id, lb0.sources.map((x) => x.label), lb0.key]);
+  check("(t) the strength not known → \"on\" / \"off (raw)\"; no raw → the item itself; one LUT row however often it is shown", [
+    lbShownOf({ ...lb0, lut: null }, false).info.find((r) => r.label === "LUT")?.value, lbShownOf({ ...lb0, lut: undefined }, true).info.find((r) => r.label === "LUT")?.value,
+    lbShownOf(lbW, true) === lbW, lbShownOf(lbShownOf(lb0, true), true).info.filter((r) => r.label === "LUT").length,
+  ], ["on", "off (raw)", true, 1]);
+  check("(t) lutText: two decimals at most; \"\" when not known", [0.3, 0.25, 1, 0, 0.333, null, NaN, -1].map((x) => lutText(x)), ["0.3", "0.25", "1", "0", "0.33", "", "", ""]);
+  check("(t) the words; the keys with l", [LB_COPY.raw, LB_COPY.tipRaw, withLutKey(LB_COPY.keysCompare), withLutKey(LB_COPY.keysOneCompare), withLutKey(LB_COPY.keys)], [
+    "Raw", "Without the LUT (l)", "← → · i · c · l · esc", "i · c · l · esc", "← → · i · l · esc",
+  ]);
+  const items = [lb0, lb1, lbW];
+  const top = (html: string) => html.slice(html.indexOf('<div class="lb-top"'), html.indexOf('<div class="lb-mid"'));
+  const stageSrc = (html: string, cls: string) => (html.match(new RegExp(`<img [^>]*class="${cls}"[^>]*>`))?.[0].match(/src="([^"]+)"/) ?? [])[1] ?? null;
+  const railRows = (html: string) => [...html.slice(html.indexOf("<aside")).matchAll(/<span class="l">([^<]+)<\/span><span class="v" title="[^"]*">([^<]*)<\/span>/g)].map((m) => `${m[1]}: ${m[2]}`);
+  const lbHtml = (props: Partial<Parameters<typeof Lightbox>[0]> & { openKey: string }) => renderToStaticMarkup(h(Lightbox, { items, onOpen: () => {}, ...props }));
+  const a = lbHtml({ openKey: lb0.key });
+  const ta = top(a);
+  check("(t) desktop, off: \"Raw\" before Side by side (its tooltip, aria-pressed false), the keys with l; the stage = output_0; the rail: LUT 0.3, File output_0.png", [
+    [...ta.matchAll(/title="([^"]+)"/g)].map((m) => m[1]), /<button type="button" class="lb-btn lb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/button>/.test(ta),
+    count(ta, ">← → · i · c · l · esc<"), stageSrc(a, "lb-img"), railRows(a).slice(-2),
+  ], [["Without the LUT (l)", "Side by side (c)", "Details · i", "Download", "Close · esc"], true, 1, o0, ["LUT: 0.3", "File: output_0.png"]]);
+  const b = lbHtml({ openKey: lb0.key, rawOpen: true });
+  check("(t) desktop, on: .on + aria-pressed, the stage = raw_0, the rail: \"off (raw) · graded 0.3\", File raw_0.png, Download original's PNG", [
+    count(top(b), 'class="lb-btn lb-raw on"'), count(top(b), 'aria-pressed="true" data-raw'), stageSrc(b, "lb-img"), railRows(b).slice(-2), /class="dl"[^>]*>[\s\S]*?Download original<span class="m">PNG<\/span>/.test(b),
+  ], [1, 1, r0, ["LUT: off (raw) · graded 0.3", "File: raw_0.png"], true]);
+  const c = lbHtml({ openKey: lb1.key, rawOpen: true });
+  check("(t) the next swap picture with Raw kept: raw_1", [stageSrc(c, "lb-img"), railRows(c).slice(-1)], [r1, ["File: raw_1.png"]]);
+  const w = lbHtml({ openKey: lbW.key, rawOpen: true });
+  const tr = lbHtml({ openKey: lb0.key, rawOpen: true, variant: "trending" });
+  const rv = lbHtml({ openKey: lb0.key, rawOpen: true, variant: "review", pick: { picked: () => false, toggle: () => {} } });
+  check("(t) never on a Wan video (its own file, no l), on Trending or a review (the graded file)", [
+    count(w, "data-raw"), count(top(w), " · l · "), (w.match(/<video [^>]*src="([^"]+)"/) ?? [])[1], count(tr, "data-raw"), stageSrc(tr, "lb-img"), count(rv, "data-raw"), stageSrc(rv, "lb-img"),
+  ], [0, 0, lbW.url, 0, o0, 0, o0]);
+  const pOff = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, onCompare: () => {}, onRaw: () => {} }));
+  const pOn = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, onCompare: () => {}, onRaw: () => {}, raw: true }));
+  const pNo = renderToStaticMarkup(h(PhoneLightbox, { items, index: 2, onOpen: () => {}, raw: true }));
+  const pTop = (html: string) => html.slice(html.indexOf('<div class="plb-top"'), html.indexOf('<div class="plb-media"'));
+  check("(t) phone: the top bar's Raw (a 44 px target, the word, aria-pressed; .on while on), the media's file; none without onRaw", [
+    /<button type="button" class="plb-44 plb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true"><span class="v"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/span><\/button>/.test(pTop(pOff)), stageSrc(pOff, "plb-img"),
+    count(pTop(pOn), 'class="plb-44 plb-raw on"'), stageSrc(pOn, "plb-img"), count(pNo, "data-raw"),
+  ], [true, o0, 1, r0, 0]);
+  const src0 = compareSourceOf(lb0)!;
+  const pair = renderToStaticMarkup(h(ComparePair, { item: on, source: src0, maxH: compareHeightOf(on.ar) }));
+  check("(t) Side by side with Raw on: the photo (the original) beside the RAW file", [src0.label, [...pair.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1])], ["Photo", [src0.url, r0]]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

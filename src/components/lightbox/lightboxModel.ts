@@ -4,6 +4,10 @@
 // Trending variant (U6) fills the same shape with its Reel rows.
 // U9 (2026-10-13, Daniel: option A "Side by side" from design/showcase/sbs-mock/): compareSourceOf picks the original to
 // play beside the output; the words below are the brief's (opus5-changes/2026-10-12-hairline/u9/BRIEF.md).
+// LT1 (2026-10-25, Daniel: "i cant see LUT vs no LUT" — the Stone lightbox's switch did not survive Hairline): a Qwen 2.1
+// swap picture carries its RAW decode (`raw` — the worker's raw_<k>.png beside output_<k>.png, both originals) and the LUT
+// strength it was graded with (`lut`); lbShownOf answers what the lightbox shows with the "Raw" toggle on or off (the raw
+// file, its name in the File row, the LUT row's words) — the brief: opus5-changes/2026-10-25-lut-toggle/BRIEF.md.
 
 import { isOwnStorageUrl } from "@/lib/media";
 
@@ -73,6 +77,12 @@ export type LbItem = {
   poster?: string;
   /** the phone's caption block between the picture and the strip (phone CHANGES §6 "Lightbox" — Trending only) */
   caption?: LbCaption;
+  /** LT1: a swap picture's RAW decode (Qwen's plain decode, the LUT off — the original raw_<k>.png, paired with this
+   *  output_<k>.png); the "feed" variant's "Raw" toggle shows it and Download saves it. Absent / null = no toggle (a video,
+   *  an edit-model picture, an old swap whose raws don't pair). */
+  raw?: string | null;
+  /** LT1: the LUT strength the graded picture was made with (params.swap.lutStrength, 0–1); null = not known */
+  lut?: number | null;
 };
 
 /** The phone Trending caption (phone CHANGES §6): line 1 = the platform logo (role img, its name), the handle 15/600,
@@ -136,6 +146,14 @@ export const LB_COPY = {
   tipPick: "Pick · space",
   keysReview: "← → · space · i · esc",
   keysReviewOne: "space · i · esc",
+  // LT1 the LUT toggle (the brief's words): the top bar's "Raw", its tooltip, the Details LUT row
+  raw: "Raw",
+  tipRaw: "Without the LUT (l)",
+  lut: "LUT",
+  /** the LUT row with the graded picture shown: its strength ("0.3"), "on" when it is not known */
+  lutOn: (lut: string) => lut || "on",
+  /** …and with the raw shown: "off (raw) · graded 0.3" ("off (raw)" when the strength is not known) */
+  lutOff: (lut: string) => (lut ? `off (raw) · graded ${lut}` : "off (raw)"),
   // the phone (phone CHANGES §1 "Lightbox" / "Details sheet")
   close: "Close",
   openItem: (id: string) => `Open ${id}`,
@@ -180,6 +198,39 @@ export function followOf(outT: number, origLen: number): { t: number; rest: bool
 
 /** …and the shared bar's word: "Together" while linked, "Separate" once a player's own controls were used. */
 export const linkWordOf = (linked: boolean): string => (linked ? LB_COPY.together : LB_COPY.separate);
+
+/** LT1: a LUT strength in words — "0.3", "0.25", "1" (two decimals at most, no trailing zeros); "" when not known. */
+export function lutText(lut: number | null | undefined): string {
+  return typeof lut === "number" && Number.isFinite(lut) && lut >= 0 ? String(Math.round(lut * 100) / 100) : "";
+}
+
+/** LT1: the keys hint with `l` (the item has a raw): "← → · i · c · esc" → "← → · i · c · l · esc". */
+export const withLutKey = (keys: string): string => keys.replace(/ · esc$/, " · l · esc");
+
+const fileNameOfUrl = (url: string): string => {
+  const last = url.split("#")[0].split("?")[0].split("/").pop() ?? "";
+  try {
+    return decodeURIComponent(last);
+  } catch {
+    return last;
+  }
+};
+
+/** LT1: what the lightbox shows for an item with a raw — `raw` on: the raw file (the stage, Download, the current row's
+ *  thumb), its type with no size (the graded one's is not its own), the File row naming it; on or off: the Details "LUT"
+ *  row before File ("0.3" / "off (raw) · graded 0.3"). An item without a raw comes back as it is. Never a re-encode: both
+ *  URLs are the stored originals. */
+export function lbShownOf(item: LbItem, raw: boolean): LbItem {
+  if (!item.raw) return item;
+  const url = raw ? item.raw : item.url;
+  const lut: LbRow = { label: LB_COPY.lut, value: raw ? LB_COPY.lutOff(lutText(item.lut)) : LB_COPY.lutOn(lutText(item.lut)) };
+  const rows = item.info.filter((r) => r.label !== LB_COPY.lut).map((r) => (raw && r.label === "File" ? { ...r, value: fileNameOfUrl(url) } : r));
+  const at = rows.findIndex((r) => r.label === "File");
+  const info = at >= 0 ? [...rows.slice(0, at), lut, ...rows.slice(at)] : [...rows, lut];
+  if (!raw) return { ...item, info };
+  const ext = (fileNameOfUrl(url).split(".").pop() ?? "").toUpperCase();
+  return { ...item, url, thumb: url, info, file: { type: ext || item.file.type, bytes: null } };
+}
 
 /** The players' height in Side by side on the desktop: what one player gets today, less the room the Swap button and
  *  the shared bar take — the mock's 601 px for a 9:16 at 900 (680 × 601 / 680), the same share for 3:4 and 16:9. The

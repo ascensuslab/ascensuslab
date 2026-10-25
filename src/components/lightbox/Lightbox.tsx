@@ -43,6 +43,13 @@
 //     pass it) the trending rail gets `Save to…` (outline, the bookmark) under Do manually in the Studio, and the line
 //     `Saved to … · Open` after a save; the Saved tab's context adds `In: Anna / walking reels`, `Move to…` and `Remove from
 //     folder` (src/components/saved/SaveRows.tsx). The picker owns the keys while it is open ([data-save-picker]).
+//   - LT1 (2026-10-25 — Daniel: "i cant see LUT vs no LUT"; opus5-changes/2026-10-25-lut-toggle/BRIEF.md): the "feed"
+//     variant, on an item with a raw (a Qwen 2.1 swap picture — LbItem.raw): the top bar gets "Raw" before Side by side
+//     (a half-filled circle + the word, .on + aria-pressed while the raw shows, tooltip "Without the LUT (l)"), the keys
+//     read "… · l · esc" and l toggles it. On: the stage shows the raw file, Download saves it, the Details LUT row reads
+//     "off (raw) · graded 0.3" and File names it (lbShownOf); off: the graded picture, "LUT · 0.3". Kept while the lightbox
+//     stays open (the next swap picture shows its raw too; an item without one shows as it is); a fresh open starts graded.
+//     Side by side works in both (the canvas stays the original; the output side is what the stage shows).
 //   - Phone (below 700 px): PhoneLightbox.tsx — the phone package's full-screen layer with the details sheet.
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -68,8 +75,10 @@ import {
   compareSourceOf,
   fileMetaOf,
   lbMetaOf,
+  lbShownOf,
   mediaHeightOf,
   stripWindowOf,
+  withLutKey,
   type LbDownload,
   type LbItem,
   type LbPick,
@@ -102,6 +111,13 @@ const I_TICK = "M5 12.5l4.5 4.5L19 7";
 // Side by side: two rounded rectangles side by side (sbs-mock A's icon: rects 3,4 8×16 and 13,4 8×16, rx 1.5)
 const I_SBS =
   "M4.5 4h5A1.5 1.5 0 0 1 11 5.5v13A1.5 1.5 0 0 1 9.5 20h-5A1.5 1.5 0 0 1 3 18.5v-13A1.5 1.5 0 0 1 4.5 4z M14.5 4h5A1.5 1.5 0 0 1 21 5.5v13A1.5 1.5 0 0 1 19.5 20h-5A1.5 1.5 0 0 1 13 18.5v-13A1.5 1.5 0 0 1 14.5 4z";
+/** LT1 "Raw": a half-filled circle (Fable's glyph — the graded half and the plain half) */
+const RawGlyph = ({ size }: { size: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth={1.8} />
+    <path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" />
+  </svg>
+);
 
 /** A small thumb: a video's still (never the mp4; the item's own poster when it has one), a picture's 200 / 64 variant. */
 function Thumb({ url, video, width, poster, className, style }: { url: string; video: boolean; width: 64 | 200; poster?: string; className?: string; style?: CSSProperties }) {
@@ -216,6 +232,7 @@ export default function Lightbox({
   pick,
   characterHint = null,
   saved,
+  rawOpen = false,
 }: {
   /** the page's outputs in its own order and filters (finished ones) */
   items: readonly LbItem[];
@@ -231,6 +248,8 @@ export default function Lightbox({
   characterHint?: string | null;
   /** SV1: the Saved rows (Save to…; the Saved tab's In: / Move to… / Remove) — absent = none */
   saved?: LbSaved;
+  /** LT1: the raw shown on first render (the goldens; the page never sets it — a fresh open starts graded) */
+  rawOpen?: boolean;
 }) {
   const phone = useIsPhone();
   const index = openKey ? items.findIndex((x) => x.key === openKey) : -1;
@@ -245,11 +264,15 @@ export default function Lightbox({
   const [wasOpen, setWasOpen] = useState(openKey !== null);
   // the Copy sheet over the rail (Trending, H2): kept across the arrows, closed with the lightbox
   const [sheet, setSheet] = useState(false);
+  // LT1 "Raw": what the viewer asked for, kept while the lightbox stays open (drawn only on an item with a raw); a fresh
+  // open starts graded — reset on close with Side by side
+  const [rawWanted, setRawWanted] = useState(rawOpen);
   if ((openKey !== null) !== wasOpen) {
     setWasOpen(openKey !== null);
     if (openKey === null) {
       setCompareWanted(false);
       setSheet(false);
+      setRawWanted(false);
     }
   }
   // where the player that mounts next starts: the time the other one was at when the mode was switched (same item only)
@@ -268,6 +291,10 @@ export default function Lightbox({
   const review = variant === "review" && !!pick ? pick : null;
   const source = item && variant !== "trending" && !review ? compareSourceOf(item) : null;
   const cmp = compareWanted && !!source;
+  // LT1: the feed variant's Raw toggle, on an item with a raw only; `view` = what the stage, Download and Details show
+  const hasRaw = variant === "feed" && !!item?.raw;
+  const rawOn = rawWanted && hasRaw;
+  const toggleRaw = () => setRawWanted((w) => !w);
   const toggleCompare = () => {
     if (!item || !source) return;
     const v = document.querySelector<HTMLVideoElement>(".lb-root .lb-vid, .plb-root .lb-vid, .plb-root .plb-vid");
@@ -309,6 +336,10 @@ export default function Lightbox({
       } else if ((e.key === "c" || e.key === "C") && source) {
         own();
         toggleCompare();
+      } else if ((e.key === "l" || e.key === "L") && hasRaw) {
+        // LT1: l = Raw (the LUT off / on)
+        own();
+        if (!e.repeat) toggleRaw();
       } else if ((e.key === "c" || e.key === "C") && making.ready) {
         // Trending: c = Copy this reel… (CHANGES §5 item 7)
         own();
@@ -337,7 +368,7 @@ export default function Lightbox({
     return () => window.removeEventListener("keydown", onKey, true);
     // toggleCompare reads only state listed here (item, source, cmp)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, index, items, onOpen, panel, source, cmp, review, making.ready, sheetOn]);
+  }, [item, index, items, onOpen, panel, source, cmp, review, making.ready, sheetOn, hasRaw]);
 
   if (!item) return null;
   const startAt = handoff && handoff.key === item.key ? handoff.t : 0;
@@ -351,6 +382,8 @@ export default function Lightbox({
         onDownload={onDownload}
         compare={cmp}
         onCompare={source ? toggleCompare : undefined}
+        raw={rawOn}
+        onRaw={hasRaw ? toggleRaw : undefined}
         startAt={startAt}
         pick={review ?? undefined}
         making={variant === "trending" ? making : undefined}
@@ -362,6 +395,7 @@ export default function Lightbox({
     );
   const many = items.length > 1;
   const trend = variant === "trending";
+  const view = hasRaw ? lbShownOf(item, rawOn) : item;
   const manualTarget = trend ? manualTargetOf(item, making.ready ? (making.reel?.id ?? null) : null) : null;
   const h = mediaHeightOf(item.ar);
   const copy = () => {
@@ -374,7 +408,7 @@ export default function Lightbox({
     if (copyTimer.current) clearTimeout(copyTimer.current);
     copyTimer.current = setTimeout(() => setCopied(null), COPIED_MS);
   };
-  const download = () => void (onDownload ? onDownload(item) : downloadUrl(item.url));
+  const download = () => void (onDownload ? onDownload(view) : downloadUrl(view.url));
   const picked = !!review && review.picked(item.key);
   const pickBtn = (cls: string) =>
     review && (
@@ -386,11 +420,12 @@ export default function Lightbox({
         {picked ? LB_COPY.picked : LB_COPY.pick}
       </button>
     );
-  const keys = review
+  const keys0 = review
     ? many ? LB_COPY.keysReview : LB_COPY.keysReviewOne
     : source ? (many ? LB_COPY.keysCompare : LB_COPY.keysOneCompare)
     : trend && making.ready ? (many ? CS_COPY.keys : CS_COPY.keysOne)
     : many ? LB_COPY.keys : LB_COPY.keysOne;
+  const keys = hasRaw ? withLutKey(keys0) : keys0;
   const showPanel = panel && !sheetOn;
 
   return (
@@ -402,6 +437,12 @@ export default function Lightbox({
           <span className="sp" />
           <span className="keys">{keys}</span>
           {pickBtn("lb-btn lb-pick")}
+          {hasRaw && (
+            <button type="button" className={`lb-btn lb-raw${rawOn ? " on" : ""}`} title={LB_COPY.tipRaw} aria-pressed={rawOn} data-raw onClick={toggleRaw}>
+              <RawGlyph size={15} />
+              {LB_COPY.raw}
+            </button>
+          )}
           {source && (
             <button type="button" className={`lb-btn lb-sbs${cmp ? " on" : ""}`} title={LB_COPY.tipCompare} aria-pressed={cmp} data-sbs onClick={toggleCompare}>
               <Svg size={15} d={I_SBS} sw={2} />
@@ -425,7 +466,7 @@ export default function Lightbox({
             </button>
           )}
           {cmp && source ? (
-            <ComparePair key={item.key} item={item} source={source} maxH={compareHeightOf(item.ar)} startAt={startAt} />
+            <ComparePair key={item.key} item={view} source={source} maxH={compareHeightOf(item.ar)} startAt={startAt} />
           ) : (
             <div
               className="lb-media"
@@ -435,9 +476,9 @@ export default function Lightbox({
               {item.video ? (
                 <Player key={item.key} item={item} startAt={startAt} />
               ) : (
-                // the original picture (never a thumb — originals are sacred, the stage shows the file)
+                // the original picture (never a thumb — originals are sacred, the stage shows the file; LT1: the raw one when Raw is on)
                 // eslint-disable-next-line @next/next/no-img-element
-                <img key={item.key} src={item.url} alt="" className="lb-img" draggable={false} />
+                <img key={item.key} src={view.url} alt="" className="lb-img" draggable={false} />
               )}
             </div>
           )}
@@ -464,7 +505,7 @@ export default function Lightbox({
             </button>
           </div>
           <div className={`cur${review ? " rv" : ""}`}>
-            <Thumb url={item.thumb ?? item.url} video={item.video} poster={item.poster} width={64} className="th" />
+            <Thumb url={view.thumb ?? view.url} video={item.video} poster={item.poster} width={64} className="th" />
             {review ? (
               // the review variant: the reel's label + its handle, and the same Pick as the top bar
               <div className="tx">
@@ -509,7 +550,7 @@ export default function Lightbox({
             </>
           )}
           <span className="lab">{trend ? LB_COPY.reel : LB_COPY.info}</span>
-          {(trend ? making.rows : item.info).map((r) => (
+          {(trend ? making.rows : view.info).map((r) => (
             <div className="kv" key={r.label}>
               <span className="l">{r.label}</span>
               <span className="v" title={r.value}>
@@ -530,7 +571,7 @@ export default function Lightbox({
           <button type="button" className={`dl${trend && making.ready ? " ol" : ""}`} onClick={download}>
             <Svg size={12} d={I_DOWN} sw={2.2} />
             {LB_COPY.download}
-            <span className="m">{fileMetaOf(item.file)}</span>
+            <span className="m">{fileMetaOf(view.file)}</span>
           </button>
           {item.link &&
             (item.link.external ? (

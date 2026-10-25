@@ -47,6 +47,8 @@ Gemini prices.
 | Agent | NOT designed (the field is "not functional") — §5 | /agent = the Connector URL page |
 | Login / Signup | not designed | Stone |
 
+> **Lightbox, LUT toggle (LT1, 2026-10-25):** on a Qwen 2.1 swap picture the feed variant's top bar gets "Raw" before Side by side (key `l`): the raw decode (the LUT off) on the stage and in Download, the Details row `LUT · off (raw) · graded 0.3`; kept while open, a fresh open starts graded — `docs/SWAP_QWEN21.md` "LUT toggle (LT1)".
+
 ---
 
 ## 2 · Where the app is

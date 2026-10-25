@@ -21,6 +21,9 @@
 // run's own input (else the character's ★ face, else none — the tile draws the output's glyph), `queued` its foot line.
 // Its key is the run's (`run:{runId}` / `run:{runId}:{itemIndex}`), and once the run's row lands that row's first output
 // carries the same React key (`rk`): the tile is handed over in place.
+// LT1 (2026-10-25 — opus5-changes/2026-10-25-lut-toggle/BRIEF.md): a finished swap picture carries its RAW decode (`raw`:
+// the Job's rawImages[k] — jobs.ts rawSwapImages, paired 1:1 with the graded images, else none) and its LbItem carries it
+// with the LUT strength (`raw` / `lut`): the lightbox's "Raw" toggle. Everything else: raw null, the LbItem unchanged.
 
 import { isSwapJob, isUpscaleRow, isVideoJob, type Job } from "@/lib/jobs";
 import { readRunParams, isModelRunRow } from "@/lib/models/types";
@@ -144,6 +147,8 @@ export type FeedItem = {
   rk?: string;
   /** FQ1: a queued card (a run with no row yet): its foot line and its Open */
   queued?: QueuedView;
+  /** LT1: a finished swap picture's RAW decode (the LUT off — the original raw_<k>.png); null = none (see rawOf) */
+  raw: string | null;
 };
 
 /** The Studio gallery's set (VideoGallery studioGalleryOf, as built): galleryOf + the upscales + the carousel slides. */
@@ -200,6 +205,16 @@ function outputsOf(j: Job): string[] | null[] {
   if (j.status === "error") return [null];
   const n = isSwapJob(j) ? Math.min(8, Math.max(1, Math.floor(swapOf(j)?.batch ?? 1))) : 1;
   return Array.from({ length: n }, () => null);
+}
+
+/** LT1: output k's RAW decode — a finished swap row's rawImages[k] when its raws pair 1:1 with the pictures it shows
+ *  (jobs.ts rawSwapImages answers [] when they don't; the count is checked again here against the shown files); null for
+ *  anything else (a video, a run's picture, an edit-model picture, an old swap without raws). */
+export function rawOf(j: Job, k: number): string | null {
+  if (j.status !== "done" || !isSwapJob(j)) return null;
+  const files = (j.images ?? []).filter((u) => typeof u === "string" && !!u);
+  const raws = (j.rawImages ?? []).filter((u) => typeof u === "string" && !!u);
+  return raws.length > 0 && raws.length === files.length && raws[k] !== files[k] ? (raws[k] ?? null) : null;
 }
 
 /** The output's real shape: the row's own width / height, else its settings' ratio, else a run's inputs, else the
@@ -313,6 +328,7 @@ export function feedItemsOf(
           name: card.def?.name ?? "",
           workflowRef: card.def?.ref ?? null,
           queued: queuedViewOf(card.run, card.def),
+          raw: null,
         });
         return;
       }
@@ -336,6 +352,7 @@ export function feedItemsOf(
         name: nameOf(j, runs, runKey),
         workflowRef: workflowRefOf(j, runs, runKey),
         ...(rk && firstOfRun.get(rk) === j ? { rk } : {}),
+        raw: url ? rawOf(j, k) : null,
       });
     });
   }
@@ -622,6 +639,8 @@ export function lightboxItemOf(it: FeedItem): LbItem {
     link: it.workflowRef ? { href: `/workflows/${encodeURIComponent(it.workflowRef)}` } : null,
     studio: studioOf(it),
     thumb: url,
+    // LT1: the raw decode and the LUT it was graded with — only on a swap picture that has one (the toggle's)
+    ...(it.raw ? { raw: it.raw, lut: swapOf(it.job)?.lutStrength ?? null } : {}),
   };
 }
 /** OS1: the output's row → Open in the Studio (a Qwen swap, a one-person Wan video, a carousel slide), else null */

@@ -263,3 +263,10 @@
    with the rail at the foot of its column, lifted the whole rail by its height — the row ran away from the pointer. The
    hint stays in the markup for the golden and the title tooltip carries its words; it is never displayed. */
 .plb-root .plb-sheet a.ol.mk-man{display:flex;align-items:center;justify-content:center;gap:0;text-decoration:none;color:var(--m-ink)}
+
+/* LT1 (2026-10-25 — opus5-changes/2026-10-25-lut-toggle/BRIEF.md): "Raw" — the LUT off on a swap picture. Desktop: the top
+   bar's toggle before Side by side (Side by side's look: the glyph + the word, --m-sel while on). The phone: right of the
+   top bar's spacer, a 44 px target around the 32 px visual (the glyph + the word, --m-sel while on — .plb-44.on .v). */
+.lb-top .lb-raw{width:auto;padding:0 10px;gap:7px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.plb-top .plb-raw{width:auto;padding:0 6px 0 2px}
+.plb-raw .v{width:auto;padding:0 10px;gap:6px;font-size:14px;font-weight:600;white-space:nowrap}

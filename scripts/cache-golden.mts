@@ -12,7 +12,8 @@
 //       is shown beside the state and not merged into it (a retried row; a row gone since); ≤ 100 newest; the 24 h
 //       rule; another user's snapshot; garbage; a refusing storage; the getSnapshot memo; afterReads; RB1 (2026-10-07):
 //       a feed run (a model run about a character) round-trips the snapshot and stays a feed run; the kind backfill's
-//       filters (FEED_BACKFILL) ask for the feed's runs of that kind
+//       filters (FEED_BACKFILL) ask for the feed's runs of that kind; LT1 (2026-10-25): a swap card's raw decodes
+//       (rawImages — the lightbox's "Raw") come back from the stored snapshot, paired with its pictures
 //   npm run cache:golden        exit 0 = N/N OK; otherwise the failures, exit 1
 import type { User } from "@supabase/supabase-js";
 import { cachedFetch, invalidate, peek, subscribe } from "@/lib/clientCache";
@@ -397,6 +398,12 @@ const dbCards = mergeRows([], ROWS);
   check("(4) the stored shape: { at, userId, rows } — the optimistic / sending cards left out, newest first", [stored.at, stored.userId, stored.rows.map((r) => r.id)], [clock, "u1", ["p1", "v1", "s1", "u1x", "k1"]]);
   const seeded = storedSnapshot();
   check("(4) storedSnapshot → the very cards mergeRows([], rows) gives the DB rows", seeded, mergeRows([], ROWS));
+  // LT1: the swap card's raw decodes ride in the stored row (graded then raw — the worker's order) and come back paired
+  const s1Stored = stored.rows.find((r) => r.id === "s1");
+  const s1Seed = seeded?.find((j) => j.dbId === "s1");
+  check("(4) LT1 the snapshot keeps a swap's raw decodes: stored graded then raw; the card's images + rawImages back", [s1Stored?.image_urls, s1Seed?.images, s1Seed?.rawImages], [
+    ["https://s/o0.png", "https://s/o1.png", "https://s/raw_0.png", "https://s/raw_1.png"], ["https://s/o0.png", "https://s/o1.png"], ["https://s/raw_0.png", "https://s/raw_1.png"],
+  ]);
   ok("(4) storedSnapshot answers the same array until a write (useSyncExternalStore)", storedSnapshot() === seeded);
   saveFeedSnapshot(session, "u1", dbCards, clock);
   ok("(4) … and a new one after a write", storedSnapshot() !== seeded && storedSnapshot() !== null);

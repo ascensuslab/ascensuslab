@@ -32,6 +32,10 @@
 //   `Copy this reel…  ≈ $0.93`) in place of the caption block; its details sheet = the handle + Done, the caption, the Reel
 //   rows (44), For (Done / Retire 36), the note, Download original OUTLINE (48), Copy id (48). Copy opens
 //   the Copy sheet at top 168 (the media peeks). The strip stays (swiping is not drawn — Fable's call in H2 NOTES).
+//   LT1 (2026-10-25 — opus5-changes/2026-10-25-lut-toggle/BRIEF.md): an item with a raw (Lightbox.tsx passes `onRaw` —
+//   the feed variant only) gets "Raw" in the top bar, right of the spacer (a 44 px target, the 32 px visual with the
+//   half-filled circle + the word, --m-sel while on); on: the media shows the raw file and the details sheet's Download
+//   saves it (lbShownOf). Lightbox.tsx owns the state (kept across items, off on a fresh open). No key on the phone.
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -41,7 +45,7 @@ import ComparePair from "@/components/lightbox/ComparePair";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
-import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, fileMetaOf, type LbDownload, type LbItem, type LbPick, type LbVariant } from "@/components/lightbox/lightboxModel";
+import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, fileMetaOf, lbShownOf, type LbDownload, type LbItem, type LbPick, type LbVariant } from "@/components/lightbox/lightboxModel";
 import { CopyButton, MakingCaption, MakingFor, MakingSheet, type Making } from "@/components/trending/copy/TrendingMaking";
 import { DoManuallyPhone, SlidersGlyph, manualTargetOf } from "@/components/trending/copy/DoManually";
 import { OPEN_COPY } from "@/components/studio/fromRow";
@@ -61,6 +65,13 @@ const I_PAUSE = "M6 4.5h4v15H6z M14 4.5h4v15h-4z";
 const I_DOWN = "M12 4v11 M7 10.5l5 5 5-5 M5 20h14";
 const I_EXT = "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6";
 const I_TICK = "M5 12.5l4.5 4.5L19 7";
+/** LT1 "Raw": a half-filled circle (Lightbox.tsx's) */
+const RawGlyph = ({ size }: { size: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth={1.8} />
+    <path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" />
+  </svg>
+);
 
 /** the phone pair's height before its room clamps it (ComparePair measures the media area; this is the first paint) */
 const PHONE_CMP_MAX = 560;
@@ -109,7 +120,7 @@ function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
   );
 }
 
-export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, startAt = 0, pick, making, sheet = false, onSheet, saved, saveCharacter = null }: {
+export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, raw = false, onRaw, startAt = 0, pick, making, sheet = false, onSheet, saved, saveCharacter = null }: {
   items: readonly LbItem[];
   index: number;
   onOpen: (key: string | null) => void;
@@ -122,6 +133,10 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   compare?: boolean;
   /** toggles Side by side; absent = this item has no original to compare with (no action bar) */
   onCompare?: () => void;
+  /** LT1: the raw is shown (Lightbox.tsx owns it — kept across items for the lightbox's session) */
+  raw?: boolean;
+  /** LT1: toggles the raw; absent = this item has no raw (no button) */
+  onRaw?: () => void;
   /** where the player that mounts starts (the time the other one was at when the mode was switched) */
   startAt?: number;
   /** the review variant's pick (U10): the action bar carries Pick / Picked ✓ */
@@ -160,7 +175,9 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
     timer.current = setTimeout(() => setCopied(null), COPIED_MS);
   };
   const trend = variant === "trending";
-  const download = () => void (onDownload ? onDownload(item) : downloadUrl(item.url));
+  // LT1: what the media and Download show (the raw file while Raw is on)
+  const view = onRaw ? lbShownOf(item, raw) : item;
+  const download = () => void (onDownload ? onDownload(view) : downloadUrl(view.url));
   const source = onCompare && !trend && !pick ? compareSourceOf(item) : null;
   const picked = !!pick && pick.picked(item.key);
   const cmp = compare && !!source;
@@ -181,6 +198,14 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           </span>
         )}
         <span className="sp" />
+        {onRaw && (
+          <button type="button" className={`plb-44 plb-raw${raw ? " on" : ""}`} title={LB_COPY.tipRaw} aria-pressed={raw} data-raw onClick={onRaw}>
+            <span className="v">
+              <RawGlyph size={16} />
+              {LB_COPY.raw}
+            </span>
+          </button>
+        )}
         {/* the action bar (an item with an original — U9) carries Details itself; the strip's ⓘ would be the same control twice */}
         {!source && !pick && <button type="button" className={`plb-44${info ? " on" : ""}`} aria-label={LB_COPY.details} aria-pressed={info} onClick={() => setInfo((o) => !o)}>
           <span className="v">
@@ -190,9 +215,9 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
       </div>
       <div className="plb-media">
         {cmp && source ? (
-          <ComparePair key={item.key} item={item} source={source} phone maxH={PHONE_CMP_MAX} startAt={startAt} />
+          <ComparePair key={item.key} item={view} source={source} phone maxH={PHONE_CMP_MAX} startAt={startAt} />
         ) : (
-          <Stage key={item.key} item={item} startAt={startAt} />
+          <Stage key={item.key} item={view} startAt={startAt} />
         )}
       </div>
       {trend && !mk && item.caption && (
