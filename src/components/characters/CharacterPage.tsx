@@ -19,7 +19,7 @@
 //   phone strip has no buttons — phone §6), as before ("editing is desktop only", 2026-09-27).
 // Data: fetchCharacters (every character: the switcher and who carries which agency name), useCharacterStats (the
 // counts, the same match as the grid), GET /api/characters/uses (the tags' words + the tile menu), GET
-// /api/trending/meta (the agency's names: its `models` — D14), useMadeWith (the character's rows).
+// /api/trending/agency-names (the agency's names: meta ∪ profiles — D14, 2026-10-25), useMadeWith (the character's rows).
 // Writes: PATCH /api/characters (agency_names — the whole list; the settings), /api/characters/assets (upload →
 // record; the ★; for_use / label; remove — the file stays in storage).
 // EX1 (2026-10-25): Face · Body · Expression sheet · Extras. A picture chosen for Extras waits for its label (asked in
@@ -109,18 +109,17 @@ const IC_ROWS = "M3 5h5v6H3z M10 5h11v6H10z M3 13h10v6H3z M15 13h6v6h-6z";
 const IC_SQ = "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z";
 const TOOLS = { rowsTip: "Rows · switch to squares", squaresTip: "Squares · switch to rows", smaller: "Smaller", bigger: "Bigger" } as const;
 
-/** The agency's names: GET /api/trending/meta → its `models` (D14; null = not known). Read once per page. */
+/** The agency's names: GET /api/trending/agency-names → `names` (D14; null = not known). Read once per page.
+ *  2026-10-25 (Daniel: "i still dont see ember and isa"): the page read /api/trending/meta's `models` directly, which lags
+ *  behind the names on the agency's profiles — the agency-names route answers meta ∪ profiles (src/lib/trending/agencyNames.ts). */
 function useAgencyList(): string[] | null {
   const [list, setList] = useState<string[] | null>(null);
   useEffect(() => {
     let on = true;
-    apiCall<{ models?: { id?: unknown; name?: unknown }[] }>("GET", "/api/trending/meta", undefined, "trending")
+    apiCall<{ names?: unknown[] }>("GET", "/api/trending/agency-names", undefined, "trending")
       .then((m) => {
         if (!on) return;
-        const names = (m.models ?? [])
-          .map((x) => (typeof x.name === "string" && x.name.trim() ? x.name : typeof x.id === "string" ? x.id : ""))
-          .map((s) => s.trim())
-          .filter(Boolean);
+        const names = (Array.isArray(m.names) ? m.names : []).map((x) => (typeof x === "string" ? x.trim() : "")).filter(Boolean);
         setList([...new Set(names)]);
       })
       .catch(() => {});
