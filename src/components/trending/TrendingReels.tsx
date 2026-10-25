@@ -23,12 +23,16 @@
 // .45 and cannot be selected (copying carousels is not in this round).
 // AR3 (2026-10-24): a profile's library also picks its posts (Recreate … with Qwen) — the page hands each tile `canPick`
 // (recreateModel.libraryPick); without it a carousel stays unpickable as above.
+// Press and hold (HS1, 2026-10-25 — src/lib/ui/useHold.ts): 450 ms held still on the media of a tile Select could pick
+// calls `onHold` (the page enters Select mode with it picked; no onHold = a view without the mode — Highlights,
+// Profiles); in Select mode a hold is the media's click (a toggle). The click after a hold is swallowed.
 // Saved (SV1, 2026-10-19): a reel in one of the user's Saved folders wears a small white bookmark under the duration
 // (right 8, top 30; tooltip "Saved" / "Saved in 2 folders"). The Saved tab's tiles can be dragged onto a folder (desktop,
 // mouse — `drag`): the cell is draggable and hands the page the reel's id.
 
 import { useState } from "react";
 import VideoStill from "@/components/ui/VideoStill";
+import { holdAction, useHold } from "@/lib/ui/useHold";
 import { PLATFORM_PATH, SPEAKER_PATH, TR_COPY, type Platform, type ReelTile } from "@/components/trending/trendingModel";
 
 export function PlatformGlyph({ platform, size = 15, sw = 2 }: { platform: Platform; size?: number; sw?: number }) {
@@ -65,6 +69,8 @@ export type TileProps = {
   selected?: boolean;
   onOpen?: (id: string) => void;
   onToggle?: (id: string) => void;
+  /** HS1: a hold outside Select mode (the page enters it with this tile; false = not taken) */
+  onHold?: (id: string) => boolean | void;
   onDownload?: (id: string) => void;
   /** SV1: the Saved tab's drag onto a folder (desktop) */
   onDragStart?: (id: string, e: React.DragEvent<HTMLDivElement>) => void;
@@ -72,7 +78,7 @@ export type TileProps = {
   canPick?: boolean;
 };
 
-export function ReelTileView({ t, id, media, square, phone, open, sound, library, select = false, selected = false, onOpen, onToggle, onDownload, onDragStart, canPick }: TileProps) {
+export function ReelTileView({ t, id, media, square, phone, open, sound, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick }: TileProps) {
   const [hover, setHover] = useState(false);
   const [audible, setAudible] = useState(false);
   const [prog, setProg] = useState(0);
@@ -83,6 +89,9 @@ export function ReelTileView({ t, id, media, square, phone, open, sound, library
   const may = canPick ?? !t.carousel;
   const pickable = select && may;
   const on = pickable && selected;
+  // HS1: a hold — in Select mode the toggle (= a click); outside it the page's onHold, on a tile it could pick
+  const holds = holdAction({ select, may, enter: !!onHold });
+  const hold = useHold(holds === "toggle" ? () => onToggle?.(id) : holds === "enter" ? () => onHold?.(id) : null);
   return (
     <div
       className={`tr-cell${library ? " lib" : ""}${select ? " sel" : ""}${select && !may ? " off" : ""}`}
@@ -108,6 +117,7 @@ export function ReelTileView({ t, id, media, square, phone, open, sound, library
         aria-pressed={pickable ? on : undefined}
         aria-disabled={select && !may ? true : undefined}
         onClick={() => (select ? pickable && onToggle?.(id) : onOpen?.(id))}
+        {...hold}
       >
         {media?.url && media.kind === "image" ? (
           // eslint-disable-next-line @next/next/no-img-element -- the agency's picture, lazy; never re-encoded
@@ -223,7 +233,7 @@ export function ReelTileView({ t, id, media, square, phone, open, sound, library
 /** `pick` (AR3): Select mode may pick it (absent = the tile's default rule) */
 export type GridRow = { id: string; t: ReelTile; media: TileProps["media"]; pick?: boolean };
 
-export default function TrendingReels({ rows, cols, shape, phone, openKey, sound, library = false, select = false, selected, onOpen, onToggle, onDownload, onDragStart }: {
+export default function TrendingReels({ rows, cols, shape, phone, openKey, sound, library = false, select = false, selected, onOpen, onToggle, onHold, onDownload, onDragStart }: {
   rows: readonly GridRow[];
   /** the desktop's column count (9 · 8 · 7 · 6 · 5 · 4) */
   cols: number;
@@ -237,6 +247,8 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, sound
   selected?: ReadonlySet<string>;
   onOpen: (id: string) => void;
   onToggle?: (id: string) => void;
+  /** HS1: a hold outside Select mode (undefined = the view has no Select mode) */
+  onHold?: (id: string) => boolean | void;
   onDownload?: (id: string) => void;
   /** SV1: the Saved tab's drag onto a folder */
   onDragStart?: TileProps["onDragStart"];
@@ -259,6 +271,7 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, sound
           selected={!!selected?.has(r.id)}
           onOpen={onOpen}
           onToggle={onToggle}
+          onHold={onHold}
           onDownload={onDownload}
           onDragStart={onDragStart}
           canPick={r.pick}

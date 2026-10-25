@@ -279,6 +279,11 @@ One `NodeDef` per kind, `nodes/index.ts` exports `registry: NodeRegistry` and `g
   character's saved ones); its own pictures as image ports (slice AD, Daniel 2026-10-08): `image1` face · `image2` body ·
   `image3` expressions (+ the aliases `face` / `body` / `expressions`; null when missing) — the outfit and the background
   are NOT character outputs (wardrobe pictures are image inputs of their own); a `voice` / `audio1` port later.
+  EX1 / EX2 (2026-10-25): a person's `refAssets` = the picture per SLOT (any of hers), `extras` = her extras' ids → the
+  `extras` output [{url, label, assetId}] (+ `references.extras`); **`extrasAsProps: true`** (the Wan built-in's who step)
+  puts Subject 1's extras into the JOB as its first labelled references — before the step's `props`, ≤ 6 together (an
+  extra whose label Wan cannot read is refused in words naming it) — so to Wan an extra IS a prop; off (Image, Seedance)
+  the job is as before.
 - `model` — `with.model` + the model's own fields (`SchemaForm`'s shape; validated by `validateInputs`) →
   `startModelRun` (`id: ctx.generationId()`, `extraParams: ctx.extraParams`, `note`, `characterId`); onSettle →
   `urls` (from `readRunParams(params).outputs` / `image_urls`), `usd`.
@@ -332,11 +337,20 @@ Every model call of a system workflow is ONE `llm` step whose fields are the req
   a hand-edited prompt honoured) → `settings` · script · "Video settings" → `video` · model · "Wan 3.0"
   (`alibaba/wan-3.0-prime/reference-to-video`, `analysisUsd` ← merge, 5400 s). Outputs `video` · `prompt` · `analysis`.
   The analysis switch (`analyze`, "Analyze the clip with Gemini") off = the no-analysis prompt, as the bar does.
+  Version 5 (EX2, 2026-10-25): the character entry's `refAssets` = the picture per slot (any of hers — her full-sheet extra
+  as the face) and `extras` (her extras' ids); the who step's `extrasAsProps` makes them the job's first props (before
+  `props`, ≤ 6 together): the who-message, the PROP lines and the uploads are compose's as for any prop — `wan:golden` 7/7,
+  `src/lib/wan/**` untouched (`workflows:parity-golden` V: 07-props with her extra as the first reference = the MCP's misc,
+  byte for byte, the golden prompt included).
 - **Image · Qwen 2.1** (`builtin:image`): `who` · character · "Character" (face / body / expressions needed) → `message` ·
   script · "Build the writer message" (the `<imageN>` order, the prefix; `needWriter` false with a hand-written prompt) →
   `write` · llm · **"Write the prompt"** (Gemini 3.8 Flash · the bfs_fullbody system text · parts ← message · 0.4 · 8192
   tokens · seed 0 · usdOnRow; when `$steps.message.outputs.needWriter`) → `final` · script · "Final prompt" (the trigger +
   the appends + the answer; `promptMeta`) → `swap` · gpu · "Qwen 2.1" (5400 s). Outputs `graded` · `raw` · `prompt`.
+  Version 5 (EX1, 2026-10-25): the face only is needed (AR1); `refAssets` = the picture per SLOT — any of hers, an id or a URL
+  (her full-sheet extra as the face); `extraAssets` = her extras by id → the character step's `extras` [{url, label,
+  assetId}] and `kinds` (what each slot's picture is) → the message script (her extras after the clothing, before the run's
+  `extras`, ≤ 5 together; the sheet's "kind ≠ slot" and labelled-extra lines) → its `extras` out = the gpu step's extras.
 - **Upscale · BytePlus** (`builtin:upscale`): `measure` · measure · "Measure the clip" (≤ 60 s) → `upscale` · model ·
   "BytePlus Video Upscaler" (`byteplus/video/upscaler`; when measured; 5400 s). No call to read, no logic around one.
 - **Carousel · Nano Banana** (`builtin:carousel`): `who` · character · "Character" → `reading` · script · "Build the
@@ -345,12 +359,14 @@ Every model call of a system workflow is ONE `llm` step whose fields are the req
   the slides" (one prompt per slide: the fixed bases + the photo's facts + the slide's pose; which pictures each edit takes)
   → `edit` · model · "Nano Banana 2" (`google/nano-banana-2/edit-developer`, map over the slides, 4 at a time, a declined
   slide sent again once, onError skip). Outputs `slides` · `original`.
-- **Image · Edit** (`builtin:image-edit`, version 1 — AR2, 2026-10-24; `builtins/imageEdit.ts`): the Studio's Image mode on an
+- **Image · Edit** (`builtin:image-edit`, version 2 since EX1 — AR2, 2026-10-24; `builtins/imageEdit.ts`): the Studio's Image mode on an
   edit model (Nano Banana 2 · Grok Imagine Image 2.0 · GPT Image 2 — `src/lib/imageEdit/models.ts`, on the user's key). Inputs
-  photo · characterId · refAssets (every role a choice, the face too: null = not sent) · outfitId · extras ≤ 5 · task · prompt ·
+  photo · characterId · refAssets (the picture per slot — any of hers; every slot a choice, the face too: null = not sent) ·
+  extraAssets (EX1: her extras by id, labelled) · outfitId · extras ≤ 5 · task · prompt ·
   **model** (a select of the three ids, Nano Banana 2 the default) · **settings** (json: the model's own fields by name).
   `who` · character · "Character" (no `need`) → `message` · script · "Build the writer message" (the pictures that go in the
-  fixed order — photo, face, body, expressions, solo, full, clothing, extras —, the model's picture-list field (`images`, or
+  fixed order — photo, the Face / Body / Expressions slots, clothing, her extras, the extras (EX1: a slot holding another kind
+  of hers gets " — here her "Full sheet"; use the face on it." on its line; her extras their labelled line) —, the model's picture-list field (`images`, or
   `image_urls` for Grok; the other null), `roles`, the writer's parts and system: the sheet of `src/lib/imageEdit/sheet.ts`
   (`sheet` · `first` · `lines` · `naming` and the models' facts `models` ride as LITERAL fields, pinned by builtins.ts) filled
   for these pictures — "the first picture" … for a plain list, `<IMAGE_0>` … for Grok; refused over the model's cap) → `write`
@@ -361,6 +377,12 @@ Every model call of a system workflow is ONE `llm` step whose fields are the req
   once more on transient). Outputs `image` · `images` · `prompt`. The model step's model is an input, so `resolveShapes`
   checks it against the node's base with ONE note (its exact ports are known when the run reaches it); the estimate and the QP1
   quote resolve the model and its settings from the inputs. Prepare stops after `final` (prepareView.prepareStopOf).
+- **Video · Seedance 2.5** (`builtin:seedance`, version 2 since EX2 — 2026-10-25; `builtins/seedance.ts`): the character
+  entry's `refAssets` = the picture per slot (any of hers), `extras` = her extras' ids → the who step's `extras` → the
+  `plan` step (a port of its own): appended to the references AFTER the outfit (`@Image 5…`, fewer before them = fewer
+  numbers), each named by its label (`full-sheet.png` — the writer reads what a picture is for from its name, a second of
+  the same name `-2`), refused past the model's own 30 pictures (`SEEDANCE_MAX_IMAGES` = the catalog schema's
+  `reference_images` maxItems; the plan's `MAX_IMAGES` pinned to it). `seedance:golden` E.
 **Where the words come from**: IMPORTED from Daniel's files, never retyped — `src/lib/wan/templates.ts` (ANALYZE_PROMPT;
 JOB / CHARACTER / PROP), `src/lib/wan/analyze.ts` (`bodySystem()`, `SCHEMA`, `bodySchema()`), `src/lib/wan/bodyWords.ts`,
 `src/lib/swapPrompt.ts` (`composeSystem(BFS_FULLBODY_TEMPLATE)`: the writer's system text and prefix), `src/lib/swap/
@@ -865,3 +887,16 @@ own key (Atlas: Wan, models, upscales) is not capped here. Migration `supabase/p
 - **Atomic** once `phase-bo` is applied (`claim_app_spend`: a per-user lock, the same sums in SQL — `app_row_usd`
   mirrors `appRowUsd`); before it, a best-effort read and no claims. The token caps (`daily_usd_cap`, `max_in_flight`)
   are unchanged, above this one.
+
+## In the Feed — a run from the moment it is queued (FQ1, 2026-10-25; `opus5-changes/2026-10-25-feed-queued/`)
+A run's `generations` row appears only when its model (or gpu) step starts, so the Feed draws a **queued card** for every
+open run (queued · running · paused) about a character that has no row in the Feed yet — a batch: one per child item, in
+its batch's group. `GET /api/workflows/runs?open=1[&ids=…]` (`src/lib/workflows/openRuns.ts`, through `listRunsRoute`)
+answers those runs in words: each definition compacted once per root run into its steps' labels (`runs/runModel.ts`
+stepLabel — "Who is who · Gemini 3.8 Flash"; a generic model title gets its model's short name), the paid / failed steps'
+states, the run's own input picture on our storage, `prepare` (the Studio's Prepare note). The card's line is `Queued`,
+then the paid step that runs (a free step is never named), `Waiting for your review` when paused; no price. The row lands
+→ the real card takes the card's React key (`run:{runId}[:{itemIndex}]`). Failed → the card leaves + one toast `Run
+failed · {step}` · Open (→ `/history/<run>`; one per batch); cancelled → it leaves silently; a paused Studio Prepare leaves.
+Realtime on `workflow_runs` + `workflow_steps` + a 12 s poll while one is open (`feed/useQueuedRuns.ts`). `list_feed`
+is unchanged (a queued run is not an output). Details: docs/HAIRLINE_2026-10.md §9.

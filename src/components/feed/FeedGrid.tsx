@@ -17,15 +17,26 @@
 //     left 7, top 7 (the phone 24 × 24 at 6, 6) and, selected, the 2 px ink ring; a click toggles its ROW (every output of
 //     the row lights up — feedItems toggleRow) instead of opening the lightbox (hover play still works); a running output
 //     drops to .45 and cannot be picked until it settles.
+//   - Press and hold (HS1, 2026-10-25 — src/lib/ui/useHold.ts): 450 ms held still on an output the page could pick calls
+//     `onHold` (the Feed: Select mode on, that row picked); in Select mode a hold is the tile's click (a toggle — Saved ›
+//     Trash, always selecting, picks so). Not pickable (a running output): no hold. The click after a hold is swallowed.
+//   - a queued card (FQ1, 2026-10-25 — feed/queuedRuns.ts: a run with no row yet): the run's input picture blurred as a
+//     running tile's and dimmed (.45) — none: the output's glyph (the Playground tile's) on the ground; its foot line
+//     (`Queued` · "Who is who · Gemini 3.8 Flash" — the full words in the tooltip too) over the sweep bar; paused: `Waiting
+//     for your review · Open` (→ History's run), no sweep. Never clickable, never pickable; no price. Its React key is
+//     the run's (`rk`) — the real card takes it over when the run's row lands.
 // Pure markup from its props (the page holds the state); scripts/feed-ui-golden.mts renders it.
 
 import { useState } from "react";
+import { holdAction, useHold } from "@/lib/ui/useHold";
 import VideoStill from "@/components/ui/VideoStill";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { isSwapJob } from "@/lib/jobs";
 import { progressLine, progressOf } from "@/lib/progressView";
 import { modelNameOf } from "@/components/feed/jobsView";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { TYPE_ICON } from "@/components/playground/catalogView";
+import { QUEUED_COPY } from "@/components/feed/queuedRuns";
 import {
   ROW_FILLER,
   ROW_H,
@@ -52,7 +63,7 @@ function Media({ src, video, playing, onDuration }: { src: string; video: boolea
 
 const TICK = "M5 12.5l4.5 4.5L19 7.5";
 
-export function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, canPick = selectableItem }: {
+export function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem }: {
   it: FeedItem;
   shape: FeedShape;
   h: number;
@@ -62,6 +73,8 @@ export function FeedTile({ it, shape, h, open, onOpen, select = false, selected 
   select?: boolean;
   selected?: boolean;
   onToggle?: (key: string) => void;
+  /** HS1: a hold outside Select mode (the page enters it with this output's row; false = not taken) */
+  onHold?: (key: string) => boolean | void;
   /** what Select mode may pick (the Feed: a finished output; Saved › Trash: any) */
   canPick?: (it: FeedItem) => boolean;
 }) {
@@ -75,18 +88,24 @@ export function FeedTile({ it, shape, h, open, onOpen, select = false, selected 
   // a running swap: the worker's real number (a Wan tile has none: no bar)
   const live = it.status === "running" && isSwapJob(it.job) ? progressOf(it.job) : null;
   const liveWords = live ? progressLine(modelNameOf(it.job) || "Qwen 2.1", { ...live, elapsed: "" }) : undefined;
+  // FQ1: a queued card (a run with no row yet)
+  const q = it.queued ?? null;
   // Select mode (AR5): a finished output is picked instead of opened; anything else waits (.45)
   const pickable = select && canPick(it);
   const on = pickable && selected;
   const act = pickable ? () => onToggle?.(it.key) : done && !select ? () => onOpen?.(it.key) : null;
+  // HS1: a hold — in Select mode the toggle (= a click); outside it the page's onHold, on an output it could pick
+  const holds = holdAction({ select, may: canPick(it), enter: !!onHold });
+  const hold = useHold(holds === "toggle" ? () => onToggle?.(it.key) : holds === "enter" ? () => onHold?.(it.key) : null);
   return (
     <div
-      className={`fd-tile ${it.status}${open && !select ? " open" : ""}${select && !pickable ? " off" : ""}${on ? " on" : ""}`}
-      title={liveWords}
+      className={`fd-tile ${it.status}${q ? ` queued${src ? "" : " bare"}` : ""}${open && !select ? " open" : ""}${select && !pickable ? " off" : ""}${on ? " on" : ""}`}
+      title={liveWords ?? (q ? (q.paused ? `${q.line} · ${QUEUED_COPY.open}` : q.line) : undefined)}
       style={{ ...(square ? {} : { flex: tileFlex(it.ar, h) }), aspectRatio: square ? "1 / 1" : it.ar.toFixed(4) }}
       data-key={it.key}
       data-id={it.id}
       data-status={it.status}
+      data-queued={q ? (q.paused ? "paused" : "1") : undefined}
       role={act ? "button" : undefined}
       tabIndex={act ? 0 : undefined}
       aria-label={pickable ? (on ? `${TILE_COPY.unselect} ${it.id}` : `${TILE_COPY.select} ${it.id}`) : done && !select ? `${TILE_COPY.open} ${it.id}` : undefined}
@@ -105,9 +124,31 @@ export function FeedTile({ it, shape, h, open, onOpen, select = false, selected 
       }
       onMouseEnter={done && it.video ? () => setHover(true) : undefined}
       onMouseLeave={done && it.video ? () => setHover(false) : undefined}
+      {...hold}
     >
       {src && <Media src={src} video={done ? it.video : /\.(mp4|webm|mov)(\?|#|$)/i.test(src)} playing={done && hover} onDuration={done ? setMetaLen : undefined} />}
+      {q && !src && (
+        <span className="fd-qglyph" aria-hidden="true">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round">
+            <path d={TYPE_ICON[it.video ? "Video" : "Image"]} />
+          </svg>
+        </span>
+      )}
       {live && <ProgressBar pct={live.pct} sweep={live.sweep} media label={liveWords} />}
+      {q && !q.paused && <ProgressBar pct={null} sweep media={!!src} label={q.line} />}
+      {q && (
+        <span className="fd-qline" data-qline>
+          <span className="t">{q.line}</span>
+          {q.paused && (
+            <>
+              <span aria-hidden="true">·</span>
+              <a href={q.href} className="fd-qopen" onClick={(e) => e.stopPropagation()}>
+                {QUEUED_COPY.open}
+              </a>
+            </>
+          )}
+        </span>
+      )}
       {it.status === "failed" && <span className="fd-fail">{TILE_COPY.failed}</span>}
       {done && it.video && seconds > 0 && <span className="fd-dur">{fmtClock(seconds)}</span>}
       {pickable && (
@@ -137,11 +178,13 @@ export type FeedGridProps = {
   select?: boolean;
   selectedRows?: ReadonlySet<string>;
   onToggle?: (key: string) => void;
+  /** HS1: a hold outside Select mode (FeedTile's onHold) */
+  onHold?: (key: string) => boolean | void;
   /** what Select mode may pick (default: a finished output) */
   canPick?: (it: FeedItem) => boolean;
 };
 
-export default function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, canPick }: FeedGridProps) {
+export default function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick }: FeedGridProps) {
   const z = Math.max(0, Math.min(4, Math.round(size)));
   const h = (phone ? ROW_H_PHONE : ROW_H)[z];
   const n = (phone ? SQUARE_N_PHONE : SQUARE_N)[z];
@@ -159,7 +202,7 @@ export default function FeedGrid({ sections, shape, size, phone = false, openKey
           <div className={`fd-grid ${square ? "square" : "rows"}${phone ? " phone" : ""}${select ? " sel" : ""}`} style={square ? { gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` } : undefined}>
             {s.items.map((it) => (
               <FeedTile
-                key={it.key}
+                key={it.rk ?? it.key}
                 it={it}
                 shape={shape}
                 h={h}
@@ -168,6 +211,7 @@ export default function FeedGrid({ sections, shape, size, phone = false, openKey
                 select={select}
                 selected={!!selectedRows?.has(rowIdOf(it))}
                 onToggle={onToggle}
+                onHold={onHold}
                 canPick={canPick}
               />
             ))}

@@ -24,6 +24,8 @@
 // library's group "System"); hide / restore / copy-on-edit are store.ts's (a marker row per hidden one — no migration).
 //   POST   /api/workflows/[id]/run            the order below → { id, status, workflow, steps, counts, estimate, advanced }
 //   GET    /api/workflows/runs                ?status=running,queued &limit=20 → { runs, count } (a batch once)
+//                                             FQ1 (2026-10-25): ?open=1 and / or &ids=<run ids> → the Feed's queued cards in
+//                                             words { runs, defs, skip } (openRuns.ts; queuedRuns.ts OpenAnswer)
 //   GET    /api/workflows/runs/[id]           a live run gets a 10 s nudge (advanceDueRuns, this run), then its RunView
 //   DELETE /api/workflows/runs/[id]           cancelRun → { id, cancelled, sent, message, run }
 //   POST   /api/workflows/runs/[id]/continue  continueRun (20 s, its UI budget) → { id, status, started, run }
@@ -92,6 +94,8 @@ import type * as Store from "@/lib/workflows/store";
 import type * as Tick from "@/lib/workflows/tick";
 import type * as Validate from "@/lib/workflows/validate";
 import type * as Worker from "@/lib/workflows/worker";
+import type * as OpenRuns from "@/lib/workflows/openRuns";
+import { OPEN_IDS_MAX } from "@/components/feed/queuedRuns";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -174,6 +178,8 @@ export type WorkflowRouteDeps = {
   savedLooks: (admin: SupabaseClient, userId: string, ids: string[]) => Promise<ReadonlyMap<string, BodyLook | null>>;
   /** the library's run count + last run per workflow (readRunStats below) */
   runStats: (admin: SupabaseClient, userId: string) => Promise<RunStats>;
+  /** FQ1: the Feed's open runs in words (openRuns.ts readOpenRuns — GET /api/workflows/runs?open=1 / &ids=) */
+  openRuns: typeof OpenRuns.readOpenRuns;
   now: () => number;
 };
 
@@ -227,6 +233,7 @@ const DEFAULTS: WorkflowRouteDeps = {
   ownsCharacter: async (...a) => (await import("@/lib/charactersServer")).ownsCharacter(...a),
   savedLooks: async (...a) => (await import("@/lib/charactersServer")).readBodyLooks(...a),
   runStats: (...a) => readRunStats(...a),
+  openRuns: async (...a) => (await import("@/lib/workflows/openRuns")).readOpenRuns(...a),
   now: () => Date.now(),
 };
 
@@ -937,6 +944,14 @@ export function runWorkflowRoute(req: Request, ctx?: ParamsCtx, given?: Given): 
 export function listRunsRoute(req: Request, given?: Given): Promise<Response> {
   return session(given, async (d, user, admin) => {
     const sp = new URL(req.url).searchParams;
+    // FQ1: the Feed's open runs (the user's queued · running · paused runs a card stands for, + `ids` whatever their
+    // status) — its own answer, never mixed with the list below
+    const open = ["1", "true", "yes"].includes((sp.get("open") ?? "").toLowerCase());
+    const ids = (sp.get("ids") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    if (open || ids.length) {
+      if (ids.length > OPEN_IDS_MAX) return refuse(400, `ids: at most ${OPEN_IDS_MAX} run ids.`);
+      return json(await d.openRuns(admin, user.id, { open, ids }));
+    }
     const raw = (sp.get("status") ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
     const bad = raw.filter((s) => !(RUN_STATUSES as readonly string[]).includes(s));
     if (bad.length) return refuse(400, `status is one of ${RUN_STATUSES.join(", ")} (a comma list for several).`);

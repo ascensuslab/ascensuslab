@@ -33,6 +33,10 @@
 // is asked again without it, and not asked with it for 5 minutes); a Realtime payload for such a row
 // takes its card OUT (a running row stays until it settles; when it fails, it leaves). History, Costs and the character
 // pages are untouched. `dropRows` takes rows out at once (the Feed's Move to Trash).
+// FQ1 (2026-10-25): `refresh` = the hydrate's select once more — useFeedJobs calls it (≤ once per FALLBACK_MS) when a
+// queued card's run made its row (or ended) and no row of it is here: a Realtime INSERT missed, while no card is active
+// (the fallback poll below runs only then). The queued cards themselves are never in this state (useQueuedRuns; the
+// snapshot never stores one).
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -383,6 +387,19 @@ export function useJobsFeed(trashReady = false) {
     })();
   }, [trashReady]);
 
+  // The newest rows, read again and merged (the fallback poll's select; FQ1's refresh).
+  const reread = useCallback(async () => {
+    const supabase = createClient();
+    const { data: rows } = await feedRead(
+      (trash) =>
+        feedFilter(supabase.from("generations").select(ROW_COLUMNS).is("archived_at", null).is("dismissed_at", null), trash)
+          .order("created_at", { ascending: false })
+          .limit(HYDRATE_LIMIT),
+      trashReady,
+    );
+    if (rows) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
+  }, [trashReady]);
+
   // Slow fallback while anything is active — covers local dev (no reachable
   // webhook) and dropped Realtime connections.
   useEffect(() => {
@@ -392,18 +409,15 @@ export function useJobsFeed(trashReady = false) {
       );
       if (!active) return;
       await fetch("/api/reconcile", { method: "POST" }).catch(() => {});
-      const supabase = createClient();
-      const { data: rows } = await feedRead(
-        (trash) =>
-          feedFilter(supabase.from("generations").select(ROW_COLUMNS).is("archived_at", null).is("dismissed_at", null), trash)
-            .order("created_at", { ascending: false })
-            .limit(HYDRATE_LIMIT),
-        trashReady,
-      );
-      if (rows) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
+      await reread();
     }, FALLBACK_MS);
     return () => clearInterval(t);
-  }, [trashReady]);
+  }, [reread]);
+
+  // FQ1: the hydrate's select once more (see the header)
+  const refresh = useCallback(() => {
+    void reread().catch(() => {});
+  }, [reread]);
 
   // Swap cards: GET /api/swap/status every 3 s while one runs (see the header). A card counts once
   // it has a row id (the optimistic card has one from the click: the row goes in under it within
@@ -496,5 +510,5 @@ export function useJobsFeed(trashReady = false) {
   }, []);
 
   // `jobs` = what the feed shows (the state, plus the snapshot until live); setJobs / patch act on the state
-  return { jobs: shown, setJobs, patch, hydrateFilter, clearFailed, dropRows };
+  return { jobs: shown, setJobs, patch, hydrateFilter, clearFailed, dropRows, refresh };
 }

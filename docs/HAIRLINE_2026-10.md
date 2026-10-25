@@ -343,3 +343,43 @@ Spec: `opus5-changes/2026-10-24-adam-review/BRIEFS.md` "AR5"; the whole record: 
 - Code: `FeedNext.tsx` (the mode, the band, the verb), `FeedGrid.tsx` (the tiles' checkbox / ring / .45), `FeedFilter.tsx`
   (the Select tool, Finished · Running), `feedItems.ts` (`feedJobsOf`, `feedSelOf`, `toggleRow`, `selectAllRows`),
   `useJobsFeed.ts` (`feedFilter`, `feedRead`), `(app)/feed/page.tsx` (`trashReadyServer`). Golden: `feed:ui-golden` (p).
+
+## 9 · The Feed — a run shows from the moment it is queued (FQ1, 2026-10-25)
+
+Daniel, 2026-10-25: "make it so it shows in feed even what's queued but has an indicator that it's not yet being
+generated, and if it fails on any of those steps it will then not display there anymore or show something". No designer
+round — built on the Feed's own tile. Spec: `opus5-changes/2026-10-25-feed-queued/BRIEF.md`; log: its `NOTES.md`.
+- **Why it was missing**: a workflow run writes its `generations` row only when its model step starts (`startModelRun`;
+  a gpu step likewise); the steps before it (the clip read, the writer) make none, so a run lived only in History for its
+  first 20–90 s.
+- **A queued card** per open run (queued · running · paused) about a character (`params.characterId`, else its inputs'
+  first) with no row of it in the Feed yet (a row carries `params.workflow.runId`; a batch: one card per child item, in
+  its batch's group). At its time, newest first, as a running card; By run groups it with its run. A run about nobody (an
+  agent's test, a Models try) has none — RB1's rule.
+- **Its look**: the run's own input picture (the clip's still · the photo · the post's slide 1 — our storage only), blurred
+  as a running tile's and dimmed .45; none → the character's ★ face; none → the output's glyph (the Playground tile's) on
+  the ground. The foot line: `Queued` before a paid step ran, then the paid step that runs by its own words and its model —
+  "Who is who · Gemini 3.8 Flash", "Write the prompt · Gemini 3.8 Flash", "Wan 3.0", "Image edit · Nano Banana 2" (the
+  model-disclosure rule; hosts never named) — a free step is never named (FR: the line keeps the last paid step's words);
+  the sweep bar. **No price** (the run's quote lives in History). Not clickable; Select mode: .45, not pickable; the
+  lightbox never walks it; the session snapshot never stores it (it is no row); the filter's Running includes it.
+- **The hand-over**: the moment the model step's row lands (Realtime INSERT; the poll) the card is gone and the real running
+  card stands in its place under the same React key (`run:{runId}` / `run:{runId}:{itemIndex}` — the run's first row's
+  first output carries it): no jump, no double. A run that ends without a row (a dry run never writes one) → the card
+  leaves. A Studio **Prepare** pauses after its prompt by design → its card leaves when it pauses.
+- **Failed** at any step → the card leaves and ONE toast `Run failed · {step}` · Open → `/history/<run>` (a batch child: its
+  batch's page, one toast per batch) — only for a run whose card showed. **Cancelled** → it leaves, no toast. **Paused** (a
+  `stop_after` review waiting) → the card stays: `Waiting for your review · Open` (→ History's run, where Continue is), no
+  sweep.
+- **The data**: `GET /api/workflows/runs?open=1[&ids=…]` (`src/lib/workflows/openRuns.ts`) — the user's open runs a card
+  stands for (≤ 200 newest) + the asked ids whatever their status; each run's definition compacted on the server ONCE per
+  root (the batch, else the run) into its steps' words and kept per instance (the browser never reads a definition — a
+  built-in's is ≈ 100 KB); the steps' states (paid or failed only, not pending). The page (`useQueuedRuns`): that read once
+  the `workflow_runs` channel joined; Realtime on `workflow_runs` + `workflow_steps` (the user's rows, the Feed's
+  `useUserRowsChannel` pattern) patches statuses between reads; a run it does not know is read by id; the poll every 12 s
+  while one is open (and on focus) — a missed end comes back. A run that made its row (or ended) with no row here → the
+  rows are read again (≤ once per 12 s). MCP `list_feed`, History, the set bar and Trash: unchanged.
+- Code: `feed/queuedRuns.ts` (the pure model), `feed/useQueuedRuns.ts`, `lib/workflows/openRuns.ts`, `_lib/handlers.ts`
+  (`listRunsRoute` ?open / ?ids), `feedItems.ts` (`queuedJobOf`, `rk`, `queued`), `FeedGrid.tsx` (the tile), `FeedNext.tsx`
+  (the toast), `useFeedJobs.ts`, `useJobsFeed.ts` (`refresh`), `feed.css`. Golden: `feed:ui-golden` (s). Walk:
+  `design/showcase/fq1-walk.mjs`.

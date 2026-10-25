@@ -22,6 +22,10 @@
 //       bar (the black Recreate in place of Copy, Clear counting the whole set), the tiles (a post pickable with canPick),
 //       her pictures for Qwen 2.1, the default character, the price fold (n × Qwen 2.1 + n × Gemini 3.8 Flash, "estimated"),
 //       the run body (ONE run of builtin:image, one item per post, concurrency ≤ 3, no prompt), the sheet's markup
+//   (o) HS1 (2026-10-25) press and hold (src/lib/ui/useHold.ts — the machine itself: feed:ui-golden (r)): what a tile's
+//       hold does (holdAction with the tile's own rule): the Trending tab — a reel enters, a carousel nothing; a library —
+//       a picture-first post enters, a post opening on a video nothing; a view without the mode (no onHold —
+//       Highlights) nothing; in the mode the toggle; the tile's markup byte-identical with or without onHold
 //                                                                       npm run trending:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -706,6 +710,34 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   const ph = sheetHtml({ phone: true });
   check("(n) the phone's sheet: the page sheet over a scrim, Collapse, short names, one price line", [/<div class="cs-phone page" data-recreate-sheet="true"><button type="button" class="cs-scrim"/.test(ph), /data-collapse="true">Collapse</.test(ph), />Elena<\/button>/.test(ph), /data-rc-price="true">Qwen 2\.1 \$0\.13 · Gemini 3\.8 Flash \$0\.01 · estimated</.test(ph)], [true, true, true, true]);
   check("(n) no provider named anywhere in the sheet", /atlas|openrouter|runpod/i.test(sh + ph), false);
+}
+
+// ── (o) HS1: press and hold ──────────────────────────────────────────────────────────────────────────────────────
+{
+  const { holdAction } = await import("@/lib/ui/useHold");
+  const noop = () => {};
+  const pic = (url: string) => ({ kind: "image" as const, url, poster_url: null, width: 1080, height: 1350, duration_seconds: null, bytes: null, content_type: "image/jpeg" });
+  const vid = qRows[0].item.media[0];
+  const [post, vpost] = reelRowsOf(
+    [
+      item("profile:instagram:H1", { type: "carousel", created_at: "2026-10-12T10:00:00.000Z", media: [pic("https://cdn.agency.example/h1-0.jpg"), pic("https://cdn.agency.example/h1-1.jpg")] }),
+      item("profile:instagram:H2", { type: "carousel", created_at: "2026-10-11T10:00:00.000Z", media: [vid, pic("https://cdn.agency.example/h2-1.jpg")] }),
+    ],
+    chars,
+    profiles,
+    [],
+  );
+  // the tile's own rule (ReelTileView: `may = canPick ?? !t.carousel`), then holdAction — as the tile asks it
+  const tileMay = (r: ReelRow, canPick?: boolean) => canPick ?? !tileOf(r, elena, chars).carousel;
+  const act = (r: ReelRow, o: { select?: boolean; canPick?: boolean; enter?: boolean } = {}) => holdAction({ select: !!o.select, may: tileMay(r, o.canPick), enter: o.enter ?? true });
+  check("(o) the Trending tab: a reel's hold enters the mode, a carousel's does nothing", [act(qRows[0]), act(qRows[2])], ["enter", null]);
+  check("(o) a library (canPick = libraryPick): a picture-first post enters, a post opening on a video does nothing", [act(post, { canPick: RC.libraryPick(post) }), act(vpost, { canPick: RC.libraryPick(vpost) })], ["enter", null]);
+  check("(o) a view without Select mode (no onHold — Highlights): nothing", act(qRows[0], { enter: false }), null);
+  check("(o) in the mode a hold is the click: the toggle (a carousel on the Trending tab: still nothing)", [act(qRows[0], { select: true }), act(post, { select: true, canPick: true }), act(qRows[2], { select: true })], ["toggle", "toggle", null]);
+  // no markup change: the handlers never render
+  const tile = (o: Record<string, unknown>) =>
+    renderToStaticMarkup(h(ReelTileView, { t: tileOf(qRows[0], elena, chars), id: qRows[0].item.id, media: { kind: "video", url: qRows[0].item.media[0].url, poster_url: qRows[0].item.media[0].poster_url }, square: false, phone: false, open: false, sound: false, library: false, ...o }));
+  check("(o) the tile's markup with onHold = without (out of the mode and in it)", [tile({ onHold: noop }) === tile({}), tile({ select: true, selected: true, onToggle: noop, onHold: noop }) === tile({ select: true, selected: true, onToggle: noop })], [true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

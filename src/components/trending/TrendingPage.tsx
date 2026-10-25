@@ -28,8 +28,11 @@
 // filter hides stays selected (`3 selected · 1 hidden`). `Copy {n} reels…` mounts H2's CopySheet (`mode: "set"`, the page
 // placement — 440 wide under the strip; the phone's sheet at top 56) with the reels in grid order. After Queue: the
 // answered runs are patched onto the loaded items (the tiles read Queued at once), and ~0.7 s later the sheet closes,
-// Select mode ends and the toast shows. Another view (Profiles, a library, Posts) leaves the mode. No Shift-click, no ⌘A,
-// no long-press this round.
+// Select mode ends and the toast shows. Another view (Profiles, a library, Posts) leaves the mode. No Shift-click, no ⌘A.
+// Press and hold (HS1, 2026-10-25 — opus5-changes/2026-10-25-hold-select/BRIEF.md): 450 ms on a tile the view's Select
+// could pick (the Trending tab: a reel; a library: a reel or a picture-first post — `pick`) enters the mode with it
+// picked (src/lib/ui/useHold.ts; the lightbox stays shut); in the mode a hold is a click (a toggle). Highlights and
+// Profiles have no mode: no hold.
 // Recreate (AR3, 2026-10-24 — opus5-changes/2026-10-24-adam-review/BRIEFS.md "AR3"): a profile's library selects on its
 // Reels AND its Posts (one selection per library — Reels ↔ Posts keeps it, Highlights leaves the mode); a post (slide 1 a
 // picture) is pickable there (recreateModel.libraryPick). The set bar gains `Recreate {n} with Qwen…` (n = the posts; the
@@ -329,6 +332,15 @@ export default function TrendingPage() {
       else m.delete(id);
       return { ...s, picks: m };
     });
+  };
+  // HS1: a hold on a pickable tile — the mode on, that tile picked (false: not taken, the release clicks as usual)
+  const holdSelect = (id: string) => {
+    const r = rows.find((x) => x.item.id === id);
+    if (!selKey || !r || !pick(r)) return false;
+    setOpenKey(null);
+    setCopyOpen(false);
+    setRecreateOpen(false);
+    setSelState({ key: selKey, picks: new Map([[id, r]]) });
   };
   const selectAll = () =>
     setSelState((s) => {
@@ -1003,6 +1015,7 @@ export default function TrendingPage() {
         selected={selected}
         onOpen={setOpenKey}
         onToggle={onToggle}
+        onHold={selKey ? holdSelect : undefined}
         onDownload={(id) => void download(id)}
       />
     );

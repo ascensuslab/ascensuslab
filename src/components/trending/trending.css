@@ -114,6 +114,10 @@
 .tr-ring{position:absolute;inset:0;z-index:4;border-radius:2px;box-shadow:inset 0 0 0 2px var(--m-ink);pointer-events:none}
 .tr-cell.off{opacity:.45}
 .tr-cell.off .tr-tile{cursor:default}
+/* HS1 (2026-10-25): a press and hold enters Select mode (src/lib/ui/useHold.ts) — no long-press menu (iOS's callout),
+   text selection or image drag on a tile's media; a highlight's tile has no hold and keeps them */
+.tr-tile:not(.tr-hl *){-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.tr-tile:not(.tr-hl *) img{-webkit-user-drag:none}
 .tr-select.on{background:var(--m-glass-3);box-shadow:inset 0 0 0 1.5px var(--m-ink);font-weight:600}
 .tr-select.on:hover{background:var(--m-glass-3)}
 

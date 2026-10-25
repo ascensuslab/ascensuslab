@@ -22,12 +22,23 @@
 // → POST /api/saved/trash: the rows leave the Feed and the lightbox rail at once, a toast `Moved 2 to Trash · Open`
 // (→ Saved › Trash). Before phase-bk the route answers 503 { setup }: nothing moves, the toast says "The Trash migration
 // is not applied yet — nothing was moved." Nothing is ever deleted; Saved › Trash has Restore.
+// HS1 (2026-10-25 — opus5-changes/2026-10-25-hold-select/BRIEF.md; Daniel: "select needs to work when i hold down"): a
+// 450 ms press and hold on a finished output enters Select mode with its row picked (src/lib/ui/useHold.ts — mouse and
+// touch alike; the lightbox stays shut, the click after the hold is swallowed); a running output: nothing. In Select mode
+// a hold is a click (a toggle). A short press still opens; a press that moves (a scroll, a drag) does nothing.
+// FQ1 (2026-10-25 — opus5-changes/2026-10-25-feed-queued/BRIEF.md; Daniel: "shows in feed even what's queued but has an
+// indicator that it's not yet being generated, and if it fails … not display there anymore or show something"): a
+// QUEUED card per open run about a character with no row here yet (useFeedJobs → useQueuedRuns; queuedRuns.ts
+// shownQueued) — at the top in time order, its foot line `Queued` → "{step} · {model}", the sweep; the run's row lands →
+// the real card in its place (the same React key); failed → the card leaves and ONE toast `Run failed · {step}` · Open
+// (→ /history/<run>; a batch: one per batch), only for a run whose card showed (no row of it here); cancelled → it
+// leaves, no toast; a paused review stays (`Waiting for your review · Open`); a Studio Prepare that paused leaves.
 // The runs read (was useRunParents, 2026-10-07): every workflow run the rows name (params.workflow.runId) is read once —
 // workflow_runs (RLS select-own; ≤ 100 ids a read): its batch (parent_run_id), its workflow's id / slug and name (the
 // run's definition) — then the batches the children named; kept for the page's life and in sessionStorage (a run's
 // batch and definition never change), so a batch paints as one group and its name from the snapshot on.
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useFeedJobs } from "@/components/feed/useFeedJobs";
 import { feedRunOf } from "@/components/feed/jobsView";
@@ -45,6 +56,7 @@ import {
   lightboxItemsOf,
   sectionsOf,
   selectAllRows,
+  selectableItem,
   toggleRow,
   type FeedOrder,
   type FeedRunInfo,
@@ -53,6 +65,7 @@ import {
   type FeedStatus,
 } from "@/components/feed/feedItems";
 import { useStripTools } from "@/components/shell/Strip";
+import { QUEUED_COPY, failedToastOf, queuedParentsOf, shownQueued, type EndedRun } from "@/components/feed/queuedRuns";
 import { useAmbient } from "@/components/shell/Ambient";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { PhoneSelBarFrame, PhoneSelSummaryFrame, SetBarFrame } from "@/components/trending/TrendingSelect";
@@ -209,11 +222,25 @@ const NO_ROWS: ReadonlySet<string> = new Set();
 export const EMPTY_COPY = { none: "Nothing yet — runs from the agent and yours land here", filtered: "Nothing here" } as const;
 
 export default function FeedNext({ initialCharacter = null, trashReady = false }: { initialCharacter?: string | null; trashReady?: boolean } = {}) {
-  const store = useFeedJobs(trashReady);
   const router = useRouter();
+  // FQ1: a run whose queued card showed (no row of it here) failed → ONE toast (a batch: one per batch); cancelled: none
+  const toasted = useRef<Set<string>>(new Set());
+  const onRunEnded = useCallback(
+    (e: EndedRun, hasRow: boolean) => {
+      const t = failedToastOf(e, hasRow);
+      if (!t || toasted.current.has(t.key)) return;
+      toasted.current.add(t.key);
+      toast({ kind: "err", title: t.title, action: { label: QUEUED_COPY.open, run: () => router.push(t.href) } });
+    },
+    [router],
+  );
+  const store = useFeedJobs(trashReady, onRunEnded);
   // AR5: the rows this page moved to Trash (out at once; the route answers, Realtime follows)
   const [gone, setGone] = useState<ReadonlySet<string>>(NO_ROWS);
   const jobs = useMemo(() => feedJobsOf(store.jobs, gone), [store.jobs, gone]);
+  // FQ1: the runs that draw a queued card (no row of theirs among the rows)
+  const queued = useMemo(() => shownQueued(store.queued, jobs), [store.queued, jobs]);
+  const queuedParents = useMemo(() => queuedParentsOf(store.queued), [store.queued]);
   const runs = useFeedRuns(jobs);
   const characters = store.characters;
   const phone = useIsPhone();
@@ -227,7 +254,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const [statuses, setStatuses] = useState<ReadonlySet<FeedStatus>>(() => new Set());
   const [openKey, setOpenKey] = useState<string | null>(null);
 
-  const all = useMemo(() => feedItemsOf(jobs, runs, characters), [jobs, runs, characters]);
+  const all = useMemo(() => feedItemsOf(jobs, runs, characters, queued, queuedParents), [jobs, runs, characters, queued, queuedParents]);
   const shown = useMemo(() => filterItems(all, picked, statuses), [all, picked, statuses]);
   const sections = useMemo(() => sectionsOf(shown, order, now), [shown, order, now]);
   // the lightbox walks the page: its order and filters, the finished outputs only
@@ -271,6 +298,14 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const onToggle = (key: string) => {
     const it = all.find((x) => x.key === key);
     if (it) setSel((s) => (s ? toggleRow(s, it) : s));
+  };
+  // HS1: a hold on a finished output — Select mode on, its row picked (false: nothing taken, the release clicks)
+  const onHold = (key: string) => {
+    const it = all.find((x) => x.key === key);
+    if (!it || !selectableItem(it)) return false;
+    setOpenKey(null);
+    setFilterOpen(false);
+    setSel(toggleRow(NO_ROWS, it));
   };
   const selectAll = () => setSel((s) => (s ? selectAllRows(s, shown) : s));
   const clearSel = () => setSel((s) => (s ? new Set() : s));
@@ -346,7 +381,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
         {shown.length === 0 ? (
           <div className="fd-empty">{all.length === 0 ? EMPTY_COPY.none : EMPTY_COPY.filtered}</div>
         ) : (
-          <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} />
+          <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} onHold={onHold} />
         )}
       </div>
       {selOn && phone && (

@@ -14,6 +14,13 @@
 //   - The grid's numbers (README "Grid"): rows at the target heights [120, 160, 210, 270, 340] (default 210), each tile
 //     `flex: <ar> 1 <ar × H>px`; squares at N [16, 13, 10, 8, 6]. Phone (D2, cheap): 3 a row at the smallest size.
 // A zero price is never shown ("$… spent" only when something was spent; CLAUDE.md "A zero price is never shown").
+// FQ1 (2026-10-25 — ./queuedRuns.ts): a run with no row yet (its LLM steps run before its model step makes the row) is a
+// QUEUED card — feedItemsOf's `queued`: one placeholder tile per run (a batch: per child item), at the run's time, in its
+// run's group (a batch's children with their batch: the parents the cards know), status "running" (the filter's Running;
+// Select mode cannot pick it; the lightbox never walks it; the snapshot never holds it — it is no row), its picture the
+// run's own input (else the character's ★ face, else none — the tile draws the output's glyph), `queued` its foot line.
+// Its key is the run's (`run:{runId}` / `run:{runId}:{itemIndex}`), and once the run's row lands that row's first output
+// carries the same React key (`rk`): the tile is handed over in place.
 
 import { isSwapJob, isUpscaleRow, isVideoJob, type Job } from "@/lib/jobs";
 import { readRunParams, isModelRunRow } from "@/lib/models/types";
@@ -27,6 +34,7 @@ import { posterUrlOf } from "@/lib/poster";
 import type { LbItem, LbRow, LbSource } from "@/components/lightbox/lightboxModel";
 import { studioTargetOf } from "@/components/studio/fromRow";
 import { imageEditNameOf, isImageEditRef } from "@/lib/imageEdit/models";
+import { queuedKeyOf, queuedViewOf, rowRunKeyOf, type QueuedCard, type QueuedView } from "@/components/feed/queuedRuns";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
@@ -131,6 +139,11 @@ export type FeedItem = {
   name: string;
   /** the workflow it opens (/workflows/<ref>), null = none */
   workflowRef: string | null;
+  /** FQ1: the React key, when it is not `key` — a run's queued card and its first row's first output share it (the
+   *  hand-over keeps the tile) */
+  rk?: string;
+  /** FQ1: a queued card (a run with no row yet): its foot line and its Open */
+  queued?: QueuedView;
 };
 
 /** The Studio gallery's set (VideoGallery studioGalleryOf, as built): galleryOf + the upscales + the carousel slides. */
@@ -216,10 +229,50 @@ function stillOf(j: Job): string | null {
   return clipOf(j) || swapOf(j)?.canvasUrl || carouselOf(j)?.photoUrl || null;
 }
 
-/** Every output of the feed, in the page's order (see the header). */
-export function feedItemsOf(jobs: readonly Job[], runs: FeedRuns, characters: readonly CharacterWithAssets[] = []): FeedItem[] {
-  const parents = parentsOf(runs);
-  const { list: base, groups: carousels } = groupCarousels(byNewest(feedSetOf(jobs)));
+/** FQ1: a queued card as a job of the feed's list (never a row: no dbId, nothing to merge, status queued) — its run's
+ *  stamp (so it groups with its run), its character, its kind (the output's: the tile's shape). */
+export function queuedJobOf(c: QueuedCard): Job {
+  const r = c.run;
+  return {
+    id: queuedKeyOf(r),
+    seed: 0,
+    prompt: "",
+    width: 0,
+    height: 0,
+    status: "queued",
+    startedAt: Date.parse(r.createdAt) || 0,
+    params: { workflow: { runId: r.id, stepId: "", key: "", ...(r.itemIndex !== null ? { itemIndex: r.itemIndex } : {}) } },
+    characterId: r.characterId,
+    kind: c.def?.video ? "video" : "image",
+  };
+}
+
+/** Every output of the feed, in the page's order (see the header); `queued` = the runs that draw a queued card (FQ1 —
+ *  queuedRuns.ts shownQueued); `knownParents` = the batch of every child the open runs know (queuedParentsOf). */
+export function feedItemsOf(
+  jobs: readonly Job[],
+  runs: FeedRuns,
+  characters: readonly CharacterWithAssets[] = [],
+  queued: readonly QueuedCard[] = [],
+  knownParents?: ReadonlyMap<string, string>,
+): FeedItem[] {
+  const parents = new Map(parentsOf(runs));
+  for (const [child, batch] of knownParents ?? []) if (!parents.has(child)) parents.set(child, batch);
+  const cards = new Map<string, QueuedCard>();
+  for (const c of queued) {
+    cards.set(queuedKeyOf(c.run), c);
+    if (c.run.parent) parents.set(c.run.id, c.run.parent);
+  }
+  const set = feedSetOf(jobs);
+  // FQ1: each run's first row (its oldest) — its first output takes the run's key as its React key
+  const firstOfRun = new Map<string, Job>();
+  for (const j of set) {
+    const rk = rowRunKeyOf(j);
+    if (!rk) continue;
+    const f = firstOfRun.get(rk);
+    if (!f || j.startedAt < f.startedAt || (j.startedAt === f.startedAt && j.id < f.id)) firstOfRun.set(rk, j);
+  }
+  const { list: base, groups: carousels } = groupCarousels(byNewest(cards.size ? [...set, ...queued.map(queuedJobOf)] : set));
   const { list: shown, groups: runGroups } = groupRuns(base, parents);
   const out: FeedItem[] = [];
   for (const lead of shown) {
@@ -237,6 +290,33 @@ export function feedItemsOf(jobs: readonly Job[], runs: FeedRuns, characters: re
       const ar = arOf(j, video);
       const n = itemIdx ? (feedRunOf(j)!.itemIndex as number) + 1 : i + 1;
       const status = statusOf(j, url);
+      const card = j.dbId ? undefined : cards.get(j.id);
+      if (card) {
+        const face = card.run.characterId ? characters.find((c) => c.id === card.run.characterId) : undefined;
+        out.push({
+          key: j.id,
+          rk: j.id,
+          job: j,
+          k: 0,
+          url: null,
+          video,
+          still: card.run.still ?? (face ? characterAvatar(face) : null),
+          ar,
+          ratio: ratioWords(ar),
+          status: "running",
+          seconds: 0,
+          run,
+          n,
+          id: outputDisplayId({ rowId: card.run.id, picture, n }, run),
+          names: subjectsOf(j, characters).filter((s) => s.named).map((s) => s.name),
+          at: lead.startedAt,
+          name: card.def?.name ?? "",
+          workflowRef: card.def?.ref ?? null,
+          queued: queuedViewOf(card.run, card.def),
+        });
+        return;
+      }
+      const rk = k === 0 ? rowRunKeyOf(j) : null;
       out.push({
         key: `${j.id}#${k}`,
         job: j,
@@ -255,6 +335,7 @@ export function feedItemsOf(jobs: readonly Job[], runs: FeedRuns, characters: re
         at: lead.startedAt,
         name: nameOf(j, runs, runKey),
         workflowRef: workflowRefOf(j, runs, runKey),
+        ...(rk && firstOfRun.get(rk) === j ? { rk } : {}),
       });
     });
   }

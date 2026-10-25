@@ -31,6 +31,17 @@
   font-variant-numeric:tabular-nums;pointer-events:none}
 .fd-tile:focus-visible{outline:2px solid var(--m-ink);outline-offset:-2px}
 
+/* FQ1 (2026-10-25): a queued card — a run with no row yet (feed/queuedRuns.ts): its input picture blurred as a running
+   tile's and dimmed .45; none → the output's glyph (the Playground tile's) on the ground ("bare"); the foot line one
+   line (11.5 / 600, white with the lengths' shadow; ink on the bare ground) over the sweep bar; paused: "… · Open" */
+.fd-tile.queued .fd-media{opacity:.45}
+.fd-qglyph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--m-mute);pointer-events:none}
+.fd-qline{position:absolute;left:9px;right:9px;bottom:8px;display:flex;align-items:baseline;gap:4px;min-width:0;font-size:11.5px;font-weight:600;
+  color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.55);white-space:nowrap;line-height:1.2}
+.fd-qline .t{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.fd-qline .fd-qopen{flex:none;color:inherit;text-decoration:underline;text-underline-offset:2px}
+.fd-tile.queued.bare .fd-qline{color:var(--m-ink);text-shadow:none}
+
 /* the view tools in the strip (HairHeader.dc.html "tools"): 30 × 30, radius 6, transparent, hover --m-glass-2;
    Filter on --m-sel while its popover is open; the divider 1 × 16 --m-edge-2, margin 0 4 */
 .fd-tools{display:flex;align-items:center;gap:2px}
@@ -104,6 +115,11 @@
 .fd-root[data-select] .fd-scroll{top:92px;padding-top:2px}
 .fd-tile.off{opacity:.45}
 .fd-grid.sel .fd-tile.done:not(.off){cursor:pointer}
+/* HS1 (2026-10-25): a press and hold enters Select mode (src/lib/ui/useHold.ts) — the Feed's and Trash's tiles keep the
+   browser's long-press menu (iOS's callout), text selection and image drag off; Made with (a character's page) has no
+   hold and keeps them */
+.fd-root .fd-tile,.svd-trash-grid .fd-tile{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.fd-root .fd-tile img,.svd-trash-grid .fd-tile img{-webkit-user-drag:none}
 
 /* the phone (below 700 px — design/handoff-phone-2026-10-12/CHANGES.md §1 "Layout" / "Grid" / "Section heads"): the
    content region between the 52 px strip and the 64 px tab bar is the only thing that scrolls (padding 2, no bar);
@@ -116,6 +132,7 @@
   .fd-head .f{font-size:12.5px;white-space:normal}
   .fd-dur{right:5px;bottom:4px;font-size:10.5px}
   .fd-fail{left:6px;bottom:5px;font-size:11px}
+  .fd-qline{left:6px;right:6px;bottom:5px;font-size:11px}
   .fd-tile.running .fd-media{filter:blur(10px) saturate(.6) brightness(.7)}
   /* AR5: Select mode on the phone — the 24 × 24 checkbox (radius 5) at 6, 6; the summary line atop the grid; the action
      bar (80) under it, the tab bar hidden */

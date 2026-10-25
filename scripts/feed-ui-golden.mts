@@ -37,6 +37,28 @@
 //       join their batch (groupRuns — the carousel group's rule: together, one run), the pictures in item order with the
 //       batch's ids ("ab3c/p-001" …), the workflow's name, a "Run ab3c" section By run; a swap of a run with no batch
 //       and a swap whose batch the Feed has not read stay as before
+//   (r) HS1 (2026-10-25): press and hold (src/lib/ui/useHold.ts — holdMachine on a fake clock): 450 ms held still calls
+//       onHold once and swallows the click after it; up before 450 ms / a cancel / a leave = nothing held (the click
+//       passes); a move past 8 px = nothing held and its click swallowed (a drag); the right button / a second finger never
+//       arm; contextmenu prevented while armed or held only; onHold answering false = not held; the swallow ends with
+//       the next press or 600 ms after the release; dispose stops the timer. holdAction (the tiles' one rule: toggle in
+//       Select mode, enter outside it on a pickable output, else nothing); the Feed's hold picks the output's ROW (a swap
+//       ×2 → 2 selected), a running output never; the grid's markup is byte-identical with or without onHold
+//   (s) FQ1 (2026-10-25): the queued cards (a run with no row yet — feed/queuedRuns.ts, lib/workflows/openRuns.ts): the
+//       definitions in words (the four system workflows' steps: "Who is who · Gemini 3.8 Flash", "Wan 3.0", "Image edit ·
+//       Nano Banana 2", no title doubled, no host named; the Prepare note pinned to prepare.ts'); the still (our storage
+//       only) and the character; readOpenRuns on a fake database (the batch's children, never the batch; a run about nobody
+//       skipped; an asked ended run answered; paid / failed steps only; a definition read once per instance); the route
+//       (?open=1, ?ids=, 101 ids → 400, the plain list untouched); the line (Queued → the paid step that runs → its words
+//       stay through the free steps → the model; paused → Waiting for your review); Realtime (an unknown run read by id;
+//       a late answer never moves a step back nor reopens an ended run; a map child); the hand-over (the row lands → no
+//       card, the real card under the SAME React key, no double; a batch's landed child joins its queued sibling as the
+//       batch, By run "0 finished · 2 running", no price); the picture's fallbacks (the ★ face, the glyph); the filter
+//       (Running includes it), Select mode (not pickable), the lightbox walk and the snapshot (never); the end (failed →
+//       ONE toast `Run failed · {step}` → /history/<run>, a batch child → its batch's, one per batch; cancelled / done /
+//       handed over → none; an end the events missed comes back with the poll); paused (stays; a Studio Prepare leaves);
+//       the markup (queued + running, the line, the sweep, no <video>, no button, no $; paused: the Open link, no sweep;
+//       bare: the glyph; Select mode: .45, aria-disabled, no checkbox)
 //                                                                         npm run feed:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -750,6 +772,425 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(q) the name: the workflow's ('Image · Qwen 2.1'); the running tile shows the post's photo", [mine[0].name, mine[0].still], ["Image · Qwen 2.1", `${S}/trending/instagram/P0/0.jpg`]);
   const byRun = sectionsOf(its, "run", NOW);
   check("(q) By run: a 'Run ab3c' section holds the three pictures", byRun.filter((x) => x.title === "Run ab3c").map((x) => x.items.length), [3]);
+}
+
+// ── (r) HS1: press and hold ──────────────────────────────────────────────────────────────────────────────────────
+{
+  const HM = await import("@/lib/ui/useHold");
+  const FI = await import("@/components/feed/feedItems");
+  // a fake clock: timers fire in order as `advance` passes them
+  let now = 0;
+  let seq = 0;
+  const q: { at: number; fn: () => void; id: number }[] = [];
+  const timers = {
+    set: (fn: () => void, ms: number) => {
+      q.push({ at: now + ms, fn, id: ++seq });
+      return seq;
+    },
+    clear: (hd: unknown) => {
+      const i = q.findIndex((t) => t.id === hd);
+      if (i >= 0) q.splice(i, 1);
+    },
+  };
+  const advance = (ms: number) => {
+    const end = now + ms;
+    for (;;) {
+      q.sort((a, b) => a.at - b.at);
+      const t = q[0];
+      if (!t || t.at > end) break;
+      q.shift();
+      now = t.at;
+      t.fn();
+    }
+    now = end;
+  };
+  const P = (x = 100, y = 100, o: Partial<{ pointerId: number; isPrimary: boolean; button: number }> = {}) => ({ pointerId: 1, isPrimary: true, button: 0, clientX: x, clientY: y, ...o });
+  const ev = () => {
+    const e = { prevented: false, stopped: false, preventDefault: () => void (e.prevented = true), stopPropagation: () => void (e.stopped = true) };
+    return e;
+  };
+  /** a click on the tile: [prevented, stopped] — [false, false] = it reaches the tile's onClick */
+  const click = (m: ReturnType<typeof HM.holdMachine>) => {
+    const e = ev();
+    m.click(e);
+    return [e.prevented, e.stopped];
+  };
+  const menu = (m: ReturnType<typeof HM.holdMachine>) => {
+    const e = ev();
+    m.contextMenu(e);
+    return e.prevented;
+  };
+  let held = 0;
+  const m = HM.holdMachine(timers, { onHold: () => void held++ });
+
+  check("(r) the numbers: 450 ms, 8 px, the swallow window 600 ms", [HM.HOLD_MS, HM.HOLD_MOVE, HM.HOLD_CLICK_MS], [450, 8, 600]);
+  m.down(P());
+  advance(449);
+  const at449 = [held, m.state().phase, menu(m)];
+  advance(1);
+  check("(r) a hold: armed at 449 ms (the menu prevented), onHold once at 450 ms, held (the menu prevented)", [at449, held, m.state().phase, menu(m)], [[0, "armed", true], 1, "held", true]);
+  m.end(P());
+  check("(r) … the release: idle; the click after it swallowed (prevented + stopped), the next one passes", [m.state().phase, click(m), click(m)], ["idle", [true, true], [false, false]]);
+  advance(2000);
+  check("(r) … nothing more fires", held, 1);
+
+  held = 0;
+  m.down(P());
+  advance(200);
+  m.end(P());
+  advance(1000);
+  check("(r) a short press (up at 200 ms): no hold, its click passes (it opens, as before)", [held, click(m)], [0, [false, false]]);
+
+  m.down(P());
+  advance(100);
+  m.move(P(130, 100));
+  const movedPhase = m.state().phase;
+  advance(1000);
+  const movedMenu = menu(m);
+  m.end(P(130, 100));
+  check("(r) a 30 px move at 100 ms: no hold; the menu not prevented; its click swallowed (a drag is not a click)", [held, movedPhase, movedMenu, click(m)], [0, "moved", false, [true, true]]);
+
+  const wander = (dx: number, dy: number) => {
+    held = 0;
+    m.down(P());
+    advance(100);
+    m.move(P(100 + dx, 100 + dy));
+    advance(400);
+    m.end(P());
+    m.click(ev());
+    advance(1000);
+    return held;
+  };
+  check("(r) the 8 px slack: 8 px still a hold, 9 px not, 6 + 6 diagonal (8.5 px) not", [wander(8, 0), wander(0, -8), wander(9, 0), wander(6, 6)], [1, 1, 0, 0]);
+
+  held = 0;
+  m.down(P());
+  advance(300);
+  m.end(P());
+  advance(500);
+  const afterCancel = [held, click(m)];
+  m.down(P());
+  advance(300);
+  m.end(P()); // pointerleave → the same end()
+  advance(500);
+  check("(r) a cancel / a leave before 450 ms: no hold, the click passes", [afterCancel, held, click(m)], [[0, [false, false]], 0, [false, false]]);
+
+  m.down(P(100, 100, { button: 2 }));
+  advance(1000);
+  const right = [held, m.state().phase, menu(m)];
+  m.down(P(100, 100, { isPrimary: false, pointerId: 2 }));
+  advance(1000);
+  check("(r) the right button and a second finger never arm (the right button's menu stays the browser's)", [right, held, m.state().phase], [[0, "idle", false], 0, "idle"]);
+
+  m.down(P());
+  advance(100);
+  m.end(P(100, 100, { pointerId: 7 }));
+  advance(400);
+  check("(r) another pointer's up does not end the press", [held, m.state().phase], [1, "held"]);
+  m.end(P());
+  advance(HM.HOLD_CLICK_MS - 1);
+  const inWindow = m.state().swallow;
+  advance(1);
+  check("(r) a held release whose click never comes: swallowing for 600 ms, then not (a later click passes)", [inWindow, m.state().swallow, click(m)], [true, false, [false, false]]);
+
+  held = 0;
+  m.down(P());
+  advance(450);
+  m.end(P());
+  m.down(P());
+  const freshSwallow = m.state().swallow;
+  advance(100);
+  m.end(P());
+  check("(r) a new press ends the last hold's swallow: its own short click passes", [held, freshSwallow, click(m)], [1, false, [false, false]]);
+
+  held = 0;
+  m.down(P());
+  advance(200);
+  m.dispose();
+  advance(1000);
+  check("(r) dispose stops the timer (unmount)", [held, m.state().phase], [0, "idle"]);
+
+  let other = 0;
+  m.down(P());
+  m.configure({ onHold: () => void other++ });
+  advance(450);
+  m.end(P());
+  m.click(ev());
+  check("(r) the onHold of the latest render runs (configure)", [held, other], [0, 1]);
+
+  const no = HM.holdMachine(timers, { onHold: () => false });
+  no.down(P());
+  advance(450);
+  const noPhase = no.state().phase;
+  no.end(P());
+  check("(r) onHold answering false (the page would not pick it): not held, the click passes", [noPhase, click(no)], ["idle", [false, false]]);
+  const inert = HM.holdMachine(timers);
+  inert.down(P());
+  advance(1000);
+  check("(r) no onHold: inert (never armed, the menu and the click untouched)", [inert.state().phase, menu(inert), click(inert)], ["idle", false, [false, false]]);
+
+  // the tiles' one rule
+  const A = (select: boolean, may: boolean, enter: boolean) => HM.holdAction({ select, may, enter });
+  check("(r) holdAction: Select mode → the toggle on a pickable tile; outside → enter on a pickable tile of a page with the mode; else nothing", [A(true, true, false), A(true, true, true), A(true, false, true), A(false, true, true), A(false, true, false), A(false, false, true)], ["toggle", "toggle", null, "enter", null, null]);
+
+  // the Feed's hold: the output's ROW picked (FeedNext onHold → toggleRow(∅, it)); a running output never
+  const ALL = feedItemsOf(FI.feedJobsOf(JOBS), RUNS, []);
+  const swap0 = ALL.find((x) => x.id === "41d2/p-001")!;
+  const run3 = ALL.find((x) => x.id === "c1e4/c-003")!;
+  const byHold = FI.feedSelOf(FI.toggleRow(new Set(), swap0), ALL, ALL);
+  check("(r) a hold on a swap ×2's picture: its row picked — 2 selected; a running output is not pickable (no hold)", [byHold.rows, byHold.n, FI.selectableItem(run3), A(false, FI.selectableItem(run3), true)], [[swap0.job.dbId], 2, false, null]);
+  check("(r) Saved › Trash (always selecting, restorableItem): a hold toggles any row", A(true, FI.restorableItem(run3), false), "toggle");
+
+  // no markup change: the handlers never render
+  const g = (o: Record<string, unknown>) => renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(ALL, "all", NOW), shape: "rows", size: 2, ...o }));
+  check("(r) the grid's markup with onHold = without (out of Select mode and in it)", [g({ onHold: () => {} }) === g({}), g({ select: true, selectedRows: new Set(), onToggle: () => {}, onHold: () => {} }) === g({ select: true, selectedRows: new Set(), onToggle: () => {} })], [true, true]);
+}
+
+// ── (s) FQ1 (2026-10-25): the queued cards — a run with no row yet ──────────────────────────────────────────────────
+{
+  const Q = await import("@/components/feed/queuedRuns");
+  const O = await import("@/lib/workflows/openRuns");
+  const FI = await import("@/components/feed/feedItems");
+  const { BUILTINS } = await import("@/lib/workflows/builtins");
+  const { snapshotRowsOf } = await import("@/components/feed/useJobsFeed");
+  const H = await import("@/app/api/workflows/_lib/handlers");
+  type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  // the definitions in words (the server's compaction: the step's own title + its model; free steps unnamed on the card)
+  const vid = O.compactDefinition(BUILTINS.video as Any, "builtin:video", {});
+  check("(s) Video · Wan 3.0 in words: the steps' labels, the paid ones (the Gemini call, the model), a video", [vid.name, vid.video, vid.steps.map((s) => `${s.label}${s.paid ? " $" : ""}`)], [
+    "Video · Wan 3.0",
+    true,
+    ["Measure the clip", "Characters", "Build the who-message", "Who is who · Gemini 3.8 Flash $", "Check the answer", "Merge the analysis", "Assemble the Wan prompt", "Video settings", "Wan 3.0 $"],
+  ]);
+  const img = O.compactDefinition(BUILTINS.image as Any, "builtin:image", {});
+  check("(s) Image · Qwen 2.1: the writer by its model, the GPU step by its title; a picture", [img.video, img.steps.filter((s) => s.paid).map((s) => s.label)], [false, ["Write the prompt · Gemini 3.8 Flash", "Qwen 2.1"]]);
+  const edit = O.compactDefinition(BUILTINS["image-edit"] as Any, "builtin:image-edit", { model: "google/nano-banana-2/edit-developer" });
+  check("(s) Image · Edit: a generic model title gets the run's model by its short name (the input it names)", edit.steps.filter((s) => s.paid).map((s) => s.label), ["Write the prompt · Gemini 3.8 Flash", "Image edit · Nano Banana 2"]);
+  const editGpt = O.compactDefinition(BUILTINS["image-edit"] as Any, "builtin:image-edit", { model: "openai/gpt-image-2-developer/edit" });
+  const editDefault = O.compactDefinition(BUILTINS["image-edit"] as Any, "builtin:image-edit", {});
+  check("(s) … another model by its own name; none given → the input's declared default (Nano Banana 2); a picture", [editGpt.steps.find((s) => s.key === "edit")?.label, editDefault.steps.find((s) => s.key === "edit")?.label, editDefault.video], [
+    "Image edit · GPT Image 2", "Image edit · Nano Banana 2", false,
+  ]);
+  const sd = O.compactDefinition(BUILTINS.seedance as Any, "builtin:seedance", {});
+  check("(s) a title that names its model already is not doubled (Seedance: \"Describe the clip · Gemini 3.5 Flash\")", [sd.video, sd.steps.find((s) => s.key === "describe")?.label, sd.steps.find((s) => s.key === "video")?.label], [true, "Describe the clip · Gemini 3.5 Flash", "Seedance 2.5"]);
+  const up = O.compactDefinition(BUILTINS.upscale as Any, "builtin:upscale", {});
+  const car = O.compactDefinition(BUILTINS.carousel as Any, "builtin:carousel", {});
+  check("(s) Upscale and Carousel: their model steps by their own titles (they name the model); their outputs' kinds", [up.video, up.steps.filter((s) => s.paid).map((s) => s.label), car.video, car.steps.filter((s) => s.paid).map((s) => s.label)], [
+    true, ["BytePlus Video Upscaler"], false, ["Read the photo · Gemini 3.8 Flash", "Nano Banana 2"],
+  ]);
+  check("(s) no label names a host", [vid, img, edit, sd, up, car].flatMap((d) => d.steps.map((s) => s.label)).filter((l) => /atlas|openrouter|runpod/i.test(l)), []);
+  check("(s) the Studio's Prepare note is the one the card reads (src/lib/studio/prepare.ts PREPARE_NOTE)", /export const PREPARE_NOTE = "([^"]+)";/.exec(readFileSync(new URL("../src/lib/studio/prepare.ts", import.meta.url), "utf8"))?.[1], Q.STUDIO_PREPARE_NOTE);
+
+  // the picture, the character
+  const OWN_CLIP = `${S}/uploads/${USER}/9-clip.mp4`;
+  check("(s) the run's own input picture: the first image / video input on our storage; anywhere else never passed on", [
+    O.stillOf(["clip"], { clip: OWN_CLIP }),
+    O.stillOf(["photo"], { photo: { url: `${S}/trending/x/slide1.jpg` } }),
+    O.stillOf(["clip"], { clip: "https://example.com/x.mp4" }),
+    O.stillOf(["clip", "photo"], {}),
+  ], [OWN_CLIP, `${S}/trending/x/slide1.jpg`, null, null]);
+  const CH = "e1e1e1e1-0000-4000-8000-000000000001";
+  check("(s) the character: params.characterId, else the inputs' (characterId · characters[0]); none = no card", [
+    O.runCharacterOf({ characterId: CH.toUpperCase() }, {}),
+    O.runCharacterOf({}, { characters: [{ characterId: CH }] }),
+    O.runCharacterOf({}, { characterId: CH }),
+    O.runCharacterOf({ characterId: "nobody" }, {}),
+  ], [CH, CH, CH, null]);
+
+  // readOpenRuns on a fake database (the selects as built: the open runs, the asked ids, the steps, the definitions once)
+  const R1 = "a1a1a1a1-0000-4000-8000-000000000001"; // a single Wan run, about Elena
+  const B = "b0b0b0b0-0000-4000-8000-000000000000"; // a batch of 2 (Image), its children
+  const K0 = "b0b0b0b0-0000-4000-8000-0000000000c0";
+  const K1 = "b0b0b0b0-0000-4000-8000-0000000000c1";
+  const NOBODY = "c0c0c0c0-0000-4000-8000-000000000001"; // the agent's test (about nobody)
+  const OLD = "d0d0d0d0-0000-4000-8000-000000000001"; // ended (asked by id)
+  const base = { user_id: USER, workflow_id: null, error: null, item_count: null };
+  const RUNS_DB: Any[] = [
+    { ...base, id: R1, parent_run_id: null, item_index: null, status: "running", workflow_slug: "builtin:video", inputs: { clip: OWN_CLIP, characters: [{ characterId: CH }] }, params: { source: "studio", characterId: CH }, created_at: "2026-10-08T19:30:00.000Z", definition: BUILTINS.video },
+    { ...base, id: B, parent_run_id: null, item_index: null, status: "running", workflow_slug: "builtin:image", inputs: {}, params: { characterId: CH }, created_at: "2026-10-08T19:20:00.000Z", item_count: "2", definition: BUILTINS.image },
+    { ...base, id: K0, parent_run_id: B, item_index: 0, status: "running", workflow_slug: "builtin:image", inputs: { photo: `${S}/trending/a/1.jpg` }, params: { characterId: CH }, created_at: "2026-10-08T19:20:00.000Z", definition: BUILTINS.image },
+    { ...base, id: K1, parent_run_id: B, item_index: 1, status: "queued", workflow_slug: "builtin:image", inputs: { photo: `${S}/trending/a/2.jpg` }, params: { characterId: CH }, created_at: "2026-10-08T19:20:00.000Z", definition: BUILTINS.image },
+    { ...base, id: NOBODY, parent_run_id: null, item_index: null, status: "running", workflow_slug: "builtin:image", inputs: {}, params: {}, created_at: "2026-10-08T19:10:00.000Z", definition: BUILTINS.image },
+    { ...base, id: OLD, parent_run_id: null, item_index: null, status: "failed", workflow_slug: "builtin:video", inputs: {}, params: { characterId: CH }, error: "Who is who: the clip has no person", created_at: "2026-10-08T18:00:00.000Z", definition: BUILTINS.video },
+  ];
+  const STEPS_DB: Any[] = [
+    { user_id: USER, run_id: R1, key: "measure", kind: "measure", status: "done", map_index: null, generation_id: null, generation_ids: null },
+    { user_id: USER, run_id: R1, key: "analysis", kind: "llm", status: "running", map_index: null, generation_id: null, generation_ids: null },
+    { user_id: USER, run_id: R1, key: "video", kind: "model", status: "pending", map_index: null, generation_id: null, generation_ids: null },
+    { user_id: USER, run_id: K0, key: "write", kind: "llm", status: "done", map_index: null, generation_id: null, generation_ids: null },
+    { user_id: USER, run_id: K0, key: "swap", kind: "gpu", status: "running", map_index: null, generation_id: "99990000-0000-4000-8000-000000000001", generation_ids: null },
+    { user_id: USER, run_id: OLD, key: "analysis", kind: "llm", status: "failed", map_index: null, generation_id: null, generation_ids: null },
+    { user_id: USER, run_id: OLD, key: "checkWho", kind: "script", status: "cancelled", map_index: null, generation_id: null, generation_ids: null },
+  ];
+  const log: string[] = [];
+  const fakeAdmin = {
+    from(table: string) {
+      const filters: ((r: Any) => boolean)[] = [];
+      let cols = "";
+      const q: Any = {
+        select: (c: string) => ((cols = c), q),
+        eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), q),
+        neq: (c: string, v: unknown) => (filters.push((r) => r[c] !== v), q),
+        in: (c: string, vs: unknown[]) => (filters.push((r) => vs.includes(r[c])), q),
+        or: (expr: string) => {
+          log.push(`or ${expr}`);
+          filters.push((r) => !["measure", "template", "character", "script"].includes(r.kind) || r.status === "failed");
+          return q;
+        },
+        order: () => q,
+        limit: () => q,
+        range: () => q,
+        then: (ok: (v: unknown) => void) => {
+          log.push(`${table} ${cols.includes("definition") ? "definition" : cols.split(",")[0]}`);
+          const rows = (table === "workflow_runs" ? RUNS_DB : STEPS_DB).filter((r) => filters.every((f) => f(r)));
+          ok({ data: rows.map((r) => (cols.includes("definition") ? r : { ...r, definition: undefined })), error: null });
+        },
+      };
+      return q;
+    },
+  };
+  O.forgetOpenDefs();
+  const A1 = await O.readOpenRuns(fakeAdmin as Any, USER, { open: true, ids: [OLD, NOBODY, "not-a-uuid"] });
+  check("(s) readOpenRuns: the card runs — the single run, the batch's CHILDREN (never the batch), the asked ended run; the run about nobody skipped", [A1.runs.map((r) => `${r.id.slice(0, 4)}:${r.status}:${r.root.slice(0, 4)}`), A1.skip], [
+    ["a1a1:running:a1a1", "b0b0:running:b0b0", "b0b0:queued:b0b0", "d0d0:failed:d0d0"],
+    [NOBODY],
+  ]);
+  const r1 = A1.runs.find((r) => r.id === R1)!;
+  const k0 = A1.runs.find((r) => r.id === K0)!;
+  check("(s) … a run's view: its still (the clip on our storage), its character, its paid / failed steps' states (no pending, no free), linked", [r1.still, r1.characterId, r1.states, r1.linked, k0.parent, k0.itemIndex, k0.states, k0.linked, A1.runs.find((r) => r.id === OLD)!.states], [
+    OWN_CLIP, CH, { analysis: "running" }, false, B, 0, { write: "done", swap: "running" }, true, { analysis: "failed" },
+  ]);
+  check("(s) … one definition per root, in words (the batch's for its children)", [Object.keys(A1.defs).sort(), A1.defs[B].steps.filter((s) => s.paid).map((s) => s.label)], [[R1, B, OLD].sort(), ["Write the prompt · Gemini 3.8 Flash", "Qwen 2.1"]]);
+  const before = log.filter((l) => l === "workflow_runs definition").length;
+  await O.readOpenRuns(fakeAdmin as Any, USER, { open: true, ids: [] });
+  check("(s) … a definition is read once per instance (the second read asks for none); the steps' filter asks the paid kinds or a failure", [before, log.filter((l) => l === "workflow_runs definition").length, log.some((l) => l === "or kind.not.in.(measure,template,character,script),status.eq.failed")], [1, 1, true]);
+
+  // the route: GET /api/workflows/runs?open=1 / &ids= → readOpenRuns; the plain list untouched
+  const seen: Any[] = [];
+  const given = { requireUser: async () => ({ id: USER }), admin: () => ({}) as Any, openRuns: async (_a: unknown, uid: string, q: Any) => (seen.push({ uid, ...q }), { runs: [], defs: {}, skip: [] }), listRuns: async () => [] } as Any;
+  const rq = (qs: string) => new Request(`http://local/api/workflows/runs${qs}`);
+  const g1 = await H.listRunsRoute(rq("?open=1"), given);
+  const g2 = await H.listRunsRoute(rq(`?ids=${R1},${K0}`), given);
+  const g3 = await H.listRunsRoute(rq(`?ids=${Array.from({ length: 101 }, () => R1).join(",")}`), given);
+  const g4 = await H.listRunsRoute(rq("?status=running"), given);
+  check("(s) the route: ?open=1 → open; ?ids= → by id; 101 ids → 400; a plain list never reads them", [g1.status, g2.status, g3.status, g4.status, seen], [
+    200, 200, 400, 200, [{ uid: USER, open: true, ids: [] }, { uid: USER, open: false, ids: [R1, K0] }],
+  ]);
+  check("(s) … the answer as read by the page (readOpenAnswer: the shape kept, anything else dropped)", [Q.readOpenAnswer(await g1.json()), Q.readOpenAnswer({ runs: [{ id: 1 }], defs: { x: 2 }, skip: [3, "y"] })], [{ runs: [], defs: {}, skip: [] }, { runs: [], defs: {}, skip: ["y"] }]);
+
+  // the page's state: the answer, Realtime, what shows, the line
+  let st = Q.mergeAnswer(Q.EMPTY_QUEUED, A1).state;
+  const shown0 = Q.shownQueued(st, []);
+  check("(s) shownQueued: open runs about a character, newest first (the ended one not)", shown0.map((c) => c.run.id.slice(0, 4) + ":" + (c.run.itemIndex ?? "-")), ["a1a1:-", "b0b0:0", "b0b0:1"]);
+  const line = (id: string) => {
+    const c = Q.shownQueued(st, []).find((x) => x.run.id === id);
+    return c ? Q.queuedLineOf(c.run, c.def) : null;
+  };
+  check("(s) the line: the paid step that runs, by its words and its model; a child the batch has not started: Queued", [line(R1), line(K0), line(K1)], ["Who is who · Gemini 3.8 Flash", "Qwen 2.1", "Queued"]);
+  const fresh = { ...r1, status: "queued", states: {} };
+  check("(s) … a run not started yet / one whose free steps only ran: Queued; a free step running after the call: the call's words stay", [
+    Q.queuedLineOf(fresh, vid),
+    Q.queuedLineOf({ status: "running", states: { measure: "done", who: "running" } }, vid),
+    Q.queuedLineOf({ status: "running", states: { analysis: "done", prompt: "running" } }, vid),
+    Q.queuedLineOf({ status: "running", states: { analysis: "skipped", prompt: "done", video: "running" } }, vid),
+    Q.queuedLineOf({ status: "paused", states: { analysis: "done" } }, vid),
+  ], ["Queued", "Queued", "Who is who · Gemini 3.8 Flash", "Wan 3.0", "Waiting for your review"]);
+
+  // Realtime
+  const NEW = "e0e0e0e0-0000-4000-8000-000000000001";
+  check("(s) a run the page does not know (a new one): read it by id; an ended one it never knew: nothing", [Q.applyRunRow(st, { id: NEW, status: "queued" }).unknown, Q.applyRunRow(st, { id: NEW, status: "failed" }).unknown], [NEW, null]);
+  st = Q.applyStepRow(st, { run_id: R1, key: "analysis", status: "done", map_index: null });
+  st = Q.applyStepRow(st, { run_id: R1, key: "prompt", status: "running", map_index: null });
+  check("(s) a step event moves the line (the call done, a free step running: its words stay)", line(R1), "Who is who · Gemini 3.8 Flash");
+  st = Q.applyStepRow(st, { run_id: R1, key: "video", status: "running", map_index: null });
+  check("(s) … the model step running", line(R1), "Wan 3.0");
+  const late = Q.mergeAnswer(st, { runs: [{ ...r1, states: { analysis: "running" } }], defs: {}, skip: [] }).state;
+  check("(s) a late answer never moves a step back (the step's newest state stays)", late.runs[R1].states, { analysis: "done", prompt: "running", video: "running" });
+  check("(s) a map child running marks its step running; a linked row noted", [
+    Q.applyStepRow(st, { run_id: K1, key: "write", status: "running", map_index: 3 }).runs[K1].states.write,
+    Q.applyStepRow(st, { run_id: K1, key: "swap", status: "running", map_index: null, generation_id: "x" }).runs[K1].linked,
+  ], ["running", true]);
+
+  // the hand-over: the run's row lands → no card; the row's first output takes the card's key
+  const ROW1 = row("f1f10000-0000-4000-8000-000000000001", Date.parse("2026-10-08T19:31:00.000Z"), { ...stamp(R1), ...who("Elena/Valentine") }, { status: "generating", images: [], characterId: CH });
+  const elena = { id: CH, name: "Elena/Valentine", avatar_url: FACE, assets: {} } as unknown as CharacterWithAssets;
+  const cardsBefore = Q.shownQueued(st, [ROW1].slice(0, 0));
+  const before1 = feedItemsOf([], new Map(), [elena], cardsBefore.filter((c) => c.run.id === R1));
+  const after1 = feedItemsOf([ROW1], new Map(), [elena], Q.shownQueued(st, [ROW1]).filter((c) => c.run.id === R1));
+  check("(s) the queued card: key = the run's, status running, its picture the clip, a video at 9:16, the character's name, no url", [before1.map((x) => [x.key, x.rk, x.status, x.still, x.video, x.ratio, x.names, x.url, x.queued?.line, x.queued?.href, x.id])], [
+    [[`run:${R1}`, `run:${R1}`, "running", OWN_CLIP, true, "9:16", ["Elena/Valentine"], null, "Wan 3.0", `/history/${R1}`, "a1a1"]],
+  ]);
+  check("(s) the hand-over: the row in the Feed → no card, the real running card with the SAME React key, one tile (no double)", [after1.length, after1[0].key, after1[0].rk, after1[0].queued, after1[0].status, after1[0].id], [1, `${ROW1.id}#0`, `run:${R1}`, undefined, "running", "a1a1"]);
+  check("(s) a run whose row is among the rows draws no card (even a row the Feed does not draw)", Q.shownQueued(st, [{ ...ROW1, mode: "model", params: { ...stamp(R1) } }]).map((c) => c.run.id).includes(R1), false);
+  // a batch: the children's cards and a landed child's row in ONE run group, item order, the batch's ids
+  const K0ROW = row("f0f00000-0000-4000-8000-000000000002", Date.parse("2026-10-08T19:21:00.000Z"), { ...stamp(K0, "swap", 0), swap: { batch: 1, canvasUrl: `${S}/trending/a/1.jpg`, refs: { head: FACE } } }, { mode: "swap", status: "generating", images: [], characterId: CH });
+  const bItems = feedItemsOf([K0ROW], new Map(), [elena], Q.shownQueued(st, [K0ROW]), Q.queuedParentsOf(st));
+  check("(s) the known parents: every batch child the page knows (shown or not)", [...Q.queuedParentsOf(st)], [[K0, B], [K1, B]]);
+  const bRun = bItems.filter((x) => x.run?.id === B);
+  check("(s) a batch: the landed child's swap and the queued child together as the batch (item order, the batch's ids), the single run apart", [bItems.map((x) => x.key.slice(0, 13)), bRun.map((x) => x.id), bRun.map((x) => !!x.queued)], [
+    [`run:${R1.slice(0, 9)}`, "f0f00000-0000", `run:${K1.slice(0, 9)}`], ["b0b0/p-001", "b0b0/p-002"], [false, true],
+  ]);
+  check("(s) By run: the batch's section holds both, its facts count the queued card as running (no price)", sectionsOf(bItems, "run", NOW).map((s) => [s.title, s.items.length, s.facts.replace(/^[^·]+· /, "")]), [
+    ["Run b0b0", 2, "0 finished · 2 running"],
+    [`One-offs · ${dayLabel(Date.parse("2026-10-08T19:30:00.000Z"), NOW)}`, 1, "1"],
+  ]);
+  // the picture's fallbacks: the character's ★ face, else none (the glyph)
+  const noStill = { ...st.runs[R1], still: null };
+  const fb = [elena, null].map((c) => feedItemsOf([], new Map(), c ? [c] : [], [{ run: noStill, def: st.defs[R1] }])[0].still);
+  check("(s) no input picture → the character's ★ face; no face → none (the tile's glyph)", fb, [FACE, null]);
+
+  // the filter, Select mode, the lightbox, the snapshot
+  const qi = before1[0];
+  const mix = [qi, ...ITEMS];
+  check("(s) the filter: Running includes the queued card, Finished does not", [filterItems(mix, new Set(), new Set(["running"])).some((x) => x.queued), filterItems(mix, new Set(), new Set(["done"])).some((x) => x.queued)], [true, false]);
+  check("(s) Select mode: not pickable (no toggle, not counted in Select all)", [FI.selectableItem(qi), [...FI.toggleRow(new Set(), qi)], FI.feedSelOf(new Set(), mix, mix).allN === FI.feedSelOf(new Set(), ITEMS, ITEMS).allN], [false, [], true]);
+  check("(s) the lightbox's walk never holds it (the page walks finished outputs); the snapshot never stores one (no row)", [mix.filter((it) => it.status === "done" && it.url).some((x) => x.queued), snapshotRowsOf([FI.queuedJobOf(cardsBefore[0])]).length], [false, 0]);
+
+  // the end: failed → ONE toast (the card showed: no row here); cancelled / done / a row here → none; a batch → one per batch
+  const failedRow = Q.applyRunRow(st, { id: R1, status: "failed", error: "x" });
+  check("(s) failed: the run leaves the cards, its end reported once", [Q.shownQueued(failedRow.state, []).some((c) => c.run.id === R1), failedRow.ended?.run.status, Q.applyRunRow(failedRow.state, { id: R1, status: "failed" }).ended], [false, "failed", null]);
+  const withStep = Q.applyStepRow(st, { run_id: R1, key: "video", status: "failed", map_index: null });
+  const e1 = Q.applyRunRow(withStep, { id: R1, status: "failed" }).ended!;
+  check("(s) the toast: `Run failed · {step}` · Open → /history/<run>", Q.failedToastOf(e1, false), { title: "Run failed · Wan 3.0", href: `/history/${R1}`, key: R1 });
+  const eK = Q.applyRunRow(Q.applyStepRow(st, { run_id: K0, key: "write", status: "failed", map_index: null }), { id: K0, status: "failed" }).ended!;
+  check("(s) … a batch child: its batch's run page, the batch the key (one toast per batch); a free step's failure named too", [Q.failedToastOf(eK, false), Q.failedToastOf(Q.mergeAnswer(Q.EMPTY_QUEUED, A1).ended[0] ?? { run: A1.runs.find((r) => r.id === OLD)!, def: A1.defs[OLD] }, false)?.title], [
+    { title: "Run failed · Write the prompt · Gemini 3.8 Flash", href: `/history/${B}`, key: B }, "Run failed · Who is who · Gemini 3.8 Flash",
+  ]);
+  const cancelled = Q.applyRunRow(st, { id: R1, status: "cancelled" }).ended!;
+  const done = Q.applyRunRow(st, { id: R1, status: "done" }).ended!;
+  check("(s) cancelled: the card leaves, no toast; done: none; a run whose row is here (the card was handed over): none; no step known: `Run failed`", [
+    Q.shownQueued(Q.applyRunRow(st, { id: R1, status: "cancelled" }).state, []).some((c) => c.run.id === R1),
+    Q.failedToastOf(cancelled, false), Q.failedToastOf(done, false), Q.failedToastOf(e1, true),
+    Q.failedToastOf({ run: { ...e1.run, states: {} }, def: e1.def }, false)?.title,
+  ], [false, null, null, null, "Run failed"]);
+  const missed = Q.mergeAnswer(st, { runs: [{ ...st.runs[R1], status: "failed", states: { ...st.runs[R1].states, video: "failed" } }], defs: {}, skip: [] });
+  check("(s) an end the events missed comes back with the poll (the run asked by id): reported as ended", [missed.ended.map((x) => x.run.status), Q.failedToastOf(missed.ended[0], false)?.title], [["failed"], "Run failed · Wan 3.0"]);
+  const reopened = Q.mergeAnswer(failedRow.state, { runs: [{ ...st.runs[R1], status: "running" }], defs: {}, skip: [] }).state;
+  check("(s) an answer read before the end, landing after it, never opens the run again", reopened.runs[R1].status, "failed");
+  // paused: a review waits (stays) · a Studio Prepare that paused (leaves)
+  const paused = Q.applyRunRow(st, { id: R1, status: "paused" }).state;
+  const prepPaused = { ...paused, runs: { ...paused.runs, [R1]: { ...paused.runs[R1], prepare: true } } };
+  const pausedCard = Q.shownQueued(paused, []).find((c) => c.run.id === R1)!;
+  check("(s) paused: the card stays — `Waiting for your review` · Open (→ the run); a Studio Prepare that paused leaves", [Q.queuedViewOf(pausedCard.run, pausedCard.def), Q.shownQueued(prepPaused, []).some((c) => c.run.id === R1)], [
+    { line: "Waiting for your review", paused: true, href: `/history/${R1}` }, false,
+  ]);
+
+  // the markup
+  const grid = (items: Any[], o: Record<string, unknown> = {}) => renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(items, "all", NOW), shape: "rows", size: 2, ...o }));
+  const qHtml = grid(before1);
+  check("(s) the tile: running + queued, its line, the sweep bar, the blurred still (a video still, never a <video>), no button, no price", [
+    /class="fd-tile running queued"/.test(qHtml), /data-queued="1"/.test(qHtml), text(qHtml).includes("Wan 3.0"), /data-pct="sweep"/.test(qHtml), count(qHtml, "<video"), /role="button"/.test(qHtml), /\$/.test(text(qHtml)), /title="Wan 3.0"/.test(qHtml),
+  ], [true, true, true, true, 0, false, false, true]);
+  const pItems = feedItemsOf([], new Map(), [elena], Q.shownQueued(paused, []).filter((c) => c.run.id === R1));
+  const pHtml = grid(pItems);
+  check("(s) paused: `Waiting for your review · Open` (a link to History's run), no sweep", [text(pHtml).replace(/\s+/g, " ").trim(), /<a href="\/history\/a1a1a1a1-0000-4000-8000-000000000001" class="fd-qopen">Open<\/a>/.test(pHtml), /data-pct="sweep"/.test(pHtml), /data-queued="paused"/.test(pHtml)], [
+    "Waiting for your review·Open", true, false, true,
+  ]);
+  const bHtml = grid(feedItemsOf([], new Map(), [], [{ run: noStill, def: st.defs[R1] }]));
+  check("(s) no picture: the output's glyph on the ground (bare), the bar on the ground's colours", [/class="fd-tile running queued bare"/.test(bHtml), /class="fd-qglyph"/.test(bHtml), /class="pg-bar sweep"/.test(bHtml)], [true, true, true]);
+  const sHtml = grid(before1, { select: true, selectedRows: new Set(), onToggle: () => {} });
+  check("(s) Select mode: .45 (off), aria-disabled, no checkbox", [/class="fd-tile running queued off"/.test(sHtml), /aria-disabled="true"/.test(sHtml), /tr-chk/.test(sHtml)], [true, true, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

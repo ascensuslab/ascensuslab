@@ -139,6 +139,12 @@ its Failed pill as before); a running row stays until it settles — when it fai
   leave the Feed and the lightbox rail at once; the toast `Moved 2 to Trash · Open` (→ Saved › Trash). Before phase-bk
   the verb answers itself: "Not moved to Trash — The Trash migration is not applied yet — nothing was moved." (the
   selection kept; nothing asked of the route).
+- **Press and hold** (HS1, 2026-10-25 — Daniel: "select needs to work when i hold down"; `src/lib/ui/useHold.ts`, one hook
+  for every tile, mouse and touch alike): 450 ms held still on a finished output enters Select mode with its row picked
+  (no lightbox; the click after the hold is swallowed); in the mode a hold is a click (a toggle — Saved › Trash, always
+  selecting, the same); a short press opens as before; a press that moves more than 8 px (a scroll, a drag) does nothing;
+  a running output: nothing. No long-press menu / text selection / image drag on the tiles (feed.css). Walk:
+  `design/showcase/hs1-walk.mjs`.
 - The filter's Status is Finished · Running (Failed went — a failed row is never in the Feed).
 
 ### Saved › Trash — `/saved?folder=trash`

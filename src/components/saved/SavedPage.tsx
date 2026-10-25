@@ -19,6 +19,8 @@
 // AR5 (2026-10-24): `Trash` last in the pane (useSavedTree's trash count) → /saved?folder=trash = Saved › Trash
 // (TrashView.useTrashView): the outputs moved out of the Feed as the Feed's media tiles, always selectable, one verb —
 // `Restore {n}` (header row 1's set bar; the phone's action bar). Row 2 keeps only the count there.
+// HS1 (2026-10-25): a 450 ms press and hold on a reel enters Select mode with it picked (src/lib/ui/useHold.ts — Trending's
+// rule: a reel, not a carousel); in the mode a hold is a click (a toggle). Saved › Trash: FeedGrid's own (a hold picks).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -38,7 +40,7 @@ import TrendingReels, { type GridRow } from "@/components/trending/TrendingReels
 import { CharacterChips, CharacterDrop, Count, Drop, FilterSheetFrame, MenuRow, Seg, SelectButton, SheetGroup, SoundButton } from "@/components/trending/TrendingFilter";
 import { useDoneMarks, useOurCharacters } from "@/components/trending/useTrendingContext";
 import { useProfiles } from "@/components/trending/TrendingProfiles";
-import { TR_COLS, TR_COLS_DEFAULT, lbItemOf, reelRowsOf, selectAllOf, setBarOf, setIdsText, shortName, tileOf, toggleOf, withCopies, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
+import { TR_COLS, TR_COLS_DEFAULT, lbItemOf, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, shortName, tileOf, toggleOf, withCopies, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
 import { SAVED_COPY, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedSort, type SavedUrl } from "@/lib/saved/model";
 import { ancestorsOf } from "@/components/saved/savedView";
 import SavedTree, { DRAG_TYPE } from "@/components/saved/SavedTree";
@@ -221,6 +223,13 @@ export default function SavedPage() {
       else m.delete(id);
       return m;
     });
+  };
+  // HS1: a hold on a reel — the mode on, that reel picked (false: not taken, the release clicks as usual)
+  const holdSelect = (id: string) => {
+    const r = rowById.get(id);
+    if (!r || !selectable(r)) return false;
+    setOpenKey(null);
+    setPicks(new Map([[id, r]]));
   };
   const selectAll = () =>
     setPicks((p) => {
@@ -640,6 +649,7 @@ export default function SavedPage() {
       selected={selected}
       onOpen={setOpenKey}
       onToggle={onToggle}
+      onHold={holdSelect}
       onDownload={(id) => void download(id)}
       onDragStart={phone ? undefined : onDragStart}
     />

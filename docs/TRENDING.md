@@ -431,6 +431,10 @@ be using this but it just needs to be an option." Brief + notes + patch: `opus5-
   (Reels ↔ Posts keeps it; Highlights leaves the mode). A post is pickable when its slide 1 is a picture
   (`recreateModel.recreatable` — a post opening on a video, or with no media, is dimmed); the Trending tab's rule is
   unchanged (reels only). Copy … reels and its price take the set's reels only; Save to… and Copy ids take the whole set.
+- **Press and hold** (HS1, 2026-10-25 — `src/lib/ui/useHold.ts`): 450 ms held still on a tile the view's Select could pick
+  (the Trending tab: a reel; a library's Reels / Posts: a reel or a picture-first post; Saved: a reel) enters Select mode
+  with it picked; in the mode a hold is a click (a toggle). A carousel on the Trending tab / a video-first post: no hold
+  (its release is its ordinary click). Highlights and Profiles have no mode: no hold. A press that moves > 8 px: nothing.
 - **The verb `Recreate {n} with Qwen…`** (n = the posts in the set): on the Posts tab it is the black one (Copy … reels
   drops to an underlined text verb); on the Reels tab an underlined text verb before the black Copy. Reels are never
   recreated: a mixed set says `1 reel skipped`; reels alone → disabled, "reels go through Video". With no skip, the verb
