@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { withCopies } from "@/lib/trending/copies";
 import { withSaved } from "@/lib/saved/store";
 import { TrendingSourceError, getSource } from "@/lib/trending/source";
@@ -15,8 +15,8 @@ import type { TrendingListAnswer } from "@/lib/trending/types";
 // page and offers Retry.
 
 export async function GET(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   try {
     const source = getSource(user.id);
     const page = await source.list(readQuery(req.nextUrl.searchParams));

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { getCatalogEntry, getModel } from "@/lib/models/catalog";
 import { estimateUsd, validateInputs } from "@/lib/models/validate";
 import { getActiveAtlasKey } from "@/lib/atlasKeyStore";
@@ -24,8 +24,8 @@ const NO_STORE = { "Cache-Control": "no-store" };
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     const id = body && typeof body.model === "string" ? body.model.trim() : "";
     if (!id) {

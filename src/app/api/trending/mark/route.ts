@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { getSource } from "@/lib/trending/source";
@@ -19,8 +19,8 @@ import { McpRefusal } from "@/lib/mcp/types";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const b = (await req.json().catch(() => null)) as { id?: unknown; character_id?: unknown; action?: unknown } | null;
   const id = typeof b?.id === "string" ? b.id : "";
   const action = b?.action;

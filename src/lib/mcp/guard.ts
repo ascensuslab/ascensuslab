@@ -27,7 +27,13 @@
 // goldens' fakes) — the old best-effort check runs, logged once per process.
 // The workflow engine's paid starts claim too (claimForWorkflowStep: src/lib/models/run.ts, runpodStart.ts): a step
 // of a run a token made takes a slot and its estimate when it STARTS; no slot → the node defers (the step waits).
-// Not counted: write_video_prompt's ≈ $0.01 when no video follows (no row carries it) — accepted gap.
+// write_video_prompt's ≈ $0.01 (no row carries it): until H2 an accepted gap (its claim expired after 6 min, so the cap
+// refilled every 6 min — security audit F6); since H2 (2026-10-24, supabase/phase-bo-app-spend-cap.sql) chargeClaims SETTLES
+// the claim at the call's real cost: a settled claim counts for the rest of the UTC day (guard_spent_today). Before that
+// migration the claim is left to expire as before.
+// H2 also: the app's daily cap (src/lib/appSpend.ts — what the app's own keys spend per user, under these token caps)
+// reaches MCP tools through guardSpendCtx(guard): the guard's client + user — a guard createGuard did not make (a golden's
+// fake) has none, and nothing is checked.
 // Workflows (2026-10-07, docs/WORKFLOWS.md §4 ED): a workflow step's OWN spend counts too — workflow_steps.usd, what an
 // `llm` step's call cost on the app's key (a paid step keeps 0 there: its generations row, stamped like any other,
 // carries the money). readSpendRows adds this user's steps with via_token = this token, created since 00:00 UTC,
@@ -386,8 +392,39 @@ export function claimRefusal(a: ClaimAnswer, estUsd: number, what: string): stri
   }
 }
 
-/** The claims each guard made (releaseClaims reaches them without widening the Guard type). */
-const CLAIMS = new WeakMap<Guard, { open: string[]; release: () => Promise<void> }>();
+/** The claims each guard made (releaseClaims reaches them without widening the Guard type) — and, for H2, the guard's
+ *  client and user (guardSpendCtx). */
+const CLAIMS = new WeakMap<
+  Guard,
+  { open: string[]; release: () => Promise<void>; charge: (usd: number) => Promise<void>; db: SupabaseClient; userId: string; now: () => Date }
+>();
+
+/** H2: the client + user + clock of a guard createGuard made (an MCP tool reaches the app's daily cap through it —
+ *  src/lib/appSpend.ts); null for any other guard (a golden's fake: nothing is checked). */
+export function guardSpendCtx(guard: Guard): { db: SupabaseClient; userId: string; now: () => Date } | null {
+  const c = CLAIMS.get(guard);
+  return c ? { db: c.db, userId: c.userId, now: c.now } : null;
+}
+
+/** Charge one claim at the call's real cost (supabase/phase-bo-app-spend-cap.sql settle_spend): it stops being "open"
+ *  and counts for the rest of the UTC day. false = not settled (the function missing, a read error) — never throws. */
+export async function settleSpend(db: SupabaseClient, userId: string, claimId: string, usd: number): Promise<boolean> {
+  try {
+    if (typeof (db as { rpc?: unknown }).rpc !== "function") return false;
+    const real = typeof usd === "number" && Number.isFinite(usd) && usd > 0 ? Math.round(usd * 1e6) / 1e6 : 0;
+    const { data, error } = await db.rpc("settle_spend", { p_user: userId, p_claim: claimId, p_usd: real });
+    if (error) return false;
+    return !!(data && typeof data === "object" && (data as { settled?: unknown }).settled === true);
+  } catch {
+    return false;
+  }
+}
+/** F6 (H2): a call no row carries (write_video_prompt) CHARGES the claim its guard made at the call's real cost: the
+ *  first open claim is settled at `usd` (any other is released). A claim that cannot be settled (before phase-bo) is left
+ *  open — it counts until it expires, as before. */
+export async function chargeClaims(guard: Guard, usd: number): Promise<void> {
+  await CLAIMS.get(guard)?.charge(usd);
+}
 
 /** Close every claim this guard made and has not closed yet — a tool calls it once its core returned: the rows it
  *  wrote carry the claim (they count now), and a call that wrote nothing must not hold a slot for 6 min. */
@@ -463,6 +500,13 @@ export function createGuard(db: SupabaseClient, t: GuardToken, now: () => Date =
       const ids = open.splice(0, open.length);
       await Promise.all(ids.map((id) => releaseSpend(db, t.userId, id)));
     },
+    async charge(usd) {
+      const [first, ...rest] = open.splice(0, open.length);
+      await Promise.all([...(first ? [settleSpend(db, t.userId, first, usd)] : []), ...rest.map((id) => releaseSpend(db, t.userId, id))]);
+    },
+    db,
+    userId: t.userId,
+    now,
   });
   return guard;
 }

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser, unauthorized } from "@/lib/apiRoute";
+import { requireActiveUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { readTrashIds } from "@/lib/saved/trashModel";
 import { dbTrash, restoreRows } from "@/lib/saved/trash";
@@ -11,8 +11,8 @@ import { trashFail } from "@/lib/saved/route";
 // phase-bk not applied → 503 { error, setup: true }.
 
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const b = readTrashIds(await req.json().catch(() => null));
   if ("error" in b) return NextResponse.json({ error: b.error }, { status: 400 });
   try {

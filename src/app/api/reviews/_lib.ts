@@ -2,7 +2,7 @@
 // service-role client scoped to that user, a ReviewError → its status and words, anything else → 500 in words.
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { requireUser } from "@/lib/apiRoute";
+import { requireActiveUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { ReviewError, namesFor, type ReviewNamesMap } from "@/lib/reviews/store";
 import type { ReviewRow } from "@/lib/reviews/types";
@@ -12,8 +12,8 @@ export const json = (body: unknown, status = 200) => NextResponse.json(body, { s
 
 export async function withUser(work: (userId: string, admin: SupabaseClient) => Promise<Response>): Promise<Response> {
   try {
-    const user = await requireUser();
-    if (!user) return json({ error: "not signed in" }, 401);
+    const { user, refusal } = await requireActiveUser(); // 401 not signed in · 403 deactivated · 503 not checkable (H1)
+    if (!user) return refusal;
     return await work(user.id, createAdminClient());
   } catch (e) {
     if (e instanceof ReviewError) return json({ error: e.message }, e.status);

@@ -37,14 +37,17 @@ async function readKeyState(userId: string): Promise<KeyState> {
   }
 }
 
-/** The profile's username, else null (the email stands in). */
-async function readName(userId: string): Promise<string | null> {
+/** The profile's username, else null (the email stands in), and whether the account is switched off (H1, 2026-10-24:
+ *  the kill switch here too — a page load of a deactivated account goes to /login, like the middleware; a read error
+ *  fails open here, as the middleware's does: the API routes are the closed gate). */
+async function readProfile(userId: string): Promise<{ name: string | null; deactivated: boolean }> {
   try {
-    const { data } = await createAdminClient().from("profiles").select("username").eq("id", userId).maybeSingle();
-    const n = (data as { username?: unknown } | null)?.username;
-    return typeof n === "string" && n.trim() ? n.trim() : null;
+    const { data } = await createAdminClient().from("profiles").select("username, is_active").eq("id", userId).maybeSingle();
+    const row = data as { username?: unknown; is_active?: unknown } | null;
+    const n = row?.username;
+    return { name: typeof n === "string" && n.trim() ? n.trim() : null, deactivated: row?.is_active === false };
   } catch {
-    return null;
+    return { name: null, deactivated: false };
   }
 }
 
@@ -79,14 +82,16 @@ async function readAmbient(userId: string): Promise<string | null> {
 }
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  // the session from the JWT (getClaims — verified locally, H1 / P6; no Auth round trip per page load)
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  const { data } = await supabase.auth.getClaims().catch(() => ({ data: null }));
+  const userId = typeof data?.claims?.sub === "string" ? data.claims.sub : "";
+  if (!userId) redirect("/login");
 
-  const [keyMeta, name, ambient] = await Promise.all([readKeyState(user.id), readName(user.id), readAmbient(user.id)]);
-  const email = user.email ?? null;
+  const [keyMeta, profile, ambient] = await Promise.all([readKeyState(userId), readProfile(userId), readAmbient(userId)]);
+  if (profile.deactivated) redirect("/login?error=deactivated");
+  const name = profile.name;
+  const email = typeof data?.claims?.email === "string" && data.claims.email ? data.claims.email : null;
 
   return (
     <AppShell initialKeyMeta={keyMeta} account={{ name: name ?? email ?? "", email }} ambient={ambient}>

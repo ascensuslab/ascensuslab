@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { TrendingSourceError, getSource } from "@/lib/trending/source";
 import { HANDLE_RE, NETWORK_RE } from "@/lib/trending/shape";
 import type { TrendingProfileHighlightsAnswer } from "@/lib/trending/types";
@@ -16,8 +16,8 @@ import type { TrendingProfileHighlightsAnswer } from "@/lib/trending/types";
 // agency's storage (no CORS): downloads go through POST /api/trending/copy { highlight }.
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ handle: string }> }) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const handle = (await params).handle.trim().replace(/^@/, "");
   if (!HANDLE_RE.test(handle)) return NextResponse.json({ error: "bad handle" }, { status: 400 });
   const network = (req.nextUrl.searchParams.get("network") ?? "").toLowerCase();

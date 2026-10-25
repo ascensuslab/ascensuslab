@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getCatalogEntry } from "@/lib/models/catalog";
 import { FAV_WORDS, FavouritesRefusal, addFavourite, dbFavourites, favouriteIdRefusal, readFavourites, removeFavourite } from "@/lib/models/favourites";
@@ -25,8 +25,8 @@ const bad = (error: string, status = 400) => NextResponse.json({ ok: false, erro
 
 export async function GET() {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
     return answer(await readFavourites(dbFavourites(createAdminClient()), user.id), false);
   } catch (err) {
     return failed(err);
@@ -35,8 +35,8 @@ export async function GET() {
 
 export async function PUT(req: NextRequest) {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
     const body = (await req.json().catch(() => null)) as { model?: unknown } | null;
     const refused = favouriteIdRefusal(body?.model, known);
     if (refused) return bad(refused);
@@ -49,8 +49,8 @@ export async function PUT(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
     const model = req.nextUrl.searchParams.get("model") ?? "";
     // unstarring is allowed for any id the user holds (a model the catalog has since dropped can still be removed)
     if (!model.trim() || model.length > 200) return bad(FAV_WORDS.badBody);

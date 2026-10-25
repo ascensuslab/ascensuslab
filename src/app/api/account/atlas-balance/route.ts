@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { AtlasKeyConfigError, getAtlasKeyBalances } from "@/lib/atlasKeyStore";
 
 // Each of the caller's Atlas keys' remaining balance (Costs › Keys, 2026-09-26 — Daniel: "just
@@ -16,8 +16,8 @@ import { AtlasKeyConfigError, getAtlasKeyBalances } from "@/lib/atlasKeyStore";
 
 export async function GET() {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
     const balances = await getAtlasKeyBalances(createAdminClient(), user.id);
     return NextResponse.json({ balances }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {

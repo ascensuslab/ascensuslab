@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import {
   characterPrefix,
   createCharacter,
@@ -12,7 +12,7 @@ import {
   updateCharacter,
 } from "@/lib/charactersServer";
 import { isOwnStorageUrl } from "@/lib/media";
-import { R2_PUBLIC } from "@/lib/r2";
+import { isUnderStoragePrefix } from "@/lib/storagePath";
 
 // Characters (docs/CHARACTERS_BULK_WAN.md §4 + "Wardrobe (2026-09-25b)") — a name, a gender,
 // default notes / extra instruction / video settings, a default outfit (a wardrobe item) and
@@ -48,8 +48,8 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
 
 export async function GET() {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   try {
     return NextResponse.json({ characters: await listCharactersForUser(createAdminClient(), user.id) });
   } catch (e) {
@@ -58,8 +58,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const body = await req.json().catch(() => null);
   if (!isObj(body)) return bad("The request has no character.");
   const fields = readCharacterFields(body, true);
@@ -72,8 +72,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const body = await req.json().catch(() => null);
   if (!isObj(body)) return bad("The request has no character.");
   const id = readUuid(body.id);
@@ -92,8 +92,8 @@ export async function PATCH(req: NextRequest) {
     if (body.avatar_url === null) avatarUrl = null;
     else if (body.avatar_url !== undefined) {
       const url = body.avatar_url;
-      const folder = `${R2_PUBLIC()}/${characterPrefix(user.id, id)}/`;
-      if (typeof url !== "string" || url.length > MAX_URL || !isOwnStorageUrl(url) || !url.startsWith(folder) || url.includes("..")) {
+      // H1 (S7): parsed (lib/storagePath) — "…/<me>/<character>/%2e%2e/…" no longer passes a raw prefix compare
+      if (typeof url !== "string" || url.length > MAX_URL || !isOwnStorageUrl(url) || !isUnderStoragePrefix(url, characterPrefix(user.id, id).split("/"))) {
         return bad(NOT_HERS);
       }
       avatarUrl = url;
@@ -107,8 +107,8 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const body = await req.json().catch(() => null);
   const id = readUuid(isObj(body) ? body.id : undefined);
   if (!id) return NextResponse.json(NOT_FOUND, { status: 404 });

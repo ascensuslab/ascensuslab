@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/server";
-import { errorMessage, failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { errorMessage, failed, requireActiveUser } from "@/lib/apiRoute";
 import {
   ApiTokenInputError,
   ApiTokensNotSetUp,
@@ -54,8 +54,8 @@ async function state(db: SupabaseClient, userId: string): Promise<{ tokens: Toke
 
 export async function GET() {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal: refused } = await requireActiveUser();
+    if (!user) return refused;
     return NextResponse.json(await state(createAdminClient(), user.id));
   } catch (err) {
     // the read the connector box makes on every visit to Costs: the table missing is a state, not a failure — 200 with
@@ -67,8 +67,8 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal: refused } = await requireActiveUser();
+    if (!user) return refused;
     const body = await readBody(req);
     const db = createAdminClient();
     let raw: string;
@@ -96,8 +96,8 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal: refused } = await requireActiveUser();
+    if (!user) return refused;
     const body = await readBody(req);
     const id = idOf(body.id);
     if (!id) return NextResponse.json({ error: "which token? (id)" }, { status: 400 });
@@ -116,8 +116,8 @@ export async function PATCH(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal: refused } = await requireActiveUser();
+    if (!user) return refused;
     const body = await readBody(req);
     const id = idOf(body.id);
     if (!id) return NextResponse.json({ error: "which token? (id)" }, { status: 400 });

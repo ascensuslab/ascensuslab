@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { TrendingSourceError, getSource } from "@/lib/trending/source";
 import type { TrendingProfilesAnswer } from "@/lib/trending/types";
 
@@ -9,8 +9,8 @@ import type { TrendingProfilesAnswer } from "@/lib/trending/types";
 // Session auth; the agency's failures as in ../route.ts (502 / 504).
 
 export async function GET() {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   try {
     const source = getSource(user.id);
     const answer: TrendingProfilesAnswer = { profiles: await source.profiles(), source: source.kind };

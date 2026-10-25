@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { advanceRun } from "@/lib/workflows/runner";
 
 // Workflows — the UI's nudge (docs/WORKFLOWS.md §4 EC, 2026-10-07): POST { id } → advanceRun on the caller's own run
@@ -13,8 +13,8 @@ const BUDGET_MS = 20_000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const body = (await req.json().catch(() => null)) as { id?: unknown } | null;
   const id = typeof body?.id === "string" ? body.id.trim().toLowerCase() : "";
   if (!UUID_RE.test(id)) return NextResponse.json({ error: "id must be a run's id" }, { status: 400 });

@@ -4,6 +4,30 @@
 what's in flight, and where the detail lives. Release notes (2026-09-24 / 25 / 26, verbatim) moved to
 `docs/CHANGELOG.md` on 2026-09-26; `archive/docs/PHASE_*.md` are historical specs; this file is current.
 
+**2026-10-25 — HARDENING Wave 1 (Daniel: "gogogogog do", after the 2026-10-24 security and scaling audits).**
+- **Status:** the code is uncommitted. Briefs and acceptance: `opus5-changes/2026-10-24-hardening/`. The audits: `opus5-changes/2026-10-24-{security-audit,scaling}/SUMMARY.md`.
+- **Supabase is on Pro** (Daniel, 2026-10-24). The DB went from 462 MB to 403 MB.
+- **APPLIED by Fable:**
+  - phase-bl: the cron-log purge, plus a daily job keeping 2 days.
+  - phase-bm: the credit functions closed to anon/authenticated; the saved_* write grants removed; the parent_id policy binding fixed.
+  - phase-bn: 8 indexes. The run → rows lookup went from 205 ms to 0.1 ms.
+  - phase-bo: `profiles.app_daily_cap_usd`, default $25. admin is $250 (measured peak $78/day) and daniel $100. Plus `app_spend_claims` and the claim / settle functions.
+- **H1 lockdown:**
+  - Uploads take media only (`src/lib/mediaTypes.ts`); presigns sign Content-Type; the key's extension comes from the type.
+  - A cross-site write refusal in middleware (`src/lib/crossSite.ts`; same-site refused).
+  - `requireActiveUser` checks the kill switch in every route and fails closed. `getClaims` replaces `getUser`: ES256 tokens are verified locally.
+  - Security headers. Tracing entries for `/api/reviews`, `/trending/mark`, `/characters`, `/search`, `/models/estimate`.
+  - trim gets `-protocol_whitelist`. Own-file checks go through `src/lib/storagePath.ts`.
+- **H2 spend caps:**
+  - ~~Curated-only LLM models in runs + `max_tokens` ≤ 32k~~: REMOVED 2026-10-25 before shipping (Daniel: "any model can be run"). Every catalog model runs; `max_tokens` 1–200,000 as before.
+  - Worst-case estimates.
+  - One per-user daily cap on APP-paid spend (LLM + GPU, session + MCP; `src/lib/appSpend.ts`), checked at run creation (402) and claimed per paid step. `write_video_prompt`'s claim is now charged.
+- **Gates:** tsc 0 · lint 0 errors · all 63 goldens green (wan 7/7 byte for byte, parity 370, hardening 67, spendcap 85 after the removal) · build clean · `design/showcase/hardening-walk.mjs` 38/39. The one miss is the walk's own refusal tests logging by design; the walk is fixed and the pages had 0 errors. The walk left two tiny files on storage under `uploads/9834611f…/`.
+- **Next:**
+  - H3: Next 16.4.x + sharp ≥ 0.35.5, after the H1 + H2 commit.
+  - Wave 2: engine diet, Realtime → Broadcast, trending + backups.
+  - Follow-ups: an up-front cap check in the MCP `generate_*` tools. The Cloudflare nosniff rule on storage.* is DONE (2026-10-25; the token gained Zone · Transform Rules · Edit).
+
 _Last updated: 2026-10-13 — HAIRLINE on the branch `hairline` (U0–U8, E0–E5, A1, A2; integration 67/67; committed on `hairline` 2026-10-13 for the Vercel preview — not on main). See "Current state — 2026-10-13" below._
 _Last live (main): 2026-10-13 — **everything of the Hairline plan is LIVE (`7b4bab6`)**: the redesign (411356d), the in-app agent on Haiku 5.5 (c9c4e91) with attachments, the frames tool and conversations (a6c2ebf + 7b4bab6), production on the Trigger.dev worker (verified end to end). Deploy checks: etag flips, ffmpeg + sharp routes 200, search 200, the agent streams on prod, view_frames on prod 2.4 s. Open: the key rotation (Daniel), the full models:sync (his call)._
 

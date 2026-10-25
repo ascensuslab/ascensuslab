@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { NOTE_MAX } from "@/lib/jobNotes";
 import { isUuid, setJobNote, userDisplayName } from "@/lib/jobNotesServer";
 
@@ -14,8 +14,8 @@ import { isUuid, setJobNote, userDisplayName } from "@/lib/jobNotesServer";
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
     const body: unknown = await req.json().catch(() => null);
     const b = body && typeof body === "object" ? (body as { id?: unknown; note?: unknown }) : {};
     if (!isUuid(b.id)) return NextResponse.json({ error: "id must be a generation id" }, { status: 400 });

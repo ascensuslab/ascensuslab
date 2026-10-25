@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { agencyNames } from "@/lib/trending/agencyNames";
 import { TrendingSourceError, getSource } from "@/lib/trending/source";
 
@@ -11,8 +11,8 @@ import { TrendingSourceError, getSource } from "@/lib/trending/source";
 // session).
 
 export async function GET() {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   try {
     const out = await agencyNames(getSource(user.id));
     return NextResponse.json(out, { headers: { "Cache-Control": "private, max-age=300" } });

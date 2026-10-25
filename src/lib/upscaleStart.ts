@@ -53,6 +53,7 @@ import { CHARACTERS_MIGRATION, characterPrefix, isMissingRelation } from "@/lib/
 import { ROW_COLUMNS, UPSCALE_MODE, readUpscaleParams, rowToJob, type GenRow, type Job, type UpscaleParams } from "@/lib/jobs";
 import { R2_PUBLIC } from "@/lib/r2";
 import { VIDEO_URL_RE, isOwnStorageUrl } from "@/lib/media";
+import { isOwnStorageFile } from "@/lib/storagePath";
 import { UPSCALE_USD_PER_SECOND, estUpscaleUsd, isUpscaleResolution, type UpscaleResolution } from "@/lib/pricing";
 import { MAX_CLIP_BYTES, WanMediaError, downloadOwnMedia, dropTempDir, makeTempDir, probeClip } from "@/lib/wan/media";
 import { ATLAS_ORPHAN_MS, ATLAS_TIMEOUT_MS, WAN_JOB_PREFIX } from "@/lib/wanSettle";
@@ -71,10 +72,8 @@ export const UPSCALE_MAX_SECONDS = 60;
 export const UPSCALE_MAX_BYTES = MAX_CLIP_BYTES;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** the top folders of our storage that hold a user's own files: <root>/<user id>/… */
-const OWN_ROOTS = new Set(["uploads", "generations", "characters", "wardrobe"]);
-/** the top folder of the agency feed's shared copies (src/lib/trending/copy.ts sharedItemKey) — everyone's input */
-const SHARED_ROOT = "trending";
+// the user-owned roots (<root>/<user id>/…) and the agency feed's shared copies (trending/…, src/lib/trending/copy.ts
+// sharedItemKey — everyone's input) live in lib/storagePath (OWN_STORAGE_ROOTS / SHARED_STORAGE_ROOT) since H1
 const SHORT_SIDE: Record<UpscaleResolution, number> = { "720p": 720, "1080p": 1080 };
 
 type Obj = Record<string, unknown>;
@@ -127,25 +126,16 @@ export function readUpscaleBody(body: unknown): { ok: true; body: UpscaleBody } 
 /** null when `url` is a file in one of THIS user's folders on our storage (<root>/<user id>/…,
  *  root ∈ uploads | generations | characters | wardrobe), else the refusal. On top of
  *  isOwnStorageUrl (our origin, no "..", no backslash, no credentials): no query or fragment,
- *  no empty / dot segment, no percent-encoded slash. Pure. */
+ *  no empty / dot segment, no percent-encoded slash. Pure.
+ *  H1 (2026-10-24, S7): the parse is lib/storagePath's (isOwnStorageFile) — every RAW segment is checked before a
+ *  parser could fold it ("%2e%2e" = ".."), so "…/uploads/<me>/%2e%2e/<victim>/…" is refused here too.
+ *  The agency feed's stored copies (T1, 2026-10-14: trending/<network>/<item>/<n>.<ext>, trending/highlights/<handle>/
+ *  <id>/<n>.<ext>) are shared, read-only inputs every signed-in user may run on — a reel under 14 s is never trimmed
+ *  into the user's folder, so the shared key reaches the engine as it is (Fable, 2026-10-15: two copies from Trending
+ *  failed at "measure" on it). */
 export function ownStoragePathError(url: string, userId: string): string | null {
   if (!isOwnStorageUrl(url) || !url.startsWith(R2_PUBLIC() + "/")) return UPSCALE_WORDS.notOwn;
-  let u: URL;
-  try {
-    u = new URL(url);
-  } catch {
-    return UPSCALE_WORDS.notOwn;
-  }
-  if (u.search || u.hash || url.includes("?") || url.includes("#") || /%2f|%5c/i.test(url)) return UPSCALE_WORDS.notOwn;
-  const parts = u.pathname.split("/").slice(1);
-  if (parts.length < 3 || parts.some((p) => p === "" || p === "." || p === "..")) return UPSCALE_WORDS.notOwn;
-  // the agency feed's stored copies (T1, 2026-10-14: trending/<network>/<item>/<n>.<ext>, trending/highlights/<handle>/
-  // <id>/<n>.<ext>) are shared, read-only inputs every signed-in user may run on — a reel under 14 s is never trimmed
-  // into the user's folder, so the shared key reaches the engine as it is (Fable, 2026-10-15: two copies from Trending
-  // failed at "measure" on it)
-  if (parts[0] === SHARED_ROOT) return parts.length >= 4 ? null : UPSCALE_WORDS.notOwn;
-  if (!OWN_ROOTS.has(parts[0]) || parts[1].toLowerCase() !== userId.toLowerCase()) return UPSCALE_WORDS.notOwn;
-  return null;
+  return isOwnStorageFile(url, userId) ? null : UPSCALE_WORDS.notOwn;
 }
 
 // ── the source ──────────────────────────────────────────────────────────────

@@ -1,9 +1,35 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { allowedOrigins, crossSiteRefusal } from "@/lib/crossSite";
 
 // Refreshes the Supabase session cookie on every request and gates the app:
 // unauthenticated page loads redirect to /login; API routes answer 401 JSON.
+// H1 lockdown (2026-10-24, security audit S2 + scaling P6):
+//   - a write to /api/* (not GET / HEAD / OPTIONS) from another site is refused first, 403 { error: "cross-site request
+//     refused" } — src/lib/crossSite.ts (the Origin, else Sec-Fetch-Site; storage.realstagram.ai is same-site, so
+//     "same-site" is refused too); the machine paths below are exempt.
+//   - the session is read with getClaims() (the JWT verified locally against the project's signing keys, cached; a
+//     symmetric-key project falls back to the Auth server, as getUser did) instead of getUser() (one Auth round trip per
+//     request). It refreshes an expiring session first, exactly as getUser did (both start from getSession()).
+//   - the matcher now runs on EVERY /api path (before, an /api path ending in .png / .svg / … skipped the middleware).
+// The routes check the session AND the kill switch themselves (apiRoute.requireActiveUser — fails closed); this
+// middleware's is_active read keeps failing open (Daniel's Phase F choice).
 export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  const refused = crossSiteRefusal({
+    method: request.method,
+    pathname,
+    origin: request.headers.get("origin"),
+    secFetchSite: request.headers.get("sec-fetch-site"),
+    allowed: allowedOrigins({
+      selfOrigin: request.nextUrl.origin,
+      production: process.env.VERCEL_ENV === "production",
+      appUrl: process.env.APP_URL ?? null,
+    }),
+  });
+  if (refused) return NextResponse.json({ error: refused }, { status: 403 });
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(
@@ -27,13 +53,17 @@ export async function middleware(request: NextRequest) {
     },
   );
 
-  // Do not run code between createServerClient and getUser() — the session
-  // refresh happens inside this call.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Do not run code between createServerClient and getClaims() — the session
+  // refresh happens inside this call. A failure (no session, a bad token, the
+  // signing keys unreachable) reads as no user.
+  let userId: string | null = null;
+  try {
+    const { data } = await supabase.auth.getClaims();
+    userId = typeof data?.claims?.sub === "string" && data.claims.sub ? data.claims.sub : null;
+  } catch {
+    userId = null;
+  }
 
-  const { pathname } = request.nextUrl;
   const isPublic =
     pathname.startsWith("/login") ||
     pathname.startsWith("/signup") || // built but gated (NEXT_PUBLIC_SIGNUPS_ENABLED)
@@ -43,8 +73,9 @@ export async function middleware(request: NextRequest) {
     pathname === "/api/mcp" || pathname.startsWith("/api/mcp/") || // the MCP server (2026-10-02): a per-user token in the path, resolved by the route
     pathname.startsWith("/api/cron") || // Vercel Cron authenticates by CRON_SECRET bearer, not session
     pathname === "/api/workflows/tick"; // pg_cron's minute tick (2026-10-07, docs/WORKFLOWS.md): WORKFLOWS_TICK_SECRET bearer
+  // (crossSite.isMachineApiPath is this list's /api part — scripts/hardening-golden.mts keeps the two in step)
 
-  if (!user && !isPublic) {
+  if (!userId && !isPublic) {
     if (pathname.startsWith("/api")) {
       return NextResponse.json({ error: "not signed in" }, { status: 401 });
     }
@@ -56,12 +87,13 @@ export async function middleware(request: NextRequest) {
   // Per-client kill switch (Phase F): profiles.is_active = false locks the
   // account out instantly, no deletion. The own-row RLS policy makes the flag
   // readable with the user's own session. Missing row / transient error fails
-  // open so an infra hiccup can't lock everyone out.
-  if (user && !isPublic) {
+  // open so an infra hiccup can't lock everyone out (the API routes check it
+  // again and fail CLOSED — apiRoute.requireActiveUser).
+  if (userId && !isPublic) {
     const { data: profile } = await supabase
       .from("profiles")
       .select("is_active")
-      .eq("id", user.id)
+      .eq("id", userId)
       .maybeSingle();
     if (profile && profile.is_active === false) {
       if (pathname.startsWith("/api")) {
@@ -79,7 +111,9 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // everything except static assets
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    // every API path (H1: an /api path ending in an image extension no longer skips the checks)
+    "/api/:path*",
+    // everything else except static assets
+    "/((?!api/|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 
 // "Clear failed" (phase-ah, 2026-09-26, Daniel): failed videos leave the Studio feed and a
 // character's videos once cleared; History (and Costs, the batch monitor, the reconcile sweep)
@@ -31,8 +31,8 @@ const CLEARABLE_FOR_CHARACTER = "mode.in.(video,upscale),and(mode.eq.model,param
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
 
     const body: unknown = await req.json().catch(() => null);
     const raw = body && typeof body === "object" ? (body as { characterId?: unknown }).characterId : undefined;

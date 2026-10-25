@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { TrendingSourceError, getSource } from "@/lib/trending/source";
 import type { AccountTypesAnswer } from "@/lib/trending/types";
 
@@ -16,8 +16,8 @@ import type { AccountTypesAnswer } from "@/lib/trending/types";
 export const maxDuration = 30;
 
 export async function GET() {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   try {
     const answer: AccountTypesAnswer = await getSource(user.id).accountTypes();
     return NextResponse.json(answer);

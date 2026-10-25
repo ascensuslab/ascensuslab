@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
-import { requireUser, unauthorized } from "@/lib/apiRoute";
+import { requireActiveUser } from "@/lib/apiRoute";
 import { reconcileUserGenerations } from "@/lib/generations";
 import { advanceDueRuns } from "@/lib/workflows/tick";
 
@@ -21,8 +21,8 @@ const HEADROOM_MS = 12_000; // the sweep's last row overran its budget + the ans
 
 export async function POST() {
   const started = Date.now();
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
 
   const admin = createAdminClient();
   const generations = await reconcileUserGenerations(admin, user.id);

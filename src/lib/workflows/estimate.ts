@@ -15,6 +15,8 @@
 //   - a node whose estimate throws → $0, estimated.
 // usd = Σ; llmUsd = what the app pays (paidBy "app" — the LLM calls), paidUsd = what the user's key pays ("key");
 // `items` = the runs counted (max(1, items.length)); per step, the sums over every run and map item.
+// estimateAppWorstUsd (H2, 2026-10-24) — the same walk, the app-paid steps at their worst case (NodeEstimate.worstUsd): the
+// figure the run route and the MCP hold against the app's daily cap (src/lib/appSpend.ts). estimateRun's answer is unchanged.
 
 import { readPlan, slideCount } from "@/lib/carousel/types";
 import {
@@ -84,6 +86,28 @@ export function estimateRun(
   items: readonly Record<string, unknown>[] | null | undefined,
   registry: NodeRegistry,
 ): RunEstimate {
+  return estimateRunWith(def, inputs, items, registry).estimate;
+}
+
+/** H2 (2026-10-24, the app's daily cap — src/lib/appSpend.ts): the most this run can cost the APP (its paidBy "app"
+ *  steps — the LLM calls, the GPU worker — at their `worstUsd`, else their usd), over every run and map item; a map over
+ *  a step's output whose count is not known counts maxMapItems here (the shown estimate counts 1). What the run route
+ *  and the MCP check against what is left today before a run is made. Pure. */
+export function estimateAppWorstUsd(
+  def: WorkflowDefinition,
+  inputs: Record<string, unknown> | null | undefined,
+  items: readonly Record<string, unknown>[] | null | undefined,
+  registry: NodeRegistry,
+): number {
+  return estimateRunWith(def, inputs, items, registry).appWorstUsd;
+}
+
+function estimateRunWith(
+  def: WorkflowDefinition,
+  inputs: Record<string, unknown> | null | undefined,
+  items: readonly Record<string, unknown>[] | null | undefined,
+  registry: NodeRegistry,
+): { estimate: RunEstimate; appWorstUsd: number } {
   const runs: (Record<string, unknown> | null)[] = items && items.length ? [...items] : [null];
   const acc = new Map<string, Acc>(
     def.steps.map((s) => {
@@ -92,9 +116,12 @@ export function estimateRun(
     }),
   );
   let estimated = false;
+  /** H2: the app-paid worst case (estimateAppWorstUsd) */
+  let appWorst = 0;
 
-  /** one node estimate, counted `times` times (a map over a step's output: its expected items) */
-  const call = (a: Acc, run: () => NodeEstimate, times = 1) => {
+  /** one node estimate, counted `times` times (a map over a step's output: its expected items); `worstTimes` = the count
+   *  the worst case takes (an unknown map: maxMapItems) */
+  const call = (a: Acc, run: () => NodeEstimate, times = 1, worstTimes = times) => {
     let e: NodeEstimate;
     try {
       e = run();
@@ -102,6 +129,10 @@ export function estimateRun(
       e = { usd: 0, estimated: true, text: "no estimate", paidBy: a.paidBy };
     }
     const usd = Number.isFinite(e.usd) && e.usd > 0 ? e.usd : 0;
+    if (e.paidBy === "app") {
+      const worst = typeof e.worstUsd === "number" && Number.isFinite(e.worstUsd) && e.worstUsd > usd ? e.worstUsd : usd;
+      appWorst += worst * worstTimes;
+    }
     a.usd += usd * times;
     a.paidBy = e.paidBy;
     a.texts.push(e.text);
@@ -157,7 +188,7 @@ export function estimateRun(
         } else {
           const n = expected(s, def.inputs, values);
           if (n === null) estimated = true;
-          call(a, () => node.estimate(partial(w, scope, false) as Obj), n ?? 1);
+          call(a, () => node.estimate(partial(w, scope, false) as Obj), n ?? 1, n ?? WORKFLOW_LIMITS.maxMapItems);
         }
         continue;
       }
@@ -183,7 +214,10 @@ export function estimateRun(
   const llmUsd = sum("app");
   const paidUsd = sum("key");
   const count = Math.max(1, items?.length ?? 0);
-  return { usd, llmUsd, paidUsd, estimated, items: count, steps, text: runEstimateText({ usd, llmUsd, paidUsd, estimated, items: count }) };
+  return {
+    estimate: { usd, llmUsd, paidUsd, estimated, items: count, steps, text: runEstimateText({ usd, llmUsd, paidUsd, estimated, items: count }) },
+    appWorstUsd: round6(appWorst),
+  };
 }
 
 /** the run's one line: "≈ $0.87 · your key $0.86 · app $0.01" — QP1 (2026-10-21): "quoted on your key $1.76" when every

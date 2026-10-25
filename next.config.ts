@@ -59,6 +59,37 @@ const nextConfig: NextConfig = {
     "/api/workflows": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/webhooks/runpod": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/swap/status": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    // H1 lockdown (2026-10-24, scaling P10): routes whose module graph reaches sharp (statically: wan/media.ts,
+    // swapPrompt.ts, haiku/sight.ts) or runs the workflow engine, and had no entry. /api/reviews — Queue / Send run the
+    // workflow handlers in-process (reviews/store.ts imports them: the nodes load sharp, measure / trim / posters spawn
+    // ffmpeg). /api/trending/mark — copyItemMedia (posters: ffmpeg) + mcp/tools/trending → read.ts → trimServer →
+    // wan/media (sharp). /api/characters (every route under it: assets → nodes/character → … → wan/media; uses →
+    // runpodWorkers → swapStart → swapPrompt), /api/search (search/deps → runpodWorkers → swapStart → swapPrompt),
+    // /api/models/estimate (models/validate → upscaleStart → wan/media) — sharp only (none spawns ffmpeg).
+    "/api/reviews": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/trending/mark": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/characters": [...SHARP_LINUX],
+    "/api/search": [...SHARP_LINUX],
+    "/api/models/estimate": [...SHARP_LINUX],
+  },
+  // H1 lockdown (2026-10-24, security audit S6): the non-breaking header set, on every path. No frames (the app is
+  // never framed: clickjacking of the spend buttons), no plugins, no <base> hijack, no MIME sniffing, the referrer cut to
+  // the origin across sites, and no camera / microphone / location (the app uses none — the voice sample is a file).
+  // NOT a script-src CSP yet: Next's inline bootstrap scripts and THEME_BOOT (layout.tsx) need a nonce first — a
+  // follow-up (opus5-changes/2026-10-24-hardening/h1/NOTES.md).
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
+    ];
   },
   // R4 flip: the redesign moved from the /next preview routes to the bare
   // routes. Old bookmarks keep working. (Redirects run before middleware, so

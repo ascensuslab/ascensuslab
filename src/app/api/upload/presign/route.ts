@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createAdminClient } from "@/lib/supabase/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
-import { r2Client } from "@/lib/r2";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
+import { bareType, mediaExt, mediaFamilyOf, mediaTypeRefusal, type MediaFamily } from "@/lib/mediaTypes";
+import { presignSigning, r2Client } from "@/lib/r2";
 import { characterPrefix, ownsCharacter, readUuid } from "@/lib/charactersServer";
 import { readPosterFor } from "@/lib/posterServer";
 import { PRESIGN_SCOPE_KINDS, type PresignScope } from "@/lib/uploadClient";
@@ -29,6 +30,10 @@ import { wardrobePrefix } from "@/lib/wardrobeServer";
 // caller's folder (posterServer.readPosterFor: the key's second segment is the
 // user id); no filename / type / scope with it. Presigned PUTs carry no
 // Cache-Control (it would become a signed header the browser must send — r2.ts).
+// H1 lockdown (2026-10-24, security audit S2): the type must be on the media allowlist (lib/mediaTypes: raster
+// pictures and videos here — no SVG, HTML, XML, octet-stream; refused in words), the key's extension is the TYPE's
+// (never the filename's — `filename` is no longer read), and the Content-Type is a SIGNED header (r2.presignSigning):
+// the PUT must send exactly the type signed, so a picture cannot be stored as text/html.
 
 /** A wardrobe scope → its folder under wardrobe/{user}/ (one per wardrobe kind). */
 const WARDROBE_FOLDER: Record<Exclude<PresignScope["kind"], "refs">, string> = {
@@ -37,16 +42,17 @@ const WARDROBE_FOLDER: Record<Exclude<PresignScope["kind"], "refs">, string> = {
   misc: "misc",
 };
 
+/** what this route takes (audio rides as a data: URI in the app; the MCP's presign takes it too) */
+const PRESIGN_FAMILIES: readonly MediaFamily[] = ["image", "video"];
 const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
 
-    const { filename, type, size, scope, posterFor } = (await req.json()) as {
-      filename?: string;
+    const { type, size, scope, posterFor } = (await req.json()) as {
       type?: string;
       size?: number;
       scope?: unknown;
@@ -58,13 +64,14 @@ export async function POST(req: NextRequest) {
       if (!p.ok) return NextResponse.json({ error: p.error }, { status: 400 });
       return NextResponse.json(await signedPut(p.key, "image/jpeg", p.bytes));
     }
-    const contentType = type?.trim() ?? "";
+    // H1 (S2): only the media allowlist (lib/mediaTypes — no SVG / HTML / XML / octet-stream), signed for the bare type;
+    // the key's extension is the TYPE's, never the client's filename
+    const refused = mediaTypeRefusal(type, PRESIGN_FAMILIES);
+    if (refused) return NextResponse.json({ error: refused }, { status: 400 });
+    const contentType = bareType(type);
     const bytes = Number(size);
-    const isVideo = contentType.startsWith("video/");
-    const isImage = contentType.startsWith("image/");
-    if (!isVideo && !isImage) {
-      return NextResponse.json({ error: "only image/* or video/* uploads" }, { status: 400 });
-    }
+    const isVideo = mediaFamilyOf(contentType) === "video";
+    const isImage = mediaFamilyOf(contentType) === "image";
     const cap = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
     if (!Number.isFinite(bytes) || bytes <= 0 || bytes > cap) {
       return NextResponse.json(
@@ -95,8 +102,7 @@ export async function POST(req: NextRequest) {
         folder = `${wardrobePrefix(user.id)}/${WARDROBE_FOLDER[s.kind as keyof typeof WARDROBE_FOLDER]}`;
       }
     }
-    const ext = (filename?.match(/\.[a-z0-9]{1,8}$/i)?.[0] ?? (isVideo ? ".mp4" : ".png")).toLowerCase();
-    const key = `${folder}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
+    const key = `${folder}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${mediaExt(contentType)}`;
     return NextResponse.json(await signedPut(key, contentType, bytes));
   } catch (err) {
     return failed(err);
@@ -113,7 +119,7 @@ async function signedPut(key: string, contentType: string, bytes: number): Promi
       ContentType: contentType,
       ContentLength: bytes,
     }),
-    { expiresIn: 600 },
+    { expiresIn: 600, ...presignSigning() },
   );
   const base = process.env.CLOUDFLARE_R2_PUBLIC_URL ?? "https://storage.realstagram.ai";
   return { uploadUrl, publicUrl: `${base.replace(/\/$/, "")}/${key}` };

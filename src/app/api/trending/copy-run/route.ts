@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { getSource } from "@/lib/trending/source";
@@ -19,8 +19,8 @@ import { CopyRunError, copyPrice, copyRun, readCopyReq } from "@/lib/trending/co
 export const maxDuration = 300;
 
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const read = readCopyReq(await req.json().catch(() => null));
   if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400 });
   try {
@@ -35,8 +35,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const id = req.nextUrl.searchParams.get("id") ?? "";
   if (!ITEM_ID_RE.test(id)) return NextResponse.json({ error: "Send ?id=<a feed item's id>." }, { status: 400 });
   try {

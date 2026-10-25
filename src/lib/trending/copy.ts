@@ -33,6 +33,7 @@ import * as dns from "node:dns";
 import { isIP } from "node:net";
 import { IMMUTABLE_CACHE, R2_BUCKET, R2_PUBLIC, r2Client } from "@/lib/r2";
 import { isOwnStorageUrl } from "@/lib/media";
+import { mediaType, typeOfExt } from "@/lib/mediaTypes";
 import { posterUrlOf } from "@/lib/poster";
 import { ensurePoster } from "@/lib/posterServer";
 import { parallel } from "@/lib/parallel";
@@ -259,7 +260,10 @@ async function copyOne(keyFor: KeyFor, item: TrendingItem, n: number): Promise<T
     await res.body?.cancel().catch(() => {});
     throw new TrendingSourceError(`Fetching file ${n + 1} from the feed failed (HTTP ${res.status}).`, 502);
   }
-  const type = /^(video|image)\//i.test(m.content_type) ? m.content_type : (res.headers.get("content-type") ?? "application/octet-stream");
+  // H1 (S2): stored only as a media type of the allowlist — the feed's declared one, else the answer's, else the key's
+  // extension's (an HTML error page or an SVG served for a picture is stored as the picture type: inert, never text/html)
+  const declared = /^(video|image)\//i.test(m.content_type) ? m.content_type : (res.headers.get("content-type") ?? "");
+  const type = mediaType(declared, ["image", "video"]) ?? typeOfExt(key.split(".").pop()) ?? (m.kind === "video" ? "video/mp4" : "image/jpeg");
   let bytes: number;
   try {
     bytes = await streamToR2(res, key, type, n);

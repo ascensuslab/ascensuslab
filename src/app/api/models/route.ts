@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { isCatalogKind, listCatalog, refreshPrices, snapshotSyncedAt } from "@/lib/models/catalog";
 import type { ModelListAnswer } from "@/lib/models/types";
 
@@ -15,8 +15,8 @@ const NO_STORE = { "Cache-Control": "no-store" };
 
 export async function GET(req: NextRequest) {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
     const sp = req.nextUrl.searchParams;
     const all = ["1", "true", "yes"].includes((sp.get("all") ?? "").toLowerCase());
     const kind = sp.get("kind")?.trim().toLowerCase() || undefined;

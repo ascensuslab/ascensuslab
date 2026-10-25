@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { forUseName, forUseOptions } from "@/lib/charactersUses";
 
 // What a character picture can be for (Hairline U5 — README §6 "References"; D8): the reference tiles' tags and menu.
@@ -10,8 +10,8 @@ import { forUseName, forUseOptions } from "@/lib/charactersUses";
 const MAX_TAGS = 60;
 
 export async function GET(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   try {
     const tags = (req.nextUrl.searchParams.get("tags") ?? "")
       .split(",")

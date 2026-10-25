@@ -809,15 +809,17 @@ const runFields = (v: Any) => JSON.stringify({ kind: v.kind, model: v.model, run
   };
   const k = await sign({ filename: "Voice Take.MP3", contentType: "audio/mpeg", sizeBytes: 4_000_000 });
   check("H presign: an mp3 → uploads/{user}/<time>-<rand>.mp3 (signed locally, no request)", new RegExp(`^uploads/${UID}/\\d{13}-[0-9a-f]{8}\\.mp3$`).test(k) && fetched.length === 0, k);
-  check("H presign: audio without an extension → .mp3; a wav keeps .wav", (await sign({ filename: "take", contentType: "audio/wav", sizeBytes: 9 })).endsWith(".mp3") &&
-    (await sign({ filename: "t.wav", contentType: "audio/wav", sizeBytes: 9 })).endsWith(".wav"));
+  // H1 (2026-10-24, S2): the key's extension is the TYPE's (never the filename's) — a wav is .wav with or without one
+  check("H presign: audio's extension is its type's: a wav → .wav (no extension or another one); an mp3 → .mp3", (await sign({ filename: "take", contentType: "audio/wav", sizeBytes: 9 })).endsWith(".wav") &&
+    (await sign({ filename: "t.mp3", contentType: "audio/wav", sizeBytes: 9 })).endsWith(".wav") && (await sign({ filename: "t", contentType: "audio/mpeg", sizeBytes: 9 })).endsWith(".mp3"));
   check("H presign: audio is capped at 50 MB", PRESIGN_MAX_AUDIO_BYTES === 50 * 1024 * 1024 &&
     (await sign({ filename: "a.mp3", contentType: "audio/mpeg", sizeBytes: 50 * 1024 * 1024 })).startsWith(`uploads/${UID}/`) &&
     (await sign({ filename: "a.mp3", contentType: "audio/mpeg", sizeBytes: 50 * 1024 * 1024 + 1 })) === "ERR file must be 1 byte – 50 MB");
   check("H presign: audio into the wardrobe or a character's refs → refused (pictures only)",
     (await sign({ filename: "a.mp3", contentType: "audio/mpeg", sizeBytes: 9, scope: { kind: "misc" } })) === "ERR the wardrobe takes pictures" &&
     (await sign({ filename: "a.mp3", contentType: "audio/mpeg", sizeBytes: 9, scope: { kind: "refs", characterId: ELENA } })) === "ERR a character's files are pictures");
-  check("H presign: anything else is still refused, in the new words", (await sign({ filename: "a.pdf", contentType: "application/pdf", sizeBytes: 9 })) === "ERR only image/*, video/* or audio/* uploads" &&
+  // H1 (2026-10-24, S2): the media allowlist's words (lib/mediaTypes)
+  check("H presign: anything else is still refused, in the new words", (await sign({ filename: "a.pdf", contentType: "application/pdf", sizeBytes: 9 })) === "ERR PDF files are not taken — upload a picture (PNG, JPEG or WebP), a video (MP4, MOV or WebM) or a sound (MP3, WAV or M4A)." &&
     (await sign({ filename: "a.png", contentType: "image/png", sizeBytes: 33 * 1024 * 1024 })) === "ERR file must be 1 byte – 32 MB");
   const shape = z.object(read.READ_SHAPES.presign_upload as unknown as z.ZodRawShape);
   check("H presign_upload's schema takes audio/*, still not application/*", shape.safeParse({ filename: "v.mp3", content_type: "audio/mpeg", size_bytes: 10 }).success &&

@@ -8,7 +8,9 @@
 // minItems / maxItems, null where it is not nullable, and every file: one of the caller's own files on our
 // storage (ownStoragePathError: <uploads|generations|characters|wardrobe>/<user>/…) or a data: URI (base64,
 // ≤ 3 MB each and ≤ 3 MB together); a file whose type (the data: URI's, or the URL's extension when it has a known
-// one) is another kind than the slot takes is refused too. `body` = the forced values + the given ones in
+// one) is another kind than the slot takes is refused too. H1 (2026-10-24, S2): a data: URI's type must be on the media
+// allowlist (lib/mediaTypes — an "any" slot takes pictures, videos and sound only; SVG, HTML, XML, octet-stream or no
+// type → refused in words), since run.ts stores it on our storage (served on the app's site) before the provider call. `body` = the forced values + the given ones in
 // FieldSpec order, `model` first; a REQUIRED input left out that has a schema default is sent with that default
 // (h3 requires resolution + duration and documents both defaults — refusing them would only make the caller copy
 // them). The run core appends webhook_url. `uploads` lists every file value (own URL or data: URI) for the run
@@ -35,6 +37,7 @@
 //   "priced when it runs".
 // `text` is the page's phrasing: "1080P · Sound disabled · $0.0952 /s × 5 s ≈ $0.48".
 
+import { MEDIA_FAMILIES, mediaTypeRefusal } from "@/lib/mediaTypes";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import type { CatalogModel, FieldSpec, ModelEstimate, PriceRow } from "./types";
 
@@ -114,6 +117,13 @@ export function validateInputs(model: CatalogModel, inputs: unknown, opts: { use
       const k = MEDIA_KIND(d.type);
       if (accept !== "any" && k && k !== accept) {
         errors.push(`${where} takes ${article(accept)} (got ${d.type})`);
+        return null;
+      }
+      // H1 (S2): the bytes are stored on our storage before the provider sees them — only the media allowlist
+      // (no SVG / HTML / XML / octet-stream / no type), an "any" slot included
+      const refused = mediaTypeRefusal(d.type, accept === "any" ? MEDIA_FAMILIES : [accept]);
+      if (refused) {
+        errors.push(`${where}: ${refused}`);
         return null;
       }
       dataBytes += d.bytes;

@@ -6,7 +6,7 @@
 //     are the service role scoped to the caller (src/lib/search/server.ts). Nothing is written, nothing is spent.
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { isGroupKey, parseQuery } from "@/lib/search/model";
 import { searchAll, suggestions } from "@/lib/search/server";
@@ -15,8 +15,8 @@ import { searchDeps } from "@/lib/search/deps";
 const NO_STORE = { "Cache-Control": "no-store" };
 
 export async function GET(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   try {
     const sp = req.nextUrl.searchParams;
     const p = parseQuery(sp.get("q") ?? "");

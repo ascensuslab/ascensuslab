@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { isOwnStorageUrl } from "@/lib/media";
-import { R2_PUBLIC } from "@/lib/r2";
+import { isUnderStoragePrefix } from "@/lib/storagePath";
 import { WARDROBE_FOLDER_ERROR, isWardrobeKind, normalizeFolder } from "@/lib/wardrobe";
 import {
   WARDROBE_BAD_KIND,
@@ -71,8 +71,8 @@ function readPx(v: unknown): number | null | undefined {
 }
 
 export async function GET(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   if (req.nextUrl.searchParams.get("library") === "1") {
     try {
       const admin = createAdminClient();
@@ -92,8 +92,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const body = await req.json().catch(() => null);
   if (!isObj(body)) return bad(NO_BODY);
   if (body.createFolder !== undefined) {
@@ -116,7 +116,8 @@ export async function POST(req: NextRequest) {
   const height = readPx(body.height);
   if (width === undefined || height === undefined) return bad(BAD_SIZE);
   const url = body.url;
-  if (!isOwnStorageUrl(url) || !url.startsWith(`${R2_PUBLIC()}/${wardrobePrefix(user.id)}/`)) return bad(BAD_URL);
+  // H1 (S7): parsed (lib/storagePath) — "…/wardrobe/<me>/%2e%2e/<victim>/…" no longer passes a raw prefix compare
+  if (!isOwnStorageUrl(url) || !isUnderStoragePrefix(url, wardrobePrefix(user.id).split("/"))) return bad(BAD_URL);
   // the Library's pre-flight (Hairline E3; Fable's glue 2026-10-13): JPEG / PNG / WebP, ≥ 240 × 240, read from the file —
   // a bad picture is refused in words and nothing is written; the size stored is the file's own
   const pic = await checkLibraryPicture(url);
@@ -142,8 +143,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const body = await req.json().catch(() => null);
   if (!isObj(body)) return bad(NO_BODY);
   if (body.renameFolder !== undefined) return renameFolder(user.id, body.renameFolder);
@@ -185,8 +186,8 @@ async function renameFolder(userId: string, raw: unknown) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const body = await req.json().catch(() => null);
   const id = readWardrobeId(isObj(body) ? body.id : undefined);
   if (!id) return NextResponse.json(NOT_FOUND, { status: 404 });

@@ -344,8 +344,9 @@ const putVideo = (key: string, body: Buffer, type = "video/mp4") => bucket.set(k
   check("C ffmpeg could not → 502 { error: \"the still could not be made\" }", bad.status === 502 && "error" in bad && bad.error === "the still could not be made", bad);
 
   const route = readFileSync(join(ROOT, "src/app/api/media/poster/route.ts"), "utf8");
-  check("C the route: requireUser → unauthorized, the core, the 302, the JSON refusal, maxDuration 60, GET only",
-    /const user = await requireUser\(\);\s*if \(!user\) return unauthorized\(\);/.test(route) &&
+  // H1 (2026-10-24, S5): the gate is requireActiveUser (401 · 403 deactivated · 503), its refusal answered as is
+  check("C the route: requireActiveUser → its refusal, the core, the 302, the JSON refusal, maxDuration 60, GET only",
+    /const \{ user, refusal \} = await requireActiveUser\(\);\s*if \(!user\) return refusal;/.test(route) &&
     /posterRouteAnswer\(user\.id, req\.nextUrl\.searchParams\.get\("src"\)\)/.test(route) &&
     /NextResponse\.redirect\(answer\.location, 302\)/.test(route) && /NextResponse\.json\(\{ error: answer\.error \}, \{ status: answer\.status \}\)/.test(route) &&
     /export const maxDuration = 60;/.test(route) && /export async function GET\(/.test(route) && !/export async function (POST|PUT|DELETE)/.test(route));
@@ -377,7 +378,7 @@ const putVideo = (key: string, body: Buffer, type = "video/mp4") => bucket.set(k
   check("D posterFor: a character's clip, a fragment, exactly 2 MB", max.ok && max.key === `characters/${U}/${G}/videos/${OTHER}/output_0.mp4.poster.jpg`, max);
 
   const route = readFileSync(join(ROOT, "src/app/api/upload/presign/route.ts"), "utf8");
-  const auth = route.indexOf("if (!user) return unauthorized();");
+  const auth = route.indexOf("if (!user) return refusal;"); // H1 (S5): requireActiveUser's gate
   const branch = route.indexOf("if (posterFor !== undefined)");
   check("D the presign route: posterFor read after the auth, refused 400 with the words, signed as image/jpeg with the size",
     auth > 0 && branch > auth && /readPosterFor\(posterFor, size, user\.id\)/.test(route) &&

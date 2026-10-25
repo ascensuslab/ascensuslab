@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { withCopies } from "@/lib/trending/copies";
 import { withSaved } from "@/lib/saved/store";
 import { TrendingSourceError, getSource } from "@/lib/trending/source";
@@ -15,8 +15,8 @@ import { TRENDING_MAX_LIMIT, type TrendingProfileReelsAnswer } from "@/lib/trend
 const CURSOR_RE = /^[\x21-\x7e]{1,512}$/;
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ handle: string }> }) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const handle = (await params).handle.trim().replace(/^@/, "");
   if (!HANDLE_RE.test(handle)) return NextResponse.json({ error: "bad handle" }, { status: 400 });
   const sp = req.nextUrl.searchParams;

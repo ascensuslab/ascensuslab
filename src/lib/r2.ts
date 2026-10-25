@@ -1,5 +1,6 @@
 import { DeleteObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
+import { bareType, isStorableType } from "@/lib/mediaTypes";
 import { DEFAULT_EXT, EXT_BY_TYPE, type ModelKind } from "@/lib/models/types";
 
 // Shared server-side R2 (S3) client. Lazy singleton like everywhere else.
@@ -11,6 +12,15 @@ import { DEFAULT_EXT, EXT_BY_TYPE, type ModelKind } from "@/lib/models/types";
 // Rule covers those objects.
 // Models (2026-10-06, docs/MODELS.md): putBytesToR2 (a run's `data:` inputs, stored before the row) and
 // mirrorUrlToR2 (a run's outputs, any kind: the key's extension comes from what the file IS) — both immutable.
+// H1 lockdown (2026-10-24, security audit S2): the public bucket is served on the app's own site, so its writers here
+// take only STORABLE types (lib/mediaTypes: the media allowlist + the app's zip / JSON / glb) — putBytesToR2 and
+// streamUrlToR2 refuse anything else (an Error, nothing written); mirrorUrlToR2 never stores a provider's other type
+// (mirrorFileType: an SVG / HTML / text answer is stored as its extension's media type). Callers, inventoried: the
+// model run's data: inputs (allowlisted by validate.ts first), haiku/sight + trending/outfitPick (image/jpeg), wanSettle
+// (image/jpeg · video/mp4 · the mirrors). The other public writers name a fixed type themselves: posterServer
+// (image/jpeg), trimServer (video/mp4), zipServer (application/zip), trending/copy (its media type, checked there).
+// presignSigning(): the presigned PUT's Content-Type becomes a SIGNED header (the presigner leaves it unsigned by
+// default, so a client could PUT text/html on a URL signed for image/png).
 
 let _s3: S3Client | null = null;
 export function r2Client(): S3Client {
@@ -25,6 +35,18 @@ export function r2Client(): S3Client {
     });
   }
   return _s3;
+}
+
+/** getSignedUrl's options that SIGN the Content-Type of a presigned PUT (see the header): the PUT must send exactly the
+ *  type it was signed for. A fresh Set per call (the presigner mutates its option sets). */
+export const presignSigning = (): { signableHeaders: Set<string> } => ({ signableHeaders: new Set(["content-type"]) });
+
+/** The last guard (see the header): throws unless `contentType` may be stored in the public bucket. → the bare type */
+export function storableTypeOrThrow(contentType: unknown, key: string): string {
+  if (!isStorableType(contentType)) {
+    throw new Error(`not stored: ${bareType(contentType) || "a file with no type"} is not taken on our storage (${key.split("/").pop()})`);
+  }
+  return bareType(contentType);
 }
 
 /** Cache-Control on every object a server writer puts (see the header). */
@@ -48,15 +70,23 @@ export async function streamUrlToR2(
   key: string,
   contentType?: string,
 ): Promise<{ url: string; bytes: number }> {
+  if (contentType !== undefined) storableTypeOrThrow(contentType, key);
   const res = await fetch(sourceUrl);
   if (!res.ok || !res.body) throw new Error(`fetch ${res.status}`);
+  let type: string;
+  try {
+    type = storableTypeOrThrow(contentType ?? res.headers.get("content-type") ?? "", key);
+  } catch (e) {
+    await res.body.cancel().catch(() => {});
+    throw e;
+  }
   const upload = new Upload({
     client: r2Client(),
     params: {
       Bucket: R2_BUCKET(),
       Key: key,
       Body: res.body,
-      ContentType: contentType ?? res.headers.get("content-type") ?? "application/octet-stream",
+      ContentType: type,
       CacheControl: IMMUTABLE_CACHE,
     },
   });
@@ -68,12 +98,13 @@ export async function streamUrlToR2(
 /** Put bytes this server already holds under `key` (a model run's `data:` input — docs/MODELS.md), immutable
  *  like every server writer. → the public URL and the byte count. Throws when the storage refuses. */
 export async function putBytesToR2(key: string, bytes: Buffer, contentType: string): Promise<{ url: string; bytes: number }> {
+  const type = storableTypeOrThrow(contentType, key);
   await r2Client().send(
     new PutObjectCommand({
       Bucket: R2_BUCKET(),
       Key: key,
       Body: bytes,
-      ContentType: contentType || "application/octet-stream",
+      ContentType: type,
       CacheControl: IMMUTABLE_CACHE,
     }),
   );
@@ -91,7 +122,9 @@ const VAGUE_TYPES = new Set(["", "application/octet-stream", "binary/octet-strea
 /** A mirrored output's extension and stored content type (pure — the golden pins it): a content type
  *  EXT_BY_TYPE knows → its extension; octet-stream / unknown → the URL path's extension when it is a known
  *  one ("jpeg" = "jpg") → else the kind's default (DEFAULT_EXT). The stored type is the declared one unless
- *  it says nothing (octet-stream), then the extension's — so the browser renders a picture as a picture. */
+ *  it says nothing (octet-stream), then the extension's — so the browser renders a picture as a picture.
+ *  H1 (S2): a declared type that is not STORABLE (image/svg+xml, text/html, …) is never kept — the extension's type
+ *  stands in (an SVG answer for a picture model is stored as output_0.png, image/png: inert). */
 export function mirrorFileType(declared: string, url: string, kind: ModelKind): { ext: string; contentType: string } {
   const type = declared.split(";")[0].trim().toLowerCase();
   let ext = EXT_BY_TYPE[type];
@@ -106,7 +139,7 @@ export function mirrorFileType(declared: string, url: string, kind: ModelKind): 
     const known = fromPath === "jpeg" ? "jpg" : fromPath;
     ext = known && TYPE_BY_EXT[known] ? known : DEFAULT_EXT[kind];
   }
-  return { ext, contentType: VAGUE_TYPES.has(type) ? (TYPE_BY_EXT[ext] ?? "application/octet-stream") : type };
+  return { ext, contentType: VAGUE_TYPES.has(type) || !isStorableType(type) ? (TYPE_BY_EXT[ext] ?? "application/octet-stream") : type };
 }
 
 /** Mirror a model run's output to `<keyBase>.<ext>` (the settle's `<r2_prefix>/output_<i>` — docs/MODELS.md):
@@ -122,6 +155,12 @@ export async function mirrorUrlToR2(
   if (!res.ok || !res.body) throw new Error(`fetch ${res.status}`);
   const { ext, contentType } = mirrorFileType(res.headers.get("content-type") ?? "", url, kind);
   const key = `${keyBase}.${ext}`;
+  try {
+    storableTypeOrThrow(contentType, key);
+  } catch (e) {
+    await res.body.cancel().catch(() => {});
+    throw e;
+  }
   let bytes = 0;
   const counted = res.body.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({

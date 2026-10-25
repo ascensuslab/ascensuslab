@@ -11,10 +11,17 @@
 //      /api/video ships, `npm run wan:golden`), the 20 000-character cap, wanSettings (the clip + video ≤ 30 s
 //      rule) and Atlas's estimate (estWanUsd). A job compose refuses comes back as a blocker, with the analysis.
 // src/lib/wan/** is read-only here.
+// H2 (2026-10-24, spend caps — docs/MCP_CHEATSHEET.md "Spend caps (H2)"): step 2 also claims PROMPT_EST_USD of the app's
+// daily cap (src/lib/appSpend.ts — the writer runs on the app's key), and after step 3 BOTH claims are CHARGED at the
+// call's real cost (analysis.usd; the estimate when the call threw): the token's (guard.ts chargeClaims — it counts for
+// the rest of the UTC day, no longer refilling every 6 min: audit F6) and the app's (settleAppSpend). A refusal of the
+// app's cap spends nothing and frees the token's claim.
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { claimAppSpend, settleAppSpend } from "@/lib/appSpend";
 import { analyzeOwnClip, type AnalyzedClip } from "@/lib/mcp/analyzeClip";
+import { chargeClaims, guardSpendCtx, releaseClaims } from "@/lib/mcp/guard";
 import { answer } from "@/lib/mcp/tools/read";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import { buildWanJob, wanJobFields, type WanJobBuild, type WanJobInput } from "@/lib/mcp/wanJobBuild";
@@ -102,8 +109,31 @@ export async function writeVideoPrompt(ctx: McpCtx, args: WritePromptArgs, deps:
   }
   if (!built.job.clip || !built.job.characters.length) throw new McpRefusal("Nothing was spent — the job has no clip or no character.");
   await ctx.guard.assertCanSpend(PROMPT_EST_USD, "prompt");
+  // H2: the app's daily cap — a claim of the estimate (a guard createGuard did not make checks nothing: guardSpendCtx)
+  const app = guardSpendCtx(ctx.guard);
+  let appClaim: string | null = null;
+  if (app) {
+    const c = await claimAppSpend(app.db, app.userId, PROMPT_EST_USD, "prompt", `token:${ctx.tokenId}`, app.now());
+    if (!c.ok) {
+      await releaseClaims(ctx.guard); // nothing is spent: the token's claim frees at once
+      throw new McpRefusal(c.error);
+    }
+    appClaim = c.claimId;
+  }
+  /** both claims charged at what the call cost (F6: they count for the rest of the UTC day, not 6 min) */
+  const charge = async (usd: number) => {
+    await Promise.all([chargeClaims(ctx.guard, usd), ...(app && appClaim ? [settleAppSpend(app.db, app.userId, appClaim, usd)] : [])]);
+  };
   const deadline = (ctx.deadlineMs ?? Date.now() + 280_000) - 5_000;
-  const analyzed = await deps.analyze(built.job, deadline);
+  let analyzed: AnalyzedClip;
+  try {
+    analyzed = await deps.analyze(built.job, deadline);
+  } catch (e) {
+    await charge(PROMPT_EST_USD); // the call may have been billed: the estimate stands
+    throw e;
+  }
+  const spent = analyzed.result.usd;
+  await charge(typeof spent === "number" && Number.isFinite(spent) && spent >= 0 ? spent : PROMPT_EST_USD);
   return {
     character_id: built.characterId,
     ...promptFromAnalysis(built.job, analyzed, { resolution, duration, ratio, audio }),

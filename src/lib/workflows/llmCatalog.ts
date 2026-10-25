@@ -15,6 +15,13 @@
 //       images × 1,000 + videoSeconds × 300 prompt tokens, maxTokens ?? 1,024 completion tokens, × the per-M prices
 //       (+ the per-request price when the model has one). Always `estimated: true` (the real cost is the call's).
 //   llmSnapshotSyncedAt() — "prices as of"
+// H2 (2026-10-24, spend caps — opus5-changes/2026-10-24-hardening/BRIEFS.md): the app's daily cap claims each call's
+// worst case. Every listable model runs (Daniel, 2026-10-25: "any model can be run" — the curated-only rule was removed).
+//   worstLlmUsd(model, input) — the guard's figure (the app's daily cap, src/lib/appSpend.ts): the same token rule, the
+//       completion at max_tokens when the step sets one, else at LLM_ASSUMED_MAX_TOKENS — the call then sends no
+//       max_tokens (the model's own limit; the parity goldens pin those bytes), so this is the ceiling the cap assumes;
+//       worstAnyCuratedLlmUsd = the priciest curated model's (a model given as a reference, before the run resolves it —
+//       the step's own claim then prices the model it resolved to).
 
 import snapshotJson from "./llm.snapshot.json";
 import curatedJson from "./llm-curated.json";
@@ -86,6 +93,10 @@ export function listLlmModels(opts: LlmListOptions = {}): LlmModel[] {
 export const getLlmModel = (id: string): LlmModel | null => BY_ID.get(id) ?? null;
 export const llmSnapshotSyncedAt = (): string => SNAPSHOT.syncedAt;
 
+// ── H2: the worst case ───────────────────────────────────────────────────────────────────────────────────────
+/** the completion the worst case assumes when a step asks no max_tokens */
+export const LLM_ASSUMED_MAX_TOKENS = 32_000;
+
 // ── the estimate ─────────────────────────────────────────────────────────────────────────────────────────────
 export const LLM_TOKENS = { charsPerToken: 4, perImage: 1000, perVideoSecond: 300, defaultMaxTokens: 1024 } as const;
 
@@ -115,4 +126,14 @@ export function estimateLlmUsd(model: string | LlmModel | null | undefined, inpu
   const rate = m.free ? "free" : `${fmtRate(p.prompt)} / ${fmtRate(p.completion)} per M tokens${p.request ? ` + ${fmtRate(p.request)} a call` : ""}`;
   const text = `${m.name} · ${rate} × ${fmtCount(prompt)} in + ${fmtCount(completion)} out ≈ ${fmtUsd(usd)}`;
   return { usd, estimated: true, text, tokens };
+}
+
+/** H2: the most one call can cost the app (the cap's figure — the header): max_tokens when given, else the ceiling */
+export function worstLlmUsd(model: string | LlmModel | null | undefined, input: LlmEstimateInput = {}): number {
+  const max = nonNeg(input.maxTokens);
+  return estimateLlmUsd(model, { ...input, maxTokens: max > 0 ? Math.ceil(max) : LLM_ASSUMED_MAX_TOKENS }).usd;
+}
+/** H2: the worst case of a call whose model is not known yet (a reference): the priciest curated model's */
+export function worstAnyCuratedLlmUsd(input: LlmEstimateInput = {}): number {
+  return CURATED_LIST.reduce((top, m) => Math.max(top, worstLlmUsd(m, input)), 0);
 }

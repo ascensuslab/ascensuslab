@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { markSent, readIds, userDisplayName } from "@/lib/jobNotesServer";
 
 // The "sent" mark (2026-10-06, opus5-changes/2026-10-07-models/g-sent-notes — Daniel: "we can have like a 'what got
@@ -16,8 +16,8 @@ import { markSent, readIds, userDisplayName } from "@/lib/jobNotesServer";
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
     const body: unknown = await req.json().catch(() => null);
     const b = body && typeof body === "object" ? (body as { ids?: unknown; sent?: unknown }) : {};
     const ids = readIds(b.ids);

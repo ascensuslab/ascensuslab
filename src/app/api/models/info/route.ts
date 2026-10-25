@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { getCatalogEntry, getModel, getModelReadme } from "@/lib/models/catalog";
 import type { ModelInfoAnswer } from "@/lib/models/types";
 
@@ -14,8 +14,8 @@ const NO_STORE = { "Cache-Control": "no-store" };
 
 export async function GET(req: NextRequest) {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
     const id = req.nextUrl.searchParams.get("model")?.trim() ?? "";
     if (!id) return NextResponse.json({ error: "send ?model=<model id>" }, { status: 400, headers: NO_STORE });
     if (!getCatalogEntry(id)) return NextResponse.json({ error: "unknown model" }, { status: 404, headers: NO_STORE });

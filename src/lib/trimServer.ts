@@ -10,6 +10,10 @@
 // read from the temp file this function just wrote — no second trip through the storage); a still that
 // could not be made is logged and never fails the trim. (The Board and its route were removed that day;
 // /api/video/trim and the MCP trim tools are the callers.)
+// H1 lockdown (2026-10-24, security audit S7 + S11): the source must be one of THE CALLER's files on our storage, or a
+// shared trending copy (lib/storagePath.isOwnStorageFile — ownStoragePathError's rule, parsed; before, any file on our storage
+// passed: the route's header promised "one of the user's storage files" but checked only the origin), and ffmpeg may
+// open only http(s) (-protocol_whitelist, as posterServer's remote read and haiku/sight do).
 
 import { spawn } from "node:child_process";
 import { readFile, stat, unlink } from "node:fs/promises";
@@ -18,6 +22,7 @@ import { join } from "node:path";
 import ffmpegPath from "ffmpeg-static";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { isOwnStorageUrl } from "@/lib/media";
+import { isOwnStorageFile } from "@/lib/storagePath";
 import { ensurePoster } from "@/lib/posterServer";
 import { IMMUTABLE_CACHE, r2Client, R2_BUCKET, R2_PUBLIC } from "@/lib/r2";
 import { CLIP_MAX_SECONDS } from "@/lib/wan/compose";
@@ -48,11 +53,13 @@ export class TrimError extends Error {
   }
 }
 
-/** The Board's own-storage check (null = fine): never let a trim fetch arbitrary hosts. */
-function trimUrlError(url: string): string | null {
+/** The Board's own-storage check (null = fine): never let a trim fetch arbitrary hosts. With `userId` (trimClip — H1,
+ *  S7): one of that user's own files or a shared trending copy (isOwnStorageFile), never another user's. */
+function trimUrlError(url: string, userId?: string): string | null {
   if (!url.startsWith(R2_PUBLIC() + "/") || url.length > 600 || url.includes("..")) {
     return "url must be one of your storage files";
   }
+  if (userId !== undefined && !isOwnStorageFile(url, userId)) return "url must be one of your storage files";
   return null;
 }
 
@@ -82,7 +89,7 @@ export async function trimClip(opts: {
 }): Promise<TrimResult> {
   const { userId, url, start, seconds: dur } = opts;
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(userId)) throw new Error("bad user id");
-  const urlErr = trimUrlError(url);
+  const urlErr = trimUrlError(url, userId);
   if (urlErr) throw new TrimError(400, urlErr);
   if (!Number.isFinite(start) || !Number.isFinite(dur) || start < 0 || dur <= 0) {
     throw new TrimError(400, "bad trim range");
@@ -100,6 +107,8 @@ export async function trimClip(opts: {
     // -ss before -i + re-encode = frame-accurate; identical to the local tool.
     const args = [
       "-y",
+      // H1 (S11): the source is a remote own-storage URL — ffmpeg opens http(s) and nothing else (no file:, no concat:)
+      "-protocol_whitelist", "http,https,tcp,tls",
       "-ss", start.toFixed(3),
       "-f", demuxer,
       "-i", url,

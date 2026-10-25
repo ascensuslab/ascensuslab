@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser, unauthorized } from "@/lib/apiRoute";
+import { requireActiveUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { ITEM_ID_RE } from "@/lib/trending/shape";
@@ -21,8 +21,8 @@ export const maxDuration = 120;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const b = (await req.json().catch(() => null)) as { reel_id?: unknown; character_id?: unknown; again?: unknown; exclude?: unknown } | null;
   const reelId = typeof b?.reel_id === "string" ? b.reel_id : "";
   const characterId = typeof b?.character_id === "string" ? b.character_id.toLowerCase() : "";

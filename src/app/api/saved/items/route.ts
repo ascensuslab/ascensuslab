@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser, unauthorized } from "@/lib/apiRoute";
+import { requireActiveUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { readListQuery, readMoveBody, readSaveBody, readUnsaveBody } from "@/lib/saved/model";
 import { dbSaved, listSaved, moveItems, saveItems, unsave } from "@/lib/saved/store";
@@ -17,8 +17,8 @@ import { bad, savedFail } from "@/lib/saved/route";
 // The tables missing (phase-bg) → 503 { error, setup: true }.
 
 export async function GET(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const q = readListQuery(req.nextUrl.searchParams);
   try {
     return NextResponse.json(await listSaved(dbSaved(createAdminClient()), user.id, q.folder, { recursive: q.recursive, filters: q.filters, limit: q.limit }));
@@ -28,8 +28,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const b = readSaveBody(await req.json().catch(() => null));
   if ("error" in b) return bad(b.error);
   try {
@@ -41,8 +41,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const b = readMoveBody(await req.json().catch(() => null));
   if ("error" in b) return bad(b.error);
   try {
@@ -53,8 +53,8 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const b = readUnsaveBody(await req.json().catch(() => null));
   if ("error" in b) return bad(b.error);
   try {

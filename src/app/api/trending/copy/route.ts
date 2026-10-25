@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { TrendingSourceError, getSource, type TrendingHighlightsSource } from "@/lib/trending/source";
 import { HANDLE_RE, ITEM_ID_RE, NETWORK_RE, highlightAsItem } from "@/lib/trending/shape";
 import { MAX_COPY_FILES, copyMany } from "@/lib/trending/copy";
@@ -83,8 +83,8 @@ function readReq(v: unknown): Req | null {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const body = (await req.json().catch(() => null)) as { id?: unknown; media?: unknown; items?: unknown; highlight?: unknown } | null;
   if (body && "highlight" in body) {
     const h = readHighlightReq(body.highlight, body.media);

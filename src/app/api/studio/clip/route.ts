@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { ITEM_ID_RE } from "@/lib/trending/shape";
 import { PrepareError, reelClip } from "@/lib/studio/prepare";
@@ -11,8 +11,8 @@ import { PrepareError, reelClip } from "@/lib/studio/prepare";
 export const maxDuration = 120;
 
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const body = (await req.json().catch(() => null)) as { reel_id?: unknown } | null;
   const id = typeof body?.reel_id === "string" ? body.reel_id.trim() : "";
   if (!ITEM_ID_RE.test(id)) return NextResponse.json({ error: "Send { reel_id: <a feed item's id> }." }, { status: 400 });

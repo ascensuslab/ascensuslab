@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { posterRouteAnswer } from "@/lib/posterServer";
 
 // The poster safety net (2026-10-06, docs/INSTANT.md §3 — Daniel: "everything needs to be instant").
@@ -20,8 +20,8 @@ export const maxDuration = 60;
 
 export async function GET(req: NextRequest) {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
     const answer = await posterRouteAnswer(user.id, req.nextUrl.searchParams.get("src"));
     if (answer.status === 302) return NextResponse.redirect(answer.location, 302);
     return NextResponse.json({ error: answer.error }, { status: answer.status });

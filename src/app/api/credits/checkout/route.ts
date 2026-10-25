@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { paymentsEnabled } from "@/lib/flags";
 
 // Start a credit-pack purchase: pending txn → NOWPayments hosted invoice.
@@ -13,8 +13,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "payments disabled" }, { status: 403 });
   }
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
 
     const { packId } = (await req.json()) as { packId?: string };
     if (!packId) {

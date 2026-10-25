@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { readSwapProgress, type SwapProgress } from "@/lib/runpod";
 import { isSwapRow, settleSwapGeneration } from "@/lib/swapSettle";
 
@@ -24,8 +24,8 @@ type Answer = { id: string; status: string; progress?: SwapProgress; error?: str
 
 export async function GET(req: NextRequest) {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
 
     const raw = (req.nextUrl.searchParams.get("ids") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
     const ids = [...new Set(raw.map((s) => s.toLowerCase()))];

@@ -35,6 +35,10 @@
 //                    that reads it as its `analysisUsd` stamps it on its row, counted once by the daily cap; off (the
 //                    default), the step carries it and `outputs.usd` says 0 (wired into a paid row it can never count
 //                    twice). `response.usage.cost` is the answer's own figure, as it came — never a cost to wire on.
+// H2 (2026-10-24, spend caps — docs/WORKFLOWS.md "Spend caps (H2)"): the estimate carries `worstUsd` (the completion at
+// max_tokens or 32,000 — LLM_ASSUMED_MAX_TOKENS) — what the runner claims against the app's daily cap before the call
+// (src/lib/appSpend.ts). Every model of the catalog runs (Daniel, 2026-10-25: the curated-only rule removed). usdOnRow decides only where the cost is SHOWN: the cap counts the
+// call's cost either way (the step's usd + its outputs.usd).
 // GONE (2026-10-07): the app's three named calls behind one field (the Wan analysis, the swap prompt writer, the carousel
 // reader — analyzeOwnClip / writeSwapPrompt / readPhoto stay in code for the old bars and are not called from here) with
 // their fields; `output`; `schema` (→ response_format); `prompt` (→ user). A step that still writes `prompt` / `schema` /
@@ -72,7 +76,10 @@ import {
   prepClipFileForLlm, prepImageForLlm, probeClip,
 } from "@/lib/wan/media";
 import { clipIsTooLong, clipTooLong } from "@/lib/wan/request";
-import { DEFAULT_LLM, estimateLlmUsd, getLlmModel, listLlmModels, type LlmModel } from "@/lib/workflows/llmCatalog";
+import {
+  DEFAULT_LLM, estimateLlmUsd, getLlmModel, listLlmModels, worstAnyCuratedLlmUsd, worstLlmUsd,
+  type LlmModel,
+} from "@/lib/workflows/llmCatalog";
 import { renderTemplate } from "@/lib/workflows/nodes/template";
 import { ANY_FIELD } from "@/lib/workflows/validate";
 import { isLiteralWrapper, type NodeCtx, type NodeDef, type NodeEstimate, type NodeInput, type NodeOutput, type NodeShape, type NodeStartResult } from "@/lib/workflows/types";
@@ -709,8 +716,12 @@ function estimateLlm(w: Obj): NodeEstimate {
   const audioChars = sounds ? AUDIO_EST_SECONDS * AUDIO_TOKENS_PER_SECOND * 4 : 0;
   const maxTokens = typeof w.max_tokens === "number" && Number.isFinite(w.max_tokens) ? w.max_tokens : undefined;
   const clipSeconds = typeof w.maxSeconds === "number" ? llmMaxSeconds(w) : VIDEO_EST_SECONDS;
-  const e = estimateLlmUsd(model, { promptChars: promptChars + audioChars, images, videoSeconds: clips ? clipSeconds : 0, maxTokens });
-  return { usd: e.usd, estimated: true, text: `${e.text} · app`, paidBy: "app" };
+  const input = { promptChars: promptChars + audioChars, images, videoSeconds: clips ? clipSeconds : 0, maxTokens };
+  const e = estimateLlmUsd(model, input);
+  // H2: what the app's daily cap claims — the completion at max_tokens or the ceiling (the shown figure keeps its 1,024);
+  // a model given as a reference → the priciest curated one (the step's claim at its start prices the resolved model)
+  const worstUsd = isRefText(w.model) ? worstAnyCuratedLlmUsd(input) : worstLlmUsd(model, input);
+  return { usd: e.usd, estimated: true, text: `${e.text} · app`, paidBy: "app", worstUsd: Math.max(worstUsd, e.usd) };
 }
 
 // ── the ports ─────────────────────────────────────────────────────────────────────────────────────────────────

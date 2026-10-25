@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
-import { errorMessage, failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { errorMessage, failed, requireActiveUser } from "@/lib/apiRoute";
 import {
   AtlasKeyConfigError,
   AtlasKeyInputError,
@@ -48,8 +48,8 @@ const readBody = async (req: NextRequest): Promise<Obj> => {
 
 export async function GET() {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal: refused } = await requireActiveUser();
+    if (!user) return refused;
     return NextResponse.json(await getAtlasKeyState(createAdminClient(), user.id));
   } catch (err) {
     return failed(err);
@@ -58,8 +58,8 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal: refused } = await requireActiveUser();
+    if (!user) return refused;
     const body = await readBody(req);
     const key = typeof body.key === "string" ? body.key : "";
     const db = createAdminClient();
@@ -72,8 +72,8 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal: refused } = await requireActiveUser();
+    if (!user) return refused;
     const body = await readBody(req);
     const id = typeof body.id === "string" ? body.id : "";
     const rename = body.name !== undefined;
@@ -91,8 +91,8 @@ export async function PATCH(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal: refused } = await requireActiveUser();
+    if (!user) return refused;
     const body = await readBody(req);
     const id = typeof body.id === "string" ? body.id : "";
     if (!id) return NextResponse.json({ error: "which key? (id)" }, { status: 400 });

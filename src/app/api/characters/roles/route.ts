@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { CHARACTER_ROLES, SHEET_ROLES, SHEET_ROLES_MIGRATION } from "@/lib/characters";
 import { sheetRolesApplied } from "@/lib/charactersServer";
@@ -12,8 +12,8 @@ import { sheetRolesApplied } from "@/lib/charactersServer";
 // The check is a no-write probe (charactersServer.sheetRolesApplied); once true it is remembered for the process.
 
 export async function GET() {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   try {
     const sheets = await sheetRolesApplied(createAdminClient(), user.id);
     return NextResponse.json({ roles: CHARACTER_ROLES, sheetRoles: SHEET_ROLES, sheets, ...(sheets ? {} : { words: SHEET_ROLES_MIGRATION }) });

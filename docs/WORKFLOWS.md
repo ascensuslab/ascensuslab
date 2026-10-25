@@ -833,3 +833,35 @@ until `next_wake_at`. `src/lib/workflows/worker.ts` holds the switch, the wake a
 - **References** (for E2, the picker rule per use): `referencesFor` carries a picture's `for_use` / `rule` (`model` |
   `kind` | `default` | `picked`) from the character node's `references` output when the node gives them
   (`JobReferencePicture`); absent ones are left out.
+
+## Spend caps (H2, 2026-10-24; `opus5-changes/2026-10-24-hardening/h2/`; `npm run spendcap:golden`)
+Security audit S1, scaling P8: **one per-user daily cap on what the APP's keys spend** (the LLM calls, the GPU worker, the prompt writer) — session runs and MCP runs alike. The user's
+own key (Atlas: Wan, models, upscales) is not capped here. Migration `supabase/phase-bo-app-spend-cap.sql`.
+- **Every model of the catalog runs.** H2 first allowed only `llm-curated.json` (+ Seedance's four Gemini pins) in runs
+  and lowered `max_tokens` to 32,000; Daniel removed both on 2026-10-25 ("any model can be run") before they shipped.
+  `max_tokens` is 1–200,000 as before; absent, the request still sends none (the parity bytes).
+- **The worst case** — `NodeEstimate.worstUsd`: the llm node prices the completion at `max_tokens`, else at 32,000
+  (`LLM_ASSUMED_MAX_TOKENS`; the shown estimate keeps its 1,024); a model given as a reference → the priciest curated
+  model at the run's creation (the step's own claim at its start prices the model it resolved to). The GPU node: its
+  estimate. `estimate.ts estimateAppWorstUsd` = a run's app-paid steps at their worst case (an unknown map count ×
+  50); `estimateRun`'s answer is unchanged.
+- **The cap** — `profiles.app_daily_cap_usd`, default **$25** per UTC day (raised by hand; before the migration the
+  default applies). Spent today = the user's generations rows created today, app part only (`appRowUsd`: a swap's GPU +
+  its writer's `promptMeta.usd`; any other row's `analysisUsd` + GPU seconds; a workflow-made row's writer / analysis
+  money left out — its llm step counts it) + the workflow steps finished today without a row (`usd` + an llm step's
+  `outputs.usd`: **usdOnRow only moves where the cost is shown, the cap counts it either way**) + the claims settled
+  today. Open = the claims of starts in progress (10 min TTL).
+- **Enforced** (`src/lib/appSpend.ts`): (1) a run is made (the run route after the dry run, `run_workflow` / `run_preset`
+  before the token's guard): its worst case must fit in what is left → else 402 / a refusal, nothing run; fails open
+  when the budget is unreadable. (2) Every app-paid step START (runner.ts — llm, gpu) claims its worst case on its
+  resolved inputs: refused → the step fails with the words (never retried; `onError: skip` skips it); refused only
+  because other starts' claims are open, or the budget unreadable → deferred (back to pending, as E1's "too little
+  time"); after the start's writes the claim is released (the row carries the real cost). (3) `write_video_prompt`
+  claims $0.01 and settles it at the call's real cost.
+- **The words**: what was asked, what is left today, the cap, and the reset — "This LLM step needs up to $0.12 of the
+  app's LLM and GPU budget, and $0.05 is left today: the budget is $25.00 a day and $24.95 is spent or committed since
+  00:00 UTC. It resets at 00:00 UTC (in 3 h 12 min). Nothing was sent." (a run: "Nothing was run — run fewer items, or
+  after the reset.").
+- **Atomic** once `phase-bo` is applied (`claim_app_spend`: a per-user lock, the same sums in SQL — `app_row_usd`
+  mirrors `appRowUsd`); before it, a best-effort read and no claims. The token caps (`daily_usd_cap`, `max_in_flight`)
+  are unchanged, above this one.

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { errorMessage, requireUser, unauthorized } from "@/lib/apiRoute";
+import { errorMessage, requireActiveUser } from "@/lib/apiRoute";
 import { TrimError, readVideoTrimBody, trimClip } from "@/lib/trimServer";
 
 // Clip trim for Wan (redesign 2026-09 §0.1 / §6): a clip over CLIP_MAX_SECONDS is cut on the
@@ -15,8 +15,8 @@ export const maxDuration = 120;
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
 
     const read = readVideoTrimBody(await req.json().catch(() => null));
     if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400 });

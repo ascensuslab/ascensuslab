@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser, unauthorized } from "@/lib/apiRoute";
+import { requireActiveUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { TRASH_LIST_MAX, readTrashIds } from "@/lib/saved/trashModel";
 import { TrashMissingError, dbTrash, listTrash, trashRows, trashedIds } from "@/lib/saved/trash";
@@ -18,8 +18,8 @@ import { trashFail } from "@/lib/saved/route";
 // — nothing was moved.", setup: true } (nothing written).
 
 export async function GET(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const sp = req.nextUrl.searchParams;
   const n = Number(sp.get("limit"));
   const limit = Number.isInteger(n) && n >= 1 ? Math.min(n, TRASH_LIST_MAX) : TRASH_LIST_MAX;
@@ -34,8 +34,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const b = readTrashIds(await req.json().catch(() => null));
   if ("error" in b) return NextResponse.json({ error: b.error }, { status: 400 });
   try {

@@ -380,7 +380,8 @@ const MODELS = new Map([VIDEO, IMAGE, AUDIO, CLIPPER, REFS, LISTED].map((m) => [
     eq(mt("binary/octet-stream", "https://x/y", "audio"), { ext: "mp3", contentType: "audio/mpeg" }) && eq(mt("", "not a url", "image"), { ext: "png", contentType: "image/png" }));
   check("P mirrorFileType: avif / flac known (EXT_BY_TYPE, 2026-10-07)", eq(mt("image/avif", "https://x/y", "image"), { ext: "avif", contentType: "image/avif" }) &&
     eq(mt("audio/flac", "https://x/y", "audio"), { ext: "flac", contentType: "audio/flac" }) && eq(mt("application/octet-stream", "https://x/y.avif", "image"), { ext: "avif", contentType: "image/avif" }));
-  check("P mirrorFileType: an unknown but specific type is kept (the key: the default)", eq(mt("image/svg+xml", "https://x/y.svg", "image"), { ext: "png", contentType: "image/svg+xml" }));
+  // H1 (2026-10-24, S2): a type storage does not take (SVG, HTML …) is never kept — the extension's media type stands in
+  check("P mirrorFileType: an unknown type storage does not take → the key's default AND its type (H1: never image/svg+xml)", eq(mt("image/svg+xml", "https://x/y.svg", "image"), { ext: "png", contentType: "image/png" }));
 
   const runP = { run: { model: "m", kind: "video", endpoint: "generateVideo", inputs: {}, estimate: { usd: 0.1 } } };
   check("P isWanRow: a run row still uploading (no prediction) — the orphan rule sees it", isWanRow({ provider_job_id: null, params: runP }));
@@ -1018,8 +1019,9 @@ const clearRun = () => {
 // ── the route's shape (POST /api/models/run) ─────────────────────────────────
 {
   const src = readFileSync(join(ROOT, "src/app/api/models/run/route.ts"), "utf8");
-  check("route: maxDuration 300, requireUser → unauthorized, startModelRun, the core's status + errors + generationId",
-    /export const maxDuration = 300;/.test(src) && /requireUser\(\)/.test(src) && /unauthorized\(\)/.test(src) && /startModelRun\(/.test(src) &&
+  // H1 (2026-10-24, S5): the gate is requireActiveUser (401 not signed in · 403 deactivated · 503), its refusal answered as is
+  check("route: maxDuration 300, requireActiveUser → its refusal, startModelRun, the core's status + errors + generationId",
+    /export const maxDuration = 300;/.test(src) && /requireActiveUser\(\)/.test(src) && /if \(!user\) return refusal;/.test(src) && /startModelRun\(/.test(src) &&
     /status: started\.status/.test(src) && /errors: started\.errors/.test(src) && /generationId: started\.generationId/.test(src));
   const cfg = readFileSync(join(ROOT, "next.config.ts"), "utf8");
   check("route: next.config traces ffmpeg for /api/models/run", /"\/api\/models\/run": \["\.\/node_modules\/ffmpeg-static\/ffmpeg"/.test(cfg));

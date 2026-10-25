@@ -573,11 +573,11 @@ export const READ_SHAPES = {
       .string()
       .min(1)
       .max(255)
-      .describe('The local file\'s name, e.g. "gym-clip.mp4" — only its extension is kept (the storage path is chosen by the server).'),
+      .describe('The local file\'s name, e.g. "gym-clip.mp4" — not kept: the storage path and its extension are chosen by the server (from content_type).'),
     content_type: z
       .string()
       .regex(/^(image|video|audio)\/[A-Za-z0-9.+-]{1,60}$/, "image/*, video/* or audio/*")
-      .describe('The file\'s MIME type: image/*, video/* or audio/*, e.g. "video/mp4", "image/jpeg", "audio/mpeg". The PUT must send exactly this Content-Type.'),
+      .describe('The file\'s MIME type, one of image/*, video/* or audio/* that storage takes: pictures image/jpeg, image/png, image/webp, image/gif, image/avif, image/heic; videos video/mp4, video/quicktime, video/webm; sound audio/mpeg, audio/wav, audio/mp4 (m4a), audio/ogg, audio/flac, audio/aac (no SVG). The PUT must send exactly this Content-Type — it is signed.'),
     size_bytes: z
       .number()
       .int()

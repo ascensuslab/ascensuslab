@@ -63,6 +63,7 @@ import { getActiveAtlasKey } from "@/lib/atlasKeyStore";
 import { atlasWebhookUrl } from "@/lib/atlasWebhook";
 import { CHARACTERS_MIGRATION, characterPrefix, charactersDbError, isMissingRelation, readUuid } from "@/lib/charactersServer";
 import { claimForWorkflowStep, releaseSpend, withClaim } from "@/lib/mcp/guard";
+import { mediaExt } from "@/lib/mediaTypes";
 import { putBytesToR2 } from "@/lib/r2";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import {
@@ -451,7 +452,8 @@ export async function startModelRun(
     }
     const ours = uploads.map((u) => u.value);
     for (const [k, d] of data) {
-      const put = await putBytesToR2(`${prefix}/input_${k}.${inputExt(d.contentType, uploads[k].accept)}`, d.bytes, d.contentType);
+      // H1 (S2): validate.ts took only the media allowlist; its extension (mediaExt), and putBytesToR2 refuses any other type
+      const put = await putBytesToR2(`${prefix}/input_${k}.${mediaExt(d.contentType) ?? inputExt(d.contentType, uploads[k].accept)}`, d.bytes, d.contentType);
       ours[k] = put.url;
     }
     const ourBody = withUploadUrls(body, uploads, ours);

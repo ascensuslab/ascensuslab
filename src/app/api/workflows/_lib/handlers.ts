@@ -42,6 +42,10 @@
 // left, fit in one call of the route's 300) → the answer. A failed advance is logged, never the answer: the run exists
 // and the minute tick takes it. E5 (2026-10-12): in trigger mode (WORKFLOWS_WORKER=trigger) the run is handed to the
 // worker's task (wakeRun) and NOT advanced here — the answer is the queued run; a wake that fails → the 120 s as before.
+// H2 (2026-10-24, spend caps — docs/WORKFLOWS.md "Spend caps (H2)"): the order gains one check. After the dry run, before
+// createRun: the run's worst case on the APP's keys (estimate.ts estimateAppWorstUsd) against what is left of the
+// user's daily app budget (src/lib/appSpend.ts appRoomRefusal; fails open when unreadable — the steps' claims decide)
+// → 402 with the words (what is asked, what is left, the reset at 00:00 UTC) — the Run popover / run sheet show them.
 // Deps: WorkflowRouteDeps, each injectable — setWorkflowRouteDeps (scripts/workflows-routes-golden.mts drives the real
 // route files with fakes) or a handler's own `given`; the defaults import the engine's modules on first use.
 
@@ -50,6 +54,7 @@ import { withSavedLooks, type BodyLook } from "@/lib/bodyLook";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isProviderUrl } from "@/lib/mcp/tools/read";
 import { clean, problemsView } from "@/lib/mcp/tools/workflows";
+// H2: pure (the LLM catalog's two JSON files) — the run's curated-models check
 import {
   BUILTIN_PREFIX,
   RUN_STATUSES,
@@ -127,6 +132,11 @@ export type WorkflowRouteDeps = {
   builtins: () => Store.BuiltinDefinitions | Promise<Store.BuiltinDefinitions>;
   validateDefinition: Lazy<typeof Validate.validateDefinition>;
   estimateRun: Lazy<typeof Estimate.estimateRun>;
+  /** H2: the run's worst case on the app's keys (estimate.ts estimateAppWorstUsd) */
+  estimateAppWorst: Lazy<typeof Estimate.estimateAppWorstUsd>;
+  /** H2: the words refusing a run whose worst case does not fit in what is left of the user's daily app budget, or null
+   *  (src/lib/appSpend.ts appRoomRefusal — `worst` is asked only when the budget was read) */
+  appRoom: (admin: SupabaseClient, userId: string, worst: () => number | Promise<number>) => Promise<string | null>;
   /** QP1 (2026-10-21): the dry run's quote pass on the user's own key (workflows/quote.ts quoteRunEstimate — never throws;
    *  no key → the estimate as it was) */
   quoteRun: (admin: SupabaseClient, userId: string, estimate: RunEstimate, ctx: { def: WorkflowDefinition; inputs: Obj; items: Obj[] }) => Promise<RunEstimate>;
@@ -184,6 +194,8 @@ const DEFAULTS: WorkflowRouteDeps = {
   builtins: async () => (await builtinsModule()).BUILTINS,
   validateDefinition: async (...a) => (await validate()).validateDefinition(...a),
   estimateRun: async (...a) => (await estimate()).estimateRun(...a),
+  estimateAppWorst: async (...a) => (await estimate()).estimateAppWorstUsd(...a),
+  appRoom: async (...a) => (await import("@/lib/appSpend")).appRoomRefusal(...a),
   quoteRun: async (...a) => (await import("@/lib/workflows/quote")).quoteRunEstimate(...a),
   presetValuesFor: async (...a) => (await presets()).presetValuesFor(...a),
   exportWorkflow: async (...a) => (await exportImport()).exportWorkflow(...a),
@@ -871,6 +883,10 @@ export function runWorkflowRoute(req: Request, ctx?: ParamsCtx, given?: Given): 
         note: "Nothing was run.",
       });
     }
+
+    // ── 1b. H2: the run's worst case on the app's keys must fit in what is left of today's app budget ──
+    const capWords = await d.appRoom(admin, user.id, () => d.estimateAppWorst(def, values, itemValues, registry));
+    if (capWords) return refuse(402, capWords);
 
     // ── 2. the run (its row is the first write) ──
     const run = await d.createRun(admin, {

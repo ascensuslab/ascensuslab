@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { startModelRun } from "@/lib/models/run";
 import type { RunAnswer } from "@/lib/models/types";
 
@@ -23,8 +23,8 @@ export const maxDuration = 300;
 export async function POST(req: NextRequest) {
   const deadline = Date.now() + (maxDuration - 20) * 1000;
   try {
-    const user = await requireUser();
-    if (!user) return unauthorized();
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
 
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body || typeof body !== "object" || Array.isArray(body)) {

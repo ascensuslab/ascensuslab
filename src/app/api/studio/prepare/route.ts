@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { PrepareError, prepareImage, prepareStepsOf, prepareStudio, preparedOfRun, readImagePrepareBody, readPrepareBody } from "@/lib/studio/prepare";
 
 // The Studio's Prepare (slice ST1, 2026-10-17; moved from M1's /api/playground/prepare — src/lib/studio/prepare.ts is the
@@ -32,8 +32,8 @@ function refusal(err: unknown): NextResponse {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal: refused } = await requireActiveUser();
+  if (!user) return refused;
   const raw: unknown = await req.json().catch(() => null);
   const wf = raw && typeof raw === "object" ? (raw as { workflow?: unknown }).workflow : undefined;
   if (wf === "builtin:image" || wf === "builtin:image-edit") {
@@ -55,8 +55,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal: refused } = await requireActiveUser();
+  if (!user) return refused;
   const run = req.nextUrl.searchParams.get("run") ?? "";
   try {
     if (req.nextUrl.searchParams.get("steps") === "1") return NextResponse.json(await prepareStepsOf(user.id, run), { headers: { "Cache-Control": "no-store" } });

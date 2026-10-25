@@ -43,7 +43,7 @@ import {
 } from "@/lib/characters";
 import { checkBodyLook, readBodyLook, type BodyLook } from "@/lib/bodyLook";
 import { isOwnStorageUrl } from "@/lib/media";
-import { R2_PUBLIC } from "@/lib/r2";
+import { isUnderStoragePrefix } from "@/lib/storagePath";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
 import type { WanGender } from "@/lib/wan/types";
 import type { WardrobeItem } from "@/lib/wardrobe";
@@ -515,9 +515,10 @@ async function unsetDefault(admin: SupabaseClient, characterId: string, role: Ch
   if (error) throw charactersDbError(error);
 }
 
-/** The route's URL rule for a picture: ours AND under ${R2_PUBLIC}/characters/{user}/{character}/. */
+/** The route's URL rule for a picture: ours AND under ${R2_PUBLIC}/characters/{user}/{character}/ — parsed (H1, S7:
+ *  lib/storagePath; "…/<me>/<character>/%2e%2e/…" no longer passes a raw prefix compare). */
 export const characterFolderUrlError = (userId: string, characterId: string) => (url: unknown): string | null =>
-  isOwnStorageUrl(url) && url.startsWith(`${R2_PUBLIC()}/${characterPrefix(userId, characterId)}/`) ? null : ASSET_NOT_IN_FOLDER;
+  isOwnStorageUrl(url) && isUnderStoragePrefix(url, characterPrefix(userId, characterId).split("/")) ? null : ASSET_NOT_IN_FOLDER;
 
 /** Record a picture already on R2 as one of the character's assets (input already read). Not the user's
  *  character → 404 whatever the url says; then `urlError` (default: the character-folder rule) decides the

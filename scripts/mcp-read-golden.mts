@@ -1031,7 +1031,8 @@ section("F list_characters, list_wardrobe, trim_clip, reconcile");
   ok("F presign: a clip into the wardrobe → the route's words", (await scoped({ filename: "c.mp4", content_type: "video/mp4", size_bytes: 9, scope: { kind: "misc" } })) === "ERR the wardrobe takes pictures");
   ok("F presign: a clip into a character's refs → the route's words", (await scoped({ filename: "c.mp4", content_type: "video/mp4", size_bytes: 9, scope: { kind: "refs", character_id: ARIA } })) === "ERR a character's files are pictures");
   ok("F presign: a 33 MB picture → the route's cap", (await scoped({ filename: "big.png", content_type: "image/png", size_bytes: 33 * 1024 * 1024 })) === "ERR file must be 1 byte – 32 MB");
-  ok("F presign: no extension → the route's default (.png / .mp4)", (await scoped({ filename: "noext", content_type: "image/png", size_bytes: 9 })).endsWith(".png") && (await scoped({ filename: "noext", content_type: "video/webm", size_bytes: 9 })).endsWith(".mp4"));
+  // H1 (2026-10-24, S2): the key's extension is the TYPE's (never the filename's): a webm is .webm, not the old default .mp4
+  ok("F presign: no extension → the type's own (.png / .webm)", (await scoped({ filename: "noext", content_type: "image/png", size_bytes: 9 })).endsWith(".png") && (await scoped({ filename: "noext", content_type: "video/webm", size_bytes: 9 })).endsWith(".webm"));
 
   const empty = await connect(ctxOf(new FakeDb()));
   const rec = await empty.call("reconcile");

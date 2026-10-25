@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
-import { failed, requireUser, unauthorized } from "@/lib/apiRoute";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { CHARACTER_ROLES, type CharacterRole } from "@/lib/characters";
 import { isOwnStorageUrl } from "@/lib/media";
 import { checkLibraryPicture } from "@/lib/wardrobeServer";
@@ -45,8 +45,8 @@ function readPx(v: unknown): number | null | undefined {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const body = await req.json().catch(() => null);
   if (!isObj(body)) return bad("The request has no picture.");
   const characterId = readUuid(body.characterId);
@@ -79,8 +79,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const body = await req.json().catch(() => null);
   if (!isObj(body)) return bad("The request has no picture.");
   const id = readUuid(body.id);
@@ -109,8 +109,8 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const body = await req.json().catch(() => null);
   const id = readUuid(isObj(body) ? body.id : undefined);
   if (!id) return NextResponse.json(NO_ASSET, { status: 404 });

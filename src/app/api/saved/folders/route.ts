@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser, unauthorized } from "@/lib/apiRoute";
+import { requireActiveUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { ITEM_ID_RE } from "@/lib/trending/shape";
 import { readFolderCreate, readFolderDelete, readFolderPatch } from "@/lib/saved/model";
@@ -20,8 +20,8 @@ import { bad, savedFail } from "@/lib/saved/route";
 // The tables missing (phase-bg) → 503 { error, setup: true }.
 
 export async function GET(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const raw = req.nextUrl.searchParams.get("items");
   const items = raw ? [...new Set(raw.split(",").map((s) => s.trim()).filter(Boolean))] : [];
   if (items.length > 200 || items.some((i) => !ITEM_ID_RE.test(i))) return bad("items: up to 200 trending ids, comma-separated.");
@@ -36,8 +36,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const b = readFolderCreate(await req.json().catch(() => null));
   if ("error" in b) return bad(b.error);
   try {
@@ -48,8 +48,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const b = readFolderPatch(await req.json().catch(() => null));
   if ("error" in b) return bad(b.error);
   try {
@@ -62,8 +62,8 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const { user, refusal } = await requireActiveUser();
+  if (!user) return refusal;
   const b = readFolderDelete(req.nextUrl.searchParams);
   if ("error" in b) return bad(b.error);
   try {
