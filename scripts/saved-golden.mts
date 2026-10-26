@@ -20,6 +20,10 @@
 //       client: the Trash reads, the folder upsert, the pointers, list_feed's filters + its fallback without the column,
 //       dbSaved's `system is null` + its fallback); the Feed's rule (feedShowsRow, the filter value, isMissingColumn);
 //       the URL ?folder=trash; the pane's Trash row (rendered)
+//   SP1 (2026-10-25) drag to keep selecting; the empty set leaves the mode (the machine: feed:ui-golden (u), Trending's
+//       tiles: trending:ui-golden (p)): Saved's mode = a non-empty set (Clear = Done, the phone's too; Remove / Move to… /
+//       the Copy sheet's last × empty it → off); a paint sets reels with setPickOf (a carousel never); the way in starts
+//       the Copy sheet shut; the grid gets the paint; Saved › Trash paints (restorableItem) and keeps an empty set
 //                                                                       npm run saved:golden   (exit 0 = N/N OK)
 globalThis.fetch = (async (input: unknown) => {
   throw new Error(`the golden tried the network: ${String(input).slice(0, 80)}`);
@@ -490,6 +494,31 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("VT2 Saved's floating control: the phone's Filter · | · Rows/Squares · | · the sound; the desktop's shape · | · − · + · | · the sound", [
     /<FilterTool count=\{badge\} open=\{sheet\}/.test(page), /<ShapeZoomTools\s+phone=\{phone\}/.test(page), /<SoundTool phone=\{phone\} \/>/.test(page),
   ], [true, true, true]);
+}
+
+// SP1 (2026-10-25 — opus5-changes/2026-10-25-select-paint/BRIEF.md; Daniel: "there is still no hold down mouse button to
+// keep selecting, and also when I deselect the last selected item it should automatically go back to hover-to-select")
+{
+  const { readFileSync } = await import("node:fs");
+  const HM = await import("@/lib/ui/useHold");
+  const TM = await import("@/components/trending/trendingModel");
+  const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  const trash = readFileSync("src/components/saved/TrashView.tsx", "utf8");
+  check("SP1 Saved: the mode = a non-empty set (selectModeOn); Clear = Done on both screens (the old 'the phone's clears only' gone)", [
+    /const selOn = selectModeOn\(picks\);/.test(page), /const clearSel = endSelect;/.test(page), /setPicks\(\(p\) => \(p \? new Map\(\) : p\)\);\s*clearInputs\("set"\);/.test(page),
+  ], [true, true, false]);
+  check("SP1 Saved: a paint sets reels (setPickOf; a carousel never — Trending's `selectable`); the grid gets it; the way in (hold, box, a paint's first reel) starts the Copy sheet shut", [
+    /const paintPick = \(id: string, value: boolean\) => \{\s*const r = rowById\.get\(id\);\s*if \(!r \|\| !selectable\(r\)\) return;\s*setPicks\(\(p\) => \(p \? setPickOf\(p, id, r, value\) : p\)\);/.test(page), /onHold=\{holdSelect\}\s*onPaint=\{paintPick\}/.test(page),
+    /const holdSelect = \(id: string\) => \{[\s\S]{0,260}setCopyOpen\(false\);\s*setPicks\(new Map\(\[\[id, r\]\]\)\);/.test(page),
+  ], [true, true, true]);
+  // the rule on Saved's state (a Map of picks): Remove / Move to… leave `new Map()` behind → out of the mode
+  const one: ReadonlyMap<string, string> = new Map([["r1", "R1"]]);
+  check("SP1 Saved's state: one reel → on; unpicked by a paint (setPickOf … false) → off; Remove / Move to… (an empty Map) → off; Select all keeps it on", [
+    HM.selectModeOn(one), HM.selectModeOn(TM.setPickOf(one, "r1", "R1", false)), HM.selectModeOn(new Map()), HM.selectModeOn(TM.setPickOf(one, "r2", "R2", true)),
+  ], [true, false, false, true]);
+  check("SP1 Saved › Trash: paints its rows (setRow with restorableItem), no mode to leave (no selectModeOn — `0 selected` → the hint)", [
+    /setSel\(\(s\) => setRow\(s, it, value, restorableItem\)\)/.test(trash), /canPick=\{restorableItem\} onPaint=\{onPaint\} \/>/.test(trash), /selectModeOn/.test(trash),
+  ], [true, true, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

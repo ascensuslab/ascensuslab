@@ -698,5 +698,16 @@ export function toggleRow(sel: ReadonlySet<string>, it: FeedItem, can: Pick_ = s
   else next.add(id);
   return next;
 }
+/** SP1: a paint over an output — its row set in (true) or out (false), never toggled; the same set back when nothing
+ *  changes (a second output of a row already set, an output it may not pick). The empty set leaves the mode
+ *  (useHold selectModeOn). */
+export function setRow(sel: ReadonlySet<string>, it: FeedItem, value: boolean, can: Pick_ = selectableItem): ReadonlySet<string> {
+  const id = rowIdOf(it);
+  if (!can(it) || sel.has(id) === value) return sel;
+  const next = new Set(sel);
+  if (value) next.add(id);
+  else next.delete(id);
+  return next;
+}
 /** Select all: every selectable output the filter leaves (its row), added to what is selected */
 export const selectAllRows = (sel: ReadonlySet<string>, shown: readonly FeedItem[], can: Pick_ = selectableItem): Set<string> => new Set([...sel, ...shown.filter(can).map(rowIdOf)]);

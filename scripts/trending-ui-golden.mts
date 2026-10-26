@@ -26,6 +26,13 @@
 //       hold does (holdAction with the tile's own rule): the Trending tab — a reel enters, a carousel nothing; a library —
 //       a picture-first post enters, a post opening on a video nothing; a view without the mode (no onHold —
 //       Highlights) nothing; in the mode the toggle; the tile's markup byte-identical with or without onHold
+//   (p) SP1 (2026-10-25) drag to keep selecting (the machine itself: feed:ui-golden (u)): what a paint from a tile sets
+//       (paintAction with the tile's own rule — a reel picks, a picked reel unpicks, a carousel on the Trending tab and a
+//       view without the mode paint nothing, a library's post picks); setPickOf (in / out with its row, unchanged = the
+//       same picks); a paint on the Trending tab end to end (the reel pressed + two entered, the carousel skipped, a
+//       reel entered twice set once → `3 selected`; an unpick paint; the last unpicked → out of the mode); the tile's and
+//       the grid's markup identical with / without the paint; TrendingPage's wiring (the mode = a non-empty set of this
+//       view, Clear = Done, the paint only where the view has the mode); the Saved drag guard in the tile
 //                                                                       npm run trending:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -72,7 +79,7 @@ import {
   type ReelRow,
   type TrFilters,
 } from "@/components/trending/trendingModel";
-import { ReelTileView } from "@/components/trending/TrendingReels";
+import TrendingReelsMod, { ReelTileView } from "@/components/trending/TrendingReels";
 import { ProfileCards } from "@/components/trending/TrendingProfiles";
 import * as TFilter from "@/components/trending/TrendingFilter";
 import { readFileSync } from "node:fs";
@@ -85,7 +92,7 @@ import { getLlmModel } from "@/lib/workflows/llmCatalog";
 import { MODELS } from "@/lib/llm-models";
 import { SWAP_NO_FACE } from "@/lib/swapGraph";
 import type { CharacterWithAssets } from "@/lib/characters";
-import { selectable, selectAllOf, setBarOf, setCharacterOf, setIdsText, setEstimateFallback, toggleOf, withCopies } from "@/components/trending/trendingModel";
+import { selectable, selectAllOf, setBarOf, setCharacterOf, setIdsText, setEstimateFallback, setPickOf, toggleOf, withCopies } from "@/components/trending/trendingModel";
 
 let pass = 0;
 let fail = 0;
@@ -751,6 +758,107 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     trCss.includes("@media (hover:none){.tr-tile>.tr-chk.hov{display:none}}"),
     trCss.includes(".tr-scroll{position:fixed;left:0;right:0;top:145px;bottom:0;overflow:auto;padding:2px 2px 68px;"),
     trCss.includes("padding:0 0 72px;font-size:15px;scrollbar-width:none}"),
+  ], [true, true, true, true, true]);
+}
+
+// ── (p) SP1: drag to keep selecting; the empty set leaves the mode ───────────────────────────────────────────────────
+{
+  const HM = await import("@/lib/ui/useHold");
+  const TrendingReels = (typeof TrendingReelsMod === "function" ? TrendingReelsMod : (TrendingReelsMod as unknown as { default: typeof TrendingReelsMod }).default);
+  const noop = () => {};
+  // the tile's own rule (ReelTileView: may = canPick ?? !carousel), then paintAction — as the tile asks it
+  const tileMay = (r: ReelRow, canPick?: boolean) => canPick ?? !tileOf(r, elena, chars).carousel;
+  const pa = (r: ReelRow, o: { select?: boolean; picked?: boolean; canPick?: boolean; enter?: boolean } = {}) =>
+    HM.paintAction({ select: !!o.select, may: tileMay(r, o.canPick), enter: o.enter ?? true, picked: !!o.picked });
+  check("(p) paintAction on Trending's tiles: a reel picks (out of the mode: the way in), a picked reel unpicks, an unpicked one picks; a carousel on the Trending tab, a view without the mode (Highlights): no paint; a library's post (canPick) picks", [
+    pa(qRows[0]), pa(qRows[0], { select: true, picked: true }), pa(qRows[0], { select: true }), pa(qRows[2]), pa(qRows[2], { select: true }), pa(qRows[0], { enter: false }), pa(qRows[2], { canPick: true }),
+  ], [true, false, true, null, null, null, true]);
+  const m0: ReadonlyMap<string, string> = new Map([["a", "A"]]);
+  check("(p) setPickOf: in (with its row), out, unchanged → the same picks", [[...setPickOf(m0, "b", "B", true)], [...setPickOf(m0, "a", "A", false)], setPickOf(m0, "a", "A", true) === m0, setPickOf(m0, "b", "B", false) === m0], [
+    [["a", "A"], ["b", "B"]], [], true, true,
+  ]);
+
+  // the Trending tab end to end: TrendingPage's handlers (holdSelect / onToggle / paintPick) over ReelTileView's wiring
+  type Sel = { key: string; picks: ReadonlyMap<string, ReelRow> } | null;
+  let st = null as Sel;
+  const KEY = "reels";
+  const rowOf = (id: string) => qRows.find((r) => r.item.id === id)!;
+  const on = () => !!st && st.key === KEY && HM.selectModeOn(st.picks);
+  const page = {
+    holdSelect: (id: string) => {
+      const r = rowOf(id);
+      if (!selectable(r)) return false;
+      st = { key: KEY, picks: new Map([[id, r]]) };
+    },
+    onToggle: (id: string) => {
+      const r = rowOf(id);
+      if (!st) return;
+      const ids = toggleOf(new Set(st.picks.keys()), id);
+      const m = new Map(st.picks);
+      if (ids.has(id)) m.set(id, r);
+      else m.delete(id);
+      st = { ...st, picks: m };
+    },
+    paintPick: (id: string, value: boolean) => {
+      const r = rowOf(id);
+      if (!selectable(r) || !st || st.key !== KEY) return;
+      const m = setPickOf(st.picks, id, r, value);
+      st = m === st.picks ? st : { ...st, picks: m };
+    },
+  };
+  const grid = HM.paintMachine({ apply: page.paintPick, may: (id) => tileMay(rowOf(id)) });
+  const press = (id: string, over: (string | null)[]) => {
+    const r = rowOf(id);
+    const select = on();
+    const may = tileMay(r);
+    const a = HM.holdAction({ select, may, enter: true });
+    const act: (() => boolean | void) | null = a === "toggle" ? () => page.onToggle(id) : a === "enter" ? () => page.holdSelect(id) : null;
+    const v = HM.paintAction({ select, may, enter: true, picked: select && !!st?.picks.has(id) });
+    const t = HM.holdMachine({ set: () => 0, clear: noop }, { onHold: act, onPaint: act && v !== null ? (p) => (act() === false ? false : void grid.start(id, v, p.pointerId)) : null });
+    t.down({ pointerId: 1, isPrimary: true, button: 0, clientX: 0, clientY: 0, pointerType: "mouse" });
+    t.move({ pointerId: 1, isPrimary: true, button: 0, clientX: 20, clientY: 0, pointerType: "mouse" });
+    for (const k of over) grid.over(k, 1);
+    t.end({ pointerId: 1 });
+    grid.end(1);
+    const e = { prevented: false, preventDefault: () => void (e.prevented = true), stopPropagation: noop };
+    t.click(e);
+    return [t.state().phase, e.prevented];
+  };
+  const [r0, r1, car, r3] = qRows.map((r) => r.item.id);
+  const p1 = press(r0, [r1, car, r3, r1, null]);
+  check("(p) the Trending tab: press on a reel, drag over a reel · the carousel · a reel · the first again → the mode on, `3 selected` (the carousel skipped, each once), the click after swallowed", [on(), st ? [...st.picks.keys()] : null, p1], [true, [r0, r1, r3], ["idle", true]]);
+  const bar = setBarOf(new Set(st ? [...st.picks.keys()] : []), qRows, qRows);
+  check("(p) … the set bar reads them (newest first)", bar.rows.length, 3);
+  press(r1, [r3]);
+  check("(p) a press on a picked reel unpicks it and the picked reel it enters → `1 selected`, still on", [on(), st ? [...st.picks.keys()] : null], [true, [r0]]);
+  press(car, [r0]);
+  check("(p) a press on the carousel (not pickable here) paints nothing", [on(), st ? [...st.picks.keys()] : null], [true, [r0]]);
+  page.onToggle(r0);
+  check("(p) the empty set leaves the mode: the last reel's box clicked → off (the set bar gone, the hover boxes back)", on(), false);
+  press(r3, [r0]);
+  const both = [on(), st ? [...st.picks.keys()] : null];
+  press(r3, [r0]);
+  check("(p) out of the mode a paint enters it with both (the way in, then the paint); a paint from a picked reel that unpicks the last two ends it at once", [both, on()], [[true, [r3, r0]], false]);
+
+  // the handlers never render
+  const tile = (o: Record<string, unknown>, r: ReelRow = qRows[0]) =>
+    renderToStaticMarkup(h(ReelTileView, { t: tileOf(r, elena, chars), id: r.item.id, media: { kind: "video", url: r.item.media[0].url, poster_url: r.item.media[0].poster_url }, square: false, phone: false, open: false, library: false, onHold: noop, ...o }));
+  const paint = { start: noop };
+  check("(p) the tile's markup with the paint = without (out of the mode, in it, Saved's draggable cell)", [
+    tile({ paint }) === tile({}), tile({ paint, select: true, selected: true, onToggle: noop }) === tile({ select: true, selected: true, onToggle: noop }), tile({ paint, onDragStart: noop }) === tile({ onDragStart: noop }), /<div class="tr-cell" data-id="[^"]+" draggable="true">/.test(tile({ paint, onDragStart: noop })),
+  ], [true, true, true, true]);
+  const gridRows = qRows.map((r) => ({ id: r.item.id, t: tileOf(r, elena, chars), media: { kind: "video" as const, url: r.item.media[0].url, poster_url: r.item.media[0].poster_url } }));
+  const g = (o: Record<string, unknown>) => renderToStaticMarkup(h(TrendingReels, { rows: gridRows, cols: 6, shape: "rows", phone: false, openKey: null, onOpen: noop, onHold: noop, ...o }));
+  check("(p) the grid's markup with onPaint = without", [g({ onPaint: noop }) === g({}), g({ onPaint: noop, select: true, selected: new Set([r0]), onToggle: noop }) === g({ select: true, selected: new Set([r0]), onToggle: noop })], [true, true]);
+
+  // the wiring (source)
+  const pg = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
+  const rl = readFileSync("src/components/trending/TrendingReels.tsx", "utf8");
+  check("(p) TrendingPage: the mode = this view's NON-EMPTY set; Clear = Done (the phone's too); a paint sets picks (setPickOf); the paint only where the view has the mode", [
+    /const selOn = !!selState && !!selKey && selState\.key === selKey && selectModeOn\(selState\.picks\);/.test(pg), /const clearSel = endSelect;/.test(pg), /const m = setPickOf\(s\.picks, id, r, value\);/.test(pg), /onPaint=\{selKey \? paintPick : undefined\}/.test(pg),
+  ], [true, true, true, true]);
+  check("(p) TrendingReels: one usePaint per grid (the media under the pointer by its data-id — the line under it is not the tile); the tile paints through its hold's own action; Saved's cell refuses the browser's drag of a press on the media younger than the hold", [
+    /const paint = usePaint\(onPaint, /.test(rl), /el\.closest\("\.tr-tile\[data-id\]"\)/.test(rl), /if \(held\(\) === false\) return false;\s*paint\.start\(id, value, p\);/.test(rl), /if \(pressAt\.current !== null && performance\.now\(\) - pressAt\.current < HOLD_MS\) \{\s*e\.preventDefault\(\);\s*return;\s*\}\s*onDragStart\(id, e\);/.test(rl), /closest\?\.\("\.tr-tile"\) \? performance\.now\(\) : null/.test(rl),
   ], [true, true, true, true, true]);
 }
 

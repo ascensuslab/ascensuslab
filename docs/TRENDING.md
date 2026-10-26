@@ -434,13 +434,21 @@ be using this but it just needs to be an option." Brief + notes + patch: `opus5-
 - **Select by the box** (VT2, 2026-10-25 — Daniel's change A; docs/HAIRLINE_2026-10.md §10): the Select button is gone
   (the filter row and the phone's bar); on the desktop a tile the view could pick shows Select mode's checkbox on hover (the
   region code moves over) — a click on the box enters the mode with it picked, the picture still opens; the phone enters by
-  the hold. Done sits at the set bar's right end (the phone: the summary line's), Esc and the desktop's Clear leave too.
+  the hold. Done sits at the set bar's right end (the phone: the summary line's), Esc and Clear leave too.
   The Sound toggle is gone: reels play at the app's one volume (`src/lib/ui/volume.ts`), set by the sound button in the
   floating control (shape · − · + · sound; the phone: Filter · sound) — the header holds no tools any more.
 - **Press and hold** (HS1, 2026-10-25 — `src/lib/ui/useHold.ts`): 450 ms held still on a tile the view's Select could pick
   (the Trending tab: a reel; a library's Reels / Posts: a reel or a picture-first post; Saved: a reel) enters Select mode
   with it picked; in the mode a hold is a click (a toggle). A carousel on the Trending tab / a video-first post: no hold
-  (its release is its ordinary click). Highlights and Profiles have no mode: no hold. A press that moves > 8 px: nothing.
+  (its release is its ordinary click). Highlights and Profiles have no mode: no hold. A touch press that moves > 8 px:
+  nothing (a scroll).
+- **Drag to keep selecting; the empty set leaves the mode** (SP1, 2026-10-25 — `src/lib/ui/useHold.ts` `usePaint`): a
+  MOUSE press on a pickable tile's picture (or its box) that moves past 8 px paints — the first tile takes the opposite of
+  its state (out of the mode: the mode on with it, as the hold), every pickable tile whose picture the pointer then enters
+  takes the same (never toggled back, each once; a carousel on the Trending tab / a video-first post skipped), the
+  release ends it, its click swallowed (no lightbox). Touch: unchanged. The mode is on only while something is picked:
+  unpicking the last tile (a click on its box, a paint, Clear — the phone's too — the Copy sheet's last ×) ends it at
+  once (the set bar goes, the hover boxes are back); Select all keeps it. Walk: `design/showcase/sp1-walk.mjs`.
 - **The verb `Recreate {n} with Qwen…`** (n = the posts in the set): on the Posts tab it is the black one (Copy … reels
   drops to an underlined text verb); on the Reels tab an underlined text verb before the black Copy. Reels are never
   recreated: a mixed set says `1 reel skipped`; reels alone → disabled, "reels go through Video". With no skip, the verb

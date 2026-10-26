@@ -53,8 +53,19 @@ folder: a second save of it into the same folder is a no-op ("already").
   that leaves the view steps the lightbox to its neighbour.
 - Select mode: Trending's set bar + Move to… · Remove (the phone: Clear · the folder · Remove · Copy…). VT2 (2026-10-25,
   Daniel's change A): no Select button — a reel's hover box (desktop) or the hold (HS1) enters it; Done (the set bar's right
-  end / the phone's summary line), Esc or the desktop's Clear leave it. The view tools (shape · − · +) and the sound float
+  end / the phone's summary line), Esc or Clear leave it. The view tools (shape · − · +) and the sound float
   bottom-right (`shell/ViewTools.tsx`; the phone: Filter · Rows/Squares · the sound).
+- **Drag to keep selecting; the empty set leaves the mode** (SP1, 2026-10-25 — Daniel: "there is still no hold down mouse
+  button to keep selecting, and also when I deselect the last selected item it should automatically go back to
+  hover-to-select"; `src/lib/ui/useHold.ts` `usePaint`): a mouse press on a reel's picture (or its box) that moves past
+  8 px PAINTS — the first reel takes the opposite of its state (out of the mode: the mode on with it), every reel the
+  pointer enters takes the same (never toggled back, each once), the release ends it, its click swallowed (no lightbox);
+  a carousel is skipped. The cell's drag onto a folder is kept: a press that moves before the hold's 450 ms is a paint
+  (the browser's drag refused at its start); held first, the drag carries the reel / the set as before; the line under
+  the picture drags as before. Touch: unchanged (a drag scrolls, the hold enters). The mode is on only while something is
+  picked: unpicking the last reel (a click, a paint, Clear — the phone's too — Remove, Move to…, the Copy sheet's last ×)
+  ends it at once — the set bar goes, the hover boxes are back. Saved › Trash paints too (any row) and keeps an empty set
+  (the hint; nothing to leave). Walk: `design/showcase/sp1-walk.mjs`.
 - Empty: "Save reels from Trending into folders of your own. Nothing is copied twice." + New folder; an empty folder
   "Nothing in this folder yet."
 - Phone: a 44 px bar (the folder button → a sheet with the pane), 2-up tiles (Squares crops them 1:1), the filter sheet
@@ -138,7 +149,9 @@ its Failed pill as before); a running row stays until it settles — when it fai
   change A, docs/HAIRLINE_2026-10.md §10): no Select button — a finished output's hover box (desktop) or the hold enters
   it. Desktop: the Feed's own row under the header (`{n} outputs` · Filter) takes the set bar on its left — `{n} selected` ·
   `Select all {n}` · `Clear` · the black **`Move {n} to Trash`** — and Done at its right end (Esc and Clear leave too);
-  nothing moves. The phone: the page bar (`{n} selected` · Select all … Done) + the bottom action bar (Clear · Move {n} to
+  nothing moves. SP1 (2026-10-25): a mouse press-and-drag paints the rows it passes (the first output's opposite, the
+  rest the same — see Saved's line above); the mode lasts only while a row is picked (the last unpicked, Clear on either
+  screen, or Move emptying the set → `{n} outputs` + Filter and the hover boxes again). The phone: the page bar (`{n} selected` · Select all … Done) + the bottom action bar (Clear · Move {n} to
   Trash), the tab bar hidden. A click on a finished output picks
   its ROW (a swap ×2 lights both; `n` counts the outputs that leave); a running output is .45 and waits. Move → the rows
   leave the Feed and the lightbox rail at once; the toast `Moved 2 to Trash · Open` (→ Saved › Trash). Before phase-bk
@@ -147,8 +160,8 @@ its Failed pill as before); a running row stays until it settles — when it fai
 - **Press and hold** (HS1, 2026-10-25 — Daniel: "select needs to work when i hold down"; `src/lib/ui/useHold.ts`, one hook
   for every tile, mouse and touch alike): 450 ms held still on a finished output enters Select mode with its row picked
   (no lightbox; the click after the hold is swallowed); in the mode a hold is a click (a toggle — Saved › Trash, always
-  selecting, the same); a short press opens as before; a press that moves more than 8 px (a scroll, a drag) does nothing;
-  a running output: nothing. No long-press menu / text selection / image drag on the tiles (feed.css). Walk:
+  selecting, the same); a short press opens as before; a touch press that moves more than 8 px (a scroll) does nothing —
+  a mouse one paints (SP1, above); a running output: nothing. No long-press menu / text selection / image drag on the tiles (feed.css). Walk:
   `design/showcase/hs1-walk.mjs`.
 - The filter's Status is Finished · Running (Failed went — a failed row is never in the Feed).
 

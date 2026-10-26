@@ -26,6 +26,12 @@
 // enters the mode; Done (the set bar's right end / the phone's summary line), Esc, or the desktop's Clear leave it.
 // HS1 (2026-10-25): a 450 ms press and hold on a reel enters Select mode with it picked (src/lib/ui/useHold.ts — Trending's
 // rule: a reel, not a carousel); in the mode a hold is a click (a toggle). Saved › Trash: FeedGrid's own (a hold picks).
+// SP1 (2026-10-25 — opus5-changes/2026-10-25-select-paint/BRIEF.md): a mouse press on a reel that moves past 8 px PAINTS
+// (TrendingReels / useHold usePaint — the first reel takes the opposite of its state, outside the mode the mode on with
+// it; every reel entered the same; before the hold's 450 ms that press is a paint, not a drag onto a folder — held first,
+// the drag carries it as before). The empty set leaves the mode (useHold selectModeOn): unpicking the last reel (a click,
+// a paint, Clear — the phone's too — Remove, Move to… or the Copy sheet's last ×) ends it at once. Trash (always
+// selecting) paints too and has nothing to leave.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -45,7 +51,8 @@ import TrendingReels, { type GridRow } from "@/components/trending/TrendingReels
 import { CharacterChips, CharacterDrop, Count, Drop, FilterSheetFrame, MenuRow, Seg, SheetGroup } from "@/components/trending/TrendingFilter";
 import { useDoneMarks, useOurCharacters } from "@/components/trending/useTrendingContext";
 import { useProfiles } from "@/components/trending/TrendingProfiles";
-import { TR_COLS, TR_COLS_DEFAULT, lbItemOf, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, shortName, tileOf, toggleOf, withCopies, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
+import { TR_COLS, TR_COLS_DEFAULT, lbItemOf, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, shortName, tileOf, toggleOf, withCopies, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
+import { selectModeOn } from "@/lib/ui/useHold";
 import { SAVED_COPY, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedSort, type SavedUrl } from "@/lib/saved/model";
 import { ancestorsOf } from "@/components/saved/savedView";
 import SavedTree, { DRAG_TYPE } from "@/components/saved/SavedTree";
@@ -193,7 +200,8 @@ export default function SavedPage() {
 
   // ── Select mode (Trending's) ──
   const [picks, setPicks] = useState<ReadonlyMap<string, ReelRow> | null>(null);
-  const selOn = !!picks;
+  // SP1: the empty set leaves the mode
+  const selOn = selectModeOn(picks);
   const selected: ReadonlySet<string> = picks ? new Set(picks.keys()) : NONE;
   const [copyOpen, setCopyOpen] = useState(false);
   const sheetOn = selOn && copyOpen;
@@ -225,7 +233,16 @@ export default function SavedPage() {
     const r = rowById.get(id);
     if (!r || !selectable(r)) return false;
     setOpenKey(null);
+    // SP1: a set emptied by a click / a paint left the mode with the Copy sheet's flag as it was — a new set starts shut
+    setCopyOpen(false);
     setPicks(new Map([[id, r]]));
+  };
+  // SP1: a paint over a reel — set in or out (the mode is on: the paint's first reel went through the hold's own action;
+  // a paint that empties the set ends it)
+  const paintPick = (id: string, value: boolean) => {
+    const r = rowById.get(id);
+    if (!r || !selectable(r)) return;
+    setPicks((p) => (p ? setPickOf(p, id, r, value) : p));
   };
   const selectAll = () =>
     setPicks((p) => {
@@ -235,15 +252,8 @@ export default function SavedPage() {
       for (const r of shown) if (ids.has(r.item.id) && !m.has(r.item.id)) m.set(r.item.id, r);
       return m;
     });
-  // the desktop's Clear empties the set and leaves the mode (VT2); the phone's clears only
-  const clearSel = () => {
-    if (!phone) {
-      endSelect();
-      return;
-    }
-    setPicks((p) => (p ? new Map() : p));
-    clearInputs("set");
-  };
+  // Clear empties the set — and the empty set leaves the mode (SP1: the phone's Clear too; the set's inputs go with it)
+  const clearSel = endSelect;
   const dropPick = (id: string) =>
     setPicks((p) => {
       if (!p?.has(id)) return p;
@@ -650,6 +660,7 @@ export default function SavedPage() {
       onOpen={setOpenKey}
       onToggle={onToggle}
       onHold={holdSelect}
+      onPaint={paintPick}
       onDownload={(id) => void download(id)}
       onDragStart={phone ? undefined : onDragStart}
     />

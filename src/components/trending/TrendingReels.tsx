@@ -30,13 +30,20 @@
 // Press and hold (HS1, 2026-10-25 — src/lib/ui/useHold.ts): 450 ms held still on the media of a tile Select could pick
 // calls `onHold` (the page enters Select mode with it picked; no onHold = a view without the mode — Highlights,
 // Profiles); in Select mode a hold is the media's click (a toggle). The click after a hold is swallowed.
+// Paint (SP1, 2026-10-25 — useHold.ts usePaint / paintAction): a mouse press on the media of a tile Select could pick that
+// moves past 8 px sets it as its hold would (in the mode its toggle; outside it `onHold` — the mode on with it) and every
+// pickable tile's media the pointer then enters takes the same value through `onPaint(id, value)` (never toggled back,
+// each tile once); the release ends it, its click swallowed. Touch: unchanged. On Saved the cell is draggable (onto a
+// folder): a press on the media that moves before the hold's 450 ms paints — the browser's drag is refused at its
+// start; held first (450 ms), the drag carries the reel (or the set) onto a folder as before; the line under the media
+// drags as before.
 // Saved (SV1, 2026-10-19): a reel in one of the user's Saved folders wears a small white bookmark under the duration
 // (right 8, top 30; tooltip "Saved" / "Saved in 2 folders"). The Saved tab's tiles can be dragged onto a folder (desktop,
 // mouse — `drag`): the cell is draggable and hands the page the reel's id.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import VideoStill from "@/components/ui/VideoStill";
-import { holdAction, useHold } from "@/lib/ui/useHold";
+import { HOLD_MS, holdAction, paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import { audibleOf, useAppVolume } from "@/lib/ui/volume";
 import { PLATFORM_PATH, SPEAKER_PATH, TR_COPY, type Platform, type ReelTile } from "@/components/trending/trendingModel";
 
@@ -80,9 +87,11 @@ export type TileProps = {
   onDragStart?: (id: string, e: React.DragEvent<HTMLDivElement>) => void;
   /** AR3: whether Select mode may pick this tile (default: anything but a carousel) */
   canPick?: boolean;
+  /** SP1: the grid's paint (TrendingReels' usePaint — null: a drag does nothing) */
+  paint?: Paint | null;
 };
 
-export function ReelTileView({ t, id, media, square, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick }: TileProps) {
+export function ReelTileView({ t, id, media, square, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick, paint = null }: TileProps) {
   const sound = audibleOf(useAppVolume());
   const [hover, setHover] = useState(false);
   const [audible, setAudible] = useState(false);
@@ -96,7 +105,20 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
   const on = pickable && selected;
   // HS1: a hold — in Select mode the toggle (= a click); outside it the page's onHold, on a tile it could pick
   const holds = holdAction({ select, may, enter: !!onHold });
-  const hold = useHold(holds === "toggle" ? () => onToggle?.(id) : holds === "enter" ? () => onHold?.(id) : null);
+  const held = holds === "toggle" ? () => onToggle?.(id) : holds === "enter" ? () => onHold?.(id) : null;
+  // SP1: a mouse drag from the media paints — this tile first (its hold's own action), then every tile entered
+  const value = paintAction({ select, may, enter: !!onHold, picked: on });
+  const startPaint =
+    paint && held && value !== null
+      ? (p: HoldPointer) => {
+          if (held() === false) return false;
+          paint.start(id, value, p);
+        }
+      : null;
+  const paints = !!startPaint;
+  const hold = useHold(held, { paint: startPaint });
+  // SP1 (Saved's draggable cell): when the press on the media began — a drag before the hold's 450 ms is a paint
+  const pressAt = useRef<number | null>(null);
   // VT2: the hover box (desktop, outside the mode, a tile the view could pick)
   const pickBox = !phone && !select && may && !!onHold;
   return (
@@ -104,7 +126,26 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
       className={`tr-cell${library ? " lib" : ""}${select ? " sel" : ""}${select && !may ? " off" : ""}`}
       data-id={id}
       draggable={onDragStart && !phone ? true : undefined}
-      onDragStart={onDragStart && !phone ? (e) => onDragStart(id, e) : undefined}
+      onPointerDown={
+        onDragStart && !phone
+          ? (e) => {
+              pressAt.current = paints && e.pointerType === "mouse" && (e.target as Element).closest?.(".tr-tile") ? performance.now() : null;
+            }
+          : undefined
+      }
+      onDragStart={
+        onDragStart && !phone
+          ? (e) => {
+              // SP1: a press on the media that moves before the hold is a paint, not a drag onto a folder (the clock read
+              // here: Chrome builds dragstart from the mousedown, so its timeStamp is the press's own)
+              if (pressAt.current !== null && performance.now() - pressAt.current < HOLD_MS) {
+                e.preventDefault();
+                return;
+              }
+              onDragStart(id, e);
+            }
+          : undefined
+      }
       onMouseEnter={
         phone
           ? undefined
@@ -257,7 +298,10 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
 /** `pick` (AR3): Select mode may pick it (absent = the tile's default rule) */
 export type GridRow = { id: string; t: ReelTile; media: TileProps["media"]; pick?: boolean };
 
-export default function TrendingReels({ rows, cols, shape, phone, openKey, library = false, select = false, selected, onOpen, onToggle, onHold, onDownload, onDragStart }: {
+/** SP1: the tile's media under the pointer (its data-id — the line under the media is not the tile) */
+const tileIdOf = (el: Element): string | null => el.closest(".tr-tile[data-id]")?.getAttribute("data-id") ?? null;
+
+export default function TrendingReels({ rows, cols, shape, phone, openKey, library = false, select = false, selected, onOpen, onToggle, onHold, onPaint, onDownload, onDragStart }: {
   rows: readonly GridRow[];
   /** the desktop's column count (9 · 8 · 7 · 6 · 5 · 4) */
   cols: number;
@@ -272,10 +316,18 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, libra
   onToggle?: (id: string) => void;
   /** HS1: a hold outside Select mode (undefined = the view has no Select mode) */
   onHold?: (id: string) => boolean | void;
+  /** SP1: a paint sets a tile it enters in (true) or out (false); absent = nothing paints */
+  onPaint?: (id: string, value: boolean) => void;
   onDownload?: (id: string) => void;
   /** SV1: the Saved tab's drag onto a folder */
   onDragStart?: TileProps["onDragStart"];
 }) {
+  // SP1: the paint — over this grid's tiles Select may pick (the tile's own rule: `pick`, else not a carousel)
+  const byId = new Map(rows.map((r) => [r.id, r] as const));
+  const paint = usePaint(onPaint, (key) => {
+    const r = byId.get(key);
+    return !!r && (r.pick ?? !r.t.carousel);
+  }, tileIdOf);
   // VT2: the phone's corner control carries Rows / Squares on Saved — the 2-up grid crops to 1:1 too (Trending's phone
   // passes rows: it has no shape tool there)
   const square = shape === "square";
@@ -299,6 +351,7 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, libra
           onDownload={onDownload}
           onDragStart={onDragStart}
           canPick={r.pick}
+          paint={paint}
         />
       ))}
     </div>

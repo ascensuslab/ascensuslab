@@ -936,6 +936,15 @@ export const toggleOf = (selected: ReadonlySet<string>, id: string): Set<string>
   else n.add(id);
   return n;
 };
+/** SP1: a paint over a tile — set in (true, with its row) or out (false), never toggled; the same picks back when nothing
+ *  changes. The empty set leaves the mode (useHold selectModeOn). */
+export function setPickOf<V>(picks: ReadonlyMap<string, V>, id: string, row: V, value: boolean): ReadonlyMap<string, V> {
+  if (picks.has(id) === value) return picks;
+  const m = new Map(picks);
+  if (value) m.set(id, row);
+  else m.delete(id);
+  return m;
+}
 
 /** The bar's estimate before the dry run answers (CHANGES §4 "Price": per reel = seconds × $0.0612 + $0.01, the seconds
  *  capped at the clip's 14 s — plan, call 3). The dry run's price replaces it as soon as it lands (TrendingSelect). */

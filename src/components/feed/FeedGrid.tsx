@@ -27,6 +27,11 @@
 //     otherwise unchanged); a click on the BOX calls `onHold` (the page enters Select mode with that row picked — every
 //     pickable tile then shows its box); a click on the picture still opens the lightbox. Keyboard: Space on a focused
 //     tile picks it the same way, Enter opens. The Select button is gone (no button anywhere — the box and the hold).
+//   - Paint (SP1, 2026-10-25 — useHold.ts usePaint / paintAction; Daniel: "there is still no hold down mouse button to keep
+//     selecting"): a mouse press on an output the page could pick that moves past 8 px sets it as its hold would (in Select
+//     mode its toggle; outside it `onHold` — the mode on with its row) and every pickable output the pointer then enters
+//     takes the same value through `onPaint(key, value)` (its row in or out — never toggled back, each tile once); the
+//     release ends it, its click swallowed. Touch: unchanged. The grid finds the tile under the pointer by its data-key.
 //   - a queued card (FQ1, 2026-10-25 — feed/queuedRuns.ts: a run with no row yet): the run's input picture blurred as a
 //     running tile's and dimmed (.45) — none: the output's glyph (the Playground tile's) on the ground; its foot line
 //     (`Queued` · "Who is who · Gemini 3.8 Flash" — the full words in the tooltip too) over the sweep bar; paused: `Waiting
@@ -35,7 +40,7 @@
 // Pure markup from its props (the page holds the state); scripts/feed-ui-golden.mts renders it.
 
 import { useState } from "react";
-import { holdAction, useHold } from "@/lib/ui/useHold";
+import { holdAction, paintAction, usePaint, useHold, type Paint } from "@/lib/ui/useHold";
 import VideoStill from "@/components/ui/VideoStill";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { isSwapJob } from "@/lib/jobs";
@@ -70,7 +75,7 @@ function Media({ src, video, playing, onDuration }: { src: string; video: boolea
 
 const TICK = "M5 12.5l4.5 4.5L19 7.5";
 
-export function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false }: {
+export function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null }: {
   it: FeedItem;
   shape: FeedShape;
   h: number;
@@ -86,6 +91,8 @@ export function FeedTile({ it, shape, h, open, onOpen, select = false, selected 
   canPick?: (it: FeedItem) => boolean;
   /** VT2: outside Select mode the hover box shows on a pickable output (desktop; its click = onHold) */
   hoverBox?: boolean;
+  /** SP1: the grid's paint (FeedGrid's usePaint — null: a drag does nothing) */
+  paint?: Paint | null;
 }) {
   const [hover, setHover] = useState(false);
   // an old row carries no length: the file's own, once the hover video (or a poster-less probe) reads it
@@ -105,7 +112,18 @@ export function FeedTile({ it, shape, h, open, onOpen, select = false, selected 
   const act = pickable ? () => onToggle?.(it.key) : done && !select ? () => onOpen?.(it.key) : null;
   // HS1: a hold — in Select mode the toggle (= a click); outside it the page's onHold, on an output it could pick
   const holds = holdAction({ select, may: canPick(it), enter: !!onHold });
-  const hold = useHold(holds === "toggle" ? () => onToggle?.(it.key) : holds === "enter" ? () => onHold?.(it.key) : null);
+  const held = holds === "toggle" ? () => onToggle?.(it.key) : holds === "enter" ? () => onHold?.(it.key) : null;
+  // SP1: a mouse drag from here paints — this output first (its hold's own action), then every output entered
+  const value = paintAction({ select, may: canPick(it), enter: !!onHold, picked: on });
+  const hold = useHold(held, {
+    paint:
+      paint && held && value !== null
+        ? (p) => {
+            if (held() === false) return false;
+            paint.start(it.key, value, p);
+          }
+        : null,
+  });
   // VT2: the hover box — outside Select mode, on an output the page could pick
   const box = hoverBox && !select && !!onHold && canPick(it);
   const enter = box ? () => onHold?.(it.key) : null;
@@ -205,11 +223,23 @@ export type FeedGridProps = {
   onHold?: (key: string) => boolean | void;
   /** what Select mode may pick (default: a finished output) */
   canPick?: (it: FeedItem) => boolean;
+  /** SP1: a paint sets an output it enters — its row in (true) or out (false); absent = nothing paints */
+  onPaint?: (key: string, value: boolean) => void;
 };
 
-export default function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick }: FeedGridProps) {
+/** SP1: the output under the pointer (its data-key) */
+const tileKeyOf = (el: Element): string | null => el.closest(".fd-tile[data-key]")?.getAttribute("data-key") ?? null;
+
+export default function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint }: FeedGridProps) {
   // VT2: the hover box on the desktop only (the phone enters Select mode by the hold)
   const hoverBox = !phone && !!onHold;
+  // SP1: the paint — over this grid's outputs the page may pick
+  const pickOf = canPick ?? selectableItem;
+  const byKey = new Map(sections.flatMap((s) => s.items).map((it) => [it.key, it] as const));
+  const paint = usePaint(onPaint, (key) => {
+    const it = byKey.get(key);
+    return !!it && pickOf(it);
+  }, tileKeyOf);
   const z = Math.max(0, Math.min(4, Math.round(size)));
   const h = (phone ? ROW_H_PHONE : ROW_H)[z];
   const n = (phone ? SQUARE_N_PHONE : SQUARE_N)[z];
@@ -239,6 +269,7 @@ export default function FeedGrid({ sections, shape, size, phone = false, openKey
                 onHold={onHold}
                 canPick={canPick}
                 hoverBox={hoverBox}
+                paint={paint}
               />
             ))}
             {!square && <div className="fd-filler" style={{ flex: ROW_FILLER, height: 0 }} />}

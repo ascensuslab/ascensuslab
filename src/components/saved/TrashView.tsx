@@ -9,10 +9,13 @@
 // selected` · `Select all {n}` · `Clear` · the black `Restore {n}`; the phone: the summary line atop the grid and the
 // bottom action bar (Clear · Restore {n}), the tab bar hidden. Before phase-bk: "The Trash migration is not applied yet —
 // nothing is in Trash." The page (SavedPage) places the parts this hook answers.
+// SP1 (2026-10-25): a mouse press that moves past 8 px paints (FeedGrid / useHold usePaint) — the first output takes the
+// opposite of its state, every output entered the same (its row in / out). Always selecting: an empty set stays here
+// (`0 selected` → the hint), nothing to leave.
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import FeedGrid from "@/components/feed/FeedGrid";
-import { DEFAULT_SIZE, feedItemsOf, feedSelOf, restorableItem, sectionsOf, selectAllRows, toggleRow, type FeedRuns, type FeedShape } from "@/components/feed/feedItems";
+import { DEFAULT_SIZE, feedItemsOf, feedSelOf, restorableItem, sectionsOf, selectAllRows, setRow, toggleRow, type FeedRuns, type FeedShape } from "@/components/feed/feedItems";
 import { PhoneSelBarFrame, PhoneSelSummaryFrame, SetBarFrame } from "@/components/trending/TrendingSelect";
 import { toast } from "@/components/ui/feedback";
 import { mergeRows } from "@/lib/jobs";
@@ -86,6 +89,11 @@ export function useTrashView({ on, phone, shape }: { on: boolean; phone: boolean
     const it = items.find((x) => x.key === key);
     if (it) setSel((s) => toggleRow(s, it, restorableItem));
   };
+  // SP1: a paint over an output — its row in or out
+  const onPaint = (key: string, value: boolean) => {
+    const it = items.find((x) => x.key === key);
+    if (it) setSel((s) => setRow(s, it, value, restorableItem));
+  };
   const selectAll = () => setSel((s) => selectAllRows(s, items, restorableItem));
   const clear = () => setSel(NO_ROWS);
 
@@ -107,7 +115,7 @@ export function useTrashView({ on, phone, shape }: { on: boolean; phone: boolean
     </div>
   ) : state.rows ? (
     <div className="svd-trash-grid" data-trash-grid>
-      <FeedGrid sections={sections} shape={shape} size={DEFAULT_SIZE} phone={phone} select selectedRows={sel} onToggle={onToggle} canPick={restorableItem} />
+      <FeedGrid sections={sections} shape={shape} size={DEFAULT_SIZE} phone={phone} select selectedRows={sel} onToggle={onToggle} canPick={restorableItem} onPaint={onPaint} />
     </div>
   ) : null;
 

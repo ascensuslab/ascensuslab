@@ -44,6 +44,12 @@
 // --m-glass + hairline: `{n} outputs`; in the mode `{n} selected` + Select all … Done), the corner control Filter · | ·
 // Rows/Squares · | · the sound (hidden in the mode, under the sheet, stepping up over a toast — hairline.css), the Filter
 // sheet without Rows / Squares; the tile size by a two-finger pinch on the grid (the sheet's line says so).
+// SP1 (2026-10-25 — opus5-changes/2026-10-25-select-paint/BRIEF.md; Daniel: "there is still no hold down mouse button to
+// keep selecting, and also when I deselect the last selected item it should automatically go back to hover-to-select
+// first"): a mouse press on an output that moves past 8 px PAINTS (FeedGrid / useHold usePaint) — the first output takes
+// the opposite of its state (outside the mode: the mode on with its row, as the hold), every output entered the same;
+// the lightbox stays shut. The empty set leaves the mode (useHold selectModeOn): unpicking the last row (a click, a paint,
+// Clear — the phone's too — or Move to Trash emptying the set) brings `{n} outputs` + Filter and the hover boxes back.
 // The runs read (was useRunParents, 2026-10-07): every workflow run the rows name (params.workflow.runId) is read once —
 // workflow_runs (RLS select-own; ≤ 100 ids a read): its batch (parent_run_id), its workflow's id / slug and name (the
 // run's definition) — then the batches the children named; kept for the page's life and in sessionStorage (a run's
@@ -68,6 +74,7 @@ import {
   sectionsOf,
   selectAllRows,
   selectableItem,
+  setRow,
   toggleRow,
   type FeedOrder,
   type FeedRunInfo,
@@ -79,6 +86,7 @@ import { FilterTool, ShapeZoomTools, SoundTool, ViewToolsView, VtDivider, useVie
 import { QUEUED_COPY, failedToastOf, queuedParentsOf, shownQueued, type EndedRun } from "@/components/feed/queuedRuns";
 import { useAmbient } from "@/components/shell/Ambient";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
+import { selectModeOn } from "@/lib/ui/useHold";
 import { PhoneSelBarFrame, SetBarFrame } from "@/components/trending/TrendingSelect";
 import { TR_COPY } from "@/components/trending/trendingModel";
 import { moveToTrash } from "@/components/saved/useSaved";
@@ -300,9 +308,9 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     return () => window.removeEventListener("keydown", onKey);
   }, [filterOpen]);
 
-  // ── Select mode (AR5 — see the header): the selected ROWS; null = off ──
+  // ── Select mode (AR5 — see the header): the selected ROWS; null or empty = off (SP1: the empty set leaves the mode) ──
   const [sel, setSel] = useState<ReadonlySet<string> | null>(null);
-  const selOn = sel !== null;
+  const selOn = selectModeOn(sel);
   const set = useMemo(() => feedSelOf(sel ?? NO_ROWS, all, shown), [sel, all, shown]);
   const [moving, setMoving] = useState(false);
   // VT2: the mode's way out — Done (the row's right end / the phone's page bar), Esc, Clear on the desktop
@@ -319,9 +327,15 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     setFilterOpen(false);
     setSel(toggleRow(NO_ROWS, it));
   };
+  // SP1: a paint over an output — its row set in or out (the mode is on: the paint's first output went through the hold's
+  // own action; a paint that empties the set ends it)
+  const onPaint = (key: string, value: boolean) => {
+    const it = all.find((x) => x.key === key);
+    if (it) setSel((s) => (s ? setRow(s, it, value) : s));
+  };
   const selectAll = () => setSel((s) => (s ? selectAllRows(s, shown) : s));
-  // the desktop's Clear empties the set and leaves the mode (nothing is left to act on — change A); the phone's clears only
-  const clearSel = () => setSel((s) => (s ? (phone ? new Set() : null) : s));
+  // Clear empties the set — and the empty set leaves the mode (SP1: the phone's Clear too)
+  const clearSel = endSelect;
   // Esc leaves the mode (the open Filter takes its own Esc first)
   useEffect(() => {
     if (!selOn || filterOpen) return;
@@ -345,7 +359,8 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
       await moveToTrash(rows);
       setGone((g) => new Set([...g, ...rows]));
       store.dropRows(rows);
-      setSel(new Set());
+      // the set left the Feed: the empty set leaves the mode (SP1)
+      setSel(null);
       toast({ kind: "ok", title: TRASH_COPY.moved(n), action: { label: TRASH_COPY.open, run: () => router.push("/saved?folder=trash") } });
     } catch (e) {
       // before phase-bk: "The Trash migration is not applied yet — nothing was moved." (the route's 503 words)
@@ -465,7 +480,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
         {shown.length === 0 ? (
           <div className="fd-empty">{all.length === 0 ? EMPTY_COPY.none : EMPTY_COPY.filtered}</div>
         ) : (
-          <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} onHold={onHold} />
+          <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} onHold={onHold} onPaint={onPaint} />
         )}
       </div>
       {selOn && phone && (

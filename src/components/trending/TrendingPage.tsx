@@ -33,6 +33,11 @@
 // could pick (the Trending tab: a reel; a library: a reel or a picture-first post — `pick`) enters the mode with it
 // picked (src/lib/ui/useHold.ts; the lightbox stays shut); in the mode a hold is a click (a toggle). Highlights and
 // Profiles have no mode: no hold.
+// SP1 (2026-10-25 — opus5-changes/2026-10-25-select-paint/BRIEF.md): a mouse press on a pickable tile's media that moves
+// past 8 px PAINTS (TrendingReels / useHold usePaint) — the first tile takes the opposite of its state (outside the mode:
+// the mode on with it, as the hold), every pickable tile entered the same; the lightbox stays shut. The empty set leaves
+// the mode (useHold selectModeOn): unpicking the last tile (a click, a paint, Clear — the phone's too — or the Copy
+// sheet's last ×) ends it at once — the set bar goes, the hover boxes are back.
 // Recreate (AR3, 2026-10-24 — opus5-changes/2026-10-24-adam-review/BRIEFS.md "AR3"): a profile's library selects on its
 // Reels AND its Posts (one selection per library — Reels ↔ Posts keeps it, Highlights leaves the mode); a post (slide 1 a
 // picture) is pickable there (recreateModel.libraryPick). The set bar gains `Recreate {n} with Qwen…` (n = the posts; the
@@ -59,6 +64,7 @@ import { downloadUrl } from "@/lib/download";
 import type { TrendingCopiedFile, TrendingCopy, TrendingProfile } from "@/lib/trending/types";
 import { FilterTool, ShapeZoomTools, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
+import { selectModeOn } from "@/lib/ui/useHold";
 import CopySheet, { type CopyReel } from "@/components/trending/copy/CopySheet";
 import SavePicker from "@/components/saved/SavePicker";
 import { SetSaveButton, PhoneSetSaveButton } from "@/components/saved/SetButtons";
@@ -133,6 +139,7 @@ import {
   statusOfRow,
   tileOf,
   todoCount,
+  setPickOf,
   toggleOf,
   topTags,
   trSearch,
@@ -291,7 +298,8 @@ export default function TrendingPage() {
   const selKey = view === "library" && profile ? (libSel ? `lib|${profile.handle}|${profile.network ?? ""}` : null) : view === "reels" ? "reels" : null;
   const pick = libSel ? libraryPick : selectable;
   const [selState, setSelState] = useState<SelState | null>(null);
-  const selOn = !!selState && !!selKey && selState.key === selKey;
+  // SP1: the empty set leaves the mode
+  const selOn = !!selState && !!selKey && selState.key === selKey && selectModeOn(selState.picks);
   const picks = selOn ? selState.picks : null;
   const selected: ReadonlySet<string> = picks ? new Set(picks.keys()) : NONE;
   const [copyOpen, setCopyOpen] = useState(false);
@@ -338,6 +346,17 @@ export default function TrendingPage() {
     setRecreateOpen(false);
     setSelState({ key: selKey, picks: new Map([[id, r]]) });
   };
+  // SP1: a paint over a tile — set in or out (the mode is on: the paint's first tile went through the hold's own action;
+  // a paint that empties the set ends it)
+  const paintPick = (id: string, value: boolean) => {
+    const r = rows.find((x) => x.item.id === id);
+    if (!r || !pick(r)) return;
+    setSelState((s) => {
+      if (!s || s.key !== selKey) return s;
+      const m = setPickOf(s.picks, id, r, value);
+      return m === s.picks ? s : { ...s, picks: m };
+    });
+  };
   const selectAll = () =>
     setSelState((s) => {
       if (!s) return s;
@@ -346,15 +365,8 @@ export default function TrendingPage() {
       for (const r of shown) if (ids.has(r.item.id) && !m.has(r.item.id)) m.set(r.item.id, r);
       return { ...s, picks: m };
     });
-  // the desktop's Clear empties the set and leaves the mode (VT2 — nothing is left to act on); the phone's clears only
-  const clearSel = () => {
-    if (!phone) {
-      endSelect();
-      return;
-    }
-    setSelState((s) => (s ? { ...s, picks: new Map() } : s));
-    clearInputs("set");
-  };
+  // Clear empties the set — and the empty set leaves the mode (SP1: the phone's Clear too; the set's inputs go with it)
+  const clearSel = endSelect;
   const dropPick = (id: string) =>
     setSelState((s) => {
       if (!s || !s.picks.has(id)) return s;
@@ -1028,6 +1040,7 @@ export default function TrendingPage() {
         onOpen={setOpenKey}
         onToggle={onToggle}
         onHold={selKey ? holdSelect : undefined}
+        onPaint={selKey ? paintPick : undefined}
         onDownload={(id) => void download(id)}
       />
     );

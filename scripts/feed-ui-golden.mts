@@ -69,6 +69,18 @@
 //       before Side by side (its tooltip, aria-pressed), the stage's file, the rail's LUT and File rows, off then on
 //       (`rawOpen`), the next swap picture raw too; never on a Wan video, on Trending or a review; the phone's top-bar Raw
 //       and its media; Side by side's output side = the shown file
+//   (u) SP1 (2026-10-25): drag to keep selecting (useHold.ts — the machine on a fake clock and fake pointers): a MOUSE
+//       press that moves past 8 px starts a paint (8 px not, 9 px yes; touch / pen / no type never; onPaint → false = a
+//       plain drag; once per press; the hold never fires after; a fast drag that LEAVES the tile past the slack paints, a
+//       leave within it ends the press, a leave while painting does not); the release swallows the click after it (600 ms
+//       window); paintAction (the opposite of the tile's state; outside the mode the way in = picked; nothing without a
+//       mode / on a tile it may not pick); paintMachine (each tile entered set once to the paint's value, never toggled
+//       back; a tile it may not set skipped; another pointer ignored; nothing after the release); selectModeOn (the empty
+//       set leaves the mode); setRow (in / out / unchanged = the same set); the Feed end to end on its real rules (press
+//       on tile 2, drag over 3 · a swap ×2 · a running output · 3 again → `4 selected`, its click swallowed; a press on a
+//       picked tile unpicks what it drags over; the last unpicked → out of the mode; a paint that unpicks the last ends
+//       it on the spot; outside the mode the paint enters it with its first tile); Trash keeps an empty set (no mode);
+//       the grid's markup identical with / without onPaint; the pages' wiring (FeedNext, FeedGrid, TrashView, the hook)
 //                                                                         npm run feed:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -1299,6 +1311,249 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const src0 = compareSourceOf(lb0)!;
   const pair = renderToStaticMarkup(h(ComparePair, { item: on, source: src0, maxH: compareHeightOf(on.ar) }));
   check("(t) Side by side with Raw on: the photo (the original) beside the RAW file", [src0.label, [...pair.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1])], ["Photo", [src0.url, r0]]);
+}
+
+// ── (u) SP1: drag to keep selecting; the empty set leaves the mode ──────────────────────────────────────────────────
+{
+  const HM = await import("@/lib/ui/useHold");
+  const FI = await import("@/components/feed/feedItems");
+  // a fake clock (as (r))
+  let now = 0;
+  let seq = 0;
+  const q: { at: number; fn: () => void; id: number }[] = [];
+  const timers = {
+    set: (fn: () => void, ms: number) => {
+      q.push({ at: now + ms, fn, id: ++seq });
+      return seq;
+    },
+    clear: (hd: unknown) => {
+      const i = q.findIndex((t) => t.id === hd);
+      if (i >= 0) q.splice(i, 1);
+    },
+  };
+  const advance = (ms: number) => {
+    const end = now + ms;
+    for (;;) {
+      q.sort((a, b) => a.at - b.at);
+      const t = q[0];
+      if (!t || t.at > end) break;
+      q.shift();
+      now = t.at;
+      t.fn();
+    }
+    now = end;
+  };
+  /** a fake pointer: the mouse by default */
+  const P = (x = 100, y = 100, o: Partial<{ pointerId: number; isPrimary: boolean; button: number; pointerType: string | undefined }> = {}) => ({ pointerId: 1, isPrimary: true, button: 0, clientX: x, clientY: y, pointerType: "mouse", ...o });
+  const click = (m: ReturnType<typeof HM.holdMachine>) => {
+    const e = { prevented: false, stopped: false, preventDefault: () => void (e.prevented = true), stopPropagation: () => void (e.stopped = true) };
+    m.click(e);
+    return [e.prevented, e.stopped];
+  };
+  let held = 0;
+  let painted: unknown[] = [];
+  const mk = (onPaint: ((p: unknown) => boolean | void) | null = (p) => void painted.push(p)) => HM.holdMachine(timers, { onHold: () => void held++, onPaint });
+
+  // ── the press → a paint
+  let m = mk();
+  m.down(P());
+  advance(100);
+  m.move(P(108, 100));
+  const at8 = [m.state().phase, painted.length];
+  m.move(P(109, 100));
+  check("(u) a mouse press: 8 px still armed (no paint); 9 px → painting, onPaint once with the pointer that crossed", [at8, m.state().phase, painted.length, (painted[0] as { clientX: number }).clientX], [["armed", 0], "painting", 1, 109]);
+  m.move(P(160, 140));
+  advance(2000);
+  check("(u) … painting: further moves start nothing more, the hold never fires (the timer stopped at the slack)", [painted.length, held, m.state().phase], [1, 0, "painting"]);
+  m.end(P(160, 140));
+  check("(u) … the release: idle; the click after it swallowed (prevented + stopped — the lightbox stays shut, no toggle back), the next passes", [m.state().phase, click(m), click(m)], ["idle", [true, true], [false, false]]);
+  m.down(P());
+  m.move(P(130, 100));
+  m.end(P(130, 100));
+  advance(HM.HOLD_CLICK_MS - 1);
+  const inWindow = m.state().swallow;
+  advance(1);
+  check("(u) … a painted release whose click never comes: swallowing for 600 ms, then not", [inWindow, m.state().swallow, click(m)], [true, false, [false, false]]);
+
+  painted = [];
+  const kinds = (["touch", "pen", undefined] as const).map((pointerType) => {
+    const t = mk();
+    t.down(P(100, 100, { pointerType }));
+    t.move(P(140, 100, { pointerType }));
+    const ph = t.state().phase;
+    t.end(P(140, 100, { pointerType }));
+    return [ph, click(t)];
+  });
+  check("(u) touch, pen, no pointer type: a 40 px move is a plain drag ('moved', no paint — a touch drag scrolls), its click swallowed as before", [kinds, painted.length], [[["moved", [true, true]], ["moved", [true, true]], ["moved", [true, true]]], 0]);
+  const no = mk(() => false);
+  no.down(P());
+  no.move(P(140, 100));
+  const noPh = no.state().phase;
+  no.end(P(140, 100));
+  const plain = mk(null);
+  plain.down(P());
+  plain.move(P(140, 100));
+  check("(u) onPaint answering false (the page would not take it) or no onPaint (HS1's grids): a plain drag, its click swallowed", [noPh, click(no), plain.state().phase], ["moved", [true, true], "moved"]);
+
+  // pointerleave: a fast drag out of the tile paints; within the slack it ends; while painting it does not
+  painted = [];
+  m = mk();
+  m.down(P());
+  m.leave(P(150, 100));
+  const fast = [m.state().phase, painted.length];
+  m.leave(P(400, 100));
+  const stays = m.state().phase;
+  m.end(P(400, 100));
+  m.down(P());
+  m.leave(P(106, 100));
+  const slack = [m.state().phase, click(m)];
+  check("(u) a leave: past the slack (a fast drag out of the tile) → painting; again while painting → still painting (the pointer is held); within the slack → the press ends (its click passes)", [fast, stays, slack], [["painting", 1], "painting", ["idle", [false, false]]]);
+
+  // ── paintAction: the opposite of the tile's state
+  const PA = (select: boolean, may: boolean, enter: boolean, picked: boolean) => HM.paintAction({ select, may, enter, picked });
+  check("(u) paintAction: in the mode picked → unpick, unpicked → pick (a page without the mode — Trash — the same); outside it → pick (the way in); no mode / not pickable → no paint", [
+    PA(true, true, true, true), PA(true, true, true, false), PA(true, true, false, true), PA(false, true, true, false), PA(false, true, false, false), PA(true, false, true, false), PA(false, false, true, false),
+  ], [false, true, false, true, null, null, null]);
+  check("(u) selectModeOn: null / an empty set → off; a set with one → on", [HM.selectModeOn(null), HM.selectModeOn(new Set()), HM.selectModeOn(new Map()), HM.selectModeOn(new Set(["r"])), HM.selectModeOn(undefined)], [false, false, false, true, false]);
+
+  // ── paintMachine
+  const applied: string[] = [];
+  const pm = HM.paintMachine({ apply: (k, v) => void applied.push(`${k}:${v}`), may: (k) => k !== "X" });
+  pm.start("A", true, 1);
+  pm.over("A", 1);
+  pm.over("B", 1);
+  pm.over(null, 1);
+  pm.over("B", 1);
+  pm.over("X", 1);
+  pm.over("C", 2);
+  pm.over("C", 1);
+  const mid = pm.state();
+  pm.end(2);
+  const afterOther = pm.active();
+  pm.end(1);
+  pm.over("D", 1);
+  check("(u) paintMachine: the first tile not set again (the tile set it), B and C once each with the paint's value, between tiles nothing, X (may not) skipped, another pointer ignored (its over and its release), nothing after the release", [applied, mid, afterOther, pm.active(), pm.state()], [
+    ["B:true", "C:true"], { value: true, seen: ["A", "B", "C"] }, true, false, { value: null, seen: [] },
+  ]);
+  applied.length = 0;
+  pm.start("C", false, 3);
+  pm.over("B", 3);
+  pm.over("A", 3);
+  pm.end();
+  check("(u) … a new paint starts clean (B and A again, with its own value — unpick); end() with no id ends it", [applied, pm.active()], [["B:false", "A:false"], false]);
+  const inert = HM.paintMachine();
+  inert.start("A", true, 1);
+  inert.over("B", 1);
+  check("(u) … no apply (a grid without onPaint): nothing set", inert.state().seen, ["A"]);
+
+  // ── setRow
+  const ALL = feedItemsOf(FI.feedJobsOf(JOBS), RUNS, []);
+  const by = (id: string) => ALL.find((x) => x.id === id)!;
+  const [t1, t2, t3, run, sw1, sw2, t6] = ["c1e4/c-001", "c1e4/c-002", "a7f0", "c1e4/c-003", "41d2/p-001", "41d2/p-002", "5f13"].map(by);
+  const s0: ReadonlySet<string> = new Set([FI.rowIdOf(t1)]);
+  check("(u) setRow: in / out (its row), unchanged → the same set (a picked row in again, an unpicked out, a running output)", [
+    [...FI.setRow(s0, t2, true)], [...FI.setRow(s0, t1, false)], FI.setRow(s0, t1, true) === s0, FI.setRow(s0, t2, false) === s0, FI.setRow(s0, run, true) === s0, [...FI.setRow(s0, sw1, true)].length,
+  ], [[FI.rowIdOf(t1), FI.rowIdOf(t2)], [], true, true, true, 2]);
+
+  // ── the Feed end to end: FeedTile's wiring (holdAction / paintAction / useHold) + FeedNext's handlers + the grid's paint
+  let sel = null as ReadonlySet<string> | null;
+  const page = {
+    onHold: (k: string) => {
+      const it = ALL.find((x) => x.key === k)!;
+      if (!FI.selectableItem(it)) return false;
+      sel = FI.toggleRow(new Set(), it);
+    },
+    onToggle: (k: string) => {
+      const it = ALL.find((x) => x.key === k)!;
+      sel = sel ? FI.toggleRow(sel, it) : sel;
+    },
+    onPaint: (k: string, v: boolean) => {
+      const it = ALL.find((x) => x.key === k)!;
+      sel = sel ? FI.setRow(sel, it, v) : sel;
+    },
+  };
+  const grid = HM.paintMachine({ apply: page.onPaint, may: (k) => FI.selectableItem(ALL.find((x) => x.key === k)!) });
+  type FeedItem = (typeof ALL)[number];
+  const tile = (it: FeedItem) => {
+    const select = HM.selectModeOn(sel);
+    const may = FI.selectableItem(it);
+    const on = select && may && !!sel?.has(FI.rowIdOf(it));
+    const a = HM.holdAction({ select, may, enter: true });
+    const act: (() => boolean | void) | null = a === "toggle" ? () => page.onToggle(it.key) : a === "enter" ? () => page.onHold(it.key) : null;
+    const v = HM.paintAction({ select, may, enter: true, picked: on });
+    return HM.holdMachine(timers, {
+      onHold: act,
+      onPaint:
+        act && v !== null
+          ? (p) => {
+              if (act() === false) return false;
+              grid.start(it.key, v, p.pointerId);
+            }
+          : null,
+    });
+  };
+  const n = () => FI.feedSelOf(sel ?? new Set(), ALL, ALL).n;
+  const drag = (from: FeedItem, over: (FeedItem | null)[]) => {
+    const tm = tile(from);
+    tm.down(P());
+    tm.move(P(109, 100));
+    for (const it of over) grid.over(it ? it.key : null, 1);
+    tm.end(P(400, 100));
+    grid.end(1);
+    return click(tm);
+  };
+  const c1 = drag(t2, [t3, sw1, run, sw2, t3, null]);
+  check("(u) out of the mode: press on tile 2, drag over 3 · a swap ×2 · a running output · 3 again → the mode on, `4 selected` (2, 3 and the swap's row — the running output skipped, 3 set once), the click after swallowed", [HM.selectModeOn(sel), n(), c1, sel ? [...sel] : null], [
+    true, 4, [true, true], [FI.rowIdOf(t2), FI.rowIdOf(t3), FI.rowIdOf(sw1)],
+  ]);
+  const c2 = drag(t3, [sw1, sw2, t6]);
+  check("(u) a press on a picked tile (3) unpicks it and what it drags over that is picked (the swap) — never toggling one back on; t6 (unpicked) stays out; `1 selected`, still in the mode", [n(), HM.selectModeOn(sel), sel ? [...sel] : null, c2], [1, true, [FI.rowIdOf(t2)], [true, true]]);
+  tile(t2).down(P());
+  page.onToggle(t2.key);
+  check("(u) the empty set leaves the mode: a click on the last picked box → off (`{n} outputs` + Filter, the boxes hover-only)", [HM.selectModeOn(sel), n()], [false, 0]);
+  sel = new Set([FI.rowIdOf(t1)]);
+  drag(t1, [t2, t3]);
+  check("(u) a paint that unpicks the LAST tile ends the mode on the spot; the rest of that paint changes nothing (an unpick of the unpicked)", [HM.selectModeOn(sel), sel ? [...sel] : null], [false, []]);
+  drag(t6, [t1]);
+  check("(u) out of the mode again: a paint from 5f13 over tile 1 → the mode on with both (the way in, then the paint)", [HM.selectModeOn(sel), n()], [true, 2]);
+  const runM = tile(run);
+  runM.down(P());
+  runM.move(P(140, 100));
+  check("(u) a press on a running output: no paint (inert — no hold, no paint)", [runM.state().phase, n()], ["idle", 2]);
+
+  // Trash: always selecting — a paint unpicks to nothing and stays (no mode to leave)
+  let tsel: ReadonlySet<string> = new Set([FI.rowIdOf(t1)]);
+  const tgrid = HM.paintMachine({ apply: (k, v) => void (tsel = FI.setRow(tsel, ALL.find((x) => x.key === k)!, v, FI.restorableItem)), may: (k) => FI.restorableItem(ALL.find((x) => x.key === k)!) });
+  tsel = FI.toggleRow(tsel, t1, FI.restorableItem);
+  tgrid.start(t1.key, false, 1);
+  tgrid.over(run.key, 1);
+  const tUn = [...tsel];
+  tgrid.end(1);
+  tsel = FI.toggleRow(tsel, t2, FI.restorableItem);
+  tgrid.start(t2.key, true, 1);
+  tgrid.over(run.key, 1);
+  check("(u) Saved › Trash (restorableItem): a paint unpicking the last keeps an empty set (the hint, no mode to leave); a paint picks any row there (a running output too)", [tUn, FI.feedSelOf(new Set(tUn), ALL, ALL, FI.restorableItem).n, [...tsel]], [[], 0, [FI.rowIdOf(t2), FI.rowIdOf(run)]]);
+
+  // the handlers never render
+  const g = (o: Record<string, unknown>) => renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(ALL, "all", NOW), shape: "rows", size: 2, onHold: () => {}, ...o }));
+  check("(u) the grid's markup with onPaint = without (out of the mode; in it)", [g({ onPaint: () => {} }) === g({}), g({ select: true, selectedRows: new Set([FI.rowIdOf(t2)]), onToggle: () => {}, onPaint: () => {} }) === g({ select: true, selectedRows: new Set([FI.rowIdOf(t2)]), onToggle: () => {} })], [true, true]);
+
+  // the wiring (source)
+  const src = (f: string) => readFileSync(f, "utf8");
+  const next = src("src/components/feed/FeedNext.tsx");
+  const fg = src("src/components/feed/FeedGrid.tsx");
+  const tv = src("src/components/saved/TrashView.tsx");
+  const hk = src("src/lib/ui/useHold.ts");
+  check("(u) FeedNext: the mode = selectModeOn(sel); Clear = Done (the phone's too); a paint sets rows (setRow); Move empties → null; the grid gets onPaint", [
+    /const selOn = selectModeOn\(sel\);/.test(next), /const clearSel = endSelect;/.test(next), /setSel\(\(s\) => \(s \? setRow\(s, it, value\) : s\)\)/.test(next), /store\.dropRows\(rows\);\s*\/\/[^\n]*\n\s*setSel\(null\);/.test(next), /onHold=\{onHold\} onPaint=\{onPaint\} \/>/.test(next), /phone \? new Set\(\) : null/.test(next),
+  ], [true, true, true, true, true, false]);
+  check("(u) FeedGrid: one usePaint per grid (the tile under the pointer by its data-key), handed to every tile; the tile paints through its hold's own action", [
+    /const paint = usePaint\(onPaint, /.test(fg), /el\.closest\("\.fd-tile\[data-key\]"\)/.test(fg), /paint=\{paint\}/.test(fg), /if \(held\(\) === false\) return false;\s*paint\.start\(it\.key, value, p\);/.test(fg),
+  ], [true, true, true, true]);
+  check("(u) TrashView: a paint sets rows with restorableItem; no selectModeOn (always selecting)", [/setSel\(\(s\) => setRow\(s, it, value, restorableItem\)\)/.test(tv), /onPaint=\{onPaint\} \/>/.test(tv), /selectModeOn/.test(tv)], [true, true, false]);
+  check("(u) the hook: the pressed tile holds the pointer (setPointerCapture), the paint reads document.elementFromPoint and lives on window listeners (move / up / cancel / blur) only while it runs; a move with the button up ends it", [
+    /e\.currentTarget\.setPointerCapture\(e\.pointerId\)/.test(hk), /document\.elementFromPoint\(x, y\)/.test(hk), ["pointermove", "pointerup", "pointercancel"].every((t) => hk.includes(`window.addEventListener("${t}"`) && hk.includes(`window.removeEventListener("${t}"`)), /window\.addEventListener\("blur", stop\)/.test(hk), /\(e\.buttons & 1\) === 0\) return stop\(\)/.test(hk),
+  ], [true, true, true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

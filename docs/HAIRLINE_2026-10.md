@@ -421,9 +421,22 @@ Walk `design/showcase/vt2-walk.mjs` (shots and the prototypes side by side in `d
   the mode); a click on the box enters Select mode with that tile picked and every pickable tile shows its box; a click on
   the picture still opens the lightbox; Space on a focused tile picks it, Enter opens. The phone enters by the hold (HS1).
   The way out: **Done** (the Feed row's right end, the set bar's right end on Trending / Saved, the phone's page bar /
-  summary line), Esc, or the desktop's Clear. The Feed's desktop row (top 48, 44 high, the hairline) is always there —
+  summary line), Esc, or Clear. The Feed's desktop row (top 48, 44 high, the hairline) is always there —
   `{n} outputs` + Filter (the popover under its button), the set bar on its left in the mode — so entering it moves
   nothing; the phone's Feed has a page bar (top 52, 44 high) with `{n} outputs` / `{n} selected` + Select all … Done.
+  **SP1 (2026-10-25 — Daniel: "there is still no hold down mouse button to keep selecting, and also when I deselect the
+  last selected item it should automatically go back to hover-to-select first"; `opus5-changes/2026-10-25-select-paint/`):**
+  a mouse press on a pickable tile (its picture or its box) that moves past 8 px PAINTS — the first tile takes the
+  opposite of its state (out of the mode: the mode on with it), every pickable tile the pointer enters takes the same
+  (set, never toggled back, each once; not pickable → skipped), the release ends it and its click is swallowed (no
+  lightbox, no toggle back). One machine for the four grids (`src/lib/ui/useHold.ts` — `paintAction`, `paintMachine`,
+  `usePaint`: the pressed tile holds the pointer, the tile under it comes from `document.elementFromPoint`). Touch:
+  unchanged (a drag scrolls, the hold enters). Saved's drag onto a folder stays: a press that moves before the hold's
+  450 ms paints, held first it drags. **The empty set leaves the mode** (`selectModeOn`): on the Feed, Trending and
+  Saved the mode lasts only while something is picked — unpicking the last tile (a click on its box, a paint, Clear on
+  either screen, a verb that emptied the set) brings back `{n} outputs` + Filter / the plain header row and the
+  hover-only boxes; Select all keeps it on; Saved › Trash (always selecting) keeps an empty set. No marquee, no
+  shift-ranges, no look change. Walk `design/showcase/sp1-walk.mjs` (shots `design/showcase/sp1/`).
 - **Sound** is ONE volume for the whole app (Daniel's change B: "so you can set it to low and it won't just blast you …
   then we won't need to adjust audio anymore"): `src/lib/ui/volume.ts` — `{ level 0–1, muted }` per browser in
   `localStorage["rs.volume"]`, default 0.3, seeded once from the old `rs.trending.sound` pref ("on" heard, "off" muted).
