@@ -15,7 +15,8 @@
 //     --m-sel · pressed --m-press · keyboard focus the 1.5 px --m-ink inset ring · the ends of a range at .35,
 //     aria-disabled. `background-color 120ms ease-out`.
 //   - The parts: ShapeZoomTools (shape · | · − · +), CycleTool (History's List / Board / Strips glyph, one button that
-//     cycles), FilterTool (the phone's Filter, with its count badge) and SoundTool (Daniel's change B: the app's ONE volume,
+//     cycles), FilterTool (the Filter, with its count badge — the phone's sheet; VT3: the desktop Feed's too, its popover
+//     opening above the control) and SoundTool (Daniel's change B: the app's ONE volume,
 //     src/lib/ui/volume.ts — the speaker at the right end after a divider; a click mutes / unmutes; hover (desktop) or a
 //     long press (the phone) opens the slider popover above it: 36 × 120 ◆, the popup glass, radius 8, the level "30 %",
 //     a vertical slider 0–100, the mute glyph at its foot; the wheel over the button and ← → ↑ ↓ step 5 %; Esc and leave
@@ -128,10 +129,11 @@ export function VtButton({ d, size, sw, label, off = false, onClick, tool, badge
   sw: number;
   label: string;
   off?: boolean;
-  onClick?: () => void;
+  /** VT3: the click (its event — the Feed's Filter places its popover from the control's rect) */
+  onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
   /** data-tool (the walks' handle) */
   tool: string;
-  /** the phone's Filter count (16 × 16, --m-btn) */
+  /** the Filter's count (16 × 16, --m-btn; VT3: 14 × 14 at the 32 px button's corner on the desktop) */
   badge?: number;
   expanded?: boolean;
 }) {
@@ -186,8 +188,10 @@ export function CycleTool({ phone = false, d, label, onCycle, view }: { phone?: 
   );
 }
 
-/** The phone's Filter (it opens the page's sheet); `count` = the filters that differ from the defaults. */
-export function FilterTool({ count = 0, open = false, onFilter }: { count?: number; open?: boolean; onFilter: () => void }) {
+/** The Filter (the phone: it opens the page's sheet; VT3 — Daniel 2026-10-26 "put the filter also in the bottom right like
+ *  the + − sound and view" — the desktop Feed: its popover above the control); `count` = the filters that differ from the
+ *  defaults. The 19 px glyph on both sizes (its three bars read as wide as the 17 px shape glyph's rows). */
+export function FilterTool({ count = 0, open = false, onFilter }: { count?: number; open?: boolean; onFilter: (e: React.MouseEvent<HTMLButtonElement>) => void }) {
   return <VtButton d={VT_ICON.filter} size={19} sw={1.8} label={count ? VT_COPY.filterOn(count) : VT_COPY.filter} onClick={onFilter} tool="filter" badge={count} expanded={open} />;
 }
 

@@ -5,8 +5,9 @@
 // P-Models.dc.html; shot 35). Browse every model by what it does (input → output) and open one to try it.
 // Desktop: the Filters rail (220 px glass, rows 32 px: the 15 px box, the type icon, the label, the count — Input Text ·
 // Image · Video · Audio; Output Image · Video · Audio; "Used in my workflows"; "Clear"), the title row (56 px: "Models" +
-// "413 models · showing N", the grid / list toggle, − / + in the grid), the grid (square tiles, N [9, 7, 6, 5] default 7,
-// 2 px gaps: the picture with the "used" badge, the caption — the input icon(s) → the output icon + the capability, the
+// "413 models · showing N"; the grid / list toggle and − / + float in the corner since VT3), the grid (square tiles,
+// N [9, 7, 6, 5] default 7, 2 px gaps: the picture with the "used" badge, the caption — the input icon(s) → the output
+// icon + the capability, the
 // name, the price "$0.0612 / s · your key") or the list (Model with a 36 px thumb + the id in mono, What it does as chips,
 // Price, Used in). NO search box (README §4: the strip's field does it). The view and size persist on this device.
 // Phone: the Workflows | Models switch in the strip, one sideways row of 36 px toggles, the meta row with Clear (only
@@ -20,12 +21,19 @@
 // filters apply to every section (an empty one hides). A ★ on every tile (shown on hover, always when on; always on the
 // phone) — useFavourites; until the favourites table exists it says "not available yet". A twin's tile carries one line
 // under its name saying what it is for (catalogView.forLineOf). The Others row's state persists on this device.
+// VT3 (2026-10-26 — opus5-changes/2026-10-26-corner-filter/BRIEF.md; Daniel: "in playground put the + − and view to the
+// bottom right same way that it works in other tabs"): the grid / list toggle and − / + left the title row for the shell's
+// corner control (src/components/shell/ViewTools.tsx — CatalogTools through useViewTools): the view glyph (the state:
+// grid / list) · | · − · + (the grid only; − / + dim at the ends of COLS) — the same handlers, the size and the view kept
+// as before; no sound (no video plays here). The title row keeps "Models" + the meta; the main column keeps 68 px at its
+// foot (the last row scrolls clear of the control). The phone: no control (the catalogue has no toggle or − / + there).
 
 import Link from "next/link";
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import VideoStill from "@/components/ui/VideoStill";
 import Segmented from "@/components/shell/Segmented";
 import { useStripSwitch } from "@/components/shell/phoneSlots";
+import { VT_ICON, ViewToolsView, VtButton, VtDivider, useViewTools } from "@/components/shell/ViewTools";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
 import {
@@ -223,8 +231,6 @@ export type CatalogViewProps = {
   onOut: (t: OutType) => void;
   onUsed: () => void;
   onClear: () => void;
-  onLayout: (l: CatLayout) => void;
-  onZ: (z: number) => void;
 };
 
 function Chev({ open }: { open: boolean }) {
@@ -396,33 +402,28 @@ export function CatalogView(p: CatalogViewProps) {
         <div className="pg-title">
           <span className="t">{CAT_COPY.title}</span>
           <span className="meta">{meta}</span>
-          <span className="sp" />
-          <div className="tools">
-            <button
-              type="button"
-              className="pg-tool"
-              data-tool="view"
-              title={grid ? CAT_COPY.gridTitle : CAT_COPY.listTitle}
-              aria-label={grid ? CAT_COPY.gridTitle : CAT_COPY.listTitle}
-              onClick={() => p.onLayout(grid ? "list" : "grid")}
-            >
-              <Icon d={VIEW_ICON[grid ? "grid" : "list"]} size={16} stroke={1.7} />
-            </button>
-            {grid && (
-              <>
-                <button type="button" className="pg-tool" data-tool="smaller" title={CAT_COPY.smaller} aria-label={CAT_COPY.smaller} onClick={() => p.onZ(p.z - 1)}>
-                  <Icon d="M5 12h14" size={15} stroke={2} />
-                </button>
-                <button type="button" className="pg-tool" data-tool="bigger" title={CAT_COPY.bigger} aria-label={CAT_COPY.bigger} onClick={() => p.onZ(p.z + 1)}>
-                  <Icon d="M12 5v14 M5 12h14" size={15} stroke={2} />
-                </button>
-              </>
-            )}
-          </div>
         </div>
         {body}
       </div>
     </div>
+  );
+}
+
+/** VT3: the catalogue's view tools in the corner control (the desktop): the view glyph — the state, grid or list — · | ·
+ *  − · + (the grid only; the ends of COLS dim). The same handlers the title row had. Pure (the golden renders it). */
+export function CatalogTools({ layout, z, onLayout, onZ }: { layout: CatLayout; z: number; onLayout: (l: CatLayout) => void; onZ: (z: number) => void }) {
+  const grid = layout === "grid";
+  return (
+    <ViewToolsView>
+      <VtButton d={VIEW_ICON[grid ? "grid" : "list"]} size={17} sw={1.6} label={grid ? CAT_COPY.gridTitle : CAT_COPY.listTitle} onClick={() => onLayout(grid ? "list" : "grid")} tool="view" />
+      {grid && (
+        <>
+          <VtDivider />
+          <VtButton d={VT_ICON.minus} size={15} sw={2} label={CAT_COPY.smaller} off={z <= 0} onClick={() => onZ(z - 1)} tool="smaller" />
+          <VtButton d={VT_ICON.plus} size={15} sw={2} label={CAT_COPY.bigger} off={z >= COLS.length - 1} onClick={() => onZ(z + 1)} tool="bigger" />
+        </>
+      )}
+    </ViewToolsView>
   );
 }
 
@@ -493,6 +494,10 @@ export default function Catalog({ appPrices }: { appPrices?: Readonly<Record<str
     [],
   );
   useStripSwitch(stripSwitch);
+  // VT3: the view tools float in the corner (the desktop; the phone's catalogue has none)
+  useViewTools(
+    phone ? null : <CatalogTools layout={prefs.layout} z={prefs.z} onLayout={(layout) => save({ ...prefs, layout })} onZ={(z) => save({ ...prefs, z: clampZ(z) })} />,
+  );
 
   return (
     <CatalogView
@@ -512,8 +517,6 @@ export default function Catalog({ appPrices }: { appPrices?: Readonly<Record<str
       onOut={(t) => setFilters((f) => ({ ...f, outs: flip(f.outs, t) }))}
       onUsed={() => setFilters((f) => ({ ...f, used: !f.used }))}
       onClear={() => setFilters({ ins: [], outs: [], used: false })}
-      onLayout={(layout) => save({ ...prefs, layout })}
-      onZ={(z) => save({ ...prefs, z: clampZ(z) })}
     />
   );
 }

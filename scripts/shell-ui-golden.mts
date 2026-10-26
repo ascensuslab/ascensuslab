@@ -404,6 +404,18 @@ const GROUPS: Group[] = [
   ], [true, ["filter", "shape"], true, true]);
   const f0 = render("vt filter 0", FilterTool as AnyComp, { onFilter: noop });
   check("VT2 the phone's Filter with nothing on: no badge", [f0.includes('aria-label="Filter"'), count(f0, "vt-bdg")], [true, 0]);
+  // VT3 (2026-10-26 — Daniel: "put the filter also in the bottom right like the + − sound and view"): the desktop Feed's
+  // control leads with Filter — the same FilterTool (19 px glyph, its badge), open = aria-expanded
+  const deskF = render("vt desk filter", ViewToolsView as AnyComp, {
+    children: [
+      h(FilterTool as never, { key: "f", count: 1, open: true, onFilter: noop } as never), h(VtDivider as never, { key: "d1" } as never),
+      h(ShapeZoomTools as never, { key: "z", square: false, onShape: noop, onSmaller: noop, onBigger: noop } as never), h(VtDivider as never, { key: "d2" } as never), h(SoundTool as never, { key: "s" } as never),
+    ],
+  });
+  check("VT3 the desktop Feed's control: Filter · | · shape · | · − · + · | · sound (36 high — no .ph; ShapeZoomTools keeps its own divider); Filter · 1 on with its badge, aria-expanded while open", [
+    /^<div class="vt" role="group"/.test(deskF), [...deskF.matchAll(/data-tool="([a-z]+)"/g)].map((m) => m[1]), count(deskF, 'class="vt-div"'),
+    /<button type="button" class="vt-b" aria-label="Filter · 1 on" title="Filter · 1 on" aria-expanded="true" data-tool="filter"><svg width="19"[\s\S]*?<span class="vt-bdg">1<\/span><\/button>/.test(deskF),
+  ], [true, ["filter", "shape", "smaller", "bigger", "sound"], 3, true]);
   const cyc = render("vt cycle", CycleTool as AnyComp, { d: "M4 6h16 M4 12h16 M4 18h16", label: "List · click for Board", onCycle: noop, view: "list" });
   check("VT2 History: the one cycling glyph (open point 3: kept) — 17 px, its title, data-layout-btn", [/<span class="vt-cyc" data-layout-btn="list"><button type="button" class="vt-b" aria-label="List · click for Board" title="List · click for Board" data-tool="layout"><svg width="17"/.test(cyc)], [true]);
   // the sound — the app's one volume (the module's state: no window here, the golden sets it)
@@ -483,6 +495,10 @@ const GROUPS: Group[] = [
     css.includes("transition:bottom 120ms ease-out"),
   ], [true, true, true, true]);
   check("VT2 the desktop's toasts sit above the control (bottom 68)", css.includes("@media (min-width:701px){.st-app:has(.vt-float) .rs-toasthost{bottom:68px}}"), true);
+  check("VT3 the desktop's Filter badge: 14 × 14 in the 32 px button's top-right corner (the phone's 16 at right 4 / top 5 kept); the button held at --m-sel while its popover is open", [
+    css.includes(".vt:not(.ph) .vt-bdg{right:0;top:0;min-width:14px;height:14px;padding:0 3px;font-size:9.5px}"), /\.vt-bdg\{position:absolute;right:4px;top:5px;min-width:16px;height:16px;/.test(css),
+    css.includes('.vt-b[aria-expanded="true"]{background:var(--m-sel)}'),
+  ], [true, true, true]);
   check("VT2 the header: the box 300 shrinking to 200 (open point 1); no .hl-tools rule left", [/\.hl-field\{[^}]*width:300px;flex:0 1 300px;min-width:200px/.test(css), css.includes(".hl-tools")], [true, false]);
 }
 

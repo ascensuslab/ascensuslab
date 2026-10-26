@@ -36,14 +36,12 @@
 .pg-filters .n{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
 .pg-filters .div{height:1px;flex:none;background:var(--m-edge);margin:12px 6px}
 
-/* the main column: full height, under the glass strip (padding 48 0 24), its bar hidden (a gallery) */
-.pg-main{position:fixed;left:220px;right:0;top:0;bottom:0;overflow:auto;padding:48px 0 24px;box-sizing:border-box;scrollbar-width:none}
+/* the main column: full height, under the glass strip, its bar hidden (a gallery); VT3 (2026-10-26): 68 at its foot
+   (16 + 36 + 16 — the last row scrolls clear of the corner control, where the view toggle and − / + now float) */
+.pg-main{position:fixed;left:220px;right:0;top:0;bottom:0;overflow:auto;padding:48px 0 68px;box-sizing:border-box;scrollbar-width:none}
 .pg-title{height:56px;display:flex;align-items:center;gap:12px;padding:0 14px 0 20px}
 .pg-title .t{font-size:20px;font-weight:600;letter-spacing:-0.015em}
 .pg-title .meta{font-size:12.5px;color:var(--m-mute);padding-top:3px;font-variant-numeric:tabular-nums}
-.pg-title .tools{display:flex;align-items:center;gap:2px}
-.pg-tool{width:30px;height:30px;padding:0;border-radius:6px;display:flex;align-items:center;justify-content:center}
-.pg-cat .pg-tool:hover{background:var(--m-glass-2)}
 
 /* the grid: square tiles, 2 px gaps, 2 px edge, radius 2, --m-glass (hover --m-glass-2) */
 .pg-grid{display:grid;gap:2px;padding:0 2px}

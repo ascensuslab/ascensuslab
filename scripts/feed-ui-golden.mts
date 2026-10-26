@@ -81,13 +81,18 @@
 //       picked tile unpicks what it drags over; the last unpicked → out of the mode; a paint that unpicks the last ends
 //       it on the spot; outside the mode the paint enters it with its first tile); Trash keeps an empty set (no mode);
 //       the grid's markup identical with / without onPaint; the pages' wiring (FeedNext, FeedGrid, TrashView, the hook)
+//   (v) VT3 (2026-10-26): Filter is the corner control's first button on the desktop too — FeedNext's control reads
+//       Filter · | · shape … · | · sound on both sizes, the row holds no Filter (only `{n} outputs`, the set bar, Done);
+//       the module no longer exports the row's button; the CSS (no .fd-fbtn, the popover's fallback = the corner's
+//       place, right 16 / bottom 60, its height the room under the header)
 //                                                                         npm run feed:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { gpuUsd } from "@/lib/pricing";
 import { feedRunOf, groupRuns, modelNameOf } from "@/components/feed/jobsView";
 import FeedGridMod from "@/components/feed/FeedGrid";
-import FeedFilterMod, { FILTER_COPY, FeedFilterButton as FeedFilterButtonMod, FeedFilterSheet as FeedFilterSheetMod, feedFilterCount, filterPopStyle, phoneToggle } from "@/components/feed/FeedFilter";
+import FeedFilterMod, { FILTER_COPY, FeedFilterSheet as FeedFilterSheetMod, feedFilterCount, filterPopStyle, phoneToggle } from "@/components/feed/FeedFilter";
+import * as FeedFilterAll from "@/components/feed/FeedFilter";
 import {
   ROW_H,
   ROW_H_PHONE,
@@ -120,8 +125,6 @@ import type { CharacterWithAssets } from "@/lib/characters";
 const comp = <T,>(m: T): T => (typeof m === "function" ? m : (m as unknown as { default: T }).default);
 const FeedGrid = comp(FeedGridMod);
 const FeedFilter = comp(FeedFilterMod);
-// VT2: FeedFilterButton is a forwardRef object, rendered as it is
-const FeedFilterButton = FeedFilterButtonMod;
 const FeedFilterSheet = comp(FeedFilterSheetMod);
 const Lightbox = comp(LightboxMod);
 const PhoneLightbox = comp(PhoneLightboxMod);
@@ -464,15 +467,14 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     text(pop.match(/<button[^>]*aria-pressed="true"[^>]*class="ch"[^>]*>[\s\S]*?<\/button>|<button type="button" class="ch" aria-pressed="true">[\s\S]*?<\/button>/)?.[0] ?? ""),
     count(pop, 'aria-pressed="true" class="on">Running<'),
   ], [1, "Aria3✓", 1]);
-  // VT2 (2026-10-25 — round 11 §3; repinned: the strip's FeedTools went — the view tools float (ViewTools.tsx, the shell
-  // golden), Filter is the Feed row's own button and its popover opens under it)
-  const fbtn = (open: boolean) => renderToStaticMarkup(h(FeedFilterButton, { open, onClick: () => {} }));
-  check("(k) VT2 the row's Filter: the 14 px glyph + \"Filter\", aria-expanded, .on while open", [
-    /^<button type="button" class="fd-fbtn" aria-expanded="false" aria-haspopup="dialog" title="Filter" data-tool="filter"><svg width="14" height="14"[^>]*><path d="M4 6h16 M7 12h10 M10 18h4"><\/path><\/svg>Filter<\/button>$/.test(fbtn(false)),
-    /class="fd-fbtn on" aria-expanded="true"/.test(fbtn(true)),
-  ], [true, true]);
-  check("(k) VT2 the popover under its button: right-aligned to it, 34 px below its top (no anchor → the CSS fallback)", [filterPopStyle({ right: 1424, top: 56 }, 1440), filterPopStyle({ right: 1360, top: 56 }, 1440), filterPopStyle(null, 1440)], [{ right: 16, top: 90 }, { right: 80, top: 90 }, {}]);
-  check("(k) VT2 the phone's badge: the filters that differ from the defaults (Show · Character · Status)", [feedFilterCount("all", new Set(), new Set()), feedFilterCount("run", new Set(["aria"]), new Set()), feedFilterCount("day", new Set(["aria", "elena"]), new Set<FeedStatus>(["done"]))], [0, 2, 3]);
+  // VT3 (2026-10-26; repinned — VT2's "the row's Filter" and "the popover under its button": Daniel "put the filter also in
+  // the bottom right like the + − sound and view" — the row's button went (FeedFilterAll below: not exported), Filter is
+  // the corner control's FilterTool (the shell golden renders it), and the popover opens ABOVE the control)
+  check("(k) VT3 the row's Filter button is gone (FeedFilter exports no FeedFilterButton)", "FeedFilterButton" in FeedFilterAll, false);
+  check("(k) VT3 the popover above the corner control (its rect at 1440 × 900: right 1424, top 848): right-aligned to it, 8 px over its top, its height the room under the header; another place; no anchor → the CSS fallback", [
+    filterPopStyle({ right: 1424, top: 848 }, 1440, 900), filterPopStyle({ right: 1360, top: 700 }, 1440, 900), filterPopStyle({ right: 1424, top: 150 }, 1440, 900), filterPopStyle(null, 1440, 900),
+  ], [{ right: 16, bottom: 60, maxHeight: 784 }, { right: 80, bottom: 208, maxHeight: 636 }, { right: 16, bottom: 758, maxHeight: 160 }, {}]);
+  check("(k) VT2 the corner Filter's badge: the filters that differ from the defaults (Show · Character · Status)", [feedFilterCount("all", new Set(), new Set()), feedFilterCount("run", new Set(["aria"]), new Set()), feedFilterCount("day", new Set(["aria", "elena"]), new Set<FeedStatus>(["done"]))], [0, 2, 3]);
   check("(k) VT2 the row's words: `28 outputs` / `1 output`; Done", [FILTER_COPY.outputs(28), FILTER_COPY.outputs(1), FILTER_COPY.done], ["28 outputs", "1 output", "Done"]);
   const sheetOf = (picked: Set<string>, st: Set<FeedStatus>) =>
     renderToStaticMarkup(
@@ -1554,6 +1556,22 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(u) the hook: the pressed tile holds the pointer (setPointerCapture), the paint reads document.elementFromPoint and lives on window listeners (move / up / cancel / blur) only while it runs; a move with the button up ends it", [
     /e\.currentTarget\.setPointerCapture\(e\.pointerId\)/.test(hk), /document\.elementFromPoint\(x, y\)/.test(hk), ["pointermove", "pointerup", "pointercancel"].every((t) => hk.includes(`window.addEventListener("${t}"`) && hk.includes(`window.removeEventListener("${t}"`)), /window\.addEventListener\("blur", stop\)/.test(hk), /\(e\.buttons & 1\) === 0\) return stop\(\)/.test(hk),
   ], [true, true, true, true, true]);
+}
+
+// ── (v) VT3: the Feed's Filter in the corner control (the desktop too) ──────────────────────────────────────────────
+{
+  const next = readFileSync("src/components/feed/FeedNext.tsx", "utf8");
+  const css = readFileSync("src/components/feed/feed.css", "utf8");
+  const ctl = next.slice(next.indexOf("useViewTools("), next.indexOf("</ViewToolsView>,"));
+  check("(v) VT3 the control: Filter (its badge, its open state) FIRST on both sizes · | · shape · − · + · | · sound — no `phone &&` around it", [
+    /<ViewToolsView phone=\{phone\}>\s*<FilterTool count=\{fCount\} open=\{filterOpen\} onFilter=\{toggleFilter\} \/>\s*<VtDivider \/>\s*<ShapeZoomTools phone=\{phone\}[^\n]*atMax=\{size >= 4\} \/>\s*<VtDivider \/>\s*<SoundTool phone=\{phone\} \/>\s*$/.test(ctl), /phone &&/.test(ctl),
+  ], [true, false]);
+  check("(v) VT3 the popover's place: the control's rect (the clicked button's .vt) when it opens", /const r = e\.currentTarget\.closest\("\.vt"\)\?\.getBoundingClientRect\(\);\s*setFilterAt\(r \? \{ right: r\.right, top: r\.top \} : null\);/.test(next), true);
+  const row = next.slice(next.indexOf('<div className="fd-row" data-feed-row>'), next.indexOf("{phone && (\n        <div className=\"fd-pbar\""));
+  check("(v) VT3 the row: `{n} outputs` (or the set bar) · spacer · Done in the mode — no Filter", [row.includes("data-feed-count"), row.includes("<SetBarFrame"), row.includes("data-select-done"), /Filter|filterBtn|fd-fbtn/.test(row)], [true, true, true, false]);
+  check("(v) VT3 feed.css: no .fd-fbtn rule; the popover's fallback right 16 / bottom 60, its height 100vh − 116", [
+    css.includes(".fd-fbtn"), /\.fd-filter\{position:absolute;right:16px;bottom:60px;width:296px;/.test(css), css.includes("max-height:calc(100vh - 116px)"), /\.fd-filter\{[^}]*top:/.test(css),
+  ], [false, true, true, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

@@ -13,18 +13,13 @@
 
 /* the Feed's row (VT2, round 11 §3): top 48, 44 high, padding 0 16px, gap 8, no background (on the ambient, as
    Trending's rows), the --m-edge-2 hairline under it. Left `{n} outputs` (12.5 --m-mute, tabular) — or Select mode's set
-   bar; right Filter (28 high, padding 0 10px 0 8px, radius 6, the 14 px glyph + the word, the --m-edge-2 ring; open:
-   --m-glass-3 + the 1.5 px ink ring, 600) and, in the mode, Done (Trending's Select look, the word alone) */
+   bar; right, in the mode, Done (Trending's Select look, the word alone). VT3 (2026-10-26): Filter left the row for the
+   corner control (ViewTools FilterTool) — the row stays so entering Select moves nothing */
 .fd-row{position:fixed;left:0;right:0;top:48px;height:44px;z-index:5;box-sizing:border-box;padding:0 16px;display:flex;align-items:center;gap:8px;
   box-shadow:inset 0 -1px 0 var(--m-edge-2);font-size:13px;line-height:normal;color:var(--m-ink);font-family:var(--font-ui);white-space:nowrap}
 .fd-row .sp{flex:1;min-width:0}
 .fd-row .tr-setbar{margin-left:0}
 .fd-count{font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
-.fd-fbtn{appearance:none;height:28px;flex:none;padding:0 10px 0 8px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
-  display:flex;align-items:center;gap:6px;font:inherit;font-size:12.5px;color:var(--m-ink);cursor:pointer}
-.fd-fbtn:hover{background:var(--m-glass-2)}
-.fd-fbtn.on{background:var(--m-glass-3);box-shadow:inset 0 0 0 1.5px var(--m-ink);font-weight:600}
-.fd-fbtn:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
 .fd-done{padding:0 11px;font-weight:600}
 .fd-pbar{display:none}
 .fd-sec{display:flex;flex-direction:column}
@@ -60,13 +55,14 @@
 .fd-qline .fd-qopen{flex:none;color:inherit;text-decoration:underline;text-underline-offset:2px}
 .fd-tile.queued.bare .fd-qline{color:var(--m-ink);text-shadow:none}
 
-/* the filter popover (FeedFilter.dc.html; round 11 §3: under its button — right-aligned to it, 34 px below its top (the
-   page passes the place; the fallback is the row's right end), radius 8, the popup glass, 296 wide) */
+/* the filter popover (FeedFilter.dc.html; radius 8, the popup glass, 296 wide). VT3 (2026-10-26): ABOVE the corner
+   control — right-aligned to it, 8 px over its top (the page passes the place from the control's rect; the fallback is
+   the corner's: right 16, bottom 16 + 36 + 8), its height the room under the header */
 .fd-filtwrap{position:fixed;inset:0;z-index:30}
-.fd-filter{position:absolute;right:16px;top:90px;width:296px;box-sizing:border-box;padding:14px;border-radius:8px;background:var(--m-panel);
+.fd-filter{position:absolute;right:16px;bottom:60px;width:296px;box-sizing:border-box;padding:14px;border-radius:8px;background:var(--m-panel);
   -webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
   box-shadow:inset 0 0 0 1px var(--m-edge-2),0 24px 60px -20px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:16px;
-  color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal;max-height:calc(100vh - 70px);overflow:auto}
+  color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal;max-height:calc(100vh - 116px);overflow:auto}
 .fd-filter button{appearance:none;border:0;font:inherit;color:inherit;background:transparent;cursor:pointer}
 .fd-filter .grp{display:flex;flex-direction:column;gap:7px}
 .fd-filter .grp.chars{gap:2px}

@@ -19,7 +19,9 @@
 //   H  the catalogue (U4 — Hairline README §4): the capability of 10 known entries, the price units ("· your key" / "· app",
 //      never a zero), the twins / names / versions, the ids shown (the provider's own as realstagram/…), the used counts,
 //      the account's rows → models, the order, the filter counts over the 413, the filters, the sizes; CatalogView rendered
-//      (grid, list, −, no match, the phone's toggles)
+//      (grid, list, −, no match, the phone's toggles); VT3 (2026-10-26): the view toggle and − / + left the title row for
+//      the corner control — CatalogTools rendered (the view glyph 17 / 1.6 · | · − · + 15 / 2, the ends dim, the list: the
+//      glyph alone), Catalog mounts it with useViewTools on the desktop only, playground.css (no .pg-tool, 68 at the foot)
 //   I  one model (U4 — README §5): Wan 3.0 Prime's panel from its schema (Prompt, Video + Images from refers, the Settings
 //      rows, the Seed), the media edits, the counter, the footer's estimate and the cost note from the real tiers, the
 //      tries and their status words, Next, the prefill / hand-off, Reset, the seed; InputsPanel rendered (desktop, phone)
@@ -75,6 +77,7 @@ const named = (m: unknown, n: string): AnyComp => {
   return (o[n] ?? o.default?.[n]) as AnyComp;
 };
 const CatalogView = named(CatalogMod, "CatalogView");
+const CatalogTools = named(CatalogMod, "CatalogTools");
 const InputsPanel = comp(InputsPanelMod);
 
 let pass = 0;
@@ -441,12 +444,43 @@ const ROWS = cat.catalogRows(ENTRIES, {
   // AR4: a twin carries its "for" line under the name
   check("grid: the first tile's caption", text(grid.split('class="pg-tile"')[1]).includes("Reference to videoWan 3.0 Primemake a new video from references$0.0612/ s · your key"), true);
   check("grid: the filters rail's rows (label + count)", [...grid.matchAll(/<span class="nm">([A-Za-z ]+)<\/span>(?:<span class="n">(\d+)<\/span>)?/g)].map((m) => [m[1], m[2] ?? null]).slice(0, 8), [["Text", "148"], ["Image", "238"], ["Video", "55"], ["Audio", "9"], ["Image", "143"], ["Video", "239"], ["Audio", "14"], ["Used in my workflows", null]]);
-  check("grid: the tools — the view toggle's title, Smaller, Bigger", [...grid.matchAll(/data-tool="([a-z]+)" title="([^"]+)"/g)].map((m) => [m[1], m[2]]), [["view", "Grid · switch to list"], ["smaller", "Smaller"], ["bigger", "Bigger"]]);
+  // VT3 (2026-10-26; repinned — "grid: the tools …": Daniel "in playground put the + − and view to the bottom right same
+  // way that it works in other tabs" — the title row holds no tools; CatalogTools in the corner control has them)
+  check("grid: VT3 the title row holds no tools (no data-tool, no .pg-tool) — they float in the corner control", [count(grid, "data-tool"), count(grid, "pg-tool"), /<div class="pg-title"><span class="t">Models<\/span><span class="meta">[^<]*<\/span><\/div>/.test(grid)], [0, 0, true]);
+  const tl = (props: Record<string, unknown>) => render("CatalogTools", el(CatalogTools, { layout: "grid", z: 1, onLayout: noop, onZ: noop, ...props }));
+  const t1 = tl({});
+  check("VT3 CatalogTools (grid): one corner control \"View\" — the view glyph · | · − · + (the titles as before)", [
+    /^<div class="vt" role="group" aria-label="View"><span class="vt-glass" aria-hidden="true"><\/span>/.test(t1), [...t1.matchAll(/aria-label="([^"]+)" title="[^"]+"(?: aria-disabled="true")? data-tool="([a-z]+)"/g)].map((m) => [m[2], m[1]]), count(t1, 'class="vt-div"'), count(t1, "data-tool=\"sound\""),
+  ], [true, [["view", "Grid · switch to list"], ["smaller", "Smaller"], ["bigger", "Bigger"]], 1, 0]);
+  check("VT3 CatalogTools: the corner's glyphs — the grid glyph (the state) 17 / 1.6, − / + 15 / 2", [
+    /data-tool="view"><svg width="17" height="17"[^>]*stroke-width="1.6"[^>]*><path d="M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z">/.test(t1),
+    /data-tool="smaller"><svg width="15" height="15"[^>]*stroke-width="2"[^>]*><path d="M5 12h14">/.test(t1), /data-tool="bigger"><svg width="15"[^>]*><path d="M12 5v14 M5 12h14">/.test(t1),
+  ], [true, true, true]);
+  check("VT3 CatalogTools: the ends dim — z 0 → − off (9 across), z 3 → + off (5 across), z 1 both live", [
+    /class="vt-b off" aria-label="Smaller"[^>]*aria-disabled="true"/.test(tl({ z: 0 })), /class="vt-b" aria-label="Bigger"/.test(tl({ z: 0 })),
+    /class="vt-b off" aria-label="Bigger"[^>]*aria-disabled="true"/.test(tl({ z: 3 })), /class="vt-b" aria-label="Smaller"/.test(tl({ z: 3 })), count(t1, "vt-b off"),
+  ], [true, true, true, true, 0]);
+  // the same handlers: the toggle flips the view, − / + step z by one (the page clamps and keeps them)
+  const calls: unknown[] = [];
+  const tEl = (CatalogTools as unknown as (p: Record<string, unknown>) => ReactElement)({ layout: "grid", z: 2, onLayout: (l: unknown) => calls.push(["layout", l]), onZ: (z: unknown) => calls.push(["z", z]) });
+  const btns: { props: { tool?: string; onClick?: () => void } }[] = [];
+  const walk = (n: unknown): void => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) return n.forEach(walk);
+    const e = n as { props?: { tool?: string; onClick?: () => void; children?: unknown } };
+    if (e.props?.tool) btns.push(e as never);
+    walk(e.props?.children);
+  };
+  walk(tEl);
+  btns.forEach((b) => b.props.onClick?.());
+  check("VT3 CatalogTools: the same handlers — the toggle → list, − → z 1, + → z 3", calls, [["layout", "list"], ["z", 1], ["z", 3]]);
   check("grid: an audio model is a waveform (22 bars)", count(grid.split('class="pg-tile"').find((t) => t.includes("Text to audio")) ?? "", /<span style="height:\d+%"><\/span>/), 22);
   check("grid: the account's clip is its still (VideoStill), never a <video>", [count(grid, "<video"), count(grid, "rs-vstill pg-pic") > 0 || count(grid, "pg-pic rs-vstill") > 0], [0, true]);
   check("grid: a cover goes without a Referer (its host refuses another site's)", count(grid, 'referrerPolicy="no-referrer"') + count(grid, 'referrerpolicy="no-referrer"'), ROWS.filter((r) => r.picture && !r.own).length);
   const list = render("Catalog list", el(CatalogView, { ...base, layout: "list" }));
-  check("list: the head (Model · What it does · Price · Used in), no − / +", [text(list.split('<div class="pg-list">')[1] ?? "").startsWith("ModelWhat it doesPriceUsed in"), count(list, 'data-tool="smaller"'), [...list.matchAll(/data-tool="view" title="([^"]+)"/g)].map((m) => m[1])], [true, 0, ["List · switch to grid"]]);
+  // VT3 (repinned — the list's toggle title moved to CatalogTools)
+  const tList = tl({ layout: "list" });
+  check("list: the head (Model · What it does · Price · Used in), no − / +; VT3 the corner: the list glyph alone (its title), no − / +", [text(list.split('<div class="pg-list">')[1] ?? "").startsWith("ModelWhat it doesPriceUsed in"), count(list, "data-tool"), [...tList.matchAll(/aria-label="([^"]+)" title="[^"]+" data-tool="([a-z]+)"/g)].map((m) => [m[2], m[1]]), count(tList, 'class="vt-div"'), tList.includes('d="M4 6h16 M4 12h16 M4 18h16"')], [true, 0, [["view", "List · switch to grid"]], 0, true]);
   check("list: a row = thumb + name + the id in mono · chips → the output chip (+ a twin's \"for\" line, AR4) · price · used", text(list.split('<div class="pg-list">')[1] ?? "").startsWith("ModelWhat it doesPriceUsed in" + "Wan 3.0 Primealibaba/wan-3.0-prime/reference-to-videoVideoImageVideomake a new video from references$0.0612 / s · your key2 workflows"), true);
   const z0 = render("Catalog smaller", el(CatalogView, { ...base, z: 0 }));
   check("− → 9 across", count(z0, "repeat(9,minmax(0,1fr))"), 1);
@@ -455,6 +489,14 @@ const ROWS = cat.catalogRows(ENTRIES, {
   const ph = render("Catalog phone", el(CatalogView, { ...base, phone: true }));
   check("phone: the toggles row (Input 4 · Output 3 · Used), counts, no Clear while nothing is on", [count(ph, 'role="group" aria-label="Filters"'), count(ph, /<button type="button" aria-pressed="false"/), text(ph).includes("Clear"), text(ph).includes("Text148")], [1, 8, false, true]);
   check("phone: two across (no inline columns), no list toggle, no − / +", [count(ph, "grid-template-columns"), count(ph, "data-tool")], [0, 0]);
+  // VT3: the page's wiring (source) and the sheet
+  const csrc = readFileSync("src/components/playground/Catalog.tsx", "utf8");
+  const pcss = readFileSync("src/components/playground/playground.css", "utf8");
+  check("VT3 Catalog: the corner control on the desktop only (useViewTools(phone ? null : <CatalogTools …/>)), the handlers the page kept (save the layout; clampZ the size); CatalogView takes no onLayout / onZ", [
+    /useViewTools\(\s*phone \? null : <CatalogTools layout=\{prefs\.layout\} z=\{prefs\.z\} onLayout=\{\(layout\) => save\(\{ \.\.\.prefs, layout \}\)\} onZ=\{\(z\) => save\(\{ \.\.\.prefs, z: clampZ\(z\) \}\)\} \/>,\s*\);/.test(csrc),
+    /onLayout:|onZ:/.test(csrc.slice(csrc.indexOf("export type CatalogViewProps"), csrc.indexOf("function Chev"))),
+  ], [true, false]);
+  check("VT3 playground.css: no .pg-tool / .pg-title .tools rule; the main column 68 at its foot", [pcss.includes(".pg-tool"), pcss.includes(".pg-title .tools"), pcss.includes(".pg-main{position:fixed;left:220px;right:0;top:0;bottom:0;overflow:auto;padding:48px 0 68px;")], [false, false, true]);
   const ph2 = render("Catalog phone filtered", el(CatalogView, { ...base, phone: true, filters: { ins: ["Video"], outs: [], used: false } }));
   check("phone: a toggle on (--m-btn), the meta, Clear shown", [count(ph2, 'aria-pressed="true" class="on"'), text(ph2).includes("413 models · showing 55"), text(ph2).includes("Clear")], [1, true, true]);
 }

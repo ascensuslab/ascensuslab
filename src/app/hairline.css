@@ -185,6 +185,10 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
 .vt-b.off:hover,.vt-b.off:active{background:transparent}
 .vt-bdg{position:absolute;right:4px;top:5px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:4px;background:var(--m-btn);
   color:var(--m-on-btn);font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;display:flex;align-items:center;justify-content:center}
+/* VT3 (2026-10-26): the desktop Feed's Filter — its badge 14 × 14 in the 32 px button's top-right corner (the phone's 16 at
+   right 4 / top 5 would cover the glyph in a 32 px button), and the button held at --m-sel while its popover is open */
+.vt:not(.ph) .vt-bdg{right:0;top:0;min-width:14px;height:14px;padding:0 3px;font-size:9.5px}
+.vt-b[aria-expanded="true"]{background:var(--m-sel)}
 .vt-cyc,.vt-snd{position:relative;display:flex}
 .vt.ph{height:48px}
 .vt.ph .vt-b{width:44px;height:44px}

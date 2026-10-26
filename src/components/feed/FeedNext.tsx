@@ -44,6 +44,11 @@
 // --m-glass + hairline: `{n} outputs`; in the mode `{n} selected` + Select all … Done), the corner control Filter · | ·
 // Rows/Squares · | · the sound (hidden in the mode, under the sheet, stepping up over a toast — hairline.css), the Filter
 // sheet without Rows / Squares; the tile size by a two-finger pinch on the grid (the sheet's line says so).
+// VT3 (2026-10-26 — opus5-changes/2026-10-26-corner-filter/BRIEF.md; Daniel: "put the filter also in the bottom right like
+// the + − sound and view"): the desktop's Filter left the row — the corner control reads Filter (its count badge) · | ·
+// shape · − · + · | · sound, the phone's order with − / +; the popover opens ABOVE the control, right-aligned to it (8 px
+// gap; FeedFilter filterPopStyle from the control's rect) and closes as before (a click outside, Esc). The row keeps
+// `{n} outputs` — in Select mode the set bar and Done; nothing else. The phone: unchanged.
 // SP1 (2026-10-25 — opus5-changes/2026-10-25-select-paint/BRIEF.md; Daniel: "there is still no hold down mouse button to
 // keep selecting, and also when I deselect the last selected item it should automatically go back to hover-to-select
 // first"): a mouse press on an output that moves past 8 px PAINTS (FeedGrid / useHold usePaint) — the first output takes
@@ -60,7 +65,7 @@ import { useRouter } from "next/navigation";
 import { useFeedJobs } from "@/components/feed/useFeedJobs";
 import { feedRunOf } from "@/components/feed/jobsView";
 import FeedGrid from "@/components/feed/FeedGrid";
-import FeedFilter, { FILTER_COPY, FeedFilterButton, FeedFilterSheet, feedFilterCount, phoneToggle } from "@/components/feed/FeedFilter";
+import FeedFilter, { FILTER_COPY, FeedFilterSheet, feedFilterCount, phoneToggle } from "@/components/feed/FeedFilter";
 import Lightbox from "@/components/lightbox/Lightbox";
 import {
   DEFAULT_SIZE,
@@ -371,30 +376,25 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   };
   useHideTabBar(phone && selOn);
 
-  // VT2: the floating control (desktop shape · | · − · + · | · sound; the phone Filter · | · Rows/Squares · | · sound)
+  // VT3: the Filter's popover sits above the corner control (the control's rect when it opens; the phone: the sheet)
+  const [filterAt, setFilterAt] = useState<{ right: number; top: number } | null>(null);
+  const toggleFilter = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const r = e.currentTarget.closest(".vt")?.getBoundingClientRect();
+    setFilterAt(r ? { right: r.right, top: r.top } : null);
+    setFilterOpen((o) => !o);
+  };
+  // VT2 + VT3: the floating control — Filter · | · shape · − · + · | · sound (the phone: Filter · | · Rows/Squares · | · sound)
   const fCount = feedFilterCount(order, picked, statuses);
   const flipShape = () => setShape(shape === "rows" ? "square" : "rows");
   useViewTools(
     <ViewToolsView phone={phone}>
-      {phone && (
-        <>
-          <FilterTool count={fCount} open={filterOpen} onFilter={() => setFilterOpen((o) => !o)} />
-          <VtDivider />
-        </>
-      )}
+      <FilterTool count={fCount} open={filterOpen} onFilter={toggleFilter} />
+      <VtDivider />
       <ShapeZoomTools phone={phone} square={shape === "square"} onShape={flipShape} onSmaller={() => setSize(size - 1)} onBigger={() => setSize(size + 1)} atMin={size <= 0} atMax={size >= 4} />
       <VtDivider />
       <SoundTool phone={phone} />
     </ViewToolsView>,
   );
-  // the Filter's popover sits under its button (round 11 §3)
-  const filterBtn = useRef<HTMLButtonElement | null>(null);
-  const [filterAt, setFilterAt] = useState<{ right: number; top: number } | null>(null);
-  const toggleFilter = () => {
-    const r = filterBtn.current?.getBoundingClientRect();
-    setFilterAt(r ? { right: r.right, top: r.top } : null);
-    setFilterOpen((o) => !o);
-  };
   // the phone: a two-finger pinch on the grid steps the size (the sheet's line; − / + are not on the phone — open point 2)
   const pinch = useRef<number | null>(null);
   const span = (t: React.TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
@@ -443,7 +443,6 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
               </span>
             )}
             <span className="sp" />
-            <FeedFilterButton ref={filterBtn} open={filterOpen} count={fCount} onClick={toggleFilter} />
             {selOn && (
               <button type="button" className="tr-select fd-done" title={FILTER_COPY.doneTip} onClick={endSelect} data-select-done>
                 {FILTER_COPY.done}

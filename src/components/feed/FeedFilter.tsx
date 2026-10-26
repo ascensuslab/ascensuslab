@@ -13,6 +13,12 @@
 // (FeedFilterButton: 28 high, padding 0 10px 0 8px, radius 6, the 14 px three-bar glyph + "Filter", the --m-edge-2 ring;
 // open: --m-glass-3, the 1.5 px --m-ink ring, 600) and the popover opens UNDER its button — right-aligned to it, 34 px
 // below its top, radius 8 (the popup glass). The Select button is gone (Daniel's change A: the hover box and the hold).
+// VT3 (2026-10-26 — opus5-changes/2026-10-26-corner-filter/BRIEF.md; Daniel: "put the filter also in the bottom right like
+// the + − sound and view"): the row's Filter (FeedFilterButton, .fd-fbtn) is gone — Filter is the corner control's FIRST
+// button on the desktop too (ViewTools FilterTool, with its count badge, as the phone's), and the popover opens ABOVE the
+// control: right-aligned to it, 8 px over its top (filterPopStyle from the control's rect; the CSS fallback is the corner's
+// place, right 16 / bottom 60), its height capped to the room under the header. Same content, same closing (a click
+// outside, Esc).
 // The phone (below 700 px — phone CHANGES §1 "Filter sheet"; round 11 §4): Filter floats in the corner control
 // (ViewTools FilterTool, with its count badge); FeedFilterSheet is the shell's Sheet ("Filter" + Done, the scrim closes it):
 // Show (36 px segmented) · Character (48 px rows: avatar 28 radius 5, name 15, count 13, the tick when on, a hairline under
@@ -21,7 +27,7 @@
 // As drawn, every character and status starts ON (all = everything shown; the same state as the desktop's "none picked").
 // AR5 (2026-10-24): failed rows never show in the Feed (History keeps them), so Status is Finished · Running.
 
-import { forwardRef, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import Sheet from "@/components/shell/Sheet";
 import Segmented from "@/components/shell/Segmented";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -62,19 +68,7 @@ export const FILTER_COPY = {
   closeFilter: "Close the filter",
 } as const;
 
-/** VT2: the row's Filter (round 11 §3) — a ref for the popover's anchor. */
-export const FeedFilterButton = forwardRef<HTMLButtonElement, { open: boolean; onClick: () => void; count?: number }>(function FeedFilterButton({ open, onClick, count = 0 }, ref) {
-  return (
-    <button ref={ref} type="button" className={`fd-fbtn${open ? " on" : ""}`} aria-expanded={open} aria-haspopup="dialog" title={FILTER_COPY.filter} data-tool="filter" data-filter-on={count || undefined} onClick={onClick}>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-        <path d="M4 6h16 M7 12h10 M10 18h4" />
-      </svg>
-      {FILTER_COPY.filter}
-    </button>
-  );
-});
-
-/** the filters that differ from the defaults (the phone's badge): Show, Character, Status — one each */
+/** the filters that differ from the defaults (the corner Filter's badge): Show, Character, Status — one each */
 export const feedFilterCount = (order: FeedOrder, picked: ReadonlySet<string>, statuses: ReadonlySet<FeedStatus>): number =>
   (order !== "all" ? 1 : 0) + (picked.size > 0 ? 1 : 0) + (statuses.size > 0 ? 1 : 0);
 
@@ -90,14 +84,24 @@ export type FeedFilterProps = {
   onClose: () => void;
 };
 
-/** VT2: where the popover sits — under its button, right-aligned to it, 34 px below the button's top (its rect) */
-export function filterPopStyle(anchor: { right: number; top: number } | null, viewportW: number): CSSProperties {
+/** the room the popover keeps under the header (48) + its gap (8) */
+const POP_TOP = 56;
+/** the popover's gap over the corner control */
+const POP_GAP = 8;
+
+/** VT3: where the popover sits — ABOVE the corner control (`anchor` = the control's rect), right-aligned to it, 8 px over
+ *  its top; its height capped to the room between the header and that edge (at least 160) */
+export function filterPopStyle(anchor: { right: number; top: number } | null, viewportW: number, viewportH: number): CSSProperties {
   if (!anchor) return {};
-  return { right: Math.max(8, Math.round(viewportW - anchor.right)), top: Math.round(anchor.top + 34) };
+  return {
+    right: Math.max(8, Math.round(viewportW - anchor.right)),
+    bottom: Math.round(viewportH - anchor.top + POP_GAP),
+    maxHeight: Math.max(160, Math.round(anchor.top - POP_GAP - POP_TOP)),
+  };
 }
 
 export default function FeedFilter({ order, characters, picked, statuses, onOrder, onCharacter, onStatus, onClose, anchor = null }: FeedFilterProps & { anchor?: { right: number; top: number } | null }) {
-  const at = filterPopStyle(anchor, typeof window === "undefined" ? 1440 : window.innerWidth);
+  const at = filterPopStyle(anchor, typeof window === "undefined" ? 1440 : window.innerWidth, typeof window === "undefined" ? 900 : window.innerHeight);
   return (
     <div className="fd-filtwrap" onClick={onClose} data-feed-filter>
       <div className="fd-filter" role="dialog" aria-label={FILTER_COPY.filter} style={at} onClick={(e) => e.stopPropagation()}>

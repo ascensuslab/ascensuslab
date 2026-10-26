@@ -83,7 +83,7 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
                 on={selected === r.id}
                 over={over === r.id}
                 onToggle={() => onToggle(r.id)}
-                onSelect={() => onSelect(r.id)}
+                onSelect={() => (onSelect(r.id), r.kids && !open.has(r.id) && onToggle(r.id))} // 2026-10-26 (Daniel: "when i click on the folder it doesnt expand"): a click opens a closed folder too; the chevron alone closes
                 onDragOver={
                   onDrop
                     ? (e) => {

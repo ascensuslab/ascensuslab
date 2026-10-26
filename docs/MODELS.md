@@ -599,6 +599,7 @@ default ("Show ›" / "Hide ⌄"; its state kept on the device with the view and
 other catalog model in the catalogue's old order (the used first, the curated, the rest). Nothing shows twice; the filters apply to
 every section (an empty one hides; nothing anywhere → "No model matches these filters."); the meta counts what shows ("413 models ·
 showing 10"); the filter counts stay the catalog's. The list view has the same sections. The phone: the same, two across.
+**The view tools float (VT3, 2026-10-26 — Daniel: "in playground put the + − and view to the bottom right same way that it works in other tabs"):** the grid / list toggle and − / + are no longer in the catalogue's title row ("Models" + the meta only) — they sit in the shell's corner control bottom-right (`Catalog.tsx` `CatalogTools` through `useViewTools`, desktop only): the view glyph (the state) · | · − · + (the grid only; − at 9 across and + at 5 dim); the view and the size are kept in `rs.playground.catalog` as before; the main column keeps 68 px at its foot.
 
 **The important set = DATA**, one file: `src/lib/models/important.json` (`ids`, in order — Daniel edits it). A catalog id, or the
 app's own models: `worker:qwen21-bfs` (Qwen 2.1 BFS — the GPU worker) and `llm:google/gemini-3.8-flash` (the writer), described in
