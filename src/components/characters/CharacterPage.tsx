@@ -569,7 +569,7 @@ export default function CharacterPage({ id }: { id: string }) {
         </div>
       </section>
 
-      <MadeWith c={c} characters={all ?? []} jobs={made.jobs} count={st ? st.videos : null} shape={shape} size={size} phone={phone} />
+      <MadeWith c={c} characters={all ?? []} jobs={made.jobs} count={st ? st.videos : null} shape={shape} size={size} phone={phone} more={made} />
     </div>
   );
 }

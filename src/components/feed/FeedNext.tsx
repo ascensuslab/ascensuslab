@@ -55,6 +55,18 @@
 // the opposite of its state (outside the mode: the mode on with its row, as the hold), every output entered the same;
 // the lightbox stays shut. The empty set leaves the mode (useHold selectModeOn): unpicking the last row (a click, a paint,
 // Clear — the phone's too — or Move to Trash emptying the set) brings `{n} outputs` + Filter and the hover boxes back.
+// MP1 (2026-10-27 — opus5-changes/2026-10-27-made-with-paging/BRIEF.md §B; Daniel: "in character history more content
+// doesnt load"): the Feed read the newest 100 rows (+ the last 100 of each kind) and stopped. A sentinel after the last
+// section inside .fd-scroll (.fd-more, useMoreSentinel: root = .fd-scroll, 800 px below its edge) reads the next 100
+// OLDER rows (useJobsFeed loadOlder) of what the filter asks for (olderRows olderTargetOf: the one picked character —
+// a name or /feed?character=<id> — else everything; the Filter has no kind toggle, so no kind); the older rows simply
+// extend the day sections. "Reading…" while it reads (History's word), else empty and 0 px high. Status = Running alone
+// reads no older pages (running rows are the newest; paging could only find none). The link /feed?character=<id> now
+// filters too: the id becomes the saved character's name (pickedNamesOf — filterItems matches names; before, an id
+// never matched and the link showed "Nothing here").
+// DL1 (2026-10-27 — opus5-changes/2026-10-27-download-set/BRIEF.md; docs/HAIRLINE_2026-10.md §12): `Download {n}` before
+// `Move {n} to Trash` on the set bar (the phone: the icon beside it) — the set's rows as a zip of the originals, 50
+// files / 500 MB a zip (useDownloadSet; one file downloads directly); "Zipping…" while it runs; Select mode stays on.
 // The runs read (was useRunParents, 2026-10-07): every workflow run the rows name (params.workflow.runId) is read once —
 // workflow_runs (RLS select-own; ≤ 100 ids a read): its batch (parent_run_id), its workflow's id / slug and name (the
 // run's definition) — then the batches the children named; kept for the page's life and in sessionStorage (a run's
@@ -96,9 +108,14 @@ import { PhoneSelBarFrame, SetBarFrame } from "@/components/trending/TrendingSel
 import { TR_COPY } from "@/components/trending/trendingModel";
 import { moveToTrash } from "@/components/saved/useSaved";
 import { Glyph } from "@/components/saved/SavePicker";
+import { PhoneSetDownloadButton, SetDownloadButton } from "@/components/saved/SetButtons";
+import { useDownloadSet } from "@/components/feed/useDownloadSet";
 import { toast } from "@/components/ui/feedback";
 import { TRASH_COPY, TRASH_ERR } from "@/lib/saved/trashModel";
 import { createClient } from "@/lib/supabase/client";
+import { olderTargetOf, pickedNamesOf } from "@/components/feed/olderRows";
+import { useMoreSentinel } from "@/lib/ui/useMoreSentinel";
+import { ACT_COPY } from "@/components/history/HistoryViews";
 import { thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
 import type { Job } from "@/lib/jobs";
@@ -283,7 +300,9 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const [openKey, setOpenKey] = useState<string | null>(null);
 
   const all = useMemo(() => feedItemsOf(jobs, runs, characters, queued, queuedParents), [jobs, runs, characters, queued, queuedParents]);
-  const shown = useMemo(() => filterItems(all, picked, statuses), [all, picked, statuses]);
+  // MP1: the picked set as filterItems matches it (a character id from the link → her name)
+  const pickedNames = useMemo(() => pickedNamesOf(picked, characters), [picked, characters]);
+  const shown = useMemo(() => filterItems(all, pickedNames, statuses), [all, pickedNames, statuses]);
   const sections = useMemo(() => sectionsOf(shown, order, now), [shown, order, now]);
   // the lightbox walks the page: its order and filters, the finished outputs only
   const walk = useMemo(() => lightboxItemsOf(sections.flatMap((s) => s.items).filter((it) => it.status === "done" && it.url), all), [sections, all]);
@@ -318,6 +337,9 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const selOn = selectModeOn(sel);
   const set = useMemo(() => feedSelOf(sel ?? NO_ROWS, all, shown), [sel, all, shown]);
   const [moving, setMoving] = useState(false);
+  // DL1: Download {n} — the set's rows as a zip of the originals (one file: directly); Select mode stays on
+  const dl = useDownloadSet();
+  const downloadSet = () => void dl.download(set.rows);
   // VT2: the mode's way out — Done (the row's right end / the phone's page bar), Esc, Clear on the desktop
   const endSelect = useCallback(() => setSel(null), []);
   const onToggle = (key: string) => {
@@ -384,7 +406,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     setFilterOpen((o) => !o);
   };
   // VT2 + VT3: the floating control — Filter · | · shape · − · + · | · sound (the phone: Filter · | · Rows/Squares · | · sound)
-  const fCount = feedFilterCount(order, picked, statuses);
+  const fCount = feedFilterCount(order, pickedNames, statuses);
   const flipShape = () => setShape(shape === "rows" ? "square" : "rows");
   useViewTools(
     <ViewToolsView phone={phone}>
@@ -424,6 +446,14 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   };
   const verbOff = set.n === 0 || moving;
 
+  // MP1: the older pages under the filter (see the header) — the sentinel after the last section
+  const target = useMemo(() => olderTargetOf(picked, characters), [picked, characters]);
+  const runningOnly = statuses.size === 1 && statuses.has("running");
+  const olderState = store.olderOf(target.kind, target.characterId);
+  const { loadOlder } = store;
+  const readOlder = useCallback(() => loadOlder(target), [loadOlder, target]);
+  const sentinel = useMoreSentinel(".fd-scroll", !runningOnly && olderState === "more", readOlder);
+
   const outputsN = shown.filter((it) => !it.queued).length;
   return (
     <div className="fd-root" data-testid="feed" data-select={selOn ? "on" : undefined}>
@@ -432,6 +462,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
           <div className="fd-row" data-feed-row>
             {selOn ? (
               <SetBarFrame n={set.n} hidden={set.hidden} allN={set.allN} none={TRASH_COPY.selectNone} onSelectAll={selectAll} onClear={clearSel}>
+                <SetDownloadButton n={set.n} busy={dl.busy} onClick={downloadSet} />
                 <button type="button" className="tr-copyset" aria-disabled={verbOff} title={TRASH_COPY.moveTip} onClick={verbOff ? undefined : () => void move()} data-move-trash>
                   {Glyph.trash(14)}
                   {TRASH_COPY.move(set.n)}
@@ -481,10 +512,16 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
         ) : (
           <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} onHold={onHold} onPaint={onPaint} />
         )}
+        {all.length > 0 && (
+          <div className="fd-more" data-testid="feed-more" ref={sentinel}>
+            {olderState === "loading" && !runningOnly ? ACT_COPY.loadingOlder : null}
+          </div>
+        )}
       </div>
       {selOn && phone && (
         <div className="tr-root">
           <PhoneSelBarFrame n={set.n} onClear={clearSel}>
+            <PhoneSetDownloadButton n={set.n} busy={dl.busy} label={TRASH_COPY.download(set.n)} onClick={downloadSet} />
             <button type="button" className="pri" aria-disabled={verbOff} onClick={verbOff ? undefined : () => void move()} data-move-trash>
               {Glyph.trash(16)}
               <span className="t">{TRASH_COPY.move(set.n)}</span>
@@ -497,10 +534,10 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
           <FeedFilterSheet
             order={order}
             characters={filterChars}
-            picked={picked}
+            picked={pickedNames}
             statuses={statuses}
             onOrder={setOrder}
-            onCharacter={(name) => setPicked((p) => phoneToggle(p, name.toLowerCase(), filterChars.map((c) => c.name.toLowerCase())))}
+            onCharacter={(name) => setPicked((p) => phoneToggle(pickedNamesOf(p, characters), name.toLowerCase(), filterChars.map((c) => c.name.toLowerCase())))}
             onStatus={(s) => setStatuses((p) => phoneToggle(p, s, ALL_STATUSES))}
             onClose={() => setFilterOpen(false)}
           />
@@ -508,10 +545,10 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
           <FeedFilter
             order={order}
             characters={filterChars}
-            picked={picked}
+            picked={pickedNames}
             statuses={statuses}
             onOrder={setOrder}
-            onCharacter={(name) => setPicked((p) => toggled(p, name.toLowerCase()))}
+            onCharacter={(name) => setPicked((p) => toggled(pickedNamesOf(p, characters), name.toLowerCase()))}
             onStatus={(s) => setStatuses((p) => toggled(p, s))}
             onClose={() => setFilterOpen(false)}
             anchor={filterAt}

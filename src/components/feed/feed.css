@@ -29,6 +29,10 @@
 .fd-grid.rows{display:flex;flex-wrap:wrap;gap:2px}
 .fd-grid.square{display:grid;gap:2px}
 .fd-empty{padding:40px 14px;color:var(--m-mute);font-size:13px}
+/* MP1 (2026-10-27): the sentinel after the last section — "Reading…" while an older page is read, else empty and 0 px
+   high (the column's 2 px gap taken back: nothing is shown when there is nothing more) */
+.fd-more{flex:none;padding:12px 14px;color:var(--m-mute);font-size:12.5px}
+.fd-more:empty{height:0;padding:0;margin-top:-2px}
 
 /* the tile (README "Tile"): radius 2, --m-tile behind, the media cover */
 .fd-tile{position:relative;min-width:0;overflow:hidden;border-radius:2px;background:var(--m-tile);cursor:default;outline-offset:-2px}
@@ -158,3 +162,6 @@
   .fd-grid.phone .tr-chk{left:6px;top:6px;width:24px;height:24px;border-radius:5px}
   .fd-root[data-select] .fd-scroll{bottom:calc(80px + env(safe-area-inset-bottom));padding-bottom:2px}
 }
+/* DL1 (2026-10-27): the phone's Download — a 48 × 48 icon in the bottom action bar beside its primary (the Feed, the
+   Trash, Saved — Saved's .svd-ib look; feed.css is on both pages) */
+.tr-abar .clr.dl-ib{width:48px;padding:0;display:flex;align-items:center;justify-content:center}

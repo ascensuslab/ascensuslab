@@ -5,21 +5,29 @@
 //   - characterRowsFilter(id): THE match of "made with X" (the character page's as built, R15 / RB1): X as ANY
 //     subject — Subject 1's column, params.characterIds containing X, or a model run's params.run.characterId — a
 //     sound left out, archived / cleared rows left out. The cards' counts and the page's grid use the same match, so
-//     "196 videos" on the card is the grid's 196.
+//     "196 videos" on the card is the grid's 196. (MP1: the or() lives in src/lib/characterRows.ts — the Feed's older
+//     pages ask it too; re-exported here.)
 //   - useCharacterStats(ids): per character one head count + its newest row's time (4 at a time).
 //   - useMadeWith(id): the newest 200 rows → the Feed's Job model (rowToJob), read again every 15 s while one runs.
+//     MP1 (2026-10-27 — opus5-changes/2026-10-27-made-with-paging/BRIEF.md §A; Daniel: "in character history more content
+//     doesnt load"): + `loadMore` — the next 200 older than the oldest row read (its RAW created_at, then its id: slides
+//     share a created_at — feed/olderRows olderThanFilter; every read ordered by created_at, then id), merged by id, newest
+//     first (madeWithPages.mergePage); `hasMore` until a page comes back short (the first read counts as a page); one page
+//     in flight at a time; a failed page sets `error` and keeps `hasMore` (MadeWith's sentinel asks again only when it
+//     re-enters the view). The 15 s live poll re-reads the FIRST page only and merges it; the older pages stay.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ROW_COLUMNS, rowToJob, type GenRow, type Job } from "@/lib/jobs";
+import { characterRowsFilter } from "@/lib/characterRows";
 import { parallel } from "@/lib/parallel";
 import { createClient } from "@/lib/supabase/client";
+import { mergePage } from "./madeWithPages";
+import { olderThanFilter } from "@/components/feed/olderRows";
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const MADE_WITH_LIMIT = 200;
 
-/** The or() filter for "X as any subject" (see the header). */
-export const characterRowsFilter = (id: string): string =>
-  UUID_RE.test(id) ? `character_id.eq.${id},params->characterIds.cs.["${id}"],params->run->>characterId.eq.${id}` : `character_id.eq.${id}`;
+/** The or() filter for "X as any subject" (see the header; src/lib/characterRows.ts). */
+export { characterRowsFilter };
 const NOT_AUDIO = "params->run->>kind.is.null,params->run->>kind.neq.audio";
 
 export type CharacterStats = { videos: number; last: string | null };
@@ -56,36 +64,97 @@ export function useCharacterStats(ids: readonly string[]): Record<string, Charac
   return stats;
 }
 
-export function useMadeWith(id: string | null): { jobs: Job[] | null; error: string | null } {
-  const [rows, setRows] = useState<GenRow[] | null>(null);
+/** One character's rows read so far (keyed by its id: another character's never shows under this one). */
+type MadeWithState = { id: string; rows: GenRow[]; hasMore: boolean; oldest: string | null; oldestId: string | null; pages: number };
+
+export type MadeWith = {
+  jobs: Job[] | null;
+  error: string | null;
+  /** an older page may be there (false once a page came back shorter than 200) */
+  hasMore: boolean;
+  /** an older page is being read */
+  loadingMore: boolean;
+  /** read the next older page; resolves false only when the read failed (nothing to read / one in flight → true) */
+  loadMore: () => Promise<boolean>;
+};
+
+/** the character's rows (the match, no sound, nothing archived / cleared); each read orders them newest first by
+ *  created_at, then id (newest) — the order the cursor pages in */
+const madeWithSelect = (id: string) =>
+  createClient()
+    .from("generations")
+    .select(ROW_COLUMNS)
+    .or(characterRowsFilter(id))
+    .or(NOT_AUDIO)
+    .is("archived_at", null)
+    .is("dismissed_at", null);
+
+const newest = <Q extends { order: (col: string, o: { ascending: boolean }) => Q }>(q: Q): Q =>
+  q.order("created_at", { ascending: false }).order("id", { ascending: false });
+
+export function useMadeWith(id: string | null): MadeWith {
+  const [state, setState] = useState<MadeWithState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // the rows read so far: the ref is the truth (loadMore reads its cursor there, never a render behind), the state its copy
+  const stateRef = useRef<MadeWithState | null>(null);
+  const commit = useCallback((next: MadeWithState) => {
+    stateRef.current = next;
+    setState(next);
+  }, []);
+  const busy = useRef(false);
+
+  // the first page (the mount, and the live poll): merged by id — the older pages stay as they are
   const load = useCallback(async () => {
     if (!id) return;
-    const { data, error: e } = await createClient()
-      .from("generations")
-      .select(ROW_COLUMNS)
-      .or(characterRowsFilter(id))
-      .or(NOT_AUDIO)
-      .is("archived_at", null)
-      .is("dismissed_at", null)
-      .order("created_at", { ascending: false })
-      .limit(MADE_WITH_LIMIT);
+    const { data, error: e } = await newest(madeWithSelect(id)).limit(MADE_WITH_LIMIT);
+    const prev = stateRef.current?.id === id ? stateRef.current : null;
     if (e) {
       setError(e.message);
-      setRows((r) => r ?? []);
+      if (!prev) commit({ id, rows: [], hasMore: false, oldest: null, oldestId: null, pages: 0 });
       return;
     }
     setError(null);
-    setRows((data ?? []) as GenRow[]);
-  }, [id]);
+    const m = mergePage(prev?.rows ?? [], (data ?? []) as GenRow[], MADE_WITH_LIMIT);
+    // the first page decides `hasMore` until an older page was read; after that the older pages' answer stands
+    commit({ id, ...m, hasMore: prev && prev.pages > 1 ? prev.hasMore : m.hasMore, pages: Math.max(1, prev?.pages ?? 0) });
+  }, [id, commit]);
   useEffect(() => {
     queueMicrotask(() => void load());
   }, [load]);
+
+  // the next older page (see the header); false only when the read failed
+  const loadMore = useCallback(async (): Promise<boolean> => {
+    const s = stateRef.current;
+    if (!id || !s || s.id !== id || !s.hasMore || !s.oldest || busy.current) return true;
+    busy.current = true;
+    setLoadingMore(true);
+    try {
+      const { data, error: e } = await newest(madeWithSelect(id).or(olderThanFilter({ at: s.oldest, id: s.oldestId }))).limit(MADE_WITH_LIMIT);
+      if (e) {
+        setError(e.message);
+        return false;
+      }
+      setError(null);
+      const cur = stateRef.current;
+      if (cur?.id === id) commit({ id, ...mergePage(cur.rows, (data ?? []) as GenRow[], MADE_WITH_LIMIT), pages: cur.pages + 1 });
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      return false;
+    } finally {
+      busy.current = false;
+      setLoadingMore(false);
+    }
+  }, [id, commit]);
+
+  const rows = state?.id === id ? state.rows : null;
   const live = (rows ?? []).some((r) => r.status !== "completed" && r.status !== "failed");
   useEffect(() => {
     if (!live) return;
     const t = setInterval(() => void load(), 15_000);
     return () => clearInterval(t);
   }, [live, load]);
-  return { jobs: rows ? rows.map(rowToJob) : null, error };
+  const jobs = useMemo(() => (rows ? rows.map(rowToJob) : null), [rows]);
+  return { jobs, error, hasMore: !!rows && !!state?.hasMore, loadingMore, loadMore };
 }

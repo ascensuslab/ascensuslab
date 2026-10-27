@@ -8,6 +8,11 @@
 // states and names are the Feed's), its tile (FeedTile: VideoStill, the length, running / failed), its Lightbox
 // (walking the finished outputs in this grid's order; the phone one below 700 px). The heights are this screen's
 // (CH_ROW_H) — FeedGrid's are the Feed's — so the rows are laid out here with the same flex rule.
+// MP1 (2026-10-27 — opus5-changes/2026-10-27-made-with-paging/BRIEF.md §A; Daniel: "in character history more content
+// doesnt load"): the grid read 200 rows and stopped; now a sentinel after it (desktop and phone alike — .ch-more,
+// useMoreSentinel: root = the enclosing .ch-scroll, 800 px below its edge) reads the next 200 older ones (useMadeWith
+// loadMore). "Reading…" while it reads; otherwise empty and 0 px high (nothing is said when there is nothing more). The
+// lightbox walks everything loaded; the heading's count (the exact one) is untouched.
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -19,8 +24,14 @@ import Portal from "./Portal";
 import type { CharacterWithAssets } from "@/lib/characters";
 import type { Job } from "@/lib/jobs";
 import { CH_COPY, CH_ROW_H, CH_SQUARE_N } from "./characterModel";
+import { useMoreSentinel } from "@/lib/ui/useMoreSentinel";
+import type { MadeWith as MadeWithRows } from "./useCharacterData";
 
-export default function MadeWith({ c, characters, jobs, count, shape, size, phone = false }: {
+/** MP1: the older pages (useMadeWith's) — absent: the grid as read, no sentinel */
+export type MadeWithMore = Pick<MadeWithRows, "hasMore" | "loadingMore" | "loadMore">;
+const NO_MORE = async () => true;
+
+export default function MadeWith({ c, characters, jobs, count, shape, size, phone = false, more }: {
   c: CharacterWithAssets;
   characters: readonly CharacterWithAssets[];
   jobs: readonly Job[] | null;
@@ -29,6 +40,7 @@ export default function MadeWith({ c, characters, jobs, count, shape, size, phon
   shape: FeedShape;
   size: number;
   phone?: boolean;
+  more?: MadeWithMore;
 }) {
   const runs = useFeedRuns(jobs ?? []);
   const items = useMemo(() => feedItemsOf(jobs ?? [], runs, characters), [jobs, runs, characters]);
@@ -37,6 +49,7 @@ export default function MadeWith({ c, characters, jobs, count, shape, size, phon
   const z = Math.max(0, Math.min(4, Math.round(size)));
   const square = !phone && shape === "square";
   const h = CH_ROW_H[z];
+  const sentinel = useMoreSentinel(".ch-scroll", !!more && more.hasMore && !more.loadingMore, more?.loadMore ?? NO_MORE);
 
   return (
     <section className="ch-made" data-testid="made-with">
@@ -66,6 +79,9 @@ export default function MadeWith({ c, characters, jobs, count, shape, size, phon
             {!square && <div className="fd-filler" style={{ flex: ROW_FILLER, height: 0 }} />}
           </div>
         )}
+      </div>
+      <div className="ch-more" data-testid="made-with-more" ref={sentinel}>
+        {more?.loadingMore ? CH_COPY.reading : null}
       </div>
       <Portal>
         <Lightbox items={walk} openKey={openKey} onOpen={setOpenKey} />

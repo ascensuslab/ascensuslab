@@ -8,6 +8,7 @@
 // or made its row (`linked`) while no row of it is among the rows → the rows read again (useJobsFeed refresh, ≤ once per
 // FALLBACK_MS): a missed Realtime INSERT never leaves a gap where its card was. `onRunEnded` gets every run the page knew
 // while open, with whether a row of it is here (the Feed's failed toast reads both).
+// MP1 (2026-10-27): + useJobsFeed's older pages (loadOlder / olderOf — the Feed's sentinel reads them).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
@@ -16,6 +17,7 @@ import { useJobsFeed } from "@/components/feed/useJobsFeed";
 import { useQueuedRuns } from "@/components/feed/useQueuedRuns";
 import { feedRunOf } from "@/components/feed/jobsView";
 import { isOpenRun, type EndedRun, type QueuedState } from "@/components/feed/queuedRuns";
+import type { OlderKind, OlderState, OlderTarget } from "@/components/feed/olderRows";
 
 const hasRowOf = (jobs: readonly Job[], runId: string): boolean => jobs.some((j) => feedRunOf(j)?.runId === runId);
 
@@ -23,8 +25,15 @@ const hasRowOf = (jobs: readonly Job[], runId: string): boolean => jobs.some((j)
 export function useFeedJobs(
   trashReady = false,
   onRunEnded?: (e: EndedRun, hasRow: boolean) => void,
-): { jobs: Job[]; characters: CharacterWithAssets[]; dropRows: (ids: readonly string[]) => void; queued: QueuedState } {
-  const { jobs, hydrateFilter, dropRows, refresh } = useJobsFeed(trashReady);
+): {
+  jobs: Job[];
+  characters: CharacterWithAssets[];
+  dropRows: (ids: readonly string[]) => void;
+  queued: QueuedState;
+  loadOlder: (t?: OlderTarget) => Promise<boolean>;
+  olderOf: (kind?: OlderKind, characterId?: string) => OlderState;
+} {
+  const { jobs, hydrateFilter, dropRows, refresh, loadOlder, olderOf } = useJobsFeed(trashReady);
   // every kind the Feed shows (the Studio asked for the same four): videos, swap images, upscales, carousel slides
   useEffect(() => {
     hydrateFilter("video");
@@ -78,5 +87,5 @@ export function useFeedJobs(
   }, [missing, refreshSoon]);
 
   // AR5: rows moved to Trash leave the Feed at once (useJobsFeed dropRows)
-  return { jobs, characters, dropRows, queued };
+  return { jobs, characters, dropRows, queued, loadOlder, olderOf };
 }

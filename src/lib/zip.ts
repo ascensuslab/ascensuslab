@@ -114,13 +114,15 @@ const extOfUrl = (url: string): string => (url.split(/[?#]/)[0].match(/\.([a-z0-
 
 /** Every entry's file name by the pattern, in order: the words filled (an empty word and the separator before it
  *  drop out — "{n}_{source}_{tag}" with no source = "01_elena"), the URL's extension kept, a repeat made unique
- *  ("-2"). Pure. */
-export function exportNames(entries: readonly ExportEntry[], pattern = EXPORT_PATTERN_DEFAULT): string[] {
-  const width = Math.max(2, String(entries.length).length);
+ *  ("-2"). `at` (DL1, 2026-10-27): one zip of several — {n} counts on from `first` (1-based) and is padded for `of` files
+ *  in all, so the second zip of a download goes on "51_…"; default the entries alone. Pure. */
+export function exportNames(entries: readonly ExportEntry[], pattern = EXPORT_PATTERN_DEFAULT, at: { first?: number; of?: number } = {}): string[] {
+  const first = at.first ?? 1;
+  const width = Math.max(2, String(Math.max(at.of ?? 0, first - 1 + entries.length)).length);
   const used = new Set<string>();
   return entries.map((e, i) => {
     const words: Record<string, string> = {
-      n: String(i + 1).padStart(width, "0"),
+      n: String(first + i).padStart(width, "0"),
       id: namePart(e.id).slice(0, 8),
       source: namePart(e.source),
       tag: namePart(e.tag),

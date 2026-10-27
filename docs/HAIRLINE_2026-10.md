@@ -453,3 +453,51 @@ Walk `design/showcase/vt2-walk.mjs` (shots and the prototypes side by side in `d
 - **VT3 (2026-10-26 — Daniel: "put the filter also in the bottom right like the + − sound and view"; `opus5-changes/2026-10-26-corner-filter/`):** the desktop Feed's Filter left the row for the corner control — Filter (its count badge, 14 × 14 in the button's corner; held at `--m-sel` while open) · | · shape · | · − · + · | · sound; its popover (same content, 296 wide) opens ABOVE the control, right-aligned to it, 8 px over its top, and closes as before (a click outside, Esc). The row keeps `{n} outputs` (Select mode: the set bar + Done) — this supersedes "`{n} outputs` + Filter" above. The phone: unchanged.
 - **VT3, the Playground** ("and also in playground put the + − and view to the bottom right same way that it works in other tabs"): the catalogue's grid / list toggle and − / + left its title row for the corner control (`Catalog.tsx` `CatalogTools`: the view glyph · | · − · +, the ends of the 9 · 7 · 6 · 5 columns dim, the list = the glyph alone, no sound; the phone: none — it has no toggle or − / +), the same handlers and the same saved view / size; the catalogue keeps 68 px at its foot. Walk `design/showcase/vt3-walk.mjs` (shots `design/showcase/vt3/`); goldens `feed:ui-golden` (k) + (v), `models:page-golden` H, `shell:golden` VT3.
 
+
+## 11 · Older rows load on scroll (MP1, 2026-10-27)
+Daniel: "there is an issue where in character history more content doesnt load" → "fix it please". Slice log
+`opus5-changes/2026-10-27-made-with-paging/`.
+- **Characters › "Made with {name}":** pages of 200 on scroll: the first read as before, then a sentinel after the grid
+  (`.ch-more`, desktop and phone) reads the next 200 older than the oldest row read (its raw `created_at`, then its id,
+  because a carousel's slides share one `created_at`), merged by id,
+  newest first (`madeWithPages.mergePage`), until a page comes back short. It reads "Reading…" while loading, otherwise
+  it is empty and 0 px high. The live poll re-reads the first page only; the heading's count is unchanged.
+- **Feed:** older pages of 100 per kind and character on scroll: a sentinel after the last section (`.fd-more`) reads the
+  next 100 older rows of what the filter asks for (`useJobsFeed` `loadOlder` / `olderOf`; the cursors are a raw
+  `created_at` plus the row's id per `olderKey`, falling back kind → everything; `olderRows.ts`). Only the one picked character
+  narrows the query, since the Filter has no kind toggle. The older rows extend the day sections. Status = Running alone
+  reads no older page. `/feed?character=<id>` now really filters: the id resolves to her name, where before it matched
+  nothing. The snapshot and the Trash view are unchanged.
+
+## 12 · Download a selection (DL1, 2026-10-27)
+
+Daniel, 2026-10-27: "when images are selected or whatever is selected have an option to download too please". Brief,
+notes, patch: `opus5-changes/2026-10-27-download-set/`. Walk: `design/showcase/dl1-walk.mjs` (shots `design/showcase/dl1/`).
+- **The verb.** Every set bar of the user's own content gets one more verb:
+  - The Feed: `Download {n}` before `Move {n} to Trash` (the black `.tr-copyset` look, an arrow-into-tray glyph).
+  - Saved › Trash: `Download {n}` before `Restore {n}`. A trashed row still has its files.
+  - Saved: a third underlined `Download` after Move to… · Remove. The count is already in `{n} selected`.
+  - The phone: a 48 × 48 icon in the bottom bar beside the primary (`aria-label` "Download {n}" / "Download").
+  - While a download runs the verb reads "Zipping…" and is off; with nothing picked it is off. Select mode stays on.
+    Trending's bar is unchanged.
+- **The route.** `POST /api/export/zip` (session; `src/app/api/export/zip/route.ts`) takes `{ ids }` (generation rows: the
+  Feed, the Trash) or `{ saved }` (reels in the user's Saved), each optionally `"<id>#n"` for one output.
+  - `plan: true` is free and writes nothing. It answers every file with its name and its size (a HEAD on our storage).
+  - Without it: ONE zip of ≤ 50 files via `zipToStorage` (`src/lib/zipServer.ts`, the MCP's: originals byte for byte,
+    `exports/<user>/<stamp>-<n>files.zip`, `application/zip`). `first` / `of` / `pattern` keep a later zip's numbering on
+    from the plan's (`zip.ts exportNames` `at`).
+  - Refusals: 400 the body · 403 an id not the user's (nothing written) · 413 more than 50 files · 422 nothing done ·
+    502 the zip failed.
+- **The names** (`src/lib/exportEntries.ts downloadEntries`):
+  - With a character: History's `{n}_{character}_{tag}`. A job's tag is its short id (`01_elena_fde5.png`); a carousel
+    slide keeps `<style>_<n>` (`01_anna-lush_pro-1.jpg`).
+  - Without one: the MCP's `{n}_{source}_{tag}`. A saved reel = `{n}_{author}_{kind}`.
+- **The client** (`src/components/feed/useDownloadSet.ts`; the pure rules in `src/lib/downloadSet.ts`):
+  - It asks for the plan. One file → `downloadUrl` (as the lightbox's Download).
+  - Otherwise `zipBatches` cuts the files into zips of 50 files / 500 MB (a bigger file goes alone) and asks for them one
+    after another. Each zip's URL opens by an anchor click, never as a blob in memory.
+  - Toasts: several zips → "Downloading 120 files in 3 zips"; rows not done → "{n} not finished, left out"; a refusal →
+    "Not downloaded" with the route's words.
+- **Saved's reels** are the trending store's copies on our storage. A file still only at the agency is left out ("not
+  copied to our storage yet"); nothing foreign is read.
+

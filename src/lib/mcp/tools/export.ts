@@ -14,16 +14,14 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { readCarouselParams } from "@/lib/carousel/types";
+import { exportEntries, type Want } from "@/lib/exportEntries";
 import { ROW_COLUMNS, type GenRow } from "@/lib/jobs";
-import { answer, jobView } from "@/lib/mcp/tools/read";
+import { answer } from "@/lib/mcp/tools/read";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import {
-  EXPORT_PATTERN_DEFAULT, EXPORT_TOKENS, ZIP_MAX_FILES, exportNames, readExportPattern, zipCapWords, type ExportEntry,
+  EXPORT_PATTERN_DEFAULT, EXPORT_TOKENS, ZIP_MAX_FILES, exportNames, readExportPattern, zipCapWords,
 } from "@/lib/zip";
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
-const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** "<uuid>" or "<uuid>#<n>" (the n-th output, 1-based) */
 const ID_RE = /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?:#([1-9][0-9]{0,2}))?$/;
@@ -40,71 +38,9 @@ const DEFAULTS: ExportDeps = {
   zip: async (userId, files) => (await import("@/lib/zipServer")).zipToStorage(userId, files),
 };
 
-/** The file a job was made from, as a name (the clip, the photo, the canvas, an upscale's source, a run's first file):
- *  its base name without the extension; none → null. Pure. */
-export function sourceNameOf(p: Obj): string | null {
-  const c = readCarouselParams(p);
-  const job = isObj(p.job) ? p.job : null;
-  const clip = job ? (isObj(job.clip) ? str(job.clip.url) : str(job.clip)) : "";
-  const swap = isObj(p.swap) ? str(p.swap.canvasUrl) : "";
-  const up = isObj(p.upscale) ? str(p.upscale.sourceUrl) : "";
-  const run = isObj(p.run) && isObj(p.run.inputs) ? Object.values(p.run.inputs).find((v) => typeof v === "string" && /^https?:\/\//.test(v)) : undefined;
-  const url = c?.photoUrl || clip || swap || up || (typeof run === "string" ? run : "");
-  if (!url) return null;
-  const base = url.split(/[?#]/)[0].split("/").pop() ?? "";
-  return base.replace(/\.[a-z0-9]{1,5}$/i, "") || null;
-}
-
-type Want = { id: string; output: number | null };
-
-/** The entries the ids ask for, in order, from the rows read (pure: the golden runs it on fake rows). */
-export function exportEntries(
-  wants: readonly Want[],
-  rows: ReadonlyMap<string, GenRow>,
-  carousels: ReadonlyMap<string, GenRow[]>,
-  names: ReadonlyMap<string, string>,
-): { entries: (ExportEntry & { job: string })[]; skipped: { id: string; why: string }[] } {
-  const entries: (ExportEntry & { job: string })[] = [];
-  const skipped: { id: string; why: string }[] = [];
-  const add = (row: GenRow, output: number | null, asked: string) => {
-    const v = jobView(row, false);
-    const urls = (Array.isArray(v.output_urls) ? v.output_urls : []).filter((u): u is string => typeof u === "string" && !!u);
-    if (row.status !== "completed" || !urls.length) {
-      skipped.push({ id: asked, why: row.status === "failed" ? "failed — no output" : row.status === "completed" ? "no output" : `still ${String(v.status)}` });
-      return;
-    }
-    const pick = output === null ? urls : urls[output - 1] ? [urls[output - 1]] : [];
-    if (!pick.length) {
-      skipped.push({ id: asked, why: `it has ${urls.length} output${urls.length === 1 ? "" : "s"}, not #${output}` });
-      return;
-    }
-    const p: Obj = isObj(row.params) ? row.params : {};
-    const c = readCarouselParams(p);
-    const character = row.character_id ? (names.get(row.character_id) ?? null) : null;
-    for (const url of pick) {
-      entries.push({
-        url,
-        job: row.id,
-        id: row.id,
-        source: sourceNameOf(p),
-        tag: c ? `${c.style}_${c.n}` : character || String(v.kind ?? ""),
-        character,
-        kind: String(v.kind ?? ""),
-        date: row.created_at,
-      });
-    }
-  };
-  for (const w of wants) {
-    const row = rows.get(w.id);
-    if (row) {
-      add(row, w.output, w.output ? `${w.id}#${w.output}` : w.id);
-      continue;
-    }
-    const slides = carousels.get(w.id);
-    if (slides) for (const s of slides) add(s, null, s.id);
-  }
-  return { entries, skipped };
-}
+// sourceNameOf, exportEntries and their types moved to src/lib/exportEntries.ts (DL1, 2026-10-27 — the session route
+// POST /api/export/zip reads the same rules); re-exported here for the goldens and any reader of this module.
+export { exportEntries, sourceNameOf, type Want } from "@/lib/exportEntries";
 
 export function registerExport(server: McpServer, ctx: McpCtx, deps: Partial<ExportDeps> = {}): void {
   const d: ExportDeps = { ...DEFAULTS, ...deps };

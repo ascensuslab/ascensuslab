@@ -604,6 +604,8 @@ header (one Range read ≤ 2 MB of our storage; never trusted from the caller, n
   wired in this slice (route files outside it).
 
 ### Export with naming — `export_zip {ids, pattern?}` (`src/lib/mcp/tools/export.ts`)
+DL1 (2026-10-27): `sourceNameOf` / `exportEntries` moved to `src/lib/exportEntries.ts` (re-exported from export.ts; each entry also carries its 1-based `output` now, the tool's answers are unchanged). The session route `POST /api/export/zip` (the set bars' Download) reads the same rules and the same `zipToStorage`.
+
 - `ids` (1–100): job ids (get_job / list_jobs), carousel slides, a whole carousel (its `carousel_id` = every done slide in
   slide order), or one output of a job (`"<id>#2"`). Not the owner's → the whole call refused, nothing written; a job not
   done is skipped and listed (`skipped [{id, why}]`).

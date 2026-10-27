@@ -12,6 +12,8 @@
 // SP1 (2026-10-25): a mouse press that moves past 8 px paints (FeedGrid / useHold usePaint) — the first output takes the
 // opposite of its state, every output entered the same (its row in / out). Always selecting: an empty set stays here
 // (`0 selected` → the hint), nothing to leave.
+// DL1 (2026-10-27 — docs/HAIRLINE_2026-10.md §12): `Download {n}` beside Restore (desktop; the phone: the icon) — a
+// trashed row still has its files: the set's rows as a zip of the originals (useDownloadSet; one file directly).
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import FeedGrid from "@/components/feed/FeedGrid";
@@ -22,6 +24,8 @@ import { mergeRows } from "@/lib/jobs";
 import { TRASH_COPY, TRASH_ERR } from "@/lib/saved/trashModel";
 import { Glyph } from "@/components/saved/SavePicker";
 import { SavedApiError, readTrash, restoreFromTrash, type TrashRowView } from "@/components/saved/useSaved";
+import { PhoneSetDownloadButton, SetDownloadButton } from "@/components/saved/SetButtons";
+import { useDownloadSet } from "@/components/feed/useDownloadSet";
 
 const NO_RUNS: FeedRuns = new Map();
 const NO_ROWS: ReadonlySet<string> = new Set();
@@ -67,6 +71,8 @@ export function useTrashView({ on, phone, shape }: { on: boolean; phone: boolean
   const set = feedSelOf(sel, items, items, restorableItem);
   const [busy, setBusy] = useState(false);
   const off = set.n === 0 || busy;
+  const dl = useDownloadSet();
+  const download = () => void dl.download(set.rows);
 
   const restore = async () => {
     const rows = set.rows;
@@ -131,6 +137,7 @@ export function useTrashView({ on, phone, shape }: { on: boolean; phone: boolean
     setBar:
       ready && !phone ? (
         <SetBarFrame n={set.n} hidden={0} allN={set.allN} none={TRASH_COPY.selectNone} onSelectAll={selectAll} onClear={clear}>
+          <SetDownloadButton n={set.n} busy={dl.busy} onClick={download} />
           {verb("tr-copyset", 14)}
         </SetBarFrame>
       ) : null,
@@ -138,6 +145,7 @@ export function useTrashView({ on, phone, shape }: { on: boolean; phone: boolean
     phoneBar:
       ready && phone ? (
         <PhoneSelBarFrame n={set.n} onClear={clear}>
+          <PhoneSetDownloadButton n={set.n} busy={dl.busy} label={TRASH_COPY.download(set.n)} onClick={download} />
           {verb("pri", 16)}
         </PhoneSelBarFrame>
       ) : null,

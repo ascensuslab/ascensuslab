@@ -32,6 +32,9 @@
 // the drag carries it as before). The empty set leaves the mode (useHold selectModeOn): unpicking the last reel (a click,
 // a paint, Clear — the phone's too — Remove, Move to… or the Copy sheet's last ×) ends it at once. Trash (always
 // selecting) paints too and has nothing to leave.
+// DL1 (2026-10-27 — docs/HAIRLINE_2026-10.md §12): the set bar's third verb `Download` (the phone: the icon) — the
+// picked reels' stored copies on our storage as a zip (useDownloadSet("saved"); one file directly; a reel still at the
+// agency left out); the Trash's `Download {n}` beside Restore (TrashView). Select mode stays on.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -60,6 +63,7 @@ import SavePicker, { Glyph, type PickerMode } from "@/components/saved/SavePicke
 import { PhoneSetMoveButtons, SetMoveButtons } from "@/components/saved/SetButtons";
 import type { LbSaved } from "@/components/saved/SaveRows";
 import { useTrashView } from "@/components/saved/TrashView";
+import { useDownloadSet } from "@/components/feed/useDownloadSet";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
 import {
   createSavedFolder,
@@ -368,6 +372,9 @@ export default function SavedPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selOn, sheetOn, picker]);
+  // DL1: Download — the picked reels' files
+  const dl = useDownloadSet("saved");
+  const setDownload = () => void dl.download(bar.rows.map((r) => r.item.id));
   const setMove = (anchor: DOMRect | null) => setPicker({ mode: { kind: "move", groups: groupsOf(bar.rows.map((r) => r.item.id)) }, anchor });
   const setRemove = async () => {
     const ids = bar.rows.map((r) => r.item.id);
@@ -566,7 +573,7 @@ export default function SavedPage() {
       onSelectAll={selectAll}
       onClear={clearSel}
       onCopy={() => setCopyOpen(true)}
-      extra={<SetMoveButtons n={bar.rows.length} onMove={(a) => setMove(a)} onRemove={() => void setRemove()} removeLabel={allView ? SAVED_COPY.removeFromSaved : SAVED_COPY.remove} />}
+      extra={<SetMoveButtons n={bar.rows.length} onMove={(a) => setMove(a)} onRemove={() => void setRemove()} removeLabel={allView ? SAVED_COPY.removeFromSaved : SAVED_COPY.remove} onDownload={setDownload} busy={dl.busy} />}
       onDone={endSelect}
     />
   );
@@ -744,7 +751,7 @@ export default function SavedPage() {
           onClear={clearSel}
           onCopy={() => setCopyOpen(true)}
           noIds
-          extra={<PhoneSetMoveButtons n={bar.rows.length} onMove={() => setMove(null)} onRemove={() => void setRemove()} removeLabel={removeLabel} />}
+          extra={<PhoneSetMoveButtons n={bar.rows.length} onMove={() => setMove(null)} onRemove={() => void setRemove()} removeLabel={removeLabel} onDownload={setDownload} busy={dl.busy} />}
         />
       )}
       {sheetOn && <CopySheet mode="set" reels={copyReels} placement="page" phone={phone} characterHint={char?.id ?? null} onClose={() => setCopyOpen(false)} onQueued={onQueued} onRemove={dropPick} />}

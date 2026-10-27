@@ -71,6 +71,8 @@ folder: a second save of it into the same folder is a no-op ("already").
 - Phone: a 44 px bar (the folder button → a sheet with the pane), 2-up tiles (Squares crops them 1:1), the filter sheet
   behind the corner control's Filter (VT2 — Sound and Select left the bar).
 
+- **Download (DL1, 2026-10-27):** a third set-bar verb, `Download` (the phone: an icon). It zips the picked reels' stored copies from our storage (`POST /api/export/zip { saved }`; one file downloads directly). A reel still only at the agency is left out. Saved › Trash has `Download {n}` beside Restore. See docs/HAIRLINE_2026-10.md §12.
+
 ## Save to… (Trending and Saved)
 The lightbox rail's `Save to…` (outline, the bookmark) under Do manually; the phone's details sheet the same; Trending's set
 bar `Save to…` (the phone: a bookmark button). The picker (`src/components/saved/SavePicker.tsx`; desktop a popover on the

@@ -60,6 +60,8 @@ export const SAVED_COPY = {
   removeFromFolder: "Remove from folder",
   removeFromSaved: "Remove from Saved",
   remove: "Remove",
+  /** DL1: the set bar's Download (the count is in `{n} selected`; Zipping… and the tip: TRASH_COPY's) */
+  download: "Download",
   removed: (n: number) => `${n.toLocaleString("en-US")} removed`,
   savedMark: (n: number) => (n > 1 ? `Saved in ${n} folders` : "Saved"),
   deleteConfirm: (name: string, n: number) =>

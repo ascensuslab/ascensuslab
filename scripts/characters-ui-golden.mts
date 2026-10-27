@@ -12,6 +12,11 @@
 //   (g) the server's for_use words (charactersUses) and readAgencyNames
 //   (h) EX1 (2026-10-25 — was AR1's Solo / Full sheet sections): the Extras group (a label each, no ★, the label asked
 //       before the upload), the four kinds, the soft failure before phase-bp, the migration
+//   (i) MP1 (2026-10-27 — opus5-changes/2026-10-27-made-with-paging/BRIEF.md §A): "Made with" in pages of 200 —
+//       mergePage (dedupe by id, newest first by the raw created_at then id, `hasMore` on a full page only, `oldest` /
+//       `oldestId` = the last row's raw created_at with its microseconds and its id — twins share a created_at, an empty
+//       page); the next page's query (below the cursor by created_at, then id; ordered so); the one match (src/lib/characterRows.ts,
+//       re-exported by useCharacterData); the sentinel rendered (empty, "Reading…" while reading) and its CSS
 //        npm run characters:ui-golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
@@ -36,10 +41,15 @@ import {
 import { emptyAssets, groupAssets, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { familyOfId, forUseName, prettyModelName, sharedWords, workerUseName } from "@/lib/charactersUses";
 import { readAgencyNames } from "@/lib/charactersServer";
+import { mergePage, newestFirst } from "@/components/characters/madeWithPages";
+import { characterRowsFilter } from "@/lib/characterRows";
+import MadeWithMod from "@/components/characters/MadeWith";
+import type { GenRow } from "@/lib/jobs";
 
 const comp = <T,>(m: T): T => (typeof m === "function" ? m : (m as unknown as { default: T }).default);
 const AgencyNames = comp(AgencyNamesMod);
 const References = comp(ReferencesMod);
+const MadeWith = comp(MadeWithMod);
 
 let pass = 0;
 let fail = 0;
@@ -316,6 +326,52 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     /useViewTools\(\s*<ViewToolsView phone=\{phone\}>\s*\{ready && !phone && \(\s*<>\s*<ShapeZoomTools /.test(page), /<SoundTool phone=\{phone\} \/>/.test(page), /useStripTools|fd-tool"/.test(page),
   ], [true, true, false]);
   check("VT2 the list: no strip tool, no floating control; the New character tile stays; the foot 68 / 72", [/useStripTools|useViewTools|ch-ptool/.test(list), /className="ch-newtile"/.test(list), css.includes("padding:48px 0 68px;"), css.includes("padding:0 0 72px;font-size:15px}"), css.includes(".ch-ptool")], [false, true, true, true, false]);
+}
+
+// (i) MP1: "Made with" read in pages of 200 (madeWithPages.mergePage)
+{
+  const row = (id: string, created_at: string, status = "completed"): GenRow => ({ id, provider_job_id: null, status, prompt: null, params: null, image_urls: null, error: null, created_at });
+  const T = (us: string) => `2026-10-20T10:00:00.${us}+00:00`;
+  const prev = [row("r5", T("500000")), row("r4", T("400000"), "processing")];
+  const page = [row("r4", T("400000")), row("r3", T("300001")), row("r2", T("300001")), row("r1", T("100002"))];
+  const m = mergePage(prev, page, 4);
+  check("(i) mergePage: one per id (the page's copy wins — r4 completed), newest first by created_at then id (r3 before r2 at the same microsecond)", [m.rows.map((r) => r.id), m.rows.find((r) => r.id === "r4")?.status], [["r5", "r4", "r3", "r2", "r1"], "completed"]);
+  check("(i) mergePage: a full page → hasMore; oldest = the last row's RAW created_at (microseconds kept) + its id", [m.hasMore, m.oldest, m.oldestId], [true, "2026-10-20T10:00:00.100002+00:00", "r1"]);
+  const twins = mergePage([], [row("s9", T("300001")), row("s2", T("300001")), row("s5", T("300001"))], 3);
+  check("(i) mergePage: twins (a carousel's slides share one created_at) → the cursor is the lowest id at that time", [twins.rows.map((r) => r.id), twins.oldest, twins.oldestId], [["s9", "s5", "s2"], T("300001"), "s2"]);
+  const short = mergePage(m.rows, [row("r0", T("000003"))], 4);
+  check("(i) mergePage: a short page → no more; the older row appended, oldest moves down", [short.hasMore, short.rows.map((r) => r.id), short.oldest], [false, ["r5", "r4", "r3", "r2", "r1", "r0"], T("000003")]);
+  check("(i) mergePage: an empty page → no more, the rows kept, oldest unchanged; nothing at all → [] / null", [mergePage(prev, [], 200).hasMore, mergePage(prev, [], 200).rows.length, mergePage(prev, [], 200).oldest, mergePage([], [], 200)], [false, 2, T("400000"), { rows: [], hasMore: false, oldest: null, oldestId: null }]);
+  check("(i) mergePage: a page out of order comes out newest first; the first read counts as a page (200 of 200 → more)", [
+    mergePage([], [row("a", T("100000")), row("c", T("300000")), row("b", T("200000"))], 3).rows.map((r) => r.id),
+    mergePage([], Array.from({ length: 200 }, (_, i) => row(`x${i}`, `2026-10-${String(1 + (i % 28)).padStart(2, "0")}T00:00:00+00:00`)), 200).hasMore,
+  ], [["c", "b", "a"], true]);
+  check("(i) newestFirst: created_at descending, then id descending", [newestFirst(row("a", T("1")), row("b", T("2"))) > 0, newestFirst(row("b", T("1")), row("a", T("1"))) < 0, newestFirst(row("a", T("1")), row("a", T("1")))], [true, true, 0]);
+  const ID = "bb767d08-7ecf-48e6-995b-06ff2ac7f056";
+  check("(i) the one match (src/lib/characterRows.ts): X as any subject; a non-UUID → the column alone", [characterRowsFilter(ID), characterRowsFilter("legacy")], [
+    `character_id.eq.${ID},params->characterIds.cs.["${ID}"],params->run->>characterId.eq.${ID}`, "character_id.eq.legacy",
+  ]);
+  const data = readFileSync("src/components/characters/useCharacterData.ts", "utf8");
+  check("(i) useCharacterData: re-exports the lib's match (no copy of the words); loadMore reads below the cursor (created_at, then id) with the same match, newest first by both, 200 a page; the first page ordered the same", [
+    /import \{ characterRowsFilter \} from "@\/lib\/characterRows";/.test(data), /export \{ characterRowsFilter \};/.test(data), /UUID_RE/.test(data),
+    /newest\(madeWithSelect\(id\)\.or\(olderThanFilter\(\{ at: s\.oldest, id: s\.oldestId \}\)\)\)\.limit\(MADE_WITH_LIMIT\)/.test(data)
+      && /q\.order\("created_at", \{ ascending: false \}\)\.order\("id", \{ ascending: false \}\)/.test(data) && /await newest\(madeWithSelect\(id\)\)\.limit\(MADE_WITH_LIMIT\)/.test(data) && !/\.lt\("created_at"/.test(data),
+    /\.or\(characterRowsFilter\(id\)\)\s*\.or\(NOT_AUDIO\)\s*\.is\("archived_at", null\)\s*\.is\("dismissed_at", null\)/.test(data),
+  ], [true, true, false, true, true]);
+  const c0 = { id: ID, name: "Anna", agency_names: [], assets: emptyAssets() } as unknown as CharacterWithAssets;
+  const mw = (more?: { hasMore: boolean; loadingMore: boolean; loadMore: () => Promise<boolean> }) =>
+    renderToStaticMarkup(h(MadeWith as never, { c: c0, characters: [c0], jobs: [], count: 1032, shape: "rows", size: 2, ...(more ? { more } : {}) } as never));
+  const idle = mw({ hasMore: true, loadingMore: false, loadMore: async () => true });
+  const busy = mw({ hasMore: true, loadingMore: true, loadMore: async () => true });
+  check("(i) the sentinel after the grid: empty while idle (0 px — nothing said), \"Reading…\" while a page is read; the heading's count untouched", [
+    idle.includes('<div class="ch-more" data-testid="made-with-more"></div>'), busy.includes('<div class="ch-more" data-testid="made-with-more">Reading…</div>'), idle.indexOf("ch-madegrid") < idle.indexOf("ch-more"), idle.includes('<span class="s tnum">1032</span>'), CH_COPY.reading,
+  ], [true, true, true, true, "Reading…"]);
+  const css = readFileSync("src/components/characters/characters.css", "utf8");
+  const mwSrc = readFileSync("src/components/characters/MadeWith.tsx", "utf8");
+  check("(i) the sentinel: one observer rooted at .ch-scroll, 800 px ahead; asks only with more and nothing in flight; .ch-more:empty is 0 px", [
+    /useMoreSentinel\("\.ch-scroll", !!more && more\.hasMore && !more\.loadingMore, /.test(mwSrc), /\.ch-more:empty\{height:0;padding:0;margin-top:-10px\}/.test(css),
+    /rootMargin: MORE_ROOT_MARGIN/.test(readFileSync("src/lib/ui/useMoreSentinel.ts", "utf8")), /MORE_AHEAD_PX = 800;/.test(readFileSync("src/lib/ui/useMoreSentinel.ts", "utf8")) && /MORE_ROOT_MARGIN = `0px 0px \$\{MORE_AHEAD_PX\}px 0px`/.test(readFileSync("src/lib/ui/useMoreSentinel.ts", "utf8")),
+  ], [true, true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

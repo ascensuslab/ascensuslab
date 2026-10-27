@@ -28,6 +28,11 @@ export const TRASH_COPY = {
   restored: (n: number) => `${n.toLocaleString("en-US")} restored to the Feed`,
   notRestored: "Not restored",
   empty: "Nothing in Trash. Outputs moved out of the Feed land here — Restore brings them back.",
+  /** DL1 (2026-10-27): Download — the Feed's and the Trash's set bars (Saved's reads SAVED_COPY.download) */
+  download: (n: number) => (n > 0 ? `Download ${n.toLocaleString("en-US")}` : "Download"),
+  zipping: "Zipping…",
+  downloadTip: "A zip of the originals, 50 files at a time",
+  notDownloaded: "Not downloaded",
   /** History's chip */
   inTrash: "in Trash",
   inTrashN: (n: number) => `${n.toLocaleString("en-US")} in Trash`,

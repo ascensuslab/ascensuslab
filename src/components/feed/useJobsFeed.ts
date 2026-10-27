@@ -37,6 +37,18 @@
 // queued card's run made its row (or ended) and no row of it is here: a Realtime INSERT missed, while no card is active
 // (the fallback poll below runs only then). The queued cards themselves are never in this state (useQueuedRuns; the
 // snapshot never stores one).
+// MP1 (2026-10-27 — opus5-changes/2026-10-27-made-with-paging/BRIEF.md §B; Daniel: "in character history more content doesnt
+// load"): the Feed read the newest 100 + the last 100 of each kind and never paged. `loadOlder({ kind?, characterId? })`
+// reads the next 100 OLDER rows of that kind (feedKindShape — the kind backfill's own shape, its refused-path fallback
+// too) and / or that character (characterRowsFilter — the character page's match), through the Feed's filters (feedFilter
+// / feedRead), merged like every read (mergeRows). The hook owns the cursors — the RAW created_at strings (Job carries
+// only startedAt in ms; Postgres keeps microseconds) + the row's id (twins share a created_at: olderRows
+// olderThanFilter; an older page is ordered by created_at, then id): every read notes its oldest under its key (olderKey:
+// the hydrate and reread → `all|`, a kind backfill → `<kind>|` — both ordered by created_at alone, so their cursor has no
+// id and the next page starts AT that time — an older page → its own, exact), the lowest kept; a key's cursor falls back
+// to its kind's, then to everything's (olderCursor). `olderOf(kind?, characterId?)` → "more" · "loading" ·
+// "done" (a page shorter than 100 = done; no cursor yet = done for now; a failed read → "more" again). One page in flight
+// per key (the guard is a ref, read only in loadOlder). The snapshot is not changed (its newest ≤ 100 rows: older pages are cut from it, as before).
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -61,6 +73,8 @@ import {
   type SwapStatusRow,
 } from "@/components/feed/jobsView";
 import { FEED_HIDDEN_IN, feedShowsRow, isMissingColumn } from "@/lib/saved/trashModel";
+import { characterRowsFilter } from "@/lib/characterRows";
+import { noteOldest, olderCursor, olderKey, olderThanFilter, type OlderCursor, type OlderKind, type OlderState, type OlderTarget } from "@/components/feed/olderRows";
 
 const creditsChanged = () => window.dispatchEvent(new Event("credits-changed"));
 
@@ -112,6 +126,29 @@ export const FEED_BACKFILL = {
   video: "mode.in.(video,upscale),and(mode.eq.model,params->run->>kind.eq.video,character_id.not.is.null)",
   swap: "mode.eq.swap,and(mode.eq.model,params->run->>kind.eq.image,character_id.not.is.null)",
 } as const;
+
+/** MP1: no cursor yet (the first hydrate has not answered) */
+const NO_CURSORS: ReadonlyMap<string, OlderCursor> = new Map();
+
+/** a select's builder, as feedKindShape calls it */
+type KindFilterable = {
+  or: (f: string) => KindFilterable;
+  eq: (col: string, v: string) => KindFilterable;
+  in: (col: string, v: string[]) => KindFilterable;
+};
+/** The kind backfill's shape on a select (MP1: hydrateFilter and loadOlder ask the same): video / swap → FEED_BACKFILL
+ *  (`old` = the shape from before — no model runs — for a PostgREST that refused the JSON path); upscale / carousel →
+ *  that mode; images → everything not a video (NULL-safe); anything else → no kind clause. */
+export function feedKindShape<Q>(q: Q, kind: string | undefined, old = false): Q {
+  const b = q as unknown as KindFilterable;
+  if (kind === "video" || kind === "swap") {
+    if (!old) return b.or(FEED_BACKFILL[kind]) as unknown as Q;
+    return (kind === "video" ? b.in("mode", ["video", "upscale"]) : b.eq("mode", "swap")) as unknown as Q;
+  }
+  if (kind === "upscale" || kind === "carousel") return b.eq("mode", kind) as unknown as Q;
+  if (kind === "images") return b.or("mode.is.null,mode.neq.video") as unknown as Q;
+  return q;
+}
 
 export const SNAPSHOT_MAX_ROWS = HYDRATE_LIMIT;
 export const SNAPSHOT_MAX_AGE_MS = 24 * 60 * 60_000;
@@ -271,6 +308,22 @@ export function useJobsFeed(trashReady = false) {
     jobsRef.current = jobs;
   }, [jobs]);
 
+  // MP1: the cursors and the older pages' states (see the header); loadOlder closes over them (a new one per change —
+  // the Feed's sentinel asks again with it)
+  const [cursors, setCursors] = useState<ReadonlyMap<string, OlderCursor>>(NO_CURSORS);
+  /** `exact` = the read was ordered by created_at, then id (an older page) */
+  const noteRows = useCallback((key: string, rows: readonly GenRow[], exact = false) => setCursors((m) => noteOldest(m, key, rows, exact)), []);
+  const [older, setOlder] = useState<Readonly<Record<string, "loading" | "done">>>({});
+  const setOlderOf = useCallback((key: string, v: "loading" | "done" | "more") => {
+    setOlder((cur) => {
+      if (v === "more" ? !(key in cur) : cur[key] === v) return cur;
+      const next: Record<string, "loading" | "done"> = { ...cur };
+      if (v === "more") delete next[key];
+      else next[key] = v;
+      return next;
+    });
+  }, []);
+
   const patch = (id: string, next: Partial<Job>) =>
     setJobs((prev) => prev.map((j) => (j.id === id ? { ...j, ...next } : j)));
 
@@ -314,7 +367,10 @@ export function useJobsFeed(trashReady = false) {
               .limit(HYDRATE_LIMIT),
           trashReady,
         );
-        if (!cancelled() && rows) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
+        if (!cancelled() && rows) {
+          noteRows(olderKey(), rows as GenRow[]);
+          setJobs((prev) => mergeRows(prev, rows as GenRow[]));
+        }
       };
       // The sweep starts now but nothing waits on it for the first render.
       const swept = fetch("/api/reconcile", { method: "POST" }).catch(() => {});
@@ -370,22 +426,16 @@ export function useJobsFeed(trashReady = false) {
         feedFilter(supabase.from("generations").select(ROW_COLUMNS).is("archived_at", null).is("dismissed_at", null), trash)
           .order("created_at", { ascending: false })
           .limit(HYDRATE_LIMIT);
-      let res = await feedRead(
-        (trash) =>
-          f === "video" || f === "swap"
-            ? base(trash).or(FEED_BACKFILL[f])
-            : f === "upscale" || f === "carousel"
-              ? base(trash).eq("mode", f)
-              : base(trash).or("mode.is.null,mode.neq.video"),
-        trashReady,
-      );
+      let res = await feedRead((trash) => feedKindShape(base(trash), f), trashReady);
       // the shape from before (no model runs) when the JSON path was refused
-      if (res.error && (f === "video" || f === "swap"))
-        res = await feedRead((trash) => (f === "video" ? base(trash).in("mode", ["video", "upscale"]) : base(trash).eq("mode", "swap")), trashReady);
+      if (res.error && (f === "video" || f === "swap")) res = await feedRead((trash) => feedKindShape(base(trash), f, true), trashReady);
       const rows = res.data;
-      if (rows?.length) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
+      if (rows?.length) {
+        noteRows(olderKey(f), rows as GenRow[]);
+        setJobs((prev) => mergeRows(prev, rows as GenRow[]));
+      }
     })();
-  }, [trashReady]);
+  }, [trashReady, noteRows]);
 
   // The newest rows, read again and merged (the fallback poll's select; FQ1's refresh).
   const reread = useCallback(async () => {
@@ -397,8 +447,58 @@ export function useJobsFeed(trashReady = false) {
           .limit(HYDRATE_LIMIT),
       trashReady,
     );
-    if (rows) setJobs((prev) => mergeRows(prev, rows as GenRow[]));
-  }, [trashReady]);
+    if (rows) {
+      noteRows(olderKey(), rows as GenRow[]);
+      setJobs((prev) => mergeRows(prev, rows as GenRow[]));
+    }
+  }, [trashReady, noteRows]);
+
+  // MP1: the next older page of a kind and / or a character (see the header); false only when the read failed
+  const inFlight = useRef<Set<string>>(new Set());
+  const loadOlder = useCallback(
+    async ({ kind, characterId }: OlderTarget = {}): Promise<boolean> => {
+      const key = olderKey(kind, characterId);
+      if (inFlight.current.has(key) || older[key] === "done") return true;
+      const cursor = olderCursor(cursors, kind, characterId);
+      if (!cursor) return true; // the first hydrate has not answered: nothing to read below yet
+      inFlight.current.add(key);
+      setOlderOf(key, "loading");
+      try {
+        const supabase = createClient();
+        const page = (trash: boolean, old: boolean) => {
+          const q = feedKindShape(feedFilter(supabase.from("generations").select(ROW_COLUMNS).is("archived_at", null).is("dismissed_at", null), trash), kind, old);
+          return (characterId ? q.or(characterRowsFilter(characterId)) : q)
+            .or(olderThanFilter(cursor))
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .limit(HYDRATE_LIMIT);
+        };
+        let res = await feedRead((trash) => page(trash, false), trashReady);
+        // the shape from before (no model runs) when the JSON path was refused — as the kind backfill
+        if (res.error && (kind === "video" || kind === "swap")) res = await feedRead((trash) => page(trash, true), trashReady);
+        if (res.error || !res.data) {
+          setOlderOf(key, "more");
+          return false;
+        }
+        const rows = res.data as GenRow[];
+        noteRows(key, rows, true);
+        if (rows.length) setJobs((prev) => mergeRows(prev, rows));
+        setOlderOf(key, rows.length < HYDRATE_LIMIT ? "done" : "more");
+        return true;
+      } catch {
+        setOlderOf(key, "more");
+        return false;
+      } finally {
+        inFlight.current.delete(key);
+      }
+    },
+    [trashReady, noteRows, setOlderOf, older, cursors],
+  );
+  /** MP1: where the older pages of (kind, character) stand — "done" too while there is no cursor yet */
+  const olderOf = useCallback(
+    (kind?: OlderKind, characterId?: string): OlderState => older[olderKey(kind, characterId)] ?? (olderCursor(cursors, kind, characterId) ? "more" : "done"),
+    [older, cursors],
+  );
 
   // Slow fallback while anything is active — covers local dev (no reachable
   // webhook) and dropped Realtime connections.
@@ -510,5 +610,5 @@ export function useJobsFeed(trashReady = false) {
   }, []);
 
   // `jobs` = what the feed shows (the state, plus the snapshot until live); setJobs / patch act on the state
-  return { jobs: shown, setJobs, patch, hydrateFilter, clearFailed, dropRows, refresh };
+  return { jobs: shown, setJobs, patch, hydrateFilter, clearFailed, dropRows, refresh, loadOlder, olderOf };
 }

@@ -85,6 +85,19 @@
 //       Filter · | · shape … · | · sound on both sizes, the row holds no Filter (only `{n} outputs`, the set bar, Done);
 //       the module no longer exports the row's button; the CSS (no .fd-fbtn, the popover's fallback = the corner's
 //       place, right 16 / bottom 60, its height the room under the header)
+//   (w) MP1 (2026-10-27 — opus5-changes/2026-10-27-made-with-paging/BRIEF.md §B): the Feed's older pages — olderKey,
+//       the cursor (the raw created_at + the row's id — twins; no id after a read ordered by created_at alone), olderThan,
+//       noteOldest (the lowest kept; the same map when nothing changes), olderThanFilter, olderCursor (its own → its kind's
+//       → everything's; none = nothing yet), the kind mapping from the filter's picks (olderKindOf / olderTargetOf: exactly
+//       one kind / one character, a name or an id; several or none → none), pickedNamesOf (/feed?character=<id> → the
+//       name filterItems matches); feedKindShape on a recording builder (the kind backfill's shapes, the refused-path
+//       fallback); the wiring (loadOlder's query, hydrateFilter on feedKindShape, the sentinel inside .fd-scroll)
+//   (x) DL1 (2026-10-27 — opus5-changes/2026-10-27-download-set/BRIEF.md §D): Download a selection — zipBatches (the count
+//       cap, the byte cap, a file over it alone, the order), downloadWords, isSingle, readDownloadBody, exportNames' `at`
+//       (a later zip counts on), downloadEntries (the pattern, a job's short id as its tag), savedEntries (the stored
+//       copies only), the MCP tool on the moved rules; the verbs' markup (Download {n} / Zipping… / off; the phone's icon;
+//       Saved's third verb) and where the Feed, the Trash and Saved place them; the flow (plan → one file direct / zips in
+//       turn, an anchor — never a blob)
 //                                                                         npm run feed:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -1572,6 +1585,183 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(v) VT3 feed.css: no .fd-fbtn rule; the popover's fallback right 16 / bottom 60, its height 100vh − 116", [
     css.includes(".fd-fbtn"), /\.fd-filter\{position:absolute;right:16px;bottom:60px;width:296px;/.test(css), css.includes("max-height:calc(100vh - 116px)"), /\.fd-filter\{[^}]*top:/.test(css),
   ], [false, true, true, false]);
+}
+
+// ── (w) MP1: the Feed's older pages ─────────────────────────────────────────────────────────────────────────────────
+{
+  const O = await import("@/components/feed/olderRows");
+  const { feedKindShape, FEED_BACKFILL } = await import("@/components/feed/useJobsFeed");
+  const ANNA = "bb767d08-7ecf-48e6-995b-06ff2ac7f056";
+  const ELENA = "b990f6fe-fa50-4ce7-a401-861e0102e6e4";
+  check("(w) olderKey: `${kind ?? \"all\"}|${characterId ?? \"\"}`", [O.olderKey(), O.olderKey("video"), O.olderKey(undefined, ANNA), O.olderKey("swap", ANNA), O.olderKey(null, null)], [
+    "all|", "video|", `all|${ANNA}`, `swap|${ANNA}`, "all|",
+  ]);
+  const T = (d: string) => `2026-10-${d}T10:00:00.123456+00:00`;
+  const C = (at: string, id: string | null = null) => ({ at, id });
+  const m0: ReadonlyMap<string, { at: string; id: string | null }> = new Map();
+  const r = (id: string, d: string) => ({ id, created_at: T(d) });
+  const m1 = O.noteOldest(m0, "all|", [r("a", "20"), r("b", "18"), r("c", "25")]);
+  const m2 = O.noteOldest(m1, "all|", [r("d", "26"), r("e", "19")]);
+  const m3 = O.noteOldest(m1, "all|", [r("f", "10")]);
+  check("(w) noteOldest: a read's oldest RAW created_at (microseconds kept; no id after a read ordered by created_at alone); a read of newer rows never moves it back up (the same map); an older one lowers it; no rows → the same map", [
+    m1.get("all|"), m2 === m1, m3.get("all|"), O.noteOldest(m1, "all|", []) === m1, m0.size,
+  ], [C(T("18")), true, C(T("10")), true, 0]);
+  const tw = O.noteOldest(m0, "all|x", [r("s9", "18"), r("s2", "18"), r("s5", "18")], true);
+  check("(w) an exact read (ordered by created_at, then id): the cursor keeps the lowest twin's id; at the same time an exact cursor is lower than one without an id, a lower id lower still", [
+    tw.get("all|x"), O.noteOldest(m1, "all|", [r("s7", "18")], true).get("all|"), O.noteOldest(tw, "all|x", [r("s3", "18")], true) === tw, O.noteOldest(tw, "all|x", [r("s1", "18")], true).get("all|x"), O.noteOldest(tw, "all|x", [r("s1", "18")]) === tw,
+  ], [C(T("18"), "s2"), C(T("18"), "s7"), true, C(T("18"), "s1"), true]);
+  check("(w) olderThan: created_at first, then id; no id = above every id at that time", [
+    O.olderThan(C(T("10")), C(T("11"))), O.olderThan(C(T("11"), "a"), C(T("10"))), O.olderThan(C(T("10"), "a"), C(T("10"), "b")), O.olderThan(C(T("10"), "b"), C(T("10"), "a")), O.olderThan(C(T("10"), "a"), C(T("10"))), O.olderThan(C(T("10")), C(T("10"), "a")), O.olderThan(C(T("10")), C(T("10"))),
+  ], [true, false, true, false, true, false, false]);
+  check("(w) olderThanFilter: below the cursor — created_at below, or the same with a lower id; no id → from its time down; the time quoted", [O.olderThanFilter(C(T("18"), "s2")), O.olderThanFilter(C(T("18")))], [
+    `created_at.lt."${T("18")}",and(created_at.eq."${T("18")}",id.lt.s2)`, `created_at.lte."${T("18")}"`,
+  ]);
+  const cur = new Map([["all|", C(T("20"))], ["video|", C(T("05"))], [`all|${ANNA}`, C(T("01"), "z")]]);
+  check("(w) olderCursor: its own key → its kind's → everything's; none → null", [
+    O.olderCursor(cur, undefined, ANNA), O.olderCursor(cur, "video", ELENA), O.olderCursor(cur, "swap", ELENA), O.olderCursor(cur, undefined, ELENA), O.olderCursor(cur, "video"), O.olderCursor(cur), O.olderCursor(new Map()), O.olderCursor(new Map([["video|", C(T("05"))]]), undefined, ANNA),
+  ], [C(T("01"), "z"), C(T("05")), C(T("20")), C(T("20")), C(T("05")), C(T("20")), null, null]);
+  check("(w) the kind from the filter's picks: exactly one of video · swap · upscale · carousel; several / none / another → none", [
+    O.olderKindOf(["video"]), O.olderKindOf(["carousel", "carousel"]), O.olderKindOf(["video", "swap"]), O.olderKindOf([]), O.olderKindOf(["images"]),
+  ], ["video", "carousel", undefined, undefined, undefined]);
+  const chars = [{ id: ANNA, name: "Anna Lush" }, { id: ELENA, name: "elena/valentine" }, { id: "c3", name: "Twin" }, { id: "c4", name: "twin" }];
+  check("(w) olderTargetOf: one picked character (her lower-case name, or her id — the link) → her id; several / none / a name of two / one not saved → none; the Feed's Filter has no kind → no kind", [
+    O.olderTargetOf(new Set(["anna lush"]), chars), O.olderTargetOf(new Set([ANNA]), chars), O.olderTargetOf(new Set([ANNA.toUpperCase()]), []), O.olderTargetOf(new Set(["anna lush", "elena/valentine"]), chars),
+    O.olderTargetOf(new Set(), chars), O.olderTargetOf(new Set(["twin"]), chars), O.olderTargetOf(new Set(["isa"]), chars), O.olderTargetOf(new Set(["anna lush"]), chars, ["swap"]), O.olderTargetOf(new Set(), chars, ["upscale", "video"]),
+  ], [{ characterId: ANNA }, { characterId: ANNA }, { characterId: ANNA }, {}, {}, {}, {}, { kind: "swap", characterId: ANNA }, {}]);
+  const pickedA = new Set(["aria"]);
+  check("(w) pickedNamesOf: /feed?character=<id> → that saved character's lower-case name (filterItems matches names); names stay; nothing to change → the same set", [
+    [...O.pickedNamesOf(new Set([ANNA]), chars)], [...O.pickedNamesOf(new Set([ANNA, "aria"]), chars)], O.pickedNamesOf(pickedA, chars) === pickedA, [...O.pickedNamesOf(new Set([ANNA]), [])],
+  ], [["anna lush"], ["anna lush", "aria"], true, [ANNA]]);
+  const rec = () => {
+    const calls: string[] = [];
+    const q: Record<string, unknown> = {};
+    for (const k of ["or", "eq", "in"]) q[k] = (...a: unknown[]) => (calls.push(`${k}(${a.map((v) => JSON.stringify(v)).join(", ")})`), q);
+    return { q, calls };
+  };
+  const shapeOf = (kind: string | undefined, old = false) => {
+    const r = rec();
+    feedKindShape(r.q, kind, old);
+    return r.calls;
+  };
+  check("(w) feedKindShape (the kind backfill's shape — hydrateFilter and loadOlder): video / swap FEED_BACKFILL, their shapes from before; upscale / carousel the mode; images not a video; no kind → nothing", [
+    shapeOf("video"), shapeOf("swap"), shapeOf("video", true), shapeOf("swap", true), shapeOf("upscale"), shapeOf("carousel"), shapeOf("images"), shapeOf(undefined), shapeOf("upscale", true),
+  ], [
+    [`or(${JSON.stringify(FEED_BACKFILL.video)})`], [`or(${JSON.stringify(FEED_BACKFILL.swap)})`], ['in("mode", ["video","upscale"])'], ['eq("mode", "swap")'], ['eq("mode", "upscale")'], ['eq("mode", "carousel")'], ['or("mode.is.null,mode.neq.video")'], [], ['eq("mode", "upscale")'],
+  ]);
+  const hook = readFileSync("src/components/feed/useJobsFeed.ts", "utf8");
+  const next = readFileSync("src/components/feed/FeedNext.tsx", "utf8");
+  const css = readFileSync("src/components/feed/feed.css", "utf8");
+  check("(w) loadOlder's query: the Feed's filters + the kind's shape + her match + below the cursor (created_at, then id), newest first by both, 100 a page; the fallback shape when refused; a short page = done", [
+    /feedKindShape\(feedFilter\(supabase\.from\("generations"\)\.select\(ROW_COLUMNS\)\.is\("archived_at", null\)\.is\("dismissed_at", null\), trash\), kind, old\)/.test(hook),
+    /\(characterId \? q\.or\(characterRowsFilter\(characterId\)\) : q\)\s*\.or\(olderThanFilter\(cursor\)\)\s*\.order\("created_at", \{ ascending: false \}\)\s*\.order\("id", \{ ascending: false \}\)\s*\.limit\(HYDRATE_LIMIT\)/.test(hook),
+    /if \(res\.error && \(kind === "video" \|\| kind === "swap"\)\) res = await feedRead\(\(trash\) => page\(trash, true\), trashReady\);/.test(hook),
+    /setOlderOf\(key, rows\.length < HYDRATE_LIMIT \? "done" : "more"\);/.test(hook),
+  ], [true, true, true, true]);
+  check("(w) every read notes its cursor: the hydrate and reread → all|, a backfill → its kind, an older page → its key; hydrateFilter asks feedKindShape", [
+    (hook.match(/noteRows\(olderKey\(\), rows as GenRow\[\]\);/g) ?? []).length, /noteRows\(olderKey\(f\), rows as GenRow\[\]\);/.test(hook), /noteRows\(key, rows, true\);/.test(hook),
+    /feedRead\(\(trash\) => feedKindShape\(base\(trash\), f\), trashReady\)/.test(hook), /feedRead\(\(trash\) => feedKindShape\(base\(trash\), f, true\), trashReady\)/.test(hook),
+  ], [2, true, true, true, true]);
+  const scroll = next.slice(next.indexOf('<div className="fd-scroll"'), next.indexOf("{selOn && phone && ("));
+  check("(w) FeedNext: the sentinel inside .fd-scroll after the grid, rooted at .fd-scroll, asking only on \"more\" (Running alone: never); \"Reading…\" while loading (History's word); filterItems on the resolved names", [
+    /<FeedGrid [^\n]*\/>\s*\)\}\s*\{all\.length > 0 && \(\s*<div className="fd-more" data-testid="feed-more" ref=\{sentinel\}>/.test(scroll),
+    /useMoreSentinel\("\.fd-scroll", !runningOnly && olderState === "more", readOlder\)/.test(next), /olderState === "loading" && !runningOnly \? ACT_COPY\.loadingOlder : null/.test(next),
+    /filterItems\(all, pickedNames, statuses\)/.test(next), /\.fd-more:empty\{height:0;padding:0;margin-top:-2px\}/.test(css),
+  ], [true, true, true, true, true]);
+}
+
+// ── (x) DL1 (2026-10-27 — opus5-changes/2026-10-27-download-set/BRIEF.md §D): Download a selection — the pure rules
+//    (src/lib/downloadSet.ts zipBatches · downloadWords · isSingle · readDownloadBody; src/lib/exportEntries.ts
+//    downloadEntries · savedEntries; zip.ts exportNames' `at`), the verbs' markup (SetButtons) and where the bars place them
+{
+  const DS = await import("@/lib/downloadSet");
+  const EE = await import("@/lib/exportEntries");
+  const ZP = await import("@/lib/zip");
+  const SB = await import("@/components/saved/SetButtons");
+  const { TRASH_COPY } = await import("@/lib/saved/trashModel");
+  const { SAVED_COPY } = await import("@/lib/saved/model");
+  const MB = 1024 * 1024;
+  const f = (i: number, bytes: number | null = 1 * MB) => ({ id: `r${i}#1`, url: `${S}/x/${i}.png`, name: `${i}.png`, bytes });
+  const ids = (bs: { id: string }[][]) => bs.map((b) => b.map((x) => x.id.replace("#1", "")));
+  check("(x) zipBatches: 120 small files → 50 · 50 · 20, in order", ids(DS.zipBatches(Array.from({ length: 120 }, (_, i) => f(i)))).map((b) => [b.length, b[0], b[b.length - 1]]), [[50, "r0", "r49"], [50, "r50", "r99"], [20, "r100", "r119"]]);
+  check("(x) zipBatches: the byte cap — 3 × 200 MB → 2 + 1 (500 MB a zip)", ids(DS.zipBatches([f(1, 200 * MB), f(2, 200 * MB), f(3, 200 * MB)])), [["r1", "r2"], ["r3"]]);
+  check("(x) zipBatches: a file over the cap goes alone, the order kept around it", ids(DS.zipBatches([f(1), f(2, 700 * MB), f(3), f(4)])), [["r1"], ["r2"], ["r3", "r4"]]);
+  check("(x) zipBatches: bytes null counts 0; nothing → no zip; the caps given", [ids(DS.zipBatches([f(1, null), f(2, null)])), DS.zipBatches([]).length, ids(DS.zipBatches([f(1), f(2), f(3)], { maxFiles: 2, maxBytes: 10 * MB }))], [[["r1", "r2"]], 0, [["r1", "r2"], ["r3"]]]);
+  check("(x) the defaults: 50 files, 500 MB", [ZP.ZIP_MAX_FILES, DS.DOWNLOAD_MAX_BYTES], [50, 500 * MB]);
+  check("(x) downloadWords: several zips → the line, one zip → none", [DS.downloadWords(120, 3), DS.downloadWords(1200, 24), DS.downloadWords(30, 1), DS.leftOutWords(2)], ["Downloading 120 files in 3 zips", "Downloading 1,200 files in 24 zips", null, "2 not finished, left out"]);
+  check("(x) isSingle: exactly one file → the direct download", [DS.isSingle({ files: [f(1)] }), DS.isSingle({ files: [f(1), f(2)] }), DS.isSingle({ files: [] })], [true, false, false]);
+  const U = "a0000000-0000-4000-8000-000000000001";
+  const rb = DS.readDownloadBody({ ids: [U.toUpperCase(), `${U}#2`], plan: true });
+  check("(x) readDownloadBody: rows (lower-cased, #n), a plan", "error" in rb ? rb : [rb.kind, rb.wants, rb.plan, rb.first, rb.of, rb.pattern], ["rows", [{ id: U, output: null }, { id: U, output: 2 }], true, 1, null, null]);
+  const sb2 = DS.readDownloadBody({ saved: ["-1004285810078:3492#3", "profile:instagram:ABC"], first: 51, of: 120, pattern: "{n}_{source}_{tag}" });
+  check("(x) readDownloadBody: saved reels, a later zip (first, of, the plan's pattern)", "error" in sb2 ? sb2 : [sb2.kind, sb2.wants, sb2.plan, sb2.first, sb2.of, sb2.pattern], ["saved", [{ id: "-1004285810078:3492", output: 3 }, { id: "profile:instagram:ABC", output: null }], false, 51, 120, "{n}_{source}_{tag}"]);
+  check("(x) readDownloadBody refuses: no body, both lists, none, 201 ids, a bad id, plan false, first 0, an unknown pattern", [
+    null, { ids: [U], saved: ["x"] }, { ids: [] }, { ids: Array.from({ length: 201 }, () => U) }, { ids: ["nope"] }, { ids: [U], plan: false }, { ids: [U], first: 0 }, { ids: [U], pattern: "{id}" },
+  ].map((b) => "error" in DS.readDownloadBody(b)), [true, true, true, true, true, true, true, true]);
+  check("(x) exportNames `at`: a later zip counts on from `first`, padded for `of`; default unchanged", [
+    ZP.exportNames([{ url: `${S}/a.png`, tag: "x" }, { url: `${S}/b.mp4`, tag: "y" }], "{n}_{tag}", { first: 51, of: 120 }),
+    ZP.exportNames([{ url: `${S}/a.png`, tag: "x" }], "{n}_{tag}", { first: 1, of: 120 }),
+    ZP.exportNames([{ url: `${S}/a.png`, tag: "x" }, { url: `${S}/b.mp4`, tag: "y" }], "{n}_{tag}"),
+  ], [["051_x.png", "052_y.mp4"], ["001_x.png"], ["01_x.png", "02_y.mp4"]]);
+  const J = "fde5da06-0000-4000-8000-000000000001";
+  const e = (o: Partial<Parameters<typeof EE.downloadEntries>[0][number]>) => ({ url: `${S}/g/${J}/output_0.png`, job: J, output: 1, id: J, source: null, tag: "Elena", character: "Elena", kind: "image", date: "2026-10-27", ...o });
+  const withChar = EE.downloadEntries([e({}), e({ output: 2, url: `${S}/g/${J}/output_1.png` }), e({ tag: "now_1" })]);
+  check("(x) downloadEntries: a character → History's pattern, a job's tag its short id (a slide keeps <style>_<n>)", [withChar.pattern, ZP.exportNames(withChar.entries, withChar.pattern)], ["{n}_{character}_{tag}", ["01_elena_fde5.png", "02_elena_fde5.png", "03_elena_now-1.png"]]);
+  const noChar = EE.downloadEntries([e({ character: null, tag: "image", source: "beach-reel" })]);
+  check("(x) downloadEntries: no character → the MCP's default pattern, the entries as they are", [noChar.pattern, ZP.exportNames(noChar.entries, noChar.pattern)], ["{n}_{source}_{tag}", ["01_beach-reel_image.png"]]);
+  check("(x) downloadEntries: the plan's pattern given → that one", EE.downloadEntries([e({ character: null, tag: "image" })], "{n}_{character}_{tag}").entries[0].tag, "fde5");
+  const reel = (id: string, media: { url: string; kind: "video" | "image" }[]) => ({ id, author_handle: "@anna.lush", created_at: "2026-10-20T00:00:00Z", media }) as unknown as import("@/lib/trending/types").TrendingItem;
+  const items = new Map([
+    ["-100:1", reel("-100:1", [{ url: `${S}/trending/items/a/0.mp4`, kind: "video" }])],
+    ["-100:2", reel("-100:2", [{ url: `${S}/trending/items/b/0.jpg`, kind: "image" }, { url: "https://cdn.agency.example/b/1.jpg", kind: "image" }])],
+  ]);
+  const se = EE.savedEntries([{ id: "-100:1", output: null }, { id: "-100:2", output: null }, { id: "-100:9", output: null }, { id: "-100:1", output: 4 }], items);
+  check("(x) savedEntries: the stored copies in order (source = the author, tag = the kind); a file still at the agency, an unknown reel, a missing #n skipped", [
+    se.entries.map((x) => [x.job, x.output, x.url.split("/").slice(-2).join("/")]), ZP.exportNames(se.entries), se.skipped.map((s) => [s.id, s.why]),
+  ], [
+    [["-100:1", 1, "a/0.mp4"], ["-100:2", 1, "b/0.jpg"]], ["01_anna-lush_video.mp4", "02_anna-lush_image.jpg"],
+    [["-100:2#2", "not copied to our storage yet"], ["-100:9", "no file in the store"], ["-100:1#4", "it has 1 file, not #4"]],
+  ]);
+  const ex = await import("@/lib/mcp/tools/export");
+  check("(x) the MCP tool reads the moved rules (the same functions)", [ex.exportEntries === EE.exportEntries, ex.sourceNameOf === EE.sourceNameOf], [true, true]);
+
+  // the verbs' markup
+  const noop = () => {};
+  const dl = renderToStaticMarkup(h(SB.SetDownloadButton, { n: 3, busy: false, onClick: noop }));
+  check("(x) desktop `Download 3`: the black set-bar verb (.tr-copyset), the glyph, the tip, data-set-download", [
+    /^<button type="button" class="tr-copyset" aria-disabled="false" title="A zip of the originals, 50 files at a time" data-set-download="true"><svg width="14" height="14"/.test(dl), text(dl),
+  ], [true, "Download 3"]);
+  check("(x) … nothing picked: `Download`, off; busy: `Zipping…`, off", [
+    /aria-disabled="true"[^>]*>.*Download<\/button>$/.test(renderToStaticMarkup(h(SB.SetDownloadButton, { n: 0, busy: false, onClick: noop }))),
+    text(renderToStaticMarkup(h(SB.SetDownloadButton, { n: 3, busy: true, onClick: noop }))), count(renderToStaticMarkup(h(SB.SetDownloadButton, { n: 3, busy: true, onClick: noop })), 'aria-disabled="true"'),
+  ], [true, "Zipping…", 1]);
+  const pdl = renderToStaticMarkup(h(SB.PhoneSetDownloadButton, { n: 3, busy: false, label: TRASH_COPY.download(3), onClick: noop }));
+  check("(x) phone: the 48 icon (clr dl-ib), labelled `Download 3`, the 18 px glyph; busy → `Zipping…`", [
+    /^<button type="button" class="clr dl-ib" aria-disabled="false" aria-label="Download 3" data-set-download="true"><svg width="18" height="18"/.test(pdl),
+    /aria-label="Zipping…"/.test(renderToStaticMarkup(h(SB.PhoneSetDownloadButton, { n: 3, busy: true, label: "Download 3", onClick: noop }))),
+  ], [true, true]);
+  const mvd = renderToStaticMarkup(h(SB.SetMoveButtons, { n: 2, onMove: noop, onRemove: noop, onDownload: noop }));
+  check("(x) Saved: Move to… · Remove · Download (the third underlined verb); without onDownload as before", [
+    [...mvd.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), /class="ln" aria-disabled="false" title="A zip of the originals, 50 files at a time" data-set-download="true">Download</.test(mvd),
+    count(renderToStaticMarkup(h(SB.SetMoveButtons, { n: 2, onMove: noop, onRemove: noop })), "data-set-download"),
+  ], [["Move to…", "Remove", "Download"], true, 0]);
+  const pmv = renderToStaticMarkup(h(SB.PhoneSetMoveButtons, { n: 2, onMove: noop, onRemove: noop, onDownload: noop }));
+  check("(x) Saved's phone: the download icon (`Download`) · the folder · Remove", [[...pmv.matchAll(/class="([^"]+)"[^>]*aria-label="([^"]+)"/g)].map((m) => [m[1], m[2]])], [[["clr dl-ib", "Download"], ["clr svd-ib", "Move to…"], ["clr", "Remove"]]]);
+  check("(x) the words, one place each", [TRASH_COPY.download(3), TRASH_COPY.download(0), TRASH_COPY.zipping, TRASH_COPY.downloadTip, SAVED_COPY.download], ["Download 3", "Download", "Zipping…", "A zip of the originals, 50 files at a time", "Download"]);
+  // where the bars place them (the sources: the verbs before the page's own primary)
+  const next = readFileSync("src/components/feed/FeedNext.tsx", "utf8");
+  const trash = readFileSync("src/components/saved/TrashView.tsx", "utf8");
+  const saved = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  check("(x) the Feed: Download before Move to Trash (desktop) and beside the phone's primary; the set's rows; the Trash: before Restore (both); Saved: onDownload on both bars, the reels' ids", [
+    /<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash>/.test(next),
+    /<PhoneSetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} label=\{TRASH_COPY\.download\(set\.n\)\} onClick=\{downloadSet\} \/>\s*<button type="button" className="pri"[^\n]*data-move-trash>/.test(next),
+    /const downloadSet = \(\) => void dl\.download\(set\.rows\);/.test(next),
+    /<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{download\} \/>\s*\{verb\("tr-copyset", 14\)\}/.test(trash), /<PhoneSetDownloadButton [^\n]*\/>\s*\{verb\("pri", 16\)\}/.test(trash),
+    count(saved, "onDownload={setDownload} busy={dl.busy}"), /useDownloadSet\("saved"\)/.test(saved), /dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\)/.test(saved),
+  ], [true, true, true, true, true, 2, true, true]);
+  const hook = readFileSync("src/components/feed/useDownloadSet.ts", "utf8");
+  check("(x) the flow: the plan first, one file → downloadUrl, else the zips one after another (await each), an anchor to the URL — never a blob of the zip", [
+    /plan: true/.test(hook), /if \(isSingle\(plan\)\) \{\s*await downloadUrl\(plan\.files\[0\]\.url\);/.test(hook), /for \(const b of batches\) \{\s*const z = await post/.test(hook), /openDownload\(z\.url\)/.test(hook), /blob|createObjectURL/i.test(hook.replace(/\/\/[^\n]*/g, "")),
+  ], [true, true, true, true, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

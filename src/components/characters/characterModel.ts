@@ -65,6 +65,8 @@ export const CH_COPY = {
   voiceAdd: "Add a voice: one clean recording, 10 to 30 seconds",
   madeWith: (name: string) => `Made with ${name}`,
   openInFeed: "Open in the Feed",
+  /** MP1: the sentinel's word while an older page is read (History's word, ACT_COPY.loadingOlder) */
+  reading: "Reading…",
   more: "More",
   // the "…" sheet (not drawn: the old side panel's settings, same logic)
   settings: "Settings",
