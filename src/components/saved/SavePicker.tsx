@@ -13,18 +13,23 @@
 // its subfolders can't take it).
 // SO1 (2026-10-28): a save / a move may carry `outputs` — the user's own generation rows (the Feed's and Made with's
 // lightbox, the Feed's set bar, the Saved tab's outputs); "Already here" counts both kinds; the head counts each kind.
+// PI1 (2026-10-28 — opus5-changes/2026-10-28-saved-pictures/BRIEF.md §C): a save from a post's slide (`slide`) carries a
+// two-way switch at its head — This picture (default) · Whole post (the Type filter's seg look; the phone: a row at the
+// sheet's top); the ids follow it (`<id>#<n>` — the picture's own pointer — or `<id>`), "Already here" too.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Sheet from "@/components/shell/Sheet";
-import { SAVED_COPY, findNode, type SavedFolderNode } from "@/lib/saved/model";
+import { Seg } from "@/components/trending/TrendingFilter";
+import { SAVED_COPY, findNode, pictureRef, type SavedFolderNode } from "@/lib/saved/model";
 import { canNest, pickerRowsOf } from "@/components/saved/savedView";
 import { createSavedFolder, moveSavedFolder, moveSavedItems, readHolding, saveOutputsToFolder, saveToFolder, useSavedTree } from "@/components/saved/useSaved";
 
 /** move: the reels grouped by the folder each leaves (a view with subfolders, or All saved, holds several); SO1:
- *  `outputs` = the user's own generation rows (beside or instead of `ids`) */
+ *  `outputs` = the user's own generation rows (beside or instead of `ids`); PI1: `slide` = a save from a post's slide (the
+ *  post's id + the picture's 0-based index) — the switch decides the ids (`ids` is then ignored) */
 export type PickerMode =
-  | { kind: "save"; ids: string[]; characterId: string | null; outputs?: string[] }
+  | { kind: "save"; ids: string[]; characterId: string | null; outputs?: string[]; slide?: { post: string; index: number } }
   | { kind: "move"; groups: { from: string; ids: string[]; outputs?: string[] }[] }
   | { kind: "folder"; id: string };
 export type PickerDone = { folder: { id: string | null; path: string }; n: number };
@@ -94,14 +99,19 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
   onDone: (d: PickerDone) => void;
 }) {
   const t = useSavedTree();
-  const ids = mode.kind === "folder" ? [] : mode.kind === "move" ? [...new Set(mode.groups.flatMap((g) => g.ids))] : mode.ids;
+  // PI1: This picture (the default) · Whole post
+  const [whole, setWhole] = useState(false);
+  const slide = mode.kind === "save" ? (mode.slide ?? null) : null;
+  const ids = mode.kind === "folder" ? [] : mode.kind === "move" ? [...new Set(mode.groups.flatMap((g) => g.ids))] : slide ? [whole ? slide.post : pictureRef(slide.post, slide.index)] : mode.ids;
   const outs = mode.kind === "folder" ? [] : mode.kind === "move" ? [...new Set(mode.groups.flatMap((g) => g.outputs ?? []))] : (mode.outputs ?? []);
   const n = ids.length + outs.length;
   const idsKey = `${ids.join(",")}|${outs.join(",")}`;
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [sel, setSel] = useState<string | null>(null);
-  const [holding, setHolding] = useState<Record<string, number>>({});
+  // the holding read for the ids it was asked for (PI1: the switch changes them — a stale read never shows)
+  const [held, setHeld] = useState<{ key: string; h: Record<string, number> }>({ key: "", h: {} });
+  const holding = held.key === idsKey ? held.h : {};
   const [naming, setNaming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,7 +122,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
     let on = true;
     const [a, b] = idsKey.split("|");
     readHolding(a ? a.split(",") : [], b ? b.split(",") : [])
-      .then((h) => on && setHolding(h))
+      .then((h) => on && setHeld({ key: idsKey, h }))
       .catch(() => {});
     return () => {
       on = false;
@@ -198,14 +208,26 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
 
   const title = mode.kind === "save" ? SAVED_COPY.pickerTitle : SAVED_COPY.pickerMoveTitle;
   const verb = mode.kind === "save" ? SAVED_COPY.save : SAVED_COPY.moveHere;
+  // PI1: the switch on a post's slide (the Type filter's seg)
+  const sw = slide && (
+    <Seg
+      phone={phone}
+      label={SAVED_COPY.pictureSwitch}
+      opts={[{ key: "picture", label: SAVED_COPY.thisPicture }, { key: "post", label: SAVED_COPY.wholePost }]}
+      value={whole ? "post" : "picture"}
+      onPick={(k) => setWhole(k === "post")}
+    />
+  );
   const body = (
-    <div className={`svd-picker${phone ? " ph" : ""}`} data-save-picker={mode.kind}>
+    <div className={`svd-picker${phone ? " ph" : ""}`} data-save-picker={mode.kind} data-picture-switch={slide ? (whole ? "post" : "picture") : undefined}>
       {!phone && (
         <div className="hd">
           <span className="t">{title}</span>
           {n > 1 && <span className="n">{SAVED_COPY.countLine(ids.length, outs.length)}</span>}
+          {sw}
         </div>
       )}
+      {phone && sw && <div className="sw">{sw}</div>}
       <label className="sr">
         {Glyph.search(phone ? 15 : 13)}
         <input type="search" value={q} placeholder={SAVED_COPY.pickerSearch} aria-label={SAVED_COPY.pickerSearch} spellCheck={false} autoComplete="off" onChange={(e) => setQ(e.target.value)} />

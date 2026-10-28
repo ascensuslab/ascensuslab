@@ -20,6 +20,8 @@ import { bad, savedFail } from "@/lib/saved/route";
 //   DELETE { folder_id | null, ids?, generation_ids? } → { removed }                (null = from every one of the user's
 //                                                                                    folders — never the Trash)
 //   (SO1: at least one of ids / generation_ids; either alone or both)
+//   PI1: `ids` may name ONE PICTURE of a post — `<id>#<n>` (1-based, as the lightbox's "2/7"); GET's entries carry `slide`
+//   (0-based; null = the whole post). Before phase-bq a picture → 503 { error: "Saved pictures are being set up …", setup }.
 // The tables missing (phase-bg) → 503 { error, setup: true }.
 
 export async function GET(req: NextRequest) {

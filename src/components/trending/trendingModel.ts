@@ -21,6 +21,7 @@ import { runShortId } from "@/lib/displayIds";
 import { keysOfItem } from "@/lib/trending/marks";
 import type { AccountType, AccountTypeProfile, TrendingCopy, TrendingItem, TrendingProfile, TrendingRef } from "@/lib/trending/types";
 import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
+import { SAVED_COPY, pictureRef } from "@/lib/saved/model";
 
 // ── copy (verbatim from CHANGES; the few words it does not draw are marked "not drawn") ─────────────────────────────
 export const TR_COPY = {
@@ -377,11 +378,14 @@ export function statusOf(r: Pick<ReelRow, "recreated" | "character">): string {
 }
 
 /** The lightbox's Trending variant item (README §2): Info = Platform, Region, Views, Status, Tags — each its own field;
- *  a field the feed does not carry is left out. */
+ *  a field the feed does not carry is left out. PI1: a post's slide carries `post` ({ id, index 0-based, of }) — the
+ *  picture Save to… / Do manually act on (the key stays the walk's own: the bare id for the first, "#<index>" past it). */
 export function lbItemOf(r: ReelRow, tagName: (slug: string) => string = (s) => s, slide = 0): LbItem {
-  // a carousel is one lightbox item per slide (key "<id>#<n>" past the first — the tile opens the first)
+  // a carousel is one lightbox item per slide (key "<id>#<n>" past the first, n = the 0-based index — the tile opens the
+  // first; the key is the walk's, never an address: the address of a picture is pictureRef's 1-based "<id>#<n>")
   const m = r.item.media[slide] ?? r.item.media[0];
   const slides = r.item.type === "carousel" ? r.item.media.length : 1;
+  const at = r.item.media[slide] ? slide : 0;
   const pf = platformOf(r.item.network);
   const info: LbRow[] = [
     { label: "Platform", value: pf ? PLATFORM_NAME[pf] : r.item.network, ...(pf ? { glyph: PLATFORM_PATH[pf] } : {}) },
@@ -416,7 +420,29 @@ export function lbItemOf(r: ReelRow, tagName: (slug: string) => string = (s) => 
       avatar: r.character?.avatar ?? null,
       status: statusOf(r),
     },
+    ...(r.item.type === "carousel" && r.item.media.length ? { post: { id: r.item.id, index: at, of: r.item.media.length } } : {}),
   };
+}
+
+// ── PI1: a picture saved by itself (the Saved tab's entry) ──────────────────────────────────────────────────────────
+/** a picture entry's lightbox key: "pic:" + its address — never a whole post's slide key ("<id>" / "<id>#<index>"), so the
+ *  post and its picture, both in one folder, open apart */
+export const PIC_KEY = "pic:";
+export const pictureLbKey = (postId: string, index: number): string => `${PIC_KEY}${pictureRef(postId, index)}`;
+/** a lightbox key → the Saved entry it belongs to: a picture's address ("<id>#<n>"), else the post / reel id (a whole
+ *  post's slides all belong to it) */
+export const entryOfLbKey = (key: string): string => (key.startsWith(PIC_KEY) ? key.slice(PIC_KEY.length) : key.split("#")[0]);
+/** a Saved entry's tile id → the key its lightbox opens on (a picture: its own item; a post / reel: its first) */
+export const lbKeyOfEntry = (entryId: string): string => (entryId.includes("#") ? `${PIC_KEY}${entryId}` : entryId);
+
+/** the lightbox items of a Saved entry: a whole post walks its slides (as Trending does), a reel is one; a PICTURE
+ *  (`slide` 0-based) is that ONE slide — keyed pictureLbKey, its id the address ("<id>#<n>" — Copy id hands it to the
+ *  MCP), its Info rows led by "Picture 2 of 7 in the post" */
+export function lbItemsOfEntry(r: ReelRow, slide: number | null, tagName: (slug: string) => string = (s) => s): LbItem[] {
+  if (slide === null) return r.item.type === "carousel" && r.item.media.length > 1 ? r.item.media.map((_, i) => lbItemOf(r, tagName, i)) : [lbItemOf(r, tagName)];
+  const x = lbItemOf(r, tagName, slide);
+  const of = r.item.media.length;
+  return [{ ...x, key: pictureLbKey(r.item.id, slide), id: pictureRef(r.item.id, slide), info: [{ label: SAVED_COPY.pictureRow, value: SAVED_COPY.pictureOf(slide + 1, of) }, ...x.info] }];
 }
 
 // ── the tile (§1 "Grid and tiles", §7 "Tiles", §8 phone) ────────────────────────────────────────────────────────────
@@ -441,17 +467,20 @@ export type ReelTile = {
   /** SV1: how many of the user's Saved folders hold it (0 = none — no bookmark) */
   saved: number;
 };
-export function tileOf(r: ReelRow, c: OurCharacter | null, chars: readonly OurCharacter[], opts: { phone?: boolean; library?: boolean } = {}): ReelTile {
+/** PI1: `slide` = a picture saved by itself (the Saved tab — 0-based): its corner reads its place, `{slide + 1}/{N}` (the
+ *  page draws media[slide] on the tile) */
+export function tileOf(r: ReelRow, c: OurCharacter | null, chars: readonly OurCharacter[], opts: { phone?: boolean; library?: boolean; slide?: number | null } = {}): ReelTile {
   const pf = platformOf(r.item.network);
   const m = r.item.media[0];
   const carousel = r.item.type === "carousel";
   const sec = m?.duration_seconds;
   const handle = r.item.author_handle.startsWith("@") ? r.item.author_handle : `@${r.item.author_handle}`;
+  const at = typeof opts.slide === "number" && opts.slide >= 0 ? opts.slide : 0;
   return {
     platform: pf,
     platformName: pf ? PLATFORM_NAME[pf] : r.item.network,
     region: r.item.country,
-    corner: carousel ? `1/${Math.max(1, r.item.media.length)}` : typeof sec === "number" && sec > 0 ? clock(sec) : null,
+    corner: carousel ? `${at + 1}/${Math.max(1, r.item.media.length)}` : typeof sec === "number" && sec > 0 ? clock(sec) : null,
     carousel,
     chip: !opts.library && r.character ? { name: opts.phone ? shortName(r.character.name) : r.character.name, avatar: r.character.avatar, tip: TR_COPY.forTip(r.character.name) } : null,
     mark: markOf(r, c, chars),

@@ -12,6 +12,7 @@
 //   Saved    — SV1 (2026-10-19, docs/SAVED.md): the user's Saved reels (GET /api/saved/items — every folder), a tile = the
 //              reel's poster + its length, `folders` = the folders it sits in (+ their ancestors) for the picker's folder
 //              menu; picking one = its trending id, copied at Run exactly as a Trending pick (the copy on demand runs).
+//              PI1 (2026-10-28): a post's picture saved by itself is not a clip source here (docs/TO_IMPLEMENT.md) — skipped.
 // A clip over the graph's Measure cap is cut to its first seconds before the run (/api/video/trim — the Run sheet's
 // rule, up to the trim route's 30 s).
 
@@ -63,10 +64,12 @@ export async function readTrending(limit = 50): Promise<PoolClip[]> {
 /** SV1: the Saved reels (every folder, saved newest first) — the folders each sits in come with it */
 export async function readSaved(): Promise<PoolClip[]> {
   const res = await fetch("/api/saved/items?limit=500", { cache: "no-store" });
-  const b = (await res.json().catch(() => null)) as { entries?: { item: TrendingItem; saves: { folder_id: string }[] }[]; error?: string } | null;
+  const b = (await res.json().catch(() => null)) as { entries?: { item: TrendingItem; slide?: number | null; saves: { folder_id: string }[] }[]; error?: string } | null;
   if (!res.ok || !b || !Array.isArray(b.entries)) throw new Error(b?.error ?? `HTTP ${res.status}`);
   const out: PoolClip[] = [];
   for (const e of b.entries) {
+    // PI1: a picture saved by itself never stands for its post's clip
+    if (typeof e.slide === "number") continue;
     const m = e.item.media?.[0];
     if (!m || m.kind !== "video") continue;
     out.push({

@@ -38,6 +38,8 @@
 //   saves it (lbShownOf). Lightbox.tsx owns the state (kept across items, off on a fresh open). No key on the phone.
 //   SO1 (2026-10-28): the feed variant with `saved` (target "output") — the details sheet's `Save to…` (48 outline) right
 //   after Download original, a pointer to the output's ROW; the Saved tab's In: · Move to… · Remove under it.
+//   PI1 (2026-10-28): on a trending post's slide (the item's `post`) the sheet's Save to… opens the picker sheet with This
+//   picture · Whole post; its Do manually opens the Studio on that picture.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -191,7 +193,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   const picked = !!pick && pick.picked(item.key);
   const cmp = compare && !!source;
   const mk = trend && making?.ready ? making : null;
-  // ST1: a trending carousel post's details sheet carries the Studio row too (Carousel mode, its first photo)
+  // ST1: a trending carousel post's details sheet carries the Studio row too (Carousel mode — PI1: the picture on show)
   const photoTarget = trend && !mk ? manualTargetOf(item, null) : null;
   // SO1: the feed variant's Save to… — a finished output's ROW (the key's row id)
   const rowKey = item.key.split("#")[0];
@@ -335,7 +337,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           <span className="note">{LB_COPY.noteTrending}</span>
           {/* ST1 (2026-10-17, round 10 §8): Do manually in the Studio, above Download original */}
           {mk.reel && <DoManuallyPhone target={{ kind: "reel", id: mk.reel.id }} forChar={mk.forChar} />}
-          {saved && <SaveToRow key={`sv:${item.id}`} phone itemId={item.id} characterId={saveCharacter} onSaved={saved.onSaved} />}
+          {saved && <SaveToRow key={`sv:${item.key}`} phone itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={saveCharacter} onSaved={saved.onSaved} />}
           {saved?.inOf && <SavedInRows key={`in:${item.id}`} phone itemId={item.id} ctx={saved} />}
           <button type="button" className="dl ol" onClick={download}>
             <Svg size={15} d={I_DOWN} sw={2.2} />
@@ -372,7 +374,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           </div>
           <span className="note">{LB_COPY.noteTrending}</span>
           {photoTarget && <DoManuallyPhone target={photoTarget} forChar={making?.forChar ?? null} />}
-          {saved && <SaveToRow key={`sv:${item.id}`} phone itemId={item.id} characterId={saveCharacter} onSaved={saved.onSaved} />}
+          {saved && <SaveToRow key={`sv:${item.key}`} phone itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={saveCharacter} onSaved={saved.onSaved} />}
           {saved?.inOf && <SavedInRows key={`in:${item.id}`} phone itemId={item.id} ctx={saved} />}
           <button type="button" className="dl" onClick={download}>
             <Svg size={16} d={I_DOWN} sw={2} />

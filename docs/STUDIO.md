@@ -15,7 +15,8 @@ and "next to Feed". Brief, notes and patch: `opus5-changes/2026-10-17-studio/st1
   (the model stays); Start over clears it, cancels a paused prepared run and drops the address's hand-off.
 - Trending's lightbox: `Do manually in the Studio` (outline, the sliders glyph, a hover hint) under Copy this reel… → the
   address above — it asks nothing. No For character → the Studio opens with her picker open. A trending carousel post →
-  `mode=carousel&photo=trending:{id}`. The M1 popover and the Playground's "Do manually" layer are gone;
+  `mode=carousel&photo=trending:{id}#{n}` — PI1 (2026-10-28): the picture you look at, n 1-based (slide 1 before; the
+  first slide and a single photo now get the row too). The M1 popover and the Playground's "Do manually" layer are gone;
   `/playground/<model>?clip=&character=` redirects to the Studio (next.config.ts).
 
 ## The page (code: `src/components/studio/`)
@@ -88,7 +89,9 @@ string and rule — pure), `PhotoPicker.tsx` (the clip picker's frame with 3:4 t
 - **Address:** `/studio?mode=carousel&photo={source}:{id}[&for={character}]` — `history:<generation row>[#n]` (the row read
   under RLS: its n-th picture, its run, her — she becomes the character when no `for`), `trending:<post>[#n]` (the post's
   picture copied onto our storage, `POST /api/trending/copy` — free; the first when no n; a video first → the words),
-  `library:<item>`, `upload:<own-storage URL>`. Do manually on a trending carousel post opens `trending:<post>`.
+  `library:<item>`, `upload:<own-storage URL>`. Do manually on a trending carousel post opens `trending:<post>#<n>` — PI1
+  (2026-10-28): the slide the lightbox shows (n 1-based → `media[n − 1]`, copied free as before); the hint reads "Opens the
+  Studio with picture n of this post". No other Studio change.
 - **Inputs:** the photo (72 × 96, its name, `From History · run 3c90`, "The original rides with the set as its first
   picture.", Change ▾ = the photo picker: Upload · Library (opens the Library window) · History (the account's finished
   pictures) · Trending (the carousel posts' photos)); the character (Video's dropdown); **Face** = her face pictures only

@@ -232,7 +232,8 @@ export const STUDIO_COPY = {
   doManually: "Do manually in the Studio",
   dmHint: (forName: string | null) => `Opens the Studio with this clip${forName ? `, for ${forName}` : ""}. It asks nothing here, and nothing is spent until you press Run there.`,
   /** not drawn: the row on a trending carousel post */
-  dmHintPhoto: (forName: string | null) => `Opens the Studio with this post's first photo${forName ? `, for ${forName}` : ""}. It asks nothing here, and nothing is spent until you press Run there.`,
+  /** PI1: `n` = the picture you look at (1-based); absent = the post's first, as before */
+  dmHintPhoto: (forName: string | null, n?: number) => `Opens the Studio with ${n ? `picture ${n} of this post` : "this post's first photo"}${forName ? `, for ${forName}` : ""}. It asks nothing here, and nothing is spent until you press Run there.`,
   // §9 the phone
   paneLabel: "Studio panes",
   panes: { inputs: "Inputs", prompt: "Prompt", stage: "Stage" },

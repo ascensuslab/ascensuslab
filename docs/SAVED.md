@@ -21,6 +21,16 @@ are kept, Restore shows it again (**Restore removes the Trash folder's pointer o
 with force, or the row going (the schema's cascade) touches pointers only. A pointer to a row the user can no longer see
 (archived) is left out of the list and kept in the table (originals are sacred).
 
+**PI1 (2026-10-28 — Daniel: "images must be able to do anything by themselves … saved by themselves … like they are a
+separate entity" → "go."; `opus5-changes/2026-10-28-saved-pictures/`):** a save may name ONE PICTURE of a post: the pointer
+carries the post id and the picture's index. The same picture may sit in several folders, once per folder; the whole post
+and one of its pictures may both sit in one folder (two pointers — neither stands for the other). A picture save shows,
+moves, removes, downloads and counts as ONE item; it always knows its post. Nothing is copied. **The address** of a picture
+everywhere the user or the agent sees it is `<post id>#<n>`, **n 1-based** (the lightbox's `2/7`, the tile's corner, the
+export's `<id>#n`, the Studio's `photo=trending:<id>#n`, the MCP's ids); the column is 0-based (-1 = the whole post). The
+one mapping: `model.ts` `pictureRef(id, index)` ↔ `readPictureRef("<id>#<n>")`. Only a POST (a carousel — a single photo
+is a carousel of 1) has pictures; `<reel>#1` is `missing`.
+
 ## Data — `supabase/phase-bg-saved.sql` (applied 2026-10-19)
 - `saved_folders` — `id`, `user_id`, `parent_id` (null = top level; cascade), `name`, `sort`, `created_at`, `updated_at`.
   The name is unique among siblings, case aside (an expression index — the MCP resolves "Anna/walking reels" by path),
@@ -35,6 +45,17 @@ with force, or the row going (the schema's cascade) touches pointers only. A poi
   `(user_id, folder_id, generation_id)` (the outputs' upsert's `onConflict`) and the insert / update policies that check the
   generation is the user's. A pointer to an output carries the ROW's own character (`character_id`, else
   `params.characterIds[0]`, else `params.run.characterId` — `model.rowCharacterOf`; a character that is gone → none).
+- **PI1: a picture of a post — `supabase/phase-bq-saved-pictures.sql`** (written by Fable; APPLIED 2026-10-28
+  on Daniel's word — 1,090 rows, all -1): `saved_items.media_index int not null default -1` (-1 = the whole post — every pointer written
+  before; 0, 1, 2 … = `TrendingItem.media[n]`), the checks `media_index >= -1` and "a picture index only on a post pointer"
+  (`saved_items_media_with_item`), the unique `(user_id, folder_id, item_id)` replaced by `saved_items_item_media_key`
+  `(user_id, folder_id, item_id, media_index)` — the reels' upsert's `onConflict` (a generation pointer keeps -1 and its
+  own `saved_items_generation_key`). `saved_items_item_idx (user_id, item_id)` unchanged (any picture of a post marks it).
+  **Before it is applied** the store answers every pointer as a whole one (`media_index` -1, the column never asked), a
+  whole-post write uses the old key, and a write naming a picture → `SavedMissingError` with "Saved pictures are being set
+  up — the migration is not applied yet" (the routes' 503 `{ error, setup: true }`; the MCP's words). One probe per server
+  instance (`store.ts savedPicturesReady` — true for good, false re-asked after a minute; trash.ts's shape); a write that
+  meets the old key gone (42P10 — applied within the minute) asks again and writes on the new one.
 
 ## Code
 - `src/lib/saved/model.ts` (pure, client-safe): the words (`SAVED_COPY`, `SAVED_ERR`), the tree (`buildTree` — own /
@@ -65,6 +86,15 @@ with force, or the row going (the schema's cascade) touches pointers only. A poi
   ids?, generation_ids? }`, `DELETE { folder_id | null, ids?, generation_ids? }`; the answers keep their keys — ONE count
   over both kinds; `GET /api/saved/folders?items=…&generations=…` → `holding` over both. The memory database
   (`scripts/saved-memdb.ts`) keeps the same rules.
+
+- **PI1 in the code:** `SaveRow.media_index`; `SavedEntry.slide` (0-based; null = the whole post — `groupSaves` groups by
+  (post, picture); a picture the post no longer has is left out, its pointer kept); `targetOf` `p:<post>:<index>` — the tree,
+  the meta and `deleteFolder`'s words count a picture as one target; `filterEntries` (a picture's type = its post's) /
+  `sortEntries` (length = the picture's own file's — a photo 0, a video slide its seconds; ties by the entry's id); the
+  bodies' `ids` and `?items=` take `<id>#<n>` (`TARGET_ID_RE`). `saveItems` checks a picture is there (`db.items` — a stored
+  carousel with that many files; else `missing` as given); `holding` / `unsave` / `moveItems` act on the EXACT pointer;
+  `savedCounts` per post = distinct folders holding the post or any picture of it; `SavedDb.picturesReady`. The memory
+  database: `MemSaved.pictures` (false = phase-bq not applied).
 
 ## The Saved tab — `/saved?folder=<id>&type=&character=&sort=&q=`
 - The strip: Feed · Studio · Workflows · Playground · Characters · Trending · **Saved** · History. The phone: the Feed
@@ -108,6 +138,17 @@ with force, or the row going (the schema's cascade) touches pointers only. A poi
   Drag an output tile onto a folder: not built (Move to… does it).
 - Phone: a 44 px bar (the folder button → a sheet with the pane), 2-up tiles (Squares crops them 1:1), the filter sheet
   behind the corner control's Filter (VT2 — Sound and Select left the bar).
+- **A picture saved alone (PI1, 2026-10-28):** one tile showing THAT picture (`media[slide]`), the corner `{n}/{N}` (the
+  carousel corner's look — the whole post reads `1/N`); a photo plays nothing on hover, a video slide plays as a reel does.
+  Its lightbox item is that one picture (keyed `pic:<id>#<n>` — the whole post's walk keeps `<id>`, `<id>#1`… — so a post
+  and its picture in one folder open apart); the top bar's id and Copy id = its address `<id>#<n>`; the Info rows lead with
+  **Picture · 2 of 7 in the post**; In: · Move to… · Remove act on that pointer; Do manually opens the Studio on it; Download
+  original saves that picture (a whole post's slide its own slide). **Select** now takes every entry with its file — a reel,
+  a whole post, a picture (`savedPick`; the Copy sheet and its price still take only the reels); the set bar's Move to… /
+  Remove act per pointer, Download sends `<id>#<n>` (one file) or the post's id (every file), Copy ids lists the entries'
+  ids. Drag a picture tile onto a folder = move (or, from All saved, save) that picture. **Counts:** `{n} reels`, the pane
+  and the header's meta count ENTRIES — a picture saved alone is one (a post and its picture: two). Type: a picture is
+  Carousels. The URL is unchanged.
 
 - **Download (DL1, 2026-10-27):** a third set-bar verb, `Download` (the phone: an icon). It zips the picked reels' stored copies from our storage (`POST /api/export/zip { saved }`; one file downloads directly). A reel still only at the agency is left out. Saved › Trash has `Download {n}` beside Restore. See docs/HAIRLINE_2026-10.md §12.
 
@@ -123,7 +164,11 @@ popup glass, the phone a tall sheet): Find a folder, the tree with counts, "Alre
 sits, `New folder…` inline (nested under the highlighted folder), Save. No price anywhere. The For character of the
 lightbox (or the set's shared one, else the page's Character) rides on the save. After a save: `Saved to Anna / walking
 reels · Open` in the rail (the set bar: a toast with Open), no navigation; the tile's bookmark shows at once ("Saved",
-"Saved in 2 folders").
+"Saved in 2 folders"). **PI1:** on a post's slide (every slide of a carousel — a single photo too) the picker carries a
+two-way switch at its head — **This picture** (default) · **Whole post** (the Type filter's seg look; the phone: a row at
+the top of the sheet); the ids follow it (`<id>#<n>` or `<id>`), "Already here" too (the exact pointer). The row now
+remounts per slide (its `Saved to … · Open` line belongs to the picture). On a reel: no switch. The bookmark on Trending's
+tile counts the folders holding the post or any picture of it.
 
 ## Saved as a source
 - The Studio's clip picker: Trending · **Saved** · Library · History · Upload — the folder menu over the grid (a folder
@@ -141,13 +186,21 @@ note?}` · `unsave_items` · `move_saved {from, to (created when missing), ids}`
 at least one of the two; one count over both; an unknown id or another owner's job → `missing`); `list_saved` answers
 `outputs` (get_job's compact view + `saves [{folder, note, saved_at}]`; a job in Trash left out), `output_count`, and
 takes `type: "output"`; `list_saved_folders` answers `reels` / `outputs` per folder and overall. Still 92 tools.
+**PI1:** `save_items` / `unsave_items` / `move_saved` `ids` take `<id>#<n>` — "a trending id, or `<id>#<n>` for picture n of
+a post, 1-based as the lightbox shows it" (that exact save; `#0` → a schema refusal; past the end → `missing`); `list_saved`
+items gain `picture` (n, 1-based; null = the whole post / a reel) and `pictures` (the post's count); `list_saved_folders`
+counts as the tree does. Before phase-bq a picture is refused in the pictures' words. No new tool.
 
 ## Goldens
-`npm run saved:golden` (68; SO1 151 — section (l)) · `npm run mcp:saved-golden` (30; SO1 61 — section E) · `trending:ui-golden` (m) · `trending:copy-golden` SV1 ·
+`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m)) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
 `studio:ui-golden` SV1 · `shell:golden` (the eight tabs, the phone switch).
 
 ## Not done / open
-- Carousels can't be picked in Select mode (Trending's rule); a carousel moves through its lightbox.
+- ~~Carousels can't be picked in Select mode (Trending's rule); a carousel moves through its lightbox.~~ PI1 (2026-10-28):
+  on Saved a whole post and a picture are picked like a reel (Trending's own grid keeps its rule).
+- PI1 not built (docs/TO_IMPLEMENT.md "PI1 follow-ups"): Recreate's slide-1 rule (a set of posts); picking single pictures in
+  Trending's grid (the tile is the post); a saved picture as a Studio source from the Saved tab (the clip pickers skip
+  picture entries); the Feed / History.
 - The folder ⋯ menu on the phone sits in the folder sheet (no drag on the phone).
 - `sort` on folders / saves is stored but not editable yet (folders by name; saves newest first).
 - The list reads up to 1 000 saves per view (`LIST_MAX`); paging when someone holds more.

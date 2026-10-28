@@ -693,6 +693,25 @@ in Trash is left out of every folder (its save kept; `feed_restore` shows it aga
 Neither `ids` nor `job_ids` → refused in words ("Give ids (trending reels), job_ids (your jobs), or both."). Golden:
 `mcp:saved-golden` E.
 
+## Saved — a picture of a post by itself (PI1, 2026-10-28 — docs/SAVED.md "The rule")
+
+No new tool (still 92). A save may name ONE PICTURE of a post: in `ids`, **`<post id>#<n>`** — picture n of the post,
+**1-based as the lightbox shows it** ("2/7" → `#2`; the column `saved_items.media_index` is 0-based, -1 = the whole post).
+It is its own save: beside the whole post's or without it, once per folder; nothing is copied. `#0`, a leading zero or
+past `#999` is a schema refusal; a picture the post does not have, or `#n` on a reel (not a post), is `missing` (as
+given). The export's `saved: ["<id>#<n>"]` (the set bars' Download) takes the same address.
+
+| Tool | Input | Answer |
+|---|---|---|
+| `save_items` | `ids` may hold `<id>#<n>` beside bare ids | as before — `already` for the same picture in the same folder; `missing` lists a picture past the post's end |
+| `unsave_items` | `<id>#<n>` = that picture's save only (a bare post id never takes its pictures' saves, nor the reverse) | `{folder, removed}` |
+| `move_saved` | `<id>#<n>` = that save only | `{moved, already, to}` |
+| `list_saved` | — | each item gains `picture` (n, 1-based; null = the whole post / a reel) and `pictures` (the post's count), after `type`; a post and one of its pictures saved apart are two items — `${id}#${picture}` names the picture's save |
+| `list_saved_folders` | — | `reels` counts a picture saved by itself as one |
+
+Before phase-bq (`supabase/phase-bq-saved-pictures.sql`) is applied a picture is refused in words — "Saved pictures are
+being set up — the migration is not applied yet" — and a whole post saves as before. Golden: `mcp:saved-golden` F.
+
 ## Known gaps (named, accepted 2026-10-02)
 - ~~The guard is best-effort: two parallel paid calls can each pass by one job / one estimate.~~ Closed 2026-10-12 (E3, the atomic guard above).
 - `continue_run`'s claim (the run row already exists, so nothing covers it) counts for its 6 minutes on top of the paid step it starts — conservative (it fails closed by one job / the run's remaining estimate, for ≤ 6 min).

@@ -11,14 +11,18 @@
 // (as dbSaved now does — the Trash's pointers too), `insertSaves` writes either kind (one pointer per (owner, folder,
 // generation); a generation that is not there → the FK's refusal), `ownRows` (the owner's, not archived; lean = id +
 // trashed_at), `characterNames` (charNames: id → name).
-import { SavedRefusal, type NewSave, type OwnRow, type SavedDb } from "@/lib/saved/store";
+// PI1 (2026-10-28): phase-bq's column — a pointer's `media_index` (0-based; -1 = the whole post), one pointer per (owner,
+// folder, item, media_index); `pictures = false` = phase-bq not applied: `saves` answers every pointer as a whole one
+// (-1), a picture insert → SavedMissingError with the pictures' words (nothing written), the old one-per-(folder, item)
+// rule for a whole post; `picturesReady` answers the switch.
+import { SavedMissingError, SavedRefusal, type NewSave, type OwnRow, type SavedDb } from "@/lib/saved/store";
 import { SAVED_ERR, type SaveRow, type SavedFolderRow } from "@/lib/saved/model";
 import { TrashMissingError, type FeedQuery, type TrashDb, type TrashRow } from "@/lib/saved/trash";
 import { FEED_HIDDEN_STATUSES, TRASH_ERR } from "@/lib/saved/trashModel";
 import type { TrendingItem } from "@/lib/trending/types";
 
 type FolderRec = SavedFolderRow & { user_id: string; system?: string | null };
-type SaveRec = Omit<SaveRow, "item_id" | "generation_id"> & { user_id: string; item_id: string | null; generation_id?: string | null };
+type SaveRec = Omit<SaveRow, "item_id" | "generation_id" | "media_index"> & { user_id: string; item_id: string | null; generation_id?: string | null; media_index?: number };
 
 export class MemSaved implements SavedDb {
   folderRows: FolderRec[] = [];
@@ -31,6 +35,8 @@ export class MemSaved implements SavedDb {
   /** SO1: the generations table (MemTrash reads and writes the same map) */
   gens = new Map<string, MemGen>();
   asked: string[] = [];
+  /** PI1: phase-bq applied (saved_items.media_index there) */
+  pictures = true;
   private n = 0;
   private t = Date.parse("2026-10-19T09:00:00.000Z");
   private id(prefix: string): string {
@@ -80,15 +86,19 @@ export class MemSaved implements SavedDb {
     return this.saveRows
       .filter((s) => s.user_id === userId && (!q.folderIds || q.folderIds.includes(s.folder_id)) && kind(s))
       .sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id))
-      .map(({ user_id: _u, ...r }) => (void _u, { ...r, item_id: r.item_id ?? null, generation_id: r.generation_id ?? null }));
+      .map(({ user_id: _u, ...r }) => (void _u, { ...r, item_id: r.item_id ?? null, generation_id: r.generation_id ?? null, media_index: this.pictures ? (r.media_index ?? -1) : -1 }));
   }
   async insertSaves(userId: string, rows: readonly NewSave[]) {
     let n = 0;
+    // PI1: no column before phase-bq — a picture is refused before anything is written (dbSaved's check)
+    if (!this.pictures && rows.some((r) => !!r.item_id && (r.media_index ?? -1) >= 0)) throw new SavedMissingError(SAVED_ERR.picturesMissing);
     for (const r of rows) {
       if (r.item_id) {
         if (!this.store.has(r.item_id)) throw new SavedRefusal("One of those reels is not in the trending store (yet) — nothing was saved for it.", 404);
-        if (this.saveRows.some((s) => s.user_id === userId && s.folder_id === r.folder_id && s.item_id === r.item_id)) continue;
-        this.saveRows.push({ id: this.id("5a5a5a5a"), user_id: userId, folder_id: r.folder_id, item_id: r.item_id, generation_id: null, character_id: r.character_id, note: r.note, sort: 0, created_at: this.now() });
+        const mi = this.pictures ? (r.media_index ?? -1) : -1;
+        // the unique key: (owner, folder, item, media_index) — before phase-bq (owner, folder, item)
+        if (this.saveRows.some((s) => s.user_id === userId && s.folder_id === r.folder_id && s.item_id === r.item_id && (!this.pictures || (s.media_index ?? -1) === mi))) continue;
+        this.saveRows.push({ id: this.id("5a5a5a5a"), user_id: userId, folder_id: r.folder_id, item_id: r.item_id, generation_id: null, media_index: mi, character_id: r.character_id, note: r.note, sort: 0, created_at: this.now() });
       } else if (r.generation_id) {
         if (!this.gens.has(r.generation_id)) throw new SavedRefusal("One of those outputs is not one of yours — nothing was saved for it.", 404);
         if (this.saveRows.some((s) => s.user_id === userId && s.folder_id === r.folder_id && s.generation_id === r.generation_id)) continue;
@@ -135,6 +145,9 @@ export class MemSaved implements SavedDb {
   }
   async characterNames(userId: string) {
     return new Map([...this.charNames].filter(([id]) => this.characters.get(id) === userId));
+  }
+  async picturesReady() {
+    return this.pictures;
   }
   ask(ids: readonly string[]) {
     this.asked.push(...ids);

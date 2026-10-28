@@ -555,3 +555,33 @@ no migration, no route touched.
 - Goldens: `cache:golden` (5) (mergeRows' identity rule, activeRowIds, RECONCILE_MS 60 s, reconcileDue, the wiring),
   `feed:ui-golden` (y) (the memos, sameItem / sameTileProps, FeedNext's stable handlers), `characters:ui-golden` (j)
   (isInflightRow, inflightIds, mergeById, the wiring).
+
+## 15 · A picture of a post is its own thing (PI1, 2026-10-28)
+
+Daniel, 2026-10-28: "images need to be able to do anything by themselves. So they must be saved by themselves, they must be
+done manually in studio by themselves, like they are a separate entity … It's good that we know which posts still come
+together, that's useful, but images must be unique." → "go." Brief, notes, patch: `opus5-changes/2026-10-28-saved-pictures/`.
+Walk: `design/showcase/pi1-walk.mjs` (shots `design/showcase/pi1/`). Migration: `supabase/phase-bq-saved-pictures.sql`
+(`saved_items.media_index`, Fable's; applied 2026-10-28 on Daniel's word). No designer round. Walk 45/45.
+- **The address.** A picture is `<post id>#<n>`, n **1-based** — the lightbox's `2/7`, the tile's corner, the export's
+  `<id>#n`, the Studio's `photo=trending:<id>#n`, the MCP's ids. The column is 0-based (-1 = the whole post). One mapping:
+  `src/lib/saved/model.ts` `pictureRef` ↔ `readPictureRef`. (The lightbox's own keys stay internal: a whole post walks
+  `<id>`, `<id>#1`… by 0-based index; a picture saved alone is keyed `pic:<id>#<n>` so both open apart.)
+- **Save to… on a slide** (Trending, a profile's Posts, Saved; desktop + phone): the picker opens with **This picture**
+  (default) · **Whole post** at its head (the Type filter's seg look; the phone: a row at the sheet's top); the ids and
+  "Already here" follow the switch; the line `Saved to … · Open` as before (per slide now). On a reel: no switch.
+- **The Saved tab:** a picture saved alone is one tile — its own file, the corner `{n}/{N}`, a video slide plays on hover;
+  its lightbox is that one picture (id `<id>#<n>`, the Info rows lead with "Picture 2 of 7 in the post"); In: · Move to… ·
+  Remove act on that pointer; Select takes reels, whole posts and pictures (Copy… still only reels); Download sends
+  `<id>#<n>` (one file) or the post's id (all); drag a picture onto a folder moves / saves that picture; `{n} reels` counts
+  entries (a picture = 1). Type: a picture is Carousels.
+- **Do manually** opens the Studio on the picture you look at (`/studio?mode=carousel&photo=trending:<id>#<n>`; the
+  Studio reads `media[n − 1]`); a post's first slide and a single photo get the row too (they had none before).
+- **MCP:** `save_items` / `unsave_items` / `move_saved` `ids` take `<id>#<n>`; `list_saved` items carry `picture` /
+  `pictures`. No new tool (92).
+- **Before phase-bq:** the reads answer every pointer as a whole post; a write naming a picture → 503 `{ error: "Saved
+  pictures are being set up — the migration is not applied yet", setup: true }` (one probe per server instance, re-asked
+  after a minute); a whole post saves as before.
+- Not in it (docs/TO_IMPLEMENT.md "PI1 follow-ups"): Recreate's slide-1 rule; picking single pictures in Trending's grid;
+  a saved picture as a Studio source from Saved; the Feed / History.
+- Goldens: `saved:golden` (m), `mcp:saved-golden` F, `trending:ui-golden` (q), `trending:copy-golden` DM PI1.

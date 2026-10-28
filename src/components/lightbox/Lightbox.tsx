@@ -56,6 +56,11 @@
 //     outputs — `target: "output"`) gets `Save to…` right after Download original on a finished output — a pointer to its
 //     ROW (the key's row id: a swap ×4 is one save), the picker as on Trending, the line `Saved to … · Open`; the Saved
 //     tab's context adds In: · Move to… · Remove under it. History passes no `saved` (not in this slice).
+//   - PI1 (2026-10-28 — opus5-changes/2026-10-28-saved-pictures/BRIEF.md §C §E; Daniel: "images must be able to do anything
+//     by themselves"): on a trending post's slide (the item's `post`) Save to… opens the picker with This picture · Whole
+//     post (the row remounts per slide — its line belongs to the slide) and Do manually opens the Studio on that picture
+//     (photo=trending:<id>#<n>); the Saved tab's In: · Move to… · Remove act on the item's id (`<id>#<n>` for a picture
+//     saved by itself).
 //   - Phone (below 700 px): PhoneLightbox.tsx — the phone package's full-screen layer with the details sheet.
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
@@ -581,7 +586,7 @@ export default function Lightbox({
           {/* ST1 (2026-10-17): Do manually in the Studio — the clip and the For character, nothing asked, nothing spent */}
           {trend && manualTarget && <DoManuallyRow target={manualTarget} forChar={making.forChar} />}
           {/* SV1: Save to… (a pointer, nothing spent); the Saved tab's In: · Move to… · Remove from folder */}
-          {trend && saved && <SaveToRow key={`sv:${item.id}`} itemId={item.id} characterId={making.forChar?.id ?? characterHint} onSaved={saved.onSaved} />}
+          {trend && saved && <SaveToRow key={`sv:${item.key}`} itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={making.forChar?.id ?? characterHint} onSaved={saved.onSaved} />}
           {trend && saved?.inOf && <SavedInRows key={`in:${item.id}`} itemId={item.id} ctx={saved} />}
           <button type="button" className={`dl${trend && making.ready ? " ol" : ""}`} onClick={download}>
             <Svg size={12} d={I_DOWN} sw={2.2} />

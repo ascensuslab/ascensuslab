@@ -417,10 +417,19 @@ Read-only toward the agency.
 ## Do manually (M1, 2026-10-16 → ST1, 2026-10-17)
 The lightbox's `Do manually in the Studio` (under Copy this reel…; the phone's details sheet) opens
 `/studio?mode=video&reel=<id>&for=<character>` — it asks nothing (a carousel post → Carousel mode); see docs/STUDIO.md.
+**PI1 (2026-10-28 — Daniel: "they must be done manually in studio by themselves"):** on a post the row opens the picture
+you look at — `/studio?mode=carousel&photo=trending:<id>#<n>` (n 1-based; the Studio reads `media[n − 1]`; it opened slide 1
+before). The lightbox item carries `post` ({ id, index 0-based, of } — every slide of a carousel, a single photo too), so
+a post's FIRST slide and a single photo get the row too (they had none: the walk's first key has no `#`). A video slide:
+no row (Carousel mode takes a picture). A highlight's story: as before.
 
 ## Saved (SV1, 2026-10-19)
 `Save to…` in the lightbox (under Do manually) and on the set bar puts reels into the user's own folders — pointers to these
 rows, nothing copied; a saved reel's tile wears a bookmark (the answers' `saved` count). The tab, the picker, the MCP: docs/SAVED.md.
+**PI1 (2026-10-28):** on a post's slide Save to… offers **This picture** (default) · **Whole post** — a picture saves by
+itself as `<id>#<n>` (1-based), its own pointer; the bookmark counts the folders holding the post or any picture of it.
+Trending's grid still picks whole posts (on a profile's Posts) and reels only — a single picture is saved from the lightbox.
+Recreate keeps its slide-1 rule.
 
 ## Recreate (AR3, 2026-10-24)
 Daniel: "when you go on profiles … a bunch of posts … select multiple … recreate images with Qwen in bulk … I won't really

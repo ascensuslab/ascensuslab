@@ -83,6 +83,9 @@ export type LbItem = {
   raw?: string | null;
   /** LT1: the LUT strength the graded picture was made with (params.swap.lutStrength, 0–1); null = not known */
   lut?: number | null;
+  /** PI1: a trending POST's picture (every slide of a carousel — a single photo too): the post's id, the picture's 0-based
+   *  index (media[index]), the post's pictures. Save to… offers This picture · Whole post on it; Do manually opens it. */
+  post?: { id: string; index: number; of: number };
 };
 
 /** The phone Trending caption (phone CHANGES §6): line 1 = the platform logo (role img, its name), the handle 15/600,

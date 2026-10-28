@@ -78,10 +78,10 @@ export function readTrashIds(b: unknown): { ok: string[] } | { error: string } {
 }
 
 // ── the schema ───────────────────────────────────────────────────────────────────────────────────────────────────────
-/** PostgREST's answer when a column is not there (phase-bk not applied): Postgres' undefined_column, or PostgREST's own
- *  "column not found in the schema cache" */
+/** PostgREST's answer when a column is not there (phase-bk not applied; PI1: phase-bq's media_index): Postgres'
+ *  undefined_column, or PostgREST's own "column not found in the schema cache" */
 export function isMissingColumn(e: { code?: string | null; message?: string | null } | null | undefined): boolean {
   if (!e) return false;
   if (e.code === "42703" || e.code === "PGRST204") return true;
-  return /column .*(trashed_at|generation_id|system).* (does not exist|not find|could not find)/i.test(e.message ?? "");
+  return /column .*(trashed_at|generation_id|system|media_index).* (does not exist|not find|could not find)/i.test(e.message ?? "");
 }

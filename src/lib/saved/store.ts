@@ -29,6 +29,15 @@
 // both kinds (the tree counts distinct targets — reels and outputs never share a key); `listSaved` answers the folder's
 // `outputs` beside its reels — an output in Trash (generations.trashed_at) is left out of every folder and every count,
 // its pointer kept; an archived row the same. `savedCounts` stays reels (Trending's bookmark).
+// PI1 (2026-10-28 — opus5-changes/2026-10-28-saved-pictures/BRIEF.md §B; Daniel: "images must be able to do anything by
+// themselves … saved by themselves"): a reel / post pointer may name ONE PICTURE of a post (saved_items.media_index —
+// phase-bq; 0-based, -1 = the whole post). The bodies' `ids` take `<id>#<n>` (1-based — model.readPictureRef) beside the
+// bare ids; `saveItems` checks the picture is there (a stored POST with that slide — else `missing`); `unsave` /
+// `moveItems` / `holding` act on the EXACT pointer (a whole post never stands for one of its pictures, nor the reverse);
+// the tree / the list count (post, picture) as a target; `savedCounts` stays per item (any picture of it marks the post —
+// distinct folders). Before phase-bq (no column — `picturesReady`, one probe per instance, re-asked after a minute) the
+// reads answer every pointer as a whole one (media_index -1) and a write naming a picture → SavedMissingError with the
+// pictures' words (503 { setup: true }); a whole-post write works as before (the old unique key).
 
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -36,6 +45,9 @@ import {
   MAX_DEPTH,
   SAVED_ERR,
   buildTree,
+  readPictureRef,
+  refOf,
+  targetOf,
   createRule,
   filterEntries,
   findByPath,
@@ -65,13 +77,14 @@ import { ROW_COLUMNS, type GenRow } from "@/lib/jobs";
 
 /** SO1: one of the user's generations rows as the Saved store reads it (the Feed's columns + trashed_at) */
 export type OwnRow = GenRow & { trashed_at: string | null };
-/** SO1: a pointer to write — exactly one of item_id / generation_id */
-export type NewSave = { folder_id: string; item_id?: string | null; generation_id?: string | null; character_id: string | null; note: string | null };
+/** SO1: a pointer to write — exactly one of item_id / generation_id; PI1: `media_index` = a post's picture (0-based;
+ *  absent / -1 = the whole post) */
+export type NewSave = { folder_id: string; item_id?: string | null; generation_id?: string | null; media_index?: number; character_id: string | null; note: string | null };
 
-/** the tables are not there yet (phase-bg) */
+/** the tables are not there yet (phase-bg) — PI1: or the pictures' column (phase-bq; its own words) */
 export class SavedMissingError extends Error {
-  constructor() {
-    super(SAVED_ERR.missing);
+  constructor(message: string = SAVED_ERR.missing) {
+    super(message);
     this.name = "SavedMissingError";
   }
 }
@@ -91,9 +104,11 @@ export interface SavedDb {
   /** deletes the folders (their pointers go with them — the FK cascades) */
   deleteFolders(userId: string, ids: readonly string[]): Promise<void>;
   /** the user's pointers — BOTH kinds (SO1; the Trash's too): in these folders (absent = every folder), of these reels
-   *  and / or these generations (both absent = every pointer; one given = that kind only; both = the union) */
+   *  and / or these generations (both absent = every pointer; one given = that kind only; both = the union). PI1: `itemIds`
+   *  are posts / reels — every pointer of them comes, each with its media_index (-1 = the whole post; all -1 before phase-bq) */
   saves(userId: string, q?: { folderIds?: readonly string[]; itemIds?: readonly string[]; generationIds?: readonly string[] }): Promise<SaveRow[]>;
-  /** insert, a (folder, reel) / (folder, generation) already there left as it is → how many were new */
+  /** insert, a (folder, reel[, picture]) / (folder, generation) already there left as it is → how many were new (PI1: a
+   *  picture before phase-bq → SavedMissingError with the pictures' words, nothing written) */
   insertSaves(userId: string, rows: readonly NewSave[]): Promise<number>;
   deleteSaves(userId: string, ids: readonly string[]): Promise<number>;
   moveSaves(userId: string, ids: readonly string[], to: string): Promise<void>;
@@ -108,12 +123,35 @@ export interface SavedDb {
   ownRows(userId: string, ids: readonly string[], lean?: boolean): Promise<OwnRow[]>;
   /** SO1: the user's characters' names (id → name — the outputs' search) */
   characterNames(userId: string): Promise<Map<string, string>>;
+  /** PI1: is phase-bq's saved_items.media_index there (a pointer may name a picture) */
+  picturesReady(): Promise<boolean>;
   /** CP1: ask for the copies of these reels (after the answer; never throws) */
   ask(ids: readonly string[]): void;
 }
 
 // ── the reads ────────────────────────────────────────────────────────────────────────────────────────────────────────
 export type SavedTree = { folders: SavedFolderNode[]; reels: number; outputs: number; folder_count: number };
+
+/** PI1: a body's ids (a reel / post id, or `<id>#<n>`) → the targets, deduped in order (`ref` = the address as the app
+ *  shows it; index 0-based, -1 = the bare id). An id that does not read is dropped (the routes / the tools refused it). */
+type Target = { id: string; index: number; ref: string };
+function targetsOf(ids: readonly string[]): Target[] {
+  const out = new Map<string, Target>();
+  for (const raw of ids) {
+    const t = readPictureRef(raw);
+    if (!t) continue;
+    const ref = refOf(t.id, t.index);
+    if (!out.has(ref)) out.set(ref, { ...t, ref });
+  }
+  return [...out.values()];
+}
+/** PI1: the exact pointer a target names (an item pointer's key: its post + its picture — -1 the whole post) */
+const pointerKey = (itemId: string, index: number) => `${itemId}|${index}`;
+const pointerOf = (s: Pick<SaveRow, "item_id" | "media_index">) => (s.item_id ? pointerKey(s.item_id, s.media_index ?? -1) : null);
+/** PI1: a picture named before phase-bq → refused in the pictures' words (nothing read or written for it) */
+async function needPictures(db: SavedDb, targets: readonly Target[]): Promise<void> {
+  if (targets.some((t) => t.index >= 0) && !(await db.picturesReady())) throw new SavedMissingError(SAVED_ERR.picturesMissing);
+}
 
 /** SO1: the pointers in the user's OWN folders (`rows` — the system Trash is never among them) */
 const inOwn = (saves: readonly SaveRow[], rows: readonly SavedFolderRow[]): SaveRow[] => {
@@ -147,23 +185,34 @@ async function folderOf(db: SavedDb, userId: string, id: string, rows?: SavedFol
 }
 
 /** which of these folders already hold which of the targets: folder id → how many of `itemIds` + `generationIds` it
- *  holds (the picker's "Already here"; SO1: both kinds, the user's own folders) */
+ *  holds (the picker's "Already here"; SO1: both kinds, the user's own folders). PI1: `itemIds` may name pictures
+ *  (`<id>#<n>`) — each counts its EXACT pointer (a folder holding the whole post does not hold its picture, nor the reverse) */
 export async function holding(db: SavedDb, userId: string, itemIds: readonly string[], generationIds: readonly string[] = []): Promise<Record<string, number>> {
-  if (!itemIds.length && !generationIds.length) return {};
+  const targets = targetsOf(itemIds);
+  if (!targets.length && !generationIds.length) return {};
+  const posts = [...new Set(targets.map((t) => t.id))];
+  const want = new Set(targets.map((t) => pointerKey(t.id, t.index)));
   const [rows, saves] = await Promise.all([
     db.folders(userId),
-    db.saves(userId, { ...(itemIds.length ? { itemIds } : {}), ...(generationIds.length ? { generationIds } : {}) }),
+    db.saves(userId, { ...(posts.length ? { itemIds: posts } : {}), ...(generationIds.length ? { generationIds } : {}) }),
   ]);
   const out: Record<string, number> = {};
-  for (const s of inOwn(saves, rows)) out[s.folder_id] = (out[s.folder_id] ?? 0) + 1;
+  for (const s of inOwn(saves, rows)) {
+    const k = pointerOf(s);
+    if (k && !want.has(k)) continue;
+    out[s.folder_id] = (out[s.folder_id] ?? 0) + 1;
+  }
   return out;
 }
 
-/** per item id, how many of the user's folders hold it (absent = none). The Trending answers' `saved` field. */
+/** per item id, how many of the user's folders hold it (absent = none). The Trending answers' `saved` field. PI1: the
+ *  post or any picture of it — distinct folders (a folder holding the post and its picture counts once) */
 export async function savedCounts(db: SavedDb, userId: string, itemIds: readonly string[]): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   if (!itemIds.length) return out;
-  for (const s of await db.saves(userId, { itemIds })) if (s.item_id) out.set(s.item_id, (out.get(s.item_id) ?? 0) + 1);
+  const folders = new Map<string, Set<string>>();
+  for (const s of await db.saves(userId, { itemIds })) if (s.item_id) folders.set(s.item_id, (folders.get(s.item_id) ?? new Set()).add(s.folder_id));
+  for (const [id, f] of folders) out.set(id, f.size);
   return out;
 }
 
@@ -193,8 +242,8 @@ export async function listSaved(db: SavedDb, userId: string, folderId: string | 
   const outputs = sortOutputs(filterOutputs(grouped, f, names), sort);
   const limit = opts.limit && opts.limit > 0 ? opts.limit : Math.max(entries.length, outputs.length);
   const shown = entries.slice(0, limit);
-  // CP1: the reels displayed ask for their copies (a library reel still lazy lands on our storage)
-  db.ask(shown.map((e) => e.item.id));
+  // CP1: the reels displayed ask for their copies (a library reel still lazy lands on our storage); PI1: once per post
+  db.ask([...new Set(shown.map((e) => e.item.id))]);
   return { folder: folderId ? { id: folderId, path: pathOf(rows, folderId) } : null, recursive: !!opts.recursive, entries: shown, outputs: outputs.slice(0, limit), total: entries.length + outputs.length };
 }
 
@@ -271,18 +320,31 @@ export async function resolveFolderRef(db: SavedDb, userId: string, ref: string,
 // ── the pointers ─────────────────────────────────────────────────────────────────────────────────────────────────────
 export type SaveAnswer = { folder: { id: string; path: string }; saved: number; already: number; missing: string[] };
 
-/** one pointer per (folder, item): new ones are written, the ones already there are left as they are (no duplicate) */
+/** one pointer per (folder, item): new ones are written, the ones already there are left as they are (no duplicate).
+ *  PI1: an id may be `<id>#<n>` — one pointer per (folder, post, picture); the picture must be there (a stored POST — a
+ *  carousel — with that many files; else `missing`, as given); the whole post and its picture are two pointers. */
 export async function saveItems(db: SavedDb, userId: string, folderId: string, ids: readonly string[], characterId: string | null = null, note: string | null = null): Promise<SaveAnswer> {
   const { rows } = await folderOf(db, userId, folderId);
   if (characterId && !(await db.ownsCharacter(userId, characterId))) throw new SavedRefusal(SAVED_ERR.badCharacter);
-  const want = [...new Set(ids)];
-  const stored = await db.storedIds(want);
-  const missing = want.filter((id) => !stored.has(id));
-  const there = new Set((await db.saves(userId, { folderIds: [folderId], itemIds: want })).map((s) => s.item_id));
-  const fresh = want.filter((id) => stored.has(id) && !there.has(id));
-  const saved = fresh.length ? await db.insertSaves(userId, fresh.map((item_id) => ({ folder_id: folderId, item_id, character_id: characterId, note }))) : 0;
+  const want = targetsOf(ids);
+  await needPictures(db, want);
+  const posts = [...new Set(want.map((t) => t.id))];
+  const stored = posts.length ? await db.storedIds(posts) : new Set<string>();
+  // a picture: its post's files, as the store answers them (only for the posts a picture is asked of)
+  const asked = [...new Set(want.filter((t) => t.index >= 0 && stored.has(t.id)).map((t) => t.id))];
+  const media = asked.length ? await db.items(userId, asked) : new Map<string, TrendingItem>();
+  const ok = (t: Target) => {
+    if (!stored.has(t.id)) return false;
+    if (t.index < 0) return true;
+    const it = media.get(t.id);
+    return !!it && it.type === "carousel" && t.index < it.media.length;
+  };
+  const missing = want.filter((t) => !ok(t)).map((t) => t.ref);
+  const there = new Set((posts.length ? await db.saves(userId, { folderIds: [folderId], itemIds: posts }) : []).map(pointerOf));
+  const fresh = want.filter((t) => ok(t) && !there.has(pointerKey(t.id, t.index)));
+  const saved = fresh.length ? await db.insertSaves(userId, fresh.map((t) => ({ folder_id: folderId, item_id: t.id, media_index: t.index, character_id: characterId, note }))) : 0;
   // CP1: a saved reel lands on our storage on demand (a library reel is still lazy) — after the answer
-  db.ask(want.filter((id) => stored.has(id)));
+  db.ask(posts.filter((id) => stored.has(id)));
   return { folder: { id: folderId, path: pathOf(rows, folderId) }, saved, already: want.length - missing.length - saved, missing };
 }
 
@@ -315,36 +377,52 @@ export function mergeSaves(a: SaveAnswer | null, b: SaveAnswer | null): SaveAnsw
 }
 
 /** the pointers of these reels / outputs in one folder (null = in every one of the user's folders — never the Trash's) —
- *  never the reels or the rows themselves */
+ *  never the reels or the rows themselves. PI1: `<id>#<n>` takes that picture's pointer only; a bare id the whole post's. */
 export async function unsave(db: SavedDb, userId: string, folderId: string | null, ids: readonly string[], generationIds: readonly string[] = []): Promise<{ removed: number }> {
-  if (!ids.length && !generationIds.length) return { removed: 0 };
+  const targets = targetsOf(ids);
+  if (!targets.length && !generationIds.length) return { removed: 0 };
+  await needPictures(db, targets);
   const rows = await db.folders(userId);
   if (folderId) await folderOf(db, userId, folderId, rows);
+  const posts = [...new Set(targets.map((t) => t.id))];
+  const want = new Set(targets.map((t) => pointerKey(t.id, t.index)));
   const saves = inOwn(
-    await db.saves(userId, { ...(folderId ? { folderIds: [folderId] } : {}), ...(ids.length ? { itemIds: ids } : {}), ...(generationIds.length ? { generationIds: generationIds.map((x) => x.toLowerCase()) } : {}) }),
+    await db.saves(userId, { ...(folderId ? { folderIds: [folderId] } : {}), ...(posts.length ? { itemIds: posts } : {}), ...(generationIds.length ? { generationIds: generationIds.map((x) => x.toLowerCase()) } : {}) }),
     rows,
-  );
+  ).filter((s) => {
+    const k = pointerOf(s);
+    return !k || want.has(k);
+  });
   const removed = saves.length ? await db.deleteSaves(userId, saves.map((s) => s.id)) : 0;
   return { removed };
 }
 
-/** from one folder to another: a reel / an output already in `to` keeps that pointer and loses the one in `from` */
+/** from one folder to another: a reel / an output already in `to` keeps that pointer and loses the one in `from`. PI1:
+ *  `<id>#<n>` moves that picture's pointer only (the whole post's stays), a bare id the whole post's. */
 export async function moveItems(db: SavedDb, userId: string, from: string, to: string, ids: readonly string[], generationIds: readonly string[] = []): Promise<{ moved: number; already: number; folder: { id: string; path: string } }> {
   if (from === to) throw new SavedRefusal(SAVED_ERR.sameFolder);
+  const targets = targetsOf(ids);
+  await needPictures(db, targets);
   const rows = await db.folders(userId);
   await folderOf(db, userId, from, rows);
   await folderOf(db, userId, to, rows);
-  const q = { ...(ids.length ? { itemIds: [...new Set(ids)] } : {}), ...(generationIds.length ? { generationIds: [...new Set(generationIds.map((x) => x.toLowerCase()))] } : {}) };
+  const posts = [...new Set(targets.map((t) => t.id))];
+  const want = new Set(targets.map((t) => pointerKey(t.id, t.index)));
+  const q = { ...(posts.length ? { itemIds: posts } : {}), ...(generationIds.length ? { generationIds: [...new Set(generationIds.map((x) => x.toLowerCase()))] } : {}) };
   if (!q.itemIds && !q.generationIds) return { moved: 0, already: 0, folder: { id: to, path: pathOf(rows, to) } };
+  const asked = (s: SaveRow) => {
+    const k = pointerOf(s);
+    return !k || want.has(k);
+  };
   const [inFrom, inTo] = await Promise.all([db.saves(userId, { folderIds: [from], ...q }), db.saves(userId, { folderIds: [to], ...q })]);
-  const there = new Set(inTo.map((s) => targetKey(s)));
-  const drop = inFrom.filter((s) => there.has(targetKey(s))).map((s) => s.id);
-  const move = inFrom.filter((s) => !there.has(targetKey(s))).map((s) => s.id);
+  const there = new Set(inTo.filter(asked).map((s) => targetOf(s)));
+  const leaving = inFrom.filter(asked);
+  const drop = leaving.filter((s) => there.has(targetOf(s))).map((s) => s.id);
+  const move = leaving.filter((s) => !there.has(targetOf(s))).map((s) => s.id);
   if (move.length) await db.moveSaves(userId, move, to);
   if (drop.length) await db.deleteSaves(userId, drop);
   return { moved: move.length, already: drop.length, folder: { id: to, path: pathOf(rows, to) } };
 }
-const targetKey = (s: SaveRow) => (s.item_id ? `r:${s.item_id}` : `g:${s.generation_id}`);
 
 // ── the database (phase-bg, the service role; every call scoped to the user) ─────────────────────────────────────────
 const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
@@ -356,12 +434,37 @@ function check(e: PgErr, what: string): void {
   throw new Error(`saved ${what}: ${e.message || e.code || "no answer from the database"}`);
 }
 const SAVE_COLS = "id, folder_id, item_id, generation_id, character_id, note, sort, created_at";
+/** PI1: the column phase-bq adds (read only once the probe saw it) */
+const MEDIA_COL = "media_index";
 const FOLDER_COLS = "id, parent_id, name, sort, created_at, updated_at";
 /** AR5: phase-bk's `system` column was missing at this time (ms) — the folder reads skip its filter for a minute (one
  *  refused read a minute per instance until the migration is applied; server-side, never in a browser) */
 let noSystemColumnAt = 0;
 const SYSTEM_RECHECK_MS = 60_000;
 const chunks = <T,>(xs: readonly T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+
+/** PI1: is phase-bq applied — saved_items.media_index there (one probe per instance, kept: true for good, false re-asked
+ *  after a minute — trash.ts trashReadyServer's shape). Server-side only: a browser never asks for the column. */
+let picturesProbe: { ready: boolean; at: number } | null = null;
+const PICTURES_RECHECK_MS = 60_000;
+export async function savedPicturesReady(admin: SupabaseClient): Promise<boolean> {
+  if (picturesProbe && (picturesProbe.ready || Date.now() - picturesProbe.at < PICTURES_RECHECK_MS)) return picturesProbe.ready;
+  try {
+    const { error } = await admin.from("saved_items").select(MEDIA_COL).limit(0);
+    // the column missing → not applied; the table missing (phase-bg) → the reads say so themselves; any other trouble → not
+    // known: read as not applied, asked again soon
+    picturesProbe = { ready: !error, at: Date.now() };
+    if (error && !isMissingColumn(error) && !MISSING.has(error.code ?? "")) console.warn(`saved pictures probe: ${error.message}`);
+  } catch (e) {
+    picturesProbe = { ready: false, at: Date.now() };
+    console.warn(`saved pictures probe: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  return picturesProbe.ready;
+}
+/** the goldens: forget the probe (each recording client answers its own) */
+export function resetSavedPicturesProbe(): void {
+  picturesProbe = null;
+}
 
 /** work after the answer (next/server after() in a request; else in the background) — never throws */
 function soon(work: () => Promise<unknown>): void {
@@ -416,15 +519,17 @@ export function dbSaved(admin: SupabaseClient): SavedDb {
     },
     async saves(userId, q = {}) {
       const out: SaveRow[] = [];
+      // PI1: media_index once phase-bq is there; before it every pointer reads as a whole one (-1)
+      const pics = await savedPicturesReady(admin);
       const run = async (folderIds?: readonly string[], col?: "item_id" | "generation_id", list?: readonly string[]) => {
         for (let from = 0; from < 50_000; from += 1000) {
-          let r = admin.from("saved_items").select(SAVE_COLS).eq("user_id", userId);
+          let r = admin.from("saved_items").select(pics ? `${SAVE_COLS}, ${MEDIA_COL}` : SAVE_COLS).eq("user_id", userId);
           if (folderIds) r = r.in("folder_id", folderIds as string[]);
           if (col && list) r = r.in(col, list as string[]);
           const { data, error } = await r.order("created_at", { ascending: false }).order("id", { ascending: true }).range(from, from + 999);
           check(error, "read");
           // SO1: both kinds (a reel's pointer: item_id; an output's — the Trash's too: generation_id)
-          out.push(...((data ?? []) as SaveRow[]).map((x) => ({ ...x, item_id: x.item_id ?? null, generation_id: x.generation_id ?? null })));
+          out.push(...((data ?? []) as unknown as SaveRow[]).map((x) => ({ ...x, item_id: x.item_id ?? null, generation_id: x.generation_id ?? null, media_index: pics && typeof x.media_index === "number" ? x.media_index : -1 })));
           if ((data ?? []).length < 1000) break;
         }
       };
@@ -438,15 +543,32 @@ export function dbSaved(admin: SupabaseClient): SavedDb {
     },
     async insertSaves(userId, rows) {
       let n = 0;
-      // SO1: one upsert per kind — each meets its own unique index (user, folder, item) / (user, folder, generation)
-      const reels = rows.filter((r) => !!r.item_id).map((r) => ({ user_id: userId, folder_id: r.folder_id, item_id: r.item_id, character_id: r.character_id, note: r.note }));
+      // PI1: phase-bq's unique key is (user, folder, item, media_index) — every reel / post row carries its media_index
+      // (-1 = the whole post); before it the old (user, folder, item) and no column — a picture can't be written then
+      let pics = await savedPicturesReady(admin);
+      if (!pics && rows.some((r) => !!r.item_id && (r.media_index ?? -1) >= 0)) throw new SavedMissingError(SAVED_ERR.picturesMissing);
+      const reelRows = () => rows.filter((r) => !!r.item_id).map((r) => ({ user_id: userId, folder_id: r.folder_id, item_id: r.item_id, ...(pics ? { media_index: r.media_index ?? -1 } : {}), character_id: r.character_id, note: r.note }));
+      // SO1: one upsert per kind — each meets its own unique index (user, folder, item[, media_index]) / (user, folder, generation)
       const outs = rows.filter((r) => !r.item_id && !!r.generation_id).map((r) => ({ user_id: userId, folder_id: r.folder_id, item_id: null, generation_id: r.generation_id, character_id: r.character_id, note: r.note }));
-      for (const [part, onConflict, words] of [
-        ...chunks(reels, 200).map((p) => [p, "user_id,folder_id,item_id", "One of those reels is not in the trending store (yet) — nothing was saved for it."] as const),
-        ...chunks(outs, 200).map((p) => [p, "user_id,folder_id,generation_id", "One of those outputs is not one of yours — nothing was saved for it."] as const),
-      ]) {
+      const write = async (part: readonly Record<string, unknown>[], onConflict: string, words: string) => {
         const { data, error } = await admin.from("saved_items").upsert(part, { onConflict, ignoreDuplicates: true }).select("id");
         if (error?.code === "23503") throw new SavedRefusal(words, 404);
+        return { data, error };
+      };
+      for (const part of chunks(reelRows(), 200)) {
+        const words = "One of those reels is not in the trending store (yet) — nothing was saved for it.";
+        let { data, error } = await write(part, pics ? "user_id,folder_id,item_id,media_index" : "user_id,folder_id,item_id", words);
+        // PI1: phase-bq applied since the probe (the old unique key is gone — 42P10): ask again, write with the new one
+        if (error?.code === "42P10" && !pics) {
+          picturesProbe = null;
+          pics = await savedPicturesReady(admin);
+          if (pics) ({ data, error } = await write(part.map((r) => ({ ...r, media_index: -1 })), "user_id,folder_id,item_id,media_index", words));
+        }
+        check(error, "write");
+        n += (data ?? []).length;
+      }
+      for (const part of chunks(outs, 200)) {
+        const { data, error } = await write(part, "user_id,folder_id,generation_id", "One of those outputs is not one of yours — nothing was saved for it.");
         check(error, "write");
         n += (data ?? []).length;
       }
@@ -515,6 +637,9 @@ export function dbSaved(admin: SupabaseClient): SavedDb {
       const { data, error } = await admin.from("characters").select("id, name").eq("user_id", userId).limit(1000);
       if (error) throw new Error(`characters read: ${error.message}`);
       return new Map(((data ?? []) as { id: string; name: string | null }[]).map((c) => [c.id, c.name ?? ""]));
+    },
+    picturesReady() {
+      return savedPicturesReady(admin);
     },
     ask(ids) {
       if (!ids.length) return;

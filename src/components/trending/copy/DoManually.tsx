@@ -7,9 +7,13 @@
 // character from the lightbox (no For character: the Studio opens with her picker open); a trending carousel post opens
 // Carousel mode with the post's first photo (/studio?mode=carousel&photo=trending:{id} — ST2 draws it). Nothing is
 // spent here. Phone: the same row (48 high) in the details sheet.
+// PI1 (2026-10-28 — opus5-changes/2026-10-28-saved-pictures/BRIEF.md §E; Daniel: "done manually in studio by themselves"):
+// a post's row opens the picture you look at — the item's `post` ({ id, index }) → photo=trending:<id>#<n> (n 1-based, the
+// address every surface shows; the Studio reads media[n − 1]); the first slide (and a single photo) gets the row too.
 
 import Link from "next/link";
 import { STUDIO_COPY, studioCarouselHref, studioVideoHref } from "@/components/studio/studioView";
+import { pictureRef } from "@/lib/saved/model";
 
 /** the sliders glyph (Lightbox-Trending.dc.html) */
 export function SlidersGlyph({ size = 13 }: { size?: number }) {
@@ -20,20 +24,28 @@ export function SlidersGlyph({ size = 13 }: { size?: number }) {
   );
 }
 
-export type ManualTarget = { kind: "reel"; id: string } | { kind: "photo"; id: string };
+/** PI1: a photo's `index` = the post's picture (0-based); absent = the post's first, as before (a highlight's story) */
+export type ManualTarget = { kind: "reel"; id: string } | { kind: "photo"; id: string; index?: number };
 /** the row's address and hint (pure; the golden reads it) */
 export function manualRowOf(t: ManualTarget, forChar: { id: string; name: string } | null): { href: string; hint: string } {
-  if (t.kind === "photo") return { href: studioCarouselHref("trending", t.id, forChar?.id ?? null), hint: STUDIO_COPY.dmHintPhoto(forChar?.name ?? null) };
+  if (t.kind === "photo")
+    return {
+      href: studioCarouselHref("trending", t.index === undefined ? t.id : pictureRef(t.id, t.index), forChar?.id ?? null),
+      hint: STUDIO_COPY.dmHintPhoto(forChar?.name ?? null, t.index === undefined ? undefined : t.index + 1),
+    };
   return { href: studioVideoHref(t.id, forChar?.id ?? null), hint: STUDIO_COPY.dmHint(forChar?.name ?? null) };
 }
 
-/** the lightbox item → what the row opens: a reel (its id), a trending carousel post (its first photo — the item's id
- *  before the slide's "#n"), else nothing */
-export function manualTargetOf(item: { key: string; video?: boolean } | undefined, reelId: string | null): ManualTarget | null {
+/** the lightbox item → what the row opens: a reel (its id), a trending post's picture (PI1: the slide you look at — the
+ *  item's `post`), else nothing */
+export function manualTargetOf(item: { key: string; video?: boolean; post?: { id: string; index: number } } | undefined, reelId: string | null): ManualTarget | null {
   if (reelId) return { kind: "reel", id: reelId };
-  // a carousel slide's key is "<item id>#<n>" (TrendingMaking.reelIdOf); a picture without one (a highlight story) has no
-  // post to hand over
-  if (!item || item.video || !item.key.includes("#")) return null;
+  if (!item || item.video) return null;
+  // PI1: a post's picture (lbItemOf's `post` — every slide, the first and a single photo too)
+  if (item.post) return { kind: "photo", id: item.post.id, index: item.post.index };
+  // before PI1's `post`: a carousel slide's key is "<item id>#<n>" (TrendingMaking.reelIdOf); a picture without one (a
+  // highlight story) has no post to hand over
+  if (!item.key.includes("#")) return null;
   const id = item.key.split("#")[0];
   return id ? { kind: "photo", id } : null;
 }

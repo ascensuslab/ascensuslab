@@ -15,8 +15,12 @@
 // .generation_id — phase-bk's column; item_id null). The tree counts distinct TARGETS (a reel or an output, two key
 // spaces), the list answers the outputs beside the reels (groupOutputs / filterOutputs / sortOutputs), the bodies take
 // generation_ids beside ids. An output in Trash is left out of every folder (its pointer kept).
+// PI1 (2026-10-28 — opus5-changes/2026-10-28-saved-pictures/BRIEF.md; Daniel: "images must be able to do anything by
+// themselves … saved by themselves"): a pointer may name ONE PICTURE of a post (saved_items.media_index — phase-bq; 0-based,
+// -1 = the whole post). Its ADDRESS everywhere the user / the agent sees it is `<post id>#<n>`, n 1-BASED (pictureRef ↔
+// readPictureRef — the one mapping). The tree counts (post, picture) as a target (`p:<id>:<index>`), the list groups by
+// it (SavedEntry.slide), the bodies take `<id>#<n>` in the same `ids` list.
 
-import { ITEM_ID_RE } from "@/lib/trending/shape";
 import type { TrendingItem } from "@/lib/trending/types";
 import { isVideoJob, rowToJob, type GenRow } from "@/lib/jobs";
 import { lengthOf } from "@/components/feed/jobsView";
@@ -89,6 +93,13 @@ export const SAVED_COPY = {
         ? `Delete “${name}”? Its ${n.toLocaleString("en-US")} saved ${n === 1 ? "reel leaves" : "reels leave"} Saved — ${n === 1 ? "the reel stays" : "the reels stay"} on Trending.`
         : `Delete “${name}”?`,
   dragHint: "Drag a reel onto a folder to move it",
+  // PI1: the picker's switch on a post's slide (the Type filter's seg look) and a picture entry's Info row
+  pictureSwitch: "What to save",
+  thisPicture: "This picture",
+  wholePost: "Whole post",
+  pictureRow: "Picture",
+  /** "2 of 7 in the post" — `n` 1-based */
+  pictureOf: (n: number, of: number) => `${n} of ${of} in the post`,
 } as const;
 
 /** the route / tool refusals (the agent reads them too — each says what to give instead) */
@@ -105,7 +116,9 @@ export const SAVED_ERR = {
     outputs > 0
       ? `That folder holds ${n > outputs ? `${n - outputs} saved ${n - outputs === 1 ? "reel" : "reels"} and ` : ""}${outputs} saved ${outputs === 1 ? "output" : "outputs"} — remove them first, or delete with force (only the saves go; nothing is deleted).`
       : `That folder holds ${n} saved ${n === 1 ? "reel" : "reels"} — remove them first, or delete with force (the reels stay on Trending).`,
-  badIds: (max: number) => `ids: 1–${max} trending item ids (as list_trending / get_trending_item give them).`,
+  badIds: (max: number) => `ids: 1–${max} trending item ids (as list_trending / get_trending_item give them), or "<id>#<n>" for picture n of a post.`,
+  /** PI1: a picture named before phase-bq is applied (the routes answer 503 { setup: true }; a whole post saves as before) */
+  picturesMissing: "Saved pictures are being set up — the migration is not applied yet",
   /** SO1 */
   badGenIds: (max: number) => `generation_ids: 1–${max} of your job ids (uuids, as list_feed / list_jobs give them).`,
   noTargets: "Send ids (trending reels), generation_ids (your outputs), or both.",
@@ -141,8 +154,10 @@ export type SavedFolderNode = {
   outputs: number;
   children: SavedFolderNode[];
 };
-/** a pointer: to a trending reel (item_id) OR — SO1 — to one of the user's own outputs (generation_id); exactly one is set */
-export type SaveRow = { id: string; folder_id: string; item_id: string | null; generation_id: string | null; character_id: string | null; note: string | null; sort: number; created_at: string };
+/** a pointer: to a trending reel (item_id) OR — SO1 — to one of the user's own outputs (generation_id); exactly one is set.
+ *  PI1: `media_index` = the picture of the post it names (0-based; -1 = the whole post / a reel / an output — every pointer
+ *  read before phase-bq) */
+export type SaveRow = { id: string; folder_id: string; item_id: string | null; generation_id: string | null; media_index: number; character_id: string | null; note: string | null; sort: number; created_at: string };
 export type SavedSort = "saved" | "posted" | "length";
 export const SORTS: readonly SavedSort[] = ["saved", "posted", "length"];
 /** SO1: "output" = the user's own outputs only (Reels / Carousels leave them out) */
@@ -153,8 +168,9 @@ export const SAVED_DEFAULTS: SavedFilters = { type: null, character: null, sort:
 /** one save of an entry, as the page and the tools read it */
 export type SaveRef = { id: string; folder_id: string; folder: string; character_id: string | null; note: string | null; saved_at: string };
 /** one reel of a Saved list: the trending item (Done per character, our copies, the chips — as on Trending) + its saves
- *  in scope, newest first */
-export type SavedEntry = { item: TrendingItem; saves: SaveRef[]; saved_at: string };
+ *  in scope, newest first. PI1: `slide` = the picture of the post the entry is (0-based — media[slide]); null = the whole
+ *  post / a reel. A post and one of its pictures are two entries. */
+export type SavedEntry = { item: TrendingItem; slide: number | null; saves: SaveRef[]; saved_at: string };
 /** SO1: one of the user's own outputs in a Saved list: its generations row (the Feed's columns) + its saves in scope,
  *  newest first */
 export type SavedOutput = { row: GenRow; saves: SaveRef[]; saved_at: string };
@@ -164,10 +180,31 @@ export const isUuid = (s: unknown): s is string => typeof s === "string" && UUID
 const lower = (s: string) => s.trim().toLowerCase();
 const kindWords = (n: number, one: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
 
-/** SO1: what a pointer names — `r:<reel id>` or `g:<generation id>` (two key spaces: a reel id never meets a uuid) */
-export type SaveTarget = Pick<SaveRow, "folder_id"> & { item_id?: string | null; generation_id?: string | null };
-export const targetOf = (s: Pick<SaveTarget, "item_id" | "generation_id">): string | null => (s.item_id ? `r:${s.item_id}` : s.generation_id ? `g:${s.generation_id}` : null);
+/** SO1: what a pointer names — `r:<reel id>` or `g:<generation id>` (two key spaces: a reel id never meets a uuid); PI1:
+ *  `p:<post id>:<index>` for one picture of a post (0-based — the whole post and its picture are two targets) */
+export type SaveTarget = Pick<SaveRow, "folder_id"> & { item_id?: string | null; generation_id?: string | null; media_index?: number | null };
+export const targetOf = (s: Pick<SaveTarget, "item_id" | "generation_id" | "media_index">): string | null =>
+  s.item_id ? ((s.media_index ?? -1) >= 0 ? `p:${s.item_id}:${s.media_index}` : `r:${s.item_id}`) : s.generation_id ? `g:${s.generation_id}` : null;
 const isOutputKey = (k: string) => k.startsWith("g:");
+
+// ── PI1: a picture of a post — the ONE mapping (the column 0-based ↔ the address 1-based) ───────────────────────────────
+/** the largest picture number an address takes (`<id>#999` — the export's "<id>#n" takes the same) */
+export const PICTURE_MAX = 999;
+/** a reel / post id (the trending store's ITEM_ID_RE) or `<id>#<n>` (n 1–999, no leading zero) — the MCP's ids, the
+ *  routes' `ids`, the export's `saved` */
+export const TARGET_ID_RE = /^((?=[^#]*[A-Za-z0-9])[A-Za-z0-9._:-]{1,200})(?:#([1-9][0-9]{0,2}))?$/;
+/** picture `index` (0-based — media[index], the column) of post `id` → its address `<id>#<index + 1>` */
+export const pictureRef = (id: string, index: number): string => `${id}#${index + 1}`;
+/** an address → `{ id, index }` (index 0-based; -1 = the bare id: a whole post or a reel); null = not an id */
+export function readPictureRef(raw: unknown): { id: string; index: number } | null {
+  const m = typeof raw === "string" ? TARGET_ID_RE.exec(raw.trim()) : null;
+  if (!m) return null;
+  return { id: m[1], index: m[2] ? Number(m[2]) - 1 : -1 };
+}
+/** `{ id, index }` → the address (index -1 = the bare id) */
+export const refOf = (id: string, index: number): string => (index >= 0 ? pictureRef(id, index) : id);
+/** a Saved entry's id: its post / reel id, or `<id>#<n>` for a picture (the picks, the routes, Download, the drag) */
+export const entryIdOf = (e: Pick<SavedEntry, "item" | "slide">): string => (e.slide === null ? e.item.id : pictureRef(e.item.id, e.slide));
 
 // ── names ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** a folder's name as typed → the name kept (trimmed, inner spaces folded) or the refusal */
@@ -288,9 +325,10 @@ export function findNode(nodes: readonly SavedFolderNode[], id: string | null): 
   return flatTree(nodes).find((n) => n.id === id) ?? null;
 }
 
-/** the distinct reels across the whole tree, the folder count (the header's meta) and — SO1 — the distinct outputs */
-export function treeMeta(saves: readonly Pick<SaveTarget, "item_id" | "generation_id">[], rows: readonly SavedFolderRow[]): { reels: number; folders: number; outputs: number } {
-  const reels = new Set(saves.map((s) => s.item_id).filter(Boolean)).size;
+/** the distinct reels across the whole tree, the folder count (the header's meta) and — SO1 — the distinct outputs. PI1:
+ *  `reels` counts the reel / post targets — a picture saved alone is one (a post and its picture: two) */
+export function treeMeta(saves: readonly Pick<SaveTarget, "item_id" | "generation_id" | "media_index">[], rows: readonly SavedFolderRow[]): { reels: number; folders: number; outputs: number } {
+  const reels = new Set(saves.map((s) => (s.item_id ? targetOf(s) : null)).filter(Boolean)).size;
   const outputs = new Set(saves.map((s) => (s.item_id ? null : s.generation_id)).filter(Boolean)).size;
   return { reels, folders: rows.length, outputs };
 }
@@ -359,16 +397,23 @@ export function findByPath(rows: readonly SavedFolderRow[], names: readonly stri
 
 // ── the list ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** the saves in scope → one entry per reel still in the store (its saves newest first); `folders` names each save's
- *  folder. An item the store no longer answers is left out (the pointer stays — Daniel: originals are sacred). */
+ *  folder. An item the store no longer answers is left out (the pointer stays — Daniel: originals are sacred). PI1: one
+ *  entry per TARGET — a post and one of its pictures are two entries (`slide` 0-based; null = the whole post); a picture
+ *  the post no longer has (a re-scrape with fewer) is left out the same way. */
 export function groupSaves(saves: readonly SaveRow[], items: ReadonlyMap<string, TrendingItem>, folders: readonly SavedFolderRow[]): SavedEntry[] {
-  const by = new Map<string, SaveRef[]>();
+  const by = new Map<string, { id: string; slide: number | null; refs: SaveRef[] }>();
   const sorted = [...saves].sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
   for (const s of sorted) {
     if (!s.item_id || !items.has(s.item_id)) continue;
+    const slide = (s.media_index ?? -1) >= 0 ? s.media_index : null;
+    if (slide !== null && !items.get(s.item_id)!.media[slide]) continue;
+    const k = targetOf(s)!;
     const ref: SaveRef = { id: s.id, folder_id: s.folder_id, folder: pathOf(folders, s.folder_id), character_id: s.character_id, note: s.note, saved_at: s.created_at };
-    by.set(s.item_id, [...(by.get(s.item_id) ?? []), ref]);
+    const g = by.get(k) ?? { id: s.item_id, slide, refs: [] };
+    g.refs.push(ref);
+    by.set(k, g);
   }
-  return [...by.entries()].map(([id, refs]) => ({ item: items.get(id)!, saves: refs, saved_at: refs[0].saved_at }));
+  return [...by.values()].map((g) => ({ item: items.get(g.id)!, slide: g.slide, saves: g.refs, saved_at: g.refs[0].saved_at }));
 }
 
 /** SO1: the saves in scope → one entry per OUTPUT row the user can still see and that is not in Trash (its saves newest
@@ -407,7 +452,8 @@ export function outputSecondsOf(row: GenRow): number {
   return isVideoJob(j) ? lengthOf(j) : 0;
 }
 
-const secondsOf = (it: TrendingItem) => it.media[0]?.duration_seconds ?? 0;
+/** an entry's length: the reel's / the post's first file — PI1: a picture's own file (a photo 0, a video slide its seconds) */
+const secondsOf = (e: Pick<SavedEntry, "item" | "slide">) => e.item.media[e.slide ?? 0]?.duration_seconds ?? 0;
 /** Type ∣ Character (the save's For character) ∣ search (the handle, the caption, a note) */
 export function filterEntries(entries: readonly SavedEntry[], f: Pick<SavedFilters, "type" | "character" | "q">): SavedEntry[] {
   const q = lower(f.q ?? "");
@@ -445,10 +491,11 @@ export function sortOutputs(outputs: readonly SavedOutput[], sort: SavedSort): S
   return [...outputs].sort((a, b) => key(a) - key(b) || a.row.id.localeCompare(b.row.id));
 }
 
-/** saved newest (default) · posted newest · length (longest first); ties by the item's id */
+/** saved newest (default) · posted newest · length (longest first); ties by the item's id (PI1: the entry's id — a post
+ *  before its pictures) */
 export function sortEntries(entries: readonly SavedEntry[], sort: SavedSort): SavedEntry[] {
   const key = (e: SavedEntry): [number, string] =>
-    sort === "posted" ? [-Date.parse(e.item.created_at) || 0, e.item.id] : sort === "length" ? [-secondsOf(e.item), e.item.id] : [-Date.parse(e.saved_at) || 0, e.item.id];
+    sort === "posted" ? [-Date.parse(e.item.created_at) || 0, entryIdOf(e)] : sort === "length" ? [-secondsOf(e), entryIdOf(e)] : [-Date.parse(e.saved_at) || 0, entryIdOf(e)];
   return [...entries].sort((a, b) => {
     const [x, i] = key(a);
     const [y, j] = key(b);
@@ -490,13 +537,14 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 type Read<T> = { ok: T } | { error: string };
 
-/** trending ids: 1–MAX_IDS, each an agency id (shape.ITEM_ID_RE), deduped in order */
+/** trending ids: 1–MAX_IDS, each an agency id (shape.ITEM_ID_RE) — PI1: or `<id>#<n>` (picture n of a post, 1-based;
+ *  TARGET_ID_RE) — deduped in order */
 export function readIds(v: unknown, max = MAX_IDS): string[] | null {
   if (!Array.isArray(v) || v.length < 1 || v.length > max) return null;
   const out: string[] = [];
   for (const x of v) {
     const s = typeof x === "string" ? x.trim() : "";
-    if (!ITEM_ID_RE.test(s)) return null;
+    if (!TARGET_ID_RE.test(s)) return null;
     if (!out.includes(s)) out.push(s);
   }
   return out;

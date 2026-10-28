@@ -33,6 +33,10 @@
 //       reel entered twice set once → `3 selected`; an unpick paint; the last unpicked → out of the mode); the tile's and
 //       the grid's markup identical with / without the paint; TrendingPage's wiring (the mode = a non-empty set of this
 //       view, Clear = Done, the paint only where the view has the mode); the Saved drag guard in the tile
+//   (q) PI1 (2026-10-28) a picture of a post by itself: every slide of a post carries `post` (id, index 0-based, of — a
+//       single photo too; a reel none), a picture tile's corner `{slide + 1}/{N}` and its own file, the Saved entry's
+//       lightbox items (a picture = ONE item keyed "pic:<id>#<n>", its id the address, "Picture 2 of 4 in the post" first;
+//       a whole post = its slides as Trending walks them), the keys' mapping (entryOfLbKey / lbKeyOfEntry)
 //                                                                       npm run trending:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -860,6 +864,28 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(p) TrendingReels: one usePaint per grid (the media under the pointer by its data-id — the line under it is not the tile); the tile paints through its hold's own action; Saved's cell refuses the browser's drag of a press on the media younger than the hold", [
     /const paint = usePaint\(onPaint, /.test(rl), /el\.closest\("\.tr-tile\[data-id\]"\)/.test(rl), /if \(held\(\) === false\) return false;\s*paint\.start\(id, value, p\);/.test(rl), /if \(pressAt\.current !== null && performance\.now\(\) - pressAt\.current < HOLD_MS\) \{\s*e\.preventDefault\(\);\s*return;\s*\}\s*onDragStart\(id, e\);/.test(rl), /closest\?\.\("\.tr-tile"\) \? performance\.now\(\) : null/.test(rl),
   ], [true, true, true, true, true]);
+}
+
+// ── (q) PI1: a picture of a post by itself ───────────────────────────────────────────────────────────────────────────
+{
+  const TM = await import("@/components/trending/trendingModel");
+  const media = [0, 1, 2, 3].map((n) => ({ kind: (n === 1 ? "video" : "image") as "video" | "image", url: `https://storage.realstagram.ai/trending/instagram/p/${n}.${n === 1 ? "mp4" : "jpg"}`, poster_url: n === 1 ? "https://storage.realstagram.ai/trending/instagram/p/1.poster.jpg" : null, width: 1080, height: 1350, duration_seconds: n === 1 ? 6 : null, bytes: null, content_type: n === 1 ? "video/mp4" : "image/jpeg" }));
+  const [post, single] = reelRowsOf([item("-100:77", { type: "carousel", media }), item("-100:78", { type: "carousel", media: [media[0]] })], chars, profiles, []);
+  check("(q) every slide of a post carries `post` {id, index (0-based), of}; a single photo too; a reel none", [lbItemOf(post).post, lbItemOf(post, (x) => x, 2).post, lbItemOf(single).post, lbItemOf(qRows[0]).post], [
+    { id: "-100:77", index: 0, of: 4 }, { id: "-100:77", index: 2, of: 4 }, { id: "-100:78", index: 0, of: 1 }, undefined,
+  ]);
+  check("(q) … the walk's keys unchanged (the bare id, then \"#<index>\")", TM.lbItemsOfEntry(post, null).map((x) => x.key), ["-100:77", "-100:77#1", "-100:77#2", "-100:77#3"]);
+  check("(q) a picture tile: the corner `{slide + 1}/{N}` (the carousel corner), 3:4; the whole post `1/N`", [tileOf(post, null, chars, { slide: 1 }).corner, tileOf(post, null, chars, { slide: 3 }).corner, tileOf(post, null, chars).corner, tileOf(post, null, chars, { slide: 1 }).carousel], ["2/4", "4/4", "1/4", true]);
+  const picHtml = renderToStaticMarkup(h(ReelTileView, { t: tileOf(post, null, chars, { slide: 2 }), id: "-100:77#3", media: { kind: media[2].kind, url: media[2].url, poster_url: null }, square: false, phone: false, open: false, library: false }));
+  check("(q) … drawn: its own file (media[2]), the corner 3/4, the entry's id on the cell", [picHtml.includes(`src="${media[2].url}"`), /3\/4/.test(picHtml), /data-id="-100:77#3"/.test(picHtml)], [true, true, true]);
+  const one = TM.lbItemsOfEntry(post, 1);
+  check("(q) a picture entry's lightbox: ONE item — keyed pic:<id>#<n>, its id the address, that slide's file, `post` its picture, \"Picture 2 of 4 in the post\" leading the Info rows", [
+    one.length, one[0].key, one[0].id, one[0].url, one[0].video, one[0].post, one[0].info[0], one[0].info.slice(1).map((r) => r.label),
+  ], [1, "pic:-100:77#2", "-100:77#2", media[1].url, true, { id: "-100:77", index: 1, of: 4 }, { label: "Picture", value: "2 of 4 in the post" }, lbItemOf(post).info.map((r) => r.label)]);
+  check("(q) the keys: entryOfLbKey (a picture's → its address; a whole post's slide → the post; an output's → its row) and lbKeyOfEntry (a picture tile opens its own item)", [
+    TM.entryOfLbKey("pic:-100:77#2"), TM.entryOfLbKey("-100:77#2"), TM.entryOfLbKey("-100:77"), TM.entryOfLbKey("0a000000-0000-4000-8000-000000000001#0"),
+    TM.lbKeyOfEntry("-100:77#2"), TM.lbKeyOfEntry("-100:77"), TM.PIC_KEY,
+  ], ["-100:77#2", "-100:77", "-100:77", "0a000000-0000-4000-8000-000000000001", "pic:-100:77#2", "-100:77", "pic:"]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

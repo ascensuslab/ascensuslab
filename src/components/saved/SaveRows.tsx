@@ -9,6 +9,9 @@
 // lightbox (and the Saved tab's outputs) save the user's OWN output: the picker's `outputs` (the row id), the tip "Save
 // this output into one of your folders — a pointer, nothing is copied"; the rest (the words, the bookmark, the line,
 // Open) as for a reel. The Saved context's Move to… / Remove carry the output the same way.
+// PI1 (2026-10-28 — opus5-changes/2026-10-28-saved-pictures/BRIEF.md §C): on a post's slide (`picture` — the item's
+// `post`) the picker opens with the switch This picture (default) · Whole post — `<id>#<n>` or `<id>`. The Saved
+// context's rows act on the entry's id as given (`<id>#<n>` for a picture entry — that pointer).
 
 import { useState } from "react";
 import Link from "next/link";
@@ -34,8 +37,10 @@ export type LbSaved = {
 export const savedHref = (folderId: string | null) => (folderId ? `/saved?folder=${encodeURIComponent(folderId)}` : "/saved");
 
 /** Save to… + its confirmation line. Remount it per reel (key = the reel's id): the line belongs to that reel. SO1:
- *  `target` "output" = `itemId` is one of the user's generation rows (the picker's `outputs`; its own character). */
-export function SaveToRow({ itemId, characterId, phone = false, onSaved, target = "reel" }: { itemId: string; characterId: string | null; phone?: boolean; onSaved?: LbSaved["onSaved"]; target?: LbSaved["target"] }) {
+ *  `target` "output" = `itemId` is one of the user's generation rows (the picker's `outputs`; its own character). PI1:
+ *  `picture` = the post's slide on show (`itemId` = the post) — the picker's This picture · Whole post switch; remount it
+ *  per slide (key = the item's key): the line belongs to that slide. */
+export function SaveToRow({ itemId, characterId, phone = false, onSaved, target = "reel", picture = null }: { itemId: string; characterId: string | null; phone?: boolean; onSaved?: LbSaved["onSaved"]; target?: LbSaved["target"]; picture?: { index: number } | null }) {
   const out = target === "output";
   const [anchor, setAnchor] = useState<DOMRect | null | undefined>(undefined);
   const [done, setDone] = useState<PickerDone | null>(null);
@@ -60,7 +65,7 @@ export function SaveToRow({ itemId, characterId, phone = false, onSaved, target 
       )}
       {anchor !== undefined && (
         <SavePicker
-          mode={out ? { kind: "save", ids: [], characterId: null, outputs: [itemId] } : { kind: "save", ids: [itemId], characterId }}
+          mode={out ? { kind: "save", ids: [], characterId: null, outputs: [itemId] } : picture ? { kind: "save", ids: [itemId], characterId, slide: { post: itemId, index: picture.index } } : { kind: "save", ids: [itemId], characterId }}
           anchor={anchor}
           phone={phone}
           onClose={() => setAnchor(undefined)}

@@ -12,6 +12,10 @@
 // `job_ids` beside `ids` (the owner's own jobs, as get_job takes them — resolved like feed_trash; at least one of the
 // two); list_saved answers `outputs` (jobCompact + the saves) beside the reels' `items`, + output_count; type "output";
 // list_saved_folders counts both (reels / outputs per folder). A job in Trash is left out of every folder.
+// PI1 (2026-10-28 — opus5-changes/2026-10-28-saved-pictures/BRIEF.md §B4): save_items / unsave_items / move_saved `ids`
+// take `<id>#<n>` — picture n of a post, 1-based as the lightbox shows it (its own pointer; the whole post's untouched);
+// list_saved's items carry `picture` (n, 1-based; null = the whole post / a reel) and `pictures` (the post's count);
+// list_saved_folders counts as the tree does (a picture saved alone is one). No new tool.
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -22,8 +26,7 @@ import { IdError, resolveJobRef } from "@/lib/mcp/ids";
 import { TRASH_MAX_IDS } from "@/lib/saved/trashModel";
 import { TrashMissingError, dbTrash, feedRows, restoreRows, trashRows, type TrashDb, type TrashRow } from "@/lib/saved/trash";
 import { dbMarks, doneForItems, type MarksStore } from "@/lib/trending/marks";
-import { ITEM_ID_RE } from "@/lib/trending/shape";
-import { MAX_DEPTH, MAX_IDS, NOTE_MAX, flatTree, isUuid, type SavedEntry, type SavedOutput } from "@/lib/saved/model";
+import { MAX_DEPTH, MAX_IDS, NOTE_MAX, TARGET_ID_RE, flatTree, isUuid, type SavedEntry, type SavedOutput } from "@/lib/saved/model";
 import {
   SavedMissingError,
   SavedRefusal,
@@ -132,13 +135,16 @@ async function jobUuids(d: SavedToolDeps, admin: SupabaseClient, userId: string,
 }
 const NO_TARGETS = "Give ids (trending reels), job_ids (your jobs), or both.";
 
-/** one entry, compact: id · handle · length · folder · for · note · done_for */
+/** one entry, compact: id · type · picture · pictures · handle · length · folder · for · note · done_for (PI1: a picture
+ *  saved alone — `picture` n, 1-based; its own file's length) */
 export function savedEntryView(e: SavedEntry, chars: ReadonlyMap<string, string>, doneFor: readonly string[]): Obj {
   const s = e.saves[0];
-  const m = e.item.media.find((x) => x.kind === "video") ?? e.item.media[0];
+  const m = e.slide !== null ? e.item.media[e.slide] : (e.item.media.find((x) => x.kind === "video") ?? e.item.media[0]);
   return {
     id: e.item.id,
     type: e.item.type,
+    picture: e.slide !== null ? e.slide + 1 : null,
+    pictures: e.item.media.length,
     handle: e.item.author_handle,
     seconds: m?.duration_seconds ?? null,
     folder: s.folder.replace(/ \/ /g, "/"),
@@ -183,7 +189,9 @@ const slashes = (p: string) => p.replace(/ \/ /g, "/");
 // ── the shapes ───────────────────────────────────────────────────────────────────────────────────────────────────────
 const folderRef = z.string().min(1).max(400);
 const jobRef = z.string().trim().min(4).max(64);
-const itemId = z.string().regex(ITEM_ID_RE, "a trending item id");
+/** a trending id — PI1: or `<id>#<n>` (picture n of a post, 1-based) */
+const itemId = z.string().regex(TARGET_ID_RE, 'a trending item id, or "<id>#<n>"');
+const IDS_WORDS = 'a trending id as get_trending_item takes it, or "<id>#<n>" for picture n of a post (1-based, as the lightbox shows it)';
 const ids = z.array(itemId).min(1).max(MAX_IDS);
 /** SO1: the owner's jobs, as get_job takes them */
 const jobIds = z.array(jobRef).min(1).max(MAX_IDS);
@@ -198,20 +206,20 @@ export const SAVED_SHAPES = {
   },
   save_items: {
     folder: folderRef.describe(`A folder id or path, e.g. "Anna/walking reels" — the folders of a path that are missing are created (≤ ${MAX_DEPTH} levels).`),
-    ids: ids.optional().describe(`1–${MAX_IDS} trending item ids, as get_trending_item takes them.`),
+    ids: ids.optional().describe(`1–${MAX_IDS} ids, each ${IDS_WORDS}. A picture is saved by itself (its own save, beside or without the whole post's).`),
     job_ids: jobIds.optional().describe(`1–${MAX_IDS} of the owner's job ids, as get_job takes them (a uuid, 4+ hex of it, an output id). At least one of ids / job_ids.`),
     character: z.string().max(64).optional().describe("The character the reels are saved for (an id from list_characters). A job keeps its own character."),
     note: z.string().max(NOTE_MAX).optional().describe("Words kept with each save."),
   },
   unsave_items: {
     folder: folderRef.describe("A folder id or path."),
-    ids: ids.optional().describe("The trending item ids to take out of that folder."),
+    ids: ids.optional().describe(`The ids to take out of that folder, each ${IDS_WORDS} — that exact save (a whole post's id never takes its pictures' saves, nor the reverse).`),
     job_ids: jobIds.optional().describe("The job ids to take out of that folder (as get_job takes them). At least one of ids / job_ids."),
   },
   move_saved: {
     from: folderRef.describe("The folder they are in (id or path)."),
     to: folderRef.describe("The folder they go to (id or path; created when missing)."),
-    ids: ids.optional().describe("The trending item ids to move."),
+    ids: ids.optional().describe(`The ids to move, each ${IDS_WORDS} — that exact save.`),
     job_ids: jobIds.optional().describe("The job ids to move (as get_job takes them). At least one of ids / job_ids."),
   },
   create_saved_folder: {
@@ -256,7 +264,7 @@ export function registerSaved(server: McpServer, ctx: McpCtx, deps: Partial<Save
       title: "List saved folders",
       description:
         "The owner's Saved folders, in tree order: {id, path (\"Anna/walking reels\"), level (1 = top), reels / outputs (distinct " +
-        `trending reels / own jobs in it and its subfolders), own (saves directly in it)}, + reels / outputs / folder_count overall. Up to ${MAX_DEPTH} ` +
+        `trending reels — a post's picture saved by itself counts as one — / own jobs in it and its subfolders), own (saves directly in it)}, + reels / outputs / folder_count overall. Up to ${MAX_DEPTH} ` +
         "levels. A save is a pointer to a trending reel or to one of the owner's jobs — nothing is copied; a job in Trash is not counted. Free, reads only.",
       inputSchema: SAVED_SHAPES.list_saved_folders,
       annotations: { readOnlyHint: true },
@@ -270,8 +278,10 @@ export function registerSaved(server: McpServer, ctx: McpCtx, deps: Partial<Save
       title: "List saved",
       description:
         "The reels in a Saved folder (or every saved reel), saved newest first. Each, compact: {id (the trending id — " +
-        "get_trending_item takes it), type, handle, seconds, folder (path), also_in? (other folders holding it), for {id, name} " +
-        "(the character it was saved for), note, done_for [character ids], saved_at}. outputs = the owner's own jobs saved there " +
+        "get_trending_item takes it), type, picture (n, 1-based: that picture of the post saved by itself — \"<id>#<n>\" names it; " +
+        "null = the whole post / a reel), pictures (the post's count), handle, seconds, folder (path), also_in? (other folders " +
+        "holding it), for {id, name} (the character it was saved for), note, done_for [character ids], saved_at}. A post and one " +
+        "of its pictures saved apart are two items. outputs = the owner's own jobs saved there " +
         "(get_job's compact view + saves [{folder, note, saved_at}]; a job in Trash is left out). count / output_count = each list's " +
         "length; total = both before limit. Free, reads only.",
       inputSchema: SAVED_SHAPES.list_saved,
@@ -285,9 +295,11 @@ export function registerSaved(server: McpServer, ctx: McpCtx, deps: Partial<Save
     {
       title: "Save items",
       description:
-        "Save trending reels and / or the owner's own jobs into a Saved folder — a pointer each, nothing copied; one already in that " +
+        "Save trending reels / posts — or one picture of a post, \"<id>#<n>\" (1-based) — and / or the owner's own jobs into a Saved " +
+        "folder — a pointer each, nothing copied; one already in that " +
         "folder stays as it is (counted in `already`). The folder path's missing levels are created. Answers {folder {id, path}, " +
-        "saved, already, missing (ids the trending store does not hold, job ids that name none of the owner's jobs), created " +
+        "saved, already, missing (ids the trending store does not hold — or a picture the post does not have —, job ids that name " +
+        "none of the owner's jobs), created " +
         "(folders made)} — the counts over both kinds. A job's save carries the job's own character. A library reel's copy onto " +
         "our storage is asked for. Free.",
       inputSchema: SAVED_SHAPES.save_items,
@@ -313,8 +325,8 @@ export function registerSaved(server: McpServer, ctx: McpCtx, deps: Partial<Save
     {
       title: "Unsave items",
       description:
-        "Take reels and / or the owner's jobs out of one Saved folder — the pointers only; the reels stay in Trending, the jobs in " +
-        "the Feed, both in any other folder. Answers {folder, removed}. Free.",
+        "Take reels (or a post's picture, \"<id>#<n>\" — that save alone) and / or the owner's jobs out of one Saved folder — the " +
+        "pointers only; the reels stay in Trending, the jobs in the Feed, both in any other folder. Answers {folder, removed}. Free.",
       inputSchema: SAVED_SHAPES.unsave_items,
     },
     async (args) =>
@@ -334,7 +346,8 @@ export function registerSaved(server: McpServer, ctx: McpCtx, deps: Partial<Save
     {
       title: "Move saved",
       description:
-        "Move saved reels and / or saved jobs from one folder to another (`to` is created when missing). One already in `to` keeps " +
+        "Move saved reels (or a post's picture, \"<id>#<n>\" — that save alone) and / or saved jobs from one folder to another (`to` " +
+        "is created when missing). One already in `to` keeps " +
         "that save and leaves `from` (counted in `already`). Answers {moved, already, to {id, path}}. Free.",
       inputSchema: SAVED_SHAPES.move_saved,
     },

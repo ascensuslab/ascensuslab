@@ -525,8 +525,10 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     // SO1 repin: the mode = either set non-empty (the reels' picks or the outputs' rows)
     /const selOn = selectModeOn\(picks\) \|\| selectModeOn\(outSel\);/.test(page), /const clearSel = endSelect;/.test(page), /setPicks\(\(p\) => \(p \? new Map\(\) : p\)\);\s*clearInputs\("set"\);/.test(page),
   ], [true, true, false]);
-  check("SP1 Saved: a paint sets reels (setPickOf; a carousel never — Trending's `selectable`); the grid gets it; the way in (hold, box, a paint's first reel) starts the Copy sheet shut", [
-    /const paintPick = \(id: string, value: boolean\) => \{\s*const r = rowById\.get\(id\);\s*if \(!r \|\| !selectable\(r\)\) return;\s*setPicks\(\(p\) => \(p \? setPickOf\(p, id, r, value\) : p\)\);/.test(page), /onHold=\{holdSelect\}\s*onPaint=\{paintPick\}/.test(page),
+  // PI1 repin: Saved's Select takes every entry with its file — a reel, a whole post, a picture saved by itself (savedPick;
+  // the Copy sheet keeps Trending's `selectable` — the reels); Trending's own rule is unchanged (trending:ui-golden (p))
+  check("SP1 Saved: a paint sets entries (setPickOf; PI1: savedPick — a reel, a post, a picture); the grid gets it; the way in (hold, box, a paint's first reel) starts the Copy sheet shut", [
+    /const paintPick = \(id: string, value: boolean\) => \{\s*const r = rowById\.get\(id\);\s*if \(!r \|\| !savedPick\(r\)\) return;\s*setPicks\(\(p\) => \(p \? setPickOf\(p, id, r, value\) : p\)\);/.test(page), /onHold=\{holdSelect\}\s*onPaint=\{paintPick\}/.test(page),
     /const holdSelect = \(id: string\) => \{[\s\S]{0,260}setCopyOpen\(false\);\s*setPicks\(new Map\(\[\[id, r\]\]\)\);/.test(page),
   ], [true, true, true]);
   // the rule on Saved's state (a Map of picks): Remove / Move to… leave `new Map()` behind → out of the mode
@@ -695,6 +697,9 @@ const ISA = "33333333-3333-4333-8333-333333333333";
       return q;
     },
   } as unknown as import("@supabase/supabase-js").SupabaseClient;
+  // PI1: the probe is per instance — forget what (j)'s missing table left (each recording client answers its own); this
+  // client answers the probe → phase-bq there (the pins below: the read asks media_index, the reels' upsert the 4-column key)
+  S.resetSavedPicturesProbe();
   const db = S.dbSaved(admin);
   await db.saves(U, { folderIds: ["f1"], itemIds: [R1], generationIds: [O(1)] });
   await db.insertSaves(U, [{ folder_id: "f1", generation_id: O(1), character_id: ELENA, note: null }, { folder_id: "f1", item_id: R1, character_id: null, note: null }]);
@@ -702,10 +707,13 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   await db.ownRows(U, [O(1)], true);
   const shape = log.map((x) => `${x.table}: ${x.calls.map(([k, ...a]) => `${k}(${a.map((v) => JSON.stringify(v)).join(", ")})`).join(".")}`);
   const COLS = "id, provider_job_id, status, prompt, mode, model, params, image_urls, error, created_at, completed_at, character_id";
+  // PI1 repin: the probe first (once per instance), the read asks media_index, the reels' upsert names phase-bq's 4-column key
+  // with media_index -1 (the whole post); the outputs' upsert as before
   check("(l) the queries: saves per kind (one read each), the upserts per kind (each its own unique key; an output's item_id null), ownRows (the Feed's columns + trashed_at, not archived; lean)", shape, [
-    `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at").eq("user_id", "${U}").in("folder_id", ["f1"]).in("item_id", ["${R1}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
-    `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at").eq("user_id", "${U}").in("folder_id", ["f1"]).in("generation_id", ["${O(1)}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
-    `saved_items: upsert([{"user_id":"${U}","folder_id":"f1","item_id":"${R1}","character_id":null,"note":null}], {"onConflict":"user_id,folder_id,item_id","ignoreDuplicates":true}).select("id")`,
+    `saved_items: select("media_index").limit(0)`,
+    `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index").eq("user_id", "${U}").in("folder_id", ["f1"]).in("item_id", ["${R1}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
+    `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index").eq("user_id", "${U}").in("folder_id", ["f1"]).in("generation_id", ["${O(1)}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
+    `saved_items: upsert([{"user_id":"${U}","folder_id":"f1","item_id":"${R1}","media_index":-1,"character_id":null,"note":null}], {"onConflict":"user_id,folder_id,item_id,media_index","ignoreDuplicates":true}).select("id")`,
     `saved_items: upsert([{"user_id":"${U}","folder_id":"f1","item_id":null,"generation_id":"${O(1)}","character_id":"${ELENA}","note":null}], {"onConflict":"user_id,folder_id,generation_id","ignoreDuplicates":true}).select("id")`,
     `generations: select("${COLS}, trashed_at").eq("user_id", "${U}").is("archived_at", null).in("id", ["${O(1)}"])`,
     `generations: select("id, trashed_at").eq("user_id", "${U}").is("archived_at", null).in("id", ["${O(1)}"])`,
@@ -719,7 +727,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(l) the desktop rail: the feed variant with `saved` → Save to… right after Download original, before Open in the Studio; the row id from the key; Trending's rows as they were", [
     /const outSave = variant === "feed" && saved \? saved : null;/.test(lb), /isUuid\(item\.key\.split\("#"\)\[0\]\)/.test(lb),
     at(lb, "{LB_COPY.download}") < at(lb, '<SaveToRow key={`so:${outRow}`}') && at(lb, '<SaveToRow key={`so:${outRow}`}') < at(lb, "data-open-studio"), lb.includes('target="output"'),
-    lb.includes("{trend && saved && <SaveToRow key={`sv:${item.id}`}"), /saved=\{saved\}\s*saveCharacter=/.test(lb),
+    // PI1 repin: Trending's row remounts per SLIDE (`sv:${item.key}` — the line belongs to the picture) and hands the post + the picture
+    lb.includes("{trend && saved && <SaveToRow key={`sv:${item.key}`} itemId={item.post?.id ?? item.id} picture={item.post ?? null}"), /saved=\{saved\}\s*saveCharacter=/.test(lb),
   ], [true, true, true, true, true, true]);
   check("(l) the phone's details sheet (feed): Save to… after Download original, before Open in the Studio; Trending's two as they were", [
     /const fsaved = variant === "feed" && saved && item\.url && isUuid\(rowKey\) \? saved : null;/.test(plb),
@@ -751,6 +760,237 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /if \(bar\.rows\.length\) await dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\);\s*if \(outSet\.rows\.length\) await dlOut\.download\(outSet\.rows\);/.test(page), /useDownloadSet\("rows"\)/.test(page),
     page.indexOf("<TrendingReels") < page.indexOf('<div className="svd-outs"'), /\{ key: "output", label: SAVED_COPY\.typeOutputs \}/.test(page),
   ], [true, true, true, true, true, true, true, true]);
+}
+
+// ── (m) PI1 (2026-10-28): a picture of a post saved by itself ────────────────────────────────────────────────────────
+{
+  const { readFileSync } = await import("node:fs");
+  const P = "profile:instagram:POST7";
+  const R = "profile:instagram:REEL1";
+  const ONE = "profile:instagram:ONEPIC";
+  const img = (n: number, o: Partial<import("@/lib/trending/types").TrendingMedia> = {}) => ({ kind: "image" as const, url: `https://storage.realstagram.ai/trending/instagram/${P}/${n}.jpg`, poster_url: null, width: 1080, height: 1350, duration_seconds: null, bytes: null, content_type: "image/jpeg", ...o });
+
+  // the ONE mapping (the column 0-based ↔ the address 1-based)
+  check("(m) pictureRef: index 0-based → the address 1-based (`<id>#<n>`)", [M.pictureRef(P, 0), M.pictureRef(P, 6), M.pictureRef("-1004285810078:3649", 1)], [`${P}#1`, `${P}#7`, "-1004285810078:3649#2"]);
+  check("(m) readPictureRef: `<id>#<n>` → { id, index n − 1 }; a bare id → index -1; #0 / a leading zero / past #999 / no id / a bad id → null", [
+    M.readPictureRef(`${P}#2`), M.readPictureRef(P), M.readPictureRef("-1004285810078:3649#7"), M.readPictureRef(` ${P}#1 `),
+    M.readPictureRef(`${P}#0`), M.readPictureRef(`${P}#02`), M.readPictureRef(`${P}#1000`), M.readPictureRef("#2"), M.readPictureRef("bad id!#2"), M.readPictureRef(`${P}#2#3`), M.readPictureRef(7),
+  ], [{ id: P, index: 1 }, { id: P, index: -1 }, { id: "-1004285810078:3649", index: 6 }, { id: P, index: 0 }, null, null, null, null, null, null, null]);
+  check("(m) refOf / pictureRef ∘ readPictureRef round trip; entryIdOf (a picture's id = its address)", [
+    M.refOf(P, -1), M.refOf(P, 3), [`${P}#1`, `${P}#999`, P].map((x) => { const r = M.readPictureRef(x)!; return M.refOf(r.id, r.index); }),
+    M.entryIdOf({ item: memItem(P), slide: null }), M.entryIdOf({ item: memItem(P), slide: 2 }),
+  ], [P, `${P}#4`, [`${P}#1`, `${P}#999`, P], P, `${P}#3`]);
+  check("(m) the targets: a post `r:`, its picture `p:<id>:<index>` (0-based), an output `g:` — the post and its picture two", [
+    M.targetOf({ item_id: P, media_index: -1 }), M.targetOf({ item_id: P, media_index: 1 }), M.targetOf({ item_id: P }), M.targetOf({ item_id: null, generation_id: "g1", media_index: -1 }),
+  ], [`r:${P}`, `p:${P}:1`, `r:${P}`, "g:g1"]);
+  const frows: import("@/lib/saved/model").SavedFolderRow[] = [{ id: "a", parent_id: null, name: "Anna", sort: 0, created_at: "1" }, { id: "b", parent_id: "a", name: "pics", sort: 0, created_at: "2" }];
+  const tsaves = [{ folder_id: "a", item_id: P, media_index: -1 }, { folder_id: "a", item_id: P, media_index: 1 }, { folder_id: "b", item_id: P, media_index: 1 }, { folder_id: "b", item_id: P, media_index: 2 }];
+  const tr = M.buildTree(frows, tsaves);
+  check("(m) the tree: a post and its picture are two targets; the same picture in a folder and its subfolder counted once", [tr.map((f) => `${f.name}=${f.own}/${f.total}`), tr[0].children.map((f) => `${f.name}=${f.own}/${f.total}`), M.treeMeta(tsaves, frows)], [
+    ["Anna=2/3"], ["pics=2/2"], { reels: 3, folders: 2, outputs: 0 },
+  ]);
+  // the bodies: `<id>#<n>` in the same `ids` list
+  const F = "abcdefab-1111-4111-8111-111111111111";
+  const G = "abcdefab-2222-4222-8222-222222222222";
+  check("(m) the bodies take `<id>#<n>` beside the bare ids (deduped as given); #0 / a bad picture → the ids' words (which name `<id>#<n>`)", [
+    M.readSaveBody({ folder_id: F, ids: [`${P}#2`, P, `${P}#2`, `-1004285810078:3649#7`] }), M.readMoveBody({ from: F, to: G, ids: [`${P}#3`] }), M.readUnsaveBody({ folder_id: null, ids: [`${P}#1`, P] }),
+    M.readSaveBody({ folder_id: F, ids: [`${P}#0`] }), M.readUnsaveBody({ folder_id: F, ids: [`${P}#x`] }), M.SAVED_ERR.badIds(200),
+  ], [
+    { ok: { folder_id: F, ids: [`${P}#2`, P, "-1004285810078:3649#7"], generation_ids: [], character_id: null, note: null } }, { ok: { from: F, to: G, ids: [`${P}#3`], generation_ids: [] } }, { ok: { folder_id: null, ids: [`${P}#1`, P], generation_ids: [] } },
+    { error: M.SAVED_ERR.badIds(200) }, { error: M.SAVED_ERR.badIds(200) }, 'ids: 1–200 trending item ids (as list_trending / get_trending_item give them), or "<id>#<n>" for picture n of a post.',
+  ]);
+  check("(m) the words", [M.SAVED_COPY.thisPicture, M.SAVED_COPY.wholePost, M.SAVED_COPY.pictureRow, M.SAVED_COPY.pictureOf(3, 7), M.SAVED_ERR.picturesMissing], [
+    "This picture", "Whole post", "Picture", "3 of 7 in the post", "Saved pictures are being set up — the migration is not applied yet",
+  ]);
+
+  // over the memory (phase-bq applied)
+  const db = new MemSaved();
+  db.characters.set(ELENA, U);
+  db.store.set(P, memItem(P, { type: "carousel", author_handle: "@lena.moves", created_at: "2026-10-04T10:00:00.000Z", media: [img(0), img(1, { kind: "video", url: `https://storage.realstagram.ai/trending/instagram/${P}/1.mp4`, duration_seconds: 7, content_type: "video/mp4" }), img(2), img(3)] }));
+  db.store.set(R, memItem(R, { author_handle: "@maya.daily", media: [{ ...memItem(R).media[0], duration_seconds: 12 }] }));
+  db.store.set(ONE, memItem(ONE, { type: "carousel", author_handle: "@jules", media: [img(0)] }));
+  const A = await S.createFolder(db, U, "pi1", null);
+  const B = await S.createFolder(db, U, "b", A.id);
+  const s1 = await S.saveItems(db, U, A.id, [`${P}#2`], ELENA, "the pose");
+  check("(m) save `<id>#2`: one pointer, media_index 1 (0-based), the For + the note kept; the post's copy asked for", [s1.saved, s1.already, s1.missing, db.saveRows.map((x) => [x.item_id, x.media_index, x.character_id === ELENA, x.note]), db.asked], [1, 0, [], [[P, 1, true, "the pose"]], [P]]);
+  const s2 = await S.saveItems(db, U, A.id, [`${P}#2`]);
+  check("(m) the same picture again in the same folder: already (no second pointer)", [s2.saved, s2.already, db.saveRows.length], [0, 1, 1]);
+  const s3 = await S.saveItems(db, U, A.id, [P, `${ONE}#1`]);
+  check("(m) the whole post beside its picture: two pointers in one folder; a single photo's `#1` saves too", [s3.saved, db.saveRows.filter((x) => x.item_id === P).map((x) => x.media_index).sort(), db.saveRows.find((x) => x.item_id === ONE)?.media_index], [2, [-1, 1], 0]);
+  const s4 = await S.saveItems(db, U, A.id, [`${P}#5`, `${R}#1`, `${ONE}#2`, "profile:instagram:NOPE#1", "profile:instagram:NOPE"]);
+  check("(m) missing (as given): a picture past the post's end, a reel's `#1` (not a post), a single photo's #2, a post the store lacks — nothing written", [s4.saved, s4.already, s4.missing, db.saveRows.length], [
+    0, 0, [`${P}#5`, `${R}#1`, `${ONE}#2`, "profile:instagram:NOPE#1", "profile:instagram:NOPE"], 3,
+  ]);
+  check("(m) a second folder takes the same picture (once per folder)", [(await S.saveItems(db, U, B.id, [`${P}#2`, `${P}#3`])).saved, db.saveRows.filter((x) => x.item_id === P && x.media_index === 1).length], [2, 2]);
+
+  const la = await S.listSaved(db, U, A.id);
+  check("(m) the list: one entry per target — the post (slide null) and its picture (slide 1) apart; saved newest first", la.entries.map((e) => [e.item.id === P ? "P" : "ONE", e.slide]), [["ONE", 0], ["P", null], ["P", 1]]);
+  check("(m) a picture entry's saves (its own pointer's folder / For / note)", la.entries.find((e) => e.slide === 1)!.saves.map((x) => [x.folder, x.character_id === ELENA, x.note]), [["pi1", true, "the pose"]]);
+  const lr = await S.listSaved(db, U, A.id, { recursive: true });
+  check("(m) with the subfolder: the same picture in both folders = ONE entry with two saves; #3 its own", [lr.entries.map((e) => `${e.item.id === P ? "P" : "ONE"}:${e.slide}:${e.saves.length}`)], [["P:2:1", "P:1:2", "ONE:0:1", "P:null:1"]]);
+  check("(m) Type: a picture is its post's (Carousels); Reels leaves it out", [(await S.listSaved(db, U, A.id, { filters: { type: "carousel" } })).entries.length, (await S.listSaved(db, U, A.id, { filters: { type: "reel" } })).entries.length], [3, 0]);
+  check("(m) Length: a picture is its own file's (the video slide's 7 s; a photo 0; the post its first file's)", (await S.listSaved(db, U, A.id, { recursive: true, filters: { sort: "length" } })).entries.map((e) => `${e.item.id === P ? "P" : "ONE"}:${e.slide}`), ["P:1", "ONE:0", "P:null", "P:2"]);
+  const t1 = await S.tree(db, U);
+  check("(m) the tree / the meta: a picture counts as one target (pi1 = the post, its #2, ONE#1 + b's #3 → 4; b 2)", [t1.folders.map((f) => `${f.name}=${f.own}/${f.total}`), t1.folders[0].children.map((f) => `${f.name}=${f.own}/${f.total}`), t1.reels], [["pi1=3/4"], ["b=2/2"], 4]);
+  check("(m) holding: the EXACT pointer — `#2` in both folders, the bare post in pi1 only, `#4` nowhere; a set of two counts both", [
+    await S.holding(db, U, [`${P}#2`]), await S.holding(db, U, [P]), await S.holding(db, U, [`${P}#4`]), await S.holding(db, U, [P, `${P}#2`]),
+  ].map((h) => Object.entries(h).map(([k, v]) => `${k === A.id ? "pi1" : "b"}=${v}`).sort()), [["b=1", "pi1=1"], ["pi1=1"], [], ["b=1", "pi1=2"]]);
+  check("(m) savedCounts (Trending's bookmark): per post, distinct folders — the post + its picture in pi1, #2 + #3 in b → 2", [(await S.savedCounts(db, U, [P])).get(P), (await S.savedCounts(db, U, [ONE])).get(ONE)], [2, 1]);
+
+  const C = await S.createFolder(db, U, "c", null);
+  const mv = await S.moveItems(db, U, A.id, C.id, [`${P}#2`]);
+  check("(m) move `<id>#2`: that pointer only — the whole post stays in pi1", [mv.moved, mv.already, db.saveRows.filter((x) => x.item_id === P && x.folder_id === A.id).map((x) => x.media_index), db.saveRows.filter((x) => x.folder_id === C.id).map((x) => x.media_index)], [1, 0, [-1], [1]]);
+  await S.saveItems(db, U, C.id, [P]);
+  const mv2 = await S.moveItems(db, U, A.id, C.id, [P, `${ONE}#1`]);
+  check("(m) move the bare post into a folder that holds it: its old pointer goes (already); the picture there untouched", [mv2.moved, mv2.already, db.saveRows.filter((x) => x.folder_id === C.id && x.item_id === P).map((x) => x.media_index).sort(), db.saveRows.some((x) => x.folder_id === A.id)], [1, 1, [-1, 1], false]);
+  const un = await S.unsave(db, U, C.id, [P]);
+  check("(m) unsave the bare post: the whole post's pointer only (its picture stays)", [un.removed, db.saveRows.filter((x) => x.folder_id === C.id).map((x) => `${x.item_id === P ? "P" : "ONE"}:${x.media_index}`).sort()], [1, ["ONE:0", "P:1"]]);
+  const un2 = await S.unsave(db, U, null, [`${P}#2`]);
+  check("(m) unsave `<id>#2` from every folder: each of its pointers (c's, b's) — #3 and the store untouched", [un2.removed, db.saveRows.filter((x) => x.item_id === P).map((x) => x.media_index), db.store.has(P)], [2, [2], true]);
+  // a re-scrape with fewer files: the picture left out, its pointer kept
+  db.store.set(P, { ...db.store.get(P)!, media: db.store.get(P)!.media.slice(0, 2) });
+  check("(m) a picture the post no longer has: left out of the list, its pointer kept (originals are sacred)", [(await S.listSaved(db, U, B.id)).entries.length, db.saveRows.some((x) => x.item_id === P && x.media_index === 2)], [0, true]);
+  check("(m) delete with force: pointers only (the picture's too), the store untouched", [await S.deleteFolder(db, U, A.id, true), db.store.size], [{ folders: 2, unsaved: 1 }, 3]);
+
+  // before phase-bq (the memory's switch): every pointer reads whole; a picture is refused in its words, a whole post saves
+  const m2 = new MemSaved();
+  m2.store.set(P, memItem(P, { type: "carousel", media: [img(0), img(1), img(2)] }));
+  m2.pictures = false;
+  const F2 = await S.createFolder(m2, U, "old", null);
+  const miss = async (p: Promise<unknown>) => {
+    try {
+      await p;
+      return null;
+    } catch (e) {
+      return [e instanceof S.SavedMissingError, (e as Error).message];
+    }
+  };
+  check("(m) before phase-bq: a save / a move / an unsave naming a picture → SavedMissingError in the pictures' words, nothing written", [
+    await miss(S.saveItems(m2, U, F2.id, [`${P}#2`])), await miss(S.moveItems(m2, U, F2.id, (await S.createFolder(m2, U, "x", null)).id, [`${P}#2`])), await miss(S.unsave(m2, U, F2.id, [P, `${P}#1`])), m2.saveRows.length,
+  ], [[true, M.SAVED_ERR.picturesMissing], [true, M.SAVED_ERR.picturesMissing], [true, M.SAVED_ERR.picturesMissing], 0]);
+  const w = await S.saveItems(m2, U, F2.id, [P]);
+  check("(m) … a whole post saves as before (once per folder); the reads answer media_index -1", [w.saved, (await S.saveItems(m2, U, F2.id, [P])).already, (await m2.saves(U)).map((x) => x.media_index), (await S.listSaved(m2, U, F2.id)).entries.map((e) => e.slide)], [1, 1, [-1], [null]]);
+  const { savedFail } = await import("@/lib/saved/route");
+  const r503 = savedFail(new S.SavedMissingError(M.SAVED_ERR.picturesMissing));
+  check("(m) … the routes answer 503 { error: the pictures' words, setup: true } (never a 500; the tables' own words unchanged)", [r503.status, await r503.json(), await savedFail(new S.SavedMissingError()).json()], [
+    503, { error: M.SAVED_ERR.picturesMissing, setup: true }, { error: M.SAVED_ERR.missing, setup: true },
+  ]);
+
+  // the queries: the probe, the four-column upsert, the fallback without the column, the 42P10 retry
+  type Call = [string, ...unknown[]];
+  const recorder = (answer: (table: string, calls: Call[], n: number) => { data?: unknown; error?: unknown }) => {
+    const log: { table: string; calls: Call[] }[] = [];
+    const admin = {
+      from(table: string) {
+        const calls: Call[] = [];
+        log.push({ table, calls });
+        const q: Record<string, unknown> = {};
+        for (const k of ["select", "eq", "in", "is", "not", "order", "range", "limit", "upsert", "delete", "update"]) q[k] = (...a: unknown[]) => (calls.push([k, ...a]), q);
+        (q as { then: unknown }).then = (res: (v: unknown) => void) => res({ data: [], error: null, ...answer(table, calls, log.length) });
+        return q;
+      },
+    } as unknown as import("@supabase/supabase-js").SupabaseClient;
+    return { admin, log };
+  };
+  const shape = (log: { table: string; calls: Call[] }[]) => log.map((x) => `${x.table}: ${x.calls.map(([k, ...a]) => `${k}(${a.map((v) => JSON.stringify(v)).join(", ")})`).join(".")}`);
+  const NOCOL = { code: "42703", message: "column saved_items.media_index does not exist" };
+  const isProbe = (calls: Call[]) => calls.length === 2 && calls[0][0] === "select" && calls[0][1] === "media_index";
+  {
+    S.resetSavedPicturesProbe();
+    const { admin, log } = recorder((_t, calls) => (calls.some((c) => c[0] === "range") ? { data: [{ id: "s1", folder_id: "f1", item_id: P, generation_id: null, media_index: 2, character_id: null, note: null, sort: 0, created_at: "2026-10-28T09:00:00Z" }] } : {}));
+    const db2 = S.dbSaved(admin);
+    const got = await db2.saves(U, { folderIds: ["f1"], itemIds: [P] });
+    await db2.insertSaves(U, [{ folder_id: "f1", item_id: P, media_index: 1, character_id: null, note: null }, { folder_id: "f1", item_id: R, character_id: null, note: null }]);
+    check("(m) the column there: ONE probe, the read asks media_index (the row's answered as is), the reels' upsert on (user, folder, item, media_index) with each row's index (-1 = the whole post)", [shape(log), got.map((x) => x.media_index), await db2.picturesReady()], [[
+      `saved_items: select("media_index").limit(0)`,
+      `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index").eq("user_id", "${U}").in("folder_id", ["f1"]).in("item_id", ["${P}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
+      `saved_items: upsert([{"user_id":"${U}","folder_id":"f1","item_id":"${P}","media_index":1,"character_id":null,"note":null},{"user_id":"${U}","folder_id":"f1","item_id":"${R}","media_index":-1,"character_id":null,"note":null}], {"onConflict":"user_id,folder_id,item_id,media_index","ignoreDuplicates":true}).select("id")`,
+    ], [2], true]);
+  }
+  {
+    S.resetSavedPicturesProbe();
+    const { admin, log } = recorder((_t, calls) => (isProbe(calls) ? { error: NOCOL } : calls.some((c) => c[0] === "range") ? { data: [{ id: "s1", folder_id: "f1", item_id: P, generation_id: null, character_id: null, note: null, sort: 0, created_at: "2026-10-28T09:00:00Z" }] } : {}));
+    const db2 = S.dbSaved(admin);
+    const got = await db2.saves(U, { folderIds: ["f1"] });
+    await db2.insertSaves(U, [{ folder_id: "f1", item_id: P, character_id: null, note: null }]);
+    let refused: unknown = null;
+    try {
+      await db2.insertSaves(U, [{ folder_id: "f1", item_id: P, media_index: 1, character_id: null, note: null }]);
+    } catch (e) {
+      refused = e;
+    }
+    await db2.saves(U, { folderIds: ["f1"] });
+    check("(m) no column (phase-bq not applied): one probe — kept for the minute (the second read asks no probe), the read leaves media_index out (every pointer -1), a whole post upserts on the old (user, folder, item) without the column, a picture → SavedMissingError before any write", [
+      shape(log), got.map((x) => x.media_index), refused instanceof S.SavedMissingError && (refused as Error).message, log.filter((x) => x.calls.some((c) => c[0] === "upsert")).length,
+    ], [[
+      `saved_items: select("media_index").limit(0)`,
+      `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at").eq("user_id", "${U}").in("folder_id", ["f1"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
+      `saved_items: upsert([{"user_id":"${U}","folder_id":"f1","item_id":"${P}","character_id":null,"note":null}], {"onConflict":"user_id,folder_id,item_id","ignoreDuplicates":true}).select("id")`,
+      `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at").eq("user_id", "${U}").in("folder_id", ["f1"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
+    ], [-1], M.SAVED_ERR.picturesMissing, 1]);
+    // a minute on: asked again (and phase-bq is there now)
+    const realNow = Date.now;
+    Date.now = () => realNow() + 61_000;
+    try {
+      const { admin: a2, log: l2 } = recorder(() => ({}));
+      await S.dbSaved(a2).saves(U, { folderIds: ["f1"] });
+      check("(m) … a minute on, the probe is asked again (phase-bq applied since → the read asks media_index)", [shape(l2)[0], shape(l2)[1]?.includes(`created_at, media_index")`)], [`saved_items: select("media_index").limit(0)`, true]);
+    } finally {
+      Date.now = realNow;
+    }
+  }
+  {
+    // phase-bq applied inside the probe's minute: the old key is gone (42P10) → asked again, written on the new key
+    S.resetSavedPicturesProbe();
+    let probes = 0;
+    const { admin, log } = recorder((_t, calls) => {
+      if (isProbe(calls)) return ++probes === 1 ? { error: NOCOL } : {};
+      const up = calls.find((c) => c[0] === "upsert");
+      if (up && (up[2] as { onConflict: string }).onConflict === "user_id,folder_id,item_id") return { error: { code: "42P10", message: "there is no unique or exclusion constraint matching the ON CONFLICT specification" } };
+      return up ? { data: [{ id: "n1" }] } : {};
+    });
+    const n = await S.dbSaved(admin).insertSaves(U, [{ folder_id: "f1", item_id: P, character_id: null, note: null }]);
+    const steps = log.map((x) => {
+      const up = x.calls.find((c) => c[0] === "upsert");
+      return up ? `upsert ${(up[2] as { onConflict: string }).onConflict} media_index=${JSON.stringify((up[1] as { media_index?: number }[]).map((r) => r.media_index ?? null))}` : isProbe(x.calls) ? "probe" : "read";
+    });
+    check("(m) phase-bq applied within the minute: the old key's 42P10 → the probe asked again → the write on (user, folder, item, media_index) with -1; one save", [n, steps], [1, [
+      "probe", "upsert user_id,folder_id,item_id media_index=[null]", "probe", "upsert user_id,folder_id,item_id,media_index media_index=[-1]",
+    ]]);
+    S.resetSavedPicturesProbe();
+  }
+
+  // the wiring (the sources)
+  const src = (file: string) => readFileSync(file, "utf8");
+  const page = src("src/components/saved/SavedPage.tsx");
+  const lb = src("src/components/lightbox/Lightbox.tsx");
+  const plb = src("src/components/lightbox/PhoneLightbox.tsx");
+  check("(m) the Saved page: one row per ENTRY (item.id = the entry's id), savedPick for the set / the hold / the paint / Select all, the Copy sheet's reels only, a picture's tile = media[slide] + its corner, the lightbox items per entry, the keys through entryOfLbKey / lbKeyOfEntry", [
+    /type EntryRow = ReelRow & \{ post: string; slide: number \| null \};/.test(page), /item: id === r\.item\.id \? r\.item : \{ \.\.\.r\.item, id \}, post: r\.item\.id, slide: e\.slide/.test(page),
+    /setBarOf\(selected, [^\n]*, shown, savedPick\)/.test(page), /const copyRows = bar\.rows\.filter\(selectable\);/.test(page), /copyN=\{copyRows\.length\}/.test(page),
+    /tileOf\(r, char, chars, \{ phone, slide: r\.slide \}\)/.test(page), /const m = r\.item\.media\[r\.slide \?\? 0\];/.test(page), /pick: savedPick\(r\),/.test(page),
+    /lbItemsOfEntry\(real, r\.slide\)/.test(page), /onOpen=\{\(id\) => setOpenKey\(lbKeyOfEntry\(id\)\)\}/.test(page), /openKey=\{openKey \? entryOfLbKey\(openKey\) : null\}/.test(page),
+    /if \(bar\.rows\.length\) await dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\);/.test(page), /download\(it\.post\?\.id \?\? entryOfLbKey\(it\.key\), it\.post\?\.index \?\? 0\)/.test(page),
+  ], Array(13).fill(true));
+  check("(m) the lightboxes: Trending's Save to… hands the post + the picture (the switch), remounts per slide; the Saved rows take the item's id (a picture's address)", [
+    lb.includes("<SaveToRow key={`sv:${item.key}`} itemId={item.post?.id ?? item.id} picture={item.post ?? null}"), lb.includes("<SavedInRows key={`in:${item.id}`} itemId={item.id} ctx={saved} />"),
+    (plb.match(/\{saved && <SaveToRow key=\{`sv:\$\{item\.key\}`\} phone itemId=\{item\.post\?\.id \?\? item\.id\} picture=\{item\.post \?\? null\}/g) ?? []).length,
+  ], [true, true, 2]);
+  const { createElement: h } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const SP = await import("@/components/saved/SavePicker");
+  const noop = () => {};
+  const ph = renderToStaticMarkup(h(SP.default, { mode: { kind: "save", ids: [P], characterId: null, slide: { post: P, index: 1 } }, anchor: null, phone: true, onClose: noop, onDone: noop }));
+  const plain = renderToStaticMarkup(h(SP.default, { mode: { kind: "save", ids: [P], characterId: null }, anchor: null, phone: true, onClose: noop, onDone: noop }));
+  check("(m) the picker on a post's slide: the switch This picture (on) · Whole post at its head (the seg look); without a slide — a reel — no switch", [
+    /data-picture-switch="picture"/.test(ph), /<div class="sw"><div class="tr-sg ph" role="group" aria-label="What to save" data-seg="What to save"[^>]*><button type="button" class="on" aria-pressed="true"[^>]*data-key="picture">This picture<\/button><button type="button" aria-pressed="false"[^>]*data-key="post">Whole post<\/button><\/div><\/div>/.test(ph),
+    /data-picture-switch|What to save/.test(plain),
+  ], [true, true, false]);
+  const picker = src("src/components/saved/SavePicker.tsx");
+  check("(m) the picker's ids follow the switch (`<id>#<n>` by pictureRef, or the post); the desktop's switch sits in the head", [
+    /slide \? \[whole \? slide\.post : pictureRef\(slide\.post, slide\.index\)\] : mode\.ids/.test(picker), /\{n > 1 && <span className="n">[^\n]*\n\s*\{sw\}\n\s*<\/div>/.test(picker),
+  ], [true, true]);
+  check("(m) the clip pickers skip a picture saved by itself (a Studio source from Saved: not in this slice)", /if \(typeof e\.slide === "number"\) continue;/.test(src("src/components/run/clipSources.ts")), true);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

@@ -589,6 +589,22 @@ section("DM slice ST1 (round 10 §8): Do manually in the Studio — the row, its
     DM.manualTargetOf({ key: "-100:77#2", video: false }, null), DM.manualRowOf({ kind: "photo", id: "-100:77" }, forEl).href,
     DM.manualTargetOf({ key: REEL, video: true }, REEL), DM.manualTargetOf({ key: "story-1", video: false }, null), DM.manualTargetOf({ key: REEL, video: true }, null),
   ], [{ kind: "photo", id: "-100:77" }, `/studio?mode=carousel&photo=${encodeURIComponent("trending:-100:77")}&for=${ELENA}`, { kind: "reel", id: REEL }, null, null]);
+  // PI1 (2026-10-28 — opus5-changes/2026-10-28-saved-pictures/BRIEF.md §E): Do manually opens the slide you look at
+  check("DM PI1 a post's slide (`post`) → that picture (index 0-based), the first and a single photo too; a video slide → nothing; no `post` (a highlight's story) → as before", [
+    DM.manualTargetOf({ key: "-100:77#2", video: false, post: { id: "-100:77", index: 2 } }, null), DM.manualTargetOf({ key: "-100:77", video: false, post: { id: "-100:77", index: 0 } }, null),
+    DM.manualTargetOf({ key: "-100:77#1", video: true, post: { id: "-100:77", index: 1 } }, null), DM.manualTargetOf({ key: "hl-1#3", video: false }, null),
+  ], [{ kind: "photo", id: "-100:77", index: 2 }, { kind: "photo", id: "-100:77", index: 0 }, null, { kind: "photo", id: "hl-1" }]);
+  const SVx = await import("@/components/studio/studioView");
+  const CVx = await import("@/components/studio/carouselView");
+  const pr = DM.manualRowOf({ kind: "photo", id: "-100:77", index: 1 }, forEl);
+  check("DM PI1 the address carries the picture, 1-based (photo=trending:<id>#2) — the Studio reads it back (media[1]); the hint names it", [
+    pr.href, SVx.readStudioParams(pr.href.slice(pr.href.indexOf("?"))).photo, CVx.splitPick(SVx.readStudioParams(pr.href.slice(pr.href.indexOf("?"))).photo!.id), pr.hint,
+    DM.manualRowOf({ kind: "photo", id: "-100:77", index: 0 }, null).href, DM.manualRowOf({ kind: "photo", id: "-100:77" }, null).href,
+  ], [
+    `/studio?mode=carousel&photo=${encodeURIComponent("trending:-100:77#2")}&for=${ELENA}`, { source: "trending", id: "-100:77#2" }, { id: "-100:77", n: 2 },
+    "Opens the Studio with picture 2 of this post, for Elena/Valentine. It asks nothing here, and nothing is spent until you press Run there.",
+    `/studio?mode=carousel&photo=${encodeURIComponent("trending:-100:77#1")}`, `/studio?mode=carousel&photo=${encodeURIComponent("trending:-100:77")}`,
+  ]);
   const ph = renderToStaticMarkup(h(DM.DoManuallyPhone, { target: { kind: "reel", id: REEL }, forChar: forEl } as never));
   check("DM the phone's row: the sheet's 48 px outline (ol big), the same words and address", [/<a class="ol big mk-man"/.test(ph), />Do manually in the Studio<\/a>/.test(ph), ph.includes("/studio?mode=video&amp;reel=")], [true, true, true]);
   // the rows' place: under Copy this reel…, above Download original (desktop rail); above Download original (phone sheet)
@@ -634,8 +650,9 @@ section("SV1 the lightbox's Save to… row (under Do manually), its line after a
   const lb = readFileSync("src/components/lightbox/Lightbox.tsx", "utf8");
   const plb = readFileSync("src/components/lightbox/PhoneLightbox.tsx", "utf8");
   const at = (src: string, needle: string) => src.indexOf(needle);
+  // PI1 repin: Trending's Save to… remounts per slide (`sv:${item.key}` — its line belongs to the picture)
   check("SV the desktop rail: Do manually → Save to… → the Saved rows → Download original; only with `saved`", [
-    at(lb, "<DoManuallyRow target={manualTarget}") < at(lb, "<SaveToRow key={`sv:${item.id}`}") && at(lb, "<SaveToRow key={`sv:${item.id}`}") < at(lb, "<SavedInRows") && at(lb, "<SavedInRows") < at(lb, "{LB_COPY.download}"),
+    at(lb, "<DoManuallyRow target={manualTarget}") < at(lb, "<SaveToRow key={`sv:${item.key}`}") && at(lb, "<SaveToRow key={`sv:${item.key}`}") < at(lb, "<SavedInRows") && at(lb, "<SavedInRows") < at(lb, "{LB_COPY.download}"),
     lb.includes("{trend && saved && <SaveToRow"),
   ], [true, true]);
   check("SV the phone's details sheets: Save to… after Do manually, above Download original (a reel's and a post's)", [

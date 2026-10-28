@@ -15,6 +15,10 @@
 //      resolved; neither list → refused; one count over both kinds; another owner's job / an unknown id → missing),
 //      list_saved's outputs (jobCompact + saves) + output_count + type "output", list_saved_folders' reels / outputs, a
 //      job in Trash hidden and back after feed_restore, delete with force keeps every job
+//   F  PI1 (2026-10-28) a picture of a post by itself: tools/list (the ids' words name `<id>#<n>`, 1-based), save_items
+//      { ids: ["<id>#2"] } (its own pointer; again = already; past the end / #0 → missing / a schema refusal), list_saved's
+//      picture / pictures (the post and its picture two items), list_saved_folders counting it, move_saved / unsave_items
+//      on that exact save (the whole post's untouched); before phase-bq: refused in the pictures' words, a whole post saves
 //                                                                       npm run mcp:saved-golden   (exit 0 = all passed)
 globalThis.fetch = (async (input: unknown) => {
   throw new Error(`the golden tried the network: ${String(input).slice(0, 80)}`);
@@ -132,7 +136,8 @@ const keys = (o: Any) => (o && typeof o === "object" ? Object.keys(o) : null);
   // SO1 repin: + outputs (the saved jobs) and output_count
   check("B list_saved: {folder, recursive, items, outputs, count, output_count, total}", [ls.err, keys(ls.body)], [false, ["folder", "recursive", "items", "outputs", "count", "output_count", "total"]]);
   const r1 = ls.body.items.find((x: Any) => x.id === R1);
-  check("B list_saved's item: id · type · handle · seconds · folder · also_in? · for · note · done_for · saved_at", keys(r1), ["id", "type", "handle", "seconds", "folder", "for", "note", "done_for", "saved_at"]);
+  // PI1 repin: + picture (n, 1-based — null = the whole post / a reel) and pictures (the post's count) after type
+  check("B list_saved's item: id · type · picture · pictures · handle · seconds · folder · also_in? · for · note · done_for · saved_at", [keys(r1), r1.picture, r1.pictures], [["id", "type", "picture", "pictures", "handle", "seconds", "folder", "for", "note", "done_for", "saved_at"], null, 1]);
   check("C list_saved: for {id, name}, the note, done_for (a mark by hand), the length", [r1.for, r1.note, r1.done_for, r1.seconds, r1.handle], [{ id: ELENA, name: "Elena/Valentine" }, "slow", [ELENA], 9, "@lena.moves"]);
   const lsAll = await call("list_saved", {});
   const r1all = lsAll.body.items.find((x: Any) => x.id === R1);
@@ -278,6 +283,48 @@ const keys = (o: Any) => (o && typeof o === "object" ? Object.keys(o) : null);
   const gens = trash.gens.size;
   const del = await call("delete_saved_folder", { id: "Jobs", force: true });
   check("E delete_saved_folder force: the saves go, every job stays", [del.body.unsaved, trash.gens.size === gens], [2, true]);
+}
+
+// ── F. PI1 (2026-10-28): a picture of a post saved by itself ─────────────────────────────────────────────────────────
+{
+  const P = "profile:instagram:POST7";
+  const img = (n: number) => ({ kind: "image" as const, url: `https://storage.realstagram.ai/trending/instagram/${P}/${n}.jpg`, poster_url: null, width: 1080, height: 1350, duration_seconds: null, bytes: null, content_type: "image/jpeg" });
+  mem.store.set(P, memItem(P, { type: "carousel", author_handle: "@lena.moves", media: [img(0), img(1), img(2)] }));
+  const list = await client.listTools();
+  const tool = (n: string) => (list.tools as Any[]).find((x) => x.name === n);
+  check("F tools/list: save_items / unsave_items / move_saved — the ids' words name \"<id>#<n>\" (1-based, as the lightbox shows it); the pattern takes it", ["save_items", "unsave_items", "move_saved"].map((n) => {
+    const ids = tool(n).inputSchema.properties.ids;
+    const re = new RegExp(ids.items.pattern);
+    return [/"<id>#<n>" for picture n of a post \(1-based, as the lightbox shows it\)/.test(ids.description), re.test(`${P}#2`), re.test(P), re.test(`${P}#0`)];
+  }), [[true, true, true, false], [true, true, true, false], [true, true, true, false]]);
+  check("F tools/list: list_saved describes picture / pictures; save_items names a post's picture", [/picture \(n, 1-based/.test(tool("list_saved").description), /pictures \(the post's count\)/.test(tool("list_saved").description), /one picture of a post, "<id>#<n>"/.test(tool("save_items").description)], [true, true, true]);
+
+  const s1 = await call("save_items", { folder: "Pics", ids: [`${P}#2`] });
+  check("F save_items { ids: [\"<id>#2\"] }: saved, its own pointer (media_index 1 — 0-based in the column)", [s1.err, s1.body.saved, s1.body.already, s1.body.missing, mem.saveRows.filter((x) => x.item_id === P).map((x) => x.media_index)], [false, 1, 0, [], [1]]);
+  const s2 = await call("save_items", { folder: "Pics", ids: [`${P}#2`, P, `${P}#4`] });
+  check("F again + the whole post + a picture past the end: already 1, saved 1 (two pointers now), missing the #4", [s2.body.saved, s2.body.already, s2.body.missing, mem.saveRows.filter((x) => x.item_id === P).map((x) => x.media_index).sort()], [1, 1, [`${P}#4`], [-1, 1]]);
+  const bad = await call("save_items", { folder: "Pics", ids: [`${P}#0`] });
+  check("F `#0` is not an address: a schema refusal (isError), nothing saved", [bad.err, mem.saveRows.filter((x) => x.item_id === P).length], [true, 2]);
+  const ls = await call("list_saved", { folder: "Pics" });
+  check("F list_saved: the post and its picture are two items — picture null / 2, pictures 3 each", ls.body.items.map((x: Any) => [x.id, x.picture, x.pictures, x.type]), [[P, null, 3, "carousel"], [P, 2, 3, "carousel"]]);
+  const lf = await call("list_saved_folders");
+  check("F list_saved_folders: Pics holds 2 (the post + its picture)", [lf.body.folders.find((f: Any) => f.path === "Pics")?.reels, lf.body.folders.find((f: Any) => f.path === "Pics")?.own], [2, 2]);
+  const mv = await call("move_saved", { from: "Pics", to: "Pics/b", ids: [`${P}#2`] });
+  check("F move_saved `<id>#2`: that save only — the whole post stays in Pics", [mv.err, mv.body.moved, mv.body.already, mv.body.to.path, (await call("list_saved", { folder: "Pics" })).body.items.map((x: Any) => x.picture)], [false, 1, 0, "Pics/b", [null]]);
+  const again = await call("save_items", { folder: "Pics/b", ids: [`${P}#2`] });
+  check("F the real route's twin: `<id>#2` into Pics/b again → already", [again.body.saved, again.body.already], [0, 1]);
+  const un0 = await call("unsave_items", { folder: "Pics/b", ids: [P] });
+  check("F unsave_items with the bare post in Pics/b: nothing (its picture's save is not the post's)", [un0.body.removed, mem.saveRows.filter((x) => x.item_id === P).length], [0, 2]);
+  const un = await call("unsave_items", { folder: "Pics/b", ids: [`${P}#2`] });
+  check("F unsave_items `<id>#2`: that save only; the store untouched", [un.body, mem.saveRows.filter((x) => x.item_id === P).map((x) => x.media_index), mem.store.has(P)], [{ folder: "Pics/b", removed: 1 }, [-1], true]);
+  // before phase-bq
+  mem.pictures = false;
+  const m1 = await call("save_items", { folder: "Pics", ids: [`${P}#3`] });
+  const m2 = await call("save_items", { folder: "Pics/b", ids: [P] });
+  check("F before phase-bq: a picture refused in its words (isError), nothing written; a whole post saves as before", [m1.err, m1.text, m2.err, m2.body.saved, mem.saveRows.filter((x) => x.item_id === P).length], [true, "Saved pictures are being set up — the migration is not applied yet", false, 1, 2]);
+  mem.pictures = true;
+  const del = await call("delete_saved_folder", { id: "Pics", force: true });
+  check("F delete_saved_folder force: the saves go (the post's two), the post stays in the store", [del.body.unsaved, mem.store.has(P)], [2, true]);
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

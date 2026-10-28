@@ -5,9 +5,10 @@ import { SAVED_ERR } from "@/lib/saved/model";
 import { SavedMissingError, SavedRefusal } from "@/lib/saved/store";
 import { TrashMissingError } from "@/lib/saved/trash";
 
-/** a refusal → its status + words; the tables missing → 503 { error, setup: true } (the tab: "Saved is being set up") */
+/** a refusal → its status + words; the tables missing → 503 { error, setup: true } (the tab: "Saved is being set up");
+ *  PI1: a picture named before phase-bq → the same 503 with the pictures' words (SAVED_ERR.picturesMissing) */
 export function savedFail(err: unknown): NextResponse {
-  if (err instanceof SavedMissingError) return NextResponse.json({ error: SAVED_ERR.missing, setup: true }, { status: 503 });
+  if (err instanceof SavedMissingError) return NextResponse.json({ error: err.message || SAVED_ERR.missing, setup: true }, { status: 503 });
   if (err instanceof SavedRefusal) return NextResponse.json({ error: err.message }, { status: err.status });
   return failed(err);
 }

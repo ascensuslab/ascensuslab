@@ -347,6 +347,11 @@ this budget". Then the floors can go (or stay harmless).
   Feed's tiles and an `In:` row in the Feed's lightbox; drag an output tile onto a Saved folder; History's lightbox
   `Save to…`; a folder's outputs on Trending's profile pages; saved outputs as a Studio source; the Saved outputs' names /
   ids through `useFeedRuns` (today the row's own, as the Trash — no Open workflow row). docs/SAVED.md "Not done / open".
+- **PI1 follow-ups (2026-10-28 — a picture of a post by itself; not in the slice, each on Daniel's word):** Recreate's
+  slide-1 rule (a set of POSTS — AR3; a picture saved alone is not a Recreate input); picking single pictures in
+  Trending's grid (the tile is the post — a picture is saved from the lightbox); a saved picture as a Studio source from
+  the Saved tab (the clip pickers skip picture entries; the photo picker's Trending tab is the post's slides); the Feed /
+  History (their outputs are rows — SO1). opus5-changes/2026-10-28-saved-pictures/NOTES.md "Not in this slice".
 
 - **Feed lag (LG1 follow-ups, 2026-10-28 — not in the slice, each on Daniel's word):** a lean `ROW_COLUMNS` for the Feed's
   hydrate (params is ≈ 80 % of the bytes — the mount's six 100-row reads are ≈ 5 MB on the admin account; a lean read +

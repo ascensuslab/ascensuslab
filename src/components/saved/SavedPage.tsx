@@ -45,6 +45,15 @@
 // in a second Lightbox (variant "feed", saved: target "output" — In: · Move to… · Remove); one `openKey` decides (a
 // reel's key is its trending id, an output's `<uuid>#n`). The counts: the pane and the header's meta both kinds; the
 // grid's line `{r} reels · {o} outputs`; Type gains Outputs. Drag an output onto a folder: not built (Move to… does it).
+// PI1 (2026-10-28 — opus5-changes/2026-10-28-saved-pictures/BRIEF.md §D; Daniel: "images must be able to do anything by
+// themselves … like they are a separate entity"): an entry may be ONE PICTURE of a post (SavedEntry.slide). Every entry is
+// a row whose `item.id` is the ENTRY's id (`EntryRow` — a picture: `<id>#<n>`, 1-based), so the picks, the set bar (Copy
+// ids too), Move to… / Remove (that pointer), Download (`<id>#<n>` → that one file; a post's id → all of them) and the drag
+// onto a folder all carry it as is; `post` / `slide` keep the post and the picture. A picture's tile shows media[slide]
+// with the corner `{slide + 1}/{N}` (a video slide plays on hover as a reel does); its lightbox item is that one slide
+// (trendingModel.lbItemsOfEntry — keyed "pic:<id>#<n>" so the whole post's walk and its picture never share a key; the Info
+// rows lead with "Picture 2 of 7 in the post"). Select takes reels, whole posts and pictures (savedPick — the Copy sheet
+// and its price still take the reels only). A picture counts as one entry everywhere (`{n} reels`, the pane, the meta).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -64,9 +73,9 @@ import TrendingReels, { type GridRow } from "@/components/trending/TrendingReels
 import { CharacterChips, CharacterDrop, Count, Drop, FilterSheetFrame, MenuRow, Seg, SheetGroup } from "@/components/trending/TrendingFilter";
 import { useDoneMarks, useOurCharacters } from "@/components/trending/useTrendingContext";
 import { useProfiles } from "@/components/trending/TrendingProfiles";
-import { TR_COLS, TR_COLS_DEFAULT, lbItemOf, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, shortName, tileOf, toggleOf, withCopies, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
+import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, shortName, tileOf, toggleOf, withCopies, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
 import { selectModeOn } from "@/lib/ui/useHold";
-import { SAVED_COPY, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedSort, type SavedUrl } from "@/lib/saved/model";
+import { SAVED_COPY, entryIdOf, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedSort, type SavedUrl } from "@/lib/saved/model";
 import { ancestorsOf } from "@/components/saved/savedView";
 import SavedTree, { DRAG_TYPE } from "@/components/saved/SavedTree";
 import SavePicker, { Glyph, type PickerMode } from "@/components/saved/SavePicker";
@@ -130,6 +139,16 @@ type TypeKey = "reel" | "carousel" | "output";
 const SORT_LABEL: Record<SavedSort, string> = { saved: SAVED_COPY.sortSaved, posted: SAVED_COPY.sortPosted, length: SAVED_COPY.sortLength };
 
 type ListState = { key: string; data: ListAnswer | null; error: string | null; setup: boolean };
+/** PI1: one Saved entry as a row — `item.id` = the ENTRY's id (a picture `<id>#<n>`; every set verb and route takes it),
+ *  `post` = the post's / reel's own id, `slide` = the picture (0-based; null = the whole post / a reel) */
+type EntryRow = ReelRow & { post: string; slide: number | null };
+/** PI1: what Saved's Select takes — a reel with its video (Trending's rule), a whole post, a picture saved by itself (each
+ *  with its file); the Copy sheet takes the reels among them only (`selectable`) */
+const savedPick = (r: ReelRow): boolean => {
+  const slide = (r as Partial<EntryRow>).slide ?? null;
+  if (slide !== null) return !!r.item.media[slide]?.url;
+  return selectable(r) || (r.item.type === "carousel" && r.item.media.some((m) => !!m.url));
+};
 
 /** SO1: the outputs' tiles in the order of `list` (a row's outputs together, by their index) — the Feed's model over the
  *  saved rows (as Saved › Trash) */
@@ -219,20 +238,25 @@ export default function SavedPage() {
 
   // the copies Queue answered here (Queued at once on the tiles)
   const [localCopies, setLocalCopies] = useState<Record<string, TrendingCopy[]>>({});
-  const items = useMemo(() => withCopies((entries ?? []).map((e) => e.item), localCopies), [entries, localCopies]);
-  const byId = useMemo(() => new Map((entries ?? []).map((e) => [e.item.id, e])), [entries]);
-  // a reel's For = the character it was saved for, else its own mapped one (Trending's rule)
-  const rows = useMemo(() => {
-    const rs = reelRowsOf(items, chars, prof.profiles, marks);
-    return rs.map((r) => {
-      const c = byId.get(r.item.id)?.saves[0]?.character_id ?? null;
+  // the posts / reels once each (PI1: a post and its picture share one)
+  const items = useMemo(() => withCopies([...new Map((entries ?? []).map((e) => [e.item.id, e.item])).values()], localCopies), [entries, localCopies]);
+  // PI1: the entries by their id (`<id>` / `<id>#<n>`)
+  const byId = useMemo(() => new Map((entries ?? []).map((e) => [entryIdOf(e), e])), [entries]);
+  // one row per entry; a reel's For = the character it was saved for, else its own mapped one (Trending's rule)
+  const rows: EntryRow[] = useMemo(() => {
+    const base = new Map(reelRowsOf(items, chars, prof.profiles, marks).map((r) => [r.item.id, r]));
+    return (entries ?? []).flatMap((e) => {
+      const r = base.get(e.item.id);
+      if (!r) return [];
+      const c = e.saves[0]?.character_id ?? null;
       const sc = c ? chars.find((x) => x.id === c) : null;
-      return sc ? { ...r, character: sc } : r;
+      const id = entryIdOf(e);
+      return [{ ...r, ...(sc ? { character: sc } : {}), item: id === r.item.id ? r.item : { ...r.item, id }, post: r.item.id, slide: e.slide }];
     });
-  }, [items, chars, prof.profiles, marks, byId]);
+  }, [entries, items, chars, prof.profiles, marks]);
   const rowById = useMemo(() => new Map(rows.map((r) => [r.item.id, r])), [rows]);
   const shownEntries = useMemo(() => (entries ? sortEntries(filterEntries(entries, url), url.sort) : []), [entries, url]);
-  const shown: ReelRow[] = shownEntries.map((e) => rowById.get(e.item.id)).filter((r): r is ReelRow => !!r);
+  const shown: EntryRow[] = shownEntries.map((e) => rowById.get(entryIdOf(e))).filter((r): r is EntryRow => !!r);
 
   // ── SO1: the outputs (the Feed's tiles, in the view's sort) ──
   const charNames = useMemo(() => new Map(chars.map((c) => [c.id, c.name])), [chars]);
@@ -252,10 +276,12 @@ export default function SavedPage() {
   const selected: ReadonlySet<string> = picks ? new Set(picks.keys()) : NONE;
   const [copyOpen, setCopyOpen] = useState(false);
   const sheetOn = selOn && copyOpen;
-  const bar = setBarOf(selected, picks ? [...rows, ...[...picks.values()].filter((r) => !rowById.has(r.item.id))] : [], shown);
+  const bar = setBarOf(selected, picks ? [...rows, ...[...picks.values()].filter((r) => !rowById.has(r.item.id))] : [], shown, savedPick);
+  /** PI1: what the Copy sheet takes — the set's reels (a post / a picture is not copied as a reel) */
+  const copyRows = bar.rows.filter(selectable);
   /** the whole set: the reels + the outputs (SO1) */
   const total = bar.rows.length + outSet.n;
-  const setPrice = useSetPrice(selOn ? bar.rows : [], char?.id ?? null, chars.map((c) => c.id));
+  const setPrice = useSetPrice(selOn ? copyRows : [], char?.id ?? null, chars.map((c) => c.id));
   const endSelect = () => {
     setPicks(null);
     setOutSel(NO_ROWS);
@@ -281,7 +307,7 @@ export default function SavedPage() {
   // HS1: a hold on a reel — the mode on, that reel picked (false: not taken, the release clicks as usual)
   const holdSelect = (id: string) => {
     const r = rowById.get(id);
-    if (!r || !selectable(r)) return false;
+    if (!r || !savedPick(r)) return false;
     setOpenKey(null);
     // SP1: a set emptied by a click / a paint left the mode with the Copy sheet's flag as it was — a new set starts shut
     setCopyOpen(false);
@@ -291,13 +317,13 @@ export default function SavedPage() {
   // a paint that empties the set ends it)
   const paintPick = (id: string, value: boolean) => {
     const r = rowById.get(id);
-    if (!r || !selectable(r)) return;
+    if (!r || !savedPick(r)) return;
     setPicks((p) => (p ? setPickOf(p, id, r, value) : p));
   };
   const selectAll = () => {
     setPicks((p) => {
       if (!p) return p;
-      const ids = selectAllOf(new Set(p.keys()), shown);
+      const ids = selectAllOf(new Set(p.keys()), shown, savedPick);
       const m = new Map(p);
       for (const r of shown) if (ids.has(r.item.id) && !m.has(r.item.id)) m.set(r.item.id, r);
       return m;
@@ -333,7 +359,7 @@ export default function SavedPage() {
       m.delete(id);
       return m;
     });
-  const copyReels: CopyReel[] = bar.rows.map((r) => {
+  const copyReels: CopyReel[] = copyRows.map((r) => {
     const m = r.item.media[0];
     return { id: r.item.id, handle: r.item.author_handle.startsWith("@") ? r.item.author_handle : `@${r.item.author_handle}`, seconds: m?.duration_seconds ?? 0, thumb: m?.poster_url ?? posterUrlOf(m?.url) ?? null, forCharacterId: r.character?.id ?? null };
   });
@@ -403,11 +429,13 @@ export default function SavedPage() {
       for (const [f, v] of g) await unsaveItems(f, v.ids, v.outs);
     }
   };
-  // the lightbox steps to the neighbour when its reel (SO1: or its output) leaves the view (a move / a remove)
+  // the lightbox steps to the neighbour when its reel (SO1: or its output; PI1: or its picture) leaves the view (a move /
+  // a remove) — `id` = the entry's id (an output: its row id); a key belongs to it by entryOfLbKey
   const stepAway = (id: string) => {
-    const keys = (outLb.some((x) => x.key.startsWith(`${id}#`)) ? outLb : lbItems).map((x) => x.key);
-    const i = keys.findIndex((k) => k === id || k.startsWith(`${id}#`));
-    const next = keys.slice(i + 1).find((k) => !k.startsWith(id)) ?? keys.slice(0, Math.max(0, i)).reverse().find((k) => !k.startsWith(id)) ?? null;
+    const mine = (k: string) => entryOfLbKey(k) === id;
+    const keys = (outLb.some((x) => mine(x.key)) ? outLb : lbItems).map((x) => x.key);
+    const i = keys.findIndex(mine);
+    const next = keys.slice(i + 1).find((k) => !mine(k)) ?? keys.slice(0, Math.max(0, i)).reverse().find((k) => !mine(k)) ?? null;
     setOpenKey(next);
   };
   const lbSaved: LbSaved = {
@@ -585,32 +613,39 @@ export default function SavedPage() {
   };
 
   // ── the tiles and the lightbox ──
-  const tiles: GridRow[] = shown.map((r) => ({
-    id: r.item.id,
-    t: { ...tileOf(r, char, chars, { phone }), saved: 0 },
-    media: r.item.media[0] ? { kind: r.item.media[0].kind, url: r.item.media[0].url, poster_url: r.item.media[0].poster_url } : null,
-  }));
+  // PI1: a picture's tile = its own file (media[slide]) and its corner `{slide + 1}/{N}`; Select takes every entry (savedPick)
+  const tiles: GridRow[] = shown.map((r) => {
+    const m = r.item.media[r.slide ?? 0];
+    return {
+      id: r.item.id,
+      t: { ...tileOf(r, char, chars, { phone, slide: r.slide }), saved: 0 },
+      media: m ? { kind: m.kind, url: m.url, poster_url: m.poster_url } : null,
+      pick: savedPick(r),
+    };
+  });
   const lbItems = shown
-    .filter((r) => r.item.media[0]?.url)
+    .filter((r) => r.item.media[r.slide ?? 0]?.url)
     .flatMap((r) => {
       const where = byId.get(r.item.id)?.saves[0]?.folder ?? null;
-      const one = (i: number) => {
-        const x = lbItemOf(r, (t) => t, i);
-        const n = r.item.type === "carousel" ? r.item.media.length : 1;
+      const n = r.item.type === "carousel" ? r.item.media.length : 1;
+      // the items carry the post's own id (`post`, Do manually, Save to…); a picture's id = its address (lbItemsOfEntry)
+      const real = r.slide === null ? r : { ...r, item: { ...r.item, id: r.post } };
+      return lbItemsOfEntry(real, r.slide).map((x) => {
+        const i = x.post?.index ?? 0;
         return where ? { ...x, sub: n > 1 ? `${where} · ${i + 1}/${n}` : where } : x;
-      };
-      return r.item.type === "carousel" && r.item.media.length > 1 ? r.item.media.map((_, i) => one(i)) : [one(0)];
+      });
     });
-  const openEntry = openKey ? byId.get(openKey.split("#")[0]) : undefined;
+  const openEntry = openKey ? byId.get(entryOfLbKey(openKey)) : undefined;
   const lbHint = openEntry?.saves[0]?.character_id ?? char?.id ?? null;
   // SO1: the outputs' walk (the finished ones, in the block's order), each with its folder as the second line
   const outLb = lightboxItemsOf(outItems.filter((it) => it.status === "done" && it.url), outItems).map((x) => {
     const where = outByRow.get(x.key.split("#")[0])?.saves[0]?.folder;
     return where ? { ...x, sub: where } : x;
   });
-  const download = useCallback(async (id: string) => {
+  // Download original: the post's picture on show (PI1: a picture entry's own; a reel / the tile's button its first)
+  const download = useCallback(async (id: string, index = 0) => {
     try {
-      const res = await fetch("/api/trending/copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, media: [0] }) });
+      const res = await fetch("/api/trending/copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, media: [index] }) });
       const d = (await res.json().catch(() => null)) as { files?: TrendingCopiedFile[]; error?: unknown } | null;
       const f = d?.files?.[0];
       if (!res.ok || !f?.url) throw new Error(typeof d?.error === "string" ? d.error : `the copy failed (HTTP ${res.status})`);
@@ -622,8 +657,8 @@ export default function SavedPage() {
   const scroller = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!openKey) return;
-    // a reel's tile by its id; SO1: an output's by its key
-    (scroller.current?.querySelector(`.tr-tile[data-id="${CSS.escape(openKey.split("#")[0])}"]`) ?? scroller.current?.querySelector(`.fd-tile[data-key="${CSS.escape(openKey)}"]`))?.scrollIntoView({ block: "nearest" });
+    // a reel's tile by its entry's id (PI1: a picture's `<id>#<n>`); SO1: an output's by its key
+    (scroller.current?.querySelector(`.tr-tile[data-id="${CSS.escape(entryOfLbKey(openKey))}"]`) ?? scroller.current?.querySelector(`.fd-tile[data-key="${CSS.escape(openKey)}"]`))?.scrollIntoView({ block: "nearest" });
   }, [openKey]);
 
   // ── the strip's tools: desktop shape · − · +; the phone the Filter ──
@@ -690,6 +725,7 @@ export default function SavedPage() {
       onClear={clearSel}
       onCopy={() => setCopyOpen(true)}
       extra={<SetMoveButtons n={total} onMove={(a) => setMove(a)} onRemove={() => void setRemove()} removeLabel={allView ? SAVED_COPY.removeFromSaved : SAVED_COPY.remove} onDownload={setDownload} busy={dl.busy} />}
+      copyN={copyRows.length}
       more={more}
       onDone={endSelect}
     />
@@ -780,14 +816,17 @@ export default function SavedPage() {
           cols={cols}
           shape={prefs.shape}
           phone={phone}
-          openKey={openKey ? openKey.split("#")[0] : null}
+          openKey={openKey ? entryOfLbKey(openKey) : null}
           select={selOn}
           selected={selected}
-          onOpen={setOpenKey}
+          onOpen={(id) => setOpenKey(lbKeyOfEntry(id))}
           onToggle={onToggle}
           onHold={holdSelect}
           onPaint={paintPick}
-          onDownload={(id) => void download(id)}
+          onDownload={(id) => {
+            const r = rowById.get(id);
+            void download(r?.post ?? id, r?.slide ?? 0);
+          }}
           onDragStart={phone ? undefined : onDragStart}
         />
       )}
@@ -889,7 +928,7 @@ export default function SavedPage() {
       {phone && trashView && trash.phoneBar}
       {phone && selOn && (
         <PhoneSelBar
-          n={bar.rows.length}
+          n={copyRows.length}
           all={total}
           ids={setIdsText(bar.rows)}
           price={setPrice}
@@ -919,7 +958,7 @@ export default function SavedPage() {
           }}
         />
       )}
-      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={(it) => download(it.key.split("#")[0])} characterHint={lbHint} saved={lbSaved} />
+      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={(it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0)} characterHint={lbHint} saved={lbSaved} />
       {/* SO1: the outputs' lightbox (the Feed's; one openKey — the keys never clash) */}
       <Lightbox items={outLb} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbOutSaved} />
     </div>
