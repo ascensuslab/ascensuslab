@@ -86,10 +86,37 @@ export const HYDRATE_LIMIT = 100;
 // Slow safety net while jobs are active: reconcile (DB↔Atlas) + refetch.
 // Prod updates arrive via webhook→Realtime long before this fires; this covers
 // Realtime hiccups and local dev, where Atlas can't reach a webhook.
+// LG1 (2026-10-28): the refetch reads only the ACTIVE rows by id (activeRowIds — ≤ ACTIVE_READ_MAX, newest first),
+// never the newest 100 again (1.1 MB on the admin account, every 12 s per open tab).
 export const FALLBACK_MS = 12_000;
+// LG1 (2026-10-28): the fallback poll's POST /api/reconcile (the server asks Atlas about every in-flight row, ≤ 40, a 20 s
+// budget) runs only this often — 60 s in production, where the webhook → Realtime brings every settle long before it;
+// 12 s (every tick) in development, where no webhook can reach and it is the only resolver. The mount's sweep counts as
+// the last one (reconcileDue). The ticks between still read the active rows, so a settled row lands within 12 s even
+// with Realtime down.
+export const RECONCILE_MS = process.env.NODE_ENV === "development" ? FALLBACK_MS : 60_000;
+/** LG1: the most active rows one tick reads by id */
+export const ACTIVE_READ_MAX = 40;
 // The swap card's live poll (GET /api/swap/status) while a swap runs: its progress (the ticks)
 // moves every 3 s even where no webhook reaches (local dev) and between Realtime pushes.
 export const SWAP_POLL_MS = 3_000;
+
+/** LG1: a card still in flight (the fallback poll runs while one is) */
+export const isActiveJob = (j: Pick<Job, "status">): boolean => j.status === "submitting" || j.status === "queued" || j.status === "generating";
+
+/** LG1: the rows the fallback poll reads — the active cards' row ids, newest first, ≤ `max` (a card with no row id yet is
+ *  skipped: the next tick has it). */
+export function activeRowIds(jobs: readonly Job[], max = ACTIVE_READ_MAX): string[] {
+  const ids = jobs
+    .filter((j): j is Job & { dbId: string } => isActiveJob(j) && !!j.dbId)
+    .sort((a, b) => b.startedAt - a.startedAt)
+    .map((j) => j.dbId);
+  return [...new Set(ids)].slice(0, max);
+}
+
+/** LG1: is the fallback poll's reconcile due — `every` (RECONCILE_MS) since the last one, less half a tick (a timer that
+ *  fires a few ms early still counts: production's reconcile is the 5th tick, development's every tick). */
+export const reconcileDue = (last: number, now: number, every: number = RECONCILE_MS): boolean => now - last >= every - FALLBACK_MS / 2;
 
 function num(v: unknown): number | undefined {
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
@@ -340,11 +367,33 @@ export function dedupeJobs(list: Job[]): Job[] {
   return out;
 }
 
+/** LG1: one field of two cards holds the same — the same value; two lists with the same entries (images, rawImages);
+ *  two small objects (params, upscale, carousel) that serialize the same. */
+function sameField(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+  if (isObj(a) && isObj(b)) return JSON.stringify(a) === JSON.stringify(b);
+  return false;
+}
+/** LG1: the merge gave the card back as it was — every field the same (sameField) */
+function sameJob(a: Job, b: Job): boolean {
+  const ka = Object.keys(a) as (keyof Job)[];
+  return ka.length === Object.keys(b).length && ka.every((k) => sameField(a[k], b[k]));
+}
+
 // Merge DB rows into the job list: update matching jobs in place (by dbId, or
 // by jobRef for optimistic entries whose insert we haven't heard back for),
 // prepend rows we've never seen, then collapse any duplicates. A row that is
 // older news than its card (isStaleRow — a card its row settled never goes back
 // into flight, stuck-done 2026-09-29) is dropped.
+// LG1 (2026-10-28 — the Feed lagged while videos generated): a row that brings nothing new to its card — the merge
+// (mergeOnto) would give the card back as it is: its status, completed_at, error and image_urls (each url, in order), and
+// everything else the merge would set (params by its text — a job note written on a done row, a new progress on a running
+// one still land) — leaves the card untouched, no copy made; a finished card and an in-flight one alike (Fable's review:
+// an unchanged in-flight row is a no-op too — a changed one merges as before, nothing that changed is ever dropped). The
+// list is copied only when a card changed or a fresh row came in (then deduped); with no change the very `prev` comes
+// back, so a no-op read (the poll, Realtime, a refetch) re-renders nothing and writes no snapshot.
+// scripts/cache-golden.mts (5) pins it.
 export function mergeRows(prev: Job[], rows: GenRow[]): Job[] {
   let next = prev;
   const fresh: Job[] = [];
@@ -354,13 +403,17 @@ export function mergeRows(prev: Job[], rows: GenRow[]): Job[] {
       (j) => j.dbId === row.id || (!!j.jobRef && j.jobRef === row.provider_job_id),
     );
     if (at >= 0) {
-      if (isStaleRow(next[at], incoming)) continue;
-      next = next.slice();
-      next[at] = mergeOnto(next[at], incoming, row);
+      const cur = next[at];
+      if (isStaleRow(cur, incoming)) continue;
+      const merged = mergeOnto(cur, incoming, row);
+      if (sameJob(merged, cur)) continue;
+      if (next === prev) next = prev.slice();
+      next[at] = merged;
     } else {
       fresh.push(incoming);
     }
   }
+  if (next === prev && !fresh.length) return prev;
   fresh.sort((a, b) => b.startedAt - a.startedAt);
   return dedupeJobs(fresh.length ? [...fresh, ...next] : next);
 }

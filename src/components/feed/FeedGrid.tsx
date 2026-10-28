@@ -37,9 +37,17 @@
 //     (`Queued` · "Who is who · Gemini 3.8 Flash" — the full words in the tooltip too) over the sweep bar; paused: `Waiting
 //     for your review · Open` (→ History's run), no sweep. Never clickable, never pickable; no price. Its React key is
 //     the run's (`rk`) — the real card takes it over when the run's row lands.
+// LG1 (2026-10-28 — opus5-changes/2026-10-28-feed-lag/BRIEF.md §C; Daniel: "when videos are generating the site is very
+// slow"): FeedTile and FeedGrid are memoized. A tile renders again only when one of its props holds something else
+// (sameTileProps: every prop by identity — the handlers, `paint` — and the item by what it holds: feedItemsOf rebuilds
+// every item on each change, so `it` is compared field by field: its job by identity — mergeRows keeps an unchanged
+// card the same object — else by its fields; a list / a small object, names · run · queued, by its entries). So a
+// Realtime event or a poll that changed one row re-renders that row's tiles only; a no-op read re-renders nothing
+// (mergeRows answers the same array). The pages hand the grid stable handlers (FeedNext: useCallback over a ref of the
+// items); a page that does not (Saved's outputs, the Trash) renders as before.
 // Pure markup from its props (the page holds the state); scripts/feed-ui-golden.mts renders it.
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { holdAction, paintAction, usePaint, useHold, type Paint } from "@/lib/ui/useHold";
 import VideoStill from "@/components/ui/VideoStill";
 import { ProgressBar } from "@/components/ui/ProgressBar";
@@ -75,7 +83,7 @@ function Media({ src, video, playing, onDuration }: { src: string; video: boolea
 
 const TICK = "M5 12.5l4.5 4.5L19 7.5";
 
-export function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null }: {
+export type FeedTileProps = {
   it: FeedItem;
   shape: FeedShape;
   h: number;
@@ -93,7 +101,28 @@ export function FeedTile({ it, shape, h, open, onOpen, select = false, selected 
   hoverBox?: boolean;
   /** SP1: the grid's paint (FeedGrid's usePaint — null: a drag does nothing) */
   paint?: Paint | null;
-}) {
+};
+
+/** LG1: one value of two items holds the same — the same value, or a list / a small object with the same entries */
+function sameEntry(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every((k) => Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+/** LG1: two items draw the same tile — the same fields, each holding the same (sameEntry; the job by identity first) */
+export function sameItem(a: FeedItem, b: FeedItem): boolean {
+  if (a === b) return true;
+  const ka = Object.keys(a) as (keyof FeedItem)[];
+  return ka.length === Object.keys(b).length && ka.every((k) => sameEntry(a[k], b[k]));
+}
+/** LG1: FeedTile's memo — every prop by identity, the item by what it holds (see the header) */
+export function sameTileProps(a: FeedTileProps, b: FeedTileProps): boolean {
+  const ka = Object.keys(a) as (keyof FeedTileProps)[];
+  return ka.length === Object.keys(b).length && ka.every((k) => (k === "it" ? sameItem(a.it, b.it) : Object.is(a[k], b[k])));
+}
+
+export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null }: FeedTileProps) {
   const [hover, setHover] = useState(false);
   // an old row carries no length: the file's own, once the hover video (or a poster-less probe) reads it
   const [metaLen, setMetaLen] = useState(0);
@@ -204,7 +233,7 @@ export function FeedTile({ it, shape, h, open, onOpen, select = false, selected 
       {on && <span className="tr-ring" aria-hidden="true" />}
     </div>
   );
-}
+}, sameTileProps);
 
 export type FeedGridProps = {
   sections: readonly FeedSection[];
@@ -230,7 +259,7 @@ export type FeedGridProps = {
 /** SP1: the output under the pointer (its data-key) */
 const tileKeyOf = (el: Element): string | null => el.closest(".fd-tile[data-key]")?.getAttribute("data-key") ?? null;
 
-export default function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint }: FeedGridProps) {
+function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint }: FeedGridProps) {
   // VT2: the hover box on the desktop only (the phone enters Select mode by the hold)
   const hoverBox = !phone && !!onHold;
   // SP1: the paint — over this grid's outputs the page may pick
@@ -279,3 +308,6 @@ export default function FeedGrid({ sections, shape, size, phone = false, openKey
     </>
   );
 }
+
+/** LG1: the grid renders again only when a prop is another one (the page's memos and stable handlers — see the header) */
+export default memo(FeedGrid);

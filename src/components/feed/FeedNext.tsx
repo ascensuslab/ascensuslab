@@ -74,12 +74,15 @@
 // bookmark) between Download and Move to Trash — the picker with the set's rows; after the save the toast `Saved {n} to
 // Anna / best` · Open; Select mode STAYS on (nothing moved). Only finished rows save (a row not done is left out —
 // "{n} not finished, left out" in the toast). Nothing is copied, nothing is spent.
+// LG1 (2026-10-28 — opus5-changes/2026-10-28-feed-lag/BRIEF.md §C): the handlers the grid hands every tile (open, the
+// toggle, the hold, the paint) keep their identity across renders — they find the item through a ref of `all` — so the
+// memoized FeedGrid / FeedTile skip what did not change (a Realtime event re-renders its row's tiles only).
 // The runs read (was useRunParents, 2026-10-07): every workflow run the rows name (params.workflow.runId) is read once —
 // workflow_runs (RLS select-own; ≤ 100 ids a read): its batch (parent_run_id), its workflow's id / slug and name (the
 // run's definition) — then the batches the children named; kept for the page's life and in sessionStorage (a run's
 // batch and definition never change), so a batch paints as one group and its name from the snapshot on.
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useFeedJobs } from "@/components/feed/useFeedJobs";
 import { feedRunOf } from "@/components/feed/jobsView";
@@ -318,6 +321,12 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   // the lightbox walks the page: its order and filters, the finished outputs only
   const walk = useMemo(() => lightboxItemsOf(sections.flatMap((s) => s.items).filter((it) => it.status === "done" && it.url), all), [sections, all]);
   const filterChars = useMemo(() => filterCharactersOf(all, characters), [all, characters]);
+  // LG1: the latest items for the tiles' stable handlers (see the header) — set before the browser paints
+  const allRef = useRef(all);
+  useLayoutEffect(() => {
+    allRef.current = all;
+  }, [all]);
+  const itemOf = useCallback((key: string) => allRef.current.find((x) => x.key === key), []);
 
   // the ambient: fixed per screen (a stable string — it never follows a hover)
   const still = ambientOf(all);
@@ -353,24 +362,24 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const downloadSet = () => void dl.download(set.rows);
   // VT2: the mode's way out — Done (the row's right end / the phone's page bar), Esc, Clear on the desktop
   const endSelect = useCallback(() => setSel(null), []);
-  const onToggle = (key: string) => {
-    const it = all.find((x) => x.key === key);
+  const onToggle = useCallback((key: string) => {
+    const it = itemOf(key);
     if (it) setSel((s) => (s ? toggleRow(s, it) : s));
-  };
+  }, [itemOf]);
   // HS1: a hold on a finished output — Select mode on, its row picked (false: nothing taken, the release clicks)
-  const onHold = (key: string) => {
-    const it = all.find((x) => x.key === key);
+  const onHold = useCallback((key: string) => {
+    const it = itemOf(key);
     if (!it || !selectableItem(it)) return false;
     setOpenKey(null);
     setFilterOpen(false);
     setSel(toggleRow(NO_ROWS, it));
-  };
+  }, [itemOf]);
   // SP1: a paint over an output — its row set in or out (the mode is on: the paint's first output went through the hold's
   // own action; a paint that empties the set ends it)
-  const onPaint = (key: string, value: boolean) => {
-    const it = all.find((x) => x.key === key);
+  const onPaint = useCallback((key: string, value: boolean) => {
+    const it = itemOf(key);
     if (it) setSel((s) => (s ? setRow(s, it, value) : s));
-  };
+  }, [itemOf]);
   const selectAll = () => setSel((s) => (s ? selectAllRows(s, shown) : s));
   // Clear empties the set — and the empty set leaves the mode (SP1: the phone's Clear too)
   const clearSel = endSelect;
@@ -469,10 +478,10 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
       }
     : {};
 
-  const open = (key: string) => {
+  const open = useCallback((key: string) => {
     setFilterOpen(false);
     setOpenKey(key);
-  };
+  }, []);
   const verbOff = set.n === 0 || moving;
 
   // MP1: the older pages under the filter (see the header) — the sentinel after the last section

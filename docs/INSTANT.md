@@ -203,6 +203,8 @@ How it differs from §3, and why:
     rowToJob's inverse; a swap keeps its graded then raw images, and the golden checks the round trip per kind). It
     runs once live, 500 ms after the last change, and at once on unmount (`flushSnapshot` :292), only while
     `peekUser()` is still the user the reads ran as. A refusing storage stops the writes.
+    LG1 (2026-10-28): "a change" = a new `jobs` array — `mergeRows` answers the very same array for a read that brought
+    nothing new (a poll, a refetch, a Realtime echo), so a no-op writes nothing (docs/HAIRLINE_2026-10.md §14).
   - Read: `storedSnapshot()` (:158) through `useSyncExternalStore(subscribeUser, …, () => null)` (:221). The server
     render and hydration see null, so there is no mismatch. A client-side mount (Studio ← Characters) has the snapshot
     in its FIRST render. A full load gets it when `cachedUser()` answers (one auth round trip, before the selects).

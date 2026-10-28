@@ -521,3 +521,37 @@ No migration (phase-bk's `saved_items.generation_id`), no design round (the rows
 - **MCP:** `job_ids` on save_items / unsave_items / move_saved; `outputs` + `output_count` on list_saved (type
   "output"); reels / outputs on list_saved_folders.
 - Goldens: `saved:golden` (l) 151, `mcp:saved-golden` E 61, `feed:ui-golden` (x) repinned (Save to… between the verbs).
+
+## 14 · The live Feed's cost (LG1, 2026-10-28)
+
+Daniel, 2026-10-28: "when videos are generating the site is very slow" → "what about the lags?". Brief, notes, patch:
+`opus5-changes/2026-10-28-feed-lag/`. Walk: `design/showcase/lg1-walk.mjs` (shots `design/showcase/lg1/`). No look change,
+no migration, no route touched.
+- **What it cost** (Fable on production, three runs in flight): every 12 s, while any card ran, each open Feed tab sent
+  `POST /api/reconcile` and re-read the newest 100 rows with their params (1,145,431 bytes, 1.0–1.3 s); `mergeRows` always
+  answered a new array, so the whole grid (400–500 tiles) rendered again and the snapshot stringified ≈ 1 MB — on every
+  read and every Realtime event. A character's page re-read its first 200 rows (≈ 2.3 MB) every 15 s while a row was not
+  `completed` / `failed` (an `error` / `cancelled` row kept it alive for ever).
+- **The Feed's cadence** (`useJobsFeed.ts` header, `jobs.ts`): while a card is active the 12 s tick reads ONLY the active
+  rows by id (`activeRowIds`: ≤ 40, newest first; a row the Feed no longer shows — failed / error / cancelled — takes its
+  card out, as Realtime does); one tick at a time. `POST /api/reconcile` rides the tick every `RECONCILE_MS` — 60 s in
+  production, every tick in development (no webhook reaches there). The newest-100 select runs on the mount (as before),
+  for FQ1's refresh and on the window's focus (≤ once per 12 s) — never on the tick.
+- **No re-render on a no-op:** `mergeRows` answers the very same array when a read brought nothing new to its cards
+  (status, completed_at, error, the files, and everything else the merge would set — a job note, a new progress still
+  land) — a finished card and a running one alike (Fable's review: a running row that did not move is a no-op too; so
+  the tick of an unchanged run writes no snapshot). `FeedTile` and `FeedGrid` are `React.memo` (`sameTileProps`: every prop by identity, the
+  item by what it holds — feedItemsOf rebuilds every item); FeedNext's tile handlers are stable. A changed row renders its
+  own tiles only.
+- **A character's page** (`useCharacterData.ts` header, `madeWithPages.ts`): live = a row `pending` / `processing`; the 15 s
+  tick reads only those rows by id (`inflightIds`, ≤ 40) and lays them over the rows (`mergeById`: in place, `hasMore` and
+  the cursor untouched, nothing committed when nothing changed). The first page: on the mount and on the window's focus
+  (≤ once per 15 s). The counts: once per list of characters, as before.
+- **Measured** (the walk on the dev server, the admin account, one in-flight row injected into the page's reads; the old
+  code measured by the same walk): the Feed over 50 s — 4 × 100-row reads, 4.95 MB, 3,248 renders of unchanged tiles,
+  4 snapshot writes of 1.23 MB → 5 by-id reads (1 id, 14 KB each), 70 KB, 0 tile renders (the unchanged in-flight one
+  included), 0 snapshot writes; Anna's page over 35 s — 2 first-page re-reads, 2.05 MB → 2 by-id reads, 16 KB each.
+- Not in it (docs/TO_IMPLEMENT.md "Feed lag"): a lean `ROW_COLUMNS` for the hydrate; the database compute.
+- Goldens: `cache:golden` (5) (mergeRows' identity rule, activeRowIds, RECONCILE_MS 60 s, reconcileDue, the wiring),
+  `feed:ui-golden` (y) (the memos, sameItem / sameTileProps, FeedNext's stable handlers), `characters:ui-golden` (j)
+  (isInflightRow, inflightIds, mergeById, the wiring).

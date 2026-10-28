@@ -49,6 +49,17 @@
 // to its kind's, then to everything's (olderCursor). `olderOf(kind?, characterId?)` → "more" · "loading" ·
 // "done" (a page shorter than 100 = done; no cursor yet = done for now; a failed read → "more" again). One page in flight
 // per key (the guard is a ref, read only in loadOlder). The snapshot is not changed (its newest ≤ 100 rows: older pages are cut from it, as before).
+// LG1 (2026-10-28 — opus5-changes/2026-10-28-feed-lag/BRIEF.md §B; Daniel: "when videos are generating the site is very
+// slow"): the cadence rules. While a card is active (submitting / queued / generating) the fallback poll ticks every
+// FALLBACK_MS (12 s) and reads ONLY the active rows by id (jobs.ts activeRowIds: ≤ 40, newest first — readRows), merged
+// like a Realtime event (a row the Feed no longer shows — failed / error / cancelled — takes its card out, the Realtime
+// rule; the rest through mergeRows); one tick at a time. POST /api/reconcile rides the tick only every RECONCILE_MS (60 s in
+// production, every tick in development — jobs.ts; the mount's sweep counts as the last one). The newest-100 select
+// runs on the mount (the two hydrates, as before) and, as `reread` (it notes the cursor), for FQ1's `refresh` and on the
+// window's focus (≤ once per FALLBACK_MS, the mount's reads counting as the last) — never on the tick. mergeRows answers
+// the very same array when a read brought nothing new (jobs.ts — a running card whose row did not move too), so a no-op
+// tick / event re-renders nothing and the snapshot (keyed on `jobs`) writes nothing. Unchanged: the swap poll, the
+// self-heal, the queued-runs poll.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -60,8 +71,11 @@ import {
   HYDRATE_LIMIT,
   ROW_COLUMNS,
   SWAP_POLL_MS,
+  activeRowIds,
+  isActiveJob,
   isSwapJob,
   mergeRows,
+  reconcileDue,
   type GenRow,
   type Job,
 } from "@/lib/jobs";
@@ -110,7 +124,7 @@ export async function feedRead<R extends { error: { code?: string | null; messag
 }
 type FeedRow = GenRow & { trashed_at?: string | null };
 
-/** Rows by id, whole (ROW_COLUMNS) — what the swap poll's refetch and the self-heal merge. */
+/** Rows by id, whole (ROW_COLUMNS) — what the swap poll's refetch, the self-heal and (LG1) the fallback poll merge. */
 const readRows = (ids: string[]) =>
   createClient()
     .from("generations")
@@ -437,7 +451,7 @@ export function useJobsFeed(trashReady = false) {
     })();
   }, [trashReady, noteRows]);
 
-  // The newest rows, read again and merged (the fallback poll's select; FQ1's refresh).
+  // The newest rows, read again and merged (FQ1's refresh; LG1: the window's focus — no longer the fallback poll's).
   const reread = useCallback(async () => {
     const supabase = createClient();
     const { data: rows } = await feedRead(
@@ -502,21 +516,55 @@ export function useJobsFeed(trashReady = false) {
 
   // Slow fallback while anything is active — covers local dev (no reachable
   // webhook) and dropped Realtime connections.
+  // LG1 (see the header): the active rows by id every tick; the reconcile every RECONCILE_MS; one tick at a time.
   useEffect(() => {
+    let busy = false;
+    // when the last POST /api/reconcile went out: the mount's sweep (it leaves now), then the poll's own
+    let reconciled = Date.now();
     const t = setInterval(async () => {
-      const active = jobsRef.current.some(
-        (j) => j.status === "submitting" || j.status === "queued" || j.status === "generating",
-      );
-      if (!active) return;
-      await fetch("/api/reconcile", { method: "POST" }).catch(() => {});
-      await reread();
+      if (busy || !jobsRef.current.some(isActiveJob)) return;
+      busy = true;
+      try {
+        if (reconcileDue(reconciled, Date.now())) {
+          reconciled = Date.now();
+          await fetch("/api/reconcile", { method: "POST" }).catch(() => {});
+        }
+        const ids = activeRowIds(jobsRef.current);
+        if (!ids.length) return;
+        const { data } = await readRows(ids);
+        const rows = (data ?? []) as GenRow[];
+        if (!rows.length) return;
+        // a row the Feed no longer shows (failed / error / cancelled) takes its card out — the Realtime rule (AR5)
+        const out = new Set(rows.filter((r) => !feedShowsRow(r)).map((r) => r.id));
+        if (out.size) setJobs((prev) => (prev.some((j) => j.dbId && out.has(j.dbId)) ? prev.filter((j) => !(j.dbId && out.has(j.dbId))) : prev));
+        const kept = rows.filter((r) => !out.has(r.id));
+        if (kept.length) setJobs((prev) => mergeRows(prev, kept));
+      } catch {
+        // offline / a wait that ran out: the next tick asks again
+      } finally {
+        busy = false;
+      }
     }, FALLBACK_MS);
     return () => clearInterval(t);
-  }, [reread]);
+  }, []);
 
   // FQ1: the hydrate's select once more (see the header)
   const refresh = useCallback(() => {
     void reread().catch(() => {});
+  }, [reread]);
+
+  // LG1: the newest rows again when the window gets focus (≤ once per FALLBACK_MS — the mount's reads count as the last)
+  const lastFocusRead = useRef(0);
+  useEffect(() => {
+    lastFocusRead.current = Date.now();
+    const onFocus = () => {
+      const now = Date.now();
+      if (now - lastFocusRead.current < FALLBACK_MS) return;
+      lastFocusRead.current = now;
+      void reread().catch(() => {});
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   }, [reread]);
 
   // Swap cards: GET /api/swap/status every 3 s while one runs (see the header). A card counts once

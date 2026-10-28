@@ -6,6 +6,11 @@
 // (feed/olderRows olderThanFilter; every read is ordered by created_at, then id — the walk lost 8 of Anna's 1032 rows to
 // twins at the page edges with created_at alone). mergePage is the one rule (pure, client-safe, no React —
 // scripts/characters-ui-golden.mts pins it).
+// LG1 (2026-10-28 — opus5-changes/2026-10-28-feed-lag/BRIEF.md §D): the live tick reads only the rows still in flight —
+// `pending` / `processing`, the raw statuses the in-flight index keeps (generations_inflight_idx; an `error` / `cancelled`
+// row is final and no longer keeps the poll alive) — by id (inflightIds, ≤ 40, newest first) and lays them over the rows
+// read so far with mergeById: by id, in place, never adding or dropping a row and never touching `hasMore` or the cursor
+// (mergePage sets `hasMore` from a page's length — a by-id answer is not a page); the same array when nothing changed.
 
 import type { GenRow } from "@/lib/jobs";
 
@@ -34,4 +39,36 @@ export function mergePage(prev: readonly GenRow[], page: readonly GenRow[], limi
   const rows = [...byId.values()].sort(newestFirst);
   const last = rows.length ? rows[rows.length - 1] : null;
   return { rows, hasMore: page.length >= limit, oldest: last ? last.created_at : null, oldestId: last ? last.id : null };
+}
+
+/** LG1: the statuses a row is still in flight with (the in-flight index's — see the header) */
+export const INFLIGHT_STATUSES: readonly string[] = ["pending", "processing"];
+export const isInflightRow = (r: Pick<GenRow, "status">): boolean => INFLIGHT_STATUSES.includes(r.status);
+/** LG1: the most in-flight rows one tick reads by id */
+export const INFLIGHT_READ_MAX = 40;
+
+/** LG1: the in-flight rows' ids, newest first (the rows' own order), ≤ `max` */
+export function inflightIds(rows: readonly GenRow[], max = INFLIGHT_READ_MAX): string[] {
+  return rows.filter(isInflightRow).slice(0, max).map((r) => r.id);
+}
+
+/** LG1: two reads of one row hold the same (every column; the jsonb by its text) */
+function sameRow(a: GenRow, b: GenRow): boolean {
+  const ka = Object.keys(a) as (keyof GenRow)[];
+  return ka.length === Object.keys(b).length && ka.every((k) => Object.is(a[k], b[k]) || JSON.stringify(a[k]) === JSON.stringify(b[k]));
+}
+
+/** LG1: the live tick's answer laid over the rows read so far — each answered row replaces its own (by id, in place; the
+ *  page's order kept); an answered row not among them is not added, a row not answered is kept; `hasMore` and the cursor
+ *  are the caller's, untouched. The very `prev` back when no answered row holds anything new. */
+export function mergeById(prev: GenRow[], rows: readonly GenRow[]): GenRow[] {
+  const byId = new Map(rows.map((r) => [r.id, r] as const));
+  let out: GenRow[] | null = null;
+  prev.forEach((r, i) => {
+    const n = byId.get(r.id);
+    if (!n || sameRow(r, n)) return;
+    out ??= prev.slice();
+    out[i] = n;
+  });
+  return out ?? prev;
 }

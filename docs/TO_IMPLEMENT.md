@@ -348,4 +348,10 @@ this budget". Then the floors can go (or stay harmless).
   `Save to…`; a folder's outputs on Trending's profile pages; saved outputs as a Studio source; the Saved outputs' names /
   ids through `useFeedRuns` (today the row's own, as the Trash — no Open workflow row). docs/SAVED.md "Not done / open".
 
+- **Feed lag (LG1 follow-ups, 2026-10-28 — not in the slice, each on Daniel's word):** a lean `ROW_COLUMNS` for the Feed's
+  hydrate (params is ≈ 80 % of the bytes — the mount's six 100-row reads are ≈ 5 MB on the admin account; a lean read +
+  a per-card detail read for the lightbox is a bigger change).
+- **Feed lag — the database (LG1, 2026-10-28):** the compute Micro → Small if IO stays the ceiling after LG1 (iowait 2.5×
+  user time this week; the 100-row reads up to 6.8 s under load).
+
 - **Studio redesign (2026-10-25, Daniel): waits for his video of how he makes content; then a designer round. Nothing Studio-shaped (incl. the Sheet mode — Wan 2.7 body front/side/back + GPT expression sheet, decided 2026-10-25) is built before it.** The view tools' floating control = designer round 11 (`design/brief-view-tools-2026-10-25/`).

@@ -98,6 +98,12 @@
 //       copies only), the MCP tool on the moved rules; the verbs' markup (Download {n} / Zipping… / off; the phone's icon;
 //       Saved's third verb) and where the Feed, the Trash and Saved place them; the flow (plan → one file direct / zips in
 //       turn, an anchor — never a blob)
+//   (y) LG1 (2026-10-28 — opus5-changes/2026-10-28-feed-lag/BRIEF.md §C): the tiles don't re-render when nothing of theirs
+//       changed — FeedTile is React.memo with sameTileProps (every prop by identity, the item by what it holds: sameItem —
+//       feedItemsOf rebuilds every item, so two builds over the same cards are "the same" item for item; a card changed →
+//       its items differ, the others not; names / run / queued by their entries; the job by identity, else its fields),
+//       FeedGrid React.memo (shallow); the markup unchanged by the memo; FeedNext's handlers stable (useCallback over a
+//       ref of the items)
 //                                                                         npm run feed:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -1764,6 +1770,60 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(x) the flow: the plan first, one file → downloadUrl, else the zips one after another (await each), an anchor to the URL — never a blob of the zip", [
     /plan: true/.test(hook), /if \(isSingle\(plan\)\) \{\s*await downloadUrl\(plan\.files\[0\]\.url\);/.test(hook), /for \(const b of batches\) \{\s*const z = await post/.test(hook), /openDownload\(z\.url\)/.test(hook), /blob|createObjectURL/i.test(hook.replace(/\/\/[^\n]*/g, "")),
   ], [true, true, true, true, false]);
+}
+
+// ── (y) LG1: the tiles don't re-render when nothing of theirs changed ───────────────────────────────────────────────
+{
+  const G = (await import("@/components/feed/FeedGrid")) as unknown as Record<string, unknown> & { default?: Record<string, unknown> };
+  const pick = <T,>(k: string): T => (G[k] ?? G.default?.[k]) as T;
+  type Memo = { $$typeof: symbol; compare: unknown; type: unknown };
+  const FeedTile = pick<Memo>("FeedTile");
+  const sameItem = pick<(a: unknown, b: unknown) => boolean>("sameItem");
+  const sameTileProps = pick<(a: unknown, b: unknown) => boolean>("sameTileProps");
+  const MEMO = Symbol.for("react.memo");
+  const grid = FeedGrid as unknown as Memo;
+  check("(y) FeedTile = React.memo(FeedTile, sameTileProps); the default FeedGrid = React.memo (shallow)", [FeedTile.$$typeof === MEMO, FeedTile.compare === sameTileProps, (FeedTile.type as { name?: string }).name, grid.$$typeof === MEMO, grid.compare ?? null, (grid.type as { name?: string }).name], [
+    true, true, "FeedTile", true, null, "FeedGrid",
+  ]);
+  // two builds over the very same cards: new objects, the same items
+  const a = feedItemsOf(JOBS, RUNS, []);
+  const b = feedItemsOf(JOBS, RUNS, []);
+  check("(y) sameItem: feedItemsOf builds new items every time (none identical) — item for item the same", [a.length, a.some((x, i) => x === b[i]), a.every((x, i) => sameItem(x, b[i])), a.every((x, i) => x.names !== b[i].names || x.names.length === 0)], [7 + 1, false, true, true]);
+  // one card changed (mergeRows gives it a new object; the others stay the same objects) → its items differ, the others not
+  const wideAt = JOBS.indexOf(wide);
+  const jobs2 = JOBS.slice();
+  jobs2[wideAt] = { ...wide, images: [mp4("a7f0-b")] };
+  const c = feedItemsOf(jobs2, RUNS, []);
+  const differ = c.map((x, i) => (sameItem(a[i], x) ? null : x.id)).filter(Boolean);
+  check("(y) one card changed: only its tile differs (a7f0), every other item the same", differ, ["a7f0"]);
+  const jobs3 = JOBS.slice();
+  jobs3[wideAt] = { ...wide };
+  check("(y) a card copied with the same fields (a new object): the same item (the job's fields compared, one level)", feedItemsOf(jobs3, RUNS, []).every((x, i) => sameItem(a[i], x)), true);
+  const it = a.find((x) => x.run)!;
+  check("(y) sameItem's entries: run / names by their entries; a changed field, a changed run, a name more, a new key, another status → different", [
+    sameItem(it, { ...it, run: { ...it.run! } }), sameItem(it, { ...it, names: [...it.names] }), sameItem(it, { ...it, url: "x" }), sameItem(it, { ...it, run: { ...it.run!, outputs: it.run!.outputs + 1 } }),
+    sameItem(it, { ...it, names: [...it.names, "Zoe"] }), sameItem(it, { ...it, rk: "run:x" }), sameItem(it, { ...it, job: { ...it.job, status: "generating" } }), sameItem(it, { ...it, status: "running" }),
+  ], [true, true, false, false, false, false, false, false]);
+  // the props: by identity, the item by what it holds
+  const onOpen = () => {};
+  const p = { it: a[1], shape: "rows", h: 210, open: false, onOpen, select: false, selected: false, onToggle: onOpen, onHold: onOpen, canPick: undefined, hoverBox: true, paint: null };
+  check("(y) sameTileProps: the same props → same; the item rebuilt → same; another handler / open / selected / select / h / shape / paint → not", [
+    sameTileProps(p, { ...p }), sameTileProps(p, { ...p, it: b[1] }), sameTileProps(p, { ...p, onOpen: () => {} }), sameTileProps(p, { ...p, open: true }), sameTileProps(p, { ...p, selected: true }),
+    sameTileProps(p, { ...p, select: true }), sameTileProps(p, { ...p, h: 211 }), sameTileProps(p, { ...p, shape: "square" }), sameTileProps(p, { ...p, paint: { start: () => {} } }), sameTileProps(p, { ...p, it: c[c.findIndex((x) => x.id === "a7f0")] }),
+  ], [true, true, false, false, false, false, false, false, false, false]);
+  // the memo changes no markup
+  const tileProps = { it: a[0], shape: "rows", h: 210, open: true };
+  check("(y) the memoized tile renders what the plain one does", renderToStaticMarkup(h(FeedTile as never, tileProps as never)) === renderToStaticMarkup(h(FeedTile.type as never, tileProps as never)), true);
+  // the wiring (the source)
+  const fg = readFileSync("src/components/feed/FeedGrid.tsx", "utf8");
+  const next = readFileSync("src/components/feed/FeedNext.tsx", "utf8");
+  check("(y) FeedGrid.tsx: the tile memo with sameTileProps, the grid memo as the default export", [/export const FeedTile = memo\(function FeedTile\(/.test(fg), /\}, sameTileProps\);/.test(fg), /export default memo\(FeedGrid\);/.test(fg)], [true, true, true]);
+  check("(y) FeedNext: the tiles' handlers keep their identity — useCallback over itemOf (a ref of `all`, set in a layout effect); open with no deps; the grid gets them", [
+    /const allRef = useRef\(all\);\s*useLayoutEffect\(\(\) => \{\s*allRef\.current = all;\s*\}, \[all\]\);/.test(next), /const itemOf = useCallback\(\(key: string\) => allRef\.current\.find\(\(x\) => x\.key === key\), \[\]\);/.test(next),
+    ["onToggle", "onHold", "onPaint"].every((f) => new RegExp(`const ${f} = useCallback\\(\\([^)]*\\) => \\{\\s*const it = itemOf\\(key\\);[\\s\\S]*?\\}, \\[itemOf\\]\\);`).test(next)),
+    /const open = useCallback\(\(key: string\) => \{\s*setFilterOpen\(false\);\s*setOpenKey\(key\);\s*\}, \[\]\);/.test(next), /onOpen=\{open\} select=\{selOn\} selectedRows=\{sel \?\? NO_ROWS\} onToggle=\{onToggle\} onHold=\{onHold\} onPaint=\{onPaint\} \/>/.test(next),
+    /all\.find\(\(x\) => x\.key === key\)/.test(next),
+  ], [true, true, true, true, true, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

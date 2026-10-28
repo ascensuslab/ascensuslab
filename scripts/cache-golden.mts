@@ -14,6 +14,15 @@
 //       a feed run (a model run about a character) round-trips the snapshot and stays a feed run; the kind backfill's
 //       filters (FEED_BACKFILL) ask for the feed's runs of that kind; LT1 (2026-10-25): a swap card's raw decodes
 //       (rawImages — the lightbox's "Raw") come back from the stored snapshot, paired with its pictures
+//   (5) LG1 (2026-10-28 — opus5-changes/2026-10-28-feed-lag/BRIEF.md §A §B): mergeRows' identity rule — a read that
+//       brings nothing new to settled cards answers the very same array (fresh copies of the rows, a Realtime payload
+//       without params, a stale in-flight copy, an empty read); one changed row / a fresh row → a new array with every
+//       other card the same object; an in-flight card read again unchanged → the same array too (Fable's review,
+//       repinned), its start's stamp / a new progress / its settle → a new array; a job note on a done row still lands. The poll's
+//       rules: activeRowIds (the active cards' row ids, newest first, ≤ 40), RECONCILE_MS (60 s here — production;
+//       development's 12 s by the source), reconcileDue (the 5th tick in production, every tick in development); the
+//       hook's wiring by its source (the tick reads the active rows, never `reread`; the focus read; the snapshot
+//       written on a change of `jobs` only)
 //   npm run cache:golden        exit 0 = N/N OK; otherwise the failures, exit 1
 import type { User } from "@supabase/supabase-js";
 import { cachedFetch, invalidate, peek, subscribe } from "@/lib/clientCache";
@@ -38,7 +47,8 @@ import {
   type WardrobeItem,
 } from "@/lib/wardrobe";
 import { USER_KEY, peekUser, subscribeUser } from "@/lib/useUser";
-import { isFeedRun, mergeRows, rowToJob, type GenRow, type Job } from "@/lib/jobs";
+import { ACTIVE_READ_MAX, FALLBACK_MS, RECONCILE_MS, activeRowIds, isFeedRun, mergeRows, reconcileDue, rowToJob, type GenRow, type Job } from "@/lib/jobs";
+import { readFileSync } from "node:fs";
 import {
   FEED_BACKFILL,
   SNAPSHOT_MAX_AGE_MS,
@@ -482,6 +492,84 @@ const dbCards = mergeRows([], ROWS);
     })({ supabase: null as never, cancelled: () => false }),
   ).catch(() => seen.push("threw"));
   check("(4) afterReads: done after the reads; never when cancelled; after a throw too", seen, ["reads", "done", "done-after-throw", "threw"]);
+}
+
+// ── (5) LG1: mergeRows' identity rule + the poll's cadence ───────────────────
+{
+  const copy = <V,>(v: V): V => JSON.parse(JSON.stringify(v)) as V;
+  const settledRows = ROWS.filter((r) => r.status === "completed" || r.status === "failed");
+  const state = mergeRows([], settledRows);
+  check("(5) the settled cards (v1 · s1 swap · k1 failed slide)", state.map((j) => `${j.dbId}:${j.status}`).sort(), ["k1:error", "s1:done", "v1:done"]);
+  ok("(5) the same rows read again (fresh copies — a poll, a refetch): the very same array", mergeRows(state, copy(settledRows)) === state);
+  ok("(5) an empty read: the very same array; nothing into nothing: the very same []", mergeRows(state, []) === state && (() => { const e: Job[] = []; return mergeRows(e, []) === e; })());
+  // a Realtime UPDATE of a settled row carries no params (TOAST): the same status / files → nothing new
+  ok("(5) a Realtime payload without params for a done card, the same status / completed_at / files: the same array", mergeRows(state, [{ ...copy(settledRows[0]), params: null }]) === state);
+  // stuck-done: an in-flight copy of a done row is older news — dropped, no copy made (before LG1: a new array anyway)
+  ok("(5) a stale in-flight copy of a done row (isStaleRow): the same array", mergeRows(state, [{ ...copy(row("v1", { created_at: T(10) })), status: "processing", completed_at: null, image_urls: null }]) === state);
+  // one changed row → a new array; the other cards are the very same objects
+  const v1Done = settledRows.find((r) => r.id === "v1")!;
+  const moved = mergeRows(state, [{ ...copy(v1Done), image_urls: ["https://storage.realstagram.ai/generations/u1/v1-b.mp4"] }]);
+  const same = (id: string) => moved.find((j) => j.dbId === id) === state.find((j) => j.dbId === id);
+  check("(5) one changed row (its files): a new array, that card a new object with the new file, every other card the same object", [moved !== state, moved.length, same("v1"), moved.find((j) => j.dbId === "v1")?.images, same("s1"), same("k1")], [
+    true, 3, false, ["https://storage.realstagram.ai/generations/u1/v1-b.mp4"], true, true,
+  ]);
+  const failedLater = mergeRows(state, [{ ...copy(v1Done), completed_at: T(1) }]);
+  check("(5) a later completed_at, another error: each a new array", [failedLater !== state, mergeRows(state, [{ ...copy(settledRows.find((r) => r.id === "k1")!), error: "another" }]) !== state], [true, true]);
+  // a job note written on a done row (jobNotesServer — params only): it still lands
+  const noted = mergeRows(state, [{ ...copy(v1Done), params: { ...v1Done.params, note: { text: "keep", by: { by: "user", name: "d", at: T(1) } } } }]);
+  check("(5) a job note on a done row (params only): a new array, the note on the card", [noted !== state, (noted.find((j) => j.dbId === "v1")?.params as { note?: { text: string } } | null)?.note?.text], [true, "keep"]);
+  // a fresh row → a new array, in front; the others the same objects
+  const withFresh = mergeRows(state, [row("n1", { created_at: T(0) })]);
+  check("(5) a fresh row: a new array, the new card in front, the others the same objects", [withFresh !== state, withFresh[0].dbId, withFresh.slice(1).every((j, i) => j === state[i])], [true, "n1", true]);
+  // an in-flight card read again unchanged: a no-op too (repinned 2026-10-28 on Fable's review of LG1 — before: "merged
+  // as before (a new array)"); a changed one merges as before — the others stay the same objects
+  const upParams = { upscale: { engine: "byteplus", resolution: "1080p", sourceUrl: "https://storage.realstagram.ai/a.mp4", sourceSeconds: 8, usdPerSecond: 0.02 } };
+  const pendingRow = row("u1x", { mode: "upscale", status: "pending", provider_job_id: null, created_at: T(30), completed_at: null, image_urls: null, params: upParams });
+  const queuedUp = mergeRows(state, [pendingRow]);
+  const runningRow = row("u1x", { mode: "upscale", status: "processing", created_at: T(30), completed_at: null, image_urls: null, params: upParams });
+  const running = mergeRows(queuedUp, [runningRow]);
+  check("(5) an in-flight card: its start's stamp (pending → processing with its job ref) → a new array, the ref on the card, the others the same objects", [running !== queuedUp, running.find((j) => j.dbId === "u1x")?.jobRef, running.filter((j) => j.dbId !== "u1x").every((j) => queuedUp.includes(j))], [true, "atlas:u1x", true]);
+  const again = mergeRows(running, [copy(runningRow)]);
+  check("(5) an in-flight card read again unchanged (a fresh copy — the poll's tick): the very same array", [again === running, again.find((j) => j.dbId === "u1x")?.status], [true, "generating"]);
+  const moving = mergeRows(running, [{ ...copy(runningRow), params: { ...upParams, progress: { pct: 40, phase: "sampling" } } }]);
+  check("(5) … the same row with a new progress in its params → a new array, the progress on the card, the others the same objects", [moving !== running, (moving.find((j) => j.dbId === "u1x")?.params as { progress?: { pct: number } } | null)?.progress?.pct, moving.filter((j) => j.dbId !== "u1x").every((j) => running.includes(j))], [true, 40, true]);
+  ok("(5) … and that progress read again → the same array", mergeRows(moving, [{ ...copy(runningRow), params: { ...upParams, progress: { pct: 40, phase: "sampling" } } }]) === moving);
+  // the settle of that in-flight card lands
+  const settled = mergeRows(again, [row("u1x", { mode: "upscale", status: "completed", created_at: T(30), completed_at: T(2), image_urls: ["https://storage.realstagram.ai/up.mp4"], params: { upscale: { engine: "byteplus", resolution: "1080p", sourceUrl: "https://storage.realstagram.ai/a.mp4", sourceSeconds: 8, usdPerSecond: 0.02 } } })]);
+  check("(5) … and its settle lands (done, the file), then a re-read of it is a no-op", [settled.find((j) => j.dbId === "u1x")?.status, settled.find((j) => j.dbId === "u1x")?.videoUrl, mergeRows(settled, copy([row("u1x", { mode: "upscale", status: "completed", created_at: T(30), completed_at: T(2), image_urls: ["https://storage.realstagram.ai/up.mp4"], params: { upscale: { engine: "byteplus", resolution: "1080p", sourceUrl: "https://storage.realstagram.ai/a.mp4", sourceSeconds: 8, usdPerSecond: 0.02 } } })])) === settled], [
+    "done", "https://storage.realstagram.ai/up.mp4", true,
+  ]);
+  // a swap card done: its graded + raw files compared as the card holds them
+  const s1 = settledRows.find((r) => r.id === "s1")!;
+  ok("(5) a done swap read again (graded + raw): the same array; one raw file changed: a new array", mergeRows(state, [copy(s1)]) === state && mergeRows(state, [{ ...copy(s1), image_urls: ["https://s/o0.png", "https://s/o1.png", "https://s/raw_0.png", "https://s/raw_9.png"], params: { ...(s1.params as object), swapOutputs: [] } }]) !== state);
+
+  // the poll's rows: the active cards' row ids, newest first, ≤ 40; a card without a row id skipped
+  const card = (id: string, status: Job["status"], at: number, dbId: string | null = id): Job => ({ id, dbId: dbId ?? undefined, seed: 0, prompt: "", width: 0, height: 0, status, startedAt: at });
+  const mix = [card("a", "done", 5), card("b", "generating", 1), card("c", "queued", 9), card("local", "submitting", 99, null), card("d", "error", 7), card("e", "submitting", 3), card("b", "generating", 1)];
+  check("(5) activeRowIds: generating / queued / submitting with a row id, newest first, once each; done / error out", activeRowIds(mix), ["c", "e", "b"]);
+  const many = Array.from({ length: 60 }, (_, i) => card(`g${i}`, "generating", i));
+  check("(5) activeRowIds: ≤ 40 (ACTIVE_READ_MAX), the newest", [ACTIVE_READ_MAX, activeRowIds(many).length, activeRowIds(many)[0], activeRowIds(many)[39]], [40, 40, "g59", "g20"]);
+  check("(5) nothing active → no ids (the tick reads nothing)", activeRowIds(state), []);
+
+  // the cadence: 60 s in production (this process is not "development"), every tick in development
+  check("(5) RECONCILE_MS = 60 s here (production), FALLBACK_MS 12 s", [process.env.NODE_ENV === "development", RECONCILE_MS, FALLBACK_MS], [false, 60_000, 12_000]);
+  const ticks = [12_000, 24_000, 36_000, 48_000, 59_990, 72_000];
+  check("(5) reconcileDue in production: the 5th tick (a timer a few ms early counts), not before", ticks.map((t) => reconcileDue(0, t)), [false, false, false, false, true, true]);
+  check("(5) reconcileDue in development (every = 12 s): every tick, early or late", [11_990, 12_000, 12_500].map((t) => reconcileDue(0, t, FALLBACK_MS)), [true, true, true]);
+  const jobsSrc = readFileSync("src/lib/jobs.ts", "utf8");
+  check("(5) jobs.ts: RECONCILE_MS is FALLBACK_MS in development, 60 s otherwise (Next inlines NODE_ENV)", /export const RECONCILE_MS = process\.env\.NODE_ENV === "development" \? FALLBACK_MS : 60_000;/.test(jobsSrc), true);
+
+  // the hook's wiring (the source)
+  const hook = readFileSync("src/components/feed/useJobsFeed.ts", "utf8");
+  const tick = hook.slice(hook.indexOf("// Slow fallback while anything is active"), hook.indexOf("// FQ1: the hydrate's select once more"));
+  check("(5) the tick: active only, one at a time; the reconcile under reconcileDue; the active rows by id (readRows), the hidden ones out, the rest merged; never reread / the 100-row select", [
+    /if \(busy \|\| !jobsRef\.current\.some\(isActiveJob\)\) return;/.test(tick), /if \(reconcileDue\(reconciled, Date\.now\(\)\)\) \{\s*reconciled = Date\.now\(\);\s*await fetch\("\/api\/reconcile", \{ method: "POST" \}\)/.test(tick),
+    /const ids = activeRowIds\(jobsRef\.current\);[\s\S]*const \{ data \} = await readRows\(ids\);/.test(tick), /!feedShowsRow\(r\)/.test(tick), /setJobs\(\(prev\) => mergeRows\(prev, kept\)\)/.test(tick),
+    /reread|HYDRATE_LIMIT|\.limit\(/.test(tick), /\}, FALLBACK_MS\);/.test(tick),
+  ], [true, true, true, true, true, false, true]);
+  check("(5) the focus read: the newest rows (reread), ≤ once per FALLBACK_MS, the mount counting as the last", /lastFocusRead\.current = Date\.now\(\);\s*const onFocus = \(\) => \{\s*const now = Date\.now\(\);\s*if \(now - lastFocusRead\.current < FALLBACK_MS\) return;\s*lastFocusRead\.current = now;\s*void reread\(\)/.test(hook), true);
+  check("(5) the snapshot is written on a change of `jobs` (no counter): a no-op read writes nothing", /pendingWrite\.current = \{ uid: liveAs, jobs \};[\s\S]{0,200}\}, \[jobs, liveAs, flushSnapshot\]\);/.test(hook), true);
+  check("(5) the swap poll and the self-heal untouched (their cadences)", [/setInterval\(tick, SWAP_POLL_MS\)/.test(hook), /\}, SWAP_HEAL_TICK_MS\);/.test(hook)], [true, true]);
 }
 
 const total = pass + fail;

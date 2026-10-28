@@ -17,6 +17,11 @@
 //       `oldestId` = the last row's raw created_at with its microseconds and its id — twins share a created_at, an empty
 //       page); the next page's query (below the cursor by created_at, then id; ordered so); the one match (src/lib/characterRows.ts,
 //       re-exported by useCharacterData); the sentinel rendered (empty, "Reading…" while reading) and its CSS
+//   (j) LG1 (2026-10-28 — opus5-changes/2026-10-28-feed-lag/BRIEF.md §D): the live tick reads only the in-flight rows —
+//       isInflightRow (pending / processing; error / cancelled are final), inflightIds (newest first, ≤ 40), mergeById
+//       (by id, in place, the order kept, nothing added or dropped, the same array when nothing changed — no `hasMore`,
+//       no cursor); the hook's wiring (the tick's by-id read with the same match, `live` on the in-flight rows, the first
+//       page on the mount and on focus ≤ once per 15 s — never on the tick)
 //        npm run characters:ui-golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
@@ -41,7 +46,7 @@ import {
 import { emptyAssets, groupAssets, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { familyOfId, forUseName, prettyModelName, sharedWords, workerUseName } from "@/lib/charactersUses";
 import { readAgencyNames } from "@/lib/charactersServer";
-import { mergePage, newestFirst } from "@/components/characters/madeWithPages";
+import { INFLIGHT_READ_MAX, inflightIds, isInflightRow, mergeById, mergePage, newestFirst } from "@/components/characters/madeWithPages";
 import { characterRowsFilter } from "@/lib/characterRows";
 import MadeWithMod from "@/components/characters/MadeWith";
 import type { GenRow } from "@/lib/jobs";
@@ -372,6 +377,33 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     /useMoreSentinel\("\.ch-scroll", !!more && more\.hasMore && !more\.loadingMore, /.test(mwSrc), /\.ch-more:empty\{height:0;padding:0;margin-top:-10px\}/.test(css),
     /rootMargin: MORE_ROOT_MARGIN/.test(readFileSync("src/lib/ui/useMoreSentinel.ts", "utf8")), /MORE_AHEAD_PX = 800;/.test(readFileSync("src/lib/ui/useMoreSentinel.ts", "utf8")) && /MORE_ROOT_MARGIN = `0px 0px \$\{MORE_AHEAD_PX\}px 0px`/.test(readFileSync("src/lib/ui/useMoreSentinel.ts", "utf8")),
   ], [true, true, true, true]);
+}
+
+// (j) LG1: the live tick reads only the in-flight rows (madeWithPages inflightIds / mergeById)
+{
+  const row = (id: string, created_at: string, status = "completed", over: Partial<GenRow> = {}): GenRow => ({ id, provider_job_id: null, status, prompt: null, params: { seed: 1 }, image_urls: null, error: null, created_at, ...over });
+  const T = (us: string) => `2026-10-28T10:00:00.${us}+00:00`;
+  check("(j) isInflightRow: pending / processing; completed, failed, error, cancelled are final", ["pending", "processing", "completed", "failed", "error", "cancelled"].map((st) => isInflightRow({ status: st })), [true, true, false, false, false, false]);
+  const rows = [row("r6", T("600000"), "processing"), row("r5", T("500000")), row("r4", T("400000"), "pending"), row("r3", T("300000"), "error"), row("r2", T("200000"), "cancelled"), row("r1", T("100000"), "processing")];
+  check("(j) inflightIds: the in-flight rows, newest first (the rows' order), ≤ 40", [inflightIds(rows), INFLIGHT_READ_MAX, inflightIds(Array.from({ length: 50 }, (_, i) => row(`p${i}`, T(String(999999 - i)), "processing"))).length], [["r6", "r4", "r1"], 40, 40]);
+  const copy = <V,>(v: V): V => JSON.parse(JSON.stringify(v)) as V;
+  check("(j) mergeById: the same rows read again (fresh copies) → the very same array", mergeById(rows, copy([rows[0], rows[2]])) === rows, true);
+  const done = { ...copy(rows[0]), status: "completed", image_urls: ["https://storage.realstagram.ai/g/r6.mp4"], completed_at: T("700000") };
+  const m = mergeById(rows, [done, copy(rows[2])]);
+  check("(j) mergeById: a settled row replaces its own in place; the order kept; every other row the same object", [m !== rows, m.map((r) => r.id), m[0].status, m[0].image_urls, m.slice(1).every((r, i) => r === rows[i + 1])], [true, ["r6", "r5", "r4", "r3", "r2", "r1"], "completed", ["https://storage.realstagram.ai/g/r6.mp4"], true]);
+  check("(j) mergeById: an answered row not held is not added; a held row not answered is kept; nothing answered → the same array", [mergeById(rows, [row("x9", T("900000"))]) === rows, mergeById(rows, [done]).length, mergeById(rows, []) === rows], [true, 6, true]);
+  check("(j) mergeById: the jsonb compared by its text (a progress that moved → a new array)", [mergeById(rows, [{ ...copy(rows[0]), params: { seed: 1 } }]) === rows, mergeById(rows, [{ ...copy(rows[0]), params: { seed: 1, progress: { pct: 40 } } }]) !== rows], [true, true]);
+  const data = readFileSync("src/components/characters/useCharacterData.ts", "utf8");
+  const tick = data.slice(data.indexOf("// LG1: the live tick"), data.indexOf("// the next older page (see the header)"));
+  check("(j) useMadeWith: `live` = an in-flight row; the 15 s tick reads only those by id with the same match and lays them over (committed only on a change); the interval never reads the first page", [
+    /const live = \(rows \?\? \[\]\)\.some\(isInflightRow\);/.test(data), /setInterval\(\(\) => void tick\(\), MADE_WITH_LIVE_MS\)/.test(data), /MADE_WITH_LIVE_MS = 15_000;/.test(data),
+    /const ids = inflightIds\(s\.rows\);[\s\S]*await madeWithSelect\(id\)\.in\("id", ids\);/.test(tick), /const rows = mergeById\(cur\.rows, data as GenRow\[\]\);\s*if \(rows !== cur\.rows\) commit\(\{ \.\.\.cur, rows \}\);/.test(tick),
+    /limit\(|mergePage|load\(/.test(tick), /setInterval\(\(\) => void load\(\)/.test(data),
+  ], [true, true, true, true, true, false, false]);
+  check("(j) the first page: on the mount and on the window's focus, ≤ once per 15 s since the last first-page read", [
+    /lastFirst\.current = Date\.now\(\);\s*const \{ data, error: e \} = await newest\(madeWithSelect\(id\)\)\.limit\(MADE_WITH_LIMIT\);/.test(data),
+    /const onFocus = \(\) => \{\s*if \(Date\.now\(\) - lastFirst\.current >= MADE_WITH_LIVE_MS\) void load\(\);\s*\};\s*window\.addEventListener\("focus", onFocus\);/.test(data),
+  ], [true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);
