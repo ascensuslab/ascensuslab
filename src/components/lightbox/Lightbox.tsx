@@ -51,6 +51,11 @@
 //     "off (raw) · graded 0.3" and File names it (lbShownOf); off: the graded picture, "LUT · 0.3". Kept while the lightbox
 //     stays open (the next swap picture shows its raw too; an item without one shows as it is); a fresh open starts graded.
 //     Side by side works in both (the canvas stays the original; the output side is what the stage shows).
+//   - SO1 (2026-10-28 — opus5-changes/2026-10-28-save-outputs/BRIEF.md §C; Daniel: "also there should be a way to manually
+//     save stuff to any saved folder from lightbox"): the "feed" variant with `saved` (the Feed, Made with, the Saved tab's
+//     outputs — `target: "output"`) gets `Save to…` right after Download original on a finished output — a pointer to its
+//     ROW (the key's row id: a swap ×4 is one save), the picker as on Trending, the line `Saved to … · Open`; the Saved
+//     tab's context adds In: · Move to… · Remove under it. History passes no `saved` (not in this slice).
 //   - Phone (below 700 px): PhoneLightbox.tsx — the phone package's full-screen layer with the details sheet.
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
@@ -69,6 +74,7 @@ import { OPEN_COPY } from "@/components/studio/fromRow";
 import { clearInputs } from "@/components/trending/copy/useCopyData";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
 import { SaveToRow, SavedInRows, type LbSaved } from "@/components/saved/SaveRows";
+import { isUuid } from "@/lib/saved/model";
 import {
   COPIED_MS,
   LB_COPY,
@@ -395,7 +401,7 @@ export default function Lightbox({
         making={variant === "trending" ? making : undefined}
         sheet={sheetOn}
         onSheet={setSheet}
-        saved={variant === "trending" ? saved : undefined}
+        saved={saved}
         saveCharacter={making.forChar?.id ?? characterHint}
       />
     );
@@ -403,6 +409,9 @@ export default function Lightbox({
   const trend = variant === "trending";
   const view = hasRaw ? lbShownOf(item, rawOn) : item;
   const manualTarget = trend ? manualTargetOf(item, making.ready ? (making.reel?.id ?? null) : null) : null;
+  // SO1: the feed variant's Save to… — a finished output's ROW (the key's row id), only with the page's `saved`
+  const outSave = variant === "feed" && saved ? saved : null;
+  const outRow = outSave && item.url && isUuid(item.key.split("#")[0]) ? item.key.split("#")[0].toLowerCase() : null;
   const h = mediaHeightOf(item.ar);
   const copy = () => {
     try {
@@ -579,6 +588,9 @@ export default function Lightbox({
             {LB_COPY.download}
             <span className="m">{fileMetaOf(view.file)}</span>
           </button>
+          {/* SO1: Save to… on the output's row (a pointer, nothing spent); the Saved tab's In: · Move to… · Remove */}
+          {outRow && outSave && <SaveToRow key={`so:${outRow}`} itemId={outRow} characterId={null} target="output" onSaved={outSave.onSaved} />}
+          {outRow && outSave?.inOf && <SavedInRows key={`soin:${outRow}`} itemId={outRow} ctx={outSave} />}
           {item.link &&
             (item.link.external ? (
               <a className="row" href={item.link.href} target="_blank" rel="noopener noreferrer">

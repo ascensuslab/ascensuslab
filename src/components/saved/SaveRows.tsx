@@ -5,6 +5,10 @@
 // sheet the same. After a save: one line in the rail — `Saved to Anna / walking reels · Open` — and no navigation.
 // The Saved tab's context adds, above it: `In: Anna / walking reels`, `Move to…` (the same picker) and `Remove from
 // folder` (the pointer only — the reel stays on Trending).
+// SO1 (2026-10-28 — opus5-changes/2026-10-28-save-outputs/BRIEF.md §C): `target: "output"` — the Feed's and Made with's
+// lightbox (and the Saved tab's outputs) save the user's OWN output: the picker's `outputs` (the row id), the tip "Save
+// this output into one of your folders — a pointer, nothing is copied"; the rest (the words, the bookmark, the line,
+// Open) as for a reel. The Saved context's Move to… / Remove carry the output the same way.
 
 import { useState } from "react";
 import Link from "next/link";
@@ -13,6 +17,8 @@ import SavePicker, { Glyph, type PickerDone } from "@/components/saved/SavePicke
 
 /** what a page tells the lightbox about Saved (absent = no Saved rows at all) */
 export type LbSaved = {
+  /** SO1: what the lightbox's item is — a trending reel (default) or one of the user's own outputs (its row id) */
+  target?: "reel" | "output";
   /** after a save from the lightbox (Trending patches the tile's bookmark at once) */
   onSaved?: (ids: string[], folder: { id: string; path: string }) => void;
   /** the Saved tab: where the open reel sits in this view (null = not in this view) */
@@ -27,8 +33,10 @@ export type LbSaved = {
 
 export const savedHref = (folderId: string | null) => (folderId ? `/saved?folder=${encodeURIComponent(folderId)}` : "/saved");
 
-/** Save to… + its confirmation line. Remount it per reel (key = the reel's id): the line belongs to that reel. */
-export function SaveToRow({ itemId, characterId, phone = false, onSaved }: { itemId: string; characterId: string | null; phone?: boolean; onSaved?: LbSaved["onSaved"] }) {
+/** Save to… + its confirmation line. Remount it per reel (key = the reel's id): the line belongs to that reel. SO1:
+ *  `target` "output" = `itemId` is one of the user's generation rows (the picker's `outputs`; its own character). */
+export function SaveToRow({ itemId, characterId, phone = false, onSaved, target = "reel" }: { itemId: string; characterId: string | null; phone?: boolean; onSaved?: LbSaved["onSaved"]; target?: LbSaved["target"] }) {
+  const out = target === "output";
   const [anchor, setAnchor] = useState<DOMRect | null | undefined>(undefined);
   const [done, setDone] = useState<PickerDone | null>(null);
   return (
@@ -36,7 +44,7 @@ export function SaveToRow({ itemId, characterId, phone = false, onSaved }: { ite
       <button
         type="button"
         className={phone ? "ol big svd-save" : "dl ol svd-save"}
-        title={phone ? undefined : SAVED_COPY.saveToTip}
+        title={phone ? undefined : out ? SAVED_COPY.saveToTipOutput : SAVED_COPY.saveToTip}
         onClick={(e) => setAnchor(e.currentTarget.getBoundingClientRect())}
         data-save-to
       >
@@ -52,7 +60,7 @@ export function SaveToRow({ itemId, characterId, phone = false, onSaved }: { ite
       )}
       {anchor !== undefined && (
         <SavePicker
-          mode={{ kind: "save", ids: [itemId], characterId }}
+          mode={out ? { kind: "save", ids: [], characterId: null, outputs: [itemId] } : { kind: "save", ids: [itemId], characterId }}
           anchor={anchor}
           phone={phone}
           onClose={() => setAnchor(undefined)}
@@ -109,7 +117,7 @@ export function SavedInRows({ itemId, ctx, phone = false }: { itemId: string; ct
       )}
       {anchor !== undefined && at && (
         <SavePicker
-          mode={{ kind: "move", groups: [{ from: at.folderId, ids: [itemId] }] }}
+          mode={{ kind: "move", groups: [ctx.target === "output" ? { from: at.folderId, ids: [], outputs: [itemId] } : { from: at.folderId, ids: [itemId] }] }}
           anchor={anchor}
           phone={phone}
           onClose={() => setAnchor(undefined)}

@@ -1751,9 +1751,11 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const next = readFileSync("src/components/feed/FeedNext.tsx", "utf8");
   const trash = readFileSync("src/components/saved/TrashView.tsx", "utf8");
   const saved = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
-  check("(x) the Feed: Download before Move to Trash (desktop) and beside the phone's primary; the set's rows; the Trash: before Restore (both); Saved: onDownload on both bars, the reels' ids", [
-    /<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash>/.test(next),
-    /<PhoneSetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} label=\{TRASH_COPY\.download\(set\.n\)\} onClick=\{downloadSet\} \/>\s*<button type="button" className="pri"[^\n]*data-move-trash>/.test(next),
+  // SO1 repin (2026-10-28 — opus5-changes/2026-10-28-save-outputs/BRIEF.md §D5): the Feed's Save to… sits between Download
+  // and Move to Trash (desktop + phone) — Download stays before Move to Trash
+  check("(x) the Feed: Download before Move to Trash (desktop) and beside the phone's primary (SO1: Save to… between); the set's rows; the Trash: before Restore (both); Saved: onDownload on both bars, the reels' ids", [
+    /<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<SetSaveButton [^\n]*\/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash>/.test(next),
+    /<PhoneSetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} label=\{TRASH_COPY\.download\(set\.n\)\} onClick=\{downloadSet\} \/>\s*<PhoneSetSaveButton [^\n]*\/>\s*<button type="button" className="pri"[^\n]*data-move-trash>/.test(next),
     /const downloadSet = \(\) => void dl\.download\(set\.rows\);/.test(next),
     /<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{download\} \/>\s*\{verb\("tr-copyset", 14\)\}/.test(trash), /<PhoneSetDownloadButton [^\n]*\/>\s*\{verb\("pri", 16\)\}/.test(trash),
     count(saved, "onDownload={setDownload} busy={dl.busy}"), /useDownloadSet\("saved"\)/.test(saved), /dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\)/.test(saved),

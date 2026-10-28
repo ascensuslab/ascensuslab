@@ -10,15 +10,28 @@
 //   the list      groupSaves → one entry per reel (its saves in scope, newest first); filterEntries / sortEntries
 //   the URL       /saved?folder=<id>&type=&character=&sort=&q= (readSavedUrl / savedSearch)
 //   the bodies    the routes' validation (read*Body) — the words a refusal says
+// SO1 (2026-10-28 — opus5-changes/2026-10-28-save-outputs/BRIEF.md; Daniel: "also there should be a way to manually save
+// stuff to any saved folder from lightbox"): a save may also point at one of the user's OWN outputs (saved_items
+// .generation_id — phase-bk's column; item_id null). The tree counts distinct TARGETS (a reel or an output, two key
+// spaces), the list answers the outputs beside the reels (groupOutputs / filterOutputs / sortOutputs), the bodies take
+// generation_ids beside ids. An output in Trash is left out of every folder (its pointer kept).
 
 import { ITEM_ID_RE } from "@/lib/trending/shape";
 import type { TrendingItem } from "@/lib/trending/types";
+import { isVideoJob, rowToJob, type GenRow } from "@/lib/jobs";
+import { lengthOf } from "@/components/feed/jobsView";
 
 // ── the words ────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const SAVED_COPY = {
   title: "Saved",
-  meta: (reels: number, folders: number) =>
-    `${reels.toLocaleString("en-US")} ${reels === 1 ? "reel" : "reels"} in ${folders.toLocaleString("en-US")} ${folders === 1 ? "folder" : "folders"}`,
+  /** SO1: both kinds → "{n} saved in {m} folders"; one kind alone → that one ("12 reels in 3 folders", "2 outputs in 1 folder") */
+  meta: (reels: number, folders: number, outputs = 0) =>
+    `${reels > 0 && outputs > 0 ? `${(reels + outputs).toLocaleString("en-US")} saved` : outputs > 0 ? kindWords(outputs, "output") : kindWords(reels, "reel")} in ${folders.toLocaleString("en-US")} ${folders === 1 ? "folder" : "folders"}`,
+  /** SO1: the grid's count line — `{r} reels · {o} outputs`; one kind alone → that one */
+  countLine: (reels: number, outputs: number) => (reels > 0 && outputs > 0 ? `${kindWords(reels, "reel")} · ${kindWords(outputs, "output")}` : outputs > 0 ? kindWords(outputs, "output") : kindWords(reels, "reel")),
+  /** SO1: the Outputs block's heading (`Outputs · {n}`) and the Type filter's third choice */
+  outputsHead: "Outputs",
+  typeOutputs: "Outputs",
   allSaved: "All saved",
   newFolder: "+ New folder",
   newFolderPlain: "New folder",
@@ -46,6 +59,8 @@ export const SAVED_COPY = {
   // Save to… (Trending + Saved)
   saveTo: "Save to…",
   saveToTip: "Save this reel into one of your folders — a pointer, nothing is copied",
+  /** SO1: the Feed's / Made with's lightbox row on an output */
+  saveToTipOutput: "Save this output into one of your folders — a pointer, nothing is copied",
   save: "Save",
   moveHere: "Move here",
   pickerTitle: "Save to",
@@ -53,6 +68,8 @@ export const SAVED_COPY = {
   pickerSearch: "Find a folder",
   already: "Already here",
   savedTo: (path: string) => `Saved to ${path}`,
+  /** SO1: the Feed's set bar after a save */
+  savedN: (n: number, path: string) => `Saved ${n.toLocaleString("en-US")} to ${path}`,
   movedTo: (path: string) => `Moved to ${path}`,
   open: "Open",
   // the Saved context
@@ -64,10 +81,13 @@ export const SAVED_COPY = {
   download: "Download",
   removed: (n: number) => `${n.toLocaleString("en-US")} removed`,
   savedMark: (n: number) => (n > 1 ? `Saved in ${n} folders` : "Saved"),
-  deleteConfirm: (name: string, n: number) =>
-    n > 0
-      ? `Delete “${name}”? Its ${n.toLocaleString("en-US")} saved ${n === 1 ? "reel leaves" : "reels leave"} Saved — ${n === 1 ? "the reel stays" : "the reels stay"} on Trending.`
-      : `Delete “${name}”?`,
+  /** `n` = the folder's saves (both kinds); `outputs` = how many of them are outputs (SO1) */
+  deleteConfirm: (name: string, n: number, outputs = 0) =>
+    n > 0 && outputs > 0
+      ? `Delete “${name}”? Its ${n.toLocaleString("en-US")} ${n === 1 ? "save leaves" : "saves leave"} Saved — nothing is deleted (reels stay on Trending, outputs in the Feed).`
+      : n > 0
+        ? `Delete “${name}”? Its ${n.toLocaleString("en-US")} saved ${n === 1 ? "reel leaves" : "reels leave"} Saved — ${n === 1 ? "the reel stays" : "the reels stay"} on Trending.`
+        : `Delete “${name}”?`,
   dragHint: "Drag a reel onto a folder to move it",
 } as const;
 
@@ -80,8 +100,15 @@ export const SAVED_ERR = {
   depth: (max: number) => `Folders go ${max} levels deep at most.`,
   intoItself: "A folder can't move into itself or one of its subfolders.",
   noFolder: "No such folder in your Saved (list_saved_folders has yours).",
-  notEmpty: (n: number) => `That folder holds ${n} saved ${n === 1 ? "reel" : "reels"} — remove them first, or delete with force (the reels stay on Trending).`,
+  /** SO1: `outputs` = the saved outputs among them (the reels-only words as before) */
+  notEmpty: (n: number, outputs = 0) =>
+    outputs > 0
+      ? `That folder holds ${n > outputs ? `${n - outputs} saved ${n - outputs === 1 ? "reel" : "reels"} and ` : ""}${outputs} saved ${outputs === 1 ? "output" : "outputs"} — remove them first, or delete with force (only the saves go; nothing is deleted).`
+      : `That folder holds ${n} saved ${n === 1 ? "reel" : "reels"} — remove them first, or delete with force (the reels stay on Trending).`,
   badIds: (max: number) => `ids: 1–${max} trending item ids (as list_trending / get_trending_item give them).`,
+  /** SO1 */
+  badGenIds: (max: number) => `generation_ids: 1–${max} of your job ids (uuids, as list_feed / list_jobs give them).`,
+  noTargets: "Send ids (trending reels), generation_ids (your outputs), or both.",
   badCharacter: "character_id is one of your characters' ids.",
   noteLong: (max: number) => `A note is at most ${max} characters.`,
   badBody: (shape: string) => `Send ${shape}.`,
@@ -108,14 +135,18 @@ export type SavedFolderNode = {
   path: string;
   /** the folder's own pointers */
   own: number;
-  /** the distinct reels in the folder and its subfolders */
+  /** the distinct targets (reels and — SO1 — outputs) in the folder and its subfolders */
   total: number;
+  /** SO1: how many of `total` are outputs */
+  outputs: number;
   children: SavedFolderNode[];
 };
-export type SaveRow = { id: string; folder_id: string; item_id: string; character_id: string | null; note: string | null; sort: number; created_at: string };
+/** a pointer: to a trending reel (item_id) OR — SO1 — to one of the user's own outputs (generation_id); exactly one is set */
+export type SaveRow = { id: string; folder_id: string; item_id: string | null; generation_id: string | null; character_id: string | null; note: string | null; sort: number; created_at: string };
 export type SavedSort = "saved" | "posted" | "length";
 export const SORTS: readonly SavedSort[] = ["saved", "posted", "length"];
-export type SavedType = "reel" | "carousel";
+/** SO1: "output" = the user's own outputs only (Reels / Carousels leave them out) */
+export type SavedType = "reel" | "carousel" | "output";
 export type SavedFilters = { type: SavedType | null; character: string | null; sort: SavedSort; q: string };
 export const SAVED_DEFAULTS: SavedFilters = { type: null, character: null, sort: "saved", q: "" };
 
@@ -124,10 +155,19 @@ export type SaveRef = { id: string; folder_id: string; folder: string; character
 /** one reel of a Saved list: the trending item (Done per character, our copies, the chips — as on Trending) + its saves
  *  in scope, newest first */
 export type SavedEntry = { item: TrendingItem; saves: SaveRef[]; saved_at: string };
+/** SO1: one of the user's own outputs in a Saved list: its generations row (the Feed's columns) + its saves in scope,
+ *  newest first */
+export type SavedOutput = { row: GenRow; saves: SaveRef[]; saved_at: string };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (s: unknown): s is string => typeof s === "string" && UUID_RE.test(s);
 const lower = (s: string) => s.trim().toLowerCase();
+const kindWords = (n: number, one: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
+
+/** SO1: what a pointer names — `r:<reel id>` or `g:<generation id>` (two key spaces: a reel id never meets a uuid) */
+export type SaveTarget = Pick<SaveRow, "folder_id"> & { item_id?: string | null; generation_id?: string | null };
+export const targetOf = (s: Pick<SaveTarget, "item_id" | "generation_id">): string | null => (s.item_id ? `r:${s.item_id}` : s.generation_id ? `g:${s.generation_id}` : null);
+const isOutputKey = (k: string) => k.startsWith("g:");
 
 // ── names ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** a folder's name as typed → the name kept (trimmed, inner spaces folded) or the refusal */
@@ -194,15 +234,17 @@ export function pathOf(rows: readonly SavedFolderRow[], id: string, sep: string 
 
 const order = (a: SavedFolderRow, b: SavedFolderRow) => a.sort - b.sort || a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.id.localeCompare(b.id);
 
-/** The nested tree. `saves` = the user's pointers (folder_id + item_id): `own` counts a folder's, `total` its subtree's
- *  distinct reels. A folder whose parent is gone sits at the top. Siblings by `sort`, then name. */
-export function buildTree(rows: readonly SavedFolderRow[], saves: readonly Pick<SaveRow, "folder_id" | "item_id">[]): SavedFolderNode[] {
+/** The nested tree. `saves` = the user's pointers (folder_id + item_id | generation_id): `own` counts a folder's,
+ *  `total` its subtree's distinct targets (SO1: a reel or an output — `outputs` of them outputs). A folder whose parent is
+ *  gone sits at the top. Siblings by `sort`, then name. */
+export function buildTree(rows: readonly SavedFolderRow[], saves: readonly SaveTarget[]): SavedFolderNode[] {
   const ids = new Set(rows.map((r) => r.id));
   const items = new Map<string, Set<string>>();
   for (const s of saves) {
-    if (!ids.has(s.folder_id)) continue;
+    const k = targetOf(s);
+    if (!ids.has(s.folder_id) || !k) continue;
     const set = items.get(s.folder_id) ?? new Set<string>();
-    set.add(s.item_id);
+    set.add(k);
     items.set(s.folder_id, set);
   }
   const node = (r: SavedFolderRow, level: number, parentPath: string, seen: Set<string>): { n: SavedFolderNode; all: Set<string> } => {
@@ -217,7 +259,8 @@ export function buildTree(rows: readonly SavedFolderRow[], saves: readonly Pick<
         for (const x of k.all) all.add(x);
         return k.n;
       });
-    return { n: { id: r.id, parent_id: r.parent_id, name: r.name, sort: r.sort, level, path, own: items.get(r.id)?.size ?? 0, total: all.size, children }, all };
+    const outputs = [...all].filter(isOutputKey).length;
+    return { n: { id: r.id, parent_id: r.parent_id, name: r.name, sort: r.sort, level, path, own: items.get(r.id)?.size ?? 0, total: all.size, outputs, children }, all };
   };
   const seen = new Set<string>();
   return rows
@@ -245,9 +288,11 @@ export function findNode(nodes: readonly SavedFolderNode[], id: string | null): 
   return flatTree(nodes).find((n) => n.id === id) ?? null;
 }
 
-/** the distinct reels across the whole tree, and the folder count (the header's meta) */
-export function treeMeta(saves: readonly Pick<SaveRow, "item_id">[], rows: readonly SavedFolderRow[]): { reels: number; folders: number } {
-  return { reels: new Set(saves.map((s) => s.item_id)).size, folders: rows.length };
+/** the distinct reels across the whole tree, the folder count (the header's meta) and — SO1 — the distinct outputs */
+export function treeMeta(saves: readonly Pick<SaveTarget, "item_id" | "generation_id">[], rows: readonly SavedFolderRow[]): { reels: number; folders: number; outputs: number } {
+  const reels = new Set(saves.map((s) => s.item_id).filter(Boolean)).size;
+  const outputs = new Set(saves.map((s) => (s.item_id ? null : s.generation_id)).filter(Boolean)).size;
+  return { reels, folders: rows.length, outputs };
 }
 
 /** the tree filtered by a search (the picker's search line): the folders whose path matches, with their ancestors */
@@ -319,11 +364,47 @@ export function groupSaves(saves: readonly SaveRow[], items: ReadonlyMap<string,
   const by = new Map<string, SaveRef[]>();
   const sorted = [...saves].sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
   for (const s of sorted) {
-    if (!items.has(s.item_id)) continue;
+    if (!s.item_id || !items.has(s.item_id)) continue;
     const ref: SaveRef = { id: s.id, folder_id: s.folder_id, folder: pathOf(folders, s.folder_id), character_id: s.character_id, note: s.note, saved_at: s.created_at };
     by.set(s.item_id, [...(by.get(s.item_id) ?? []), ref]);
   }
   return [...by.entries()].map(([id, refs]) => ({ item: items.get(id)!, saves: refs, saved_at: refs[0].saved_at }));
+}
+
+/** SO1: the saves in scope → one entry per OUTPUT row the user can still see and that is not in Trash (its saves newest
+ *  first). A row left out (archived, or in Trash) keeps its pointer — Restore shows it again. */
+export function groupOutputs(saves: readonly SaveRow[], rows: ReadonlyMap<string, GenRow & { trashed_at?: string | null }>, folders: readonly SavedFolderRow[]): SavedOutput[] {
+  const by = new Map<string, SaveRef[]>();
+  const sorted = [...saves].sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
+  for (const s of sorted) {
+    const g = s.item_id ? null : s.generation_id;
+    const r = g ? rows.get(g) : undefined;
+    if (!g || !r || r.trashed_at) continue;
+    const ref: SaveRef = { id: s.id, folder_id: s.folder_id, folder: pathOf(folders, s.folder_id), character_id: s.character_id, note: s.note, saved_at: s.created_at };
+    by.set(g, [...(by.get(g) ?? []), ref]);
+  }
+  return [...by.entries()].map(([id, refs]) => {
+    const { trashed_at: _t, ...row } = rows.get(id)!;
+    void _t;
+    return { row, saves: refs, saved_at: refs[0].saved_at };
+  });
+}
+
+/** SO1: an output row's own character — its Subject 1 (character_id), else params.characterIds[0], else a model run's
+ *  params.run.characterId (characterRowsFilter's three places) */
+export function rowCharacterOf(row: Pick<GenRow, "character_id" | "params">): string | null {
+  if (row.character_id) return row.character_id;
+  const p = row.params && typeof row.params === "object" ? row.params : {};
+  const ids = (p as { characterIds?: unknown }).characterIds;
+  if (Array.isArray(ids) && typeof ids[0] === "string" && ids[0]) return ids[0];
+  const run = (p as { run?: unknown }).run;
+  const rc = run && typeof run === "object" ? (run as { characterId?: unknown }).characterId : null;
+  return typeof rc === "string" && rc ? rc : null;
+}
+/** SO1: a video output's seconds (its settings / its run's duration), a picture 0 */
+export function outputSecondsOf(row: GenRow): number {
+  const j = rowToJob(row);
+  return isVideoJob(j) ? lengthOf(j) : 0;
 }
 
 const secondsOf = (it: TrendingItem) => it.media[0]?.duration_seconds ?? 0;
@@ -331,6 +412,8 @@ const secondsOf = (it: TrendingItem) => it.media[0]?.duration_seconds ?? 0;
 export function filterEntries(entries: readonly SavedEntry[], f: Pick<SavedFilters, "type" | "character" | "q">): SavedEntry[] {
   const q = lower(f.q ?? "");
   return entries.filter((e) => {
+    // SO1: Outputs leaves every reel out
+    if (f.type === "output") return false;
     if (f.type && e.item.type !== f.type) return false;
     if (f.character && !e.saves.some((s) => s.character_id === f.character)) return false;
     if (q) {
@@ -340,6 +423,28 @@ export function filterEntries(entries: readonly SavedEntry[], f: Pick<SavedFilte
     return true;
   });
 }
+/** SO1: Type (Reels / Carousels leave the outputs out; Outputs keeps them) ∣ Character (the row's own) ∣ search (the
+ *  prompt, the character's name — `names` id → name —, a note) */
+export function filterOutputs(outputs: readonly SavedOutput[], f: Pick<SavedFilters, "type" | "character" | "q">, names: ReadonlyMap<string, string> = new Map()): SavedOutput[] {
+  if (f.type && f.type !== "output") return [];
+  const q = lower(f.q ?? "");
+  return outputs.filter((o) => {
+    const c = rowCharacterOf(o.row);
+    if (f.character && c !== f.character) return false;
+    if (q) {
+      const hay = [o.row.prompt ?? "", c ? (names.get(c) ?? "") : "", ...o.saves.map((s) => s.note ?? "")].join("\n").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+/** SO1: saved newest (default) · posted newest (the row's created_at) · length (a video's seconds, a picture 0); ties by
+ *  the row's id */
+export function sortOutputs(outputs: readonly SavedOutput[], sort: SavedSort): SavedOutput[] {
+  const key = (o: SavedOutput): number => (sort === "posted" ? -Date.parse(o.row.created_at) || 0 : sort === "length" ? -outputSecondsOf(o.row) : -Date.parse(o.saved_at) || 0);
+  return [...outputs].sort((a, b) => key(a) - key(b) || a.row.id.localeCompare(b.row.id));
+}
+
 /** saved newest (default) · posted newest · length (longest first); ties by the item's id */
 export function sortEntries(entries: readonly SavedEntry[], sort: SavedSort): SavedEntry[] {
   const key = (e: SavedEntry): [number, string] =>
@@ -362,7 +467,7 @@ export function readSavedUrl(sp: URLSearchParams): SavedUrl {
   return {
     ...(folder === "trash" ? { trash: true } : {}),
     folder: isUuid(folder) ? folder.toLowerCase() : null,
-    type: type === "reel" || type === "carousel" ? type : null,
+    type: type === "reel" || type === "carousel" || type === "output" ? type : null,
     character: isUuid(character) ? character.toLowerCase() : null,
     sort: sort && SORTS.includes(sort) ? sort : "saved",
     q: (sp.get("q") ?? "").slice(0, 120),
@@ -427,31 +532,55 @@ export function readFolderDelete(sp: URLSearchParams): Read<{ id: string; force:
   const f = sp.get("force");
   return { ok: { id: id.toLowerCase(), force: f === "1" || f === "true" } };
 }
-/** POST /api/saved/items { folder_id, ids[], character_id?, note? } */
-export function readSaveBody(b: unknown): Read<{ folder_id: string; ids: string[]; character_id: string | null; note: string | null }> {
-  if (!isObj(b) || !isUuid(b.folder_id)) return { error: SAVED_ERR.badBody("{ folder_id, ids[], character_id?, note? }") };
-  const ids = readIds(b.ids);
+/** SO1: generation ids (the user's own outputs): 1–MAX_IDS uuids, lower case, deduped in order */
+export function readGenIds(v: unknown, max = MAX_IDS): string[] | null {
+  if (!Array.isArray(v) || v.length < 1 || v.length > max) return null;
+  const out: string[] = [];
+  for (const x of v) {
+    if (!isUuid(typeof x === "string" ? x.trim() : x)) return null;
+    const s = (x as string).trim().toLowerCase();
+    if (!out.includes(s)) out.push(s);
+  }
+  return out;
+}
+/** SO1: the targets of a body — `ids` (trending reels) and / or `generation_ids` (the user's outputs); at least one list,
+ *  either alone or both; an absent list = [] */
+function readTargets(b: Obj): Read<{ ids: string[]; generation_ids: string[] }> {
+  const hasIds = b.ids !== undefined && b.ids !== null;
+  const hasGens = b.generation_ids !== undefined && b.generation_ids !== null;
+  if (!hasIds && !hasGens) return { error: SAVED_ERR.noTargets };
+  const ids = hasIds ? readIds(b.ids) : [];
   if (!ids) return { error: SAVED_ERR.badIds(MAX_IDS) };
+  const generation_ids = hasGens ? readGenIds(b.generation_ids) : [];
+  if (!generation_ids) return { error: SAVED_ERR.badGenIds(MAX_IDS) };
+  return { ok: { ids, generation_ids } };
+}
+
+/** POST /api/saved/items { folder_id, ids?, generation_ids?, character_id?, note? } (SO1: at least one list) */
+export function readSaveBody(b: unknown): Read<{ folder_id: string; ids: string[]; generation_ids: string[]; character_id: string | null; note: string | null }> {
+  if (!isObj(b) || !isUuid(b.folder_id)) return { error: SAVED_ERR.badBody("{ folder_id, ids[] and / or generation_ids[], character_id?, note? }") };
+  const t = readTargets(b);
+  if ("error" in t) return t;
   if (b.character_id != null && !isUuid(b.character_id)) return { error: SAVED_ERR.badCharacter };
   if (b.note != null && typeof b.note !== "string") return { error: SAVED_ERR.badBody("note as words") };
   const note = typeof b.note === "string" ? b.note.trim() : "";
   if (note.length > NOTE_MAX) return { error: SAVED_ERR.noteLong(NOTE_MAX) };
-  return { ok: { folder_id: b.folder_id.toLowerCase(), ids, character_id: b.character_id ? String(b.character_id).toLowerCase() : null, note: note || null } };
+  return { ok: { folder_id: b.folder_id.toLowerCase(), ...t.ok, character_id: b.character_id ? String(b.character_id).toLowerCase() : null, note: note || null } };
 }
-/** PATCH /api/saved/items { from, to, ids[] } — a move between folders */
-export function readMoveBody(b: unknown): Read<{ from: string; to: string; ids: string[] }> {
-  if (!isObj(b) || !isUuid(b.from) || !isUuid(b.to)) return { error: SAVED_ERR.badBody("{ from, to, ids[] } (folder ids)") };
-  const ids = readIds(b.ids);
-  if (!ids) return { error: SAVED_ERR.badIds(MAX_IDS) };
+/** PATCH /api/saved/items { from, to, ids?, generation_ids? } — a move between folders */
+export function readMoveBody(b: unknown): Read<{ from: string; to: string; ids: string[]; generation_ids: string[] }> {
+  if (!isObj(b) || !isUuid(b.from) || !isUuid(b.to)) return { error: SAVED_ERR.badBody("{ from, to, ids[] and / or generation_ids[] } (folder ids)") };
+  const t = readTargets(b);
+  if ("error" in t) return t;
   if (b.from.toLowerCase() === b.to.toLowerCase()) return { error: SAVED_ERR.sameFolder };
-  return { ok: { from: b.from.toLowerCase(), to: b.to.toLowerCase(), ids } };
+  return { ok: { from: b.from.toLowerCase(), to: b.to.toLowerCase(), ...t.ok } };
 }
-/** DELETE /api/saved/items { folder_id | null (every folder), ids[] } — the pointers only */
-export function readUnsaveBody(b: unknown): Read<{ folder_id: string | null; ids: string[] }> {
-  if (!isObj(b) || (b.folder_id != null && !isUuid(b.folder_id))) return { error: SAVED_ERR.badBody("{ folder_id (null = every folder), ids[] }") };
-  const ids = readIds(b.ids);
-  if (!ids) return { error: SAVED_ERR.badIds(MAX_IDS) };
-  return { ok: { folder_id: b.folder_id ? String(b.folder_id).toLowerCase() : null, ids } };
+/** DELETE /api/saved/items { folder_id | null (every folder), ids?, generation_ids? } — the pointers only */
+export function readUnsaveBody(b: unknown): Read<{ folder_id: string | null; ids: string[]; generation_ids: string[] }> {
+  if (!isObj(b) || (b.folder_id != null && !isUuid(b.folder_id))) return { error: SAVED_ERR.badBody("{ folder_id (null = every folder), ids[] and / or generation_ids[] }") };
+  const t = readTargets(b);
+  if ("error" in t) return t;
+  return { ok: { folder_id: b.folder_id ? String(b.folder_id).toLowerCase() : null, ...t.ok } };
 }
 /** GET /api/saved/items?folder=&recursive=1&type=&character=&sort=&q=&limit= */
 export const LIST_MAX = 1000;

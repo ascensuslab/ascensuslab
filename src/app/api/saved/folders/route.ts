@@ -2,17 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { ITEM_ID_RE } from "@/lib/trending/shape";
-import { readFolderCreate, readFolderDelete, readFolderPatch } from "@/lib/saved/model";
+import { isUuid, readFolderCreate, readFolderDelete, readFolderPatch } from "@/lib/saved/model";
 import { createFolder, dbSaved, deleteFolder, holding, moveFolder, renameFolder, tree } from "@/lib/saved/store";
 import { dbTrash, trashInfo } from "@/lib/saved/trash";
 import { bad, savedFail } from "@/lib/saved/route";
 
 // Saved · the folders (slice SV1, 2026-10-19 — docs/SAVED.md; the rules in src/lib/saved/model.ts). Session auth; the
 // service role writes, scoped to the user in code (src/lib/saved/store.ts).
-//   GET    [?items=<id>,<id>]          → { folders (nested, own / total counts), reels, folder_count, holding?, trash }
-//                                         holding = folder id → how many of those items it already holds (the picker's
-//                                         "Already here"); trash = { count, ready } (AR5: the Trash row, last in the
-//                                         tree; ready false = phase-bk not applied — the row still shows)
+//   GET    [?items=<id>,<id>][&generations=<uuid>,<uuid>]
+//                                       → { folders (nested, own / total / outputs counts), reels, outputs, folder_count,
+//                                         holding?, trash }
+//                                         holding = folder id → how many of those items (SO1: and of those outputs) it
+//                                         already holds (the picker's "Already here"); trash = { count, ready } (AR5: the
+//                                         Trash row, last in the tree; ready false = phase-bk not applied — the row still
+//                                         shows). SO1: the counts take both kinds, an output in Trash left out.
 //   POST   { name, parent_id? }        → { id, path }                 (a sibling with that name → 409; deeper than 4 → 400)
 //   PATCH  { id, name } | { id, parent_id }  → { id, path }           (rename | move; parent_id null = the top level)
 //   DELETE ?id=&force=1                → { folders, unsaved }         (holding saves without force → 409; force deletes
@@ -22,13 +25,19 @@ import { bad, savedFail } from "@/lib/saved/route";
 export async function GET(req: NextRequest) {
   const { user, refusal } = await requireActiveUser();
   if (!user) return refusal;
-  const raw = req.nextUrl.searchParams.get("items");
-  const items = raw ? [...new Set(raw.split(",").map((s) => s.trim()).filter(Boolean))] : [];
+  const list = (k: string) => {
+    const raw = req.nextUrl.searchParams.get(k);
+    return raw ? [...new Set(raw.split(",").map((s) => s.trim()).filter(Boolean))] : [];
+  };
+  const items = list("items");
+  const gens = list("generations").map((g) => g.toLowerCase());
   if (items.length > 200 || items.some((i) => !ITEM_ID_RE.test(i))) return bad("items: up to 200 trending ids, comma-separated.");
+  if (gens.length > 200 || gens.some((g) => !isUuid(g))) return bad("generations: up to 200 of your job ids (uuids), comma-separated.");
   try {
     const admin = createAdminClient();
     const db = dbSaved(admin);
-    const [t, h, trash] = await Promise.all([tree(db, user.id), items.length ? holding(db, user.id, items) : Promise.resolve(null), trashInfo(dbTrash(admin), user.id)]);
+    const want = items.length || gens.length;
+    const [t, h, trash] = await Promise.all([tree(db, user.id), want ? holding(db, user.id, items, gens) : Promise.resolve(null), trashInfo(dbTrash(admin), user.id)]);
     return NextResponse.json({ ...t, ...(h ? { holding: h } : {}), trash });
   } catch (err) {
     return savedFail(err);

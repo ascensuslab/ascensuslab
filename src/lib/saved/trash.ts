@@ -5,7 +5,8 @@
 //   trashRows     the owner's rows → generations.trashed_at = now + a POINTER each in the owner's Trash folder
 //                 (saved_folders.system = 'trash', made on first use — once per owner, the unique index); a row already in
 //                 Trash is `already` (its pointer made sure of); an id that is not the owner's is `missing`
-//   restoreRows   trashed_at back to null + the pointers removed; a row not in Trash is `already`
+//   restoreRows   trashed_at back to null + the TRASH folder's pointers removed (SO1, 2026-10-28: a row may also sit in
+//                 the owner's own folders — those pointers stay); a row not in Trash is `already`
 //   listTrash     the owner's trashed rows (ROW_COLUMNS + trashed_at), newest trashed first, + the total
 //   trashInfo     the Saved tree's Trash row: { count, ready } — ready false = phase-bk not applied (the row still shows)
 //   feedRows      the MCP's list_feed: the Feed's rows (no failed / error / cancelled, nothing in Trash unless asked)
@@ -49,8 +50,9 @@ export interface TrashDb {
   setTrashed(userId: string, ids: readonly string[], at: string | null): Promise<void>;
   /** one pointer per (folder, generation) — one already there is left as it is */
   addPointers(userId: string, folderId: string, ids: readonly string[]): Promise<void>;
-  /** the pointers to these generations (in any folder — only Trash holds generations) */
-  dropPointers(userId: string, ids: readonly string[]): Promise<void>;
+  /** the pointers to these generations in ONE folder (SO1: the Trash's — a row saved into the owner's own folders keeps
+   *  those) */
+  dropPointers(userId: string, folderId: string, ids: readonly string[]): Promise<void>;
   list(userId: string, limit: number): Promise<{ rows: TrashRow[]; total: number }>;
   count(userId: string): Promise<number>;
   /** list_feed's rows; `trashReady` false = the trashed_at filter could not be asked (phase-bk not applied — nothing is
@@ -89,8 +91,10 @@ export async function restoreRows(db: TrashDb, userId: string, ids: readonly str
   const mine = new Set(own.map((r) => r.id));
   const back = own.filter((r) => !!r.trashed_at).map((r) => r.id);
   if (back.length) await db.setTrashed(userId, back, null);
-  // every pointer of these rows goes (a stale one too — the row is back in the Feed)
-  if (own.length) await db.dropPointers(userId, own.map((r) => r.id));
+  // the Trash folder's pointers of these rows go (a stale one too — the row is back in the Feed); SO1: a save of the row
+  // in one of the owner's own folders stays (it shows there again)
+  const folder = own.length ? await db.folder(userId, false) : null;
+  if (folder) await db.dropPointers(userId, folder, own.map((r) => r.id));
   return { restored: back.length, already: own.length - back.length, missing: want.filter((id) => !mine.has(id)) };
 }
 
@@ -194,9 +198,9 @@ export function dbTrash(admin: SupabaseClient): TrashDb {
         check(error, "pointer write");
       }
     },
-    async dropPointers(userId, ids) {
+    async dropPointers(userId, folderId, ids) {
       for (const part of chunks(ids, 100)) {
-        const { error } = await admin.from("saved_items").delete().eq("user_id", userId).in("generation_id", part as string[]);
+        const { error } = await admin.from("saved_items").delete().eq("user_id", userId).eq("folder_id", folderId).in("generation_id", part as string[]);
         check(error, "pointer delete");
       }
     },

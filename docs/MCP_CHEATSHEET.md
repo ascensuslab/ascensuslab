@@ -57,12 +57,12 @@ The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs
 - `wardrobe_update` · `wardrobe_move` · `wardrobe_rename_folder` · `wardrobe_delete` — the Library's items and folders.
 - `wardrobe_label` · `wardrobe_label_many` — labels and tags.
 
-## Save (the owner's Saved folders — pointers to trending reels, nothing copied; all free — docs/SAVED.md)
-- `list_saved_folders` — the folders in tree order: id, path ("Anna/walking reels"), level, reels, own.
-- `list_saved` — a folder's reels (or every saved reel): id · handle · seconds · folder · also_in · for · note · done_for (`recursive`, `type`, `character`, `limit`).
-- `save_items` — trending ids into a folder (id or path; missing levels created); a reel already there = `already`.
-- `unsave_items` — take reels out of one folder (the pointers only).
-- `move_saved` — reels from one folder to another (`to` created when missing).
+## Save (the owner's Saved folders — pointers to trending reels and, SO1, to the owner's own jobs; nothing copied; all free — docs/SAVED.md)
+- `list_saved_folders` — the folders in tree order: id, path ("Anna/walking reels"), level, reels, outputs, own.
+- `list_saved` — a folder's reels (or every saved reel): id · handle · seconds · folder · also_in · for · note · done_for, + `outputs` (the saved jobs, get_job's view + saves) (`recursive`, `type` incl. "output", `character`, `limit`).
+- `save_items` — trending `ids` and / or `job_ids` into a folder (id or path; missing levels created); one already there = `already`.
+- `unsave_items` — take reels / jobs out of one folder (the pointers only).
+- `move_saved` — reels / jobs from one folder to another (`to` created when missing).
 - `create_saved_folder` · `rename_saved_folder` · `delete_saved_folder` — folders by path / id; delete holding saves needs `force`.
 - `feed_trash` — jobs out of the Feed into Saved › Trash; nothing deleted (History and Costs keep them) → `{trashed, already, missing}`.
 - `feed_restore` — jobs back from Trash into the Feed (Trash's one action; never emptied) → `{restored, already, missing}`.

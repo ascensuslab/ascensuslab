@@ -11,18 +11,21 @@
 //   foot      the refusal's words (when the server says no) · Cancel · Save / Move here (primary)
 // Modes: "save" (ids + the For character) · "move" (ids from a folder) · "folder" (a folder moved: + Top level; it and
 // its subfolders can't take it).
+// SO1 (2026-10-28): a save / a move may carry `outputs` — the user's own generation rows (the Feed's and Made with's
+// lightbox, the Feed's set bar, the Saved tab's outputs); "Already here" counts both kinds; the head counts each kind.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Sheet from "@/components/shell/Sheet";
 import { SAVED_COPY, findNode, type SavedFolderNode } from "@/lib/saved/model";
 import { canNest, pickerRowsOf } from "@/components/saved/savedView";
-import { createSavedFolder, moveSavedFolder, moveSavedItems, readHolding, saveToFolder, useSavedTree } from "@/components/saved/useSaved";
+import { createSavedFolder, moveSavedFolder, moveSavedItems, readHolding, saveOutputsToFolder, saveToFolder, useSavedTree } from "@/components/saved/useSaved";
 
-/** move: the reels grouped by the folder each leaves (a view with subfolders, or All saved, holds several) */
+/** move: the reels grouped by the folder each leaves (a view with subfolders, or All saved, holds several); SO1:
+ *  `outputs` = the user's own generation rows (beside or instead of `ids`) */
 export type PickerMode =
-  | { kind: "save"; ids: string[]; characterId: string | null }
-  | { kind: "move"; groups: { from: string; ids: string[] }[] }
+  | { kind: "save"; ids: string[]; characterId: string | null; outputs?: string[] }
+  | { kind: "move"; groups: { from: string; ids: string[]; outputs?: string[] }[] }
   | { kind: "folder"; id: string };
 export type PickerDone = { folder: { id: string | null; path: string }; n: number };
 
@@ -92,7 +95,9 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
 }) {
   const t = useSavedTree();
   const ids = mode.kind === "folder" ? [] : mode.kind === "move" ? [...new Set(mode.groups.flatMap((g) => g.ids))] : mode.ids;
-  const idsKey = ids.join("\n");
+  const outs = mode.kind === "folder" ? [] : mode.kind === "move" ? [...new Set(mode.groups.flatMap((g) => g.outputs ?? []))] : (mode.outputs ?? []);
+  const n = ids.length + outs.length;
+  const idsKey = `${ids.join(",")}|${outs.join(",")}`;
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [sel, setSel] = useState<string | null>(null);
@@ -103,9 +108,10 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
   const field = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (!idsKey) return;
+    if (idsKey === "|") return;
     let on = true;
-    readHolding(idsKey.split("\n"))
+    const [a, b] = idsKey.split("|");
+    readHolding(a ? a.split(",") : [], b ? b.split(",") : [])
       .then((h) => on && setHolding(h))
       .catch(() => {});
     return () => {
@@ -127,8 +133,8 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
   const tree: SavedFolderNode[] = useMemo(() => t.folders ?? [], [t.folders]);
   // the moved items' own folder is "already here" for a move
   const one = mode.kind === "move" && mode.groups.length === 1 ? mode.groups[0].from : null;
-  const hold = one ? { ...holding, [one]: Math.max(holding[one] ?? 0, ids.length) } : holding;
-  const rows = pickerRowsOf(tree, { q, open, holding: hold, n: ids.length, exclude: mode.kind === "folder" ? mode.id : null });
+  const hold = one ? { ...holding, [one]: Math.max(holding[one] ?? 0, n) } : holding;
+  const rows = pickerRowsOf(tree, { q, open, holding: hold, n, exclude: mode.kind === "folder" ? mode.id : null });
   const selNode = sel && sel !== TOP ? findNode(tree, sel) : null;
   const selRow = rows.find((r) => r.id === sel);
   const canAct = mode.kind === "folder" ? sel === TOP || (!!selRow && !selRow.disabled) : !!selRow && !selRow.already;
@@ -165,18 +171,21 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
     setError(null);
     try {
       if (mode.kind === "save") {
-        const r = await saveToFolder(sel!, ids, mode.characterId);
-        onDone({ folder: r.folder, n: r.saved + r.already });
+        // the reels with the For character; SO1: the outputs with their own
+        const a = ids.length ? await saveToFolder(sel!, ids, mode.characterId) : null;
+        const b = outs.length ? await saveOutputsToFolder(sel!, outs) : null;
+        const folder = (a ?? b)?.folder ?? { id: sel!, path: selRow?.path ?? "" };
+        onDone({ folder, n: (a ? a.saved + a.already : 0) + (b ? b.saved + b.already : 0) });
       } else if (mode.kind === "move") {
-        let n = 0;
+        let moved = 0;
         let folder: { id: string; path: string } | null = null;
         for (const g of mode.groups) {
-          if (g.from === sel || !g.ids.length) continue;
-          const r = await moveSavedItems(g.from, sel!, g.ids);
-          n += r.moved + r.already;
+          if (g.from === sel || (!g.ids.length && !g.outputs?.length)) continue;
+          const r = await moveSavedItems(g.from, sel!, g.ids, g.outputs ?? []);
+          moved += r.moved + r.already;
           folder = r.folder;
         }
-        onDone({ folder: folder ?? { id: sel!, path: selRow?.path ?? "" }, n });
+        onDone({ folder: folder ?? { id: sel!, path: selRow?.path ?? "" }, n: moved });
       } else {
         const r = await moveSavedFolder(mode.id, sel === TOP ? null : sel);
         onDone({ folder: { id: r.id, path: r.path }, n: 1 });
@@ -194,7 +203,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
       {!phone && (
         <div className="hd">
           <span className="t">{title}</span>
-          {ids.length > 1 && <span className="n">{`${ids.length.toLocaleString("en-US")} reels`}</span>}
+          {n > 1 && <span className="n">{SAVED_COPY.countLine(ids.length, outs.length)}</span>}
         </div>
       )}
       <label className="sr">

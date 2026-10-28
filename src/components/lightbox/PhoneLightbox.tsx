@@ -36,6 +36,8 @@
 //   the feed variant only) gets "Raw" in the top bar, right of the spacer (a 44 px target, the 32 px visual with the
 //   half-filled circle + the word, --m-sel while on); on: the media shows the raw file and the details sheet's Download
 //   saves it (lbShownOf). Lightbox.tsx owns the state (kept across items, off on a fresh open). No key on the phone.
+//   SO1 (2026-10-28): the feed variant with `saved` (target "output") — the details sheet's `Save to…` (48 outline) right
+//   after Download original, a pointer to the output's ROW; the Saved tab's In: · Move to… · Remove under it.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -52,6 +54,7 @@ import { DoManuallyPhone, SlidersGlyph, manualTargetOf } from "@/components/tren
 import { OPEN_COPY } from "@/components/studio/fromRow";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
 import { SaveToRow, SavedInRows, type LbSaved } from "@/components/saved/SaveRows";
+import { isUuid } from "@/lib/saved/model";
 
 const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke={fill ? "none" : "currentColor"} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -190,6 +193,10 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   const mk = trend && making?.ready ? making : null;
   // ST1: a trending carousel post's details sheet carries the Studio row too (Carousel mode, its first photo)
   const photoTarget = trend && !mk ? manualTargetOf(item, null) : null;
+  // SO1: the feed variant's Save to… — a finished output's ROW (the key's row id)
+  const rowKey = item.key.split("#")[0];
+  const fsaved = variant === "feed" && saved && item.url && isUuid(rowKey) ? saved : null;
+  const fsave = fsaved ? rowKey.toLowerCase() : null;
   return (
     <section className="plb-root" role="dialog" aria-modal="true" aria-label={item.id} data-lightbox data-phone>
       <span className="plb-ground" aria-hidden="true" />
@@ -396,6 +403,9 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             <Svg size={16} d={I_DOWN} sw={2} />
             {LB_COPY.download}
           </button>
+          {/* SO1: Save to… on the output's row (a pointer, nothing spent); the Saved tab's In: · Move to… · Remove */}
+          {fsave && fsaved && <SaveToRow key={`so:${fsave}`} phone itemId={fsave} characterId={null} target="output" onSaved={fsaved.onSaved} />}
+          {fsave && fsaved?.inOf && <SavedInRows key={`soin:${fsave}`} phone itemId={fsave} ctx={fsaved} />}
           {/* OS1: Open in the Studio (the 48 px outline row) — exactly as sent; nothing spent */}
           {item.studio && (
             <Link href={item.studio.href} className="ol big mk-man" title={item.studio.hint} data-open-studio>

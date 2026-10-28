@@ -37,6 +37,10 @@ span.svd-cv{cursor:default}
 .svd-tsep{height:1px;flex:none;margin:6px 4px;background:var(--m-edge)}
 .svd-trow{flex:none}
 .svd-trash-grid{display:flex;flex-direction:column;gap:2px}
+/* SO1: a folder's own outputs under its reels — a 28 px heading in the Feed's day-heading look (feed.css .fd-head), then
+   the Feed's tiles */
+.svd-outs{display:flex;flex-direction:column}
+.fd-head.svd-outh{height:28px;box-sizing:border-box;flex-direction:row;align-items:center;gap:5px;padding:0 14px}
 
 /* header row 1: Saved / Anna / walking reels · the meta */
 .svd-crumb{display:flex;align-items:center;gap:6px;min-width:0;font-size:15px;font-weight:600;white-space:nowrap}

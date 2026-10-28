@@ -343,4 +343,9 @@ this budget". Then the floors can go (or stay harmless).
   ask 5): after AR1 lands and the per-model sheet preference is known. Briefs for the rest: opus5-changes/2026-10-24-adam-review/BRIEFS.md.
 - **Merging duplicate characters** (one person = one character; a body-only set becomes a sheet, not a second character).
 
+- **SO1 follow-ups (2026-10-28 — Save your own outputs; not in the slice, each on Daniel's word):** a saved mark on the
+  Feed's tiles and an `In:` row in the Feed's lightbox; drag an output tile onto a Saved folder; History's lightbox
+  `Save to…`; a folder's outputs on Trending's profile pages; saved outputs as a Studio source; the Saved outputs' names /
+  ids through `useFeedRuns` (today the row's own, as the Trash — no Open workflow row). docs/SAVED.md "Not done / open".
+
 - **Studio redesign (2026-10-25, Daniel): waits for his video of how he makes content; then a designer round. Nothing Studio-shaped (incl. the Sheet mode — Wan 2.7 body front/side/back + GPT expression sheet, decided 2026-10-25) is built before it.** The view tools' floating control = designer round 11 (`design/brief-view-tools-2026-10-25/`).

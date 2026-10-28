@@ -7,6 +7,7 @@ import "@/components/characters/characters.css";
 import "@/components/feed/feed.css";
 import "@/components/lightbox/lightbox.css";
 import "@/components/library/library.css";
+import "@/components/saved/saved.css"; // SO1: Save to… in Made with's lightbox (the row, the picker)
 import { useParams } from "next/navigation";
 import CharacterPage from "@/components/characters/CharacterPage";
 

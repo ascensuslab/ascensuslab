@@ -9,6 +9,8 @@
 // A row takes a dropped reel (desktop drag from the grid — the page moves it there).
 // AR5 (2026-10-24): `Trash` last (a hairline above it; the trash glyph, the count — outputs moved out of the Feed): no
 // chevron, no ⋯ menu, no drop — it is never renamed, moved, nested or deleted; a click opens Saved › Trash.
+// SO1 (2026-10-28): the counts take the saved outputs too (All saved = reels + outputs; a folder = its distinct targets);
+// Delete's words name both kinds when it holds outputs.
 
 import { useRef, useState, type ReactNode } from "react";
 import AnchoredPop from "@/components/workflows/editor/AnchoredPop";
@@ -201,7 +203,7 @@ function FolderMenu({ r, close, onRename, onNew, onMove, onDelete }: {
   if (confirm)
     return (
       <div className="svd-confirm" data-delete-confirm>
-        <p>{SAVED_COPY.deleteConfirm(r.name, r.count)}</p>
+        <p>{SAVED_COPY.deleteConfirm(r.name, r.count, r.outputs)}</p>
         {why && <p className="er">{why}</p>}
         <div className="bt">
           <button type="button" className="svd-ol" onClick={close}>

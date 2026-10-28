@@ -4,17 +4,21 @@
 // pointers (the FK cascade), a pointer only to a stored item (the FK). Nothing here reaches a network.
 // AR5 (2026-10-24): MemTrash — phase-bk's rules over the same memory: a generations table (trashed_at), the owner's ONE
 // system Trash folder in the same folder rows (system 'trash' — kept out of MemSaved's folders, as dbSaved's `system is
-// null`), its pointers in the same pointer rows (generation_id set, item_id null — kept out of MemSaved's saves, as
-// dbSaved's filter), one pointer per (owner, folder, generation); `missing` = phase-bk not applied (every call throws
+// null`), its pointers in the same pointer rows (generation_id set, item_id null — SO1: MemSaved's saves answers them, as
+// dbSaved now does), one pointer per (owner, folder, generation); `missing` = phase-bk not applied (every call throws
 // TrashMissingError, nothing written).
-import { SavedRefusal, type SavedDb } from "@/lib/saved/store";
+// SO1 (2026-10-28): the generations live on MemSaved (`gens` — MemTrash reads the same map), `saves` answers BOTH kinds
+// (as dbSaved now does — the Trash's pointers too), `insertSaves` writes either kind (one pointer per (owner, folder,
+// generation); a generation that is not there → the FK's refusal), `ownRows` (the owner's, not archived; lean = id +
+// trashed_at), `characterNames` (charNames: id → name).
+import { SavedRefusal, type NewSave, type OwnRow, type SavedDb } from "@/lib/saved/store";
 import { SAVED_ERR, type SaveRow, type SavedFolderRow } from "@/lib/saved/model";
 import { TrashMissingError, type FeedQuery, type TrashDb, type TrashRow } from "@/lib/saved/trash";
 import { FEED_HIDDEN_STATUSES, TRASH_ERR } from "@/lib/saved/trashModel";
 import type { TrendingItem } from "@/lib/trending/types";
 
 type FolderRec = SavedFolderRow & { user_id: string; system?: string | null };
-type SaveRec = Omit<SaveRow, "item_id"> & { user_id: string; item_id: string | null; generation_id?: string | null };
+type SaveRec = Omit<SaveRow, "item_id" | "generation_id"> & { user_id: string; item_id: string | null; generation_id?: string | null };
 
 export class MemSaved implements SavedDb {
   folderRows: FolderRec[] = [];
@@ -22,6 +26,10 @@ export class MemSaved implements SavedDb {
   /** the trending store: id → item */
   store = new Map<string, TrendingItem>();
   characters = new Map<string, string>(); // id → user_id
+  /** SO1: the characters' names (id → name) */
+  charNames = new Map<string, string>();
+  /** SO1: the generations table (MemTrash reads and writes the same map) */
+  gens = new Map<string, MemGen>();
   asked: string[] = [];
   private n = 0;
   private t = Date.parse("2026-10-19T09:00:00.000Z");
@@ -63,19 +71,29 @@ export class MemSaved implements SavedDb {
     this.folderRows = this.folderRows.filter((f) => !(f.user_id === userId && gone.has(f.id)));
     this.saveRows = this.saveRows.filter((s) => !(s.user_id === userId && gone.has(s.folder_id)));
   }
-  async saves(userId: string, q: { folderIds?: readonly string[]; itemIds?: readonly string[] } = {}): Promise<SaveRow[]> {
-    // the reels' pointers only (a Trash pointer names a generation — dbSaved's filter)
+  async saves(userId: string, q: { folderIds?: readonly string[]; itemIds?: readonly string[]; generationIds?: readonly string[] } = {}): Promise<SaveRow[]> {
+    // SO1: both kinds (dbSaved's): a list given = that kind; both lists = the union; neither = every pointer
+    const kind = (s: SaveRec) => {
+      if (!q.itemIds && !q.generationIds) return true;
+      return (!!q.itemIds && !!s.item_id && q.itemIds.includes(s.item_id)) || (!!q.generationIds && !s.item_id && !!s.generation_id && q.generationIds.includes(s.generation_id));
+    };
     return this.saveRows
-      .filter((s): s is SaveRec & { item_id: string } => s.user_id === userId && !!s.item_id && (!q.folderIds || q.folderIds.includes(s.folder_id)) && (!q.itemIds || q.itemIds.includes(s.item_id!)))
+      .filter((s) => s.user_id === userId && (!q.folderIds || q.folderIds.includes(s.folder_id)) && kind(s))
       .sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id))
-      .map(({ user_id: _u, generation_id: _g, ...r }) => (void _u, void _g, r));
+      .map(({ user_id: _u, ...r }) => (void _u, { ...r, item_id: r.item_id ?? null, generation_id: r.generation_id ?? null }));
   }
-  async insertSaves(userId: string, rows: readonly { folder_id: string; item_id: string; character_id: string | null; note: string | null }[]) {
+  async insertSaves(userId: string, rows: readonly NewSave[]) {
     let n = 0;
     for (const r of rows) {
-      if (!this.store.has(r.item_id)) throw new SavedRefusal("One of those reels is not in the trending store (yet) — nothing was saved for it.", 404);
-      if (this.saveRows.some((s) => s.user_id === userId && s.folder_id === r.folder_id && s.item_id === r.item_id)) continue;
-      this.saveRows.push({ id: this.id("5a5a5a5a"), user_id: userId, folder_id: r.folder_id, item_id: r.item_id, character_id: r.character_id, note: r.note, sort: 0, created_at: this.now() });
+      if (r.item_id) {
+        if (!this.store.has(r.item_id)) throw new SavedRefusal("One of those reels is not in the trending store (yet) — nothing was saved for it.", 404);
+        if (this.saveRows.some((s) => s.user_id === userId && s.folder_id === r.folder_id && s.item_id === r.item_id)) continue;
+        this.saveRows.push({ id: this.id("5a5a5a5a"), user_id: userId, folder_id: r.folder_id, item_id: r.item_id, generation_id: null, character_id: r.character_id, note: r.note, sort: 0, created_at: this.now() });
+      } else if (r.generation_id) {
+        if (!this.gens.has(r.generation_id)) throw new SavedRefusal("One of those outputs is not one of yours — nothing was saved for it.", 404);
+        if (this.saveRows.some((s) => s.user_id === userId && s.folder_id === r.folder_id && s.generation_id === r.generation_id)) continue;
+        this.saveRows.push({ id: this.id("6b6b6b6b"), user_id: userId, folder_id: r.folder_id, item_id: null, generation_id: r.generation_id, character_id: r.character_id, note: r.note, sort: 0, created_at: this.now() });
+      } else continue;
       n++;
     }
     return n;
@@ -103,6 +121,20 @@ export class MemSaved implements SavedDb {
   }
   async ownsCharacter(userId: string, id: string) {
     return this.characters.get(id) === userId;
+  }
+  async ownRows(userId: string, ids: readonly string[], lean = false): Promise<OwnRow[]> {
+    return ids.flatMap((id) => {
+      const g = this.gens.get(id);
+      if (!g || g.user_id !== userId || g.archived_at) return [];
+      const { user_id: _u, archived_at: _a, dismissed_at: _d, ...row } = g;
+      void _u;
+      void _a;
+      void _d;
+      return [lean ? ({ id: g.id, trashed_at: g.trashed_at } as OwnRow) : row];
+    });
+  }
+  async characterNames(userId: string) {
+    return new Map([...this.charNames].filter(([id]) => this.characters.get(id) === userId));
   }
   ask(ids: readonly string[]) {
     this.asked.push(...ids);
@@ -136,7 +168,10 @@ export function memItem(id: string, o: Partial<TrendingItem> = {}): TrendingItem
 // ── AR5: the Trash over the same memory ──────────────────────────────────────────────────────────────────────────────
 export type MemGen = TrashRow & { user_id: string; archived_at?: string | null; dismissed_at?: string | null };
 export class MemTrash implements TrashDb {
-  gens = new Map<string, MemGen>();
+  /** SO1: MemSaved's generations (one table) */
+  get gens(): Map<string, MemGen> {
+    return this.saved.gens;
+  }
   /** phase-bk not applied: every call throws, nothing is written */
   missing = false;
   /** the reads list_feed / the store made (the golden reads which filter was asked) */
@@ -192,9 +227,9 @@ export class MemTrash implements TrashDb {
       this.saved.saveRows.push({ id: this.saved.newId("9e9e9e9e"), user_id: userId, folder_id: folderId, item_id: null, generation_id: id, character_id: null, note: null, sort: 0, created_at: this.saved.tick() });
     }
   }
-  async dropPointers(userId: string, ids: readonly string[]) {
+  async dropPointers(userId: string, folderId: string, ids: readonly string[]) {
     this.gate();
-    this.saved.saveRows = this.saved.saveRows.filter((r) => !(r.user_id === userId && r.generation_id && ids.includes(r.generation_id)));
+    this.saved.saveRows = this.saved.saveRows.filter((r) => !(r.user_id === userId && r.folder_id === folderId && r.generation_id && ids.includes(r.generation_id)));
   }
   private mine(userId: string) {
     return [...this.gens.values()].filter((g) => g.user_id === userId && !g.archived_at);

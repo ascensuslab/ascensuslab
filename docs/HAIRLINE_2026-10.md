@@ -501,3 +501,23 @@ notes, patch: `opus5-changes/2026-10-27-download-set/`. Walk: `design/showcase/d
 - **Saved's reels** are the trending store's copies on our storage. A file still only at the agency is left out ("not
   copied to our storage yet"); nothing foreign is read.
 
+## 13 · Save your own outputs into any Saved folder (SO1, 2026-10-28)
+
+Daniel, 2026-10-27: "also there should be a way to manually save stuff to any saved folder from lightbox" → "go". Brief,
+notes, patch: `opus5-changes/2026-10-28-save-outputs/`. Walk: `design/showcase/so1-walk.mjs` (shots `design/showcase/so1/`).
+No migration (phase-bk's `saved_items.generation_id`), no design round (the rows, the picker, the tiles exist).
+- **The rule.** A save of an output is a POINTER to the user's own `generations` row — nothing copied, no file moved; once
+  per folder, in as many folders as wanted. An output in Trash is hidden from every folder and every count (its pointers
+  kept); Restore removes the Trash's pointer only. docs/SAVED.md "The rule".
+- **The lightbox** (the Feed and a character's Made with; desktop + phone): `Save to…` right after Download original on a
+  finished output — the row's pointer, the picker as on Trending (a new folder made inside it), the line `Saved to … ·
+  Open` + a toast. History's lightbox: not in this slice.
+- **The Feed's set bar:** `Save to…` between `Download {n}` and `Move {n} to Trash` (the phone: the bookmark between the
+  download icon and the primary) → the picker → `Saved {n} to Anna / best` · Open; Select mode stays on. The Trash's bar:
+  none (a trashed row is hidden from folders).
+- **The Saved tab:** a folder's reels, then its outputs (`Outputs · {n}`, the Feed's tiles); one Select mode over both
+  (Move to… · Remove · Download per kind); the outputs' own lightbox (In: · Move to… · Remove); Type gains Outputs; the
+  counts take both kinds (`{n} saved in {m} folders`, `{r} reels · {o} outputs`).
+- **MCP:** `job_ids` on save_items / unsave_items / move_saved; `outputs` + `output_count` on list_saved (type
+  "output"); reels / outputs on list_saved_folders.
+- Goldens: `saved:golden` (l) 151, `mcp:saved-golden` E 61, `feed:ui-golden` (x) repinned (Save to… between the verbs).

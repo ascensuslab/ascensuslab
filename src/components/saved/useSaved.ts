@@ -4,9 +4,12 @@
 // shared by the Saved tab, the Save to… picker (Trending's lightbox and set bar, the Saved tab's) and the clip pickers:
 // a change anywhere re-reads it once and every reader sees it. The writes are the routes' (/api/saved/*); nothing here
 // spends — a save is a pointer.
+// SO1 (2026-10-28): a save may point at one of the user's own outputs (a generations row): `saveOutputsToFolder`, the
+// moves / removes take `generationIds`, the holding read asks `generations=`, the list answers `outputs`, the tree
+// counts `outputs` too.
 
 import { useEffect, useState } from "react";
-import type { SavedEntry, SavedFolderNode } from "@/lib/saved/model";
+import type { SavedEntry, SavedFolderNode, SavedOutput } from "@/lib/saved/model";
 import type { GenRow } from "@/lib/jobs";
 
 /** AR5: the Trash row (last in the tree): how many outputs are in Trash; ready false = phase-bk not applied yet */
@@ -15,6 +18,8 @@ export type TrashState = { count: number; ready: boolean };
 export type TreeState = {
   folders: SavedFolderNode[] | null;
   reels: number;
+  /** SO1: the distinct outputs saved across the tree (none in Trash) */
+  outputs: number;
   folderCount: number;
   /** "Saved is being set up" (the tables are not there yet — the routes' 503 { setup: true }) */
   setup: boolean;
@@ -23,7 +28,7 @@ export type TreeState = {
   trash: TrashState;
 };
 
-let state: TreeState = { folders: null, reels: 0, folderCount: 0, setup: false, error: null, trash: { count: 0, ready: false } };
+let state: TreeState = { folders: null, reels: 0, outputs: 0, folderCount: 0, setup: false, error: null, trash: { count: 0, ready: false } };
 const subs = new Set<(s: TreeState) => void>();
 let inflight: Promise<void> | null = null;
 const emit = () => subs.forEach((f) => f(state));
@@ -44,9 +49,9 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 /** re-read the tree (one read at a time; every subscriber gets it) */
 export function refreshSavedTree(): Promise<void> {
   if (inflight) return inflight;
-  inflight = call<{ folders: SavedFolderNode[]; reels: number; folder_count: number; trash?: TrashState }>("/api/saved/folders")
+  inflight = call<{ folders: SavedFolderNode[]; reels: number; outputs?: number; folder_count: number; trash?: TrashState }>("/api/saved/folders")
     .then((b) => {
-      state = { folders: b.folders, reels: b.reels, folderCount: b.folder_count, setup: false, error: null, trash: b.trash ?? { count: 0, ready: false } };
+      state = { folders: b.folders, reels: b.reels, outputs: b.outputs ?? 0, folderCount: b.folder_count, setup: false, error: null, trash: b.trash ?? { count: 0, ready: false } };
     })
     .catch((e: unknown) => {
       const setup = e instanceof SavedApiError && e.setup;
@@ -74,12 +79,15 @@ export function useSavedTree(): TreeState & { reload: () => void } {
 }
 
 // ── the reads ────────────────────────────────────────────────────────────────────────────────────────────────────────
-export type ListAnswer = { folder: { id: string; path: string } | null; recursive: boolean; entries: SavedEntry[]; total: number };
+export type ListAnswer = { folder: { id: string; path: string } | null; recursive: boolean; entries: SavedEntry[]; outputs?: SavedOutput[]; total: number };
 export const readSavedList = (folder: string | null, recursive: boolean) =>
   call<ListAnswer>(`/api/saved/items?${new URLSearchParams({ ...(folder ? { folder } : {}), ...(recursive ? { recursive: "1" } : {}) }).toString()}`);
-/** folder id → how many of `ids` it already holds (the picker's "Already here") */
-export const readHolding = (ids: readonly string[]) =>
-  call<{ holding?: Record<string, number> }>(`/api/saved/folders?items=${encodeURIComponent(ids.slice(0, 200).join(","))}`).then((b) => b.holding ?? {});
+/** folder id → how many of `ids` (reels) and `generationIds` (SO1: outputs) it already holds (the picker's "Already
+ *  here") */
+export const readHolding = (ids: readonly string[], generationIds: readonly string[] = []) => {
+  const q = new URLSearchParams({ ...(ids.length ? { items: ids.slice(0, 200).join(",") } : {}), ...(generationIds.length ? { generations: generationIds.slice(0, 200).join(",") } : {}) });
+  return call<{ holding?: Record<string, number> }>(`/api/saved/folders?${q.toString()}`).then((b) => b.holding ?? {});
+};
 
 // ── the writes (each re-reads the tree) ──────────────────────────────────────────────────────────────────────────────
 const after = <T,>(p: Promise<T>): Promise<T> => p.then((v) => (void refreshSavedTree(), v));
@@ -96,10 +104,15 @@ export const deleteSavedFolder = (id: string, force: boolean) =>
 export type SaveResult = { folder: { id: string; path: string }; saved: number; already: number; missing: string[] };
 export const saveToFolder = (folderId: string, ids: readonly string[], characterId: string | null) =>
   after(call<SaveResult>("/api/saved/items", { method: "POST", body: JSON.stringify({ folder_id: folderId, ids, character_id: characterId }) }));
-export const moveSavedItems = (from: string, to: string, ids: readonly string[]) =>
-  after(call<{ moved: number; already: number; folder: { id: string; path: string } }>("/api/saved/items", { method: "PATCH", body: JSON.stringify({ from, to, ids }) }));
-export const unsaveItems = (folderId: string | null, ids: readonly string[]) =>
-  after(call<{ removed: number }>("/api/saved/items", { method: "DELETE", body: JSON.stringify({ folder_id: folderId, ids }) }));
+/** SO1: the user's own outputs (generation row ids) into a folder — the pointer carries the row's own character */
+export const saveOutputsToFolder = (folderId: string, rowIds: readonly string[]) =>
+  after(call<SaveResult>("/api/saved/items", { method: "POST", body: JSON.stringify({ folder_id: folderId, generation_ids: rowIds }) }));
+/** the two lists of a move / a remove (SO1: `generationIds` = outputs; a list left out when empty) */
+const targets = (ids: readonly string[], generationIds: readonly string[]) => ({ ...(ids.length || !generationIds.length ? { ids } : {}), ...(generationIds.length ? { generation_ids: generationIds } : {}) });
+export const moveSavedItems = (from: string, to: string, ids: readonly string[], generationIds: readonly string[] = []) =>
+  after(call<{ moved: number; already: number; folder: { id: string; path: string } }>("/api/saved/items", { method: "PATCH", body: JSON.stringify({ from, to, ...targets(ids, generationIds) }) }));
+export const unsaveItems = (folderId: string | null, ids: readonly string[], generationIds: readonly string[] = []) =>
+  after(call<{ removed: number }>("/api/saved/items", { method: "DELETE", body: JSON.stringify({ folder_id: folderId, ...targets(ids, generationIds) }) }));
 
 // ── Trash (AR5, 2026-10-24 — docs/SAVED.md "Trash (AR5)"): nothing is deleted; each re-reads the tree's count once a
 // reader has the tree (the Feed alone does not read it) ──────────────────────────────────────────────────────────────

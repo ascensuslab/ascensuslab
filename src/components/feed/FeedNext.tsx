@@ -67,6 +67,13 @@
 // DL1 (2026-10-27 — opus5-changes/2026-10-27-download-set/BRIEF.md; docs/HAIRLINE_2026-10.md §12): `Download {n}` before
 // `Move {n} to Trash` on the set bar (the phone: the icon beside it) — the set's rows as a zip of the originals, 50
 // files / 500 MB a zip (useDownloadSet; one file downloads directly); "Zipping…" while it runs; Select mode stays on.
+// SO1 (2026-10-28 — opus5-changes/2026-10-28-save-outputs/BRIEF.md §C §D5; Daniel: "also there should be a way to
+// manually save stuff to any saved folder from lightbox"): the lightbox's rail (and the phone's details sheet) gets
+// `Save to…` on a finished output — a pointer to its ROW in any Saved folder (saved: target "output"; the line `Saved to
+// … · Open` is the rail's; the page adds a toast, nothing else moves). The set bar: `Save to…` (SetSaveButton; the phone: the
+// bookmark) between Download and Move to Trash — the picker with the set's rows; after the save the toast `Saved {n} to
+// Anna / best` · Open; Select mode STAYS on (nothing moved). Only finished rows save (a row not done is left out —
+// "{n} not finished, left out" in the toast). Nothing is copied, nothing is spent.
 // The runs read (was useRunParents, 2026-10-07): every workflow run the rows name (params.workflow.runId) is read once —
 // workflow_runs (RLS select-own; ≤ 100 ids a read): its batch (parent_run_id), its workflow's id / slug and name (the
 // run's definition) — then the batches the children named; kept for the page's life and in sessionStorage (a run's
@@ -89,6 +96,7 @@ import {
   filterItems,
   lightboxItemsOf,
   sectionsOf,
+  rowIdOf,
   selectAllRows,
   selectableItem,
   setRow,
@@ -107,8 +115,11 @@ import { selectModeOn } from "@/lib/ui/useHold";
 import { PhoneSelBarFrame, SetBarFrame } from "@/components/trending/TrendingSelect";
 import { TR_COPY } from "@/components/trending/trendingModel";
 import { moveToTrash } from "@/components/saved/useSaved";
-import { Glyph } from "@/components/saved/SavePicker";
-import { PhoneSetDownloadButton, SetDownloadButton } from "@/components/saved/SetButtons";
+import SavePicker, { Glyph } from "@/components/saved/SavePicker";
+import { PhoneSetDownloadButton, PhoneSetSaveButton, SetDownloadButton, SetSaveButton } from "@/components/saved/SetButtons";
+import { savedHref, type LbSaved } from "@/components/saved/SaveRows";
+import { SAVED_COPY } from "@/lib/saved/model";
+import { leftOutWords } from "@/lib/downloadSet";
 import { useDownloadSet } from "@/components/feed/useDownloadSet";
 import { toast } from "@/components/ui/feedback";
 import { TRASH_COPY, TRASH_ERR } from "@/lib/saved/trashModel";
@@ -372,6 +383,24 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selOn, filterOpen]);
+  // SO1: Save to… — the set's finished rows into a folder (the picker; Select mode stays on)
+  const [saveAt, setSaveAt] = useState<DOMRect | null | undefined>(undefined);
+  const saveRows = useMemo(() => {
+    const done = new Set(all.filter((it) => selectableItem(it)).map(rowIdOf));
+    return { rows: set.rows.filter((r) => done.has(r)), left: set.rows.filter((r) => !done.has(r)).length };
+  }, [all, set.rows]);
+  const onSetSaved = (d: { folder: { id: string | null; path: string } }) => {
+    setSaveAt(undefined);
+    const id = d.folder.id;
+    toast({
+      kind: "ok",
+      title: SAVED_COPY.savedN(set.n, d.folder.path),
+      ...(saveRows.left ? { detail: leftOutWords(saveRows.left) } : {}),
+      ...(id ? { action: { label: SAVED_COPY.open, run: () => router.push(savedHref(id)) } } : {}),
+    });
+  };
+  // the lightbox's Save to… (the rail's own line says where; a toast besides — nothing else moves)
+  const lbSaved: LbSaved = { target: "output", onSaved: (_ids, folder) => toast({ kind: "ok", title: SAVED_COPY.savedTo(folder.path) }) };
   const move = async () => {
     const rows = set.rows;
     const n = set.n;
@@ -463,6 +492,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
             {selOn ? (
               <SetBarFrame n={set.n} hidden={set.hidden} allN={set.allN} none={TRASH_COPY.selectNone} onSelectAll={selectAll} onClear={clearSel}>
                 <SetDownloadButton n={set.n} busy={dl.busy} onClick={downloadSet} />
+                <SetSaveButton n={saveRows.rows.length} onClick={(r) => setSaveAt(r)} />
                 <button type="button" className="tr-copyset" aria-disabled={verbOff} title={TRASH_COPY.moveTip} onClick={verbOff ? undefined : () => void move()} data-move-trash>
                   {Glyph.trash(14)}
                   {TRASH_COPY.move(set.n)}
@@ -522,6 +552,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
         <div className="tr-root">
           <PhoneSelBarFrame n={set.n} onClear={clearSel}>
             <PhoneSetDownloadButton n={set.n} busy={dl.busy} label={TRASH_COPY.download(set.n)} onClick={downloadSet} />
+            <PhoneSetSaveButton n={saveRows.rows.length} onClick={() => setSaveAt(null)} />
             <button type="button" className="pri" aria-disabled={verbOff} onClick={verbOff ? undefined : () => void move()} data-move-trash>
               {Glyph.trash(16)}
               <span className="t">{TRASH_COPY.move(set.n)}</span>
@@ -554,7 +585,10 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
             anchor={filterAt}
           />
         ))}
-      <Lightbox items={walk} openKey={selOn ? null : openKey} onOpen={setOpenKey} />
+      {selOn && saveAt !== undefined && saveRows.rows.length > 0 && (
+        <SavePicker mode={{ kind: "save", ids: [], characterId: null, outputs: saveRows.rows }} anchor={saveAt} phone={phone} onClose={() => setSaveAt(undefined)} onDone={onSetSaved} />
+      )}
+      <Lightbox items={walk} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbSaved} />
     </div>
   );
 }

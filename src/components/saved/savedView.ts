@@ -38,9 +38,10 @@ export const rowsOfTree = (tree: readonly SavedFolderNode[]): SavedFolderRow[] =
 /** a folder can take a new subfolder (the depth cap) */
 export const canNest = (n: Pick<SavedFolderNode, "level"> | null): boolean => !n || n.level < MAX_DEPTH;
 
-export type PaneRow = { id: string; name: string; level: number; count: number; kids: boolean; open: boolean };
+/** `count` = the folder's saves (both kinds, its subfolders' too); `outputs` = how many of them are outputs (SO1) */
+export type PaneRow = { id: string; name: string; level: number; count: number; outputs: number; kids: boolean; open: boolean };
 export function paneRowsOf(tree: readonly SavedFolderNode[], open: ReadonlySet<string>): PaneRow[] {
-  return flatTree(tree, open).map((f) => ({ id: f.id, name: f.name, level: f.level, count: f.total, kids: f.children.length > 0, open: open.has(f.id) }));
+  return flatTree(tree, open).map((f) => ({ id: f.id, name: f.name, level: f.level, count: f.total, outputs: f.outputs ?? 0, kids: f.children.length > 0, open: open.has(f.id) }));
 }
 
 /** the ancestors of a folder (to disclose the path to it — the URL's folder opens its branch) */

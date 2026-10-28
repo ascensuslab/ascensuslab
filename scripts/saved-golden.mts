@@ -24,6 +24,15 @@
 //       tiles: trending:ui-golden (p)): Saved's mode = a non-empty set (Clear = Done, the phone's too; Remove / Move to… /
 //       the Copy sheet's last × empty it → off); a paint sets reels with setPickOf (a carousel never); the way in starts
 //       the Copy sheet shut; the grid gets the paint; Saved › Trash paints (restorableItem) and keeps an empty set
+//   (l) SO1 (2026-10-28 — opus5-changes/2026-10-28-save-outputs/BRIEF.md) the user's own outputs in any folder: the words,
+//       the targets (two key spaces) in the tree / the meta, rowCharacterOf, the bodies (generation_ids), the URL's
+//       type=output; over the memory: saveOutputs (own rows only — missing; already; the row's own character; archived
+//       = missing), listSaved's outputs (the filters, the sorts, total), holding / unsave / moveItems with both kinds
+//       (unsave(null) never touches the Trash's pointer), an output in Trash hidden from the list and the counts and back
+//       after Restore (Restore drops the Trash's pointer only), deleteFolder's words + force (pointers only, the rows
+//       untouched); the query shapes (saves per kind, the outputs' upsert, ownRows, Restore's folder-scoped delete); the
+//       views (the pane's outputs count, the picker's n); the wiring (the lightboxes, the Feed's set bar, Made with, the
+//       Saved page's Outputs block, its one Select mode, its second lightbox)
 //                                                                       npm run saved:golden   (exit 0 = N/N OK)
 globalThis.fetch = (async (input: unknown) => {
   throw new Error(`the golden tried the network: ${String(input).slice(0, 80)}`);
@@ -82,7 +91,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const flat = M.flatTree(t);
   check("(a) levels and paths", flat.map((n) => `${n.level}:${n.path}`), ["1:Anna", "2:Anna / Gym", "2:Anna / walking reels", "3:Anna / walking reels / rain", "1:elena", "1:Orphan"]);
   check("(a) own / total: a reel in a folder AND its subfolder counts once; a save in an unknown folder is ignored", flat.map((n) => `${n.name}=${n.own}/${n.total}`), ["Anna=1/3", "Gym=0/0", "walking reels=2/2", "rain=1/1", "elena=0/0", "Orphan=0/0"]);
-  check("(a) the meta: distinct reels, the folder count", M.treeMeta(saves, rows), { reels: 4, folders: 6 });
+  // SO1 repin: treeMeta also answers the distinct outputs (none here)
+  check("(a) the meta: distinct reels, the folder count (SO1: + the outputs)", M.treeMeta(saves, rows), { reels: 4, folders: 6, outputs: 0 });
   check("(a) a closed folder hides its children (the pane)", M.flatTree(t, new Set(["a"])).map((n) => n.name), ["Anna", "Gym", "walking reels", "elena", "Orphan"]);
   check("(a) levelOf / subtreeIds / heightOf / pathOf", [M.levelOf(rows, "f"), M.subtreeIds(rows, "a").sort(), M.heightOf(rows, "a"), M.heightOf(rows, "f"), M.pathOf(rows, "f", "/")], [3, ["a", "b", "c", "f"], 3, 1, "Anna/walking reels/rain"]);
   check("(a) the search keeps a match's ancestors", M.flatTree(M.searchTree(t, "RAIN")).map((n) => n.name), ["Anna", "walking reels", "rain"]);
@@ -206,23 +216,25 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     M.readFolderPatch({ id: F, name: "B" }), M.readFolderPatch({ id: F, parent_id: null }), M.readFolderPatch({ id: F, parent_id: G }), M.readFolderPatch({ id: F, name: "B", parent_id: null }), M.readFolderPatch({ id: F }), M.readFolderPatch({ id: "x", name: "B" }),
   ], [{ ok: { id: F, name: "B" } }, { ok: { id: F, parent_id: null } }, { ok: { id: F, parent_id: G } }, { error: shape }, { error: shape }, { error: shape }]);
   check("(h) folder delete: ?id (&force=1)", [M.readFolderDelete(new URLSearchParams(`id=${F}&force=1`)), M.readFolderDelete(new URLSearchParams(`id=${F}`)), M.readFolderDelete(new URLSearchParams("id=x"))], [{ ok: { id: F, force: true } }, { ok: { id: F, force: false } }, { error: "Send ?id=<folder id>[&force=1]." }]);
+  // SO1 repin: the body answers generation_ids too (absent = []); the shape's words name both lists
   check("(h) save: ids deduped, the agency's id shapes; the note trimmed (empty → null); refusals", [
     M.readSaveBody({ folder_id: F, ids: ["-1004285810078:3095", "profile:instagram:DAbc", "-1004285810078:3095"], character_id: ELENA, note: "  rain  " }),
     M.readSaveBody({ folder_id: F, ids: ["a"], note: "   " }),
     M.readSaveBody({ folder_id: F, ids: [] }), M.readSaveBody({ folder_id: F, ids: ["bad id!"] }), M.readSaveBody({ folder_id: F, ids: Array.from({ length: 201 }, (_, i) => `x:${i}`) }),
     M.readSaveBody({ folder_id: F, ids: ["a"], character_id: "elena" }), M.readSaveBody({ folder_id: F, ids: ["a"], note: "x".repeat(2001) }), M.readSaveBody({ ids: ["a"] }),
   ], [
-    { ok: { folder_id: F, ids: ["-1004285810078:3095", "profile:instagram:DAbc"], character_id: ELENA, note: "rain" } },
-    { ok: { folder_id: F, ids: ["a"], character_id: null, note: null } },
+    { ok: { folder_id: F, ids: ["-1004285810078:3095", "profile:instagram:DAbc"], generation_ids: [], character_id: ELENA, note: "rain" } },
+    { ok: { folder_id: F, ids: ["a"], generation_ids: [], character_id: null, note: null } },
     { error: M.SAVED_ERR.badIds(200) }, { error: M.SAVED_ERR.badIds(200) }, { error: M.SAVED_ERR.badIds(200) },
-    { error: M.SAVED_ERR.badCharacter }, { error: M.SAVED_ERR.noteLong(2000) }, { error: "Send { folder_id, ids[], character_id?, note? }." },
+    { error: M.SAVED_ERR.badCharacter }, { error: M.SAVED_ERR.noteLong(2000) }, { error: "Send { folder_id, ids[] and / or generation_ids[], character_id?, note? }." },
   ]);
+  // SO1 repin: generation_ids beside ids; the shapes' words name both lists
   check("(h) move: from ≠ to; unsave: folder_id null = every folder", [
     M.readMoveBody({ from: F, to: G, ids: ["a"] }), M.readMoveBody({ from: F, to: F, ids: ["a"] }), M.readMoveBody({ from: F, ids: ["a"] }),
     M.readUnsaveBody({ folder_id: null, ids: ["a"] }), M.readUnsaveBody({ folder_id: F, ids: ["a", "a"] }), M.readUnsaveBody({ folder_id: "x", ids: ["a"] }),
   ], [
-    { ok: { from: F, to: G, ids: ["a"] } }, { error: M.SAVED_ERR.sameFolder }, { error: "Send { from, to, ids[] } (folder ids)." },
-    { ok: { folder_id: null, ids: ["a"] } }, { ok: { folder_id: F, ids: ["a"] } }, { error: "Send { folder_id (null = every folder), ids[] }." },
+    { ok: { from: F, to: G, ids: ["a"], generation_ids: [] } }, { error: M.SAVED_ERR.sameFolder }, { error: "Send { from, to, ids[] and / or generation_ids[] } (folder ids)." },
+    { ok: { folder_id: null, ids: ["a"], generation_ids: [] } }, { ok: { folder_id: F, ids: ["a"], generation_ids: [] } }, { error: "Send { folder_id (null = every folder), ids[] and / or generation_ids[] }." },
   ]);
   check("(h) the list query: folder, recursive, the filters, the limit (≤ 1000)", [
     M.readListQuery(new URLSearchParams(`folder=${F}&recursive=1&type=carousel&character=${ELENA}&sort=length&q=rain&limit=50`)),
@@ -320,7 +332,9 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   // the system folder stays out of every SV1 rule
   const t = await S.tree(mem, U);
   check("(k) the Saved tree: the owner's folders only (no Trash), its reels count untouched by Trash pointers", [M.flatTree(t.folders).map((f) => f.name), t.folder_count, t.reels], [["Anna"], 1, 0]);
-  check("(k) saves(): the reels' pointers only", (await mem.saves(U)).length, 0);
+  // SO1 repin: saves() answers BOTH kinds now (the Trash's 3 generation pointers too) — the tree above still counts none
+  // of them (its folders are the owner's own: `inOwn`)
+  check("(k) saves(): both kinds (SO1) — the Trash's pointers are there, the tree leaves them out", [(await mem.saves(U)).length, (await mem.saves(U)).every((x) => x.item_id === null && !!x.generation_id)], [3, true]);
   check("(k) Trash by path / rename / move / delete → No such folder", [
     await refused(S.resolveFolderRef(mem, U, "Trash")), await refused(S.renameFolder(mem, U, tf!.id, "Bin")), await refused(S.moveFolder(mem, U, tf!.id, null)), await refused(S.deleteFolder(mem, U, tf!.id, true)),
   ], [[404, M.SAVED_ERR.noFolder], [404, M.SAVED_ERR.noFolder], [404, M.SAVED_ERR.noFolder], [404, M.SAVED_ERR.noFolder]]);
@@ -397,12 +411,14 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     ]);
   }
   {
-    const { admin, log } = recorder((table) => (table === "generations" ? { data: [{ id: G(1), trashed_at: "2026-10-24T09:00:00.000Z" }] } : {}));
+    const { admin, log } = recorder((table) => (table === "generations" ? { data: [{ id: G(1), trashed_at: "2026-10-24T09:00:00.000Z" }] } : table === "saved_folders" ? { data: [{ id: "f-trash" }] } : {}));
     await TS.restoreRows(TS.dbTrash(admin), U, [G(1)]);
-    check("(k) the queries of Restore (the rows, the mark cleared, the pointers removed)", shape(log), [
+    // SO1 repin: Restore reads the Trash folder and deletes ITS pointers only (a save in the owner's own folder stays)
+    check("(k) the queries of Restore (the rows, the mark cleared, the Trash folder's pointers removed — SO1)", shape(log), [
       `generations: select("id, trashed_at").eq("user_id", "${U}").is("archived_at", null).in("id", ["${G(1)}"])`,
       `generations: update({"trashed_at":null}).eq("user_id", "${U}").in("id", ["${G(1)}"])`,
-      `saved_items: delete().eq("user_id", "${U}").in("generation_id", ["${G(1)}"])`,
+      `saved_folders: select("id").eq("user_id", "${U}").eq("system", "trash").limit(1)`,
+      `saved_items: delete().eq("user_id", "${U}").eq("folder_id", "f-trash").in("generation_id", ["${G(1)}"])`,
     ]);
   }
   {
@@ -489,7 +505,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const { readFileSync } = await import("node:fs");
   const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
   check("VT2 Saved: no Sound / Select buttons, no rs.trending.sound pref; Done on the set bar and the phone's summary", [
-    /SoundButton|SelectButton|SOUND_KEY|rs\.trending\.sound|useStripTools/.test(page), /onDone=\{endSelect\}\s*\/>/.test(page), /<PhoneSelSummary bar=\{bar\} onSelectAll=\{selectAll\} onDone=\{endSelect\} \/>/.test(page),
+    // SO1 repin: the phone's summary also takes `more` (the outputs' part of the set)
+    /SoundButton|SelectButton|SOUND_KEY|rs\.trending\.sound|useStripTools/.test(page), /onDone=\{endSelect\}\s*\/>/.test(page), /<PhoneSelSummary bar=\{bar\} onSelectAll=\{selectAll\} onDone=\{endSelect\} more=\{more\} \/>/.test(page),
   ], [false, true, true]);
   check("VT2 Saved's floating control: the phone's Filter · | · Rows/Squares · | · the sound; the desktop's shape · | · − · + · | · the sound", [
     /<FilterTool count=\{badge\} open=\{sheet\}/.test(page), /<ShapeZoomTools\s+phone=\{phone\}/.test(page), /<SoundTool phone=\{phone\} \/>/.test(page),
@@ -505,7 +522,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
   const trash = readFileSync("src/components/saved/TrashView.tsx", "utf8");
   check("SP1 Saved: the mode = a non-empty set (selectModeOn); Clear = Done on both screens (the old 'the phone's clears only' gone)", [
-    /const selOn = selectModeOn\(picks\);/.test(page), /const clearSel = endSelect;/.test(page), /setPicks\(\(p\) => \(p \? new Map\(\) : p\)\);\s*clearInputs\("set"\);/.test(page),
+    // SO1 repin: the mode = either set non-empty (the reels' picks or the outputs' rows)
+    /const selOn = selectModeOn\(picks\) \|\| selectModeOn\(outSel\);/.test(page), /const clearSel = endSelect;/.test(page), /setPicks\(\(p\) => \(p \? new Map\(\) : p\)\);\s*clearInputs\("set"\);/.test(page),
   ], [true, true, false]);
   check("SP1 Saved: a paint sets reels (setPickOf; a carousel never — Trending's `selectable`); the grid gets it; the way in (hold, box, a paint's first reel) starts the Copy sheet shut", [
     /const paintPick = \(id: string, value: boolean\) => \{\s*const r = rowById\.get\(id\);\s*if \(!r \|\| !selectable\(r\)\) return;\s*setPicks\(\(p\) => \(p \? setPickOf\(p, id, r, value\) : p\)\);/.test(page), /onHold=\{holdSelect\}\s*onPaint=\{paintPick\}/.test(page),
@@ -519,6 +537,220 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("SP1 Saved › Trash: paints its rows (setRow with restorableItem), no mode to leave (no selectModeOn — `0 selected` → the hint)", [
     /setSel\(\(s\) => setRow\(s, it, value, restorableItem\)\)/.test(trash), /canPick=\{restorableItem\} onPaint=\{onPaint\} \/>/.test(trash), /selectModeOn/.test(trash),
   ], [true, true, false]);
+}
+
+// ── (l) SO1 (2026-10-28): the user's own outputs in any folder ───────────────────────────────────────────────────────
+{
+  const TS = await import("@/lib/saved/trash");
+  const { MemTrash } = await import("./saved-memdb");
+  const { readFileSync } = await import("node:fs");
+  const O = (n: number) => `0a000000-0000-4000-8000-00000000000${n}`;
+  const GONE_CHAR = "55555555-5555-4555-8555-555555555555";
+
+  // the words
+  check("(l) the words: the meta (both kinds → 'saved'; one alone → that one), the count line, the Outputs heading, the set bar's toast, the row's tip", [
+    M.SAVED_COPY.meta(12, 3), M.SAVED_COPY.meta(3, 2, 2), M.SAVED_COPY.meta(0, 1, 2), M.SAVED_COPY.meta(0, 1, 1),
+    M.SAVED_COPY.countLine(2, 1), M.SAVED_COPY.countLine(0, 3), M.SAVED_COPY.countLine(1, 0), M.SAVED_COPY.countLine(0, 0),
+    M.SAVED_COPY.outputsHead, M.SAVED_COPY.typeOutputs, M.SAVED_COPY.savedN(2, "Anna / best"), M.SAVED_COPY.saveToTipOutput,
+  ], [
+    "12 reels in 3 folders", "5 saved in 2 folders", "2 outputs in 1 folder", "1 output in 1 folder",
+    "2 reels · 1 output", "3 outputs", "1 reel", "0 reels",
+    "Outputs", "Outputs", "Saved 2 to Anna / best", "Save this output into one of your folders — a pointer, nothing is copied",
+  ]);
+  check("(l) Delete's words and the refusal name the outputs (reels-only words unchanged)", [
+    M.SAVED_COPY.deleteConfirm("best", 3, 1), M.SAVED_COPY.deleteConfirm("rain", 6), M.SAVED_ERR.notEmpty(3, 1), M.SAVED_ERR.notEmpty(2, 2), M.SAVED_ERR.notEmpty(2),
+  ], [
+    "Delete “best”? Its 3 saves leave Saved — nothing is deleted (reels stay on Trending, outputs in the Feed).",
+    "Delete “rain”? Its 6 saved reels leave Saved — the reels stay on Trending.",
+    "That folder holds 2 saved reels and 1 saved output — remove them first, or delete with force (only the saves go; nothing is deleted).",
+    "That folder holds 2 saved outputs — remove them first, or delete with force (only the saves go; nothing is deleted).",
+    "That folder holds 2 saved reels — remove them first, or delete with force (the reels stay on Trending).",
+  ]);
+
+  // the targets: a reel id and a generation id never share a key; the meta counts each kind
+  const rows: import("@/lib/saved/model").SavedFolderRow[] = [
+    { id: "a", parent_id: null, name: "Anna", sort: 0, created_at: "" },
+    { id: "b", parent_id: "a", name: "best", sort: 0, created_at: "" },
+  ];
+  const saves = [
+    { folder_id: "b", item_id: "x", generation_id: null },
+    { folder_id: "b", item_id: null, generation_id: "x" },
+    { folder_id: "a", item_id: null, generation_id: "x" },
+    { folder_id: "a", item_id: "r2", generation_id: null },
+  ];
+  const t = M.flatTree(M.buildTree(rows, saves));
+  check("(l) the tree: targets in two key spaces (reel 'x' ≠ output 'x'); total / outputs / own per folder", t.map((n) => `${n.name}=${n.own}/${n.total}/${n.outputs}`), ["Anna=2/3/1", "best=2/2/1"]);
+  check("(l) the meta: distinct reels, distinct outputs", M.treeMeta(saves, rows), { reels: 2, folders: 2, outputs: 1 });
+  check("(l) targetOf: r: / g: (null when neither)", [M.targetOf({ item_id: "x" }), M.targetOf({ generation_id: "x" }), M.targetOf({})], ["r:x", "g:x", null]);
+  check("(l) the pane carries the outputs count (Delete's words)", V.paneRowsOf(M.buildTree(rows, saves), new Set(["a"])).map((r) => `${r.name}:${r.count}:${r.outputs}`), ["Anna:3:1", "best:2:1"]);
+  check("(l) the picker: 'Already here' when a folder holds all n (reels + outputs)", V.pickerRowsOf(M.buildTree(rows, saves), { open: new Set(["a"]), holding: { b: 2, a: 1 }, n: 2 }).map((r) => `${r.name}:${r.already}`), ["Anna:false", "best:true"]);
+
+  // a row's own character: character_id, else params.characterIds[0], else params.run.characterId
+  check("(l) rowCharacterOf: the three places, in that order; none → null", [
+    M.rowCharacterOf({ character_id: ELENA, params: { characterIds: [ISA] } }), M.rowCharacterOf({ character_id: null, params: { characterIds: [ISA, ELENA] } }),
+    M.rowCharacterOf({ character_id: null, params: { run: { characterId: ELENA } } }), M.rowCharacterOf({ character_id: null, params: null }),
+  ], [ELENA, ISA, ELENA, null]);
+
+  // the bodies
+  const F = "abcdefab-1111-4111-8111-111111111111";
+  check("(l) save: generation_ids alone (lower case, deduped) · both lists · neither → the words · a bad id → the words", [
+    M.readSaveBody({ folder_id: F, generation_ids: [O(1).toUpperCase(), O(1), O(2)] }), M.readSaveBody({ folder_id: F, ids: ["a"], generation_ids: [O(1)] }),
+    M.readSaveBody({ folder_id: F }), M.readSaveBody({ folder_id: F, generation_ids: ["5e35"] }), M.readSaveBody({ folder_id: F, generation_ids: [] }),
+  ], [
+    { ok: { folder_id: F, ids: [], generation_ids: [O(1), O(2)], character_id: null, note: null } }, { ok: { folder_id: F, ids: ["a"], generation_ids: [O(1)], character_id: null, note: null } },
+    { error: M.SAVED_ERR.noTargets }, { error: M.SAVED_ERR.badGenIds(200) }, { error: M.SAVED_ERR.badGenIds(200) },
+  ]);
+  check("(l) move / unsave: generation_ids alone", [M.readMoveBody({ from: F, to: O(9), generation_ids: [O(1)] }), M.readUnsaveBody({ folder_id: null, generation_ids: [O(2)] }), M.readUnsaveBody({ folder_id: null })], [
+    { ok: { from: F, to: O(9), ids: [], generation_ids: [O(1)] } }, { ok: { folder_id: null, ids: [], generation_ids: [O(2)] } }, { error: M.SAVED_ERR.noTargets },
+  ]);
+  const ou = M.readSavedUrl(new URLSearchParams("type=output"));
+  check("(l) the URL: type=output read and written back", [ou.type, M.savedSearch(ou)], ["output", "type=output"]);
+
+  // over the memory
+  const mem = new MemSaved();
+  const tr = new MemTrash(mem);
+  mem.characters.set(ELENA, U);
+  mem.characters.set(ISA, U);
+  mem.charNames.set(ELENA, "Elena");
+  mem.charNames.set(ISA, "Isa");
+  tr.add(U, O(1), { character_id: ELENA, prompt: "walking in the rain", params: { settings: { duration: 10 } }, created_at: "2026-10-20T08:00:00.000Z" });
+  tr.add(U, O(2), { mode: "swap", params: { characterIds: [ISA] }, image_urls: [`https://storage.realstagram.ai/generations/${U}/${O(2)}/output_0.png`], created_at: "2026-10-22T08:00:00.000Z" });
+  tr.add(U, O(3), { params: { run: { characterId: GONE_CHAR } }, created_at: "2026-10-21T08:00:00.000Z" });
+  tr.add(U, O(4), { archived_at: "2026-10-23T00:00:00.000Z" });
+  tr.add(OTHER, O(5));
+  const R1 = "profile:instagram:AAA1";
+  mem.store.set(R1, memItem(R1));
+  const anna = await S.createFolder(mem, U, "Anna", null);
+  const best = await S.createFolder(mem, U, "best", anna.id);
+  const s1 = await S.saveOutputs(mem, U, best.id, [O(1), O(2), O(5), O(4), O(1).toUpperCase(), O(8)], "keep");
+  check("(l) saveOutputs: own rows saved; another owner's, an archived row and an unknown id = missing; the folder's path", [s1.saved, s1.already, s1.missing, s1.folder.path], [2, 0, [O(5), O(4), O(8)], "Anna / best"]);
+  const ptr = mem.saveRows.filter((x) => x.folder_id === best.id);
+  check("(l) … a pointer each: generation_id set, item_id null, the ROW's own character (character_id / characterIds), the note", ptr.map((x) => [x.generation_id, x.item_id, x.character_id, x.note]), [[O(1), null, ELENA, "keep"], [O(2), null, ISA, "keep"]]);
+  const s2 = await S.saveOutputs(mem, U, best.id, [O(1), O(3)]);
+  check("(l) a second save into the same folder = already; a character that is gone → no character (never written)", [s2.saved, s2.already, mem.saveRows.find((x) => x.generation_id === O(3))?.character_id], [1, 1, null]);
+  await S.saveItems(mem, U, best.id, [R1]);
+  const other = await S.createFolder(mem, U, "other", null);
+  await S.saveOutputs(mem, U, other.id, [O(1)]);
+  check("(l) saveOutputs into a folder that is not the user's → 404", await refused(S.saveOutputs(mem, OTHER, best.id, [O(5)])), [404, M.SAVED_ERR.noFolder]);
+
+  // the list
+  const l1 = await S.listSaved(mem, U, best.id);
+  check("(l) listSaved: the reels as before + the folder's outputs (saved newest first), total = both", [l1.entries.map((e) => e.item.id), l1.outputs.map((o) => o.row.id), l1.total], [[R1], [O(3), O(2), O(1)], 4]);
+  check("(l) … an output: its row (the Feed's columns, no trashed_at) + its saves in scope", [Object.keys(l1.outputs[2].row).includes("trashed_at"), l1.outputs[2].row.prompt, l1.outputs[2].saves.map((x) => x.folder), l1.outputs[2].saved_at === l1.outputs[2].saves[0].saved_at], [false, "walking in the rain", ["Anna / best"], true]);
+  const all = await S.listSaved(mem, U, null);
+  check("(l) All saved: O1 once, both its folders (newest first)", [all.outputs.map((o) => o.row.id).sort(), all.outputs.find((o) => o.row.id === O(1))!.saves.map((x) => x.folder)], [[O(1), O(2), O(3)], ["other", "Anna / best"]]);
+  const f = (filters: Partial<import("@/lib/saved/model").SavedFilters>) => S.listSaved(mem, U, best.id, { filters }).then((x) => [x.entries.length, x.outputs.map((o) => o.row.id)]);
+  // (R1 was saved for nobody; its caption is "walking in the rain" — the search finds it beside O1's prompt)
+  check("(l) the filters: Outputs (no reels) · Reels / Carousels (no outputs) · Character (the row's) · search (the prompt, the character's name, the note)", [
+    await f({ type: "output" }), await f({ type: "reel" }), await f({ type: "carousel" }), await f({ character: ISA }), await f({ q: "RAIN" }), await f({ q: "isa" }), await f({ q: "keep" }),
+  ], [[0, [O(3), O(2), O(1)]], [1, []], [0, []], [0, [O(2)]], [1, [O(1)]], [0, [O(2)]], [0, [O(2), O(1)]]]);
+  check("(l) the sorts: posted (the row's created_at) · length (a video's seconds; a picture 0)", [
+    (await S.listSaved(mem, U, best.id, { filters: { sort: "posted" } })).outputs.map((o) => o.row.id), (await S.listSaved(mem, U, best.id, { filters: { sort: "length" } })).outputs.map((o) => o.row.id),
+  ], [[O(2), O(3), O(1)], [O(1), O(2), O(3)]]);
+  check("(l) limit cuts each list; total = both before it", [(await S.listSaved(mem, U, best.id, { limit: 1 })).outputs.length, (await S.listSaved(mem, U, best.id, { limit: 1 })).entries.length, (await S.listSaved(mem, U, best.id, { limit: 1 })).total], [1, 1, 4]);
+
+  // the counts, holding
+  const t1 = await S.tree(mem, U);
+  check("(l) the tree: best = R1 + 3 outputs; other = O1; the meta (reels 1, outputs 3)", [M.flatTree(t1.folders).map((n) => `${n.name}=${n.total}/${n.outputs}`), t1.reels, t1.outputs], [["Anna=4/3", "best=4/3", "other=1/1"], 1, 3]);
+  check("(l) holding: both kinds (best holds O1 and R1, other O1)", Object.entries(await S.holding(mem, U, [R1], [O(1)])).map(([k, v]) => `${k === best.id ? "best" : k === other.id ? "other" : k}=${v}`).sort(), ["best=2", "other=1"]);
+  check("(l) savedCounts stays reels (an output id answers nothing)", [(await S.savedCounts(mem, U, [O(1)])).size, (await S.savedCounts(mem, U, [R1])).get(R1)], [0, 1]);
+
+  // an output in Trash: hidden from every folder and every count, its pointer kept; Restore brings it back
+  await TS.trashRows(tr, U, [O(1)], "2026-10-28T09:00:00.000Z");
+  const l2 = await S.listSaved(mem, U, best.id);
+  const t2 = await S.tree(mem, U);
+  check("(l) O1 in Trash: out of best's list, All saved, the tree and the meta — its pointers kept (best, other, the Trash's)", [
+    l2.outputs.map((o) => o.row.id), (await S.listSaved(mem, U, null)).outputs.some((o) => o.row.id === O(1)), M.flatTree(t2.folders).map((n) => `${n.name}=${n.total}/${n.outputs}`), t2.outputs,
+    mem.saveRows.filter((x) => x.generation_id === O(1)).length,
+  ], [[O(3), O(2)], false, ["Anna=3/2", "best=3/2", "other=0/0"], 2, 3]);
+  await TS.restoreRows(tr, U, [O(1)]);
+  check("(l) Restore: O1 back in best and other; ONLY the Trash's pointer gone", [
+    (await S.listSaved(mem, U, best.id)).outputs.map((o) => o.row.id), mem.saveRows.filter((x) => x.generation_id === O(1)).map((x) => (x.folder_id === best.id ? "best" : x.folder_id === other.id ? "other" : "trash")).sort(), tr.gens.get(O(1))!.trashed_at,
+  ], [[O(3), O(2), O(1)], ["best", "other"], null]);
+
+  // move / unsave with both kinds
+  const mv = await S.moveItems(mem, U, best.id, other.id, [R1], [O(1), O(2)]);
+  check("(l) moveItems: R1 and O2 move; O1 already in `other` keeps that pointer and leaves best (already)", [mv.moved, mv.already, mem.saveRows.filter((x) => x.folder_id === best.id).map((x) => x.generation_id ?? x.item_id)], [2, 1, [O(3)]]);
+  await TS.trashRows(tr, U, [O(2)], "2026-10-28T09:10:00.000Z");
+  const un = await S.unsave(mem, U, null, [], [O(2)]);
+  check("(l) unsave(null): every one of the user's folders — never the Trash's pointer (O2 stays in Trash)", [un.removed, mem.saveRows.filter((x) => x.generation_id === O(2)).length, tr.trashFolderOf(U)?.id === mem.saveRows.find((x) => x.generation_id === O(2))?.folder_id], [1, 1, true]);
+  await TS.restoreRows(tr, U, [O(2)]);
+
+  // delete: the words, force = pointers only
+  check("(l) deleteFolder refuses a folder holding outputs (both kinds counted)", await refused(S.deleteFolder(mem, U, other.id)), [409, M.SAVED_ERR.notEmpty(2, 1)]);
+  const before = JSON.stringify([...tr.gens.values()].map((g) => [g.id, g.trashed_at, g.archived_at ?? null]));
+  const del = await S.deleteFolder(mem, U, other.id, true);
+  check("(l) force: the folder and its pointers go — every generations row untouched (none deleted, trashed_at as it was)", [del, JSON.stringify([...tr.gens.values()].map((g) => [g.id, g.trashed_at, g.archived_at ?? null])) === before, tr.gens.size], [{ folders: 1, unsaved: 2 }, true, 5]);
+
+  // the query shapes (a recording client)
+  type Call = [string, ...unknown[]];
+  const log: { table: string; calls: Call[] }[] = [];
+  const admin = {
+    from(table: string) {
+      const calls: Call[] = [];
+      log.push({ table, calls });
+      const q: Record<string, unknown> = {};
+      for (const k of ["select", "eq", "in", "is", "not", "order", "range", "limit", "upsert", "delete", "update"]) q[k] = (...a: unknown[]) => (calls.push([k, ...a]), q);
+      (q as { then: unknown }).then = (res: (v: unknown) => void) => res({ data: [], error: null });
+      return q;
+    },
+  } as unknown as import("@supabase/supabase-js").SupabaseClient;
+  const db = S.dbSaved(admin);
+  await db.saves(U, { folderIds: ["f1"], itemIds: [R1], generationIds: [O(1)] });
+  await db.insertSaves(U, [{ folder_id: "f1", generation_id: O(1), character_id: ELENA, note: null }, { folder_id: "f1", item_id: R1, character_id: null, note: null }]);
+  await db.ownRows(U, [O(1)]);
+  await db.ownRows(U, [O(1)], true);
+  const shape = log.map((x) => `${x.table}: ${x.calls.map(([k, ...a]) => `${k}(${a.map((v) => JSON.stringify(v)).join(", ")})`).join(".")}`);
+  const COLS = "id, provider_job_id, status, prompt, mode, model, params, image_urls, error, created_at, completed_at, character_id";
+  check("(l) the queries: saves per kind (one read each), the upserts per kind (each its own unique key; an output's item_id null), ownRows (the Feed's columns + trashed_at, not archived; lean)", shape, [
+    `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at").eq("user_id", "${U}").in("folder_id", ["f1"]).in("item_id", ["${R1}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
+    `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at").eq("user_id", "${U}").in("folder_id", ["f1"]).in("generation_id", ["${O(1)}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
+    `saved_items: upsert([{"user_id":"${U}","folder_id":"f1","item_id":"${R1}","character_id":null,"note":null}], {"onConflict":"user_id,folder_id,item_id","ignoreDuplicates":true}).select("id")`,
+    `saved_items: upsert([{"user_id":"${U}","folder_id":"f1","item_id":null,"generation_id":"${O(1)}","character_id":"${ELENA}","note":null}], {"onConflict":"user_id,folder_id,generation_id","ignoreDuplicates":true}).select("id")`,
+    `generations: select("${COLS}, trashed_at").eq("user_id", "${U}").is("archived_at", null).in("id", ["${O(1)}"])`,
+    `generations: select("id, trashed_at").eq("user_id", "${U}").is("archived_at", null).in("id", ["${O(1)}"])`,
+  ]);
+
+  // the wiring (the sources)
+  const src = (file: string) => readFileSync(file, "utf8");
+  const lb = src("src/components/lightbox/Lightbox.tsx");
+  const plb = src("src/components/lightbox/PhoneLightbox.tsx");
+  const at = (s: string, needle: string) => s.indexOf(needle);
+  check("(l) the desktop rail: the feed variant with `saved` → Save to… right after Download original, before Open in the Studio; the row id from the key; Trending's rows as they were", [
+    /const outSave = variant === "feed" && saved \? saved : null;/.test(lb), /isUuid\(item\.key\.split\("#"\)\[0\]\)/.test(lb),
+    at(lb, "{LB_COPY.download}") < at(lb, '<SaveToRow key={`so:${outRow}`}') && at(lb, '<SaveToRow key={`so:${outRow}`}') < at(lb, "data-open-studio"), lb.includes('target="output"'),
+    lb.includes("{trend && saved && <SaveToRow key={`sv:${item.id}`}"), /saved=\{saved\}\s*saveCharacter=/.test(lb),
+  ], [true, true, true, true, true, true]);
+  check("(l) the phone's details sheet (feed): Save to… after Download original, before Open in the Studio; Trending's two as they were", [
+    /const fsaved = variant === "feed" && saved && item\.url && isUuid\(rowKey\) \? saved : null;/.test(plb),
+    at(plb, "{fsave && fsaved && <SaveToRow") > at(plb, "{info && !trend && (") && at(plb, "{fsave && fsaved && <SaveToRow") < at(plb, "{item.studio && ("), (plb.match(/\{saved && <SaveToRow/g) ?? []).length,
+  ], [true, true, 2]);
+  const { createElement: h } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const SR = await import("@/components/saved/SaveRows");
+  const row = renderToStaticMarkup(h(SR.SaveToRow, { itemId: O(1), characterId: null, target: "output" }));
+  check("(l) the output's row: the same outline button + bookmark + \"Save to…\"; the output's tip", [
+    /^<button type="button" class="dl ol svd-save" title="Save this output into one of your folders — a pointer, nothing is copied" data-save-to="true">/.test(row), />Save to…<\/button>$/.test(row),
+  ], [true, true]);
+  const next = src("src/components/feed/FeedNext.tsx");
+  check("(l) the Feed: Save to… between Download and Move to Trash (desktop + phone); the picker with the set's finished rows; Select mode stays on; the lightbox gets saved (target output)", [
+    /<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<SetSaveButton n=\{saveRows\.rows\.length\} onClick=\{\(r\) => setSaveAt\(r\)\} \/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash>/.test(next),
+    /<PhoneSetDownloadButton [^\n]*\/>\s*<PhoneSetSaveButton n=\{saveRows\.rows\.length\} onClick=\{\(\) => setSaveAt\(null\)\} \/>\s*<button type="button" className="pri"[^\n]*data-move-trash>/.test(next),
+    /mode=\{\{ kind: "save", ids: \[\], characterId: null, outputs: saveRows\.rows \}\}/.test(next), /const onSetSaved = [\s\S]{0,120}setSaveAt\(undefined\);[\s\S]{0,400}SAVED_COPY\.savedN\(set\.n, d\.folder\.path\)/.test(next),
+    /onSetSaved[\s\S]{0,700}setSel\(/.test(next.slice(next.indexOf("const onSetSaved"), next.indexOf("const move = async"))), /<Lightbox items=\{walk\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbSaved\} \/>/.test(next), /target: "output"/.test(next),
+  ], [true, true, true, true, false, true, true]);
+  check("(l) Made with: the lightbox gets saved (target output)", /<Lightbox items=\{walk\} openKey=\{openKey\} onOpen=\{setOpenKey\} saved=\{SAVED\} \/>/.test(src("src/components/characters/MadeWith.tsx")), true);
+  // the picker / the rows' look (saved.css) loads on every page that now shows Save to… (the walk caught it unstyled)
+  check("(l) saved.css loads on the Feed and on a character's page (the picker, the row, the phone's bookmark)", [
+    /import "@\/components\/saved\/saved\.css";/.test(src("src/app/(app)/feed/page.tsx")), /import "@\/components\/saved\/saved\.css";/.test(src("src/app/(app)/characters/[id]/page.tsx")),
+  ], [true, true]);
+  const page = src("src/components/saved/SavedPage.tsx");
+  check("(l) the Saved page: the Outputs block (the heading, FeedGrid with a finished output pickable and the paint), its own lightbox (the feed variant, target output), one Select mode, Download in two runs (reels first)", [
+    /<div className="svd-outs" data-saved-outputs>\s*<div className="fd-head svd-outh">/.test(page), /canPick=\{selectableItem\}\s*onPaint=\{onOutPaint\}/.test(page),
+    /<Lightbox items=\{outLb\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbOutSaved\} \/>/.test(page), /target: "output",/.test(page),
+    /if \(bar\.rows\.length\) await dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\);\s*if \(outSet\.rows\.length\) await dlOut\.download\(outSet\.rows\);/.test(page), /useDownloadSet\("rows"\)/.test(page),
+    page.indexOf("<TrendingReels") < page.indexOf('<div className="svd-outs"'), /\{ key: "output", label: SAVED_COPY\.typeOutputs \}/.test(page),
+  ], [true, true, true, true, true, true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

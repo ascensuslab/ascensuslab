@@ -35,6 +35,16 @@
 // DL1 (2026-10-27 — docs/HAIRLINE_2026-10.md §12): the set bar's third verb `Download` (the phone: the icon) — the
 // picked reels' stored copies on our storage as a zip (useDownloadSet("saved"); one file directly; a reel still at the
 // agency left out); the Trash's `Download {n}` beside Restore (TrashView). Select mode stays on.
+// SO1 (2026-10-28 — opus5-changes/2026-10-28-save-outputs/BRIEF.md §D; Daniel: "also there should be a way to manually
+// save stuff to any saved folder from lightbox"): a folder (and All saved) lists its reels as before, then its OUTPUTS —
+// the user's own generations saved there (pointers; none in Trash) — as a second block: the heading `Outputs · {n}` and
+// the Feed's grid (FeedGrid over feedItemsOf, as Saved › Trash draws them; the floating control's shape, the size from
+// the reels' columns). ONE Select mode over both blocks (`picks` the reels, `outSel` the output rows; the mode = either
+// non-empty): the hover box / the hold / the paint on an output as on the Feed; the set bar counts both; Move to… /
+// Remove per pointer kind; Download = the reels' zip run, then the outputs' (two runs, one busy state). The outputs open
+// in a second Lightbox (variant "feed", saved: target "output" — In: · Move to… · Remove); one `openKey` decides (a
+// reel's key is its trending id, an output's `<uuid>#n`). The counts: the pane and the header's meta both kinds; the
+// grid's line `{r} reels · {o} outputs`; Type gains Outputs. Drag an output onto a folder: not built (Move to… does it).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -65,6 +75,11 @@ import type { LbSaved } from "@/components/saved/SaveRows";
 import { useTrashView } from "@/components/saved/TrashView";
 import { useDownloadSet } from "@/components/feed/useDownloadSet";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
+import FeedGrid from "@/components/feed/FeedGrid";
+import { feedItemsOf, feedSelOf, lightboxItemsOf, rowIdOf, selectAllRows, selectableItem, setRow, toggleRow, type FeedItem, type FeedRuns } from "@/components/feed/feedItems";
+import { mergeRows } from "@/lib/jobs";
+import { filterOutputs, sortOutputs, type SavedOutput } from "@/lib/saved/model";
+import type { SetMore } from "@/components/trending/TrendingSelect";
 import {
   createSavedFolder,
   deleteSavedFolder,
@@ -96,6 +111,12 @@ const keep = (k: string, v: string) => {
 };
 type Prefs = { shape: "rows" | "square"; zoom: number; sub: boolean };
 const NONE: ReadonlySet<string> = new Set();
+// SO1: the outputs' grid reads no runs (each output its own), and starts with no row picked
+const NO_RUNS: FeedRuns = new Map();
+const NO_ROWS: ReadonlySet<string> = new Set();
+/** SO1: the outputs' FeedGrid size (0–4) from the reels' columns (TR_COLS 9 · 8 · 7 · 6 · 5 · 4): the default 6 → the
+ *  Feed's default 2 */
+const outSizeOf = (zoom: number) => Math.max(0, Math.min(4, zoom - 1));
 const QUEUED_CLOSE_MS = 700;
 const TOAST_MS = 6000;
 
@@ -103,10 +124,19 @@ const TYPE_OPTS = [
   { key: "all", label: "All" },
   { key: "reel", label: "Reels" },
   { key: "carousel", label: "Carousels" },
+  { key: "output", label: SAVED_COPY.typeOutputs },
 ];
+type TypeKey = "reel" | "carousel" | "output";
 const SORT_LABEL: Record<SavedSort, string> = { saved: SAVED_COPY.sortSaved, posted: SAVED_COPY.sortPosted, length: SAVED_COPY.sortLength };
 
 type ListState = { key: string; data: ListAnswer | null; error: string | null; setup: boolean };
+
+/** SO1: the outputs' tiles in the order of `list` (a row's outputs together, by their index) — the Feed's model over the
+ *  saved rows (as Saved › Trash) */
+function tilesOf(list: readonly SavedOutput[]): FeedItem[] {
+  const order = new Map(list.map((o, i) => [o.row.id, i]));
+  return [...feedItemsOf(mergeRows([], list.map((o) => o.row)), NO_RUNS)].sort((a, b) => (order.get(rowIdOf(a)) ?? 0) - (order.get(rowIdOf(b)) ?? 0) || a.k - b.k);
+}
 
 export default function SavedPage() {
   const router = useRouter();
@@ -167,6 +197,8 @@ export default function SavedPage() {
     };
   }, [url.folder, sub, listKey, tick, trashView]);
   const entries: SavedEntry[] | null = list.key === listKey ? (list.data?.entries ?? null) : null;
+  // SO1: the folder's own outputs (none in Trash — the server leaves them out)
+  const outputs: SavedOutput[] | null = useMemo(() => (list.key === listKey && list.data ? (list.data.outputs ?? []) : null), [list, listKey]);
   const setup = tree.setup || list.setup;
 
   // the folder's branch opens by itself (the URL's folder, or one picked in a sheet)
@@ -202,17 +234,31 @@ export default function SavedPage() {
   const shownEntries = useMemo(() => (entries ? sortEntries(filterEntries(entries, url), url.sort) : []), [entries, url]);
   const shown: ReelRow[] = shownEntries.map((e) => rowById.get(e.item.id)).filter((r): r is ReelRow => !!r);
 
+  // ── SO1: the outputs (the Feed's tiles, in the view's sort) ──
+  const charNames = useMemo(() => new Map(chars.map((c) => [c.id, c.name])), [chars]);
+  const outByRow = useMemo(() => new Map((outputs ?? []).map((o) => [o.row.id, o])), [outputs]);
+  const shownOutputs = useMemo(() => (outputs ? sortOutputs(filterOutputs(outputs, url, charNames), url.sort) : []), [outputs, url, charNames]);
+  const outItems = useMemo(() => tilesOf(shownOutputs), [shownOutputs]);
+  const outAll = useMemo(() => tilesOf(outputs ?? []), [outputs]);
+
   // ── Select mode (Trending's) ──
   const [picks, setPicks] = useState<ReadonlyMap<string, ReelRow> | null>(null);
+  // SO1: the output rows picked (one Select mode with the reels': the mode = either set non-empty)
+  const [outSel, setOutSel] = useState<ReadonlySet<string>>(NO_ROWS);
   // SP1: the empty set leaves the mode
-  const selOn = selectModeOn(picks);
+  const selOn = selectModeOn(picks) || selectModeOn(outSel);
+  const outSet = feedSelOf(outSel, outAll, outItems, selectableItem);
+  const more: SetMore = { n: outSet.n, hidden: outSet.hidden, allN: outSet.allN };
   const selected: ReadonlySet<string> = picks ? new Set(picks.keys()) : NONE;
   const [copyOpen, setCopyOpen] = useState(false);
   const sheetOn = selOn && copyOpen;
   const bar = setBarOf(selected, picks ? [...rows, ...[...picks.values()].filter((r) => !rowById.has(r.item.id))] : [], shown);
+  /** the whole set: the reels + the outputs (SO1) */
+  const total = bar.rows.length + outSet.n;
   const setPrice = useSetPrice(selOn ? bar.rows : [], char?.id ?? null, chars.map((c) => c.id));
   const endSelect = () => {
     setPicks(null);
+    setOutSel(NO_ROWS);
     setCopyOpen(false);
   };
   useEffect(() => {
@@ -248,7 +294,7 @@ export default function SavedPage() {
     if (!r || !selectable(r)) return;
     setPicks((p) => (p ? setPickOf(p, id, r, value) : p));
   };
-  const selectAll = () =>
+  const selectAll = () => {
     setPicks((p) => {
       if (!p) return p;
       const ids = selectAllOf(new Set(p.keys()), shown);
@@ -256,6 +302,28 @@ export default function SavedPage() {
       for (const r of shown) if (ids.has(r.item.id) && !m.has(r.item.id)) m.set(r.item.id, r);
       return m;
     });
+    // SO1: every finished output the filters leave
+    setOutSel((s) => selectAllRows(s, outItems, selectableItem));
+  };
+  // SO1: the outputs' Select mode (the Feed's rules: a finished output picks its ROW)
+  const outOf = (key: string) => outAll.find((x) => x.key === key);
+  const onOutToggle = (key: string) => {
+    const it = outOf(key);
+    if (it) setOutSel((s) => toggleRow(s, it, selectableItem));
+  };
+  // the hover box / the hold on an output — the mode on with its row (the reels' map empty, not null: a reel click adds)
+  const onOutHold = (key: string) => {
+    const it = outOf(key);
+    if (!it || !selectableItem(it)) return false;
+    setOpenKey(null);
+    setCopyOpen(false);
+    setPicks(new Map());
+    setOutSel(toggleRow(NO_ROWS, it, selectableItem));
+  };
+  const onOutPaint = (key: string, value: boolean) => {
+    const it = outOf(key);
+    if (it) setOutSel((s) => setRow(s, it, value, selectableItem));
+  };
   // Clear empties the set — and the empty set leaves the mode (SP1: the phone's Clear too; the set's inputs go with it)
   const clearSel = endSelect;
   const dropPick = (id: string) =>
@@ -290,6 +358,7 @@ export default function SavedPage() {
     timers.current.close = setTimeout(() => {
       setCopyOpen(false);
       setPicks(null);
+      setOutSel(NO_ROWS);
       setQueuedToast({ n: a.items.length, run: a.run_id });
       clearTimeout(timers.current.toast);
       timers.current.toast = setTimeout(() => setQueuedToast(null), TOAST_MS);
@@ -305,31 +374,38 @@ export default function SavedPage() {
   }, [sheetOn]);
   useHideTabBar(phone && (selOn || (trashView && !!trash.phoneBar)));
 
-  // ── the pointers in this view: a reel's save(s) in scope → the move groups / the remove ──
-  /** the move groups of these reels: each leaves the folder it sits in here (its newest save in scope) */
-  const groupsOf = (ids: readonly string[]): { from: string; ids: string[] }[] => {
-    const g = new Map<string, string[]>();
+  // ── the pointers in this view: a reel's / an output's save(s) in scope → the move groups / the remove ──
+  /** the move groups of these reels and output rows: each leaves the folder it sits in here (its newest save in scope) */
+  const groupsOf = (ids: readonly string[], outRows: readonly string[] = []): { from: string; ids: string[]; outputs: string[] }[] => {
+    const g = new Map<string, { ids: string[]; outputs: string[] }>();
+    const at = (f: string) => g.get(f) ?? (g.set(f, { ids: [], outputs: [] }), g.get(f)!);
     for (const id of ids) {
       const s = byId.get(id)?.saves[0];
-      if (s) g.set(s.folder_id, [...(g.get(s.folder_id) ?? []), id]);
+      if (s) at(s.folder_id).ids.push(id);
     }
-    return [...g.entries()].map(([from, list]) => ({ from, ids: list }));
+    for (const r of outRows) {
+      const s = outByRow.get(r)?.saves[0];
+      if (s) at(s.folder_id).outputs.push(r);
+    }
+    return [...g.entries()].map(([from, v]) => ({ from, ...v }));
   };
   const allView = !url.folder;
   const removeLabel = allView ? SAVED_COPY.removeFromSaved : SAVED_COPY.removeFromFolder;
   /** Remove: in a folder, the saves of this view (the folder's, and its subfolders' with the toggle on); under All saved,
    *  every folder's (the reel leaves Saved) — the pointers only */
-  const removeIds = async (ids: readonly string[]) => {
-    if (allView) await unsaveItems(null, ids);
+  const removeIds = async (ids: readonly string[], outRows: readonly string[] = []) => {
+    if (allView) await unsaveItems(null, ids, outRows);
     else {
-      const g = new Map<string, string[]>();
-      for (const id of ids) for (const s of byId.get(id)?.saves ?? []) g.set(s.folder_id, [...(g.get(s.folder_id) ?? []), id]);
-      for (const [f, list] of g) await unsaveItems(f, list);
+      const g = new Map<string, { ids: string[]; outs: string[] }>();
+      const at = (f: string) => g.get(f) ?? (g.set(f, { ids: [], outs: [] }), g.get(f)!);
+      for (const id of ids) for (const s of byId.get(id)?.saves ?? []) at(s.folder_id).ids.push(id);
+      for (const r of outRows) for (const s of outByRow.get(r)?.saves ?? []) at(s.folder_id).outs.push(r);
+      for (const [f, v] of g) await unsaveItems(f, v.ids, v.outs);
     }
   };
-  // the lightbox steps to the neighbour when its reel leaves the view (a move / a remove)
+  // the lightbox steps to the neighbour when its reel (SO1: or its output) leaves the view (a move / a remove)
   const stepAway = (id: string) => {
-    const keys = lbItems.map((x) => x.key);
+    const keys = (outLb.some((x) => x.key.startsWith(`${id}#`)) ? outLb : lbItems).map((x) => x.key);
     const i = keys.findIndex((k) => k === id || k.startsWith(`${id}#`));
     const next = keys.slice(i + 1).find((k) => !k.startsWith(id)) ?? keys.slice(0, Math.max(0, i)).reverse().find((k) => !k.startsWith(id)) ?? null;
     setOpenKey(next);
@@ -357,6 +433,31 @@ export default function SavedPage() {
     },
     removeLabel,
   };
+  // SO1: the outputs' lightbox — the same rows on the output's ROW (its id)
+  const lbOutSaved: LbSaved = {
+    target: "output",
+    onSaved: () => reload(),
+    inOf: (rowId) => {
+      const o = outByRow.get(rowId);
+      const s = o?.saves[0];
+      if (!o || !s) return null;
+      return { folderId: s.folder_id, path: o.saves.length > 1 ? `${s.folder} · +${o.saves.length - 1}` : s.folder };
+    },
+    onChanged: (rowId) => {
+      stepAway(rowId);
+      reload();
+    },
+    onRemove: async (rowId) => {
+      try {
+        await removeIds([], [rowId]);
+        stepAway(rowId);
+        reload();
+      } catch (e) {
+        toast({ kind: "err", title: SAVED_COPY.removeFromFolder, detail: e instanceof Error ? e.message : String(e) });
+      }
+    },
+    removeLabel,
+  };
 
   // the set bar's Move to… · Remove
   const [picker, setPicker] = useState<{ mode: PickerMode; anchor: DOMRect | null } | null>(null);
@@ -366,22 +467,31 @@ export default function SavedPage() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !e.defaultPrevented) {
         setPicks(null);
+        setOutSel(NO_ROWS);
         setCopyOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selOn, sheetOn, picker]);
-  // DL1: Download — the picked reels' files
-  const dl = useDownloadSet("saved");
-  const setDownload = () => void dl.download(bar.rows.map((r) => r.item.id));
-  const setMove = (anchor: DOMRect | null) => setPicker({ mode: { kind: "move", groups: groupsOf(bar.rows.map((r) => r.item.id)) }, anchor });
+  // DL1: Download — the picked reels' files; SO1: then the picked outputs' rows (a second run — one busy state over both)
+  const dlReels = useDownloadSet("saved");
+  const dlOut = useDownloadSet("rows");
+  const dl = { busy: dlReels.busy || dlOut.busy, download: dlReels.download };
+  const setDownload = () =>
+    void (async () => {
+      if (bar.rows.length) await dl.download(bar.rows.map((r) => r.item.id));
+      if (outSet.rows.length) await dlOut.download(outSet.rows);
+    })();
+  const setMove = (anchor: DOMRect | null) => setPicker({ mode: { kind: "move", groups: groupsOf(bar.rows.map((r) => r.item.id), outSet.rows) }, anchor });
   const setRemove = async () => {
     const ids = bar.rows.map((r) => r.item.id);
+    const n = total;
     try {
-      await removeIds(ids);
-      toast({ kind: "ok", title: SAVED_COPY.removed(ids.length) });
+      await removeIds(ids, outSet.rows);
+      toast({ kind: "ok", title: SAVED_COPY.removed(n) });
       setPicks(new Map());
+      setOutSel(NO_ROWS);
       reload();
     } catch (e) {
       toast({ kind: "err", title: SAVED_COPY.remove, detail: e instanceof Error ? e.message : String(e) });
@@ -493,6 +603,11 @@ export default function SavedPage() {
     });
   const openEntry = openKey ? byId.get(openKey.split("#")[0]) : undefined;
   const lbHint = openEntry?.saves[0]?.character_id ?? char?.id ?? null;
+  // SO1: the outputs' walk (the finished ones, in the block's order), each with its folder as the second line
+  const outLb = lightboxItemsOf(outItems.filter((it) => it.status === "done" && it.url), outItems).map((x) => {
+    const where = outByRow.get(x.key.split("#")[0])?.saves[0]?.folder;
+    return where ? { ...x, sub: where } : x;
+  });
   const download = useCallback(async (id: string) => {
     try {
       const res = await fetch("/api/trending/copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, media: [0] }) });
@@ -507,7 +622,8 @@ export default function SavedPage() {
   const scroller = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!openKey) return;
-    scroller.current?.querySelector(`.tr-tile[data-id="${CSS.escape(openKey.split("#")[0])}"]`)?.scrollIntoView({ block: "nearest" });
+    // a reel's tile by its id; SO1: an output's by its key
+    (scroller.current?.querySelector(`.tr-tile[data-id="${CSS.escape(openKey.split("#")[0])}"]`) ?? scroller.current?.querySelector(`.fd-tile[data-key="${CSS.escape(openKey)}"]`))?.scrollIntoView({ block: "nearest" });
   }, [openKey]);
 
   // ── the strip's tools: desktop shape · − · +; the phone the Filter ──
@@ -539,8 +655,8 @@ export default function SavedPage() {
   );
 
   // ── the controls ──
-  const countText = entries ? `${shown.length.toLocaleString("en-US")} ${shown.length === 1 ? "reel" : "reels"}` : "";
-  const meta = tree.folders ? SAVED_COPY.meta(tree.reels, tree.folderCount) : "";
+  const countText = entries ? SAVED_COPY.countLine(shown.length, outItems.length) : "";
+  const meta = tree.folders ? SAVED_COPY.meta(tree.reels, tree.folderCount, tree.outputs) : "";
   const sortDrop = (
     <Drop label={SORT_LABEL[url.sort]} chosen={url.sort !== "saved"} title={SAVED_COPY.sort} control="sort">
       {(close) => (
@@ -573,7 +689,8 @@ export default function SavedPage() {
       onSelectAll={selectAll}
       onClear={clearSel}
       onCopy={() => setCopyOpen(true)}
-      extra={<SetMoveButtons n={bar.rows.length} onMove={(a) => setMove(a)} onRemove={() => void setRemove()} removeLabel={allView ? SAVED_COPY.removeFromSaved : SAVED_COPY.remove} onDownload={setDownload} busy={dl.busy} />}
+      extra={<SetMoveButtons n={total} onMove={(a) => setMove(a)} onRemove={() => void setRemove()} removeLabel={allView ? SAVED_COPY.removeFromSaved : SAVED_COPY.remove} onDownload={setDownload} busy={dl.busy} />}
+      more={more}
       onDone={endSelect}
     />
   );
@@ -604,7 +721,7 @@ export default function SavedPage() {
     </>
   ) : (
     <>
-      <Seg label="Type" opts={TYPE_OPTS} value={url.type ?? "all"} onPick={(k) => setUrl({ type: k === "all" ? null : (k as "reel" | "carousel") })} />
+      <Seg label="Type" opts={TYPE_OPTS} value={url.type ?? "all"} onPick={(k) => setUrl({ type: k === "all" ? null : (k as TypeKey) })} />
       <CharacterDrop chars={chars} value={url.character} onPick={(id) => setUrl({ character: id })} />
       {sortDrop}
       {search(false)}
@@ -630,7 +747,7 @@ export default function SavedPage() {
         Reload
       </button>
     </div>
-  ) : noFolders && entries && entries.length === 0 ? (
+  ) : noFolders && entries && entries.length === 0 && outputs?.length === 0 ? (
     <div className="svd-empty" data-saved-empty="none">
       <p>{SAVED_COPY.emptyAll}</p>
       <button
@@ -647,36 +764,63 @@ export default function SavedPage() {
         {SAVED_COPY.newFolderPlain}
       </button>
     </div>
-  ) : entries && entries.length === 0 ? (
+  ) : entries && entries.length === 0 && outputs?.length === 0 ? (
     <div className="tr-empty" data-saved-empty="folder">
       <span>{url.folder ? SAVED_COPY.emptyFolder : SAVED_COPY.emptyAll}</span>
     </div>
-  ) : entries && shown.length === 0 ? (
+  ) : entries && shown.length === 0 && outItems.length === 0 ? (
     <div className="tr-empty">
       <span>{SAVED_COPY.emptyFilter}</span>
     </div>
   ) : entries ? (
-    <TrendingReels
-      rows={tiles}
-      cols={cols}
-      shape={prefs.shape}
-      phone={phone}
-      openKey={openKey ? openKey.split("#")[0] : null}
-      select={selOn}
-      selected={selected}
-      onOpen={setOpenKey}
-      onToggle={onToggle}
-      onHold={holdSelect}
-      onPaint={paintPick}
-      onDownload={(id) => void download(id)}
-      onDragStart={phone ? undefined : onDragStart}
-    />
+    <>
+      {shown.length > 0 && (
+        <TrendingReels
+          rows={tiles}
+          cols={cols}
+          shape={prefs.shape}
+          phone={phone}
+          openKey={openKey ? openKey.split("#")[0] : null}
+          select={selOn}
+          selected={selected}
+          onOpen={setOpenKey}
+          onToggle={onToggle}
+          onHold={holdSelect}
+          onPaint={paintPick}
+          onDownload={(id) => void download(id)}
+          onDragStart={phone ? undefined : onDragStart}
+        />
+      )}
+      {/* SO1: the folder's own outputs, under its reels (the Feed's tiles; skipped when none) */}
+      {outItems.length > 0 && (
+        <div className="svd-outs" data-saved-outputs>
+          <div className="fd-head svd-outh">
+            <span className="t">{SAVED_COPY.outputsHead}</span>{" "}
+            <span className="f">{`· ${outItems.length.toLocaleString("en-US")}`}</span>
+          </div>
+          <FeedGrid
+            sections={[{ key: "outputs", title: "", facts: "", items: outItems }]}
+            shape={prefs.shape}
+            size={outSizeOf(prefs.zoom)}
+            phone={phone}
+            openKey={openKey}
+            onOpen={setOpenKey}
+            select={selOn}
+            selectedRows={outSel}
+            onToggle={onOutToggle}
+            onHold={onOutHold}
+            canPick={selectableItem}
+            onPaint={onOutPaint}
+          />
+        </div>
+      )}
+    </>
   ) : null;
 
   const treePane = (
     <SavedTree
       tree={folders}
-      reels={tree.reels}
+      reels={tree.reels + tree.outputs}
       selected={url.folder}
       open={openSet}
       onToggle={toggleOpen}
@@ -716,7 +860,7 @@ export default function SavedPage() {
         {phone && trashView ? (
           (trash.phoneSummary ?? <div className="tr-count">{trash.countText}</div>)
         ) : phone && selOn ? (
-          <PhoneSelSummary bar={bar} onSelectAll={selectAll} onDone={endSelect} />
+          <PhoneSelSummary bar={bar} onSelectAll={selectAll} onDone={endSelect} more={more} />
         ) : (
           phone && <div className="tr-count">{node ? `${node.path} · ${countText}` : meta}</div>
         )}
@@ -730,7 +874,7 @@ export default function SavedPage() {
       {phone && sheet && (
         <FilterSheetFrame count={countText} onClose={() => setSheet(false)}>
           <SheetGroup label="Type">
-            <Seg phone label="Type" opts={TYPE_OPTS} value={url.type ?? "all"} onPick={(k) => setUrl({ type: k === "all" ? null : (k as "reel" | "carousel") })} />
+            <Seg phone label="Type" opts={TYPE_OPTS} value={url.type ?? "all"} onPick={(k) => setUrl({ type: k === "all" ? null : (k as TypeKey) })} />
           </SheetGroup>
           <SheetGroup label="Character">
             <CharacterChips chars={chars} value={url.character} onPick={(id) => setUrl({ character: id })} short={shortName} />
@@ -746,12 +890,13 @@ export default function SavedPage() {
       {phone && selOn && (
         <PhoneSelBar
           n={bar.rows.length}
+          all={total}
           ids={setIdsText(bar.rows)}
           price={setPrice}
           onClear={clearSel}
           onCopy={() => setCopyOpen(true)}
           noIds
-          extra={<PhoneSetMoveButtons n={bar.rows.length} onMove={() => setMove(null)} onRemove={() => void setRemove()} removeLabel={removeLabel} onDownload={setDownload} busy={dl.busy} />}
+          extra={<PhoneSetMoveButtons n={total} onMove={() => setMove(null)} onRemove={() => void setRemove()} removeLabel={removeLabel} onDownload={setDownload} busy={dl.busy} />}
         />
       )}
       {sheetOn && <CopySheet mode="set" reels={copyReels} placement="page" phone={phone} characterHint={char?.id ?? null} onClose={() => setCopyOpen(false)} onQueued={onQueued} onRemove={dropPick} />}
@@ -768,12 +913,15 @@ export default function SavedPage() {
             else {
               toast({ kind: "ok", title: SAVED_COPY.movedTo(d.folder.path) });
               setPicks((p) => (p ? new Map() : p));
+              setOutSel(NO_ROWS);
             }
             reload();
           }}
         />
       )}
       <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={(it) => download(it.key.split("#")[0])} characterHint={lbHint} saved={lbSaved} />
+      {/* SO1: the outputs' lightbox (the Feed's; one openKey — the keys never clash) */}
+      <Lightbox items={outLb} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbOutSaved} />
     </div>
   );
 }

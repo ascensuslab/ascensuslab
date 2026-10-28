@@ -677,6 +677,22 @@ a pointer in the owner's Trash folder (Saved › Trash); History, Costs and `lis
 | `feed_trash` | `ids` (1–200 job ids — a uuid, 4+ hex, an output id) | `{trashed, already, missing}` (already = in Trash before; missing = names none of the owner's jobs) | before phase-bk ("The Trash migration is not applied yet — nothing was moved.") |
 | `feed_restore` | `ids` (1–200) | `{restored, already, missing}` (already = not in Trash) | before phase-bk |
 
+## Saved — the owner's own jobs in any folder (SO1, 2026-10-28 — docs/SAVED.md "The rule")
+
+No new tool (still 92). A save may point at one of the owner's jobs (`saved_items.generation_id`): nothing is copied; a job
+in Trash is left out of every folder (its save kept; `feed_restore` shows it again).
+
+| Tool | New input | Answer |
+|---|---|---|
+| `save_items` | `job_ids?` (1–200, as get_job takes them); `ids` now optional — at least one of the two | `{folder, saved, already, missing, created}` — one count over both kinds; `missing` = reel ids the store lacks, then job uuids not the owner's, then job ids that resolve to nothing (as given). A job's save carries the job's own character. |
+| `unsave_items` | `job_ids?`; `ids` optional | `{folder, removed}` |
+| `move_saved` | `job_ids?`; `ids` optional | `{moved, already, to}` |
+| `list_saved` | `type: "output"` (the saved jobs only) | `{folder, recursive, items, outputs, count, output_count, total}` — `outputs` = get_job's compact view + `saves [{folder, note, saved_at}]` |
+| `list_saved_folders` | — | `{folders: [{id, path, level, reels, outputs, own}], reels, outputs, folder_count}` |
+
+Neither `ids` nor `job_ids` → refused in words ("Give ids (trending reels), job_ids (your jobs), or both."). Golden:
+`mcp:saved-golden` E.
+
 ## Known gaps (named, accepted 2026-10-02)
 - ~~The guard is best-effort: two parallel paid calls can each pass by one job / one estimate.~~ Closed 2026-10-12 (E3, the atomic guard above).
 - `continue_run`'s claim (the run row already exists, so nothing covers it) counts for its 6 minutes on top of the paid step it starts — conservative (it fails closed by one job / the run's remaining estimate, for ≤ 6 min).

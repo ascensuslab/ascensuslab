@@ -11,6 +11,10 @@
 //      "trash" adds them with trashed_at; the compact view; next_cursor) · feed_trash (short ids resolved; already /
 //      missing; the Trash folder kept out of list_saved_folders) · feed_restore; before phase-bk: feed_trash and include
 //      "trash" refused in words, list_feed as before; another owner's jobs never touched
+//   E  SO1 (2026-10-28) the owner's own jobs in any folder: job_ids on save_items / unsave_items / move_saved (a short id
+//      resolved; neither list → refused; one count over both kinds; another owner's job / an unknown id → missing),
+//      list_saved's outputs (jobCompact + saves) + output_count + type "output", list_saved_folders' reels / outputs, a
+//      job in Trash hidden and back after feed_restore, delete with force keeps every job
 //                                                                       npm run mcp:saved-golden   (exit 0 = all passed)
 globalThis.fetch = (async (input: unknown) => {
   throw new Error(`the golden tried the network: ${String(input).slice(0, 80)}`);
@@ -108,7 +112,8 @@ const keys = (o: Any) => (o && typeof o === "object" ? Object.keys(o) : null);
 // ── B / C. the answers ───────────────────────────────────────────────────────────────────────────────────────────────
 {
   const empty = await call("list_saved_folders");
-  check("B list_saved_folders (empty): {folders, reels, folder_count}", [empty.err, keys(empty.body), empty.body.folders], [false, ["folders", "reels", "folder_count"], []]);
+  // SO1 repin: + outputs (the saved jobs)
+  check("B list_saved_folders (empty): {folders, reels, outputs, folder_count}", [empty.err, keys(empty.body), empty.body.folders], [false, ["folders", "reels", "outputs", "folder_count"], []]);
 
   const s1 = await call("save_items", { folder: "Anna/walking reels", ids: [R1, R2, "profile:instagram:NOPE"], character: ELENA, note: "slow" });
   check("B save_items: {folder {id, path}, saved, already, missing, created}", [s1.err, keys(s1.body), keys(s1.body.folder)], [false, ["folder", "saved", "already", "missing", "created"], ["id", "path"]]);
@@ -118,12 +123,14 @@ const keys = (o: Any) => (o && typeof o === "object" ? Object.keys(o) : null);
   await call("save_items", { folder: "Anna", ids: [R1, R3] });
 
   const lf = await call("list_saved_folders");
-  check("B list_saved_folders: each {id, path, level, reels, own}", keys(lf.body.folders[0]), ["id", "path", "level", "reels", "own"]);
+  // SO1 repin: + outputs per folder
+  check("B list_saved_folders: each {id, path, level, reels, outputs, own}", keys(lf.body.folders[0]), ["id", "path", "level", "reels", "outputs", "own"]);
   check("C list_saved_folders: the tree order, paths with '/', the counts", lf.body.folders.map((f: Any) => `${f.path}|${f.level}|${f.reels}|${f.own}`), ["Anna|1|3|2", "Anna/walking reels|2|2|2"]);
   check("C list_saved_folders: the overall counts", [lf.body.reels, lf.body.folder_count], [3, 2]);
 
   const ls = await call("list_saved", { folder: "Anna/walking reels" });
-  check("B list_saved: {folder, recursive, items, count, total}", [ls.err, keys(ls.body)], [false, ["folder", "recursive", "items", "count", "total"]]);
+  // SO1 repin: + outputs (the saved jobs) and output_count
+  check("B list_saved: {folder, recursive, items, outputs, count, output_count, total}", [ls.err, keys(ls.body)], [false, ["folder", "recursive", "items", "outputs", "count", "output_count", "total"]]);
   const r1 = ls.body.items.find((x: Any) => x.id === R1);
   check("B list_saved's item: id · type · handle · seconds · folder · also_in? · for · note · done_for · saved_at", keys(r1), ["id", "type", "handle", "seconds", "folder", "for", "note", "done_for", "saved_at"]);
   check("C list_saved: for {id, name}, the note, done_for (a mark by hand), the length", [r1.for, r1.note, r1.done_for, r1.seconds, r1.handle], [{ id: ELENA, name: "Elena/Valentine" }, "slow", [ELENA], 9, "@lena.moves"]);
@@ -217,6 +224,60 @@ const keys = (o: Any) => (o && typeof o === "object" ? Object.keys(o) : null);
   check("D before phase-bk: feed_trash refused in words, nothing written", [m1.err, m1.text, trash.gens.get(J(1))!.trashed_at], [true, "The Trash migration is not applied yet — nothing was moved.", null]);
   check("D … include \"trash\" refused in words; list_feed as before", [m2.err, m2.text, m3.err, m3.body.count > 0], [true, "The Trash migration is not applied yet — nothing is in Trash.", false, true]);
   trash.missing = false;
+}
+
+// ── E. SO1 (2026-10-28): the owner's own jobs in any Saved folder ───────────────────────────────────────────────────
+{
+  const J = (n: number) => `ab${n}00000-0000-4000-8000-000000000000`;
+  const list = await client.listTools();
+  const tool = (n: string) => (list.tools as Any[]).find((x) => x.name === n);
+  check("E tools/list: save_items / unsave_items / move_saved take job_ids (described), ids no longer required", ["save_items", "unsave_items", "move_saved"].map((n) => [
+    typeof tool(n).inputSchema.properties.job_ids?.description === "string", (tool(n).inputSchema.required ?? []).includes("ids"), (tool(n).inputSchema.required ?? []).includes("job_ids"),
+  ]), [[true, false, false], [true, false, false], [true, false, false]]);
+  check("E tools/list: list_saved's type takes \"output\"", tool("list_saved").inputSchema.properties.type.enum, ["reel", "carousel", "output"]);
+
+  const none = await call("save_items", { folder: "Jobs/best" });
+  check("E save_items with neither ids nor job_ids: refused in words (isError), no folder made", [none.err, none.text, (await mem.folders(U)).some((f) => f.name === "Jobs")], [true, "Give ids (trending reels), job_ids (your jobs), or both.", false]);
+  const s1 = await call("save_items", { folder: "Jobs/best", job_ids: ["ab10", J(6), "ffff"], note: "pick" });
+  check("E save_items job_ids: a short id resolved and saved; another owner's job and an unknown id = missing; the path created", [s1.err, keys(s1.body), s1.body.saved, s1.body.already, s1.body.missing, s1.body.created, s1.body.folder.path], [
+    false, ["folder", "saved", "already", "missing", "created"], 1, 0, [J(6), "ffff"], 2, "Jobs/best",
+  ]);
+  const p1 = mem.saveRows.filter((x) => x.generation_id === J(1) && x.folder_id === s1.body.folder.id);
+  check("E … one pointer: generation_id = the job, item_id null, the note", p1.map((x) => [x.item_id, x.note]), [[null, "pick"]]);
+  const s2 = await call("save_items", { folder: "jobs/BEST", ids: [R2], job_ids: [J(1), J(5)] });
+  check("E save_items both lists: one count over both kinds (R2 + J5 new, J1 already)", [s2.body.saved, s2.body.already, s2.body.missing, s2.body.created], [2, 1, [], 0]);
+
+  const ls = await call("list_saved", { folder: "Jobs/best" });
+  check("E list_saved: {folder, recursive, items, outputs, count, output_count, total}", [ls.err, keys(ls.body), ls.body.count, ls.body.output_count, ls.body.total], [false, ["folder", "recursive", "items", "outputs", "count", "output_count", "total"], 1, 2, 3]);
+  const o1 = ls.body.outputs.find((x: Any) => x.id === J(1));
+  check("E list_saved's output: get_job's compact view + saves [{folder, note, saved_at}]", [keys(o1)?.slice(0, 6), keys(o1)?.at(-1), o1.saves.map((x: Any) => [x.folder, x.note, typeof x.saved_at])], [
+    ["id", "short_id", "status", "done", "kind", "mode"], "saves", [["Jobs/best", "pick", "string"]],
+  ]);
+  const lo = await call("list_saved", { folder: "Jobs/best", type: "output" });
+  check("E list_saved type \"output\": the jobs only", [lo.body.count, lo.body.outputs.map((x: Any) => x.id.slice(0, 3)).sort()], [0, ["ab1", "ab5"]]);
+  const lf = await call("list_saved_folders");
+  const jb = lf.body.folders.find((f: Any) => f.path === "Jobs/best");
+  check("E list_saved_folders: {folders, reels, outputs, folder_count}; Jobs/best = 1 reel, 2 jobs, 3 own", [keys(lf.body), [jb.reels, jb.outputs, jb.own], lf.body.outputs], [["folders", "reels", "outputs", "folder_count"], [1, 2, 3], 2]);
+
+  // a job in Trash: hidden from list_saved and the counts; back after feed_restore (its save kept)
+  await call("feed_trash", { ids: [J(1)] });
+  const lt = await call("list_saved", { folder: "Jobs/best" });
+  const ft = await call("list_saved_folders");
+  check("E a job in Trash: out of list_saved and the counts — its save kept", [lt.body.outputs.map((x: Any) => x.id.slice(0, 3)), ft.body.folders.find((f: Any) => f.path === "Jobs/best").outputs, mem.saveRows.some((x) => x.generation_id === J(1) && x.folder_id === s1.body.folder.id)], [["ab5"], 1, true]);
+  await call("feed_restore", { ids: [J(1)] });
+  const lr = await call("list_saved", { folder: "Jobs/best" });
+  check("E … feed_restore: back in the folder (only the Trash's pointer went)", [lr.body.outputs.map((x: Any) => x.id.slice(0, 3)).sort(), mem.saveRows.filter((x) => x.generation_id === J(1)).length], [["ab1", "ab5"], 1]);
+
+  const mv = await call("move_saved", { from: "Jobs/best", to: "Jobs/other", job_ids: ["ab10"] });
+  check("E move_saved job_ids: moved, `to` created", [mv.err, mv.body.moved, mv.body.already, mv.body.to.path], [false, 1, 0, "Jobs/other"]);
+  const un = await call("unsave_items", { folder: "Jobs/other", job_ids: [J(1)] });
+  check("E unsave_items job_ids: the pointer only — the job stays", [un.body, trash.gens.has(J(1)), trash.gens.get(J(1))!.trashed_at], [{ folder: "Jobs/other", removed: 1 }, true, null]);
+  const other = await connect(OTHER);
+  const o = await call("save_items", { folder: "Mine", job_ids: [J(1)] }, other);
+  check("E another owner saving this owner's job: missing, nothing written for it", [o.body.saved, o.body.missing, mem.saveRows.some((x) => x.user_id === OTHER && x.generation_id === J(1))], [0, [J(1)], false]);
+  const gens = trash.gens.size;
+  const del = await call("delete_saved_folder", { id: "Jobs", force: true });
+  check("E delete_saved_folder force: the saves go, every job stays", [del.body.unsaved, trash.gens.size === gens], [2, true]);
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

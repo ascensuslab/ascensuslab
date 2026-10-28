@@ -13,6 +13,8 @@
 // useMoreSentinel: root = the enclosing .ch-scroll, 800 px below its edge) reads the next 200 older ones (useMadeWith
 // loadMore). "Reading…" while it reads; otherwise empty and 0 px high (nothing is said when there is nothing more). The
 // lightbox walks everything loaded; the heading's count (the exact one) is untouched.
+// SO1 (2026-10-28 — opus5-changes/2026-10-28-save-outputs/BRIEF.md §C3): the lightbox (desktop and phone) gets the Feed's
+// `Save to…` on a finished output — a pointer to its row in any Saved folder (target "output"; a toast after it).
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -26,10 +28,15 @@ import type { Job } from "@/lib/jobs";
 import { CH_COPY, CH_ROW_H, CH_SQUARE_N } from "./characterModel";
 import { useMoreSentinel } from "@/lib/ui/useMoreSentinel";
 import type { MadeWith as MadeWithRows } from "./useCharacterData";
+import type { LbSaved } from "@/components/saved/SaveRows";
+import { toast } from "@/components/ui/feedback";
+import { SAVED_COPY } from "@/lib/saved/model";
 
 /** MP1: the older pages (useMadeWith's) — absent: the grid as read, no sentinel */
 export type MadeWithMore = Pick<MadeWithRows, "hasMore" | "loadingMore" | "loadMore">;
 const NO_MORE = async () => true;
+/** SO1: the lightbox's Save to… (the output's row; the rail's line + a toast) */
+const SAVED: LbSaved = { target: "output", onSaved: (_ids, folder) => toast({ kind: "ok", title: SAVED_COPY.savedTo(folder.path) }) };
 
 export default function MadeWith({ c, characters, jobs, count, shape, size, phone = false, more }: {
   c: CharacterWithAssets;
@@ -84,7 +91,7 @@ export default function MadeWith({ c, characters, jobs, count, shape, size, phon
         {more?.loadingMore ? CH_COPY.reading : null}
       </div>
       <Portal>
-        <Lightbox items={walk} openKey={openKey} onOpen={setOpenKey} />
+        <Lightbox items={walk} openKey={openKey} onOpen={setOpenKey} saved={SAVED} />
       </Portal>
     </section>
   );

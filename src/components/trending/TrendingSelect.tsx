@@ -147,7 +147,11 @@ export function RecreateVerbButton({ v, primary, onClick }: { v: RecreateVerb; p
   );
 }
 
-export function SetBar({ bar, sheetOpen, price, onSelectAll, onClear, onCopy, extra, copyN, recreate, onDone }: {
+/** SO1: a set's other part (the Saved tab's outputs beside its reels) — counted in `{n} selected` / `Select all {n}` /
+ *  Clear, never in Copy */
+export type SetMore = { n: number; hidden: number; allN: number };
+
+export function SetBar({ bar, sheetOpen, price, onSelectAll, onClear, onCopy, extra, copyN, recreate, onDone, more }: {
   bar: SetBarModel;
   sheetOpen: boolean;
   price: string | null;
@@ -162,13 +166,15 @@ export function SetBar({ bar, sheetOpen, price, onSelectAll, onClear, onCopy, ex
   recreate?: { v: RecreateVerb; primary: boolean; onClick: () => void };
   /** VT2: Done at the bar's right end */
   onDone?: () => void;
+  /** SO1: the set's outputs (the Saved tab) — in the line and Select all, not in Copy */
+  more?: SetMore;
 }) {
   const n = bar.rows.length;
   const cn = copyN ?? n;
   const ids = setIdsText(bar.rows);
   const [copied, copyIds] = useCopyIds(ids);
   return (
-    <SetBarFrame n={n} hidden={bar.hidden} allN={bar.allN} sheetOpen={sheetOpen} onSelectAll={onSelectAll} onClear={onClear} onDone={onDone}>
+    <SetBarFrame n={n + (more?.n ?? 0)} hidden={bar.hidden + (more?.hidden ?? 0)} allN={bar.allN + (more?.allN ?? 0)} sheetOpen={sheetOpen} onSelectAll={onSelectAll} onClear={onClear} onDone={onDone}>
       {extra}
       <button type="button" className="ln" aria-disabled={n === 0} title={TR_COPY.copyIdsTip} onClick={n ? copyIds : undefined} data-copy-ids={ids || undefined}>
         {copied ? TR_COPY.copied : TR_COPY.copyIds}
@@ -211,8 +217,8 @@ export function PhoneSelSummaryFrame({ n, hidden, allN, none = TR_COPY.selectNon
   );
 }
 
-export function PhoneSelSummary({ bar, onSelectAll, onDone }: { bar: SetBarModel; onSelectAll: () => void; onDone?: () => void }) {
-  return <PhoneSelSummaryFrame n={bar.rows.length} hidden={bar.hidden} allN={bar.allN} onSelectAll={onSelectAll} onDone={onDone} />;
+export function PhoneSelSummary({ bar, onSelectAll, onDone, more }: { bar: SetBarModel; onSelectAll: () => void; onDone?: () => void; more?: SetMore }) {
+  return <PhoneSelSummaryFrame n={bar.rows.length + (more?.n ?? 0)} hidden={bar.hidden + (more?.hidden ?? 0)} allN={bar.allN + (more?.allN ?? 0)} onSelectAll={onSelectAll} onDone={onDone} />;
 }
 
 /** AR5: the phone's bottom action bar for any set: `Clear` (outline 48) + the page's verbs (`children` — its black primary) */

@@ -12,6 +12,15 @@ under `trending/…`). No file is ever copied twice. Removing a save, or deletin
 never a `trending_items` row, never a file (originals are sacred). The same reel may sit in several folders, once per
 folder: a second save of it into the same folder is a no-op ("already").
 
+**SO1 (2026-10-28 — Daniel: "also there should be a way to manually save stuff to any saved folder from lightbox" → "go";
+`opus5-changes/2026-10-28-save-outputs/`):** a save may also be a pointer (`saved_items.generation_id`) to one of the user's
+OWN outputs — a `generations` row; nothing is copied, no file moves. The pointer names the ROW (a swap ×4 = one save; a
+carousel slide is saved alone). The same output may sit in several folders, once per folder ("already" for a second save).
+An output in Trash (`generations.trashed_at`) is HIDDEN from every folder but Trash and leaves every count — its pointers
+are kept, Restore shows it again (**Restore removes the Trash folder's pointer only**). Removing a save, deleting a folder
+with force, or the row going (the schema's cascade) touches pointers only. A pointer to a row the user can no longer see
+(archived) is left out of the list and kept in the table (originals are sacred).
+
 ## Data — `supabase/phase-bg-saved.sql` (applied 2026-10-19)
 - `saved_folders` — `id`, `user_id`, `parent_id` (null = top level; cascade), `name`, `sort`, `created_at`, `updated_at`.
   The name is unique among siblings, case aside (an expression index — the MCP resolves "Anna/walking reels" by path),
@@ -21,6 +30,11 @@ folder: a second save of it into the same folder is a no-op ("already").
   `(user_id, folder_id, item_id)`. Indexes `(user_id, folder_id, sort)` and `(user_id, item_id)`.
 - RLS: select / insert / update / delete own rows (insert / update also check the folder — or the parent — is the
   user's); the service role everything. The app writes through the service role, scoped to the user in code.
+- **SO1: generation pointers in any folder** — NO migration: phase-bk (applied 2026-10-25) already holds
+  `saved_items.generation_id` (→ generations, on delete cascade), the check `saved_items_one_target`, the unique
+  `(user_id, folder_id, generation_id)` (the outputs' upsert's `onConflict`) and the insert / update policies that check the
+  generation is the user's. A pointer to an output carries the ROW's own character (`character_id`, else
+  `params.characterIds[0]`, else `params.run.characterId` — `model.rowCharacterOf`; a character that is gone → none).
 
 ## Code
 - `src/lib/saved/model.ts` (pure, client-safe): the words (`SAVED_COPY`, `SAVED_ERR`), the tree (`buildTree` — own /
@@ -38,6 +52,19 @@ folder: a second save of it into the same folder is a no-op ("already").
 - Routes (session auth; `src/lib/saved/route.ts savedFail`): `GET/POST/PATCH/DELETE /api/saved/folders`
   (`?items=` adds `holding`), `GET/POST/PATCH/DELETE /api/saved/items`. The tables missing → 503 `{ error, setup: true }`
   and the tab reads "Saved is being set up".
+- **SO1 in the code:** `SavedDb.saves` answers BOTH kinds (the Trash's pointers too — every reader keeps to the user's own
+  folders); `ownRows(userId, ids, lean?)` = the user's rows (the Feed's columns + `trashed_at`, not archived);
+  `saveOutputs` (validated through `ownRows` — an id not the user's = `missing`); `unsave` / `moveItems` / `holding` take
+  `generationIds` (`unsave(null)` = every one of the user's own folders, never the Trash's pointer); the tree counts
+  distinct TARGETS (`model.targetOf`: `r:<reel>` / `g:<generation>` — never one key space; `SavedFolderNode.outputs`,
+  the tree's `outputs`); `deleteFolder`'s refusal counts both; `listSaved` answers `outputs: [{ row, saves, saved_at }]`
+  beside `entries` (`groupOutputs` · `filterOutputs` — Type `output`, the row's character, the prompt / the character's
+  name / a note · `sortOutputs` — saved / posted = the row's `created_at` / length = a video's seconds, a picture 0),
+  `total` both, `limit` cuts each list; `savedCounts` stays reels (Trending's bookmark). The bodies: `POST { folder_id,
+  ids?, generation_ids?, character_id?, note? }` (at least one list; `character_id` is the reels' For), `PATCH { from, to,
+  ids?, generation_ids? }`, `DELETE { folder_id | null, ids?, generation_ids? }`; the answers keep their keys — ONE count
+  over both kinds; `GET /api/saved/folders?items=…&generations=…` → `holding` over both. The memory database
+  (`scripts/saved-memdb.ts`) keeps the same rules.
 
 ## The Saved tab — `/saved?folder=<id>&type=&character=&sort=&q=`
 - The strip: Feed · Studio · Workflows · Playground · Characters · Trending · **Saved** · History. The phone: the Feed
@@ -68,6 +95,17 @@ folder: a second save of it into the same folder is a no-op ("already").
   (the hint; nothing to leave). Walk: `design/showcase/sp1-walk.mjs`.
 - Empty: "Save reels from Trending into folders of your own. Nothing is copied twice." + New folder; an empty folder
   "Nothing in this folder yet."
+- **The outputs (SO1, 2026-10-28):** a folder (and All saved) lists its reels as before, then its OUTPUTS as a second block —
+  a 28 px heading `Outputs · {n}` (the Feed's day-heading look; skipped when none) and the Feed's tiles (`FeedGrid` over
+  `feedItemsOf(rows, NO_RUNS)`, as Saved › Trash draws them; the floating control's shape — squares → squares, rows →
+  rows; the size from the reels' columns: 9 · 8 → 0, 7 → 1, 6 → 2 (default), 5 → 3, 4 → 4). No reels: the block alone.
+  ONE Select mode over both blocks (the reels' picks + the outputs' rows; the mode = either non-empty): a finished
+  output's hover box, the hold and the paint as on the Feed; `{n} selected` counts both (outputs as the Feed counts them);
+  Move to… / Remove per pointer kind; Download = the reels' zip run, then the outputs' (`useDownloadSet("rows")`), one busy
+  state. The outputs open in a second lightbox (the Feed's variant; `In:` · Move to… · Remove, Save to… above them).
+  Counts: the pane and the header's meta take both kinds (`{n} saved in {m} folders`; one kind alone → that one); the
+  grid's line `{r} reels · {o} outputs`; Type gains **Outputs**. The phone: the same block under the reels.
+  Drag an output tile onto a folder: not built (Move to… does it).
 - Phone: a 44 px bar (the folder button → a sheet with the pane), 2-up tiles (Squares crops them 1:1), the filter sheet
   behind the corner control's Filter (VT2 — Sound and Select left the bar).
 
@@ -75,7 +113,12 @@ folder: a second save of it into the same folder is a no-op ("already").
 
 ## Save to… (Trending and Saved)
 The lightbox rail's `Save to…` (outline, the bookmark) under Do manually; the phone's details sheet the same; Trending's set
-bar `Save to…` (the phone: a bookmark button). The picker (`src/components/saved/SavePicker.tsx`; desktop a popover on the
+bar `Save to…` (the phone: a bookmark button). **SO1:** the Feed's and a character's Made with lightbox (desktop rail and
+the phone's details sheet) get `Save to…` right after Download original on a finished output — a pointer to its ROW (tip:
+"Save this output into one of your folders — a pointer, nothing is copied"; the same line `Saved to … · Open`, + a
+toast); the Feed's set bar gets `Save to…` between Download and Move to Trash (the phone: the bookmark) — the picker with
+the set's finished rows, then the toast `Saved {n} to Anna / best` · Open; Select mode stays on. The picker's head counts
+each kind (`2 outputs`), "Already here" counts both. History's lightbox: not in this slice. The picker (`src/components/saved/SavePicker.tsx`; desktop a popover on the
 popup glass, the phone a tall sheet): Find a folder, the tree with counts, "Already here" (a check) where every reel already
 sits, `New folder…` inline (nested under the highlighted folder), Save. No price anywhere. The For character of the
 lightbox (or the set's shared one, else the page's Character) rides on the save. After a save: `Saved to Anna / walking
@@ -94,9 +137,13 @@ reels · Open` in the rail (the set bar: a toast with Open), no navigation; the 
 · also_in · for · note · done_for · saved_at) · `save_items {folder (id or path, created when missing), ids, character?,
 note?}` · `unsave_items` · `move_saved {from, to (created when missing), ids}` · `create_saved_folder {path}` ·
 `rename_saved_folder` · `delete_saved_folder {id, force?}`. The ids are the trending ids `get_trending_item` takes.
+**SO1:** `save_items` / `unsave_items` / `move_saved` take `job_ids` beside `ids` (the owner's jobs, as get_job takes them;
+at least one of the two; one count over both; an unknown id or another owner's job → `missing`); `list_saved` answers
+`outputs` (get_job's compact view + `saves [{folder, note, saved_at}]`; a job in Trash left out), `output_count`, and
+takes `type: "output"`; `list_saved_folders` answers `reels` / `outputs` per folder and overall. Still 92 tools.
 
 ## Goldens
-`npm run saved:golden` (68) · `npm run mcp:saved-golden` (30) · `trending:ui-golden` (m) · `trending:copy-golden` SV1 ·
+`npm run saved:golden` (68; SO1 151 — section (l)) · `npm run mcp:saved-golden` (30; SO1 61 — section E) · `trending:ui-golden` (m) · `trending:copy-golden` SV1 ·
 `studio:ui-golden` SV1 · `shell:golden` (the eight tabs, the phone switch).
 
 ## Not done / open
@@ -104,6 +151,12 @@ note?}` · `unsave_items` · `move_saved {from, to (created when missing), ids}`
 - The folder ⋯ menu on the phone sits in the folder sheet (no drag on the phone).
 - `sort` on folders / saves is stored but not editable yet (folders by name; saves newest first).
 - The list reads up to 1 000 saves per view (`LIST_MAX`); paging when someone holds more.
+- SO1 not built: a saved mark on the Feed's tiles and an `In:` row in the Feed's lightbox (only the Saved tab shows where an
+  output sits); drag an output tile onto a folder (Move to… does it); History's lightbox (it shows failed rows too); a
+  folder's outputs on Trending's profile pages; the Studio as a source of saved outputs. The outputs' tiles read no
+  workflow runs (`NO_RUNS`, as the Trash): their names and ids are the row's own ("Wan-3.0-Prime …", `bfb8`), not the
+  Feed's run grouping ("Video · Wan 3.0", `135e/c-002`), and the lightbox has no Open workflow row — `useFeedRuns` would
+  give the Feed's.
 
 ## Trash (AR5, 2026-10-24)
 
@@ -113,7 +166,7 @@ generations: fine [hidden]". Brief: `opus5-changes/2026-10-24-adam-review/BRIEFS
 
 **The rule — nothing is ever deleted.** "Move to Trash" takes a Feed row out of the Feed: `generations.trashed_at` is
 set and a POINTER to the row (`saved_items.generation_id`) sits in the owner's Trash folder. Trash has ONE verb, **Restore**
-(trashed_at back to null, the pointer gone) — no empty, no delete, no move; no file is touched (originals are sacred).
+(trashed_at back to null, the Trash's pointer gone — SO1: a save of the row in the owner's own folders stays) — no empty, no delete, no move; no file is touched (originals are sacred).
 History and Costs keep every row (History: an "in Trash" chip); only the Feed, its lightbox rail and the MCP's
 `list_feed` leave a trashed row out. Failed / error / cancelled rows never show in the Feed at all (History keeps them,
 its Failed pill as before); a running row stays until it settles — when it fails, it leaves.
@@ -136,7 +189,8 @@ its Failed pill as before); a running row stays until it settles — when it fai
   `feedRows` (list_feed), `trashReadyServer` (is phase-bk there — one probe per instance, kept). `TrashDb` = `dbTrash(admin)`
   or the goldens' `MemTrash` (`scripts/saved-memdb.ts`).
 - `src/lib/saved/store.ts`: the system folder is kept out of every SV1 rule — `folders` reads `system is null` (so Trash is
-  never renamed, moved, nested, deleted, saved into or reached by a path), `saves` the reels' pointers only.
+  never renamed, moved, nested, deleted, saved into or reached by a path), `saves` the reels' pointers only (SO1, 2026-10-28:
+  `saves` answers both kinds; the readers keep to the user's own folders, so the Trash's pointers never count).
 - Routes (session auth): `GET /api/saved/trash` → `{rows, total, ready}` (the Trash, newest trashed first) · `GET
   /api/saved/trash?ids=1` → `{ids, ready}` (History) · `POST /api/saved/trash {ids}` → `{trashed, already, missing}` ·
   `POST /api/saved/trash/restore {ids}` → `{restored, already, missing}` · `GET /api/saved/folders` adds `trash: {count,
