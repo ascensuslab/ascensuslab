@@ -80,7 +80,8 @@ tiebreak), `google/gemini-3.7-flash` (brief + write). The video: sdwriter's `dre
 
 ## Decisions (Fable's on Daniel's "just do it", and this slice's)
 - 720p default, 9:16, the reel's length (4–30), sound on, no watermark, mp4. The outfit is the Copy sheet's / Run
-  popover's (the Haiku pick is the sheet's default); sdwriter's own outfit picker is not ported; `observe` still runs.
+  popover's (the sheet's default since AN1, 2026-10-29: her ★ default outfit, else None — the Haiku pick is retired);
+  sdwriter's own outfit picker is not ported; `observe` still runs.
 - The voice is a run input; no voice → the default of handoff §7 (no @Audio, the writer describes a voice, the voice
   patches skipped — all of them, they were written for a job with @Audio 1).
 - No edit stage. The validator is the structural part only (below); the human reading the prompt is the validator:

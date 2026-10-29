@@ -1,8 +1,12 @@
 // Invite-only auth rules (Phase F). Username-only clients authenticate as
 // <username>@clients.realstagram.ai — a synthetic address on a domain we own;
 // accounts are auto-confirmed at creation so nothing is ever emailed to it.
+// BR1 (2026-10-29, docs/BRAND.md): the domain is the brand's (NEXT_PUBLIC_CLIENT_EMAIL_DOMAIN, default
+// clients.realstagram.ai); the create_client SQL helper takes the same domain as its p_email_domain (phase-br —
+// accounts are made by hand in the SQL editor; no app code calls it).
+import { BRAND } from "@/lib/brand";
 
-const CLIENT_EMAIL_DOMAIN = "clients.realstagram.ai";
+export const CLIENT_EMAIL_DOMAIN = BRAND.clientEmailDomain;
 
 // Must be a valid email localpart — mirrors the CHECK on profiles.username
 // and the validation in the create_client SQL helper.

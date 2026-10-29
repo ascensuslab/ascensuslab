@@ -23,7 +23,6 @@ import {
   updateWardrobeItem,
   wardrobeDbError,
   wardrobePrefix, checkLibraryPicture, toWardrobeItem } from "@/lib/wardrobeServer";
-import { describeSoon } from "@/lib/wardrobeDescribeServer";
 
 // The wardrobe library (2026-09-25b; docs/CHARACTERS_BULK_WAN.md "Wardrobe (2026-09-25b)" + "Misc
 // (2026-09-30)"): the account-wide outfits, backgrounds and misc references, in folders. The file
@@ -132,11 +131,9 @@ export async function POST(req: NextRequest) {
       .select(WARDROBE_COLS)
       .single();
     if (error) throw wardrobeDbError(error);
-    // phase-bb (H4 addendum): a new outfit is described right after it lands (labels → derived; else one Haiku call) —
-    // awaited up to 3 s, else finished after the answer; a failure never fails the upload (the line stays null)
-    const item = toWardrobeItem(data);
-    const description = kind === "outfit" ? await describeSoon(admin, item) : null;
-    return NextResponse.json({ item: description ? { ...item, description } : item });
+    // AN1 (2026-10-29): no describe — an upload has no labels, so no line (wardrobeDescribe.ts: the line is only ever
+    // derived from labels); nothing runs after the answer
+    return NextResponse.json({ item: toWardrobeItem(data) });
   } catch (e) {
     return failed(e);
   }

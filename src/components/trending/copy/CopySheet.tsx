@@ -3,19 +3,19 @@
 // THE Copy sheet (slice H2, 2026-10-14 — design/handoff-trending-2026-10-14/CHANGES.md §4, every state; §8 the phone;
 // CopySheet.dc.html / P-CopySheet.dc.html are the reference). One component for one reel (the lightbox, `mode: "one"`,
 // over the Details rail, 360 wide) and a set (Select's bar — slice H3 mounts it, `mode: "set"`, 440 wide under the
-// strip). It is the only place that spends, and Queue the only button that does; the outfit pick (Claude Haiku 5.5,
-// "under $0.01") is the one named call before it — it fires when the sheet opens with Auto, when the character changes
-// (a new pick per reel + character) and on Try again; nothing fires on hover or select.
+// strip). It is the only place that spends, and Queue the only button that does; nothing fires before it (AN1, 2026-10-29:
+// the outfit pick is gone — Daniel: "We don't need the guessing of the outfits").
 //   Header 56: back chevron (one: "Back to details") / the collapse glyph (set: "Collapse — your settings stay", H4), the
 //     title 15/600, the subtitle 12 --m-mute. The phone: `Collapse` (was Cancel). The inputs survive both (H4: the module
 //     store in useCopyData — collapse, don't close).
 //   Workflow: a 32 px select (Video · Wan 3.0 + "480p · sound on"), its menu = the system workflow, the saved workflows
 //     that take a clip and a character, and their presets (the Hairline popover menu — plan call 4).
 //   Character: radio chips (32, a 24 px avatar), ONE character per copy.
-//   Outfit: Auto · Pick… · Own clothes · None (28 px segmented). One reel + Auto: the outfit 76 × 124, the head, the 6
-//     frames Haiku read, the reason, Try again + "Outfit pick · Haiku 5.5 · under $0.01". Pick… → the Library window.
-//     Set: one line under the control, then the rows (thumb 44 × 78, handle, price, ×, the outfit, Try again, the mode
-//     button for this reel only, the note).
+//   Outfit: Pick… · Own clothes · None (28 px segmented). The default (copyModel.outfitNowOf): her ★ default outfit when
+//     she has one (Pick… with it — "★ her default"), else None; a mode chosen stays. One reel + an outfit: the outfit
+//     76 × 124, "Picked · <name>", its line, Open the Library. Pick… with nothing to wear → the Library window.
+//     Set: one line under the control, then the rows (thumb 44 × 78, handle, price, ×, the outfit, the mode button for
+//     this reel only, the note).
 //   The note (one reel): "Note to the agent" → the run's `extra` (on top of the fixed prompt template).
 //   Footer: the total 22/600 + the sub-line, the lines (each rounded on its own), the refused box (over the key's balance:
 //     "Queue the first N" — the Run popover's maths), Queue (36, black), the hint; after Queue the queued line.
@@ -32,20 +32,17 @@ import {
   OUTFIT_MODES,
   approx,
   footerOf,
-  hintOf,
   lengthOf,
   lengthWords,
   nextMode,
+  outfitNowOf,
   outfitWords,
   overOf,
   phoneLine,
   priceOf,
   queueLabel,
   shortName,
-  waitingOf,
   money,
-  type OutfitMode,
-  type PickState,
 } from "@/components/trending/copy/copyModel";
 import {
   DEFAULT_CHOICE,
@@ -55,14 +52,11 @@ import {
   lastUsed,
   loadInputs,
   patchReelContext,
-  pickOf,
   queueCopy,
-  requestPick,
   saveInputs,
   useCopyCharacters,
   useInputsEpoch,
   useKeyBalance,
-  usePicks,
   usePrice,
   useWorkflowChoices,
   type Hand,
@@ -106,8 +100,6 @@ const I_COLLAPSE = "M6 6l6 6-6 6 M12 6l6 6-6 6";
 const I_DOWN = "M6 9l6 6 6-6";
 const I_TICK = "M5 12.5l4.5 4.5L19 7.5";
 const I_FOLDER = "M3.5 6.5h6l2 2h9v10h-17z";
-/** CopySheet.dc.html's FRAMEPOS: while Haiku reads, six crops of the reel's still stand in for its frames */
-const FRAMEPOS = ["50% 8%", "50% 30%", "40% 55%", "60% 70%", "50% 88%", "30% 45%"];
 
 export default function CopySheet({
   mode,
@@ -115,7 +107,6 @@ export default function CopySheet({
   placement = "rail",
   phone = false,
   characterHint = null,
-  pending = false,
   onClose,
   onQueued,
   onRemove,
@@ -128,8 +119,6 @@ export default function CopySheet({
   phone?: boolean;
   /** the page's Character filter (the default when the reels do not share a For character) */
   characterHint?: string | null;
-  /** the reels' For character is still being read: no outfit pick fires yet (it would be for another character) */
-  pending?: boolean;
   onClose: () => void;
   /** after Queue: the batch and each reel's run */
   /** the answer, plus the character the copies were queued for (Fable, H3 review: a proper contract for the page's tile patch) */
@@ -141,7 +130,6 @@ export default function CopySheet({
   const chars = useCopyCharacters();
   const choices = useWorkflowChoices();
   const balance = useKeyBalance();
-  usePicks();
 
   // ── the inputs (H4: collapse, don't close): one object, read from the module store on mount (useCopyData "the sheet's
   // inputs"), written to it on every change; the reels changing (the lightbox's arrows, a tile toggled while the set is
@@ -191,15 +179,11 @@ export default function CopySheet({
 
   const live = reels.filter((r) => !removed[r.id]);
   const inRun = cut === null ? live : live.slice(0, cut);
-  const modeOf = (id: string): OutfitMode => rowMode[id] ?? outfitMode;
-  const handOf = (id: string): Hand | null => rowHand[id] ?? byHand;
-
-  // the outfit picks: every Auto reel of the character, once (the route answers a pick it already made at no cost)
-  const autoKey = live.filter((r) => modeOf(r.id) === "auto").map((r) => r.id).join(",");
-  useEffect(() => {
-    if (!charId || !autoKey || pending || !chars) return;
-    for (const id of autoKey.split(",")) requestPick(id, charId);
-  }, [autoKey, charId, pending, chars]);
+  // AN1: the outfit as worn now — the default rule (her ★ default outfit, else None) until a mode is chosen; a row's own
+  // mode / hand pick over the shared ones
+  const def: Hand | null = ch?.outfit ?? null;
+  const sharedNow = outfitNowOf(outfitMode, byHand, def);
+  const nowOf = (id: string) => outfitNowOf(rowMode[id] ?? outfitMode, rowHand[id] ?? byHand, def);
 
   // the price: one dry run per workflow / preset / character, folded per reel
   const { dry, error: priceError } = usePrice(choice.ref, choice.presetId, charId);
@@ -207,12 +191,13 @@ export default function CopySheet({
   const cap = dry?.capSeconds ?? 14;
   const perReel = useMemo(() => priceOf(dry, live.map((r) => r.seconds)), [dry, live]);
   const { over, fit } = overOf(price, balance?.usd ?? null);
-  const waiting = waitingOf(inRun.map((r) => ({ mode: modeOf(r.id), pick: pickOf(r.id, charId), byHand: handOf(r.id)?.id ?? null })));
-  const footer = footerOf({ queued: isQueued, n: inRun.length, over: over || !!error, waiting });
-  const canQueue = footer === "ready" && !busy && !!dry && price.total > 0 && !!charId;
+  const footer = footerOf({ queued: isQueued, n: inRun.length, over: over || !!error });
+  // Pick… always holds an outfit (the Library opens first when there is none to wear) — the guard keeps Queue honest
+  const dressed = inRun.every((r) => nowOf(r.id).mode !== "pick" || !!nowOf(r.id).outfit);
+  const canQueue = footer === "ready" && !busy && !!dry && price.total > 0 && !!charId && dressed;
 
   const pickLibrary = (forId: string | null) => {
-    const cur = forId ? handOf(forId) : byHand;
+    const cur = forId ? nowOf(forId).outfit : sharedNow.outfit;
     openLibrary({
       for: ch?.name,
       folder: "outfits",
@@ -243,10 +228,8 @@ export default function CopySheet({
     setError(null);
     try {
       const items = inRun.map((r) => {
-        const m = modeOf(r.id);
-        const pick = pickOf(r.id, charId);
-        const outfitId = m === "auto" && pick?.kind === "picked" ? pick.outfit.id : m === "pick" ? (handOf(r.id)?.id ?? null) : null;
-        return { reel_id: r.id, outfit: { mode: m, outfit_id: outfitId, pick_id: m === "auto" && pick?.kind === "picked" ? pick.pickId || null : null }, note: (notes[r.id] ?? "").trim() };
+        const n = nowOf(r.id);
+        return { reel_id: r.id, outfit: { mode: n.mode, outfit_id: n.mode === "pick" ? (n.outfit?.id ?? null) : null }, note: (notes[r.id] ?? "").trim() };
       });
       const a = await queueCopy({ ref: choice.ref, presetId: choice.presetId, characterId: charId, items });
       lastUsed.keep("workflow", choice.key);
@@ -272,71 +255,38 @@ export default function CopySheet({
   const modeLabels = phone ? CS_COPY.modesPhone : CS_COPY.modes;
   const queuedRun = one ? (r0 ? queued[r0.id] : undefined) : queuedSet?.run;
 
-  const thumb = (url: string | null, w: 64 | 200) => (url ? thumbUrl(url, w) : null);
-  const framesOf = (reel: CopyReel, pick: PickState | null) => {
-    const reading = !pick || pick.kind === "reading";
-    const frames = pick?.kind === "picked" && pick.frames.length ? pick.frames : null;
-    return (
-      <div className="cs-frames">
-        {frames
-          ? frames.slice(0, 6).map((f) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={f} src={f} alt="" />
-            ))
-          : FRAMEPOS.map((pos, k) =>
-              reel.thumb ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img key={pos} src={thumb(reel.thumb, 200) ?? ""} alt="" data-read={reading ? "1" : undefined} style={{ objectPosition: pos, animationDelay: `${k * 0.18}s` }} onError={thumbFallback} />
-              ) : (
-                <span key={pos} className="ph" />
-              ),
-            )}
-      </div>
-    );
-  };
-
   const outfitBlockOne = r0 && (() => {
-    const m = modeOf(r0.id);
-    if (m !== "auto") {
+    const n = nowOf(r0.id);
+    if (n.mode === "pick" && n.outfit) {
+      const w = outfitWords("pick", n.outfit, n.isDefault);
       return (
-        <div className="cs-mtext">
-          <span className="l">{m === "pick" && byHand ? CS_COPY.byHandHead(byHand.name) : CS_COPY.modeText[m]}</span>
-          {m === "pick" && (
-            <button type="button" className="cs-lib" onClick={() => pickLibrary(null)} data-open-library>
-              <Svg d={I_FOLDER} size={13} sw={1.8} />
-              {CS_COPY.openLibrary}
-            </button>
-          )}
+        <div className="cs-auto" data-pick={n.isDefault ? "default" : "hand"}>
+          <div className="cs-ofit on">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={thumbUrl(n.outfit.url, 200)} alt={n.outfit.name} onError={thumbFallback} />
+          </div>
+          <div className="cs-aside">
+            <span className="h">{w.head}</span>
+            <span className="r mute">{w.line}</span>
+            <div className="cs-again">
+              <button type="button" className="cs-lib" onClick={() => pickLibrary(null)} data-open-library>
+                <Svg d={I_FOLDER} size={13} sw={1.8} />
+                {CS_COPY.openLibrary}
+              </button>
+            </div>
+          </div>
         </div>
       );
     }
-    const pick = pickOf(r0.id, charId);
-    const w = outfitWords("auto", pick, null);
-    const reading = !pick || pick.kind === "reading";
     return (
-      <div className="cs-auto" data-pick={pick?.kind ?? "reading"}>
-        <div className={`cs-ofit${pick?.kind === "picked" ? " on" : ""}`}>
-          {pick?.kind === "picked" && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={thumbUrl(pick.outfit.url, 200)} alt={pick.outfit.name} onError={thumbFallback} />
-          )}
-        </div>
-        <div className="cs-aside">
-          <span className="h">{w.head}</span>
-          {!phone && framesOf(r0, pick)}
-          <span className={`r${w.muted ? " mute" : ""}`}>{w.line}</span>
-          <div className="cs-again">
-            <button type="button" className="cs-ol" disabled={reading || !charId} onClick={() => charId && requestPick(r0.id, charId, true)} data-try-again>
-              {CS_COPY.tryAgain}
-            </button>
-            {pick?.kind === "failed" && (
-              <button type="button" className="cs-ol" onClick={() => pickLibrary(r0.id)}>
-                {CS_COPY.modes.pick}
-              </button>
-            )}
-            <span className="cost">{phone ? CS_COPY.pickCostPhone : CS_COPY.pickCost}</span>
-          </div>
-        </div>
+      <div className="cs-mtext">
+        <span className="l">{CS_COPY.modeText[n.mode]}</span>
+        {n.mode === "pick" && (
+          <button type="button" className="cs-lib" onClick={() => pickLibrary(null)} data-open-library>
+            <Svg d={I_FOLDER} size={13} sw={1.8} />
+            {CS_COPY.openLibrary}
+          </button>
+        )}
       </div>
     );
   })();
@@ -348,11 +298,8 @@ export default function CopySheet({
         {!phone && <span className="n">{CS_COPY.rowsNote}</span>}
       </div>
       {live.map((r, i) => {
-        const m = modeOf(r.id);
-        const pick = pickOf(r.id, charId);
-        const hand = handOf(r.id);
-        const w = outfitWords(m, pick, hand);
-        const reading = m === "auto" && (!pick || pick.kind === "reading");
+        const n = nowOf(r.id);
+        const w = outfitWords(n.mode, n.outfit, n.isDefault);
         const isCut = cut !== null && i >= cut;
         const usd = perReel.perReel[i] ?? 0;
         return (
@@ -373,18 +320,10 @@ export default function CopySheet({
                 </button>
               </div>
               <div className="of">
-                <div className={`ot${(m === "auto" && pick?.kind === "picked") || (m === "pick" && hand) ? " on" : ""}`}>
-                  {m === "auto" && pick?.kind === "picked" && (
+                <div className={`ot${n.mode === "pick" && n.outfit ? " on" : ""}`}>
+                  {n.mode === "pick" && n.outfit && (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={thumbUrl(pick.outfit.url, 64)} alt={pick.outfit.name} onError={thumbFallback} />
-                  )}
-                  {m === "pick" && hand && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={thumbUrl(hand.url, 64)} alt={hand.name} onError={thumbFallback} />
-                  )}
-                  {reading && r.thumb && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img className="read" data-read="1" src={thumbUrl(r.thumb, 64)} alt="" onError={thumbFallback} />
+                    <img src={thumbUrl(n.outfit.url, 64)} alt={n.outfit.name} onError={thumbFallback} />
                   )}
                 </div>
                 <div className="ow">
@@ -392,29 +331,19 @@ export default function CopySheet({
                   <span className={`r${w.muted ? " mute" : ""}`}>{w.line}</span>
                   {!phone && (
                     <div className="act">
-                      {m === "auto" && !reading && (
-                        <button type="button" className="cs-ol sm" onClick={() => charId && requestPick(r.id, charId, true)}>
-                          {CS_COPY.tryAgain}
-                        </button>
-                      )}
                       <button type="button" className="cs-ol sm mode" title={CS_COPY.rowModeTip} onClick={() => cycleRow(r.id)}>
-                        {CS_COPY.rowModes[m]}
+                        {CS_COPY.rowModes[n.mode]}
                         <Svg d={I_DOWN} size={9} sw={2.6} />
                       </button>
-                      {rowMode[r.id] && rowMode[r.id] !== outfitMode && <span className="only">{CS_COPY.thisReelOnly}</span>}
+                      {rowMode[r.id] && rowMode[r.id] !== sharedNow.mode && <span className="only">{CS_COPY.thisReelOnly}</span>}
                     </div>
                   )}
                 </div>
               </div>
               {phone && (
                 <div className="act">
-                  {m === "auto" && !reading && (
-                    <button type="button" className="cs-ol sm" onClick={() => charId && requestPick(r.id, charId, true)}>
-                      {CS_COPY.tryAgain}
-                    </button>
-                  )}
                   <button type="button" className="cs-ol sm mode" onClick={() => cycleRow(r.id)}>
-                    {CS_COPY.rowModes[m]}
+                    {CS_COPY.rowModes[n.mode]}
                     <Svg d={I_DOWN} size={10} sw={2.6} />
                   </button>
                 </div>
@@ -430,8 +359,8 @@ export default function CopySheet({
     </div>
   );
   function cycleRow(id: string) {
-    const next = nextMode(modeOf(id));
-    if (next === "pick" && !handOf(id)) {
+    const next = nextMode(nowOf(id).mode);
+    if (next === "pick" && !(rowHand[id] ?? byHand ?? def)) {
       pickLibrary(id);
       return;
     }
@@ -483,11 +412,7 @@ export default function CopySheet({
         <button type="button" className="cs-queue" aria-disabled={!canQueue} onClick={() => void queue()} data-queue>
           {queueLabel(one, inRun.length, price.total)}
         </button>
-        {phone ? (
-          footer === "waiting" && <span className="cs-hint">{CS_COPY.waitingPhone(waiting)}</span>
-        ) : (
-          <span className="cs-hint">{priceError && !dry ? priceError : hintOf(footer, waiting)}</span>
-        )}
+        {!phone && <span className="cs-hint">{priceError && !dry ? priceError : CS_COPY.hint}</span>}
       </>
     );
 
@@ -553,12 +478,12 @@ export default function CopySheet({
               key={k}
               type="button"
               role="radio"
-              aria-checked={outfitMode === k}
-              className={outfitMode === k ? "on" : ""}
+              aria-checked={sharedNow.mode === k}
+              className={sharedNow.mode === k ? "on" : ""}
               onClick={() => {
                 setRowMode({});
                 setError(null);
-                if (k === "pick" && !byHand) pickLibrary(null);
+                if (k === "pick" && !(byHand ?? def)) pickLibrary(null);
                 else setOutfitMode(k);
               }}
               data-mode={k}
@@ -567,7 +492,7 @@ export default function CopySheet({
             </button>
           ))}
         </div>
-        {!one && <span className="cs-mhint">{outfitMode === "auto" ? CS_COPY.modeHintAuto : outfitMode === "pick" ? CS_COPY.modeHintPick : CS_COPY.modeText[outfitMode]}</span>}
+        {!one && <span className="cs-mhint">{sharedNow.mode === "pick" ? CS_COPY.modeHintPick : CS_COPY.modeText[sharedNow.mode]}</span>}
         {one && outfitBlockOne}
       </div>
       {rows}

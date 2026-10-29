@@ -2,7 +2,7 @@
 // reference-data/copy-request.json; docs/TRENDING_HUB_PLAN.md "The contract", Fable's call 3). SERVER-ONLY.
 // POST /api/trending/copy-run (copy-request.json's shape):
 //   { workflow: { id: "builtin:video" | "system/video-wan-3.0" | <a saved workflow's id>, presetId? }, character: { id },
-//     items: [{ reel_id, outfit: { mode: auto|pick|own|none, outfit_id?, pick_id? }, note? }], dryRun?, id? }
+//     items: [{ reel_id, outfit: { mode: pick|own|none, outfit_id? }, note? }], dryRun?, id? }
 //   dryRun → the PRICE: the run route's own dry run of ONE run on the stand-in clip (the engine's estimate — never a second
 //     price formula) + the paid steps' names + the clip input's max seconds → { steps, names, capSeconds, settings,
 //     workflow }; the sheet folds it per reel with the Run popover's maths (copyModel.priceOf). Items are not needed.
@@ -21,15 +21,20 @@
 // CP1 (2026-10-17, docs/TRENDING.md "Copies on demand (CP1)"): a reel USED here is the store's to copy — in store mode
 // its shared copy is made in place first (storeCopy.copyStoredNow: a lazy library row too, the row done), so copyMany
 // answers from it with no per-user download; that copy failing changes nothing (copyMany copies as before).
+// AN1 (2026-10-29, Daniel: "We don't need the guessing of the outfits"): the outfit is Pick… (an outfit_id — her ★ default
+// outfit or one picked in the Library) · Own clothes · None; there is no Auto mode and no pick to wait for. A mode left out
+// reads pick when an outfit_id is given, else none; "auto" is refused like any unknown mode. trending_copies.pick_id is
+// never written again (the column stays).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { BRAND } from "@/lib/brand";
 import { getWorkflowRoute, runWorkflowRoute } from "@/app/api/workflows/_lib/handlers";
 import { bodyWordsOf } from "@/lib/bodyLook";
 import { getCatalogEntry } from "@/lib/models/catalog";
 import { getLlmModel } from "@/lib/workflows/llmCatalog";
 import { childRunId } from "@/lib/workflows/ids";
 import { trimClip } from "@/lib/trimServer";
-import { videoSeconds } from "@/lib/haiku/sight";
+import { videoSeconds } from "@/lib/videoSeconds";
 import { parallel } from "@/lib/parallel";
 import { copyMany } from "@/lib/trending/copy";
 import { getSource, usesStore } from "@/lib/trending/source";
@@ -47,7 +52,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /** the Run popover's stand-in clip (RunPopover.tsx STAND_IN_CLIP — a client file; the same URL): the dry run prices one
  *  run without a real clip (the clip's own URL never changes the price) */
-export const STAND_IN_CLIP = "https://storage.realstagram.ai/estimate/stand-in.mp4";
+export const STAND_IN_CLIP = `${BRAND.storageUrl}/estimate/stand-in.mp4`;
 export const COPY_CONCURRENCY = 8;
 /** at most this many reels per Queue (the sheet's set; the copy route's batch cap) */
 export const COPY_MAX_ITEMS = 50;
@@ -63,7 +68,7 @@ export class CopyRunError extends Error {
   }
 }
 
-export type CopyItemReq = { reel_id: string; mode: OutfitMode; outfit_id: string | null; pick_id: string | null; note: string };
+export type CopyItemReq = { reel_id: string; mode: OutfitMode; outfit_id: string | null; note: string };
 export type CopyReq = { workflow: string; presetId: string | null; characterId: string; items: CopyItemReq[]; dryRun: boolean; id: string | null };
 
 /** "system/video-wan-3.0" (copy-request.json's) → "builtin:video"; a builtin ref / a uuid as given */
@@ -93,13 +98,13 @@ export function readCopyReq(v: unknown): { ok: true; req: CopyReq } | { ok: fals
   for (const [i, it] of raw.entries()) {
     if (!isObj(it) || typeof it.reel_id !== "string" || !ITEM_ID_RE.test(it.reel_id)) return { ok: false, error: `items[${i}].reel_id is a feed item's id.` };
     const o = isObj(it.outfit) ? it.outfit : {};
-    const mode = (typeof o.mode === "string" ? o.mode : "auto") as OutfitMode;
-    if (!OUTFIT_MODES.includes(mode)) return { ok: false, error: `items[${i}].outfit.mode is auto, pick, own or none.` };
     const outfitId = typeof o.outfit_id === "string" && UUID_RE.test(o.outfit_id) ? o.outfit_id.toLowerCase() : null;
-    if ((mode === "auto" || mode === "pick") && !outfitId) return { ok: false, error: `items[${i}]: ${mode === "auto" ? "the outfit pick has not landed" : "no outfit picked"} — pick one first.` };
+    const mode = (typeof o.mode === "string" ? o.mode : outfitId ? "pick" : "none") as OutfitMode;
+    if (!OUTFIT_MODES.includes(mode)) return { ok: false, error: `items[${i}].outfit.mode is pick, own or none.` };
+    if (mode === "pick" && !outfitId) return { ok: false, error: `items[${i}]: no outfit picked — pick one first.` };
     const note = typeof it.note === "string" ? it.note.replace(/\s+/g, " ").trim() : "";
     if (note.length > 1000) return { ok: false, error: `items[${i}].note is at most 1000 characters.` };
-    items.push({ reel_id: it.reel_id, mode, outfit_id: outfitId, pick_id: typeof o.pick_id === "string" && UUID_RE.test(o.pick_id) ? o.pick_id.toLowerCase() : null, note });
+    items.push({ reel_id: it.reel_id, mode, outfit_id: outfitId, note });
   }
   if (new Set(items.map((x) => x.reel_id)).size !== items.length) return { ok: false, error: "A reel is listed twice." };
   const id = typeof v.id === "string" && UUID_RE.test(v.id) ? v.id.toLowerCase() : null;
@@ -235,8 +240,7 @@ export async function copyRun(admin: SupabaseClient, userId: string, req: CopyRe
     run_id: out[i]!.run_id,
     batch_id: batch,
     outfit_mode: x.mode,
-    outfit_id: x.mode === "auto" || x.mode === "pick" ? x.outfit_id : null,
-    pick_id: x.mode === "auto" ? x.pick_id : null,
+    outfit_id: x.mode === "pick" ? x.outfit_id : null,
     note: x.note,
     status: "queued",
   }));

@@ -1,5 +1,6 @@
 import { DeleteObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
+import { BRAND, storageBase } from "@/lib/brand";
 import { bareType, isStorableType } from "@/lib/mediaTypes";
 import { DEFAULT_EXT, EXT_BY_TYPE, type ModelKind } from "@/lib/models/types";
 
@@ -16,7 +17,7 @@ import { DEFAULT_EXT, EXT_BY_TYPE, type ModelKind } from "@/lib/models/types";
 // take only STORABLE types (lib/mediaTypes: the media allowlist + the app's zip / JSON / glb) — putBytesToR2 and
 // streamUrlToR2 refuse anything else (an Error, nothing written); mirrorUrlToR2 never stores a provider's other type
 // (mirrorFileType: an SVG / HTML / text answer is stored as its extension's media type). Callers, inventoried: the
-// model run's data: inputs (allowlisted by validate.ts first), haiku/sight + trending/outfitPick (image/jpeg), wanSettle
+// model run's data: inputs (allowlisted by validate.ts first), wanSettle
 // (image/jpeg · video/mp4 · the mirrors). The other public writers name a fixed type themselves: posterServer
 // (image/jpeg), trimServer (video/mp4), zipServer (application/zip), trending/copy (its media type, checked there).
 // presignSigning(): the presigned PUT's Content-Type becomes a SIGNED header (the presigner leaves it unsigned by
@@ -52,12 +53,14 @@ export function storableTypeOrThrow(contentType: unknown, key: string): string {
 /** Cache-Control on every object a server writer puts (see the header). */
 export const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
 
-export const R2_BUCKET = () => process.env.R2_BUCKET ?? "realstagram";
-export const R2_PUBLIC = () =>
-  (process.env.CLOUDFLARE_R2_PUBLIC_URL ?? "https://storage.realstagram.ai").replace(/\/$/, "");
+// BR1 (2026-10-29, docs/BRAND.md): the bucket defaults follow the brand's slug (Realstagram: "realstagram" and
+// "realstagram-internal", as before); R2_PUBLIC is THE server source of the storage base (brand.ts storageBase: the env's,
+// else BRAND.storageUrl) — the server's other readers import it, the code that also runs in the browser reads storageBase.
+export const R2_BUCKET = () => process.env.R2_BUCKET ?? BRAND.slug;
+export const R2_PUBLIC = (): string => storageBase();
 /** The PRIVATE bucket (no public domain) — the nightly database dumps live here, never in R2_BUCKET(), which is
  *  served at storage.realstagram.ai (docs/BACKUP.md, docs/HAIRLINE_PLAN.md E0 / D12). Same account, same key. */
-export const R2_BACKUP_BUCKET = () => process.env.R2_BACKUP_BUCKET ?? "realstagram-internal";
+export const R2_BACKUP_BUCKET = () => process.env.R2_BACKUP_BUCKET ?? `${BRAND.slug}-internal`;
 
 /**
  * Stream a remote URL into R2 (multipart under the hood — handles 100 MB+

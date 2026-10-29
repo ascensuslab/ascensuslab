@@ -7,8 +7,9 @@
 //   - the pictures per role: characters.pickAsset for the model (the picture tagged with the model, else "video", else
 //     the ★ default) — wanJobBuild's rule and the workflow character node's, so Prepare's pictures are the slots'
 //   - the slot menu's options (roleOptions — every picture of hers in the role, ★ = the default, the for_use tag)
-//   - the outfit (Auto · Pick… · Own clothes · None — the Copy sheet's control; Auto = her ★ default outfit, else the Haiku
-//     pick): what the workflow's character entry receives (outfitId: an id / a URL / null)
+//   - the outfit (Pick… · Own clothes · None — the Copy sheet's control; AN1 2026-10-29: no Auto — the default is her ★
+//     default outfit, else None, copyModel.outfitNowOf): what the workflow's character entry receives (outfitId: an id / a
+//     URL / null)
 //   - Prepare: the request, the step it stops after (prepareStopOf), the paused run → the model's inputs, the notes, the
 //     prepared block, a failure's words
 // Carried over from M1 unchanged in behaviour: defaultPicks, roleOptions, forUseTag, the outfit helpers, prepareStopOf,
@@ -173,20 +174,8 @@ export function slotChoicesOf(c: CharacterWithAssets | null, slot: JobRole, cur:
 /** EX1: how many pictures she has in all (the menu's count) */
 export const herPictureCount = (c: CharacterWithAssets | null): number => (c ? (["face", "body", "expressions", "extra"] as const).reduce((n, k) => n + (c.assets?.[k]?.length ?? 0), 0) : 0);
 
-// ── the outfit (CHANGES §3.3: the Copy sheet's row, unchanged) ───────────────────────────────────────────────────────
+// ── the outfit (CHANGES §3.3: the Copy sheet's row; AN1: Pick… · Own clothes · None, the default rule copyModel.outfitNowOf) ──
 export type OutfitLike = { id: string; url: string; name: string };
-type PickLike = { kind: "reading" } | { kind: "picked"; outfit: OutfitLike } | { kind: "failed"; reason: string };
-/** Auto's value: her ★ default outfit wins (no call); else the Haiku pick (the Copy sheet's — null = not asked yet) */
-export function autoOutfitOf<P extends PickLike>(def: OutfitLike | null, pick: P | null): { kind: "default"; outfit: OutfitLike } | { kind: "pick"; pick: P | null } {
-  return def ? { kind: "default", outfit: def } : { kind: "pick", pick };
-}
-/** the outfit picture Auto puts in the slot: her default, the landed pick, else none (a failed pick falls back to None) */
-export function autoUrlOf(a: ReturnType<typeof autoOutfitOf>): string | null {
-  if (a.kind === "default") return a.outfit.url;
-  return a.pick?.kind === "picked" ? a.pick.outfit.url : null;
-}
-/** Auto asks for the pick (once) only when she has no default outfit and nothing was asked yet */
-export const autoNeedsPickOf = (a: ReturnType<typeof autoOutfitOf>): boolean => a.kind === "pick" && !a.pick;
 
 // ── Prepare (CHANGES §4.1) ───────────────────────────────────────────────────────────────────────────────────────────
 export type PrepareBody = {

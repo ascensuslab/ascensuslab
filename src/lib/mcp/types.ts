@@ -2,11 +2,12 @@
 // exports register<Group>(server: McpServer, ctx: McpCtx): void; the route builds one McpCtx per request
 // from the token in the path (src/lib/mcp/auth.ts) and a Guard over it (src/lib/mcp/guard.ts).
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { BRAND } from "@/lib/brand";
 
 /** The MCP server's instructions — every client gets them at connect time (Daniel, 2026-10-02: no
- *  playbook in the app; the owner instructs in the chat). */
+ *  playbook in the app; the owner instructs in the chat). BR1: the product's name is the brand's. */
 export const MCP_INSTRUCTIONS =
-  "You operate Realstagram for its owner through these tools. The owner's chat message is the instruction; ask before anything paid you are unsure about.";
+  `You operate ${BRAND.name} for its owner through these tools. The owner's chat message is the instruction; ask before anything paid you are unsure about.`;
 
 export type McpCtx = {
   /** the token's owner — every read and write is scoped to this user (the admin client bypasses RLS) */

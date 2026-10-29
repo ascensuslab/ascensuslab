@@ -12,8 +12,6 @@
 //   - By workflow / By character: rows with a thumb, the name, a 2 px bar, the value, the share
 // The Atlas key is named as Daniel named it (2026-10-07: "Atlas key"); no other host appears.
 
-import { HAIKU_MODEL_NAME } from "@/lib/haiku/model";
-
 export type Range = "week" | "month";
 export type CostRow = {
   id: string;
@@ -235,37 +233,4 @@ export function costsCsv(all: readonly CostRow[], range: Range, now: number): { 
     lines.push([keyOf(d), `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`, r.id, q(r.workflow), q(r.character ?? ""), r.keyUsd.toFixed(4), r.appUsd.toFixed(4)].join(","));
   }
   return { name: `costs-${days[0]}-to-${days[days.length - 1]}.csv`, text: `${lines.join("\n")}\n` };
-}
-
-// ── the outfit picks (H2, 2026-10-14 — the Copy sheet's Haiku call; brief §5) ─────────────────────────────────────
-/** the line the picks are listed under (By workflow; model disclosure — every step names its model) */
-export const OUTFIT_PICKS_LINE = `Outfit picks · ${HAIKU_MODEL_NAME}`;
-/** outfit_picks rows → ledger rows billed by the app: they join the range's total, By day and By workflow under ONE
- *  line ("Outfit picks · Claude Haiku 5.5", the range's sum — never "$0.00": a range with no paid pick has no line, as
- *  every share row) and By character. A pick is never a Wan video. */
-export function pickRowsOf(
-  picks: readonly { id: string; created_at: string; cost_usd: number | string | null; character_id: string | null }[],
-  chars: ReadonlyMap<string, { name: string; avatar: string | null }>,
-): CostRow[] {
-  return picks
-    .map((p) => ({ p, usd: Number(p.cost_usd) || 0 }))
-    .filter((x) => x.usd > 0)
-    .map(({ p, usd }) => {
-      const c = p.character_id ? chars.get(p.character_id) : undefined;
-      return {
-        id: p.id,
-        at: p.created_at,
-        keyUsd: 0,
-        appUsd: usd,
-        workflow: OUTFIT_PICKS_LINE,
-        workflowRef: null,
-        characterId: p.character_id,
-        character: c?.name ?? null,
-        avatar: c?.avatar ?? null,
-        thumb: null,
-        group: `pick:${p.id}`,
-        video: false,
-        wan: null,
-      };
-    });
 }

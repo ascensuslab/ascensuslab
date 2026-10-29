@@ -15,6 +15,7 @@
 // move_saved · create_saved_folder · rename_saved_folder · delete_saved_folder) — 89.
 // + the Feed's Trash in the saved group (AR5, 2026-10-24, docs/SAVED.md "Trash (AR5)": list_feed · feed_trash · feed_restore) — 92.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { BRAND } from "@/lib/brand";
 import { registerBudget } from "@/lib/mcp/tools/budget";
 import { registerRead } from "@/lib/mcp/tools/read";
 import { registerTrending } from "@/lib/mcp/tools/trending";
@@ -31,7 +32,8 @@ import { registerExport } from "@/lib/mcp/tools/export";
 import { registerSaved } from "@/lib/mcp/tools/saved";
 import { MCP_INSTRUCTIONS, type McpCtx } from "@/lib/mcp/types";
 
-export const MCP_SERVER_NAME = "realstagram";
+/** the server's name a client shows (BR1: the brand's slug — Realstagram: "realstagram") */
+export const MCP_SERVER_NAME = BRAND.slug;
 export const MCP_SERVER_VERSION = "1.0.0";
 
 /** One server per request (the HTTP route). R1 (2026-10-15): the `background` option the in-app agent passed (its turn

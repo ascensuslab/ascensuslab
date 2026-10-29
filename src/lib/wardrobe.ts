@@ -57,11 +57,11 @@ export type WardrobeItem = {
   tags?: string[];
   /** phase-ap: who put the picture in the Library (absent on a read before phase-ap = 'user') */
   made_by?: WardrobeMadeBy;
-  /** phase-bb (2026-10-14, H4): one line, garment-first, ≤ 120 characters — derived from `labels` (free) or written by
-   *  Claude Haiku 5.5 from the picture (src/lib/wardrobeDescribe.ts); null / absent = not described yet. The outfit pick
-   *  reads it; the Copy sheet shows it as the outfit's name (wardrobeDescribe.ts displayNameOf). */
+  /** phase-bb (2026-10-14, H4): one line, garment-first, ≤ 120 characters — derived from `labels` (free; AN1 2026-10-29:
+   *  the only way it is written now — src/lib/wardrobeDescribe.ts); null / absent = none. Rows described from the picture
+   *  before AN1 keep their line. The Copy sheet and the Studio show it as the outfit's name (displayNameOf). */
   description?: string | null;
-  /** phase-bb: "labels" (derived, no model call) or the model id that wrote it */
+  /** phase-bb: "labels" (derived, no model call) or the model id that wrote it before AN1 */
   description_model?: string | null;
 };
 

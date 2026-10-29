@@ -24,6 +24,7 @@
 //     every model picker uses (favouritesFirst, modelMenuOptions — the Workflows model node's menu).
 
 import type { CatalogEntry, PriceRow } from "@/lib/models/types";
+import { BRAND, ownModelPrefix, ownModelRest } from "@/lib/brand";
 import { fmtRate, unitWord, vendorName } from "@/components/models/modelsView";
 import { APP_MODELS, type AppModel } from "@/lib/models/appModels";
 import importantJson from "@/lib/models/important.json";
@@ -212,22 +213,25 @@ export function versionsOf<T extends Pick<CatalogEntry, "id">>(e: T, all: readon
   return out.length ? out : [e];
 }
 /** "Alibaba" (the breadcrumb's developer); a blank vendor = the app's own model */
-export const developerOf = (e: Pick<CatalogEntry, "vendor">): string => vendorName(e.vendor) || "Realstagram";
+export const developerOf = (e: Pick<CatalogEntry, "vendor">): string => vendorName(e.vendor) || BRAND.name;
 
 // ── the id the product shows (and hands to the agent) ────────────────────────────────────────────────────────────────
-const OWN_PREFIX = "realstagram/";
 /** The catalog's id, except the provider's own models (no vendor: their id's first part is the provider's name) —
- *  those read "realstagram/<rest>", the spelling the agent's tools accept. */
+ *  those read "<slug>/<rest>" (BR1: the brand's prefix — Realstagram: "realstagram/<rest>"), the spelling the agent's
+ *  tools accept. */
 export function displayIdOf(e: Pick<CatalogEntry, "id" | "vendor">): string {
   if (e.vendor) return e.id;
   const rest = e.id.split("/").slice(1).join("/");
-  return rest ? `${OWN_PREFIX}${rest}` : e.id;
+  return rest ? `${ownModelPrefix()}${rest}` : e.id;
 }
-/** The catalog entry an address names (/playground/<display id>): its display id, or its catalog id. */
+/** The catalog entry an address names (/playground/<display id>): its display id, or its catalog id. An own model's id
+ *  under the legacy "realstagram/" prefix reads as the brand's (brand.ts ownModelRest — the same on Realstagram). */
 export function entryOfDisplayId<T extends Pick<CatalogEntry, "id" | "vendor">>(shown: string, all: readonly T[]): T | null {
-  const s = shown.trim().replace(/^\/+|\/+$/g, "");
-  if (!s) return null;
-  return all.find((e) => displayIdOf(e) === s) ?? all.find((e) => e.id === s) ?? null;
+  const t = shown.trim().replace(/^\/+|\/+$/g, "");
+  if (!t) return null;
+  const rest = ownModelRest(t);
+  const s = rest !== null ? `${ownModelPrefix()}${rest}` : t;
+  return all.find((e) => displayIdOf(e) === s) ?? all.find((e) => e.id === t) ?? null;
 }
 /** /playground/<display id> (each part encoded; the slashes stay) */
 export const modelHref = (e: Pick<CatalogEntry, "id" | "vendor">): string =>

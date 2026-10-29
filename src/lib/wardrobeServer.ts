@@ -50,7 +50,7 @@ const CHECK_VIOLATION = "23514";
 const KIND_CHECK = "wardrobe_items_kind_check";
 
 /** The columns of the WardrobeItem type. */
-/** phase-bb (2026-10-14): + description, description_model (the outfit pick's candidate lines, the sheet's outfit name) */
+/** phase-bb (2026-10-14): + description, description_model (the sheets' outfit name — wardrobeDescribe.ts displayNameOf) */
 export const WARDROBE_COLS = "id, user_id, kind, folder, url, name, width, height, sort, created_at, labels, tags, made_by, description, description_model";
 /** phase-ap: the Library's folders that exist without pictures */
 export const LIBRARY_FOLDERS_MIGRATION = "run supabase/phase-ap-library-folders.sql";
@@ -521,7 +521,7 @@ export async function writeWardrobeLabels(
   if (error) throw wardrobeDbError(error);
   if (!data) return null;
   // phase-bb (H4 addendum): an outfit whose line came from its labels (or has none yet) follows the new labels — free;
-  // a line Haiku wrote from the picture is kept
+  // a line written from the picture before AN1 (description_model = that model's id) is kept
   const item = toWardrobeItem(data);
   const line = item.kind === "outfit" ? descriptionOfLabels(item.labels) : null;
   if (line && (!item.description || item.description_model === DERIVED_MODEL) && line !== item.description) {

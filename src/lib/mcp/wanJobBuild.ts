@@ -32,6 +32,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { BRAND } from "@/lib/brand";
 import {
   CHARACTER_ROLES, FOR_USE_ANY, JOB_ROLES, characterToWan, defaultAsset, forUseOf, pickAsset,
   type AssetConsumer, type CharacterAsset, type CharacterWithAssets, type JobRole, type PickRule,
@@ -253,7 +254,7 @@ export const wanJobFields = {
     .string()
     .describe(
       `The source clip whose person is replaced: an mp4 / mov / webm that is one of YOUR files on our storage `
-        + `(https://storage.realstagram.ai/uploads/<you>/…, …/generations/<you>/…, …/characters/<you>/…). A trending reel must be `
+        + `(${BRAND.storageUrl}/uploads/<you>/…, …/generations/<you>/…, …/characters/<you>/…). A trending reel must be `
         + `copied first: copy_trending_media returns its URL. Wan reads at most ${CLIP_MAX_SECONDS} s of clip.`,
     ),
   character_id: z

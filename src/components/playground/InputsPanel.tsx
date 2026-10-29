@@ -18,6 +18,7 @@
 // "a popup never sits inside an element with its own backdrop blur").
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
+import { BRAND } from "@/lib/brand";
 import VideoStill from "@/components/ui/VideoStill";
 import { isOwnStorageUrl } from "@/lib/media";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -130,7 +131,7 @@ function Group({ g, uploading, onFiles, onUrl, onRemove, onBadUrl }: {
               }
             }}
             aria-label={`${PG_COPY.addFromUrl} · ${g.label}`}
-            placeholder="https://storage.realstagram.ai/…"
+            placeholder={`${BRAND.storageUrl}/…`}
             spellCheck={false}
           />
           <button type="button" onClick={add} disabled={!url.trim()}>

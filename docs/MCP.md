@@ -134,12 +134,14 @@ connector → **33 tools**. Slice: `opus5-changes/2026-10-03-wardrobe-labels/` (
 - Gates: manage golden 141 (section F); walk `design/showcase/wardrobe-labels-walk.mjs` (live :3005, daniel: labels one outfit
   with the first labels.json entry, filters find it, the finder search shows only it with no chip, then restores its labels +
   tags; its `labelled_at` stays stamped) — 19 passed 2026-10-03.
-- **Descriptions (phase-bb, 2026-10-14, slice H4):** each outfit also carries `description` — one line ≤ 120 characters,
-  garment-first — for the Copy sheet's outfit pick (docs/TRENDING.md "The hub (H2)"). Labels first: a labelled outfit's line
-  is DERIVED from `garments` → `vibe` → `settings` (free, `description_model` "labels"; a labels write re-derives it); an
-  unlabelled one gets one Claude Haiku 5.5 call that writes the labels in THIS shape (`LABEL_SHAPE_WORDS`, moved to
-  `src/lib/wardrobeDescribe.ts`, re-exported by `manage.ts`) and the line. `save_to_wardrobe` describes a new outfit (≤ 3 s,
-  else after the answer). Backfill: `npm run wardrobe:describe` (Fable's).
+- **Descriptions (phase-bb, 2026-10-14, slice H4; AN1, 2026-10-29 — the derived line only):** each outfit may carry
+  `description` — one line ≤ 120 characters, garment-first, its name in the Copy sheet and the Studio. It is only ever
+  DERIVED from the labels (`garments` → `vibe` → `settings`; free, `description_model` "labels"; a labels write re-derives
+  it) — the model-written describe of an unlabelled outfit and its backfill script are gone (AN1). `save_to_wardrobe` with
+  `labels` writes the derived line in the same insert and its answer's `item` carries `description` (+ `description_model`
+  "labels"); without labels (or a line from them) the item has **no** `description` / `description_model` keys at all
+  (`withLineOnly`; an existing item keeps the line it has). Nothing runs after the answer. The label shape
+  (`LABEL_SHAPE_WORDS`) lives in `src/lib/wardrobeDescribe.ts`, re-exported by `manage.ts`. Still 92 tools.
 
 ## API keys (2026-10-03; the provider's name out 2026-10-06)
 Daniel: "make the agent through the MCP able to use and see the Atlas keys, name them and change them."

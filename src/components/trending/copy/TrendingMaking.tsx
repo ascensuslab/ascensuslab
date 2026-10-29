@@ -157,6 +157,6 @@ export function CopyButton({ m, onClick, phone = false }: { m: Making; onClick: 
 /** the sheet over the rail (desktop) / the phone's sheet at top 168 — one reel, re-targeted by the lightbox */
 export function MakingSheet({ m, phone, onClose, onQueued }: { m: Making; phone: boolean; onClose: () => void; onQueued?: (a: QueueAnswer & { character_id: string }) => void }) {
   if (!m.reel) return null;
-  // `pending` until the reel's context is read: its For character decides the default — no pick fires for another one
-  return <CopySheet mode="one" reels={[m.reel]} placement="rail" phone={phone} pending={!m.ready} onClose={onClose} onQueued={onQueued} />;
+  // the reel's For character is known once its context is read (forCharacterId) — the sheet's default outfit follows it
+  return <CopySheet mode="one" reels={[m.reel]} placement="rail" phone={phone} onClose={onClose} onQueued={onQueued} />;
 }

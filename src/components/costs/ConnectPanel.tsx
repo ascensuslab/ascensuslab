@@ -12,9 +12,10 @@ import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import type { TokenView } from "@/lib/mcp/auth";
 import { fmtUsd } from "@/lib/pricing";
+import { BRAND } from "@/lib/brand";
 
 const ROUTE = "/api/account/api-tokens";
-const PROD_ORIGIN = "https://www.realstagram.ai";
+const PROD_ORIGIN = BRAND.appUrl; // BR1: the brand's final host (www)
 const URL_HOLDER = "<your connector URL>";
 
 export type ConnectState = { tokens: TokenView[]; inFlight: number };
@@ -131,7 +132,7 @@ export function ConnectBody({ st, notSetUp, take }: { st: ConnectState | null; n
     if (a?.oldRevoked === false) toast({ title: "The old URL still works", detail: "It could not be revoked — revoke it below." });
   };
   const revoke = async (ids: string[], title: string) => {
-    const ok = await confirm({ title, body: "Claude can no longer reach Realstagram with it. Jobs it already started keep running.", confirmLabel: ids.length > 1 ? `Revoke ${ids.length} URLs` : "Revoke", danger: true });
+    const ok = await confirm({ title, body: `Claude can no longer reach ${BRAND.name} with it. Jobs it already started keep running.`, confirmLabel: ids.length > 1 ? `Revoke ${ids.length} URLs` : "Revoke", danger: true });
     if (!ok) return;
     for (const id of ids) {
       if (!(await send("DELETE", { id }, "revoke"))) return;
@@ -159,7 +160,7 @@ export function ConnectBody({ st, notSetUp, take }: { st: ConnectState | null; n
   };
 
   const freshHere = fresh && token && fresh.id === token.id ? fresh : null;
-  const cmd = `claude mcp add --transport http realstagram ${freshHere ? freshHere.url : URL_HOLDER}`;
+  const cmd = `claude mcp add --transport http ${BRAND.slug} ${freshHere ? freshHere.url : URL_HOLDER}`;
   const numInput = (value: string, set: (s: string) => void, save: () => void, label: string, step: string) => (
     <input type="number" min={0} step={step} inputMode="decimal" aria-label={label} placeholder="none" value={value} disabled={!token || busy}
       onChange={(e) => set(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur(); }} />

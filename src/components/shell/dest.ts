@@ -4,6 +4,8 @@
 // its reviews live at /reviews (slice R2), which lights History, and old /agent links do too.
 // SV1 (2026-10-19, docs/SAVED.md): Saved — the user's own folders of agency reels — sits between Trending and History.
 
+import { BRAND } from "@/lib/brand";
+
 export type StripDest = "feed" | "studio" | "workflows" | "playground" | "characters" | "trending" | "saved" | "history";
 
 /** The tabs, in the strip's order (round 10 CHANGES §1: Feed · Studio · Workflows · Playground · Characters · Trending ·
@@ -21,7 +23,7 @@ export const STRIP_TABS: { dest: StripDest; label: string; href: string }[] = [
 
 /** The strip's strings (CHANGES §1 "Copy (strip)"; the field's accessible name from Main's inline copy). */
 export const STRIP_COPY = {
-  logo: "Realstagram",
+  logo: BRAND.name, // BR1: the brand's name
   field: "Search or jump to…",
   fieldKey: "⌘K",
   fieldTitle: "Search or jump to · ⌘K",

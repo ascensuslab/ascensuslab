@@ -17,6 +17,8 @@
 // refusal guard — Gemini declines suggestive images more readily than Grok did,
 // and a refusal must never be stored as a caption.
 
+import { BRAND } from "@/lib/brand";
+
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 
 export function openrouterKeySet(): boolean {
@@ -146,8 +148,8 @@ async function chat(args: ChatArgs): Promise<ChatResult> {
       headers: {
         Authorization: `Bearer ${key}`,
         "Content-Type": "application/json",
-        "HTTP-Referer": "https://www.realstagram.ai",
-        "X-Title": "Realstagram",
+        "HTTP-Referer": BRAND.appUrl,
+        "X-Title": BRAND.name,
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(args.timeoutMs ?? 110_000),

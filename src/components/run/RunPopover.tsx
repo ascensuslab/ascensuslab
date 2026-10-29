@@ -19,6 +19,7 @@
 // Esc closes it (open point 16 — the Editor's key handler); a click inside does nothing to the board.
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BRAND } from "@/lib/brand";
 import AnchoredPop from "@/components/workflows/editor/AnchoredPop";
 import { openLibrary } from "@/components/library";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
@@ -52,7 +53,7 @@ type Obj = Record<string, unknown>;
 const DRY_RUN_WAIT_MS = 400;
 /** the dry run prices ONE run: a clip that is not on our storage yet (a Trending pick) stands in as this — never run,
  *  never read (the route's value check wants a file of ours; the estimate reads no file) */
-export const STAND_IN_CLIP = "https://storage.realstagram.ai/estimate/stand-in.mp4";
+export const STAND_IN_CLIP = `${BRAND.storageUrl}/estimate/stand-in.mp4`;
 /** "Keeps her own clothes" (§8.5, the Character node's outfit when none is worn) */
 export const OWN_CLOTHES = "Keeps her own clothes";
 

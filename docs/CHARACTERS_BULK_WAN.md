@@ -462,6 +462,15 @@ character. Full spec: the approved plan `/Users/daniel/.claude/plans/joyful-nibb
   {labels, tags}`) and filters on them (`list_wardrobe`); in the app they live in ONE place — the finder's search box also
   matches the tags and the label's name / category / colors / vibe (every typed word somewhere). No chips, no tag editor,
   nothing else in the UI changes. Detail: docs/MCP.md "Wardrobe labels (2026-10-03)".
+- **Wardrobe descriptions (phase-bb, 2026-10-14; AN1, 2026-10-29 — the derived line only)** — `wardrobe_items.description`
+  (+ `description_model`, `described_at`, `description_cost_usd`): one line ≤ 120 characters, garment-first, the outfit's
+  name in the Copy sheet and the Studio (`wardrobeDescribe.ts displayNameOf`: the line ≤ 60 …, else `labels.name`
+  humanized, else the file name). Since AN1 it is only ever DERIVED from the labels (`descriptionOfLabels`: the garments
+  → the vibe → the settings; `description_model` "labels", $0, no model call): written in the insert when the agent saves
+  an outfit with labels (`save_to_wardrobe` — its answer's item carries `description` only then) and re-derived on every
+  labels write (`writeWardrobeLabels`). An upload (`POST /api/wardrobe`) has no labels, so no line; nothing runs after the
+  answer. A line written from the picture by the retired describe (before AN1) is kept as it is. Golden
+  `npm run wardrobe:labels-golden`.
 
 ## Props + editable prompt (2026-09-25d)
 Any reference picture (a car, a handbag, a place) can join a Wan 3.0 job with a short label, and

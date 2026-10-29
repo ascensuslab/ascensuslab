@@ -359,4 +359,11 @@ this budget". Then the floors can go (or stay harmless).
 - **Feed lag — the database (LG1, 2026-10-28):** the compute Micro → Small if IO stays the ceiling after LG1 (iowait 2.5×
   user time this week; the 100-row reads up to 6.8 s under load).
 
+- ~~**Haiku outfit pick → OpenRouter (BR1 follow-up, 2026-10-29)**~~ — **removed instead (AN1, 2026-10-29, Daniel:
+  "Anthropic needs to be removed completely … We don't need the guessing of the outfits"):** the outfit pick and the
+  wardrobe describe are gone with `src/lib/haiku/` and the SDK; no code reads `ANTHROPIC_API_KEY` — Fable removes it from
+  Vercel (production + preview) and `.env.local` after the deploy, on Daniel's word. A copy of the app needs no Anthropic
+  key. Left in the database, unused: `outfit_picks`, `trending_copies.pick_id`, `profiles.agent_daily_cap_usd` (a drop is
+  a migration on his word).
+
 - **Studio redesign (2026-10-25, Daniel): waits for his video of how he makes content; then a designer round. Nothing Studio-shaped (incl. the Sheet mode — Wan 2.7 body front/side/back + GPT expression sheet, decided 2026-10-25) is built before it.** The view tools' floating control = designer round 11 (`design/brief-view-tools-2026-10-25/`).

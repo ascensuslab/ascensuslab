@@ -13,7 +13,7 @@
 // H1 lockdown (2026-10-24, security audit S7 + S11): the source must be one of THE CALLER's files on our storage, or a
 // shared trending copy (lib/storagePath.isOwnStorageFile — ownStoragePathError's rule, parsed; before, any file on our storage
 // passed: the route's header promised "one of the user's storage files" but checked only the origin), and ffmpeg may
-// open only http(s) (-protocol_whitelist, as posterServer's remote read and haiku/sight do).
+// open only http(s) (-protocol_whitelist, as posterServer's remote read and videoSeconds.ts do).
 
 import { spawn } from "node:child_process";
 import { readFile, stat, unlink } from "node:fs/promises";

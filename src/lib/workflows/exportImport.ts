@@ -1,5 +1,5 @@
 // Workflows — export and import (docs/WORKFLOWS.md §4 "PP", 2026-10-07 — decided: "a workflow exports without
-// values"). An export is the DEFINITION only, wrapped as `WorkflowExport` { schema: 1, app: "realstagram",
+// values"). An export is the DEFINITION only, wrapped as `WorkflowExport` { schema: 1, app: <the brand's slug>,
 // exportedAt, definition } — built-ins export too (their slug kept). Pure and client-safe (the editor's Export /
 // Import, the MCP's export_workflow / import_workflow).
 //   • exportWorkflow(def, now?) — the definition's own keys only (whatever else rode along — a row's id, user_id,
@@ -8,11 +8,12 @@
 //     another account — presets.ts's pictureKind decides which inputs hold pictures). Everything else is kept as
 //     written: the steps' fields (a pinned model id, an LLM's texts, a script's code) are the workflow's logic.
 //   • importWorkflow(json, registry, validate = validateDefinition, opts?) — a file (its text or the parsed object):
-//     the shape first (an object · `app` "realstagram" · `schema` 1 · a `definition` object; every problem at once,
-//     in words), then `validate(definition, registry, opts)` — whose error paths come back prefixed "definition."
-//     so every path in the answer is the file's. Nothing is saved here (the caller saves an `ok` answer's
-//     definition — the expanded, validated one).
+//     the shape first (an object · `app` the brand's slug or "realstagram" · `schema` 1 · a `definition` object; every
+//     problem at once, in words), then `validate(definition, registry, opts)` — whose error paths come back prefixed
+//     "definition." so every path in the answer is the file's. Nothing is saved here (the caller saves an `ok`
+//     answer's definition — the expanded, validated one).
 
+import { BRAND, isOwnExportApp } from "@/lib/brand";
 import { pictureKind } from "./presets";
 import {
   EXPORT_SCHEMA,
@@ -27,7 +28,9 @@ import {
 } from "./types";
 import { validateDefinition } from "./validate";
 
-export const EXPORT_APP = "realstagram" as const;
+/** the `app` an export names (BR1: the brand's slug — Realstagram: "realstagram"); an import takes it and the legacy
+ *  "realstagram" (brand.ts isOwnExportApp — a file made before a copy) */
+export const EXPORT_APP: string = BRAND.slug;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -73,20 +76,20 @@ export function importWorkflow(
     try {
       file = JSON.parse(file);
     } catch {
-      return refuse([{ path: "", message: "The file is not JSON — import a file made by Export in Realstagram." }]);
+      return refuse([{ path: "", message: `The file is not JSON — import a file made by Export in ${BRAND.name}.` }]);
     }
   }
   if (!isObj(file)) {
     return refuse([{ path: "", message: "The file is not a workflow export — it holds schema, app and definition." }]);
   }
   const errors: ValidationError[] = [];
-  if (file.app !== EXPORT_APP) {
+  if (!isOwnExportApp(file.app)) {
     errors.push({
       path: "app",
       message:
         typeof file.app === "string" && file.app
-          ? `This file comes from "${file.app.slice(0, 40)}", not Realstagram — only a Realstagram workflow export can be imported.`
-          : "This file is not a Realstagram workflow export (it names no app).",
+          ? `This file comes from "${file.app.slice(0, 40)}", not ${BRAND.name} — only a ${BRAND.name} workflow export can be imported.`
+          : `This file is not a ${BRAND.name} workflow export (it names no app).`,
     });
   }
   if (file.schema !== EXPORT_SCHEMA) {
@@ -94,7 +97,7 @@ export function importWorkflow(
       path: "schema",
       message:
         typeof file.schema === "number" && file.schema > EXPORT_SCHEMA
-          ? `This export is schema ${file.schema}, from a newer Realstagram — this one reads schema ${EXPORT_SCHEMA}.`
+          ? `This export is schema ${file.schema}, from a newer ${BRAND.name} — this one reads schema ${EXPORT_SCHEMA}.`
           : `The export's schema is missing or unknown — this app reads schema ${EXPORT_SCHEMA}.`,
     });
   }

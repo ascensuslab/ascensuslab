@@ -9,7 +9,9 @@ import { defineConfig } from "@trigger.dev/sdk";
 import { ffmpeg } from "@trigger.dev/build/extensions/core";
 
 export default defineConfig({
-  project: "proj_qrsspcmbaidrfrpulkuu",
+  // BR1 (2026-10-29, docs/BRAND.md "Making a copy"): a copy names its own Trigger.dev project in TRIGGER_PROJECT_REF (read
+  // by the CLI at dev / deploy time); unset = Realstagram's project, as before
+  project: process.env.TRIGGER_PROJECT_REF ?? "proj_qrsspcmbaidrfrpulkuu",
   dirs: ["./src/trigger"],
   runtime: "node",
   // The ceiling for one run's compute, in seconds. A run that waits on a provider sleeps with `wait.*`

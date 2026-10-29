@@ -17,6 +17,7 @@
 //     note "Recreated from Trending" (History's words; not the copy-run's note, so no trending_copies settle fires)
 
 import { estimateLines, type EstStep, type EstView, type LineStep } from "@/components/run/popoverView";
+import { BRAND } from "@/lib/brand";
 import { pickAsset, type AssetConsumer, type CharacterWithAssets } from "@/lib/characters";
 import { selectable, type ReelRow } from "@/components/trending/trendingModel";
 
@@ -29,7 +30,7 @@ export const RECREATE_CONCURRENCY = 3;
 export const RECREATE_MAX = 50;
 export const RECREATE_NOTE = "Recreated from Trending";
 /** the dry run's stand-in photo (on our storage, never fetched by a dry run — the Run popover's STAND_IN_CLIP idea) */
-export const STAND_IN_PHOTO = "https://storage.realstagram.ai/estimate/stand-in.jpg";
+export const STAND_IN_PHOTO = `${BRAND.storageUrl}/estimate/stand-in.jpg`;
 /** the model names the lines disclose (the golden pins the writer's against llmCatalog's name of MODELS.swapPrompt and
  *  the GPU step's against builtin:image's `swap` step) */
 export const RECREATE_MODEL = "Qwen 2.1";

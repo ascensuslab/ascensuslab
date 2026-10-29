@@ -362,7 +362,8 @@ const GROUPS: Group[] = [
   };
   check("boot script: none · light · dark · system (OS dark) · system (OS light)", [run(null, true), run("light", true), run("dark", false), run("system", true), run("system", false)], ["light", "light", "dark", "dark", "light"]);
   check("layout: no web fonts", [/next\/font/.test(layout.replace(/\/\/.*$/gm, "")), /figtree|jbmono/i.test(layout.replace(/\/\/.*$/gm, ""))], [false, false]);
-  check("layout: the title", /title: "Realstagram",/.test(layout), true);
+  // BR1 (2026-10-29, docs/BRAND.md): the title is the brand's name — Realstagram with no brand env
+  check("layout: the title", [/title: BRAND\.name,/.test(layout), (await import("@/lib/brand")).BRAND.name], [true, "Realstagram"]);
 }
 
 // ── G · round 11 (VT2, 2026-10-25): the floating view control, the app's one volume, the CSS that hides / moves it ──────

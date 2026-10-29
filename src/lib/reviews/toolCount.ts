@@ -2,6 +2,7 @@
 // "Connect button": the count comes from the server). SERVER ONLY: the real registration (buildServer) listed once per
 // process over the SDK's in-memory transport (its public tools/list), on a stub context nothing is called on.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { BRAND } from "@/lib/brand";
 
 let cached: Promise<number> | null = null;
 
@@ -24,7 +25,7 @@ export function mcpToolCount(): Promise<number> {
     });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await server.connect(a);
-    const client = new Client({ name: "realstagram-tool-count", version: "0" });
+    const client = new Client({ name: `${BRAND.slug}-tool-count`, version: "0" });
     await client.connect(b);
     const n = (await client.listTools()).tools.length;
     await client.close();

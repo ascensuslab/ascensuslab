@@ -8,7 +8,8 @@
 //   C  the default picture per slot per model (tagged with the model → "video" → ★)
 //   D  the thumb rows (widths, ★ badge, the selected ring, +N / +, a Library pick shown first, the tooltip) + their markup
 //   E  the slot menu's rows ("6 of hers", "★ her default · any", the selected one)
-//   F  the Outfit row: the Auto rule (★ default wins, else the Haiku pick), what each mode sends, its lines, its markup
+//   F  the Outfit row (AN1, 2026-10-29: no Auto, no pick): the default rule (her ★ default outfit, else None), what each
+//      mode sends, a draft saved with the old Auto, its lines, its markup (Pick… · Own clothes · None)
 //   G  the prompt pane's states with CHANGES §4's strings: before (clip / no clip), preparing (the named steps), prepared,
 //      edited, failed, running; the notes (Seedance's clip, the model switch, the outfit changed); Prepare's button
 //   H  the prompt: the headings of the two real prompts, the tokens → their slots, the chips' thumbs follow a swap, an
@@ -238,28 +239,55 @@ check("E Expressions @Image3 · 10 of hers, grouped (Expressions first, then Fac
 // ── F ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 section("F the Outfit row");
 const DEF = { id: "0f000000-0000-4000-8000-000000000001", url: "https://storage.realstagram.ai/wardrobe/u/outfit/gym.jpeg", name: "black crop tee" };
-const PICKED = { kind: "picked" as const, pickId: "p1", outfit: { id: "0f000000-0000-4000-8000-000000000002", url: "https://storage.realstagram.ai/wardrobe/u/outfit/crew.png", name: "white crewneck, black biker shorts" }, reason: "Sunny park path…", frames: [] };
-check("F Auto: her ★ default outfit wins (no call); else the Haiku pick; asked only once and only without a default", [
-  PV.autoOutfitOf(DEF, PICKED).kind, PV.autoUrlOf(PV.autoOutfitOf(DEF, PICKED)), PV.autoUrlOf(PV.autoOutfitOf(null, PICKED)), PV.autoUrlOf(PV.autoOutfitOf(null, { kind: "failed", reason: "x" })),
-  PV.autoNeedsPickOf(PV.autoOutfitOf(null, null)), PV.autoNeedsPickOf(PV.autoOutfitOf(null, { kind: "reading" })), PV.autoNeedsPickOf(PV.autoOutfitOf(DEF, null)),
-], ["default", DEF.url, PICKED.outfit.url, null, true, false, false]);
-const choice = (mode: string, byHand: unknown = null, def: unknown = null) => {
+const HAND = { id: "0f000000-0000-4000-8000-000000000002", url: "https://storage.realstagram.ai/wardrobe/u/outfit/crew.png", name: "white crewneck, black biker shorts" };
+check("F the default rule (copyModel.outfitNowOf): nothing chosen → her ★ default outfit (Pick… with it), none of hers → None; a mode chosen stays; Pick… with no hand pick wears her ★ default", [
+  CM.outfitNowOf(null, null, DEF), CM.outfitNowOf(null, null, null), CM.outfitNowOf(null, HAND, null).mode, CM.outfitNowOf("own", null, DEF), CM.outfitNowOf("pick", HAND, DEF), CM.outfitNowOf("pick", null, DEF).isDefault, CM.outfitNowOf("pick", null, null).outfit,
+], [
+  { mode: "pick", outfit: DEF, isDefault: true }, { mode: "none", outfit: null, isDefault: false }, "none", { mode: "own", outfit: null, isDefault: false }, { mode: "pick", outfit: HAND, isDefault: false }, true, null,
+]);
+const DEF_ITEM = { ...DEF, user_id: U, kind: "outfit", folder: "outfits", name: "x", description: DEF.name };
+const choice = (mode: string | null, byHand: unknown = null, def: unknown = null) => {
   state({ outfit: { mode, byHand } }, { characters: [{ ...ELENA_C, default_outfit: def } as never] });
   return St.outfitChoiceOf(T.get().draft);
 };
-check("F what each mode sends: Auto = her default's id; Pick… = the Library outfit's id; Own clothes / None = no outfit (null)", [
-  choice("auto", null, { ...DEF, user_id: U, kind: "outfit", folder: "outfits", name: "x", description: DEF.name }), choice("pick", { id: "w1", url: "u1", name: "n" }), choice("own"), choice("none"),
-], [{ mode: "auto", id: DEF.id, url: DEF.url }, { mode: "pick", id: "w1", url: "u1" }, { mode: "own", id: null, url: null }, { mode: "none", id: null, url: null }]);
-check("F the lines (CHANGES §3.3)", [SV.STUDIO_COPY.outfitOwn, SV.STUDIO_COPY.outfitNone, SV.STUDIO_COPY.outfitWait, CM.CS_COPY.pickCost], [
-  "She keeps the clothes from the clip. No outfit picture goes in.", "No outfit picture: the prompt alone says what she wears.", "Auto picks one from her wardrobe once there's a clip.", "Outfit pick · Haiku 5.5 · under $0.01",
+check("F what each mode sends: the default = her ★ default's id (none of hers → no outfit); Pick… = the Library outfit's id; Own clothes / None = no outfit (null)", [
+  choice(null, null, DEF_ITEM), choice(null), choice("pick", { id: "w1", url: "u1", name: "n" }), choice("pick", null, DEF_ITEM), choice("own", null, DEF_ITEM), choice("none"),
+], [
+  { mode: "pick", id: DEF.id, url: DEF.url }, { mode: "none", id: null, url: null }, { mode: "pick", id: "w1", url: "u1" }, { mode: "pick", id: DEF.id, url: DEF.url }, { mode: "own", id: null, url: null }, { mode: "none", id: null, url: null },
+]);
+check("F the lines (CHANGES §3.3; AN1: her ★ default's line, no Auto words left in either table)", [
+  SV.STUDIO_COPY.outfitOwn, SV.STUDIO_COPY.outfitNone, CM.CS_COPY.defaultLine, CM.CS_COPY.modes, /\bAuto\b.*(outfit|wardrobe)|Try again|under \$0\.01/.test(JSON.stringify(SV.STUDIO_COPY) + JSON.stringify(CM.CS_COPY)),
+], [
+  "She keeps the clothes from the clip. No outfit picture goes in.", "No outfit picture: the prompt alone says what she wears.", "★ her default", { pick: "Pick…", own: "Own clothes", none: "None" }, false,
 ]);
 state({ outfit: { mode: "own", byHand: null } });
 const own = render("outfit own");
-state({ outfit: { mode: "auto", byHand: null }, clip: null });
-const wait = render("outfit wait (no clip)");
-check("F markup: the four-way switch (Own clothes at 11.5 px), the Own line; no clip → Auto waits", [
-  [...own.matchAll(/data-mode="(auto|pick|own|none)">([^<]+)</g)].map((m) => m[2]), /class=" own" data-mode="own"|class="on own" data-mode="own"/.test(own), text(own).includes(SV.STUDIO_COPY.outfitOwn), text(wait).includes(SV.STUDIO_COPY.outfitWait),
-], [["Auto", "Pick…", "Own clothes", "None"], true, true, true]);
+state({ outfit: { mode: null, byHand: null }, clip: null }, { characters: [{ ...ELENA_C, default_outfit: DEF_ITEM } as never] });
+const starred = render("outfit her default");
+state({ outfit: { mode: null, byHand: null } });
+const noDefault = render("outfit no default (None)");
+state({ outfit: { mode: "pick", byHand: HAND } });
+const byHand = render("outfit by hand");
+check("F markup: the three-way switch (Own clothes at 11.5 px), the Own line; her ★ default pre-chosen (Pick… on, the picture, \"Picked · …\", \"★ her default\", Open the Library — no clip needed); none of hers → None on; a hand pick's line; no Try again, no cost", [
+  [...own.matchAll(/data-mode="(auto|pick|own|none)">([^<]+)</g)].map((m) => m[2]), /class=" own" data-mode="own"|class="on own" data-mode="own"/.test(own), text(own).includes(SV.STUDIO_COPY.outfitOwn),
+  /aria-checked="true" class="on" data-mode="pick"/.test(starred), /data-pick="default"/.test(starred), /class="sv-ofit on"><img src="https:\/\/storage\.realstagram\.ai\/cdn-cgi\/image\/width=200,quality=78,format=auto\/wardrobe\/u\/outfit\/gym\.jpeg" alt="black crop tee"/.test(starred), text(starred).includes("Picked · black crop tee★ her default"), /data-open-library/.test(starred),
+  /aria-checked="true" class="on" data-mode="none"/.test(noDefault), text(noDefault).includes(SV.STUDIO_COPY.outfitNone),
+  /data-pick="hand"/.test(byHand) && text(byHand).includes("Picked · white crewneck, black biker shortsChosen by hand in the Library."),
+  [own, starred, noDefault, byHand].some((x) => /data-try-again|Try again|under \$0\.01|data-mode="auto"/.test(x)),
+], [["Pick…", "Own clothes", "None"], true, true, true, true, true, true, true, true, true, true, false]);
+{
+  // a draft saved with the old Auto (localStorage, before AN1) reads as not chosen — the default rule
+  const KEY = `rs.studio.v1.${U}.video`;
+  const mem = new Map<string, string>([[KEY, JSON.stringify({ ...T.empty("wan"), characterId: ELENA, outfit: { mode: "auto", byHand: null } })]]);
+  const g = globalThis as unknown as { localStorage?: unknown };
+  const had = g.localStorage;
+  g.localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+  T.set((x) => ({ ...x, user: null }));
+  St.begin(U, "");
+  const loaded = T.get().draft.outfit;
+  g.localStorage = had;
+  check("F a draft saved with the retired Auto reads as not chosen (mode null → the default rule)", loaded, { mode: null, byHand: null });
+}
 
 // ── G ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 section("G the prompt pane's states (CHANGES §4.1–§4.2)");
@@ -303,7 +331,7 @@ check("G Prepare's button: Prepare / Prepare again, ≈ $0.01 / ≈ $0.05, the t
   "Prepare", "Prepare again", { wan: "≈ $0.01", seedance: "≈ $0.05" }, "Gemini watches the clip and writes the prompt and the settings · ≈ $0.01, paid by the app · never the video",
 ]);
 // the renders
-state({ clip: null, characterId: ELENA, outfit: { mode: "auto", byHand: null } });
+state({ clip: null, characterId: ELENA, outfit: { mode: null, byHand: null } });
 const empty = render("empty");
 state({ outfit: { mode: "own", byHand: null } });
 const fill = render("filled 2");
@@ -484,12 +512,12 @@ check("N the phone's model line is the short one", text(phone).includes("Clips u
 // ── O ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 section("O what Run sends");
 const body = SV.runBodyOf({
-  model: WAN, clip: `${CLIP}.trim-14.mp4`, characterId: ELENA, picks, outfit: { mode: "auto", id: PICKED.outfit.id, url: PICKED.outfit.url }, note: " Same walk.  Swap the ball for a coffee cup. ",
+  model: WAN, clip: `${CLIP}.trim-14.mp4`, characterId: ELENA, picks, outfit: { mode: "pick", id: HAND.id, url: HAND.url }, note: " Same walk.  Swap the ball for a coffee cup. ",
   prompt: add, settings: { ...SV.DEFAULT_SETTINGS.wan, seed: "4242" }, voice: null,
 }, RUN2);
 check("O Wan: builtin:video, ONE run: promptOverride = the prompt as on the page, analyze:false, the character entry (asset ids + the outfit), extra = the note, the settings", [body.ref, body.body], ["builtin:video", {
   inputs: {
-    clip: `${CLIP}.trim-14.mp4`, characters: [{ characterId: ELENA, outfitId: PICKED.outfit.id, refAssets: { face: "f23", body: "b45", expressions: "e46" } }], extra: "Same walk. Swap the ball for a coffee cup.",
+    clip: `${CLIP}.trim-14.mp4`, characters: [{ characterId: ELENA, outfitId: HAND.id, refAssets: { face: "f23", body: "b45", expressions: "e46" } }], extra: "Same walk. Swap the ball for a coffee cup.",
     promptOverride: add, resolution: "480p", duration: "auto", analyze: false, ratio: "adaptive", audio: true, seed: 4242,
   },
   characterId: ELENA, id: RUN2,
@@ -498,7 +526,7 @@ const sdBody = SV.runBodyOf({ model: SD, clip: CLIP, characterId: ELENA, picks, 
 check("O Seedance: builtin:seedance, promptOverride, no analyze input (an override skips its every LLM step), ratio 9:16, the voice, None = outfitId null", [sdBody.ref, Object.keys(sdBody.body.inputs).sort(), sdBody.body.inputs.ratio, (sdBody.body.inputs.characters as { outfitId: unknown }[])[0].outfitId], [
   "builtin:seedance", ["characters", "clip", "duration", "promptOverride", "ratio", "resolution", "voice"], "9:16", null,
 ]);
-check("O the outfit signature (a change after Prepare adds the note)", [SV.outfitSigOf({ mode: "own", id: null, url: null }), SV.outfitSigOf({ mode: "auto", id: "x", url: "u" }), SV.outfitSigOf({ mode: "pick", id: null, url: "u" })], ["own", "auto:x", "pick:u"]);
+check("O the outfit signature (a change after Prepare adds the note)", [SV.outfitSigOf({ mode: "own", id: null, url: null }), SV.outfitSigOf({ mode: "pick", id: "x", url: "u" }), SV.outfitSigOf({ mode: "pick", id: null, url: "u" })], ["own", "pick:x", "pick:u"]);
 
 // ── P ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 section("P §11.1 the Copy price caps at 14 s");

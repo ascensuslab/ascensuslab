@@ -26,8 +26,10 @@ and "next to Feed". Brief, notes and patch: `opus5-changes/2026-10-17-studio/st1
   - **Inputs**: the clip (54 × 96, plays on hover with sound, the 2 px "goes in" bar, the trim line; Change ▾ → the clip
     picker: Trending (not made yet for her) · Library (clips: none today) · History · Upload); the character (a menu);
     a thumb row per slot (Face · Body · Expressions; the selected ringed, ★ badge, `+N` → the slot menu: her pictures,
-    Library…, Upload); Seedance's Voice row (≤ 3 MB, rides as a data: URI); the Outfit row (the Copy sheet's: Auto = her ★
-    default outfit, else the Haiku pick — a trending clip only —, Pick… = the Library, Own clothes, None); the Note (→
+    Library…, Upload); Seedance's Voice row (≤ 3 MB, rides as a data: URI); the Outfit row (the Copy sheet's: Pick… = the
+    Library, Own clothes, None — AN1, 2026-10-29: no Auto, no pick; the default is her ★ default outfit (Pick… with it,
+    "★ her default", Open the Library) when she has one, else None — `copyModel.outfitNowOf`; a draft saved with the old
+    Auto reads as not chosen); the Note (→
     `extra`); the Model switch with its line.
   - **The prompt pane**: Prepare ≈ $0.01 / ≈ $0.05 (outline); the status block (before / preparing with the named steps /
     prepared "Prepared with Wan 3.0 · run 5e35 · $0.0051 · Open the run" + Edited · Revert + the notes / failed / running);
@@ -52,7 +54,7 @@ and "next to Feed". Brief, notes and patch: `opus5-changes/2026-10-17-studio/st1
   CHANGES §12.2 answered: none).
 - **Run = ONE workflow run** (not a model run): `POST /api/workflows/builtin:video|seedance/run` with `clip` (the trimmed
   copy Prepare measured, else trimmed now when over the cap — Measure refuses a longer clip), `characters: [{ characterId,
-  outfitId (Auto / Pick… = the outfit's id; Own clothes / None = null), refAssets: { face, body, expressions } (asset ids,
+  outfitId (Pick… — her ★ default or the Library's — = the outfit's id; Own clothes / None = null), refAssets: { face, body, expressions } (asset ids,
   or URLs for a Library / Upload pick) }]`, `extra` = the note, **`promptOverride` = the prompt exactly as on the page**,
   **`analyze: false`** (Wan — its Gemini steps skip; Seedance has no such input: an override skips every LLM step), the
   settings, Seedance's `voice`. Then the paused prepared run is cancelled. The run shows in History (the analysis
@@ -68,8 +70,8 @@ and "next to Feed". Brief, notes and patch: `opus5-changes/2026-10-17-studio/st1
   clip input's max; the set bar's fallback caps at 14); pinned in `trending:copy-golden` R10 and `studio:ui-golden` P.
 
 ## Decisions (ST1, made, not asked)
-1. The Auto outfit pick reads a trending reel's frames — a History / Upload clip has none: Auto = her ★ default outfit,
-   else no outfit picture (the None line).
+1. ~~The Auto outfit pick reads a trending reel's frames~~ — retired 2026-10-29 (AN1): the outfit is her ★ default outfit
+   when she has one, else None, for every clip (trending, History, Upload) alike; Pick… / Own clothes / None by hand.
 2. The clip picker's Library tab: the Library holds pictures; it shows "No clips in the Library." (not drawn).
 3. Headings keep their colon ("Task:") — the text is the prompt as sent; the space / line end after it is kept, not drawn.
 4. A word-level diff marks the edits (common prefix / suffix, then an LCS of the words between); a deletion marks nothing
@@ -230,7 +232,7 @@ just use a script." Brief, notes and patch: `opus5-changes/2026-10-17-studio/st4
   the slots, in the job's @ numbering (compose's uploads(): face, body, expressions, outfit, background, props):
   - `Create me a video same as @Video1 but replace the character with the character {Name} (@Image1, @Image2, @Image3) and make her wear the outfit of @Image4.`
   - fewer pictures: the list shrinks and renumbers (`(@Image1, @Image2)`, `(@Image1)`); the outfit takes the next number;
-  - no outfit picture (Own clothes / None / Auto still reading): the outfit clause is left out;
+  - no outfit picture (Own clothes / None): the outfit clause is left out;
   - a background picked: `… and put her in the place of @ImageN.` after the outfit clause;
   - props are never named (they still ride after the background); the Note, when there is one, closes it as typed;
   - a man: "him". {Name} = the character's name as shown.

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { paymentsEnabled } from "@/lib/flags";
+import { BRAND } from "@/lib/brand";
 
 // Start a credit-pack purchase: pending txn → NOWPayments hosted invoice.
 // The client sends ONLY a packId — price and credits are re-read from the
@@ -58,7 +59,7 @@ export async function POST(req: NextRequest) {
         price_amount: Number(pack.usd),
         price_currency: "usd",
         order_id: txn.id, // ← how the IPN webhook finds this txn
-        order_description: `Realstagram credits — ${pack.id} (${pack.credits})`,
+        order_description: `${BRAND.name} credits — ${pack.id} (${pack.credits})`,
         ipn_callback_url: `${appUrl}/api/webhooks/nowpayments`,
         success_url: `${appUrl}/credits?status=success`,
         cancel_url: `${appUrl}/credits?status=cancel`,

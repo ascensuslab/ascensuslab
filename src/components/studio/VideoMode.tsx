@@ -9,13 +9,13 @@
 // bar above the tab bar; the pickers are sheets; Run moves you to Stage.
 
 import Link from "next/link";
+import { BRAND } from "@/lib/brand";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { characterAvatar, type JobRole } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { posterUrlOf } from "@/lib/poster";
-import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { workflowRunOf } from "@/lib/jobs";
 import { runWorkflow } from "@/lib/workflows/client";
 import { useKeyMeta } from "@/components/shell/KeyMeta";
@@ -25,9 +25,8 @@ import { useKeyBalance } from "@/components/playground/usePlaygroundData";
 import { useModelRuns } from "@/components/playground/useModelRuns";
 import { useModelFavourites } from "@/components/playground/useFavourites";
 import { favouritesFirst } from "@/components/playground/catalogView";
-import { pickOf, usePicks } from "@/components/trending/copy/useCopyData";
 import { CS_COPY, OUTFIT_MODES, clock, outfitWords, type OutfitMode } from "@/components/trending/copy/copyModel";
-import { STUDIO_MODELS, autoOutfitOf, studioModelOf, type StudioKey, type StudioModel, type TokenSlot } from "@/components/studio/prepareView";
+import { STUDIO_MODELS, studioModelOf, type StudioKey, type StudioModel, type TokenSlot } from "@/components/studio/prepareView";
 import {
   MAX_PROPS, SLOT_ROLES, STUDIO_COPY, THUMB_W, THUMB_W_PHONE, clipLinesOf, phoneTabsOf, priceOf, propLabelValid, quoteFromEstimate, rateFromEstimate, type RateQuote, refusalOf, sessionOf, settingsRows, slotMenuOf, slotRowOf,
   slotTokensOf, stageHasTwo, stageLightboxItemsOf, stageOf, statusOf, sentSecondsOf, outfitSigOf, videoExtrasOf, videoTokenThumbsOf, wanTokensOf, type PhonePane, type SettingRow, type StageRun,
@@ -194,7 +193,7 @@ function useRate(m: StudioModel, resolution: string, characterId: string | null)
     let on = true;
     const t = setTimeout(() => {
       runWorkflow(m.workflow, {
-        inputs: { clip: "https://storage.realstagram.ai/estimate/stand-in.mp4", characters: [{ characterId }], resolution, ...(m.key === "wan" ? { analyze: false } : {}) },
+        inputs: { clip: `${BRAND.storageUrl}/estimate/stand-in.mp4`, characters: [{ characterId }], resolution, ...(m.key === "wan" ? { analyze: false } : {}) },
         characterId,
         dryRun: true,
       })
@@ -220,7 +219,6 @@ function useVideo() {
   const d = s.draft;
   const m = studioModelOf(d.model) ?? STUDIO_MODELS[0];
   const c = St.characterOf(d.characterId);
-  usePicks();
   const st = d.settings[m.key];
   const { rate, quote } = useRate(m, st.resolution, c?.id ?? null);
   const { meta } = useKeyMeta();
@@ -239,8 +237,8 @@ function useVideo() {
     prep: d.prep,
     prepared: d.prepared,
     edited,
-    // an Auto pick still reading is not a change (the preparation dressed her from what was there)
-    outfitSig: outfit.mode === "auto" && !outfit.id && !outfit.url ? (d.prepared?.outfitSig ?? "") : outfitSigOf(outfit),
+    // the default outfit before her characters are read is not a change (the preparation dressed her from what was there)
+    outfitSig: d.outfit.mode === null && !c ? (d.prepared?.outfitSig ?? "") : outfitSigOf(outfit),
     running: running && run ? { runId: run.runId, cancelledPrepared: !!d.prepared?.cancelled } : null,
     runFailed: run?.status === "failed" ? { runId: run.runId, words: run.error ?? "" } : null,
     opened: d.opened
@@ -596,17 +594,11 @@ function VoiceRow({ v }: { v: V }) {
 }
 
 function OutfitSection({ v, phone }: { v: V; phone: boolean }) {
-  const { d, c, m } = v;
-  const mode = d.outfit.mode;
+  const { d, m } = v;
+  // AN1 (2026-10-29): Pick… · Own clothes · None — the default rule (her ★ default outfit, else None) until a mode is chosen
+  const now = St.outfitNow(d);
+  const mode = now.mode;
   const labels = phone ? CS_COPY.modesPhone : CS_COPY.modes;
-  const def = c?.default_outfit ? { id: c.default_outfit.id, url: c.default_outfit.url, name: displayNameOf(c.default_outfit) } : null;
-  const pick = d.clip?.reelId && d.characterId ? pickOf(d.clip.reelId, d.characterId) : null;
-  const auto = autoOutfitOf(def, pick);
-  // Auto with no default of hers: the pick starts once there is a trending clip (the Copy sheet's rule)
-  const needs = mode === "auto" && !def && !!d.clip?.reelId && !!d.characterId && !pick;
-  useEffect(() => {
-    if (needs) St.autoPickIfNeeded();
-  }, [needs]);
   const pic = (o: { url: string; name: string } | null) => (
     <div className={`sv-ofit${o ? " on" : ""}`}>
       {o && (
@@ -616,46 +608,15 @@ function OutfitSection({ v, phone }: { v: V; phone: boolean }) {
     </div>
   );
   let block: ReactNode;
-  if (mode === "auto" && !d.clip) block = <span className="sv-line">{STUDIO_COPY.outfitWait}</span>;
-  else if (mode === "auto" && auto.kind === "default") {
-    block = (
-      <div className="sv-auto" data-pick="default">
-        {pic(auto.outfit)}
-        <div className="tx">
-          <span className="h">{CS_COPY.pickedHead(auto.outfit.name)}</span>
-          <span className="r mute">★ {STUDIO_COPY.starBadge}</span>
-        </div>
-      </div>
-    );
-  } else if (mode === "auto" && !d.clip?.reelId) {
-    // not drawn: Auto reads a trending reel's frames — a clip from History or an upload has none to read
-    block = <span className="sv-line">{STUDIO_COPY.outfitNone}</span>;
-  } else if (mode === "auto" && auto.kind === "pick") {
-    const p = auto.pick;
-    const w = outfitWords("auto", p, null);
-    block = (
-      <div className="sv-auto" data-pick={p?.kind ?? "reading"}>
-        {pic(p?.kind === "picked" ? p.outfit : null)}
-        <div className="tx">
-          <span className="h">{p?.kind === "picked" ? CS_COPY.pickedHead(p.outfit.name) : w.head}</span>
-          <span className={`r${w.muted ? " mute" : ""}`}>{w.line}</span>
-          <div className="again">
-            <button type="button" className="sv-ol sm" disabled={!p || p.kind === "reading"} onClick={St.tryAgain} data-try-again>
-              {CS_COPY.tryAgain}
-            </button>
-            <span className="cost">{phone ? CS_COPY.pickCostPhone : CS_COPY.pickCost}</span>
-          </div>
-        </div>
-      </div>
-    );
-  } else if (mode === "pick") {
-    const h = d.outfit.byHand;
+  if (mode === "pick") {
+    const h = now.outfit;
+    const w = outfitWords("pick", h, now.isDefault);
     block = h ? (
-      <div className="sv-auto" data-pick="hand">
+      <div className="sv-auto" data-pick={now.isDefault ? "default" : "hand"}>
         {pic(h)}
         <div className="tx">
-          <span className="h">{CS_COPY.byHandHead(h.name)}</span>
-          <span className="r mute">{CS_COPY.byHandLine}</span>
+          <span className="h">{w.head}</span>
+          <span className="r mute">{w.line}</span>
           <div className="again">
             <button type="button" className="sv-ol sm" onClick={St.openOutfits} data-open-library>
               {CS_COPY.openLibrary}
@@ -676,9 +637,9 @@ function OutfitSection({ v, phone }: { v: V; phone: boolean }) {
     <section className="sv-sec" data-section="outfit">
       <div className="sv-hd">
         <span className="l">{STUDIO_COPY.outfit}</span>
-        {mode !== "own" && mode !== "none" && <span className="tok">{v.toks.outfit ?? m.tokens.outfit}</span>}
+        {mode === "pick" && <span className="tok">{v.toks.outfit ?? m.tokens.outfit}</span>}
       </div>
-      <div className="sv-seg four" role="radiogroup" aria-label={STUDIO_COPY.outfit}>
+      <div className="sv-seg three" role="radiogroup" aria-label={STUDIO_COPY.outfit}>
         {OUTFIT_MODES.map((k: OutfitMode) => (
           <button key={k} type="button" role="radio" aria-checked={mode === k} className={`${mode === k ? "on" : ""}${k === "own" ? " own" : ""}`} onClick={() => St.setOutfitMode(k)} data-mode={k}>
             {labels[k]}

@@ -11,6 +11,7 @@
 // custom takes the "mark" item (a media list with marks, docs/MCP_CHEATSHEET.md).
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { BRAND } from "@/lib/brand";
 import { answer } from "@/lib/mcp/tools/read";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import { PresentInput, REVIEW_KINDS, REVIEW_LIMITS, REVIEW_STATUSES, Settings, isUuid } from "@/lib/reviews/types";
@@ -106,7 +107,7 @@ export function registerReviews(server: McpServer, ctx: McpCtx): void {
     {
       title: "Present a review",
       description:
-        "A page in the app (Realstagram › Reviews › the review, at /reviews/<id>) that shows media for the owner to mark: sources to pick, a plan to approve, " +
+        `A page in the app (${BRAND.name} › Reviews › the review, at /reviews/<id>) that shows media for the owner to mark: sources to pick, a plan to approve, ` +
         `a run's results, before / after pairs, or a custom list (ranks, picks, or Good · Needs fix · Skip + a note per item). ${LOOP} ` +
         'Answers {review_id, number, url, status: "waiting"}; get_review reads the marks. Every shape is checked first (every problem ' +
         "listed, nothing saved). Free.",

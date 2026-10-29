@@ -1,13 +1,13 @@
-// The wardrobe's one-line descriptions — the PURE part (slice H4 addendum, 2026-10-14; migration
-// supabase/phase-bb-wardrobe-descriptions.sql). Daniel: "we obviously can't feed the images, so maybe we can just work with
-// descriptions of images" and "we have the tags though … but sure do descriptions too" → LABELS FIRST:
-//   - an outfit with phase-al `labels` gets its line DERIVED, free (descriptionOfLabels: the garments, then the vibe, then
-//     the settings, trimmed to 120 at a separator; description_model "labels", cost 0);
-//   - only an outfit with no labels gets a Claude Haiku 5.5 call (wardrobeDescribeServer.ts), which answers the labels
-//     in the MCP's shape (LABEL_SHAPE_WORDS — the wardrobe_label tool's words) AND the line, in one call.
-// The outfit pick sends its candidates as `id · description` (no wardrobe pictures). The Copy sheet names an outfit by
-// displayNameOf (the description, else labels.name humanized, else the file name). No server import: the client reads
-// displayNameOf; the goldens read all of it.
+// The wardrobe's one-line descriptions — PURE (slice H4 addendum, 2026-10-14; migration
+// supabase/phase-bb-wardrobe-descriptions.sql). Since AN1 (2026-10-29 — Daniel: "We don't need the guessing of the
+// outfits": the outfit pick and the model-written describe are gone, no model is called for the wardrobe) the line is
+// only ever DERIVED from an outfit's phase-al `labels`, free (descriptionOfLabels: the garments, then the vibe, then the
+// settings, trimmed to 120 at a separator; description_model "labels", cost 0): written when an outfit is saved with
+// labels (save_to_wardrobe — derivedColumnsOf) and re-derived on every labels write (wardrobeServer.writeWardrobeLabels).
+// An upload without labels has no line; a line written from the picture before AN1 is kept.
+// The sheets and the Studio name an outfit by displayNameOf (the description, else labels.name humanized, else the file
+// name). LABEL_SHAPE_WORDS is the wardrobe_label tool's shape (re-exported by mcp/tools/manage.ts). No server import:
+// the client reads displayNameOf; the golden (npm run wardrobe:labels-golden) reads all of it.
 
 /** The label shape, verbatim from Daniel's labelling run (moved here from mcp/tools/manage.ts, which re-exports it). */
 export const LABEL_SHAPE_WORDS =
@@ -40,11 +40,6 @@ export function cutAt(line: string, max = DESCRIPTION_MAX): string {
   return s.slice(0, max).trim();
 }
 
-/** The model's line as stored: one line, no trailing full stop, ≤ 120 (cut at a separator); "" = none. */
-export function oneLine(s: unknown): string {
-  return cutAt(str(s).replace(/[.!]+$/, "").trim());
-}
-
 /** The line derived from phase-al labels — "white cropped crewneck sweatshirt, black biker shorts · cozy loungewear ·
  *  home, street day, gym": the garments, then the vibe, then the settings, trimmed to 120 at a separator (the settings go
  *  first, then the vibe, then garments from the end). No garments → labels.name humanized stands in. null = nothing to
@@ -69,63 +64,19 @@ export function displayNameOf(w: { name?: string | null; description?: string | 
   return d.length > DISPLAY_MAX ? `${d.slice(0, DISPLAY_MAX - 1).trimEnd()}…` : d;
 }
 
-/** The line a candidate is offered by in the pick: the stored description, else the one its labels give, else its name. */
-export function pickLineOf(w: { name?: string | null; description?: string | null; labels?: Obj | null }): string {
-  return str(w.description) || descriptionOfLabels(w.labels) || (str(w.labels?.name) ? humanize(str(w.labels!.name)) : "") || str(w.name) || "Outfit";
+/** The four description columns an outfit saved WITH labels gets in its insert (free — the derived line, "labels", now,
+ *  $0); {} when it is not an outfit or its labels give no line (an outfit without labels has no description). */
+export function derivedColumnsOf(
+  kind: string,
+  labels: unknown,
+  now: string,
+): { description: string; description_model: string; described_at: string; description_cost_usd: number } | Record<string, never> {
+  const line = kind === "outfit" ? descriptionOfLabels(labels) : null;
+  return line ? { description: line, description_model: DERIVED_MODEL, described_at: now, description_cost_usd: 0 } : {};
 }
 
-// ── the describe call's words + shape (wardrobeDescribeServer.ts sends them; the golden pins them) ──
-export const DESCRIBE_INSTRUCTION =
-  "Describe this outfit picture for a wardrobe. " +
-  `labels: its structured description in this shape: ${LABEL_SHAPE_WORDS}; every value lowercase; garments name each piece with its colour and material. ` +
-  `description: ONE line of at most ${DESCRIPTION_MAX} characters, garment-first — the pieces with their colours and materials, then the footwear when it shows — ` +
-  'no brand names, no person, no full stop. Example: "white ribbed tee, light denim shorts, white sneakers".';
-export const DESCRIBE_MAX_TOKENS = 700;
-const S = { type: "string" } as const;
-const A = { type: "array", items: { type: "string" } } as const;
-export const LABEL_KEYS = ["name", "category", "folder", "garments", "footwear", "accessories", "colors", "vibe", "settings", "season", "coverage", "tags", "quality", "notes", "set"] as const;
-const ARRAY_KEYS = new Set(["garments", "accessories", "colors", "settings", "season", "tags"]);
-export const DESCRIBE_SCHEMA = {
-  type: "object",
-  properties: {
-    labels: {
-      type: "object",
-      properties: Object.fromEntries(LABEL_KEYS.map((k) => [k, ARRAY_KEYS.has(k) ? A : S])),
-      required: [...LABEL_KEYS],
-      additionalProperties: false,
-    },
-    description: S,
-  },
-  required: ["labels", "description"],
-  additionalProperties: false,
-} as const;
-
-/** The model's answer → { labels (lowercased, empty values left out), description } — the line falls back to the one
- *  the labels give; null = nothing usable. */
-export function readDescribeAnswer(text: string): { labels: Obj; description: string } | null {
-  let a: unknown;
-  try {
-    a = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  if (!a || typeof a !== "object") return null;
-  const raw = (a as Obj).labels;
-  const labels: Obj = {};
-  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-    for (const k of LABEL_KEYS) {
-      const v = (raw as Obj)[k];
-      if (ARRAY_KEYS.has(k)) {
-        const xs = list(v).map((x) => x.toLowerCase());
-        if (xs.length) labels[k] = xs;
-      } else if (str(v)) labels[k] = str(v).toLowerCase();
-    }
-  }
-  const description = oneLine((a as Obj).description) || descriptionOfLabels(labels) || "";
-  return description ? { labels, description } : null;
+/** An item as an answer gives it (save_to_wardrobe): `description` / `description_model` only when it has a line. */
+export function withLineOnly<T extends { description?: string | null; description_model?: string | null }>(item: T): T {
+  if (str(item.description)) return item;
+  return Object.fromEntries(Object.entries(item).filter(([k]) => k !== "description" && k !== "description_model")) as T;
 }
-
-/** an item to describe: no description yet (or `force`) */
-export const needsDescription = (w: { description?: string | null }, force = false): boolean => force || !str(w.description);
-/** labels worth deriving from */
-export const hasLabels = (w: { labels?: Obj | null }): boolean => !!w.labels && Object.keys(w.labels).length > 0 && descriptionOfLabels(w.labels) !== null;

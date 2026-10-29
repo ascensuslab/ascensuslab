@@ -1,15 +1,14 @@
 "use client";
 
-// The Copy sheet's data (slice H2, 2026-10-14 — CHANGES §4 "Behaviour and rules"). Reads only, except the outfit pick
-// (the one named call that spends before Queue — Claude Haiku 5.5, "under $0.01") and Queue itself.
-//   useCopyCharacters   the user's characters (the characters list through the client cache)
+// The Copy sheet's data (slice H2, 2026-10-14 — CHANGES §4 "Behaviour and rules"). Reads only, except Queue itself (AN1,
+// 2026-10-29: the outfit pick is gone — nothing else spends, nothing fires before Queue).
+//   useCopyCharacters   the user's characters (the characters list through the client cache), each with her ★ default
+//                       outfit (AN1: the sheet's default — copyModel.outfitNowOf)
 //   useWorkflowChoices  `Video · Wan 3.0` + the saved workflows that take a clip and a character, each with its presets
 //   useKeyBalance       what is left on the active Atlas key (the Workflows Run popover's read) — null = unknown
 //   usePrice            the copy-run route's dry run of ONE run for a workflow / preset / character (cached by that key,
 //                       debounced 250 ms) — the sheet folds it per reel (copyModel.priceOf)
 //   useReelContext      GET /api/trending/copy-run?id= — a reel's making part (For, done, copies, Added by …), cached
-//   picks               a module store of the outfit picks by reel + character (the lightbox re-targets the sheet and
-//                       comes back: a pick that landed stays; the route reuses a pick it already made)
 //   inputs              a module store of the sheet's inputs (H4: collapse, don't close — see the block)
 //   queueCopy / markReel  Queue · the For row's Done / Retire
 
@@ -19,7 +18,8 @@ import { getLibrary, type LibraryCard, type PresetCard } from "@/lib/workflows/c
 import { useKeyMeta } from "@/components/shell/KeyMeta";
 import { loadAtlasBalancesIfStale, useAtlasBalances } from "@/lib/useAtlasBalances";
 import type { TrendingCopy } from "@/lib/trending/types";
-import { CS_COPY, copyInputsOf, type DryPrice, type OutfitMode, type PickState } from "@/components/trending/copy/copyModel";
+import { displayNameOf } from "@/lib/wardrobeDescribe";
+import { copyInputsOf, type DryPrice, type OutfitMode, type OutfitRef } from "@/components/trending/copy/copyModel";
 
 type Obj = Record<string, unknown>;
 
@@ -32,13 +32,25 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 // ── characters ──
-export type CopyCharacter = { id: string; name: string; avatar: string | null };
+/** `outfit`: her ★ default outfit (the server embeds default_outfit_id's item), null = none (AN1: the sheet's default) */
+export type CopyCharacter = { id: string; name: string; avatar: string | null; outfit: OutfitRef | null };
 export function useCopyCharacters(): CopyCharacter[] | null {
   const [list, setList] = useState<CopyCharacter[] | null>(null);
   useEffect(() => {
     let on = true;
     fetchCharacters()
-      .then((cs) => on && setList(cs.map((c) => ({ id: c.id, name: c.name, avatar: characterAvatar(c) }))))
+      .then(
+        (cs) =>
+          on &&
+          setList(
+            cs.map((c) => ({
+              id: c.id,
+              name: c.name,
+              avatar: characterAvatar(c),
+              outfit: c.default_outfit ? { id: c.default_outfit.id, url: c.default_outfit.url, name: displayNameOf(c.default_outfit) } : null,
+            })),
+          ),
+      )
       .catch(() => on && setList([]));
     return () => {
       on = false;
@@ -193,59 +205,9 @@ export function useReelContext(id: string | null): ReelContext | null {
   return got && got.id === id ? got.ctx : null;
 }
 
-// ── the outfit picks ──
-const PICKS = new Map<string, PickState>();
-const pickSubs = new Set<() => void>();
-let pickV = 0;
-const pickBump = () => {
-  pickV++;
-  for (const f of pickSubs) f();
-};
-export const pickKey = (reelId: string, characterId: string) => `${reelId}|${characterId}`;
-export const pickOf = (reelId: string, characterId: string | null): PickState | null => (characterId ? (PICKS.get(pickKey(reelId, characterId)) ?? null) : null);
-
-/** the one paid call before Queue (see the header): `again` = Try again (the route excludes what it offered before) */
-export function requestPick(reelId: string, characterId: string, again = false): void {
-  const k = pickKey(reelId, characterId);
-  if (PICKS.get(k)?.kind === "reading") return;
-  if (!again && PICKS.has(k)) return;
-  PICKS.set(k, { kind: "reading" });
-  pickBump();
-  void call<{ pick_id: string | null; outfit_id: string | null; outfit?: { id: string; name: string; url: string }; reason: string; frames?: string[] }>("/api/trending/outfit-pick", {
-    method: "POST",
-    body: JSON.stringify({ reel_id: reelId, character_id: characterId, ...(again ? { again: true } : {}) }),
-  })
-    .then((a) => {
-      PICKS.set(k, a.outfit_id && a.outfit ? { kind: "picked", pickId: a.pick_id ?? "", outfit: a.outfit, reason: a.reason, frames: a.frames ?? [] } : { kind: "failed", reason: a.reason });
-      pickBump();
-    })
-    .catch((e: unknown) => {
-      // H4: the route's own words (the day's cap, a gone reel, …); only no words (the network, a non-JSON answer) reads
-      // "Couldn't reach the server — try again."
-      PICKS.set(k, { kind: "failed", reason: pickFailureWords(e) });
-      pickBump();
-    });
-}
-/** a thrown pick request → the line the sheet shows (pure; the golden reads it) */
-export function pickFailureWords(e: unknown): string {
-  const words = (e as { words?: unknown } | null)?.words === true && e instanceof Error ? e.message.trim() : "";
-  return words || CS_COPY.pickUnreachable;
-}
-/** re-render on any pick change */
-export function usePicks(): number {
-  return useSyncExternalStore(
-    (f) => {
-      pickSubs.add(f);
-      return () => pickSubs.delete(f);
-    },
-    () => pickV,
-    () => 0,
-  );
-}
-
 // ── the sheet's inputs (H4, Daniel: "so I can go back and forth with that sidebar and look at the reel again without
 // losing the input info") ──
-// A module store like PICKS / PRICES: the sheet reads it on mount and writes it on every change, so collapsing the set
+// A module store like PRICES: the sheet reads it on mount and writes it on every change, so collapsing the set
 // sheet / going Back to Details and reopening finds everything as left, until the context ends. Keys: `set:<the reel ids,
 // sorted>` (Select's sheet — one set at a time, a new key replaces the old) and `one:<reel id>` (the lightbox).
 // Restore: the newest entry of the mode gives the SHARED settings (workflow, character, outfit mode, the outfit picked by
@@ -258,14 +220,15 @@ export type Hand = { id: string; name: string; url: string };
 export type SheetInputs = {
   choiceKey: string | null;
   charPicked: string | null;
-  outfitMode: OutfitMode;
+  /** AN1: null = not chosen yet — the default rule (copyModel.outfitNowOf: her ★ default outfit, else None) */
+  outfitMode: OutfitMode | null;
   rowMode: Record<string, OutfitMode>;
   byHand: Hand | null;
   rowHand: Record<string, Hand>;
   notes: Record<string, string>;
   removed: Record<string, true>;
 };
-export const EMPTY_INPUTS: SheetInputs = { choiceKey: null, charPicked: null, outfitMode: "auto", rowMode: {}, byHand: null, rowHand: {}, notes: {}, removed: {} };
+export const EMPTY_INPUTS: SheetInputs = { choiceKey: null, charPicked: null, outfitMode: null, rowMode: {}, byHand: null, rowHand: {}, notes: {}, removed: {} };
 type Scope = "one" | "set";
 const INPUTS = new Map<string, SheetInputs>();
 const inputsEpoch: Record<Scope, number> = { one: 0, set: 0 };
@@ -325,7 +288,7 @@ export function useInputsEpoch(mode: Scope): number {
 }
 
 // ── Queue, the marks ──
-export type QueueItem = { reel_id: string; outfit: { mode: OutfitMode; outfit_id: string | null; pick_id: string | null }; note: string };
+export type QueueItem = { reel_id: string; outfit: { mode: OutfitMode; outfit_id: string | null }; note: string };
 export type QueueAnswer = { run_id: string; items: { reel_id: string; run_id: string }[] };
 export function queueCopy(o: { ref: string; presetId: string | null; characterId: string; items: QueueItem[] }): Promise<QueueAnswer> {
   return call<QueueAnswer>("/api/trending/copy-run", {

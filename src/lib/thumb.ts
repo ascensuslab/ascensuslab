@@ -5,11 +5,14 @@
 // used as a generation input must keep the ORIGINAL url.
 
 import type { SyntheticEvent } from "react";
+import { BRAND } from "@/lib/brand";
 
 // mirrors CardMedia's VIDEO_URL_RE (kept local — CardMedia imports us)
 const VIDEO_RE = /\.(mp4|webm)(\?|$)/i;
 
-const STORAGE = "https://storage.realstagram.ai";
+// the public storage host (BR1: BRAND.storageUrl — the same value on the server and in the browser, so a server-rendered
+// thumb and the hydrated one agree; it ignored CLOUDFLARE_R2_PUBLIC_URL before, and still does)
+const STORAGE = BRAND.storageUrl;
 const PREFIX_RE = /\/cdn-cgi\/image\/[^/]+/;
 
 /** Standard widths only — a small set keeps the edge cache hot and the

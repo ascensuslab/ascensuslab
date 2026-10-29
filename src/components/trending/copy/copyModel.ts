@@ -3,10 +3,13 @@
 // No React, no network: CopySheet.tsx, the Lightbox's making part, the copy-run route (the run items) and
 // scripts/trending-copy-golden.mts read it.
 //   - CS_COPY: §4's copy table, verbatim (and the few words §10 / the plan add — marked)
-//   - the four outfit modes → the run item's `characters` entry (CharacterPick, src/lib/workflows/nodes/character.ts:
-//     outfitId absent = the character's DEFAULT outfit, null = none): auto / pick → the outfit's id; own clothes AND none →
+//   - the three outfit modes → the run item's `characters` entry (CharacterPick, src/lib/workflows/nodes/character.ts:
+//     outfitId absent = the character's DEFAULT outfit, null = none): pick → the outfit's id; own clothes AND none →
 //     outfitId null (see runItemOf: the engine has no third state — absent would put the default outfit on, which "No
 //     outfit reference" is not)
+//   - AN1 (2026-10-29, Daniel: "We don't need the guessing of the outfits"): no Auto, no outfit pick — the outfit is
+//     Pick… · Own clothes · None, and THE default rule (outfitNowOf, the Copy sheet's and the Studio's) is her ★ default
+//     outfit when she has one (Pick… with that outfit), else None
 //   - the price: the run route's DRY RUN of one run (its estimate steps) folded by the Run popover's own maths
 //     (popoverView.estimateLines — never a second price formula), each reel re-priced on the seconds it sends (its length,
 //     capped at the clip input's max: a longer reel is trimmed to its first 14 s — plan, call 3); the sheet's labels
@@ -41,48 +44,30 @@ export const CS_COPY = {
   rowNoteLabel: (handle: string) => `Note to the agent for ${handle}`,
   remove: "Remove from the set",
   removeOf: (handle: string) => `Remove ${handle} from the set`,
-  modes: { auto: "Auto", pick: "Pick…", own: "Own clothes", none: "None" },
-  /** the phone's control (§8: `Auto` · `Pick…` · `Own` · `None`) */
-  modesPhone: { auto: "Auto", pick: "Pick…", own: "Own", none: "None" },
-  rowModes: { auto: "Auto", pick: "Picked by hand", own: "Own clothes", none: "No outfit" },
-  rowModeTip: "Auto · Pick… · Own clothes · None, for this reel only",
+  modes: { pick: "Pick…", own: "Own clothes", none: "None" },
+  /** the phone's control (§8: `Pick…` · `Own` · `None` — AN1: Auto gone) */
+  modesPhone: { pick: "Pick…", own: "Own", none: "None" },
+  /** AN1: Pick… reads "Picked" (was "Picked by hand": her ★ default is picked too, not by hand) */
+  rowModes: { pick: "Picked", own: "Own clothes", none: "No outfit" },
+  rowModeTip: "Pick… · Own clothes · None, for this reel only",
   thisReelOnly: "this reel only",
   modeText: {
     pick: "Pick from her wardrobe in the Library.",
     own: "She keeps the clothes from the reel.",
     none: "No outfit reference. Wan follows the prompt.",
   },
-  modeHintAuto: "Haiku 5.5 picks one per reel from 6 of its frames · under $0.01 each.",
   modeHintPick: "One outfit from the Library for every reel.",
   openLibrary: "Open the Library",
-  readingHead: "Haiku 5.5 is reading 6 frames",
-  readingLine: "Matching the reel to her wardrobe.",
-  pickedHead: (outfit: string) => `Auto · ${outfit}`,
   byHandHead: (outfit: string) => `Picked · ${outfit}`,
   byHandLine: "Chosen by hand in the Library.",
-  pickCost: "Outfit pick · Haiku 5.5 · under $0.01",
-  pickCostPhone: "Haiku 5.5 · under $0.01",
-  tryAgain: "Try again",
-  /** §10 / plan call 2: the pick failed — the fallback when a failure carries no words of its own */
-  couldntPick: "Couldn't pick an outfit.",
-  /** H4 (Daniel: "I don't know if it couldn't pick because of an error or because of just not being able to pick"): a
-   *  failed pick says why — the route writes these on its outfit_picks row and answers them as the reason */
-  pickNone: "Haiku 5.5 didn't pick one — try again or pick by hand.",
-  pickFailed: "The outfit pick failed (Haiku 5.5) — try again.",
-  pickFrames: "The reel's frames couldn't be read — try again.",
-  pickNoOutfits: "No outfits in the Library yet — add some, or choose Own clothes.",
-  /** the route's unexpected failure (a read that failed — the cause is in the log) */
-  pickServer: "The outfit pick failed — try again.",
-  /** the route answered no words (a network failure, a non-JSON answer) */
-  pickUnreachable: "Couldn't reach the server — try again.",
+  /** AN1: the line under her ★ default outfit (the Studio's "★ her default") */
+  defaultLine: "★ her default",
   /** H4 (Daniel: "make it the collapse icon, so it doesn't look like the settings are lost") */
   collapse: "Collapse",
   collapseTip: "Collapse — your settings stay",
   copies: (n: number, length: string) => `${n} ${n === 1 ? "copy" : "copies"} · ${length} of video`,
   queue: "Queue",
   hint: "Queue is the only step that spends. Each copy lands in History, then in the Feed.",
-  waiting: (n: number) => `Waiting for ${n} outfit ${n === 1 ? "pick" : "picks"}. Queue is the only step that spends.`,
-  waitingPhone: (n: number) => `Waiting for ${n} outfit ${n === 1 ? "pick" : "picks"}.`,
   over: (balance: string) => `More than the ${balance} left on your key.`,
   firstN: (n: number) => `Queue the first ${n}`,
   cut: "not in this run",
@@ -117,9 +102,9 @@ export const CS_COPY = {
   keysOne: "i · c · esc",
 } as const;
 
-export type OutfitMode = "auto" | "pick" | "own" | "none";
-export const OUTFIT_MODES: readonly OutfitMode[] = ["auto", "pick", "own", "none"];
-/** a row's mode button cycles (CHANGES §4 item 5: Auto → Picked by hand → Own clothes → No outfit) */
+export type OutfitMode = "pick" | "own" | "none";
+export const OUTFIT_MODES: readonly OutfitMode[] = ["pick", "own", "none"];
+/** a row's mode button cycles (CHANGES §4 item 5, AN1: Picked → Own clothes → No outfit) */
 export const nextMode = (m: OutfitMode): OutfitMode => OUTFIT_MODES[(OUTFIT_MODES.indexOf(m) + 1) % OUTFIT_MODES.length];
 
 // ── lengths and money ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -217,38 +202,31 @@ export function overOf(p: PriceView, balance: number | null): { over: boolean; f
   return { over, fit: over ? firstThatFit(p.perReelKey, balance) : p.perReelKey.length };
 }
 
-// ── the states ──────────────────────────────────────────────────────────────────────────────────────────────────────
-export type PickState =
-  | { kind: "reading" }
-  | { kind: "picked"; pickId: string; outfit: { id: string; name: string; url: string }; reason: string; frames: string[] }
-  | { kind: "failed"; reason: string };
-
-/** Queue waits (CHANGES §4 "Picking", §10 / plan call 2): every Auto reel needs its pick landed; a failed pick holds its
- *  reel until something is picked. → the count still waiting (the hint names it). */
-export function waitingOf(reels: readonly { mode: OutfitMode; pick: PickState | null; byHand?: string | null }[]): number {
-  return reels.filter((r) => (r.mode === "auto" && r.pick?.kind !== "picked") || (r.mode === "pick" && !r.byHand)).length;
+// ── the outfit (AN1, 2026-10-29: Pick… · Own clothes · None — no Auto, no pick) ─────────────────────────────────────
+/** an outfit as the sheet and the Studio hold it: the wardrobe item's id, its picture, its name (displayNameOf) */
+export type OutfitRef = { id: string; url: string; name: string };
+/** THE default rule (AN1 — the Copy sheet's and the Studio's Video mode's): nothing chosen yet (`mode` null) → her ★
+ *  default outfit when she has one (Pick… with that outfit), else None. A mode chosen stays; Pick… with no outfit picked
+ *  by hand wears her ★ default (none when she has none). `isDefault`: the outfit worn is her ★ default. Pure. */
+export function outfitNowOf(mode: OutfitMode | null, byHand: OutfitRef | null, def: OutfitRef | null): { mode: OutfitMode; outfit: OutfitRef | null; isDefault: boolean } {
+  if (mode === null) return def ? { mode: "pick", outfit: def, isDefault: true } : { mode: "none", outfit: null, isDefault: false };
+  const outfit = mode === "pick" ? (byHand ?? def) : null;
+  return { mode, outfit, isDefault: !!outfit && !!def && outfit.id === def.id };
 }
 
-/** the footer's state: queued (after Queue), nothing (every reel removed), refused (over the balance), waiting (picks),
- *  ready */
-export type FooterState = "queued" | "nothing" | "refused" | "waiting" | "ready";
-export function footerOf(o: { queued: boolean; n: number; over: boolean; waiting: number }): FooterState {
+/** the footer's state: queued (after Queue), nothing (every reel removed), refused (over the balance), ready (AN1: no
+ *  "waiting" — there is no pick to wait for) */
+export type FooterState = "queued" | "nothing" | "refused" | "ready";
+export function footerOf(o: { queued: boolean; n: number; over: boolean }): FooterState {
   if (o.queued) return "queued";
   if (o.n === 0) return "nothing";
   if (o.over) return "refused";
-  if (o.waiting > 0) return "waiting";
   return "ready";
 }
-export const hintOf = (f: FooterState, waiting: number): string => (f === "waiting" ? CS_COPY.waiting(waiting) : CS_COPY.hint);
 
-/** "Auto · White tee + denim shorts" + the reason, or the reading words, a failed pick's own words (H4), or the mode's line */
-export function outfitWords(mode: OutfitMode, pick: PickState | null, byHand: { name: string } | null): { head: string; line: string; muted: boolean } {
-  if (mode === "auto") {
-    if (!pick || pick.kind === "reading") return { head: CS_COPY.readingHead, line: CS_COPY.readingLine, muted: true };
-    if (pick.kind === "failed") return { head: CS_COPY.rowModes.auto, line: pick.reason.trim() || CS_COPY.couldntPick, muted: true };
-    return { head: CS_COPY.pickedHead(pick.outfit.name), line: pick.reason, muted: false };
-  }
-  if (mode === "pick") return byHand ? { head: CS_COPY.byHandHead(byHand.name), line: CS_COPY.byHandLine, muted: true } : { head: CS_COPY.rowModes.pick, line: CS_COPY.modeText.pick, muted: true };
+/** "Picked · White tee + denim shorts" + "★ her default" / "Chosen by hand in the Library.", or the mode's line */
+export function outfitWords(mode: OutfitMode, outfit: { name: string } | null, isDefault = false): { head: string; line: string; muted: boolean } {
+  if (mode === "pick") return outfit ? { head: CS_COPY.byHandHead(outfit.name), line: isDefault ? CS_COPY.defaultLine : CS_COPY.byHandLine, muted: true } : { head: CS_COPY.rowModes.pick, line: CS_COPY.modeText.pick, muted: true };
   return { head: CS_COPY.rowModes[mode], line: CS_COPY.modeText[mode], muted: true };
 }
 
@@ -257,13 +235,14 @@ export function outfitWords(mode: OutfitMode, pick: PickState | null, byHand: { 
 export type CopyInputs = { clip: string; people: string | null; character: string | null; note: string | null };
 
 /** One reel → the batch's item (plan "The contract"): `{ <clip>: <our copy>, <people>: [{ characterId, outfitId }],
- *  <note>: "…" }`. auto / pick → the outfit's id; own clothes → outfitId null (keep_own_clothes — the reviews' rule);
+ *  <note>: "…" }`. pick → the outfit's id (her ★ default or the Library's); own clothes → outfitId null
+ *  (keep_own_clothes — the reviews' rule);
  *  none → outfitId null as well: character.ts reads an ABSENT outfitId as the character's default outfit, which is an
  *  outfit reference — "No outfit reference. Wan follows the prompt." is null (H2 NOTES: the engine has no third state;
  *  the two modes differ in intent only — the note carries what to wear). A one-character workflow gets the id alone. */
 export function runItemOf(keys: CopyInputs, o: { clip: string; characterId: string; mode: OutfitMode; outfitId: string | null; note: string }): Record<string, unknown> {
   const item: Record<string, unknown> = { [keys.clip]: o.clip };
-  const outfitId = o.mode === "auto" || o.mode === "pick" ? o.outfitId : null;
+  const outfitId = o.mode === "pick" ? o.outfitId : null;
   if (keys.people) item[keys.people] = [{ characterId: o.characterId, outfitId }];
   else if (keys.character) item[keys.character] = o.characterId;
   const note = o.note.trim();

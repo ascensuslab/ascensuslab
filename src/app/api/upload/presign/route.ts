@@ -4,7 +4,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createAdminClient } from "@/lib/supabase/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { bareType, mediaExt, mediaFamilyOf, mediaTypeRefusal, type MediaFamily } from "@/lib/mediaTypes";
-import { presignSigning, r2Client } from "@/lib/r2";
+import { presignSigning, R2_BUCKET, R2_PUBLIC, r2Client } from "@/lib/r2";
 import { characterPrefix, ownsCharacter, readUuid } from "@/lib/charactersServer";
 import { readPosterFor } from "@/lib/posterServer";
 import { PRESIGN_SCOPE_KINDS, type PresignScope } from "@/lib/uploadClient";
@@ -114,13 +114,12 @@ async function signedPut(key: string, contentType: string, bytes: number): Promi
   const uploadUrl = await getSignedUrl(
     r2Client(),
     new PutObjectCommand({
-      Bucket: process.env.R2_BUCKET ?? "realstagram",
+      Bucket: R2_BUCKET(),
       Key: key,
       ContentType: contentType,
       ContentLength: bytes,
     }),
     { expiresIn: 600, ...presignSigning() },
   );
-  const base = process.env.CLOUDFLARE_R2_PUBLIC_URL ?? "https://storage.realstagram.ai";
-  return { uploadUrl, publicUrl: `${base.replace(/\/$/, "")}/${key}` };
+  return { uploadUrl, publicUrl: `${R2_PUBLIC()}/${key}` };
 }

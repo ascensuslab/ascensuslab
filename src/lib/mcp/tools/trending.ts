@@ -20,6 +20,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { after } from "next/server";
 import { z } from "zod";
+import { BRAND } from "@/lib/brand";
 import {
   advanceCopyJob, copyJobDue, copyJobView, createCopyJob, dbCopyJobs, fileViews, MAX_BATCH_ITEMS,
   type CopyJobItem, type CopyJobStore,
@@ -730,7 +731,7 @@ export function registerTrendingWith(server: McpServer, ctx: McpCtx, deps: Trend
     {
       title: "Copy trending media",
       description:
-        "Copy an item's files (originals, untouched) onto the user's storage — needed before any generate: Realstagram only uses " +
+        `Copy an item's files (originals, untouched) onto the user's storage — needed before any generate: ${BRAND.name} only uses ` +
         "its own files. " +
         "With `id`: copied now, answers files [{index, url, kind, width, height, seconds, name, bytes}]. With `items` " +
         `(1–${MAX_BATCH_ITEMS}): answers at once with job_id, the copies run in the background — get_copy_job ` +
@@ -778,7 +779,7 @@ export function registerTrendingWith(server: McpServer, ctx: McpCtx, deps: Trend
       title: "Mark done",
       description:
         "Record that a source was made for a character — ANY source: a feed / library item ({trending_id}) or a post you scraped " +
-        "yourself or a local file ({handle?, network, post_id}); run_id = the run / job that made it. One call, kept in Realstagram " +
+        `yourself or a local file ({handle?, network, post_id}); run_id = the run / job that made it. One call, kept in ${BRAND.name} ` +
         "(no done.json to keep): list_trending / list_profile_library answer done_for [character ids] on every item. A feed item " +
         "is also marked done for the character's agency model name at the agency (its answer in `agency`; it never fails the call). " +
         "Free; marking again only refreshes run_id.",

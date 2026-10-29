@@ -13,8 +13,12 @@
 // the agency's trending push, the MCP, Vercel Cron and pg_cron's tick (the middleware's own public list).
 // Answer: 403 { error: "cross-site request refused" }.
 
-/** the production origins (www and the apex both reach the app) */
-export const APP_ORIGINS: readonly string[] = ["https://www.realstagram.ai", "https://realstagram.ai"];
+import { appOrigins } from "@/lib/brand";
+
+/** the production origins (www and the apex both reach the app) — BR1 (2026-10-29): from the brand (brand.ts appOrigins:
+ *  NEXT_PUBLIC_APP_URL's origin + its apex; Realstagram: https://www.realstagram.ai and https://realstagram.ai). The
+ *  same-site rule below assumes the storage host is a subdomain of the app's domain (docs/BRAND.md). */
+export const APP_ORIGINS: readonly string[] = appOrigins();
 export const CROSS_SITE_REFUSED = "cross-site request refused";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);

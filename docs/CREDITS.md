@@ -17,11 +17,12 @@ built in before pack pricing even starts.
 | Generation (any model/mode/backend) | **100** | `app_settings.credit_cost_per_generation` |
 | Describe (image → prompt) | **per model, ~1–150** | computed live: see formula below |
 
-**App spend outside credits — the outfit pick (Trending, H2, 2026-10-14).** The Copy sheet's Auto outfit asks Claude
-Haiku 5.5 to pick an outfit from 6 frames of the reel (≈ $0.001 a pick on the app's key; the sheet says "under $0.01").
-Each pick is a row in `outfit_picks` (`usage`, `cost_usd` from the agent's Haiku price table); Costs lists them under one
-line, "Outfit picks · Claude Haiku 5.5" (`costsModel.pickRowsOf`), billed by the app, never on the user's key. The
-in-app agent's daily cap (`profiles.agent_daily_cap_usd`) covers these calls too.
+**App spend outside credits — the outfit pick (Trending, H2, 2026-10-14) — RETIRED 2026-10-29 (AN1).** The Copy
+sheet's Auto outfit asked Claude Haiku 5.5 to pick an outfit from 6 frames of the reel (≈ $0.001 a pick on the app's key),
+and the wardrobe describe wrote an unlabelled outfit's line with it; both are gone (Daniel: "We don't need the guessing of
+the outfits"), with the Costs line "Outfit picks" (`costsModel.pickRowsOf`) and the picks' daily cap
+(`profiles.agent_daily_cap_usd` — the column stays, read by nothing). The app calls no Anthropic model and reads no
+Anthropic key since. The old rows stay in `outfit_picks` (not shown).
 
 **Describe pricing formula** (in `src/lib/credits.ts`):
 

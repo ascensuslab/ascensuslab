@@ -32,6 +32,7 @@
 import { LABEL_SHAPE_WORDS } from "@/lib/wardrobeDescribe";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { BRAND } from "@/lib/brand";
 import { ASSET_LABEL_MAX, CHARACTER_ROLES, forUseOf, type CharacterAsset, type CharacterRole } from "@/lib/characters";
 import {
   AssetRefusal,
@@ -118,7 +119,7 @@ const FILES_STAY = "The file stays on storage (old jobs may point at it); only t
 /** One of the user's own PICTURES on our storage (the server's own-file rule + a picture extension), else words. */
 function ownPictureError(url: unknown, userId: string, what: string): string | null {
   if (typeof url !== "string" || url.length > 2000 || !isUserFile(url.trim(), userId)) {
-    return `${what} must be one of your own pictures on our storage (https://storage.realstagram.ai/…: a url from list_wardrobe, list_characters, a generate_image output, or presign_upload's public_url).`;
+    return `${what} must be one of your own pictures on our storage (${BRAND.storageUrl}/…: a url from list_wardrobe, list_characters, a generate_image output, or presign_upload's public_url).`;
   }
   if (!PICTURE_RE.test(new URL(url.trim()).pathname)) return `${what} must be a picture (jpg, png, webp, avif, gif, heic).`;
   return null;
@@ -167,7 +168,7 @@ const NAME = z.string().max(80);
 
 // ── labels (shared with act.ts's save_to_wardrobe) ──
 /** The label shape, verbatim from Daniel's labelling run — the agent reads it in every labels description. */
-// (moved to src/lib/wardrobeDescribe.ts 2026-10-14 — the describe call reads the same words; re-exported here)
+// (moved to src/lib/wardrobeDescribe.ts 2026-10-14, beside the line derived from the labels; re-exported here)
 export { LABEL_SHAPE_WORDS };
 export const LABELS_INPUT = z
   .record(z.string(), z.unknown())
@@ -285,7 +286,7 @@ export const MANAGE_SHAPES = {
       .min(1)
       .max(2000)
       .describe(
-        "A picture ALREADY on your storage (https://storage.realstagram.ai/…): a list_wardrobe / list_characters url, a generate_image output, " +
+        `A picture ALREADY on your storage (${BRAND.storageUrl}/…): a list_wardrobe / list_characters url, a generate_image output, ` +
           "or a local file put there first with presign_upload (scope {kind: \"refs\", character_id}). This tool records it; it uploads nothing.",
       ),
     name: z.string().max(200).optional().describe('A name for this version, e.g. "v2 short hair".'),

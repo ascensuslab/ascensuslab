@@ -15,6 +15,7 @@
 // quote: the list's figure stays).
 
 import { createHash } from "node:crypto";
+import { BRAND } from "@/lib/brand";
 import { quotePrice, type AtlasQuote } from "@/lib/atlas";
 import { estimateUsd, fmtUsd } from "./validate";
 import type { CatalogModel, ModelEstimate } from "./types";
@@ -75,7 +76,7 @@ export function quotedEstimate(base: ModelEstimate, q: AtlasQuote | null, opts: 
 /** a data: URI's stand-in for the quote (its kind's placeholder on our storage — never read) */
 function standIn(dataUri: string): string {
   const t = /^data:([a-z]+)\//i.exec(dataUri)?.[1]?.toLowerCase();
-  return `https://storage.realstagram.ai/estimate/stand-in.${t === "video" ? "mp4" : t === "audio" ? "mp3" : "jpg"}`;
+  return `${BRAND.storageUrl}/estimate/stand-in.${t === "video" ? "mp4" : t === "audio" ? "mp3" : "jpg"}`;
 }
 function scrubData(v: unknown, depth = 0): unknown {
   if (typeof v === "string") return v.startsWith("data:") ? standIn(v) : v;

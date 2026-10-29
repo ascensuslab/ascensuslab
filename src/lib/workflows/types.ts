@@ -234,8 +234,9 @@ export const WorkflowDefinitionSchema = z
   .strict();
 export type WorkflowDefinition = z.infer<typeof WorkflowDefinitionSchema>;
 
-/** `export_workflow`'s file (values never included; built-ins export too) */
-export type WorkflowExport = { schema: 1; app: "realstagram"; exportedAt: string; definition: WorkflowDefinition };
+/** `export_workflow`'s file (values never included; built-ins export too); `app` = the brand's slug (BR1 — Realstagram:
+ *  "realstagram"; exportImport.ts EXPORT_APP) */
+export type WorkflowExport = { schema: 1; app: string; exportedAt: string; definition: WorkflowDefinition };
 export const EXPORT_SCHEMA = 1 as const;
 
 /** validateDefinition's answer (validate.ts): the errors carry a JSON-pointer-like path ("steps[2].with.clip") */

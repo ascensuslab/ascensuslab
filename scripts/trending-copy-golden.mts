@@ -1,22 +1,20 @@
 // Trending copy golden (slice H2, 2026-10-14 — opus5-changes/2026-10-14-trending-hub/h2/BRIEF.md §7; docs/TRENDING.md
-// "The hub (H2)"): offline, pure — no network (fetch throws), no database (in-memory fakes), no Haiku, no Wan.
+// "The hub (H2)"): offline, pure — no network (fetch throws), no database (in-memory fakes), no model call, no Wan.
+// AN1 (2026-10-29, Daniel: "We don't need the guessing of the outfits"): the outfit pick is gone — its sections (J the
+// pick's pure parts, K the Costs line, M's request / retry / failure words) and the Auto words went with it.
 //   A  the copy table (CHANGES §4 / §5, verbatim — a sample of every group)
-//   B  the four outfit modes → the run item (copyModel.runItemOf over builtin:video's own inputs, copyInputsOf)
+//   B  the three outfit modes → the run item (copyModel.runItemOf over builtin:video's own inputs, copyInputsOf)
 //   C  builtin:video as the copy route reads it: the clip cap (14 s), the paid steps' names (lineStepsOf), the settings
 //   D  the price lines from a dry-run answer (priceOf = the Run popover's estimateLines; a trimmed reel priced on 14 s)
 //   E  over the balance: Queue the first N (the Run popover's firstThatFit over the key's part per reel)
-//   F  the states' words: the footer (queued / nothing / refused / waiting / ready), the hint, the outfit block, Queue
+//   F  the states' words: the footer (queued / nothing / refused / ready), THE default rule (her ★ default outfit, else
+//      None — copyModel.outfitNowOf), the outfit block, Queue
 //   G  the copy-run body (readCopyReq): copy-request.json's shape, every refusal in words
 //   H  the settle flip (settledStatusOf, settleTrendingCopy against a fake admin: the note guard, done / failed / cancelled)
 //   I  the copies field (copiesByItem, withCopies against a fake admin, copyStateOf, statusWords)
-//   J  the outfit pick's pure parts (the instruction verbatim, the wardrobe by folder, Try again's exclusion + start over,
-//      the reason cleaned)
-//   K  Costs: the picks' ledger rows (one line "Outfit picks · Claude Haiku 5.5", never $0.00)
 //   L  Details' rows (Platform · Region · Length · Added by · Posted · Status) and the lengths
-//   M  slice H4: a 300-outfit wardrobe's request has no enum (the 281-outfit "Schema is too complex" 400) and no wardrobe
-//      picture (the addendum: `id · description` lines — the description / labels / name fallback), the 600 cap, the id checked in code + ONE correction retry (a stand-in client), the failure words per cause and the row a
-//      failure writes (a fake admin), the client's words (the route's own; no words → Couldn't reach the server), the kept
-//      inputs' save / restore / clear rules, the collapse glyph's aria + the phone's Collapse
+//   M  slice H4: the sheet's outfit name (displayNameOf), the kept inputs' save / restore / clear rules, the collapse
+//      glyph's aria + the phone's Collapse
 //   N  H4: the For row always renders — the default rule (mapped → picked → the Character filter → last used → first),
 //      the picker's markup (desktop + phone), the mapped row unchanged, the Status words for the chosen character
 //   DM slice ST1 (2026-10-17, round 10 §8 — it replaced M1's popover): the lightbox's `Do manually in the Studio` row
@@ -34,10 +32,7 @@ const M = await import("@/components/trending/copy/copyModel");
 const { definition: VIDEO } = await import("@/lib/workflows/builtins/video");
 const { readCopyReq, workflowRefOf, capOf, lineStepsOf, settingsWords, COPY_CONCURRENCY } = await import("@/lib/trending/copyRun");
 const { settleTrendingCopy, withCopies } = await import("@/lib/trending/copies");
-const { wardrobeOf, candidatesOf, cleanReason, PICK_INSTRUCTION, PICK_FRAMES, PICK_MAX_NAMES } = await import("@/lib/trending/outfitPick");
-const { pickRowsOf, OUTFIT_PICKS_LINE } = await import("@/components/costs/costsModel");
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type AnthropicT from "@anthropic-ai/sdk";
 import type { WardrobeItem } from "@/lib/wardrobe";
 
 let pass = 0;
@@ -68,37 +63,38 @@ section("A the copy table");
 check("A titles, the sub-lines", [C.titleOne, C.titleSet(3), C.titleSet(1), C.subOne("@lena.moves", "0:15 → 0:14"), C.subSet("37 s")], [
   "Copy this reel", "Copy 3 reels", "Copy 1 reel", "@lena.moves · 0:15 → 0:14 · a paid run", "37 s of video · a paid run",
 ]);
-check("A the outfit modes (desktop, phone, a row's)", [C.modes, C.modesPhone, C.rowModes], [
-  { auto: "Auto", pick: "Pick…", own: "Own clothes", none: "None" },
-  { auto: "Auto", pick: "Pick…", own: "Own", none: "None" },
-  { auto: "Auto", pick: "Picked by hand", own: "Own clothes", none: "No outfit" },
+check("A the outfit modes (desktop, phone, a row's) — AN1: Pick… · Own clothes · None, no Auto", [C.modes, C.modesPhone, C.rowModes, C.rowModeTip], [
+  { pick: "Pick…", own: "Own clothes", none: "None" },
+  { pick: "Pick…", own: "Own", none: "None" },
+  { pick: "Picked", own: "Own clothes", none: "No outfit" },
+  "Pick… · Own clothes · None, for this reel only",
 ]);
-check("A the mode lines, the Auto block", [C.modeText.own, C.modeText.none, C.modeHintAuto, C.readingHead, C.readingLine, C.pickedHead("White tee + denim shorts"), C.pickCost, C.tryAgain, C.couldntPick], [
-  "She keeps the clothes from the reel.", "No outfit reference. Wan follows the prompt.", "Haiku 5.5 picks one per reel from 6 of its frames · under $0.01 each.",
-  "Haiku 5.5 is reading 6 frames", "Matching the reel to her wardrobe.", "Auto · White tee + denim shorts", "Outfit pick · Haiku 5.5 · under $0.01", "Try again", "Couldn't pick an outfit.",
+check("A the mode lines, the picked outfit's words (her ★ default · by hand)", [C.modeText.pick, C.modeText.own, C.modeText.none, C.modeHintPick, C.byHandHead("White tee + denim shorts"), C.defaultLine, C.byHandLine, C.openLibrary], [
+  "Pick from her wardrobe in the Library.", "She keeps the clothes from the reel.", "No outfit reference. Wan follows the prompt.", "One outfit from the Library for every reel.",
+  "Picked · White tee + denim shorts", "★ her default", "Chosen by hand in the Library.", "Open the Library",
 ]);
-check("A the footer and the queued words", [C.copies(3, "37 s"), C.copies(1, "14 s"), C.hint, C.waiting(2), C.waiting(1), C.over("$16.34"), C.firstN(2), C.queuedSet(3), C.toast(1), C.toast(3)], [
+check("A the footer and the queued words", [C.copies(3, "37 s"), C.copies(1, "14 s"), C.hint, C.over("$16.34"), C.firstN(2), C.queuedSet(3), C.toast(1), C.toast(3)], [
   "3 copies · 37 s of video", "1 copy · 14 s of video", "Queue is the only step that spends. Each copy lands in History, then in the Feed.",
-  "Waiting for 2 outfit picks. Queue is the only step that spends.", "Waiting for 1 outfit pick. Queue is the only step that spends.",
   "More than the $16.34 left on your key.", "Queue the first 2", "3 copies queued · run", "1 copy queued · follow them in History", "3 copies queued · follow them in History",
 ]);
 check("A the lightbox's making words (§5)", [C.copyReel, C.copyTip, C.forLabel, C.doneOn, C.retire, C.keys, C.keysOne], ["Copy this reel…", "Copy · c", "For", "Done ✓", "Retire", "← → · i · c · esc", "i · c · esc"]);
-check("A a row's mode cycles Auto → Picked by hand → Own clothes → No outfit → Auto", [M.nextMode("auto"), M.nextMode("pick"), M.nextMode("own"), M.nextMode("none")], ["pick", "own", "none", "auto"]);
+check("A a row's mode cycles Picked → Own clothes → No outfit → Picked; no Auto / pick words left in the table", [M.nextMode("pick"), M.nextMode("own"), M.nextMode("none"), M.OUTFIT_MODES, /\bAuto\b|Try again|under \$0\.01|Waiting for/.test(JSON.stringify(C))], ["own", "none", "pick", ["pick", "own", "none"], false]);
 
 // ── B ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-section("B the four modes → the run item");
+section("B the three modes → the run item");
 const KEYS = M.copyInputsOf(VIDEO.inputs as never)!;
 check("B builtin:video's inputs as the sheet fills them: the clip, the characters list, the extra instruction", KEYS, { clip: "clip", people: "characters", character: null, note: "extra" });
-const item = (mode: "auto" | "pick" | "own" | "none", outfitId: string | null, note = "") => M.runItemOf(KEYS, { clip: CLIP, characterId: ELENA, mode, outfitId, note });
-check("B auto → the picked outfit's id", item("auto", WHITE), { clip: CLIP, characters: [{ characterId: ELENA, outfitId: WHITE }] });
-check("B pick → the Library outfit's id", item("pick", BLACK), { clip: CLIP, characters: [{ characterId: ELENA, outfitId: BLACK }] });
+const item = (mode: "pick" | "own" | "none", outfitId: string | null, note = "") => M.runItemOf(KEYS, { clip: CLIP, characterId: ELENA, mode, outfitId, note });
+check("B pick → the outfit's id (her ★ default or the Library's)", [item("pick", BLACK), item("pick", WHITE)], [
+  { clip: CLIP, characters: [{ characterId: ELENA, outfitId: BLACK }] }, { clip: CLIP, characters: [{ characterId: ELENA, outfitId: WHITE }] },
+]);
 check("B own clothes → outfitId null (keep_own_clothes)", item("own", WHITE), { clip: CLIP, characters: [{ characterId: ELENA, outfitId: null }] });
 check("B none → outfitId null too (an ABSENT outfitId is the character's default outfit — an outfit reference)", item("none", WHITE), { clip: CLIP, characters: [{ characterId: ELENA, outfitId: null }] });
 check("B the note → extra (trimmed); an empty note sends no key", [item("own", null, "  slower turn at the end "), Object.keys(item("own", null, "   "))], [
   { clip: CLIP, characters: [{ characterId: ELENA, outfitId: null }], extra: "slower turn at the end" }, ["clip", "characters"],
 ]);
 check("B a one-character workflow gets the id alone; a workflow without a clip input is not offered", [
-  M.runItemOf({ clip: "v", people: null, character: "who", note: "notes" }, { clip: CLIP, characterId: ELENA, mode: "auto", outfitId: WHITE, note: "x" }),
+  M.runItemOf({ clip: "v", people: null, character: "who", note: "notes" }, { clip: CLIP, characterId: ELENA, mode: "pick", outfitId: WHITE, note: "x" }),
   M.copyInputsOf([{ key: "who", type: "character" }]),
   M.copyInputsOf([{ key: "v", type: "video" }, { key: "who", type: "character" }, { key: "notes", type: "text", widget: "notes" }]),
 ], [{ v: CLIP, who: ELENA, notes: "x" }, null, { clip: "v", people: null, character: "who", note: "notes" }]);
@@ -144,24 +140,24 @@ check("E no balance known → never refused", M.overOf(p3, null), { over: false,
 
 // ── F ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 section("F the states");
-check("F the footer's state in order: queued > nothing > refused > waiting > ready", [
-  M.footerOf({ queued: true, n: 3, over: true, waiting: 2 }), M.footerOf({ queued: false, n: 0, over: false, waiting: 0 }), M.footerOf({ queued: false, n: 3, over: true, waiting: 2 }),
-  M.footerOf({ queued: false, n: 3, over: false, waiting: 2 }), M.footerOf({ queued: false, n: 3, over: false, waiting: 0 }),
-], ["queued", "nothing", "refused", "waiting", "ready"]);
-check("F the hint names the picks still waiting", [M.hintOf("waiting", 2), M.hintOf("ready", 0)], [C.waiting(2), C.hint]);
-const picked = { kind: "picked" as const, pickId: "p", outfit: { id: WHITE, name: "White tee + denim shorts", url: "u" }, reason: "Beach at golden hour — light, casual.", frames: [] };
-check("F Queue waits for every Auto pick (a failed pick holds its reel) and for a Pick… with no outfit", M.waitingOf([
-  { mode: "auto", pick: picked }, { mode: "auto", pick: { kind: "reading" } }, { mode: "auto", pick: { kind: "failed", reason: "x" } }, { mode: "auto", pick: null },
-  { mode: "pick", pick: null, byHand: null }, { mode: "pick", pick: null, byHand: BLACK }, { mode: "own", pick: null }, { mode: "none", pick: null },
-]), 4);
-check("F the outfit block: reading, picked, failed, by hand, own, none", [
-  M.outfitWords("auto", { kind: "reading" }, null), M.outfitWords("auto", picked, null), M.outfitWords("auto", { kind: "failed", reason: "x" }, null),
-  M.outfitWords("pick", null, { name: "Black slip dress" }), M.outfitWords("own", null, null).line, M.outfitWords("none", null, null).head,
+check("F the footer's state in order: queued > nothing > refused > ready (AN1: nothing to wait for)", [
+  M.footerOf({ queued: true, n: 3, over: true }), M.footerOf({ queued: false, n: 0, over: false }), M.footerOf({ queued: false, n: 3, over: true }), M.footerOf({ queued: false, n: 3, over: false }),
+], ["queued", "nothing", "refused", "ready"]);
+const DEFAULT_OUTFIT = { id: WHITE, name: "White tee + denim shorts", url: "u" };
+const HAND = { id: BLACK, name: "Black slip dress", url: "b" };
+check("F THE default rule (AN1): nothing chosen → her ★ default outfit (Pick… with it); none of hers → None; a mode chosen stays; Pick… with no hand pick wears her ★ default; a hand pick wins", [
+  M.outfitNowOf(null, null, DEFAULT_OUTFIT), M.outfitNowOf(null, null, null), M.outfitNowOf("own", null, DEFAULT_OUTFIT).mode, M.outfitNowOf("none", HAND, DEFAULT_OUTFIT),
+  M.outfitNowOf("pick", null, DEFAULT_OUTFIT).isDefault, M.outfitNowOf("pick", HAND, DEFAULT_OUTFIT), M.outfitNowOf("pick", { ...HAND, id: WHITE }, DEFAULT_OUTFIT).isDefault,
 ], [
-  { head: "Haiku 5.5 is reading 6 frames", line: "Matching the reel to her wardrobe.", muted: true },
-  { head: "Auto · White tee + denim shorts", line: "Beach at golden hour — light, casual.", muted: false },
-  { head: "Auto", line: "x", muted: true },
+  { mode: "pick", outfit: DEFAULT_OUTFIT, isDefault: true }, { mode: "none", outfit: null, isDefault: false }, "own", { mode: "none", outfit: null, isDefault: false },
+  true, { mode: "pick", outfit: HAND, isDefault: false }, true,
+]);
+check("F the outfit block: her ★ default, by hand, Pick… with nothing yet, own, none", [
+  M.outfitWords("pick", DEFAULT_OUTFIT, true), M.outfitWords("pick", HAND), M.outfitWords("pick", null), M.outfitWords("own", null).line, M.outfitWords("none", null).head,
+], [
+  { head: "Picked · White tee + denim shorts", line: "★ her default", muted: true },
   { head: "Picked · Black slip dress", line: "Chosen by hand in the Library.", muted: true },
+  { head: "Picked", line: "Pick from her wardrobe in the Library.", muted: true },
   "She keeps the clothes from the reel.", "No outfit",
 ]);
 
@@ -171,7 +167,7 @@ const body = (over: Record<string, unknown> = {}) => ({
   workflow: { id: "system/video-wan-3.0" },
   character: { id: ELENA.toUpperCase() },
   items: [
-    { reel_id: REEL, outfit: { mode: "auto", outfit_id: WHITE, pick_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" }, note: "  slower \n turn " },
+    { reel_id: REEL, outfit: { mode: "pick", outfit_id: WHITE.toUpperCase() }, note: "  slower \n turn " },
     { reel_id: "-1004285810078:3096", outfit: { mode: "own" } },
   ],
   ...over,
@@ -181,14 +177,18 @@ check("G copy-request.json's shape → the request (system/video-wan-3.0 = built
   req: {
     workflow: "builtin:video", presetId: null, characterId: ELENA,
     items: [
-      { reel_id: REEL, mode: "auto", outfit_id: WHITE, pick_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", note: "slower turn" },
-      { reel_id: "-1004285810078:3096", mode: "own", outfit_id: null, pick_id: null, note: "" },
+      { reel_id: REEL, mode: "pick", outfit_id: WHITE, note: "slower turn" },
+      { reel_id: "-1004285810078:3096", mode: "own", outfit_id: null, note: "" },
     ],
     dryRun: false, id: null,
   },
 });
 check("G the workflow refs", [workflowRefOf(undefined), workflowRefOf("builtin:video"), workflowRefOf(BATCH.toUpperCase()), workflowRefOf("../x"), workflowRefOf(3)], ["builtin:video", "builtin:video", BATCH, null, null]);
 check("G a dry run needs no items", readCopyReq({ character: { id: ELENA }, dryRun: true }).ok, true);
+const modesOf = (r: ReturnType<typeof readCopyReq>) => (r.ok ? r.req.items.map((x) => [x.mode, x.outfit_id]) : r.error);
+check("G AN1: a mode left out reads pick with an outfit_id, else none; no pick_id is read", modesOf(readCopyReq(body({ items: [{ reel_id: REEL, outfit: { outfit_id: BLACK } }, { reel_id: "-1:2" }, { reel_id: "-1:3", outfit: { mode: "none", pick_id: BLACK } }] }))), [
+  ["pick", BLACK], ["none", null], ["none", null],
+]);
 const err = (v: unknown) => {
   const r = readCopyReq(v);
   return r.ok ? null : r.error;
@@ -196,14 +196,14 @@ const err = (v: unknown) => {
 check("G every refusal in words", [
   err(null), err(body({ workflow: { id: "nope!" } })), err(body({ character: { id: "elena" } })), err(body({ items: [] })),
   err(body({ items: [{ reel_id: "x y" }] })), err(body({ items: [{ reel_id: REEL, outfit: { mode: "naked" } }] })),
-  err(body({ items: [{ reel_id: REEL, outfit: { mode: "auto" } }] })), err(body({ items: [{ reel_id: REEL, outfit: { mode: "pick" } }] })),
+  err(body({ items: [{ reel_id: REEL, outfit: { mode: "auto", outfit_id: WHITE } }] })), err(body({ items: [{ reel_id: REEL, outfit: { mode: "pick" } }] })),
   err(body({ items: [{ reel_id: REEL, outfit: { mode: "own" }, note: "x".repeat(1001) }] })),
   err(body({ items: [{ reel_id: REEL, outfit: { mode: "own" } }, { reel_id: REEL, outfit: { mode: "none" } }] })),
   err(body({ items: Array.from({ length: 51 }, (_, i) => ({ reel_id: `-1:${i}`, outfit: { mode: "own" } })) })),
 ], [
   "Send the copy as { workflow, character, items }.", "workflow.id is builtin:video or one of your workflows' ids.", "character.id is one of your characters' ids.",
-  "Nothing to queue: items is empty.", "items[0].reel_id is a feed item's id.", "items[0].outfit.mode is auto, pick, own or none.",
-  "items[0]: the outfit pick has not landed — pick one first.", "items[0]: no outfit picked — pick one first.", "items[0].note is at most 1000 characters.",
+  "Nothing to queue: items is empty.", "items[0].reel_id is a feed item's id.", "items[0].outfit.mode is pick, own or none.",
+  "items[0].outfit.mode is pick, own or none.", "items[0]: no outfit picked — pick one first.", "items[0].note is at most 1000 characters.",
   "A reel is listed twice.", "At most 50 reels per queue.",
 ]);
 
@@ -287,40 +287,6 @@ check("I Details' Status words", [
 ], ["not made yet for Elena/Valentine", "queued · run a41c", "done for Elena/Valentine", "failed · run a41c", "not made yet"]);
 check("I the run's note (History; the settle's guard)", M.COPY_RUN_NOTE, "Copied from Trending");
 
-// ── J ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-section("J the outfit pick's pure parts");
-check("J the instruction (outfit-pick.json, verbatim), 6 frames, 600 outfits offered at most (H4: no wardrobe pictures)", [PICK_INSTRUCTION, PICK_FRAMES, PICK_MAX_NAMES], [
-  "Pick one outfit from the wardrobe that fits the setting of the reel. Say why in one line of at most 25 words, naming the setting first.", 6, 600,
-]);
-const w = (id: string, name: string, folder: string, kind = "outfit") => ({ id, name, folder, kind, url: `https://storage.realstagram.ai/w/${id}.jpg` }) as unknown as WardrobeItem;
-const LIB = [w("o1", "White tee", "Elena/Summer"), w("o2", "Slip dress", "elena"), w("o3", "Suit", "Valentine"), w("b1", "Beach", "Elena", "background")];
-check("J the wardrobe: outfits under a folder named like the character (any level, any case, the first name), else all outfits", [
-  wardrobeOf(LIB, "Elena/Valentine").map((x) => x.id), wardrobeOf(LIB, "Valentine").map((x) => x.id), wardrobeOf(LIB, "Mara").map((x) => x.id),
-], [["o1", "o2"], ["o3"], ["o1", "o2", "o3"]]);
-const ward = wardrobeOf(LIB, "Elena");
-check("J Try again: the outfits already offered left out; none left → the whole wardrobe again (start over)", [
-  candidatesOf(ward, ["O1"]), candidatesOf(ward, ["o1", "o2"]).list.map((x) => x.id), candidatesOf(ward, ["o1", "o2"]).startedOver, candidatesOf(ward, []).startedOver,
-].map((x) => (Array.isArray(x) || typeof x === "boolean" ? x : { list: x.list.map((y) => y.id), startedOver: x.startedOver })), [
-  { list: ["o2"], startedOver: false }, ["o1", "o2"], true, false,
-]);
-check("J the reason: one line, ≤ 200 characters, a full stop; over the cap it is cut at a sentence, else a word, with an ellipsis (H4 review)", [cleanReason("Beach at golden hour —\n light,  casual"), cleanReason("Gym. Sporty!"), cleanReason("x".repeat(300)), cleanReason(""), cleanReason("Evening patio walk with string lights: a relaxed grey sweat short set suits a casual stroll better than dressier options. So the outfit is a comfortable, breathable pick for the warm evening, and the colour keeps it low-key"), cleanReason(("word ".repeat(60)).trim())], [
-  "Beach at golden hour — light, casual.", "Gym. Sporty!", "x".repeat(199) + "…", "", "Evening patio walk with string lights: a relaxed grey sweat short set suits a casual stroll better than dressier options.", "word ".repeat(40).trim() + "…",
-]);
-
-// ── K ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-section("K Costs: the picks' ledger rows");
-const ledger = pickRowsOf(
-  [
-    { id: "p1", created_at: "2026-10-14T10:00:00Z", cost_usd: "0.0021", character_id: ELENA },
-    { id: "p2", created_at: "2026-10-14T10:05:00Z", cost_usd: 0, character_id: ELENA },
-    { id: "p3", created_at: "2026-10-14T10:06:00Z", cost_usd: null, character_id: null },
-  ],
-  new Map([[ELENA, { name: "Elena/Valentine", avatar: null }]]),
-);
-check("K one row per paid pick, billed by the app, under one named line; a free / unknown pick has no row", [OUTFIT_PICKS_LINE, ledger.map((r) => [r.id, r.appUsd, r.keyUsd, r.workflow, r.character, r.video])], [
-  "Outfit picks · Claude Haiku 5.5", [["p1", 0.0021, 0, "Outfit picks · Claude Haiku 5.5", "Elena/Valentine", false]],
-]);
-
 // ── L ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 section("L Details' rows and the lengths");
 check("L clocks, the trimmed length, the words", [M.clock(15), M.clock(65), M.lengthOf(15, 14), M.lengthOf(14, 14), M.lengthOf(14.04, 14), M.lengthWords(37), M.lengthWords(64), M.sentSeconds(15.4, 14), M.sentSeconds(9.6, null)], [
@@ -333,139 +299,24 @@ check("L the rows in §5's order (the page's own kept, the missing added, the pa
 ).map((r) => `${r.label}=${r.value}`), ["Platform=Instagram", "Region=US", "Length=0:15", "Added by=Telegram", "Posted=12 Oct", "Status=queued · run a41c", "Views=1.2M"]);
 
 // ── M ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-section("M H4: the big wardrobe (no enum), the id checked + one retry, the failure words and rows, the kept inputs, Collapse");
+section("M H4: the sheet's outfit name, the kept inputs, Collapse");
 {
-  const OP = await import("@/lib/trending/outfitPick");
   const D = await import("@/components/trending/copy/useCopyData");
-  const { default: Anthropic } = await import("@anthropic-ai/sdk");
-  const { usageCostUsd: usageCost } = await import("@/lib/haiku/cost");
   const { createElement: h } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { default: CopySheet } = await import("@/components/trending/copy/CopySheet");
-  const big = Array.from({ length: 300 }, (_, i) => w(`0000${String(i).padStart(4, "0")}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`, `Outfit ${i}`, "Elena"));
-  const FR = ["https://storage.realstagram.ai/f0.jpg", "https://storage.realstagram.ai/f1.jpg"];
-  const content = OP.pickContentOf(FR, "@lena.moves", OP.offeredOf(big));
-  const req = OP.pickRequestOf([{ role: "user", content }]);
-  const reqJson = JSON.stringify(req);
-  check("M a 300-outfit wardrobe builds a request with NO enum (the 281-outfit 400 'Schema is too complex'); outfit_id a plain string", [
-    reqJson.includes('"enum"'), (req.output_config as unknown as { format: { schema: typeof OP.PICK_SCHEMA } }).format.schema.properties.outfit_id, OP.PICK_SCHEMA.required, req.max_tokens, req.thinking,
-  ], [false, { type: "string" }, ["outfit_id", "reason"], 300, { type: "disabled" }]);
-  const texts = content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text);
-  const imgUrls = content.filter((b) => b.type === "image").map((b) => ((b as { source: { url: string } }).source.url));
-  const wardLines = (texts.find((t) => t.startsWith("The wardrobe")) ?? "").split("\n").slice(1);
-  check("M the request carries NO wardrobe picture (the 6 frames are the only images); every candidate one `id · line`", [imgUrls, wardLines.length, wardLines[0], big.every((x) => reqJson.includes(x.id)), reqJson.includes("/w/")], [FR, 300, `${big[0]!.id} · Outfit 0`, true, false]);
-  const huge = Array.from({ length: 720 }, (_, i) => ({ id: `id-${i}` }));
-  check("M the list is capped at 600 (the first of the wardrobe's order — the character's folder when it has one)", [OP.PICK_MAX_NAMES, OP.offeredOf(huge).length, OP.offeredOf(huge)[599]!.id, OP.offeredOf(big).length], [600, 600, "id-599", 300]);
   const WD = await import("@/lib/wardrobeDescribe");
-  const LAB = { name: "white-crop-sweat-biker", garments: ["white cropped crewneck sweatshirt with small logo", "black high-waisted seamless biker shorts"], vibe: "cozy loungewear", settings: ["home", "street day", "gym"], colors: ["white", "black"] };
-  const lined = [
-    { ...w("d1", "_ (86).jpeg", "Elena"), description: "white ribbed tee, light denim shorts, white sneakers" },
-    { ...w("d2", "_ (87).jpeg", "Elena"), labels: LAB },
-    { ...w("d3", "_ (88).jpeg", "Elena"), labels: { name: "red-slip-dress" } },
-    w("d4", "_ (89).jpeg", "Elena"),
-  ] as WardrobeItem[];
-  const linesOf = (OP.pickContentOf(FR, "@x", lined).find((b) => b.type === "text" && (b as { text: string }).text.startsWith("The wardrobe")) as { text: string }).text.split("\n").slice(1);
-  check("M the candidate line: the description, else the line its labels give, else labels.name humanized, else the file name", linesOf, [
-    "d1 · white ribbed tee, light denim shorts, white sneakers",
-    "d2 · white cropped crewneck sweatshirt with small logo, black high-waisted seamless biker shorts · cozy loungewear",
-    "d3 · red slip dress",
-    "d4 · _ (89).jpeg",
-  ]);
+  const w = (id: string, name: string) => ({ id, name, folder: "Elena", kind: "outfit", url: `https://storage.realstagram.ai/w/${id}.jpg` }) as unknown as WardrobeItem;
+  const described = { ...w("d1", "_ (86).jpeg"), description: "white ribbed tee, light denim shorts, white sneakers" } as WardrobeItem;
   check("M the sheet's outfit name: the description cut at 60 (…), else labels.name humanized, else the file name", [
-    WD.displayNameOf(lined[0]!), WD.displayNameOf({ name: "x.jpg", description: "a".repeat(80) }), WD.displayNameOf({ name: "x.jpg", labels: { name: "grey-hoodie-set" } }), WD.displayNameOf({ name: "_ (86).jpeg" }), WD.displayNameOf({ name: null }),
+    WD.displayNameOf(described), WD.displayNameOf({ name: "x.jpg", description: "a".repeat(80) }), WD.displayNameOf({ name: "x.jpg", labels: { name: "grey-hoodie-set" } }), WD.displayNameOf({ name: "_ (86).jpeg" }), WD.displayNameOf({ name: null }),
   ], ["white ribbed tee, light denim shorts, white sneakers", `${"a".repeat(59)}…`, "grey hoodie set", "_ (86).jpeg", "Outfit"]);
-  check("M the id checked in code: case-insensitive, trimmed; an unknown / missing id → none", [
-    OP.pickedOf({ outfit_id: big[7]!.id.toUpperCase() }, big)?.id, OP.pickedOf({ outfit_id: ` ${big[8]!.id} ` }, big)?.id, OP.pickedOf({ outfit_id: "nope" }, big), OP.pickedOf({}, big), OP.pickedOf(null, big),
-  ], [big[7]!.id, big[8]!.id, undefined, undefined, undefined]);
-
-  // askForPick with a stand-in client
-  const U = (i: number, o: number) => ({ input_tokens: i, output_tokens: o, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 });
-  const msg = (text: string, usage = U(1000, 40), stop = "end_turn") => ({ content: [{ type: "text", text, citations: null }], usage, stop_reason: stop }) as never;
-  const script = (answers: unknown[]) => {
-    const seen: AnthropicT.MessageCreateParamsNonStreaming[] = [];
-    const create = async (p: AnthropicT.MessageCreateParamsNonStreaming) => {
-      seen.push(JSON.parse(JSON.stringify(p)));
-      const a = answers.shift();
-      if (a instanceof Error) throw a;
-      return a as never;
-    };
-    return { create, seen };
-  };
-  const good = JSON.stringify({ outfit_id: big[3]!.id, reason: "Night street, a casual walk: the grey hoodie keeps it easy" });
-  const s1 = script([msg(good)]);
-  const a1 = await OP.askForPick(s1.create, content, big);
-  check("M a good id on the first call → picked, one call, the reason cleaned", [a1.cause, a1.cause === "picked" ? [a1.outfit.id, a1.reason] : null, a1.calls, s1.seen.length], ["picked", [big[3]!.id, "Night street, a casual walk: the grey hoodie keeps it easy."], 1, 1]);
-  const s2 = script([msg(JSON.stringify({ outfit_id: "made-up", reason: "x" }), U(1000, 30)), msg(good, U(1200, 40))]);
-  const a2 = await OP.askForPick(s2.create, content, big);
-  const second = s2.seen[1]!.messages;
-  check("M an id not in the list → ONE retry with the correction turn, then picked; the two calls' usage summed (each priced)", [
-    a2.cause, a2.calls, second.length, second[1]!.role, second[2]!.content, OP.PICK_CORRECTION, a2.usage?.input_tokens, a2.usage?.output_tokens, usageCost(a2.usage) === usageCost(U(1000, 30)) + usageCost(U(1200, 40)),
-  ], ["picked", 2, 3, "assistant", "That id is not in the wardrobe — answer with one of the ids listed.", "That id is not in the wardrobe — answer with one of the ids listed.", 2200, 70, true]);
-  const s3 = script([msg(JSON.stringify({ outfit_id: "made-up", reason: "x" })), msg("not json")]);
-  const a3 = await OP.askForPick(s3.create, content, big);
-  check("M unknown twice → none after 2 calls (never a third); the usage kept for the row", [a3.cause, a3.calls, s3.seen.length, (a3.usage?.iterations ?? []).length], ["none", 2, 2, 2]);
-  const s4 = script([msg("", U(900, 1), "refusal")]);
-  const a4 = await OP.askForPick(s4.create, content, big);
-  check("M a refusal → none, no retry", [a4.cause, a4.calls], ["none", 1]);
-  const apiErr = new Anthropic.BadRequestError(400, { type: "error", error: { type: "invalid_request_error", message: "Schema is too complex for compilation." } }, "Schema is too complex for compilation.", new Headers());
-  const s5 = script([apiErr]);
-  const a5 = await OP.askForPick(s5.create, content, big);
-  check("M an API error → model, its status kept for the log, no usage (the row: {} and $0)", [a5.cause, a5.cause === "model" ? a5.status : null, a5.usage, a5.calls], ["model", 400, null, 0]);
-  const s6 = script([msg(JSON.stringify({ outfit_id: "made-up", reason: "x" })), new Error("socket hang up")]);
-  const a6 = await OP.askForPick(s6.create, content, big);
-  check("M unknown, then the retry fails → model, the first call's usage kept (it cost)", [a6.cause, a6.calls, a6.usage?.input_tokens], ["model", 1, 1000]);
-
-  // the words per cause (verbatim, brief §2)
-  check("M the failure words per cause", [OP.pickWordsOf("none"), OP.pickWordsOf("model"), OP.pickWordsOf("frames"), OP.pickWordsOf("wardrobe"), C.pickUnreachable, C.pickServer], [
-    "Haiku 5.5 didn't pick one — try again or pick by hand.", "The outfit pick failed (Haiku 5.5) — try again.", "The reel's frames couldn't be read — try again.",
-    "No outfits in the Library yet — add some, or choose Own clothes.", "Couldn't reach the server — try again.", "The outfit pick failed — try again.",
-  ]);
-  check("M the sheet shows a failed pick's OWN words (the generic line only when it has none)", [
-    M.outfitWords("auto", { kind: "failed", reason: C.pickNone }, null).line, M.outfitWords("auto", { kind: "failed", reason: "@lena.moves: fetch failed" }, null).line, M.outfitWords("auto", { kind: "failed", reason: " " }, null).line,
-  ], [C.pickNone, "@lena.moves: fetch failed", "Couldn't pick an outfit."]);
-  const routeErr = (msg: string, status: number, words: boolean) => Object.assign(new Error(msg), { status, words });
-  check("M the client: the route's words kept (the cap's 429, a 404, a copy's 502); no words (network / non-JSON) → Couldn't reach the server", [
-    D.pickFailureWords(routeErr("Today's budget of $2.00 is used up.", 429, true)), D.pickFailureWords(routeErr("This reel is gone from the feed (or it is not a reel).", 404, true)),
-    D.pickFailureWords(routeErr("HTTP 502", 502, false)), D.pickFailureWords(new TypeError("Failed to fetch")),
-  ], ["Today's budget of $2.00 is used up.", "This reel is gone from the feed (or it is not a reel).", C.pickUnreachable, C.pickUnreachable]);
-
-  // a failure writes its row: the empty wardrobe against a fake admin
-  type Op = { table: string; op: string; payload?: unknown };
-  const ops: Op[] = [];
-  const chain = (table: string): unknown => {
-    const st: Op = { table, op: "select" };
-    const answer = () => {
-      if (st.op === "insert") {
-        ops.push({ ...st });
-        return { data: { id: "row-1" }, error: null };
-      }
-      if (table === "characters") return { data: { id: ELENA, name: "Elena" }, error: null };
-      return { data: [], error: null };
-    };
-    const b: Record<string, unknown> = {};
-    for (const m of ["eq", "gte", "gt", "order", "range", "limit", "contains", "overlaps", "in"]) b[m] = () => b;
-    b.select = () => b;
-    b.insert = (v: unknown) => ((st.op = "insert"), (st.payload = v), b);
-    b.single = b.maybeSingle = () => Promise.resolve(answer());
-    b.then = (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => Promise.resolve(answer()).then(res, rej);
-    return b;
-  };
-  const admin = { from: chain } as unknown as SupabaseClient;
-  const quiet = console.error;
-  const logged: string[] = [];
-  console.error = (...a: unknown[]) => void logged.push(a.map(String).join(" "));
-  const ans = await OP.pickOutfit(admin, "u", { reelId: REEL, characterId: ELENA });
-  console.error = quiet;
-  const row = ops[0]?.payload as Record<string, unknown> | undefined;
-  check("M no outfits → the words, a row (outfit_id null, the words as reason, usage {}, $0), one log line with the stage", [
-    ans, ops.length, row && [row.outfit_id, row.reason, row.usage, row.cost_usd, row.item_id, row.character_id], logged.length, /· wardrobe:/.test(logged[0] ?? ""),
-  ], [{ pick_id: "row-1", outfit_id: null, reason: C.pickNoOutfits }, 1, [null, C.pickNoOutfits, {}, 0, REEL, ELENA], 1, true]);
 
   // the kept inputs (collapse, don't close)
   const A = "-1:1", B = "-1:2", X = "-1:3";
   const inp = (o: Partial<typeof D.EMPTY_INPUTS>) => ({ ...D.EMPTY_INPUTS, ...o });
   check("M the store's keys: a set by its reels (any order), the lightbox's by the reel", [D.inputsKey("set", [B, A]), D.inputsKey("set", [A, B]), D.inputsKey("one", [A])], [`set:${A},${B}`, `set:${A},${B}`, `one:${A}`]);
-  check("M nothing kept → null (the defaults)", D.loadInputs("set", [A]), null);
+  check("M nothing kept → null (the defaults: AN1 — no outfit mode chosen, i.e. her ★ default outfit, else None)", [D.loadInputs("set", [A]), D.EMPTY_INPUTS.outfitMode], [null, null]);
   D.saveInputs(D.inputsKey("set", [A, B]), inp({ charPicked: ELENA, outfitMode: "own", notes: { [A]: "slower", [B]: "smile" }, rowMode: { [B]: "none" } }));
   const back = D.loadInputs("set", [A, B]);
   check("M collapse + reopen (same set): everything as left", [back?.charPicked, back?.outfitMode, back?.notes, back?.rowMode], [ELENA, "own", { [A]: "slower", [B]: "smile" }, { [B]: "none" }]);
@@ -477,10 +328,10 @@ section("M H4: the big wardrobe (no enum), the id checked + one retry, the failu
   D.clearInputs("set");
   check("M Clear / leaving Select mode clears every set key", D.loadInputs("set", [A, X]), null);
   D.saveInputs(D.inputsKey("one", [A]), inp({ charPicked: ELENA, outfitMode: "none", notes: { [A]: "a's note" } }));
-  D.saveInputs(D.inputsKey("one", [B]), inp({ charPicked: WHITE, outfitMode: "auto", notes: { [A]: "a's note", [B]: "b's note" } }));
+  D.saveInputs(D.inputsKey("one", [B]), inp({ charPicked: WHITE, outfitMode: "pick", notes: { [A]: "a's note", [B]: "b's note" } }));
   const onA = D.loadInputs("one", [A]);
   const onX = D.loadInputs("one", [X]);
-  check("M the lightbox: moving keeps the shared settings (the newest), each reel brings its own note; a new reel no note", [onA?.charPicked, onA?.outfitMode, onA?.notes, onX?.charPicked, onX?.notes], [WHITE, "auto", { [A]: "a's note" }, WHITE, {}]);
+  check("M the lightbox: moving keeps the shared settings (the newest), each reel brings its own note; a new reel no note", [onA?.charPicked, onA?.outfitMode, onA?.notes, onX?.charPicked, onX?.notes], [WHITE, "pick", { [A]: "a's note" }, WHITE, {}]);
   D.clearInputs({ key: D.inputsKey("one", [B]) });
   check("M after Queue: that key only (the other reel's note stays)", [D.loadInputs("one", [A])?.notes, D.loadInputs("one", [A])?.charPicked], [{ [A]: "a's note" }, ELENA]);
   D.clearInputs("one");
@@ -501,6 +352,10 @@ section("M H4: the big wardrobe (no enum), the id checked + one retry, the failu
   D.saveInputs(D.inputsKey("set", [A, B]), inp({ notes: { [A]: "kept note" }, outfitMode: "own" }));
   const reopened = renderToStaticMarkup(h(CopySheet, { mode: "set", reels, placement: "page", onClose: () => {} }));
   check("M a sheet mounting on a kept set renders the kept note and mode", [reopened.includes('value="kept note"'), /data-mode="own"[^>]*>|aria-checked="true" class="on" data-mode="own"/.test(reopened)], [true, true]);
+  const segOf = (html: string) => [...html.matchAll(/data-mode="([a-z]+)">([^<]+)</g)].map((m) => m[2]);
+  check("M AN1: every sheet (one reel, a set, the phone) offers Pick… · Own clothes · None (the phone: Own) and no pick parts — no Try again, no frames, no cost, no waiting", [
+    segOf(oneHtml), segOf(setHtml), segOf(phoneHtml), [oneHtml, setHtml, phoneHtml, reopened].some((x) => /data-try-again|Try again|cs-frames|data-read|under \$0\.01|Waiting for|data-mode="auto"/.test(x)),
+  ], [["Pick…", "Own clothes", "None"], ["Pick…", "Own clothes", "None"], ["Pick…", "Own", "None"], false]);
   D.clearInputs("set");
 }
 

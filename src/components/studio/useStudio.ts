@@ -5,8 +5,8 @@
 // and per mode in localStorage (CHANGES §12.5: a reload keeps the draft; Start over clears it).
 //   - the hand-off: /studio?mode=video&reel=<id>&for=<character> — our copy of the reel (POST /api/studio/clip; the
 //     store's shared copy when it landed, else the per-user copy), her pictures per slot (prepareView.defaultPicks), the
-//     outfit's Auto pick starts (the Copy sheet's: POST /api/trending/outfit-pick — the one call that fires without a
-//     press, once per clip and character, CHANGES §10.1). A new reel / character in the address starts a fresh draft
+//     outfit by the default rule (AN1, 2026-10-29 — no Auto, no outfit pick: her ★ default outfit, else None;
+//     copyModel.outfitNowOf). Nothing fires without a press. A new reel / character in the address starts a fresh draft
 //     (the model stays: "the last one used in the Studio").
 //   - Prepare: POST /api/studio/prepare with the run's id chosen here, the run view polled meanwhile for the named steps
 //     (§4.2); 202 → GET ?run= every 3 s. The answer → the prompt, the settings, the notes, the prepared block. The
@@ -29,10 +29,9 @@ import { cancelRun, runWorkflow } from "@/lib/workflows/client";
 import { toast } from "@/components/ui/feedback";
 import { openLibrary } from "@/components/library";
 import { trimClip } from "@/components/run/clipSources";
-import { pickOf, requestPick } from "@/components/trending/copy/useCopyData";
-import type { OutfitMode } from "@/components/trending/copy/copyModel";
+import { OUTFIT_MODES, outfitNowOf, type OutfitMode } from "@/components/trending/copy/copyModel";
 import {
-  autoOutfitOf, defaultPicks, pickOfAsset, studioModelOf, STUDIO_MODELS,
+  defaultPicks, pickOfAsset, studioModelOf, STUDIO_MODELS,
   type OutfitLike, type PrepareAnswer, type Picks, type RolePick, type StudioKey, type StudioModel,
 } from "@/components/studio/prepareView";
 import {
@@ -55,7 +54,8 @@ export type VideoDraft = {
   clip: StudioClip | null;
   characterId: string | null;
   picks: Picks;
-  outfit: { mode: OutfitMode; byHand: OutfitLike | null };
+  /** AN1: mode null = not chosen yet — the default rule (her ★ default outfit, else None; copyModel.outfitNowOf) */
+  outfit: { mode: OutfitMode | null; byHand: OutfitLike | null };
   note: string;
   voice: { url: string; name: string } | null;
   /** Wan only (ST3 scope extension): the labelled props (≤ 6) and the background (null = keep the clip's) */
@@ -75,7 +75,7 @@ export type VideoDraft = {
   opened: Opened | null;
 };
 const emptyDraft = (model: StudioKey = "wan"): VideoDraft => ({
-  v: 1, model, clip: null, characterId: null, picks: {}, outfit: { mode: "auto", byHand: null }, note: "", voice: null, props: [], background: null, herExtras: [], prompt: "",
+  v: 1, model, clip: null, characterId: null, picks: {}, outfit: { mode: null, byHand: null }, note: "", voice: null, props: [], background: null, herExtras: [], prompt: "",
   prepared: null, settings: { wan: { ...DEFAULT_SETTINGS.wan }, seedance: { ...DEFAULT_SETTINGS.seedance } }, prep: { state: "idle" }, runId: null, handoff: null, opened: null,
 });
 
@@ -136,7 +136,9 @@ function load(user: string): VideoDraft | null {
     const d = JSON.parse(raw) as VideoDraft;
     if (!d || d.v !== 1 || !studioModelOf(d.model)) return null;
     const base = emptyDraft(d.model);
-    return { ...base, ...d, opened: d.opened ?? null, props: Array.isArray(d.props) ? d.props.slice(0, MAX_PROPS) : [], background: d.background ?? null, herExtras: Array.isArray(d.herExtras) ? d.herExtras : [], settings: { wan: { ...base.settings.wan, ...d.settings?.wan }, seedance: { ...base.settings.seedance, ...d.settings?.seedance } } };
+    // AN1: a draft saved with the retired Auto (or anything unknown) reads as not chosen — the default rule
+    const outfit = { mode: OUTFIT_MODES.includes(d.outfit?.mode as OutfitMode) ? d.outfit.mode : null, byHand: d.outfit?.byHand ?? null };
+    return { ...base, ...d, outfit, opened: d.opened ?? null, props: Array.isArray(d.props) ? d.props.slice(0, MAX_PROPS) : [], background: d.background ?? null, herExtras: Array.isArray(d.herExtras) ? d.herExtras : [], settings: { wan: { ...base.settings.wan, ...d.settings?.wan }, seedance: { ...base.settings.seedance, ...d.settings?.seedance } } };
   } catch {
     return null;
   }
@@ -306,7 +308,7 @@ async function openFrom(id: string, why: string): Promise<void> {
 export function chooseCharacter(id: string): void {
   const c = characterOf(id);
   const m = studioModelOf(S.draft.model) ?? STUDIO_MODELS[0];
-  setDraft((x) => ({ ...x, characterId: id, picks: c ? defaultPicks(c, m.model) : {}, outfit: { mode: "auto", byHand: null }, herExtras: [] }));
+  setDraft((x) => ({ ...x, characterId: id, picks: c ? defaultPicks(c, m.model) : {}, outfit: { mode: null, byHand: null }, herExtras: [] }));
   set((s) => ({ ...s, askCharacter: false }));
 }
 export const closeAskCharacter = () => set((s) => ({ ...s, askCharacter: false }));
@@ -380,8 +382,15 @@ export function revert(): void {
 export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {
   setDraft((x) => ({ ...x, settings: { ...x.settings, [x.model]: { ...x.settings[x.model], [key]: value } } }));
 }
+/** her ★ default outfit (the server embeds default_outfit_id's item), null = none */
+export function defaultOutfitOf(c: CharacterWithAssets | null): OutfitLike | null {
+  return c?.default_outfit ? { id: c.default_outfit.id, url: c.default_outfit.url, name: displayNameOf(c.default_outfit) } : null;
+}
+/** the outfit as worn now (AN1: copyModel.outfitNowOf — the default rule until a mode is chosen) */
+export const outfitNow = (d: VideoDraft) => outfitNowOf(d.outfit.mode, d.outfit.byHand, defaultOutfitOf(characterOf(d.characterId)));
 export function setOutfitMode(mode: OutfitMode): void {
-  if (mode === "pick" && !S.draft.outfit.byHand) {
+  // Pick… with nothing to wear (no outfit picked by hand, no ★ default of hers) → the Library
+  if (mode === "pick" && !S.draft.outfit.byHand && !defaultOutfitOf(characterOf(S.draft.characterId))) {
     setDraft((x) => ({ ...x, outfit: { ...x.outfit, mode } }));
     openOutfits();
     return;
@@ -393,35 +402,18 @@ export function openOutfits(): void {
   openLibrary({
     for: c?.name ?? STUDIO_COPY.outfit,
     folder: "outfits",
-    current: S.draft.outfit.byHand?.id ?? null,
+    current: outfitNow(S.draft).outfit?.id ?? null,
     onPick: (item) =>
       item
         ? setDraft((x) => ({ ...x, outfit: { mode: "pick", byHand: { id: item.id, url: item.url, name: displayNameOf(item) } } }))
         : setDraft((x) => ({ ...x, outfit: { ...x.outfit, mode: "own" } })), // None in the Library = her own clothes (the Copy sheet's rule)
   });
 }
-export function tryAgain(): void {
-  const d = S.draft;
-  if (d.clip?.reelId && d.characterId) requestPick(d.clip.reelId, d.characterId, true);
-}
-/** the outfit the slot holds now (Auto = her ★ default outfit, else the Haiku pick once it landed) */
+/** the outfit the slot holds now (AN1: her ★ default outfit until another mode is chosen, else None; Pick… = the Library
+ *  outfit — her ★ default when none was picked by hand; Own clothes / None = no outfit) */
 export function outfitChoiceOf(d: VideoDraft): OutfitChoice {
-  if (d.outfit.mode === "own" || d.outfit.mode === "none") return { mode: d.outfit.mode, id: null, url: null };
-  if (d.outfit.mode === "pick") return { mode: "pick", id: d.outfit.byHand?.id ?? null, url: d.outfit.byHand?.url ?? null };
-  const c = characterOf(d.characterId);
-  const def = c?.default_outfit ? { id: c.default_outfit.id, url: c.default_outfit.url, name: displayNameOf(c.default_outfit) } : null;
-  const a = autoOutfitOf(def, d.clip?.reelId && d.characterId ? pickOf(d.clip.reelId, d.characterId) : null);
-  if (a.kind === "default") return { mode: "auto", id: a.outfit.id, url: a.outfit.url };
-  return a.pick?.kind === "picked" ? { mode: "auto", id: a.pick.outfit.id, url: a.pick.outfit.url } : { mode: "auto", id: null, url: null };
-}
-/** Auto with no default of hers asks for the pick once per clip + character (a trending reel only — the route reads the
- *  reel's frames) */
-export function autoPickIfNeeded(): void {
-  const d = S.draft;
-  if (d.outfit.mode !== "auto" || !d.clip?.reelId || !d.characterId) return;
-  const c = characterOf(d.characterId);
-  if (!c || c.default_outfit) return;
-  if (!pickOf(d.clip.reelId, d.characterId)) requestPick(d.clip.reelId, d.characterId);
+  const n = outfitNow(d);
+  return { mode: n.mode, id: n.outfit?.id ?? null, url: n.outfit?.url ?? null };
 }
 export function setVoice(file: File): void {
   if (file.size > 3 * 1024 * 1024) return toast({ kind: "err", title: "Not added", detail: `${file.name}: a voice sample is at most 3 MB` });
@@ -699,7 +691,7 @@ export async function reuse(id: string): Promise<void> {
   const ofit = isObj(whoRefs.outfit) ? whoRefs.outfit : null;
   const outfitId = person.outfitId;
   const outfit: VideoDraft["outfit"] =
-    outfitId === null ? { mode: "own", byHand: null } : typeof outfitId === "string" ? { mode: "pick", byHand: { id: outfitId, url: typeof ofit?.url === "string" ? ofit.url : "", name: typeof ofit?.name === "string" ? ofit.name : STUDIO_COPY.outfit } } : { mode: "auto", byHand: null };
+    outfitId === null ? { mode: "own", byHand: null } : typeof outfitId === "string" ? { mode: "pick", byHand: { id: outfitId, url: typeof ofit?.url === "string" ? ofit.url : "", name: typeof ofit?.name === "string" ? ofit.name : STUDIO_COPY.outfit } } : { mode: null, byHand: null };
   const promptStep = Array.isArray(b.steps) ? (b.steps as Obj[]).find((s) => s.key === (m.key === "wan" ? "prompt" : "settings")) : undefined;
   const sent = typeof inputs.promptOverride === "string" ? inputs.promptOverride : promptStep && isObj(promptStep.outputs) && typeof promptStep.outputs.promptWire === "string" ? promptStep.outputs.promptWire : "";
   const st: Settings = {

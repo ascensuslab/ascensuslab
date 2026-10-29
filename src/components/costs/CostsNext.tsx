@@ -35,7 +35,7 @@ import type { KeyState } from "@/lib/atlasKeys";
 import { BILLING_MODE } from "@/lib/pricing";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { barWorkflowOf, stillOf } from "@/components/history/historyModel";
-import { COSTS_COPY, costsCsv, costsView, ledgerSince, pickRowsOf, type CostRow, type CostsView, type Range } from "@/components/costs/costsModel";
+import { COSTS_COPY, costsCsv, costsView, ledgerSince, type CostRow, type CostsView, type Range } from "@/components/costs/costsModel";
 
 // ── the ledger: one read, every figure derives from it ──
 
@@ -129,11 +129,6 @@ function useCostLedger(): CostRow[] | null {
           wan: isWanVideo(p) ? { seconds: wanSeconds(p), analysisUsd: wanAnalysisUsd(row) } : null,
         };
       });
-      // H2: the outfit picks (Claude Haiku 5.5 on the app's key — outfit_picks, select-own RLS); a failed read adds none
-      const picks = await pageAll<{ id: string; created_at: string; cost_usd: number | string | null; character_id: string | null }>((from, to) =>
-        sb.from("outfit_picks").select("id, created_at, cost_usd, character_id").gte("created_at", since).gt("cost_usd", 0).order("created_at", { ascending: false }).range(from, to).returns<{ id: string; created_at: string; cost_usd: number | string | null; character_id: string | null }[]>(),
-      ).catch(() => []);
-      out.push(...pickRowsOf(picks, byId));
       if (on) setRows(out);
     };
     void load();

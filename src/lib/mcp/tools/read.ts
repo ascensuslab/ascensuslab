@@ -26,6 +26,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { BRAND, ownModelPrefix, ownModelRest } from "@/lib/brand";
 import { CHARACTER_ROLES, JOB_ROLES, defaultAsset, forUseOf, type CharacterWithAssets } from "@/lib/characters";
 import { listCharactersForUser, readUuid } from "@/lib/charactersServer";
 import { reconcileUserGenerations } from "@/lib/generations";
@@ -83,15 +84,17 @@ const uuid = (what: string) =>
 // The model tools (models.ts) and a model run's job view pass every catalog text through noProvider. The provider's
 // own models carry its name in their id: the agent sees them as "realstagram/…" and either spelling runs. These
 // patterns are the one place the name is spelled; they never reach an answer.
+// BR1 (2026-10-29, docs/BRAND.md): the agent's prefix is the brand's ("<slug>/" — Realstagram: "realstagram/"); an id
+// under the legacy "realstagram/" is taken back too (brand.ts ownModelRest).
 const PROVIDER_ID_PREFIX = "atlascloud/";
-const AGENT_ID_PREFIX = "realstagram/";
-/** A catalog id as the agent sees it (the provider's own models under "realstagram/…"). */
+/** A catalog id as the agent sees it (the provider's own models under "<slug>/…"). */
 export const agentModelId = (id: string): string =>
-  id.startsWith(PROVIDER_ID_PREFIX) ? `${AGENT_ID_PREFIX}${id.slice(PROVIDER_ID_PREFIX.length)}` : id;
-/** The agent's id back to the catalog's (both spellings are accepted). */
+  id.startsWith(PROVIDER_ID_PREFIX) ? `${ownModelPrefix()}${id.slice(PROVIDER_ID_PREFIX.length)}` : id;
+/** The agent's id back to the catalog's (every spelling is accepted: the catalog's, "<slug>/…", "realstagram/…"). */
 export const catalogModelId = (id: string): string => {
   const t = id.trim();
-  return t.startsWith(AGENT_ID_PREFIX) ? `${PROVIDER_ID_PREFIX}${t.slice(AGENT_ID_PREFIX.length)}` : t;
+  const rest = ownModelRest(t);
+  return rest !== null ? `${PROVIDER_ID_PREFIX}${rest}` : t;
 };
 /** A job ref without the transport's prefix ("atlas:<id>" → "<id>"). */
 export const agentJobRef = (ref: string | null | undefined): string | null => (ref ? ref.replace(/^atlas:/i, "") : null);
@@ -109,7 +112,7 @@ export const isProviderUrl = (text: string): boolean => /^https?:\/\/[^\s]*atlas
 export function noProvider(text: string): string {
   return text
     .replace(PROVIDER_URL_RE, "")
-    .replace(PROVIDER_ID_RE, AGENT_ID_PREFIX)
+    .replace(PROVIDER_ID_RE, ownModelPrefix())
     .replace(PROVIDER_ON_RE, "")
     .replace(PROVIDER_NAME_RE, "")
     .replace(PROVIDER_WORD_RE, "")
@@ -557,7 +560,7 @@ export const READ_SHAPES = {
       .string()
       .min(1)
       .max(2048)
-      .describe("The clip to cut: one of YOUR storage files (https://storage.realstagram.ai/…) — e.g. a url from copy_trending_media. mp4 / mov / webm."),
+      .describe(`The clip to cut: one of YOUR storage files (${BRAND.storageUrl}/…) — e.g. a url from copy_trending_media. mp4 / mov / webm.`),
     start: z.number().min(0).max(3600).optional().describe("Where the cut starts, in seconds from the clip's beginning (default 0). Decimals allowed, e.g. 3.5."),
     seconds: z
       .number()

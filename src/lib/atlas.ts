@@ -25,6 +25,7 @@
 // result path (getPrediction's `resultPath`: /model/prediction/{id} for most, /model/result/{id} for
 // Kling, Veo 3.1 …). A done answer with more than one output carries every output (`urls`, `nsfwEach`).
 
+import { userAgent } from "@/lib/brand";
 import { NANO_EDIT_MODEL } from "@/lib/carousel/types";
 import type { UpscaleResolution } from "@/lib/pricing";
 import type { WanSettings } from "@/lib/wan/types";
@@ -35,7 +36,7 @@ const IMAGE_BASE = "https://api.atlascloud.ai/api/v1";
  *  1010 — the WAN3.0 handoff §6.2 hit it with Python's urllib), so EVERY Atlas request says it
  *  is a browser-like client. Node's fetch passes today; this keeps it that way. */
 export const ATLAS_UA =
-  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Realstagram/1.0";
+  `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) ${userAgent}`;
 
 /** Save-time key check: hit an authenticated endpoint with a throwaway id.
  *  ONLY 401/403 mean "bad key" — 404/400/200 all prove the key authenticated.

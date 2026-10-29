@@ -11,8 +11,10 @@
 //   - the parsed pathname equals the raw one (nothing normalised away)
 // Then the DECODED segments are compared with the caller's own prefix (case-insensitively: the ids are lower-case UUIDs).
 
-/** the public storage base, no trailing slash (the env's, else the production domain — media.ts's rule) */
-const base = (): string => (process.env.CLOUDFLARE_R2_PUBLIC_URL ?? "https://storage.realstagram.ai").replace(/\/+$/, "");
+import { storageBase } from "@/lib/brand";
+
+/** the public storage base, no trailing slash (the env's, else BRAND.storageUrl — media.ts's rule, brand.ts storageBase) */
+const base = storageBase;
 
 /** the decoded key segments of a file URL on our storage, or null when it is not one we can trust (see the header) */
 export function storageKeySegments(url: unknown): string[] | null {

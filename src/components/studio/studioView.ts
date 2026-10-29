@@ -70,7 +70,6 @@ export const STUDIO_COPY = {
   outfit: "Outfit",
   outfitOwn: "She keeps the clothes from the clip. No outfit picture goes in.",
   outfitNone: "No outfit picture: the prompt alone says what she wears.",
-  outfitWait: "Auto picks one from her wardrobe once there's a clip.",
   outfitChanged: (tok: string) => `The outfit changed since Prepare: the prompt still dresses her from ${tok}. Prepare again, or edit it.`,
   // ST3 scope extension (Daniel: "in Studio I can't add misc items for Wan 3.0") — Wan only: the props, the background
   props: "Props",
@@ -607,7 +606,7 @@ export type PreparedState = {
   /** the clip the run measured (a trimmed copy when over the cap) and the clip it was asked with */
   clipUsed: string | null;
   clipAsked: string;
-  /** the outfit it dressed her in ("auto:<url>" · "pick:<id>" · "own" · "none") — a change adds the note */
+  /** the outfit it dressed her in ("pick:<id>" · "own" · "none") — a change adds the note */
   outfitSig: string;
   settings: Settings;
   /** the run was cancelled (Run went, Start over, a new Prepare) */
@@ -819,7 +818,7 @@ export function sessionOf(runs: readonly StageRun[], currentId: string | null): 
 }
 
 // ── what Run sends (§4.5; the brief §2) ──────────────────────────────────────────────────────────────────────────────
-export type OutfitChoice = { mode: "auto" | "pick" | "own" | "none"; id: string | null; url: string | null };
+export type OutfitChoice = { mode: "pick" | "own" | "none"; id: string | null; url: string | null };
 export type RunInputsSource = {
   model: StudioModel;
   clip: string;

@@ -24,7 +24,7 @@
 // `note` (2026-10-06, docs/MCP.md "Sent + notes"): generate_video and upscale_video take why the job is made — it
 // rides beside the stamp in extraParams (params.note, src/lib/jobNotes.ts noteParams) and History shows it.
 
-import { describeSoon } from "@/lib/wardrobeDescribeServer";
+import { derivedColumnsOf, withLineOnly } from "@/lib/wardrobeDescribe";
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -680,11 +680,11 @@ export async function saveToWardrobe(
   if (hadErr) throw wardrobeDbError(hadErr);
   if (had) {
     const item = toWardrobeItem(had);
-    if (!labelling) return { item, existed: true, use: howToUse(kind) };
+    if (!labelling) return { item: withLineOnly(item), existed: true, use: howToUse(kind) };
     const next = readWardrobeLabels(item, { labels: args.labels, tags: args.tags, mode: "merge" });
     if ("error" in next) throw new McpRefusal(`Not labelled (the picture was already saved): ${next.error}`);
     const now = await writeWardrobeLabels(ctx.admin, ctx.userId, item.id, next);
-    return { item: now ?? item, existed: true, labelled: !!now, use: howToUse(kind) };
+    return { item: withLineOnly(now ?? item), existed: true, labelled: !!now, use: howToUse(kind) };
   }
 
   // E3 pre-flight (docs/HAIRLINE_2026-10.md §5.5 (10)): read from the file — JPEG / PNG / WebP, ≥ 240 × 240 px — before
@@ -717,16 +717,15 @@ export async function saveToWardrobe(
       height: pic.height,
       sort,
       made_by: "agent", // E3 (phase-ap): the agent put it in
-      ...(fresh && !("error" in fresh) ? { labels: fresh.labels, tags: fresh.tags, labelled_at: new Date().toISOString() } : {}),
+      // AN1 (2026-10-29): an outfit saved WITH labels gets its derived line in the same insert (free, no model call)
+      ...(fresh && !("error" in fresh) ? { labels: fresh.labels, tags: fresh.tags, labelled_at: new Date().toISOString(), ...derivedColumnsOf(kind, fresh.labels, new Date().toISOString()) } : {}),
     })
     .select(WARDROBE_COLS)
     .single();
   if (error) throw wardrobeDbError(error);
-  // phase-bb (H4 addendum): a new outfit is described (labels given → derived, free; else one Haiku call) — up to 3 s,
-  // else after the answer; never fails the save
-  const saved = toWardrobeItem(data);
-  const description = kind === "outfit" ? await describeSoon(ctx.admin, saved) : null;
-  return { item: description ? { ...saved, description } : saved, saved: true, ...(newFolder ? { new_folder: folder } : {}), use: howToUse(kind) };
+  // AN1 (2026-10-29): nothing is described after the save; the answer's item carries `description` only when its labels
+  // gave a line (withLineOnly)
+  return { item: withLineOnly(toWardrobeItem(data)), saved: true, ...(newFolder ? { new_folder: folder } : {}), use: howToUse(kind) };
 }
 
 const howToUse = (kind: WardrobeKind): string =>

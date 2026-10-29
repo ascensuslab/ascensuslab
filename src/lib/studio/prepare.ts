@@ -79,7 +79,7 @@ const DEFAULT_DEPS: PrepareDeps = {
   runRoute: runWorkflowRoute,
   getRun: getRunRoute,
   getWorkflow: getWorkflowRoute,
-  seconds: async (url) => (await import("@/lib/haiku/sight")).videoSeconds(url),
+  seconds: async (url) => (await import("@/lib/videoSeconds")).videoSeconds(url),
   trim: async (o) => (await import("@/lib/trimServer")).trimClip(o),
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   now: () => Date.now(),

@@ -4,10 +4,12 @@
 // package's CHANGES §4 "Sign in", less the link. The error lines are the slice's wording (u7 NOTES.md; "Invite only."
 // verbatim from the brief). No React here: the login golden reads it as is.
 
+import { BRAND } from "@/lib/brand";
+
 export type AuthView = "signin" | "invite";
 
 export const AUTH_COPY = {
-  wordmark: "Realstagram",
+  wordmark: BRAND.name, // BR1: the brand's name
   signin: {
     title: "Sign in",
     sub: "Invite only.",

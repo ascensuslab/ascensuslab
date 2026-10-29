@@ -43,24 +43,20 @@ const nextConfig: NextConfig = {
     "/api/reconcile": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/cron/reconcile": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/trending/copy": ["./node_modules/ffmpeg-static/ffmpeg"],
-    // H2 (2026-10-14): the outfit pick cuts frames (ffmpeg) and shrinks them (sharp); Queue trims a long reel (ffmpeg) and
-    // runs the workflow route in-process (its module graph loads sharp)
-    "/api/trending/outfit-pick": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    // H2 (2026-10-14): Queue trims a long reel and reads its length (ffmpeg — trimServer, videoSeconds.ts) and runs the
+    // workflow route in-process (its module graph loads sharp). (The outfit pick's route went with AN1, 2026-10-29.)
     "/api/trending/copy-run": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     // M1 (2026-10-16, "Do manually") → ST1 (2026-10-17, the Studio): Prepare trims a long clip (ffmpeg) and runs the
     // workflow route in-process (its module graph loads sharp); the clip route copies a reel (posters: ffmpeg) — every
     // route under /api/studio
     "/api/studio": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    // H4 addendum (2026-10-14): a new outfit is described on upload — its picture is shrunk for the model (sight.ts
-    // modelPictureUrl → sharp); every route under /api/wardrobe
-    "/api/wardrobe": [...SHARP_LINUX],
     // Workflows (2026-10-07): every route under /api/workflows (a key matches each route that CONTAINS it — Next's
     // picomatch `contains`), and the two swap settle routes the hook reaches
     "/api/workflows": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/webhooks/runpod": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/swap/status": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     // H1 lockdown (2026-10-24, scaling P10): routes whose module graph reaches sharp (statically: wan/media.ts,
-    // swapPrompt.ts, haiku/sight.ts) or runs the workflow engine, and had no entry. /api/reviews — Queue / Send run the
+    // swapPrompt.ts) or runs the workflow engine, and had no entry. /api/reviews — Queue / Send run the
     // workflow handlers in-process (reviews/store.ts imports them: the nodes load sharp, measure / trim / posters spawn
     // ffmpeg). /api/trending/mark — copyItemMedia (posters: ffmpeg) + mcp/tools/trending → read.ts → trimServer →
     // wan/media (sharp). /api/characters (every route under it: assets → nodes/character → … → wan/media; uses →
