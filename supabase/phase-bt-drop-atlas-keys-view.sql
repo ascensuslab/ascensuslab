@@ -1,4 +1,7 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply".
+-- APPLIED on production (ufjvirqpzggpmxshkssd) 2026-10-30 ~23:26Z by Fable under the standing word, after the HK1 build (9c40f3d,
+-- Action run 41143362678) went live and a same-day Supabase backup was confirmed: the view is gone, provider_keys' counts unchanged;
+-- a second run changed nothing.
 -- (PITR is OFF on the project: confirm a backup in the dashboard first.)
 -- phase-bt · drop the transitional view public.atlas_keys (PK1 F, 2026-10-30 — docs/PROVIDER_KEYS.md; slice HK1,
 -- docs/changes/2026-10-30-housekeeping.md).
