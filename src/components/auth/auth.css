@@ -1,17 +1,18 @@
 /* Sign in / Create account (slice U7, 2026-10-12) — design/handoff-agent-2026-10-12/CHANGES.md §3 "Layout" + "Parts"
    (Login.dc.html, shot 11) and, ≤ 700 px, the phone package's CHANGES §4 "Sign in" (P-Login*.dc.html, shots 01–03).
    The tokens are the shell's (src/app/hairline.css); the ambient + veil are its .hl-amb / .hl-veil.
-   The splash is the production still, not the mosaic (Daniel, 2026-10-12 — u7 BRIEF §1).
+   The splash is the agency's lockup on near-black (BM1, 2026-10-30: /brand/auth-wall.webp, made by scripts/brand-icons.mts
+   in the arrangement of ascensusagency.com's og-image; before it Realstagram's production still) — centred, no filter.
    Backdrop pairs: -webkit- FIRST, the standard one LAST (BRIEF-COMMON "Glass order"); the mask pair the same way. */
 
 .hl-auth{position:fixed;inset:0;overflow:hidden;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal;
   -webkit-font-smoothing:antialiased}
 .hl-auth-page{position:absolute;inset:0;margin:0}
 
-/* the left side: the still, full height, cover (the production framing: grayscale, 32 % 38 %) */
+/* the left side: the splash, full height, cover, centred (the lockup sits in the middle of the picture) */
 .hl-auth-band{position:absolute;left:0;top:0;bottom:0;right:560px;overflow:hidden}
 .hl-auth-splash{position:absolute;inset:0}
-.hl-auth-splash img{width:100%;height:100%;object-fit:cover;object-position:32% 38%;display:block;filter:grayscale(1)}
+.hl-auth-splash img{width:100%;height:100%;object-fit:cover;object-position:50% 50%;display:block}
 .hl-auth-mk-p{display:none}
 
 /* the right panel (<main> in the design): 560 px, --m-glass-2 + blur 30 saturate 1.8, the hairline on its left; the
@@ -88,10 +89,10 @@
   .hl-auth-page{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
   .hl-auth-page::-webkit-scrollbar{display:none;width:0;height:0}
   .hl-auth-band{position:relative;left:auto;right:auto;top:auto;bottom:auto;height:286px;overflow:visible}
-  /* the band's picture: where the mosaic was (≈ 275 tall at the top), the production still in its phone framing */
+  /* the band's picture: where the mosaic was (≈ 275 tall at the top), the splash centred */
   .hl-auth-splash{inset:0 0 auto 0;height:275px;
     -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 42%,transparent 90%);mask-image:linear-gradient(180deg,#000 0%,#000 42%,transparent 90%)}
-  .hl-auth-splash img{object-position:50% 35%}
+  .hl-auth-splash img{object-position:50% 50%}
   .hl-auth-mk-p{display:block;position:absolute;left:20px;bottom:18px}
   .hl-auth-mk-p .hl-auth-mark span{font-size:17px}
   .hl-auth-mk-d{display:none}

@@ -144,7 +144,7 @@ const tabsOf = (html: string) =>
     text(feed).includes("Search or jump to…⌘K"),
   ], [true, true]);
   const logo = /<a ([^>]*class="hl-logo"[^>]*)>/.exec(feed)?.[1] ?? "";
-  check("the logo: → /feed, titled, the Realstagram mark (the soft square, one path, currentColor — handoff-logo-2026-10-13)", [/href="\/feed"/.test(logo), /title="Realstagram"/.test(logo), /viewBox="0 0 32 32"[^>]*fill="currentColor"[\s\S]*?fill-rule="evenodd"/.test(feed)], [true, true, true]);
+  check("the logo: → /feed, titled, the mark (the Ascensus chevron, one path, currentColor — BM1 2026-10-30)", [/href="\/feed"/.test(logo), /title="Realstagram"/.test(logo), /viewBox="0 0 32 32"[^>]*fill="currentColor"[\s\S]*?fill-rule="evenodd"/.test(feed)], [true, true, true]);
   check("the glass is the header's first child span (the layering fix)", /<header class="hl-strip"><span class="hl-glass" aria-hidden="true"><\/span>/.test(feed), true);
   check("the account button: the initial, no ring while closed", [/<button[^>]*class="hl-me"[^>]*>D<\/button>/.test(feed), /aria-expanded="false"/.test(feed)], [true, true]);
   const open = render("strip menu open", StripView, { ...base, active: "feed", menuOpen: true });

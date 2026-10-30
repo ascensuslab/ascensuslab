@@ -40,7 +40,7 @@ import { destOf, RUNNING_HREF, STRIP_COPY, STRIP_TABS, type StripDest } from "@/
 
 // ── the marks ──
 function Logo() {
-  // the Realstagram mark (BrandMark) — the handoff's phone outline was a placeholder (Daniel, 2026-10-12)
+  // the Ascensus Lab mark (BrandMark — the agency chevron since BM1, 2026-10-30; before it Realstagram's soft square, and the handoff's phone outline as a placeholder)
   return (
     <BrandMark size={22} />
   );

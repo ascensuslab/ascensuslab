@@ -1,5 +1,17 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-10-30 — ASCENSUS LAB · THE MARK AND THE SIGN-IN SPLASH (BM1)
+_This repository is the agency's copy (Ascensus Lab, ascensuslab.com) since 2026-10-30; the brand is an env setting (`docs/BRAND.md`)._
+**The mark** is the agency's chevron (ascensusagency.com — Daniel: "get the logo from here" → "go"; "change the little square thing to just
+the vector A … so it keeps the hover RGB"): ONE path, `MARK_PATH` in `src/components/shell/BrandMark.tsx` (the agency's 64-box path × 0.68,
+optically centred in the 32 box, nothing reshaped); `public/brand/mark.svg` is the identical path (the strip's hover sweep is masked by it);
+`src/app/icon.svg` the bare mark light/dark; `apple-icon.png` + `favicon.ico` the agency's dark tile; `lockup.svg` horizontal "ASCENSUS LAB";
+`app-icon(-dark).png` regenerated; all written by the new `scripts/brand-icons.mts` (`npm run brand:icons`, sharp + a hand-written ICO packer).
+**The sign-in splash** (Daniel: "use [og-image.png] as the login … remove the Asian girl"): the Realstagram still is gone; `public/brand/auth-wall.webp`
+is a 2400 × 1260 vector render of the agency lockup on near-black (the og-image's arrangement; Avenir Next at render time), centred, no
+grayscale filter; `auth-wall-color.webp` deleted. Gates: tsc 0 · lint 0 errors · brand 52/52 · shell 114/114 · login:ui 39/39 · build clean
+(73 pages); `/login` 1440 light + dark and 390, 0 console errors; the hover sweep inside the chevron. Log: `opus5-changes/2026-10-30-brand-mark/`.
+
 ## 2026-10-13 — HAIRLINE: the new map (Feed · Workflows · Playground · Characters · Trending · History · Agent); the Studio, Bulk, the old Models page, the Runs pages and the bars RETIRED
 _Branch `hairline` (plan `docs/HAIRLINE_PLAN.md`, binding; the old app is the git tag `stone-final`). Committed on `hairline` 2026-10-13 after the integration
 pass (67 gates, 0 failures) for the Vercel preview; main / prod only on Daniel's word (preview first — D11)._

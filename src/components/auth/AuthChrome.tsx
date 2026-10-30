@@ -1,10 +1,11 @@
 // The signed-out chrome (slice U7, 2026-10-12; CHANGES §3 "Layout", phone CHANGES §4 "Sign in"): the ambient, the
 // splash and the wordmark. Outside the app shell — no strip, no tab bar, no money.
 //
-// The splash is the production still (`/brand/auth-wall.webp`, black and white), NOT the designer's 24-still mosaic:
-// Daniel, 2026-10-12 — "keep the one image that we currently have in production" (u7 BRIEF §1; it also settles the
-// spec's open "Mosaic source on the real page": a public page cannot show a user's outputs). The ambient blurs the
-// same still: the screen's one picture (Hairline README "Ambient background"); the design's v6.jpg is mock media.
+// The splash (`/brand/auth-wall.webp`) is the agency's lockup (BM1, 2026-10-30 — Daniel: "use this image as the login"):
+// the arrangement of ascensusagency.com's og-image — the chevron above "ASCENSUS", "LAB" between two rules, silver on
+// near-black — drawn from vector parts and rendered 2400 × 1260 by scripts/brand-icons.mts.
+// It replaced Realstagram's production still (one picture, never the designer's mosaic — a public page cannot show a
+// user's outputs). The ambient blurs the same file: the screen's one picture (Hairline README "Ambient background").
 
 import { AUTH_COPY } from "@/components/auth/authCopy";
 import { BrandMark } from "@/components/shell/BrandMark";
@@ -31,8 +32,8 @@ export function AuthSplash() {
   );
 }
 
-/** The wordmark (CHANGES §3 "Wordmark"): the Realstagram mark 24 × 24 (BrandMark; the handoff's phone outline was a placeholder) +
- *  "Realstagram". Not a link. */
+/** The wordmark (CHANGES §3 "Wordmark"): the brand's mark 24 × 24 (BrandMark — the agency's chevron) + the brand's name
+ *  (BRAND.name). Not a link. */
 export function AuthWordmark() {
   return (
     <div className="hl-auth-mark">

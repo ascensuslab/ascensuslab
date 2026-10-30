@@ -76,7 +76,7 @@ const E = copy.AUTH_ERRORS;
   check("signin: the form is noValidate (our lines, not the browser's bubbles) + method post (no credentials in a URL before hydration)", [count(html.toLowerCase(), 'novalidate=""'), count(html, 'method="post"')], [1, 1]);
   check("signin: autocomplete username + current-password", [/autocomplete="username"/i.test(html), /autocomplete="current-password"/i.test(html)], [true, true]);
   check("signin: the wordmark (desktop + phone placements), not a link", [count(html, ">Realstagram<"), /<a[\s>]/.test(html)], [2, false]);
-  check("signin: the splash is the production still, one picture, no mosaic", [count(html, "<img"), count(html, 'src="/brand/auth-wall.webp"'), html.includes("aria-hidden")], [1, 1, true]);
+  check("signin: the splash is the agency lockup (BM1), one picture, no mosaic", [count(html, "<img"), count(html, 'src="/brand/auth-wall.webp"'), html.includes("aria-hidden")], [1, 1, true]);
   check("signin: the ambient blurs the same still", html.includes('class="hl-amb"') && html.includes("url(/brand/auth-wall.webp)"), true);
   check("signin: a <main>, one h1", [count(html, "<main"), count(html, "<h1")], [1, 1]);
 }

@@ -61,11 +61,26 @@ its own app domain** (`storage.ascensuslab.com`); the rule then holds as is.
   (`docs/INSTANT.md`), the bucket's CORS for the browser's presigned PUTs.
 - The worker's own env list (`docs/WORKER.md`), the agency's trending push URL (set on the agency's side).
 - The mark and the icons (art, not words): `src/components/shell/BrandMark.tsx`, `src/app/icon.svg`, `favicon.ico`,
-  `apple-icon.png`, `public/brand/*`. A copy replaces the files if it wants its own mark.
+  `apple-icon.png`, `public/brand/*` — "The mark" below. A copy replaces the files if it wants its own mark.
 - Left as they are on purpose: the `rs.*` localStorage keys, the `rs:` / `rs-` events, the `rs_` token prefix,
   `GEN_DRAG_TYPE` (`application/x-realstagram-gen`, a private drag type), `set_config('realstagram.aq_first_run')`
   (phase-aq), phase-ag's data e-mails, `package.json`'s name, the comments, the goldens' fixtures (they pin Realstagram's
   values), the walks in `design/showcase/` (Realstagram's accounts and hosts).
+
+## The mark (BM1, 2026-10-30)
+Ascensus Lab's mark is the agency's chevron (ascensusagency.com — Daniel: "get the logo from here"; the downloaded files
+are in the untracked `design/brand/agency/`). ONE path, `MARK_PATH` in `src/components/shell/BrandMark.tsx`: the agency's
+own path (64 box) × 0.68 moved by (−5.76, −6.34) into the 32 box — nothing reshaped, centred across, its box 0.75 above
+the middle so the chevron's low weight reads centred. `npx tsx scripts/brand-icons.mts` (`npm run brand:icons`) checks
+that and writes every file from it, idempotently: `public/brand/mark.svg` (the bare mark, currentColor — the SAME path
+and box as BrandMark, because the strip's hover sweep `hairline.css .hl-logo::after` is masked by it), `src/app/icon.svg`
+(the tab icon, its own colours, light / dark), `public/brand/lockup.svg` (the mark + "ASCENSUS LAB", 32 high, live text
+in `Montserrat, 'Avenir Next', 'Helvetica Neue', Arial`, each letter at its own x), `public/brand/app-icon.png` +
+`app-icon-dark.png` (the bare mark on white / on #0f0f11, 180), and — as the agency's own dark tile, their `icon.svg` as
+is, because a bare chevron does not read at 16 px — `src/app/apple-icon.png` (180) and `src/app/favicon.ico` (16 + 32 +
+48). It also renders the sign-in splash `public/brand/auth-wall.webp` (2400 × 1260): the agency og-image's arrangement
+(the chevron above "ASCENSUS", "LAB" between two rules, silver on near-black); it needs Avenir Next (macOS) and refuses
+without it. Earlier marks (Realstagram's): the phone outline, the "RS" in corner brackets, the soft square (2026-10-13).
 
 ## Making a copy (the runbook for the Ascensus Lab build agent)
 Names only — every value comes from the copy's own accounts; nothing of Realstagram's is reused.
