@@ -15,6 +15,8 @@
 //       (scripts/fixtures/models/schemas/<slug>.json — local and the goldens; not deployed) stands in, kept 5 min
 //       only; neither → null and one logged line.
 //   getModelReadme(id) — the model's readme, ≤ 2,000 chars, the provider's name scrubbed; null when unreadable.
+// PV1 (2026-10-30): every entry carries `provider: "atlas"` (set here at load — the snapshot file is unchanged); the
+// Playground's one list over every provider is src/lib/models/unified.ts (listUnified), which reads this one.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -22,19 +24,20 @@ import { ATLAS_UA } from "@/lib/atlas";
 import snapshotJson from "./catalog.snapshot.json";
 import curatedJson from "./curated.json";
 import { exampleInputsFrom, normalizeSchema, scrubProvider } from "./schema";
-import type { CatalogEntry, CatalogModel, ModelKind, ModelPrice } from "./types";
+import type { CatalogEntry, CatalogModel, ModelKind, ModelPrice, SnapshotEntry } from "./types";
 
-type Snapshot = { syncedAt: string; models: CatalogEntry[] };
+type Snapshot = { syncedAt: string; models: SnapshotEntry[] };
 type Curated = Record<string, NonNullable<CatalogEntry["curated"]>>;
 const SNAPSHOT = snapshotJson as unknown as Snapshot;
 const CURATED = curatedJson as unknown as Curated;
 
-/** the snapshot's entries with curated.json overlaid (the file is the source of truth for the curation) */
+/** the snapshot's entries with curated.json overlaid (the file is the source of truth for the curation) and — PV1
+ *  (2026-10-30) — the provider that serves them first (every media model is Atlas Cloud's; the snapshot stays as synced) */
 const ENTRIES: CatalogEntry[] = SNAPSHOT.models.map((m) => {
   const { curated: _snap, ...rest } = m;
   void _snap;
   const c = CURATED[m.id];
-  return c ? { ...rest, curated: c } : rest;
+  return c ? { provider: "atlas" as const, ...rest, curated: c } : { provider: "atlas" as const, ...rest };
 });
 const BY_ID = new Map(ENTRIES.map((e) => [e.id, e]));
 const CURATED_LIST: CatalogEntry[] = Object.keys(CURATED).flatMap((id) => {

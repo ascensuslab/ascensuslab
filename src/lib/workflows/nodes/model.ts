@@ -98,7 +98,8 @@ function estimateModel(w: Obj): NodeEstimate {
   const parts = modelEstimateParts(w);
   if (!parts) return { usd: 0, estimated: true, text: id ? `No model \`${agentModelId(id)}\` — priced when it runs` : "priced when it runs", paidBy: "key" };
   const e = parts.estimate;
-  return { usd: e.usd, estimated: true, text: `${noProvider(e.text)} · your key`, paidBy: "key" };
+  // PV1 (2026-10-30): the key it runs on, named (the engine's routes clean the words for the agent — "· your key")
+  return { usd: e.usd, estimated: true, text: `${noProvider(e.text)} · your Atlas Cloud key`, paidBy: "key" };
 }
 
 function settle(rows: SettledRow[]): NodeSettleResult {
@@ -198,7 +199,7 @@ export async function modelShapeFor(
   if (!entry) {
     return { inputs: [selector()], outputs: [], model: null, problemAt: "model", problems: [`No model \`${agentModelId(id)}\` in the catalog — list_models lists them.`] };
   }
-  const ref = { id, name: entry.name, ...(entry.vendor ? { vendor: entry.vendor } : {}) };
+  const ref = { id, name: entry.name, ...(entry.vendor ? { vendor: entry.vendor } : {}), provider: entry.provider };
   let m: CatalogModel | null = null;
   try {
     m = await load(id);

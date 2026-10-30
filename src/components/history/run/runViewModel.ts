@@ -16,6 +16,9 @@
 //     (CHANGES §7 "Decisions": "A cost shows only where a step costs"; the round 7 rule "a zero price is never shown").
 // The run-level page (`/history/<run>` of a batch, not drawn — "build plainly"): the facts, the outputs as flush rows (each
 // opens its item), the parent's own steps if it has any.
+// PV1 (2026-10-30 — Daniel: "trackable and visible if I want to, not necessarily always visible"): a step's details name
+// who served it — an LLM step's model row "Gemini 3.8 Flash · OpenRouter", a paid step's "Provider · Atlas Cloud" (RunPod
+// for the GPU worker); the step list's kinds and the headers keep the model names only.
 
 import { callView, type CallView } from "@/components/runs/callView";
 import {
@@ -33,6 +36,7 @@ import {
 import { runShortId } from "@/lib/displayIds";
 import { pctText, progressOf, type SwapProgress } from "@/lib/progressView";
 import type { StepStatus, StepView, WorkflowDefinition } from "@/lib/workflows/types";
+import { providerName, providerOfStepKind, type ProviderId } from "@/lib/providers";
 
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -445,6 +449,8 @@ export type StepCtx = {
   def: WorkflowDefinition | null;
   /** model id → its own name */
   names: Readonly<Record<string, string>>;
+  /** PV1: model id → who serves it (useRunData's lookups); absent → the step kind's provider */
+  providers?: Readonly<Record<string, ProviderId>>;
   /** the step's resolved fields (useStepInputs; null = not read / none) */
   inputs: Obj | null;
   /** the character job of the item (the character step's outputs.job) */
@@ -513,7 +519,8 @@ export function stepColumns(g: StepGroup, ctx: StepCtx): StepView2 {
       const req = isObj(outs.request) ? (outs.request as Obj) : {};
       const rf = isObj(req.response_format) ? (req.response_format as Obj) : null;
       const js = rf && isObj(rf.json_schema) ? (rf.json_schema as Obj) : null;
-      const rows: KvRow[] = [{ k: "Model", v: cv.model }];
+      // PV1: the model and who served it ("Gemini 3.8 Flash · OpenRouter")
+      const rows: KvRow[] = [{ k: "Model", v: [cv.model, providerName(cv.provider)].filter(Boolean).join(" · ") }];
       const t = num(req.temperature);
       if (t !== null) rows.push({ k: "Temperature", v: String(t) });
       if (rf) rows.push({ k: "Answer shape", v: str(js?.name) || str(rf.type) || "set" });
@@ -600,6 +607,9 @@ export function stepColumns(g: StepGroup, ctx: StepCtx): StepView2 {
     const id = modelIdOf(def, g.key, outs) ?? str(ins.model);
     const rows: KvRow[] = [];
     if (id) rows.push({ k: "Model", v: names[id] ?? id });
+    // PV1: who served it (Atlas Cloud's models, RunPod's worker)
+    const by = providerName((id ? ctx.providers?.[id] : undefined) ?? providerOfStepKind(g.kind));
+    if (by) rows.push({ k: "Provider", v: by });
     const set: Obj = {};
     for (const [k, v] of Object.entries(ins)) {
       if (HIDE.has(k) || k === "model" || k === "prompt" || k === "note" || k === "characterId" || isMediaValue(v)) continue;

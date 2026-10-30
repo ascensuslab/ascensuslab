@@ -281,7 +281,7 @@ const price = (category: string, usd: number, unit: string) => ({
   rows: [{ label: "Default", unit, usd, officialUsd: usd, discountText: "", estimated: false, quoteDefaults: null }],
 });
 const modelOf = (o: Partial<CatalogModel> & Pick<CatalogModel, "id" | "name" | "kind" | "task" | "endpoint" | "resultPath" | "fields" | "price">): CatalogModel => ({
-  profile: "", family: "", vendor: "", tags: [], developer: false, schemaUrl: "", exampleUrl: null, readmeUrl: null, coverUrl: null, exampleInputs: null, ...o,
+  provider: "atlas", profile: "", family: "", vendor: "", tags: [], developer: false, schemaUrl: "", exampleUrl: null, readmeUrl: null, coverUrl: null, exampleInputs: null, ...o,
 });
 const idField = (id: string) => F({ name: "model", kind: "text", required: true, hidden: true, forced: id });
 const VIDEO = modelOf({

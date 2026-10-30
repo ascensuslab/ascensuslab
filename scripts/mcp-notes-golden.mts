@@ -319,7 +319,8 @@ const sc = (r: Any) => (r?.structuredContent ?? {}) as Any;
     tools.find((t) => t.name === "list_jobs").inputSchema.properties.sent?.type === "boolean" && /sent/.test(tools.find((t) => t.name === "get_job").description) &&
       /note/.test(tools.find((t) => t.name === "get_job").description) && /sent/.test(tools.find((t) => t.name === "list_jobs").description));
   const named = JSON.stringify(list).match(/.{40}atlas.{40}/i)?.[0];
-  check("B no provider name anywhere in tools/list (all 80: names, titles, descriptions, schemas)", !PROVIDER.test(JSON.stringify(list)), named);
+  // PV1 (2026-10-30): none outside list_models' `provider` enum (the provider named as data)
+  check("B no provider name anywhere in tools/list (all 80: names, titles, descriptions, schemas) — none outside the provider enum (PV1)", !PROVIDER.test(JSON.stringify(list).replace(/"enum":\["atlas","openrouter","runpod","any"\],"default":"atlas"/g, "")), named);
   await client.close();
   await s.close();
 }

@@ -267,6 +267,19 @@ Daniel: "my agent, through the MCP, gets full access to every model that matters
   (`agentJobRef`); the readme loses its code blocks (API samples — `run_model` is the way in), pictures and provider links;
   example files become placeholders ("<your image: presign_upload → public_url, or a data: URI>"). The no-key refusal reads
   `no_key: …` (act's `no_atlas_key` words without the name). A voice option called "Atlas — …" is a product's voice, kept.
+- **PV1 (2026-10-30 — docs/MODELS.md "Providers (PV1)"; still 92 tools): the provider NAMED AS DATA, the words stay clean.**
+  Every `list_models` entry carries `provider` (the media models "atlas"); `list_models` takes `provider: atlas | openrouter |
+  runpod | any` (default atlas = the answer as before + that field): `openrouter` the language models an LLM step calls — the
+  curated seven, `all: true` every listable one (375), `query` over id / name / vendor — each {id `llm:<model id>`, provider, kind
+  llm, name, vendor, context, reads, json, price {in_per_m, out_per_m}, free, curated_note}; `runpod` the GPU worker
+  (`worker:qwen21-bfs`, run with `generate_image`); `any` all of them after the media models (a media `kind` keeps the media models
+  only). `model_info` on a language model (its `llm:` key, or a bare id no media model has) → the entry + `inputs` (the llm node's
+  ports for it, as the Playground's LLM page shows them) + `run_with: { tool: "run_workflow", definition }` — the one-step
+  definition (`oneStep.ts llmDefinition`) `run_workflow { definition, inputs }` runs on the owner's own key (get_run shows the
+  answer); on the worker → its entry + "generate_image runs it". `run_model` refuses a language model (pointing at `run_with` /
+  `run_workflow`) and the worker (`generate_image`) before anything is read or spent. A job's `run` view (get_job / list_jobs)
+  carries `provider` too. `mcp:models-golden` P; tools/list names no provider outside list_models' `provider` enum (B, and
+  `mcp:notes-golden` B).
 - **Order of `run_model`** (act.ts's rule, nothing written or spent before the guard): `getModel` (unknown → "No model "x".
   list_models has the ids") → `unsupported` refused → `validateInputs` (every error at once: "Not sent — fix these:\n- …",
   nothing written) → the character (`ownsCharacter`) → a model billed by its INPUT clip (`input_media_duration`) has that clip

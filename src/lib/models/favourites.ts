@@ -9,7 +9,6 @@
 // SERVER ONLY (the route hands in the admin client); the words and the id rule are pure.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isAppModelId } from "@/lib/models/appModels";
 
 export const FAV_MAX = 100;
 export const FAV_ID_MAX = 200;
@@ -23,11 +22,12 @@ export const FAV_WORDS = {
 
 export type FavouritesAnswer = { available: true; ids: string[] } | { available: false; ids: [] };
 
-/** null when `id` names a model the app knows (a catalog id, or one of the app's own — appModels.ts), else the words */
+/** null when `id` names a model the app knows — PV1: a row of the one catalog (the route's `known` = unified.ts
+ *  getUnifiedEntry: a media model, "llm:<id>", "worker:<id>"), else the words */
 export function favouriteIdRefusal(id: unknown, known: (id: string) => boolean): string | null {
   if (typeof id !== "string" || !id.trim() || id.length > FAV_ID_MAX) return FAV_WORDS.badBody;
   const s = id.trim();
-  return known(s) || isAppModelId(s) ? null : FAV_WORDS.unknown(s);
+  return known(s) ? null : FAV_WORDS.unknown(s);
 }
 
 // ── the database (phase-bj, the service role; every call scoped to the user) ─────────────────────────────────────────

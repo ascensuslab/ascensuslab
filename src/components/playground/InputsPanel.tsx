@@ -36,7 +36,8 @@ import {
 } from "@/components/playground/modelPageView";
 
 export type InputsPanelProps = {
-  model: CatalogModel;
+  /** the fields the form is made from (a media model's schema; PV1: a chat model's — the llm node's ports for it) */
+  model: Pick<CatalogModel, "fields">;
   values: FormValues;
   phone: boolean;
   /** files being uploaded, per media group key */

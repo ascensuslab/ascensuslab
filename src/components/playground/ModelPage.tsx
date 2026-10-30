@@ -17,10 +17,16 @@
 // Data: the entry and its versions come from the server page; the inputs (GET /api/models/info), the estimate (POST
 // /api/models/estimate, 300 ms after the last change — free), the runs (useModelRuns: the account's model runs, live)
 // plus the account's own finished outputs made with this model (a Wan bar clip is a try of Wan 3.0 Prime's
-// reference-to-video), the key's balance (the cost note). Run = POST /api/models/run with the card's own id (the
-// Realtime row lands on the try at the click); a refusal → a toast with the server's words; 428 → the key dialog.
+// reference-to-video), the key's balance (the cost note). Run = PV1 (2026-10-30 — Daniel: "everything needs to be
+// reproducible with workflows"): a ONE-STEP WORKFLOW run — POST /api/workflows/run-definition with the model's one-step
+// definition (src/lib/workflows/oneStep.ts modelDefinition, the advanced fields too: the form's), the form's inputs, the
+// card's id as the RUN's id and the stamp { model, provider: "atlas" }; the row the model step makes lands on the card
+// (jobs.ts adoptRunRows — params.workflow.runId), History shows one run named after the model with its clip folded, and
+// the try's "Open in History" opens it. A refusal → a toast with the server's words; 428 → the missing provider's key
+// dialog (openProviderKeyDialog).
 // The form's values are kept per version for the session (switching versions or going back to the catalogue keeps
-// them). /playground/<id>?run=<generation> (History's Reuse) fills the form from that run and selects it.
+// them). /playground/<id>?run=<id> (History's Reuse) fills the form from that run and selects it — a generation's id
+// (its params.run.inputs), else (PV1) a Playground workflow run's (GET /api/workflows/runs/<id> — its inputs).
 // ST1 (2026-10-17): the M1 "Do manually" layer moved to the Studio (src/components/studio/); the Playground is the raw
 // catalogue again — /playground/<model>?clip=&character= redirects to /studio?mode=video&reel=&for= (next.config.ts).
 // AR4 (2026-10-24): the header carries the twin's "for" line after the name (what this version is for — the server page
@@ -34,7 +40,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import VideoStill from "@/components/ui/VideoStill";
 import Segmented from "@/components/shell/Segmented";
 import { useHideTabBar, usePushedStrip } from "@/components/shell/phoneSlots";
-import { openAtlasKeyDialog, useKeyMeta } from "@/components/shell/KeyMeta";
+import { openAtlasKeyDialog, openProviderKeyDialog, useKeyMeta } from "@/components/shell/KeyMeta";
+import { WorkflowsApiError, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
+import { modelDefinition } from "@/lib/workflows/oneStep";
+import { providerOf } from "@/lib/providers";
 import { toast } from "@/components/ui/feedback";
 import { cachedFetch } from "@/lib/clientCache";
 import { downloadUrl } from "@/lib/download";
@@ -42,7 +51,7 @@ import { uploadFile } from "@/lib/uploadClient";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import type { Job } from "@/lib/jobs";
-import { readRunParams, type CatalogEntry, type CatalogModel, type ModelEstimate, type ModelInfoAnswer, type RunAnswer, type RunParams } from "@/lib/models/types";
+import { readRunParams, type CatalogEntry, type CatalogModel, type ModelEstimate, type ModelInfoAnswer, type RunParams } from "@/lib/models/types";
 import {
   WORDS,
   blockedReasons,
@@ -56,7 +65,8 @@ import {
   type FormValues,
   type ModelEstimateAnswer,
 } from "@/components/models/modelsView";
-import { capabilityOf, developerOf, displayIdOf, modelHref, modelNameOf, priceLine, priceOf, versionLabelOf } from "@/components/playground/catalogView";
+import { CAT_COPY, capabilityOf, developerOf, displayIdOf, modelHref, modelNameOf, priceLine, priceOf, versionLabelOf } from "@/components/playground/catalogView";
+import { PROVIDERS } from "@/lib/providers";
 import {
   HISTORY_HREF,
   I2V_TARGET,
@@ -71,6 +81,7 @@ import {
   prefillMedia,
   resetValues,
   roomOf,
+  runHistoryHref,
   statusOf,
   takeHandoff,
   tryOf,
@@ -106,7 +117,8 @@ const readInfo = (id: string) => cachedFetch(`models:info:${id}`, () => getJson<
 // the form's values per version, for the session (a version switch is a navigation; the values stay)
 const memo = new Map<string, FormValues>();
 
-/** the page's own card at the click (its id = the row's): params.run as the row will carry it */
+/** the page's own card at the click — PV1: its id = the RUN's id (no row yet: no dbId; the model step's row takes its
+ *  place — jobs.ts adoptRunRows): params.run as the row will carry it */
 function localCard(id: string, model: CatalogModel, inputs: Record<string, unknown>, estimate: ModelEstimate): Job {
   const run: RunParams = {
     model: model.id,
@@ -121,7 +133,7 @@ function localCard(id: string, model: CatalogModel, inputs: Record<string, unkno
     characterId: null,
     vertical: model.curated?.vertical ?? [],
   };
-  return { id, dbId: id, seed: 0, prompt: typeof inputs.prompt === "string" ? inputs.prompt : "", width: 0, height: 0, status: "submitting", startedAt: Date.now(), mode: "model", model: model.id, params: { run }, kind: model.kind };
+  return { id, seed: 0, prompt: typeof inputs.prompt === "string" ? inputs.prompt : "", width: 0, height: 0, status: "submitting", startedAt: Date.now(), mode: "model", model: model.id, params: { run }, kind: model.kind };
 }
 
 /** a file → the run's input: a picture or a video is uploaded to our storage; anything else rides as a data: URI
@@ -401,7 +413,8 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
     return [...runs, ...more].sort((a, b) => b.startedAt - a.startedAt);
   }, [runsApi.runs, outputs, entry.id, kind]);
   const [sel, setSel] = useState<string | null>(null);
-  const cur = tries.find((t) => t.key === sel || (t.dbId && t.dbId === sel)) ?? tries[0] ?? null;
+  // PV1: a selection made on the card (the run's id) follows it onto the row that takes its place
+  const cur = tries.find((t) => t.key === sel || (t.dbId && t.dbId === sel) || (t.runId && t.runId === sel)) ?? tries[0] ?? null;
   const curJob = cur ? runsApi.runs.find((j) => j.id === cur.key) : undefined;
 
   // ── Run ──
@@ -426,31 +439,31 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
     if (reasons.length) return explain(reasons[0]);
     if (!model) return;
     const api = runsRef.current;
+    // PV1: the card's id is the one-step workflow run's id (the row the model step makes carries it)
     const id = crypto.randomUUID();
     const zero: ModelEstimate = { usd: 0, row: "", unit: "", units: 1, estimated: true, text: "" };
     api.addLocal(localCard(id, model, inputs, estimate ?? zero));
     setSel(id);
     try {
-      const res = await fetch("/api/models/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: model.id, inputs, id }) });
-      const body = (await res.json().catch(() => null)) as (RunAnswer & { error?: string; generationId?: string }) | null;
-      if (res.ok && body?.generationId) {
-        api.patch(id, { status: "generating", jobRef: body.jobRef }, (j) => j.status === "submitting");
+      const out = (await runDefinition({ definition: modelDefinition(model, { advanced: true }), inputs, id, stamp: { model: model.id, provider: entry.provider } })) as RunStartAnswer;
+      if (out.status === "failed" || out.status === "cancelled") {
+        const step = (out.steps as { error?: string | null }[]).find((s) => typeof s.error === "string" && s.error);
+        api.patch(id, { status: "error", error: step?.error ?? "The run failed." }, (j) => j.status === "submitting");
         return;
       }
-      if (res.status === 428) {
-        setMeta({ set: false, last4: null });
-        openAtlasKeyDialog();
-        api.drop(id);
-        return;
-      }
-      if (body?.generationId) api.patch(id, { status: "error", error: body.error ?? `HTTP ${res.status}` }, (j) => j.status === "submitting");
-      else api.drop(id);
-      toast({ title: "Not sent", detail: body?.error ?? `HTTP ${res.status}` });
+      api.patch(id, { status: "generating" }, (j) => j.status === "submitting");
     } catch (e) {
       api.drop(id);
+      if (e instanceof WorkflowsApiError && e.status === 428) {
+        // the missing provider's key (PK1's `missing`, registry order) — its dialog
+        const p = providerOf(e.missing?.[0]) ?? "atlas";
+        if (p === "atlas") setMeta({ set: false, last4: null });
+        openProviderKeyDialog(p);
+        return;
+      }
       toast({ title: "Not sent", detail: e instanceof Error ? e.message : String(e) });
     }
-  }, [reasons, explain, model, inputs, estimate, setMeta]);
+  }, [reasons, explain, model, inputs, estimate, setMeta, entry.provider]);
   // ⌘ / Ctrl + Enter runs (README §5 footer) — not while a dialog is up
   const runRef = useRef(run);
   useEffect(() => {
@@ -467,12 +480,15 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // ── ?run=<generation>: History's Reuse — that run's inputs in the form, the run selected; the param goes at once ──
+  // ── ?run=<id>: History's Reuse — that run's inputs in the form, the run selected; the param goes at once. A generation's
+  //    id (its params.run), else (PV1) a Playground workflow run's (its view's inputs — the one-step definition's inputs
+  //    are the model's own fields) ──
   const modelRef = useRef(model);
   useEffect(() => {
     modelRef.current = model;
   });
   const pendingRun = useRef<Job | null>(null);
+  const pendingInputs = useRef<Record<string, unknown> | null>(null);
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("run");
     if (!isRunId(id)) return;
@@ -480,9 +496,21 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
     u.searchParams.delete("run");
     window.history.replaceState(window.history.state, "", `${u.pathname}${u.search}${u.hash}`);
     const held = runsRef.current.runs.find((j) => j.dbId === id || j.id === id);
-    void (held ? Promise.resolve(held) : fetchRun(id).catch(() => null)).then((j) => {
+    void (held ? Promise.resolve(held) : fetchRun(id).catch(() => null)).then(async (j) => {
       const r = j ? readRunParams(j.params) : null;
-      if (!j || !r) return;
+      if (!j || !r) {
+        // PV1: a workflow run (the Playground's one-step run) — its inputs; the try is the row it made, when held
+        const view = await getRun(id).catch(() => null);
+        if (!view) return;
+        setSel(id);
+        pendingInputs.current = view.inputs ?? {};
+        const m = modelRef.current;
+        if (m) {
+          pendingInputs.current = null;
+          setValues(m, () => valuesFrom(m.fields, view.inputs ?? {}));
+        }
+        return;
+      }
       if (!held) runsRef.current.addLocal(j);
       setSel(j.id);
       pendingRun.current = j;
@@ -494,6 +522,12 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
     });
   }, [setValues]);
   useEffect(() => {
+    const given = pendingInputs.current;
+    if (model && given) {
+      pendingInputs.current = null;
+      queueMicrotask(() => setValues(model, () => valuesFrom(model.fields, given)));
+      return;
+    }
     const j = pendingRun.current;
     const r = j ? readRunParams(j.params) : null;
     if (!model || !r || r.model !== model.id) return;
@@ -605,6 +639,9 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
         <button type="button" className="pg-idrow" aria-label={PG_COPY.copyModelId} onClick={() => copy("model", shownId)}>
           <span className="id">{idLabel}</span>
           <span className="pr">{priceLine(price)}</span>
+          <span className="pg-cprov" data-provider={entry.provider} title={CAT_COPY.providerTitle(PROVIDERS[entry.provider].name)}>
+            {PROVIDERS[entry.provider].badge}
+          </span>
         </button>
         {forLine && <div className="pg-pfor">{forLine}</div>}
         {model?.unsupported && <div className="pg-note">{WORDS.unsupported}: {model.unsupported}</div>}
@@ -626,6 +663,11 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
               <Ic d={ICON.download} size={15} />
               {PG_COPY.download}
             </button>
+            {cur.runId && (
+              <Link href={runHistoryHref(cur.runId)} className="pg-ohist">
+                {PG_COPY.openInHistory}
+              </Link>
+            )}
           </div>
         )}
         <div className="pg-pnote">
@@ -684,6 +726,10 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
         <button type="button" className="id" title={PG_COPY.copyModelId} aria-label={PG_COPY.copyModelId} onClick={() => copy("model", shownId)}>
           {idLabel}
         </button>
+        {/* PV1: who serves it — the crumb's quiet chip */}
+        <span className="pg-cprov" data-provider={entry.provider} title={CAT_COPY.providerTitle(PROVIDERS[entry.provider].name)}>
+          {PROVIDERS[entry.provider].name}
+        </span>
         <span className="sp" />
         {versions.length > 1 && (
           <>
@@ -737,6 +783,11 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
                   <Ic d={ICON.download} size={12} />
                   {PG_COPY.download}
                 </button>
+                {cur.runId && (
+                  <Link href={runHistoryHref(cur.runId)} className="pg-ohist">
+                    {PG_COPY.openInHistory}
+                  </Link>
+                )}
               </>
             )}
           </div>

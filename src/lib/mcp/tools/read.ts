@@ -122,10 +122,12 @@ export function noProvider(text: string): string {
     .trim();
 }
 
-/** A model run's `run` as the agent reads it (get_job / list_jobs / wait_for_job). */
+/** A model run's `run` as the agent reads it (get_job / list_jobs / wait_for_job). PV1 (2026-10-30): + `provider`, who
+ *  served it, as data (a model run is the media catalog's — "atlas"). */
 export function runView(r: RunParams): Obj {
   return {
     model: agentModelId(r.model),
+    provider: "atlas",
     name: noProvider(r.name),
     task: r.task,
     inputs: r.inputs,

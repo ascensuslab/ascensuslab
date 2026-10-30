@@ -9,14 +9,18 @@
 // the last answer at once and reads behind it); after it, the reconcile sweep runs beside the page (never before the
 // first paint — docs/INSTANT.md rule 7) and the select runs again. While a run works, the slow fallback (FALLBACK_MS)
 // sweeps and re-selects — local dev has no webhook, and a dropped Realtime connection heals.
-// The page's own run: `addLocal` puts its card in at the click (id = the row's id: the POST's `id`, so the Realtime
-// INSERT lands on it), `patch` moves it, `drop` takes a refused one out. `fetchRun(id)` reads one run (History's Reuse
-// on a run older than the newest 60).
+// The page's own run: `addLocal` puts its card in at the click, `patch` moves it, `drop` takes a refused one out.
+// `fetchRun(id)` reads one run (History's Reuse on a run older than the newest 60).
+// PV1 (2026-10-30 — docs/MODELS.md "Providers (PV1)"): the page's Run is a one-step WORKFLOW run (POST
+// /api/workflows/run-definition): its card's id is the RUN's id and the row the model step makes carries it as
+// params.workflow.runId — jobs.ts adoptRunRows lets that row take the card's place (whichever comes first). A run that
+// ends without a row (its model step refused before anything was sent) fails its card with the run's words: a second
+// channel on the user's workflow_runs, read only for the cards still waiting for their row.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { cachedFetch, invalidate, peek, subscribe } from "@/lib/clientCache";
-import { FALLBACK_MS, ROW_COLUMNS, mergeRows, rowToJob, type GenRow, type Job } from "@/lib/jobs";
+import { FALLBACK_MS, ROW_COLUMNS, adoptRunRows, mergeRows, rowToJob, type GenRow, type Job } from "@/lib/jobs";
 import { RUN_MODE } from "@/lib/models/types";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 
@@ -60,7 +64,7 @@ export type ModelRunsApi = {
 export function useModelRuns(): ModelRunsApi {
   const [jobs, setJobs] = useState<Job[]>(() => {
     const last = peek<GenRow[]>(RUNS_KEY);
-    return last ? mergeRows([], last) : [];
+    return last ? adoptRunRows(mergeRows([], last)) : [];
   });
   const [loaded, setLoaded] = useState(() => peek<GenRow[]>(RUNS_KEY) !== undefined);
   const jobsRef = useRef<Job[]>(jobs);
@@ -68,7 +72,7 @@ export function useModelRuns(): ModelRunsApi {
     jobsRef.current = jobs;
   }, [jobs]);
 
-  const merge = useCallback((rows: GenRow[]) => setJobs((prev) => mergeRows(prev, rows)), []);
+  const merge = useCallback((rows: GenRow[]) => setJobs((prev) => adoptRunRows(mergeRows(prev, rows))), []);
 
   // a background re-read of the cache lands here too
   useEffect(() => subscribe(RUNS_KEY, () => {
@@ -105,6 +109,21 @@ export function useModelRuns(): ModelRunsApi {
     },
   );
 
+  // PV1: a run of the page's that ended without its row — the card waiting for it fails in the run's words
+  useUserRowsChannel<{ id: string; status: string; error: string | null }>(
+    "workflow_runs",
+    "models-runs-wf",
+    (run) => {
+      if (run.status !== "failed" && run.status !== "cancelled") return;
+      setJobs((prev) =>
+        prev.some((j) => !j.dbId && j.id === run.id && working(j))
+          ? prev.map((j) => (!j.dbId && j.id === run.id && working(j) ? { ...j, status: "error" as const, error: run.error ?? "The run failed." } : j))
+          : prev,
+      );
+    },
+    () => {},
+  );
+
   // the slow fallback while a run works
   useEffect(() => {
     const t = setInterval(async () => {
@@ -117,7 +136,7 @@ export function useModelRuns(): ModelRunsApi {
     return () => clearInterval(t);
   }, [merge]);
 
-  const addLocal = useCallback((j: Job) => setJobs((prev) => [j, ...prev.filter((x) => x.id !== j.id)]), []);
+  const addLocal = useCallback((j: Job) => setJobs((prev) => adoptRunRows([j, ...prev.filter((x) => x.id !== j.id)])), []);
   const patch = useCallback(
     (id: string, p: Partial<Job>, when?: (j: Job) => boolean) =>
       setJobs((prev) => prev.map((j) => ((j.id === id || j.dbId === id) && (!when || when(j)) ? { ...j, ...p } : j))),

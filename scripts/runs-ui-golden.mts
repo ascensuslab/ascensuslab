@@ -83,6 +83,7 @@ import {
   stepSecs,
 } from "@/components/history/run/runViewModel";
 import { BlockView } from "@/components/history/run/Blocks";
+import { callView } from "@/components/runs/callView";
 
 let pass = 0;
 let fail = 0;
@@ -480,19 +481,27 @@ const ITEMS = [
   const wanIn = { model: "alibaba/wan-3.0-prime/reference-to-video", prompt: PROMPT, videos: [CLIP(4)], images: [FACE, BODY, SHEET, DRESS], resolution: "480p", duration: 13, audio: true, characterId: "c1", analysisUsd: 0.01164, budget: { duration: 14 } };
   const wan = stepColumns(g("video"), ctx("video", wanIn));
   check("R7 the failed Wan step's header: title · kind · \"Failed after 11.2 s\"", [wan.title, wan.kind, wan.meta], ["Wan 3.0", "Model · Wan 3.0 Prime", "Failed after 11.2 s"]);
-  check("R8 Went in: Files sent (the @tags, the captions) · the settings (Seed random) · the Prompt (200)", wan.wentIn.map((b) => (b.type === "files" ? [b.type, b.title, b.files.map((f) => `${f.tag} ${f.cap}`)] : b.type === "kv" ? [b.type, b.rows.map((r) => `${r.k} = ${r.v}`)] : b.type === "text" ? [b.type, b.title, b.maxH, b.mono] : [b.type])), [
+  // PV1 (2026-10-30): a paid step names who served it — "Provider = Atlas Cloud" after the model
+  check("R8 Went in: Files sent (the @tags, the captions) · the model and its provider (PV1) · the settings (Seed random) · the Prompt (200)", wan.wentIn.map((b) => (b.type === "files" ? [b.type, b.title, b.files.map((f) => `${f.tag} ${f.cap}`)] : b.type === "kv" ? [b.type, b.rows.map((r) => `${r.k} = ${r.v}`)] : b.type === "text" ? [b.type, b.title, b.maxH, b.mono] : [b.type])), [
     ["files", "Files sent", ["@Video1 Clip · 0:13", "@Image1 Face", "@Image2 Body", "@Image3 Expression sheet", "@Image4 Outfit"]],
-    ["kv", ["Model = Wan 3.0 Prime", "Resolution = 480p", "Length = 13 s", "Sound = on", "Seed = random"]],
+    ["kv", ["Model = Wan 3.0 Prime", "Provider = Atlas Cloud", "Resolution = 480p", "Length = 13 s", "Sound = on", "Seed = random"]],
     ["text", "Prompt", 200, false],
   ]);
   check("R9 Came out: only the error block — \"Failed after 11.2 s · try 1 of 2\" (the step retries once), the line verbatim, what it was doing", wan.cameOut, [{ type: "error", title: "", head: "Failed after 11.2 s · try 1 of 2", line: ERR, sub: "The 5 files above were being sent when it stopped." }]);
   const llm = stepColumns(g("analysis"), ctx("analysis", null));
-  check("R10 the LLM step: Model · Temperature · Answer shape, System (200), the message + its files, then Took · Cost · the Answer (JSON, 380)", [llm.kind, llm.meta, llm.wentIn.map((b) => (b.type === "kv" ? b.rows.map((r) => `${r.k} = ${r.v}`) : `${b.type}:${b.title}`)), llm.cameOut.map((b) => (b.type === "kv" ? b.rows.map((r) => `${r.k} = ${r.v}`) : b.type === "text" ? `${b.type}:${b.title}:${b.mono}:${b.maxH}` : b.type))], [
+  // PV1: the model row names who served the call ("Gemini 3.8 Flash · OpenRouter"); the step's kind keeps the model alone
+  check("R10 the LLM step: Model (· OpenRouter — PV1) · Temperature · Answer shape, System (200), the message + its files, then Took · Cost · the Answer (JSON, 380)", [llm.kind, llm.meta, llm.wentIn.map((b) => (b.type === "kv" ? b.rows.map((r) => `${r.k} = ${r.v}`) : `${b.type}:${b.title}`)), llm.cameOut.map((b) => (b.type === "kv" ? b.rows.map((r) => `${r.k} = ${r.v}`) : b.type === "text" ? `${b.type}:${b.title}:${b.mono}:${b.maxH}` : b.type))], [
     "LLM · Gemini 3.8 Flash",
     "6 s",
-    [["Model = Gemini 3.8 Flash", "Temperature = 0.2", "Answer shape = wan_replace_analysis"], "text:System", "text:Message: text and 2 files", "files:"],
+    [["Model = Gemini 3.8 Flash · OpenRouter", "Temperature = 0.2", "Answer shape = wan_replace_analysis"], "text:System", "text:Message: text and 2 files", "files:"],
     [["Took = 6 s", "Cost = $0.010"], "text:Answer:true:380"],
   ]);
+  // PV1: who served it, as data — the call view's `provider`; a model the lookups name (useRunData's providers) wins
+  // over the step kind's
+  const wanRp = stepColumns(g("video"), { ...ctx("video", wanIn), providers: { "alibaba/wan-3.0-prime/reference-to-video": "runpod" } });
+  check("R10b PV1 the call view carries its provider (openrouter); a looked-up model's provider wins over the kind's; the kind lines keep the model alone",
+    [callView(g("analysis").lead)?.provider, (wanRp.wentIn.find((b) => b.type === "kv") as { rows: { k: string; v: string }[] } | undefined)?.rows.find((r) => r.k === "Provider")?.v, llm.kind, wan.kind],
+    ["openrouter", "RunPod", "LLM · Gemini 3.8 Flash", "Model · Wan 3.0 Prime"]);
   const measure = stepColumns(g("measure"), ctx("measure", { video: CLIP(4), maxSeconds: 14 }));
   check("R11 Measure the clip: the clip @Video1 + Longest = 14 s → Length · Size · Frames", [measure.wentIn.map((b) => (b.type === "files" ? b.files.map((f) => `${f.tag} ${f.cap}`) : b.type === "kv" ? b.rows.map((r) => `${r.k} = ${r.v}`) : b.type)), measure.cameOut.map((b) => (b.type === "kv" ? b.rows.map((r) => `${r.k} = ${r.v}`) : b.type))], [[["@Video1 Clip · 0:13"], ["Longest = 14 s"]], [["Length = 13.1 s", "Size = 576 × 1024", "Frames = 30 a second"]]]);
   const who = stepColumns(g("who"), ctx("who", { characters: [{ characterId: "c1" }], notes: "Remove every text overlay." }));
@@ -518,7 +527,7 @@ const ITEMS = [
   check("R20 the file names of a job with two people + props", [...fileNamesOf({ clip: CLIP(1), characters: [{ face: FACE }, { face: BODY, outfit: DRESS }], props: [{ url: SHEET, label: "the handbag" }] }, null).values()].map((v) => `${v.tag} ${v.cap}`), ["@Video1 Clip", "@Image1 Face · 1", "@Image2 Face · 2", "@Image3 Outfit · 2", "@Image4 the handbag"]);
   // the blocks, drawn
   const html = renderToStaticMarkup(h("div", null, ...wan.wentIn.concat(wan.cameOut).map((b, i) => h(BlockView, { key: i, b }))));
-  check("R21 markup: the files 84 px with their tags, the kv rows, the prompt box at 200 px, the error block", [(html.match(/class="rv-file"/g) ?? []).length, html.includes('<span class="tag">@Image4</span>'), html.includes('<span class="cap">Outfit</span>'), (html.match(/class="r"><span class="k">/g) ?? []).length, html.includes('style="max-height:200px"'), html.includes(`<span class="h">Failed after 11.2 s · try 1 of 2</span><span class="l">${ERR}</span><span class="s">The 5 files above were being sent when it stopped.</span>`)], [5, true, true, 5, true, true]);
+  check("R21 markup: the files 84 px with their tags, the kv rows, the prompt box at 200 px, the error block", [(html.match(/class="rv-file"/g) ?? []).length, html.includes('<span class="tag">@Image4</span>'), html.includes('<span class="cap">Outfit</span>'), (html.match(/class="r"><span class="k">/g) ?? []).length, html.includes('style="max-height:200px"'), html.includes(`<span class="h">Failed after 11.2 s · try 1 of 2</span><span class="l">${ERR}</span><span class="s">The 5 files above were being sent when it stopped.</span>`)], [5, true, true, 6, true, true]);
   // the phone (design/handoff-phone-2026-10-12 CHANGES §4 "Run view"): the open step's parts stacked — the paid step's
   // Prompt after the error (untitled), every text box in full
   const pw = phoneParts(wan, "model");

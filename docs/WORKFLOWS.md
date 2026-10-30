@@ -500,6 +500,11 @@ $0.75 / $3.75 (the default = `MODELS.wanAnalyze`; reads pictures + video), Gemin
 Sonnet 5.5 $2 / $10, Claude Opus 5.5 $4 / $20, GPT-6.1 Sol $2 / $10, DeepSeek V4.1 Flash ≈ $0.03 / $1.20 (its input
 price moves between hosts), Qwen3 VL 235B $0.21 / $1.90. A curated vision / video flag can only narrow the live one;
 `getLlmModel` answers null for image-output models; `estimateLlmUsd` follows the token rule and returns the counts.
+**PV1 (2026-10-30 — docs/MODELS.md "Providers (PV1)"):** the token rule's math moved to `src/lib/workflows/llmEstimate.ts`
+(`estimateLlmCall` — pure, no JSON: the Playground's LLM page prices a call with it; `estimateLlmUsd` resolves the model and calls
+it, its words unchanged; `llmCatalog.ts` imports it — `workflows:catalog-golden` E). The catalog's models are rows of the ONE
+catalog (`src/lib/models/unified.ts llmEntryOf` → `LlmEntry`, key `llm:<id>`, provider openrouter — catalog G); the llm node's
+inputs are exported (`nodes/llm.ts LLM_INPUTS`, for the goldens).
 
 ### PP — presets + export / import (`presets.ts`, `exportImport.ts`; `workflows:presets-golden` 139/139)
 `presetValuesFor(def, values, { mode })`: preset mode (partial values allowed, `missing` listed) and RUN mode (asset-backed
@@ -567,6 +572,14 @@ the workflow validated + expanded → the character → `presetValuesFor(…, { 
 /api/workflows/export/[id]` (a download `<slug>.workflow.json`) · `POST /api/workflows/import` (JSON or a multipart
 `file`, ≤ 400 KB; a taken slug gets a free one from the name). Every answer `no-store`; engine words through the MCP's
 `clean`; user data never rewritten. Saved slugs may not be a route segment (`RESERVED_SLUGS`, validate.ts — Fable's glue).
+**PV1 (2026-10-30 — docs/MODELS.md "Providers (PV1)"):** `POST /api/workflows/run-definition` (`maxDuration 300`;
+`runDefinitionRoute`) runs an UNSAVED definition — the Playground's Run, a one-step workflow (`src/lib/workflows/oneStep.ts`) —
+through the run route's own order, now one function (`startRun(d, user, admin, { started, body, ref, find, meta })`; the run route
+calls it with `meta { source: "studio" }`, its answers byte for byte as before): body `{ definition, inputs?, id?, note?,
+characterId?, dryRun?, stamp?: { model, provider } }`, `found = { ref: "", id: null, slug: null, name, version, definition, row:
+null }` (the MCP's `run_workflow { definition }` recipe), params `{ source: "playground", note, characterId, model, provider }` (a
+provider not given = the one the steps bill), a preset refused, a bad stamp 400, PK1's 428 before `createRun`.
+`RESERVED_SLUGS += "run-definition"`. `client.ts runDefinition(body)`. `workflows:routes-golden` F′ (+ A, B).
 
 ### NB — the four built-ins + parity, FIRST BUILD (wrappers; superseded the same night by RB2 — kept for the record)
 **Video** `measure → who: character → analysis: llm{recipe wan.analysis, usdOnRow} (when $inputs.analyze) → merge: template
@@ -660,6 +673,10 @@ field entry by entry. The llm node takes `audio` (≤ 10 min, `input_audio`; ope
 node's settle adds `poster` for a video; the character node outputs `image1`–`image3` (+ `face` / `body` / `expressions`).
 The MCP's validations and the routes' all resolve shapes; `list_workflows` takes `model` / `worker`, the routes `&model=` /
 `&worker=`. The four built-ins validate on their exact ports with no change.
+**PV1 (2026-10-30):** `NodeShape.model.provider` — llm → openrouter, model → the entry's (atlas), gpu → runpod — passed RAW by the
+routes' `shapedNode` (`client.ts NodeCard.model.provider`); the run view names it in a step's details, the node headers do not. The
+model node's estimate words say "· your Atlas Cloud key" (the routes' `clean` answers "· your key"); the llm node's description
+"One chat call on your key".
 
 ## As built — RAW (2026-10-07; `docs/WORKFLOWS_RAW.md`; logs under `opus5-changes/2026-10-07-workflows/{s1,s2,s3,sl,s5}/`)
 ### S1 — the script node + the sandbox (`sandbox.ts`, `nodes/script.ts`; `workflows:script-golden` 115)

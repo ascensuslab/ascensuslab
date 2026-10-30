@@ -45,6 +45,9 @@ its own app domain** (`storage.ascensuslab.com`); the rule then holds as is.
 ### What a copy keeps accepting (back-compat)
 - Model ids under the legacy `realstagram/…` prefix run beside `<slug>/…` (`catalogModelId`, the Playground's
   `/playground/realstagram/…` addresses) — a pasted id or a workflow saved before the copy.
+- (PV1, 2026-10-30) The own-model prefix (`<slug>/…` — `ownModelPrefix`, `agentModelId`) is the agent-facing id of the
+  provider's own models, not a disguise: the provider itself is named as data where the user looks (the Playground's badge and
+  filter, a run's details, the MCP's `provider` field — docs/MODELS.md "Providers (PV1)").
 - A workflow export file with `app: "realstagram"` imports beside `app: "<slug>"`.
 
 ## What is NOT a setting (each deployment does it by hand)

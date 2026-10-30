@@ -43,6 +43,9 @@
 //      line with a / an; BoardNode rendered in every state (idle · selected · running with the sweep first · done ·
 //      failed with the error block · missing with the needed socket · writing with the streaming code) — the class set
 //      and the header's words of each
+//   §N PV1 (2026-10-30): the one-step definitions (oneStep.ts, re-exported by useEditorState) — Wan's refers as json, the
+//      Run's (advanced) and the editor's Wan definitions and the LLM page's (llmDefinition over the node's ports) validate on
+//      the real registry; the shaped nodes name their provider; the editor's ?llm= / &advanced=1
 //        npm run editor:ui-golden   (exit 0 = N/N OK)
 
 import { readFileSync, readdirSync } from "node:fs";
@@ -961,6 +964,62 @@ check("C a declared port's type word", OUTPUT_TYPES.map((t) => fieldTypeWord({ n
   // (U8, 2026-10-13: the Run sheet and its fields are gone; ui/WardrobeFinder.tsx is deleted)
   const opens = ["src/components/workflows/editor/Editor.tsx", "src/components/run/RunPopover.tsx"].map((f) => readFileSync(`${ROOT}${f}`, "utf8"));
   check("M the Library opens through openLibrary (no WardrobeFinder left in the editor / the Run popover)", [opens.map((x) => /WardrobeFinder/.test(x)), opens.map((x) => /openLibrary\(/.test(x))], [[false, false], [true, true]]);
+}
+
+// ── N · PV1 (2026-10-30): the one-step definitions (oneStep.ts — re-exported here), validated on the real registry; the
+//    shaped node names its provider; the editor's ?llm= / &advanced=1 (the Playground's "Use in a workflow") ──────────────
+{
+  const OS = await import("@/lib/workflows/oneStep");
+  const UE = await import("@/components/workflows/editor/useEditorState");
+  const { normalizeSchema } = await import("@/lib/models/schema");
+  const { getCatalogEntry } = await import("@/lib/models/catalog");
+  const { llmPageFields } = await import("@/components/playground/llmPageView");
+  const ROUTES = await import("@/app/api/workflows/_lib/handlers");
+  check("N the editor re-exports the one-step definitions (one source: src/lib/workflows/oneStep.ts)", [UE.modelDefinition === OS.modelDefinition, UE.llmDefinition === OS.llmDefinition, UE.inputFromField === OS.inputFromField], [true, true, true]);
+  // offline: the model schema comes from the saved fixture (getModel's fallback) — no request leaves
+  const realFetch = globalThis.fetch;
+  const asked: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    asked.push(String(input instanceof URL ? input.href : typeof input === "string" ? input : input.url));
+    throw new Error("editor golden: offline");
+  }) as typeof fetch;
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const WAN = "alibaba/wan-3.0-prime/reference-to-video";
+    const entry = getCatalogEntry(WAN)!;
+    const n = normalizeSchema(entry, JSON.parse(readFileSync(`${ROOT}scripts/fixtures/models/schemas/${WAN.replaceAll("/", "-")}.json`, "utf8")));
+    const wan = { ...entry, endpoint: n.endpoint, resultPath: n.resultPath, fields: n.fields, exampleInputs: null };
+    const adv = OS.modelDefinition(wan, { advanced: true });
+    const plain = OS.modelDefinition(wan);
+    check("N modelDefinition: refers ([{ url, type }] — itemObject) is a json input (a list of files would strip the type), the Run's (advanced) and the editor's plain one",
+      [adv.inputs.find((i) => i.key === "refers")?.type, plain.inputs.find((i) => i.key === "refers")?.type, adv.inputs.length >= plain.inputs.length], ["json", "json", true]);
+    const va = await validateDefinition(adv, registry as NodeRegistry, { resolveShapes: true });
+    const vp = await validateDefinition(plain, registry as NodeRegistry, { resolveShapes: true });
+    check("N the Run's one-step Wan definition and the editor's both validate on the real registry (its exact ports)", [va.ok, vp.ok, va.ok ? [] : va.errors], [true, true, []]);
+    const gemPorts = llmShapeFor({ model: "google/gemini-3.8-flash" }).inputs.filter((f) => !f.hidden) as unknown as Record<string, unknown>[];
+    const ld = OS.llmDefinition({ modelId: "google/gemini-3.8-flash", name: "Gemini 3.8 Flash" }, llmPageFields(gemPorts));
+    const vl = await validateDefinition(ld, registry as NodeRegistry, { resolveShapes: true });
+    check("N the LLM page's one-step definition (llmDefinition over the node's ports) validates on the real registry", [vl.ok, vl.ok ? [] : vl.errors], [true, []]);
+    const textOnly = OS.llmDefinition({ modelId: "aion-labs/aion-2.0", name: "Aion-2.0" }, llmPageFields(llmShapeFor({ model: "aion-labs/aion-2.0" }).inputs.filter((f) => !f.hidden) as unknown as Record<string, unknown>[]));
+    const vt = await validateDefinition(textOnly, registry as NodeRegistry, { resolveShapes: true });
+    check("N … and a text-only model's (no pictures / clip / sound ports to refuse)", [vt.ok, textOnly.inputs.some((i) => ["images", "video", "audio"].includes(i.key))], [true, false]);
+    // NodeCard.model.provider: the canvas's shaped node names who serves the model (as data — never cleaned)
+    const gem = (await ROUTES.nodesListing(registry as NodeRegistry, { model: "google/gemini-3.8-flash" }))[0] as { kind: string; model: { provider?: string } | null };
+    const wanCard = (await ROUTES.nodesListing(registry as NodeRegistry, { model: WAN }))[0] as { kind: string; model: { provider?: string } | null };
+    const gpu = (await ROUTES.nodesListing(registry as NodeRegistry, { worker: "qwen21-bfs" }))[0] as { kind: string; model: { provider?: string } | null };
+    check("N the shaped nodes name their provider (llm → openrouter · model → atlas · gpu → runpod)", [[gem.kind, gem.model?.provider], [wanCard.kind, wanCard.model?.provider], [gpu.kind, gpu.model?.provider]], [["llm", "openrouter"], ["model", "atlas"], ["gpu", "runpod"]]);
+    check("N nothing was asked of the network (the fixture stood in)", asked.every((u) => /static\./.test(u)), true);
+  } finally {
+    globalThis.fetch = realFetch;
+    console.warn = warn;
+  }
+  const page = readFileSync(`${ROOT}src/app/(app)/workflows/[id]/page.tsx`, "utf8");
+  const ues = readFileSync(`${ROOT}src/components/workflows/editor/useEditorState.ts`, "utf8");
+  check("N ?llm=<id> and &advanced=1: the page passes them; the state builds llmDefinition over the node's ports for that model, the model's with its advanced fields",
+    [/sp\.llm/.test(page) && /sp\.advanced === "1"/.test(page) && /<Editor [^>]*llm=\{llm\} advanced=\{advanced\}/.test(page),
+      /llmDefinition\(\{ modelId: m\.id, name: m\.name \}, llmPageFields\(card\.inputs\)\)/.test(ues), /modelDefinition\(info\.model, \{ advanced: params\.advanced === true \}\)/.test(ues)],
+    [true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

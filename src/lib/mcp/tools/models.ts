@@ -16,6 +16,12 @@
 // through read.ts noProvider; the provider's own models are shown as "realstagram/…" (agentModelId) and either
 // spelling runs (catalogModelId); the readme loses its API samples and links; example files become placeholders.
 // The agent's own inputs are echoed as given (data: URIs shortened — never megabytes back).
+// PV1 (2026-10-30 — docs/MODELS.md "Providers (PV1)"; still 92 tools): the providers are NAMED AS DATA — every entry
+// carries `provider` (the one place a name appears; the prose stays clean). list_models takes `provider` (default the
+// media models, as before; "openrouter" = the language models an llm step calls — the curated seven, all: true every
+// one; "runpod" = the GPU workers; "any" = all of them). model_info on a language model ("llm:<id>") answers its view, its
+// inputs (the llm node's ports for it) and `run_with` — the one-step workflow (oneStep.ts llmDefinition) run_workflow
+// runs; run_model refuses a language model (its answer is a step's output, not a job) and a GPU worker (generate_image).
 
 import { createHash, randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
@@ -24,6 +30,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getActiveAtlasKey, getAtlasKeyState } from "@/lib/atlasKeyStore";
+import { noKeyWords as keyWordsFor } from "@/lib/mcp/keyWords";
+import type { ProviderId } from "@/lib/providers";
 import { ownsCharacter } from "@/lib/charactersServer";
 import { claimDecision, claimIds } from "@/lib/mcp/tools/act";
 import { agentJobRef, agentModelId, answer, catalogModelId, isProviderUrl, noProvider, wordsOf } from "@/lib/mcp/tools/read";
@@ -33,7 +41,8 @@ import { noteParams } from "@/lib/jobNotes";
 import {
   parseDataUri, runUploads, startModelRun, type RunUpload, type StartModelRunInput, type StartModelRunResult,
 } from "@/lib/models/run";
-import type { CatalogEntry, CatalogModel, FieldSpec, ModelEstimate, ModelKind, ModelPrice } from "@/lib/models/types";
+import type { CatalogEntry, CatalogModel, FieldSpec, GpuEntry, LlmEntry, ModelEstimate, ModelKind, ModelPrice } from "@/lib/models/types";
+import { llmDefinition } from "@/lib/workflows/oneStep";
 import { MAX_CLIP_BYTES, downloadOwnMedia, dropTempDir, makeTempDir, probeClip } from "@/lib/wan/media";
 
 type Obj = Record<string, unknown>;
@@ -68,6 +77,13 @@ export type ModelsDeps = {
   /** QP1 (2026-10-21): the provider's quote on the owner's ACTIVE key for this body (models/quote.ts — free; never
    *  throws; no key / no answer → `base` with quoted: false) */
   quote: (admin: SupabaseClient, userId: string, i: { model: CatalogModel; body: Obj; base: ModelEstimate; inputSeconds?: number }) => Promise<ModelEstimate>;
+  /** PV1: the other providers' rows (unified.ts listUnified without the media models): the language models (curated, or
+   *  every one with `all`), the GPU workers; `query` = every word in the id / name / vendor / tags */
+  listOthers: (opts: { providers: readonly ProviderId[]; all: boolean; query?: string }) => (LlmEntry | GpuEntry)[] | Promise<(LlmEntry | GpuEntry)[]>;
+  /** PV1: a row of another provider by its key ("llm:<id>" · "worker:<id>"; a bare listable LLM id too) — null = none */
+  otherEntry: (key: string) => LlmEntry | GpuEntry | null | Promise<LlmEntry | GpuEntry | null>;
+  /** PV1: a language model's inputs — the llm node's ports for it, as the Playground's LLM page shows them */
+  llmFields: (modelId: string) => FieldSpec[] | Promise<FieldSpec[]>;
   now: () => number;
   freshId: () => string;
 };
@@ -115,8 +131,28 @@ async function measureInputSeconds(model: CatalogModel, body: Obj): Promise<numb
   }
 }
 
+const unified = () => import("@/lib/models/unified");
+const OTHER_DEPS: Pick<ModelsDeps, "listOthers" | "otherEntry" | "llmFields"> = {
+  listOthers: async (o) => {
+    const providers = o.providers.filter((p) => p !== "atlas");
+    if (!providers.length) return [];
+    return (await unified()).listUnified({ providers, all: o.all, query: o.query }) as (LlmEntry | GpuEntry)[];
+  },
+  otherEntry: async (key) => {
+    const u = await unified();
+    const k = key.trim();
+    const hit = k.startsWith("llm:") || k.startsWith("worker:") ? u.getUnifiedEntry(k) : u.getUnifiedEntry(`llm:${k}`);
+    return hit && (hit.kind === "llm" || hit.kind === "gpu") ? hit : null;
+  },
+  llmFields: async (modelId) => {
+    const [{ llmShapeFor }, { llmPageFields }] = await Promise.all([import("@/lib/workflows/nodes/llm"), import("@/components/playground/llmPageView")]);
+    return llmPageFields(llmShapeFor({ model: modelId }).inputs.filter((f) => !f.hidden) as unknown as Obj[]);
+  },
+};
+
 const DEFAULTS: ModelsDeps = {
   ...CATALOG_DEPS,
+  ...OTHER_DEPS,
   measureInputSeconds,
   startModelRun: (admin, userId, input) => startModelRun(admin, userId, input),
   activeKey: async (admin, userId) => {
@@ -143,8 +179,12 @@ const DEFAULTS: ModelsDeps = {
 const DEFAULT_BUDGET_MS = 280_000;
 
 // ── words ────────────────────────────────────────────────────────────────────────────────────────────────────
-/** act.ts's no-key refusal, without the provider's name (the code reads no_key). */
-export const NO_KEY_WORDS = "no_key: this account has no active key, so nothing can be sent. The owner adds one under Costs › Keys.";
+/** PV1 (2026-10-30): the no-key refusal per provider — the one sentence src/lib/mcp/keyWords.ts holds for each (the media
+ *  key's starts `no_key`, unnamed — the agent's prose stays clean; an LLM's `no_openrouter_key`, a GPU worker's
+ *  `no_runpod_key`). A core's 428 passes its own `error` (no_atlas_key …) through the same function. */
+export const noKeyWords = (provider: ProviderId | string = "atlas"): string => keyWordsFor(provider);
+/** the media key's (every model this tool runs is Atlas Cloud's) — what run_model says without one */
+export const NO_KEY_WORDS = noKeyWords("atlas");
 export const HOW_TO_SEND_FILES =
   "Any of YOUR files on our storage: upload with presign_upload (pictures, videos and audio), then pass the public_url (an output_url " +
   "of an earlier job or a copy_trending_media url works as is); or a data: URI ≤ 3 MB (in all).";
@@ -213,6 +253,8 @@ export function entryView(e: CatalogEntry, o: { tiers?: boolean; long?: boolean 
   const long = o.long === true;
   return {
     id: agentModelId(e.id),
+    // PV1: who serves it, as data (the media models: "atlas")
+    provider: e.provider ?? "atlas",
     name: noProvider(e.name) || agentModelId(e.id),
     kind: e.kind,
     task: e.task,
@@ -228,6 +270,33 @@ export function entryView(e: CatalogEntry, o: { tiers?: boolean; long?: boolean 
     ...(e.curated?.note ? { curated_note: noProvider(e.curated.note) } : {}),
   };
 }
+
+/** PV1: a language model as list_models / model_info show it: its key (model_info takes it), who serves it, what it reads,
+ *  JSON answers, the price per 1M tokens in / out, free. */
+export function llmEntryView(e: LlmEntry): Obj {
+  return {
+    id: e.id,
+    provider: e.provider,
+    kind: "llm",
+    name: e.name,
+    vendor: e.vendor,
+    context: e.context,
+    reads: ["text", ...(e.vision ? ["image"] : []), ...(e.video ? ["video"] : []), ...(e.audio ? ["audio"] : [])],
+    json: e.structuredOutputs,
+    price: { in_per_m: r6(e.pricing.prompt), out_per_m: r6(e.pricing.completion), ...(e.pricing.request ? { per_call: r6(e.pricing.request) } : {}) },
+    free: e.free,
+    ...(e.curated?.note ? { curated_note: e.curated.note } : {}),
+  };
+}
+/** PV1: a GPU worker as list_models / model_info show it — it runs through generate_image (or a workflow's gpu step) */
+export function gpuEntryView(e: GpuEntry): Obj {
+  return { id: e.id, provider: e.provider, kind: "gpu", name: e.name, makes: e.out, price: { per_image_usd: r6(e.usdPerImage) }, run_with: "generate_image" };
+}
+/** PV1: run_model's refusal for a language model / a GPU worker (their results are a step's output / a swap job) */
+export const runModelElsewhere = (e: LlmEntry | GpuEntry): string =>
+  e.kind === "llm"
+    ? `Not sent: ${e.id} is a language model — its answer is a workflow step's output, not a job. model_info("${e.id}") gives run_with { tool: "run_workflow", definition }: run_workflow { definition, inputs } runs it as a one-step workflow (one call, on the owner's own key); get_run shows the answer.`
+    : `Not sent: ${e.id} is a GPU worker — generate_image runs it (or a workflow's gpu step).`;
 
 /** One input as model_info shows it (hidden ones never reach here). */
 export function fieldView(f: FieldSpec): Obj {
@@ -322,6 +391,24 @@ export function estimateRule(p: ModelPrice): string {
 const estimateView = (e: ModelEstimate): Obj => ({ ...e, usd: r6(e.usd), row: noProvider(String(e.row ?? "")), text: noProvider(String(e.text ?? "")), quoted: e.quoted === true });
 
 // ── shared reads ─────────────────────────────────────────────────────────────────────────────────────────────
+/** PV1: the model an id names — "llm:<id>" / "worker:<id>" another provider's row; any other id the media model (read
+ *  first — a media id always wins), and only when there is none, a bare language-model id */
+async function readAnyModel(d: ModelsDeps, raw: string): Promise<{ media: CatalogModel } | { other: LlmEntry | GpuEntry }> {
+  const t = raw.trim();
+  if (t.startsWith("llm:") || t.startsWith("worker:")) {
+    const other = await d.otherEntry(t);
+    if (!other) throw new McpRefusal(`No model "${t}". list_models { provider: "openrouter" } lists the language models, { provider: "runpod" } the GPU workers.`);
+    return { other };
+  }
+  try {
+    return { media: await readModel(d, t) };
+  } catch (e) {
+    const other = e instanceof McpRefusal && /^No model /.test(e.message) ? await d.otherEntry(t) : null;
+    if (other) return { other };
+    throw e;
+  }
+}
+
 async function readModel(d: ModelsDeps, raw: string): Promise<CatalogModel> {
   const id = catalogModelId(raw);
   let m: CatalogModel | null;
@@ -364,7 +451,7 @@ const skipped = (row: { id: string; status?: string }, name: string): Obj => ({
 });
 
 const coreRefusal = (r: { status: number; error: string; errors?: readonly unknown[]; generationId?: string }): McpRefusal => {
-  if (r.status === 428) return new McpRefusal(NO_KEY_WORDS);
+  if (r.status === 428) return new McpRefusal(noKeyWords(r.error));
   if (r.errors?.length) return new McpRefusal(`Not sent — fix these:\n- ${r.errors.map(errorWords).join("\n- ")}`);
   const words = noProvider(r.error).replace(/^Not sent[:—-]?\s*/i, "");
   return new McpRefusal(`Not sent: ${words}${r.generationId ? ` (generation ${r.generationId} — see get_job)` : ""}`);
@@ -403,6 +490,10 @@ export const MODEL_SHAPES = {
       .max(100)
       .optional()
       .describe('Words that must all appear in the name, id, family or tags (any case), e.g. "kling", "lipsync", "seedance 2.5".'),
+    provider: z
+      .enum(["atlas", "openrouter", "runpod", "any"])
+      .default("atlas")
+      .describe("Whose models: the media models (default — video, image, audio, tools: run_model runs them), the language models an LLM step calls (the curated few; all: true lists every one), the GPU workers, or any. Each entry says its provider."),
   },
   model_info: {
     model: modelId,
@@ -460,8 +551,10 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
         "all: true lists every model (400+); kind and query narrow either list. Each: id (what model_info and run_model take), name, kind, task " +
         "(e.g. image-to-video), price {from_usd, unit, text, billed} = the cheapest tier (tiers: true adds every tier [{label, unit, usd, " +
         "estimated, inputs = the input values that select it}]; model_info always has them), profile, tags, family, developer (true = a cheaper " +
-        "developer edition of a model), curated_note. prices_as_of = when the prices were read. Free, reads only. Next: model_info(id) for its " +
-        "inputs and every price tier, then run_model.",
+        "developer edition of a model), curated_note, provider (who serves it). provider: the language models an LLM step calls (each: id, name, " +
+        "vendor, context, reads, json, price per 1M tokens in / out, free — run one with run_workflow, model_info gives the definition) and the GPU " +
+        "workers are listed on request. prices_as_of = when the prices were read. Free, reads only. Next: model_info(id) for its inputs and every " +
+        "price tier, then run_model.",
       inputSchema: MODEL_SHAPES.list_models,
       annotations: { readOnlyHint: true },
     },
@@ -472,12 +565,35 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
         const vertical = args.vertical ?? "influencer";
         const kind = (args.kind ?? "any") as KindFilter;
         const query = args.query?.trim() || undefined;
-        const models = await d.listCatalog({
-          all,
-          ...(all || vertical === "any" ? {} : { vertical }),
-          ...(kind !== "any" ? { kind } : {}),
-          ...(query ? { query } : {}),
-        });
+        // PV1: whose models — the media models (the default, as before), the language models, the GPU workers, or any
+        const provider = (args.provider ?? "atlas") as ProviderId | "any";
+        const media = provider === "atlas" || provider === "any";
+        const models = media
+          ? await d.listCatalog({
+              all,
+              ...(all || vertical === "any" ? {} : { vertical }),
+              ...(kind !== "any" ? { kind } : {}),
+              ...(query ? { query } : {}),
+            })
+          : [];
+        // a media kind narrows the media models only; the other providers' rows have none of those kinds
+        const others =
+          provider === "atlas" || kind !== "any"
+            ? []
+            : await d.listOthers({ providers: provider === "any" ? ["openrouter", "runpod"] : [provider], all, ...(query ? { query } : {}) });
+        if (!media) {
+          const what = provider === "openrouter" ? (all ? "Every language model" : "The curated language models") : "The GPU workers";
+          const views = others.map((e) => (e.kind === "llm" ? llmEntryView(e) : gpuEntryView(e)));
+          const notes = [
+            `${what}${query ? `, matching "${query}"` : ""}: ${views.length}.`,
+            kind !== "any" ? `kind ${kind} is a media model's — none here.` : null,
+            provider === "openrouter" && !all ? "all: true lists every language model." : null,
+            provider === "openrouter"
+              ? "Prices per 1M tokens in / out on the owner's own key. model_info(id) has a model's inputs and run_with — the one-step workflow run_workflow runs (one call; get_run shows the answer)."
+              : "generate_image runs the face swap on the owner's own GPU.",
+          ].filter(Boolean);
+          return { models: views, count: views.length, curated: !all, prices_as_of: await d.snapshotSyncedAt(), note: notes.join(" ") };
+        }
         const long = models.length > LONG_LIST;
         const what = all ? "Every model" : `The curated ${vertical === "any" ? "" : `${vertical} `}set`;
         const notes = [
@@ -492,9 +608,10 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
           `Prices = what the owner's key is billed (from_usd = the cheapest tier${tiers ? "; tiers = every tier and the inputs that select it" : "; tiers: true or model_info lists every tier"}). ` +
             "model_info(id) has the inputs; run_model runs one (dry_run: true prices your exact inputs, free).",
         ].filter(Boolean);
+        if (others.length) notes.push(`+ ${others.length} of the other providers' (provider "any"): the language models and the GPU workers, after the media models.`);
         return {
-          models: models.map((e) => entryView(e, { tiers, long })),
-          count: models.length,
+          models: [...models.map((e) => entryView(e, { tiers, long })), ...others.map((e) => (e.kind === "llm" ? llmEntryView(e) : gpuEntryView(e)))],
+          count: models.length + others.length,
           curated: !all,
           prices_as_of: await d.snapshotSyncedAt(),
           note: notes.join(" "),
@@ -518,7 +635,24 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
     },
     async (args) =>
       answer("model_info", async () => {
-        const m = await readModel(d, args.model);
+        // PV1: a language model ("llm:<id>", or its bare id when no media model has it) or a GPU worker ("worker:<id>")
+        const got = await readAnyModel(d, args.model);
+        const other = "other" in got ? got.other : null;
+        if (other?.kind === "llm") {
+          const fields = await d.llmFields(other.modelId);
+          return {
+            ...llmEntryView(other),
+            inputs: fields.map(fieldView),
+            run_with: { tool: "run_workflow", definition: llmDefinition(other, fields) },
+            how:
+              'run_workflow { definition: run_with.definition, inputs: { user: "…", images: [your files] … } } — one call on the owner\'s own key; ' +
+              "get_run shows the answer (outputs.text, and outputs.json with a response_format). Only the inputs listed here; user is required.",
+            how_to_send_files: HOW_TO_SEND_FILES,
+          };
+        }
+        if (other?.kind === "gpu") return { ...gpuEntryView(other), how: "generate_image runs it (the face swap on the owner's own GPU), or a workflow's gpu step." };
+        if (!("media" in got)) throw new McpRefusal(`No model "${args.model}".`);
+        const m = got.media;
         let readme: string | null = null;
         try {
           readme = readmeView(await d.getModelReadme(m.id));
@@ -566,7 +700,10 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
       paid("run_model", async () => {
         const started = d.now();
         // ── 1. reads only ──
-        const m = await readModel(d, args.model);
+        // PV1: a language model / a GPU worker is not run here — words pointing at run_workflow / generate_image
+        const got = await readAnyModel(d, args.model);
+        if ("other" in got) throw new McpRefusal(runModelElsewhere(got.other));
+        const m = got.media;
         const name = noProvider(m.name) || agentModelId(m.id);
         if (m.unsupported) {
           throw new McpRefusal(`Not sent: ${name} cannot be run here (${noProvider(m.unsupported)}). list_models has others.`);

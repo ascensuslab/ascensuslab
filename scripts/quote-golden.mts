@@ -172,7 +172,8 @@ check("D Seedance: the sums — paidUsd = the quote + the LLM steps (all on the 
   llmAfter.every((s) => s.paidBy === "key"), { paid: sdQuoted.paidUsd, llm: sdQuoted.llmUsd, usd: sdQuoted.usd, llmSum });
 check("D Seedance: quoted (every paid model step), estimated (the provider estimates it), the line says so (one sum on the key)",
   sdQuoted.quoted === true && sdQuoted.estimated === true && sdQuoted.text === `≈ $${sdQuoted.usd.toFixed(2)} · quoted on your key $${sdQuoted.paidUsd.toFixed(2)}`, sdQuoted.text);
-check("D the pure estimate is left as it was (estimateRun unchanged)", sdBefore.text.endsWith("· your key") && sdEst.quoted === undefined);
+// PV1 (2026-10-30): the model step's own words name the key it runs on ("· your Atlas Cloud key"; the routes clean it)
+check("D the pure estimate is left as it was (estimateRun unchanged)", sdBefore.text.endsWith("· your Atlas Cloud key") && sdEst.quoted === undefined);
 
 asked.length = 0;
 const wanDef = BUILTINS.video;

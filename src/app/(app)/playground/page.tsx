@@ -3,10 +3,12 @@
 // which load no CSS). Shell + auth live in (app)/layout.tsx.
 // /playground?run=<generation id> (History's Reuse on a model run — modelsView.runHref): the run's model is read under
 // the user's own rows (RLS) and the address becomes /playground/<model>?run=<id>, where the form is filled from it. A
-// run that is not the user's, not a model run, or of a model the catalog no longer holds → the catalogue.
-// AR4 (2026-10-24): the app's own two models' per-run estimates are read here (the writer's price needs its catalog,
-// which the client never loads for one number): Qwen 2.1 BFS = one picture at the worker's default steps (pricing.ts —
-// app spend); Gemini 3.8 Flash = one call as the Workflows library prices it (llmCatalog.estimateLlmUsd).
+// run that is not the user's, not a model run, or of a model the catalog no longer holds → the catalogue. PV1 (2026-10-30):
+// not a generation → a Playground workflow run of the user's (workflow_runs, params.source "playground" — the one-step run
+// the Run button makes) → its model's page with ?run=<run id>: /playground/<model> (Atlas Cloud), /playground/llm/<model>
+// (OpenRouter).
+// (AR4's two app prices read here went with PV1: the GPU worker's and the chat models' prices come with their rows —
+// src/lib/models/unified.ts.)
 
 import { redirect } from "next/navigation";
 import "@/components/playground/playground.css";
@@ -14,23 +16,19 @@ import Catalog from "@/components/playground/Catalog";
 import { getCatalogEntry } from "@/lib/models/catalog";
 import { createClient } from "@/lib/supabase/server";
 import { isRunId } from "@/components/playground/modelPageView";
-import { modelHref } from "@/components/playground/catalogView";
-import { estSwapUsd } from "@/lib/pricing";
-import { estimateLlmUsd } from "@/lib/workflows/llmCatalog";
-import { APP_MODELS } from "@/lib/models/appModels";
-import runpodWorkers from "@/lib/workflows/runpod.json";
+import { llmHref, modelHref } from "@/components/playground/catalogView";
+import { getLlmModel } from "@/lib/workflows/llmCatalog";
 
-/** a GPU worker's default steps, as its runpod.json entry declares them (80 for qwen21-bfs) */
-function workerSteps(id: string): number {
-  const w = (runpodWorkers as unknown as Record<string, { inputs?: { name: string; default?: unknown }[] } | undefined>)[id];
-  const d = w?.inputs?.find((i) => i.name === "steps")?.default;
-  return typeof d === "number" && d > 0 ? d : 80;
+/** PV1: a Playground workflow run of the user's (RLS) → its model's page with ?run=; null = none of those */
+async function playgroundRunHref(supabase: Awaited<ReturnType<typeof createClient>>, run: string): Promise<string | null> {
+  const { data } = await supabase.from("workflow_runs").select("params").eq("id", run).maybeSingle();
+  const p = (data as { params?: { source?: unknown; model?: unknown; provider?: unknown } | null } | null)?.params;
+  if (!p || p.source !== "playground" || typeof p.model !== "string" || !p.model) return null;
+  const q = `?run=${encodeURIComponent(run)}`;
+  if (p.provider === "openrouter") return getLlmModel(p.model) ? `${llmHref(p.model)}${q}` : null;
+  const entry = getCatalogEntry(p.model);
+  return entry ? `${modelHref(entry)}${q}` : null;
 }
-/** app id → one run's estimate (a writer: one call; the GPU worker: one picture at its default steps) */
-const appPrices = (): Record<string, number> =>
-  Object.fromEntries(
-    APP_MODELS.map((m) => [m.id, m.id.startsWith("llm:") ? estimateLlmUsd(m.id.slice(4)).usd : m.id.startsWith("worker:") ? estSwapUsd(workerSteps(m.id.slice(7)), 1) : 0]),
-  );
 
 export default async function PlaygroundPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
@@ -43,10 +41,11 @@ export default async function PlaygroundPage({ searchParams }: { searchParams: P
       const id = (data as { run_model?: unknown } | null)?.run_model;
       const entry = typeof id === "string" ? getCatalogEntry(id) : null;
       if (entry) to = `${modelHref(entry)}?run=${encodeURIComponent(run)}`;
+      else if (!data) to = await playgroundRunHref(supabase, run);
     } catch {
       to = null;
     }
     if (to) redirect(to);
   }
-  return <Catalog appPrices={appPrices()} />;
+  return <Catalog />;
 }

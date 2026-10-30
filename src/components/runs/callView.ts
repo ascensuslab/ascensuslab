@@ -11,7 +11,11 @@
 //                   $0.0042"
 //   a `script` step its inputs (the row's resolved fields, `code` / `ports` left out — the code is on the board) and its
 //                   outputs as pretty JSON; a string over 2 000 characters is folded ("… show all" prints `full`)
-// The model is named, never an id (`nameOf`; unknown → "LLM"); the provider is never named.
+// The model is named, never an id (`nameOf`; unknown → "LLM"). PV1 (2026-10-30): the provider is NAMED AS DATA — `provider`
+// (an llm call is OpenRouter's — src/lib/providers.ts); the run view writes its name beside the model ("Gemini 3.8 Flash ·
+// OpenRouter"), the facts / head lines stay the call's own.
+
+import type { ProviderId } from "@/lib/providers";
 
 export type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -50,6 +54,8 @@ export type CallPart = { t: "text"; text: string } | ({ t: "file" } & CallFile);
 export type CallView = {
   /** the model the request named, by its own name */
   model: string;
+  /** PV1: who served the call (an llm step's — providers.ts providerOfStepKind("llm")) */
+  provider: ProviderId;
   /** "temperature 0.2" · "max_tokens 8192" · "seed 0" · "reasoning on" · "response_format wan_replace_analysis" */
   facts: string[];
   /** the model + the facts, one mono line */
@@ -139,6 +145,7 @@ export function callView(step: { outputs?: Obj | null }, nameOf: (id: string) =>
   }
   return {
     model,
+    provider: "openrouter",
     facts,
     head: [model, ...facts].join(" · "),
     system: sys ? contentText(sys.content) : null,

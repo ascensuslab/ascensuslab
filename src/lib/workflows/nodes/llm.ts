@@ -735,8 +735,9 @@ function estimateLlm(w: Obj): NodeEstimate {
 
 // ── the ports ─────────────────────────────────────────────────────────────────────────────────────────────────
 /** the kind's BASE (types.ts NodeDef.inputs): every field an llm step may take — the media ports and response_format
- *  depend on the model (`dependsOn: ["model"]`); open ("*") for the {{key}} values */
-const LLM_INPUTS: NodeInput[] = [
+ *  depend on the model (`dependsOn: ["model"]`); open ("*") for the {{key}} values. Exported (PV1) for the goldens: the
+ *  Playground's LLM page shows every one of these but the page's hidden ones (llmPageView.LLM_PAGE_HIDDEN) */
+export const LLM_INPUTS: NodeInput[] = [
   F("model", "text", "Model", "An id of the LLM catalog; empty = the default.", { default: DEFAULT_LLM, widget: "model-pick" }),
   F("system", "textarea", "System", "The system message, as sent; {{key}} takes the step's field `key` (or vars.key). Empty = no system message.", { maxLength: 50_000, widget: "textarea" }),
   F("user", "textarea", "User", "The user message's text, as sent; {{key}} takes the step's field `key` (or vars.key). The files below go after it, in order.", { maxLength: 100_000, widget: "textarea" }),
@@ -856,7 +857,7 @@ export function llmShapeFor(w: Record<string, unknown>, lookup: (id: string) => 
   return {
     inputs,
     outputs: LLM_OUTPUTS,
-    model: { id: m.id, name: m.name, ...(m.vendor ? { vendor: m.vendor } : {}) },
+    model: { id: m.id, name: m.name, ...(m.vendor ? { vendor: m.vendor } : {}), provider: "openrouter" },
     ...(Object.keys(refused).length ? { refused } : {}),
   };
 }
@@ -864,7 +865,7 @@ export function llmShapeFor(w: Record<string, unknown>, lookup: (id: string) => 
 export const llmNode: NodeDef = {
   kind: "llm",
   title: "LLM",
-  description: "One chat call on the app's key: the system text, the user text with its files (or the message as a list of parts), the model, the sampling fields and the answer's format — what goes in and what comes out is stored with the run.",
+  description: "One chat call on your key: the system text, the user text with its files (or the message as a list of parts), the model, the sampling fields and the answer's format — what goes in and what comes out is stored with the run.",
   paid: false,
   timeoutS: 120,
   maxTimeoutS: 300,

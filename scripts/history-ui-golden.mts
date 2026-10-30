@@ -271,7 +271,8 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
     // PK1 (2026-10-30): every cost is on the user's own keys — the split names each provider (the Wan rows' Gemini on
     // OpenRouter, the swap's GPU on RunPod)
     ["This week", "$21.10", null, "$20.66 Atlas Cloud · $0.19 OpenRouter · $0.26 RunPod"],
-    ["Left on the Atlas key", "$16.34", "····f00d", "About 21 more Wan videos at this week’s rate"],
+    // PV1 (2026-10-30): the key named by its provider
+    ["Left on your Atlas Cloud key", "$16.34", "····f00d", "About 21 more Wan videos at this week’s rate"],
     ["One Wan video", "$0.77", null, "12.5 s on average at $0.0612 / s · Gemini adds about $0.007"],
   ]);
   check("E3 no Top up anywhere (D13)", JSON.stringify(v).includes("Top up"), false);
@@ -299,6 +300,12 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
 {
   const items = lbItemsOf(fde5);
   check("F1 the lightbox's items: the done outputs, their ids, the workflow, the shape, Info, Open workflow", [items.length, items[0].id, items[0].name, items[0].ratio, items[0].info.map((r) => `${r.label}=${r.value}`), items[0].link, items[0].file.type], [26, "fde5/c-001", "Wan 3.0 · one call", "9:16", ["Run=fde5", "Date=7 Oct", "Output=9:16", "Length=—", "File=output_0.mp4"], { href: "/workflows/a1b2c3d4-0000-4000-8000-00000000000a" }, "MP4"]);
+  // PV1 (2026-10-30): a tile names who served its row (generations.endpoint) in the details — never on the tile itself
+  const wanRun = runFromWorkflow(wf({ id: "aaaa0000-5555-4000-8000-00000000000a" }), [], [{ ...gen("aaaa0000-5555-4000-8000-00000000000a", 1), endpoint: "atlas" }], IDX);
+  const swapRun = runFromBar([{ ...barWan, id: "aaaa0000-6666-4000-8000-000000000006", mode: "swap", model: "qwen21-bfs", endpoint: "runpod", params: { swap: { batch: 1 } }, image_urls: [`${S}/characters/u/c1/swaps/x/output_0.png`] }], barMoney, IDX);
+  check("F1b PV1 the details' Provider: a model row (endpoint atlas) → Atlas Cloud, a swap (runpod) → RunPod; a row read without its endpoint → no row",
+    [lbItemsOf(wanRun)[0].info.find((r) => r.label === "Provider")?.value, lbItemsOf(swapRun)[0].info.find((r) => r.label === "Provider")?.value, items[0].info.some((r) => r.label === "Provider"), wanRun.tiles[0].provider, "provider" in fde5.tiles[0]],
+    ["Atlas Cloud", "RunPod", false, "atlas", false]);
   check("F2 the phone details sheet's facts line (no zero part)", [lbFacts(fde5), lbFacts(bar), lbFacts({ ...fde5, failed: 0, spentUsd: 0 })], ["7 Oct · 26 finished · 2 failed · $19.84 spent · run fde5", "8 Oct · Video · Wan 3.0", "7 Oct · 26 finished · run fde5"]);
   check("F3 shapes in words", [ratioWord(9 / 16), ratioWord(0.562), ratioWord(16 / 9), ratioWord(0.75), ratioWord(1), ratioWord(0.6)], ["9:16", "9:16", "16:9", "3:4", "1:1", "3:5"]);
   check("F4 the phone's layout titles (tap)", [LAYOUT_TITLE_PHONE.list, LAYOUT_TITLE_PHONE.board, LAYOUT_TITLE_PHONE.strips], ["List · tap for Board", "Board · tap for Strips", "Strips · tap for List"]);

@@ -115,9 +115,9 @@ function FirstWorkflow() {
   return <div className="hw-screen">{err && <div className="hw-missing">{err}</div>}</div>;
 }
 
-export default function Editor({ id, model, preset, run }: { id: string | null; model: string | null; preset?: string | null; run?: boolean }) {
+export default function Editor({ id, model, llm = null, advanced = false, preset, run }: { id: string | null; model: string | null; llm?: string | null; advanced?: boolean; preset?: string | null; run?: boolean }) {
   if (id === null) return <WorkflowsRoot />;
-  return <Screen id={id} model={model} presetParam={preset ?? null} runParam={!!run} />;
+  return <Screen id={id} model={model} llm={llm} advanced={advanced} presetParam={preset ?? null} runParam={!!run} />;
 }
 
 /** the clock, every 30 s (a finished run's status stays on the toolbar for half an hour) */
@@ -168,8 +168,8 @@ function capOf(steps: readonly StepSpec[], mediaKey: string | null, inputMax: nu
   return typeof v === "number" && v > 0 ? v : inputMax && inputMax > 0 ? inputMax : null;
 }
 
-function Screen({ id, model, presetParam, runParam }: { id: string; model: string | null; presetParam: string | null; runParam: boolean }) {
-  const st = useEditorState({ id, model });
+function Screen({ id, model, llm, advanced, presetParam, runParam }: { id: string; model: string | null; llm: string | null; advanced: boolean; presetParam: string | null; runParam: boolean }) {
+  const st = useEditorState({ id, model, llm, advanced });
   const phone = useIsPhone();
   const router = useRouter();
   const toastNow = useHwToast();

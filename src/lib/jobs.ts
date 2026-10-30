@@ -454,6 +454,22 @@ export function isFeedRun(x: {
   const out = x.images?.[0] ?? x.image_urls?.[0];
   return !out || FEED_MEDIA_RE.test(out);
 }
+/** PV1 (2026-10-30 — docs/MODELS.md "Providers (PV1)"): the Playground's Run is a one-step WORKFLOW run, so its own card
+ *  (put in at the click: its id = the run's id, no row yet — no `dbId`) and the row the run's model step makes (its own
+ *  deterministic id, `params.workflow.runId` = the card's id) are one run: the row takes the card's place. Either order
+ *  (the card first, as the page puts it in before it sends; or a row read before the card — a re-read, a Reuse); a card
+ *  no row names yet stays. Nothing to adopt → the very list back (no copy). Pure. */
+export function adoptRunRows(jobs: readonly Job[]): Job[] {
+  const byRun = new Set<string>();
+  for (const j of jobs) {
+    const w = j.dbId ? workflowRunOf(j.params) : null;
+    if (w) byRun.add(w.id);
+  }
+  if (!byRun.size) return jobs as Job[];
+  const out = jobs.filter((j) => j.dbId || !byRun.has(j.id));
+  return out.length === jobs.length ? (jobs as Job[]) : out;
+}
+
 /** a file the feed's tiles draw: a picture or a video, by its extension */
 const FEED_MEDIA_RE = /\.(png|jpe?g|webp|gif|avif|mp4|webm|mov)(?:[?#]|$)/i;
 

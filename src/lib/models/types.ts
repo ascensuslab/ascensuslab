@@ -4,10 +4,16 @@
 // snapshot) plus its input schema (OpenAPI, fetched lazily and normalised to FieldSpec). Every slice builds against
 // this file: the catalog (catalog.ts / schema.ts / validate.ts), the run core (run.ts — a `generations` row of
 // mode "model" with `params.run`), the MCP tools (mcp/tools/models.ts), the Models page.
-// The provider is never named in the product (page names, labels, prices "on your key", tool names, copy, the
-// rows' own data) — the fields below say "provider" and the rows carry `params.run`; the internal transport
-// (src/lib/atlas.ts, atlasKeyStore, params.atlasUsd, endpoint "atlas") keeps its names as code.
+// The provider is NAMED AS DATA, the prose stays clean (PV1, 2026-10-30 — Daniel: "it needs to show if it's from OpenRouter
+// or from Atlas … trackable and visible if I want to, not necessarily always visible"): every entry carries `provider`
+// (src/lib/providers.ts — the Playground's quiet badge and filter, History's "· Atlas Cloud"); the catalog's own texts
+// (names, descriptions, readmes) and the agent's words keep the provider's name scrubbed (schema.ts scrubProvider, the
+// MCP's noProvider); the rows carry `params.run`; the internal transport (src/lib/atlas.ts, atlasKeyStore,
+// params.atlasUsd, endpoint "atlas") keeps its names as code. PV1 also adds the other providers' entries beside the media
+// catalog's — LlmEntry (OpenRouter's chat models) and GpuEntry (the RunPod workers) — one list (src/lib/models/unified.ts).
 // Pure and client-safe (no imports beyond types): the page and the goldens import it freely.
+
+import type { ProviderId } from "@/lib/providers";
 
 /** `generations.mode` of a generic run (never "atlas": the product's data does not name the provider) */
 export const RUN_MODE = "model";
@@ -76,8 +82,15 @@ export type ModelPrice = {
   priceVersion?: string;
 };
 
+/** A catalog record as the snapshot stores it (the provider's catalog merged with its pricing page by id) — no
+ *  `provider`: catalog.ts sets it at load (the snapshot file is unchanged by PV1). */
+export type SnapshotEntry = Omit<CatalogEntry, "provider">;
+
 /** A catalog record (the committed snapshot: the provider's catalog merged with its pricing page by id). */
 export type CatalogEntry = {
+  /** PV1 (2026-10-30): the provider that serves it — the media catalog is Atlas Cloud's (src/lib/providers.ts); set at
+   *  load, never in the snapshot */
+  provider: "atlas";
   /** the provider's model id — the body's `model`; never shown as a name */
   id: string;
   /** the pricing page's exact name — what the product shows */
@@ -272,6 +285,72 @@ export type ModelListAnswer = {
   pricesAsOf: string;
 };
 export type ModelInfoAnswer = { model: CatalogModel; readme: string | null };
+
+// ── PV1 (2026-10-30): one catalog over every provider (src/lib/models/unified.ts listUnified; docs/MODELS.md "Providers
+//    (PV1)") — the media models above (Atlas Cloud), OpenRouter's chat models, the RunPod workers. A row's key keeps the
+//    prefixes the favourites table, important.json and the "used" counts already speak: a media model's catalog id,
+//    "llm:<model id>", "worker:<worker id>" (providers.ts providerOfKey reads them back). ─────────────────────────────
+/** An OpenRouter chat model as the Playground lists it (src/lib/workflows/llmCatalog.ts's LlmModel, flattened). */
+export type LlmEntry = {
+  provider: "openrouter";
+  kind: "llm";
+  /** the row key: "llm:<modelId>" */
+  id: string;
+  /** the model's own id — a workflow's llm step's `model` ("google/gemini-3.8-flash") */
+  modelId: string;
+  /** "Gemini 3.8 Flash" */
+  name: string;
+  /** "Google" */
+  vendor: string;
+  /** context length, tokens */
+  context: number;
+  /** reads pictures · watches video · hears audio */
+  vision: boolean;
+  video: boolean;
+  audio: boolean;
+  /** answers to a JSON schema (response_format) */
+  structuredOutputs: boolean;
+  /** prompt and completion both $0 */
+  free: boolean;
+  /** USD per million tokens (prompt / completion / image / audio input), USD per call (`request`) */
+  pricing: { prompt: number; completion: number; image?: number; audio?: number; request?: number };
+  /** one of the curated seven (src/lib/workflows/llm-curated.json) — its note when it has one */
+  curated?: { note?: string };
+  /** what it reads and answers, as search words: "text" "image" "video" "audio" "json" "free" */
+  tags: string[];
+};
+/** A RunPod worker as the Playground lists it (runpod.json) — it runs where the Studio runs it. */
+export type GpuEntry = {
+  provider: "runpod";
+  kind: "gpu";
+  /** the row key: "worker:<workerId>" */
+  id: string;
+  workerId: string;
+  /** "Face swap · Qwen 2.1" */
+  name: string;
+  out: "image";
+  /** where it runs (the tile opens it) */
+  href: string;
+  /** one picture at the worker's default steps (pricing.ts estSwapUsd) */
+  usdPerImage: number;
+};
+/** Any row of the one catalog: a media model (Atlas Cloud), a chat model (OpenRouter), a GPU worker (RunPod). */
+export type AnyEntry = CatalogEntry | LlmEntry | GpuEntry;
+export const isLlmEntry = (e: { kind: string }): e is LlmEntry => e.kind === "llm";
+export const isGpuEntry = (e: { kind: string }): e is GpuEntry => e.kind === "gpu";
+export const isMediaEntry = (e: { kind: string }): e is CatalogEntry => e.kind === "video" || e.kind === "image" || e.kind === "audio";
+/** GET /api/models?providers=… — the one list (the curated set of each provider by default; every row with all=1) */
+export type UnifiedListAnswer = {
+  models: AnyEntry[];
+  count: number;
+  curated: boolean;
+  /** the providers asked for, registry order */
+  providers: ProviderId[];
+  /** the media snapshot's "prices as of" (with the daily rows' overlay) */
+  pricesAsOf: string;
+  /** the LLM snapshot's syncedAt */
+  llmPricesAsOf: string;
+};
 export type RunAnswer = {
   generationId: string;
   jobRef: string;

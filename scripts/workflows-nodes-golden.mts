@@ -1249,8 +1249,11 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
   const set = await node("model").onSettle!([{ id: ins.id, status: "completed", params: { ...ins.params, run: { ...ins.params.run, outputs: outs } }, image_urls: [outs[0].url], error: null }], ctx);
   check("K model onSettle: urls (every mirrored output), url, usd (params.atlasUsd), and by the model's kind (image / images — the open output)",
     same(set, { ok: true, outputs: { urls: outs.map((o) => o.url), url: outs[0].url, usd: ins.params.atlasUsd, generationId: ins.id, image: outs[0].url, images: outs.map((o) => o.url) } }), set);
-  check("K model: the agent's spelling of a provider model maps back (catalogModelId); the estimate never names the provider",
-    !/atlas/i.test(node("model").estimate({ model: "realstagram/image-upscaler" }).text));
+  // PV1 (2026-10-30): the estimate names the key it runs on ("· your Atlas Cloud key") — nothing else of the provider (the
+  // tier's words stay scrubbed: noProvider); the engine's routes clean it for the agent ("· your key")
+  const upEst = node("model").estimate({ model: "realstagram/image-upscaler" }).text;
+  check("K model: the agent's spelling of a provider model maps back (catalogModelId); the estimate names only the key it runs on (PV1: \"· your Atlas Cloud key\")",
+    / · your Atlas Cloud key$/.test(upEst) && !/atlas/i.test(upEst.replace(/ · your Atlas Cloud key$/, "")) && (await import("@/lib/mcp/tools/workflows")).clean(upEst).endsWith(" · your key"), upEst);
   // RB2: the provider's content filter — at the settle (the row failed in its words) → declined; any other failure → not
   const DECL = "Content violates platform security policy and has been blocked";
   const declined = await node("model").onSettle!([{ id: ins.id, status: "failed", params: ins.params, image_urls: null, error: DECL }], ctx);
@@ -1423,7 +1426,7 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
   const gem = llmShapeFor({ model: GEM, user: "Say hi" });
   check("AD llm · Gemini 3.8 Flash (reads pictures, watches video, hears audio, takes a schema): every port in the contract's order, the model named, the outputs with request / response",
     same(names(gem.inputs), ["model", "system", "user", "images", "video", "audio", "parts", "maxSeconds", "temperature", "max_tokens", "seed", "reasoning", "response_format", "usdOnRow", "vars"]) &&
-    same(gem.model, { id: GEM, name: "Gemini 3.8 Flash", vendor: "Google" }) && !gem.problems && !gem.refused &&
+    same(gem.model, { id: GEM, name: "Gemini 3.8 Flash", vendor: "Google", provider: "openrouter" }) && !gem.problems && !gem.refused &&
     same(keys(gem.outputs), ["text", "json", "usd", "model", "tokens", "request", "response"]) && gem.outputs.find((o) => o.key === "request")?.type === "json", names(gem.inputs));
   const sel = gem.inputs.find((f) => f.name === "model")!;
   check("AD llm: the selector carries the curated list as its options (value = id, label = the model's name); user required (no parts); no dependsOn left in a shape",
@@ -1512,7 +1515,7 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
     ws.inputs[3].default === "720p" && ws.inputs[1].required === true && ws.inputs[5].description !== "The note." && same(loads, [WAN]), names(ws.inputs));
   check("AD model · a video model's outputs: video, videos, poster (its still), urls, url, usd, generationId; the model named; a field it lacks refused in words",
     same(keys(ws.outputs), ["video", "videos", "poster", "urls", "url", "usd", "generationId"]) && ws.outputs[2].type === "image" &&
-    same(ws.model, { id: WAN, name: getCatalogEntry(WAN)!.name, vendor: getCatalogEntry(WAN)!.vendor }) &&
+    same(ws.model, { id: WAN, name: getCatalogEntry(WAN)!.name, vendor: getCatalogEntry(WAN)!.vendor, provider: "atlas" }) &&
     /^`alibaba\/wan-3\.0-prime\/reference-to-video` has no field `foo` — its fields: prompt, refers, resolution, seed/.test(ws.refused?.foo ?? ""), { outs: keys(ws.outputs), refused: ws.refused });
   check("AD model: the selector lists the curated models as options — in the agent's spelling (the provider's own as realstagram/…)",
     (ws.inputs[0].options?.length ?? 0) > 0 && ws.inputs[0].required === true && ws.inputs[0].widget === "model-pick" &&
@@ -1549,7 +1552,7 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
   const gn = gpuShapeFor({ worker: "flux-9000" });
   check("AD gpu: worker (absent = qwen21-bfs) + the worker's inputs from runpod.json (EX1: AR1's solo / full gone) + the node's own fields; the worker's outputs; a key it lacks refused",
     same(names(gs.inputs), ["worker", "canvas", "head", "body", "expressions", "clothing", "extras", "prompt", "seed", "batch", "steps", "lutStrength", "megapixels", "characterId", "refAssets", "outfitId", "task", "promptMeta"]) &&
-    same(gs.inputs.slice(1, 13), RUNPOD_WORKERS["qwen21-bfs"].inputs) && same(keys(gs.outputs), ["graded", "raw", "image", "seed"]) && same(gs.model, { id: "qwen21-bfs", name: "Qwen 2.1 swap" }) &&
+    same(gs.inputs.slice(1, 13), RUNPOD_WORKERS["qwen21-bfs"].inputs) && same(keys(gs.outputs), ["graded", "raw", "image", "seed"]) && same(gs.model, { id: "qwen21-bfs", name: "Qwen 2.1 swap", provider: "runpod" }) &&
     /`sharpness` is not a field of the Qwen 2\.1 swap worker/.test(gq.refused?.sharpness ?? "") && same(names(gn.inputs), ["worker"]) && gn.problemAt === "worker" && /No GPU worker "flux-9000"/.test(gn.problems?.[0] ?? ""), { gs: names(gs.inputs), gn });
 
   // ── the validator on the REAL registry (resolveShapes; the model's schema through getModel → the saved fixture) ──
@@ -1613,7 +1616,9 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
     same(routeWan.map((n: Any) => n.kind), ["model", "llm"]) && rw.model.name === getCatalogEntry(WAN)!.name && fld("prompt")?.kind === "textarea" && fld("prompt")?.required === true &&
     fld("refers")?.kind === "uploads" && typeof fld("refers")?.accept === "string" && fld("resolution")?.kind === "select" && (fld("resolution")?.options?.length ?? 0) > 1 &&
     fld("resolution")?.default !== undefined && typeof fld("resolution")?.label === "string" && !fld("model")?.hidden && !rw.inputs.some((f: Any) => f.hidden) &&
-    same(rw.outputs.map((o: Any) => o.key), ["video", "videos", "poster", "urls", "url", "usd", "generationId"]) && !PROVIDER.test(JSON.stringify(routeWan)),
+    same(rw.outputs.map((o: Any) => o.key), ["video", "videos", "poster", "urls", "url", "usd", "generationId"]) &&
+    // PV1: the provider named as data only — the shaped model's `provider` (its id, never cleaned); nothing else names it
+    rw.model.provider === "atlas" && !PROVIDER.test(JSON.stringify(routeWan.map((n: Any) => ({ ...n, model: n.model ? { ...n.model, provider: undefined } : n.model })))),
     { kinds: routeWan.map((n: Any) => n.kind), inputs: rw.inputs?.map((f: Any) => [f.name, f.kind, f.accept, f.default]) });
   const routeGpu = await ROUTES.nodesListing(registry, { worker: "qwen21-bfs" });
   check("AD the routes' listing with worker=qwen21-bfs: the gpu kind alone, the worker's fields (EX1: 18 — AR1's solo / full gone)", routeGpu.length === 1 && (routeGpu[0] as Any).kind === "gpu" && (routeGpu[0] as Any).inputs.length === 18);

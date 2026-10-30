@@ -10,13 +10,15 @@
 // server-side, settle-driven runner (runner.ts): inside the two settle functions, by a pg_cron minute tick, by the MCP
 // and the UI's nudges — never by a browser tab that has to stay open. Every slice builds against this file: the data
 // + pure core (validate / resolve / graph / ids / estimate), the runner + hooks + tick, the MCP tools, the nodes +
-// built-ins, the LLM catalog, presets + export, the UI routes. The provider and the LLM provider are never named in
-// the product (unchanged rule); nothing here names them.
+// built-ins, the LLM catalog, presets + export, the UI routes. The providers are NAMED AS DATA, the prose stays clean
+// (PV1, 2026-10-30 — src/lib/providers.ts: a shape's `model.provider`, a run's `params.provider`; History and a run's
+// details write the name, the engine's words and the node headers do not).
 // Pure and client-safe (type-only imports + zod): the UI, the MCP and every golden import it freely.
 
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FieldSpec } from "@/lib/models/types";
+import type { ProviderId } from "@/lib/providers";
 
 // ── limits (the numbers Daniel can change; the goldens pin them) ─────────────────────────────────────────────
 export const WORKFLOW_LIMITS = {
@@ -58,7 +60,7 @@ export const KEY_RE = /^[A-Za-z_][\w-]{0,39}$/;
 /** a workflow slug (unique per user; built-ins are addressed as `builtin:<slug>`) */
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,59}$/;
 /** slugs a saved workflow may not take: they are route segments under /api/workflows (the UI routes, 2026-10-07) */
-export const RESERVED_SLUGS: readonly string[] = ["runs", "presets", "export", "import", "tick", "advance", "validate", "builtin", "new"];
+export const RESERVED_SLUGS: readonly string[] = ["runs", "presets", "export", "import", "tick", "advance", "validate", "builtin", "new", "run-definition"];
 export const BUILTIN_PREFIX = "builtin:";
 /** SD1 (2026-10-15): + "seedance" (Video · Seedance 2.5 — builtins/seedance.ts); AR2 (2026-10-24): + "image-edit" (Image ·
  *  Edit — the Studio's Nano Banana 2 / Grok Imagine Image 2.0 / GPT Image 2, builtins/imageEdit.ts) */
@@ -526,8 +528,10 @@ export type NodeSettleResult =
 export type NodeShape = {
   inputs: NodeInput[];
   outputs: NodeOutput[];
-  /** the model / worker the shape is for (its own name — "Gemini 3.8 Flash", "Wan 3.0 Prime …"; vendor when known) */
-  model?: { id: string; name: string; vendor?: string } | null;
+  /** the model / worker the shape is for (its own name — "Gemini 3.8 Flash", "Wan 3.0 Prime …"; vendor when known);
+   *  PV1 (2026-10-30): `provider` = who serves it (src/lib/providers.ts — llm → openrouter · model → atlas · gpu →
+   *  runpod), named as data: History's and a run's details write its name, the node headers do not */
+  model?: { id: string; name: string; vendor?: string; provider?: ProviderId } | null;
   /** why the shape is the selector only (an unknown model, a script that does not compile, …) — validation errors */
   problems?: string[];
   /** the field the problems are about (default: the node's first selector) — the errors' path */

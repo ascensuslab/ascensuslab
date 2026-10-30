@@ -36,7 +36,18 @@
 //      store on a fake database (read · star · unstar · the cap · the table missing → "not available", never a throw;
 //      the id rule), CatalogView rendered in sections (the heads, Others collapsed / open, the ★ per tile, the meta, the
 //      filters across sections, the list, the phone)
-//   G  every render above: no provider name in any string; no <video> at rest
+//   K  PV1 (2026-10-30 — one catalog over the providers; the Playground's Run is a one-step workflow run): oneStep.ts
+//      modelDefinition (the advanced fields with `advanced`, Wan's refers [{ url, type }] and a sound slot as json — the
+//      form's inputs pass presets.ts' run check as they are; the old list of files would strip refers to bare URLs),
+//      inputFromField; jobs.ts adoptRunRows (the card ↔ the row by params.workflow.runId, either order, nothing to adopt
+//      → the same list); tryOf's runId, runHistoryHref; K4 the one catalogue (step 4): the rows over listUnified (789 — the
+//      curated order, a chat model's row / price / capability / display id / href, the worker's), the new filters (providers,
+//      JSON answers, Free, the search words) and their counts, CatalogView with the Provider group, "Language models", the
+//      search box on the Others head (a word opens the fold), a badge per tile / list row, the phone's toggles; K5 the
+//      LLM page (step 5): llmPageFields on Gemini 3.8 Flash and a text-only model (from llmShapeFor — the node's own
+//      ports), panelOf on them, llmEstimateLine / llmEstimateUsd, llmBlockedReasons, llmDefinition + the form's inputs
+//      through presets.ts, llmTryOf, textFacts, stageText, TextStage / TextTryTile and LlmModelPage's first paint rendered
+//   G  every render above: a provider named only inside the badge / the Provider filter / the crumb chip; no <video> at rest
 //   npm run models:page-golden        exit 0 = N/N OK; otherwise the failures, exit 1
 import { readFileSync } from "node:fs";
 import { createElement as h, type ReactElement } from "react";
@@ -182,7 +193,8 @@ const noop = () => {};
 }
 
 // ── C · the run column ───────────────────────────────────────────────────────────────────────────────────────────────
-const KEY_WORDS = "No key saved · add one in Costs › Keys";
+// PV1 (2026-10-30): the missing key named (whose key to add — runSheetView.noProviderKey's words for Atlas Cloud)
+const KEY_WORDS = "No Atlas Cloud key saved · add one in Costs › Keys";
 {
   check("blocked: nothing picked, no key", view.blockedReasons({ picked: false, missing: [], keySaved: false }), ["Pick a model", KEY_WORDS]);
   check("blocked: the design's order", view.blockedReasons({ picked: true, missing: ["Prompt", "Images"], keySaved: false }), ["Fill in Prompt, Images", KEY_WORDS]);
@@ -400,7 +412,11 @@ const ROWS = cat.catalogRows(ENTRIES, {
   check("capabilities: the provider's own upscalers", [cat.capabilityOf(entryOf("atlascloud/video-upscaler")).cap, cat.capabilityOf(entryOf("atlascloud/image-upscaler")).cap], ["Upscale video", "Upscale image"]);
   check("capabilities: the spec's seven names all occur in the catalog", ["Text to image", "Image to image", "Text to video", "Image to video", "Reference to video", "Text to audio", "Upscale video"].every((c) => ROWS.some((r) => r.cap.cap === c)), true);
   check("price units (README §4 \"$0.0612 / s · your key\")", ["alibaba/wan-3.0-prime/reference-to-video", "google/nano-banana-2/edit-developer", "byteplus/video/upscaler", "elevenlabs/v3/text-to-speech"].map((id) => cat.priceLine(cat.priceOf(entryOf(id)))), ["$0.0612 / s · your key", "$0.028 / image · your key", "$0.00344 / min · your key", "$0.10 / 1K characters · your key"]);
-  check("price: the app's unit word", cat.priceLine(cat.priceOf(entryOf("google/nano-banana-2/edit-developer"), "app")), "$0.028 / image · app");
+  // PV1 (2026-10-30): no row is billed by the app — "· app" is gone; a chat model per 1M in / out, a free one, the worker
+  check("price (PV1): a chat model per 1M in · out, a free one, the GPU worker per image — every one \"· your key\"", [
+    cat.priceLine(cat.llmPriceOf({ free: false, pricing: { prompt: 0.3, completion: 2.5 } })), cat.priceLine(cat.llmPriceOf({ free: true, pricing: { prompt: 0, completion: 0 } })),
+    cat.priceLine(cat.gpuPriceOf({ usdPerImage: 0.064 })), cat.priceLine(cat.gpuPriceOf({ usdPerImage: 0 })), "app" in cat.CAT_COPY,
+  ], ["$0.30 / 1M in · $2.50 / 1M out · your key", "free · your key", "≈ $0.064 / image · your key", "Price shown before it runs", false]);
   check("price: no priced tier → \"Price shown before it runs\" (a zero never shows)", cat.priceOf({ price: { category: "x", label: "", lowestText: "", discount: 1, rows: [{ label: "Calculated from inputs", unit: "/song", usd: 0, officialUsd: 0, discountText: "", estimated: true, quoteDefaults: null }] } }), { main: "", unit: "Price shown before it runs" });
   check("price: the main + unit split", cat.priceOf(entryOf("alibaba/wan-3.0-prime/reference-to-video")), { main: "$0.0612", unit: "/ s · your key" });
   check("unitOf", ["/s", "/pic", "/minute", "/1K chars", "/MP"].map(cat.unitOf), ["/ s", "/ image", "/ min", "/ 1K characters", "/ MP"]);
@@ -419,14 +435,17 @@ const ROWS = cat.catalogRows(ENTRIES, {
     cat.catalogIdOfRow({ mode: "video", model: "wan3" }, known),
     cat.catalogIdOfRow({ mode: "upscale", model: "byteplus/video/upscaler" }, known),
     cat.catalogIdOfRow({ mode: "carousel", model: "google/nano-banana-2/edit-developer" }, known),
+    // PV1: a GPU worker's row → its row key when the one catalog knows that worker ("worker:qwen21-bfs")
+    cat.catalogIdOfRow({ mode: "swap", model: "qwen21-bfs" }, (id) => known(id) || id === "worker:qwen21-bfs"),
     cat.catalogIdOfRow({ mode: "swap", model: "qwen21-bfs" }, known),
     cat.catalogIdOfRow({ mode: "model", runModel: "gone/model" }, known),
-    // AR4: a Qwen 2.1 swap row is the app's own model's (its tile's still) — before AR4 it was null
-  ], ["google/nano-banana-2/edit-developer", "alibaba/wan-3.0-prime/reference-to-video", "byteplus/video/upscaler", "google/nano-banana-2/edit-developer", "worker:qwen21-bfs", null]);
+    // AR4: a Qwen 2.1 swap row is the worker's (its tile's still) — before AR4 it was null
+  ], ["google/nano-banana-2/edit-developer", "alibaba/wan-3.0-prime/reference-to-video", "byteplus/video/upscaler", "google/nano-banana-2/edit-developer", "worker:qwen21-bfs", null, null]);
   check("order: the used first (most used first), then the curated set", ROWS.slice(0, 4).map((r) => r.id), ["alibaba/wan-3.0-prime/reference-to-video", "google/nano-banana-2/edit-developer", "byteplus/video/upscaler", CURATED[0].id]);
   check("pictures: the account's still, else the cover; audio none", [ROWS[0].picture, ROWS[0].own, ROWS[0].video, ROWS[1].picture === entryOf(ROWS[1].id).coverUrl, ROWS.find((r) => r.id === "elevenlabs/v3/text-to-speech")?.picture], [`${S}/generations/${USER}/abc/output_0.mp4`, true, true, true, null]);
   const counts = cat.filterCounts(ROWS);
-  check("filter counts over the 413 (Input · Output)", counts, { ins: { Text: 148, Image: 238, Video: 55, Audio: 9 }, outs: { Image: 143, Video: 239, Audio: 14 } });
+  // PV1: + Text out (speech to text, video understanding), the providers, the chat models' JSON / Free (none among the 413)
+  check("filter counts over the 413 (Input · Output · PV1: Provider, JSON, Free)", counts, { ins: { Text: 148, Image: 238, Video: 55, Audio: 9 }, outs: { Image: 143, Video: 239, Audio: 14, Text: 3 }, providers: { atlas: 413, openrouter: 0, runpod: 0 }, json: 0, free: 0 });
   const n = (f: Partial<{ ins: string[]; outs: string[]; used: boolean }>) => ROWS.filter((r) => cat.matchesFilters(r, { ...cat.NO_FILTERS, ...f } as never)).length;
   check("filters: any input on · the output on · used", [n({}), n({ ins: ["Video"] }), n({ ins: ["Video", "Audio"] }), n({ outs: ["Audio"] }), n({ ins: ["Text"], outs: ["Video"] }), n({ used: true }), n({ ins: ["Audio"], outs: ["Image"] })], [413, 55, 64, 14, ROWS.filter((r) => r.cap.ins.includes("Text") && r.cap.out === "Video").length, 3, 0]);
   check("grid sizes: N [9, 7, 6, 5], default 7, clamped", [cat.COLS, cat.COLS[cat.DEFAULT_Z], cat.clampZ(-3), cat.clampZ(9), cat.clampZ(Number.NaN)], [[9, 7, 6, 5], 7, 0, 3, 1]);
@@ -443,7 +462,7 @@ const ROWS = cat.catalogRows(ENTRIES, {
   check("grid: the used badge (workflow icon + count) on the three used models", [...grid.matchAll(/<span class="used" title="Used in (\d) of your workflows">/g)].map((m) => m[1]), ["2", "1", "1"]);
   // AR4: a twin carries its "for" line under the name
   check("grid: the first tile's caption", text(grid.split('class="pg-tile"')[1]).includes("Reference to videoWan 3.0 Primemake a new video from references$0.0612/ s · your key"), true);
-  check("grid: the filters rail's rows (label + count)", [...grid.matchAll(/<span class="nm">([A-Za-z ]+)<\/span>(?:<span class="n">(\d+)<\/span>)?/g)].map((m) => [m[1], m[2] ?? null]).slice(0, 8), [["Text", "148"], ["Image", "238"], ["Video", "55"], ["Audio", "9"], ["Image", "143"], ["Video", "239"], ["Audio", "14"], ["Used in my workflows", null]]);
+  check("grid: the filters rail's rows (label + count; PV1: Output + Text)", [...grid.matchAll(/<span class="nm">([A-Za-z ]+)<\/span>(?:<span class="n">(\d+)<\/span>)?/g)].map((m) => [m[1], m[2] ?? null]).slice(0, 9), [["Text", "148"], ["Image", "238"], ["Video", "55"], ["Audio", "9"], ["Image", "143"], ["Video", "239"], ["Audio", "14"], ["Text", "3"], ["Used in my workflows", null]]);
   // VT3 (2026-10-26; repinned — "grid: the tools …": Daniel "in playground put the + − and view to the bottom right same
   // way that it works in other tabs" — the title row holds no tools; CatalogTools in the corner control has them)
   check("grid: VT3 the title row holds no tools (no data-tool, no .pg-tool) — they float in the corner control", [count(grid, "data-tool"), count(grid, "pg-tool"), /<div class="pg-title"><span class="t">Models<\/span><span class="meta">[^<]*<\/span><\/div>/.test(grid)], [0, 0, true]);
@@ -481,13 +500,13 @@ const ROWS = cat.catalogRows(ENTRIES, {
   // VT3 (repinned — the list's toggle title moved to CatalogTools)
   const tList = tl({ layout: "list" });
   check("list: the head (Model · What it does · Price · Used in), no − / +; VT3 the corner: the list glyph alone (its title), no − / +", [text(list.split('<div class="pg-list">')[1] ?? "").startsWith("ModelWhat it doesPriceUsed in"), count(list, "data-tool"), [...tList.matchAll(/aria-label="([^"]+)" title="[^"]+" data-tool="([a-z]+)"/g)].map((m) => [m[2], m[1]]), count(tList, 'class="vt-div"'), tList.includes('d="M4 6h16 M4 12h16 M4 18h16"')], [true, 0, [["view", "List · switch to grid"]], 0, true]);
-  check("list: a row = thumb + name + the id in mono · chips → the output chip (+ a twin's \"for\" line, AR4) · price · used", text(list.split('<div class="pg-list">')[1] ?? "").startsWith("ModelWhat it doesPriceUsed in" + "Wan 3.0 Primealibaba/wan-3.0-prime/reference-to-videoVideoImageVideomake a new video from references$0.0612 / s · your key2 workflows"), true);
+  check("list: a row = thumb + name + the id in mono · chips → the output chip (+ a twin's \"for\" line, AR4) · price · used", text(list.split('<div class="pg-list">')[1] ?? "").startsWith("ModelWhat it doesPriceUsed in" + "Wan 3.0 Primealibaba/wan-3.0-prime/reference-to-videoVideoImageVideomake a new video from references$0.0612 / s · your keyAtlas2 workflows"), true);
   const z0 = render("Catalog smaller", el(CatalogView, { ...base, z: 0 }));
   check("− → 9 across", count(z0, "repeat(9,minmax(0,1fr))"), 1);
   const empty = render("Catalog empty", el(CatalogView, { ...base, filters: { ins: ["Audio"], outs: ["Image"], used: false } }));
   check("no match: \"No model matches these filters.\", showing 0, the boxes ticked", [text(empty).includes("No model matches these filters."), text(empty).includes("413 models · showing 0"), count(empty, 'class="box on"')], [true, true, 2]);
   const ph = render("Catalog phone", el(CatalogView, { ...base, phone: true }));
-  check("phone: the toggles row (Input 4 · Output 3 · Used), counts, no Clear while nothing is on", [count(ph, 'role="group" aria-label="Filters"'), count(ph, /<button type="button" aria-pressed="false"/), text(ph).includes("Clear"), text(ph).includes("Text148")], [1, 8, false, true]);
+  check("phone: the toggles row (Input 4 · Output 4 — PV1: + Text · Used), counts, no Clear while nothing is on", [count(ph, 'role="group" aria-label="Filters"'), count(ph, /<button type="button" aria-pressed="false"/), text(ph).includes("Clear"), text(ph).includes("Text148")], [1, 9, false, true]);
   check("phone: two across (no inline columns), no list toggle, no − / +", [count(ph, "grid-template-columns"), count(ph, "data-tool")], [0, 0]);
   // VT3: the page's wiring (source) and the sheet
   const csrc = readFileSync("src/components/playground/Catalog.tsx", "utf8");
@@ -532,17 +551,18 @@ const ROWS = cat.catalogRows(ENTRIES, {
   const ew = estimateUsd(WAN, view.inputsOf(WAN.fields, vw).inputs);
   check("estimate: 480P × 12 s on the real tiers", [ew.row, ew.units, Number(ew.usd.toFixed(4))], ["480P", 12, 0.7344]);
   check("footer: \"≈ $0.73 a run\"", pg.estimateText(WAN, ew, vw), "≈ $0.73 a run");
-  check("note: \"A 12 s clip costs about $0.73 (12 × $0.0612). $16.34 left on your Atlas key: about 22 runs.\"", pg.costNote(WAN, ew, vw, { usd: 16.34, text: "$16.34" }), "A 12 s clip costs about $0.73 (12 × $0.0612). $16.34 left on your Atlas key: about 22 runs.");
+  // PV1: the key named by its provider — "your Atlas Cloud key"
+  check("note: \"A 12 s clip costs about $0.73 (12 × $0.0612). $16.34 left on your Atlas Cloud key: about 22 runs.\"", pg.costNote(WAN, ew, vw, { usd: 16.34, text: "$16.34" }), "A 12 s clip costs about $0.73 (12 × $0.0612). $16.34 left on your Atlas Cloud key: about 22 runs.");
   check("note: no balance read → the price alone", pg.costNote(WAN, ew, vw, null), "A 12 s clip costs about $0.73 (12 × $0.0612).");
   const vs = { ...vw, duration: -1 };
   const es = estimateUsd(WAN, view.inputsOf(WAN.fields, vs).inputs);
   check("a length the model picks: \"≤\" and \"at most\"", [pg.estimateText(WAN, es, vs), pg.costNote(WAN, es, vs, null)], ["≤ $1.84 a run", "A clip of up to 30 s costs at most $1.84 (30 × $0.0612)."]);
   const vn = view.initialValues(NANO.fields);
   const en = estimateUsd(NANO, view.inputsOf(NANO.fields, vn).inputs);
-  check("note per image (the prototype's Nano words)", [pg.costNote(NANO, en, vn, { usd: 16.34, text: "$16.34" }), pg.costNote(NANO, en, vn, null)], ["$0.028 an image on your Atlas key: about 583 pictures with what’s left.", "$0.028 an image on your Atlas key."]);
+  check("note per image (the prototype's Nano words)", [pg.costNote(NANO, en, vn, { usd: 16.34, text: "$16.34" }), pg.costNote(NANO, en, vn, null)], ["$0.028 an image on your Atlas Cloud key: about 583 pictures with what’s left.", "$0.028 an image on your Atlas Cloud key."]);
   const free: ModelEstimate = { usd: 0, row: "Calculated from inputs", unit: "/song", units: 1, estimated: true, text: "" };
   check("a zero is never shown: no footer price, the prototype's note", [pg.estimateText(WAN, free, vw), pg.estimateText(WAN, null, vw), pg.costNote(WAN, free, vw, null)], [null, null, "The price for this model is shown before it runs."]);
-  check("a balance that buys less than a run: no \"about 0 runs\"", pg.costNote(WAN, ew, vw, { usd: 0.5, text: "$0.50" }), "A 12 s clip costs about $0.73 (12 × $0.0612). $0.50 left on your Atlas key.");
+  check("a balance that buys less than a run: no \"about 0 runs\"", pg.costNote(WAN, ew, vw, { usd: 0.5, text: "$0.50" }), "A 12 s clip costs about $0.73 (12 × $0.0612). $0.50 left on your Atlas Cloud key.");
 
   // the tries, the status, Next
   const tDone = pg.tryOf(doneVid, "video");
@@ -550,12 +570,13 @@ const ROWS = cat.catalogRows(ENTRIES, {
   const tRun = pg.tryOf(generating, "video");
   check("a running try: no output, its first input picture blurred (no %)", [tRun.state, tRun.url, tRun.preview], ["running", null, `${S}/uploads/${USER}/gym-02.jpg`]);
   check("a failed try; a picture at its asked 4:5; a sound square", [pg.tryOf(failed, "video").state, Number(pg.tryOf(doneImg, "image").ar.toFixed(2)), pg.tryOf(doneSnd, "audio").kind], ["failed", 0.8, "audio"]);
-  check("an output of the app's own rows (a Wan bar clip) as a try", pg.tryOfOutput({ id: gid(8), url: OUT(8, "mp4"), video: true, createdAt: NOW }), { key: gid(8), id: gid(8).slice(0, 4), dbId: gid(8), state: "done", url: OUT(8, "mp4"), preview: null, kind: "video", ar: 9 / 16, startedAt: NOW, completedAt: NOW, inputs: null });
+  check("an output of the app's own rows (a Wan bar clip) as a try", pg.tryOfOutput({ id: gid(8), url: OUT(8, "mp4"), video: true, createdAt: NOW }), { key: gid(8), id: gid(8).slice(0, 4), dbId: gid(8), state: "done", url: OUT(8, "mp4"), preview: null, kind: "video", ar: 9 / 16, startedAt: NOW, completedAt: NOW, inputs: null, runId: null });
   const st = (over: Partial<{ state: "running" | "done" | "failed"; completedAt: number | null; startedAt: number }>) => pg.statusOf({ state: "done", completedAt: null, startedAt: NOW, ...over }, NOW);
   check("status words (Idle / Generating / Finished just now / Finished · today …)", [pg.statusOf(null, NOW), st({ state: "running" }), st({ completedAt: NOW - 60_000 }), st({ completedAt: at(9, 0) }), st({ completedAt: at(9, 0, 1) }), st({ completedAt: new Date(2026, 9, 1, 9).getTime() }), st({ state: "failed" })],
     ["Idle", "Generating", "Finished just now", "Finished · today", "Finished · yesterday", "Finished · 1 Oct", "Failed"]);
   check("Next per output (desktop) · the phone keeps Upscale it only", [pg.nextChips("video").map((c) => c.label), pg.nextChips("image").map((c) => c.label), pg.nextChips("audio").map((c) => c.label), pg.nextChips("video", true).map((c) => c.label), pg.nextChips("image", true)], [["Upscale it", "Use in a workflow"], ["Image to video", "Use in a workflow"], ["Use in a workflow"], ["Upscale it"], []]);
-  check("Use in a workflow → a new one-step workflow", pg.workflowFromModelHref("alibaba/wan-3.0-prime/reference-to-video"), "/workflows/new?model=alibaba%2Fwan-3.0-prime%2Freference-to-video");
+  // PV1: the same one-step definition the page's Run sends (its advanced fields too)
+  check("Use in a workflow → a new one-step workflow (PV1: advanced=1 — the Run's own definition)", pg.workflowFromModelHref("alibaba/wan-3.0-prime/reference-to-video"), "/workflows/new?model=alibaba%2Fwan-3.0-prime%2Freference-to-video&advanced=1");
   check("prefill a file into the slot that takes it", [pg.prefillMedia(upscaler, OUT(3, "mp4")), pg.prefillMedia(modelOf("alibaba/wan-3.0-prime/image-to-video"), OUT(5, "png")), pg.prefillMedia(WAN, OUT(3, "mp4"))], [{ video_url: OUT(3, "mp4") }, { image: OUT(5, "png") }, { refers: [{ url: OUT(3, "mp4"), type: "video" }] }]);
   pg.handOff("m/x", { values: { prompt: "p" } });
   check("the hand-off: taken once, by its model only", [pg.takeHandoff("other"), pg.takeHandoff("m/x"), pg.takeHandoff("m/x")], [null, { values: { prompt: "p" } }, null]);
@@ -582,10 +603,10 @@ const ROWS = cat.catalogRows(ENTRIES, {
 // ── J · AR4 (2026-10-24): favourites first, the important set, Others; the twins' "for" line ───────────────────────────
 {
   const fav = await import("@/lib/models/favourites");
-  const { APP_MODELS } = await import("@/lib/models/appModels");
+  // PV1: the app's own list (appModels.ts) is gone — the GPU worker and the writer are rows of the one catalog
+  const uni = await import("@/lib/models/unified");
   const importantJson = (await import("@/lib/models/important.json")).default as unknown as { ids: string[] };
   const twins = cat.twinCountsOf(ENTRIES);
-  const known = (id: string) => ENTRIES.some((e) => e.id === id);
 
   // J1 · the important set (data — src/lib/models/important.json; Daniel edits it)
   check("J1 important: the file's order (Fable's proposal, 2026-10-24)", cat.IMPORTANT_IDS, [
@@ -596,9 +617,10 @@ const ROWS = cat.catalogRows(ENTRIES, {
   ]);
   check("J1 important: catalogView reads the file as it is", cat.IMPORTANT_IDS, importantJson.ids);
   // the drift gate: every id in the file is a catalog model or one of the app's own (Daniel 2026-10-24: Nano Banana 2 stays, not 2.1)
-  check("J1 important: the ids the snapshot does not hold yet (they show once it does)", cat.missingImportant(known), []);
-  check("J1 important: every other id is a catalog model or one of the app's own", cat.IMPORTANT_IDS.filter((id) => !known(id) && !APP_MODELS.some((m) => m.id === id)).length, 0);
-  check("J1 important: the app's own two (the GPU worker, the writer)", APP_MODELS.map((m) => [m.id, m.name, m.href]), [["worker:qwen21-bfs", "Qwen 2.1 BFS", "/studio?mode=image"], ["llm:google/gemini-3.8-flash", "Gemini 3.8 Flash", "/workflows/builtin:image"]]);
+  const knownU = (id: string) => !!uni.getUnifiedEntry(id);
+  check("J1 important: the ids the one catalog does not hold yet (they show once it does)", cat.missingImportant(knownU), []);
+  check("J1 important: every id is a row of the one catalog (PV1: a media model, the GPU worker, a chat model)", cat.IMPORTANT_IDS.filter((id) => !knownU(id)).length, 0);
+  check("J1 important: the GPU worker and the writer as the one catalog has them (PV1)", ["worker:qwen21-bfs", "llm:google/gemini-3.8-flash"].map((id) => { const e = uni.getUnifiedEntry(id)!; return [e.id, e.name, e.provider]; }), [["worker:qwen21-bfs", "Face swap · Qwen 2.1", "runpod"], ["llm:google/gemini-3.8-flash", "Gemini 3.8 Flash", "openrouter"]]);
 
   // J2 · what a twin is for (the catalog's own version words + its developer flag)
   check("J2 twins' key: the developer tier folded in", ["openai/gpt-image-2-developer/edit", "openai/gpt-image-2/text-to-image", "google/nano-banana-2/edit-developer", "google/gemini-omni-flash/reference-to-video-developer", "byteplus/video/upscaler"].map(cat.twinKeyOf), ["openai/gpt-image-2", "openai/gpt-image-2", "google/nano-banana-2", "google/gemini-omni-flash", "byteplus/video"]);
@@ -614,7 +636,7 @@ const ROWS = cat.catalogRows(ENTRIES, {
   check("J2 for: a model with no twin has none (its capability says it)", ["byteplus/video/upscaler", "black-forest-labs/flux-dev", "elevenlabs/v3/text-to-speech"].map((id) => cat.forLineOf(entryOf(id), twins)), [null, null, null]);
   check("J2 for: the words without the twins' rule (forWordsOf)", [cat.forWordsOf(entryOf("byteplus/video/upscaler")), cat.forWordsOf(entryOf("elevenlabs/v3/text-to-speech")), cat.forWordsOf({ id: "x/y-developer/z-unknown", developer: true })], ["sharper and bigger", "a voice from words", "the cheaper tier, same model"]);
   check("J2 for: how many of the 413 tiles carry a line", ROWS.filter((r) => r.forLine).length, 323);
-  check("J2 for: every catalog row is not an app row", ROWS.every((r) => r.app === false), true);
+  check("J2 every media row: Atlas Cloud's, opens its own page (not external), its own id as the used key", ROWS.every((r) => r.provider === "atlas" && r.external === false && r.usedKey === r.id && r.kind !== "llm" && r.kind !== "gpu"), true);
 
   // J3 · the app's own models as rows
   const used = cat.usedCountsOf([
@@ -623,28 +645,32 @@ const ROWS = cat.catalogRows(ENTRIES, {
   ]);
   check("J3 used: a GPU step counts as worker:<id>, the writer by its id", [used.get("worker:qwen21-bfs"), used.get("google/gemini-3.8-flash"), used.get("alibaba/wan-3.0-prime/reference-to-video")], [1, 2, 1]);
   const SWAP_STILL = `${S}/characters/${USER}/c1/images/s1/output_0.png`;
-  const APPS = cat.appRows({ prices: { "worker:qwen21-bfs": 0.064, "llm:google/gemini-3.8-flash": 0.00384 }, used, stills: new Map([["worker:qwen21-bfs", { url: SWAP_STILL, video: false }]]) });
-  check("J3 app rows: name · capability · for · price (≈, \"· your key\" — PK1: on the user's own keys) · used · href · the id shown", APPS.map((r) => [r.name, r.cap.cap, r.cap.ins, r.cap.out, r.forLine, cat.priceLine(r.price), r.used, r.href, r.shownId, r.app]), [
-    ["Qwen 2.1 BFS", "Image to image", ["Image"], "Image", "puts your character into a photo", "≈ $0.064 / image · your key", 1, "/studio?mode=image", "qwen21-bfs", true],
-    ["Gemini 3.8 Flash", "Writes the prompts", ["Text", "Image", "Video"], "Text", "reads the pictures and the clip, writes the prompt", "≈ $0.00384 / call · your key", 2, "/workflows/builtin:image", "google/gemini-3.8-flash", true],
+  // PV1 (was AR4's app rows): the GPU worker (gpuRowOf) and the writer (llmRowOf) — rows of the one catalog
+  const stillsJ = new Map([["worker:qwen21-bfs", { url: SWAP_STILL, video: false }]]);
+  const APPS = [cat.rowOf(uni.getUnifiedEntry("worker:qwen21-bfs")!, { used, stills: stillsJ }), cat.rowOf(uni.getUnifiedEntry("llm:google/gemini-3.8-flash")!, { used, stills: stillsJ })];
+  check("J3 the worker's and the writer's rows: name · capability · for · price (\"· your key\") · used · href · the id shown · external · provider · developer", APPS.map((r) => [r.name, r.cap.cap, r.cap.ins, r.cap.out, r.forLine, cat.priceLine(r.price), r.used, r.href, r.shownId, r.external, r.provider, r.developer]), [
+    ["Face swap · Qwen 2.1", "Face swap", ["Image"], "Image", "puts your character into a photo", "≈ $0.064 / image · your key", 1, "/studio?mode=image", "qwen21-bfs", true, "runpod", "Qwen"],
+    ["Gemini 3.8 Flash", "Text, pictures, video and sound to text", ["Text", "Image", "Video", "Audio"], "Text", "The default: what the built-ins use. Reads pictures and video.", "$0.75 / 1M in · $3.75 / 1M out · your key", 2, "/playground/llm/google/gemini-3.8-flash", "google/gemini-3.8-flash", false, "openrouter", "Google"],
   ]);
-  check("J3 app rows: the account's swap still on Qwen's tile; the writer has none (its glyph)", [APPS[0].picture, APPS[0].own, APPS[1].picture], [SWAP_STILL, true, null]);
-  check("J3 app rows: no price read → \"Price shown before it runs\" (a zero never shows)", cat.priceLine(cat.appRows({ prices: { "worker:qwen21-bfs": 0 } })[0].price), "Price shown before it runs");
+  check("J3 the account's swap still on the worker's tile; the writer has none (its glyph)", [APPS[0].picture, APPS[0].own, APPS[1].picture], [SWAP_STILL, true, null]);
+  check("J3 the worker with no price → \"Price shown before it runs\" (a zero never shows)", cat.priceLine(cat.gpuPriceOf({ usdPerImage: 0 })), "Price shown before it runs");
 
   // J4 · the sections
-  const none = cat.catalogSections(ROWS, APPS, { favourites: null });
+  // PV1: every row in one list (the worker's and the writer's among them) — no separate app rows
+  const ROWS2 = [...ROWS, ...APPS];
+  const none = cat.catalogSections(ROWS2, { favourites: null });
   check("J4 sections, no favourites: the important set in its order (the 2.1 ids skipped), Others = the rest", [none.favourites.length, none.important.map((r) => r.id), none.others.length], [0, [
     "alibaba/wan-3.0-prime/reference-to-video", "bytedance/seedance-2.5/reference-to-video", "worker:qwen21-bfs", "google/nano-banana-2/edit-developer",
     "openai/gpt-image-2-developer/edit", "xai/grok-imagine-image-2.0-developer/edit", "bytedance/seedream-v4.7/edit", "black-forest-labs/flux-2-pro/edit",
     "byteplus/video/upscaler", "llm:google/gemini-3.8-flash",
   ], 405]);
-  check("J4 sections: Others keeps the catalogue's order (the used first) and never holds an app row", [none.others[0].id, none.others.some((r) => r.app)], [ROWS.find((r) => !cat.IMPORTANT_IDS.includes(r.id))!.id, false]);
+  check("J4 sections: Others keeps the catalogue's order (the used first); the two important non-media rows are not in it", [none.others[0].id, none.others.some((r) => r.kind === "llm" || r.kind === "gpu")], [ROWS.find((r) => !cat.IMPORTANT_IDS.includes(r.id))!.id, false]);
   const FAVS = ["kwaivgi/kling-v3.0-pro/image-to-video", "bytedance/seedance-2.5/reference-to-video", "worker:qwen21-bfs", "gone/model"];
-  const withF = cat.catalogSections(ROWS, APPS, { favourites: FAVS });
+  const withF = cat.catalogSections(ROWS2, { favourites: FAVS });
   check("J4 sections, favourites: the order starred, an unknown id skipped, nothing twice", [withF.favourites.map((r) => r.id), withF.important.length, withF.important.some((r) => FAVS.includes(r.id)), withF.others.length, withF.others.some((r) => FAVS.includes(r.id))], [
     ["kwaivgi/kling-v3.0-pro/image-to-video", "bytedance/seedance-2.5/reference-to-video", "worker:qwen21-bfs"], 8, false, 404, false,
   ]);
-  check("J4 sections: every catalog row exactly once across the three", (() => { const ids = [...withF.favourites, ...withF.important, ...withF.others].filter((r) => !r.app).map((r) => r.id); return [ids.length, new Set(ids).size]; })(), [413, 413]);
+  check("J4 sections: every row exactly once across the three (413 media + the worker + the writer)", (() => { const ids = [...withF.favourites, ...withF.important, ...withF.others].map((r) => r.id); return [ids.length, new Set(ids).size]; })(), [415, 415]);
 
   // J5 · the pickers' order
   const SM = [{ key: "wan", model: "alibaba/wan-3.0-prime/reference-to-video" }, { key: "seedance", model: "bytedance/seedance-2.5/reference-to-video" }];
@@ -715,10 +741,13 @@ const ROWS = cat.catalogRows(ENTRIES, {
   check("J6 store: past 100 → refused with the words (400), nothing written", [refused, full.rows.length], [["FavouritesRefusal", "Up to 100 favourites — remove one first.", 400], 100]);
   const broken = { list: async () => ({ data: null, error: { code: "XX000", message: "boom" } }), insert: async () => ({ error: null }), remove: async () => ({ error: null }) };
   check("J6 store: another database error is an error (the route's 500)", await fav.readFavourites(broken, "u1").then(() => "no throw", (e: Error) => e.message), "model favourites read: boom");
-  check("J6 the id rule: a catalog id · an app model · unknown · not a string / blank / too long", [
-    fav.favouriteIdRefusal("bytedance/seedance-2.5/reference-to-video", known), fav.favouriteIdRefusal("llm:google/gemini-3.8-flash", known),
-    fav.favouriteIdRefusal("gone/model", known), fav.favouriteIdRefusal(7, known), fav.favouriteIdRefusal("  ", known), fav.favouriteIdRefusal("x".repeat(201), known),
-  ], [null, null, "No model `gone/model` — star one from the Playground.", fav.FAV_WORDS.badBody, fav.FAV_WORDS.badBody, fav.FAV_WORDS.badBody]);
+  // PV1 (2026-10-30): the route's `known` is the one catalog's (unified.ts getUnifiedEntry) — any chat model (llm:<id>), the
+  // GPU worker (worker:<id>), a media model; the app's own list (appModels.ts) is gone
+  check("J6 the id rule: a catalog id · a chat model (curated or not) · the GPU worker · unknown (of each) · not a string / blank / too long", [
+    fav.favouriteIdRefusal("bytedance/seedance-2.5/reference-to-video", knownU), fav.favouriteIdRefusal("llm:google/gemini-3.8-flash", knownU),
+    fav.favouriteIdRefusal("llm:aion-labs/aion-2.0", knownU), fav.favouriteIdRefusal("worker:qwen21-bfs", knownU), fav.favouriteIdRefusal("llm:nope/nope", knownU),
+    fav.favouriteIdRefusal("gone/model", knownU), fav.favouriteIdRefusal(7, knownU), fav.favouriteIdRefusal("  ", knownU), fav.favouriteIdRefusal("x".repeat(201), knownU),
+  ], [null, null, null, null, "No model `llm:nope/nope` — star one from the Playground.", "No model `gone/model` — star one from the Playground.", fav.FAV_WORDS.badBody, fav.FAV_WORDS.badBody, fav.FAV_WORDS.badBody]);
   check("J6 the words: not available yet (the ★'s soft failure)", [fav.FAV_WORDS.unavailable, cat.CAT_COPY.starOff], ["Favourites aren’t available yet", "Favourites aren’t available yet"]);
 
   // J7 · CatalogView in sections
@@ -732,12 +761,13 @@ const ROWS = cat.catalogRows(ENTRIES, {
   check("J7 grid: the favourites lead, in the order starred", [...closed.matchAll(/data-model="([^"]+)"/g)].slice(0, 3).map((m) => m[1]), ["kwaivgi/kling-v3.0-pro/image-to-video", "bytedance/seedance-2.5/reference-to-video", "qwen21-bfs"]);
   check("J7 grid: a ★ per tile (a button beside the link), pressed on the favourites", [count(closed, /<button type="button" class="pg-star( on)?" aria-pressed="(true|false)"/), count(closed, /class="pg-star on" aria-pressed="true" aria-label="Remove from favourites"/), count(closed, /class="pg-star" aria-pressed="false" aria-label="Add to favourites"/)], [11, 3, 8]);
   check("J7 grid: no button inside a link", count(closed.replace(/<a [^>]*>[\s\S]*?<\/a>/g, (a) => (/<button/.test(a) ? "<<BAD>>" : "")), "<<BAD>>"), 0);
-  check("J7 grid: the app tiles open where they run; the writer's tile is its glyph", [count(closed, 'href="/studio?mode=image"'), count(closed, 'href="/workflows/builtin:image"'), count(closed, 'class="pg-glyph"')], [1, 1, 1]);
+  check("J7 grid: the worker's tile opens where it runs (the Studio); the writer's its own page (PV1: /playground/llm/…), its glyph", [count(closed, 'href="/studio?mode=image"'), count(closed, 'href="/playground/llm/google/gemini-3.8-flash"'), count(closed, 'class="pg-glyph"')], [1, 1, 1]);
   check("J7 grid: a twin's line under its name (Nano Banana 2 · the cheaper tier)", text(closed).includes("Nano Banana 2change a picture with a prompt · the cheaper tier, same model$0.028/ image · your key"), true);
   const opened = render("Catalog sections, Others open", el(CatalogView, { ...base, sections: withF, others: true, favs: new Set(FAVS) }));
   check("J7 grid: Others open — \"Hide\", every tile drawn (3 + 8 + 404), the meta", [count(opened, /data-section="others" aria-expanded="true"/), text(opened).includes("Others404Hide"), count(opened, 'class="pg-tile"'), text(opened).includes("413 models · showing 415")], [1, true, 415, true]);
   const audio = render("Catalog sections, Audio in", el(CatalogView, { ...base, sections: none, others: false, filters: { ins: ["Audio"], outs: [], used: false } }));
-  check("J7 filters across the sections: Audio in → the important set hides, Others 9", [heads(audio), count(audio, 'class="pg-tile"'), text(audio).includes("413 models · showing 0")], [[["others", "Others", "9"]], 0, true]);
+  // PV1: the writer (Gemini 3.8 Flash) hears audio — the important set keeps it alone
+  check("J7 filters across the sections: Audio in → the important set keeps the writer alone (it hears audio — PV1), Others 9", [heads(audio), count(audio, 'class="pg-tile"'), text(audio).includes("413 models · showing 1")], [[["important", "Important", "1"], ["others", "Others", "9"]], 1, true]);
   const nothing = render("Catalog sections, no match", el(CatalogView, { ...base, sections: none, others: false, filters: { ins: ["Audio"], outs: ["Image"], used: false } }));
   check("J7 filters: nothing anywhere → \"No model matches these filters.\", no heads", [text(nothing).includes("No model matches these filters."), heads(nothing).length], [true, 0]);
   const listS = render("Catalog sections list", el(CatalogView, { ...base, layout: "list", sections: withF, others: false, favs: new Set(FAVS) }));
@@ -747,13 +777,238 @@ const ROWS = cat.catalogRows(ENTRIES, {
   check("J7 the old call (no sections): one block, every tile, no heads", [count(render("Catalog no sections", el(CatalogView, base)), 'class="pg-tile"'), heads(render("Catalog no sections 2", el(CatalogView, base))).length], [413, 0]);
 }
 
-// ── G · every render: no provider name, no <video> at rest ───────────────────────────────────────────────────────────
+// ── K · PV1 (2026-10-30): the one-step definitions, the card ↔ the row, the try's run ───────────────────────────────────
+{
+  const one = await import("@/lib/workflows/oneStep");
+  const { presetValuesFor } = await import("@/lib/workflows/presets");
+  const { adoptRunRows } = await import("@/lib/jobs");
+  const v0 = view.initialValues(WAN.fields);
+  const refs = [`${S}/uploads/${USER}/clip.mp4`, `${S}/uploads/${USER}/face.jpg`];
+  const vals = { ...v0, prompt: "Task: Reference @Video1.", refers: refs, resolution: "480p", duration: 5 };
+  const wanDef = one.modelDefinition(WAN, { advanced: true });
+  const visible = WAN.fields.filter((x) => !x.hidden).map((x) => x.name);
+  check("K1 modelDefinition(Wan, advanced): every visible field an input (in order), one Model step on the model, the video out",
+    [wanDef.name, wanDef.inputs.map((i) => i.key), wanDef.steps.map((s) => [s.key, s.kind, s.title, s.with.model, s.with.refers]), wanDef.outputs],
+    [WAN.name, visible, [["run", "model", `Model · ${WAN.name}`, WAN.id, "$inputs.refers"]], [{ key: "video", from: "$steps.run.outputs.video" }]]);
+  check("K1 refers ([{ url, type }] — itemObject) is a json input; the document slot a file; the switches booleans with their defaults",
+    [wanDef.inputs.find((i) => i.key === "refers")?.type, wanDef.inputs.find((i) => i.key === "file")?.type, wanDef.inputs.find((i) => i.key === "audio")?.type, wanDef.inputs.find((i) => i.key === "audio")?.default],
+    ["json", "file", "boolean", true]);
+  const formInputs = view.inputsOf(WAN.fields, vals).inputs;
+  const pv = presetValuesFor(wanDef, formInputs, { mode: "run" });
+  check("K1 the form's inputs pass the run's value check as they are (refers keeps { url, type }; the defaults filled)",
+    pv.ok && JSON.stringify(pv.values.refers) === JSON.stringify(formInputs.refers) && pv.values.prompt === vals.prompt && pv.values.resolution === "480p", true);
+  const oldDef = { ...wanDef, inputs: wanDef.inputs.map((i) => (i.key === "refers" ? { ...i, type: "list" as const, item: "file" as const } : i)) };
+  const old = presetValuesFor(oldDef, formInputs, { mode: "run" });
+  check("K1 … the old input (a list of files) would strip refers to bare URLs — the model would refuse them", old.ok && JSON.stringify(old.values.refers) === JSON.stringify(refs), true);
+  const nanoAdv = one.modelDefinition(NANO, { advanced: true }).inputs.map((i) => [i.key, i.advanced === true]);
+  const nanoPlain = one.modelDefinition(NANO).inputs.map((i) => i.key);
+  check("K1 advanced: the schema's advanced fields (Nano: top_p, temperature, seed) only with `advanced`, flagged so the Run sheet folds them",
+    [nanoAdv.filter(([, a]) => a).map(([k]) => k), nanoPlain.some((k) => ["top_p", "temperature", "seed"].includes(k)), nanoAdv.length - nanoPlain.length], [["top_p", "temperature", "seed"], false, 3]);
+  const omni = modelOf("bytedance/avatar-omni-human-v1.5");
+  const omniDef = one.modelDefinition(omni, { advanced: true });
+  check("K1 a sound slot (OmniHuman's audio_url) is a json input — the app sends a sound as a data: URI, a file input would refuse it",
+    [omniDef.inputs.find((i) => i.key === "audio_url")?.type, presetValuesFor(omniDef, { image_url: `${S}/uploads/${USER}/face.jpg`, audio_url: "data:audio/mpeg;base64,AAAA" }, { mode: "run" }).ok], ["json", true]);
+  check("K1 inputFromField: an image list keeps its files (a list of image, its max); a label cut at 80",
+    [one.inputFromField({ name: "images", label: "Images", description: "", kind: "uploads", required: false, accept: "image", maxItems: 4 }),
+      one.inputFromField({ name: "x", label: "L".repeat(90), description: "", kind: "text", required: true })?.label?.length],
+    [{ key: "images", label: "Images", type: "list", item: "image", maxItems: 4 }, 80]);
+
+  // the card ↔ the row (jobs.ts adoptRunRows)
+  const RUN = "f1000000-0000-4000-8000-000000000001";
+  const GEN = "f2000000-0000-4000-8000-000000000002";
+  const card: Job = { id: RUN, seed: 0, prompt: "x", width: 0, height: 0, status: "generating", startedAt: 1000, mode: "model", model: WAN.id, params: { run: { model: WAN.id } }, kind: "video" };
+  const row: Job = { id: GEN, dbId: GEN, seed: 0, prompt: "x", width: 0, height: 0, status: "generating", startedAt: 1200, mode: "model", model: WAN.id, params: { run: { model: WAN.id }, workflow: { runId: RUN, stepId: "s1", key: "run", attempt: 1 } }, kind: "video" };
+  const other: Job = { ...row, id: "f3000000-0000-4000-8000-000000000003", dbId: "f3000000-0000-4000-8000-000000000003", params: { run: { model: WAN.id } } };
+  const lone = [card, other];
+  check("K2 adoptRunRows: the row named by the card's run takes its place — the card first, or the row first",
+    [adoptRunRows([card, row]).map((j) => j.id), adoptRunRows([row, card]).map((j) => j.id)], [[GEN], [GEN]]);
+  check("K2 adoptRunRows: a card no row names yet stays (the very list back); another row is never touched; a row's own id is never dropped",
+    [adoptRunRows(lone) === lone, adoptRunRows([other, row]).length, adoptRunRows([{ ...card, dbId: RUN }, row]).length], [true, 2, 2]);
+  const tc = pg.tryOf(card, "video");
+  const tr = pg.tryOf(row, "video");
+  check("K3 the try's run: the card's own id, the row's params.workflow.runId; a row no workflow made → none; /history/<run>",
+    [tc.runId, tr.runId, pg.tryOf(other, "video").runId, pg.tryOfOutput({ id: GEN, url: `${S}/x.mp4`, video: true, createdAt: 1 }).runId, pg.runHistoryHref(RUN), pg.PG_COPY.openInHistory],
+    [RUN, RUN, null, null, `/history/${RUN}`, "Open in History"]);
+}
+
+// ── K4 · PV1 step 4: the one catalogue ────────────────────────────────────────────────────────────────────────────────────
+{
+  const uni = await import("@/lib/models/unified");
+  const ALL = uni.listUnified({ all: true });
+  const CUR = uni.listUnified();
+  const UROWS = cat.catalogRows(ALL, { curatedOrder: CUR.map((e) => e.id) });
+  const byKind = (k: string) => UROWS.filter((r) => r.kind === k).length;
+  check("K4 rows over the one catalog: 789 — 413 media (Atlas Cloud) + 375 chat models (OpenRouter) + the worker (RunPod), each its provider",
+    [UROWS.length, UROWS.filter((r) => r.provider === "atlas").length, UROWS.filter((r) => r.provider === "openrouter").length, UROWS.filter((r) => r.provider === "runpod").length, byKind("llm"), byKind("gpu"), new Set(UROWS.map((r) => r.id)).size],
+    [789, 413, 375, 1, 375, 1, 789]);
+  check("K4 the curated order: the media curation (69), then the seven chat models, then the worker; then the rest",
+    [UROWS.slice(0, 69).every((r) => r.provider === "atlas"), UROWS.slice(69, 76).map((r) => r.id), UROWS[76].id, UROWS[77].provider],
+    [true, CUR.filter((e) => e.kind === "llm").map((e) => e.id), "worker:qwen21-bfs", "atlas"]);
+  const aion = UROWS.find((r) => r.id === "llm:aion-labs/aion-2.0")!;
+  check("K4 a text-only chat model's row: Text to text, per 1M in / out, its developer, its own page, its facts, the text glyph (no picture)",
+    [aion.cap, cat.priceLine(aion.price), aion.developer, aion.href, aion.shownId, aion.llm, aion.picture, aion.external, aion.usedKey],
+    [{ cap: "Text to text", ins: ["Text"], out: "Text" }, "$0.80 / 1M in · $1.60 / 1M out · your key", "AionLabs", "/playground/llm/aion-labs/aion-2.0", "aion-labs/aion-2.0", { context: 131072, json: true, free: false, inPerM: 0.8, outPerM: 1.6 }, null, false, "aion-labs/aion-2.0"]);
+  const vis = UROWS.find((r) => r.id === "llm:anthropic/claude-sonnet-5.5")!;
+  check("K4 a picture-reading one: \"Text and pictures to text\" (the plan's words)", [vis.cap.cap, vis.cap.ins], ["Text and pictures to text", ["Text", "Image"]]);
+  const freeRow = UROWS.find((r) => r.llm?.free)!;
+  check("K4 a free one: \"free · your key\" (no number)", [freeRow.price.main, freeRow.price.unit], ["", "free · your key"]);
+  check("K4 display ids and hrefs: a chat model's bare id, /playground/llm/<id> (each part encoded); the worker's bare id",
+    [cat.displayIdOf({ id: "llm:google/gemini-3.8-flash", vendor: "Google" }), cat.modelHref({ id: "llm:google/gemini-3.8-flash", vendor: "Google" }), cat.llmHref("x-ai/grok:free"), cat.displayIdOf({ id: "worker:qwen21-bfs", vendor: "" })],
+    ["google/gemini-3.8-flash", "/playground/llm/google/gemini-3.8-flash", "/playground/llm/x-ai/grok%3Afree", "qwen21-bfs"]);
+  const n = (f: Partial<typeof cat.NO_FILTERS>) => UROWS.filter((r) => cat.matchesFilters(r, { ...cat.NO_FILTERS, ...f })).length;
+  check("K4 filters: a provider (none = every one) · two · JSON answers · Free · JSON + Free · Text out",
+    [n({}), n({ providers: ["openrouter"] }), n({ providers: ["runpod"] }), n({ providers: ["atlas", "runpod"] }), n({ json: true }), n({ free: true }), n({ json: true, free: true }) <= 19, n({ outs: ["Text"] })],
+    [789, 375, 1, 414, 330, 19, true, 378]);
+  const q = (s: string, more: Partial<typeof cat.NO_FILTERS> = {}) => UROWS.filter((r) => cat.matchesFilters(r, { ...cat.NO_FILTERS, ...more, q: s }));
+  check("K4 search: every word in the name / id / developer / what it does — any case; with a provider",
+    [q("gemini flash").some((r) => r.id === "llm:google/gemini-3.8-flash"), q("GEMINI FLASH").length === q("gemini flash").length, q("qwen").some((r) => r.id === "worker:qwen21-bfs"), q("qwen", { providers: ["runpod"] }).map((r) => r.id), q("zzz-none").length],
+    [true, true, true, ["worker:qwen21-bfs"], 0]);
+  const counts = cat.filterCounts(UROWS);
+  check("K4 the counts over the one catalog: + the providers, Text out, JSON answers, Free", counts,
+    { ins: { Text: 523, Image: 453, Video: 122, Audio: 39 }, outs: { Image: 144, Video: 239, Audio: 14, Text: 378 }, providers: { atlas: 413, openrouter: 375, runpod: 1 }, json: 330, free: 19 });
+
+  const secs = cat.catalogSections(UROWS, { favourites: null });
+  check("K4 sections: the important ten (the worker and the writer among them), Others the other 779", [secs.important.length, secs.important.some((r) => r.id === "worker:qwen21-bfs"), secs.important.some((r) => r.id === "llm:google/gemini-3.8-flash"), secs.others.length], [10, true, true, 779]);
+  const ub = {
+    total: UROWS.length, rows: UROWS, counts, filters: cat.NO_FILTERS, layout: "grid", z: 1, phone: false, onIn: noop, onOut: noop, onUsed: noop, onClear: noop,
+    onProvider: noop, onJson: noop, onFree: noop, onQuery: noop, sections: secs, others: false,
+  };
+  const g = render("Catalog one catalog", el(CatalogView, ub));
+  const rail = g.split('<aside class="pg-filters"')[1]?.split("</aside>")[0] ?? "";
+  check("K4 the rail: the Provider group — one row per provider with its count (data-provider, \"Served by …\")",
+    [...rail.matchAll(/data-provider="([a-z]+)" title="Served by ([^"]+)"[^>]*>(?:<[^>]+>)*?<span class="nm">([^<]+)<\/span><span class="n">(\d+)<\/span>/g)].map((m) => [m[1], m[2], m[3], m[4]]),
+    [["atlas", "Atlas Cloud", "Atlas Cloud", "413"], ["openrouter", "OpenRouter", "OpenRouter", "375"], ["runpod", "RunPod", "RunPod", "1"]]);
+  check("K4 the rail: \"Language models\" — JSON answers 330 · Free 19 (shown while a chat model is in play)", [text(rail).includes("Language modelsJSON answers330Free19"), text(rail).includes("Provider")], [true, true]);
+  const atlasOnly = render("Catalog one catalog, Atlas Cloud only", el(CatalogView, { ...ub, filters: { ...cat.NO_FILTERS, providers: ["atlas"] } }));
+  check("K4 the rail: the Provider filter on Atlas Cloud alone → \"Language models\" hides; the meta counts what shows", [text(atlasOnly).includes("Language models"), text(atlasOnly).includes("789 models · showing 8")], [false, true]);
+  check("K4 the Others head: the fold + the search box (desktop)", [count(g, /<div class="pg-ohead"><button type="button" class="pg-sec fold" data-section="others" aria-expanded="false"/), count(g, /<input type="search" class="pg-osearch"[^>]*placeholder="Search models" title="Name, id or developer" aria-label="Search models"[^>]*\/>/)], [1, 1]);
+  check("K4 a quiet badge per tile, beside the price (the provider's short name, its title)", [count(g, 'class="pg-tile"'), count(g, /<span class="pg-prov" data-provider="(atlas|openrouter|runpod)" title="Served by [^"]+">(Atlas|OpenRouter|RunPod)<\/span>/)], [10, 10]);
+  check("K4 the badges say who: the worker's RunPod, the writer's OpenRouter, the rest Atlas", [count(g, 'data-provider="runpod" title="Served by RunPod">RunPod'), count(g, 'data-provider="openrouter" title="Served by OpenRouter">OpenRouter'), count(g, 'class="pg-prov" data-provider="atlas"')], [1, 1, 8]);
+  const searched = render("Catalog one catalog, searched", el(CatalogView, { ...ub, filters: { ...cat.NO_FILTERS, q: "claude" } }));
+  check("K4 a search word opens Others (its matches drawn) and keeps the box's word", [count(searched, /data-section="others" aria-expanded="true"/), count(searched, 'class="pg-tile"') === q("claude").length, count(searched, 'value="claude"'), text(searched).includes(`789 models · showing ${q("claude").length}`)], [1, true, 1, true]);
+  const nothingQ = render("Catalog one catalog, no match", el(CatalogView, { ...ub, filters: { ...cat.NO_FILTERS, q: "zzz-none" } }));
+  check("K4 a word that matches nothing: the Others head and its box stay (the word can be taken back), no tiles", [count(nothingQ, 'class="pg-osearch"'), count(nothingQ, 'class="pg-tile"')], [1, 0]);
+  const lst = render("Catalog one catalog list", el(CatalogView, { ...ub, layout: "list" }));
+  check("K4 list: a badge in each row's price cell", [count(lst, 'class="pg-lrow"'), count(lst, /<span class="p">[^<]*<span class="pg-prov"/)], [10, 10]);
+  const ph = render("Catalog one catalog phone", el(CatalogView, { ...ub, phone: true }));
+  check("K4 phone: the toggles row adds the providers and the language models' two; the search under the Others head",
+    [count(ph, /<button type="button" aria-pressed="false" data-provider="(atlas|openrouter|runpod)">/), text(ph).includes("ProviderAtlas Cloud413OpenRouter375RunPod1Language modelsJSON answers330Free19"), count(ph, 'class="pg-osearch"')], [3, true, 1]);
+  check("K4 the copy (PV1)", [cat.CAT_COPY.provider, cat.CAT_COPY.providerTitle("OpenRouter"), cat.CAT_COPY.llms, cat.CAT_COPY.json, cat.CAT_COPY.free, cat.CAT_COPY.search, cat.CAT_COPY.searchHint],
+    ["Provider", "Served by OpenRouter", "Language models", "JSON answers", "Free", "Search models", "Name, id or developer"]);
+}
+
+// ── K5 · PV1 step 5: the LLM page ─────────────────────────────────────────────────────────────────────────────────────
+{
+  const { llmShapeFor, LLM_INPUTS } = await import("@/lib/workflows/nodes/llm");
+  const lv = await import("@/components/playground/llmPageView");
+  const uni = await import("@/lib/models/unified");
+  const one = await import("@/lib/workflows/oneStep");
+  const { presetValuesFor } = await import("@/lib/workflows/presets");
+  const { estimateLlmCall } = await import("@/lib/workflows/llmEstimate");
+  const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
+  const LlmPageMod = await import("@/components/playground/LlmModelPage");
+  const LlmModelPage = comp(LlmPageMod);
+  const TextStage = named(LlmPageMod, "TextStage");
+  const TextTryTile = named(LlmPageMod, "TextTryTile");
+  // the routes' listing draws the shape's ports less the hidden ones (handlers.ts shapedNode → portView)
+  const portsOf = (model: string) => llmShapeFor({ model }).inputs.filter((f) => !f.hidden) as unknown as Record<string, unknown>[];
+  const GEM = uni.getUnifiedEntry("llm:google/gemini-3.8-flash") as import("@/lib/models/types").LlmEntry;
+  const AION = uni.getUnifiedEntry("llm:aion-labs/aion-2.0") as import("@/lib/models/types").LlmEntry;
+  const gemF = lv.llmPageFields(portsOf(GEM.modelId));
+  const aionF = lv.llmPageFields(portsOf(AION.modelId));
+  check("K5 llmPageFields (Gemini 3.8 Flash — reads pictures, watches video, hears audio, answers to a schema): the node's ports less model / parts / vars / usdOnRow, in order",
+    gemF.map((f) => f.name), ["system", "user", "images", "video", "audio", "maxSeconds", "temperature", "max_tokens", "seed", "reasoning", "response_format"]);
+  check("K5 … every port of the node is a page field or one the page hides (nothing lost)",
+    LLM_INPUTS.filter((f) => f.name !== "*").map((f) => f.name).filter((n) => !gemF.some((f) => f.name === n) && !lv.LLM_PAGE_HIDDEN.includes(n)), []);
+  check("K5 llmPageFields (Aion 2.0 — text only, answers to a schema): no pictures / clip / sound, no clip cap",
+    aionF.map((f) => f.name), ["system", "user", "temperature", "max_tokens", "seed", "reasoning", "response_format"]);
+  check("K5 the fields are plain FieldSpecs (no widget, no dependsOn); user required, the pictures ≤ 10",
+    [gemF.some((f) => "widget" in f || "dependsOn" in f), gemF.find((f) => f.name === "user")?.required, gemF.find((f) => f.name === "images")?.maxItems], [false, true, 10]);
+  const v0 = view.initialValues(gemF);
+  const panel = pg.panelOf({ fields: gemF }, v0);
+  check("K5 panelOf on the page's fields: user = the Prompt slot, pictures / clip / sound the media groups, System the first Settings row, the Seed slot",
+    [panel.prompt?.name, panel.media.map((g) => [g.field.name, g.label, g.kind, g.many]), panel.settings.map((r) => [r.field.name, r.control]), panel.seed?.name],
+    ["user", [["images", "Pictures", "image", true], ["video", "Clip", "video", false], ["audio", "Audio", "audio", false]], [["system", "text"], ["response_format", "json"], ["maxSeconds", "number"], ["temperature", "number"], ["max_tokens", "number"], ["reasoning", "seg"]], "seed"]);
+  const aionPanel = pg.panelOf({ fields: aionF }, view.initialValues(aionF));
+  check("K5 panelOf on a text-only one: no media groups", [aionPanel.prompt?.name, aionPanel.media.length], ["user", 0]);
+  const vals = { ...v0, system: "Be brief.", user: "x".repeat(400), images: [`${S}/uploads/${USER}/a.jpg`, `${S}/uploads/${USER}/b.jpg`], max_tokens: "200" };
+  const want = estimateLlmCall(GEM, { promptChars: 409, images: 2, maxTokens: 200 }).usd;
+  check("K5 llmEstimateLine: the node's rule on the form's values — \"≈ $… a call · on your OpenRouter key\"; a free model \"free · on your OpenRouter key\"",
+    [lv.llmEstimateLine(GEM, vals), lv.llmEstimateUsd(GEM, vals) === want, lv.llmEstimateLine({ ...GEM, free: true }, vals)],
+    [`≈ ${view.fmtCost(want)} a call · on your OpenRouter key`, true, "free · on your OpenRouter key"]);
+  check("K5 llmBlockedReasons: Fill in · Uploading · No OpenRouter key saved (null = not known, not blocked)",
+    [lv.llmBlockedReasons({ missing: ["User"], uploading: true, keySaved: false }), lv.llmBlockedReasons({ missing: [], keySaved: null })],
+    [["Fill in User", "Uploading · Run once it’s up", "No OpenRouter key saved · add one in Costs › Keys"], []]);
+  // the one-step definition (oneStep.ts llmDefinition) and the form's inputs through the run's value check
+  const def = one.llmDefinition(GEM, gemF);
+  check("K5 llmDefinition: the model's name, every page field an input, one LLM step on the model (each field by reference), text + json out",
+    [def.name, def.inputs.map((i) => i.key), def.steps.map((s) => [s.key, s.kind, s.title, s.with.model, s.with.user, s.with.images]), def.outputs],
+    ["Gemini 3.8 Flash", gemF.map((f) => f.name), [["run", "llm", "LLM · Gemini 3.8 Flash", "google/gemini-3.8-flash", "$inputs.user", "$inputs.images"]], [{ key: "text", from: "$steps.run.outputs.text" }, { key: "json", from: "$steps.run.outputs.json" }]]);
+  const form = view.inputsOf(gemF, { ...vals, response_format: '{"type":"json_schema","json_schema":{"name":"x","schema":{"type":"object"}}}' }).inputs;
+  const pv = presetValuesFor(def, form, { mode: "run" });
+  check("K5 the form's inputs pass the run's value check (the pictures as files, the schema as JSON, the defaults filled)",
+    pv.ok && JSON.stringify(pv.values.images) === JSON.stringify(vals.images) && (pv.values.response_format as { type?: string }).type === "json_schema" && pv.values.temperature === 0.7 && pv.values.max_tokens === 200, true);
+  check("K5 the sound slot is json (the app sends no sound file — the node takes one of your files or a clip's sound)", def.inputs.find((i) => i.key === "audio")?.type, "json");
+
+  // a run as a try, the stage, the facts
+  const RID = "f4000000-0000-4000-8000-000000000004";
+  const run = { id: RID, status: "done", created_at: "2026-10-30T10:00:00Z", finished_at: "2026-10-30T10:00:04Z", inputs: { user: "hi", images: [`${S}/uploads/${USER}/a.jpg`] }, error: null, params: { source: "playground", model: GEM.modelId, provider: "openrouter" } };
+  const step = {
+    run_id: RID, key: "run", status: "done", usd: 0.0042, error: null, finished_at: "2026-10-30T10:00:04Z",
+    outputs: { text: "{\"ok\":true}", json: { ok: true }, tokens: { in: 1210, out: 14 }, request: { model: GEM.modelId, messages: [{ role: "user", content: "hi" }] }, response: { content: "{\"ok\":true}", finish_reason: "stop", model: GEM.modelId, usage: { prompt_tokens: 1210, completion_tokens: 14, cost: 0.0042 } } },
+  };
+  const t = lv.llmTryOf(run, step);
+  check("K5 llmTryOf: a done run — text, the parsed JSON, the tokens, the step's cost, the finish; its run id; a picture it read as the preview",
+    [t.key, t.kind, t.state, t.text, t.json, t.tokens, t.usd, t.finish, t.runId, t.preview, t.error], [RID, "text", "done", "{\"ok\":true}", { ok: true }, { in: 1210, out: 14 }, 0.0042, "stop", RID, `${S}/uploads/${USER}/a.jpg`, null]);
+  const tr = lv.llmTryOf({ ...run, status: "running", finished_at: null }, null);
+  const tf = lv.llmTryOf({ ...run, status: "failed" }, { ...step, status: "failed", error: "No OpenRouter key on this account — add one in Costs › Keys.", outputs: null });
+  check("K5 llmTryOf: running (no text yet) · failed (the step's words)", [tr.state, tr.text, tf.state, tf.error], ["running", null, "failed", "No OpenRouter key on this account — add one in Costs › Keys."]);
+  check("K5 textFacts: callView's line (finish · tokens · cost); nothing before an answer", [lv.textFacts(step), lv.textFacts(null)], ["finish stop · 1210 → 14 tokens · $0.0042", ""]);
+  check("K5 stageText: the parsed JSON pretty (mono), else the text as it came", [lv.stageText(t), lv.stageText({ text: "Hello\nthere", json: null })], [{ body: "{\n  \"ok\": true\n}", mono: true }, { body: "Hello\nthere", mono: false }]);
+  const st = render("TextStage done", el(TextStage, { t, facts: lv.textFacts(step), copied: false, onCopy: noop }));
+  check("K5 TextStage: the answer in a mono pre, the facts line, Copy", [count(st, '<pre class="mono">'), text(st).includes("finish stop · 1210 → 14 tokens · $0.0042"), text(st).includes("Copy")], [1, true, true]);
+  const plain = render("TextStage text", el(TextStage, { t: { ...t, json: null, text: "Two lines\nof text" }, facts: "", copied: true, onCopy: noop }));
+  check("K5 TextStage: a plain answer in a pre (pre-wrap — its own lines), \"Copied\"", [count(plain, "<pre>Two lines\nof text</pre>"), text(plain).includes("Copied")], [1, true]);
+  check("K5 TextStage: running → \"Writing\"; failed → its words; none → \"Nothing yet\"", [
+    text(render("TextStage running", el(TextStage, { t: tr, facts: "", copied: false, onCopy: noop }))),
+    text(render("TextStage failed", el(TextStage, { t: tf, facts: "", copied: false, onCopy: noop }))).startsWith("Failed"),
+    text(render("TextStage none", el(TextStage, { t: null, facts: "", copied: false, onCopy: noop }))),
+  ], ["Writing", true, "Nothing yetWrite the prompt and press Run."]);
+  const tile = render("TextTryTile", el(TextTryTile, { t, on: true, onPick: noop }));
+  check("K5 TextTryTile: a text tile (pressed), the answer's start in mono, the picture it read dim behind", [count(tile, /class="pg-try text done on" aria-label="Open [0-9a-f]{4}" aria-pressed="true"/), count(tile, 'class="tx mono"'), count(tile, 'class="pg-tm pv"')], [1, 1, 1]);
+  // the page itself (its first paint: the fields are read in an effect)
+  const router = { push: noop, replace: noop, refresh: noop, back: noop, forward: noop, prefetch: noop } as never;
+  const page = render("LlmModelPage", h(AppRouterContext.Provider, { value: router }, el(LlmModelPage, { entry: GEM })));
+  check("K5 LlmModelPage: the crumb (Models › Google › Gemini 3.8 Flash ★ › the id) with the OpenRouter chip; Use in a workflow; nothing yet",
+    [text(page.split('class="pg-crumb"')[1]?.split("</div>")[0] ?? "").replace(/\s+/g, " ").includes("ModelsGoogleGemini 3.8 Flashgoogle/gemini-3.8-flashOpenRouter"),
+      count(page, '<span class="pg-cprov" data-provider="openrouter" title="Served by OpenRouter">OpenRouter</span>'), text(page).includes("Use in a workflow"), text(page).includes("Nothing yet")],
+    [true, 1, true, true]);
+  check("K5 LlmModelPage: the run is blocked while the inputs are read (aria-disabled), the price line under the stage",
+    [count(page, /class="run" aria-disabled="true" title="Reading the model’s inputs"/), text(page).includes("$0.75/ 1M in · $3.75 / 1M out · your key") || text(page).includes("$0.75 / 1M in · $3.75 / 1M out · your key")], [1, true]);
+}
+
+// ── G · every render: a provider named only as data (PV1), no <video> at rest ──────────────────────────────────────────
 {
   // a catalogue tile's cover is the model's own picture on the catalog's host (the entry's coverUrl — docs/MODELS.md
-  // "Decided" (1)): an <img src>, never a word; everything else must not name the provider
-  const strip = (html: string) => html.replace(/<img [^>]*src="https:\/\/static\.atlascloud\.ai\/[^"]*"[^>]*>/g, "<img>");
-  const named = RENDERS.filter((r) => /atlas/i.test(strip(r.html).replace(/Atlas key/g, ""))).map((r) => r.name);
-  check(`no provider name in any of the ${RENDERS.length} renders (markup and text; the covers' src aside)`, named, []);
+  // "Decided" (1)): an <img src>, never a word. PV1 (2026-10-30 — Daniel: "it needs to show if it's from OpenRouter or from
+  // Atlas … not necessarily always visible"): a provider is named ONLY inside the quiet badge (`.pg-prov`, its
+  // `data-provider`), the Provider filter's rows (`data-provider`), the model page's crumb chip (`.pg-cprov`) and the
+  // missing key's words ("No Atlas Cloud key saved …" — whose key to add); everything else must not name one
+  const PROV_RE = /atlas|openrouter|runpod/i;
+  const { NO_KEYS_TEXT_RE } = await import("@/lib/providers");
+  const strip = (html: string) =>
+    html
+      .replace(/<img [^>]*src="https:\/\/static\.atlascloud\.ai\/[^"]*"[^>]*>/g, "<img>")
+      .replace(/<span class="pg-(?:prov|cprov)"[^>]*>[^<]*<\/span>/g, "<span>")
+      .replace(/<(button|div|label|span)( [^>]*)? data-provider="[a-z]+"[^>]*>[\s\S]*?<\/\1>/g, "<x>")
+      .replace(/ data-provider="[a-z]+"/g, "")
+      .replace(/No (?:Atlas Cloud|OpenRouter|RunPod) key saved · add one in Costs › Keys/g, "")
+      // the engine's missing-key sentence (PK1 — providers.ts noKeysText), as a failed run's words show it
+      .replace(NO_KEYS_TEXT_RE, "")
+      // the key the run is paid on, named (the cost note — PV1: "your Atlas Cloud key"; "Atlas key" before)
+      .replace(/Atlas (?:Cloud )?key/g, "");
+  const named = RENDERS.filter((r) => PROV_RE.test(strip(r.html))).map((r) => r.name);
+  check(`a provider named only inside the badge / the Provider filter / the crumb chip in each of the ${RENDERS.length} renders (markup and text; the covers' src aside)`, named, []);
   const videos = RENDERS.filter((r) => count(r.html, "<video") > 0).map((r) => r.name);
   check("no <video> at rest in any render", videos, []);
   const files = [
@@ -761,12 +1016,18 @@ const ROWS = cat.catalogRows(ENTRIES, {
     "src/components/playground/Catalog.tsx", "src/components/playground/ModelPage.tsx", "src/components/playground/InputsPanel.tsx", "src/components/playground/catalogView.ts",
     "src/components/playground/modelPageView.ts", "src/components/playground/useModelRuns.ts", "src/components/playground/usePlaygroundData.ts",
     // AR4
-    "src/components/playground/Star.tsx", "src/components/playground/useFavourites.ts", "src/lib/models/appModels.ts", "src/lib/models/favourites.ts",
+    "src/components/playground/Star.tsx", "src/components/playground/useFavourites.ts", "src/lib/models/favourites.ts",
+    // PV1 (appModels.ts went): the one catalog; the LLM page
+    "src/lib/models/unified.ts", "src/components/playground/llmPageView.ts", "src/components/playground/LlmModelPage.tsx", "src/components/playground/usePlaygroundRuns.ts",
     "src/lib/models/important.json",
   ];
   const code = files.map((f) => readFileSync(f, "utf8")).join("\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
   check("the code's <video>: only the stage's player (after a click on the still)", count(code, /<video\b/), 1);
-  check("the strings never name the provider (\"Atlas key\" is the key's name — Daniel 2026-10-07)", [...code.matchAll(/["'`][^"'`\n]*atlas[^"'`\n]*["'`]/gi)].map((m) => m[0]).filter((s) => !/^["'`]atlas:/.test(s) && !/Atlas key/.test(s) && !/^["'`]@\//.test(s)), []);
+  // PV1: the provider ids as data ("atlas" · "openrouter" · "runpod" — a row's `provider`, the registry's keys) and the
+  // missing key's words are the strings that may name one; the names themselves come from src/lib/providers.ts
+  check("the strings never name a provider but as data (\"Atlas key\" is the key's name — Daniel 2026-10-07; PV1: the ids, the missing key's words)",
+    [...code.matchAll(/["'`][^"'`\n]*(?:atlas|openrouter|runpod)[^"'`\n]*["'`]/gi)].map((m) => m[0]).filter((s) =>
+      !/^["'`]atlas:/.test(s) && !/Atlas (?:Cloud )?key/.test(s) && !/^["'`]@\//.test(s) && !/^["'`](?:atlas|openrouter|runpod)["'`]$/.test(s) && !/^["'`]No (?:Atlas Cloud|OpenRouter) key saved · add one in Costs › Keys["'`]$/.test(s) && !/^["'`]on your OpenRouter key["'`]$/.test(s) && !/src\/lib\/workflows\/runpod\.json/.test(s)), []);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

@@ -108,7 +108,7 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { gpuUsd } from "@/lib/pricing";
-import { feedRunOf, groupRuns, modelNameOf } from "@/components/feed/jobsView";
+import { feedRunOf, galleryOf, groupRuns, modelNameOf } from "@/components/feed/jobsView";
 import FeedGridMod from "@/components/feed/FeedGrid";
 import FeedFilterMod, { FILTER_COPY, FeedFilterSheet as FeedFilterSheetMod, feedFilterCount, filterPopStyle, phoneToggle } from "@/components/feed/FeedFilter";
 import * as FeedFilterAll from "@/components/feed/FeedFilter";
@@ -1824,6 +1824,14 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     /const open = useCallback\(\(key: string\) => \{\s*setFilterOpen\(false\);\s*setOpenKey\(key\);\s*\}, \[\]\);/.test(next), /onOpen=\{open\} select=\{selOn\} selectedRows=\{sel \?\? NO_ROWS\} onToggle=\{onToggle\} onHold=\{onHold\} onPaint=\{onPaint\} \/>/.test(next),
     /all\.find\(\(x\) => x\.key === key\)/.test(next),
   ], [true, true, true, true, true, false]);
+}
+
+// ── PV1 (2026-10-30): a Playground Run is a one-step workflow run — its model row carries the workflow stamp but no
+//    character, so it is never a Feed tile (jobs.ts isFeedRun), while the same row with a character is ───────────────────
+{
+  const RUNP = "c0ffee00-0000-4000-8000-000000000001";
+  const playRun = row("c0ffee00-1111-4000-8000-000000000001", 50, { ...stamp(RUNP, "run"), run: { model: "alibaba/wan-3.0-prime/reference-to-video", name: "Wan", kind: "video", task: "reference-to-video", endpoint: "generateVideo", resultPath: "prediction", inputs: {}, estimate: { usd: 0.3, row: "", unit: "", units: 1, estimated: true, text: "" }, note: null, characterId: null, vertical: [] } }, { mode: "model", model: "alibaba/wan-3.0-prime/reference-to-video", kind: "video", characterId: null });
+  check("PV1 a stamped Playground model run without a character stays out of the Feed's set (galleryOf); with one it is a feed run", [galleryOf([playRun]).length, galleryOf([{ ...playRun, characterId: "c1" }]).length], [0, 1]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

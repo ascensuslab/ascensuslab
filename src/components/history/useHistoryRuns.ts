@@ -52,10 +52,11 @@ const POLL_MS = 10_000;
 const RUN_COLS =
   "id, status, workflow_id, workflow_slug, name:definition->>name, items, error, cost, characterId:inputs->>characterId, model:inputs->>model, characters:inputs->characters, params, created_at, started_at";
 const KID_COLS = "id, parent_run_id, item_index, status, error";
+// PV1: + endpoint (the provider that served the row — the lightbox's "Provider")
 const WF_GEN_COLS =
-  "id, status, image_urls, error, created_at, run_id:params->workflow->>runId, w:params->width, h:params->height, kind:params->run->>kind, ratio:params->run->inputs->>ratio";
-// OS1: + prompt, character_id (Open in the Studio reads a swap row's prompt and her id)
-const BAR_COLS = "id, status, mode, model, prompt, params, image_urls, error, created_at, character_id";
+  "id, status, image_urls, error, created_at, endpoint, run_id:params->workflow->>runId, w:params->width, h:params->height, kind:params->run->>kind, ratio:params->run->inputs->>ratio";
+// OS1: + prompt, character_id (Open in the Studio reads a swap row's prompt and her id); PV1: + endpoint
+const BAR_COLS = "id, status, mode, model, prompt, params, image_urls, error, created_at, character_id, endpoint";
 const BATCH_GEN_COLS =
   "id, batch_id, status, image_urls, error, created_at, mode, w:params->width, h:params->height, swapOutputs:params->swapOutputs, swapBatch:params->swap->batch";
 

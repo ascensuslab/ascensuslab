@@ -16,6 +16,12 @@
 //      category, no tier matching, case-insensitive tiers
 //   D  the catalog: listCatalog (curated in order, all, kind, tools, vertical, query), the drift gate (every
 //      curated id is in the snapshot), the snapshot's shape, getModel's fixture fallback + cache, the readme cut
+//   E  PV1 (2026-10-30 — one catalog over the providers, src/lib/models/unified.ts): `provider: "atlas"` on every media
+//      entry (set at load; the snapshot file without it), listUnified (the curated default 69 + 7 + 1, all 413 + 375 + 1 —
+//      the llm node's listable models, the 10 image-output ones of the 385 never listed —, the order media → chat models
+//      → workers, the keys unique, each row's provider = providerOfKey(its key), providers / kind / vertical / query),
+//      readProvidersParam, the adapters (llmEntryOf on Gemini 3.8 Flash, gpuEntryOf on qwen21-bfs), getUnifiedEntry × 3 +
+//      unknowns
 //   npm run models:golden                     exit 0 = all passed; otherwise the failures, exit 1
 //   npm run models:golden -- --write-bodies   (re)write the body fixtures from this run — review them by eye
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -481,6 +487,69 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
   const cut = cat.trimReadme(scrubProvider(long))!;
   check("D the readme: ≤ 2,000 chars, cut on a line end, scrubbed", cut.length <= cat.README_MAX_CHARS && cut.endsWith("\n…") && !/Atlas/.test(cut), `${cut.length}`);
   check("D the readme: a short one stays whole", cat.trimReadme("  # Hi\n\nShort.  ") === "# Hi\n\nShort.");
+}
+
+// ── E. PV1 (2026-10-30): one catalog over the providers ────────────────────────────────────────────────────────
+{
+  fetchCalls.length = 0;
+  const uni = await import("@/lib/models/unified");
+  const { providerOfKey } = await import("@/lib/providers");
+  const { listLlmModels, getLlmModel } = await import("@/lib/workflows/llmCatalog");
+  const { estSwapUsd } = await import("@/lib/pricing");
+  const llmSnap = JSON.parse(readFileSync(fileURLToPath(new URL("../src/lib/workflows/llm.snapshot.json", import.meta.url)), "utf8")) as { models: { id: string; imageOutput: boolean; modalities: { output: string[] } }[] };
+  const media = cat.listCatalog();
+  const mediaAll = cat.listCatalog({ all: true });
+  check("E every media entry carries provider \"atlas\" (set at load); the snapshot file has no provider",
+    mediaAll.every((e) => e.provider === "atlas") && media.every((e) => e.provider === "atlas") && cat.getCatalogEntry(WAN)?.provider === "atlas" &&
+      snapshot.models.every((m) => !("provider" in m)), `${mediaAll.filter((e) => e.provider !== "atlas").length}`);
+  const def = uni.listUnified();
+  const kinds = (list: { kind: string }[]) => list.map((e) => (e.kind === "llm" || e.kind === "gpu" ? e.kind : "media"));
+  check("E listUnified(): the curated set of each — 69 media + the 7 chat models + 1 worker = 77, media → llm → gpu",
+    def.length === media.length + 7 + 1 && media.length === 69 && eq(kinds(def), [...media.map(() => "media"), ...Array(7).fill("llm"), "gpu"]) &&
+      eq(def.filter((e) => e.kind === "llm").map((e) => (e as { modelId: string }).modelId), listLlmModels().map((m) => m.id)), `${def.length}`);
+  const all = uni.listUnified({ all: true });
+  const listable = llmSnap.models.filter((m) => !m.imageOutput && m.modalities.output.includes("text")).length;
+  check("E listUnified({ all }): 413 + every listable chat model (375 — the 385 less the 10 that make pictures) + 1 = 789",
+    all.length === 413 + 375 + 1 && listable === 375 && llmSnap.models.length === 385 && all.filter((e) => e.kind === "llm").length === listLlmModels({ all: true }).length, `${all.length} (${listable})`);
+  check("E the keys are unique across the providers (a media id · llm:<id> · worker:<id>)", new Set(all.map((e) => e.id)).size === all.length);
+  check("E every row carries its provider = providerOfKey(its key)", all.every((e) => !!e.provider && e.provider === providerOfKey(e.id)), all.filter((e) => e.provider !== providerOfKey(e.id)).slice(0, 3).map((e) => e.id).join(", "));
+  check("E providers: openrouter → the 7 (all → 375) · runpod → 1 · atlas → listCatalog · \"all\" = absent",
+    uni.listUnified({ providers: ["openrouter"] }).length === 7 && uni.listUnified({ providers: ["openrouter"], all: true }).length === 375 &&
+      uni.listUnified({ providers: ["runpod"] }).length === 1 && eq(uni.listUnified({ providers: ["atlas"] }).map((e) => e.id), media.map((e) => e.id)) &&
+      uni.listUnified({ providers: "all" }).length === def.length);
+  check("E kind: llm → the chat models only · gpu → the worker · video → media videos only · tools → the media task",
+    uni.listUnified({ kind: "llm" }).every((e) => e.kind === "llm") && uni.listUnified({ kind: "llm" }).length === 7 &&
+      eq(uni.listUnified({ kind: "gpu" }).map((e) => e.id), ["worker:qwen21-bfs"]) &&
+      eq(uni.listUnified({ kind: "video" }).map((e) => e.id), cat.listCatalog({ kind: "video" }).map((e) => e.id)) &&
+      eq(uni.listUnified({ all: true, kind: "tools" }).map((e) => e.id), cat.listCatalog({ all: true, kind: "tools" }).map((e) => e.id)));
+  check("E vertical (the media curation's): influencer → the media rows only", eq(uni.listUnified({ vertical: "influencer" }).map((e) => e.id), cat.listCatalog({ vertical: "influencer" }).map((e) => e.id)));
+  const q = uni.listUnified({ all: true, query: "gemini flash" });
+  check("E query: every word over id / name / vendor / tags — media and chat models alike",
+    q.some((e) => e.id === "llm:google/gemini-3.8-flash") && q.every((e) => /gemini/i.test(JSON.stringify(e)) && /flash/i.test(JSON.stringify(e))) &&
+      uni.listUnified({ all: true, query: "free" }).filter((e) => e.kind === "llm").every((e) => (e as { free: boolean }).free) &&
+      uni.listUnified({ query: "swap" }).some((e) => e.id === "worker:qwen21-bfs"), `${q.length}`);
+  const gem = uni.getUnifiedEntry("llm:google/gemini-3.8-flash");
+  check("E llmEntryOf (Gemini 3.8 Flash): the key, the id, the name, the vendor, the context, reads pictures / video / audio, JSON, priced per 1M, curated, tags",
+    eq(gem, {
+      provider: "openrouter", kind: "llm", id: "llm:google/gemini-3.8-flash", modelId: "google/gemini-3.8-flash", name: "Gemini 3.8 Flash", vendor: "Google",
+      context: 1048576, vision: true, video: true, audio: true, structuredOutputs: true, free: false,
+      pricing: { prompt: 0.75, completion: 3.75, image: 0.75, audio: 0.75 }, curated: { note: getLlmModel("google/gemini-3.8-flash")!.curated!.note },
+      tags: ["text", "image", "video", "audio", "json"],
+    }), show(gem));
+  const gpu = uni.getUnifiedEntry("worker:qwen21-bfs");
+  check("E gpuEntryOf (qwen21-bfs): \"Face swap · Qwen 2.1\", an image, opens the Studio's Image, one picture at its 80 steps",
+    eq(gpu, { provider: "runpod", kind: "gpu", id: "worker:qwen21-bfs", workerId: "qwen21-bfs", name: "Face swap · Qwen 2.1", out: "image", href: "/studio?mode=image", usdPerImage: Math.round(estSwapUsd(80, 1) * 1e6) / 1e6 }) &&
+      (gpu as { usdPerImage: number }).usdPerImage > 0, show(gpu));
+  check("E getUnifiedEntry × 3 (a media id · llm: · worker:) and the unknowns of each → null",
+    uni.getUnifiedEntry(WAN)?.provider === "atlas" && uni.getUnifiedEntry(WAN)?.id === WAN && gem?.provider === "openrouter" && gpu?.provider === "runpod" &&
+      uni.getUnifiedEntry("nope/nope") === null && uni.getUnifiedEntry("llm:nope/nope") === null && uni.getUnifiedEntry("worker:flux-9000") === null && uni.getUnifiedEntry("") === null &&
+      // a chat model that makes pictures is never listed, so never a row either
+      uni.getUnifiedEntry(`llm:${llmSnap.models.find((m) => m.imageOutput)!.id}`) === null);
+  check("E readProvidersParam: all / empty → the three · a comma list → registry order · an unknown word → null",
+    eq(uni.readProvidersParam("all"), ["atlas", "openrouter", "runpod"]) && eq(uni.readProvidersParam(""), ["atlas", "openrouter", "runpod"]) &&
+      eq(uni.readProvidersParam("openrouter, ATLAS"), ["atlas", "openrouter"]) && uni.readProvidersParam("atlas,nope") === null);
+  check("E unifiedSyncedAt: each snapshot's time", eq(uni.unifiedSyncedAt(), { media: cat.snapshotSyncedAt(), llm: (await import("@/lib/workflows/llmCatalog")).llmSnapshotSyncedAt() }));
+  check("E listUnified made no network call", fetchCalls.length === 0, show(fetchCalls));
 }
 
 console.log(`\n${fails.length ? `FAILED ${fails.length}` : "OK"} — ${pass}/${pass + fails.length} passed`);

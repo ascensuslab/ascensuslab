@@ -12,6 +12,7 @@
 
 import { cachedFetch, invalidate } from "@/lib/clientCache";
 import type { InputSpec, RunCost, RunCounts, RunEstimate, RunStatus, RunView, WorkflowDefinition, WorkflowExport } from "@/lib/workflows/types";
+import type { ProviderId } from "@/lib/providers";
 
 type Obj = Record<string, unknown>;
 
@@ -95,7 +96,8 @@ export type PresetCard = {
   /** NOT in the route's answer (the library counts them from the workflow's inputs) */
   savedCount?: number; inputCount?: number;
 };
-export type NodeCard = { kind: string; title: string; description?: string; adaptive?: boolean; model?: { id: string; name: string; vendor?: string } | null; inputs: Obj[]; outputs: { key: string; type: string }[]; problems?: string[]; note?: string };
+/** `model.provider` (PV1): who serves the node's model — "atlas" · "openrouter" · "runpod" (src/lib/providers.ts) */
+export type NodeCard = { kind: string; title: string; description?: string; adaptive?: boolean; model?: { id: string; name: string; vendor?: string; provider?: ProviderId } | null; inputs: Obj[]; outputs: { key: string; type: string }[]; problems?: string[]; note?: string };
 
 /** the library; `hidden` = the hidden system workflows listed too (their cards carry `hidden: true`) */
 export const getLibrary = (opts: { nodes?: boolean; hidden?: boolean } = {}) => {
@@ -159,6 +161,14 @@ export type DryRunAnswer = { dryRun: true; workflow: Obj; inputs: Obj; items?: O
 export type RunStartAnswer = { id: string; status: string; workflow: Obj; steps: Obj[]; counts: Obj; children?: number; estimate: Obj; advanced: boolean };
 export async function runWorkflow(idOrRef: string, body: RunBody): Promise<DryRunAnswer | RunStartAnswer> {
   const out = await call<DryRunAnswer | RunStartAnswer>(`/api/workflows/${encodeURIComponent(idOrRef)}/run`, { method: "POST", body: json(body) });
+  if (!body.dryRun) { invalidate("wf:runs"); invalidate("wf:run:"); }
+  return out;
+}
+/** PV1 (2026-10-30): an UNSAVED definition run as is — the Playground's Run (a one-step workflow, oneStep.ts) — through
+ *  POST /api/workflows/run-definition; `stamp` = the model it stands for + who serves it (params.model / .provider) */
+export type RunDefinitionBody = Omit<RunBody, "presetId"> & { definition: WorkflowDefinition; stamp?: { model: string; provider: ProviderId } };
+export async function runDefinition(body: RunDefinitionBody): Promise<DryRunAnswer | RunStartAnswer> {
+  const out = await call<DryRunAnswer | RunStartAnswer>("/api/workflows/run-definition", { method: "POST", body: json(body) });
   if (!body.dryRun) { invalidate("wf:runs"); invalidate("wf:run:"); }
   return out;
 }

@@ -1,5 +1,14 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-10-30 — PV1: ONE CATALOG OVER THE PROVIDERS, THE PLAYGROUND'S RUN THROUGH THE ENGINE
+_Daniel: "do the same thing with OpenRouter … it needs to show if it's from OpenRouter or from Atlas … everything needs to be reproducible
+with workflows". The Playground lists every provider's models in one catalogue (the media models, OpenRouter's chat models — the curated
+seven + Others with search and filters over all 375 — and the face swap), each with a quiet provider badge and a Provider filter; a chat
+model has its own page (`/playground/llm/<id>`: the llm node's ports for it, the answer as text / JSON); every Run is a one-step workflow
+run (`POST /api/workflows/run-definition`) — History shows it as one run, the clip folded; "Use in a workflow" opens the same definition.
+A run's details name who served each step; the MCP's `list_models` takes `provider` (still 92 tools). No migration. Log:
+`docs/changes/2026-10-30-providers-catalog.md`; docs/MODELS.md "Providers (PV1)"._
+
 ## 2026-10-30 ~18:12Z — PHASE 1 LIVE: www.ascensuslab.com IS THE APP (the flip — config + one Action fix)
 _Daniel "go phase 1". Production = dpl_7e5qJ9qbwrsth9jTMQz9yFrv6mED (254e9aa) on www.ascensuslab.com; www.realstagram.ai 308s browser paths
 to it and keeps serving webhooks / MCP / crons / the tick; worker 20261030.1; the tick cron on the new URL; the old bucket's CORS + the new

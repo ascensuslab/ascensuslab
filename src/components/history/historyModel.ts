@@ -19,6 +19,7 @@ import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { studioTargetOf, studioTargetOfRun, type StudioTarget } from "@/components/studio/fromRow";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
 import { imageEditNameOf, isImageEditRef } from "@/lib/imageEdit/models";
+import { providerName, providerOfEndpoint, type ProviderId } from "@/lib/providers";
 
 /** an output's id (U1's rule, src/lib/displayIds.ts): "fde5/c-005" in a run of several, the run id alone in a run of one */
 const oid = (runId: string, n: number, outputs: number, video: boolean): string => outputDisplayId({ rowId: runId, picture: !video, n }, { id: runId, outputs });
@@ -41,6 +42,9 @@ export type HistTile = {
   displayId: string;
   /** the run view of this output — "Failed" links here (CHANGES §7 "History — what changed" 1); null = none (old rows) */
   runHref: string | null;
+  /** PV1: who served it (its row's endpoint — providers.ts providerOfEndpoint); absent = not known (an old row read
+   *  without it) */
+  provider?: ProviderId;
 };
 export type HistSource = "run" | "bar" | "batch";
 export type HistRun = {
@@ -433,6 +437,8 @@ export type WfGenLite = {
   id: string;
   run_id: string;
   status: string;
+  /** PV1: generations.endpoint ("atlas" · "runpod") — the provider that served it */
+  endpoint?: string | null;
   image_urls: string[] | null;
   error: string | null;
   created_at: string;
@@ -442,6 +448,11 @@ export type WfGenLite = {
   ratio?: unknown;
 };
 const runSpent = (cost: Obj | null): number => num(cost?.paidUsd) + num(cost?.llmUsd);
+/** PV1: a row's endpoint → the tile's `provider` (none known → no key at all) */
+const provOf = (endpoint: unknown): { provider?: ProviderId } => {
+  const p = providerOfEndpoint(endpoint);
+  return p ? { provider: p } : {};
+};
 const wfRef = (r: Pick<WfRunLite, "workflow_id" | "workflow_slug">): string | null => r.workflow_id ?? r.workflow_slug ?? null;
 const genVideo = (g: WfGenLite, url: string | null) => (url ? VIDEO_RE.test(url) : g.kind === "video");
 const genAr = (g: WfGenLite, video: boolean) => {
@@ -477,7 +488,7 @@ export function runFromWorkflow(r: WfRunLite, kids: readonly KidLite[], gens: re
       const href = `${base}/${id.split("/")[1]}`;
       if (k.status === "done" && url) {
         done++;
-        tiles.push({ key: k.id, url, still: stillOf(url), video, ar: genAr(doneGen!, video), state: "done", error: null, displayId: id, runHref: href });
+        tiles.push({ key: k.id, url, still: stillOf(url), video, ar: genAr(doneGen!, video), state: "done", error: null, displayId: id, runHref: href, ...provOf(doneGen!.endpoint) });
       } else if (k.status === "failed" || k.status === "cancelled") {
         if (k.status === "failed") failed++;
         tiles.push({ key: k.id, url: null, still: null, video, ar: arOf(0, 0, video), state: "fail", error: plainError(k.error), displayId: id, runHref: href });
@@ -504,7 +515,7 @@ export function runFromWorkflow(r: WfRunLite, kids: readonly KidLite[], gens: re
     outs.forEach(({ g, url }, k) => {
       const video = genVideo(g, url);
       const id = oid(r.id, k + 1, n, video);
-      tiles.push({ key: `${g.id}:${k}`, url, still: stillOf(url), video, ar: genAr(g, video), state: "done", error: null, displayId: id, runHref: n > 1 ? `${base}/${id.split("/")[1]}` : base });
+      tiles.push({ key: `${g.id}:${k}`, url, still: stillOf(url), video, ar: genAr(g, video), state: "done", error: null, displayId: id, runHref: n > 1 ? `${base}/${id.split("/")[1]}` : base, ...provOf(g.endpoint) });
     });
     done = n;
     if (r.status === "failed" && n === 0) {
@@ -560,6 +571,8 @@ export type BarGen = {
   /** OS1: what Open in the Studio reads (absent on rows read without them — the row is then not offered) */
   prompt?: string | null;
   character_id?: string | null;
+  /** PV1: generations.endpoint — the provider that served it */
+  endpoint?: string | null;
 };
 /** the system workflow an old bar row was the hand-made twin of (the four Studio bars = the four system workflows) */
 export function barWorkflowOf(g: Pick<BarGen, "mode" | "model" | "params">): { name: string; ref: string | null } {
@@ -616,7 +629,7 @@ export function runFromBar(rows: readonly BarGen[], money: BarMoney, idx: Charac
   };
   for (const { g, url } of outs) {
     const video = VIDEO_RE.test(url);
-    tiles.push({ key: `${g.id}:${k}`, url, still: stillOf(url), video, ar: shapeOf(g, video), state: "done", error: null, displayId: idOf(video), runHref: null });
+    tiles.push({ key: `${g.id}:${k}`, url, still: stillOf(url), video, ar: shapeOf(g, video), state: "done", error: null, displayId: idOf(video), runHref: null, ...provOf(g.endpoint) });
   }
   for (const g of fails) {
     const video = (g.mode ?? "").startsWith("video") || g.mode === "upscale";
@@ -809,6 +822,8 @@ export function lbItemsOf(r: HistRun): LbItem[] {
           { label: "Output", value: ratioWord(t.ar) },
           { label: "Length", value: "—" },
           { label: "File", value: fileOfUrl(url) },
+          // PV1: who served it (the row's endpoint) — named where the details are, never on the tile
+          ...(t.provider ? [{ label: "Provider", value: providerName(t.provider) }] : []),
         ],
         file: { type: ext || (t.video ? "MP4" : "PNG"), bytes: null },
         link: r.workflowRef ? { href: `/workflows/${encodeURIComponent(r.workflowRef)}` } : null,

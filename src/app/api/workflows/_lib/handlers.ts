@@ -23,6 +23,10 @@
 // workflows; a user can delete them; you can save your own"): the four ship as system workflows (`builtin:<slug>`, the
 // library's group "System"); hide / restore / copy-on-edit are store.ts's (a marker row per hidden one — no migration).
 //   POST   /api/workflows/[id]/run            the order below → { id, status, workflow, steps, counts, estimate, advanced }
+//   POST   /api/workflows/run-definition      PV1 (2026-10-30): { definition, inputs?, id?, note?, characterId?, dryRun?, stamp?:
+//                                             { model, provider } } → the same order on an UNSAVED definition (no id, no
+//                                             slug — the MCP's run_workflow { definition } recipe), params { source:
+//                                             "playground", model, provider }: the Playground's Run (a one-step workflow)
 //   GET    /api/workflows/runs                ?status=running,queued &limit=20 → { runs, count } (a batch once)
 //                                             FQ1 (2026-10-25): ?open=1 and / or &ids=<run ids> → the Feed's queued cards in
 //                                             words { runs, defs, skip } (openRuns.ts; queuedRuns.ts OpenAnswer)
@@ -95,7 +99,7 @@ import type * as Validate from "@/lib/workflows/validate";
 import type * as Worker from "@/lib/workflows/worker";
 import type * as OpenRuns from "@/lib/workflows/openRuns";
 import { OPEN_IDS_MAX } from "@/components/feed/queuedRuns";
-import { PROVIDERS, noKeysText, providersOfRun, type ProviderId } from "@/lib/providers";
+import { PROVIDERS, noKeysText, providerOf, providersOf, providersOfRun, type ProviderId } from "@/lib/providers";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -445,7 +449,10 @@ function shapedNode(n: NodeDef, shape: NodeShape) {
     timeoutS: n.timeoutS,
     maxTimeoutS: n.maxTimeoutS,
     adaptive: true,
-    model: shape.model ? { id: clean(shape.model.id), name: clean(shape.model.name), ...(shape.model.vendor ? { vendor: clean(shape.model.vendor) } : {}) } : null,
+    // PV1: the provider is data (its id — never cleaned: the scrub would empty "atlas")
+    model: shape.model
+      ? { id: clean(shape.model.id), name: clean(shape.model.name), ...(shape.model.vendor ? { vendor: clean(shape.model.vendor) } : {}), ...(shape.model.provider ? { provider: shape.model.provider } : {}) }
+      : null,
     inputs: shape.inputs.filter((f) => !f.hidden).map(portView),
     outputs: shape.outputs.map((o) => ({ key: o.key, type: o.type, ...(o.description ? { description: clean(o.description) } : {}) })),
     ...(shape.problems?.length ? { problems: shape.problems.map((p) => clean(p)) } : {}),
@@ -783,159 +790,222 @@ export function restoreWorkflowRoute(_req: Request, ctx?: ParamsCtx, given?: Giv
 // ── /api/workflows/[id]/run ────────────────────────────────────────────────────────────────────────────────────
 const RUN_SHAPE = "Send the run as { inputs?, items?, concurrency?, presetId?, characterId?, note?, stopAfter?, dryRun?, id? }.";
 
+/** what a run row's params say about who started it (RunParamsMeta): the run route's "studio"; PV1 (2026-10-30) — an
+ *  unsaved definition from the Playground: "playground" + the model it stands for and the provider that serves it (the
+ *  Playground's LLM strip reads its runs by them; History and a run's details name the provider) */
+export type RunStartMeta = { source: string; model?: string; provider?: ProviderId };
+
 /** POST: run a workflow (THE ORDER — the header) */
 export function runWorkflowRoute(req: Request, ctx?: ParamsCtx, given?: Given): Promise<Response> {
   return session(given, async (d, user, admin) => {
     const started = d.now();
-    const deadline = started + RUN_MAX_DURATION_S * 1000 - RUN_RESERVE_MS;
     const ref = await paramOf(ctx, "id");
     const body = await readBody(req);
     if (!body) return refuse(400, RUN_SHAPE);
+    return startRun(d, user, admin, { started, body, ref, find: () => findWorkflow(d, admin, user.id, ref), meta: { source: "studio" } });
+  });
+}
 
-    // ── the body's shape (nothing read yet) ──
-    const inputs = body.inputs ?? {};
-    if (!isObj(inputs)) return refuse(400, "inputs is an object: { <input key>: value, … }");
-    const items = body.items ?? [];
-    if (!Array.isArray(items)) return refuse(400, "items is a list of objects: [{ <input key>: value, … }, …]");
-    if (items.length > WORKFLOW_LIMITS.maxItems) return refuse(400, WORKFLOW_WORDS.tooManyItems);
-    if (items.some((x) => !isObj(x))) return refuse(400, "every item is an object of input values: { <input key>: value, … }");
-    const c = body.concurrency;
-    if (c !== undefined && c !== null && !(Number.isInteger(c) && (c as number) >= 1 && (c as number) <= WORKFLOW_LIMITS.maxConcurrency)) {
-      return refuse(400, `concurrency is a whole number from 1 to ${WORKFLOW_LIMITS.maxConcurrency}.`);
-    }
-    for (const k of ["presetId", "characterId", "id"] as const) {
-      if (body[k] !== undefined && body[k] !== null && !isUuid(body[k])) return refuse(400, `${k} is a UUID.`);
-    }
-    const note = typeof body.note === "string" ? body.note.trim() : body.note === undefined || body.note === null ? "" : null;
-    if (note === null || note.length > WORKFLOW_LIMITS.noteMax) return refuse(400, `note is text of at most ${WORKFLOW_LIMITS.noteMax} characters.`);
-    const stopAfter = typeof body.stopAfter === "string" && body.stopAfter.trim() ? body.stopAfter.trim() : null;
-    if (body.stopAfter !== undefined && body.stopAfter !== null && typeof body.stopAfter !== "string") return refuse(400, "stopAfter is a step's key.");
-    if (body.dryRun !== undefined && typeof body.dryRun !== "boolean") return refuse(400, "dryRun is true or false.");
+// ── /api/workflows/run-definition (PV1) ────────────────────────────────────────────────────────────────────────────
+const DEF_SHAPE = "Send { definition, inputs?, id?, note?, characterId?, dryRun?, stamp? } — the workflow's JSON and its values.";
+const STAMP_SHAPE = "stamp is { model, provider? } — the model the run stands for (≤ 200 characters) and who serves it (atlas, openrouter or runpod).";
 
-    // ── 1. reads only ──
-    const presetId = isUuid(body.presetId) ? body.presetId.toLowerCase() : null;
-    const preset = presetId ? await d.getPreset(admin, user.id, presetId) : null;
-    if (presetId && !preset) return refuse(404, `${noPreset(presetId)} Nothing was run.`);
-    const found = await findWorkflow(d, admin, user.id, ref);
-    if (!found) return refuse(404, WORKFLOW_WORDS.noSuchWorkflow(ref));
-    if (preset && (preset.workflow_id ?? preset.workflow_slug) !== (found.id ?? found.slug)) {
-      return refuse(400, `Preset "${preset.name}" is for another workflow — nothing was run.`);
-    }
-    const [registry, builtins] = await Promise.all([d.registry(), d.builtins()]);
-    const checked = await checkDefinition(d, admin, user.id, found.definition, registry, builtins);
-    if (!checked.ok) return refuse(400, WORKFLOW_WORDS.notValid(checked.errors.length), { errors: problemsView(checked.errors) });
-    const def = checked.definition;
-    let characterId = preset?.character_id ?? null;
-    if (isUuid(body.characterId)) {
-      const cid = body.characterId.toLowerCase();
-      if (!(await d.ownsCharacter(admin, user.id, cid))) return refuse(404, `${NO_CHARACTER} Nothing was run.`);
-      characterId = cid;
-    }
+/** the body's `stamp` → { model?, provider? }; absent = {}; a bad one = null (the 400) */
+function readStamp(v: unknown): { model?: string; provider?: ProviderId } | null {
+  if (v === undefined || v === null) return {};
+  if (!isObj(v)) return null;
+  const model = typeof v.model === "string" ? v.model.trim() : v.model === undefined || v.model === null ? "" : null;
+  if (model === null || model.length > 200) return null;
+  const provider = v.provider === undefined || v.provider === null ? undefined : providerOf(v.provider);
+  if (provider === null) return null;
+  return { ...(model ? { model } : {}), ...(provider ? { provider } : {}) };
+}
 
-    // V1 (2026-10-14): the one-call Video's body — an item (or the run) whose own values give no body input gets its
-    // character's saved look, else picture only (src/lib/bodyLook.ts withSavedLooks: the rule's one place; MCP
-    // run_workflow calls the same). The look wins over the preset's values; the request's own values win over the look.
-    const looked = await withSavedLooks({
-      inputs: def.inputs, values: inputs, items: items as Obj[], base: preset?.values ?? null, characterId,
-      read: (ids) => d.savedLooks(admin, user.id, ids),
-    });
-    const lookedItems = looked.items;
-    // the values: the preset's, the body's over them; unknown keys refused, defaults filled (a batch: per item)
-    const merged: Obj = { ...(preset?.values ?? {}), ...looked.values };
-    const itemValues: Obj[] = [];
-    let values: Obj;
-    const problems: { path: string; message: string }[] = [];
-    if (lookedItems.length) {
-      for (const [i, it] of lookedItems.entries()) {
-        const pv = await d.presetValuesFor(def, { ...merged, ...it }, { mode: "run" });
-        if (pv.ok) itemValues.push(pv.values);
-        else problems.push(...valueProblems(pv.errors, `items[${i}]`));
-      }
-      // the children's inputs = { ...inputs, ...items[i] }: the items are complete, `inputs` is what they share
+/** POST /api/workflows/run-definition (PV1, 2026-10-30 — Daniel: "everything needs to be reproducible with workflows"):
+ *  an UNSAVED definition run as is — the Playground's Run (a one-step workflow: src/lib/workflows/oneStep.ts) — through
+ *  THE ORDER of the run route (startRun; the MCP's run_workflow { definition } recipe: no id, no slug), params { source:
+ *  "playground", model, provider } (the stamp; a provider not given = the one the steps bill, when they bill one). A
+ *  preset is refused (it runs its own workflow). Named so no user slug can shadow it (RESERVED_SLUGS). */
+export function runDefinitionRoute(req: Request, given?: Given): Promise<Response> {
+  return session(given, async (d, user, admin) => {
+    const started = d.now();
+    const body = await readBody(req);
+    if (!body || !isObj(body.definition)) return refuse(400, DEF_SHAPE);
+    if (body.presetId !== undefined && body.presetId !== null) return refuse(400, "A preset runs its own workflow — send the definition's values as inputs. Nothing was run.");
+    const stamp = readStamp(body.stamp);
+    if (!stamp) return refuse(400, STAMP_SHAPE);
+    const raw = body.definition;
+    const steps = Array.isArray(raw.steps) ? raw.steps.filter(isObj).map((s) => ({ kind: String(s.kind ?? "") })) : [];
+    const billed = providersOf(steps);
+    const provider = stamp.provider ?? (billed.length === 1 ? billed[0] : undefined);
+    const found: Found = {
+      ref: "",
+      id: null,
+      slug: null,
+      name: typeof raw.name === "string" ? raw.name : "",
+      version: typeof raw.version === "number" ? raw.version : 1,
+      definition: raw as unknown as WorkflowDefinition,
+      row: null,
+    };
+    const meta: RunStartMeta = { source: "playground", ...(stamp.model ? { model: stamp.model } : {}), ...(provider ? { provider } : {}) };
+    return startRun(d, user, admin, { started, body, ref: "", find: async () => found, meta });
+  });
+}
+
+/** THE ORDER after the route read its body (the header): the run route's and run-definition's one path — `find` = the
+ *  workflow (a saved one, a built-in, or the unsaved definition as given), `meta` = the run row's source stamp */
+async function startRun(
+  d: WorkflowRouteDeps,
+  user: RouteUser,
+  admin: SupabaseClient,
+  { started, body, ref, find, meta }: { started: number; body: Obj; ref: string; find: () => Promise<Found | null>; meta: RunStartMeta },
+): Promise<Response> {
+  const deadline = started + RUN_MAX_DURATION_S * 1000 - RUN_RESERVE_MS;
+
+  // ── the body's shape (nothing read yet) ──
+  const inputs = body.inputs ?? {};
+  if (!isObj(inputs)) return refuse(400, "inputs is an object: { <input key>: value, … }");
+  const items = body.items ?? [];
+  if (!Array.isArray(items)) return refuse(400, "items is a list of objects: [{ <input key>: value, … }, …]");
+  if (items.length > WORKFLOW_LIMITS.maxItems) return refuse(400, WORKFLOW_WORDS.tooManyItems);
+  if (items.some((x) => !isObj(x))) return refuse(400, "every item is an object of input values: { <input key>: value, … }");
+  const c = body.concurrency;
+  if (c !== undefined && c !== null && !(Number.isInteger(c) && (c as number) >= 1 && (c as number) <= WORKFLOW_LIMITS.maxConcurrency)) {
+    return refuse(400, `concurrency is a whole number from 1 to ${WORKFLOW_LIMITS.maxConcurrency}.`);
+  }
+  for (const k of ["presetId", "characterId", "id"] as const) {
+    if (body[k] !== undefined && body[k] !== null && !isUuid(body[k])) return refuse(400, `${k} is a UUID.`);
+  }
+  const note = typeof body.note === "string" ? body.note.trim() : body.note === undefined || body.note === null ? "" : null;
+  if (note === null || note.length > WORKFLOW_LIMITS.noteMax) return refuse(400, `note is text of at most ${WORKFLOW_LIMITS.noteMax} characters.`);
+  const stopAfter = typeof body.stopAfter === "string" && body.stopAfter.trim() ? body.stopAfter.trim() : null;
+  if (body.stopAfter !== undefined && body.stopAfter !== null && typeof body.stopAfter !== "string") return refuse(400, "stopAfter is a step's key.");
+  if (body.dryRun !== undefined && typeof body.dryRun !== "boolean") return refuse(400, "dryRun is true or false.");
+
+  // ── 1. reads only ──
+  const presetId = isUuid(body.presetId) ? body.presetId.toLowerCase() : null;
+  const preset = presetId ? await d.getPreset(admin, user.id, presetId) : null;
+  if (presetId && !preset) return refuse(404, `${noPreset(presetId)} Nothing was run.`);
+  const found = await find();
+  if (!found) return refuse(404, WORKFLOW_WORDS.noSuchWorkflow(ref));
+  if (preset && (preset.workflow_id ?? preset.workflow_slug) !== (found.id ?? found.slug)) {
+    return refuse(400, `Preset "${preset.name}" is for another workflow — nothing was run.`);
+  }
+  const [registry, builtins] = await Promise.all([d.registry(), d.builtins()]);
+  const checked = await checkDefinition(d, admin, user.id, found.definition, registry, builtins);
+  if (!checked.ok) return refuse(400, WORKFLOW_WORDS.notValid(checked.errors.length), { errors: problemsView(checked.errors) });
+  const def = checked.definition;
+  let characterId = preset?.character_id ?? null;
+  if (isUuid(body.characterId)) {
+    const cid = body.characterId.toLowerCase();
+    if (!(await d.ownsCharacter(admin, user.id, cid))) return refuse(404, `${NO_CHARACTER} Nothing was run.`);
+    characterId = cid;
+  }
+
+  // V1 (2026-10-14): the one-call Video's body — an item (or the run) whose own values give no body input gets its
+  // character's saved look, else picture only (src/lib/bodyLook.ts withSavedLooks: the rule's one place; MCP
+  // run_workflow calls the same). The look wins over the preset's values; the request's own values win over the look.
+  const looked = await withSavedLooks({
+    inputs: def.inputs, values: inputs, items: items as Obj[], base: preset?.values ?? null, characterId,
+    read: (ids) => d.savedLooks(admin, user.id, ids),
+  });
+  const lookedItems = looked.items;
+  // the values: the preset's, the body's over them; unknown keys refused, defaults filled (a batch: per item)
+  const merged: Obj = { ...(preset?.values ?? {}), ...looked.values };
+  const itemValues: Obj[] = [];
+  let values: Obj;
+  const problems: { path: string; message: string }[] = [];
+  if (lookedItems.length) {
+    for (const [i, it] of lookedItems.entries()) {
+      const pv = await d.presetValuesFor(def, { ...merged, ...it }, { mode: "run" });
+      if (pv.ok) itemValues.push(pv.values);
+      else problems.push(...valueProblems(pv.errors, `items[${i}]`));
+    }
+    // the children's inputs = { ...inputs, ...items[i] }: the items are complete, `inputs` is what they share
+    values = merged;
+  } else {
+    const pv = await d.presetValuesFor(def, merged, { mode: "run" });
+    if (pv.ok) values = pv.values;
+    else {
+      problems.push(...valueProblems(pv.errors, "inputs"));
       values = merged;
-    } else {
-      const pv = await d.presetValuesFor(def, merged, { mode: "run" });
-      if (pv.ok) values = pv.values;
-      else {
-        problems.push(...valueProblems(pv.errors, "inputs"));
-        values = merged;
-      }
     }
-    if (problems.length) {
-      return refuse(400, problems.length === 1 ? `Not run: ${problems[0].path ? `${problems[0].path}: ` : ""}${problems[0].message}` : `Not run — ${plural(problems.length, "problem")} with the values.`, { errors: problems });
-    }
-    if (stopAfter && !def.steps.some((s) => s.key === stopAfter)) {
-      return refuse(400, `stopAfter: no step "${stopAfter}" — the steps: ${def.steps.map((s) => s.key).join(", ")}.`);
-    }
-    // QP1: the price list's estimate, then each paid model step quoted on the user's own key (the stamped
-    // cost.estimatedUsd is the quoted sum)
-    const est = await d.quoteRun(admin, user.id, await d.estimateRun(def, values, itemValues, registry), { def, inputs: values, items: itemValues });
-    const workflow = { ref: found.id ?? found.slug, name: found.name, version: found.version };
-    // PK1 (2026-10-30): every provider the run will bill (the EXPANDED steps that surely run — providersOfRun) needs the
-    // user's own key: the dry run names what is missing, a run answers 428 before any row exists
-    const missing = await d.missingKeys(admin, user.id, providersOfRun(def.steps, values, itemValues));
-    if (body.dryRun === true) {
-      return json({
-        ...(missing.length ? { missing } : {}),
-        dryRun: true,
-        workflow,
-        inputs: values,
-        ...(itemValues.length ? { items: itemValues } : {}),
-        presetId: preset?.id ?? null,
-        characterId,
-        order: checked.order,
-        steps: stepsLine(def, registry),
-        estimate: cleanEstimate(est),
-        stopAfter,
-        note: "Nothing was run.",
-      });
-    }
-
-    if (missing.length) {
-      return refuse(428, `${noKeysText(missing)} Nothing was run.`, { code: PROVIDERS[missing[0]].noKey, missing });
-    }
-
-    // ── 2. the run (its row is the first write) ──
-    const run = await d.createRun(admin, {
-      ...(isUuid(body.id) ? { id: body.id.toLowerCase() } : {}),
-      userId: user.id,
-      workflow: { id: found.id, slug: found.slug, name: found.name, version: found.version, definition: def },
+  }
+  if (problems.length) {
+    return refuse(400, problems.length === 1 ? `Not run: ${problems[0].path ? `${problems[0].path}: ` : ""}${problems[0].message}` : `Not run — ${plural(problems.length, "problem")} with the values.`, { errors: problems });
+  }
+  if (stopAfter && !def.steps.some((s) => s.key === stopAfter)) {
+    return refuse(400, `stopAfter: no step "${stopAfter}" — the steps: ${def.steps.map((s) => s.key).join(", ")}.`);
+  }
+  // QP1: the price list's estimate, then each paid model step quoted on the user's own key (the stamped
+  // cost.estimatedUsd is the quoted sum)
+  const est = await d.quoteRun(admin, user.id, await d.estimateRun(def, values, itemValues, registry), { def, inputs: values, items: itemValues });
+  const workflow = { ref: found.id ?? found.slug, name: found.name, version: found.version };
+  // PK1 (2026-10-30): every provider the run will bill (the EXPANDED steps that surely run — providersOfRun) needs the
+  // user's own key: the dry run names what is missing, a run answers 428 before any row exists
+  const missing = await d.missingKeys(admin, user.id, providersOfRun(def.steps, values, itemValues));
+  if (body.dryRun === true) {
+    return json({
+      ...(missing.length ? { missing } : {}),
+      dryRun: true,
+      workflow,
       inputs: values,
       ...(itemValues.length ? { items: itemValues } : {}),
-      ...(typeof c === "number" ? { concurrency: c } : {}),
       presetId: preset?.id ?? null,
       characterId,
-      params: { source: "studio", note: note || null, characterId },
-      stopAfter,
-      estimate: est,
-    });
-
-    // ── 3. E5: in trigger mode the worker's task takes the run (no clock) and the answer goes at once; else (tick mode,
-    //       or a wake that failed) up to 120 s of it here (a paid step starts with ≥ 45 s left; the minute tick takes
-    //       what is left) ──
-    const woke = await d.wakeRun(run.id, user.id);
-    const byWorker = woke.mode === "trigger" && woke.ok;
-    const budgetMs = Math.min(RUN_ADVANCE_MS, deadline - d.now() - MARGIN_MS);
-    let advanced = false;
-    if (!byWorker && budgetMs >= 2_000) {
-      try {
-        await d.advanceRun(admin, run.id, { budgetMs, source: "ui" });
-        advanced = true;
-      } catch (e) {
-        console.error(`workflows run ${run.id}: advanceRun failed: ${clean(e instanceof Error ? e.message : String(e))}`);
-      }
-    }
-    const view = (await readView(d, admin, user.id, run.id)) ?? cleanView(await d.runView(run, [], run.items ? [] : undefined));
-    return json({
-      id: view.id,
-      status: view.status,
-      workflow,
-      steps: view.steps,
-      counts: view.counts,
-      ...(view.children ? { children: view.children.length } : {}),
+      order: checked.order,
+      steps: stepsLine(def, registry),
       estimate: cleanEstimate(est),
-      advanced,
+      stopAfter,
+      note: "Nothing was run.",
     });
+  }
+
+  if (missing.length) {
+    return refuse(428, `${noKeysText(missing)} Nothing was run.`, { code: PROVIDERS[missing[0]].noKey, missing });
+  }
+
+  // ── 2. the run (its row is the first write) ──
+  const run = await d.createRun(admin, {
+    ...(isUuid(body.id) ? { id: body.id.toLowerCase() } : {}),
+    userId: user.id,
+    workflow: { id: found.id, slug: found.slug, name: found.name, version: found.version, definition: def },
+    inputs: values,
+    ...(itemValues.length ? { items: itemValues } : {}),
+    ...(typeof c === "number" ? { concurrency: c } : {}),
+    presetId: preset?.id ?? null,
+    characterId,
+    // PV1: a Playground run also says the model it stands for and who serves it
+    params: { source: meta.source, note: note || null, characterId, ...(meta.model ? { model: meta.model } : {}), ...(meta.provider ? { provider: meta.provider } : {}) },
+    stopAfter,
+    estimate: est,
+  });
+
+  // ── 3. E5: in trigger mode the worker's task takes the run (no clock) and the answer goes at once; else (tick mode,
+  //       or a wake that failed) up to 120 s of it here (a paid step starts with ≥ 45 s left; the minute tick takes
+  //       what is left) ──
+  const woke = await d.wakeRun(run.id, user.id);
+  const byWorker = woke.mode === "trigger" && woke.ok;
+  const budgetMs = Math.min(RUN_ADVANCE_MS, deadline - d.now() - MARGIN_MS);
+  let advanced = false;
+  if (!byWorker && budgetMs >= 2_000) {
+    try {
+      await d.advanceRun(admin, run.id, { budgetMs, source: "ui" });
+      advanced = true;
+    } catch (e) {
+      console.error(`workflows run ${run.id}: advanceRun failed: ${clean(e instanceof Error ? e.message : String(e))}`);
+    }
+  }
+  const view = (await readView(d, admin, user.id, run.id)) ?? cleanView(await d.runView(run, [], run.items ? [] : undefined));
+  return json({
+    id: view.id,
+    status: view.status,
+    workflow,
+    steps: view.steps,
+    counts: view.counts,
+    ...(view.children ? { children: view.children.length } : {}),
+    estimate: cleanEstimate(est),
+    advanced,
   });
 }
 

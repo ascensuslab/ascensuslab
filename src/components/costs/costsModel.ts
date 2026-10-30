@@ -5,13 +5,14 @@
 // OpenRouter line = the LLM money the row carries (a Wan row's Gemini analysis, a carousel's reading, the swap writer's),
 // its RunPod line = the swap's GPU seconds — `byProvider`) and this module turns it into the words:
 //   - the title row: "Costs" + "2 – 8 October" (Week) / "October so far" (Month)
-//   - three stats: This week $98.83 / "$94.99 Atlas Cloud · $3.84 OpenRouter · $1.20 RunPod"; Left on the Atlas key $16.34 /
+//   - three stats: This week $98.83 / "$94.99 Atlas Cloud · $3.84 OpenRouter · $1.20 RunPod"; Left on your Atlas Cloud key $16.34 /
 //     "····f…" / "About 21 more Wan videos at this week’s rate"; One Wan video $0.76 / "12.5 s on average at $0.0612 / s ·
 //     Gemini adds about $0.007" — the words follow the real numbers; a stat with no data is hidden, never "$0.00"
 //   - By day: one square bar per day (max 170 px; today --m-ink, the others --m-faint), the value above, the day below,
 //     and "Wednesday’s peak is run fde5: 28 clips, $19.84"
 //   - By workflow / By character: rows with a thumb, the name, a 2 px bar, the value, the share
-// The Atlas key is named as Daniel named it (2026-10-07: "Atlas key"); no other host appears.
+// The keys are named by their provider (PV1, 2026-10-30: "on your Atlas Cloud key" — Daniel named it "Atlas key" on
+// 2026-10-07; with three providers the name says which).
 
 import { PROVIDER_IDS, PROVIDERS, type ProviderId } from "@/lib/providers";
 
@@ -149,7 +150,7 @@ export function costsView(all: readonly CostRow[], range: Range, now: number, ba
     const more = per > 0 ? Math.floor(balance.usd / per) : null;
     stats.push({
       id: "key",
-      label: "Left on the Atlas key",
+      label: "Left on your Atlas Cloud key",
       value: v,
       mask: balance.last4 ? `····${balance.last4}` : null,
       sub: more !== null ? `About ${more} more Wan video${more === 1 ? "" : "s"} at this ${word}’s rate` : null,

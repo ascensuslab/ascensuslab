@@ -132,7 +132,7 @@ export default function RunView({ runId, item }: { runId: string; item: string |
   const [pick, setPick] = useState<{ seg: string | null; i: number } | null>(null);
   const sel = pick && pick.seg === (ref?.seg ?? null) ? pick.i : defaultStep(steps.rows);
   const g = steps.groups[sel] ?? null;
-  const col = g && m ? stepColumns(g, { def: m.def, names, inputs: stepInputs[g.key] ?? null, files, now, groups: steps.groups }) : null;
+  const col = g && m ? stepColumns(g, { def: m.def, names, providers: d.providers, inputs: stepInputs[g.key] ?? null, files, now, groups: steps.groups }) : null;
 
   // Copy id → "Copied" for 1.4 s
   const [copied, setCopied] = useState(false);
@@ -295,7 +295,7 @@ export default function RunView({ runId, item }: { runId: string; item: string |
             {steps.rows.map((r, i) => {
               const open = openI === i;
               const g2 = open ? steps.groups[i] : null;
-              const c2 = g2 ? stepColumns(g2, { def: m.def, names, inputs: stepInputs[g2.key] ?? null, files, now, groups: steps.groups }) : null;
+              const c2 = g2 ? stepColumns(g2, { def: m.def, names, providers: d.providers, inputs: stepInputs[g2.key] ?? null, files, now, groups: steps.groups }) : null;
               return (
                 <div key={r.key} className="rvp-stepw">
                   <button

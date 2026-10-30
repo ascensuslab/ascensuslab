@@ -27,6 +27,14 @@
 // grid / list) · | · − · + (the grid only; − / + dim at the ends of COLS) — the same handlers, the size and the view kept
 // as before; no sound (no video plays here). The title row keeps "Models" + the meta; the main column keeps 68 px at its
 // foot (the last row scrolls clear of the control). The phone: no control (the catalogue has no toggle or − / + there).
+// PV1 (2026-10-30 — Daniel: "show both OpenRouter and Atlas … it needs to show if it's from OpenRouter or from Atlas";
+// decisions: the provider QUIET — a badge + a filter; the LLM list = the curated seven as tiles + "Others" with search and
+// filters over all of them): the ONE catalogue over every provider (GET /api/models?providers=all — media models, chat
+// models, the GPU worker). Each tile / list row carries a small `.pg-prov` badge beside the price (`data-provider`, its
+// title "Served by OpenRouter"); the rail adds a Provider group (one row per provider, with counts) and, while any
+// language model is in play, "Language models" (JSON answers · Free); the Others head carries a search box (desktop and
+// phone — a word filters every section and shows the matching Others). A chat model's tile opens /playground/llm/<id>
+// (its text glyph: no picture); the face swap's opens the Studio (`external`). The app's own list (appModels.ts) is gone.
 
 import Link from "next/link";
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -43,13 +51,13 @@ import {
   COLS,
   DEFAULT_Z,
   IN_TYPES,
+  NO_FILTERS,
   OUT_TYPES,
   STAR_PATH,
   TYPE_ICON,
   VIEW_ICON,
   WAVE,
   WORKFLOW_PATH,
-  appRows,
   catalogRows,
   catalogSections,
   clampZ,
@@ -61,9 +69,11 @@ import {
   type CatLayout,
   type CatRow,
   type CatSections,
+  type FilterCounts,
   type InType,
   type OutType,
 } from "@/components/playground/catalogView";
+import { PROVIDERS, PROVIDER_LIST, type ProviderId } from "@/lib/providers";
 import { useAccountOutputs, useCatalogLists, useUsedCounts } from "@/components/playground/usePlaygroundData";
 import { useModelFavourites } from "@/components/playground/useFavourites";
 import Star from "@/components/playground/Star";
@@ -81,8 +91,8 @@ function Icon({ d, size, stroke = 1.9, className, style }: { d: string; size: nu
 /** the tile's picture (the account's still through thumbUrl / VideoStill; the cover as it is) */
 function Picture({ r }: { r: CatRow }) {
   const [gone, setGone] = useState(false);
-  if (!r.picture && r.app) {
-    // the app's own model with no still of the account's yet: its output's glyph (the writer: text)
+  if (!r.picture && (r.external || r.kind === "llm")) {
+    // a chat model (text) or the GPU worker with no still of the account's yet: its output's glyph
     return (
       <div className="pg-glyph" aria-hidden>
         <Icon d={TYPE_ICON[r.cap.out]} size={34} stroke={1.3} />
@@ -113,6 +123,15 @@ function Picture({ r }: { r: CatRow }) {
       referrerPolicy={r.own ? undefined : "no-referrer"}
       onError={r.own ? thumbFallback : () => setGone(true)}
     />
+  );
+}
+
+/** PV1: the quiet provider badge (beside the price): its short name, "Served by <name>" on hover */
+function Prov({ p }: { p: ProviderId }) {
+  return (
+    <span className="pg-prov" data-provider={p} title={CAT_COPY.providerTitle(PROVIDERS[p].name)}>
+      {PROVIDERS[p].badge}
+    </span>
   );
 }
 
@@ -156,6 +175,7 @@ const Tile = memo(function Tile({ r, fav, onStar }: { r: CatRow; fav: boolean; o
           <span className="pr">
             {r.price.main && <b>{r.price.main}</b>}
             <span className="u">{r.price.unit}</span>
+            <Prov p={r.provider} />
           </span>
         </span>
       </Link>
@@ -168,7 +188,7 @@ const ListRow = memo(function ListRow({ r, fav }: { r: CatRow; fav: boolean }) {
   return (
     <Link href={r.href} className="pg-lrow" aria-label={tileLabel(r)} data-model={r.shownId}>
       <span className="m">
-        <span className="th">{(r.picture || r.app) && <Picture r={r} />}</span>
+        <span className="th">{(r.picture || r.external || r.kind === "llm") && <Picture r={r} />}</span>
         <span className="t">
           <b>
             {fav && (
@@ -199,7 +219,10 @@ const ListRow = memo(function ListRow({ r, fav }: { r: CatRow; fav: boolean }) {
           </span>
         )}
       </span>
-      <span className="p">{priceLine(r.price)}</span>
+      <span className="p">
+        {priceLine(r.price)}
+        <Prov p={r.provider} />
+      </span>
       <span className="u">{CAT_COPY.usedCell(r.used)}</span>
       <Icon d="M9 6l6 6-6 6" size={12} stroke={2.2} className="chev" />
     </Link>
@@ -222,7 +245,7 @@ export type CatalogViewProps = {
   /** AR4: the user's favourites (ids) and the ★ */
   favs?: ReadonlySet<string>;
   onStar?: (id: string) => void;
-  counts: ReturnType<typeof filterCounts>;
+  counts: FilterCounts;
   filters: CatFilters;
   layout: CatLayout;
   z: number;
@@ -231,6 +254,11 @@ export type CatalogViewProps = {
   onOut: (t: OutType) => void;
   onUsed: () => void;
   onClear: () => void;
+  /** PV1: the Provider rows, the language models' two (JSON answers · Free), the Others head's search */
+  onProvider?: (p: ProviderId) => void;
+  onJson?: () => void;
+  onFree?: () => void;
+  onQuery?: (q: string) => void;
 };
 
 function Chev({ open }: { open: boolean }) {
@@ -253,32 +281,54 @@ export function CatalogView(p: CatalogViewProps) {
         { key: "others", label: CAT_COPY.others, rows: keep(p.sections.others), fold: true },
       ]
     : [{ key: "all", label: "", rows: keep(p.rows), fold: false }];
-  const open = (s: (typeof secs)[number]) => !s.fold || !!p.others;
+  // PV1: a search word shows the Others it matches (the fold opens while there is one)
+  const q = p.filters.q ?? "";
+  const open = (s: (typeof secs)[number]) => !s.fold || !!p.others || !!q.trim();
   const shown = secs.reduce((n, s) => n + (open(s) ? s.rows.length : 0), 0);
   const matching = secs.reduce((n, s) => n + s.rows.length, 0);
-  const anyOn = p.filters.ins.length > 0 || p.filters.outs.length > 0 || p.filters.used;
+  const anyOn =
+    p.filters.ins.length > 0 || p.filters.outs.length > 0 || p.filters.used || (p.filters.providers?.length ?? 0) > 0 || !!p.filters.json || !!p.filters.free || !!q.trim();
+  // PV1: the language models' two filters show while any of them is in play (none filtered away by the Provider rows)
+  const llmsInPlay = (p.counts.providers?.openrouter ?? 0) > 0 && (!(p.filters.providers?.length) || p.filters.providers.includes("openrouter"));
+  const search = p.onQuery ? (
+    <input
+      key="osearch"
+      type="search"
+      className="pg-osearch"
+      value={q}
+      placeholder={CAT_COPY.search}
+      title={CAT_COPY.searchHint}
+      aria-label={CAT_COPY.search}
+      onChange={(e) => p.onQuery?.(e.target.value)}
+    />
+  ) : null;
   const grid = p.phone || p.layout === "grid";
   const empty = !matching && p.rows.length > 0;
   const cols = p.phone ? undefined : { gridTemplateColumns: `repeat(${COLS[clampZ(p.z)]},minmax(0,1fr))` };
-  /** a section's head: the label and its count; Others is a button that opens / closes the rest */
+  /** a section's head: the label and its count; Others is a button that opens / closes the rest (PV1: + the search box
+   *  beside it) */
   const head = (s: (typeof secs)[number]) =>
     !s.label ? null : s.fold ? (
-      <button key={`h:${s.key}`} type="button" className="pg-sec fold" data-section={s.key} aria-expanded={!!p.others} onClick={p.onOthers}>
-        <span className="t">{s.label}</span>
-        <span className="n">{s.rows.length.toLocaleString("en-US")}</span>
-        <span className="sp" />
-        <span className="act">{p.others ? CAT_COPY.othersHide : CAT_COPY.othersShow}</span>
-        <Chev open={!!p.others} />
-      </button>
+      <div key={`h:${s.key}`} className="pg-ohead">
+        <button type="button" className="pg-sec fold" data-section={s.key} aria-expanded={open(s)} onClick={p.onOthers}>
+          <span className="t">{s.label}</span>
+          <span className="n">{s.rows.length.toLocaleString("en-US")}</span>
+          <span className="sp" />
+          <span className="act">{open(s) ? CAT_COPY.othersHide : CAT_COPY.othersShow}</span>
+          <Chev open={open(s)} />
+        </button>
+        {search}
+      </div>
     ) : (
       <div key={`h:${s.key}`} className="pg-sec" data-section={s.key}>
         <span className="t">{s.label}</span>
         <span className="n">{s.rows.length.toLocaleString("en-US")}</span>
       </div>
     );
-  // a section with nothing to show hides — but the Others row stays while it holds any match (it is how the rest opens)
-  const visible = secs.filter((s) => s.rows.length > 0);
-  const body: ReactNode = empty ? (
+  // a section with nothing to show hides — but the Others row stays while it holds any match (it is how the rest opens);
+  // PV1: and while a search word is in its box (so the word can be taken back)
+  const visible = secs.filter((s) => s.rows.length > 0 || (s.fold && !!q.trim()));
+  const body: ReactNode = empty && !q.trim() ? (
     <div className="pg-empty">{CAT_COPY.empty}</div>
   ) : grid ? (
     <>
@@ -345,6 +395,33 @@ export function CatalogView(p: CatalogViewProps) {
             <Icon d={WORKFLOW_PATH} size={15} stroke={1.8} />
             {CAT_COPY.used}
           </button>
+          {p.onProvider && (
+            <>
+              <span className="lab o">{CAT_COPY.provider}</span>
+              {PROVIDER_LIST.map((pv) => {
+                const on = p.filters.providers.includes(pv.id);
+                return (
+                  <button key={pv.id} type="button" aria-pressed={on} className={on ? "on" : undefined} data-provider={pv.id} onClick={() => p.onProvider?.(pv.id)}>
+                    {pv.name}
+                    <span className="n">{p.counts.providers[pv.id]}</span>
+                  </button>
+                );
+              })}
+            </>
+          )}
+          {llmsInPlay && p.onJson && p.onFree && (
+            <>
+              <span className="lab o">{CAT_COPY.llms}</span>
+              <button type="button" aria-pressed={p.filters.json} className={p.filters.json ? "on" : undefined} onClick={p.onJson}>
+                {CAT_COPY.json}
+                <span className="n">{p.counts.json}</span>
+              </button>
+              <button type="button" aria-pressed={p.filters.free} className={p.filters.free ? "on" : undefined} onClick={p.onFree}>
+                {CAT_COPY.free}
+                <span className="n">{p.counts.free}</span>
+              </button>
+            </>
+          )}
         </div>
         <div className="pg-pmeta">
           <span className="m">{meta}</span>
@@ -397,6 +474,36 @@ export function CatalogView(p: CatalogViewProps) {
           <Box on={p.filters.used} />
           <span className="nm">{CAT_COPY.used}</span>
         </button>
+        {p.onProvider && (
+          <>
+            <span className="lab o">{CAT_COPY.provider}</span>
+            {PROVIDER_LIST.map((pv) => {
+              const on = p.filters.providers.includes(pv.id);
+              return (
+                <button key={pv.id} type="button" className="row" role="checkbox" aria-checked={on} data-provider={pv.id} title={CAT_COPY.providerTitle(pv.name)} onClick={() => p.onProvider?.(pv.id)}>
+                  <Box on={on} />
+                  <span className="nm">{pv.name}</span>
+                  <span className="n">{p.counts.providers[pv.id]}</span>
+                </button>
+              );
+            })}
+          </>
+        )}
+        {llmsInPlay && p.onJson && p.onFree && (
+          <>
+            <span className="lab o">{CAT_COPY.llms}</span>
+            <button type="button" className="row" role="checkbox" aria-checked={p.filters.json} onClick={p.onJson}>
+              <Box on={p.filters.json} />
+              <span className="nm">{CAT_COPY.json}</span>
+              <span className="n">{p.counts.json}</span>
+            </button>
+            <button type="button" className="row" role="checkbox" aria-checked={p.filters.free} onClick={p.onFree}>
+              <Box on={p.filters.free} />
+              <span className="nm">{CAT_COPY.free}</span>
+              <span className="n">{p.counts.free}</span>
+            </button>
+          </>
+        )}
       </aside>
       <div className="pg-main" data-flush>
         <div className="pg-title">
@@ -437,9 +544,8 @@ function readPrefs(): Prefs {
   }
 }
 
-/** `appPrices` — the app's own models' per-run estimates by app id (the server page reads them: Qwen's swap, the writer's
- *  call), so the client never loads the writer's catalog for one number */
-export default function Catalog({ appPrices }: { appPrices?: Readonly<Record<string, number>> }) {
+/** PV1: every provider's models in one catalogue (the GPU worker's and the chat models' prices come with their rows) */
+export default function Catalog() {
   const phone = useIsPhone();
   const { all, curated } = useCatalogLists();
   const used = useUsedCounts();
@@ -458,13 +564,12 @@ export default function Catalog({ appPrices }: { appPrices?: Readonly<Record<str
     () => (all ? catalogRows(all, { used: used ?? undefined, stills, curatedOrder: curated?.map((e) => e.id) }) : []),
     [all, used, stills, curated],
   );
-  const apps = useMemo(() => appRows({ prices: appPrices, used: used ?? undefined, stills }), [appPrices, used, stills]);
   const fav = useModelFavourites();
-  const sections = useMemo(() => catalogSections(rows, apps, { favourites: fav.ids }), [rows, apps, fav.ids]);
+  const sections = useMemo(() => catalogSections(rows, { favourites: fav.ids }), [rows, fav.ids]);
   const favSet = useMemo(() => new Set(fav.ids ?? []), [fav.ids]);
   const counts = useMemo(() => filterCounts(rows), [rows]);
 
-  const [filters, setFilters] = useState<CatFilters>({ ins: [], outs: [], used: false });
+  const [filters, setFilters] = useState<CatFilters>(NO_FILTERS);
   // the view, the size and the Others section persist per screen on this device (README "Interactions": "The current
   // choice should persist per screen"); read after mount (the server renders the default)
   const [prefs, setPrefs] = useState<Prefs>({ layout: "grid", z: DEFAULT_Z, others: false });
@@ -516,7 +621,11 @@ export default function Catalog({ appPrices }: { appPrices?: Readonly<Record<str
       onIn={(t) => setFilters((f) => ({ ...f, ins: flip(f.ins, t) }))}
       onOut={(t) => setFilters((f) => ({ ...f, outs: flip(f.outs, t) }))}
       onUsed={() => setFilters((f) => ({ ...f, used: !f.used }))}
-      onClear={() => setFilters({ ins: [], outs: [], used: false })}
+      onClear={() => setFilters(NO_FILTERS)}
+      onProvider={(pv) => setFilters((f) => ({ ...f, providers: flip(f.providers, pv) }))}
+      onJson={() => setFilters((f) => ({ ...f, json: !f.json }))}
+      onFree={() => setFilters((f) => ({ ...f, free: !f.free }))}
+      onQuery={(q) => setFilters((f) => ({ ...f, q }))}
     />
   );
 }

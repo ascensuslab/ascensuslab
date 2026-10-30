@@ -4,7 +4,9 @@
 // the definition being edited (the source of truth — graph.ts reads it as nodes and wires), the board's selection and
 // folds, undo / redo, and everything the canvas reads beside it, each through the client cache:
 //   the workflow        GET /api/workflows/<id> (`builtin:<slug>`, an id or a slug) · `new` = a blank workflow ·
-//                       `?model=<id>` = a one-step workflow from a model (its own fields as the inputs)
+//                       `?model=<id>` = a one-step workflow from a model (its own fields as the inputs; PV1: `&advanced=1`
+//                       its advanced ones too — the Playground's Run's definition) · `?llm=<id>` (PV1) = a chat model's
+//                       one-step workflow (oneStep.ts llmDefinition over the llm node's ports for it — the LLM page's)
 //   the node kinds      GET /api/workflows?nodes=1 (each kind's base ports; the built-ins + yours for the Workflow node)
 //   a node's ports      GET /api/workflows?nodes=1&model=<id> | &worker=<id> — the EXACT ports of an LLM / Model / GPU
 //                       node for its pick (docs/WORKFLOWS.md §4 NN "Adaptive shape"; Daniel: "it can't even accept images
@@ -43,7 +45,7 @@ import {
   type ValidationError,
   type WorkflowDefinition,
 } from "@/lib/workflows/types";
-import type { CatalogEntry, CatalogModel, ModelInfoAnswer, ModelListAnswer } from "@/lib/models/types";
+import type { CatalogEntry, ModelInfoAnswer, ModelListAnswer } from "@/lib/models/types";
 import type { LlmModel } from "@/lib/workflows/llmCatalog";
 import { fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { lowestPrice, mediaKindOf } from "@/components/models/modelsView";
@@ -134,38 +136,11 @@ export const loadLlmCatalog = () => (llmCatalogP ??= import("@/lib/workflows/llm
 export const BLANK_NAME = "Untitled workflow";
 export const blankDefinition = (): WorkflowDefinition => ({ name: BLANK_NAME, version: 1, inputs: [], steps: [], outputs: [] });
 
-/** a model field → the input the Run sheet asks for (a one-step workflow from a model) */
-function inputFromField(f: CatalogModel["fields"][number]): InputSpec | null {
-  const base = { key: f.name, label: f.label || f.name, ...(f.required ? { required: true } : {}), ...(f.description ? { description: f.description.slice(0, 300) } : {}) };
-  const def = f.default;
-  switch (f.kind) {
-    case "upload":
-      return { ...base, type: f.accept === "video" ? "video" : f.accept === "audio" ? "audio" : f.accept === "image" ? "image" : "file" };
-    case "uploads":
-      return { ...base, type: "list", item: f.accept === "video" ? "video" : f.accept === "audio" ? "audio" : f.accept === "image" ? "image" : "file", ...(f.maxItems ? { maxItems: f.maxItems } : {}) };
-    case "text":
-    case "textarea":
-      return { ...base, type: "text", ...(f.maxLength ? { maxLength: f.maxLength } : {}), ...(typeof def === "string" && def ? { default: def } : {}) };
-    case "integer":
-    case "number":
-    case "slider":
-      if (f.options?.length) return { ...base, type: "select", options: f.options.map((o) => o.value), ...(def !== undefined ? { default: def } : {}) };
-      return { ...base, type: "number", ...(f.min !== undefined ? { min: f.min } : {}), ...(f.max !== undefined ? { max: f.max } : {}), ...(typeof def === "number" ? { default: def } : {}) };
-    case "boolean":
-      return { ...base, type: "boolean", ...(typeof def === "boolean" ? { default: def } : {}) };
-    case "select":
-      return { ...base, type: "select", options: (f.options ?? []).map((o) => o.value), ...(def !== undefined ? { default: def } : {}) };
-    default:
-      return { ...base, type: "json" };
-  }
-}
-/** "a model is a one-step workflow": its visible fields as inputs, one Model step, its kind as the output */
-export function modelDefinition(m: CatalogModel): WorkflowDefinition {
-  const fields = m.fields.filter((f) => !f.hidden && !f.advanced);
-  const inputs = fields.map(inputFromField).filter((x): x is InputSpec => !!x);
-  const step: StepSpec = { key: "run", kind: "model", title: `Model · ${m.name}`, with: { model: m.id, ...Object.fromEntries(inputs.map((i) => [i.key, `$inputs.${i.key}`])) } };
-  return { name: m.name.slice(0, 80), version: 1, inputs, steps: [step], outputs: [{ key: m.kind, from: `$steps.run.outputs.${m.kind}` }] };
-}
+/** "a model is a one-step workflow" — PV1 (2026-10-30): the definitions moved to src/lib/workflows/oneStep.ts (the
+ *  Playground's Run sends the same one); re-exported here for the editor's readers */
+import { llmDefinition, modelDefinition } from "@/lib/workflows/oneStep";
+import { llmPageFields } from "@/components/playground/llmPageView";
+export { inputFromField, llmDefinition, modelDefinition } from "@/lib/workflows/oneStep";
 
 /** an input spec as a field (a Workflow node's in-ports are its workflow's inputs) */
 export function fieldOfInput(i: InputSpec): FieldLike {
@@ -367,7 +342,7 @@ function writeDraft(id: string, version: number | null, def: WorkflowDefinition 
 
 
 
-export function useEditorState(params: { id: string; model?: string | null }) {
+export function useEditorState(params: { id: string; model?: string | null; llm?: string | null; advanced?: boolean }) {
   const router = useRouter();
   const [status, setStatus] = useState<EditorStatus>("loading");
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -412,7 +387,15 @@ export function useEditorState(params: { id: string; model?: string | null }) {
           if (params.model) {
             const info = await readModelInfo(params.model);
             if (!alive) return;
-            setCore({ def: modelDefinition(info.model), meta: EMPTY_META, dirty: true, past: [], future: [] });
+            setCore({ def: modelDefinition(info.model, { advanced: params.advanced === true }), meta: EMPTY_META, dirty: true, past: [], future: [] });
+          } else if (params.llm) {
+            // PV1: the LLM page's one-step workflow — the llm node's ports for that model (the page's fields)
+            const [shapes, cat] = await Promise.all([getNodeShapes({ model: params.llm }), loadLlmCatalog()]);
+            if (!alive) return;
+            const card = shapes.nodes.find((n) => n.kind === "llm" && !n.problems);
+            const m = cat.getLlmModel(params.llm);
+            if (!card || !m) throw new Error(`No LLM "${params.llm}" in the catalog.`);
+            setCore({ def: llmDefinition({ modelId: m.id, name: m.name }, llmPageFields(card.inputs)), meta: EMPTY_META, dirty: true, past: [], future: [] });
           } else setCore({ def: blankDefinition(), meta: EMPTY_META, dirty: true, past: [], future: [] });
           setStatus("ready");
           return;
@@ -438,7 +421,7 @@ export function useEditorState(params: { id: string; model?: string | null }) {
     return () => {
       alive = false;
     };
-  }, [params.id, params.model]);
+  }, [params.id, params.model, params.llm, params.advanced]);
 
   useEffect(() => {
     let alive = true;

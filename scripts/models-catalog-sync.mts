@@ -34,7 +34,8 @@ import { fileURLToPath } from "node:url";
 import { ATLAS_UA } from "@/lib/atlas";
 import { PRICING_LIST_URL, priceFromRecord } from "@/lib/models/pricingList";
 import { namesProvider, normalizeSchema, scrubProvider, scrubProviderName, unknownUiComponents } from "@/lib/models/schema";
-import type { CatalogEntry, ModelKind } from "@/lib/models/types";
+// PV1 (2026-10-30): the snapshot stores its entries without `provider` (catalog.ts sets it at load)
+import type { SnapshotEntry as CatalogEntry, ModelKind } from "@/lib/models/types";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);

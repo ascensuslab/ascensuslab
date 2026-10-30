@@ -8,7 +8,8 @@
 //     the Settings rows (a segmented control for a short enum and every switch, a menu for a long one, a number or a
 //     text box otherwise; "Sound" for the audio switch as README §5 writes it), the Seed (the dice);
 //   the footer's estimate ("≈ $0.76 a run") and the Output card's cost note from the real numbers ("A 12 s clip costs
-//     about $0.76 (12 × $0.0612). $16.34 left on your Atlas key: about 21 runs.") — a zero price is never shown;
+//     about $0.76 (12 × $0.0612). $16.34 left on your Atlas Cloud key: about 21 runs." — PV1: the key named by its
+//     provider) — a zero price is never shown;
 //   the tries (tryOf): a run of this version as the Runs strip and the stage show it (its id — the first 4 hex —, its
 //     state, its media at its shape), the status words (Idle / Generating / Finished just now / Finished · today), the
 //     Next chips per output kind;
@@ -18,7 +19,7 @@
 
 import type { CatalogModel, FieldSpec, ModelEstimate, PriceRow } from "@/lib/models/types";
 import { readRunParams } from "@/lib/models/types";
-import type { Job } from "@/lib/jobs";
+import { workflowRunOf, type Job } from "@/lib/jobs";
 import { fmtCost, fmtRate, mediaKindOf, optionLabel, visibleFields, controlOf, type FieldValue, type FormValues } from "@/components/models/modelsView";
 import { runShortId } from "@/lib/displayIds";
 
@@ -58,6 +59,8 @@ export const PG_COPY = {
   runs: "Runs",
   runsMeta: (n: number) => (n > 0 ? `${n} with this version` : "none yet"),
   allInHistory: "All in History",
+  /** PV1: a try's own run in History (its workflow run — /history/<run id>) */
+  openInHistory: "Open in History",
   open: (id: string) => `Open ${id}`,
   noPrice: "The price for this model is shown before it runs.",
   /** the switch's two words (README §5 "Sound On / Off") */
@@ -70,8 +73,9 @@ export const PG_COPY = {
  *  Prime's image-to-video, the account's video model) */
 export const UPSCALE_TARGET = "byteplus/video/upscaler";
 export const I2V_TARGET = "alibaba/wan-3.0-prime/image-to-video";
-/** README §5 "Use in a workflow" → a new one-step workflow in Workflows (the editor's /workflows/new?model=) */
-export const workflowFromModelHref = (catalogId: string): string => `/workflows/new?model=${encodeURIComponent(catalogId)}`;
+/** README §5 "Use in a workflow" → a new one-step workflow in Workflows (the editor's /workflows/new?model=) — PV1: with
+ *  `advanced=1`, the very definition the page's Run sends (oneStep.ts modelDefinition(m, { advanced: true })) */
+export const workflowFromModelHref = (catalogId: string): string => `/workflows/new?model=${encodeURIComponent(catalogId)}&advanced=1`;
 export const HISTORY_HREF = "/history";
 
 // ── the inputs panel ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -103,8 +107,9 @@ export type SettingRow = {
 };
 export type Panel = { prompt: FieldSpec | null; media: MediaGroup[]; settings: SettingRow[]; seed: FieldSpec | null };
 
-const isPromptName = (n: string) => /^(prompt|text)$/i.test(n);
-/** the Prompt box: the model's `prompt` (or `text`, a voice model's), else its first big text field */
+const isPromptName = (n: string) => /^(prompt|text|user)$/i.test(n);
+/** the Prompt box: the model's `prompt` (or `text`, a voice model's; PV1: `user`, a chat model's user message), else its
+ *  first big text field */
 export function promptFieldOf(fields: readonly FieldSpec[]): FieldSpec | null {
   const vis = visibleFields(fields);
   return vis.find((f) => controlOf(f) === "textarea" && isPromptName(f.name)) ?? vis.find((f) => controlOf(f) === "textarea") ?? null;
@@ -292,7 +297,7 @@ export function costNote(
   const unit = (tier?.unit ?? e.unit).toLowerCase();
   const rate = tier?.usd ?? (e.units > 0 ? e.usd / e.units : e.usd);
   const runs = balance && balance.usd > 0 ? Math.floor(balance.usd / e.usd) : 0;
-  const left = balance && balance.usd > 0 ? ` ${balance.text} left on your Atlas key${runs >= 1 ? `: about ${runs.toLocaleString("en-US")} run${runs === 1 ? "" : "s"}` : ""}.` : "";
+  const left = balance && balance.usd > 0 ? ` ${balance.text} left on your Atlas Cloud key${runs >= 1 ? `: about ${runs.toLocaleString("en-US")} run${runs === 1 ? "" : "s"}` : ""}.` : "";
   if (perSecond(unit)) {
     const n = countWord(e.units);
     const smart = durationOf(model, values) === -1;
@@ -302,8 +307,8 @@ export function costNote(
   if (perImage(unit)) {
     const pics = balance && balance.usd > 0 && rate > 0 ? Math.floor(balance.usd / rate) : 0;
     return pics >= 1
-      ? `${fmtRate(rate)} an image on your Atlas key: about ${pics.toLocaleString("en-US")} pictures with what’s left.`
-      : `${fmtRate(rate)} an image on your Atlas key.`;
+      ? `${fmtRate(rate)} an image on your Atlas Cloud key: about ${pics.toLocaleString("en-US")} pictures with what’s left.`
+      : `${fmtRate(rate)} an image on your Atlas Cloud key.`;
   }
   return `A run costs about ${fmtCost(e.usd)}.${left}`;
 }
@@ -311,6 +316,8 @@ export function costNote(
 // ── the tries (the Runs strip, the stage) ────────────────────────────────────────────────────────────────────────────
 export type TryState = "running" | "done" | "failed";
 export type OutKind = "video" | "image" | "audio";
+/** PV1: a chat model's try is text (the LLM page — llmPageView.llmTryOf) */
+export type TryKind = OutKind | "text";
 export type Try = {
   key: string;
   /** the id people copy: the run's first 4 hex (README "Interactions": a single-output run uses the run id alone) */
@@ -321,13 +328,24 @@ export type Try = {
   url: string | null;
   /** the blurred preview while it works: the run's first input file */
   preview: string | null;
-  kind: OutKind;
+  kind: TryKind;
   /** the shape: width / height */
   ar: number;
   startedAt: number;
   completedAt: number | null;
   /** a run of this page's model made with its params (Reuse can fill the form from it) */
   inputs: Record<string, unknown> | null;
+  /** PV1: the workflow run it belongs to (a Playground Run is a one-step workflow run — its card's id until the row
+   *  lands, then the row's params.workflow.runId); null = a row no workflow made */
+  runId: string | null;
+  /** PV1, a text try (the LLM page): the answer as it came, the JSON the step parsed, the tokens, the step's cost, the
+   *  finish reason, a failed run's words — absent on a media try */
+  text?: string | null;
+  json?: unknown;
+  tokens?: { in: number; out: number } | null;
+  usd?: number | null;
+  finish?: string | null;
+  error?: string | null;
 };
 
 const RATIO_RE = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/;
@@ -364,12 +382,16 @@ export function tryOf(j: Job, fallbackKind: OutKind): Try {
     startedAt: j.startedAt,
     completedAt: j.completedAt ?? null,
     inputs: run?.inputs ?? null,
+    // the page's own card (no row yet) is keyed by its run's id
+    runId: workflowRunOf(j.params)?.id ?? (dbId ? null : j.id),
   };
 }
+/** /history/<run id> — a try's own run in History (PV1) */
+export const runHistoryHref = (runId: string): string => `/history/${encodeURIComponent(runId)}`;
 /** a finished output the app's own rows made with this model (a Wan bar clip, an upscale) → a try (shown, not re-filled) */
 export function tryOfOutput(o: { id: string; url: string; video: boolean; createdAt: number }): Try {
   const kind: OutKind = o.video ? "video" : mediaKindOf(o.url) === "audio" ? "audio" : "image";
-  return { key: o.id, id: runShortId(o.id), dbId: o.id, state: "done", url: o.url, preview: null, kind, ar: shapeOf(kind, null), startedAt: o.createdAt, completedAt: o.createdAt, inputs: null };
+  return { key: o.id, id: runShortId(o.id), dbId: o.id, state: "done", url: o.url, preview: null, kind, ar: shapeOf(kind, null), startedAt: o.createdAt, completedAt: o.createdAt, inputs: null, runId: null };
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

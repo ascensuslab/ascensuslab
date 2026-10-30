@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
-import { getCatalogEntry } from "@/lib/models/catalog";
+import { getUnifiedEntry } from "@/lib/models/unified";
 import { FAV_WORDS, FavouritesRefusal, addFavourite, dbFavourites, favouriteIdRefusal, readFavourites, removeFavourite } from "@/lib/models/favourites";
 
 // Models — the user's favourites (AR4, 2026-10-24; docs/MODELS.md "Favourites + Others (AR4)"; the rules in
@@ -11,11 +11,13 @@ import { FAV_WORDS, FavouritesRefusal, addFavourite, dbFavourites, favouriteIdRe
 //   DELETE ?model=<id>        → { ok: true, available: true, ids }      (not starred → nothing changes)
 // The table missing (supabase/phase-bj-model-favourites.sql not applied yet) → 200 { available: false, ids: [] } (+ ok:
 // false and the words on a write): the app fails soft — the ★ says "not available yet", nothing throws, and no failed
-// request lands in the browser's console. An id the catalog does not hold (and not one of the app's own) → 400.
+// request lands in the browser's console. An id the one catalog does not hold (PV1: src/lib/models/unified.ts — a media
+// model, "llm:<id>", "worker:<id>") → 400.
 // Never cached.
 
 const NO_STORE = { "Cache-Control": "no-store" };
-const known = (id: string) => !!getCatalogEntry(id);
+/** PV1: any row of the one catalog — a media model, "llm:<id>" a chat model, "worker:<id>" a GPU worker (unified.ts) */
+const known = (id: string) => !!getUnifiedEntry(id);
 const answer = (a: Awaited<ReturnType<typeof readFavourites>>, write: boolean) =>
   NextResponse.json(
     a.available ? { ...(write ? { ok: true } : {}), ...a } : { ...(write ? { ok: false, error: FAV_WORDS.unavailable, detail: FAV_WORDS.unavailableDetail } : {}), ...a },

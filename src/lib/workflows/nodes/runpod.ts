@@ -131,7 +131,7 @@ export function gpuShapeFor(w: Record<string, unknown>): NodeShape {
   return {
     inputs,
     outputs: worker.outputs.map((o) => ({ ...o })),
-    model: { id: worker.id, name: worker.title },
+    model: { id: worker.id, name: worker.title, provider: "runpod" },
     ...(Object.keys(refused).length ? { refused } : {}),
   };
 }

@@ -15,7 +15,8 @@
 //   the estimate route's helper — estimableInputs (the inputs minus every one an error names);
 //   History's Reuse on a run — runHref ("/playground?run=<generationId>" since U4), readRunParam / withoutRunParam (the
 //     page reads the param once and takes it out of the address).
-// The provider is never named (docs/MODELS.md): nothing here prints a model's id or a provider URL.
+// The provider is named as data, the prose stays clean (PV1, 2026-10-30 — docs/MODELS.md "Providers (PV1)"): nothing here
+// prints a model's id or a provider URL; the one provider word is the missing key's (WORDS.noKey — whose key to add).
 
 import type { CatalogEntry, CatalogModel, FieldSpec, ModelEstimate, PriceRow } from "@/lib/models/types";
 import { readRunParams } from "@/lib/models/types";
@@ -29,7 +30,8 @@ export const WORDS = {
   pickSub: "The form is made from the model’s own inputs.",
   noRuns: "No runs yet — the agent’s and yours will show here",
   runsSub: "this model · newest first",
-  noKey: "No key saved · add one in Costs › Keys",
+  /** PV1 (2026-10-30): the key a media model runs on, named (runSheetView.noProviderKey's words for Atlas Cloud) */
+  noKey: "No Atlas Cloud key saved · add one in Costs › Keys",
   onKey: "on your key",
   failed: "failed · nothing charged",
   nothing: "nothing charged",

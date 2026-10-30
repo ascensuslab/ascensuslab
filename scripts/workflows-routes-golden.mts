@@ -49,6 +49,12 @@
 //      (n × Qwen 2.1 + n × Gemini 3.8 Flash); the Run body = ONE run with `items` (one per post: its photo), the shared
 //      inputs (her, her pictures, 80 / 1), concurrency 3 (2 for two posts), the note, no prompt → n children, each
 //      { ...inputs, photo }; the route's 101-item refusal still stands above the 50-post cap
+//   F′ PV1 (2026-10-30): POST /api/workflows/run-definition — an UNSAVED definition through THE ORDER (startRun): the dry run
+//      writes nothing, the run's createRun gets id / slug null + the EXPANDED definition + params { source: playground,
+//      model, provider } (the stamp; a provider not given = the one the steps bill), the card's id is the run's; every
+//      refusal (the body, a preset, a bad stamp, a definition that does not validate, the values) writes nothing; a
+//      missing key → 428 before createRun; the same definition saved and run by its id answers the same order / steps /
+//      estimate (the run route's F above unchanged); the route file (POST + maxDuration 300), its 401, the reserved slug
 //   Z  no answer of this golden names a provider or the GPU host (/atlas|openrouter|runpod/i)
 //   npx tsx scripts/workflows-routes-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 
@@ -74,6 +80,8 @@ const R = {
   presetOne: await import("@/app/api/workflows/presets/[id]/route"),
   exp: await import("@/app/api/workflows/export/[id]/route"),
   imp: await import("@/app/api/workflows/import/route"),
+  // PV1
+  runDef: await import("@/app/api/workflows/run-definition/route"),
 };
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
@@ -665,6 +673,7 @@ const enc = encodeURIComponent;
     presetOne: ["DELETE"],
     exp: ["GET"],
     imp: ["POST"],
+    runDef: ["POST", "maxDuration"],
   };
   for (const [k, names] of Object.entries(want) as [keyof typeof R, string[]][]) {
     const got = Object.keys(R[k]).filter((x) => x !== "default").sort();
@@ -674,6 +683,8 @@ const enc = encodeURIComponent;
   check("A runs/[id]: maxDuration 30 (the GET's 10 s nudge)", (R.runOne as Any).maxDuration === 30 && H.RUN_NUDGE_MS === 10_000);
   check("A continue: maxDuration 30 (continueRun's 20 s)", (R.cont as Any).maxDuration === 30 && H.CONTINUE_BUDGET_MS === 20_000);
   check("A the run's own advance: 120 s", H.RUN_ADVANCE_MS === 120_000);
+  check("A run-definition (PV1): maxDuration 300, and its segment is a reserved slug (no saved workflow is named like it)",
+    (R.runDef as Any).maxDuration === 300 && T.RESERVED_SLUGS.includes("run-definition"));
 }
 
 // ── B no session → 401, nothing else touched ──────────────────────────────────────────────────────────────────
@@ -699,6 +710,7 @@ const enc = encodeURIComponent;
     ["DELETE /api/workflows/presets/[id]", () => R.presetOne.DELETE(req(`/api/workflows/presets/${PRESET_ID}`, "DELETE"), ctxOf(PRESET_ID))],
     ["GET /api/workflows/export/[id]", () => R.exp.GET(req("/api/workflows/export/builtin:video"), ctxOf("builtin:video"))],
     ["POST /api/workflows/import", () => R.imp.POST(req("/api/workflows/import", "POST", undefined, JSON.stringify(EI.exportWorkflow(LLM_ONLY))))],
+    ["POST /api/workflows/run-definition", () => R.runDef.POST(req("/api/workflows/run-definition", "POST", { definition: LLM_ONLY, inputs: { topic: "x" } }))],
   ];
   for (const [name, run] of cases) {
     reset();
@@ -1876,6 +1888,80 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA }, dryRun: true }));
   check("K nothing missing → the dry run carries no `missing`", r.status === 200 && !("missing" in r.body), r.body);
   H.setWorkflowRouteDeps(engine as Any);
+}
+
+// ── F′ PV1 (2026-10-30): POST /api/workflows/run-definition — an unsaved definition through THE ORDER ─────────────────
+{
+  H.setWorkflowRouteDeps(engine as Any);
+  const defReq = (body: unknown, raw?: string) => R.runDef.POST(req("/api/workflows/run-definition", "POST", raw === undefined ? body : undefined, raw));
+  const STAMP = { model: "google/gemini-3.8-flash", provider: "openrouter" };
+  missingNow = [];
+  reset();
+  let r = await read(defReq({ definition: LLM_ONLY, inputs: { topic: "a beach" }, dryRun: true, stamp: STAMP }));
+  check("F′ dryRun → 200 { dryRun, workflow (ref null, the definition's name), inputs, order, steps, estimate }; NOTHING created or advanced",
+    r.status === 200 && r.body.dryRun === true && r.body.workflow.ref === null && r.body.workflow.name === "Captions" && same(r.body.inputs, { topic: "a beach" }) &&
+    same(r.body.order, ["write"]) && r.body.estimate.usd === 0.01 && !has("createRun") && !has("advanceRun") && calls.create.length === 0, r.body);
+  const dryDef = r.body;
+  reset();
+  r = await read(runReq(LLM_ID, { inputs: { topic: "a beach" }, dryRun: true }));
+  check("F′ the same definition saved and run by its id: the same inputs / order / steps / estimate (the run route unchanged), only the ref differs",
+    r.status === 200 && r.body.workflow.ref === LLM_ID && same({ ...dryDef, workflow: null }, { ...r.body, workflow: null }), { def: dryDef, saved: r.body });
+
+  reset();
+  const RID = "d0000000-0000-4000-8000-0000000000f1";
+  r = await read(defReq({ definition: LLM_ONLY, inputs: { topic: "a beach" }, id: RID.toUpperCase(), note: " try ", stamp: STAMP }));
+  const cd = calls.create[0];
+  check("F′ the run: THE ORDER (validate → values → estimate → keys → createRun → advanceRun), no workflow read by ref",
+    r.status === 200 && at(`validate:${UID}`) < at("presetValues:run") && at("presetValues:run") < at("estimate:0") && at("estimate:0") < at("createRun") && at("createRun") < at("advanceRun:") &&
+    !has("resolve:") && !has("getWorkflow"), log);
+  check("F′ createRun: id / slug null, the definition's name + version, the EXPANDED definition, the card's id, params { source: playground, note, characterId, model, provider }",
+    !!cd && cd.workflow.id === null && cd.workflow.slug === null && cd.workflow.name === "Captions" && cd.workflow.version === 1 && same(cd.workflow.definition.steps.map((s: Any) => s.key), ["write"]) &&
+    cd.id === RID && same(cd.inputs, { topic: "a beach" }) && cd.presetId === null &&
+    same(cd.params, { source: "playground", note: "try", characterId: null, model: "google/gemini-3.8-flash", provider: "openrouter" }), cd);
+  check("F′ the answer { id (the card's), status, workflow (ref null), steps, counts, estimate, advanced }",
+    r.body.id === RID && r.body.workflow.ref === null && r.body.workflow.name === "Captions" && Array.isArray(r.body.steps) && r.body.advanced === true && st.runs.has(RID), r.body);
+  reset();
+  r = await read(defReq({ definition: LLM_ONLY, inputs: { topic: "x" }, stamp: { model: "google/gemini-3.8-flash" } }));
+  check("F′ a stamp without its provider → the one the steps bill (an llm step: openrouter)", r.status === 200 && calls.create[0]?.params.provider === "openrouter" && calls.create[0]?.params.model === "google/gemini-3.8-flash", calls.create[0]?.params);
+  reset();
+  r = await read(defReq({ definition: LLM_ONLY, inputs: { topic: "x" } }));
+  check("F′ no stamp → params { source: playground, … } with the billed provider, no model", r.status === 200 && same(calls.create[0]?.params, { source: "playground", note: null, characterId: null, provider: "openrouter" }), calls.create[0]?.params);
+
+  for (const [name, body, raw] of [
+    ["a body that is not an object", undefined, "[1,2]"],
+    ["no definition", { inputs: { topic: "x" } }, undefined],
+    ["a definition that is not an object", { definition: "Captions" }, undefined],
+    ["a preset", { definition: LLM_ONLY, presetId: PRESET_ID }, undefined],
+    ["a stamp that is not an object", { definition: LLM_ONLY, stamp: "gemini" }, undefined],
+    ["a stamp's provider that is not one", { definition: LLM_ONLY, stamp: { model: "x", provider: "nope" } }, undefined],
+    ["a stamp's model over 200", { definition: LLM_ONLY, stamp: { model: "m".repeat(201) } }, undefined],
+    ["the run's shape (inputs a list)", { definition: LLM_ONLY, inputs: [] }, undefined],
+  ] as [string, Obj | undefined, string | undefined][]) {
+    reset();
+    const x = await read(defReq(body, raw));
+    check(`F′ ${name} → 400, nothing read, nothing created`, x.status === 400 && !has("validate") && !has("createRun") && calls.create.length === 0, x.body);
+  }
+  reset();
+  r = await read(defReq({ definition: BROKEN_DEF, inputs: { topic: "x" }, stamp: STAMP }));
+  check("F′ a definition that does not validate → 400 notValid + the problems' paths, nothing created", r.status === 400 && r.body.error === T.WORKFLOW_WORDS.notValid(1) && r.body.errors[0].path === "steps[0].with.prompt" && calls.create.length === 0, r.body);
+  reset();
+  r = await read(defReq({ definition: LLM_ONLY, inputs: {}, stamp: STAMP }));
+  check("F′ a value missing → 400 with the path, nothing created", r.status === 400 && same(r.body.errors.map((e: Any) => e.path), ["inputs.topic"]) && calls.create.length === 0, r.body);
+  reset();
+  r = await read(defReq({ definition: LLM_ONLY, inputs: { topic: "x" }, id: RID, stamp: STAMP }));
+  const again = await read(defReq({ definition: LLM_ONLY, inputs: { topic: "x" }, id: RID, stamp: STAMP }));
+  check("F′ the same card id sent twice → 409, one run", r.status === 200 && again.status === 409 && st.runs.size === 1, again.body);
+
+  reset();
+  keysAsked.length = 0;
+  missingNow = ["openrouter"];
+  r = await read(defReq({ definition: LLM_ONLY, inputs: { topic: "x" }, stamp: STAMP }));
+  check("F′ the OpenRouter key missing → 428 { error, code no_openrouter_key, missing } BEFORE createRun, nothing advanced",
+    r.status === 428 && r.body.code === "no_openrouter_key" && same(r.body.missing, ["openrouter"]) && same(keysAsked[0], ["openrouter"]) && !has("createRun") && !has("advanceRun"), r.body);
+  reset();
+  r = await read(defReq({ definition: LLM_ONLY, inputs: { topic: "x" }, stamp: STAMP, dryRun: true }));
+  check("F′ … and its dry run names it (missing), 200, nothing created", r.status === 200 && same(r.body.missing, ["openrouter"]) && !has("createRun"), r.body);
+  missingNow = [];
 }
 
 // ── Z no provider's name in any answer ────────────────────────────────────────────────────────────────────────

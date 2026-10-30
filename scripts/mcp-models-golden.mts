@@ -14,7 +14,12 @@
 //      wait_for_job's hint on a running run
 //   G  atlas.ts weekSpendByKey counts a run row; guard.ts rowSpendUsd on a run row completed / failed / running
 //   H  presign_upload takes audio/* (≤ 50 MB, uploads only) — a run_model voice track need not be a data: URI
-//   Z  no answer of this golden names the provider (every model-tool answer whole; a run row's own fields)
+//   P  PV1 (2026-10-30): list_models { provider } (the default as before + provider "atlas"; openrouter: the curated
+//      language models, all: 375, query; runpod: the worker; any), model_info on a language model (its inputs, run_with =
+//      run_workflow + the one-step definition) / a bare id / the worker / an unknown llm: id, run_model refusing a language
+//      model and the worker in words, before anything
+//   Z  no answer of this golden names the provider (every model-tool answer whole; a run row's own fields) — PV1: but as
+//      data (a `provider` field, the provider enum)
 //   npx tsx scripts/mcp-models-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 
 // throwaway config, set before anything reads it — nothing here is a real key
@@ -167,7 +172,7 @@ const HIDDEN_FIELDS = (id: string): FieldSpec[] => [
 ];
 function entry(id: string, over: Partial<CatalogEntry>): CatalogEntry {
   return {
-    id, name: id, profile: "", kind: "video", task: "image-to-video", family: "", vendor: "acme", tags: [], developer: false,
+    provider: "atlas", id, name: id, profile: "", kind: "video", task: "image-to-video", family: "", vendor: "acme", tags: [], developer: false,
     price: { category: "output_duration", label: "Billed by output duration", lowestText: "", discount: 1, rows: [] },
     schemaUrl: "", exampleUrl: null, readmeUrl: null, coverUrl: null, ...over,
   };
@@ -392,7 +397,8 @@ const FILE_AUDIO_PLACEHOLDER = (m: typeof models): unknown =>
   check("A entryView by default: the cheapest tier only; tiers: true adds every tier", !("tiers" in (models.entryView(E_VID) as Any).price) &&
     (models.entryView(E_VID, { tiers: true }) as Any).price.tiers.length === 2);
   const lv = models.entryView(FILLERS[0], { long: true }) as Any;
-  check("A entryView long: the cheapest tier only, no profile / tags / family", same(Object.keys(lv), ["id", "name", "kind", "task", "price", "developer"]) &&
+  // PV1: + provider (as data) after the id
+  check("A entryView long: the cheapest tier only, no profile / tags / family", same(Object.keys(lv), ["id", "provider", "name", "kind", "task", "price", "developer"]) &&
     same(lv.price, { from_usd: 0.01, unit: "/pic", text: "", billed: "Billed per image" }), lv);
   const fv = models.fieldView(M_VID.fields[5]) as Any;
   check("A fieldView: an uploads slot (accept, min/maxItems, itemObject, description)",
@@ -433,7 +439,9 @@ const FILE_AUDIO_PLACEHOLDER = (m: typeof models): unknown =>
     ...Object.entries(t.inputSchema.properties ?? {}).filter(([, p]: Any) => !(p.description ?? "").trim() || p.description.length < 15).map(([k]) => `${t.name}.${k}`),
   ]);
   check("B every tool and every input field is described", bare.length === 0, bare);
-  check("B no provider name anywhere in tools/list (names, titles, descriptions, schemas)", !PROVIDER.test(JSON.stringify(list)), JSON.stringify(list).match(/.{40}atlas.{40}/i)?.[0]);
+  // PV1: none outside list_models' `provider` enum (the provider named as data — the words stay clean)
+  const listed = JSON.stringify(list).replace(/"enum":\["atlas","openrouter","runpod","any"\],"default":"atlas"/g, "");
+  check("B no provider name anywhere in tools/list (names, titles, descriptions, schemas) — none outside the provider enum (PV1)", !PROVIDER.test(listed), listed.match(/.{40}atlas.{40}/i)?.[0]);
   const t = (n: string) => tools.find((x) => x.name === n);
   check("B list_models / model_info read-only; run_model like generate_video",
     t("list_models").annotations?.readOnlyHint === true && t("model_info").annotations?.readOnlyHint === true &&
@@ -728,8 +736,9 @@ const RUN_ROW = (over: Obj = {}): Row => ({
 });
 /** the fields of a job view a model run owns — none may name the provider (cost.atlas_usd and the stored params are
  *  every row's, not this slice's: docs/MODELS.md §5 C names them) */
-const runFields = (v: Any) => JSON.stringify({ kind: v.kind, model: v.model, run: v.run, job_ref: v.job_ref, label: v.label, output_urls: v.output_urls, hint: v.hint,
-  job: v.job ? { model: v.job.model, prompt: v.job.prompt, jobRef: v.job.jobRef, run: v.job.params?.run } : null });
+// PV1: the run's `provider` is data (who served it) — left out of the words checked here
+const runFields = (v: Any) => JSON.stringify({ kind: v.kind, model: v.model, run: v.run ? { ...v.run, provider: undefined } : v.run, job_ref: v.job_ref, label: v.label, output_urls: v.output_urls, hint: v.hint,
+  job: v.job ? { model: v.job.model, prompt: v.job.prompt, jobRef: v.job.jobRef, run: v.job.params?.run ? { ...v.job.params.run, provider: undefined } : v.job.params?.run } : null });
 {
   const db = fixture();
   const wan = { id: "d0000000-0000-4000-8000-000000000002", user_id: UID, status: "completed", mode: "video", model: "alibaba/wan-3.0/reference-to-video",
@@ -834,11 +843,66 @@ const runFields = (v: Any) => JSON.stringify({ kind: v.kind, model: v.model, run
   await h.close();
 }
 
+// ── P. PV1 (2026-10-30): the providers named as data — list_models { provider }, model_info / run_model on a language
+//    model and on the GPU worker ──────────────────────────────────────────────────────────────────────────────────
+{
+  const { listLlmModels } = await import("@/lib/workflows/llmCatalog");
+  const eqc = (name: string, got: unknown, want: unknown) => check(name, same(got, want), { got, want });
+  const db = fixture();
+  reset();
+  const h = await harness(db);
+  const tl = ((await h.client.listTools()).tools as Any[]).find((x) => x.name === "list_models");
+  eqc("P list_models takes provider: atlas · openrouter · runpod · any, default atlas (still three tools)", [tl.inputSchema.properties.provider.enum, tl.inputSchema.properties.provider.default, ((await h.client.listTools()).tools as Any[]).length], [["atlas", "openrouter", "runpod", "any"], "atlas", 3]);
+  const def = sc(await h.call("list_models"));
+  eqc("P the default answer: the media models as before (the same ids, count, curated set), each with provider \"atlas\"",
+    [def.models.map((m: Any) => m.id), def.count, def.models.every((m: Any) => m.provider === "atlas"), def.models.every((m: Any) => Object.keys(m)[1] === "provider")],
+    [[VID, "realstagram/image-upscaler", VOICE, LIP, ODD], 5, true, true]);
+  const or = sc(await h.call("list_models", { provider: "openrouter" }));
+  const cur = listLlmModels().map((m) => `llm:${m.id}`);
+  eqc("P provider openrouter: the curated language models (llm:<id>, provider openrouter, kind llm), no media model asked for",
+    [or.models.map((m: Any) => m.id), or.models.every((m: Any) => m.provider === "openrouter" && m.kind === "llm"), or.curated, calls.list.length], [cur, true, true, 1]);
+  const gem = or.models.find((m: Any) => m.id === "llm:google/gemini-3.8-flash");
+  eqc("P a language model's entry: name, vendor, context, reads, json, price per 1M in / out, free, its curated note",
+    [gem.name, gem.vendor, gem.context, gem.reads, gem.json, gem.price, gem.free, typeof gem.curated_note], ["Gemini 3.8 Flash", "Google", 1048576, ["text", "image", "video", "audio"], true, { in_per_m: 0.75, out_per_m: 3.75 }, false, "string"]);
+  const orAll = sc(await h.call("list_models", { provider: "openrouter", all: true }));
+  eqc("P openrouter + all: every listable language model (375)", [orAll.count, orAll.curated], [listLlmModels({ all: true }).length, false]);
+  const orQ = sc(await h.call("list_models", { provider: "openrouter", all: true, query: "claude" }));
+  eqc("P openrouter + query: every word in the id / name / vendor", orQ.count > 0 && orQ.models.every((m: Any) => /claude/i.test(`${m.id} ${m.name} ${m.vendor}`)), true);
+  const rp = sc(await h.call("list_models", { provider: "runpod" }));
+  eqc("P provider runpod: the GPU worker (worker:qwen21-bfs — run with generate_image)", rp.models.map((m: Any) => [m.id, m.provider, m.kind, m.run_with]), [["worker:qwen21-bfs", "runpod", "gpu", "generate_image"]]);
+  const any = sc(await h.call("list_models", { provider: "any" }));
+  eqc("P provider any: the media models, then the language models, then the worker", [any.count, any.models.slice(5).map((m: Any) => m.provider)], [5 + cur.length + 1, [...cur.map(() => "openrouter"), "runpod"]]);
+  const anyVid = sc(await h.call("list_models", { provider: "any", kind: "video" }));
+  eqc("P provider any + a media kind: the media models only (a language model has no media kind)", anyVid.models.every((m: Any) => m.provider === "atlas"), true);
+  // model_info on a language model: its view, its inputs (the llm node's ports for it) and run_with — the one-step workflow
+  const mi = sc(await h.call("model_info", { model: "llm:google/gemini-3.8-flash" }));
+  const steps = mi.run_with?.definition?.steps as Any[];
+  eqc("P model_info on a language model: the entry, its inputs (user required; pictures / clip / sound by what it reads), run_with = run_workflow + the one-step definition",
+    [mi.id, mi.provider, mi.inputs.map((f: Any) => f.name), mi.inputs.find((f: Any) => f.name === "user")?.required, mi.run_with.tool, steps.map((s) => [s.kind, s.with.model, s.with.user]), mi.run_with.definition.outputs.map((o: Any) => o.key)],
+    ["llm:google/gemini-3.8-flash", "openrouter", ["system", "user", "images", "video", "audio", "maxSeconds", "temperature", "max_tokens", "seed", "reasoning", "response_format"], true, "run_workflow", [["llm", "google/gemini-3.8-flash", "$inputs.user"]], ["text", "json"]]);
+  const bare = sc(await h.call("model_info", { model: "google/gemini-3.8-flash" }));
+  eqc("P model_info on a bare language-model id (no media model has it) → the same answer", [bare.id, bare.run_with?.tool], ["llm:google/gemini-3.8-flash", "run_workflow"]);
+  const wk = sc(await h.call("model_info", { model: "worker:qwen21-bfs" }));
+  eqc("P model_info on the GPU worker: its entry and how it runs (generate_image)", [wk.id, wk.provider, wk.name, /generate_image/.test(wk.how)], ["worker:qwen21-bfs", "runpod", "Face swap · Qwen 2.1", true]);
+  const unk = await h.call("model_info", { model: "llm:nope/none" });
+  eqc("P model_info on an unknown llm: id → refused, pointing at list_models { provider }", [unk.isError, /list_models \{ provider: "openrouter" \}/.test(text(unk))], [true, true]);
+  reset();
+  const rl = await h.call("run_model", { model: "llm:google/gemini-3.8-flash", inputs: { user: "hi" } });
+  eqc("P run_model on a language model → refused in words pointing at run_workflow (model_info's run_with); nothing validated, no guard, no key, no write",
+    [rl.isError, /run_workflow/.test(text(rl)) && /run_with/.test(text(rl)), at("validate") < 0 && at("guard:") < 0 && at("key:") < 0 && nothingAfter(db)], [true, true, true]);
+  const rb = await h.call("run_model", { model: "google/gemini-3.8-flash", inputs: {} });
+  const rw = await h.call("run_model", { model: "worker:qwen21-bfs", inputs: {} });
+  eqc("P run_model on a bare language-model id → the same words; on the worker → generate_image", [rb.isError && /run_workflow/.test(text(rb)), rw.isError && /generate_image/.test(text(rw))], [true, true]);
+  eqc("P the refusals and the views name no provider in their words (the provider only as data)", [text(rl), text(rw)].every((t) => !PROVIDER.test(t.replace(/"provider":"(?:atlas|openrouter|runpod)"/g, ""))), true);
+  await h.close();
+}
+
 // ── Z. no answer names the provider ──────────────────────────────────────────────────────────────────────────────
 {
   const modelAnswers = answers.filter((a) => (models.MODEL_TOOL_NAMES as readonly string[]).includes(a.tool) || a.tool.includes("run fields"));
   // the fixture's voice called "Atlas — deep" is a product's voice, not the provider (schema.ts's rule)
-  const named = modelAnswers.filter((a) => PROVIDER.test(a.text.replace(/Atlas — /g, "")));
+  // PV1: a `provider` field names who serves a model, as data — the one place a name may appear
+  const named = modelAnswers.filter((a) => PROVIDER.test(a.text.replace(/Atlas — /g, "").replace(/\\?"provider\\?"\s*:\s*\\?"(?:atlas|openrouter|runpod|any)\\?"/g, "").replace(/\\?"enum\\?":\[[^\]]*\]/g, "")));
   check(`Z none of the ${modelAnswers.length} model-tool answers names the provider`, modelAnswers.length > 40 && named.length === 0,
     named.map((a) => `${a.tool}: ${a.text.match(/.{50}atlas.{50}/i)?.[0]}`));
 }

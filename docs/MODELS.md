@@ -129,6 +129,18 @@ back where the user needs them — Costs › Keys' sections (Atlas Cloud · Open
 no-key words ("No OpenRouter key on this account — add one in Costs › Keys.", the run route's 428 `missing`, the MCP's
 `no_openrouter_key:` / `no_runpod_key:`) and Costs' per-provider split. The media key's MCP code stays `no_key`, the MCP key
 tools' `provider` argument never names it (absent = the media key), and the engine's other words keep the scrub.
+**PV1 (2026-10-30 — "Providers (PV1)" below; Daniel: "it needs to show if it's from OpenRouter or from Atlas … trackable and
+visible if I want to, not necessarily always visible"):** the rule is now **named as data, the prose stays clean**. Every
+catalog row carries `provider` (`src/lib/providers.ts` — `CatalogEntry.provider: "atlas"`, set at load), every adaptive node's
+shape its `model.provider`, a Playground run its `params.provider`. The names appear in: the Playground's quiet badge
+(`.pg-prov` beside the price, "Served by OpenRouter" on hover) and its Provider filter, a model page's crumb chip, a run's
+details (History's step: "Gemini 3.8 Flash · OpenRouter", "Provider · Atlas Cloud"), the History lightbox's "Provider" row,
+the key words ("on your Atlas Cloud key", "No Atlas Cloud key saved · add one in Costs › Keys", Costs' "Left on your Atlas
+Cloud key"), and the MCP's `provider` field / `list_models` enum. They do NOT appear on Feed cards, editor node headers,
+the step list's kinds, the catalog's own texts (names, descriptions, readmes — `scrubProvider` stays) nor the engine's and
+the agent's words (`clean` / `noProvider` stay — a node's estimate says "· your Atlas Cloud key", the routes answer "· your
+key"). `agentModelId` / `ownModelPrefix` stay: the brand's prefix is the agent-facing id of the provider's own models, not a
+disguise (docs/BRAND.md).
 
 ## 4. Gates
 tsc 0 · lint 0 · `wan:golden` 7/7 byte for byte · every existing golden green · `models:golden`, `models:run-golden`,
@@ -606,6 +618,9 @@ every section (an empty one hides; nothing anywhere → "No model matches these 
 showing 10"); the filter counts stay the catalog's. The list view has the same sections. The phone: the same, two across.
 **The view tools float (VT3, 2026-10-26 — Daniel: "in playground put the + − and view to the bottom right same way that it works in other tabs"):** the grid / list toggle and − / + are no longer in the catalogue's title row ("Models" + the meta only) — they sit in the shell's corner control bottom-right (`Catalog.tsx` `CatalogTools` through `useViewTools`, desktop only): the view glyph (the state) · | · − · + (the grid only; − at 9 across and + at 5 dim); the view and the size are kept in `rs.playground.catalog` as before; the main column keeps 68 px at its foot.
 
+**PV1 (2026-10-30):** `appModels.ts` is gone — the GPU worker (`worker:qwen21-bfs`, "Face swap · Qwen 2.1") and every chat model
+(`llm:<id>`) are rows of the one catalog (`src/lib/models/unified.ts`; "Providers (PV1)" below); the paragraph after this one is
+AR4's record.
 **The important set = DATA**, one file: `src/lib/models/important.json` (`ids`, in order — Daniel edits it). A catalog id, or the
 app's own models: `worker:qwen21-bfs` (Qwen 2.1 BFS — the GPU worker) and `llm:google/gemini-3.8-flash` (the writer), described in
 `src/lib/models/appModels.ts` (name, capability, "for" line, where a click goes, the unit). They are not catalog entries: their tiles
@@ -670,3 +685,90 @@ workflow, `builtin:image-edit` (docs/WORKFLOWS.md), on the user's own key; their
 - **The price** is the dry run's QP1 quote on the model + the chosen settings (`src/lib/workflows/quote.ts` resolves the step's
   `model` and `inputs` from the run's inputs). The pictures are not in the quote's body (they come from the character step), so
   Grok's per-picture charge is added by the Studio in words; the row the run makes records the real charge.
+
+## Providers (PV1, 2026-10-30)
+Daniel, 2026-10-30: "in the playground section there's a lot of models … do the same thing with OpenRouter … have multiple providers
+in the playground … it needs to show if it's from OpenRouter or from Atlas … everything needs to be reproducible with workflows … we
+input the images, we describe them with an OpenRouter LLM, and then we generate with Atlas." Decisions (final): the provider names
+QUIET (a badge + a filter in the Playground; named in History and a run's details; Feed cards and editor node headers keep model
+names only); a Playground Run IS a one-step workflow run; the LLM list = the curated seven as tiles + Others with search and filters
+over all of them. Design: the plan's "Slice PV1"; log `docs/changes/2026-10-30-providers-catalog.md` (+ `opus5-changes/2026-10-30-
+providers-catalog/`, untracked). Builds on PK1 (`docs/PROVIDER_KEYS.md` — the registry `src/lib/providers.ts`, every key per user).
+
+**One catalog** — `src/lib/models/unified.ts` (server): `listUnified({ all?, vertical?, kind?, query?, providers? })` = the media
+models (`listCatalog` — Atlas Cloud; the curated set, every one with `all`), then the chat models (`llmCatalog.listLlmModels` —
+OpenRouter; the curated seven, every listable one with `all`: 375 — the snapshot's 385 less the 10 that make pictures), then the GPU
+workers (`runpod.json` — RunPod), each an `AnyEntry` with its `provider` (`types.ts`: `CatalogEntry` · `LlmEntry` {`id` "llm:<model
+id>", `modelId`, name, vendor, context, vision / video / audio, structuredOutputs, free, pricing per 1M, curated?, tags} ·
+`GpuEntry` {`id` "worker:<id>", "Face swap · Qwen 2.1", out image, href the Studio's Image, usdPerImage}). `kind` llm / gpu / a
+media kind narrows to that provider's rows; `vertical` is the media curation's. `getUnifiedEntry(key)` by the key's prefix
+(`providers.ts providerOfKey`). **The row keys** keep the prefixes the favourites table, `important.json` and the "used" counts
+already speak — a catalog id, `llm:<id>`, `worker:<id>` (no migration). `GET /api/models?providers=all|atlas,openrouter,runpod`
+(+ `all`, `kind`, `vertical`, `q`) → `UnifiedListAnswer` (`pricesAsOf` the media list's, `llmPricesAsOf` the chat models'); without
+`providers` the route's code is unchanged (`listCatalog`; its entries now carry `provider: "atlas"`). `listCatalog` and its readers
+(the editor's picker, search, charactersUses, the builtins, openRuns) are untouched. The favourites route's `known` =
+`getUnifiedEntry` (any chat model can be starred).
+
+**The Playground catalogue** (`catalogView.ts` → `Catalog.tsx`; reads `?providers=all` / `&all=1`): a row (`CatRow`) has
+`provider`, `kind`, `developer`, `usedKey`, `external` (was AR4's `app` — the face swap's tile opens the Studio) and, for a chat
+model, `llm` {context, json, free, inPerM, outPerM}; `rowOf` dispatches to the media mapper, `llmRowOf` ("$0.75 / 1M in · $3.75 / 1M
+out · your key", a free one "free · your key", the text glyph, its curated note as the line under the name, its page
+`/playground/llm/<id>`) or `gpuRowOf` ("≈ $0.064 / image · your key"). Every row is "· your key" (the app's "· app" and `Billed`
+are gone). The curated order = the media curation, then the curated seven, then the worker. The filters add **Provider** (one row
+per provider, its count; none on = every one), **Language models** (JSON answers · Free — shown while a chat model is in play) and a
+**search box on the Others head** (desktop and phone; a word filters every section and opens Others); the counts add the providers,
+Text out, JSON and Free; Output gains Text. A small badge (`.pg-prov`, `data-provider`, its title "Served by …") sits beside each
+tile's and list row's price. A media model's page gets the crumb chip ("… · Atlas Cloud"; the phone's id row a small one). The
+cost note names its key ("$16.34 left on your Atlas Cloud key").
+
+**The LLM page** `/playground/llm/<model id>` (`[...id]/page.tsx` → `LlmModelPage.tsx`; the pure parts `llmPageView.ts`): the
+model page's frame. The fields are the llm node's OWN ports for the model (`GET /api/workflows?nodes=1&model=<id>` →
+`llmPageFields`: less `model` / `parts` / `vars` / `usdOnRow`, the clip cap only when it watches video) drawn by `InputsPanel`'s
+`panelOf` (`user` the Prompt slot, `system` the first Settings row, pictures / clip / sound the media groups, the numbers, the Seed,
+reasoning a seg, `response_format` a mono JSON box); the footer's estimate `llmEstimateLine` ("≈ $0.003 a call · on your OpenRouter
+key" — `src/lib/workflows/llmEstimate.ts`, the node's own rule without the catalog's JSON); the answer on a `TextStage` (pre-wrap;
+the parsed JSON in mono; Copy; callView's facts line "finish stop · 1210 → 14 tokens · $0.0042"; Open in History); the Runs strip
+of text tiles (`usePlaygroundRuns.ts`: the user's `workflow_runs` with `params.source = "playground"` and `params.model = <id>`,
+the newest 60, + their one `workflow_steps` row; Realtime on both tables, a step re-selected on its event); the crumb "Models ›
+Google › Gemini 3.8 Flash ★ › google/gemini-3.8-flash · OpenRouter"; "Use in a workflow" → `/workflows/new?llm=<id>`. A sound
+must already be on our storage (the app uploads pictures and clips; a clip's sound is taken) — said in words.
+
+**Runs through the engine** — a Playground Run is a ONE-STEP WORKFLOW run: `src/lib/workflows/oneStep.ts` `modelDefinition(m,
+{ advanced })` (the model's visible fields as inputs — the advanced ones with `advanced`, the Run's; `inputFromField` makes Wan's
+`refers [{url, type}]` and a sound slot `json`, a file input taking own-storage URLs only) / `llmDefinition(m, fields)` (one `llm`
+step, `text` + `json` out) → `client.runDefinition` → **`POST /api/workflows/run-definition`** (`handlers.ts runDefinitionRoute`:
+`{ definition, inputs?, id?, note?, characterId?, dryRun?, stamp?: { model, provider } }` → the run route's own order, factored as
+`startRun`; no workflow id or slug — the MCP's `run_workflow { definition }` recipe; params `{ source: "playground", model,
+provider }`; a preset refused; PK1's 428 `{ error, code, missing }` before any row; the segment is a reserved slug). The media page's
+card id IS the run id; the row the model step makes carries `params.workflow.runId` and takes the card's place (`jobs.ts
+adoptRunRows`, either order); a run that fails before any row fails its card in the run's words (a `workflow_runs` channel); the
+try's **Open in History** opens `/history/<run>` — ONE run named after the model, the clip folded under it. `/playground?run=<id>`:
+a generation first (as before), else a `workflow_runs` row of the user's with `params.source = "playground"` →
+`/playground/<model>?run=` or `/playground/llm/<model>?run=`; on the media page `?run=` of a run id fills the form from the run's
+inputs. "Use in a workflow" opens the very definition the Run sends (`/workflows/new?model=<id>&advanced=1`; `?llm=<id>` the LLM
+page's). `readRunStats` ignores runs without a ref (the library's counts untouched); a Playground row has no character, so the Feed
+never shows it (`isFeedRun`).
+
+**Quiet visibility** — a shaped node names its `model.provider` (`handlers.ts shapedNode`, raw — the scrub would empty "atlas");
+`useRunData` keeps `providers[id]`; `callView.CallView.provider`; the run view's step details ("Gemini 3.8 Flash · OpenRouter",
+"Provider · Atlas Cloud" / "RunPod"); History's tiles read `generations.endpoint` (`WF_GEN_COLS` / `BAR_COLS`) → the lightbox's
+"Provider" row; Costs "Left on your Atlas Cloud key". Unchanged on purpose: `runModel.stepLabel`, `feed/jobsView.modelNameOf`,
+the editor's node headers.
+
+**The MCP** (`mcp/tools/models.ts`; still 92 tools) — `list_models.provider: atlas | openrouter | runpod | any` (default atlas: the
+media list as before, each entry + `provider`); a chat model's entry {id "llm:<id>", provider, kind llm, name, vendor, context,
+reads, json, price {in_per_m, out_per_m}, free}; `model_info` on a chat model (its `llm:` key, or a bare id no media model has) →
+the entry + `inputs` (the page's fields) + `run_with: { tool: "run_workflow", definition: llmDefinition(…) }`; `model_info` on the
+worker → its entry, "generate_image runs it"; `run_model` refuses a chat model (pointing at `run_with` / `run_workflow`) and the
+worker (`generate_image`); a job's `run` view + `provider`. docs/MCP.md "Models".
+
+**Follow-ups (named):** History's workflow filter lists the model names of Playground runs (group by `params.source`); a
+`/playground/gpu/<worker>` page is the LLM page's recipe; search could read `listUnified` for LLM hits; an app-side sound upload
+(the presign route takes pictures and clips only).
+
+**Gates:** `models:golden` 149 → 164 (E — the one list) · `models:page-golden` 238 → 290 (K — the one-step definitions, the card ↔ the
+row, the one catalogue's rows / filters / counts / render, the LLM page; G — a provider only inside the badge / the filter / the crumb
+chip / the key words) · `workflows:routes-golden` 269 → 292 (F′ — run-definition) · `mcp:models-golden` 114 → 130 (P) ·
+`workflows:catalog-golden` 50 → 55 (E — llmEstimate.ts; G — llmEntryOf) · `editor:ui-golden` 805 → 813 (N) · `runs:ui-golden`
+116 → 117 · `history:ui-golden` 89 → 90 · `feed:ui-golden` 285 → 286 · repins in `workflows:nodes-golden` (282), `quote:golden`
+(80), `mcp:notes-golden` (48 — 92 tools) · `wan:golden` 7/7.

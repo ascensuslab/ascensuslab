@@ -18,6 +18,7 @@ import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { WF_KEYS, WorkflowsApiError, getNodeShapes, getRun, listRuns } from "@/lib/workflows/client";
 import { invalidate } from "@/lib/clientCache";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
+import type { ProviderId } from "@/lib/providers";
 import {
   asSummaries,
   buildModel,
@@ -52,16 +53,19 @@ async function readSteps(sb: Supabase, runIds: string[]): Promise<StepRowLite[]>
 }
 
 const names: Record<string, string> = {};
+/** PV1: model id → who serves it (the shaped node's model.provider) */
+const providers: Record<string, ProviderId> = {};
 const asking = new Map<string, Promise<void>>();
 /** model id → its own name, once looked up (the Runs list's chips read it too) */
 export const knownNames = (): Readonly<Record<string, string>> => ({ ...names });
-/** model id → its own name (the routes' node shapes; the kind that takes it, no problems) */
+/** model id → its own name (the routes' node shapes; the kind that takes it, no problems) — PV1: and its provider */
 export function lookUpName(id: string): Promise<void> {
   if (names[id] || asking.has(id)) return asking.get(id) ?? Promise.resolve();
   const p = getNodeShapes({ model: id })
     .then((a) => {
       const hit = (a.nodes ?? []).find((n) => n.model?.name && !n.problems?.length);
       if (hit?.model?.name) names[id] = hit.model.name;
+      if (hit?.model?.provider) providers[id] = hit.model.provider;
     })
     .catch(() => {});
   asking.set(id, p);
@@ -72,6 +76,8 @@ export type RunData = {
   model: RunModel | null;
   /** model id → name (grows as lookups land) */
   names: Readonly<Record<string, string>>;
+  /** PV1: model id → who serves it (grows as lookups land) */
+  providers: Readonly<Record<string, ProviderId>>;
   loading: boolean;
   notFound: boolean;
   error: string | null;
@@ -197,7 +203,7 @@ export function useRunData(id: string): RunData {
   }, [live]);
 
   void nameTick;
-  return { model, names: { ...names }, loading: !model && !notFound && !error, notFound, error, now, reload: () => void load() };
+  return { model, names: { ...names }, providers: { ...providers }, loading: !model && !notFound && !error, notFound, error, now, reload: () => void load() };
 }
 
 // ── the summaries' extras (the Runs list, the popover, History › Runs) ──────────────────────────────────────

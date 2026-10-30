@@ -3,8 +3,10 @@
 // The Playground's reads (slice U4, 2026-10-12 — Hairline README §4 / §5; State "Data the screens need: Models: id,
 // provider, capability, price unit, plus whether it's used in your workflows"). All through the client cache (a revisit
 // paints the last answer at once and reads behind it — docs/INSTANT.md):
-//   useCatalogLists — the whole catalog (GET /api/models?all=1, the "413") and the curated set (GET /api/models — its order
-//     leads the grid); the same cache keys the Models page used, so a read is shared with the Workflows picker;
+//   useCatalogLists — PV1 (2026-10-30): the ONE catalog over every provider (GET /api/models?providers=all&all=1 — the 413
+//     media models, every chat model, the GPU worker: AnyEntry rows, each with its `provider`) and the curated set of each
+//     (GET /api/models?providers=all — its order leads the grid); their own cache keys (the Workflows picker keeps reading
+//     the media lists — /api/models, ?all=1);
 //   useUsedCounts — the library (GET /api/workflows: the system workflows it lists + the account's own) → how many call
 //     each model (catalogView.usedCountsOf);
 //   useAccountOutputs — the account's newest finished outputs (one select under RLS: the row's mode, model, first file and
@@ -24,7 +26,7 @@ import { loadAtlasBalancesIfStale, useAtlasBalances } from "@/lib/useAtlasBalanc
 import { balanceText } from "@/lib/useAtlasBalances";
 import { mediaKindOf } from "@/components/models/modelsView";
 import { catalogIdOfRow, usedCountsOf } from "@/components/playground/catalogView";
-import type { CatalogEntry, ModelListAnswer } from "@/lib/models/types";
+import type { AnyEntry, UnifiedListAnswer } from "@/lib/models/types";
 
 const LIST_TTL = 10 * 60_000;
 async function getJson<T>(url: string): Promise<T> {
@@ -33,9 +35,10 @@ async function getJson<T>(url: string): Promise<T> {
   if (!res.ok || !body) throw new Error(body?.error ?? `HTTP ${res.status}`);
   return body;
 }
-/** the Models page's keys (kept: the Workflows picker reads the same lists) */
-export const listKey = (all: boolean) => (all ? "models:list:all" : "models:list");
-export const readList = (all: boolean) => cachedFetch(listKey(all), () => getJson<ModelListAnswer>(`/api/models${all ? "?all=1" : ""}`), { ttlMs: LIST_TTL });
+/** PV1: the one catalog's keys (the media lists' "models:list" / "models:list:all" stay the Workflows picker's) */
+export const listKey = (all: boolean) => (all ? "models:unified:all" : "models:unified");
+export const readList = (all: boolean) =>
+  cachedFetch(listKey(all), () => getJson<UnifiedListAnswer>(`/api/models?providers=all${all ? "&all=1" : ""}`), { ttlMs: LIST_TTL });
 
 function useCached<T>(key: string, load: () => Promise<T>): { value: T | null; error: string | null } {
   const listen = useCallback((cb: () => void) => subscribe(key, cb), [key]);
@@ -54,7 +57,7 @@ function useCached<T>(key: string, load: () => Promise<T>): { value: T | null; e
   return { value, error };
 }
 
-export function useCatalogLists(): { all: CatalogEntry[] | null; curated: CatalogEntry[] | null; error: string | null } {
+export function useCatalogLists(): { all: AnyEntry[] | null; curated: AnyEntry[] | null; error: string | null } {
   const a = useCached(listKey(true), () => readList(true));
   const c = useCached(listKey(false), () => readList(false));
   return { all: a.value?.models ?? null, curated: c.value?.models ?? null, error: a.error };

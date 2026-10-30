@@ -13,7 +13,11 @@
 //      getLlmModel (known / image-output / unknown), llmSnapshotSyncedAt
 //   D  estimateLlmUsd: the token rule pinned on a fixture model, the defaults, a per-call price, a free model, an
 //      unknown id, DEFAULT_LLM by default, junk inputs, purity; the default's estimate = the rule × its live prices
-//   E  client-safe: llmCatalog.ts imports nothing but its two JSON files
+//   E  client-safe: llmCatalog.ts imports nothing but its two JSON files and (PV1) llmEstimate.ts, which imports nothing
+//      — the estimate's math alone, the same words as estimateLlmUsd for a model object
+//   G  PV1 (2026-10-30): the one catalog's chat-model rows (src/lib/models/unified.ts llmEntryOf) — every listable model
+//      once, its key "llm:<id>", provider openrouter, the modalities / JSON / free / prices as the catalog's, the curated
+//      seven flagged in their order
 //   F  every model runs (moved here from spendcap:golden, retired with the app's daily cap — PK1, 2026-10-30): the
 //      catalog has no run gate (Daniel, 2026-10-25: "any model can be run"); max_tokens up to 200,000 (the step's bound
 //      and the field's); H2's worst-case helpers are gone with the cap
@@ -200,8 +204,13 @@ const listable = snapshot.models.filter((m) => !m.imageOutput && m.modalities.ou
 {
   const src = readFileSync(CATALOG_PATH, "utf8");
   const imports = src.split("\n").filter((l) => /^\s*import\b/.test(l));
-  check("E llmCatalog.ts imports only its two JSON files (no node:, no server module)",
-    eq(imports, ['import snapshotJson from "./llm.snapshot.json";', 'import curatedJson from "./llm-curated.json";']) && !/\brequire\(|process\.|node:/.test(src), show(imports));
+  check("E llmCatalog.ts imports only its two JSON files and the pure estimate (no node:, no server module)",
+    eq(imports.slice(0, 2), ['import snapshotJson from "./llm.snapshot.json";', 'import curatedJson from "./llm-curated.json";']) && imports.length === 3 &&
+      /from "\.\/llmEstimate";$/.test(imports[2]) && !/\brequire\(|process\.|node:/.test(src), show(imports));
+  const est = readFileSync(fileURLToPath(new URL("../src/lib/workflows/llmEstimate.ts", import.meta.url)), "utf8");
+  check("E (PV1) llmEstimate.ts imports nothing; estimateLlmCall = estimateLlmUsd on a model object",
+    !est.split("\n").some((l) => /^\s*import\b/.test(l)) && !/\bfetch\(|process\.|node:/.test(est) &&
+      eq(cat.estimateLlmCall(cat.getLlmModel("google/gemini-3.8-flash")!, { promptChars: 4000, images: 2 }), cat.estimateLlmUsd("google/gemini-3.8-flash", { promptChars: 4000, images: 2 })));
   check("E the catalog never fetches", fetchCalls.length === 0 && !/\bfetch\(/.test(src));
 }
 
@@ -218,6 +227,26 @@ const listable = snapshot.models.filter((m) => !m.imageOutput && m.modalities.ou
   check("F3 the field's bound is 200,000", llmNode.inputs.find((f) => f.name === "max_tokens")?.max === 200000);
   check("F4 H2's worst-case helpers are gone with the app's daily cap (PK1)", ["worstLlmUsd", "worstAnyCuratedLlmUsd", "LLM_ASSUMED_MAX_TOKENS"].every((k) => !(k in c)) &&
     !("worstUsd" in llmNode.estimate({ user: "x" })) && llmNode.estimate({ user: "x" }).paidBy === "key");
+}
+
+// ── G. PV1: the one catalog's chat-model rows (unified.ts llmEntryOf) ────────────────────────────────────────────
+{
+  const uni = await import("@/lib/models/unified");
+  const all = cat.listLlmModels({ all: true });
+  const rows = all.map(uni.llmEntryOf);
+  check("G1 every listable model once — the key llm:<id>, provider openrouter, kind llm", rows.length === all.length && new Set(rows.map((r) => r.id)).size === rows.length &&
+    rows.every((r, i) => r.id === `llm:${all[i].id}` && r.modelId === all[i].id && r.provider === "openrouter" && r.kind === "llm"));
+  check("G2 the facts are the catalog's: name, vendor, context, pictures / video / audio, JSON, free, prices", rows.every((r, i) => {
+    const m = all[i];
+    return r.name === m.name && r.vendor === m.vendor && r.context === m.context && r.vision === m.vision && r.video === m.video &&
+      r.audio === m.modalities.input.includes("audio") && r.structuredOutputs === m.structuredOutputs && r.free === m.free && eq(r.pricing, m.pricing);
+  }));
+  check("G3 the curated seven flagged (their notes kept), in llm-curated.json's order; no other one", eq(rows.filter((r) => r.curated).map((r) => r.modelId).sort(), cat.listLlmModels().map((m) => m.id).sort()) &&
+    eq(uni.listUnified({ providers: ["openrouter"] }).map((e) => e.id), cat.listLlmModels().map((m) => `llm:${m.id}`)) &&
+    uni.llmEntryOf(cat.getLlmModel(cat.DEFAULT_LLM)!).curated?.note === cat.getLlmModel(cat.DEFAULT_LLM)!.curated?.note);
+  check("G4 the tags a search reads: text always, + image / video / audio / json / free when the model has them", rows.every((r) =>
+    r.tags[0] === "text" && r.tags.includes("image") === r.vision && r.tags.includes("video") === r.video && r.tags.includes("audio") === r.audio &&
+    r.tags.includes("json") === r.structuredOutputs && r.tags.includes("free") === r.free));
 }
 
 console.log(`\n${fails.length ? `FAILED ${fails.length}` : "OK"} — ${pass}/${pass + fails.length} passed`);
