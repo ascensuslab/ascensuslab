@@ -15,6 +15,10 @@ name: Deploy production
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "scripts/ops/**"
+      - "docs/**"
+      - "*.md"
   workflow_dispatch:
 
 concurrency:

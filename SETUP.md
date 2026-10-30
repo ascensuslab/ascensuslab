@@ -16,8 +16,19 @@ ascensuslab.com + ascensusapp.com. Its values live in `.env.staging` + `.env.sta
 > the ascensuslab.com domains moved onto the production project, promoted = dpl_7e5qJ9qbwrsth9jTMQz9yFrv6mED (254e9aa), worker
 > 20261030.1 with the brand env, the tick on the new URL, the old bucket's CORS + the new origins, projects renamed `ascensuslab` /
 > `ascensuslab-staging`, prod check 7/7 signed in; www.realstagram.ai 308 → the new host for browser paths, serves the machine paths.
-> Open from Phase 1: Adam's feed push target (P1.11, when he is onboarded); the staging project's own buckets.
+> The deploy Action's first run succeeded (50d0cb4 → dpl_4KUcVa9ApQFMMuFSYep5in61DPnE; the worker job skipped, nothing of the worker's
+> changed). Open from Phase 1: Adam's feed push target (P1.11, when he is onboarded); the staging project's own buckets.
+> **PHASE 2 STARTED 2026-10-30 18:30Z** on Daniel's standing go ("complete everything the full plan"): a read-only R2 token on the old
+> account (`ascensuslab-migration-source`), the new bucket's full CORS + the two lifecycle rules, the bulk copy = **Cloudflare's Super Slurper**
+> (dashboard, server-side; Daniel's two clicks: `realstagram` → `ascensuslab`, `realstagram-internal` → `ascensuslab-internal`, skip
+> existing) — a first attempt streamed through Daniel's Mac at ~1.2 MB/s and was stopped after 5 GB (Daniel: use the right tool even
+> if it costs a click); `scripts/ops/r2copy.mjs --verify-only` verifies the copy by counts and sizes per prefix. Then: the env flip (Vercel + worker), the
+> 02-storage-host rewrite on production, the RunPod worker's R2 target, Phase 2b (e-mail domain), Phase 3.
 
+> **PK1 LIVE 2026-10-30 20:24Z** = 143a4a1 (provider keys per user: OpenRouter · RunPod · Atlas; the app-spend cap retired): phase-bs APPLIED on
+> production (4 key rows, 3 active Atlas; the transitional `atlas_keys` view), main fast-forwarded to the pk1 branch, the Action deployed the app
+> AND the worker (both jobs green), prod check 7/7. Each account now saves its own OpenRouter and RunPod keys in Costs › Keys (the agency's
+> RunPod endpoint is oqf9hrl5ft0ank); the three provider env names leave Vercel + Trigger once the keys are in. PV1 next on branch pv1.
 ## 0. Already done (2026-10-30)
 - The clone, no remote (`git remote -v` is empty until step 2).
 - `.env.local`: the brand (section 1), bucket names, `WORKFLOWS_WORKER=trigger`, payments off, and five random secrets

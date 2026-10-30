@@ -1,13 +1,13 @@
 # Ascensus Lab — Project Report / START HERE
 
 **Current state (2026-10-30 evening).** Ascensus Lab = Realstagram renamed IN PLACE (Daniel, 2026-10-30: "a full rebranding, keep all my
-subscriptions"); the backup is the tag `realstagram-final` (c717f79). **LIVE = 254e9aa on www.ascensuslab.com since 2026-10-30 ~18:12Z** (Phase 1 of the switch done; www.realstagram.ai redirects browser paths
+subscriptions"); the backup is the tag `realstagram-final` (c717f79). **LIVE = 143a4a1 on www.ascensuslab.com since 2026-10-30 20:24Z (PK1: every provider on the user's own key; the switch's Phase 1 at ~18:12Z)** (Phase 1 of the switch done; www.realstagram.ai redirects browser paths
 and serves the machine paths); Phase 2 (storage) and Phase 3 follow (plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.md` has the ids).
 - **main** = 36f7a91 (BM1: the agency chevron as the mark, the lockup as the sign-in splash — live on the staging host
   www.ascensuslab.com since 15:33) + the switch commit (SW1: the deploy Action, the legacy-host redirect, the switch SQL files,
   `docs/WORKING_TOGETHER.md`) when it lands.
-- **Branch `pk1`** (0b54417): provider keys per user (OpenRouter · RunPod · Atlas; `provider_keys`; steps A–C done, D half; phase-bs
-  applied on STAGING only) — resumes after Phase 1; then PV1 (one catalog, the Playground over providers, runs through the engine).
+- **PK1 merged + live** (143a4a1): provider keys per user (OpenRouter · RunPod · Atlas; `provider_keys`; phase-bs applied on production
+  2026-10-30 20:20Z); next PV1 on branch `pv1` (one catalog, the Playground over providers, runs through the engine).
 - **In flight (Fable):** SW1 (the switch commit) · then Phase 1 on "go phase 1" · Phase 2 (storage transfer) days 2–5 · Phase 3.
 - **In flight (Adam):** — (onboarding after Phase 1: GitHub collaborator, the invites, his agent).
 - Open: Adam's RunPod key + endpoint and the feed's push target move to the new host (Phase 1.11); the e-mail domain rename

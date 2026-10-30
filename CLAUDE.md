@@ -54,8 +54,13 @@ RunPod account). Each has a Claude Code agent on his own machine; this folder is
   `supabase/REFERENCE_SCHEMA_FINGERPRINT_realstagram_c717f79.txt` + `scripts/schema-fingerprint.py` is the replay gate.
 - **Never stage**: `.claude/`, `design/`, `opus5-changes/` (listed in `.git/info/exclude`). `next-env.d.ts` stays
   modified-uncommitted on purpose.
-- **Commit and push only on Daniel's explicit word**, author `DanielBartolic <daniel.bartolic@gmail.com>` from this
-  folder; `git pull --rebase origin main` right before every push; never `--force` on main; a red Action belongs to the
+- **Commit and push on Daniel's word** — a per-commit word, OR a standing word he gives for a named program. **Standing
+  word 2026-10-30 (Daniel: "I don't want to be asked for phases. I want all phases to be done without me intervening"):**
+  everything in the approved plan — the switch's Phases 2 and 3, the provider slices PK1 and PV1, Adam's onboarding prep —
+  runs without per-step asks: commits, pushes, deploys through the Action, migrations on the production project (after a
+  backup check), env and account configuration. Fable still STOPS and asks for three things: deleting original media
+  (the old buckets — dry-run listed by key first), new spending beyond the plan, and anything outside the plan. Fable
+  reports at each milestone. Author `DanielBartolic <daniel.bartolic@gmail.com>` from this folder; `git pull --rebase origin main` right before every push; never `--force` on main; a red Action belongs to the
   pusher (fix forward or revert within 15 min). **Deploy = the Action**: nobody runs `vercel deploy --prod` or
   `npm run trigger:deploy` by hand (Fable did, once, during the switch). Deploy verify: the `/login` etag flips on
   www.ascensuslab.com, then `node design/showcase/prod-api-session-check.mjs` (sharp + ffmpeg routes 200, a storage-Origin
