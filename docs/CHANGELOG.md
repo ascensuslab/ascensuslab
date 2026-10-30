@@ -1,5 +1,10 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-10-30 ~23:01Z — PHASE 2b: CLIENT SIGN-IN ON clients.ascensuslab.com (config + one auth migration); the internal bucket complete
+_Username accounts sign in as `<name>@clients.ascensuslab.com` (the build's domain + `01-auth-client-domain.sql` in the same minute; three
+accounts moved, sessions untouched). The internal bucket's 72 large files came through a small Worker after Super Slurper stalled on them;
+both buckets verified complete. The unused provider env names left Vercel and the worker. Log: `docs/changes/2026-10-30-switch.md`._
+
 ## 2026-10-30 ~22:40Z — PHASE 2: THE STORAGE LIVES IN THE ASCENSUS LAB ACCOUNT (config + one batched migration)
 _The 165.5 GB bucket copied server-side by Cloudflare's Super Slurper (by API: the cross-account recipe is the s3 vendor with the full bucket
 URL as endpoint), verified by count and size per prefix; the app and the worker write to `ascensuslab` / `ascensuslab-internal`; the 65,038

@@ -4,19 +4,20 @@
 subscriptions"); the backup is the tag `realstagram-final` (c717f79). **LIVE = 637b245 on www.ascensuslab.com (PV1, deployed 22:24Z with the
 Phase-2 env; PK1 143a4a1 at 20:24Z; the switch's Phase 1 at ~18:12Z). STORAGE = `storage.ascensuslab.com` on the Ascensus Lab Cloudflare
 account since 2026-10-30 ~22:40Z (Phase 2 of the switch: 165.5 GB / 122,314 objects copied by Super Slurper and verified by count + size per
-prefix, the 65,038 stored URLs rewritten, the RunPod swap templates re-pointed, the nightly dump in `ascensuslab-internal`).** www.realstagram.ai
+prefix, the 65,038 stored URLs rewritten, the RunPod swap templates re-pointed, the nightly dump in `ascensuslab-internal`); PHASE 2b DONE ~23:01Z: client sign-in = `<name>@clients.ascensuslab.com` (3 accounts moved, check 7/7).** www.realstagram.ai
 redirects browser paths and serves the machine paths; the old bucket is untouched (Phase 3 deletes it after a week, dry-run + Daniel's word).
 Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.md` has the ids; `docs/changes/2026-10-30-switch.md` "Phase 2 executed".
 - **main** = 637b245: BM1 (the mark + splash) · SW1 (the Action, the legacy-host redirect, the switch SQL) · PK1 (every provider on the user's
   own key) · PV1 (one catalog over the providers, the Playground's Run through the engine) — all live.
-- **In flight (Fable):** the internal bucket's 72 large files (LoRAs, zips, aws-backup; 28 GB, not app data) finishing in two keys-only Slurper
-  jobs after the first job stalled on them · the delta Slurper pass on the main bucket · then Phase 3 after a week (realstagram.ai registration
+- **In flight (Fable):** HK1 (housekeeping: PK1 F — the alias routes + the transitional `atlas_keys` view go; the backup's per-table page size) with
+  an Opus agent · the delta Slurper pass on the main bucket · then Phase 3 after a week (realstagram.ai registration
   move, the old account's $5 Images bundle off, the old buckets deleted on Daniel's word, D+14 full redirect).
 - **In flight (Adam):** — (onboarding next: GitHub collaborator, the invites, his agent, the feed's push target → the new host).
 - Open: Daniel's live checks (a Wan run from a Playground model page, a Gemini call on /playground/llm, a swap); his OpenRouter + RunPod keys in
-  Costs › Keys, then OPENROUTER_API_KEY / RUNPOD_API_KEY / RUNPOD_SWAP_ENDPOINT leave Vercel + Trigger; Phase 2b (the client e-mail domain,
-  optional, Daniel's word); the nightly dump answered `partial: true` (workflow_runs skipped — the route's budget; follow-up); the stale
-  multipart uploads in `ascensuslab-internal` from the stopped Mac copy and the stalled job (the 1-day abort rule cleans them).
+  Costs › Keys, then OPENROUTER_API_KEY / RUNPOD_API_KEY / RUNPOD_SWAP_ENDPOINT leave Vercel + Trigger; the nightly dump answered `partial: true`
+  (workflow_runs: a 1,000-row page hit the statement timeout — HK1 fixes the page size); `create_client`'s default domain (phase-br) is still
+  clients.realstagram.ai (04-create-client-default.sql); the internal bucket's 72 large files came through the `r2relay` Worker after Super
+  Slurper stalled on them (28.4 GB in 5.8 min; the Worker stays for Phase 3's passes, then goes).
 ---
 
 _Below: Realstagram's report as it stood at c717f79 — history, kept for the working model and the contracts._

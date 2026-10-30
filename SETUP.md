@@ -41,6 +41,16 @@ ascensuslab.com + ascensusapp.com. Its values live in `.env.staging` + `.env.sta
 > call, 65 calls on trending_items): 65,038 rows, every column left 0, vacuum analyze on the four big tables; checks: a character asset 200
 > on the new host, its cdn-cgi thumb 200, prod-api-session-check 7/7, the nightly dump landed in `ascensuslab-internal` (`partial: true` —
 > workflow_runs skipped by the route's budget, a follow-up). Delta Slurper pass started 22:37Z. Old bucket untouched (Phase 3).
+> **Internal bucket complete 22:54Z** — Super Slurper stalled twice on the 72 large files (multipart uploads opened, no part moved for
+> 10+ min, even in fresh keys-only jobs) → a 60-line Worker `r2relay` on the new account (workers.dev subdomain `ascensuslab`; S3 GET from the
+> old bucket with the read-only token → R2 binding put; bytes never leave Cloudflare) copied 71 files / 28.39 GB in 5.8 min at ~80 MB/s,
+> driven by `relay-drive.mjs` (lists both buckets, copies what is missing; under `backups/` only missing keys — the new bucket holds the
+> fresher dumps). Verified: all 933 source objects present (the 10 `backups/2026-10-30/*` size differences = tonight's fresher dump; one
+> 0-byte folder marker). The 147 incomplete multipart uploads left by the stopped copies were aborted. The Worker stays for Phase 3's
+> verification passes, then is deleted. **PHASE 2b DONE ~23:01Z** (Daniel's pick): `NEXT_PUBLIC_CLIENT_EMAIL_DOMAIN=clients.ascensuslab.com`
+> on Vercel + the worker, Action run 41141647376, then `01-auth-client-domain.sql` within the minute — daniel, admin, poctest moved;
+> sign-in check 7/7 on the new domain. The three provider env names (OPENROUTER_API_KEY, RUNPOD_API_KEY, RUNPOD_SWAP_ENDPOINT) left
+> Vercel + the worker (PK1 reads none of them); Daniel's OpenRouter + RunPod keys still to be pasted in Costs › Keys.
 
 > **PK1 LIVE 2026-10-30 20:24Z** = 143a4a1 (provider keys per user: OpenRouter · RunPod · Atlas; the app-spend cap retired): phase-bs APPLIED on
 > production (4 key rows, 3 active Atlas; the transitional `atlas_keys` view), main fast-forwarded to the pk1 branch, the Action deployed the app

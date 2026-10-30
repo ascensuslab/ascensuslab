@@ -1,4 +1,7 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply"
+-- APPLIED on production (ufjvirqpzggpmxshkssd) 2026-10-30 ~23:01Z by Fable (Phase 2b, Daniel's pick "Phase 2b: client e-mail domain"), right after
+-- the build with NEXT_PUBLIC_CLIENT_EMAIL_DOMAIN=clients.ascensuslab.com went live (Action run 41141647376): 3 accounts moved
+-- (daniel, admin, poctest); fable-e2e@test.realstagram.ai and the gmail account untouched; sign-in check 7/7 on the new domain.
 -- (PITR is OFF on the project: confirm a backup in the dashboard first.)
 -- switch-2026-10 · 01 · the client e-mail domain → the new one (SW1, 2026-10-30 — docs/BRAND.md "Switching in
 -- place"; PHASE 2b — optional, NOT run at the app switch).
