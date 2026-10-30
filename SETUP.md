@@ -53,6 +53,14 @@ ascensuslab.com + ascensusapp.com. Its values live in `.env.staging` + `.env.sta
 > Vercel + the worker (PK1 reads none of them); Daniel's OpenRouter + RunPod keys still to be pasted in Costs › Keys.
 > **Delta pass done 23:11Z**: 122,354 objects, all skipped (present), 0 transferred, 0 failed — nothing reached the old bucket during the
 > window; the two post-flip check runs' trim files (22:37Z, 23:04Z) exist only in `ascensuslab`. The copy is final; the old bucket is now read-only history.
+> **Speed after the move (Daniel 2026-10-30 night: "realstagram was loading faster for sure")**: the server is fine (TTFB 130–250 ms, DB
+> idle, no bloat) — two real causes: (1) the EDGE CACHE is cold (the old host had months of cached thumbnails and clips; cached fetches on the
+> new host are as fast — HIT, ~5 MB/s — only first fetches are slow); (2) the new bucket's location is **WEUR** (R2 picked it at creation,
+> immutable) while the old is **EEUR**, nearer Daniel — cold origin fetches ~1.6 MB/s vs ~4 MB/s. Done: **Smart Tiered Cache + tiered caching ON**
+> for the ascensuslab.com zone (one upper tier fetches from R2, every city fills from it; free), and a one-off warm-up (`warm.mjs`: the app's
+> thumbnail variants — widths 200/400, avatars 64 — for the newest 600 trending items, the last 300 generations and the character assets,
+> plus a 1 MB range of the newest 220 clips, which makes the edge cache each whole clip): 7,940 requests, 4,934 filled, 328 MB through the Mac.
+> If the gap stays after a day of warm cache: a same-account Slurper copy into an EEUR bucket + the custom domain re-bound (~1 h) — Daniel's call.
 
 > **PK1 LIVE 2026-10-30 20:24Z** = 143a4a1 (provider keys per user: OpenRouter · RunPod · Atlas; the app-spend cap retired): phase-bs APPLIED on
 > production (4 key rows, 3 active Atlas; the transitional `atlas_keys` view), main fast-forwarded to the pk1 branch, the Action deployed the app

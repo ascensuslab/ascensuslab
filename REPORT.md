@@ -19,7 +19,8 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   Costs › Keys, then OPENROUTER_API_KEY / RUNPOD_API_KEY / RUNPOD_SWAP_ENDPOINT leave Vercel + Trigger; the nightly dump answered `partial: true`
   (workflow_runs: a 1,000-row page hit the statement timeout — HK1 fixes the page size); `create_client`'s default domain (phase-br) is still
   clients.realstagram.ai (04-create-client-default.sql); the internal bucket's 72 large files came through the `r2relay` Worker after Super
-  Slurper stalled on them (28.4 GB in 5.8 min; the Worker stays for Phase 3's passes, then goes).
+  Slurper stalled on them (28.4 GB in 5.8 min; the Worker stays for Phase 3's passes, then goes); speed after the move = a cold edge cache
+  + the new bucket in WEUR vs the old EEUR (Smart Tiered Cache on, a warm-up done; re-home in EEUR only if the gap stays — SETUP status).
 ---
 
 _Below: Realstagram's report as it stood at c717f79 — history, kept for the working model and the contracts._
