@@ -9,8 +9,10 @@ redirects browser paths and serves the machine paths; the old bucket is untouche
 Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.md` has the ids; `docs/changes/2026-10-30-switch.md` "Phase 2 executed".
 - **main** = 637b245: BM1 (the mark + splash) · SW1 (the Action, the legacy-host redirect, the switch SQL) · PK1 (every provider on the user's
   own key) · PV1 (one catalog over the providers, the Playground's Run through the engine) — all live.
-- **In flight (Fable):** HK1 (housekeeping: PK1 F — the alias routes + the transitional `atlas_keys` view go; the backup's per-table page size) with
-  an Opus agent · the delta Slurper pass on the main bucket · then Phase 3 after a week (realstagram.ai registration
+- **HK1 done** (2026-10-31 ~00:xxZ): PK1 F — the Atlas alias routes gone, `phase-bt` drops the transitional `atlas_keys` view; the backup reads
+  workflow_runs in pages of 100 and workflow_steps of 250 (the statement timeout). `docs/changes/2026-10-30-housekeeping.md`.
+- **In flight (Fable):** — · Phase 3 after a week (realstagram.ai registration move, the $5 Images bundle off, the old buckets deleted on
+  Daniel's word after a dry-run, D+14 redirect, `r2relay` deleted) (realstagram.ai registration
   move, the old account's $5 Images bundle off, the old buckets deleted on Daniel's word, D+14 full redirect).
 - **In flight (Adam):** — (onboarding next: GitHub collaborator, the invites, his agent, the feed's push target → the new host).
 - Open: Daniel's live checks (a Wan run from a Playground model page, a Gemini call on /playground/llm, a swap); his OpenRouter + RunPod keys in
@@ -379,7 +381,7 @@ console errors, 0 storage 5xx. **LIVE (`b86b086`, 2026-10-06 evening):** etag fl
 and pages; the prod walk (`WALK_BASE=https://www.realstagram.ai node design/showcase/instant-walk.mjs`) 32/32 — 0 `<video>`
 and 0 mp4 requests at rest on every page, hover/lightbox right, `GET /api/video` 200, `POST /api/video/trim {}` 400 (the
 ffmpeg route loads), `GET /api/media/poster` own → 200 via the `?v=` redirect / foreign → 400, 0 storage 5xx; the newest
-poster through cdn-cgi = 200 image/avif 11 KB. The Cache Rule and the drop migration were applied before the push. Open from the slices: `/api/account/atlas-key` fires once per window focus (KeyMetaProvider —
+poster through cdn-cgi = 200 image/avif 11 KB. The Cache Rule and the drop migration were applied before the push. Open from the slices: `/api/account/keys` (the alias `/api/account/atlas-key` went with HK1, 2026-10-31) fires once per window focus (KeyMetaProvider —
 route it through cachedFetch), a `useCharacters()` hook so background refreshes re-render, iOS poster capture untried,
 dead `canvas.st-vstill` / `video.st-vprobe` CSS in stone.css.
 

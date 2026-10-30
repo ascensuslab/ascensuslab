@@ -19,14 +19,16 @@ false` or a false `$inputs.<key>` not counted; a `when` on a step's output count
 `noKeysText(missing)` ("No OpenRouter key on this account — add one in Costs › Keys.") + `NO_KEYS_TEXT_RE`. A new provider =
 one entry + its id in the table's check + one catalog adapter + one node kind.
 
-## Data (`supabase/phase-bs-provider-keys.sql` — applied on staging; production on Daniel's word)
+## Data (`supabase/phase-bs-provider-keys.sql` — applied on staging, then on production 2026-10-30)
 - `atlas_keys` renamed **`provider_keys`** (rows, ids, ciphertexts, RLS, grants and the FK `generations.atlas_key_id`
   follow the OID; `provider_keys_pkey` / `_user_id_fkey` / `_user_idx`). New: `provider` (`atlas` · `openrouter` · `runpod`,
   default `atlas`, checked) and `extra` (a jsonb object, default `{}`, checked; RunPod: `{ "endpoints": { "<runpod.json
   worker id>": "<endpoint id>" } }` — never secret). One active undeleted key per **(user, provider)**:
   `provider_keys_one_active`.
 - A transitional view `atlas_keys` (the Atlas rows; auto-updatable, `security_invoker`, `with cascaded check option`,
-  service role only) keeps the code deployed before PK1 alive; **phase-bt drops it** once the app and the worker run PK1.
+  service role only) kept the code deployed before PK1 alive between the SQL and the deploy. **PK1 F (2026-10-30, slice
+  HK1): `supabase/phase-bt-drop-atlas-keys-view.sql` drops it** — applied by Fable after the build without the alias
+  routes is live; nothing in `src/`, `src/trigger/` or `scripts/` names `atlas_keys` any more.
 - RLS on, zero policies — service role only, scoped by `user_id`. AES-256-GCM with `ATLAS_KEY_SECRET` (the name stays; it
   decrypts every provider's key). A missing or too-short secret throws `ProviderKeyConfigError` on a read too (503 at the
   key routes, a failed step with its words in the engine); a row stored under ANOTHER secret reads as unset (re-paste).
@@ -74,8 +76,9 @@ one entry + its id in the table's check + one catalog adapter + one node kind.
 ## Routes and UI
 - `/api/account/keys`: `GET` → `{ atlas, openrouter, runpod }` (KeyState each); `POST { provider, key, name?, activate?,
   extra? }`; `PATCH { provider, id, name?, active?, extra? }`; `DELETE { provider, id }` — every write answers the states
-  (POST adds `added`). `/api/account/key-balances?provider=` → `{ provider, balances }`. The Atlas routes stay as aliases
-  (PK1 F drops them). The (app) layout seeds every provider's state.
+  (POST adds `added`). `/api/account/key-balances?provider=` → `{ provider, balances }`. The Atlas-only aliases
+  `/api/account/atlas-key` + `/api/account/atlas-balance` are gone (PK1 F, 2026-10-30 — HK1). The (app) layout seeds every
+  provider's state.
 - `shell/KeyMeta.tsx`: `meta` (Atlas — the readers that gate on the media key), `states`, `setStates`,
   `openProviderKeyDialog(provider, { add, activate })` (`openAtlasKeyDialog` / `openAddAtlasKeyDialog` its Atlas calls).
   `ui/ProviderKeyPanel.tsx` (was AtlasKeyPanel): the words per provider, RunPod's "Endpoint id · Qwen 2.1 swap" field, the

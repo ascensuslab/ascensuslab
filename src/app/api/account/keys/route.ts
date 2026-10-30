@@ -26,14 +26,14 @@ import { PROVIDER_IDS, providerOf, type ProviderId } from "@/lib/providers";
 //   DELETE { provider, id }                               → soft delete (name + last4 kept for attribution); deleting the
 //                                                           active key activates the provider's newest remaining one
 // Every write answers the full states (POST adds `added`), so the shell replaces its copy in one step. The Atlas-only
-// /api/account/atlas-key stays as an alias for one slice (PK1 F drops it).
+// alias /api/account/atlas-key is gone (PK1 F, 2026-10-30).
 
 /** The store's refusals → 400 / 404 with its words; a missing ATLAS_KEY_SECRET → 503; else 500. */
 function refusal(err: unknown): NextResponse {
   if (err instanceof ProviderKeyInputError) return NextResponse.json({ error: err.message }, { status: err.status });
   if (err instanceof ProviderKeyConfigError) return failed(err, 503);
   const msg = errorMessage(err);
-  const hint = /provider_keys|atlas_keys/.test(msg) || /relation .* does not exist|column .* does not exist/i.test(msg)
+  const hint = /provider_keys/.test(msg) || /relation .* does not exist|column .* does not exist/i.test(msg)
     ? " — run supabase/phase-bs-provider-keys.sql first"
     : "";
   return failed(msg + hint);

@@ -7,9 +7,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // at backups/<YYYY-MM-DD>/<table>.jsonl.gz, then a manifest; dumps older than 14 days are pruned.
 // Pure-ish: the reads go through the admin client handed in, the writes through a BackupStore handed in, the clock is
 // injectable — so scripts/backup-golden.mts drives the whole run against fakes and pins the bytes.
+// Page size (2026-10-30): a table may read smaller pages than the default 1,000 (`pageSize` below). The reason is the
+// role's STATEMENT TIMEOUT, not memory or the run's time box: one PostgREST read is one statement, and a 1,000-row page of
+// a table with big jsonb rows (workflow_runs' inputs / outputs / items) was cancelled by it ("canceling statement due to
+// statement timeout" — the 2026-10-30 manifest skipped workflow_runs while the whole run took 48 s of its 280 s). Smaller
+// pages = more, shorter statements; the keyset paging makes the rows and their order identical whatever the size.
 
-/** A table and the column its rows are ordered (and keyset-paged) by: its primary key. */
-export type BackupTable = { name: string; key: string };
+/** A table, the column its rows are ordered (and keyset-paged) by — its primary key — and, for a table whose rows are
+ *  heavy, its own page size (the statement timeout — see above; absent = the run's page size, 1,000 by default). */
+export type BackupTable = { name: string; key: string; pageSize?: number };
+
+/** The tables that read smaller pages (rows per PostgREST read): workflow_runs (big jsonb — its 1,000-row page hit the
+ *  statement timeout on 2026-10-30) and workflow_steps (the largest table, 72.7 MB that night). */
+const PAGE_SIZES: Record<string, number> = { workflow_runs: 100, workflow_steps: 250 };
 
 /** Every public table, 2026-10-12, largest first (the brief's list). The key is each table's primary key from
  *  supabase/schema.sql + the phase files: `id` everywhere (atlas_keys moved user_id → id in phase-ai; renamed provider_keys in phase-bs) except
@@ -35,7 +45,7 @@ export const BACKUP_TABLES: BackupTable[] = [
   "credit_transactions",
   "app_settings",
   "credit_packs",
-].map((name) => ({ name, key: name === "app_settings" ? "key" : "id" }));
+].map((name) => ({ name, key: name === "app_settings" ? "key" : "id", ...(PAGE_SIZES[name] ? { pageSize: PAGE_SIZES[name] } : {}) }));
 
 /** The prefix every backup object lives under. The prune never looks or deletes outside it. */
 export const BACKUP_PREFIX = "backups/";
@@ -244,7 +254,7 @@ export async function runBackup(
     ...(opts.authUsers === false ? [] : [{ name: AUTH_USERS, dump: () => dumpAuthUsers(admin, { deadlineMs: opts.deadlineMs, now }) }]),
     ...(opts.tables ?? BACKUP_TABLES).map((t) => ({
       name: t.name,
-      dump: () => dumpTable(admin, t.name, { key: t.key, pageSize: opts.pageSize, deadlineMs: opts.deadlineMs, now }),
+      dump: () => dumpTable(admin, t.name, { key: t.key, pageSize: t.pageSize ?? opts.pageSize, deadlineMs: opts.deadlineMs, now }),
     })),
   ];
   for (const t of jobs) {

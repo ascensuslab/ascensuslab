@@ -1,11 +1,14 @@
 # To Implement — parked features (designs ready, build on Daniel's go)
 
 ## Provider keys — PK1's follow-ups (2026-10-30, `docs/PROVIDER_KEYS.md`)
-- **PK1 F — after the app AND the worker run PK1 in production:** `supabase/phase-bt-…` drops the transitional view
-  `atlas_keys`; the alias routes `/api/account/atlas-key` + `/atlas-balance` go (nothing in the app calls them).
+- ✅ DONE 2026-10-30 (slice HK1, `docs/changes/2026-10-30-housekeeping.md`) — **PK1 F — after the app AND the worker run
+  PK1 in production:** `supabase/phase-bt-drop-atlas-keys-view.sql` drops the transitional view `atlas_keys` (Fable applies
+  it after the deploy); the alias routes `/api/account/atlas-key` + `/atlas-balance` are deleted (nothing in the app called
+  them).
 - **Old rows' payer:** the run view and Costs read the LLM / GPU money of runs made before PK1 as "your key" too (the app
   paid them) — the copy started with no such runs; a "before PK1 → app" rule if old runs ever matter.
-- **The provider in History and a run's details** ("· OpenRouter") and the Playground's provider badge — PV1.
+- ✅ DONE by PV1 (637b245, 2026-10-30) — **The provider in History and a run's details** ("· OpenRouter") and the
+  Playground's provider badge.
 - **A RunPod key per worker:** the key form asks one endpoint per worker of runpod.json (one today); a second worker = one
   more field, no migration.
 

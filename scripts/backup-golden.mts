@@ -9,9 +9,11 @@
 //   E  the prune: keeps 14 days (today − 14 stays, today − 15 goes), never a key outside backups/ or an undated one;
 //      a complete run deletes exactly the old dumps; deleteKeys refuses the public bucket
 //   F  authorizedCron: the CRON_SECRET bearer (no secret, wrong, right, prefix)
-//   G  BACKUP_TABLES (19, keys) + vercel.json (the second daily cron)
+//   G  BACKUP_TABLES (19, keys, the two smaller page sizes) + vercel.json (the second daily cron)
 //   H  the auth users: the JSON Lines for two users pinned, exactly the seven fields (no token / hash / identity),
 //      paging, errors, the deadline; first in a run, in the manifest and the counts, the same skip rules
+//   I  a table's own pageSize (2026-10-30 — the statement timeout on workflow_runs) reaches the query: it wins over the
+//      run's, the others keep the run's, the bytes are the same; the real list → limit 100 / 250 / 1000 per table
 //   npx tsx scripts/backup-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -309,6 +311,11 @@ const quiet = { log: () => {}, logError: () => {}, authUsers: false };
   check("G1 19 tables, all different, generations first", T.length === 19 && new Set(T.map((t) => t.name)).size === 19 && T[0].name === "generations");
   check("G2 _backup_profiles_pre_rescale is not dumped", !T.some((t) => t.name.startsWith("_backup")));
   check("G3 every key is id except app_settings (key)", T.every((t) => t.key === (t.name === "app_settings" ? "key" : "id")));
+  check(
+    "G5 page sizes: workflow_runs 100, workflow_steps 250, every other table none (the run's 1,000)",
+    eq(T.filter((t) => t.pageSize !== undefined).map((t) => [t.name, t.pageSize]), [["workflow_steps", 250], ["workflow_runs", 100]]),
+    JSON.stringify(T.filter((t) => t.pageSize !== undefined)),
+  );
   const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8")) as { crons: { path: string; schedule: string }[] };
   check(
     "G4 vercel.json: two daily crons, the backup at 30 3 * * *, reconcile unchanged",
@@ -378,6 +385,41 @@ const quiet = { log: () => {}, logError: () => {}, authUsers: false };
     tables: [{ name: "characters", key: "id" }], deadlineMs: T0 + 30_000, now: () => c3, log: () => {}, logError: () => {},
   });
   check("H13 the time box: auth_users fits (one page), the table after it is skipped (out of time)", r3.tables === 1 && r3.manifest.tables[0].name === "auth_users" && eq(r3.manifest.skipped, [{ name: "characters", reason: "out of time" }]));
+}
+
+// ── I. a table's own page size ─────────────────────────────────────────────────────────────────────────────
+{
+  const f = fakeDb({ characters: CHARACTERS, app_settings: APP_SETTINGS });
+  const s = fakeStore();
+  const r = await backup.runBackup(f.db, s.store, {
+    tables: [{ name: "characters", key: "id", pageSize: 2 }, { name: "app_settings", key: "key" }],
+    deadlineMs: Infinity,
+    now: () => T0,
+    pageSize: 5,
+    ...quiet,
+  });
+  check(
+    "I1 the table's own pageSize reaches the query (characters: limit 2, two keyset pages) and wins over the run's (5)",
+    eq(f.log.filter((q) => q.table === "characters"), [
+      { table: "characters", cols: "*", order: "id", asc: true, limit: 2 },
+      { table: "characters", cols: "*", order: "id", asc: true, limit: 2, gt: ["id", "c2"] },
+    ]),
+    JSON.stringify(f.log),
+  );
+  check("I2 a table without one keeps the run's pageSize (app_settings: limit 5, one query)", eq(f.log.filter((q) => q.table === "app_settings"), [{ table: "app_settings", cols: "*", order: "key", asc: true, limit: 5 }]), JSON.stringify(f.log));
+  const ch = s.objects.get("backups/2026-10-12/characters.jsonl.gz");
+  check("I3 a smaller page changes no byte: characters gunzips to the pinned JSON Lines, complete", !!ch && gunzipSync(ch.bytes).toString("utf8") === CHARACTERS_JSONL && !r.partial && r.rows === 5);
+
+  // the real list, end to end: every BACKUP_TABLES table exists (empty) → one query each, at its own limit
+  const all = fakeDb(Object.fromEntries(backup.BACKUP_TABLES.map((t) => [t.name, [] as Row[]])));
+  const ra = await backup.runBackup(all.db, fakeStore().store, { deadlineMs: Infinity, now: () => T0, ...quiet });
+  const limits = Object.fromEntries(all.log.map((q) => [q.table, q.limit]));
+  check(
+    "I4 BACKUP_TABLES → workflow_runs limit 100, workflow_steps limit 250, the other 17 limit 1000 (no run pageSize given)",
+    !ra.partial && all.log.length === 19 && limits.workflow_runs === 100 && limits.workflow_steps === 250 &&
+      backup.BACKUP_TABLES.filter((t) => !["workflow_runs", "workflow_steps"].includes(t.name)).every((t) => limits[t.name] === 1000),
+    JSON.stringify(limits),
+  );
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

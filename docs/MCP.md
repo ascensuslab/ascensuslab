@@ -189,9 +189,10 @@ transport's own words (`src/lib/atlas.ts`, `src/lib/wanSettle.ts`) are slice B's
 - **The key never comes back out**: answers carry id · name · last4 only; the raw key exists in `add_key`'s input alone, is
   never logged (a store failure answers fixed words, never the database's message), and the add answer is scrubbed of it.
 - **Same store as the routes**: `atlasKeyStore.ts` (`getAtlasKeyState`, `addAtlasKey`, `renameAtlasKey`, `activateAtlasKey`,
-  `softDeleteAtlasKey`, `getActiveAtlasKey`) + `getAtlasKeyBalances` — EXTRACTED from `GET /api/account/atlas-balance` (the route
-  calls it; answer unchanged). `wanStart` / `upscaleStart` / the act tools already take `getActiveAtlasKey`, so a switch here moves
-  the next generate (Studio, Bulk and agent alike).
+  `softDeleteAtlasKey`, `getActiveAtlasKey`) + `getAtlasKeyBalances` — EXTRACTED from `GET /api/account/atlas-balance` (2026-10-03;
+  that Atlas route is gone since PK1 F, 2026-10-30 — `/api/account/key-balances` reads the store's `getProviderKeyBalances`).
+  `wanStart` / `upscaleStart` / the act tools already take `getActiveAtlasKey`, so a switch here moves the next generate
+  (Studio, Bulk and agent alike).
 - Gates: manage golden section G (63 since 2026-10-06 — + no title or description names the provider; schemas and words, a fake provider, refusals write nothing, the only / active-key rules, paused,
   no answer and no log line ever carries a key value or a ciphertext). Walk `design/showcase/mcp-atlas-walk.mjs` (live :3005, daniel:
   lists the real keys, asserts no key value in any answer — each key decrypted in memory, never printed — adds a FAKE key that the provider

@@ -12,6 +12,7 @@
   for each table in `BACKUP_TABLES`, largest first, read every row with the service role (`select *`, ordered by the
   primary key, keyset pages of 1,000 — PostgREST's max-rows), write it as JSON Lines, gzip, put. **Reads only on
   the database.**
+- Smaller pages where rows are heavy (2026-10-30, a `BACKUP_TABLES` entry's own `pageSize`): `workflow_runs` 100, `workflow_steps` 250 — a 1,000-row page of `workflow_runs` (big jsonb) hit the role's **statement timeout** (`skipped` that night), not the time box; the rows and their order are the same at any page size.
 - Run it by hand (same thing the cron does):
   `curl -s -H "Authorization: Bearer $CRON_SECRET" https://www.realstagram.ai/api/cron/backup`
   → `{ date, tables, rows, bytes, gz_bytes, partial, skipped?, pruned }`. Running twice on one day overwrites that

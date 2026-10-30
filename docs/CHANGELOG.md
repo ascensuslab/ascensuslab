@@ -1,5 +1,11 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-10-31 — HK1: PK1's transitional pieces out, the backup's page size (code + one migration)
+_The Atlas-only alias routes `/api/account/atlas-key` and `/atlas-balance` are gone (the client reads `/api/account/keys` and
+`/key-balances`); `supabase/phase-bt-drop-atlas-keys-view.sql` drops the transitional `atlas_keys` view once this build is live. The
+nightly backup reads `workflow_runs` in pages of 100 and `workflow_steps` in pages of 250 — a 1,000-row page of big jsonb rows hit the
+statement timeout on 2026-10-30 and the table was skipped. Log: `docs/changes/2026-10-30-housekeeping.md`._
+
 ## 2026-10-30 ~23:01Z — PHASE 2b: CLIENT SIGN-IN ON clients.ascensuslab.com (config + one auth migration); the internal bucket complete
 _Username accounts sign in as `<name>@clients.ascensuslab.com` (the build's domain + `01-auth-client-domain.sql` in the same minute; three
 accounts moved, sessions untouched). The internal bucket's 72 large files came through a small Worker after Super Slurper stalled on them;

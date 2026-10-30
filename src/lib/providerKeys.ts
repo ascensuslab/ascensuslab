@@ -18,9 +18,9 @@ export type KeyInfo = KeySummary & { active: boolean; createdAt: string; extra?:
 /** A soft-deleted key: name + last4 kept so old rows can still say which key made them. */
 export type DeletedKey = KeySummary & { deletedAt: string };
 
-/** One provider's keys (GET /api/account/atlas-key, every write's answer; the (app) layout seeds the shell with the
- *  same shape). `set` / `last4` are the pre-2026-09-26 fields, derived from `active` — the Studio / Bulk gating reads
- *  them unchanged. */
+/** One provider's keys (GET /api/account/keys answers one per provider, and so does every write; the (app) layout seeds
+ *  the shell with the same shape). `set` / `last4` are the pre-2026-09-26 fields, derived from `active` — the Studio /
+ *  Bulk gating reads them unchanged. */
 export type KeyState = {
   active: KeySummary | null;
   /** live keys: the active one first, then oldest → newest */

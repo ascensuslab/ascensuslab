@@ -177,8 +177,8 @@ Names only — every value comes from the copy's own accounts; nothing of Realst
    NOT the filename order (it would put `phase-ab` before `phase-c`): `schema.sql` first; then the one-letter phases
    `phase-c`, `-f`, `-g`, `-k`, `-s`, `-m` (`-s` before `-m`: `model_items` references `import_items`), `-o`, `-r`, `-r2`, `-s2`, `-s3`, `-t2`, `-u`, `-v`, `-w`, `-x`, `-y`, `-z2` …
    `-z7`, `-z7b`; then the two-letter phases `phase-ab` … `phase-bq`, then `phase-br` (with the copy's domain as its
-   default, or named on every `create_client` call), then `phase-bs` (the provider keys — PK1; phase-bt, which drops
-   its transitional `atlas_keys` view, after it once written). Before the first run, check the order against Realstagram's live
+   default, or named on every `create_client` call), then `phase-bs` (the provider keys — PK1), then `phase-bt` (drops
+   phase-bs's transitional `atlas_keys` view). Before the first run, check the order against Realstagram's live
    schema: a schema-only dump of Realstagram's `public` schema (Fable, Management API) diffed with the copy's after the
    replay is the gate. phase-ag's and phase-aq's data steps find nothing on a fresh project. Through the Management API a multi-statement file runs in one transaction, so `create index concurrently` is sent as `create index` (the same index on an empty table). Two things Realstagram's live schema got by hand, which no file carries: `profiles.credits` default **2000** (the ×100 rescale, `docs/CREDITS.md`) and the grant sweep (anon / authenticated without insert, update, delete; anon without select on most tables) — the fingerprint diff shows both; apply them to match. Expected leftovers in the diff: Supabase's own `_backup_profiles_pre_rescale` table and `rls_auto_enable()` on the old project, pg_net's patch version, the tick URL, the client-domain default. Replayed on the Ascensus Lab project 2026-10-30 this way (`scripts/schema-fingerprint.py`). Then: the Vault secret
    `workflows_tick_secret` (= `WORKFLOWS_TICK_SECRET`) and phase-ao's `cron.schedule` block again with the copy's URL

@@ -238,9 +238,10 @@ Per Studio load now (expected; the walk confirms):
   visit paints from the snapshot first.
 
 Follow-ups:
-- `/api/account/atlas-key` ×3 comes from the KeyMetaProvider's focus re-read (`AccountPopover.tsx` :122–136: no
-  mount fetch, one GET per window `focus`). It was three focus events during the measurement, not a per-load cost.
-  Running that read through `cachedFetch(…, { ttlMs: 5_000 })` would fold the bursts (forbidden zone for this slice).
+- `/api/account/atlas-key` ×3 (`/api/account/keys` since PK1, 2026-10-30 — `shell/KeyMeta.tsx`) comes from the
+  KeyMetaProvider's focus re-read (`AccountPopover.tsx` :122–136: no mount fetch, one GET per window `focus`). It was
+  three focus events during the measurement, not a per-load cost. Running that read through `cachedFetch(…, { ttlMs:
+  5_000 })` would fold the bursts (forbidden zone for this slice).
 - `useCredits` still reads `profiles` + `app_settings` once per instance, and the Studio mounts several instances.
   `app_settings` never changes within a page, so it could be cached.
 - The `fetchCharacters` callers do not subscribe, so a re-read that lands behind reaches them only on their next

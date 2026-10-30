@@ -51,6 +51,8 @@ ascensuslab.com + ascensusapp.com. Its values live in `.env.staging` + `.env.sta
 > on Vercel + the worker, Action run 41141647376, then `01-auth-client-domain.sql` within the minute — daniel, admin, poctest moved;
 > sign-in check 7/7 on the new domain. The three provider env names (OPENROUTER_API_KEY, RUNPOD_API_KEY, RUNPOD_SWAP_ENDPOINT) left
 > Vercel + the worker (PK1 reads none of them); Daniel's OpenRouter + RunPod keys still to be pasted in Costs › Keys.
+> **Delta pass done 23:11Z**: 122,354 objects, all skipped (present), 0 transferred, 0 failed — nothing reached the old bucket during the
+> window; the two post-flip check runs' trim files (22:37Z, 23:04Z) exist only in `ascensuslab`. The copy is final; the old bucket is now read-only history.
 
 > **PK1 LIVE 2026-10-30 20:24Z** = 143a4a1 (provider keys per user: OpenRouter · RunPod · Atlas; the app-spend cap retired): phase-bs APPLIED on
 > production (4 key rows, 3 active Atlas; the transitional `atlas_keys` view), main fast-forwarded to the pk1 branch, the Action deployed the app

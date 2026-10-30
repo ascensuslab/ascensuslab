@@ -12,8 +12,8 @@ import { PROVIDER_IDS, providerOf } from "@/lib/providers";
 //   GET ?provider=runpod     → { provider, balances: [] } (RunPod has no balance read)
 //
 // Own keys only, undeleted, decrypted here and sent to the provider's free read in parallel. The answer carries ids and
-// numbers only — never a key. Nothing is cached: the client decides when to re-read. /api/account/atlas-balance stays as
-// the Atlas alias for one slice.
+// numbers only — never a key. Nothing is cached: the client decides when to re-read. The Atlas-only alias
+// /api/account/atlas-balance is gone (PK1 F, 2026-10-30).
 
 export async function GET(req: NextRequest) {
   try {

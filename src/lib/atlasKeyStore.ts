@@ -47,7 +47,7 @@ export function listDeletedAtlasKeys(db: SupabaseClient, userId: string): Promis
   return listDeletedProviderKeys(db, userId, "atlas");
 }
 
-/** GET /api/account/atlas-key, every write's answer, the (app) layout's seed. */
+/** The Atlas key state (the MCP's key tools; GET /api/account/keys answers every provider's — getProviderKeyStates). */
 export function getAtlasKeyState(db: SupabaseClient, userId: string): Promise<KeyState> {
   return getProviderKeyState(db, userId, "atlas");
 }
