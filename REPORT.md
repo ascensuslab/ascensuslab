@@ -1,8 +1,8 @@
 # Ascensus Lab — Project Report / START HERE
 
 **Current state (2026-10-30 evening).** Ascensus Lab = Realstagram renamed IN PLACE (Daniel, 2026-10-30: "a full rebranding, keep all my
-subscriptions"); the backup is the tag `realstagram-final` (c717f79). **LIVE = c717f79 on www.realstagram.ai** until Phase 1 of the
-switch flips the app host (plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.md` has the ids).
+subscriptions"); the backup is the tag `realstagram-final` (c717f79). **LIVE = 254e9aa on www.ascensuslab.com since 2026-10-30 ~18:12Z** (Phase 1 of the switch done; www.realstagram.ai redirects browser paths
+and serves the machine paths); Phase 2 (storage) and Phase 3 follow (plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.md` has the ids).
 - **main** = 36f7a91 (BM1: the agency chevron as the mark, the lockup as the sign-in splash — live on the staging host
   www.ascensuslab.com since 15:33) + the switch commit (SW1: the deploy Action, the legacy-host redirect, the switch SQL files,
   `docs/WORKING_TOGETHER.md`) when it lands.

@@ -11,7 +11,12 @@ ascensuslab.com + ascensusapp.com. Its values live in `.env.staging` + `.env.sta
 
 > **Switch status 2026-10-30:** Phase 0 done — `pk1` branch (0b54417) parks the key-store work, `realstagram-final` tags c717f79,
 > Realstagram's tokens verified in `.env.fable`, `.env.local` = production's values + the Phase-1 brand lines, the rollback points
-> noted (deployment dpl_2tU8…, Supabase daily backups, a fresh dump 2026-10-30). Phase 1 waits for Daniel's "go phase 1".
+> noted (deployment dpl_2tU8…, Supabase daily backups, a fresh dump 2026-10-30). **PHASE 1 DONE 2026-10-30 ~18:15Z** (Daniel "go phase 1"): auth URLs, the seven env names, Git link off, the build on Vercel's
+> builder (a local `vercel build` cannot read the "sensitive" NEXT_PUBLIC_SUPABASE_* values → the Action deploys with a remote build),
+> the ascensuslab.com domains moved onto the production project, promoted = dpl_7e5qJ9qbwrsth9jTMQz9yFrv6mED (254e9aa), worker
+> 20261030.1 with the brand env, the tick on the new URL, the old bucket's CORS + the new origins, projects renamed `ascensuslab` /
+> `ascensuslab-staging`, prod check 7/7 signed in; www.realstagram.ai 308 → the new host for browser paths, serves the machine paths.
+> Open from Phase 1: Adam's feed push target (P1.11, when he is onboarded); the staging project's own buckets.
 
 ## 0. Already done (2026-10-30)
 - The clone, no remote (`git remote -v` is empty until step 2).

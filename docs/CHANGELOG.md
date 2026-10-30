@@ -1,5 +1,13 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-10-30 ~18:12Z — PHASE 1 LIVE: www.ascensuslab.com IS THE APP (the flip — config + one Action fix)
+_Daniel "go phase 1". Production = dpl_7e5qJ9qbwrsth9jTMQz9yFrv6mED (254e9aa) on www.ascensuslab.com; www.realstagram.ai 308s browser paths
+to it and keeps serving webhooks / MCP / crons / the tick; worker 20261030.1; the tick cron on the new URL; the old bucket's CORS + the new
+origins; projects renamed ascensuslab / ascensuslab-staging; prod check 7/7 signed in. The Action now deploys with a REMOTE build
+(`vercel deploy --prod --archive=tgz`): `vercel pull` cannot read the project's "sensitive" NEXT_PUBLIC_SUPABASE_* values, so a build off
+Vercel inlines a placeholder and the middleware 500s (caught on the unaliased staged build; production never saw it). Storage host and the
+client e-mail domain unchanged until Phase 2 / 2b. Log: `docs/changes/2026-10-30-switch.md` "Phase 1 executed"._
+
 ## 2026-10-30 — THE SWITCH, PART 1 OF 3: REALSTAGRAM BECOMES ASCENSUS LAB IN PLACE (SW1 — the switch commit)
 _Daniel, 2026-10-30 evening: "maybe the cleaner option is just to change the domain … keep everything … a full rebranding, I wanna
 keep all my subscriptions, but the goal is still to allow Adam to use it and change it". The plan (approved): the same Supabase Pro

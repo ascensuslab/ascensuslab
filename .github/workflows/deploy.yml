@@ -1,9 +1,10 @@
 # Production deploy (SW1, 2026-10-30 — docs/WORKING_TOGETHER.md). The ONLY path from main to production: Vercel's Git
 # integration is off (vercel.json "git.deploymentEnabled": false + the project's Git link removed) because on Hobby it
 # deploys only the team owner's commits, and two people push to main.
-#   deploy  vercel pull → vercel build → vercel deploy --prebuilt --prod — the recipe of
-#           https://vercel.com/guides/how-can-i-use-github-actions-with-vercel, plus --archive=tgz
-#           (https://vercel.com/docs/cli/deploy "Prebuilt" / "Archive": one upload instead of thousands of files)
+#   deploy  vercel deploy --prod --archive=tgz: the source goes up and VERCEL BUILDS. Not the prebuilt recipe of Vercel's
+#           GitHub-Actions guide: `vercel pull` cannot read "sensitive" env values and NEXT_PUBLIC_SUPABASE_* are sensitive on
+#           this project, so a build off Vercel inlines a placeholder and the middleware 500s (learned at the switch,
+#           2026-10-30). --archive=tgz = one upload (https://vercel.com/docs/cli/deploy)
 #   worker  npx trigger.dev@4.7.3 deploy (the same pin as `npm run trigger:deploy`; the CLI must match @trigger.dev/sdk
 #           in package-lock.json — bump both together), only when the worker's files changed since the last green run of
 #           this workflow (a cancelled or failed run deployed nothing for sure), always on a manual run
@@ -78,21 +79,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-
-      - run: npm ci
 
       - run: npm i -g vercel@latest
 
-      - name: Pull the production settings and env
-        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
-
-      - name: Build
-        run: vercel build --prod --token="$VERCEL_TOKEN"
-
-      - name: Deploy
+      - name: Deploy (Vercel builds — the project's env, sensitive values included, is complete only on Vercel's builder)
         run: |
-          url=$(vercel deploy --prebuilt --prod --archive=tgz --token="$VERCEL_TOKEN")
+          url=$(vercel deploy --prod --archive=tgz --yes --token="$VERCEL_TOKEN")
           echo "Production deployment: $url (${GITHUB_SHA:0:7})" >> "$GITHUB_STEP_SUMMARY"
 
   worker:
