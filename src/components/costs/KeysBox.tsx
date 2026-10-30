@@ -1,59 +1,100 @@
 "use client";
 
-// Costs › Keys (2026-09-26, docs/ATLAS_KEYS.md — Daniel: "I can add multiple atlas keys in one
-// account and inside Costs toggle which one is currently active; custom names; keys will change
-// regularly"). The Summary's right column, under Rates, on the same .st-cbox/.rt vocabulary: one
-// row per live key — the active toggle (exactly one on; a click on another switches) · the name
-// (✎ → an inline input, Enter saves, Escape cancels) · ····last4 · ✕ delete (a confirm: the
-// videos made with it keep its name and say "(deleted)"). "+ Add key" opens the shell's key
-// dialog on its add form. Every write answers with the whole key state, which replaces the
-// shell's copy (useKeyMeta) — the popover, the Studio / Bulk gating and History follow at once.
-// 2026-09-26 (Daniel: "just convenient"): each row also shows the key's remaining Atlas balance,
-// right of ····last4 — read once on mount, again on the header's ↻ and when a key appears that
-// has no figure yet (useAtlasBalances; the popover shares the same read). "—" while it loads,
-// "balance unavailable" (title = why) when Atlas or the server could not say.
+// Costs › Keys (2026-09-26, docs/ATLAS_KEYS.md — Daniel: "I can add multiple atlas keys in one account and inside Costs
+// toggle which one is currently active; custom names; keys will change regularly"; PK1, 2026-10-30 — docs/
+// PROVIDER_KEYS.md: "any user can add their own keys" — three sections, Atlas Cloud · OpenRouter · RunPod, the same rows
+// in each). The Summary's right column, under Rates, on the same .st-cbox/.rt vocabulary: one row per live key — the
+// active toggle (exactly one on per provider; a click on another switches) · the name (✎ → an inline input, Enter saves,
+// Escape cancels) · ····last4 · what is left (Atlas: the key's balance; OpenRouter: "$x left" under a cap, "$y used"
+// without one; RunPod: the endpoint id it runs on) · ✕ delete (a confirm: what it made keeps its name and says
+// "(deleted)"). "+ Add key" opens the shell's key dialog for that provider on its add form. Every write answers every
+// provider's state, which replaces the shell's copy (useKeyMeta) — the popover, the Studio gating and History follow.
+// The figures are read once on mount, again on the section's ↻ and when a key appears that has no figure yet
+// (useKeyBalances — the popover shares the Atlas read). "—" while it loads, "balance unavailable" (title = why) when the
+// provider or the server could not say.
 
 import { useEffect, useRef, useState } from "react";
-import { openAddAtlasKeyDialog, useKeyMeta } from "@/components/shell/KeyMeta";
+import { openProviderKeyDialog, useKeyMeta } from "@/components/shell/KeyMeta";
 import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
-import { readKeyState, type KeyInfo } from "@/lib/atlasKeys";
-import { balanceText, balanceTitle, loadAtlasBalances, useAtlasBalances, type BalancesSnap } from "@/lib/useAtlasBalances";
+import { readProviderKeyStates, type KeyInfo, type KeyState } from "@/lib/providerKeys";
+import { PROVIDER_LIST, PROVIDERS, type ProviderId } from "@/lib/providers";
+import {
+  balanceText, balanceTitle, loadKeyBalances, usageText, usageTitle, useKeyBalances, type BalancesSnap,
+} from "@/lib/useKeyBalances";
 
-const NAME_MAX = 40; // = atlasKeyStore's ATLAS_KEY_NAME_MAX
+const NAME_MAX = 40; // = providerKeyStore's PROVIDER_KEY_NAME_MAX
+
+/** The words per provider: the empty line, what the active key is used for, what stops without one. */
+const WORDS: Record<ProviderId, { empty: string; uses: string; made: string; stops: string; note: string }> = {
+  atlas: {
+    empty: "No API key yet — add yours to make Wan videos.",
+    uses: "new videos",
+    made: "Videos already made with it",
+    stops: " Wan videos stop until a key is added again.",
+    note: "New Wan videos use the active key. Changing keys? Add the new one, switch to it, then delete the old — its videos keep its name.",
+  },
+  openrouter: {
+    empty: "No OpenRouter key yet — the LLM steps (prompt writing, reading pictures and clips) need one.",
+    uses: "new LLM calls",
+    made: "Runs already made with it",
+    stops: " LLM steps stop until a key is added again.",
+    note: "New LLM calls use the active key.",
+  },
+  runpod: {
+    empty: "No RunPod key yet — the face swap needs one, with its endpoint id.",
+    uses: "new swaps",
+    made: "Swaps already made with it",
+    stops: " Swaps stop until a key is added again.",
+    note: "New swaps use the active key and its endpoint.",
+  },
+};
 
 export default function KeysBox() {
-  const { meta, setMeta } = useKeyMeta();
+  const { states } = useKeyMeta();
+  if (!states) return null; // outside the app shell
+  return (
+    <div className="st-cbox st-rates" data-costs-keys>
+      <span className="st-ch">Keys</span>
+      {PROVIDER_LIST.map((p) => (
+        <KeySection key={p.id} provider={p.id} meta={states[p.id]} />
+      ))}
+    </div>
+  );
+}
+
+function KeySection({ provider, meta }: { provider: ProviderId; meta: KeyState }) {
+  const { setStates } = useKeyMeta();
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const bal = useAtlasBalances();
-  const ids = meta?.keys.map((k) => k.id).join(",") ?? "";
+  const bal = useKeyBalances(provider);
+  const reads = provider !== "runpod"; // RunPod has no balance read
+  const ids = meta.keys.map((k) => k.id).join(",");
   const askedFor = useRef<string | null>(null);
+  const w = WORDS[provider];
 
-  // the balances: once on mount (the ↻ re-reads) …
+  // the figures: once on mount (the ↻ re-reads) …
   useEffect(() => {
-    void loadAtlasBalances();
-  }, []);
+    if (reads) void loadKeyBalances(provider);
+  }, [provider, reads]);
   // … and again when the key list gained a key the last read did not cover (an add) — once per
   // key list, so a key the server does not return cannot loop the read
   useEffect(() => {
-    if (!ids || bal.loading || bal.at === 0 || bal.error || askedFor.current === ids) return;
+    if (!reads || !ids || bal.loading || bal.at === 0 || bal.error || askedFor.current === ids) return;
     if (ids.split(",").some((id) => !(id in bal.byId))) {
       askedFor.current = ids;
-      void loadAtlasBalances();
+      void loadKeyBalances(provider);
     }
-  }, [ids, bal]);
-
-  if (!meta) return null; // outside the app shell
+  }, [ids, bal, provider, reads]);
 
   async function send(method: "PATCH" | "DELETE", body: Record<string, unknown>, what: string): Promise<boolean> {
     setBusy(String(body.id));
     try {
-      const res = await fetch("/api/account/atlas-key", {
+      const res = await fetch("/api/account/keys", {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ provider, ...body }),
       });
       const answer: unknown = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -61,8 +102,8 @@ export default function KeysBox() {
         toast({ title: `Could not ${what}`, detail: String(e ?? `HTTP ${res.status}`) });
         return false;
       }
-      const next = readKeyState(answer);
-      if (next) setMeta(next);
+      const next = readProviderKeyStates(answer);
+      if (next) setStates(next);
       return true;
     } catch (e) {
       toast({ title: `Could not ${what}`, detail: e instanceof Error ? e.message : String(e) });
@@ -92,14 +133,10 @@ export default function KeysBox() {
   const remove = async (k: KeyInfo) => {
     const others = meta.keys.filter((x) => x.id !== k.id);
     const newest = [...others].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
-    const after = !k.active
-      ? ""
-      : newest
-        ? ` New videos switch to "${newest.name} ····${newest.last4}".`
-        : " Wan videos stop until a key is added again.";
+    const after = !k.active ? "" : newest ? ` ${w.uses[0].toUpperCase()}${w.uses.slice(1)} switch to "${newest.name} ····${newest.last4}".` : w.stops;
     const ok = await confirm({
       title: `Delete "${k.name}"?`,
-      body: `Videos already made with it keep saying '${k.name} ····${k.last4} (deleted)'.${after}`,
+      body: `${w.made} keep saying '${k.name} ····${k.last4} (deleted)'.${after}`,
       confirmLabel: "Delete key",
       danger: true,
     });
@@ -107,29 +144,29 @@ export default function KeysBox() {
   };
 
   return (
-    <div className="st-cbox st-rates" data-costs-keys>
+    <div data-key-section={provider} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <span className="st-ch" style={{ flex: 1 }}>Keys</span>
-        {meta.keys.length > 0 && (
+        <span style={{ flex: 1, fontWeight: 600, color: "var(--text-2)", marginTop: 6 }} data-key-provider>{PROVIDERS[provider].name}</span>
+        {reads && meta.keys.length > 0 && (
           <button
             type="button"
             className="st-link"
             data-key-balance-refresh
-            aria-label="Refresh the balances"
-            title={bal.loading ? "reading the balances…" : "read the balances again"}
+            aria-label={`Refresh the ${PROVIDERS[provider].name} figures`}
+            title={bal.loading ? "reading…" : "read again"}
             aria-busy={bal.loading}
             disabled={bal.loading}
             style={{ textDecoration: "none", opacity: bal.loading ? 0.5 : undefined }}
-            onClick={() => void loadAtlasBalances()}
+            onClick={() => void loadKeyBalances(provider)}
           >
             ↻
           </button>
         )}
       </div>
       {meta.keys.length === 0 ? (
-        <span className="st-cempty">No API key yet — add yours to make Wan videos.</span>
+        <span className="st-cempty">{w.empty}</span>
       ) : (
-        <div role="radiogroup" aria-label="Active API key" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div role="radiogroup" aria-label={`Active ${PROVIDERS[provider].name} key`} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {meta.keys.map((k) => (
             <div
               key={k.id}
@@ -142,8 +179,8 @@ export default function KeysBox() {
                 type="button"
                 role="radio"
                 aria-checked={k.active}
-                aria-label={`Use ${k.name} for new videos`}
-                title={k.active ? "the active key — new videos use it" : "make this the active key"}
+                aria-label={`Use ${k.name} for ${w.uses}`}
+                title={k.active ? `the active key — ${w.uses} use it` : "make this the active key"}
                 className={`st-toggle sm${k.active ? " on" : ""}`}
                 disabled={busy !== null}
                 data-key-activate
@@ -179,7 +216,9 @@ export default function KeysBox() {
                 </span>
               )}
               <b className="num" data-key-last4>····{k.last4}</b>
-              <KeyBalanceCell id={k.id} bal={bal} />
+              {provider === "atlas" && <AtlasBalanceCell id={k.id} bal={bal as unknown as BalancesSnap} />}
+              {provider === "openrouter" && <UsageCell id={k.id} bal={bal as unknown as BalancesSnap<UsageRow>} />}
+              {provider === "runpod" && <EndpointCell k={k} />}
               {editing !== k.id && (
                 <button
                   type="button"
@@ -208,25 +247,39 @@ export default function KeysBox() {
           ))}
         </div>
       )}
-      <div style={{ display: "flex", marginTop: 4 }}>
-        <button type="button" className="st-link" data-key-add onClick={openAddAtlasKeyDialog}>
+      <div style={{ display: "flex" }}>
+        <button type="button" className="st-link" data-key-add onClick={() => openProviderKeyDialog(provider, { add: true, activate: false })}>
           + Add key
         </button>
       </div>
-      <span className="note">
-        New Wan videos use the active key. Changing keys? Add the new one, switch to it, then delete the old — its videos
-        keep its name.
-      </span>
+      <span className="note">{w.note}</span>
     </div>
   );
 }
 
-/** A row's balance, right-aligned: the figure (title = the breakdown), a dim "—" before the first
- *  answer, a dim "balance unavailable" (title = why) when it failed. A <b>, not a <span>: the
- *  .rt vocabulary gives every span flex: 1. `data-key-balance` = ok | loading | unavailable. */
-function KeyBalanceCell({ id, bal }: { id: string; bal: BalancesSnap }) {
+type UsageRow = Parameters<typeof usageText>[0] | { id: string; ok: false; error: string };
+const DIM = { color: "var(--text-3)", fontFamily: "inherit", flex: "none", whiteSpace: "nowrap" } as const;
+
+/** A dim "—" before the first answer, a dim "balance unavailable" (title = why) when it failed. A <b>, not a <span>:
+ *  the .rt vocabulary gives every span flex: 1. `data-key-balance` = ok | loading | unavailable. */
+function NoFigure({ bal, failed }: { bal: { loading: boolean; at: number; error: string | null }; failed: { error: string } | null }) {
+  if (!failed && (bal.loading || bal.at === 0)) {
+    return (
+      <b data-key-balance="loading" title="reading…" style={{ ...DIM, textAlign: "right", minWidth: 48 }}>
+        —
+      </b>
+    );
+  }
+  return (
+    <b data-key-balance="unavailable" title={failed?.error ?? bal.error ?? "no answer for this key"} style={DIM}>
+      balance unavailable
+    </b>
+  );
+}
+
+/** An Atlas row's balance, right-aligned: the figure (title = the breakdown). */
+function AtlasBalanceCell({ id, bal }: { id: string; bal: BalancesSnap }) {
   const b = bal.byId[id];
-  const dim = { color: "var(--text-3)", fontFamily: "inherit", flex: "none", whiteSpace: "nowrap" } as const;
   if (b?.ok) {
     return (
       <b className="num" data-key-balance="ok" title={balanceTitle(b, bal.at)} style={{ flex: "none", textAlign: "right", minWidth: 48 }}>
@@ -234,17 +287,28 @@ function KeyBalanceCell({ id, bal }: { id: string; bal: BalancesSnap }) {
       </b>
     );
   }
-  if (!b && (bal.loading || bal.at === 0)) {
+  return <NoFigure bal={bal} failed={b && !b.ok ? b : null} />;
+}
+
+/** An OpenRouter row's figure: "$16.16 left" under a cap, "$3.84 used" without one (title = spent · the cap). */
+function UsageCell({ id, bal }: { id: string; bal: BalancesSnap<UsageRow> }) {
+  const b = bal.byId[id];
+  if (b?.ok) {
     return (
-      <b data-key-balance="loading" title="reading the balance…" style={{ ...dim, textAlign: "right", minWidth: 48 }}>
-        —
+      <b className="num" data-key-balance="ok" title={usageTitle(b, bal.at)} style={{ flex: "none", textAlign: "right", minWidth: 48 }}>
+        {usageText(b)}
       </b>
     );
   }
-  const why = b && !b.ok ? b.error : bal.error ?? "no answer for this key";
+  return <NoFigure bal={bal} failed={b && !b.ok ? b : null} />;
+}
+
+/** A RunPod row's endpoint id (the first worker's — runpod.json has one today), dim; "no endpoint" when it has none. */
+function EndpointCell({ k }: { k: KeyInfo }) {
+  const eps = Object.entries(k.extra?.endpoints ?? {});
   return (
-    <b data-key-balance="unavailable" title={why} style={dim}>
-      balance unavailable
+    <b className="num" data-key-endpoint={eps[0]?.[1] ?? ""} title={eps.map(([w, e]) => `${w}: ${e}`).join(" · ") || "no endpoint id"} style={{ ...DIM, textAlign: "right" }}>
+      {eps.length ? eps[0][1] : "no endpoint"}
     </b>
   );
 }

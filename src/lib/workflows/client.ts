@@ -18,18 +18,24 @@ type Obj = Record<string, unknown>;
 export class WorkflowsApiError extends Error {
   status: number;
   errors?: { path: string; message: string }[];
-  constructor(status: number, message: string, errors?: { path: string; message: string }[]) {
+  /** PK1: a 428's providers without a key (the run route's `missing`) */
+  missing?: string[];
+  constructor(status: number, message: string, errors?: { path: string; message: string }[], missing?: string[]) {
     super(message);
     this.name = "WorkflowsApiError";
     this.status = status;
     this.errors = errors;
+    this.missing = missing;
   }
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { ...init, headers: { "content-type": "application/json", ...(init?.headers ?? {}) } });
   const body = (await res.json().catch(() => null)) as (Obj & { error?: string; errors?: { path: string; message: string }[] }) | null;
-  if (!res.ok) throw new WorkflowsApiError(res.status, body?.error ?? `HTTP ${res.status}`, body?.errors);
+  if (!res.ok) {
+    const missing = Array.isArray(body?.missing) ? (body.missing as unknown[]).filter((x): x is string => typeof x === "string") : undefined;
+    throw new WorkflowsApiError(res.status, body?.error ?? `HTTP ${res.status}`, body?.errors, missing);
+  }
   return body as T;
 }
 const json = (b: unknown) => JSON.stringify(b);

@@ -141,14 +141,15 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     }
     return false;
   }
-  /** atlas_keys_one_active: one active undeleted key per user */
+  /** provider_keys_one_active (phase-bs): one active undeleted key per (user, provider) */
   private twoActive(rows: Row[]): boolean {
-    if (this.table !== "atlas_keys") return false;
+    if (this.table !== "provider_keys") return false;
     const seen = new Set<unknown>();
     for (const r of rows) {
       if (r.active !== true || (r.deleted_at ?? null) !== null) continue;
-      if (seen.has(r.user_id)) return true;
-      seen.add(r.user_id);
+      const k = `${r.user_id}|${r.provider}`;
+      if (seen.has(k)) return true;
+      seen.add(k);
     }
     return false;
   }
@@ -167,7 +168,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
         return { data: null, error: { code: "23514", message: "new row for relation \"character_assets\" violates check constraint \"character_assets_role_check\"" } };
       }
       if (this.twoDefaults([...t, row])) return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"character_assets_one_default\"" } };
-      if (this.twoActive([...t, row])) return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"atlas_keys_one_active\"" } };
+      if (this.twoActive([...t, row])) return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"provider_keys_one_active\"" } };
       t.push(row);
       this.db.writes++;
       log.push(`write:${this.table}:insert`);
@@ -177,7 +178,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     if (this.op === "update") {
       const after = t.map((r) => (hit.includes(r) ? { ...r, ...clone(this.payload) } : r));
       if (this.twoDefaults(after)) return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"character_assets_one_default\"" } };
-      if (this.twoActive(after)) return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"atlas_keys_one_active\"" } };
+      if (this.twoActive(after)) return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"provider_keys_one_active\"" } };
       for (const r of hit) Object.assign(r, clone(this.payload));
       if (hit.length) this.db.writes++; // a write that matched no row (another user's id) changed nothing
       log.push(`write:${this.table}:update`);
@@ -749,10 +750,10 @@ const ENTRY2 = {
 
   const answers: string[] = [];
   const db = new FakeDb();
-  db.tables.atlas_keys = [];
+  db.tables.provider_keys = [];
   // another user's key (stored by the store itself, so its ciphertext is real)
   await atlasKeyStore.addAtlasKey(db as Any, OTHER, { key: THEIR_KEY, name: "Theirs" });
-  const THEIR_ID = db.tables.atlas_keys[0].id as string;
+  const THEIR_ID = db.tables.provider_keys[0].id as string;
   let paused = false;
   const server = new McpServer({ name: "golden", version: "0" });
   const guard = { ...fakeGuard(), async budget() { log.push("guard:budget"); return { capUsd: 0, spentTodayUsd: 0, inFlight: 0, maxInFlight: 0, paused }; } };
@@ -767,7 +768,7 @@ const ENTRY2 = {
     answers.push(JSON.stringify(r));
     return r;
   };
-  const mineKeys = () => db.tables.atlas_keys.filter((k) => k.user_id === UID);
+  const mineKeys = () => db.tables.provider_keys.filter((k) => k.user_id === UID);
   const liveActive = () => mineKeys().filter((k) => k.active === true && !k.deleted_at);
   log.length = 0;
 
@@ -803,16 +804,16 @@ const ENTRY2 = {
   check("G no keys: key_balance refused in words", b0.isError && /no active key/.test(text(b0)), text(b0));
 
   // G3 refusals on add: nothing stored
-  const n0 = db.tables.atlas_keys.length;
+  const n0 = db.tables.provider_keys.length;
   const rBad = await call("add_key", { key: BAD, name: "Bad" });
-  check("G add: a refused key → \"Not added: the key was refused\", nothing stored", rBad.isError && text(rBad) === "Not added: the key was refused" && db.tables.atlas_keys.length === n0, text(rBad));
+  check("G add: a refused key → \"Not added: the key was refused\", nothing stored", rBad.isError && text(rBad) === "Not added: the key was refused" && db.tables.provider_keys.length === n0, text(rBad));
   const rNet = await call("add_key", { key: NONET });
-  check("G add: the key check unreachable → \"the key could not be checked\", nothing stored", rNet.isError && /the key could not be checked \(no answer\)/.test(text(rNet)) && db.tables.atlas_keys.length === n0, text(rNet));
+  check("G add: the key check unreachable → \"the key could not be checked\", nothing stored", rNet.isError && /the key could not be checked \(no answer\)/.test(text(rNet)) && db.tables.provider_keys.length === n0, text(rNet));
   const calls0 = atlasCalls.length;
   const rLong = await call("add_key", { key: GOOD1, name: "x".repeat(41) });
-  check("G add: a 41-character name → refused before Atlas is asked, nothing stored", rLong.isError && /at most 40 characters/.test(text(rLong)) && atlasCalls.length === calls0 && db.tables.atlas_keys.length === n0, text(rLong));
+  check("G add: a 41-character name → refused before Atlas is asked, nothing stored", rLong.isError && /at most 40 characters/.test(text(rLong)) && atlasCalls.length === calls0 && db.tables.provider_keys.length === n0, text(rLong));
   const rShort = await call("add_key", { key: "abc" });
-  check("G add: a 3-character key → refused by the schema, nothing stored", rShort.isError && /doesn't look like an API key/.test(text(rShort)) && db.tables.atlas_keys.length === n0, text(rShort));
+  check("G add: a 3-character key → refused by the schema, nothing stored", rShort.isError && /doesn't look like an API key/.test(text(rShort)) && db.tables.provider_keys.length === n0, text(rShort));
 
   // G4 the first key: active, default name
   const a1 = await call("add_key", { key: `  ${GOOD1}  ` });
@@ -883,7 +884,7 @@ const ENTRY2 = {
   const rnUpper = await call("rename_key", { id: K2.toUpperCase(), name: "Work key" });
   check("G rename: an upper-case id works", !rnUpper.isError && sc(rnUpper).key.name === "Work key", text(rnUpper));
   const w0 = db.writes;
-  const snapK = JSON.stringify(db.tables.atlas_keys);
+  const snapK = JSON.stringify(db.tables.provider_keys);
   const refusals: [string, Obj, RegExp][] = [
     ["rename_key", { id: K2, name: "   " }, /^Not renamed: Give the key a name\.$/],
     ["rename_key", { id: K2, name: "y".repeat(41) }, /at most 40 characters/],
@@ -899,7 +900,7 @@ const ENTRY2 = {
     const r = await call(tool, args);
     check(`G refused: ${tool} ${JSON.stringify(args).slice(0, 70)}`, r.isError === true && re.test(text(r)), text(r));
   }
-  check("G those refusals wrote nothing (theirs untouched too)", db.writes === w0 && JSON.stringify(db.tables.atlas_keys) === snapK);
+  check("G those refusals wrote nothing (theirs untouched too)", db.writes === w0 && JSON.stringify(db.tables.provider_keys) === snapK);
 
   // G9 activate
   const same = await call("activate_key", { id: K3 });
@@ -965,7 +966,7 @@ const ENTRY2 = {
   check(`G NEVER the key: none of ${answers.length} answers carries a key value or a ciphertext`, leaked.length === 0, leaked[0]);
   check("G NEVER the key: none of the server's log lines carries one", !errLines.some((l) => ALL_KEYS.some((k) => l.includes(k))), errLines);
   check("G the key tools never touched the spend guard", !spent());
-  check("G another user's key was never changed", db.tables.atlas_keys.find((k) => k.id === THEIR_ID)!.active === true && !db.tables.atlas_keys.find((k) => k.id === THEIR_ID)!.deleted_at);
+  check("G another user's key was never changed", db.tables.provider_keys.find((k) => k.id === THEIR_ID)!.active === true && !db.tables.provider_keys.find((k) => k.id === THEIR_ID)!.deleted_at);
 
   console.error = origErr;
   globalThis.fetch = (async (input: unknown) => { throw new Error(`the golden tried the network: ${String(input).slice(0, 80)}`); }) as typeof fetch;

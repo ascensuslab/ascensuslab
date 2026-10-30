@@ -93,8 +93,8 @@ async function probe(): Promise<Record<string, unknown>> {
   const toolsJson = JSON.stringify(tools);
 
   // OpenRouter's two headers (fetch stubbed; a dummy key, nothing leaves the process)
-  process.env.OPENROUTER_API_KEY = "brand-golden";
-  await OR.chatText({ model: "google/gemini-3.8-flash", messages: [{ role: "user", content: "x" }] } as Any);
+  // PK1 (2026-10-30): the key is the caller's (the user's own), passed in — the headers are the brand's either way
+  await OR.chatText({ key: "brand-golden", model: "google/gemini-3.8-flash", messages: [{ role: "user", content: "x" }] } as Any);
   const orHeaders = headersSeen.at(-1) ?? {};
 
   // a workflow file round trip and the import's refusal words

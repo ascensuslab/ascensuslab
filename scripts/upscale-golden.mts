@@ -283,7 +283,7 @@ const S = "https://storage.realstagram.ai";
 type Row = Obj;
 type Write = { table: string; op: string; patch?: Obj; matched: number };
 class FakeDb {
-  tables: Record<string, Row[]> = { generations: [], atlas_keys: [] };
+  tables: Record<string, Row[]> = { generations: [], provider_keys: [] };
   writes: Write[] = [];
   clock = Date.now(); // the claim reads ages against the real clock
   failUpdate: (patch: Obj) => boolean = () => false;
@@ -353,7 +353,7 @@ function keyRow(userId: string, id: string, plain: string, active = true): Row {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", createHash("sha256").update(process.env.ATLAS_KEY_SECRET!).digest(), iv);
   const ct = Buffer.concat([c.update(plain, "utf8"), c.final()]);
-  return { id, user_id: userId, name: "Test key", key_last4: plain.slice(-4), active, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
+  return { id, user_id: userId, provider: "atlas", name: "Test key", key_last4: plain.slice(-4), active, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
     key_ciphertext: `v1:${Buffer.concat([iv, c.getAuthTag(), ct]).toString("base64")}` };
 }
 const KEY_ID = "44444444-4444-4444-8444-444444444444";
@@ -417,7 +417,7 @@ const asAdmin = (db: FakeDb) => db as unknown as Parameters<typeof settleWanGene
     const db = new FakeDb();
     const row = mk();
     db.tables.generations.push({ ...row });
-    db.tables.atlas_keys.push(keyRow(UID, KEY_ID, "stub-key-live-abcd"));
+    db.tables.provider_keys.push(keyRow(UID, KEY_ID, "stub-key-live-abcd"));
     calls.length = 0;
     stub = (url) => (url === PRED_URL + "pE" ? json(400, { code: 400, message: "x", data: { status: "failed", error: "SourceFileError: task error" } }) : undefined);
     const r = await settleWanGeneration(asAdmin(db), row as Any, undefined, { source: "reconcile" });
@@ -431,12 +431,12 @@ const asAdmin = (db: FakeDb) => db as unknown as Parameters<typeof settleWanGene
     const db = new FakeDb();
     const row = mk();
     db.tables.generations.push({ ...row });
-    db.tables.atlas_keys.push(keyRow(UID, KEY_ID, "stub-key-revoked"));
+    db.tables.provider_keys.push(keyRow(UID, KEY_ID, "stub-key-revoked"));
     const r1 = await settleWanGeneration(asAdmin(db), row as Any, undefined, { source: "reconcile" });
     const db2 = new FakeDb();
     const old = mk({ created_at: new Date(Date.now() - 3 * 3600_000).toISOString() });
     db2.tables.generations.push({ ...old });
-    db2.tables.atlas_keys.push(keyRow(UID, KEY_ID, "stub-key-revoked"));
+    db2.tables.provider_keys.push(keyRow(UID, KEY_ID, "stub-key-revoked"));
     const r2 = await settleWanGeneration(asAdmin(db2), old as Any, undefined, { source: "reconcile" });
     check("E key revoked at Atlas: young → inflight; 3 h → failed \"could not report\"", r1 === "inflight" && r2 === "failed" &&
       /Atlas could not report on prediction pE: atlas \/prediction 401/.test((db2.tables.generations[0] as Any).error));
@@ -482,7 +482,7 @@ const asAdmin = (db: FakeDb) => db as unknown as Parameters<typeof settleWanGene
   };
   const fresh = (withKey = true) => {
     const db = new FakeDb();
-    if (withKey) db.tables.atlas_keys.push(keyRow(UID, KEY_ID, "stub-key-start-1234"));
+    if (withKey) db.tables.provider_keys.push(keyRow(UID, KEY_ID, "stub-key-start-1234"));
     db.tables.generations.push(
       { id: SRC_ID, user_id: UID, status: "completed", mode: "video", image_urls: [`${S}/characters/${UID}/${OTHER}/videos/${SRC_ID}/output_0.mp4`],
         character_id: OTHER, archived_at: null, created_at: "2026-09-30T10:00:00Z", params: { wan: true } },

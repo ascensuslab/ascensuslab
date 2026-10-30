@@ -7,13 +7,14 @@
 // Nano Banana edit per slide on the user's own Atlas key.
 //
 // createCarouselBatch — nothing is spent here. Checks before any write, each a refusal in the words the
-// user reads: the reader configured (500 { notConfigured } naming OPENROUTER_API_KEY) · the slide plan
+// user reads: the slide plan
 // (readPlan: 1–4 distinct styles, 1–6 poses per style, optionally one count per style) · the character the user's (404) · its face
 // picture — the body's faceAssetId must be this character's face asset, else its ★ face; none → 400
 // "{Name} has no face picture" · 1–50 photos, every one a file in the user's own folders on our storage
 // (ownStoragePathError — startCarousel's own rule, so no photo is refused later for it), named · the
 // same photo twice, named (startCarousel answers 409 to a second carousel of a photo in flight) · the
-// user's active Atlas key (428 no_atlas_key — a batch that cannot run is never created). Then the batch
+// user's active Atlas key (428 no_atlas_key) and OpenRouter key (the reader's — 428 no_openrouter_key, PK1 2026-10-30;
+// it was a 500 naming the app's env key) — a batch that cannot run is never created. Then the batch
 // row (status "preparing", params = CarouselBatchParams with the face resolved ONCE) and one bulk_items
 // row per photo (status "captioned" = ready, prompt null). No items → no batch.
 //
@@ -22,7 +23,7 @@
 // batch not cancelled (409) · the item's carousel is alive — the linked row is a carousel's slide and
 // ANY slide of that carousel is pending / processing / completed → { generationId, skipped: true } (a
 // carousel whose slides ALL failed — the reading refused, every slide declined twice — is sent again) ·
-// the reader configured (500 { notConfigured }) and the active Atlas key (428 { noKey }) — both before
+// the reader's OpenRouter key and the active Atlas key (428 { noKey, provider }) — both before
 // the claim: every photo would be refused the same way, so none is blamed · the second belt: a live
 // carousel of this item not linked yet (live by the settle's clock — wanSettle) → skipped; one older
 // than a request's lifetime (CLAIM_TTL) is a dead request's and is ADOPTED (its first slide linked: a
@@ -33,7 +34,7 @@
 //        batch preparing → running → { generationId, generationIds, carouselId, usd };
 //        every slide failed with Atlas's key refusal → as the refusal below;
 //   428 (the key went between the reads) → claim released, nothing blamed → 428 { noKey };
-//   500 with the reader's "not configured" words and no rows → released → 500 { notConfigured };
+//   428 no_openrouter_key (the reader's key went meanwhile) → released → 428 { noKey, provider: "openrouter" };
 //   a key Atlas refuses ("Atlas refused the key …") → released, the photo NOT blamed and NOT linked →
 //        502 { error, keyRefused: true, generationIds } (the engine stops with the words);
 //   409 (this photo + character already in flight — the Studio, another batch) → 502 with the words
@@ -46,6 +47,7 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getActiveAtlasKey } from "@/lib/atlasKeyStore";
+import { getActiveProviderKey } from "@/lib/providerKeyStore";
 import { BULK_WAN_MIGRATION, isMissingColumn } from "@/lib/bulkWan";
 import {
   MAX_CAROUSEL_PHOTOS,
@@ -65,7 +67,6 @@ import {
 } from "@/lib/carousel/types";
 import { defaultAsset } from "@/lib/characters";
 import { getCharacterForUser } from "@/lib/charactersServer";
-import { openrouterKeySet } from "@/lib/openrouter";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import { ATLAS_ORPHAN_MS, ATLAS_TIMEOUT_MS, WAN_JOB_PREFIX } from "@/lib/wanSettle";
 
@@ -85,8 +86,9 @@ const CLAIM_TTL_MS = GENERATE_CAROUSEL_MAX_DURATION_S * 1000;
 
 /** The words the user reads. */
 export const CAROUSEL_BULK_WORDS = {
-  notConfigured: "Carousels aren't set up on the server: OPENROUTER_API_KEY is not set",
   noKey: "no_atlas_key",
+  /** PK1: the reader's key (the user's own OpenRouter key) */
+  noLlmKey: "no_openrouter_key",
   badPlan: "Pick 1 to 4 styles (now, big, moment, pro) and 1 to 6 poses per style.",
   noCharacter: "character not found",
   noPhotos: "A carousels batch needs at least one photo.",
@@ -163,9 +165,6 @@ export const isKeyRefusal = (error: string): boolean => /^(?:The key ".*" was re
 export async function createCarouselBatch(admin: SupabaseClient, userId: string, raw: unknown): Promise<RouteAnswer> {
   const body: Obj = isObj(raw) ? raw : {};
 
-  // ── the reader configured: a batch that cannot run is never created ─────
-  if (!openrouterKeySet()) return answer(500, { error: CAROUSEL_BULK_WORDS.notConfigured, notConfigured: true });
-
   // ── the plan ─────────────────────────────────────────────────────────────
   const plan = readPlan(body.plan);
   if (!plan) return bad(CAROUSEL_BULK_WORDS.badPlan);
@@ -190,8 +189,9 @@ export async function createCarouselBatch(admin: SupabaseClient, userId: string,
   if (!read.ok) return bad(read.error);
   const { photos } = read;
 
-  // ── the key: a batch that cannot run is never created ────────────────────
-  if (!(await getActiveAtlasKey(admin, userId))) return answer(428, { error: CAROUSEL_BULK_WORDS.noKey, noKey: true });
+  // ── the keys: a batch that cannot run is never created ───────────────────
+  const keyRefusal = await missingKeys(admin, userId);
+  if (keyRefusal) return keyRefusal;
 
   // ── write: the batch, then its items (no items → no batch) ───────────────
   const n = photos.length;
@@ -298,9 +298,15 @@ export function allKeyRefused(jobs: readonly unknown[]): string | null {
   return words;
 }
 
-/** startCarousel's 500 for a missing reader key (nothing written). Pure. */
-const isNotConfigured = (r: { status: number; error: string; generationIds?: string[] }): boolean =>
-  r.status === 500 && !(r.generationIds?.length) && /OPENROUTER_API_KEY|not configured|isn't set up|not set up/i.test(r.error);
+/** The two keys a carousel runs on — the Atlas key (the slides) and the OpenRouter key (the reading, PK1) — → the 428
+ *  answer for the first one missing, else null. */
+async function missingKeys(admin: SupabaseClient, userId: string): Promise<RouteAnswer | null> {
+  if (!(await getActiveAtlasKey(admin, userId))) return answer(428, { error: CAROUSEL_BULK_WORDS.noKey, noKey: true, provider: "atlas" });
+  if (!(await getActiveProviderKey(admin, userId, "openrouter"))) {
+    return answer(428, { error: CAROUSEL_BULK_WORDS.noLlmKey, noKey: true, provider: "openrouter" });
+  }
+  return null;
+}
 
 /** A photo's submit (see the header; the MCP's run_carousel_batch). `budgetMs` = what startCarousel may still
  *  take (the route's budget less what has passed since its request began); `start` = the golden's
@@ -348,9 +354,9 @@ export async function submitCarouselItem(
     }
   }
 
-  // the reader and the key — before the claim: every photo would be refused the same way, so none is blamed
-  if (!openrouterKeySet()) return answer(500, { error: CAROUSEL_BULK_WORDS.notConfigured, notConfigured: true });
-  if (!(await getActiveAtlasKey(admin, userId))) return answer(428, { error: CAROUSEL_BULK_WORDS.noKey, noKey: true });
+  // the two keys — before the claim: every photo would be refused the same way, so none is blamed
+  const keyRefusal = await missingKeys(admin, userId);
+  if (keyRefusal) return keyRefusal;
 
   let claimed = false;
   const failed = async (status: number, error: string, generationId?: string, extra: Record<string, unknown> = {}) => {
@@ -440,13 +446,10 @@ export async function submitCarouselItem(
   if (!started.ok) {
     const gids = started.generationIds ?? [];
     if (started.status === 428) {
-      // the key went between the reads: nothing written, nothing blamed
+      // a key went between the reads: nothing written, nothing blamed
       await release();
-      return answer(428, { error: CAROUSEL_BULK_WORDS.noKey, noKey: true });
-    }
-    if (isNotConfigured(started)) {
-      await release();
-      return answer(500, { error: started.error, notConfigured: true });
+      const llm = started.error === CAROUSEL_BULK_WORDS.noLlmKey;
+      return answer(428, { error: llm ? CAROUSEL_BULK_WORDS.noLlmKey : CAROUSEL_BULK_WORDS.noKey, noKey: true, provider: llm ? "openrouter" : "atlas" });
     }
     if (isKeyRefusal(started.error)) {
       // the key is dead at Atlas: the rows failed, but the photo is not to blame — it waits for a new key

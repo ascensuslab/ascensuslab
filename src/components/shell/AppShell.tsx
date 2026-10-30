@@ -24,7 +24,7 @@ import { ViewToolsLayer, ViewToolsProvider } from "@/components/shell/ViewTools"
 import TabBar, { phoneTabOf } from "@/components/shell/TabBar";
 import { RunHandoff } from "@/components/run/RunHandoff";
 import { ToastHost } from "@/components/ui/feedback";
-import type { KeyState } from "@/lib/atlasKeys";
+import type { ProviderKeyStates } from "@/lib/providerKeys";
 import { useReviewsWaiting } from "@/lib/reviews/client";
 
 // ── the account (A1, Daniel 2026-10-12: "the chatting icon shows a different letter than what the account letter actually
@@ -42,9 +42,9 @@ export function useAccount(): AccountInfo {
 // the tab a path lights — kept exported from here (scripts/models-page-golden.mts imports it from the shell)
 export { destOf };
 
-export default function AppShell({ initialKeyMeta, account, ambient, children }: {
-  /** The Atlas key state as the server read it (on error: no keys). */
-  initialKeyMeta: KeyState;
+export default function AppShell({ initialKeyStates, account, ambient, children }: {
+  /** Every provider's key state as the server read it (PK1; on error: no keys). */
+  initialKeyStates: ProviderKeyStates;
   /** The account menu's identity (the profile's username, else the email). */
   account: { name: string; email: string | null };
   /** The default ambient still (null: the veil alone). */
@@ -53,7 +53,7 @@ export default function AppShell({ initialKeyMeta, account, ambient, children }:
 }) {
   return (
     <AccountProvider account={account}>
-      <KeyMetaProvider initial={initialKeyMeta}>
+      <KeyMetaProvider initial={initialKeyStates}>
         <AmbientProvider fallback={ambient}>
           <ViewToolsProvider>
             <PhoneSlotsProvider>

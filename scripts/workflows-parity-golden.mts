@@ -73,7 +73,9 @@ process.env.CLOUDFLARE_R2_ACCESS_KEY_ID = "golden-access-key";
 process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY = "golden-secret-key";
 process.env.R2_BUCKET = "golden-bucket";
 process.env.ATLAS_KEY_SECRET = "workflows-parity-golden-throwaway-secret";
-process.env.OPENROUTER_API_KEY = "golden-stub-not-a-key";
+delete process.env.OPENROUTER_API_KEY; // PK1: the LLM calls run on the account's own OpenRouter key (the store), never the env
+/** PK1: the account's own OpenRouter key */
+const OR_KEY = "sk-or-golden-parity-5678";
 process.env.RUNPOD_API_KEY = "golden-stub-runpod-key";
 process.env.RUNPOD_SWAP_ENDPOINT = "goldenendpoint";
 process.env.ATLAS_WEBHOOK_BASE_URL = "https://www.realstagram.ai";
@@ -322,7 +324,7 @@ const DEFAULTS: Record<string, () => Row> = {
 };
 type Write = { table: string; op: "insert" | "update"; payload: Any; ids: string[] };
 class FakeDb {
-  tables: Record<string, Row[]> = { workflow_runs: [], workflow_steps: [], generations: [], atlas_keys: [], characters: [], character_assets: [], wardrobe_items: [] };
+  tables: Record<string, Row[]> = { workflow_runs: [], workflow_steps: [], generations: [], provider_keys: [], characters: [], character_assets: [], wardrobe_items: [] };
   writes: Write[] = [];
   from(table: string) {
     return new FakeQuery(this, table);
@@ -426,11 +428,11 @@ class FakeQuery implements PromiseLike<{ data: Any; error: Any }> {
 const admin = (db: FakeDb) => db as unknown as Any;
 const gens = (db: FakeDb) => db.tables.generations;
 const genWrites = (db: FakeDb) => db.writes.filter((w) => w.table === "generations");
-function keyRow(plain: string): Row {
+function keyRow(plain: string, provider = "atlas", id = KEY_ID): Row {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", createHash("sha256").update(process.env.ATLAS_KEY_SECRET!).digest(), iv);
   const ct = Buffer.concat([c.update(plain, "utf8"), c.final()]);
-  return { id: KEY_ID, user_id: UID, name: "Test key", key_last4: plain.slice(-4), active: true, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
+  return { id, user_id: UID, provider, name: "Test key", key_last4: plain.slice(-4), active: true, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
     key_ciphertext: `v1:${Buffer.concat([iv, c.getAuthTag(), ct]).toString("base64")}` };
 }
 const T0 = "2026-10-01T00:00:00Z";
@@ -443,7 +445,7 @@ const wardrobeRow = (id: string, kind: string, url: string, name: string | null 
   ({ id, user_id: UID, kind, folder: "", url, name, width: null, height: null, sort: 0, created_at: T0, labels: {}, tags: [] });
 const freshDb = () => {
   const db = new FakeDb();
-  db.tables.atlas_keys.push(keyRow("stub-key-parity-1234"));
+  db.tables.provider_keys.push(keyRow("stub-key-parity-1234"), keyRow(OR_KEY, "openrouter", "45454545-4545-4545-8545-454545454545"));
   return db;
 };
 
@@ -725,7 +727,7 @@ async function todayVideo(db: FakeDb, values: Obj, props: { url: string; label: 
   let job: WanJob = read.job;
   const body: Obj = { id: randomUUID(), settings: { resolution: values.resolution, duration: values.duration, ratio: values.ratio, audio: values.audio, seed: null } };
   if (analyze) {
-    const { result } = await analyzeOwnClip(job, Date.now() + 250_000);
+    const { result } = await analyzeOwnClip(job, Date.now() + 250_000, OR_KEY);
     const merged: WanJob = { ...job };
     mergeAnalysis(merged, result);
     const again = readWanJob(merged);

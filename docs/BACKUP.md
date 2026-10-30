@@ -32,12 +32,12 @@ PostgREST returns them (timestamps as ISO strings, jsonb as JSON, numeric as num
 
 ### The tables
 `generations, bulk_items, workflow_steps, workflow_runs, carousel_slides, carousels, wardrobe_items, bulk_batches,
-workflows, character_assets, api_tokens, profiles, characters, atlas_keys, templates, workflow_presets,
+workflows, character_assets, api_tokens, profiles, characters, provider_keys, templates, workflow_presets,
 credit_transactions, app_settings, credit_packs` — ordered by `id`, except `app_settings` (by `key`).
 `_backup_profiles_pre_rescale` is skipped. **A new table must be added to `BACKUP_TABLES`** — nothing else is dumped.
 Plus **`auth_users`**, dumped first (see "Auth users" below). Not covered: the rest of the `auth` schema
 (identities, sessions, refresh tokens, password hashes — on purpose) and `storage`. The media themselves are in R2.
-`atlas_keys.key_ciphertext` and `api_tokens.token_hash` are in the dump as stored (encrypted / hashed) — the bucket
+`provider_keys.key_ciphertext` (`atlas_keys` before phase-bs — PK1, 2026-10-30) and `api_tokens.token_hash` are in the dump as stored (encrypted / hashed) — the bucket
 is private; keep downloaded files off shared places.
 
 ## The manifest
@@ -92,7 +92,7 @@ or signs in by link). `restore-table.mts` refuses `auth_users` and says so. Re-c
    exactly, delete the extra rows by hand first.
 - Several tables: foreign keys refuse a row whose parent is missing (every `user_id` → `auth.users`). An order that
   satisfies every reference in `supabase/` (checked 2026-10-12): the auth users (above, same ids) → `profiles` → `templates` → `wardrobe_items` →
-  `characters` → `character_assets` → `bulk_batches` → `atlas_keys` → `generations` → `bulk_items` → `carousels` →
+  `characters` → `character_assets` → `bulk_batches` → `provider_keys` (a dump from before phase-bs: `atlas_keys`) → `generations` → `bulk_items` → `carousels` →
   `carousel_slides` → `workflows` → `workflow_presets` → `workflow_runs` → `workflow_steps`; the rest any time.
   `workflow_runs.parent_run_id` points into its own table: a page that stops on it goes through on a second run
   (the upsert is idempotent — a re-run only rewrites the same rows).

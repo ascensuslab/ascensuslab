@@ -71,6 +71,8 @@ import { claimDecision, claimIds } from "@/lib/mcp/tools/act";
 import { echoInputs, fieldView } from "@/lib/mcp/tools/models";
 import { STATUS_WORD, answer, noProvider, wordsOf } from "@/lib/mcp/tools/read";
 import { appRoomRefusal } from "@/lib/appSpend";
+import { missingKeysWords } from "@/lib/mcp/keyWords";
+import { NO_KEYS_TEXT_RE, providersOfRun, type ProviderId } from "@/lib/providers";
 import { guardSpendCtx, releasing } from "@/lib/mcp/guard";
 import { findRunsByPrefix, IdError, resolveRunRef } from "@/lib/mcp/ids";
 import { runShortId } from "@/lib/displayIds";
@@ -154,6 +156,8 @@ export type WorkflowsDeps = {
   estimateAppWorst: Lazy<typeof Estimate.estimateAppWorstUsd>;
   /** QP1 (2026-10-21): each paid model step quoted on the owner's key (workflows/quote.ts — never throws; no key → as it was) */
   quoteRun: (admin: SupabaseClient, userId: string, estimate: RunEstimate, ctx: { def: WorkflowDefinition; inputs: Obj; items: Obj[] }) => Promise<RunEstimate>;
+  /** PK1 (2026-10-30): the providers among these the owner has no usable key for (providerKeyStore.missingProviderKey) */
+  missingKeys: (admin: SupabaseClient, userId: string, providers: readonly ProviderId[]) => Promise<ProviderId[]>;
   createRun: typeof Store.createRun;
   advanceRun: typeof Runner.advanceRun;
   advanceDueRuns: typeof Tick.advanceDueRuns;
@@ -222,6 +226,7 @@ const DEFAULTS: WorkflowsDeps = {
   estimateRun: async (...a) => (await estimate()).estimateRun(...a),
   estimateAppWorst: async (...a) => (await estimate()).estimateAppWorstUsd(...a),
   quoteRun: async (...a) => (await import("@/lib/workflows/quote")).quoteRunEstimate(...a),
+  missingKeys: async (...a) => (await import("@/lib/providerKeyStore")).missingProviderKey(...a),
   createRun: async (...a) => (await store()).createRun(...a),
   advanceRun: async (...a) => (await runner()).advanceRun(...a),
   advanceDueRuns: async (...a) => (await tick()).advanceDueRuns(...a),
@@ -312,7 +317,13 @@ const DONE_HINT = "Done — outputs holds the results; each paid step's job is i
 const HOST_ON_RE = /[ \t]*\b(?:on|via|from|at|by|with|through|powered by)[ \t]+(?:the[ \t]+)?(?:open[ -]?router|run[-]?pod)(?:\.(?:ai|io))?\b/gi;
 const HOST_RE = /\b(?:open[ -]?router|run[-]?pod)(?:\.(?:ai|io))?(?:'s)?\b[ \t]*/gi;
 /** Words from the engine without any provider's name (noProvider + the LLM provider and the GPU host). */
-export const clean = (text: string): string => noProvider(text.replace(HOST_ON_RE, "").replace(HOST_RE, ""));
+export const clean = (text: string): string => {
+  // PK1 (2026-10-30): the missing-key sentences name the provider on purpose (whose key to add) — kept through the scrub
+  const kept: string[] = [];
+  const held = text.replace(NO_KEYS_TEXT_RE, (m) => `\u0000${kept.push(m) - 1}\u0000`);
+  const out = noProvider(held.replace(HOST_ON_RE, "").replace(HOST_RE, ""));
+  return kept.length ? out.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => kept[Number(i)] ?? "") : out;
+};
 
 const r6 = (n: number) => Math.round((Number.isFinite(n) ? n : 0) * 1e6) / 1e6;
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -1342,9 +1353,12 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
     // and the stamped cost.estimatedUsd all take the quoted sum
     const est = await d.quoteRun(ctx.admin, ctx.userId, await d.estimateRun(def, values, itemValues, registry), { def, inputs: values, items: itemValues });
     const ref = refOf(wf);
+    // PK1: every provider the run will bill needs the owner's own key — named in a dry run, refused before any row
+    const missing = await d.missingKeys(ctx.admin, ctx.userId, providersOfRun(def.steps, values, itemValues));
     if (a.dryRun) {
       return {
         dry_run: true,
+        ...(missing.length ? { missing_keys: missing, ready: false } : {}),
         workflow: { ref, name: wf.name, version: wf.version },
         inputs: echoInputs(values),
         ...(itemValues.length ? { items: itemValues.map((v) => echoInputs(v)) } : {}),
@@ -1357,6 +1371,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
         note: "Nothing was run.",
       };
     }
+    if (missing.length) throw new McpRefusal(`${missingKeysWords(missing)}\nNothing was run.`);
     let id = d.freshId();
     if (!a.allowRepeat) {
       const claimRef = ref ?? `def:${sha256(canonicalJson(def))}`;

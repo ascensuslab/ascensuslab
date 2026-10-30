@@ -19,6 +19,7 @@
 //      trim_clip's refusal before ffmpeg, reconcile on an empty account, presign_upload (the route's rules and key;
 //      signing is local — throwaway R2 credentials below, nothing is uploaded)
 //   npx tsx scripts/mcp-read-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
+import { createCipheriv, createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
@@ -281,11 +282,14 @@ const fromCase = (prefix: string, bodies: WanBody[] = []): WanAnalyzeResult => {
 const BIG: WanBody = { label: "Subject 1", bust: "massive", waist: "thin", hips: "wide", butt: "huge" };
 
 let nextAnalysis: () => Promise<{ result: WanAnalyzeResult; seconds: number }> = async () => ({ result: fromCase("06", [BIG]), seconds: 9.4 });
+/** PK1: the key the analysis was handed */
+let analyzedWith = "";
 const promptDeps: PromptDeps = {
   build: buildWanJob,
-  analyze: async (_job, deadline) => {
+  analyze: async (_job, deadline, key) => {
     spies.analyze++;
     spies.deadline = deadline;
+    analyzedWith = key;
     return nextAnalysis();
   },
 };
@@ -385,6 +389,16 @@ section("A schemas: documented examples parse, documented refusals are rejected"
 // ── B. tools/list over the protocol ──────────────────────────────────────────
 const db = new FakeDb();
 seedLibrary(db);
+// PK1 (2026-10-30): write_video_prompt's analysis runs on the owner's own OpenRouter key — one stored the store's way
+process.env.ATLAS_KEY_SECRET ??= "mcp-read-golden-throwaway-secret";
+function orKeyRow(userId: string, plain: string): Row {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", createHash("sha256").update(process.env.ATLAS_KEY_SECRET!).digest(), iv);
+  const ct = Buffer.concat([c.update(plain, "utf8"), c.final()]);
+  return { id: "45454545-4545-4545-8545-454545454545", user_id: userId, provider: "openrouter", name: "LLM key", key_last4: plain.slice(-4), active: true,
+    created_at: "2026-09-01T00:00:00Z", deleted_at: null, key_ciphertext: `v1:${Buffer.concat([iv, c.getAuthTag(), ct]).toString("base64")}` };
+}
+db.tables.provider_keys = [orKeyRow(U, "sk-or-golden-read-5678")];
 const items: Record<string, TrendingItem> = {};
 const calls: { list: TrendingQuery[]; setModelsDone: [string, string[]][]; setStatus: [string, string][]; copy: number } = { list: [], setModelsDone: [], setStatus: [], copy: 0 };
 let feedDown: TrendingSourceError | null = null;
@@ -717,6 +731,17 @@ section("D write_video_prompt: act's job build + compose (analysis mocked) → t
   const r06 = await writeVideoPrompt(ctx, { clip_url: CLIP, character_id: ARIA }, promptDeps);
   check("06 (Aria: face, body, expressions, default outfit; target, sizes, keep, notes, changes)", r06, "06");
   ok("D 06: the guard asked once for $0.01, one analysis, the deadline passed on", spies.spend === 1 && spies.analyze === 1 && spies.deadline === DEADLINE - 5_000, spies);
+  ok("D PK1: the analysis runs on the owner's own OpenRouter key (the store's, decrypted)", analyzedWith === "sk-or-golden-read-5678", analyzedWith);
+  {
+    const keys = db.tables.provider_keys;
+    db.tables.provider_keys = [];
+    resetSpies();
+    const refused = await refusalOf(writeVideoPrompt(ctx, { clip_url: CLIP, character_id: ARIA }, promptDeps));
+    db.tables.provider_keys = keys;
+    ok("D PK1: no OpenRouter key → no_openrouter_key in words, the guard never asked, no analysis",
+      /^McpRefusal: no_openrouter_key: /.test(refused) && spies.spend === 0 && spies.analyze === 0, { refused, spies });
+    resetSpies();
+  }
   const est = Math.round(estWanUsd(9, "480p") * 1e4) / 1e4;
   ok("D 06: usd {analysis, est_video (auto = 9 s at 480p), est_total}; settings", eq(r06.usd, { analysis: 0.0091, est_video: est, est_total: Math.round((0.0091 + est) * 1e4) / 1e4 }) && (r06.settings as Obj).duration === 9 && (r06.settings as Obj).resolution === "480p", { usd: r06.usd, settings: r06.settings });
   ok("D 06: the targets and the uploads' URLs (the ★ face)", eq(r06.targets, [{ subject: "Subject 1", name: "Aria", target: "the woman in @Video1", figure: { bust: "massive", waist: "thin", hips: "wide", butt: "huge" } }]) && (r06.uploads_order as Obj[])[1].url === pic(ARIA, "face1") && (r06.uploads_order as Obj[])[4].url === wpic("outfit", "dress"), r06.targets);

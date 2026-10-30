@@ -202,15 +202,15 @@ extras += +(await check("(g) writeSwapPrompt offline end to end (stubbed R2 + Op
     }
     throw new Error(`offline golden: unexpected fetch ${url}`);
   }) as FetchFn;
-  const saved = process.env.OPENROUTER_API_KEY;
-  process.env.OPENROUTER_API_KEY = "offline-stub"; // never leaves this process: fetch is stubbed
+  // PK1 (2026-10-30): the key is the caller's (the user's own OpenRouter key), passed in — never read from the env
+  const KEY = "offline-stub"; // never leaves this process: fetch is stubbed
   const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
   const goldenLike = () =>
     json({ id: "gen-offline", model: SWAP_PROMPT_MODEL, choices: [{ finish_reason: "error", native_finish_reason: "error", message: { role: "assistant", content: `\n ${continuation} \n` } }] });
   try {
     // 1) the golden-like reply
     reply = goldenLike;
-    const r = await writeSwapPrompt({ imageUrls: urls, task: goldenTask });
+    const r = await writeSwapPrompt({ key: KEY, imageUrls: urls, task: goldenTask });
     must(r.ok, `not ok: ${!r.ok ? `${r.status} ${r.error}` : ""}`);
     same(goldenGemini, r.geminiOutput, "geminiOutput");
     same(finalFile.slice(0, -1), r.prompt, "prompt");
@@ -247,7 +247,7 @@ extras += +(await check("(g) writeSwapPrompt offline end to end (stubbed R2 + Op
     // 2) a refusal: 422, refused, never retried
     orBodies.length = 0;
     reply = () => json({ model: SWAP_PROMPT_MODEL, choices: [{ finish_reason: "stop", message: { content: "I'm sorry, but I can't help with that." } }] });
-    const refused = await writeSwapPrompt({ imageUrls: urls, task: goldenTask });
+    const refused = await writeSwapPrompt({ key: KEY, imageUrls: urls, task: goldenTask });
     must(!refused.ok && refused.status === 422 && refused.refused === true && orBodies.length === 1,
       `refusal: ${JSON.stringify(refused).slice(0, 200)} after ${orBodies.length} calls`);
 
@@ -261,19 +261,22 @@ extras += +(await check("(g) writeSwapPrompt offline end to end (stubbed R2 + Op
       }
       return goldenLike();
     };
-    const retried = await writeSwapPrompt({ imageUrls: urls, task: goldenTask });
+    const retried = await writeSwapPrompt({ key: KEY, imageUrls: urls, task: goldenTask });
     must(retried.ok && retried.prompt === finalFile.slice(0, -1) && orBodies.length === 2, `503 then ok: ${orBodies.length} calls`);
 
     // 4) a foreign URL: 400, nothing fetched
     const before = r2Seen.length + orBodies.length;
-    const foreign = await writeSwapPrompt({ imageUrls: ["https://example.com/a.png", ...urls.slice(1)], task: "" });
+    const foreign = await writeSwapPrompt({ key: KEY, imageUrls: ["https://example.com/a.png", ...urls.slice(1)], task: "" });
     must(!foreign.ok && foreign.status === 400 && r2Seen.length + orBodies.length === before, `foreign URL: ${JSON.stringify(foreign)}`);
 
-    return `golden-like reply (finish "error", no usage) = success, prompt ${r.prompt.length} chars; model/temperature/max_tokens/seed = node 609; pictures ${dims.join(", ")}; refusal 422 x1 call; 503 retried once; foreign URL 400 unfetched`;
+    // 5) PK1: no key given → 428 no_openrouter_key, nothing fetched
+    const before2 = r2Seen.length + orBodies.length;
+    const noKey = await writeSwapPrompt({ key: "", imageUrls: urls, task: goldenTask });
+    must(!noKey.ok && noKey.status === 428 && noKey.error === "no_openrouter_key" && r2Seen.length + orBodies.length === before2, `no key: ${JSON.stringify(noKey)}`);
+
+    return `golden-like reply (finish "error", no usage) = success, prompt ${r.prompt.length} chars; model/temperature/max_tokens/seed = node 609; pictures ${dims.join(", ")}; refusal 422 x1 call; 503 retried once; foreign URL 400 unfetched; no key 428 unfetched`;
   } finally {
     globalThis.fetch = offline;
-    if (saved === undefined) delete process.env.OPENROUTER_API_KEY;
-    else process.env.OPENROUTER_API_KEY = saved;
   }
 }));
 

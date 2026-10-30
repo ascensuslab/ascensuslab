@@ -3,7 +3,8 @@
 // composed from the libs — src/lib/wan/** stays untouched. The clip (one of OUR storage files: media.ts checks
 // before every fetch) is downloaded once into a temp folder, measured (over 14 s → refused BEFORE any Gemini
 // call), inlined from there; pictures are fetched and shrunk per call; the folder is always removed.
-// Spend: the app's OpenRouter key, ≈ $0.01 (result.usd). The caller checks the guard first.
+// Spend: the owner's own OpenRouter key (PK1 — the caller resolves it), ≈ $0.01 (result.usd). The caller checks the
+// guard first.
 
 import { join } from "node:path";
 import { runAnalysis, type WanMediaLoader } from "@/lib/wan/analyze";
@@ -18,7 +19,7 @@ export type AnalyzedClip = { result: WanAnalyzeResult; seconds: number };
 
 /** The job's clip measured + Gemini's analysis (runAnalysis), bounded by `deadlineMs`. Throws WanMediaError (a file
  *  to change: not ours, unreadable, over 14 s) or WanAnalysisError (Gemini refused / failed — its status). */
-export async function analyzeOwnClip(job: WanJob, deadlineMs: number): Promise<AnalyzedClip> {
+export async function analyzeOwnClip(job: WanJob, deadlineMs: number, key: string): Promise<AnalyzedClip> {
   if (!hasPic(job.clip)) throw new WanMediaError(CLIP_MISSING);
   let tmp: string | null = null;
   try {
@@ -29,7 +30,7 @@ export async function analyzeOwnClip(job: WanJob, deadlineMs: number): Promise<A
     const seconds = await probeClipSeconds(clipPath);
     if (clipIsTooLong(seconds)) throw new WanMediaError(`${clipTooLong(seconds)} (trim_clip cuts it.)`);
     const media: WanMediaLoader = (it) => (it.kind === "video" ? prepClipFileForLlm(clipPath, dir) : prepImageForLlm(it.src, it.what));
-    const result = await runAnalysis(job, seconds, { media, deadline: deadlineMs });
+    const result = await runAnalysis(job, seconds, { media, deadline: deadlineMs, key });
     return { result, seconds };
   } finally {
     await dropTempDir(tmp);

@@ -1,9 +1,10 @@
 // Workflows node `llm` — RAW (docs/WORKFLOWS_RAW.md "The contract", 2026-10-07, slice S2 — Daniel: "the point of this is
 // to be able to see the exact prompt that goes into every LLM"; "everything needs to be raw … we have to see every call
 // exactly how it is — exactly which text gets into Gemini. JSON or not is just a matter of the prompt"; "one call is one
-// node"; "the point of the workflow is to see exactly what's happening"). ONE chat call on the app's LLM key (app
-// spend: the step's `usd` is added to the daily cap's sum), instant. The step's fields ARE the request as the model
-// receives it:
+// node"; "the point of the workflow is to see exactly what's happening"). ONE chat call on the acting user's OWN
+// OpenRouter key (PK1, 2026-10-30 — docs/PROVIDER_KEYS.md: no app key; none saved → 428, NO_LLM_KEY's words, nothing
+// sent; a missing ATLAS_KEY_SECRET → 503 with the store's words), instant. The step's fields ARE the request as the model
+// receives it (the key is the Authorization header only — `request` below never carries it):
 //   model            an id of the LLM catalog (src/lib/workflows/llmCatalog.ts; default DEFAULT_LLM) — ADAPTIVE, below
 //   system           the system message ({{key}} blanks from the step's fields / vars — template.ts's renderer); empty =
 //                    no system message
@@ -66,9 +67,10 @@ import { join } from "node:path";
 import ffmpegPath from "ffmpeg-static";
 import sharp from "sharp";
 import {
-  chatBody, chatText, openrouterKeySet,
+  chatBody, chatText,
   type ChatArgs, type ChatErr, type ChatMessage, type ChatOk, type ContentPart, type JsonSchemaFormat,
 } from "@/lib/openrouter";
+import { ProviderKeyConfigError, getActiveProviderKey } from "@/lib/providerKeyStore";
 import { SWAP_REF_MEGAPIXELS, preparePicture } from "@/lib/swapPrompt";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import {
@@ -248,10 +250,11 @@ export async function prepAudioForLlm(url: string, tmp: string): Promise<{ part:
 }
 
 // ── words ─────────────────────────────────────────────────────────────────────────────────────────────────────
-const NOT_CONFIGURED = "The LLM is not configured on this server.";
-/** The transport's words with the LLM provider's name taken out (its env var, its host, its name). */
+/** PK1: the step's words when the account has no OpenRouter key (status 428) — the one place the node names it. */
+export const NO_LLM_KEY = "No OpenRouter key on this account — add one in Costs › Keys.";
+/** The transport's words with the LLM provider's name taken out (its host, its name); its "no key" code → NO_LLM_KEY. */
 export function llmWords(text: string): string {
-  if (/OPENROUTER_API_KEY/.test(text)) return NOT_CONFIGURED;
+  if (/\bno_openrouter_key\b/.test(text)) return NO_LLM_KEY;
   return text
     .replace(/^OpenRouter unreachable:\s*/i, "The LLM could not be reached: ")
     .replace(/\bhttps?:\/\/\S*openrouter\S*/gi, "")
@@ -612,7 +615,16 @@ async function call(ctx: NodeCtx, w: Obj): Promise<NodeStartResult> {
       return refuse(`${model.name} ${MODALITY[it.kind].verb}${which} — pick a model that does.`);
     }
   }
-  if (!openrouterKeySet()) return refuse(NOT_CONFIGURED, 500);
+  // PK1: the acting user's own key — none → 428 before any file is fetched or anything is sent
+  let key: string;
+  try {
+    const k = await getActiveProviderKey(ctx.admin, ctx.userId, "openrouter");
+    if (!k) return refuse(NO_LLM_KEY, 428);
+    key = k.key;
+  } catch (e) {
+    if (e instanceof ProviderKeyConfigError) return refuse(e.message, 503);
+    throw e;
+  }
 
   let tmp: string | null = null;
   try {
@@ -635,6 +647,7 @@ async function call(ctx: NodeCtx, w: Obj): Promise<NodeStartResult> {
     const left = () => ctx.deadlineMs - LLM_DEADLINE_MARGIN_MS - ctx.now();
     if (left() < LLM_MIN_CALL_MS) return tooLate(left()); // the media took the time: nothing sent
     const args: ChatArgs = {
+      key,
       model: model.id,
       messages,
       ...(nums.temperature !== undefined ? { temperature: nums.temperature } : {}),
@@ -721,7 +734,7 @@ function estimateLlm(w: Obj): NodeEstimate {
   // H2: what the app's daily cap claims — the completion at max_tokens or the ceiling (the shown figure keeps its 1,024);
   // a model given as a reference → the priciest curated one (the step's claim at its start prices the resolved model)
   const worstUsd = isRefText(w.model) ? worstAnyCuratedLlmUsd(input) : worstLlmUsd(model, input);
-  return { usd: e.usd, estimated: true, text: `${e.text} · app`, paidBy: "app", worstUsd: Math.max(worstUsd, e.usd) };
+  return { usd: e.usd, estimated: true, text: `${e.text} · your key`, paidBy: "key", worstUsd: Math.max(worstUsd, e.usd) };
 }
 
 // ── the ports ─────────────────────────────────────────────────────────────────────────────────────────────────

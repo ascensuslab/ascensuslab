@@ -7,7 +7,7 @@
 // only). One retry on a transient failure, never on a refusal. A `now`-only plan reads with ANALYSE
 // alone (mergedPrompt([], n)) and gets no `poses`.
 // The answer is checked here — a bad shape is a 502, nothing is guessed; fewer poses than asked is
-// NOT a bad shape (only those slides fail, start.ts). The usd is OpenRouter's usage.cost (app spend).
+// NOT a bad shape (only those slides fail, start.ts). The usd is OpenRouter's usage.cost — on the user's own key (PK1).
 
 import { MODELS } from "@/lib/llm-models";
 import { chatJson, type ChatErr } from "@/lib/openrouter";
@@ -79,7 +79,7 @@ export async function readPhoto(
   src: string | Buffer,
   styles: PoseStyle[],
   perStyle: number,
-  opts: { deadlineMs: number; model?: string },
+  opts: { deadlineMs: number; model?: string; /** PK1: the acting user's own OpenRouter key */ key: string },
 ): Promise<ReadPhotoResult> {
   const deadline = opts.deadlineMs;
   let dataUrl: string;
@@ -92,6 +92,7 @@ export async function readPhoto(
   const model = opts.model ?? MODELS.carouselRead; // the workflows' llm node may pick another (2026-10-07 glue)
   const once = () =>
     chatJson<unknown>({
+      key: opts.key,
       model,
       messages: [
         {

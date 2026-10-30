@@ -96,6 +96,7 @@ import type * as Validate from "@/lib/workflows/validate";
 import type * as Worker from "@/lib/workflows/worker";
 import type * as OpenRuns from "@/lib/workflows/openRuns";
 import { OPEN_IDS_MAX } from "@/components/feed/queuedRuns";
+import { PROVIDERS, noKeysText, providersOfRun, type ProviderId } from "@/lib/providers";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -144,6 +145,8 @@ export type WorkflowRouteDeps = {
   /** QP1 (2026-10-21): the dry run's quote pass on the user's own key (workflows/quote.ts quoteRunEstimate — never throws;
    *  no key → the estimate as it was) */
   quoteRun: (admin: SupabaseClient, userId: string, estimate: RunEstimate, ctx: { def: WorkflowDefinition; inputs: Obj; items: Obj[] }) => Promise<RunEstimate>;
+  /** PK1 (2026-10-30): the providers among these the user has no usable key for (providerKeyStore.missingProviderKey) */
+  missingKeys: (admin: SupabaseClient, userId: string, providers: readonly ProviderId[]) => Promise<ProviderId[]>;
   presetValuesFor: Lazy<typeof Presets.presetValuesFor>;
   exportWorkflow: Lazy<typeof ExportImport.exportWorkflow>;
   importWorkflow: Lazy<typeof ExportImport.importWorkflow>;
@@ -203,6 +206,7 @@ const DEFAULTS: WorkflowRouteDeps = {
   estimateAppWorst: async (...a) => (await estimate()).estimateAppWorstUsd(...a),
   appRoom: async (...a) => (await import("@/lib/appSpend")).appRoomRefusal(...a),
   quoteRun: async (...a) => (await import("@/lib/workflows/quote")).quoteRunEstimate(...a),
+  missingKeys: async (...a) => (await import("@/lib/providerKeyStore")).missingProviderKey(...a),
   presetValuesFor: async (...a) => (await presets()).presetValuesFor(...a),
   exportWorkflow: async (...a) => (await exportImport()).exportWorkflow(...a),
   importWorkflow: async (...a) => (await exportImport()).importWorkflow(...a),
@@ -875,8 +879,12 @@ export function runWorkflowRoute(req: Request, ctx?: ParamsCtx, given?: Given): 
     // cost.estimatedUsd is the quoted sum)
     const est = await d.quoteRun(admin, user.id, await d.estimateRun(def, values, itemValues, registry), { def, inputs: values, items: itemValues });
     const workflow = { ref: found.id ?? found.slug, name: found.name, version: found.version };
+    // PK1 (2026-10-30): every provider the run will bill (the EXPANDED steps that surely run — providersOfRun) needs the
+    // user's own key: the dry run names what is missing, a run answers 428 before any row exists
+    const missing = await d.missingKeys(admin, user.id, providersOfRun(def.steps, values, itemValues));
     if (body.dryRun === true) {
       return json({
+        ...(missing.length ? { missing } : {}),
         dryRun: true,
         workflow,
         inputs: values,
@@ -889,6 +897,10 @@ export function runWorkflowRoute(req: Request, ctx?: ParamsCtx, given?: Given): 
         stopAfter,
         note: "Nothing was run.",
       });
+    }
+
+    if (missing.length) {
+      return refuse(428, `${noKeysText(missing)} Nothing was run.`, { code: PROVIDERS[missing[0]].noKey, missing });
     }
 
     // ── 1b. H2: the run's worst case on the app's keys must fit in what is left of today's app budget ──

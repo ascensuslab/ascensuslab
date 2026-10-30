@@ -134,6 +134,8 @@ if (LIVE) {
       it.kind === "video" ? prepClipFileForLlm(it.src, tmp) : prepImageForLlm(await readFile(it.src), it.what);
     const t0 = Date.now();
     const result = await runAnalysis(job, seconds, {
+      // PK1: the app reads no OpenRouter key from the env any more — this local tool passes the one in .env.local
+      key: process.env.OPENROUTER_API_KEY ?? "",
       media,
       record: (name, value) => {
         if (name.endsWith("-reply")) replies[name] = value;

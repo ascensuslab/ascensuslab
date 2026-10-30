@@ -28,8 +28,11 @@
 // params.settledAt, as wanSettle does: only the write that wins the transition carries it. While
 // in flight the only params change is .progress (every writer derives from the insert's params +
 // a progress), so merging onto the row's params loses nothing.
-// No credits, no refunds: swap runs on the app's RunPod account (params.creditCost 0). Keys and
-// signed URLs are never logged.
+// No credits, no refunds: swap runs on the user's own RunPod account (params.creditCost 0). PK1 (2026-10-30 —
+// docs/PROVIDER_KEYS.md): /status and /cancel are asked on the key the job was SUBMITTED on (params.providerKey.id —
+// settleRunpodKey, wanSettle.settleKey's rule), else the user's active RunPod key; no key → the row stays in flight and
+// nothing is asked (a re-saved key resumes it; the webhook settles from its payload and needs no key). Keys and signed
+// URLs are never logged.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isOwnStorageUrl } from "@/lib/media";
@@ -44,6 +47,7 @@ import {
   type SwapOutput,
   type SwapProgress,
 } from "@/lib/runpod";
+import { getActiveProviderKey, getProviderKeyById } from "@/lib/providerKeyStore";
 import { readWorkflowParams } from "@/lib/workflows/types";
 
 export type SwapSettleRow = {
@@ -205,6 +209,19 @@ async function rescueFromR2(
   return complete(admin, row, source, plan.images, extra);
 }
 
+/** The key to ask RunPod about a row's job on (PK1): the key it was SUBMITTED on (params.providerKey.id, a RunPod key)
+ *  while that key still exists — another account cannot see the job; else (an older row, or that key deleted) the
+ *  user's active RunPod key; else null (the row stays in flight). */
+export async function settleRunpodKey(admin: SupabaseClient, row: Pick<SwapSettleRow, "user_id" | "params">): Promise<string | null> {
+  const snap = paramsOf(row as SwapSettleRow).providerKey;
+  const id = isObj(snap) && snap.provider === "runpod" && typeof snap.id === "string" ? snap.id : null;
+  if (id) {
+    const own = await getProviderKeyById(admin, row.user_id, "runpod", id);
+    if (own) return own;
+  }
+  return (await getActiveProviderKey(admin, row.user_id, "runpod"))?.key ?? null;
+}
+
 /** Settle one swap row (see the header). `payload` = what the webhook carries (RunPod's /status
  *  shape); without it RunPod's /status is asked. `opts.source` = who is settling
  *  (params.settledBy on the terminal write). Throws only when a database write fails (the
@@ -232,11 +249,15 @@ async function settleSwapRow(
   }
 
   let st: JobStatus;
+  // the key the job runs on (PK1) — asked for only when RunPod must be asked (a webhook payload needs none)
+  let key: string | null = null;
   if (payload !== undefined) {
     st = mapRunPodStatus(payload);
   } else {
+    key = await settleRunpodKey(admin, row);
+    if (!key) return "inflight"; // no key to ask with: a re-saved key resumes it, the webhook settles it meanwhile
     try {
-      st = await fetchStatus(ref);
+      st = await fetchStatus(key, ref);
     } catch (e) {
       // RunPod could not answer (network, 5xx, a job it no longer knows): the next tick asks again
       const why = e instanceof Error ? e.message : String(e);
@@ -270,7 +291,8 @@ async function settleSwapRow(
         if (rescued) return rescued;
       }
       if (age > TIMEOUT_MS) {
-        const cancelled = await cancelJob(ref);
+        key ??= await settleRunpodKey(admin, row);
+        const cancelled = key ? await cancelJob(key, ref) : false;
         return fail(
           admin,
           row,

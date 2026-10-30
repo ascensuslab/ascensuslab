@@ -1,16 +1,18 @@
 "use client";
 
-// The Atlas key plumbing of the app shell — moved here from rail/AccountPopover.tsx in slice U0 (2026-10-12) with no
-// change in logic; only the key dialog's look moved onto the popup glass (hairline.css .hl-keydlg).
-// - <KeyMetaProvider> holds the key state for the whole app shell and shares it through useKeyMeta(). An account
-//   holds several named keys, one active (docs/ATLAS_KEYS.md): `meta` = { active, keys, deleted, set, last4 } —
-//   `set` / `last4` are derived from `active`. The (app) layout reads it on the server and hands it in as `initial`
-//   (no mount fetch); the provider re-reads GET /api/account/atlas-key on window focus so a key added / switched in
-//   another tab is seen.
-// - openAtlasKeyDialog() is a tiny event bus: anything — e.g. a blocked run whose reason is "Save your Atlas key
-//   first", or the account menu's key row — can open the key dialog, which the provider always has mounted
-//   (openAddAtlasKeyDialog() opens it on the add form, for Costs › Keys). A change there updates the shared state and
-//   fires the "rs-atlas-key" window event with the new KeyState.
+// The provider keys' plumbing of the app shell (moved here from rail/AccountPopover.tsx in slice U0, 2026-10-12; PK1,
+// 2026-10-30 — docs/PROVIDER_KEYS.md: every provider, Atlas Cloud · OpenRouter · RunPod).
+// - <KeyMetaProvider> holds every provider's key state for the whole app shell and shares it through useKeyMeta(). An
+//   account holds several named keys per provider, one active each: `states` = { atlas, openrouter, runpod } (KeyState
+//   each); `meta` = the Atlas one — { active, keys, deleted, set, last4 }, `set` / `last4` derived from `active` — for
+//   the readers that only gate on the media key (the Studio, the Playground, the editor, the Copy sheet, Costs). The
+//   (app) layout reads the states on the server and hands them in as `initial` (no mount fetch); the provider re-reads
+//   GET /api/account/keys on window focus so a key added / switched in another tab is seen.
+// - openProviderKeyDialog(provider, { add, activate }) is a tiny event bus: anything — a blocked run whose reason is a
+//   missing key, the account menu's key row, Costs › Keys' "+ Add key" — can open that provider's key dialog, which the
+//   provider always has mounted. openAtlasKeyDialog / openAddAtlasKeyDialog are its Atlas calls under the old names. A
+//   change there updates the shared states and fires the "rs-atlas-key" window event with the new Atlas KeyState (and
+//   "rs-provider-keys" with all of them).
 // - initialOf(): the account's initial (the strip's button, the menu's avatar).
 
 import {
@@ -22,89 +24,129 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import AtlasKeyPanel, { type KeyMeta } from "@/components/ui/AtlasKeyPanel";
-import { NO_KEYS, readKeyState, sameKeyState, type KeyState } from "@/lib/atlasKeys";
+import ProviderKeyPanel, { type KeyMeta } from "@/components/ui/ProviderKeyPanel";
+import {
+  NO_KEYS,
+  NO_PROVIDER_KEYS,
+  readProviderKeyStates,
+  sameKeyState,
+  type KeyState,
+  type ProviderKeyStates,
+} from "@/lib/providerKeys";
+import { PROVIDER_IDS, PROVIDERS, type ProviderId } from "@/lib/providers";
 
-// ── the Atlas key: shared meta + the dialog bus ─────────────────────────────
+// ── the keys: shared states + the dialog bus ─────────────────────────────
 
 const OPEN_EVT = "rs-atlas-key-dialog";
-/** Fired on window after a key was added, switched, renamed or deleted; detail = the new KeyState. */
+/** Fired on window after an Atlas key was added, switched, renamed or deleted; detail = the new Atlas KeyState. */
 const KEY_CHANGED_EVT = "rs-atlas-key";
+/** Fired on window after any key changed; detail = every provider's states. */
+const KEYS_CHANGED_EVT = "rs-provider-keys";
 
-type OpenDetail = { add: boolean; activate: boolean };
+type OpenDetail = { provider: ProviderId; add: boolean; activate: boolean };
 
-/** Open the Atlas key dialog from anywhere (the provider hosts it): the active key + "Add a key";
- *  a key added from here becomes the active one unless its box is unticked. */
-export function openAtlasKeyDialog() {
-  window.dispatchEvent(new CustomEvent<OpenDetail>(OPEN_EVT, { detail: { add: false, activate: true } }));
+/** Open a provider's key dialog from anywhere (the provider hosts it): its active key + "Add a key"; `add` opens it
+ *  straight on the add form; a key added from here becomes the active one unless `activate` is false. */
+export function openProviderKeyDialog(provider: ProviderId, opts: { add?: boolean; activate?: boolean } = {}) {
+  window.dispatchEvent(new CustomEvent<OpenDetail>(OPEN_EVT, { detail: { provider, add: opts.add === true, activate: opts.activate !== false } }));
 }
 
-/** Open the dialog straight on the add form, the new key NOT made active by default (Costs ›
- *  Keys "+ Add key", 2026-09-26: the list's toggle is where switching happens). */
+/** Open the Atlas key dialog from anywhere: the active key + "Add a key". */
+export function openAtlasKeyDialog() {
+  openProviderKeyDialog("atlas", { add: false, activate: true });
+}
+
+/** Open the Atlas dialog straight on the add form, the new key NOT made active by default (Costs › Keys "+ Add key",
+ *  2026-09-26: the list's toggle is where switching happens). */
 export function openAddAtlasKeyDialog() {
-  window.dispatchEvent(new CustomEvent<OpenDetail>(OPEN_EVT, { detail: { add: true, activate: false } }));
+  openProviderKeyDialog("atlas", { add: true, activate: false });
 }
 
 type KeyMetaCtx = {
-  /** the key state; null only outside the app shell (the default context) */
+  /** the Atlas key state; null only outside the app shell (the default context) */
   meta: KeyState | null;
-  /** replace the shared state (after a change elsewhere); a bare {set: false} (a 428) clears the
-   *  active key locally and re-reads the truth from the server */
+  /** every provider's key state; null only outside the app shell */
+  states: ProviderKeyStates | null;
+  /** replace the shared Atlas state (after a change elsewhere); a bare {set: false} (a 428) clears the active Atlas key
+   *  locally and re-reads the truth from the server */
   setMeta: (m: KeyMeta) => void;
-  /** read it again from the server */
+  /** replace every provider's state (a key route's answer) */
+  setStates: (s: ProviderKeyStates) => void;
+  /** read them again from the server */
   refresh: () => void;
 };
 
-const KeyMetaContext = createContext<KeyMetaCtx>({ meta: null, setMeta: () => {}, refresh: () => {} });
+const KeyMetaContext = createContext<KeyMetaCtx>({ meta: null, states: null, setMeta: () => {}, setStates: () => {}, refresh: () => {} });
 
-/** The shared Atlas key state. `meta` is null only outside the app shell. */
+/** The shared key states. `meta` (Atlas) and `states` are null only outside the app shell. */
 export function useKeyMeta(): KeyMetaCtx {
   return useContext(KeyMetaContext);
 }
 
+/** Same content per provider → the old objects (a focus re-read re-renders nothing). */
+function keepSame(prev: ProviderKeyStates | null, next: ProviderKeyStates): ProviderKeyStates {
+  if (!prev) return next;
+  let changed = false;
+  const out = { ...next };
+  for (const p of PROVIDER_IDS) {
+    if (sameKeyState(prev[p], next[p])) out[p] = prev[p];
+    else changed = true;
+  }
+  return changed ? out : prev;
+}
+
 export function KeyMetaProvider({ initial, children }: {
-  /** The key state as the (app) layout read it on the server (on error: no keys). */
-  initial: KeyState;
+  /** Every provider's key state as the (app) layout read it on the server (on error: no keys). */
+  initial: ProviderKeyStates;
   children: ReactNode;
 }) {
-  const [meta, setMetaState] = useState<KeyState | null>(initial);
+  const [states, setStatesState] = useState<ProviderKeyStates | null>(initial);
   const [open, setOpen] = useState<OpenDetail | null>(null);
 
-  const refresh = useCallback(() => {
-    fetch("/api/account/atlas-key", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((b: unknown) => {
-        const next = readKeyState(b);
-        if (!next) return;
-        // same answer → keep the same object (a focus re-read re-renders nothing)
-        setMetaState((m) => (m && sameKeyState(m, next) ? m : next));
-      })
-      .catch(() => setMetaState((m) => m ?? NO_KEYS));
+  const publish = useCallback((next: ProviderKeyStates, atlasChanged: boolean) => {
+    window.dispatchEvent(new CustomEvent<ProviderKeyStates>(KEYS_CHANGED_EVT, { detail: next }));
+    if (atlasChanged) window.dispatchEvent(new CustomEvent<KeyState>(KEY_CHANGED_EVT, { detail: next.atlas }));
   }, []);
 
+  const refresh = useCallback(() => {
+    fetch("/api/account/keys", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((b: unknown) => {
+        const next = readProviderKeyStates(b);
+        if (!next) return;
+        setStatesState((s) => keepSame(s, next));
+      })
+      .catch(() => setStatesState((s) => s ?? NO_PROVIDER_KEYS));
+  }, []);
+
+  const setStates = useCallback((next: ProviderKeyStates) => {
+    let atlasChanged = false;
+    setStatesState((s) => {
+      atlasChanged = !s || !sameKeyState(s.atlas, next.atlas);
+      return keepSame(s, next);
+    });
+    publish(next, atlasChanged);
+  }, [publish]);
+
   const setMeta = useCallback((m: KeyMeta) => {
-    let next: KeyState;
     if (Array.isArray(m.keys) && m.active !== undefined) {
-      // the full state (a route answer): set / last4 re-derived from active
-      next = {
-        active: m.active,
-        keys: m.keys,
-        deleted: m.deleted ?? [],
-        set: m.active !== null,
-        last4: m.active?.last4 ?? null,
-      };
-      setMetaState(next);
-    } else {
-      // the legacy {set, last4}: only "no key" is reported this way (a submit's 428) — nothing is
-      // active as far as the server knows; the list itself is re-read (2026-09-26)
-      setMetaState((prev) => {
-        const base = prev ?? NO_KEYS;
-        return m.set ? base : { ...base, active: null, keys: base.keys.map((k) => ({ ...k, active: false })), set: false, last4: null };
-      });
-      refresh();
+      // the full Atlas state (a route answer): set / last4 re-derived from active
+      const atlas: KeyState = { active: m.active, keys: m.keys, deleted: m.deleted ?? [], set: m.active !== null, last4: m.active?.last4 ?? null };
+      let next: ProviderKeyStates = NO_PROVIDER_KEYS;
+      setStatesState((s) => (next = { ...(s ?? NO_PROVIDER_KEYS), atlas }));
+      window.dispatchEvent(new CustomEvent<KeyState>(KEY_CHANGED_EVT, { detail: atlas }));
+      window.dispatchEvent(new CustomEvent<ProviderKeyStates>(KEYS_CHANGED_EVT, { detail: next }));
       return;
     }
-    window.dispatchEvent(new CustomEvent<KeyState>(KEY_CHANGED_EVT, { detail: next }));
+    // the legacy {set, last4}: only "no key" is reported this way (a submit's 428) — nothing is active as far as the
+    // server knows; the lists themselves are re-read (2026-09-26)
+    setStatesState((prev) => {
+      const s = prev ?? NO_PROVIDER_KEYS;
+      if (m.set) return s;
+      const base = s.atlas ?? NO_KEYS;
+      return { ...s, atlas: { ...base, active: null, keys: base.keys.map((k) => ({ ...k, active: false })), set: false, last4: null } };
+    });
+    refresh();
   }, [refresh]);
 
   useEffect(() => {
@@ -112,8 +154,9 @@ export function KeyMetaProvider({ initial, children }: {
     // switched in another tab (what the per-page fetchers used to be for; 2026-09-26)
     const onFocus = () => refresh();
     const onOpen = (e: Event) => {
-      const d = (e as CustomEvent<OpenDetail | undefined>).detail;
-      setOpen({ add: d?.add === true, activate: d?.activate !== false });
+      const d = (e as CustomEvent<Partial<OpenDetail> | undefined>).detail;
+      const provider = d?.provider && PROVIDER_IDS.includes(d.provider) ? d.provider : "atlas";
+      setOpen({ provider, add: d?.add === true, activate: d?.activate !== false });
     };
     window.addEventListener("focus", onFocus);
     window.addEventListener(OPEN_EVT, onOpen);
@@ -123,21 +166,21 @@ export function KeyMetaProvider({ initial, children }: {
     };
   }, [refresh]);
 
-  const value = useMemo(() => ({ meta, setMeta, refresh }), [meta, setMeta, refresh]);
+  const value = useMemo(() => ({ meta: states?.atlas ?? null, states, setMeta, setStates, refresh }), [states, setMeta, setStates, refresh]);
   return (
     <KeyMetaContext.Provider value={value}>
       {children}
       {open && (
-        <AtlasKeyDialog meta={meta} mode={open} onChange={setMeta} onClose={() => setOpen(null)} />
+        <ProviderKeyDialog meta={states?.[open.provider] ?? null} mode={open} onChange={setStates} onClose={() => setOpen(null)} />
       )}
     </KeyMetaContext.Provider>
   );
 }
 
-function AtlasKeyDialog({ meta, mode, onChange, onClose }: {
+function ProviderKeyDialog({ meta, mode, onChange, onClose }: {
   meta: KeyState | null;
   mode: OpenDetail;
-  onChange: (s: KeyState) => void;
+  onChange: (s: ProviderKeyStates) => void;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -152,7 +195,8 @@ function AtlasKeyDialog({ meta, mode, onChange, onClose }: {
       <div
         className="rs-dialog hl-keydlg" /* the popup glass (U0: look only, hairline.css) */
         role="dialog"
-        aria-label="API key"
+        aria-label={mode.provider === "atlas" ? "API key" : `${PROVIDERS[mode.provider].name} key`}
+        data-provider={mode.provider}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <button type="button" className="st-x plain" style={{ position: "absolute" }} title="Close" onClick={onClose}>
@@ -161,7 +205,8 @@ function AtlasKeyDialog({ meta, mode, onChange, onClose }: {
         {meta === null ? (
           <p>Reading your key…</p>
         ) : (
-          <AtlasKeyPanel
+          <ProviderKeyPanel
+            provider={mode.provider}
             meta={meta}
             onChange={onChange}
             adding={mode.add}

@@ -33,9 +33,9 @@ function refusal(err: unknown): NextResponse {
   if (err instanceof AtlasKeyInputError) return NextResponse.json({ error: err.message }, { status: err.status });
   if (err instanceof AtlasKeyConfigError) return failed(err, 503);
   const msg = errorMessage(err);
-  // the table not migrated yet reads as a store failure — say which SQL to run
-  const hint = /atlas_keys/.test(msg) || /relation .* does not exist|column .* does not exist/i.test(msg)
-    ? " — run supabase/phase-ai-atlas-keys-multi.sql first"
+  // the table not migrated yet reads as a store failure — say which SQL to run (PK1: the store reads provider_keys)
+  const hint = /atlas_keys|provider_keys/.test(msg) || /relation .* does not exist|column .* does not exist/i.test(msg)
+    ? " — run supabase/phase-bs-provider-keys.sql first"
     : "";
   return failed(msg + hint);
 }

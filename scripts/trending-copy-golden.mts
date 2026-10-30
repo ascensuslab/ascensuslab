@@ -415,8 +415,9 @@ section("S SD1: Video · Seedance 2.5 in the sheet's workflow menu, with its pri
   const dry = { steps: e.steps.map((x) => ({ key: x.key, kind: x.kind, usd: x.usd, paidBy: x.paidBy, text: x.text })), names, capSeconds: 30 } as never;
   const p = M.priceOf(dry, [11]);
   const sd = p.lines.find((l) => /Seedance/.test(l.label));
-  check("S an 11 s reel: the Seedance line is 11 s × $0.30 (≈ $3.31) on the key, the Gemini lines on the app, the total ≈ their sum", [
-    sd?.label.replace(/^.* · /, ""), sd?.amount, sd?.paidBy, p.lines.filter((l) => l.paidBy === "app").length > 0, Math.abs(p.total - p.lines.reduce((x, l) => x + l.usd, 0)) < 0.011,
+  check("S an 11 s reel: the Seedance line is 11 s × $0.30 (≈ $3.31) on the key, the Gemini lines on the user's key too (PK1), the total ≈ their sum", [
+    sd?.label.replace(/^.* · /, ""), sd?.amount, sd?.paidBy, p.lines.filter((l) => l.paidBy === "app").length === 0 && p.lines.filter((l) => /Gemini/.test(l.label) && l.paidBy === "key").length > 0,
+    Math.abs(p.total - p.lines.reduce((x, l) => x + l.usd, 0)) < 0.011,
   ], ["11 s × $0.30", "$3.31", "key", true, true]);
 }
 

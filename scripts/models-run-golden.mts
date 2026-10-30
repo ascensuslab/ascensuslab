@@ -393,7 +393,7 @@ const MODELS = new Map([VIDEO, IMAGE, AUDIO, CLIPPER, REFS, LISTED].map((m) => [
 type Row = Obj;
 type Write = { table: string; op: string; patch?: Obj; matched: number };
 class FakeDb {
-  tables: Record<string, Row[]> = { generations: [], atlas_keys: [], characters: [] };
+  tables: Record<string, Row[]> = { generations: [], provider_keys: [], characters: [] };
   writes: Write[] = [];
   clock = Date.now();
   failUpdate: (patch: Obj) => boolean = () => false;
@@ -465,13 +465,13 @@ function keyRow(userId: string, id: string, plain: string, active = true): Row {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", createHash("sha256").update(process.env.ATLAS_KEY_SECRET!).digest(), iv);
   const ct = Buffer.concat([c.update(plain, "utf8"), c.final()]);
-  return { id, user_id: userId, name: "Test key", key_last4: plain.slice(-4), active, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
+  return { id, user_id: userId, provider: "atlas", name: "Test key", key_last4: plain.slice(-4), active, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
     key_ciphertext: `v1:${Buffer.concat([iv, c.getAuthTag(), ct]).toString("base64")}` };
 }
 const asAdmin = (db: FakeDb) => db as unknown as Parameters<typeof settleWanGeneration>[0];
 const fresh = (withKey = true) => {
   const db = new FakeDb();
-  if (withKey) db.tables.atlas_keys.push(keyRow(UID, KEY_ID, "stub-key-run-1234"));
+  if (withKey) db.tables.provider_keys.push(keyRow(UID, KEY_ID, "stub-key-run-1234"));
   db.tables.characters.push({ id: CHAR, user_id: UID }, { id: "66666666-6666-4666-8666-666666666666", user_id: OTHER });
   return db;
 };

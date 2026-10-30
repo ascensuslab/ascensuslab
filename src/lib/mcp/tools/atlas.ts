@@ -9,7 +9,12 @@
 // no_atlas_key for the app). A key added without a name is named here ("API key", "API key N" — the key dialog's
 // and the store's default).
 //
-// Every tool runs the SAME store as /api/account/atlas-key and /api/account/atlas-balance (atlasKeyStore.ts:
+// PK1 (2026-10-30 — docs/PROVIDER_KEYS.md: every provider on the user's own key): every tool takes an optional
+// `provider` — absent = the media key (as before, word for word; the MCP still never names that provider), "openrouter"
+// = the LLM key, "runpod" = the GPU key (add_key then takes `endpoint`, the account's endpoint id for the swap worker).
+// The refusal codes: no_key (media) · no_openrouter_key · no_runpod_key (src/lib/mcp/keyWords.ts). Still 92 tools.
+// Every tool runs the SAME store as /api/account/keys and /api/account/key-balances (providerKeyStore.ts — before PK1
+// atlasKeyStore.ts:
 // listAtlasKeys / getAtlasKeyState / addAtlasKey / renameAtlasKey / activateAtlasKey / softDeleteAtlasKey /
 // getActiveAtlasKey / getAtlasKeyBalances) on the service-role client scoped to ctx.userId — never our own HTTP.
 // THE KEY NEVER COMES BACK OUT: answers carry id · name · last4 · active · created_at · balances; the raw key exists
@@ -26,19 +31,22 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
-  AtlasKeyConfigError,
-  AtlasKeyInputError,
-  ATLAS_KEY_NAME_MAX,
-  activateAtlasKey,
-  addAtlasKey,
-  getActiveAtlasKey,
-  getAtlasKeyBalances,
-  getAtlasKeyState,
-  renameAtlasKey,
-  softDeleteAtlasKey,
-} from "@/lib/atlasKeyStore";
+  PROVIDER_KEY_NAME_MAX as ATLAS_KEY_NAME_MAX,
+  ProviderKeyConfigError as AtlasKeyConfigError,
+  ProviderKeyInputError as AtlasKeyInputError,
+  activateProviderKey,
+  addProviderKey,
+  getActiveProviderKey,
+  getProviderKeyBalances,
+  getProviderKeyState,
+  renameProviderKey,
+  softDeleteProviderKey,
+} from "@/lib/providerKeyStore";
 import { getAtlasBalance } from "@/lib/atlas";
-import type { KeyBalance, KeyInfo, KeyState, KeySummary } from "@/lib/atlasKeys";
+import { getOpenrouterKeyInfo } from "@/lib/openrouter";
+import type { KeyBalance, KeyInfo, KeyState, KeySummary, OpenrouterBalance } from "@/lib/providerKeys";
+import type { ProviderId } from "@/lib/providers";
+import { DEFAULT_RUNPOD_WORKER } from "@/lib/workflows/runpodWorkerList";
 import { answer } from "@/lib/mcp/tools/read";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import { WAN_USD_PER_SECOND } from "@/lib/pricing";
@@ -61,6 +69,23 @@ export const ATLAS_CONFIRM_WORDS =
   "confirm must be true — set it only after the owner asked for this key to be removed in the chat. Nothing was removed.";
 const NOT_YOURS = "That key is not one of yours (list_keys has the ids).";
 const NO_ACTIVE = "This account has no active key: every generate is refused (no_key, HTTP 428) until one is added or activated.";
+/** PK1: the providers an agent names (absent = the media key — never named here) */
+export type KeyProvider = "openrouter" | "runpod";
+const providerOfArg = (p: KeyProvider | undefined): ProviderId => p ?? "atlas";
+/** what a provider's active key pays for, in the agent's words */
+const WHAT: Record<ProviderId, { next: string; noActive: string; running: string }> = {
+  atlas: { next: "generate", noActive: NO_ACTIVE, running: "Videos already running stay on the key they were sent with." },
+  openrouter: {
+    next: "LLM call",
+    noActive: "This account has no active OpenRouter key: every LLM call (the clip analysis, the photo reading, the prompt writer, a workflow's llm step) is refused (no_openrouter_key, HTTP 428) until one is added or activated.",
+    running: "LLM calls already made keep their record.",
+  },
+  runpod: {
+    next: "swap",
+    noActive: "This account has no active RunPod key: every swap is refused (no_runpod_key, HTTP 428) until one is added (with its endpoint id) or activated.",
+    running: "Swaps already running stay on the key they were sent with.",
+  },
+};
 const WEEK_DAYS = 7;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const round4 = (n: number) => Math.round(n * 10_000) / 10_000;
@@ -69,10 +94,19 @@ const keyText = (k: KeySummary) => `${k.name} ····${k.last4}`;
 const defaultKeyName = (liveKeys: number) => (liveKeys === 0 ? "API key" : `API key ${liveKeys + 1}`);
 
 // ── views (never the key) ────────────────────────────────────────────────────────────────────────────
-export const keyView = (k: KeyInfo): Obj => ({ id: k.id, name: k.name, last4: k.last4, active: k.active, created_at: k.createdAt });
+export const keyView = (k: KeyInfo): Obj => ({
+  id: k.id, name: k.name, last4: k.last4, active: k.active, created_at: k.createdAt,
+  ...(k.extra?.endpoints ? { endpoints: k.extra.endpoints } : {}), // a GPU key's endpoint ids (never secret)
+});
 const activeView = (s: KeyState): Obj | null => (s.active ? { id: s.active.id, name: s.active.name, last4: s.active.last4 } : null);
-const billsNext = (s: KeyState): string =>
-  s.active ? `The next generate bills ${keyText(s.active)}.` : NO_ACTIVE;
+const billsNext = (s: KeyState, p: ProviderId = "atlas"): string =>
+  s.active ? `The next ${WHAT[p].next} bills ${keyText(s.active)}.` : WHAT[p].noActive;
+/** An OpenRouter key's spend (its own shape — PK1): used, the cap, what is left. */
+const usageView = (b: OpenrouterBalance | undefined): Obj => {
+  if (!b) return { usage: null, usage_error: "no read" };
+  if (!b.ok) return { usage: null, usage_error: b.error };
+  return { usage: { used: round4(b.usage), cap: b.limit === null ? null : round4(b.limit), left: b.remaining === null ? null : round4(b.remaining), currency: "usd" } };
+};
 const balanceView = (b: KeyBalance | undefined): Obj => {
   if (!b) return { balance: null, balance_error: "no balance read" };
   if (!b.ok) return { balance: null, balance_error: b.error };
@@ -176,14 +210,24 @@ const keyName = z
   .max(200, `A key name is at most ${ATLAS_KEY_NAME_MAX} characters.`)
   .describe(`The key's name as the owner wants it shown (Costs › Keys, History's "Key:" line), 1–${ATLAS_KEY_NAME_MAX} characters, e.g. "Work key" or "October top-up".`);
 
+const providerArg = z
+  .enum(["openrouter", "runpod"])
+  .optional()
+  .describe(
+    'Which key: absent = the media key (videos, pictures, sound — every generate); "openrouter" = the LLM key (the clip analysis, ' +
+      'the photo reading, the prompt writer, a workflow\'s llm step); "runpod" = the GPU key (the face swap — with its endpoint id).',
+  );
+
 export const ATLAS_SHAPES = {
   list_keys: {
+    provider: providerArg,
     balances: z
       .boolean()
       .optional()
       .describe("Read each key's remaining balance, live (one free call per key — nothing is cached). Default true; false = names only, faster."),
   },
   add_key: {
+    provider: providerArg,
     key: z
       .string()
       .min(8, "that doesn't look like an API key")
@@ -197,15 +241,26 @@ export const ATLAS_SHAPES = {
       .boolean()
       .optional()
       .describe("true = make it the active key at once (the next generate bills it). Absent/false = added inactive, unless the account has no active key (then it becomes active)."),
+    endpoint: z
+      .string()
+      .max(64)
+      .optional()
+      .describe('provider "runpod" only (and required there): the endpoint id the swap worker runs on in the owner\'s GPU account (Serverless › the endpoint). The key is checked against it.'),
   },
   rename_key: {
+    provider: providerArg,
     id: keyId,
     name: keyName,
   },
   activate_key: {
+    provider: providerArg,
     id: keyId,
   },
+  key_balance: {
+    provider: providerArg,
+  },
   remove_key: {
+    provider: providerArg,
     id: keyId,
     confirm: z
       .literal(true, { errorMap: () => ({ message: ATLAS_CONFIRM_WORDS }) })
@@ -214,11 +269,13 @@ export const ATLAS_SHAPES = {
 } as const;
 
 // ── the tools' work (exported for the golden) ────────────────────────────────────────────────────────
-export async function listAtlasKeysTool(ctx: McpCtx, args: { balances?: boolean }): Promise<Obj> {
-  const state = await getAtlasKeyState(ctx.admin, ctx.userId);
+export async function listAtlasKeysTool(ctx: McpCtx, args: { balances?: boolean; provider?: KeyProvider }): Promise<Obj> {
+  const p = providerOfArg(args.provider);
+  if (p !== "atlas") return listOtherKeys(ctx, p, args.balances !== false);
+  const state = await getProviderKeyState(ctx.admin, ctx.userId, "atlas");
   const withBalances = args.balances !== false && state.keys.length > 0;
   const [balances, week] = await Promise.all([
-    withBalances ? getAtlasKeyBalances(ctx.admin, ctx.userId).catch((e: unknown) => (e instanceof Error ? e.message : "balance read failed")) : null,
+    withBalances ? getProviderKeyBalances(ctx.admin, ctx.userId, "atlas").catch((e: unknown) => (e instanceof Error ? e.message : "balance read failed")) : null,
     weekSpendByKey(ctx),
   ]);
   const byId = new Map(Array.isArray(balances) ? balances.map((b) => [b.id, b]) : []);
@@ -260,16 +317,50 @@ export async function listAtlasKeysTool(ctx: McpCtx, args: { balances?: boolean 
   };
 }
 
-export async function atlasBalanceTool(ctx: McpCtx): Promise<Obj> {
-  const active = await getActiveAtlasKey(ctx.admin, ctx.userId);
+/** list_keys for the LLM / GPU key: the keys, the OpenRouter keys' spend (read live, free), the removed ones. */
+async function listOtherKeys(ctx: McpCtx, p: Exclude<ProviderId, "atlas">, reads: boolean): Promise<Obj> {
+  const state = await getProviderKeyState(ctx.admin, ctx.userId, p);
+  const withUsage = p === "openrouter" && reads && state.keys.length > 0;
+  const usage = withUsage ? await getProviderKeyBalances(ctx.admin, ctx.userId, "openrouter").catch(() => null) : null;
+  const byId = new Map((usage ?? []).map((b) => [b.id, b]));
+  return {
+    provider: p,
+    active: activeView(state),
+    next_bills: billsNext(state, p),
+    keys: state.keys.map((k) => ({ ...keyView(k), ...(withUsage ? (usage ? usageView(byId.get(k.id)) : { usage: null, usage_error: "could not be read" }) : {}) })),
+    ...(state.deleted.length ? { removed_keys: state.deleted.map((d) => ({ id: d.id, name: d.name, last4: d.last4, deleted_at: d.deletedAt })) } : {}),
+    ...(state.keys.length === 0
+      ? { note: `No ${p === "openrouter" ? "OpenRouter" : "RunPod"} keys yet. add_key with provider "${p}" adds one (the owner pastes it in the chat, or in Costs › Keys).` }
+      : {}),
+  };
+}
+
+export async function atlasBalanceTool(ctx: McpCtx, args: { provider?: KeyProvider } = {}): Promise<Obj> {
+  const p = providerOfArg(args.provider);
+  if (p === "runpod") throw new McpRefusal("A RunPod key has no balance read — list_keys with provider \"runpod\" shows the key and its endpoint.");
+  const active = await getActiveProviderKey(ctx.admin, ctx.userId, p);
   if (!active) {
-    const state = await getAtlasKeyState(ctx.admin, ctx.userId);
+    const state = await getProviderKeyState(ctx.admin, ctx.userId, p);
     const a = state.active;
     throw new McpRefusal(
       a
         ? `The active key ${keyText(a)} cannot be read on this server (stored under another secret) — the owner pastes it again in Costs › Keys.`
-        : NO_ACTIVE,
+        : WHAT[p].noActive,
     );
+  }
+  if (p === "openrouter") {
+    const i = await getOpenrouterKeyInfo(active.key);
+    const key = { id: active.id, name: active.name, last4: active.last4 };
+    if (!i.ok) throw new McpRefusal(`The spend of ${keyText(key)} could not be read: ${i.status === 0 ? "no answer" : i.error}.`);
+    const row: OpenrouterBalance = { id: active.id, ok: true, usage: i.usage, limit: i.limit, remaining: i.limit === null ? null : i.limitRemaining };
+    return {
+      provider: p,
+      key,
+      ...usageView(row),
+      summary: i.limit === null || i.limitRemaining === null
+        ? `${keyText(key)}: $${round2(i.usage)} used (no cap on this key).`
+        : `${keyText(key)}: $${round2(i.limitRemaining)} left of a $${round2(i.limit)} cap ($${round2(i.usage)} used).`,
+    };
   }
   const b = await getAtlasBalance(active.key);
   const key = { id: active.id, name: active.name, last4: active.last4 };
@@ -289,16 +380,23 @@ function scrub(words: string, key: string): string {
   return k.length >= 4 ? words.split(k).join("[the key]") : words;
 }
 
-export async function addAtlasKeyTool(ctx: McpCtx, args: { key: string; name?: string; activate?: boolean }): Promise<Obj> {
+export async function addAtlasKeyTool(
+  ctx: McpCtx,
+  args: { key: string; name?: string; activate?: boolean; provider?: KeyProvider; endpoint?: string },
+): Promise<Obj> {
   await assertNotPaused(ctx);
+  const p = providerOfArg(args.provider);
   try {
-    const name = args.name ?? defaultKeyName((await getAtlasKeyState(ctx.admin, ctx.userId)).keys.length);
-    const added = await addAtlasKey(ctx.admin, ctx.userId, { key: args.key, name, activate: args.activate === true });
-    const state = await getAtlasKeyState(ctx.admin, ctx.userId);
+    const name = args.name ?? defaultKeyName((await getProviderKeyState(ctx.admin, ctx.userId, p)).keys.length);
+    // a GPU key's endpoint → its worker's (runpod.json has one worker today); the store refuses one on another key
+    const extra = args.endpoint !== undefined ? { endpoints: { [DEFAULT_RUNPOD_WORKER]: args.endpoint } } : undefined;
+    const added = await addProviderKey(ctx.admin, ctx.userId, p, { key: args.key, name, activate: args.activate === true, ...(extra ? { extra } : {}) });
+    const state = await getProviderKeyState(ctx.admin, ctx.userId, p);
     return {
+      ...(p !== "atlas" ? { provider: p } : {}),
       added: keyView(added),
       active: activeView(state),
-      next_generate_bills: billsNext(state),
+      ...(p === "atlas" ? { next_generate_bills: billsNext(state) } : { next_bills: billsNext(state, p) }),
       keys: state.keys.map(keyView),
       note: "Stored encrypted; only its last four characters are ever shown. Do not repeat the key in the chat.",
     };
@@ -310,55 +408,63 @@ export async function addAtlasKeyTool(ctx: McpCtx, args: { key: string; name?: s
   }
 }
 
-export async function renameAtlasKeyTool(ctx: McpCtx, args: { id: string; name: string }): Promise<Obj> {
+export async function renameAtlasKeyTool(ctx: McpCtx, args: { id: string; name: string; provider?: KeyProvider }): Promise<Obj> {
   await assertNotPaused(ctx);
+  const p = providerOfArg(args.provider);
   try {
-    await renameAtlasKey(ctx.admin, ctx.userId, args.id.toLowerCase(), args.name);
+    await renameProviderKey(ctx.admin, ctx.userId, p, args.id.toLowerCase(), args.name);
   } catch (err) {
     throw refusalOf(err, "Not renamed: ");
   }
-  const state = await getAtlasKeyState(ctx.admin, ctx.userId);
+  const state = await getProviderKeyState(ctx.admin, ctx.userId, p);
   const k = ownKey(state, args.id, "");
   return { key: keyView(k), active: activeView(state), keys: state.keys.map(keyView) };
 }
 
-export async function activateAtlasKeyTool(ctx: McpCtx, args: { id: string }): Promise<Obj> {
+export async function activateAtlasKeyTool(ctx: McpCtx, args: { id: string; provider?: KeyProvider }): Promise<Obj> {
   await assertNotPaused(ctx);
+  const p = providerOfArg(args.provider);
+  const bills = (s: KeyState) => (p === "atlas" ? { next_generate_bills: billsNext(s) } : { next_bills: billsNext(s, p) });
   const id = args.id.toLowerCase();
-  const before = await getAtlasKeyState(ctx.admin, ctx.userId);
+  const before = await getProviderKeyState(ctx.admin, ctx.userId, p);
   const k = ownKey(before, id, "Not switched: ");
   if (k.active) {
-    return { key: keyView(k), already_active: true, active: activeView(before), next_generate_bills: billsNext(before), keys: before.keys.map(keyView) };
+    return { key: keyView(k), already_active: true, active: activeView(before), ...bills(before), keys: before.keys.map(keyView) };
   }
   try {
-    await activateAtlasKey(ctx.admin, ctx.userId, id);
+    await activateProviderKey(ctx.admin, ctx.userId, p, id);
   } catch (err) {
     throw refusalOf(err, "Not switched: ");
   }
-  const state = await getAtlasKeyState(ctx.admin, ctx.userId);
+  const state = await getProviderKeyState(ctx.admin, ctx.userId, p);
   return {
     key: keyView(ownKey(state, id, "")),
     previous: before.active ? { id: before.active.id, name: before.active.name, last4: before.active.last4 } : null,
     active: activeView(state),
-    next_generate_bills: billsNext(state),
-    note: "Videos already running stay on the key they were sent with.",
+    ...bills(state),
+    note: WHAT[p].running,
     keys: state.keys.map(keyView),
   };
 }
 
-export async function removeAtlasKeyTool(ctx: McpCtx, args: { id: string; confirm: true }): Promise<Obj> {
+export async function removeAtlasKeyTool(ctx: McpCtx, args: { id: string; confirm: true; provider?: KeyProvider }): Promise<Obj> {
   if (args.confirm !== true) throw new McpRefusal(ATLAS_CONFIRM_WORDS);
   await assertNotPaused(ctx);
+  const p = providerOfArg(args.provider);
   const id = args.id.toLowerCase();
-  const before = await getAtlasKeyState(ctx.admin, ctx.userId);
+  const before = await getProviderKeyState(ctx.admin, ctx.userId, p);
   const k = ownKey(before, id, "Not removed: ");
-  // a deleted key's ciphertext is gone: a video still running on it could only settle through the webhook
-  const { count, error } = await ctx.admin
-    .from("generations")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", ctx.userId)
-    .eq("atlas_key_id", id)
-    .in("status", ["pending", "processing"]);
+  // a deleted key's ciphertext is gone: a job still running on it could only settle through the webhook (an LLM call is
+  // never left running: nothing to check for the LLM key)
+  const running = p === "openrouter"
+    ? { count: 0, error: null }
+    : await ctx.admin
+      .from("generations")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", ctx.userId)
+      .eq(p === "atlas" ? "atlas_key_id" : "params->providerKey->>id", id)
+      .in("status", ["pending", "processing"]);
+  const { count, error } = running;
   if (error) throw new Error(`could not check the key's running jobs: ${error.message}`);
   if ((count ?? 0) > 0) {
     throw new McpRefusal(
@@ -366,18 +472,18 @@ export async function removeAtlasKeyTool(ctx: McpCtx, args: { id: string; confir
     );
   }
   try {
-    await softDeleteAtlasKey(ctx.admin, ctx.userId, id);
+    await softDeleteProviderKey(ctx.admin, ctx.userId, p, id);
   } catch (err) {
     throw refusalOf(err, "Not removed: ");
   }
-  const state = await getAtlasKeyState(ctx.admin, ctx.userId);
+  const state = await getProviderKeyState(ctx.admin, ctx.userId, p);
   const warnings: string[] = [];
   if (k.active && state.active) warnings.push(`It was the active key: ${keyText(state.active)} (the newest remaining key) is active now.`);
-  if (!state.active) warnings.push(NO_ACTIVE);
+  if (!state.active) warnings.push(WHAT[p].noActive);
   return {
     removed: { id: k.id, name: k.name, last4: k.last4, was_active: k.active },
     active: activeView(state),
-    next_generate_bills: billsNext(state),
+    ...(p === "atlas" ? { next_generate_bills: billsNext(state) } : { next_bills: billsNext(state, p) }),
     ...(warnings.length ? { warnings } : {}),
     note: "Removed for good (the key itself is erased). Videos made with it keep saying which key made them, marked (deleted).",
     keys: state.keys.map(keyView),
@@ -409,10 +515,12 @@ export function registerAtlas(server: McpServer, ctx: McpCtx): void {
       title: "Active key's balance",
       description:
         "The ACTIVE key's remaining balance (read live, free) and what it buys: ≈ N minutes of 480p Wan video at the model's unit " +
-        "price. Refused (in words) when the account has no active key.",
+        "price. Refused (in words) when the account has no active key. provider \"openrouter\": the LLM key's spend instead (used, " +
+        "its cap, what is left — free).",
+      inputSchema: ATLAS_SHAPES.key_balance,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async () => answer("key_balance", () => atlasBalanceTool(ctx)),
+    async (args) => answer("key_balance", () => atlasBalanceTool(ctx, args)),
   );
 
   server.registerTool(

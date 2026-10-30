@@ -6,7 +6,7 @@
 //      as fallbacks, readWanJob + checkJob). Any blocker → refused in words, nothing spent;
 //   2. ctx.guard.assertCanSpend(0.01, "prompt") — the token paused or over its cap → refused, nothing spent;
 //   3. Gemini (analyzeOwnClip, src/lib/mcp/analyzeClip.ts: the clip measured first — over 14 s refused before
-//      any call; ≈ $0.01 on the app's OpenRouter key);
+//      any call; ≈ $0.01 on the owner's own OpenRouter key — PK1: no key → no_openrouter_key, nothing spent);
 //   4. promptFromAnalysis (pure): mergeAnalysis → compose (src/lib/wan/compose.ts — the SAME composer
 //      /api/video ships, `npm run wan:golden`), the 20 000-character cap, wanSettings (the clip + video ≤ 30 s
 //      rule) and Atlas's estimate (estWanUsd). A job compose refuses comes back as a blocker, with the analysis.
@@ -21,6 +21,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { claimAppSpend, settleAppSpend } from "@/lib/appSpend";
 import { analyzeOwnClip, type AnalyzedClip } from "@/lib/mcp/analyzeClip";
+import { NO_OPENROUTER_KEY_WORDS } from "@/lib/mcp/keyWords";
+import { getActiveProviderKey } from "@/lib/providerKeyStore";
 import { chargeClaims, guardSpendCtx, releaseClaims } from "@/lib/mcp/guard";
 import { answer } from "@/lib/mcp/tools/read";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
@@ -38,7 +40,7 @@ export const PROMPT_EST_USD = 0.01;
 
 export type PromptDeps = {
   build: (admin: SupabaseClient, userId: string, input: WanJobInput) => Promise<WanJobBuild>;
-  analyze: (job: WanJob, deadlineMs: number) => Promise<AnalyzedClip>;
+  analyze: (job: WanJob, deadlineMs: number, key: string) => Promise<AnalyzedClip>;
 };
 const DEPS: PromptDeps = { build: buildWanJob, analyze: analyzeOwnClip };
 
@@ -108,6 +110,9 @@ export async function writeVideoPrompt(ctx: McpCtx, args: WritePromptArgs, deps:
     throw new McpRefusal(`Nothing was spent — fix this first: ${built.blockers.join(" ")}`);
   }
   if (!built.job.clip || !built.job.characters.length) throw new McpRefusal("Nothing was spent — the job has no clip or no character.");
+  // PK1: the owner's own OpenRouter key, before the guard is asked (nothing spent without one)
+  const llm = await getActiveProviderKey(ctx.admin, ctx.userId, "openrouter");
+  if (!llm) throw new McpRefusal(NO_OPENROUTER_KEY_WORDS);
   await ctx.guard.assertCanSpend(PROMPT_EST_USD, "prompt");
   // H2: the app's daily cap — a claim of the estimate (a guard createGuard did not make checks nothing: guardSpendCtx)
   const app = guardSpendCtx(ctx.guard);
@@ -127,7 +132,7 @@ export async function writeVideoPrompt(ctx: McpCtx, args: WritePromptArgs, deps:
   const deadline = (ctx.deadlineMs ?? Date.now() + 280_000) - 5_000;
   let analyzed: AnalyzedClip;
   try {
-    analyzed = await deps.analyze(built.job, deadline);
+    analyzed = await deps.analyze(built.job, deadline, llm.key);
   } catch (e) {
     await charge(PROMPT_EST_USD); // the call may have been billed: the estimate stands
     throw e;

@@ -18,7 +18,7 @@
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
 
 process.env.ATLAS_KEY_SECRET = "mcp-carousel-golden-throwaway-secret";
-process.env.OPENROUTER_API_KEY = "golden-openrouter-not-a-key"; // openrouterKeySet() only reads that it is set
+delete process.env.OPENROUTER_API_KEY; // PK1: the reader runs on the account's own OpenRouter key (the fixture's), never the env
 delete process.env.ATLAS_WEBHOOK_BASE_URL;
 delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
 
@@ -66,7 +66,7 @@ const at = (r: Row, col: string): unknown => {
   return parts.length > 1 && v !== undefined && v !== null && typeof v !== "object" ? String(v) : v;
 };
 class FakeDb {
-  tables: Record<string, Row[]> = { generations: [], atlas_keys: [], characters: [], character_assets: [], bulk_batches: [], bulk_items: [] };
+  tables: Record<string, Row[]> = { generations: [], provider_keys: [], characters: [], character_assets: [], bulk_batches: [], bulk_items: [] };
   writes: { table: string; op: string }[] = [];
   clock = Date.parse("2026-10-05T12:00:00Z");
   from(table: string) {
@@ -152,14 +152,14 @@ const STAMP = { via: { token: "tok-golden", tokenName: "golden", at: "2026-10-05
 const NOW = Date.parse("2026-10-05T12:00:30Z");
 const DEADLINE = NOW + 280_000;
 
-function keyRow(userId: string, kid: string, plain: string): Row {
+function keyRow(userId: string, kid: string, plain: string, provider = "atlas"): Row {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", createHash("sha256").update(process.env.ATLAS_KEY_SECRET!).digest(), iv);
   const ct = Buffer.concat([c.update(plain, "utf8"), c.final()]);
-  return { id: kid, user_id: userId, name: "Test key", key_last4: plain.slice(-4), active: true, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
+  return { id: kid, user_id: userId, provider, name: "Test key", key_last4: plain.slice(-4), active: true, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
     key_ciphertext: `v1:${Buffer.concat([iv, c.getAuthTag(), ct]).toString("base64")}` };
 }
-function fixture(withKey = true): FakeDb {
+function fixture(withKey = true, withLlmKey = true): FakeDb {
   const db = new FakeDb();
   const ch = (cid: string, name: string) => ({ id: cid, user_id: UID, name, gender: "woman", template_id: null, notes: "", extra: "", settings: {},
     default_outfit_id: null, avatar_url: null, created_at: "2026-09-01T00:00:00Z", updated_at: "2026-09-01T00:00:00Z" });
@@ -167,7 +167,9 @@ function fixture(withKey = true): FakeDb {
   const as = (aid: string, cid: string, role: string, file: string, isDefault: boolean, sort: number) =>
     ({ id: aid, character_id: cid, user_id: UID, role, url: `${S}/characters/${UID}/${cid}/refs/${file}`, name: file, width: null, height: null, is_default: isDefault, sort, created_at: "2026-09-01T00:00:00Z" });
   db.tables.character_assets.push(as(F1, ELENA, "face", "face.jpg", true, 0), as(F2, ELENA, "face", "face2.jpg", false, 1), as(B1, NOFACE, "body", "b.jpg", true, 0));
-  if (withKey) db.tables.atlas_keys.push(keyRow(UID, KEY_ID, "stub-key-carousel-1234"));
+  if (withKey) db.tables.provider_keys.push(keyRow(UID, KEY_ID, "stub-key-carousel-1234"));
+  // PK1: the reading's key — the account's own OpenRouter key
+  if (withLlmKey) db.tables.provider_keys.push(keyRow(UID, "45454545-4545-4545-8545-454545454545", "sk-or-golden-carousel-5678", "openrouter"));
   return db;
 }
 
@@ -370,6 +372,16 @@ for (const [name, args, words, withKey] of [
   await h.close();
 }
 check("C the no-key words are generate_video's", car.NO_KEY_WORDS === "no_key: this account has no active key, so nothing can be sent. The owner adds one under Costs › Keys.");
+{
+  // PK1 (2026-10-30): the photo is read on the account's own OpenRouter key — none → refused before the guard
+  const db = fixture(true, false);
+  reset();
+  const h = await harness(db);
+  const r = await h.call("generate_carousel", GEN as Obj);
+  check("C generate_carousel no OpenRouter key (PK1) → no_openrouter_key before the guard, nothing written",
+    r.isError === true && /^no_openrouter_key: /.test(text(r)) && idx("guard:") < 0 && !paidOrWrite() && db.writes.length === 0, JSON.stringify({ t: text(r), log }));
+  await h.close();
+}
 {
   const db = fixture();
   reset();

@@ -26,7 +26,7 @@
 import sharp from "sharp";
 import { MODELS } from "@/lib/llm-models";
 import { isOwnStorageUrl } from "@/lib/media";
-import { chatText, openrouterKeySet, type ChatMessage, type ContentPart } from "@/lib/openrouter";
+import { NO_OPENROUTER_KEY, chatText, type ChatMessage, type ContentPart } from "@/lib/openrouter";
 import { BFS_FULLBODY_TEMPLATE } from "@/lib/swap/bfsFullbodyTemplate";
 import { sheetFor, type SheetItem, type SheetRole } from "@/lib/swap/sheet";
 import { SWAP_APPENDS, SWAP_DELIMITER } from "@/lib/swap/swapAppends";
@@ -247,6 +247,9 @@ export async function preparePicture(bytes: Buffer, megapixels: number, what = "
 
 // ── the call ─────────────────────────────────────────────────────────────────────
 export type SwapPromptInput = {
+  /** PK1 (2026-10-30): the acting user's own OpenRouter key — the caller resolves it (getActiveProviderKey); empty →
+   *  { status: 428, error: "no_openrouter_key" } before anything is fetched */
+  key: string;
   /** an absolute deadline (ms since the epoch) the writer must respect — the workflows' llm node passes its own;
    *  absent = the writer's own 112 s budget (2026-10-07 glue) */
   deadlineMs?: number;
@@ -291,7 +294,7 @@ const MIN_CALL_MS = 10_000;
 
 /** Pictures + task → the finished swap prompt (one Gemini call, one retry on transient trouble,
  *  never on a refusal). Never throws: every failure is { ok: false, error, status } — 400 a
- *  picture or input to change, 422 the model declined, 502 upstream, 500 not configured. */
+ *  picture or input to change, 422 the model declined, 502 upstream, 428 no key given (PK1). */
 export async function writeSwapPrompt(input: SwapPromptInput): Promise<SwapPromptResult> {
   const started = Date.now();
   const elapsed = () => Date.now() - started;
@@ -304,7 +307,7 @@ export async function writeSwapPrompt(input: SwapPromptInput): Promise<SwapPromp
     if (input.task.length > SWAP_TASK_MAX) {
       return { ok: false, error: `The task is longer than ${SWAP_TASK_MAX} characters.`, status: 400 };
     }
-    if (!openrouterKeySet()) return { ok: false, error: "OPENROUTER_API_KEY not set", status: 500 };
+    if (typeof input.key !== "string" || !input.key.trim()) return { ok: false, error: NO_OPENROUTER_KEY, status: 428 };
     const mps = urls.map((_, i) => {
       const mp = input.megapixels?.[i];
       return typeof mp === "number" && mp >= 0.05 && mp <= 4 ? mp : i === 0 ? SWAP_CANVAS_MEGAPIXELS : SWAP_REF_MEGAPIXELS;
@@ -334,6 +337,7 @@ export async function writeSwapPrompt(input: SwapPromptInput): Promise<SwapPromp
     const messages = buildMessages(system, input.task, pictures);
     const call = (timeoutMs: number) =>
       chatText({
+        key: input.key,
         model: input.model ?? SWAP_PROMPT_MODEL,
         messages,
         temperature: SWAP_PROMPT_TEMPERATURE,

@@ -29,7 +29,8 @@ import { runWorkflow, WorkflowsApiError } from "@/lib/workflows/client";
 import type { InputSpec, WorkflowDefinition } from "@/lib/workflows/types";
 import ClipPicker, { orderedPicks, type PickerPools } from "./ClipPicker";
 import { outfitOf, readPeople, type PersonValue } from "./people";
-import { blockedReasons, componentOf, isEmptyValue, needsKey } from "./runSheetView";
+import { blockedReasons, componentOf, isEmptyValue, missingKeysOf, needsKey } from "./runSheetView";
+import type { ProviderKeyStates } from "@/lib/providerKeys";
 import {
   POP_WORDS,
   clipCost,
@@ -85,6 +86,7 @@ export default function RunPopover({
   characters,
   outfits,
   keySaved,
+  keyStates = null,
   balance,
   onSavePreset,
   onRun,
@@ -108,6 +110,8 @@ export default function RunPopover({
   characters: readonly CharacterWithAssets[];
   outfits: readonly WardrobeItem[];
   keySaved: boolean | null;
+  /** PK1: every provider's keys (the shell's) — the OpenRouter / RunPod ones gate Run like the Atlas one */
+  keyStates?: ProviderKeyStates | null;
   balance: PopoverBalance;
   onSavePreset: () => void;
   onRun: (picks: ReturnType<typeof orderedPicks>) => void;
@@ -130,7 +134,10 @@ export default function RunPopover({
   const engine = useMemo(() => engineOf(inputs, values), [inputs, values]);
   // why Run waits
   // the picked clips are the media input's (nothing picked: Run waits, quietly — no total, no needs line, §8.9 States)
-  const reasons = blockedReasons({ inputs: media ? inputs.filter((i) => i.key !== media.key) : inputs, values: engine, needsKey: needsKey(def.steps), keySaved, uploading: picks.some((c) => c.busy) });
+  const reasons = blockedReasons({
+    inputs: media ? inputs.filter((i) => i.key !== media.key) : inputs, values: engine, needsKey: needsKey(def.steps), keySaved,
+    missingKeys: missingKeysOf(def.steps, keyStates, engine), uploading: picks.some((c) => c.busy),
+  });
 
   const dryBody = useMemo(() => {
     const v: Obj = { ...engine };

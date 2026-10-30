@@ -329,8 +329,16 @@ const defaultAdvance = (run: WorkflowRunRow) => {
   run.counts = { steps: steps.length, done: 1, running: steps.length > 1 ? 1 : 0, failed: 0, skipped: 0, pending: Math.max(0, steps.length - 2) };
   if (steps.length === 1) run.status = "done";
 };
+/** PK1: the providers the owner has no key for (the fake missingKeys), and what each run asked about */
+let missingNow: string[] = [];
+const keysAsked: string[][] = [];
 function engine(over: Partial<Any> = {}): Any {
   return {
+    // PK1: the pre-check — by default every key is there
+    missingKeys: async (_a: unknown, _u: string, providers: readonly string[]) => {
+      keysAsked.push([...providers]);
+      return missingNow.filter((p) => providers.includes(p));
+    },
     registry: () => REG,
     builtins: () => BUILTINS,
     validateDefinition: fakeValidate,
@@ -1623,9 +1631,31 @@ class GuardQuery implements PromiseLike<{ data: unknown; error: unknown; count: 
   await h.close();
 }
 
+// ── K. PK1 (2026-10-30): a run's providers need the owner's own keys — refused before any row, named in a dry run ──
+{
+  reset();
+  keysAsked.length = 0;
+  missingNow = ["atlas", "openrouter", "runpod"]; // whatever the run bills is missing
+  const h = await harness();
+  const r = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD, character_id: ELENA });
+  const asked = keysAsked[0] ?? [];
+  check("K run_workflow with a key missing → refused with each provider's no-key words, nothing created, the guard never asked",
+    r.isError === true && asked.length > 0 && asked.every((p) => text(r).includes(`no_${p === "atlas" ? "" : `${p}_`}key: `)) && /Nothing was run\.$/.test(text(r)) &&
+    nothingCreated() && at("guard:") < 0, { t: text(r), asked });
+  const dry = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD, character_id: ELENA, dry_run: true });
+  check("K a dry run names what is missing (missing_keys) and says it is not ready", sc(dry).dry_run === true && same(sc(dry).missing_keys, keysAsked.at(-1)) && sc(dry).ready === false, sc(dry));
+  missingNow = [];
+  const ok = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD, character_id: ELENA, dry_run: true });
+  check("K nothing missing → no missing_keys", sc(ok).dry_run === true && !("missing_keys" in sc(ok)), sc(ok));
+  await h.close();
+}
+
 // ── Z. no answer names a provider ─────────────────────────────────────────────────────────────────────────────
 {
-  const named = answers.filter((a) => PROVIDER.test(a.text));
+  // PK1 carve-out (decision 1 — "names quiet"): a missing key's refusal names whose key to add (its code + words), and a
+  // dry run's missing_keys carries the provider ids; nothing else may
+  const keyBits = (t: string) => t.replace(/no_(?:openrouter|runpod)_key: [^"\\]*/g, "").replace(/missing_keys[^\]]*\]/g, "");
+  const named = answers.filter((a) => PROVIDER.test(keyBits(a.text)));
   check(`Z none of the ${answers.length} answers names a provider (/atlas|openrouter|runpod/i)`, answers.length > 80 && named.length === 0,
     named.map((a) => `${a.tool}: ${a.text.match(/.{50}(atlas|openrouter|runpod).{50}/i)?.[0]}`));
   check("Z no fetch anywhere", fetched.length === 0, fetched);

@@ -165,10 +165,13 @@ check("D Seedance: the list's figure differed ($0.300456 × 30)", sdBefore.usd =
 const llmBefore = sdEst.steps.filter((s) => s.kind === "llm");
 const llmAfter = sdQuoted.steps.filter((s) => s.kind === "llm");
 check("D Seedance: every LLM step untouched", llmBefore.length >= 5 && eq(llmBefore, llmAfter), { llmBefore: llmBefore.length });
-check("D Seedance: the sums — paidUsd = the quote, llmUsd unchanged, usd = both",
-  sdQuoted.paidUsd === 9.06732 && sdQuoted.llmUsd === sdEst.llmUsd && Math.abs(sdQuoted.usd - (9.06732 + sdEst.llmUsd)) < 1e-6, { paid: sdQuoted.paidUsd, llm: sdQuoted.llmUsd, usd: sdQuoted.usd });
-check("D Seedance: quoted (every paid model step), estimated (the provider estimates it), the line says so",
-  sdQuoted.quoted === true && sdQuoted.estimated === true && sdQuoted.text.includes("quoted on your key $9.07"), sdQuoted.text);
+// PK1 (2026-10-30): the LLM steps run on the user's own key too — they are in paidUsd (the app pays nothing: llmUsd 0)
+const llmSum = llmAfter.reduce((n, s) => n + s.usd, 0);
+check("D Seedance: the sums — paidUsd = the quote + the LLM steps (all on the user's key — PK1), llmUsd 0, usd = paidUsd",
+  Math.abs(sdQuoted.paidUsd - (9.06732 + llmSum)) < 1e-6 && sdQuoted.llmUsd === 0 && sdEst.llmUsd === 0 && Math.abs(sdQuoted.usd - sdQuoted.paidUsd) < 1e-6 &&
+  llmAfter.every((s) => s.paidBy === "key"), { paid: sdQuoted.paidUsd, llm: sdQuoted.llmUsd, usd: sdQuoted.usd, llmSum });
+check("D Seedance: quoted (every paid model step), estimated (the provider estimates it), the line says so (one sum on the key)",
+  sdQuoted.quoted === true && sdQuoted.estimated === true && sdQuoted.text === `≈ $${sdQuoted.usd.toFixed(2)} · quoted on your key $${sdQuoted.paidUsd.toFixed(2)}`, sdQuoted.text);
 check("D the pure estimate is left as it was (estimateRun unchanged)", sdBefore.text.endsWith("· your key") && sdEst.quoted === undefined);
 
 asked.length = 0;

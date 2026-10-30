@@ -94,7 +94,7 @@ function project(row: Row, cols: string | undefined): Row {
   return out;
 }
 class FakeDb {
-  tables: Record<string, Row[]> = { generations: [], characters: [], atlas_keys: [] };
+  tables: Record<string, Row[]> = { generations: [], characters: [], provider_keys: [] };
   writes: { table: string; op: string }[] = [];
   from(table: string) {
     return new FakeQuery(this, table);

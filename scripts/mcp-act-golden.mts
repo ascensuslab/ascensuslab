@@ -74,7 +74,7 @@ const log: string[] = [];
 // ── the fake database (supabase-js's builder, the parts these paths use); every write is logged ──────
 type Row = Obj;
 class FakeDb {
-  tables: Record<string, Row[]> = { generations: [], atlas_keys: [], characters: [], character_assets: [], wardrobe_items: [] };
+  tables: Record<string, Row[]> = { generations: [], provider_keys: [], characters: [], character_assets: [], wardrobe_items: [] };
   writes: { table: string; op: string; row?: Row }[] = [];
   clock = Date.parse("2026-10-02T12:00:00Z");
   from(table: string) {
@@ -168,14 +168,16 @@ const CLIP = `${S}/uploads/${UID}/trending/item1/0.mp4`;
 const SWAP_OUT = `${S}/characters/${UID}/${ARIA}/swaps/${id(99)}/output_0.png`;
 const misc = (n: number) => Array.from({ length: n }, (_, i) => ({ url: `${S}/wardrobe/${UID}/misc/m${i}.png`, label: `prop number ${i + 1}` }));
 
-function keyRow(userId: string, kid: string, plain: string): Row {
+function keyRow(userId: string, kid: string, plain: string, provider = "atlas"): Row {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", createHash("sha256").update(process.env.ATLAS_KEY_SECRET!).digest(), iv);
   const ct = Buffer.concat([c.update(plain, "utf8"), c.final()]);
-  return { id: kid, user_id: userId, name: "Test key", key_last4: plain.slice(-4), active: true, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
+  return { id: kid, user_id: userId, provider, name: "Test key", key_last4: plain.slice(-4), active: true, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
     key_ciphertext: `v1:${Buffer.concat([iv, c.getAuthTag(), ct]).toString("base64")}` };
 }
-function fixture(withKey = true): FakeDb {
+/** PK1: the account's own OpenRouter key (the analysis, the prompt writer) */
+const OR_KEY = "sk-or-golden-act-5678";
+function fixture(withKey = true, withLlmKey = true): FakeDb {
   const db = new FakeDb();
   const ch = (cid: string, name: string, over: Row = {}) => ({ id: cid, user_id: UID, name, gender: "woman", template_id: null, notes: `${name} notes`,
     extra: `${name} extra`, settings: {}, default_outfit_id: null, avatar_url: null, created_at: "2026-09-01T00:00:00Z", updated_at: "2026-09-01T00:00:00Z", ...over });
@@ -199,7 +201,8 @@ function fixture(withKey = true): FakeDb {
     // E3: the Library's paths since phase-ap (the kind's top folder)
     ({ id: wid, user_id: user, kind, folder: ({ outfit: "outfits", background: "backgrounds", misc: "props" } as Record<string, string>)[kind], url: `${S}/wardrobe/${user}/${kind}/${file}`, name: file, width: null, height: null, sort: 0, created_at: "2026-09-01T00:00:00Z" });
   db.tables.wardrobe_items.push(wi(O1, "outfit", "o1.jpg"), wi(O2, "outfit", "o2.jpg"), wi(BG1, "background", "bg1.jpg"), wi(M1, "misc", "m1.png"), wi(OX, "outfit", "ox.jpg", OTHER));
-  if (withKey) db.tables.atlas_keys.push(keyRow(UID, KEY_ID, "stub-key-act-1234"));
+  if (withKey) db.tables.provider_keys.push(keyRow(UID, KEY_ID, "stub-key-act-1234"));
+  if (withLlmKey) db.tables.provider_keys.push(keyRow(UID, "45454545-4545-4545-8545-454545454545", OR_KEY, "openrouter"));
   return db;
 }
 const build = (db: FakeDb, input: Obj) => buildWanJob(asAdmin(db), UID, { clip_url: CLIP, character_id: ARIA, ...input } as Any);
@@ -455,6 +458,7 @@ for (const [tool, args, est] of [
     s?.job.characters[0].target === "the woman in the red coat in @Video1" && s?.job.goal === "she waves" && same(s?.settings, { resolution: "480p", duration: "auto", ratio: "adaptive" }));
   check("C generate_video: the trim and the analysis deadline are handed on", same(calls.analyze[0]?.trim, { start: 1 }) &&
     calls.analyze[0]?.deadline === DEADLINE - 90_000);
+  check("C generate_video (PK1): the analysis gets the owner's own OpenRouter key", calls.analyze[0]?.llmKey === OR_KEY, calls.analyze[0]?.llmKey);
   check("C generate_video: the answer = the route's + id, analysisUsd, problems", r.structuredContent?.id === ids.current &&
     r.structuredContent?.jobRef === "atlas:golden" && r.structuredContent?.analysisUsd === 0.0123 && same(r.structuredContent?.problems, ["golden check"]),
     JSON.stringify(r.structuredContent));
@@ -478,6 +482,20 @@ for (const [tool, args, est] of [
   const r3 = await h2.call("upscale_video", { url: `${S}/uploads/${UID}/clip.mp4`, resolution: "720p" });
   check("C upscale_video: no key → no_key before the guard", r3.isError === true && /^no_key: /.test(text(r3)) && at("guard:") < 0, text(r3));
   await h2.close();
+  // PK1: the media key there, the OpenRouter key not — the analysis cannot run: refused before the guard
+  const noLlm = fixture(true, false);
+  reset();
+  const h2b = await harness(noLlm);
+  const r4 = await h2b.call("generate_video", VIDEO);
+  check("C generate_video (PK1): no OpenRouter key → no_openrouter_key, the guard never asked, no analysis",
+    r4.isError === true && /^no_openrouter_key: /.test(text(r4)) && at("guard:") < 0 && !calls.analyze.length, text(r4));
+  const r5 = await h2b.call("generate_image", { character_id: ARIA, canvas_url: `${S}/uploads/${UID}/photo.jpg`, task: "x" });
+  check("C generate_image (PK1): no OpenRouter key (the prompt writer's) → no_openrouter_key before the guard",
+    r5.isError === true && /^no_openrouter_key: /.test(text(r5)) && at("guard:") < 0 && !calls.swap?.length, text(r5));
+  const dryNo = await h2b.call("generate_video", { ...VIDEO, duration: 5, dry_run: true });
+  check("C generate_video dry_run (PK1): no OpenRouter key → ready false + the words", dryNo.isError !== true && (dryNo.structuredContent as Any).ready === false &&
+    /^no_openrouter_key: /.test(String((dryNo.structuredContent as Any).missing)), JSON.stringify(dryNo.structuredContent).slice(0, 300));
+  await h2b.close();
   reset();
   const h3 = await harness(db);
   const dry = await h3.call("generate_video", { ...VIDEO, duration: 5, dry_run: true });

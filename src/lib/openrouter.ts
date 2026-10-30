@@ -4,8 +4,11 @@
 // "Describe → prompt" and carousel planner went on 2026-09-26; the Describe tab's describeImage
 // went with the Describe page on 2026-10-06, Daniel's decision.) It replaced two providers: xAI
 // (grok.ts, gone) and Atlas chat (Luna, gone). Model ids live in llm-models.ts; this file does not
-// care which model a caller picks. The key (OPENROUTER_API_KEY) is server-only, never logged, and
-// never reaches the browser.
+// care which model a caller picks. The key is the CALLER'S — the acting user's own OpenRouter key from
+// Costs › Keys (PK1, 2026-10-30 — docs/PROVIDER_KEYS.md: no app key, no app fallback; every caller resolves
+// getActiveProviderKey(…, "openrouter") and answers 428 no_openrouter_key without one). It rides in ChatArgs.key,
+// goes out only as the Authorization header (never in the body: chatBody is unchanged, the RAW request bytes too),
+// is never logged, and never reaches the browser.
 //
 // What carried over from grok.ts, because it was earned: every failure is typed — imageDl (the
 // provider could not fetch a media URL we passed), transient (429 / 5xx / network / empty: worth
@@ -20,10 +23,6 @@
 import { BRAND } from "@/lib/brand";
 
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
-
-export function openrouterKeySet(): boolean {
-  return Boolean(process.env.OPENROUTER_API_KEY);
-}
 
 // ── message shapes (OpenAI-compatible; video_url is OpenRouter's extension) ──
 export type ContentPart =
@@ -42,6 +41,8 @@ export type ChatMessage = {
 export type JsonSchemaFormat = { name: string; schema: Record<string, unknown> };
 
 export type ChatArgs = {
+  /** the acting user's own OpenRouter key (PK1) — the Authorization header only, never in the body */
+  key: string;
   model: string;
   messages: ChatMessage[];
   temperature?: number;
@@ -68,7 +69,7 @@ export type ChatOk = { ok: true; content: string; finishReason: string | null; u
 export type ChatErr = {
   ok: false;
   error: string;
-  /** HTTP status for the route to return — 502 upstream, 422 refusal, 500 config */
+  /** HTTP status for the route to return — 502 upstream, 422 refusal, 428 no key given */
   status: number;
   /** the provider could not fetch a media URL we passed (a caller may resend it inline) */
   imageDl?: boolean;
@@ -111,6 +112,9 @@ function extractText(content: unknown): string {
   return "";
 }
 
+/** The code a call without a key answers (src/lib/providers.ts PROVIDERS.openrouter.noKey). */
+export const NO_OPENROUTER_KEY = "no_openrouter_key";
+
 /** The request body one chat completion sends, built from its args — exactly what goes on the wire (the key and the
  *  timeout are not in it). Exported (2026-10-07, the workflows' RAW llm node — Daniel: "we have to see every call exactly
  *  how it is") so a caller can store the literal request beside the answer; chat() builds its body here, so the two
@@ -136,8 +140,8 @@ export function chatBody(args: ChatArgs): Record<string, unknown> {
 
 /** One chat completion. Never throws; every failure is a typed ChatErr. */
 async function chat(args: ChatArgs): Promise<ChatResult> {
-  const key = process.env.OPENROUTER_API_KEY;
-  if (!key) return { ok: false, error: "OPENROUTER_API_KEY not set", status: 500 };
+  const key = typeof args.key === "string" ? args.key.trim() : "";
+  if (!key) return { ok: false, error: NO_OPENROUTER_KEY, status: 428 };
 
   const body = chatBody(args);
 
@@ -245,4 +249,54 @@ export async function chatJson<T>(
       transient: true,
     };
   }
+}
+
+// ── a user's key (PK1, 2026-10-30 — docs/PROVIDER_KEYS.md) ──
+// GET /api/v1/key answers about the key it is called with — free, no model call: { data: { label, limit, limit_remaining,
+// usage, is_free_tier, … } } (USD; limit / limit_remaining null = the key has no cap). The save-time check of a key
+// (providerKeyStore.addProviderKey) and, from PK1 C, its row in Costs › Keys. The key is never logged or echoed.
+
+const KEY_INFO_ENDPOINT = "https://openrouter.ai/api/v1/key";
+
+export type OpenrouterKeyInfo =
+  | { ok: true; label: string; usage: number; limit: number | null; limitRemaining: number | null; isFreeTier: boolean }
+  | { ok: false; error: string; status: number }; // status 0 = no answer (network / timeout)
+
+const finiteOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** GET /api/v1/key on this key. 10 s budget. */
+export async function getOpenrouterKeyInfo(key: string): Promise<OpenrouterKeyInfo> {
+  let res: Response;
+  try {
+    res = await fetch(KEY_INFO_ENDPOINT, {
+      headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    return { ok: false, error: "no answer", status: 0 };
+  }
+  if (res.status === 401 || res.status === 403) return { ok: false, error: "the key was refused", status: res.status };
+  if (!res.ok) return { ok: false, error: `OpenRouter answered ${res.status}`, status: res.status };
+  const body = (await res.json().catch(() => null)) as { data?: Record<string, unknown> } | null;
+  const d = body?.data;
+  if (!d || typeof d !== "object") return { ok: false, error: "the answer carried no key data", status: res.status };
+  return {
+    ok: true,
+    label: typeof d.label === "string" ? d.label : "",
+    usage: finiteOrNull(d.usage) ?? 0,
+    limit: finiteOrNull(d.limit),
+    limitRemaining: finiteOrNull(d.limit_remaining),
+    isFreeTier: d.is_free_tier === true,
+  };
+}
+
+/** Save-time key check (the words match validateAtlasKey's): a 2xx proves the key; 401/403 = refused; no answer or
+ *  another status = it could not be checked (a key we could not test is not stored). */
+export async function validateOpenrouterKey(key: string): Promise<{ valid: boolean; reason?: string }> {
+  const info = await getOpenrouterKeyInfo(key);
+  if (info.ok || (info.status >= 200 && info.status < 300)) return { valid: true };
+  if (info.status === 401 || info.status === 403) return { valid: false, reason: "the key was refused" };
+  if (info.status === 0) return { valid: false, reason: "the key could not be checked (no answer) — try again" };
+  return { valid: false, reason: `the key could not be checked (OpenRouter answered ${info.status}) — try again` };
 }

@@ -286,9 +286,11 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function callGemini<T>(
   args: { model: string; messages: ChatMessage[]; temperature: number; format: { name: string; schema: Record<string, unknown> } },
   deadline: number,
+  key: string,
 ): Promise<JsonOk<T> | ChatErr> {
   const started = Date.now();
   const once = () => chatJson<T>({
+    key,
     model: args.model,
     messages: args.messages,
     temperature: args.temperature,
@@ -313,6 +315,7 @@ async function runWho(
   seconds: number,
   media: WanMediaLoader,
   deadline: number,
+  key: string,
   record?: WanRecorder,
 ): Promise<{ data: Obj; usd: number }> {
   const items = whoMessageParts(job, seconds);
@@ -323,7 +326,7 @@ async function runWho(
     messages: [{ role: "system", content: ANALYZE_PROMPT }, { role: "user", content: parts }],
     temperature: 0.2,
     format: { name: "wan_replace_analysis", schema: SCHEMA },
-  }, deadline);
+  }, deadline, key);
   record?.("who-reply", r.ok ? r.data : `no answer: ${r.error}`);
   if (!r.ok) {
     if (r.refused) {
@@ -341,6 +344,7 @@ async function runBodies(
   job: WanJob,
   media: WanMediaLoader,
   deadline: number,
+  key: string,
   record?: WanRecorder,
 ): Promise<{ bodies: WanBody[]; usd: number; problem: string | null }> {
   const items = bodyMessageParts(job);
@@ -357,7 +361,7 @@ async function runBodies(
       messages: [{ role: "system", content: system }, { role: "user", content: parts }],
       temperature: 0.1,
       format: { name: "wan_body_sizes", schema: bodySchema() },
-    }, deadline);
+    }, deadline, key);
     if (!r.ok) throw new Error(r.refused ? "Gemini declined the body picture" : r.error);
     data = r.data;
     usd = r.usage.usd;
@@ -380,18 +384,19 @@ async function runBodies(
 /** analyze.run(): both calls at the same time → {model, usd, analysis, bodies, checks}. A failed
  *  body call only drops the size words (+ a check); a failed who's-who call throws
  *  WanAnalysisError (a WanMediaError when one of the files cannot be read). `seconds` is the
- *  clip's measured length (0 = unknown: the message then gives none). */
+ *  clip's measured length (0 = unknown: the message then gives none). `opts.key` = the acting user's own OpenRouter
+ *  key (PK1, 2026-10-30 — the caller resolves it; the calls carry it as their Authorization header only). */
 export async function runAnalysis(
   job: WanJob,
   seconds: number,
-  opts: { media?: WanMediaLoader; deadline?: number; record?: WanRecorder } = {},
+  opts: { media?: WanMediaLoader; deadline?: number; record?: WanRecorder; key: string },
 ): Promise<WanAnalyzeResult> {
   const media = opts.media ?? ownStorageMedia;
   const deadline = opts.deadline ?? Date.now() + CALL_TIMEOUT_MS;
   // like analyze.run()'s thread pool: both calls finish before a who's-who failure surfaces
   const [whoDone, bodyDone] = await Promise.allSettled([
-    runWho(job, seconds, media, deadline, opts.record),
-    runBodies(job, media, deadline, opts.record),
+    runWho(job, seconds, media, deadline, opts.key, opts.record),
+    runBodies(job, media, deadline, opts.key, opts.record),
   ]);
   if (whoDone.status === "rejected") throw whoDone.reason;
   if (bodyDone.status === "rejected") throw bodyDone.reason; // runBodies catches everything; belt and braces

@@ -493,7 +493,7 @@ delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
   }
   type Filter = (r: Row) => boolean;
   class FakeDb {
-    tables: Record<string, Row[]> = { generations: [], atlas_keys: [], characters: [], character_assets: [] };
+    tables: Record<string, Row[]> = { generations: [], provider_keys: [], characters: [], character_assets: [] };
     writes = 0;
     clock = Date.now();
     failUpdate: (table: string, patch: Obj) => boolean = () => false;
@@ -563,7 +563,7 @@ delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
     const iv = randomBytes(12);
     const c = createCipheriv("aes-256-gcm", createHash("sha256").update(process.env.ATLAS_KEY_SECRET!).digest(), iv);
     const ct = Buffer.concat([c.update(plain, "utf8"), c.final()]);
-    return { id, user_id: userId, name: "Test key", key_last4: plain.slice(-4), active: true, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
+    return { id, user_id: userId, provider: "atlas", name: "Test key", key_last4: plain.slice(-4), active: true, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
       key_ciphertext: `v1:${Buffer.concat([iv, c.getAuthTag(), ct]).toString("base64")}` };
   }
   const T0 = "2026-10-01T00:00:00Z";
@@ -571,7 +571,7 @@ delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
     ({ id, user_id: UID, character_id: CHAR, role, url, name: null, width: null, height: null, is_default, sort, created_at: T0 });
   const freshDb = (withKey = true) => {
     const db = new FakeDb();
-    if (withKey) db.tables.atlas_keys.push(keyRow(UID, KEY_ID, "stub-key-carousel-1234"));
+    if (withKey) db.tables.provider_keys.push(keyRow(UID, KEY_ID, "stub-key-carousel-1234"));
     const ch = (id: string, name: string) => ({ id, user_id: UID, name, gender: "female", template_id: null, notes: "", extra: "", settings: {},
       default_outfit_id: null, created_at: T0, updated_at: T0, avatar_url: null });
     db.tables.characters.push(ch(CHAR, "Elena"), ch(CHAR_NOFACE, "Mia"));

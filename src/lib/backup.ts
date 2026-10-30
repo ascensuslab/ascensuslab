@@ -12,7 +12,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export type BackupTable = { name: string; key: string };
 
 /** Every public table, 2026-10-12, largest first (the brief's list). The key is each table's primary key from
- *  supabase/schema.sql + the phase files: `id` everywhere (atlas_keys moved user_id → id in phase-ai) except
+ *  supabase/schema.sql + the phase files: `id` everywhere (atlas_keys moved user_id → id in phase-ai; renamed provider_keys in phase-bs) except
  *  app_settings (`key`). `_backup_profiles_pre_rescale` is skipped on purpose (a one-off copy from phase-c).
  *  A NEW table must be added here — the cron dumps only what is listed. */
 export const BACKUP_TABLES: BackupTable[] = [
@@ -29,7 +29,7 @@ export const BACKUP_TABLES: BackupTable[] = [
   "api_tokens",
   "profiles",
   "characters",
-  "atlas_keys",
+  "provider_keys",
   "templates",
   "workflow_presets",
   "credit_transactions",

@@ -31,6 +31,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getActiveAtlasKey } from "@/lib/atlasKeyStore";
+import { NO_ATLAS_KEY_WORDS, NO_OPENROUTER_KEY_WORDS, NO_RUNPOD_KEY_WORDS, noKeyWords } from "@/lib/mcp/keyWords";
+import { getActiveProviderKey, getRunpodAuth } from "@/lib/providerKeyStore";
 import { answer } from "@/lib/mcp/tools/read";
 import { releasing } from "@/lib/mcp/guard";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
@@ -154,6 +156,8 @@ export type ActDeps = {
     trim?: TrimAsk | null;
     settings: WanSettingsInput;
     deadline: number;
+    /** PK1: the owner's own OpenRouter key (the analysis) */
+    llmKey: string;
   }) => Promise<PreparedClip>;
   now: () => number;
   freshId: () => string;
@@ -185,7 +189,7 @@ async function prepareAndAnalyze(a: Parameters<ActDeps["prepareAndAnalyze"]>[0])
     const job: WanJob = { ...a.job, clip: { url } };
     const clipPath = path;
     const media: WanMediaLoader = (it) => (it.kind === "video" ? prepClipFileForLlm(clipPath, dir) : prepImageForLlm(it.src, it.what));
-    const result = await runAnalysis(job, seconds, { media, deadline: a.deadline });
+    const result = await runAnalysis(job, seconds, { media, deadline: a.deadline, key: a.llmKey });
     return { job, seconds, trimmed, result };
   } finally {
     await dropTempDir(tmp);
@@ -209,10 +213,15 @@ const DEFAULT_BUDGET_MS = 280_000;
 // ── shared reads ───────────────────────────────────────────────────────────────────────────────────
 async function activeKey(ctx: McpCtx) {
   const active = await getActiveAtlasKey(ctx.admin, ctx.userId);
-  if (!active) {
-    throw new McpRefusal("no_key: this account has no active key, so nothing can be sent. The owner adds one under Costs › Keys.");
-  }
+  if (!active) throw new McpRefusal(NO_ATLAS_KEY_WORDS);
   return active;
+}
+
+/** PK1: the owner's own OpenRouter key — the analysis runs on it (no_openrouter_key before anything is spent). */
+async function activeLlmKey(ctx: McpCtx): Promise<string> {
+  const k = await getActiveProviderKey(ctx.admin, ctx.userId, "openrouter");
+  if (!k) throw new McpRefusal(NO_OPENROUTER_KEY_WORDS);
+  return k.key;
 }
 
 async function readClaim(ctx: McpCtx, ids: { current: string; previous: string }): Promise<ClaimRow[]> {
@@ -413,9 +422,11 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
         const estimate = estimateVideoUsd({ resolution: args.resolution, duration: args.duration });
         if (args.dry_run) {
           const key = build.blockers.length ? null : await getActiveAtlasKey(ctx.admin, ctx.userId);
+          const llm = build.blockers.length ? null : await getActiveProviderKey(ctx.admin, ctx.userId, "openrouter");
           return {
             dry_run: true,
-            ready: !build.blockers.length && !!key,
+            ready: !build.blockers.length && !!key && !!llm,
+            ...(build.blockers.length || llm ? {} : { missing: NO_OPENROUTER_KEY_WORDS }),
             blockers: build.blockers,
             ...(build.blockers.length ? {} : { key: key ? { name: key.name, last4: key.last4 } : null }),
             characterId: build.characterId || null,
@@ -430,6 +441,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
           throw new McpRefusal(`Not sent — fix these first:\n- ${build.blockers.join("\n- ")}`);
         }
         const { key, ...keyInfo } = await activeKey(ctx);
+        const llmKey = await activeLlmKey(ctx);
         let id = d.freshId();
         if (!args.allow_repeat) {
           const ids = claimIds(["video", ctx.userId, args.clip_url.trim(), build.characterId], started);
@@ -448,6 +460,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
           trim: args.trim ?? null,
           settings,
           deadline: Math.max(started + 30_000, deadline - SUBMIT_RESERVE_MS),
+          llmKey,
         });
         const merged: WanJob = { ...prepared.job };
         const problems = mergeAnalysis(merged, prepared.result);
@@ -530,6 +543,10 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
           id = decided.id;
         }
 
+        await activeLlmKey(ctx); // PK1: the prompt writer runs on the owner's own OpenRouter key — refused before the guard
+        // PK1: the swap runs on the owner's own RunPod key + endpoint — refused before the guard
+        if (!(await getRunpodAuth(ctx.admin, ctx.userId, "qwen21-bfs"))) throw new McpRefusal(NO_RUNPOD_KEY_WORDS);
+
         // ── 2. the guard ──
         await guard(ctx, estimateImageUsd({ steps: args.steps, batch: args.batch }), "image");
 
@@ -551,6 +568,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
         });
         if (!swap.ok) {
           if (swap.status === 409 && !args.allow_repeat && swap.error === "that swap was already sent") return skipped({ id }, "photo + character");
+          if (swap.status === 428) throw new McpRefusal(noKeyWords(swap.error)); // a key went between the reads
           throw refusedWith(swap);
         }
         return {

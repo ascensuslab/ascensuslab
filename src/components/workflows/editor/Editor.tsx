@@ -24,7 +24,8 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import { useWardrobe } from "@/lib/useWardrobe";
 import { cancelRun, getLibrary, importWorkflow, runWorkflow, WorkflowsApiError, type LibraryCard, type PresetCard } from "@/lib/workflows/client";
 import { isTerminalRun, type StepSpec } from "@/lib/workflows/types";
-import { useKeyMeta } from "@/components/shell/KeyMeta";
+import { openProviderKeyDialog, useKeyMeta } from "@/components/shell/KeyMeta";
+import { providerOf } from "@/lib/providers";
 import { loadAtlasBalancesIfStale, useAtlasBalances } from "@/lib/useAtlasBalances";
 import { fmtUsd } from "@/lib/pricing";
 import { runSheet, useRunSheet } from "@/components/run/useRunSheet";
@@ -436,7 +437,12 @@ function Screen({ id, model, presetParam, runParam }: { id: string; model: strin
       await runWorkflow(ref, { id: runId, inputs, ...(items ? { items } : {}), ...(rv.preset ? { presetId: rv.preset.id } : {}), ...(cid ? { characterId: cid } : {}) });
     } catch (e) {
       setPending(null);
-      if (e instanceof WorkflowsApiError && e.status === 428) runSheet.close();
+      if (e instanceof WorkflowsApiError && e.status === 428) {
+        runSheet.close();
+        // PK1: the run route names the providers without a key — open the first one's key dialog
+        const p = providerOf(e.missing?.[0]);
+        if (p) openProviderKeyDialog(p, { add: true, activate: true });
+      }
       toast({ kind: "err", title: "Not run", detail: e instanceof Error ? e.message : String(e) });
     }
   };
@@ -524,7 +530,7 @@ function Screen({ id, model, presetParam, runParam }: { id: string; model: strin
   };
 
   // ── the popover's data ──
-  const { meta: keyMeta } = useKeyMeta();
+  const { meta: keyMeta, states: keyStates } = useKeyMeta();
   const balance = useBalance();
   const allOutfits = useWardrobe("outfit", true).items;
   const outfits = allOutfits;
@@ -653,6 +659,7 @@ function Screen({ id, model, presetParam, runParam }: { id: string; model: strin
       characters={st.characters ?? []}
       outfits={outfits}
       keySaved={keyMeta ? keyMeta.set : null}
+      keyStates={keyStates}
       balance={balance}
       onSavePreset={savePresetNow}
       onRun={(picks) => void startRun(picks)}

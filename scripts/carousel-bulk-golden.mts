@@ -18,7 +18,7 @@ import { createCipheriv, createHash, randomBytes, randomUUID } from "node:crypto
 import type { StartCarouselFn } from "@/lib/bulkCarouselServer";
 
 process.env.ATLAS_KEY_SECRET = "carousel-bulk-golden-throwaway-secret";
-process.env.OPENROUTER_API_KEY = "stub-not-a-key"; // openrouterKeySet() only reads that it is set
+delete process.env.OPENROUTER_API_KEY; // PK1: the reader's key is the account's own (an OpenRouter row in the fake), never the env
 delete process.env.ATLAS_WEBHOOK_BASE_URL;
 
 const kinds = await import("@/lib/bulkKind");
@@ -100,7 +100,7 @@ function orFilter(expr: string): Filter {
   return (r) => fs.some((f) => f(r));
 }
 class FakeDb {
-  tables: Record<string, Row[]> = { generations: [], atlas_keys: [], bulk_batches: [], bulk_items: [], characters: [], character_assets: [] };
+  tables: Record<string, Row[]> = { generations: [], provider_keys: [], bulk_batches: [], bulk_items: [], characters: [], character_assets: [] };
   clock = Date.now();
   writes = 0;
   failInsert: (table: string) => { code?: string; message: string } | null = () => null;
@@ -186,20 +186,22 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     return { data: out[0] ?? null, error: null };
   }
 }
-function keyRow(userId: string, id: string, plain: string): Row {
+function keyRow(userId: string, id: string, plain: string, provider = "atlas"): Row {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", createHash("sha256").update(process.env.ATLAS_KEY_SECRET!).digest(), iv);
   const ct = Buffer.concat([c.update(plain, "utf8"), c.final()]);
-  return { id, user_id: userId, name: "Test key", key_last4: plain.slice(-4), active: true, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
+  return { id, user_id: userId, provider, name: "Test key", key_last4: plain.slice(-4), active: true, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
     key_ciphertext: `v1:${Buffer.concat([iv, c.getAuthTag(), ct]).toString("base64")}` };
 }
 const KEY_ID = "44444444-4444-4444-8444-444444444444";
 const asAdmin = (db: FakeDb) => db as unknown as Parameters<typeof srv.createCarouselBatch>[0];
 const asset = (id: string, role: string, url: string, isDefault: boolean, sort: number): Row =>
   ({ id, character_id: CHAR, user_id: UID, role, url, name: null, width: null, height: null, is_default: isDefault, sort, created_at: "2026-09-01T00:00:00Z" });
-function freshDb(o: { key?: boolean; faces?: boolean } = {}) {
+function freshDb(o: { key?: boolean; faces?: boolean; llm?: boolean } = {}) {
   const db = new FakeDb();
-  if (o.key !== false) db.tables.atlas_keys.push(keyRow(UID, KEY_ID, "stub-key-carousel-1234"));
+  if (o.key !== false) db.tables.provider_keys.push(keyRow(UID, KEY_ID, "stub-key-carousel-1234"));
+  // PK1: the reader's key — the account's own OpenRouter key
+  if (o.llm !== false) db.tables.provider_keys.push(keyRow(UID, "45454545-4545-4545-8545-454545454545", "sk-or-golden-bulk-5678", "openrouter"));
   db.tables.characters.push({ id: CHAR, user_id: UID, name: "Elena", gender: "woman", template_id: null, notes: "", extra: "", settings: {},
     default_outfit_id: null, created_at: "2026-09-01T00:00:00Z", updated_at: "2026-09-01T00:00:00Z", avatar_url: null });
   if (o.faces !== false) {
@@ -286,9 +288,8 @@ const body0 = (o: Obj = {}) => ({ characterId: CHAR, plan: plan2, photos: [{ url
     check(`C ${name}: ${status}, nothing written`, x.status === status && okErr && d.writes === w0 && d.tables.bulk_batches.length === 0 &&
       Object.entries(extra).every(([k, v]) => x.body[k] === v), JSON.stringify(x));
   };
-  delete process.env.OPENROUTER_API_KEY;
-  await refusal("the reader not configured", () => freshDb(), body0(), 500, /OPENROUTER_API_KEY/, { notConfigured: true });
-  process.env.OPENROUTER_API_KEY = "stub-not-a-key";
+  // PK1 (2026-10-30): the reader runs on the account's own OpenRouter key — none → 428 (was a 500 naming the app's env key)
+  await refusal("no OpenRouter key (the reader's — PK1)", () => freshDb({ llm: false }), body0(), 428, "no_openrouter_key", { noKey: true, provider: "openrouter" });
   await refusal("a bad plan (no styles)", () => freshDb(), body0({ plan: { styles: [], perStyle: 2 } }), 400, srv.CAROUSEL_BULK_WORDS.badPlan);
   await refusal("a bad plan (perStyle 7)", () => freshDb(), body0({ plan: { styles: ["big"], perStyle: 7 } }), 400, srv.CAROUSEL_BULK_WORDS.badPlan);
   await refusal("a bad plan (a style twice)", () => freshDb(), body0({ plan: { styles: ["big", "big"], perStyle: 1 } }), 400, srv.CAROUSEL_BULK_WORDS.badPlan);
@@ -317,7 +318,7 @@ const body0 = (o: Obj = {}) => ({ characterId: CHAR, plan: plan2, photos: [{ url
 // ═════════════════════════════════════════════════════════════════════════════
 // D. submitCarouselItem — startCarousel stood in at its boundary
 type StartIn = Parameters<StartCarouselFn>[2];
-type Behaviour = "ok" | "reading" | "keyRefused" | "keyRefusedJobs" | "428" | "409" | "throw" | "notConfigured";
+type Behaviour = "ok" | "reading" | "keyRefused" | "keyRefusedJobs" | "428" | "409" | "throw" | "noLlmKey";
 let starts: StartIn[] = [];
 let behaviour: Behaviour = "ok";
 let startDelay = 0;
@@ -330,7 +331,7 @@ function stubStart(db: FakeDb): StartCarouselFn {
     if (startDelay) await sleep(startDelay);
     if (behaviour === "throw") throw new Error("stub: startCarousel threw");
     if (behaviour === "428") return { ok: false, status: 428, error: "no_atlas_key" };
-    if (behaviour === "notConfigured") return { ok: false, status: 500, error: "Carousels aren't set up: OPENROUTER_API_KEY is not set" };
+    if (behaviour === "noLlmKey") return { ok: false, status: 428, error: "no_openrouter_key" };
     if (behaviour === "409") return { ok: false, status: 409, error: "This photo is already being made into a carousel for Elena." };
     const plan = { styles: input.body.styles, perStyle: input.body.perStyle, ...(input.body.counts ? { counts: input.body.counts } : {}) };
     const planned = planSlides(plan);
@@ -355,9 +356,9 @@ function stubStart(db: FakeDb): StartCarouselFn {
 /** a batch + its items, made by the real create */
 async function seeded(o: { photos?: number; key?: boolean; plan?: Obj } = {}) {
   const db = freshDb({ key: o.key });
-  if (o.key === false) db.tables.atlas_keys.push(keyRow(UID, KEY_ID, "stub-key-carousel-1234"));
+  if (o.key === false) db.tables.provider_keys.push(keyRow(UID, KEY_ID, "stub-key-carousel-1234"));
   const a = await create(db, body0({ ...(o.plan ? { plan: o.plan } : {}), photos: Array.from({ length: o.photos ?? 2 }, (_, i) => ({ url: up(`p${i}.jpg`), name: `p${i}.jpg` })) }));
-  if (o.key === false) db.tables.atlas_keys = [];
+  if (o.key === false) db.tables.provider_keys = [];
   const batchId = a.body.batchId as string;
   return { db, batchId, items: () => db.tables.bulk_items };
 }
@@ -440,24 +441,25 @@ const submit = (db: FakeDb, itemId: string, start = stubStart(db)) => srv.submit
     behaviour = "ok";
     starts = [];
     const { db, items } = await seeded();
-    db.tables.atlas_keys = [];
+    db.tables.provider_keys = [];
     const a = await submit(db, items()[0].id);
     check("D no active key: 428 before the claim — never started, nothing written on the item", a.status === 428 && a.body.noKey === true &&
       starts.length === 0 && items()[0].params && !("submitClaim" in (items()[0].params as Obj)));
   }
-  // the reader not configured: never started, no photo blamed
+  // PK1: the reader's key missing: never started, no photo blamed
   {
     behaviour = "ok";
     starts = [];
     const { db, items } = await seeded();
-    delete process.env.OPENROUTER_API_KEY;
+    db.tables.provider_keys = db.tables.provider_keys.filter((k) => k.provider !== "openrouter");
     const a = await submit(db, items()[0].id);
-    process.env.OPENROUTER_API_KEY = "stub-not-a-key";
-    check("D the reader not configured: 500 { notConfigured } before the claim, never started", a.status === 500 && a.body.notConfigured === true &&
-      starts.length === 0 && items()[0].error === null);
-    behaviour = "notConfigured";
+    check("D no OpenRouter key (the reader's — PK1): 428 { noKey, provider openrouter } before the claim, never started", a.status === 428 && a.body.noKey === true &&
+      a.body.provider === "openrouter" && starts.length === 0 && items()[0].error === null);
+    db.tables.provider_keys.push(keyRow(UID, "45454545-4545-4545-8545-454545454545", "sk-or-golden-bulk-5678", "openrouter"));
+    behaviour = "noLlmKey";
     const b = await submit(db, items()[0].id);
-    check("D …and startCarousel's own not-configured 500: released, { notConfigured }, nothing blamed", b.status === 500 && b.body.notConfigured === true &&
+    check("D …and startCarousel's own 428 no_openrouter_key (the key went meanwhile): released, { noKey, provider openrouter }, nothing blamed",
+      b.status === 428 && b.body.noKey === true && b.body.provider === "openrouter" && b.body.error === "no_openrouter_key" &&
       items()[0].error === null && items()[0].generation_id === null && !("submitClaim" in (items()[0].params as Obj)));
   }
   // a refused key: nothing blamed, not linked (ok:false, and ok:true with every job refused)

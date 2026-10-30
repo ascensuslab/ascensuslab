@@ -1,9 +1,11 @@
 // Workflows — the RunPod worker catalog, its code half (docs/WORKFLOWS.md §4 NN, 2026-10-07 — Daniel: "Qwen is special,
 // it has to be on RunPod … any future model that gets put into RunPod needs to work like that"). runpod.json lists the
-// workers: id, title, `endpointEnv` (the NAME of the env var holding its endpoint id — never a value), its inputs as
+// workers: id, title (PK1, 2026-10-30: no `endpointEnv` — the endpoint id is the USER's, kept with their RunPod key in
+// provider_keys.extra.endpoints[<worker id>]; docs/PROVIDER_KEYS.md), its inputs as
 // the models layer's FieldSpecs (+ the runner's widget hint), its outputs, its limits and its builder's key. This file
 // maps a builder key to the code that turns the worker's values into what the worker runs, and reads a settled row
-// back into the worker's outputs. A future worker = a JSON entry + a builder here (+ its endpoint wiring, NOTES).
+// back into the worker's outputs. A future worker = a JSON entry + a builder here (its endpoint id = one more field on the
+// RunPod key, no migration).
 //   qwen21-bfs → buildSwapGraph (src/lib/swapGraph.ts): the values are startSwapJob's PROMPT path with the
 //     pictures given as URLs (no character read) — the same refusals in the same words (the prompt, the batch, the
 //     pictures on our storage, the graph's ranges), the same graph bytes (`npm run workflows:nodes-golden` holds it
@@ -36,8 +38,6 @@ export type RunpodWorker = {
   id: string;
   title: string;
   description?: string;
-  /** the env var that names the worker's endpoint id (the value is never written anywhere) */
-  endpointEnv: string;
   /** a key of RUNPOD_BUILDERS */
   builder: string;
   /** generations.model and .mode of the row it makes */

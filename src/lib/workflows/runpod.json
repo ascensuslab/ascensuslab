@@ -3,7 +3,6 @@
     "id": "qwen21-bfs",
     "title": "Qwen 2.1 swap",
     "description": "A character onto a photo — her face picture (required), and the body and expressions pictures you pick (any of her pictures in any slot), her extras with the extras — Qwen Image 2.1 with the BFS head LoRA on our own GPU: 1–3 pictures from one finished prompt and one seed, graded back towards the photo.",
-    "endpointEnv": "RUNPOD_SWAP_ENDPOINT",
     "builder": "qwen21-bfs",
     "model": "qwen21-bfs",
     "mode": "swap",

@@ -2,11 +2,12 @@
 // is special, it has to be on RunPod … any future model that gets put into RunPod needs to work like that"). SERVER
 // ONLY. The `gpu` node's core (nodes/runpod.ts): startSwapJob's steps on the PROMPT path (src/lib/swapStart.ts, unchanged and not
 // called), WITHOUT the character read — the pictures come in as URLs (a workflow's earlier steps found them) — and
-// generic over runpod.json's workers through runpodWorkers.ts. App spend like the swap (the app's RunPod account:
-// creditCost 0). Refusals, before anything is written, in startSwapJob's order and words where it has them:
-//   0. the worker: a key of runpod.json with a builder (else 400); its endpoint configured (assertSwapReady: the
-//      variable named, 500 — the transport speaks to RUNPOD_SWAP_ENDPOINT only today, so a worker naming another
-//      variable is refused until runpod.ts takes an endpoint: NOTES §Glue);
+// generic over runpod.json's workers through runpodWorkers.ts. On the user's OWN RunPod account (PK1, 2026-10-30 —
+// docs/PROVIDER_KEYS.md: their key + their endpoint id for the worker; creditCost 0). Refusals, before anything is
+// written, in startSwapJob's order and words where it has them:
+//   0. the worker: a key of runpod.json with a builder (else 400); the user's RunPod auth for it
+//      (providerKeyStore.getRunpodAuth — the active RunPod key with an endpoint id for this worker; none → 428
+//      no_runpod_key; a missing ATLAS_KEY_SECRET → 503 with its words);
 //   1. the notes kept for Reuse (`task`: text ≤ 2 000), the prompt writer's answer kept (`promptMeta`: JSON ≤ 40 000);
 //   2. the builder (runpodWorkers.ts): the prompt, the batch, the pictures on our storage, the graph's ranges;
 //   3. the character, when one is named: one of the user's own (one light read of its name — "character not found")
@@ -14,11 +15,13 @@
 //      characterName; none → generations/{user}/{id}.
 // Then, in this order (rule 16 — nothing is lost if the page closes):
 //   4. THE ROW: pending, the worker's model + mode, endpoint/sampler_backend "runpod", the finished prompt, params =
-//      { ...extraParams, <the builder's own params — params.swap for Qwen>, creditCost: 0 } (the cores' rule: the
+//      { ...extraParams, <the builder's own params — params.swap for Qwen>, providerKey { provider: "runpod", id, name,
+//      last4, endpoint } (the key it ran on — the settle polls on it; attribution), creditCost: 0 } (the cores' rule: the
 //      own keys win) — under the caller's id when it is a UUID (the step's deterministic one); taken → 409, nothing
 //      written. No progress is written: on the prompt path startSwapJob writes none either (its "writing prompt"
 //      phase belongs to the one-click path) — the card reads "queued" until the worker's first progress;
-//   5. submitJob with that r2_prefix and the webhook (runpodWebhookUrl(id), when the app has a public base);
+//   5. submitJob on the user's endpoint with their key, that r2_prefix and the webhook (runpodWebhookUrl(id), when the
+//      app has a public base);
 //   6. the stamp provider_job_id "{endpoint}:{jobId}" + processing (tried twice).
 // A failure after 4. marks the row failed and answers 502; when the submit went through and only the stamp failed,
 // the job is running (and billed): the row is left alone and the answer is a 500 that names the job (the Wan rule).
@@ -29,7 +32,8 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CHARACTERS_MIGRATION, characterPrefix, charactersDbError, isMissingRelation, readUuid } from "@/lib/charactersServer";
 import { claimForWorkflowStep, releaseSpend, withClaim } from "@/lib/mcp/guard";
-import { assertSwapReady, runpodWebhookUrl, submitJob } from "@/lib/runpod";
+import { ProviderKeyConfigError, getRunpodAuth } from "@/lib/providerKeyStore";
+import { runpodWebhookUrl, submitJob } from "@/lib/runpod";
 import { SWAP_TASK_MAX } from "@/lib/swapPrompt";
 import { parseRefAssets } from "@/lib/swapSlots";
 import { RUNPOD_WORKER_IDS, getRunpodBuilder, getRunpodWorker } from "@/lib/workflows/runpodWorkers";
@@ -60,12 +64,13 @@ export type RunpodStartInput = {
 export type RunpodStartResult =
   | { ok: true; generationId: string; jobRef: string; seed: number; usd: number }
   // 402 / 429: a token's limits refused a workflow step — cap / switch (fails) · no slot (the node defers) — phase-aw
-  | { ok: false; status: 400 | 402 | 409 | 429 | 500 | 502; error: string; generationId?: string };
+  // 428 no_runpod_key (PK1) · 503 the key secret missing
+  | { ok: false; status: 400 | 402 | 409 | 428 | 429 | 500 | 502 | 503; error: string; generationId?: string };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_PROMPT_META_CHARS = 40_000;
-/** the transport's one endpoint variable (src/lib/runpod.ts swapEndpoint) */
-const WIRED_ENDPOINT_ENV = "RUNPOD_SWAP_ENDPOINT";
+/** PK1: the code a start without the user's RunPod auth answers (src/lib/providers.ts PROVIDERS.runpod.noKey) */
+export const NO_RUNPOD_KEY = "no_runpod_key";
 
 const refuse = (error: string): RunpodStartResult => ({ ok: false, status: 400, error });
 
@@ -87,11 +92,16 @@ export async function startRunpodJob(admin: SupabaseClient, userId: string, inpu
     const worker = getRunpodWorker(input.worker);
     const builder = worker ? getRunpodBuilder(worker) : null;
     if (!worker || !builder) return refuse(`No GPU worker "${String(input.worker)}" — the workers: ${RUNPOD_WORKER_IDS.join(", ")}.`);
-    if (worker.endpointEnv !== WIRED_ENDPOINT_ENV) {
-      return { ok: false, status: 500, error: `${worker.title} is not wired yet: its endpoint (${worker.endpointEnv}) needs the transport's endpoint parameter.` };
-    }
-    assertSwapReady();
     if (!UUID_RE.test(userId)) throw new Error("unexpected non-UUID user id"); // the R2 path rule
+    // PK1: the user's own RunPod key and their endpoint for this worker — none → 428, nothing written
+    let auth: Awaited<ReturnType<typeof getRunpodAuth>>;
+    try {
+      auth = await getRunpodAuth(admin, userId, worker.id);
+    } catch (e) {
+      if (e instanceof ProviderKeyConfigError) return { ok: false, status: 503, error: e.message };
+      throw e;
+    }
+    if (!auth) return { ok: false, status: 428, error: NO_RUNPOD_KEY };
 
     // ── 1. what is kept for Reuse ──────────────────────────────────────────
     let task: string | null = null;
@@ -154,6 +164,7 @@ export async function startRunpodJob(admin: SupabaseClient, userId: string, inpu
         task,
         promptMeta,
       }),
+      providerKey: { provider: "runpod", id: auth.id, name: auth.name, last4: auth.last4, endpoint: auth.endpoint },
       creditCost: 0,
     };
     const { error: insertErr } = await admin.from("generations").insert({
@@ -178,7 +189,7 @@ export async function startRunpodJob(admin: SupabaseClient, userId: string, inpu
     rowId = id;
 
     // ── 5. the submit ──────────────────────────────────────────────────────
-    const jobRef = await submitJob({ workflow: built.workflow, r2_prefix: r2Prefix }, { webhook: runpodWebhookUrl(id) });
+    const jobRef = await submitJob({ key: auth.key, endpoint: auth.endpoint }, { workflow: built.workflow, r2_prefix: r2Prefix }, { webhook: runpodWebhookUrl(id) });
 
     // ── 6. the stamp ───────────────────────────────────────────────────────
     const stamp = () => admin.from("generations").update({ provider_job_id: jobRef, status: "processing" }).eq("id", id);
@@ -202,7 +213,7 @@ export async function startRunpodJob(admin: SupabaseClient, userId: string, inpu
       await failRow(admin, rowId, message);
       return { ok: false, status: 502, error: message, generationId: rowId };
     }
-    // nothing written: RunPod not configured (the message names the variable), a database read
+    // nothing written: a database read failed
     return { ok: false, status: 500, error: message };
   } finally {
     // the row (when made) carries the claim and counts from now on; a start that made none frees its slot at once

@@ -81,6 +81,7 @@
     "progress:golden": "tsx scripts/progress-golden.mts",
     "spendcap:golden": "tsx scripts/spend-cap-golden.mts",
     "hardening:golden": "tsx scripts/hardening-golden.mts",
+    "keys:golden": "tsx scripts/provider-keys-golden.mts",
     "brand:golden": "tsx scripts/brand-golden.mts",
     "brand:icons": "tsx scripts/brand-icons.mts"
   },

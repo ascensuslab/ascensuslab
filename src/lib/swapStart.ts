@@ -1,7 +1,8 @@
 // Swap (Qwen 2.1 BFS full-body swap on RunPod serverless, docs/SWAP_QWEN21.md) — starting ONE
 // swap: the character's head, body and expressions onto a canvas photo, 1–3 images from one prompt
-// + seed (1–4 until 2026-09-29: ×4 at 1.4 MP ran past the worker's 900 s and failed at sampling). SERVER ONLY. The core of POST /api/swap. App spend: RunPod bills the app's account
-// (RUNPOD_API_KEY), nothing is deducted — creditCost 0, like Wan.
+// + seed (1–4 until 2026-09-29: ×4 at 1.4 MP ran past the worker's 900 s and failed at sampling). SERVER ONLY. The core
+// of POST /api/swap. PK1 (2026-10-30 — docs/PROVIDER_KEYS.md): RunPod bills the USER's own account — their RunPod key and
+// their endpoint id for the worker (providerKeyStore.getRunpodAuth); nothing is deducted — creditCost 0, like Wan.
 // Two ways in (2026-09-29):
 //   • the PROMPT path: the caller sends the finished prompt (the prompt route's output, maybe
 //     hand-edited) — checked, row, submit, stamp;
@@ -13,8 +14,9 @@
 // A `prompt` wins when both are sent; a `task` sent with it is only kept (params.swap.task) for Reuse.
 // The caller has authenticated the user. startSwapJob then, refusing with a 400 before anything
 // is written:
-//   0. RunPod configured (RUNPOD_API_KEY + RUNPOD_SWAP_ENDPOINT; else 500, nothing written) — and,
-//      on the one-click path, the prompt writer (OPENROUTER_API_KEY; else 500, nothing written);
+//   0. the user's RunPod auth (their active RunPod key with an endpoint id for qwen21-bfs — else 428 no_runpod_key,
+//      nothing written; a missing ATLAS_KEY_SECRET → 500 with its words) — and, on the one-click path, the prompt
+//      writer's key: the user's own OpenRouter key (PK1, 2026-10-30 — else 428 no_openrouter_key, nothing written);
 //   1. the prompt: the FINISHED text, trimmed — the golden prompt Qwen read had no trailing
 //      newline — not empty, ≤ 20 000 characters; or the task: text, ≤ 2 000 characters, may be "";
 //   1b. the batch: a whole number 1–3 (swapBatchRefusal, src/lib/swapGraph.ts — "Batch takes 1 to 3
@@ -30,7 +32,8 @@
 // Then, in this order (rule 16 — nothing is lost if the page closes):
 //   6. the generations row is inserted: pending, mode "swap", model "qwen21-bfs", character_id,
 //      the prompt ("" on the one-click path), params.swap (everything a Reuse needs, the task
-//      included, and `refAssets` — the asset id each character slot used, picked or default) — under the caller's id when it is a UUID (the Studio's optimistic card); that id
+//      included, and `refAssets` — the asset id each character slot used, picked or default), params.providerKey
+//      { provider: "runpod", id, name, last4, endpoint } (PK1: the key it runs on — the settle polls on it) — under the caller's id when it is a UUID (the Studio's optimistic card); that id
 //      already taken → 409, nothing written. R2 folder: characters/{user}/{character}/swaps/{id};
 //   6b. one-click only: params.progress = the "writing prompt" phase (swapWritingProgress) on the
 //      insert; Gemini writes the prompt (≈ 20 s); a refusal fails the row ("Gemini refused …",
@@ -39,7 +42,7 @@
 //      while it is still pending — and params.progress is dropped (queued: nothing heard from the
 //      worker yet). Past `deadlineMs` (the route's time budget) nothing is submitted: the row
 //      fails and the answer is a 502;
-//   7. the graph is submitted to RunPod with that r2_prefix and the webhook
+//   7. the graph is submitted to the user's RunPod endpoint with their key, that r2_prefix and the webhook
 //      (/api/webhooks/runpod?token=…&gen=<id>, when the app has a public base) → the jobRef;
 //   8. the row is stamped provider_job_id + processing.
 // Bulk › Photos (docs/BULK_SWAP.md, 2026-09-29) started each photo here too (its generate route, retired in U8 with Bulk;
@@ -56,9 +59,9 @@
 import { randomInt, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CHARACTERS_MIGRATION, characterPrefix, isMissingRelation } from "@/lib/charactersServer";
-import { openrouterKeySet } from "@/lib/openrouter";
+import { getActiveProviderKey, getRunpodAuth } from "@/lib/providerKeyStore";
 import { estSwapUsd } from "@/lib/pricing";
-import { assertSwapReady, runpodWebhookUrl, submitJob } from "@/lib/runpod";
+import { runpodWebhookUrl, submitJob } from "@/lib/runpod";
 import { SWAP_DEFAULTS, SwapGraphError, buildSwapGraph, swapBatchRefusal, type SwapGraph } from "@/lib/swapGraph";
 import { swapWritingProgress } from "@/lib/swapProgress";
 import { SWAP_TASK_MAX, writeSwapPrompt } from "@/lib/swapPrompt";
@@ -117,7 +120,7 @@ export type StartSwapInput = {
 };
 export type StartSwapResult =
   | { ok: true; generationId: string; jobRef: string; seed: number; usd: number }
-  | { ok: false; status: 400 | 409 | 422 | 500 | 502; error: string; generationId?: string; refused?: boolean };
+  | { ok: false; status: 400 | 409 | 422 | 428 | 500 | 502; error: string; generationId?: string; refused?: boolean };
 
 export const MAX_SWAP_PROMPT_CHARS = 20_000;
 const MAX_PROMPT_META_CHARS = 40_000;
@@ -125,6 +128,8 @@ const MAX_PROMPT_META_CHARS = 40_000;
 const SUBMIT_RESERVE_MS = 40_000;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** the swap's worker (runpod.json) — the endpoint id the user's RunPod key carries for it */
+const SWAP_WORKER = "qwen21-bfs";
 
 const refuse = (error: string): StartSwapResult => ({ ok: false, status: 400, error });
 
@@ -143,9 +148,10 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
   const started = Date.now();
   let rowId: string | null = null;
   try {
-    // ── 0. RunPod configured: nothing is written otherwise ──────────────────
-    assertSwapReady();
+    // ── 0. the user's RunPod auth (PK1): nothing is written otherwise ─────────
     if (!UUID_RE.test(userId)) throw new Error("unexpected non-UUID user id"); // the R2 path rule
+    const auth = await getRunpodAuth(admin, userId, SWAP_WORKER);
+    if (!auth) return { ok: false, status: 428, error: "no_runpod_key" };
 
     // ── 1. the prompt, or the task (the one-click path) ─────────────────────
     let task: string | null = null;
@@ -166,8 +172,13 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
       }
     } else if (task === null) {
       return refuse("Send the notes (task) or a finished prompt.");
-    } else if (!openrouterKeySet()) {
-      return { ok: false, status: 500, error: "the swap prompt writer is not configured: OPENROUTER_API_KEY is not set" };
+    }
+    // PK1: the writer runs on the user's own OpenRouter key — none → 428, nothing written
+    let llmKey = "";
+    if (writes) {
+      const k = await getActiveProviderKey(admin, userId, "openrouter");
+      if (!k) return { ok: false, status: 428, error: "no_openrouter_key" };
+      llmKey = k.key;
     }
 
     // ── 1b. the batch (1–3): refused before anything is read ───────────────
@@ -254,6 +265,7 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
         characterName: s.character.name,
       },
       ...(promptMeta !== undefined ? { promptMeta } : {}),
+      providerKey: { provider: "runpod", id: auth.id, name: auth.name, last4: auth.last4, endpoint: auth.endpoint },
       creditCost: 0,
       // Bulk › Photos: the row's batch (the engine and generate-swap's belt find it by itemId)
       ...(input.bulk ? { bulk: { batchId: input.bulk.batchId, itemId: input.bulk.itemId, idx: input.bulk.idx } } : {}),
@@ -283,7 +295,7 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
     // ── 6b. one-click: Gemini writes the prompt, onto the row ───────────────
     if (writes) {
       // EX1: each picture's slot with its kind / label (the sheet's "kind ≠ slot" and extra lines)
-      const w = await writeSwapPrompt({ imageUrls: s.slots.map((x) => x.url), roles: s.slots.map(sheetPictureOf), task: task ?? "" });
+      const w = await writeSwapPrompt({ key: llmKey, imageUrls: s.slots.map((x) => x.url), roles: s.slots.map(sheetPictureOf), task: task ?? "" });
       if (!w.ok) {
         const error = w.refused ? `Gemini refused to write the prompt: ${w.error}` : `The prompt could not be written: ${w.error}`;
         rowId = null;
@@ -326,7 +338,7 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
     }
 
     // ── 7. the submit ───────────────────────────────────────────────────────
-    const jobRef = await submitJob({ workflow: workflow as SwapGraph, r2_prefix: r2Prefix }, { webhook: runpodWebhookUrl(id) });
+    const jobRef = await submitJob({ key: auth.key, endpoint: auth.endpoint }, { workflow: workflow as SwapGraph, r2_prefix: r2Prefix }, { webhook: runpodWebhookUrl(id) });
 
     // ── 8. the stamp ────────────────────────────────────────────────────────
     const stamp = () => admin.from("generations").update({ provider_job_id: jobRef, status: "processing" }).eq("id", id);

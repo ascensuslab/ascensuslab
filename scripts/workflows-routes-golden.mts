@@ -325,6 +325,9 @@ const defaultAdvance = (run: WorkflowRunRow) => {
 };
 const slugOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "workflow";
 
+/** PK1: the providers the user has no key for (the fake missingKeys), and what each run asked about */
+let missingNow: string[] = [];
+const keysAsked: string[][] = [];
 const engine: Partial<Any> = {
   requireUser: async () => {
     log.push("requireUser");
@@ -342,6 +345,11 @@ const engine: Partial<Any> = {
   quoteRun: async (_a: unknown, _u: string, e: RunEstimate) => {
     log.push("quoteRun");
     return e;
+  },
+  // PK1: the pre-check — by default every key is there (the K block sets missingNow and reads keysAsked)
+  missingKeys: async (_a: unknown, _u: string, providers: readonly string[]) => {
+    keysAsked.push([...providers]);
+    return missingNow.filter((p) => providers.includes(p));
   },
   presetValuesFor: fakePresetValues,
   exportWorkflow: (def: WorkflowDefinition) => {
@@ -1842,9 +1850,41 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   H.setWorkflowRouteDeps(engine as Any);
 }
 
+// ── K PK1 (2026-10-30): every provider the run will bill needs the user's own key — 428 before any row exists ─────
+{
+  const { NO_KEYS_TEXT_RE: _r, noKeysText } = await import("@/lib/providers");
+  void _r;
+  H.setWorkflowRouteDeps(engine as Any);
+  reset();
+  keysAsked.length = 0;
+  missingNow = [];
+  let r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA } }));
+  check("K the run asks about the providers its (expanded) steps bill, then runs", r.status === 200 && keysAsked.length === 1 && keysAsked[0].length > 0 && has("createRun"), keysAsked);
+  reset();
+  keysAsked.length = 0;
+  missingNow = ["atlas", "openrouter", "runpod"]; // whatever the run bills is missing
+  r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA } }));
+  const asked = keysAsked[0] ?? [];
+  check("K a missing key → 428 { error: the words, code, missing }, NOTHING created or advanced",
+    r.status === 428 && same(r.body.missing, asked) && r.body.code === `no_${asked[0]}_key` && r.body.error === `${noKeysText(asked as Any)} Nothing was run.` &&
+    !has("createRun") && !has("advanceRun"), r.body);
+  reset();
+  r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA }, dryRun: true }));
+  check("K a dry run names what is missing (missing) and still answers 200, nothing created", r.status === 200 && r.body.dryRun === true && same(r.body.missing, keysAsked.at(-1)) && !has("createRun"), r.body);
+  missingNow = [];
+  reset();
+  r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA }, dryRun: true }));
+  check("K nothing missing → the dry run carries no `missing`", r.status === 200 && !("missing" in r.body), r.body);
+  H.setWorkflowRouteDeps(engine as Any);
+}
+
 // ── Z no provider's name in any answer ────────────────────────────────────────────────────────────────────────
 {
-  const named = bodies.filter((b) => PROVIDER.test(b));
+  // PK1 carve-out (decision 1 — "names quiet"): a missing key's words name whose key to add, and `missing` / `code` carry
+  // the provider ids; nothing else may
+  const { NO_KEYS_TEXT_RE } = await import("@/lib/providers");
+  const keyBits = (b: string) => b.replace(NO_KEYS_TEXT_RE, "").replace(/"(?:missing|code)":(?:\[[^\]]*\]|"[^"]*")/g, "");
+  const named = bodies.filter((b) => PROVIDER.test(keyBits(b)));
   check(`Z no answer names a provider or the GPU host (${bodies.length} answers)`, named.length === 0, named.slice(0, 3));
 }
 

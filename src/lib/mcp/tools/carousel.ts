@@ -27,6 +27,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getActiveAtlasKey } from "@/lib/atlasKeyStore";
+import { NO_ATLAS_KEY_WORDS, NO_OPENROUTER_KEY_WORDS, noKeyWords } from "@/lib/mcp/keyWords";
+import { getActiveProviderKey } from "@/lib/providerKeyStore";
 import { createCarouselBatch, submitCarouselItem, type StartCarouselFn } from "@/lib/bulkCarouselServer";
 import { isCarouselBatch } from "@/lib/bulkKind";
 import { CAROUSEL_WORDS, startCarousel, type StartCarouselResult } from "@/lib/carousel/start";
@@ -84,9 +86,8 @@ export const CAROUSEL_TOOL_NAMES = [
 ] as const;
 
 // ── words ────────────────────────────────────────────────────────────────────────────────────────────
-/** generate_video's words for a missing key (act.ts activeKey), verbatim. */
-export const NO_KEY_WORDS =
-  "no_key: this account has no active key, so nothing can be sent. The owner adds one under Costs › Keys.";
+/** generate_video's words for a missing key (act.ts activeKey), verbatim (src/lib/mcp/keyWords.ts). */
+export const NO_KEY_WORDS = NO_ATLAS_KEY_WORDS;
 const PHOTO_WORDS =
   "Not sent: photo_url must be one of your own pictures on our storage — a trending photo after copy_trending_media, " +
   "a file you uploaded (presign_upload → public_url), or a finished picture of yours.";
@@ -482,8 +483,10 @@ export const RUN_MAX_PHOTOS = 10;
 const deadlineOf = (ctx: McpCtx, d: CarouselDeps): number => ctx.deadlineMs ?? d.now() + DEFAULT_BUDGET_MS;
 
 // ── shared reads ─────────────────────────────────────────────────────────────────────────────────────
-async function requireKey(ctx: McpCtx): Promise<void> {
+/** The Atlas key (the slides) and — when the photo is read — the OpenRouter key (the reading, PK1 2026-10-30). */
+async function requireKey(ctx: McpCtx, reading = true): Promise<void> {
   if (!(await getActiveAtlasKey(ctx.admin, ctx.userId))) throw new McpRefusal(NO_KEY_WORDS);
+  if (reading && !(await getActiveProviderKey(ctx.admin, ctx.userId, "openrouter"))) throw new McpRefusal(NO_OPENROUTER_KEY_WORDS);
 }
 function checkPhoto(ctx: McpCtx, url: string): void {
   if (ownStoragePathError(url, ctx.userId)) throw new McpRefusal(PHOTO_WORDS);
@@ -626,7 +629,7 @@ async function makeCarousel(
 
 /** startCarousel's refusal → the agent's words (and the carousel id when rows were written). */
 async function refusalOf(ctx: McpCtx, r: { status: number; error: string; generationIds?: string[] }): Promise<McpRefusal> {
-  if (r.status === 428) return new McpRefusal(NO_KEY_WORDS);
+  if (r.status === 428) return new McpRefusal(noKeyWords(r.error));
   let where = "";
   const first = r.generationIds?.[0];
   if (first) {
@@ -823,7 +826,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
         if (!(row.prompt ?? "").trim()) throw new McpRefusal(`Not sent: ${RETRY_WORDS.noPrompt} (carousel_again with carousel_id ${c.id}.)`);
         // E3: declined twice → never again (before the key and the guard: nothing is spent)
         if (row.status === "failed" && isDeclinedReason(row.error) && c.retried >= 1) throw new McpRefusal(KEEP_FAILING_REFUSAL);
-        await requireKey(ctx);
+        await requireKey(ctx, false); // a retry sends the stored reading's slide again: no reading
         // ── 2. the guard ──
         await guard(ctx, CAROUSEL_USD_PER_SLIDE, "carousel slide");
         // ── 3. the core ──
@@ -936,7 +939,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
           plan: { styles: plan.styles, perStyle: plan.perStyle, ...(plan.counts ? { counts: plan.counts } : {}) },
           photos: list,
         });
-        if (r.status === 428) throw new McpRefusal(NO_KEY_WORDS);
+        if (r.status === 428) throw new McpRefusal(noKeyWords(r.body.error));
         if (r.status !== 200) throw new McpRefusal(`Not created: ${String(r.body.error ?? "the batch was refused")}`);
         return {
           batch_id: r.body.batchId,
@@ -1026,9 +1029,9 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
             } else if (r.status === 200) {
               skipped.push({ ...who, why: b.claimed ? "another request is sending it right now" : "already sent", ...(b.generationId ? { first_slide: b.generationId } : {}) });
             } else if (r.status === 428 || b.noKey) {
-              stopped = NO_KEY_WORDS;
+              stopped = noKeyWords(b.error);
               break;
-            } else if (b.keyRefused || b.notConfigured || r.status === 409) {
+            } else if (b.keyRefused || r.status === 409) {
               stopped = r.status === 409 ? "The batch was cancelled meanwhile." : String(b.error);
               break;
             } else {

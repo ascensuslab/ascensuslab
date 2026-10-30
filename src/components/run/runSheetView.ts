@@ -27,6 +27,8 @@
 
 import type { FieldSpec } from "@/lib/models/types";
 import type { InputSpec, StepSpec } from "@/lib/workflows/types";
+import type { ProviderKeyStates } from "@/lib/providerKeys";
+import { PROVIDERS, providersOfRun, type ProviderId } from "@/lib/providers";
 import { inputsOf, unitWord, valuesFrom, type FieldValue } from "@/components/models/modelsView";
 
 type Obj = Record<string, unknown>;
@@ -37,6 +39,8 @@ export const RS_WORDS = {
   pickCharacter: "Pick a character",
   uploading: "Uploading · Run once it’s up",
   noKey: "No key saved · add one in Costs › Keys",
+  /** PK1: another provider's key missing — "No OpenRouter key saved · add one in Costs › Keys" */
+  noProviderKey: (p: ProviderId) => `No ${PROVIDERS[p].name} key saved · add one in Costs › Keys`,
   presetLead: "Preset ·",
   presetNone: "none",
   openInEditor: "Open in editor",
@@ -438,6 +442,23 @@ export function switchCard(
 /** a workflow whose steps can spend on the user's key (a model step, or a sub-workflow that may hold one) */
 export const needsKey = (steps: readonly Pick<StepSpec, "kind">[]): boolean => steps.some((s) => s.kind === "model" || s.kind === "workflow");
 
+/** PK1 (2026-10-30): the providers these steps will bill (providersOfRun — the steps that surely run, given the values)
+ *  that have no usable key in `states` (no active key; a RunPod key with no endpoint). The Atlas key is gated by
+ *  needsKey / keySaved as before — this answers it too, the callers pass on the others. A sub-workflow's own steps are
+ *  not known here: the run route's 428 says it. */
+export function missingKeysOf(
+  steps: readonly Pick<StepSpec, "kind" | "when">[],
+  states: ProviderKeyStates | null | undefined,
+  values: Record<string, unknown> = {},
+): ProviderId[] {
+  if (!states) return [];
+  return providersOfRun(steps, values).filter((p) => {
+    const active = states[p].keys.find((k) => k.active);
+    if (!active) return true;
+    return PROVIDERS[p].needsEndpoint && !Object.keys(active.extra?.endpoints ?? {}).length;
+  });
+}
+
 // ── the run column ───────────────────────────────────────────────────────────────────────────────────────────────
 /** "Add the clip" · "Add the photo" — the noun is the input's label */
 export const addWord = (input: Pick<InputSpec, "key" | "label">): string => `Add the ${cleanLabel(input).toLowerCase()}`;
@@ -457,6 +478,8 @@ export function blockedReasons(s: {
   needsKey: boolean;
   /** false = no active key; null = unknown (not blocked on it) */
   keySaved: boolean | null;
+  /** PK1: the other providers' missing keys (missingKeysOf — the Atlas one is needsKey / keySaved's) */
+  missingKeys?: readonly ProviderId[];
   route?: readonly string[];
 }): string[] {
   const out: string[] = [];
@@ -478,6 +501,7 @@ export function blockedReasons(s: {
   if (s.tooLong) out.push(s.tooLong);
   if (s.uploading) out.push(RS_WORDS.uploading);
   if (s.needsKey && s.keySaved === false) out.push(RS_WORDS.noKey);
+  for (const p of s.missingKeys ?? []) if (p !== "atlas") out.push(RS_WORDS.noProviderKey(p));
   for (const r of s.route ?? []) if (r && !out.includes(r)) out.push(r);
   return out;
 }

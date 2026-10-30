@@ -37,8 +37,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import vm from "node:vm";
 import { readPlan, slideCount } from "@/lib/carousel/types";
 
-// the transport runAnalysis() uses is stubbed below (no network); it only checks that a key is set
-process.env.OPENROUTER_API_KEY ??= "golden-stub-not-a-key";
+// the transport runAnalysis() uses is stubbed below (no network); PK1: the key is the caller's (passed in, never the env)
+const LLM_KEY = "golden-stub-not-a-key";
 
 type Obj = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -361,7 +361,7 @@ const asParts = (items: Any[]) => items.map((it) => (it.kind === "text" ? { text
     const job = bare(sc.c);
     // the two-call path with Gemini answering the SAME sizes for every sized woman = what the inputs now say
     answers = { who: sc.who, bodies: { bodies: sc.figure ? sized(job).map((i: number) => ({ label: `Subject ${i + 1}`, ...sc.figure })) : [] } };
-    const raw = await runAnalysis(job, sc.seconds, { media });
+    const raw = await runAnalysis(job, sc.seconds, { media, key: LLM_KEY });
     // picture only: the two-call path's "sized 0 of n" problem is no problem now (no call was asked for sizes)
     const result = sc.figure ? raw : { ...raw, bodies: [], checks: raw.checks.filter((x: string) => !/^Gemini (sized|gave no body sizes)/.test(x)) };
     const who = sx("video/check-who", { answer: sc.who, job });
@@ -425,7 +425,7 @@ const asParts = (items: Any[]) => items.map((it) => (it.kind === "text" ? { text
   {
     answers = { who: ["not", "an", "object"], bodies: null };
     const job = bare(c02);
-    const want = await runAnalysis(job, 4, { media }).then(() => null, (e: Error) => e.message);
+    const want = await runAnalysis(job, 4, { media, key: LLM_KEY }).then(() => null, (e: Error) => e.message);
     const got = sx("video/check-who", { answer: ["not", "an", "object"], job });
     check("X checkWho refuses an answer of the wrong shape in runWho()'s words", typeof want === "string" && got.error === want, { got, want });
   }
@@ -1136,13 +1136,13 @@ for (const slug of T.BUILTIN_SLUGS) {
   };
   const on = estimateRun(B.BUILTINS.video, { ...SAMPLES.video, analyze: true }, [], registry);
   const off = estimateRun(B.BUILTINS.video, SAMPLES.video, [], registry);
-  // V1: ONE Gemini call — on the app when the analysis is on, skipped when off; no body-size step in the estimate
-  check("I video estimate: the one Gemini call on the app when the analysis is on; skipped when off; no body-size step; the video on the key; measure / who / the scripts free",
-    by(on, "analysis").usd > 0 && by(on, "analysis").paidBy === "app" && !by(on, "bodies") &&
+  // V1: ONE Gemini call — on the user's key (PK1, 2026-10-30) when the analysis is on, skipped when off; no body-size step
+  check("I video estimate: the one Gemini call on the user's key (PK1) when the analysis is on; skipped when off; no body-size step; the video on the key; measure / who / the scripts free",
+    by(on, "analysis").usd > 0 && by(on, "analysis").paidBy === "key" && / · your key$/.test(by(on, "analysis").text) && !by(on, "bodies") &&
     by(off, "analysis").usd === 0 &&
     by(off, "video").paidBy === "key" && by(off, "video").usd > 0 &&
     ["measure", "who", ...SCRIPT_KEYS.video].every((k) => by(on, k).usd === 0 && by(on, k).paidBy === "none") &&
-    on.steps.filter((x: Any) => x.paidBy === "app" && x.usd > 0).length === 1 &&
+    on.steps.filter((x: Any) => x.kind === "llm" && x.paidBy === "key" && x.usd > 0).length === 1 && !on.steps.some((x: Any) => x.paidBy === "app") &&
     Math.abs(on.usd - (off.usd + by(on, "analysis").usd)) < 2e-6, { on: on.steps, off: off.steps, usd: [on.usd, off.usd] });
   const { estWanUsd, estSwapUsd } = await import("@/lib/pricing");
   const auto = estimateRun(B.BUILTINS.video, { ...SAMPLES.video, duration: "auto", resolution: "720p" }, [], registry);
@@ -1150,16 +1150,17 @@ for (const slug of T.BUILTIN_SLUGS) {
     by(auto, "video").usd === Math.round(estWanUsd(14, "720p") * 1e6) / 1e6 && by(auto, "video").paidBy === "key", by(auto, "video"));
   const img = estimateRun(B.BUILTINS.image, SAMPLES.image, [], registry);
   const imgHand = estimateRun(B.BUILTINS.image, { ...SAMPLES.image, prompt: "a finished prompt" }, [], registry);
-  check("I image estimate: the writer on the app + the GPU on the app; the scripts free; a hand-written prompt still estimates the writer (PINNED: its `when` reads a step, unknown before the run)",
-    by(img, "write").usd > 0 && by(img, "write").paidBy === "app" && by(img, "swap").usd === Math.round(estSwapUsd(40, 2) * 1e6) / 1e6 &&
-    SCRIPT_KEYS.image.every((k) => by(img, k).usd === 0) && by(imgHand, "write").usd === by(img, "write").usd && img.llmUsd === img.usd, { img: img.steps, hand: imgHand.steps });
+  check("I image estimate: the writer on the user's key (PK1) + the GPU; the scripts free; a hand-written prompt still estimates the writer (PINNED: its `when` reads a step, unknown before the run)",
+    by(img, "write").usd > 0 && by(img, "write").paidBy === "key" && by(img, "swap").usd === Math.round(estSwapUsd(40, 2) * 1e6) / 1e6 &&
+    SCRIPT_KEYS.image.every((k) => by(img, k).usd === 0) && by(imgHand, "write").usd === by(img, "write").usd &&
+    Math.abs(img.usd - (by(img, "write").usd + by(img, "swap").usd)) < 2e-6, { img: img.steps, hand: imgHand.steps });
   const ups = estimateRun(B.BUILTINS.upscale, SAMPLES.upscale, [], registry);
   check("I upscale estimate: the clip budgeted at its longest (60 s) × the catalog's price, on the key, estimated",
     by(ups, "upscale").usd === Math.round(60 * 0.00344333 * 1e6) / 1e6 && by(ups, "upscale").paidBy === "key" && ups.estimated, by(ups, "upscale"));
   const car = estimateRun(B.BUILTINS.carousel, SAMPLES.carousel, [], registry);
   const planSlidesN = slideCount(readPlan(SAMPLES.carousel.plan) ?? { styles: ["now", "big", "moment", "pro"], perStyle: 2 });
-  check(`I carousel estimate: the reading on the app + the edits on the key × the plan's ${planSlidesN} slides (expect: $inputs.plan); the scripts free`,
-    by(car, "read").usd > 0 && by(car, "read").paidBy === "app" && Math.abs(by(car, "edit").usd - 0.028 * planSlidesN) < 1e-9 && by(car, "edit").paidBy === "key" &&
+  check(`I carousel estimate: the reading on the user's key (PK1) + the edits on the key × the plan's ${planSlidesN} slides (expect: $inputs.plan); the scripts free`,
+    by(car, "read").usd > 0 && by(car, "read").paidBy === "key" && Math.abs(by(car, "edit").usd - 0.028 * planSlidesN) < 1e-9 && by(car, "edit").paidBy === "key" &&
     SCRIPT_KEYS.carousel.every((k) => by(car, k).usd === 0), car.steps);
 }
 
@@ -1170,8 +1171,8 @@ for (const slug of T.BUILTIN_SLUGS) {
   const e = est(B.BUILTINS.seedance, { clip: "https://storage.realstagram.ai/uploads/x/reel.mp4", characters: [{ characterId: "c" }], resolution: "720p" }, [], reg);
   const s = (k: string) => e.steps.find((x: Any) => x.key === k) as Any;
   const llm = B.BUILTINS.seedance.steps.filter((x) => x.kind === "llm").map((x) => x.key);
-  check("I seedance estimate: every Gemini call on the app (named), Seedance on the key at 720p × the 30 s stand-in (the sheet re-prices by the reel's seconds), the scripts free",
-    llm.every((k) => s(k).paidBy === "app" && s(k).usd > 0) && s("video").paidBy === "key" && Math.abs(s("video").usd - 0.300456 * 30) < 1e-6 &&
+  check("I seedance estimate: every Gemini call on the user's key (PK1, named), Seedance on the key at 720p × the 30 s stand-in (the sheet re-prices by the reel's seconds), the scripts free",
+    llm.every((k) => s(k).paidBy === "key" && s(k).usd > 0) && s("video").paidBy === "key" && Math.abs(s("video").usd - 0.300456 * 30) < 1e-6 &&
     ["measure", "who", "plan", "transcriptAgree", "transcriptPick", "briefMessage", "briefCheck", "writeMessage", "patches", "check", "settings"].every((k) => s(k).usd === 0),
     e.steps.map((x: Any) => [x.key, x.usd, x.paidBy, x.text]));
 }
@@ -1236,14 +1237,14 @@ for (const slug of T.BUILTIN_SLUGS) {
     fin({ reply: "  ", model: NANO }).error === "The writer gave no prompt." &&
     fin({ override: "x".repeat(8001), model: GROK }).error === "Grok Imagine Image 2.0 takes a prompt of at most 8000 characters; this one has 8001." &&
     typeof fin({ override: "x".repeat(8001), model: GPT }).prompt === "string");
-  // the estimate: the writer on the app, the edit on the key at the model's chosen tier
+  // the estimate: the writer on the user's key (PK1), the edit on the key at the model's chosen tier
   const e = (model: string, settings: Obj) => est(B.BUILTINS["image-edit"], { photo: u("photo"), characterId: "c", model, settings }, [], reg);
   const st = (x: Any, k: string) => x.steps.find((y: Any) => y.key === k) as Any;
   const nano2k = e(NANO, { resolution: "2k" });
   const grokLow = e(GROK, { quality: "low", resolution: "1k" });
   const gpt = e(GPT, { size: "1024x1024", quality: "medium" });
-  check("AR2 estimate: the writer on the app (Gemini 3.8 Flash), the edit on the key at the chosen tier — Nano Banana 2 2K $0.042, Grok low 1K $0.05, GPT Image 2 medium 1024² ≈ $0.02884; the scripts free",
-    st(nano2k, "write").paidBy === "app" && st(nano2k, "write").usd > 0 && st(nano2k, "edit").paidBy === "key" && st(nano2k, "edit").usd === 0.042 &&
+  check("AR2 estimate: the writer on the user's key (PK1 — Gemini 3.8 Flash), the edit on the key at the chosen tier — Nano Banana 2 2K $0.042, Grok low 1K $0.05, GPT Image 2 medium 1024² ≈ $0.02884; the scripts free",
+    st(nano2k, "write").paidBy === "key" && st(nano2k, "write").usd > 0 && st(nano2k, "edit").paidBy === "key" && st(nano2k, "edit").usd === 0.042 &&
     st(grokLow, "edit").usd === 0.05 && st(gpt, "edit").usd === 0.02884 && ["who", "message", "final"].every((k) => st(gpt, k).usd === 0),
     [nano2k.steps, grokLow.steps, gpt.steps].map((x: Any) => x.map((y: Any) => [y.key, y.usd, y.paidBy, y.text])));
   check("AR2 the three models, in the switch's order, each a catalog id the definition's `model` input offers",

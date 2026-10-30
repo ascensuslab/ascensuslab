@@ -67,7 +67,7 @@ process.env.CLOUDFLARE_R2_ACCESS_KEY_ID = "golden-access-key";
 process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY = "golden-secret-key";
 process.env.R2_BUCKET = "golden-bucket";
 process.env.ATLAS_KEY_SECRET = "workflows-nodes-golden-throwaway-secret";
-process.env.OPENROUTER_API_KEY = "golden-stub-not-a-key";
+delete process.env.OPENROUTER_API_KEY; // PK1: the llm node reads the user's own OpenRouter key from the store, never the env
 process.env.RUNPOD_API_KEY = "golden-stub-runpod-key";
 process.env.RUNPOD_SWAP_ENDPOINT = "goldenendpoint";
 process.env.ATLAS_WEBHOOK_BASE_URL = "https://www.realstagram.ai";
@@ -105,6 +105,9 @@ const FIX = join(ROOT, "scripts", "fixtures");
 const UID = "11111111-1111-4111-8111-111111111111";
 const OTHER = "99999999-9999-4999-8999-999999999999";
 const KEY_ID = "44444444-4444-4444-8444-444444444444";
+/** PK1: the account's own OpenRouter key (the llm node's) */
+const OR_KEY_ID = "45454545-4545-4545-8545-454545454545";
+const OR_KEY = "sk-or-golden-nodes-5678";
 const CHAR = "22222222-2222-4222-8222-222222222222"; // Elena: face + body + expressions, all on our storage
 const CHAR2 = "23232323-2323-4323-8323-232323232323"; // Marco: a man, face only
 const CHAR_NOFACE = "33333333-3333-4333-8333-333333333333";
@@ -133,6 +136,8 @@ const RUNPOD = "https://api.runpod.ai/v2";
 const files = new Map<string, { bytes: Buffer; type: string }>();
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 let orCalls: Obj[] = [];
+/** PK1: each OpenRouter call's Authorization header */
+let orAuths: string[] = [];
 let atlasCalls: { url: string; body?: Obj }[] = [];
 let runpodCalls: { url: string; body: Obj }[] = [];
 let storageGets: string[] = [];
@@ -156,6 +161,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (orThrows) throw orThrows;
     const body = JSON.parse(String(init?.body)) as Obj;
     orCalls.push(body);
+    orAuths.push(new Headers(init?.headers).get("authorization") ?? "");
     return orAnswer(body, orCalls.length);
   }
   if (url.startsWith(ATLAS + "/")) {
@@ -186,6 +192,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 }) as typeof fetch;
 const reset = () => {
   orCalls = [];
+  orAuths = [];
   atlasCalls = [];
   runpodCalls = [];
   storageGets = [];
@@ -250,7 +257,7 @@ function valueAt(r: Row, col: string): unknown {
   return v;
 }
 class FakeDb {
-  tables: Record<string, Row[]> = { generations: [], atlas_keys: [], characters: [], character_assets: [], wardrobe_items: [] };
+  tables: Record<string, Row[]> = { generations: [], provider_keys: [], characters: [], character_assets: [], wardrobe_items: [] };
   inserts: { table: string; payload: Obj }[] = [];
   writes = 0;
   clock = Date.now();
@@ -319,11 +326,11 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     return { data: out[0] ?? null, error: null };
   }
 }
-function keyRow(userId: string, id: string, plain: string): Row {
+function keyRow(userId: string, id: string, plain: string, provider = "atlas"): Row {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", createHash("sha256").update(process.env.ATLAS_KEY_SECRET!).digest(), iv);
   const ct = Buffer.concat([c.update(plain, "utf8"), c.final()]);
-  return { id, user_id: userId, name: "Test key", key_last4: plain.slice(-4), active: true, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
+  return { id, user_id: userId, provider, name: "Test key", key_last4: plain.slice(-4), active: true, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
     key_ciphertext: `v1:${Buffer.concat([iv, c.getAuthTag(), ct]).toString("base64")}` };
 }
 const T0 = "2026-10-01T00:00:00Z";
@@ -333,9 +340,10 @@ const character = (id: string, name: string, gender: "woman" | "man", settings: 
 });
 const asset = (id: string, cid: string, role: string, url: string) =>
   ({ id, user_id: UID, character_id: cid, role, url, name: null, width: null, height: null, is_default: true, sort: 0, created_at: T0 });
-const freshDb = (withKey = true) => {
+const freshDb = (withKey = true, withLlmKey = true) => {
   const db = new FakeDb();
-  if (withKey) db.tables.atlas_keys.push(keyRow(UID, KEY_ID, "stub-key-nodes-1234"));
+  if (withKey) db.tables.provider_keys.push(keyRow(UID, KEY_ID, "stub-key-nodes-1234"));
+  if (withLlmKey) db.tables.provider_keys.push(keyRow(UID, OR_KEY_ID, OR_KEY, "openrouter"));
   db.tables.characters.push(
     character(CHAR, "Elena", "woman", { resolution: "720p", ratio: "9:16", describe: true }),
     character(CHAR2, "Marco", "man"),
@@ -367,7 +375,8 @@ const T = await import("@/lib/workflows/types");
 const { registry, getNode, llmFieldProblems } = await import("@/lib/workflows/nodes/index");
 const { ANY_FIELD, validateDefinition } = await import("@/lib/workflows/validate");
 const { renderTemplate, renderWith, TEMPLATE_RENDERERS } = await import("@/lib/workflows/nodes/template");
-const { llmWords, llmMinStartLeftMs, LLM_DEADLINE_MARGIN_MS, LLM_MIN_CALL_MS } = await import("@/lib/workflows/nodes/llm");
+const { llmWords, llmMinStartLeftMs, LLM_DEADLINE_MARGIN_MS, LLM_MIN_CALL_MS, NO_LLM_KEY } = await import("@/lib/workflows/nodes/llm");
+const { KEY_SECRET_MISSING } = await import("@/lib/providerKeyStore");
 const { tooLongWords } = await import("@/lib/workflows/nodes/measure");
 const { startRunpodJob } = await import("@/lib/workflows/runpodStart");
 const { RUNPOD_WORKERS, RUNPOD_BUILDERS, SWAP_SETTLE_TIMEOUT_MS, getRunpodBuilder, swapOutputsOf } = await import("@/lib/workflows/runpodWorkers");
@@ -507,8 +516,8 @@ const ACCEPTS = new Set(["image", "video", "audio", "any"]);
       const r = n.estimate(REFS[k]);
       check(`C ${k}: a reference in the fields → estimated, still ≥ 0`, r.estimated && okE(r), r);
     }
-    check(`C ${k}: who pays — paid nodes key/app, instant ones app (llm) or none`,
-      n.paid ? s1.paidBy !== "none" : k === "llm" ? s1.paidBy === "app" : s1.paidBy === "none" && s1.usd === 0, s1);
+    check(`C ${k}: who pays — paid nodes key/app, instant ones the user's key (llm — PK1) or none`,
+      n.paid ? s1.paidBy !== "none" : k === "llm" ? s1.paidBy === "key" : s1.paidBy === "none" && s1.usd === 0, s1);
   }
   // the providers are never named in a node's words
   const words = JSON.stringify(Object.values(registry).map((n) => ({ t: n.title, d: n.description, i: n.inputs, o: n.outputs, e: n.estimate({}) })));
@@ -827,7 +836,7 @@ const decoded = (dataUrl: string) => Buffer.from(dataUrl.slice(dataUrl.indexOf("
   const task = "body swap, pale skin";
   reset();
   orAnswer = orText(writer, 0.0066);
-  const ws = await writeSwapPrompt({ imageUrls: pics, task });
+  const ws = await writeSwapPrompt({ key: OR_KEY, imageUrls: pics, task });
   const swapBody = JSON.stringify(orCalls[0]);
   reset();
   orAnswer = orText(writer, 0.0066);
@@ -844,7 +853,7 @@ const decoded = (dataUrl: string) => Buffer.from(dataUrl.slice(dataUrl.indexOf("
   reset();
   orAnswer = orJson(READ, 0.0031);
   const BIG = ["big"] as Any;
-  const rp = await readPhoto(own("photo.jpg"), BIG, 2, { deadlineMs: Date.now() + 100_000 });
+  const rp = await readPhoto(own("photo.jpg"), BIG, 2, { deadlineMs: Date.now() + 100_000, key: OR_KEY });
   const readBody = JSON.stringify(orCalls[0]);
   reset();
   orAnswer = orJson(READ, 0.0031);
@@ -859,7 +868,7 @@ const decoded = (dataUrl: string) => Buffer.from(dataUrl.slice(dataUrl.indexOf("
   const byName = (body: Obj) => ((body as Any).response_format?.json_schema?.name === "wan_body_sizes" ? orJson(BODIES, 0.002)() : orJson(WHO, 0.008)());
   reset();
   orAnswer = byName;
-  const analysed = await analyzeOwnClip(built.job as Any, Date.now() + 200_000);
+  const analysed = await analyzeOwnClip(built.job as Any, Date.now() + 200_000, OR_KEY);
   const whoBody = JSON.stringify(orCalls.find((c: Any) => c.response_format?.json_schema?.name === "wan_replace_analysis"));
   const sizeBody = JSON.stringify(orCalls.find((c: Any) => c.response_format?.json_schema?.name === "wan_body_sizes"));
   /** analyze.ts's message items → parts (a clip by its kind, a picture by its extension) */
@@ -997,13 +1006,26 @@ const decoded = (dataUrl: string) => Buffer.from(dataUrl.slice(dataUrl.indexOf("
   orThrows = new TypeError("fetch failed");
   r = (await L.start(ctxFor(freshDb()), { user: "x" })) as Any;
   check("L the transport down: words that never name the LLM provider", !r.ok && !/openrouter/i.test(r.error) && /could not be reached/.test(r.error), r);
+  // PK1 (2026-10-30): the call runs on the account's OWN OpenRouter key — the Authorization header, never the body
   reset();
-  delete process.env.OPENROUTER_API_KEY;
+  orAnswer = orText("ok");
   r = (await L.start(ctxFor(freshDb()), { user: "x" })) as Any;
-  check("L no LLM key → \"not configured\", no call, no provider name", !r.ok && r.status === 500 && r.error === "The LLM is not configured on this server." && orCalls.length === 0, r);
-  process.env.OPENROUTER_API_KEY = "golden-stub-not-a-key";
-  check("L llmWords: the env var, the name, the host scrubbed",
-    llmWords("OPENROUTER_API_KEY not set") === "The LLM is not configured on this server." &&
+  check("L PK1: the call carries the account's own OpenRouter key as its Authorization header, never in the body",
+    r.ok && orAuths.length === 1 && orAuths[0] === `Bearer ${OR_KEY}` && !JSON.stringify(orCalls[0]).includes(OR_KEY) && !JSON.stringify(r.outputs.request).includes(OR_KEY), { auths: orAuths });
+  reset();
+  r = (await L.start(ctxFor(freshDb(true, false)), { user: "x" })) as Any;
+  check("L PK1: no OpenRouter key on the account → 428 with NO_LLM_KEY's words, nothing sent",
+    !r.ok && r.status === 428 && r.error === NO_LLM_KEY && NO_LLM_KEY === "No OpenRouter key on this account — add one in Costs › Keys." && orCalls.length === 0, r);
+  reset();
+  const secret = process.env.ATLAS_KEY_SECRET;
+  const dbS = freshDb(); // its rows encrypted while the secret is there
+  delete process.env.ATLAS_KEY_SECRET;
+  r = (await L.start(ctxFor(dbS), { user: "x" })) as Any;
+  process.env.ATLAS_KEY_SECRET = secret;
+  check("L PK1: a missing ATLAS_KEY_SECRET → 503 with the store's words (never read as \"no key\"), nothing sent",
+    !r.ok && r.status === 503 && r.error === KEY_SECRET_MISSING && orCalls.length === 0, r);
+  check("L llmWords: the no-key code → NO_LLM_KEY; the name and the host scrubbed",
+    llmWords("no_openrouter_key") === NO_LLM_KEY &&
     llmWords("OpenRouter unreachable: timeout") === "The LLM could not be reached: timeout" &&
     !/openrouter/i.test(llmWords("failed at https://openrouter.ai/api/v1 via OpenRouter's router")));
 
@@ -1014,11 +1036,11 @@ const decoded = (dataUrl: string) => Buffer.from(dataUrl.slice(dataUrl.indexOf("
     msl({ user: "x" }) === 15_000 && msl({ user: "x", images: [own("photo.jpg")] }) === 15_000 && msl({ user: "x", audio: own("tone.wav") }) === 15_000 &&
     msl({ parts: [{ file: own("photo.jpg") }, { file: own("tone.wav") }] }) === 15_000 && msl({ user: "x", video: null }) === 15_000);
   const est = (w: Obj) => L.estimate(w);
-  check("L the estimate: the token rule on system + user (+ the parts' texts), the pictures, the clip (14 s); a reference → estimated, paid by the app",
+  check("L the estimate: the token rule on system + user (+ the parts' texts), the pictures, the clip (14 s); a reference → estimated, paid on the user's key (PK1)",
     est({ user: "x".repeat(400), max_tokens: 100 }).usd === estimateLlmUsd(DEFAULT_LLM, { promptChars: 400, maxTokens: 100 }).usd &&
     est({ system: "s".repeat(100), parts: [{ text: "x".repeat(300) }, { file: own("photo.jpg") }, { file: own("clip.mp4") }] }).usd === estimateLlmUsd(DEFAULT_LLM, { promptChars: 400, images: 1, videoSeconds: 14 }).usd &&
     est({ user: "x", images: [own("photo.jpg"), own("photo.jpg")], video: own("clip.mp4") }).usd === estimateLlmUsd(DEFAULT_LLM, { promptChars: 1, images: 2, videoSeconds: 14 }).usd &&
-    est({ parts: "$steps.b.outputs.parts" }).estimated === true && est({ user: "$inputs.u" }).paidBy === "app" && same(est({ user: "x" }), est({ user: "x" })));
+    est({ parts: "$steps.b.outputs.parts" }).estimated === true && est({ user: "$inputs.u" }).paidBy === "key" && / · your key$/.test(est({ user: "x" }).text) && same(est({ user: "x" }), est({ user: "x" })));
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════

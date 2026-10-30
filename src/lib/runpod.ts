@@ -1,17 +1,17 @@
 // RunPod serverless transport for swap (Qwen 2.1 BFS, docs/SWAP_QWEN21.md) — revived from the
-// image pipeline's src/lib/runpod.ts (tag image-pipeline-final) WITHOUT compute pools: one account
-// (RUNPOD_API_KEY, the app's own — swap is app spend, not BYOK), one endpoint
-// (RUNPOD_SWAP_ENDPOINT). SERVER ONLY.
-//   submitJob   POST /run with { input, webhook? } → the jobRef "{endpoint}:{jobId}" (the endpoint
-//               rides in the ref, so a status call needs no other state);
+// image pipeline's src/lib/runpod.ts (tag image-pipeline-final) WITHOUT compute pools. SERVER ONLY.
+// PK1 (2026-10-30 — docs/PROVIDER_KEYS.md): no app account any more — every call runs on the ACTING USER's own RunPod
+// key and their endpoint for the worker (providerKeyStore.getRunpodAuth: the key + extra.endpoints[worker]), passed in
+// explicitly; RUNPOD_API_KEY / RUNPOD_SWAP_ENDPOINT are read nowhere.
+//   submitJob   POST /run with { input, webhook? } on auth { key, endpoint } → the jobRef "{endpoint}:{jobId}" (the
+//               endpoint rides in the ref, so a status call needs only the key);
 //   fetchStatus GET /status/{jobId} → JobStatus (never cached: a stale IN_PROGRESS would keep a
 //               finished row in flight);
 //   cancelJob   POST /cancel/{jobId}, best-effort (a row given up on stops costing GPU time);
 //   mapRunPodStatus  the payload → JobStatus, shared by the polls and the webhook (RunPod POSTs
 //               the same shape it serves on /status).
 // While a job runs, /status carries the worker's live progress as `output` (IN_PROGRESS): that is
-// SwapProgress. Missing env → RunPodConfigError naming the variable (names only, never values).
-// Never logs the key, the webhook URL (it carries RUNPOD_WEBHOOK_TOKEN) or a signed URL.
+// SwapProgress. Never logs the key, the webhook URL (it carries RUNPOD_WEBHOOK_TOKEN) or a signed URL.
 
 const API_BASE = "https://api.runpod.ai/v2";
 
@@ -43,27 +43,10 @@ export type JobStatus =
   | { status: "done"; images: string[]; outputs: SwapOutput[]; seconds?: number }
   | { status: "error"; error: string };
 
-/** RunPod is not configured on this deployment (the message names the missing variable). */
-export class RunPodConfigError extends Error {}
+/** The user's RunPod auth for one worker (providerKeyStore.getRunpodAuth): their key and their endpoint id. */
+export type RunpodAuth = { key: string; endpoint: string };
 
-function apiKey(): string {
-  const key = process.env.RUNPOD_API_KEY;
-  if (!key) throw new RunPodConfigError("swap is not configured: RUNPOD_API_KEY is not set");
-  return key;
-}
-
-function swapEndpoint(): string {
-  const id = process.env.RUNPOD_SWAP_ENDPOINT;
-  if (!id) throw new RunPodConfigError("swap is not configured: RUNPOD_SWAP_ENDPOINT is not set");
-  if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new RunPodConfigError("swap is not configured: RUNPOD_SWAP_ENDPOINT is not an endpoint id");
-  return id;
-}
-
-/** Throws RunPodConfigError unless a swap can be submitted — called before any row is written. */
-export function assertSwapReady(): void {
-  apiKey();
-  swapEndpoint();
-}
+const ENDPOINT_RE = /^[A-Za-z0-9_-]+$/;
 
 /** The webhook RunPod calls when the job ends: /api/webhooks/runpod?token=…&gen=<id>. Built like
  *  atlasWebhookUrl(): the app's public https base is ATLAS_WEBHOOK_BASE_URL (prod
@@ -74,6 +57,28 @@ export function runpodWebhookUrl(generationId: string): string | undefined {
   const token = process.env.RUNPOD_WEBHOOK_TOKEN;
   if (!base || !/^https:\/\//i.test(base) || !token) return undefined;
   return `${base.replace(/\/+$/, "")}/api/webhooks/runpod?token=${encodeURIComponent(token)}&gen=${encodeURIComponent(generationId)}`;
+}
+
+/** Save-time check of a user's RunPod key AND its endpoint (PK1, 2026-10-30 — docs/PROVIDER_KEYS.md): GET
+ *  /v2/{endpoint}/health with the key — free, no job. A 2xx proves both; 401/403 = the key is refused; 404 = no such
+ *  endpoint on the key's account; no answer or another status = it could not be checked (a key we could not test is not
+ *  stored). The key is never logged or echoed. */
+export async function validateRunpodKey(key: string, endpoint: string): Promise<{ valid: boolean; reason?: string }> {
+  if (!/^[A-Za-z0-9_-]+$/.test(endpoint)) return { valid: false, reason: "that doesn't look like an endpoint id" };
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/${endpoint}/health`, {
+      headers: { Authorization: `Bearer ${key}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    return { valid: false, reason: "the key could not be checked (no answer) — try again" };
+  }
+  if (res.status === 401 || res.status === 403) return { valid: false, reason: "the key was refused" };
+  if (res.status === 404) return { valid: false, reason: `the key's account has no endpoint ${endpoint} — check the endpoint id` };
+  if (!res.ok) return { valid: false, reason: `the key could not be checked (RunPod answered ${res.status}) — try again` };
+  return { valid: true };
 }
 
 export type SubmitInput = {
@@ -89,12 +94,14 @@ async function bodyText(res: Response): Promise<string> {
   return t.replace(/\s+/g, " ").slice(0, 300);
 }
 
-/** POST /run on the swap endpoint. Returns the jobRef "{endpoint}:{jobId}". */
-export async function submitJob(input: SubmitInput, opts: { webhook?: string } = {}): Promise<string> {
-  const endpoint = swapEndpoint();
+/** POST /run on the user's endpoint with their key. Returns the jobRef "{endpoint}:{jobId}". */
+export async function submitJob(auth: RunpodAuth, input: SubmitInput, opts: { webhook?: string } = {}): Promise<string> {
+  const endpoint = auth.endpoint;
+  if (!ENDPOINT_RE.test(endpoint)) throw new Error("RunPod: that is not an endpoint id");
+  if (!auth.key) throw new Error("RunPod: no key");
   const res = await fetch(`${API_BASE}/${endpoint}/run`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${apiKey()}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${auth.key}`, "Content-Type": "application/json" },
     // webhook is a top-level field of the /run body (sibling to input), per RunPod's contract
     body: JSON.stringify({ input, ...(opts.webhook ? { webhook: opts.webhook } : {}) }),
     cache: "no-store",
@@ -113,13 +120,14 @@ export function splitJobRef(jobRef: string): { endpoint: string; jobId: string }
   return { endpoint: jobRef.slice(0, sep), jobId: jobRef.slice(sep + 1) };
 }
 
-/** GET /status/{jobId}, mapped onto JobStatus. Throws when RunPod cannot answer (network, 5xx, a
- *  job id it no longer knows) — the settle path decides how long to keep asking. */
-export async function fetchStatus(jobRef: string): Promise<JobStatus> {
+/** GET /status/{jobId} on the job's endpoint (from its ref) with the key it was submitted on, mapped onto JobStatus.
+ *  Throws when RunPod cannot answer (network, 5xx, a job id it no longer knows) — the settle path decides how long to
+ *  keep asking. */
+export async function fetchStatus(key: string, jobRef: string): Promise<JobStatus> {
   const ref = splitJobRef(jobRef);
   if (!ref) return { status: "error", error: `bad jobRef: ${jobRef}` };
   const res = await fetch(`${API_BASE}/${ref.endpoint}/status/${encodeURIComponent(ref.jobId)}`, {
-    headers: { Authorization: `Bearer ${apiKey()}` },
+    headers: { Authorization: `Bearer ${key}` },
     cache: "no-store",
     signal: AbortSignal.timeout(15_000),
   });
@@ -127,14 +135,14 @@ export async function fetchStatus(jobRef: string): Promise<JobStatus> {
   return mapRunPodStatus(await res.json());
 }
 
-/** POST /cancel/{jobId} — best-effort, never throws (true = RunPod accepted it). */
-export async function cancelJob(jobRef: string): Promise<boolean> {
+/** POST /cancel/{jobId} with the key it was submitted on — best-effort, never throws (true = RunPod accepted it). */
+export async function cancelJob(key: string, jobRef: string): Promise<boolean> {
   const ref = splitJobRef(jobRef);
   if (!ref) return false;
   try {
     const res = await fetch(`${API_BASE}/${ref.endpoint}/cancel/${encodeURIComponent(ref.jobId)}`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${apiKey()}` },
+      headers: { Authorization: `Bearer ${key}` },
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });

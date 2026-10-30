@@ -1,6 +1,7 @@
 // The (app) group's layout — a SERVER component since 2026-09-26. One server pass per page
 // load: who the user is (no user → /login; middleware.ts gates every request already, this is
-// the belt-and-braces that used to be a client-side getUser effect), then the Atlas key state,
+// the belt-and-braces that used to be a client-side getUser effect), then the key states (PK1, 2026-10-30: every
+// provider's — Atlas Cloud · OpenRouter · RunPod — in one read),
 // handed to the client <AppShell> as its provider's starting state. Before, the client fetched
 // the Atlas key route up to five times per load. (The dev-mode flag rode along here until the
 // image pipeline was removed, 2026-09-26.)
@@ -18,22 +19,22 @@ import AppShell from "@/components/shell/AppShell";
 import "@/components/models/models.css";
 import "@/components/run/run-sheet.css"; // the preset menu + dialog the editor opens (RunPresetDialog — what is left of the Run sheet's sheet, U8)
 import "@/components/search/search.css"; // Search · ⌘K, the palette + the phone screen (Hairline A2, 2026-10-13)
-import { NO_KEYS, type KeyState } from "@/lib/atlasKeys";
-import { getAtlasKeyState } from "@/lib/atlasKeyStore";
+import { NO_PROVIDER_KEYS, type ProviderKeyStates } from "@/lib/providerKeys";
+import { getProviderKeyStates } from "@/lib/providerKeyStore";
 import { isOwnStorageUrl } from "@/lib/media";
 import { posterUrlOf } from "@/lib/poster";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { thumbUrl } from "@/lib/thumb";
 
-/** The key state (names + last four only — never a key; since 2026-09-26 every key of the account
- *  and which one is active). Any error reads as "no keys" (the bar then asks for a key; the
- *  provider's focus re-read corrects it once the store answers). */
-async function readKeyState(userId: string): Promise<KeyState> {
+/** Every provider's key state (names + last four only — never a key; every key of the account and which one is active
+ *  per provider). Any error reads as "no keys" (the bar then asks for a key; the provider's focus re-read corrects it
+ *  once the store answers). */
+async function readKeyStates(userId: string): Promise<ProviderKeyStates> {
   try {
-    return await getAtlasKeyState(createAdminClient(), userId);
+    return await getProviderKeyStates(createAdminClient(), userId);
   } catch (e) {
-    console.error("(app) layout: atlas key state read failed (reading as no keys):", e instanceof Error ? e.message : e);
-    return NO_KEYS;
+    console.error("(app) layout: key states read failed (reading as no keys):", e instanceof Error ? e.message : e);
+    return NO_PROVIDER_KEYS;
   }
 }
 
@@ -88,13 +89,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const userId = typeof data?.claims?.sub === "string" ? data.claims.sub : "";
   if (!userId) redirect("/login");
 
-  const [keyMeta, profile, ambient] = await Promise.all([readKeyState(userId), readProfile(userId), readAmbient(userId)]);
+  const [keyStates, profile, ambient] = await Promise.all([readKeyStates(userId), readProfile(userId), readAmbient(userId)]);
   if (profile.deactivated) redirect("/login?error=deactivated");
   const name = profile.name;
   const email = typeof data?.claims?.email === "string" && data.claims.email ? data.claims.email : null;
 
   return (
-    <AppShell initialKeyMeta={keyMeta} account={{ name: name ?? email ?? "", email }} ambient={ambient}>
+    <AppShell initialKeyStates={keyStates} account={{ name: name ?? email ?? "", email }} ambient={ambient}>
       {children}
     </AppShell>
   );

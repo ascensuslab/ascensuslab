@@ -7,7 +7,8 @@
 //   400 the body (ids = unique UUIDs, one per slide of the plan; photoUrl; characterId; styles 1–4
 //       distinct known; perStyle 1–6; counts optional, known styles → 1–6) · 400 the photo is not one of the user's own files
 //   (ownStoragePathError) or is a video · 404 the character · 400 the face picture is not the
-//   character's / the character has none · 428 no_atlas_key · 500 OPENROUTER_API_KEY not set ·
+//   character's / the character has none · 428 no_atlas_key · 428 no_openrouter_key (the reader runs on the user's own
+//   OpenRouter key — PK1, 2026-10-30) ·
 //   409 the same photo + character already in flight (a live carousel row, by the settle's clock).
 // Then (rule 16 — nothing is lost if the page closes):
 //   1. ALL slide rows go in at once, `pending`, under the caller's ids (the optimistic cards), one
@@ -36,13 +37,13 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NANO_EDIT_MODEL, nanoEditRequestBody, submitNanoEdit } from "@/lib/atlas";
 import { getActiveAtlasKey } from "@/lib/atlasKeyStore";
+import { getActiveProviderKey } from "@/lib/providerKeyStore";
 import { atlasWebhookUrl } from "@/lib/atlasWebhook";
 import { defaultAsset } from "@/lib/characters";
 import { cachedQuote, quoteBodyOf } from "@/lib/models/quote";
 import { CHARACTERS_MIGRATION, characterPrefix, getCharacterForUser, isMissingRelation } from "@/lib/charactersServer";
 import { ROW_COLUMNS, rowToJob, type GenRow, type Job } from "@/lib/jobs";
 import { VIDEO_URL_RE } from "@/lib/media";
-import { openrouterKeySet } from "@/lib/openrouter";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import { MAX_PICTURE_BYTES, fetchOwnMedia } from "@/lib/wan/media";
 import { ATLAS_ORPHAN_MS, ATLAS_TIMEOUT_MS, WAN_JOB_PREFIX, atlasClockStart } from "@/lib/wanSettle";
@@ -79,7 +80,8 @@ export const CAROUSEL_WORDS = {
   notPicture: "The photo must be a picture, not a video.",
   character: "That character was not found.",
   noKey: "no_atlas_key",
-  notConfigured: "The photo reader is not configured on this server (OPENROUTER_API_KEY).",
+  /** PK1: the reader's key (the user's own OpenRouter key) is missing — the code every caller switches on */
+  noLlmKey: "no_openrouter_key",
   taken: "that carousel was already sent",
   stopped: "The server stopped before the slide was sent",
 } as const;
@@ -234,7 +236,8 @@ export async function startCarousel(
   const active = await getActiveAtlasKey(admin, userId);
   if (!active) return { ok: false, status: 428, error: CAROUSEL_WORDS.noKey };
   const { key, ...keyInfo } = active;
-  if (!openrouterKeySet()) return { ok: false, status: 500, error: CAROUSEL_WORDS.notConfigured };
+  const llm = await getActiveProviderKey(admin, userId, "openrouter");
+  if (!llm) return { ok: false, status: 428, error: CAROUSEL_WORDS.noLlmKey };
   if (liveCarousels(await readInFlight(admin, userId, characterId, photoUrl), Date.now()).length) {
     return { ok: false, status: 409, error: inFlightWords(character.name) };
   }
@@ -354,7 +357,7 @@ export async function startCarousel(
       return { ok: false, status: 502, error: `Couldn't read the photo: ${why}`, generationIds };
     }
     const poseStyles: PoseStyle[] = plan.styles.filter(isPoseStyle);
-    const reading = await readPhoto(photo.bytes, poseStyles, readCount(plan), { deadlineMs: deadline - 60_000 });
+    const reading = await readPhoto(photo.bytes, poseStyles, readCount(plan), { deadlineMs: deadline - 60_000, key: llm.key });
     if (!reading.ok) {
       const words = `Couldn't read the photo: ${reading.error}`;
       await failRows(ids, words, baseOf);

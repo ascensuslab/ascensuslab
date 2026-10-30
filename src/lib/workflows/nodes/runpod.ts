@@ -1,7 +1,8 @@
 // Workflows node `gpu` (docs/WORKFLOWS.md §4 NN, 2026-10-07 — Daniel: "Qwen is special, it has to be on RunPod … any
 // future model that gets put into RunPod needs to work like that"; the kind is `gpu`, not the host's name — Fable,
 // 2026-10-07: the kind sits in every definition and the agent reads it, and we never name a host; this file keeps
-// its name, code may) — PAID (app spend: the app's RunPod account, like the swap): one job on a worker of the catalog (src/lib/workflows/runpod.json — `qwen21-bfs` first), its inputs
+// its name, code may) — PAID on the user's OWN RunPod account (PK1, 2026-10-30 — docs/PROVIDER_KEYS.md: their key + their
+// endpoint id for the worker; none → 428 with NO_GPU_KEY's words, nothing written): one job on a worker of the catalog (src/lib/workflows/runpod.json — `qwen21-bfs` first), its inputs
 // the worker's own (canvas · head · body? · expressions? · clothing? · extras ≤ 5 · prompt · seed · batch 1–3 · steps
 // 4–200 · lutStrength · megapixels — the ranges are the swap's), run by runpodStart.ts (startSwapJob's prompt path
 // without the character read: the row in the bar's `params.swap` shape, the submit with the webhook, the stamp).
@@ -13,6 +14,7 @@
 // capabilities later") — the shape only reads runpod.json's entry (qwen21-bfs, the default); no generalisation here.
 
 import { estSwapUsd } from "@/lib/pricing";
+import { noKeysText } from "@/lib/providers";
 import { fmtUsd } from "@/lib/models/validate";
 import { startRunpodJob } from "@/lib/workflows/runpodStart";
 import {
@@ -28,6 +30,8 @@ const F = (name: string, kind: NodeInput["kind"], label: string, description: st
   ({ name, label, description, kind, required: false, ...more });
 
 const WORKERS: RunpodWorker[] = Object.values(RUNPOD_WORKERS);
+/** PK1: the step's words when the account has no RunPod key (with an endpoint id for the worker) — 428 */
+export const NO_GPU_KEY = noKeysText(["runpod"]);
 /** every worker's inputs, the first spelling of a name kept, each depending on `worker` */
 const WORKER_INPUTS: NodeInput[] = (() => {
   const seen = new Set<string>();
@@ -58,11 +62,11 @@ function estimateRunpod(w: Obj): NodeEstimate {
   const builder = worker ? getRunpodBuilder(worker) : null;
   if (!worker || !builder) {
     const usd = Math.round(estSwapUsd(80, 1) * 1e6) / 1e6;
-    return { usd, estimated: true, text: `≈ ${fmtUsd(usd)} · app GPU`, paidBy: "app" };
+    return { usd, estimated: true, text: `≈ ${fmtUsd(usd)} · your key`, paidBy: "key" };
   }
   const values = Object.fromEntries(Object.entries(workerValues(worker, w)).filter(([, v]) => !isRefText(v)));
   const usd = builder.estimate(values);
-  return { usd, estimated: true, text: `${worker.title} ≈ ${fmtUsd(usd)} · app GPU`, paidBy: "app" };
+  return { usd, estimated: true, text: `${worker.title} ≈ ${fmtUsd(usd)} · your key`, paidBy: "key" };
 }
 
 function settle(rows: SettledRow[]): NodeSettleResult {
@@ -164,7 +168,9 @@ export const runpodNode: NodeDef = {
       if (r.ok) return { ok: true, generationId: r.generationId };
       // phase-aw (Hairline E3): the token has no job slot free — nothing written; the step waits for one (deferred)
       if (r.status === 429 && !r.generationId) return { ok: false, status: r.status, error: r.error, deferred: true };
-      return { ok: false, status: r.status, error: r.error, ...(r.status >= 500 && !r.generationId ? { transient: true } : {}) };
+      // PK1: no RunPod auth → its words (nothing written); a missing key secret (503) is no transient trouble
+      if (r.status === 428) return { ok: false, status: 428, error: NO_GPU_KEY };
+      return { ok: false, status: r.status, error: r.error, ...(r.status >= 500 && r.status !== 503 && !r.generationId ? { transient: true } : {}) };
     } catch (e) {
       return { ok: false, status: 500, error: e instanceof Error ? e.message : String(e) };
     }
