@@ -6,7 +6,8 @@
 //      a mirrored provider output (mirrorFileType), r2's storableTypeOrThrow
 //   C  the cross-site rule (lib/crossSite) as a pure function: same-origin / none / no header taken; same-site,
 //      cross-site, a foreign or "null" Origin refused; GET / HEAD / OPTIONS and the machine paths exempt; the
-//      middleware's public list and isMachineApiPath in step; the matcher covers every /api path
+//      middleware's public list and isMachineApiPath in step; the matcher covers every /api path; LH1's legacy-host
+//      redirect (browser paths on an old host → the app's host, 308, first; machine paths served; the app host never)
 //   D  the own-file parser (lib/storagePath): the %2e%2e case (and its cousins) refused everywhere it is used —
 //      isUnderStoragePrefix, isOwnStorageFile, upscaleStart.ownStoragePathError, media.isOwnStorageUrl (and through it
 //      wan/request.readWanJob and the GPU builder), trimClip (the caller's own, before ffmpeg), the routes' sources
@@ -175,6 +176,30 @@ const CS = await import("@/lib/crossSite");
   ok("C their neighbours are not (/api/workflows/advance, /api/trending/mark, /api/mcpx)", ["/api/workflows/advance", "/api/trending/mark", "/api/mcpx", "/api/workflows/ticker"].every((p) => !CS.isMachineApiPath(p) && r({ pathname: p, origin: "https://evil.example" }) === CS.CROSS_SITE_REFUSED));
   ok("C a page path is never checked (only /api)", r({ pathname: "/login", origin: "https://evil.example" }) === null && r({ pathname: "/auth/callback", origin: "https://evil.example" }) === null);
   ok("C dev: the request's own origin is taken", CS.crossSiteRefusal({ method: "POST", pathname: "/api/x", origin: "http://localhost:3005", secFetchSite: "same-origin", allowed: DEV }) === null);
+  // LH1 (2026-10-30): the legacy-host redirect — browser paths on an old host go to the app's host, machine paths stay
+  const LEGACY = ["www.realstagram.ai", "realstagram.ai"];
+  const APP = "https://www.ascensuslab.com";
+  const reqUrl = (path: string) => {
+    const [p, q] = path.split("?");
+    const u = new URL("https://whatever.example");
+    u.pathname = p; // as a request carries it ("//evil.example/x" stays a path)
+    u.search = q ? `?${q}` : "";
+    return u;
+  };
+  const lh = (host: string | null, path: string, legacy: readonly string[] = LEGACY) => CS.legacyHostRedirect(host, reqUrl(path), legacy, APP)?.href ?? null;
+  const mwLh = src("src/middleware.ts");
+  ok("C LH1 a legacy host + a browser path → the same path + query on the app's host (any case / port; a //path stays a path); the middleware asks first and answers 308",
+    eq([lh("www.realstagram.ai", "/feed?tab=all&x=1"), lh("RealStagram.ai:443", "/"), lh("realstagram.ai", "/login"), lh("www.realstagram.ai", "/api/workflows"), lh("www.realstagram.ai", "//evil.example/x")],
+      ["https://www.ascensuslab.com/feed?tab=all&x=1", "https://www.ascensuslab.com/", "https://www.ascensuslab.com/login", "https://www.ascensuslab.com/api/workflows", "https://www.ascensuslab.com//evil.example/x"]) &&
+    /legacyHostRedirect\(request\.headers\.get\("host"\), request\.nextUrl, legacyHosts, BRAND\.appUrl\)/.test(mwLh) && /NextResponse\.redirect\(legacy, 308\)/.test(mwLh) &&
+    mwLh.indexOf("legacyHostRedirect(") < mwLh.indexOf("crossSiteRefusal(") && mwLh.indexOf("legacyHostRedirect(") < mwLh.indexOf("createServerClient("),
+    [lh("www.realstagram.ai", "/feed?tab=all&x=1"), lh("RealStagram.ai:443", "/"), lh("www.realstagram.ai", "//evil.example/x")]);
+  ok("C LH1 a legacy host + a machine path (/api/webhooks/atlas, the push, the MCP, the crons, the tick) → null (the old host keeps serving it)",
+    lh("www.realstagram.ai", "/api/webhooks/atlas") === null && machine.every((p) => lh("www.realstagram.ai", p) === null && lh("realstagram.ai", p) === null));
+  ok("C LH1 the app's own host, another host, no Host, no legacy list → null (an app host listed by mistake never loops)",
+    lh("www.ascensuslab.com", "/feed") === null && lh("storage.realstagram.ai", "/feed") === null && lh(null, "/feed") === null &&
+    lh("www.realstagram.ai", "/feed", []) === null && lh("www.ascensuslab.com", "/feed", ["www.ascensuslab.com"]) === null &&
+    CS.legacyHostRedirect("www.realstagram.ai", new URL("https://x.example/feed"), LEGACY, "not a url") === null);
 
   const mw = src("src/middleware.ts");
   const literals = [

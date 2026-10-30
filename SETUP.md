@@ -1,0 +1,212 @@
+# The 2026-10-30 stack = STAGING; the switch runbook lives elsewhere
+
+**Read this first (2026-10-30 evening).** This file was written in the morning for a SEPARATE COPY of Realstagram on new accounts.
+That evening Daniel decided otherwise: **Realstagram is renamed in place** (same Supabase Pro project, bucket, Vercel and Trigger
+projects answer to ascensuslab.com) — the plan is `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md` Part A, the
+operational notes `docs/BRAND.md` "Switching in place", the house rules `CLAUDE.md`. Everything built from this file on
+2026-10-30 is now the **staging stack**: Supabase Free `ycsjvrpgftelhpvbtwib` (schema replayed, fingerprint-matched, 3 accounts),
+Vercel `prj_HwxVfOcEYK3jLXFh9OUUzVtQc6Qx` (→ `ascensuslab-staging`), Trigger `proj_iyuhbgjjrptbdeijujxd`, the buckets `ascensuslab`
++ `ascensuslab-internal` in the Cloudflare account `73a4…` (these two become PRODUCTION's in Phase 2 of the switch), the zones
+ascensuslab.com + ascensusapp.com. Its values live in `.env.staging` + `.env.staging.fable`. The sections below are its record.
+
+> **Switch status 2026-10-30:** Phase 0 done — `pk1` branch (0b54417) parks the key-store work, `realstagram-final` tags c717f79,
+> Realstagram's tokens verified in `.env.fable`, `.env.local` = production's values + the Phase-1 brand lines, the rollback points
+> noted (deployment dpl_2tU8…, Supabase daily backups, a fresh dump 2026-10-30). Phase 1 waits for Daniel's "go phase 1".
+
+## 0. Already done (2026-10-30)
+- The clone, no remote (`git remote -v` is empty until step 2).
+- `.env.local`: the brand (section 1), bucket names, `WORKFLOWS_WORKER=trigger`, payments off, and five random secrets
+  generated locally: `ATLAS_KEY_SECRET`, `CRON_SECRET`, `WORKFLOWS_TICK_SECRET`, `RUNPOD_WEBHOOK_TOKEN`,
+  `TRENDING_WEBHOOK_SECRET`. Twelve names wait for the accounts below.
+- `.env.fable`: the agent's token names, all empty.
+- `supabase/REFERENCE_SCHEMA_FINGERPRINT_realstagram_c717f79.txt`: Realstagram's live schema (tables, columns,
+  constraints, indexes, functions, triggers, policies, grants, cron jobs, enums — no data) on 2026-10-30, made by
+  `scripts/schema-fingerprint.py`. After the replay in step 3, run the script against the new project and diff.
+
+## 1. Cloudflare — the domain, DNS, storage (Free plan; the domain ≈ $10 / year; R2 by use)
+1. Account on Daniel's e-mail → **Manage Account › Members**: invite Adam as **Super Administrator**.
+2. **Domain Registration › Register**: `ascensuslab.com`. The zone appears with it; keep the Free plan.
+3. **R2**: enable (a payment method is required; the free allowance covers the first weeks). Two buckets, location
+   EU: `ascensuslab` (public files) and `ascensuslab-internal` (backups, private — no public access, no domain).
+4. `ascensuslab` › **Settings › Custom Domains**: `storage.ascensuslab.com` (Cloudflare writes the DNS record). It must be
+   a subdomain of the app's domain — the cross-site rule depends on it (`docs/BRAND.md`).
+5. `ascensuslab` › **Settings › CORS policy**: allowed origins `https://www.ascensuslab.com` and `http://localhost:3005`,
+   methods `GET, PUT, HEAD`, allowed headers `*`, max age 3600 (the browser uploads with presigned PUTs).
+6. **R2 › Manage R2 API Tokens › Create**: name `ascensuslab-app`, permission **Object Read & Write**, scoped to the two
+   buckets, no expiry → `.env.local` `CLOUDFLARE_R2_ACCESS_KEY_ID`, `CLOUDFLARE_R2_SECRET_ACCESS_KEY`. The R2 overview
+   shows the **account id** → `CLOUDFLARE_ACCOUNT_ID`, and `R2_ENDPOINT=https://<account id>.r2.cloudflarestorage.com`.
+7. Zone `ascensuslab.com` › **Images › Transformations**: enable for the zone (the thumbnails; off = originals load).
+   Caching › Cache Rules and Rules › Transform Rules: the storage host's rules are described in `docs/INSTANT.md`
+   (edge + browser TTL a year, 404 one minute, other errors not cached; `X-Content-Type-Options: nosniff`) — the agent
+   can add them with the token from 8.
+8. **My Profile › API Tokens › Create** (for the agent): permissions `Account › Workers R2 Storage › Edit`,
+   `Zone › Zone › Read`, `Zone › Cache Rules › Edit`, `Zone › DNS › Edit`, zone resource = `ascensuslab.com` →
+   `.env.fable` `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`.
+9. DNS records come later: Vercel's (step 4) and Resend's (step 6).
+
+## 2. GitHub — the repository (Daniel's personal account `workordie`, $0 for now)
+Why personal: Vercel's Hobby plan deploys a user's private repository but NOT a private repository owned by a GitHub
+organization (that needs Vercel Pro), and on Hobby only the team owner's commits deploy. Realstagram runs exactly this way.
+1. **New repository** under `workordie`: `ascensuslab`, **private**, empty (no README).
+2. **Settings › Collaborators**: add Adam (a personal repo gives a collaborator write access; ownership comes with the
+   organization, section 12).
+3. From this folder:
+   ```
+   git remote add origin git@github.com:workordie/ascensuslab.git
+   git push -u origin main
+   ```
+4. Commits that must deploy are authored `DanielBartolic <daniel.bartolic@gmail.com>` (the Hobby rule — Adam's commits
+   deploy only after section 12).
+
+## 3. Supabase — the database and sign-in (Free for now — Daniel, 2026-10-30; Pro $25 / month when one of the three limits nears)
+1. **New organization** (plan **Free** for now) → **Team**: invite Adam as **Owner**. The Free plan's three catches, each a
+   click to Pro with no downtime: (a) the database is **read-only at 500 MB** (Realstagram reached 490 MB in two months, most
+   of it the trending store — watch Settings › Usage); (b) a project **pauses after 7 days without API activity** and the app
+   is down until someone unpauses it in the dashboard (the app's own nightly crons and the tick keep it active in practice);
+   (c) **no Supabase backups** on Free — the app's `/api/cron/backup` dumps the tables to the private R2 bucket every night,
+   so there is a backup, just not a dashboard restore. Compute is the shared Nano; two Free projects per organization.
+2. **New project** `ascensuslab`, region **eu-central-1 (Frankfurt)** — the same region the Vercel functions get in step
+   4. The database password: generate, keep in a password manager; the app never needs it.
+3. **Project Settings › API** → `.env.local` `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (anon / public),
+   `SUPABASE_SERVICE_ROLE_KEY` (service_role — server only).
+4. **Account › Access Tokens** (your profile, not the project): a personal token → `.env.fable` `SUPABASE_ACCESS_TOKEN`
+   (the agent replays the schema with it, reads backups, applies later migrations on an owner's word).
+5. **Authentication › URL Configuration**: Site URL `https://www.ascensuslab.com`; Redirect URLs
+   `https://www.ascensuslab.com/auth/callback` and `http://localhost:3005/auth/callback`.
+   **Authentication › Sign In / Providers › Email**: turn OFF "Allow new users to sign up" (invite-only).
+   **Authentication › Emails › SMTP Settings** (after step 6): host `smtp.resend.com`, port `465`, user `resend`,
+   password = the Resend API key, sender `noreply@ascensuslab.com`, sender name `Ascensus Lab`.
+6. The agent then (docs/BRAND.md step 3): replays `supabase/*.sql` in the written order (NOT filename order), creates the
+   Vault secret `workflows_tick_secret` with the value of `WORKFLOWS_TICK_SECRET` from `.env.local`, runs phase-ao's
+   `cron.schedule` block with `https://www.ascensuslab.com/api/workflows/tick`, runs phase-br with
+   `clients.ascensuslab.com` as the default, diffs the fingerprint (section 0), and makes the first accounts:
+   `select create_client('daniel', '<pw>', 2000, 'clients.ascensuslab.com');  -- 2000 credits = 20 generations (docs/CREDITS.md)` (Adam too, and one test account for the
+   agent — its password goes to `.env.fable` `WAN_PASS`). Backups: the app's nightly dump to R2 (Free); Supabase's daily
+   backups come with Pro; PITR is a later add-on.
+
+## 4. Vercel — hosting (Daniel's Hobby account, $0 for now; Pro $20 / month comes with section 12)
+A second project in Daniel's existing Hobby team (`danielbartolics-projects`, the one Realstagram is on). Hobby has no
+members, so Adam has no Vercel access until section 12. Vercel's GitHub App is already installed for `workordie`; it
+only needs this repository added.
+1. **Add New › Project › Import** `workordie/ascensuslab` (if the repo is not listed: Adjust GitHub App Permissions →
+   add the repository). Framework Next.js (detected). **Before the first deploy** open "Environment Variables" and add
+   EVERY name of `.env.local` except `TRIGGER_PROJECT_REF` (a CLI-only value) — Production AND Preview (`NEXT_PUBLIC_*`
+   are baked in at build time; a build without them says Realstagram). Then Deploy.
+2. **Settings › Functions › Function Region**: `fra1` (Frankfurt). Fluid compute on (default).
+3. **Settings › Domains**: add `www.ascensuslab.com` (primary) and `ascensuslab.com` → "Redirect to www". Vercel shows the
+   two DNS records; create them in Cloudflare (step 1 zone) as **DNS only (grey cloud)**: `www` CNAME
+   `cname.vercel-dns.com`, apex `A` to the address Vercel shows.
+4. The two crons (`vercel.json`: backup 03:30, reconcile 04:00 UTC) come with the repo; `CRON_SECRET` signs them.
+5. The agent's token: Realstagram's `VERCEL_TOKEN` is an account token and already reaches this team — the copy's agent
+   gets its OWN token anyway (**Account Settings › Tokens**, no expiry) → `.env.fable` `VERCEL_TOKEN`, with the project
+   id of `ascensuslab` (never Realstagram's `prj_SxaydcANZEEnS63wNd97PdlQKVf5`).
+
+**Cloudflare instead of Vercel (and Trigger.dev)?** Researched 2026-10-30 — `docs/CLOUDFLARE_HOST.md`: yes, with one media
+container for the six ffmpeg / sharp modules; Workers Paid $5 + ≈ $6 of container instead of Vercel Pro $20 + Trigger Hobby
+$10 later, and no organization-repo condition. A 3–5 agent-day slice with its own order and gates — after the copy runs on
+the known stack. Section 12 (Vercel Pro) is then the path NOT taken.
+
+## 5. Trigger.dev — the worker that runs workflow steps (Free; Hobby $10 / month is the first upgrade)
+1. **New organization** `ascensuslab`; invite Adam (Members) if the plan allows a second member.
+2. **New project** `ascensuslab` (v4). **Project › Settings** shows the project ref `proj_…` →
+   `.env.local` `TRIGGER_PROJECT_REF`.
+3. **API keys › Production › Secret key** (`tr_prod_…`) → `.env.local` `TRIGGER_SECRET_KEY` (goes to Vercel too) and
+   `.env.fable` `TRIGGER_SECRET_KEY_PROD`.
+4. **Account › Personal Access Tokens**: one token → `.env.fable` `TRIGGER_ACCESS_TOKEN` (the agent deploys with it:
+   `npm run trigger:deploy`, which reads `TRIGGER_PROJECT_REF`).
+5. **Project › Environment variables › Production** — the worker reads its own env, set these (values from `.env.local`):
+   `NEXT_PUBLIC_BRAND_NAME`, `NEXT_PUBLIC_BRAND_SLUG`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_STORAGE_URL`,
+   `NEXT_PUBLIC_CLIENT_EMAIL_DOMAIN`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
+   `CLOUDFLARE_R2_ACCESS_KEY_ID`, `CLOUDFLARE_R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_BUCKET`, `CLOUDFLARE_R2_PUBLIC_URL`,
+   `OPENROUTER_API_KEY`, `ATLAS_KEY_SECRET`, `ATLAS_WEBHOOK_BASE_URL`, `RUNPOD_API_KEY`, `RUNPOD_SWAP_ENDPOINT`,
+   `RUNPOD_WEBHOOK_TOKEN`, `TRENDING_API_URL`, `TRENDING_API_KEY`, `PAYMENTS_ENABLED`, and `FFMPEG_BIN=/usr/bin/ffmpeg`
+   (the binary the build's ffmpeg extension installs; `FFMPEG_PATH` / `FFPROBE_PATH` are set by the extension itself).
+   The agent can set them through the dashboard or the CLI once it has the token. Then it deploys the worker.
+
+## 6. Resend — the sign-in e-mails (Free) — SKIPPED (Daniel, 2026-10-30: "it will just be an internal tool and we wont really need any emails being sent")
+No SMTP on the copy: accounts are made by hand (`create_client`) with synthetic `@clients.ascensuslab.com` addresses that receive nothing, so no e-mail is ever needed; a forgotten password is reset in the database by the agent (`update auth.users set encrypted_password = extensions.crypt('<new>', extensions.gen_salt('bf')) where email = …`). Supabase's built-in mailer stays as is. Revisit only if real-e-mail accounts are ever wanted. The steps below are kept for that day.
+1. Account on Daniel's e-mail; **Team**: add Adam if the Free plan allows a second member (the plan page says; Pro, $20,
+   if it must be both).
+2. **Domains › Add**: `ascensuslab.com`, region EU. Resend lists DNS records (DKIM TXT, an MX + SPF TXT on a `send`
+   subdomain, optional DMARC) → create them in the Cloudflare zone, DNS only → Verify.
+3. **API Keys › Create**: `supabase-auth`, permission "Sending access", domain `ascensuslab.com`. The key is used in ONE
+   place: Supabase › Authentication › SMTP password (step 3.5). No env variable reads it.
+   (Supabase's built-in mailer is for development only — rate-limited, not for users.)
+
+## 7. OpenRouter — every LLM call: Prompt enhance, Describe, the llm node (prepaid credits)
+1. Sign in → **Organizations › Create** `Ascensus Lab`; invite Adam as **Admin**. Credits bought in the organization
+   context go into one pool every organization key draws from; only admins see billing.
+2. **Credits**: buy $20 (Realstagram spends ≈ $18 / month on Gemini 3.8 Flash). **Keys › Create** (in the organization):
+   `ascensuslab-app`, a credit limit (e.g. $50 / month) → `.env.local` `OPENROUTER_API_KEY`.
+
+## 8. RunPod — the GPU swap endpoint (the agency account, prepaid; already exists)
+1. Adam: **Settings › Team**: invite Daniel. The qwen21-bfs endpoint `oqf9hrl5ft0ank` (image `diobrando0/qwen21-bfs:v3`,
+   public on Docker Hub) already runs on this account — the copy uses it (`RUNPOD_SWAP_ENDPOINT`, prefilled) or gets a
+   twin endpoint from the same template.
+2. **Settings › API Keys › Create**: `ascensuslab-app`, restricted to Serverless read/write → `.env.local`
+   `RUNPOD_API_KEY`. `RUNPOD_WEBHOOK_TOKEN` is the app's own (generated); nothing to set on RunPod.
+3. Docker Hub is optional: images are pushed from Daniel's Docker; the worker image is public.
+
+## 9. Atlas Cloud — the Wan 3.0 videos (nothing to create)
+Bring-your-own-key: every user pastes their own Atlas key in the app (Costs › Connect); it is stored encrypted with
+`ATLAS_KEY_SECRET`. No server-side key, no account for the app.
+
+## 10. The agency trending feed (Adam's API — `docs/TRENDING.md`)
+From Adam: the feed's base URL and an API key for this app → `.env.local` `TRENDING_API_URL`, `TRENDING_API_KEY`.
+The agency's push for the copy: `POST https://www.ascensuslab.com/api/trending/webhook`, signed with the value of
+`TRENDING_WEBHOOK_SECRET` from `.env.local` (hand it over out of band, not through an agent). After the backfill
+(`npm run trending:backfill` on the copy's Trigger.dev project) set `TRENDING_SOURCE=store` on Vercel (production).
+
+## 11. Then — the copy's own build agent (Claude Code in this folder)
+1. First task: rewrite `CLAUDE.md` and the head of `REPORT.md` for Ascensus Lab (they are Realstagram's today: Daniel's
+   rules, Realstagram's hosts and history). `docs/BRAND.md` → "Making a copy" is its technical list.
+2. Then, in order: push (step 2.3) · the schema replay + fingerprint diff + the Vault secret + the tick cron + the first
+   accounts (step 3.6) · the Trigger.dev env + `npm run trigger:deploy` (step 5) · Vercel env check + first deploy
+   (step 4) · the production check (`docs/BRAND.md` step 8 — `design/` is not in the clone; copy
+   `prod-api-session-check.mjs` from Realstagram's `design/showcase/` and change its three Realstagram lines) · the
+   storage rules (step 1.7).
+3. Not in the clone (untracked in Realstagram): `design/` (walk scripts, screenshots), `.claude/` (the agent's settings),
+   `opus5-changes/` (slice logs). Gates and goldens are in the repo (`npm run brand:golden` proves the brand override —
+   52 checks — and `npx tsc --noEmit`, `npm run lint`, `npm run build`, the goldens in `package.json`).
+4. Local dev: `npx next dev -p 3005` with `.env.local`; `npm run trigger:dev` runs the worker locally with
+   `TRIGGER_SECRET_KEY` of the Development environment (a different key than production).
+
+## 12. Later — the move to an organization (when Adam needs to own, commit and deploy)
+Everything else (Cloudflare, Supabase, Trigger.dev, Resend, OpenRouter, RunPod) is already shared; only GitHub and Vercel
+move, and nothing is rebuilt:
+1. **GitHub**: create the organization (Free; both Owners; 2FA required), then the repo's **Settings › General › Danger
+   Zone › Transfer ownership** → the organization. History, branches, settings and collaborators move; GitHub redirects
+   the old URL. Each clone: `git remote set-url origin git@github.com:<org>/ascensuslab.git`.
+2. **Vercel**: **Create Team** (Pro, $20 / month, one seat; Adam as a free Viewer, or a Member at +$20 if he deploys).
+   The `ascensuslab` project's **Settings › General › Transfer** → the new team: env variables, domains, crons and the
+   deployment history come along; the DNS does not change. Then **Settings › Git**: disconnect, and connect
+   `<org>/ascensuslab` after installing the Vercel GitHub App on the organization (that repo only). One redeploy.
+3. The agent's `VERCEL_TOKEN` is re-made with the new team in scope; `.env.local` / Trigger.dev / Supabase: untouched.
+Half an hour, no downtime: the running deployment keeps serving until the first deploy from the new link.
+
+## Every name, once (where it comes from → where it goes)
+| Name | From | Vercel | Trigger.dev | Local |
+|---|---|---|---|---|
+| `NEXT_PUBLIC_BRAND_NAME` `_SLUG` `_APP_URL` `_STORAGE_URL` `_CLIENT_EMAIL_DOMAIN` | the brand (set) | ✓ | ✓ | `.env.local` |
+| `APP_URL`, `ATLAS_WEBHOOK_BASE_URL`, `CLOUDFLARE_R2_PUBLIC_URL` | = the hosts above (set) | ✓ | `ATLAS_WEBHOOK_BASE_URL`, `CLOUDFLARE_R2_PUBLIC_URL` | `.env.local` |
+| `CLOUDFLARE_ACCOUNT_ID`, `R2_ENDPOINT` | Cloudflare › R2 overview | ✓ | `R2_ENDPOINT` | `.env.local` |
+| `CLOUDFLARE_R2_ACCESS_KEY_ID`, `CLOUDFLARE_R2_SECRET_ACCESS_KEY` | Cloudflare › R2 API token | ✓ | ✓ | `.env.local` |
+| `R2_BUCKET`, `R2_BACKUP_BUCKET` | the bucket names (set) | ✓ | `R2_BUCKET` | `.env.local` |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Supabase › Settings › API | ✓ | URL + service role | `.env.local` |
+| `TRIGGER_SECRET_KEY`, `WORKFLOWS_WORKER=trigger` | Trigger.dev › API keys (prod) | ✓ (production) | — | `.env.local` |
+| `TRIGGER_PROJECT_REF` | Trigger.dev › project settings | — | — | `.env.local` (CLI) |
+| `OPENROUTER_API_KEY` | OpenRouter › the organization's key | ✓ | ✓ | `.env.local` |
+| `RUNPOD_API_KEY`, `RUNPOD_SWAP_ENDPOINT` | RunPod (agency) | ✓ | ✓ | `.env.local` |
+| `RUNPOD_WEBHOOK_TOKEN`, `ATLAS_KEY_SECRET`, `CRON_SECRET`, `WORKFLOWS_TICK_SECRET`, `TRENDING_WEBHOOK_SECRET` | generated (done) | ✓ | `RUNPOD_WEBHOOK_TOKEN`, `ATLAS_KEY_SECRET` | `.env.local` |
+| `TRENDING_API_URL`, `TRENDING_API_KEY`, later `TRENDING_SOURCE=store` | Adam's feed | ✓ | URL + key | `.env.local` |
+| `PAYMENTS_ENABLED=false`, `NEXT_PUBLIC_PAYMENTS_ENABLED=false`, `NEXT_PUBLIC_BILLING_MODE=usd`, `NOWPAYMENTS_*` (empty) | payments off (set) | ✓ | `PAYMENTS_ENABLED` | `.env.local` |
+| `FFMPEG_BIN=/usr/bin/ffmpeg` | the worker image | — | ✓ | — |
+| Resend API key | Resend | — | — | Supabase › Auth › SMTP password only |
+| `workflows_tick_secret` (Vault) | = `WORKFLOWS_TICK_SECRET` | — | — | Supabase Vault |
+| `SUPABASE_ACCESS_TOKEN`, `CLOUDFLARE_API_TOKEN` (+ account id), `VERCEL_TOKEN`, `TRIGGER_ACCESS_TOKEN`, `TRIGGER_SECRET_KEY_PROD`, `WAN_PASS` | each account's token page | — | — | `.env.fable` (the agent only) |
+
+Day 1 (Daniel, 2026-10-30: the domain is the only purchase for now): the domain ≈ $10 / year; Supabase Free, Vercel Hobby,
+Trigger.dev Free, Resend Free, the Cloudflare zone Free, R2's free 10 GB (a card on file is required to enable R2; above
+10 GB $0.015 / GB-month, egress free). The first spending comes with the first generations: OpenRouter credits ($5–10 covers
+weeks of Prompt enhance) and each user's own Atlas key; the agency's RunPod balance for swaps. Later, on the limits: Supabase
+Pro $25, Trigger.dev Hobby $10, and section 12's Vercel Pro $20 (or the Cloudflare host instead).

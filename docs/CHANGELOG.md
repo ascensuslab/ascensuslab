@@ -1,5 +1,27 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-10-30 — THE SWITCH, PART 1 OF 3: REALSTAGRAM BECOMES ASCENSUS LAB IN PLACE (SW1 — the switch commit)
+_Daniel, 2026-10-30 evening: "maybe the cleaner option is just to change the domain … keep everything … a full rebranding, I wanna
+keep all my subscriptions, but the goal is still to allow Adam to use it and change it". The plan (approved): the same Supabase Pro
+project, bucket, Vercel and Trigger projects answer to www.ascensuslab.com; Realstagram = the tag `realstagram-final` (c717f79). Phase 1
+= the app host + brand (this commit + config), Phase 2 = the storage transfer to the Ascensus Cloudflare account + the stored-URL
+rewrite, Phase 3 = the realstagram.ai registration moves and the old account's spend ends._
+**In this commit:** `.github/workflows/deploy.yml` — production deploys ONLY through this Action on a push to main (Vercel Hobby
+deploys only the owner's commits; Adam's must deploy too): `vercel pull → build → deploy --prebuilt --prod --archive=tgz`, then the
+Trigger.dev worker when worker files changed since the last green run; `vercel.json` `git.deploymentEnabled: false`. **LH1** —
+`src/lib/crossSite.ts legacyHostRedirect` + `src/middleware.ts`: a request on a legacy app host (`LEGACY_APP_HOSTS`) is 308-redirected
+to the same path on the brand's host, except the machine paths (webhooks, the trending push, MCP, crons, the tick) which the old host
+keeps serving — Atlas never follows redirects and configured MCP connectors keep working. `supabase/switch-2026-10/`: `03-tick-url.sql`
+(phase-ao's cron block with the new URL), `02-storage-host.sql` (Phase 2: 24 columns in 18 tables, idempotent, verified on PGlite),
+`01-auth-client-domain.sql` (optional Phase 2b), each with a rollback. `docs/WORKING_TOGETHER.md` (two agents, one repo: main-only, the
+Action, pull --rebase, tracked `docs/changes/` logs, one migration owner), `docs/changes/` started, `docs/BRAND.md` "Switching in
+place", `.env.local.example` (+LEGACY_APP_HOSTS), `.gitattributes` (CHANGELOG merge=union). The house documents rewritten for Ascensus
+Lab: `CLAUDE.md` (this folder is production; the ids; two agents), `REPORT.md` head, `SETUP.md` (the 2026-10-30 separate stack = staging),
+plus the morning's setup files (`scripts/schema-fingerprint.py`, the reference fingerprint, `docs/CLOUDFLARE_HOST.md`). Gates: tsc 0 ·
+lint 0 errors · hardening 70/70 (+3) · brand 52/52 · wan 7/7 · backup 59/59 · workflows:runner 150/150 · build clean (73 pages); the
+redirect checked live with fake Host headers (browser paths 308, machine paths served). Logs: `docs/changes/2026-10-30-switch.md`,
+`opus5-changes/2026-10-30-switch/` (untracked). The flip itself (env, domains, promote, tick) follows on Daniel's "go phase 1".
+
 ## 2026-10-30 — ASCENSUS LAB · THE MARK AND THE SIGN-IN SPLASH (BM1)
 _This repository is the agency's copy (Ascensus Lab, ascensuslab.com) since 2026-10-30; the brand is an env setting (`docs/BRAND.md`)._
 **The mark** is the agency's chevron (ascensusagency.com — Daniel: "get the logo from here" → "go"; "change the little square thing to just

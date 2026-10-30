@@ -82,6 +82,70 @@ is, because a bare chevron does not read at 16 px — `src/app/apple-icon.png` (
 (the chevron above "ASCENSUS", "LAB" between two rules, silver on near-black); it needs Avenir Next (macOS) and refuses
 without it. Earlier marks (Realstagram's): the phone outline, the "RS" in corner brackets, the soft square (2026-10-13).
 
+## Switching in place (2026-10-30)
+Daniel, 2026-10-30 evening: Realstagram becomes Ascensus Lab **in place**. The same Supabase project (Pro), bucket,
+Vercel project and Trigger.dev project now answer to www.ascensuslab.com. Realstagram is kept as a tagged backup
+(`realstagram-final`) and does not run. "Making a copy" below is what a separate stack needs; this section covers the
+switch. The step-by-step cutover, with each step's check and rollback, is the approved plan's Part A
+(`/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`, on Daniel's machine). Status is in `REPORT.md`; the log is
+`docs/changes/2026-10-30-switch.md`.
+
+**Phase 1, the app flip (config only).** Six names change on Vercel (Production + Preview). Four of them also change on
+Trigger.dev, followed by `trigger:deploy`:
+
+| env | value | Vercel | Trigger.dev |
+|---|---|---|---|
+| `NEXT_PUBLIC_BRAND_NAME` | `Ascensus Lab` | ✓ | ✓ |
+| `NEXT_PUBLIC_BRAND_SLUG` | `ascensuslab` | ✓ | ✓ |
+| `NEXT_PUBLIC_APP_URL` | `https://www.ascensuslab.com` | ✓ | ✓ |
+| `APP_URL` | `https://www.ascensuslab.com` | ✓ | — (not read there) |
+| `ATLAS_WEBHOOK_BASE_URL` | `https://www.ascensuslab.com` | ✓ | ✓ |
+| `LEGACY_APP_HOSTS` | `www.realstagram.ai,realstagram.ai` | ✓ | — (middleware only) |
+
+**What stays the same in Phase 1:**
+- the storage host: `NEXT_PUBLIC_STORAGE_URL` and `CLOUDFLARE_R2_PUBLIC_URL` = `https://storage.realstagram.ai`, and
+  the ≈ 65k stored URLs;
+- the client e-mail domain: `NEXT_PUBLIC_CLIENT_EMAIL_DOMAIN` = `clients.realstagram.ai`. Usernames sign in as before.
+  It was never a mailbox;
+- every R2 name and every secret (`ATLAS_KEY_SECRET`, the service role, `TRIGGER_SECRET_KEY`, `CRON_SECRET`,
+  `WORKFLOWS_TICK_SECRET`, `RUNPOD_WEBHOOK_TOKEN`, `TRENDING_*` …);
+- `TRIGGER_PROJECT_REF`, the production project.
+
+While storage stays on realstagram.ai, it is a different site from the app. The cross-site rule refuses it anyway (see
+"The storage-subdomain rule" above). The bucket's CORS gains the two new app origins for the presigned PUTs.
+
+**LH1, the legacy-host redirect.** The middleware runs it first: `src/lib/crossSite.ts legacyHostRedirect`, pinned by
+`hardening:golden`. A request whose Host is in `LEGACY_APP_HOSTS` gets a 308 to the same path and query on
+`BRAND.appUrl`. The one exception is the machine paths (`isMachineApiPath`: `/api/webhooks*`, `/api/trending/webhook`,
+`/api/mcp*`, `/api/cron*`, `/api/workflows/tick`). The old host keeps serving those, because:
+- provider callbacks carry the base URL fixed at submit, and Atlas never follows a redirect;
+- the agency's push and the MCP connectors users already configured still name the old host.
+
+The app's own host never redirects. Unset = no legacy host. When the domain-level redirect is turned on at D+14,
+`LEGACY_APP_HOSTS` is dropped (the code stays).
+
+**Deploy.** `.github/workflows/deploy.yml` is the only path to production (`docs/WORKING_TOGETHER.md`). `vercel.json`
+sets `"git": { "deploymentEnabled": false }`, and the project's Git link is removed.
+
+**The SQL files** are in `supabase/switch-2026-10/`, a subfolder so that a copy's replay of `supabase/*.sql` never runs
+them. Each is idempotent, runs as one transaction and has a matching rollback file:
+- `03-tick-url.sql`: phase-ao's tick block with `https://www.ascensuslab.com/api/workflows/tick`. Phase 1 (P1.8).
+- `02-storage-host.sql`: `https://storage.realstagram.ai/` → `https://storage.ascensuslab.com/` in 24 text, text[] and
+  jsonb columns. Phase 2.
+- `01-auth-client-domain.sql`: `@clients.realstagram.ai` → `@clients.ascensuslab.com` in `auth.users.email` and
+  `auth.identities.identity_data`. Phase 2b, optional.
+
+**Phase 2, the storage move (later).** The bucket moves to the Ascensus Lab Cloudflare account. These names change
+together on Vercel and Trigger.dev, followed by one build, `trigger:deploy` and then `02-storage-host.sql`:
+- the account and its keys: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_R2_ACCESS_KEY_ID`, `CLOUDFLARE_R2_SECRET_ACCESS_KEY`
+  and `R2_ENDPOINT`. R2 keys belong to one account, and the account id is part of the endpoint;
+- the two bucket names, set explicitly: `R2_BUCKET=ascensuslab` and `R2_BACKUP_BUCKET=ascensuslab-internal`;
+- the two storage URLs: `CLOUDFLARE_R2_PUBLIC_URL` and `NEXT_PUBLIC_STORAGE_URL` = `https://storage.ascensuslab.com`.
+  They must keep the same value as each other (see "The server-side envs that must agree").
+
+**Phase 2b (optional).** `NEXT_PUBLIC_CLIENT_EMAIL_DOMAIN=clients.ascensuslab.com`, then `01-auth-client-domain.sql`
+within a minute of the promote. After that, name the domain on every `create_client` call.
+
 ## Making a copy (the runbook for the Ascensus Lab build agent)
 Names only — every value comes from the copy's own accounts; nothing of Realstagram's is reused.
 1. **Clone** this repository at the BR1 commit (or later) into its own folder and its own remote. Change nothing in
@@ -103,13 +167,13 @@ Names only — every value comes from the copy's own accounts; nothing of Realst
    - payments (off): `PAYMENTS_ENABLED`, `NEXT_PUBLIC_PAYMENTS_ENABLED`, `NEXT_PUBLIC_BILLING_MODE`,
      `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`.
    (`VERCEL_ENV` / `NODE_ENV` are the platform's. `.env.local.example` carries the names with comments.)
-3. **The database** — a fresh Supabase project (Pro), then the files of `supabase/` in the order they were written —
+3. **The database** — a fresh Supabase project (Free to start, Pro on the limits), then the files of `supabase/` in the order they were written —
    NOT the filename order (it would put `phase-ab` before `phase-c`): `schema.sql` first; then the one-letter phases
-   `phase-c`, `-f`, `-g`, `-k`, `-m`, `-o`, `-r`, `-r2`, `-s`, `-s2`, `-s3`, `-t2`, `-u`, `-v`, `-w`, `-x`, `-y`, `-z2` …
+   `phase-c`, `-f`, `-g`, `-k`, `-s`, `-m` (`-s` before `-m`: `model_items` references `import_items`), `-o`, `-r`, `-r2`, `-s2`, `-s3`, `-t2`, `-u`, `-v`, `-w`, `-x`, `-y`, `-z2` …
    `-z7`, `-z7b`; then the two-letter phases `phase-ab` … `phase-bq`, then `phase-br` (with the copy's domain as its
    default, or named on every `create_client` call). Before the first run, check the order against Realstagram's live
    schema: a schema-only dump of Realstagram's `public` schema (Fable, Management API) diffed with the copy's after the
-   replay is the gate. phase-ag's and phase-aq's data steps find nothing on a fresh project. Then: the Vault secret
+   replay is the gate. phase-ag's and phase-aq's data steps find nothing on a fresh project. Through the Management API a multi-statement file runs in one transaction, so `create index concurrently` is sent as `create index` (the same index on an empty table). Two things Realstagram's live schema got by hand, which no file carries: `profiles.credits` default **2000** (the ×100 rescale, `docs/CREDITS.md`) and the grant sweep (anon / authenticated without insert, update, delete; anon without select on most tables) — the fingerprint diff shows both; apply them to match. Expected leftovers in the diff: Supabase's own `_backup_profiles_pre_rescale` table and `rls_auto_enable()` on the old project, pg_net's patch version, the tick URL, the client-domain default. Replayed on the Ascensus Lab project 2026-10-30 this way (`scripts/schema-fingerprint.py`). Then: the Vault secret
    `workflows_tick_secret` (= `WORKFLOWS_TICK_SECRET`) and phase-ao's `cron.schedule` block again with the copy's URL
    (`https://www.ascensuslab.com/api/workflows/tick`); phase-bl's cron-log purge is already scheduled by its file.
 4. **Storage** — two R2 buckets (the public one, `R2_BUCKET`, and the private `R2_BACKUP_BUCKET` with no public domain)

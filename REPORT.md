@@ -1,3 +1,22 @@
+# Ascensus Lab — Project Report / START HERE
+
+**Current state (2026-10-30 evening).** Ascensus Lab = Realstagram renamed IN PLACE (Daniel, 2026-10-30: "a full rebranding, keep all my
+subscriptions"); the backup is the tag `realstagram-final` (c717f79). **LIVE = c717f79 on www.realstagram.ai** until Phase 1 of the
+switch flips the app host (plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.md` has the ids).
+- **main** = 36f7a91 (BM1: the agency chevron as the mark, the lockup as the sign-in splash — live on the staging host
+  www.ascensuslab.com since 15:33) + the switch commit (SW1: the deploy Action, the legacy-host redirect, the switch SQL files,
+  `docs/WORKING_TOGETHER.md`) when it lands.
+- **Branch `pk1`** (0b54417): provider keys per user (OpenRouter · RunPod · Atlas; `provider_keys`; steps A–C done, D half; phase-bs
+  applied on STAGING only) — resumes after Phase 1; then PV1 (one catalog, the Playground over providers, runs through the engine).
+- **In flight (Fable):** SW1 (the switch commit) · then Phase 1 on "go phase 1" · Phase 2 (storage transfer) days 2–5 · Phase 3.
+- **In flight (Adam):** — (onboarding after Phase 1: GitHub collaborator, the invites, his agent).
+- Open: Adam's RunPod key + endpoint and the feed's push target move to the new host (Phase 1.11); the e-mail domain rename
+  (Phase 2b, optional); `TRENDING_SOURCE=store` already on production.
+
+---
+
+_Below: Realstagram's report as it stood at c717f79 — history, kept for the working model and the contracts._
+
 # Realstagram — Project Report / START HERE
 
 **If you're a fresh Fable with no context, read this first.** It's the map: what exists, what's live,

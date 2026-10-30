@@ -1,0 +1,122 @@
+# Production deploy (SW1, 2026-10-30 — docs/WORKING_TOGETHER.md). The ONLY path from main to production: Vercel's Git
+# integration is off (vercel.json "git.deploymentEnabled": false + the project's Git link removed) because on Hobby it
+# deploys only the team owner's commits, and two people push to main.
+#   deploy  vercel pull → vercel build → vercel deploy --prebuilt --prod — the recipe of
+#           https://vercel.com/guides/how-can-i-use-github-actions-with-vercel, plus --archive=tgz
+#           (https://vercel.com/docs/cli/deploy "Prebuilt" / "Archive": one upload instead of thousands of files)
+#   worker  npx trigger.dev@4.7.3 deploy (the same pin as `npm run trigger:deploy`; the CLI must match @trigger.dev/sdk
+#           in package-lock.json — bump both together), only when the worker's files changed since the last green run of
+#           this workflow (a cancelled or failed run deployed nothing for sure), always on a manual run
+# Repository secrets: VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID, TRIGGER_ACCESS_TOKEN (dedicated tokens);
+# repository variable: TRIGGER_PROJECT_REF. A red run belongs to the pusher (fix forward or git revert).
+name: Deploy production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: production
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read # the worker check reads this workflow's last green run
+
+env:
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+jobs:
+  deploy:
+    name: Vercel (production)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      worker: ${{ steps.worker.outputs.deploy }}
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the secrets are set
+        run: |
+          for n in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            if [ -z "${!n}" ]; then echo "::error::the repository secret $n is not set"; exit 1; fi
+          done
+
+      - name: Did the worker's files change?
+        id: worker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"; echo "Worker: deployed (a manual run)" >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          # the base: the commit of this workflow's last green run on main, else the push's own "before"
+          BASE=$(gh run list --workflow deploy.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // empty' 2>/dev/null || true)
+          [ -n "$BASE" ] || BASE="$BEFORE"
+          # unsure (no base, a first push, a base that cannot be fetched) = deploy
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git fetch --no-tags --depth=1 origin "$BASE"; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"; echo "Worker: deployed (no base to compare)" >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          if ! CHANGED=$(git diff --name-only --no-renames "$BASE" "$GITHUB_SHA"); then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"; echo "Worker: deployed (the diff failed)" >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          HITS=$(printf '%s\n' "$CHANGED" | grep -E '^(src/lib/(workflows|wan|seedance|trending)/|src/lib/swap|src/trigger/|trigger\.config\.ts$|src/lib/r2\.ts$|src/lib/brand\.ts$|package-lock\.json$)' || true)
+          if [ -n "$HITS" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            { echo "Worker: deployed — changed since ${BASE:0:7}:"; printf '%s\n' "$HITS" | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"; echo "Worker: unchanged since ${BASE:0:7} — not deployed" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm i -g vercel@latest
+
+      - name: Pull the production settings and env
+        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+
+      - name: Build
+        run: vercel build --prod --token="$VERCEL_TOKEN"
+
+      - name: Deploy
+        run: |
+          url=$(vercel deploy --prebuilt --prod --archive=tgz --token="$VERCEL_TOKEN")
+          echo "Production deployment: $url (${GITHUB_SHA:0:7})" >> "$GITHUB_STEP_SUMMARY"
+
+  worker:
+    name: Trigger.dev worker
+    needs: deploy
+    if: needs.deploy.outputs.worker == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Deploy the worker
+        env:
+          TRIGGER_ACCESS_TOKEN: ${{ secrets.TRIGGER_ACCESS_TOKEN }}
+          TRIGGER_PROJECT_REF: ${{ vars.TRIGGER_PROJECT_REF }}
+        run: |
+          # an unset variable reads as "" here, which trigger.config.ts would take as the project ("??" keeps it)
+          if [ -z "$TRIGGER_ACCESS_TOKEN" ]; then echo "::error::the repository secret TRIGGER_ACCESS_TOKEN is not set"; exit 1; fi
+          if [ -z "$TRIGGER_PROJECT_REF" ]; then echo "::error::the repository variable TRIGGER_PROJECT_REF is not set"; exit 1; fi
+          npx trigger.dev@4.7.3 deploy

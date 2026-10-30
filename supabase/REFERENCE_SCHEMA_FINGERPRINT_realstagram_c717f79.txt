@@ -1,0 +1,1684 @@
+
+## extensions (8)
+pg_cron | 1.6.4
+pg_net | 0.20.3
+pg_stat_statements | 1.11
+pg_trgm | 1.6
+pgcrypto | 1.3
+plpgsql | 1.0
+supabase_vault | 0.3.1
+uuid-ossp | 1.1
+
+## enums (0)
+
+## columns (491)
+_backup_profiles_pre_rescale | id | uuid | YES | 
+_backup_profiles_pre_rescale | credits | integer | YES | 
+_backup_profiles_pre_rescale | backed_up_at | timestamp with time zone | YES | 
+agent_memory | user_id | uuid | NO | 
+agent_memory | path | text | NO | 
+agent_memory | content | text | NO | ''::text
+agent_memory | created_at | timestamp with time zone | NO | now()
+agent_memory | updated_at | timestamp with time zone | NO | now()
+agent_messages | id | uuid | NO | gen_random_uuid()
+agent_messages | seq | bigint | NO | 
+agent_messages | thread_id | uuid | NO | 
+agent_messages | user_id | uuid | NO | 
+agent_messages | turn_id | uuid | YES | 
+agent_messages | role | text | NO | 
+agent_messages | content | jsonb | NO | 
+agent_messages | usage | jsonb | YES | 
+agent_messages | cost_usd | numeric | NO | 0
+agent_messages | model | text | YES | 
+agent_messages | created_at | timestamp with time zone | NO | now()
+agent_threads | id | uuid | NO | gen_random_uuid()
+agent_threads | user_id | uuid | NO | 
+agent_threads | title | text | YES | 
+agent_threads | status | text | NO | 'open'::text
+agent_threads | created_at | timestamp with time zone | NO | now()
+agent_threads | updated_at | timestamp with time zone | NO | now()
+agent_threads | last_message_at | timestamp with time zone | YES | 
+agent_threads | compaction | jsonb | YES | 
+agent_threads | active_turn_id | uuid | YES | 
+agent_threads | active_turn_at | timestamp with time zone | YES | 
+agent_threads | stop_requested_at | timestamp with time zone | YES | 
+api_tokens | id | uuid | NO | gen_random_uuid()
+api_tokens | user_id | uuid | NO | 
+api_tokens | name | text | NO | 
+api_tokens | token_hash | text | NO | 
+api_tokens | token_hint | text | NO | ''::text
+api_tokens | created_at | timestamp with time zone | NO | now()
+api_tokens | last_used_at | timestamp with time zone | YES | 
+api_tokens | revoked_at | timestamp with time zone | YES | 
+api_tokens | daily_usd_cap | numeric | YES | 
+api_tokens | max_in_flight | integer | YES | 
+api_tokens | paused | boolean | NO | false
+api_tokens | internal | boolean | NO | false
+app_settings | key | text | NO | 
+app_settings | value | numeric | NO | 
+app_spend_claims | id | uuid | NO | gen_random_uuid()
+app_spend_claims | user_id | uuid | NO | 
+app_spend_claims | usd | numeric | NO | 0
+app_spend_claims | what | text | NO | ''::text
+app_spend_claims | ref | text | YES | 
+app_spend_claims | created_at | timestamp with time zone | NO | now()
+app_spend_claims | expires_at | timestamp with time zone | NO | 
+app_spend_claims | released_at | timestamp with time zone | YES | 
+app_spend_claims | settled_at | timestamp with time zone | YES | 
+atlas_keys | user_id | uuid | NO | 
+atlas_keys | key_ciphertext | text | NO | 
+atlas_keys | key_last4 | text | NO | 
+atlas_keys | created_at | timestamp with time zone | NO | now()
+atlas_keys | updated_at | timestamp with time zone | NO | now()
+atlas_keys | id | uuid | NO | gen_random_uuid()
+atlas_keys | name | text | NO | 'Atlas key'::text
+atlas_keys | active | boolean | NO | true
+atlas_keys | deleted_at | timestamp with time zone | YES | 
+bulk_batches | id | uuid | NO | gen_random_uuid()
+bulk_batches | user_id | uuid | NO | 
+bulk_batches | name | text | YES | 
+bulk_batches | total | integer | NO | 0
+bulk_batches | status | text | NO | 'preparing'::text
+bulk_batches | params | jsonb | YES | 
+bulk_batches | created_at | timestamp with time zone | NO | now()
+bulk_batches | archived_at | timestamp with time zone | YES | 
+bulk_items | id | uuid | NO | gen_random_uuid()
+bulk_items | batch_id | uuid | NO | 
+bulk_items | user_id | uuid | NO | 
+bulk_items | idx | integer | NO | 0
+bulk_items | source_url | text | NO | 
+bulk_items | width | integer | YES | 
+bulk_items | height | integer | YES | 
+bulk_items | prompt | text | YES | 
+bulk_items | status | text | NO | 'pending'::text
+bulk_items | error | text | YES | 
+bulk_items | generation_id | uuid | YES | 
+bulk_items | created_at | timestamp with time zone | NO | now()
+bulk_items | pair_url | text | YES | 
+bulk_items | fps | integer | YES | 
+bulk_items | max_seconds | integer | YES | 
+bulk_items | params | jsonb | YES | 
+carousel_slides | id | uuid | NO | gen_random_uuid()
+carousel_slides | carousel_id | uuid | NO | 
+carousel_slides | user_id | uuid | NO | 
+carousel_slides | idx | integer | NO | 
+carousel_slides | recipe | text | NO | 
+carousel_slides | status | text | NO | 'wait'::text
+carousel_slides | instruction | text | YES | 
+carousel_slides | provider_job_id | text | YES | 
+carousel_slides | image_url | text | YES | 
+carousel_slides | prev_image_url | text | YES | 
+carousel_slides | nsfw | boolean | NO | false
+carousel_slides | error | text | YES | 
+carousel_slides | credit_cost | integer | NO | 0
+carousel_slides | created_at | timestamp with time zone | NO | now()
+carousel_slides | completed_at | timestamp with time zone | YES | 
+carousels | id | uuid | NO | gen_random_uuid()
+carousels | user_id | uuid | NO | 
+carousels | name | text | NO | 'untitled'::text
+carousels | source_url | text | NO | 
+carousels | ratio | text | NO | 
+carousels | manifest | jsonb | YES | 
+carousels | created_at | timestamp with time zone | NO | now()
+carousels | updated_at | timestamp with time zone | NO | now()
+character_agency_names | user_id | uuid | NO | 
+character_agency_names | name_lower | text | NO | 
+character_agency_names | character_id | uuid | NO | 
+character_assets | id | uuid | NO | gen_random_uuid()
+character_assets | character_id | uuid | NO | 
+character_assets | user_id | uuid | NO | 
+character_assets | role | text | NO | 
+character_assets | url | text | NO | 
+character_assets | name | text | YES | 
+character_assets | width | integer | YES | 
+character_assets | height | integer | YES | 
+character_assets | is_default | boolean | NO | false
+character_assets | sort | integer | NO | 0
+character_assets | created_at | timestamp with time zone | NO | now()
+character_assets | for_use | text | NO | 'any'::text
+character_assets | label | text | YES | 
+characters | id | uuid | NO | gen_random_uuid()
+characters | user_id | uuid | NO | 
+characters | name | text | NO | 
+characters | gender | text | NO | 'woman'::text
+characters | template_id | uuid | YES | 
+characters | notes | text | NO | ''::text
+characters | extra | text | NO | ''::text
+characters | settings | jsonb | NO | '{}'::jsonb
+characters | created_at | timestamp with time zone | NO | now()
+characters | updated_at | timestamp with time zone | NO | now()
+characters | default_outfit_id | uuid | YES | 
+characters | avatar_url | text | YES | 
+characters | agency_names | ARRAY | NO | '{}'::text[]
+copy_jobs | id | uuid | NO | gen_random_uuid()
+copy_jobs | user_id | uuid | NO | 
+copy_jobs | status | text | NO | 'queued'::text
+copy_jobs | items | jsonb | NO | 
+copy_jobs | results | jsonb | NO | '[]'::jsonb
+copy_jobs | total | integer | NO | 
+copy_jobs | done_count | integer | NO | 0
+copy_jobs | failed_count | integer | NO | 0
+copy_jobs | files_count | integer | NO | 0
+copy_jobs | lease_token | text | YES | 
+copy_jobs | claimed_until | timestamp with time zone | YES | 
+copy_jobs | next_wake_at | timestamp with time zone | YES | now()
+copy_jobs | created_at | timestamp with time zone | NO | now()
+copy_jobs | updated_at | timestamp with time zone | NO | now()
+copy_jobs | finished_at | timestamp with time zone | YES | 
+credit_packs | id | text | NO | 
+credit_packs | label | text | NO | 
+credit_packs | usd | numeric | NO | 
+credit_packs | credits | integer | NO | 
+credit_packs | active | boolean | NO | true
+credit_packs | sort_order | integer | NO | 0
+credit_transactions | id | uuid | NO | gen_random_uuid()
+credit_transactions | user_id | uuid | NO | 
+credit_transactions | provider | text | NO | 'nowpayments'::text
+credit_transactions | provider_payment_id | text | YES | 
+credit_transactions | pack | text | NO | 
+credit_transactions | credits | integer | NO | 
+credit_transactions | amount_usd | numeric | NO | 
+credit_transactions | pay_currency | text | YES | 
+credit_transactions | status | text | NO | 'pending'::text
+credit_transactions | created_at | timestamp with time zone | NO | now()
+credit_transactions | confirmed_at | timestamp with time zone | YES | 
+generations | id | uuid | NO | gen_random_uuid()
+generations | user_id | uuid | NO | 
+generations | status | text | NO | 'pending'::text
+generations | endpoint | text | NO | 
+generations | provider_job_id | text | YES | 
+generations | model | text | YES | 
+generations | mode | text | YES | 
+generations | sampler_backend | text | YES | 
+generations | prompt | text | YES | 
+generations | params | jsonb | YES | 
+generations | image_urls | ARRAY | YES | 
+generations | error | text | YES | 
+generations | r2_prefix | text | YES | 
+generations | created_at | timestamp with time zone | NO | now()
+generations | completed_at | timestamp with time zone | YES | 
+generations | batch_id | uuid | YES | 
+generations | character_id | uuid | YES | 
+generations | archived_at | timestamp with time zone | YES | 
+generations | dismissed_at | timestamp with time zone | YES | 
+generations | atlas_key_id | uuid | YES | 
+generations | trashed_at | timestamp with time zone | YES | 
+model_favourites | user_id | uuid | NO | 
+model_favourites | model_id | text | NO | 
+model_favourites | created_at | timestamp with time zone | NO | now()
+model_prices | model_id | text | NO | 
+model_prices | price | jsonb | NO | 
+model_prices | price_version | text | YES | 
+model_prices | synced_at | timestamp with time zone | NO | now()
+outfit_picks | id | uuid | NO | gen_random_uuid()
+outfit_picks | user_id | uuid | NO | 
+outfit_picks | item_id | text | NO | 
+outfit_picks | character_id | uuid | NO | 
+outfit_picks | outfit_id | uuid | YES | 
+outfit_picks | reason | text | NO | ''::text
+outfit_picks | frames | jsonb | NO | '[]'::jsonb
+outfit_picks | excluded | ARRAY | NO | '{}'::uuid[]
+outfit_picks | model | text | NO | 'claude-haiku-5-5'::text
+outfit_picks | usage | jsonb | NO | '{}'::jsonb
+outfit_picks | cost_usd | numeric | NO | 0
+outfit_picks | created_at | timestamp with time zone | NO | now()
+profiles | id | uuid | NO | 
+profiles | credits | integer | NO | 2000
+profiles | plan | text | NO | 'free'::text
+profiles | created_at | timestamp with time zone | NO | now()
+profiles | username | text | YES | 
+profiles | is_active | boolean | NO | true
+profiles | compute_pool | text | YES | 
+profiles | dev_mode | boolean | NO | false
+profiles | agent_daily_cap_usd | numeric | NO | 2.00
+profiles | app_daily_cap_usd | numeric | NO | 25.00
+reviews | id | uuid | NO | gen_random_uuid()
+reviews | user_id | uuid | NO | 
+reviews | number | integer | NO | 
+reviews | kind | text | NO | 
+reviews | title | text | NO | 
+reviews | character_id | uuid | YES | 
+reviews | workflow_id | text | YES | 
+reviews | model | text | YES | 
+reviews | settings | jsonb | NO | '{}'::jsonb
+reviews | items | jsonb | NO | '[]'::jsonb
+reviews | decisions | jsonb | NO | '{}'::jsonb
+reviews | status | text | NO | 'waiting'::text
+reviews | run_ids | ARRAY | NO | '{}'::text[]
+reviews | note | text | YES | 
+reviews | created_by | text | NO | 'agent'::text
+reviews | created_at | timestamp with time zone | NO | now()
+reviews | updated_at | timestamp with time zone | NO | now()
+reviews | marked_at | timestamp with time zone | YES | 
+reviews | locked_at | timestamp with time zone | YES | 
+saved_folders | id | uuid | NO | gen_random_uuid()
+saved_folders | user_id | uuid | NO | 
+saved_folders | parent_id | uuid | YES | 
+saved_folders | name | text | NO | 
+saved_folders | sort | integer | NO | 0
+saved_folders | created_at | timestamp with time zone | NO | now()
+saved_folders | updated_at | timestamp with time zone | NO | now()
+saved_folders | system | text | YES | 
+saved_items | id | uuid | NO | gen_random_uuid()
+saved_items | user_id | uuid | NO | 
+saved_items | folder_id | uuid | NO | 
+saved_items | item_id | text | YES | 
+saved_items | character_id | uuid | YES | 
+saved_items | note | text | YES | 
+saved_items | sort | integer | NO | 0
+saved_items | created_at | timestamp with time zone | NO | now()
+saved_items | generation_id | uuid | YES | 
+saved_items | media_index | integer | NO | '-1'::integer
+source_marks | user_id | uuid | NO | 
+source_marks | source_key | text | NO | 
+source_marks | character_id | uuid | NO | 
+source_marks | handle | text | YES | 
+source_marks | network | text | YES | 
+source_marks | post_id | text | YES | 
+source_marks | trending_id | text | YES | 
+source_marks | run_id | uuid | YES | 
+source_marks | marked_at | timestamp with time zone | NO | now()
+spend_claims | id | uuid | NO | gen_random_uuid()
+spend_claims | user_id | uuid | NO | 
+spend_claims | token_id | uuid | NO | 
+spend_claims | usd | numeric | NO | 0
+spend_claims | jobs | integer | NO | 0
+spend_claims | created_at | timestamp with time zone | NO | now()
+spend_claims | expires_at | timestamp with time zone | NO | 
+spend_claims | released_at | timestamp with time zone | YES | 
+spend_claims | settled_at | timestamp with time zone | YES | 
+templates | id | uuid | NO | gen_random_uuid()
+templates | user_id | uuid | NO | 
+templates | name | text | NO | 
+templates | hf_url | text | NO | 
+templates | strength | numeric | NO | 1.0
+templates | trigger | text | NO | 
+templates | features | text | NO | 
+templates | steps | integer | NO | 10
+templates | cfg | numeric | NO | 1.0
+templates | denoise | numeric | NO | 0.46
+templates | sampler | text | NO | 'er_sde'::text
+templates | scheduler | text | NO | 'linear_quadratic'::text
+templates | turbo_lora_strength | numeric | NO | 0.85
+templates | created_at | timestamp with time zone | NO | now()
+templates | updated_at | timestamp with time zone | NO | now()
+templates | mp | numeric | NO | 2.2
+templates | detailer | jsonb | YES | 
+templates | wan_hf_url | text | YES | 
+templates | wan_strength | numeric | NO | 1
+trending_account_types | id | uuid | NO | 
+trending_account_types | name | text | NO | ''::text
+trending_account_types | country | text | NO | ''::text
+trending_account_types | position | integer | NO | 0
+trending_account_types | models | ARRAY | NO | '{}'::text[]
+trending_account_types | notion_url | text | YES | 
+trending_account_types | profiles | jsonb | NO | '[]'::jsonb
+trending_account_types | links | jsonb | NO | '[]'::jsonb
+trending_account_types | agency_created_at | timestamp with time zone | YES | 
+trending_account_types | agency_updated_at | timestamp with time zone | YES | 
+trending_account_types | first_seen_at | timestamp with time zone | NO | now()
+trending_account_types | seen_at | timestamp with time zone | NO | now()
+trending_account_types | raw | jsonb | NO | '{}'::jsonb
+trending_copies | id | uuid | NO | gen_random_uuid()
+trending_copies | user_id | uuid | NO | 
+trending_copies | item_id | text | NO | 
+trending_copies | source_key | text | NO | 
+trending_copies | character_id | uuid | NO | 
+trending_copies | run_id | uuid | NO | 
+trending_copies | batch_id | uuid | YES | 
+trending_copies | outfit_mode | text | NO | 
+trending_copies | outfit_id | uuid | YES | 
+trending_copies | pick_id | uuid | YES | 
+trending_copies | note | text | NO | ''::text
+trending_copies | status | text | NO | 'queued'::text
+trending_copies | created_at | timestamp with time zone | NO | now()
+trending_copies | settled_at | timestamp with time zone | YES | 
+trending_highlights | id | text | NO | 
+trending_highlights | handle | text | NO | 
+trending_highlights | network | text | NO | 'instagram'::text
+trending_highlights | title | text | NO | ''::text
+trending_highlights | cover_url | text | YES | 
+trending_highlights | cover_key | text | YES | 
+trending_highlights | original_url | text | NO | ''::text
+trending_highlights | scraped_at | timestamp with time zone | YES | 
+trending_highlights | scraped_by | text | NO | ''::text
+trending_highlights | media | jsonb | NO | '[]'::jsonb
+trending_highlights | position | integer | NO | 0
+trending_highlights | files | jsonb | YES | 
+trending_highlights | copy_status | text | NO | 'pending'::text
+trending_highlights | copy_attempts | integer | NO | 0
+trending_highlights | copy_error | text | YES | 
+trending_highlights | copied_at | timestamp with time zone | YES | 
+trending_highlights | first_seen_at | timestamp with time zone | NO | now()
+trending_highlights | seen_at | timestamp with time zone | NO | now()
+trending_highlights | removed_at | timestamp with time zone | YES | 
+trending_items | id | text | NO | 
+trending_items | type | text | NO | 
+trending_items | network | text | NO | 
+trending_items | country | text | NO | ''::text
+trending_items | source | text | NO | 
+trending_items | status | text | NO | 'todo'::text
+trending_items | profile_handle | text | YES | 
+trending_items | author_handle | text | NO | ''::text
+trending_items | original_url | text | NO | ''::text
+trending_items | caption | text | YES | 
+trending_items | notes | jsonb | NO | '[]'::jsonb
+trending_items | tags | ARRAY | NO | '{}'::text[]
+trending_items | models | ARRAY | NO | '{}'::text[]
+trending_items | models_done | ARRAY | NO | '{}'::text[]
+trending_items | profile_models | ARRAY | YES | 
+trending_items | added_by | text | NO | ''::text
+trending_items | unavailable_reason | text | YES | 
+trending_items | agency_created_at | timestamp with time zone | NO | 
+trending_items | agency_updated_at | timestamp with time zone | NO | 
+trending_items | media | jsonb | NO | '[]'::jsonb
+trending_items | media_count | integer | NO | 0
+trending_items | files | jsonb | YES | 
+trending_items | copy_status | text | NO | 'pending'::text
+trending_items | copy_attempts | integer | NO | 0
+trending_items | copy_error | text | YES | 
+trending_items | copied_at | timestamp with time zone | YES | 
+trending_items | deleted_at | timestamp with time zone | YES | 
+trending_items | first_seen_at | timestamp with time zone | NO | now()
+trending_items | seen_at | timestamp with time zone | NO | now()
+trending_items | raw | jsonb | NO | '{}'::jsonb
+trending_profiles | handle | text | NO | 
+trending_profiles | network | text | NO | 
+trending_profiles | name | text | NO | ''::text
+trending_profiles | avatar_url | text | YES | 
+trending_profiles | avatar_key | text | YES | 
+trending_profiles | country | text | NO | ''::text
+trending_profiles | reel_count | integer | NO | 0
+trending_profiles | post_count | integer | NO | 0
+trending_profiles | last_check_at | timestamp with time zone | YES | 
+trending_profiles | status | text | NO | 'ready'::text
+trending_profiles | models | ARRAY | YES | 
+trending_profiles | models_updated_at | timestamp with time zone | YES | 
+trending_profiles | agency_updated_at | timestamp with time zone | YES | 
+trending_profiles | position | integer | NO | 0
+trending_profiles | stored_reels | integer | NO | 0
+trending_profiles | stored_posts | integer | NO | 0
+trending_profiles | raw | jsonb | NO | '{}'::jsonb
+trending_profiles | first_seen_at | timestamp with time zone | NO | now()
+trending_profiles | seen_at | timestamp with time zone | NO | now()
+trending_profiles | removed_at | timestamp with time zone | YES | 
+trending_profiles | account_types | jsonb | YES | 
+trending_sync | id | uuid | NO | gen_random_uuid()
+trending_sync | kind | text | NO | 
+trending_sync | started_at | timestamp with time zone | NO | now()
+trending_sync | finished_at | timestamp with time zone | YES | 
+trending_sync | items_seen | integer | NO | 0
+trending_sync | items_new | integer | NO | 0
+trending_sync | items_changed | integer | NO | 0
+trending_sync | copies_queued | integer | NO | 0
+trending_sync | error | text | YES | 
+trending_sync | cursor | jsonb | YES | 
+wardrobe_folders | id | uuid | NO | gen_random_uuid()
+wardrobe_folders | user_id | uuid | NO | 
+wardrobe_folders | path | text | NO | 
+wardrobe_folders | made_by | text | NO | 'user'::text
+wardrobe_folders | created_at | timestamp with time zone | NO | now()
+wardrobe_items | id | uuid | NO | gen_random_uuid()
+wardrobe_items | user_id | uuid | NO | 
+wardrobe_items | kind | text | NO | 
+wardrobe_items | folder | text | NO | ''::text
+wardrobe_items | url | text | NO | 
+wardrobe_items | name | text | YES | 
+wardrobe_items | width | integer | YES | 
+wardrobe_items | height | integer | YES | 
+wardrobe_items | sort | integer | NO | 0
+wardrobe_items | created_at | timestamp with time zone | NO | now()
+wardrobe_items | labels | jsonb | NO | '{}'::jsonb
+wardrobe_items | tags | ARRAY | NO | '{}'::text[]
+wardrobe_items | labelled_at | timestamp with time zone | YES | 
+wardrobe_items | made_by | text | NO | 'user'::text
+wardrobe_items | description | text | YES | 
+wardrobe_items | description_model | text | YES | 
+wardrobe_items | described_at | timestamp with time zone | YES | 
+wardrobe_items | description_cost_usd | numeric | YES | 
+workflow_presets | id | uuid | NO | gen_random_uuid()
+workflow_presets | user_id | uuid | NO | 
+workflow_presets | workflow_id | uuid | YES | 
+workflow_presets | workflow_slug | text | YES | 
+workflow_presets | name | text | NO | 
+workflow_presets | values | jsonb | NO | '{}'::jsonb
+workflow_presets | character_id | uuid | YES | 
+workflow_presets | created_at | timestamp with time zone | NO | now()
+workflow_presets | updated_at | timestamp with time zone | NO | now()
+workflow_runs | id | uuid | NO | 
+workflow_runs | user_id | uuid | NO | 
+workflow_runs | workflow_id | uuid | YES | 
+workflow_runs | workflow_slug | text | YES | 
+workflow_runs | workflow_version | integer | NO | 1
+workflow_runs | definition | jsonb | NO | 
+workflow_runs | preset_id | uuid | YES | 
+workflow_runs | parent_run_id | uuid | YES | 
+workflow_runs | item_index | integer | YES | 
+workflow_runs | inputs | jsonb | NO | '{}'::jsonb
+workflow_runs | items | jsonb | YES | 
+workflow_runs | concurrency | integer | NO | 2
+workflow_runs | status | text | NO | 'queued'::text
+workflow_runs | outputs | jsonb | YES | 
+workflow_runs | error | text | YES | 
+workflow_runs | cost | jsonb | NO | '{"llmUsd": 0, "paidUsd": 0, "estimatedUsd": 0}'::jsonb
+workflow_runs | counts | jsonb | NO | '{}'::jsonb
+workflow_runs | params | jsonb | NO | '{}'::jsonb
+workflow_runs | stop_after | text | YES | 
+workflow_runs | lease_until | timestamp with time zone | YES | 
+workflow_runs | lease_token | text | YES | 
+workflow_runs | lease_by | text | YES | 
+workflow_runs | next_wake_at | timestamp with time zone | YES | 
+workflow_runs | created_at | timestamp with time zone | NO | now()
+workflow_runs | started_at | timestamp with time zone | YES | 
+workflow_runs | finished_at | timestamp with time zone | YES | 
+workflow_runs | updated_at | timestamp with time zone | NO | now()
+workflow_steps | id | uuid | NO | 
+workflow_steps | run_id | uuid | NO | 
+workflow_steps | user_id | uuid | NO | 
+workflow_steps | key | text | NO | 
+workflow_steps | kind | text | NO | 
+workflow_steps | map_index | integer | YES | 
+workflow_steps | status | text | NO | 'pending'::text
+workflow_steps | attempt | integer | NO | 0
+workflow_steps | inputs | jsonb | YES | 
+workflow_steps | outputs | jsonb | YES | 
+workflow_steps | generation_id | uuid | YES | 
+workflow_steps | generation_ids | ARRAY | YES | 
+workflow_steps | usd | numeric | NO | 0
+workflow_steps | via_token | text | YES | 
+workflow_steps | error | text | YES | 
+workflow_steps | claimed_until | timestamp with time zone | YES | 
+workflow_steps | claimed_by | text | YES | 
+workflow_steps | started_at | timestamp with time zone | YES | 
+workflow_steps | finished_at | timestamp with time zone | YES | 
+workflow_steps | created_at | timestamp with time zone | NO | now()
+workflow_steps | updated_at | timestamp with time zone | NO | now()
+workflows | id | uuid | NO | gen_random_uuid()
+workflows | user_id | uuid | YES | 
+workflows | slug | text | NO | 
+workflows | name | text | NO | 
+workflows | version | integer | NO | 1
+workflows | definition | jsonb | NO | 
+workflows | created_by | text | NO | 'user'::text
+workflows | created_at | timestamp with time zone | NO | now()
+workflows | updated_at | timestamp with time zone | NO | now()
+workflows | archived_at | timestamp with time zone | YES | 
+
+## constraints (188)
+agent_memory | agent_memory_content_check | CHECK ((char_length(content) <= 100000))
+agent_memory | agent_memory_path_check | CHECK (((path ~~ '/memories%'::text) AND (char_length(path) <= 500)))
+agent_memory | agent_memory_pkey | PRIMARY KEY (user_id, path)
+agent_memory | agent_memory_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+agent_messages | agent_messages_content_check | CHECK ((jsonb_typeof(content) = 'array'::text))
+agent_messages | agent_messages_cost_usd_check | CHECK ((cost_usd >= (0)::numeric))
+agent_messages | agent_messages_model_check | CHECK (((model IS NULL) OR (char_length(model) <= 100)))
+agent_messages | agent_messages_pkey | PRIMARY KEY (id)
+agent_messages | agent_messages_role_check | CHECK ((role = ANY (ARRAY['user'::text, 'assistant'::text])))
+agent_messages | agent_messages_thread_id_fkey | FOREIGN KEY (thread_id) REFERENCES agent_threads(id) ON DELETE CASCADE
+agent_messages | agent_messages_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+agent_threads | agent_threads_pkey | PRIMARY KEY (id)
+agent_threads | agent_threads_status_check | CHECK ((status = ANY (ARRAY['open'::text, 'archived'::text])))
+agent_threads | agent_threads_title_check | CHECK (((title IS NULL) OR (char_length(title) <= 200)))
+agent_threads | agent_threads_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+api_tokens | api_tokens_daily_usd_cap_check | CHECK (((daily_usd_cap IS NULL) OR (daily_usd_cap >= (0)::numeric)))
+api_tokens | api_tokens_max_in_flight_check | CHECK (((max_in_flight IS NULL) OR (max_in_flight >= 0)))
+api_tokens | api_tokens_name_check | CHECK (((char_length(name) >= 1) AND (char_length(name) <= 40)))
+api_tokens | api_tokens_pkey | PRIMARY KEY (id)
+api_tokens | api_tokens_token_hash_key | UNIQUE (token_hash)
+api_tokens | api_tokens_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+app_settings | app_settings_pkey | PRIMARY KEY (key)
+app_spend_claims | app_spend_claims_pkey | PRIMARY KEY (id)
+app_spend_claims | app_spend_claims_usd_check | CHECK ((usd >= (0)::numeric))
+app_spend_claims | app_spend_claims_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+atlas_keys | atlas_keys_pkey | PRIMARY KEY (id)
+atlas_keys | atlas_keys_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+bulk_batches | bulk_batches_pkey | PRIMARY KEY (id)
+bulk_batches | bulk_batches_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+bulk_items | bulk_items_batch_id_fkey | FOREIGN KEY (batch_id) REFERENCES bulk_batches(id) ON DELETE CASCADE
+bulk_items | bulk_items_generation_id_fkey | FOREIGN KEY (generation_id) REFERENCES generations(id) ON DELETE SET NULL
+bulk_items | bulk_items_pkey | PRIMARY KEY (id)
+bulk_items | bulk_items_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+carousel_slides | carousel_slides_carousel_id_fkey | FOREIGN KEY (carousel_id) REFERENCES carousels(id) ON DELETE CASCADE
+carousel_slides | carousel_slides_pkey | PRIMARY KEY (id)
+carousel_slides | carousel_slides_recipe_check | CHECK ((recipe = ANY (ARRAY['subtle_variation'::text, 'side_profile'::text, 'back_view'::text, 'pose_change'::text])))
+carousel_slides | carousel_slides_status_check | CHECK ((status = ANY (ARRAY['wait'::text, 'generating'::text, 'done'::text, 'failed'::text])))
+carousel_slides | carousel_slides_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+carousels | carousels_pkey | PRIMARY KEY (id)
+carousels | carousels_ratio_check | CHECK ((ratio = ANY (ARRAY['4:5'::text, '3:4'::text, '9:16'::text])))
+carousels | carousels_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+character_agency_names | character_agency_names_character_id_fkey | FOREIGN KEY (character_id) REFERENCES characters(id) ON DELETE CASCADE
+character_agency_names | character_agency_names_pkey | PRIMARY KEY (user_id, name_lower)
+character_agency_names | character_agency_names_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+character_assets | character_assets_character_id_fkey | FOREIGN KEY (character_id) REFERENCES characters(id) ON DELETE CASCADE
+character_assets | character_assets_for_use_check | CHECK ((for_use ~ '^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$'::text))
+character_assets | character_assets_label_check | CHECK (((label IS NULL) OR ((char_length(label) >= 1) AND (char_length(label) <= 80))))
+character_assets | character_assets_pkey | PRIMARY KEY (id)
+character_assets | character_assets_role_check | CHECK ((role = ANY (ARRAY['face'::text, 'body'::text, 'expressions'::text, 'extra'::text])))
+character_assets | character_assets_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+characters | characters_agency_names_max_check | CHECK ((cardinality(agency_names) <= 50))
+characters | characters_default_outfit_id_fkey | FOREIGN KEY (default_outfit_id) REFERENCES wardrobe_items(id) ON DELETE SET NULL
+characters | characters_gender_check | CHECK ((gender = ANY (ARRAY['woman'::text, 'man'::text])))
+characters | characters_pkey | PRIMARY KEY (id)
+characters | characters_template_id_fkey | FOREIGN KEY (template_id) REFERENCES templates(id) ON DELETE SET NULL
+characters | characters_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+copy_jobs | copy_jobs_pkey | PRIMARY KEY (id)
+copy_jobs | copy_jobs_status_check | CHECK ((status = ANY (ARRAY['queued'::text, 'running'::text, 'done'::text, 'cancelled'::text])))
+copy_jobs | copy_jobs_total_check | CHECK (((total >= 1) AND (total <= 50)))
+copy_jobs | copy_jobs_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+credit_packs | credit_packs_pkey | PRIMARY KEY (id)
+credit_transactions | credit_transactions_pkey | PRIMARY KEY (id)
+credit_transactions | credit_transactions_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+generations | generations_atlas_key_id_fkey | FOREIGN KEY (atlas_key_id) REFERENCES atlas_keys(id) ON DELETE SET NULL
+generations | generations_batch_id_fkey | FOREIGN KEY (batch_id) REFERENCES bulk_batches(id) ON DELETE SET NULL
+generations | generations_character_id_fkey | FOREIGN KEY (character_id) REFERENCES characters(id) ON DELETE SET NULL
+generations | generations_pkey | PRIMARY KEY (id)
+generations | generations_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+model_favourites | model_favourites_model_id_check | CHECK (((char_length(model_id) >= 1) AND (char_length(model_id) <= 200)))
+model_favourites | model_favourites_pkey | PRIMARY KEY (user_id, model_id)
+model_favourites | model_favourites_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+model_prices | model_prices_model_id_check | CHECK (((char_length(model_id) >= 1) AND (char_length(model_id) <= 200)))
+model_prices | model_prices_pkey | PRIMARY KEY (model_id)
+model_prices | model_prices_price_check | CHECK ((jsonb_typeof(price) = 'object'::text))
+outfit_picks | outfit_picks_character_id_fkey | FOREIGN KEY (character_id) REFERENCES characters(id) ON DELETE CASCADE
+outfit_picks | outfit_picks_cost_usd_check | CHECK ((cost_usd >= (0)::numeric))
+outfit_picks | outfit_picks_item_id_check | CHECK (((char_length(item_id) >= 1) AND (char_length(item_id) <= 200)))
+outfit_picks | outfit_picks_outfit_id_fkey | FOREIGN KEY (outfit_id) REFERENCES wardrobe_items(id) ON DELETE SET NULL
+outfit_picks | outfit_picks_pkey | PRIMARY KEY (id)
+outfit_picks | outfit_picks_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+profiles | profiles_agent_daily_cap_usd_check | CHECK ((agent_daily_cap_usd >= (0)::numeric))
+profiles | profiles_app_daily_cap_usd_check | CHECK ((app_daily_cap_usd >= (0)::numeric))
+profiles | profiles_compute_pool_check | CHECK (((compute_pool IS NULL) OR (compute_pool ~ '^[a-z][a-z0-9_]*$'::text)))
+profiles | profiles_id_fkey | FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE
+profiles | profiles_pkey | PRIMARY KEY (id)
+profiles | profiles_username_check | CHECK (((username IS NULL) OR (username ~ '^[a-z0-9._-]{2,32}$'::text)))
+profiles | profiles_username_key | UNIQUE (username)
+reviews | reviews_character_id_fkey | FOREIGN KEY (character_id) REFERENCES characters(id) ON DELETE SET NULL
+reviews | reviews_created_by_check | CHECK ((created_by = ANY (ARRAY['agent'::text, 'app'::text])))
+reviews | reviews_items_check | CHECK ((jsonb_typeof(items) = 'array'::text))
+reviews | reviews_kind_check | CHECK ((kind = ANY (ARRAY['sources'::text, 'plan'::text, 'results'::text, 'compare'::text, 'custom'::text])))
+reviews | reviews_model_check | CHECK (((model IS NULL) OR (char_length(model) <= 200)))
+reviews | reviews_note_check | CHECK (((note IS NULL) OR (char_length(note) <= 2000)))
+reviews | reviews_number_check | CHECK ((number >= 1))
+reviews | reviews_pkey | PRIMARY KEY (id)
+reviews | reviews_status_check | CHECK ((status = ANY (ARRAY['waiting'::text, 'marked'::text, 'queued'::text, 'done'::text, 'cancelled'::text])))
+reviews | reviews_title_check | CHECK (((char_length(title) >= 1) AND (char_length(title) <= 200)))
+reviews | reviews_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+reviews | reviews_workflow_id_check | CHECK (((workflow_id IS NULL) OR (char_length(workflow_id) <= 200)))
+saved_folders | saved_folders_name_check | CHECK ((((char_length(btrim(name)) >= 1) AND (char_length(btrim(name)) <= 80)) AND (POSITION(('/'::text) IN (name)) = 0)))
+saved_folders | saved_folders_parent_id_fkey | FOREIGN KEY (parent_id) REFERENCES saved_folders(id) ON DELETE CASCADE
+saved_folders | saved_folders_pkey | PRIMARY KEY (id)
+saved_folders | saved_folders_system_check | CHECK (((system IS NULL) OR ((system = 'trash'::text) AND (parent_id IS NULL))))
+saved_folders | saved_folders_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+saved_items | saved_items_character_id_fkey | FOREIGN KEY (character_id) REFERENCES characters(id) ON DELETE SET NULL
+saved_items | saved_items_folder_id_fkey | FOREIGN KEY (folder_id) REFERENCES saved_folders(id) ON DELETE CASCADE
+saved_items | saved_items_generation_id_fkey | FOREIGN KEY (generation_id) REFERENCES generations(id) ON DELETE CASCADE
+saved_items | saved_items_item_id_fkey | FOREIGN KEY (item_id) REFERENCES trending_items(id) ON DELETE CASCADE
+saved_items | saved_items_item_media_key | UNIQUE (user_id, folder_id, item_id, media_index)
+saved_items | saved_items_media_index_check | CHECK ((media_index >= '-1'::integer))
+saved_items | saved_items_media_with_item | CHECK (((media_index = '-1'::integer) OR (item_id IS NOT NULL)))
+saved_items | saved_items_note_check | CHECK (((note IS NULL) OR (char_length(note) <= 2000)))
+saved_items | saved_items_one_target | CHECK (((item_id IS NULL) <> (generation_id IS NULL)))
+saved_items | saved_items_pkey | PRIMARY KEY (id)
+saved_items | saved_items_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+source_marks | source_marks_character_id_fkey | FOREIGN KEY (character_id) REFERENCES characters(id) ON DELETE CASCADE
+source_marks | source_marks_handle_check | CHECK (((handle IS NULL) OR (char_length(handle) <= 64)))
+source_marks | source_marks_network_check | CHECK (((network IS NULL) OR (char_length(network) <= 24)))
+source_marks | source_marks_pkey | PRIMARY KEY (user_id, source_key, character_id)
+source_marks | source_marks_post_id_check | CHECK (((post_id IS NULL) OR (char_length(post_id) <= 200)))
+source_marks | source_marks_source_key_check | CHECK (((char_length(source_key) >= 3) AND (char_length(source_key) <= 300)))
+source_marks | source_marks_trending_id_check | CHECK (((trending_id IS NULL) OR (char_length(trending_id) <= 200)))
+source_marks | source_marks_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+spend_claims | spend_claims_jobs_check | CHECK (((jobs >= 0) AND (jobs <= 100)))
+spend_claims | spend_claims_pkey | PRIMARY KEY (id)
+spend_claims | spend_claims_token_id_fkey | FOREIGN KEY (token_id) REFERENCES api_tokens(id) ON DELETE CASCADE
+spend_claims | spend_claims_usd_check | CHECK ((usd >= (0)::numeric))
+spend_claims | spend_claims_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+templates | templates_pkey | PRIMARY KEY (id)
+templates | templates_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+trending_account_types | trending_account_types_pkey | PRIMARY KEY (id)
+trending_copies | trending_copies_batch_id_fkey | FOREIGN KEY (batch_id) REFERENCES workflow_runs(id) ON DELETE SET NULL
+trending_copies | trending_copies_character_id_fkey | FOREIGN KEY (character_id) REFERENCES characters(id) ON DELETE CASCADE
+trending_copies | trending_copies_item_id_check | CHECK (((char_length(item_id) >= 1) AND (char_length(item_id) <= 200)))
+trending_copies | trending_copies_note_check | CHECK ((char_length(note) <= 2000))
+trending_copies | trending_copies_outfit_id_fkey | FOREIGN KEY (outfit_id) REFERENCES wardrobe_items(id) ON DELETE SET NULL
+trending_copies | trending_copies_outfit_mode_check | CHECK ((outfit_mode = ANY (ARRAY['auto'::text, 'pick'::text, 'own'::text, 'none'::text])))
+trending_copies | trending_copies_pick_id_fkey | FOREIGN KEY (pick_id) REFERENCES outfit_picks(id) ON DELETE SET NULL
+trending_copies | trending_copies_pkey | PRIMARY KEY (id)
+trending_copies | trending_copies_run_id_fkey | FOREIGN KEY (run_id) REFERENCES workflow_runs(id) ON DELETE CASCADE
+trending_copies | trending_copies_source_key_check | CHECK (((char_length(source_key) >= 3) AND (char_length(source_key) <= 300)))
+trending_copies | trending_copies_status_check | CHECK ((status = ANY (ARRAY['queued'::text, 'done'::text, 'failed'::text])))
+trending_copies | trending_copies_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+trending_highlights | trending_highlights_copy_status_check | CHECK ((copy_status = ANY (ARRAY['pending'::text, 'done'::text, 'failed'::text, 'skipped'::text])))
+trending_highlights | trending_highlights_id_check | CHECK (((char_length(id) >= 1) AND (char_length(id) <= 200)))
+trending_highlights | trending_highlights_pkey | PRIMARY KEY (id)
+trending_items | trending_items_copy_status_check | CHECK ((copy_status = ANY (ARRAY['pending'::text, 'done'::text, 'failed'::text, 'skipped'::text, 'lazy'::text])))
+trending_items | trending_items_id_check | CHECK (((char_length(id) >= 1) AND (char_length(id) <= 200)))
+trending_items | trending_items_pkey | PRIMARY KEY (id)
+trending_items | trending_items_status_check | CHECK ((status = ANY (ARRAY['todo'::text, 'done'::text])))
+trending_items | trending_items_type_check | CHECK ((type = ANY (ARRAY['reel'::text, 'carousel'::text])))
+trending_profiles | trending_profiles_pkey | PRIMARY KEY (handle, network)
+trending_sync | trending_sync_kind_check | CHECK ((kind = ANY (ARRAY['backfill'::text, 'reconcile'::text, 'webhook'::text, 'account_types'::text, 'copies'::text, 'copy_cap'::text])))
+trending_sync | trending_sync_pkey | PRIMARY KEY (id)
+wardrobe_folders | wardrobe_folders_made_by_check | CHECK ((made_by = ANY (ARRAY['user'::text, 'agent'::text])))
+wardrobe_folders | wardrobe_folders_path_check | CHECK (((path ~ '^[^/]+(/[^/]+)*$'::text) AND (char_length(path) <= 200)))
+wardrobe_folders | wardrobe_folders_pkey | PRIMARY KEY (id)
+wardrobe_folders | wardrobe_folders_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+wardrobe_folders | wardrobe_folders_user_id_path_key | UNIQUE (user_id, path)
+wardrobe_items | wardrobe_items_folder_check | CHECK (((folder = ''::text) OR (folder ~ '^[^/]+(/[^/]+)*$'::text)))
+wardrobe_items | wardrobe_items_kind_check | CHECK ((kind = ANY (ARRAY['outfit'::text, 'background'::text, 'misc'::text])))
+wardrobe_items | wardrobe_items_made_by_check | CHECK ((made_by = ANY (ARRAY['user'::text, 'agent'::text])))
+wardrobe_items | wardrobe_items_pkey | PRIMARY KEY (id)
+wardrobe_items | wardrobe_items_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+workflow_presets | workflow_presets_character_id_fkey | FOREIGN KEY (character_id) REFERENCES characters(id) ON DELETE SET NULL
+workflow_presets | workflow_presets_name_check | CHECK (((char_length(name) >= 1) AND (char_length(name) <= 80)))
+workflow_presets | workflow_presets_pkey | PRIMARY KEY (id)
+workflow_presets | workflow_presets_target | CHECK (((workflow_id IS NOT NULL) <> (workflow_slug IS NOT NULL)))
+workflow_presets | workflow_presets_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+workflow_presets | workflow_presets_workflow_id_fkey | FOREIGN KEY (workflow_id) REFERENCES workflows(id) ON DELETE CASCADE
+workflow_runs | workflow_runs_concurrency_check | CHECK (((concurrency >= 1) AND (concurrency <= 8)))
+workflow_runs | workflow_runs_parent_run_id_fkey | FOREIGN KEY (parent_run_id) REFERENCES workflow_runs(id) ON DELETE CASCADE
+workflow_runs | workflow_runs_pkey | PRIMARY KEY (id)
+workflow_runs | workflow_runs_preset_id_fkey | FOREIGN KEY (preset_id) REFERENCES workflow_presets(id) ON DELETE SET NULL
+workflow_runs | workflow_runs_status_check | CHECK ((status = ANY (ARRAY['queued'::text, 'running'::text, 'paused'::text, 'done'::text, 'failed'::text, 'cancelled'::text])))
+workflow_runs | workflow_runs_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+workflow_runs | workflow_runs_workflow_id_fkey | FOREIGN KEY (workflow_id) REFERENCES workflows(id) ON DELETE SET NULL
+workflow_steps | workflow_steps_pkey | PRIMARY KEY (id)
+workflow_steps | workflow_steps_run_id_fkey | FOREIGN KEY (run_id) REFERENCES workflow_runs(id) ON DELETE CASCADE
+workflow_steps | workflow_steps_status_check | CHECK ((status = ANY (ARRAY['pending'::text, 'ready'::text, 'running'::text, 'done'::text, 'failed'::text, 'skipped'::text, 'cancelled'::text])))
+workflow_steps | workflow_steps_usd_check | CHECK ((usd >= (0)::numeric))
+workflow_steps | workflow_steps_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+workflows | workflows_created_by_check | CHECK ((created_by = ANY (ARRAY['user'::text, 'agent'::text, 'system'::text])))
+workflows | workflows_name_check | CHECK (((char_length(name) >= 1) AND (char_length(name) <= 80)))
+workflows | workflows_pkey | PRIMARY KEY (id)
+workflows | workflows_slug_check | CHECK ((slug ~ '^[a-z0-9][a-z0-9-]{0,59}$'::text))
+workflows | workflows_user_id_fkey | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+workflows | workflows_version_check | CHECK ((version >= 1))
+
+## indexes (147)
+agent_memory | agent_memory_pkey | CREATE UNIQUE INDEX agent_memory_pkey ON public.agent_memory USING btree (user_id, path)
+agent_messages | agent_messages_pkey | CREATE UNIQUE INDEX agent_messages_pkey ON public.agent_messages USING btree (id)
+agent_messages | agent_messages_thread_idx | CREATE INDEX agent_messages_thread_idx ON public.agent_messages USING btree (thread_id, created_at, seq)
+agent_messages | agent_messages_user_idx | CREATE INDEX agent_messages_user_idx ON public.agent_messages USING btree (user_id, created_at)
+agent_threads | agent_threads_pkey | CREATE UNIQUE INDEX agent_threads_pkey ON public.agent_threads USING btree (id)
+agent_threads | agent_threads_user_idx | CREATE INDEX agent_threads_user_idx ON public.agent_threads USING btree (user_id, status, last_message_at DESC NULLS LAST)
+api_tokens | api_tokens_one_internal_idx | CREATE UNIQUE INDEX api_tokens_one_internal_idx ON public.api_tokens USING btree (user_id) WHERE (internal AND (revoked_at IS NULL))
+api_tokens | api_tokens_pkey | CREATE UNIQUE INDEX api_tokens_pkey ON public.api_tokens USING btree (id)
+api_tokens | api_tokens_token_hash_key | CREATE UNIQUE INDEX api_tokens_token_hash_key ON public.api_tokens USING btree (token_hash)
+api_tokens | api_tokens_user_live_idx | CREATE INDEX api_tokens_user_live_idx ON public.api_tokens USING btree (user_id) WHERE (revoked_at IS NULL)
+app_settings | app_settings_pkey | CREATE UNIQUE INDEX app_settings_pkey ON public.app_settings USING btree (key)
+app_spend_claims | app_spend_claims_open_idx | CREATE INDEX app_spend_claims_open_idx ON public.app_spend_claims USING btree (user_id, expires_at) WHERE ((released_at IS NULL) AND (settled_at IS NULL))
+app_spend_claims | app_spend_claims_pkey | CREATE UNIQUE INDEX app_spend_claims_pkey ON public.app_spend_claims USING btree (id)
+app_spend_claims | app_spend_claims_settled_idx | CREATE INDEX app_spend_claims_settled_idx ON public.app_spend_claims USING btree (user_id, settled_at) WHERE (settled_at IS NOT NULL)
+app_spend_claims | app_spend_claims_user_created_idx | CREATE INDEX app_spend_claims_user_created_idx ON public.app_spend_claims USING btree (user_id, created_at)
+atlas_keys | atlas_keys_one_active | CREATE UNIQUE INDEX atlas_keys_one_active ON public.atlas_keys USING btree (user_id) WHERE (active AND (deleted_at IS NULL))
+atlas_keys | atlas_keys_pkey | CREATE UNIQUE INDEX atlas_keys_pkey ON public.atlas_keys USING btree (id)
+atlas_keys | atlas_keys_user_idx | CREATE INDEX atlas_keys_user_idx ON public.atlas_keys USING btree (user_id) WHERE (deleted_at IS NULL)
+bulk_batches | bulk_batches_live_idx | CREATE INDEX bulk_batches_live_idx ON public.bulk_batches USING btree (user_id, created_at DESC) WHERE (archived_at IS NULL)
+bulk_batches | bulk_batches_pkey | CREATE UNIQUE INDEX bulk_batches_pkey ON public.bulk_batches USING btree (id)
+bulk_batches | bulk_batches_user_id_created_at_idx | CREATE INDEX bulk_batches_user_id_created_at_idx ON public.bulk_batches USING btree (user_id, created_at DESC)
+bulk_items | bulk_items_batch_id_idx_idx | CREATE INDEX bulk_items_batch_id_idx_idx ON public.bulk_items USING btree (batch_id, idx)
+bulk_items | bulk_items_pkey | CREATE UNIQUE INDEX bulk_items_pkey ON public.bulk_items USING btree (id)
+carousel_slides | carousel_slides_car_idx | CREATE INDEX carousel_slides_car_idx ON public.carousel_slides USING btree (carousel_id, idx)
+carousel_slides | carousel_slides_pkey | CREATE UNIQUE INDEX carousel_slides_pkey ON public.carousel_slides USING btree (id)
+carousel_slides | carousel_slides_user_status | CREATE INDEX carousel_slides_user_status ON public.carousel_slides USING btree (user_id, status)
+carousels | carousels_pkey | CREATE UNIQUE INDEX carousels_pkey ON public.carousels USING btree (id)
+carousels | carousels_user_created_idx | CREATE INDEX carousels_user_created_idx ON public.carousels USING btree (user_id, created_at DESC)
+character_agency_names | character_agency_names_character_idx | CREATE INDEX character_agency_names_character_idx ON public.character_agency_names USING btree (character_id)
+character_agency_names | character_agency_names_pkey | CREATE UNIQUE INDEX character_agency_names_pkey ON public.character_agency_names USING btree (user_id, name_lower)
+character_agency_names | character_agency_names_trgm_idx | CREATE INDEX character_agency_names_trgm_idx ON public.character_agency_names USING gin (name_lower gin_trgm_ops)
+character_assets | character_assets_char_idx | CREATE INDEX character_assets_char_idx ON public.character_assets USING btree (character_id, role, sort)
+character_assets | character_assets_one_default | CREATE UNIQUE INDEX character_assets_one_default ON public.character_assets USING btree (character_id, role) WHERE is_default
+character_assets | character_assets_pkey | CREATE UNIQUE INDEX character_assets_pkey ON public.character_assets USING btree (id)
+characters | characters_default_outfit_idx | CREATE INDEX characters_default_outfit_idx ON public.characters USING btree (default_outfit_id) WHERE (default_outfit_id IS NOT NULL)
+characters | characters_name_trgm_idx | CREATE INDEX characters_name_trgm_idx ON public.characters USING gin (name gin_trgm_ops)
+characters | characters_pkey | CREATE UNIQUE INDEX characters_pkey ON public.characters USING btree (id)
+characters | characters_user_idx | CREATE INDEX characters_user_idx ON public.characters USING btree (user_id, created_at DESC)
+copy_jobs | copy_jobs_due_idx | CREATE INDEX copy_jobs_due_idx ON public.copy_jobs USING btree (next_wake_at) WHERE (status = ANY (ARRAY['queued'::text, 'running'::text]))
+copy_jobs | copy_jobs_pkey | CREATE UNIQUE INDEX copy_jobs_pkey ON public.copy_jobs USING btree (id)
+copy_jobs | copy_jobs_user_idx | CREATE INDEX copy_jobs_user_idx ON public.copy_jobs USING btree (user_id, created_at DESC)
+credit_packs | credit_packs_pkey | CREATE UNIQUE INDEX credit_packs_pkey ON public.credit_packs USING btree (id)
+credit_transactions | credit_transactions_pkey | CREATE UNIQUE INDEX credit_transactions_pkey ON public.credit_transactions USING btree (id)
+credit_transactions | credit_transactions_user_id_created_at_idx | CREATE INDEX credit_transactions_user_id_created_at_idx ON public.credit_transactions USING btree (user_id, created_at DESC)
+generations | generations_atlas_key_idx | CREATE INDEX generations_atlas_key_idx ON public.generations USING btree (atlas_key_id) WHERE (atlas_key_id IS NOT NULL)
+generations | generations_bar_rows_idx | CREATE INDEX generations_bar_rows_idx ON public.generations USING btree (user_id, created_at DESC) WHERE ((archived_at IS NULL) AND (batch_id IS NULL) AND ((params -> 'workflow'::text) IS NULL))
+generations | generations_batch_id_idx | CREATE INDEX generations_batch_id_idx ON public.generations USING btree (batch_id)
+generations | generations_carousel_id_idx | CREATE INDEX generations_carousel_id_idx ON public.generations USING btree ((((params -> 'carousel'::text) ->> 'id'::text))) WHERE (((params -> 'carousel'::text) ->> 'id'::text) IS NOT NULL)
+generations | generations_character_ids_gin | CREATE INDEX generations_character_ids_gin ON public.generations USING gin (((params -> 'characterIds'::text)) jsonb_path_ops) WHERE ((params -> 'characterIds'::text) IS NOT NULL)
+generations | generations_character_idx | CREATE INDEX generations_character_idx ON public.generations USING btree (character_id, created_at DESC) WHERE (character_id IS NOT NULL)
+generations | generations_inflight_idx | CREATE INDEX generations_inflight_idx ON public.generations USING btree (user_id, created_at) WHERE (status = ANY (ARRAY['pending'::text, 'processing'::text]))
+generations | generations_live_idx | CREATE INDEX generations_live_idx ON public.generations USING btree (user_id, created_at DESC) WHERE (archived_at IS NULL)
+generations | generations_note_trgm_idx | CREATE INDEX generations_note_trgm_idx ON public.generations USING gin (((params ->> 'note'::text)) gin_trgm_ops) WHERE ((params ->> 'note'::text) IS NOT NULL)
+generations | generations_p_prompt_trgm_idx | CREATE INDEX generations_p_prompt_trgm_idx ON public.generations USING gin (((params ->> 'prompt'::text)) gin_trgm_ops) WHERE ((params ->> 'prompt'::text) IS NOT NULL)
+generations | generations_pkey | CREATE UNIQUE INDEX generations_pkey ON public.generations USING btree (id)
+generations | generations_prompt_trgm_idx | CREATE INDEX generations_prompt_trgm_idx ON public.generations USING gin (prompt gin_trgm_ops) WHERE (prompt IS NOT NULL)
+generations | generations_provider_job_idx | CREATE INDEX generations_provider_job_idx ON public.generations USING btree (provider_job_id) WHERE (provider_job_id IS NOT NULL)
+generations | generations_run_character_idx | CREATE INDEX generations_run_character_idx ON public.generations USING btree ((((params -> 'run'::text) ->> 'characterId'::text))) WHERE (((params -> 'run'::text) ->> 'characterId'::text) IS NOT NULL)
+generations | generations_run_prompt_trgm_idx | CREATE INDEX generations_run_prompt_trgm_idx ON public.generations USING gin (((((params -> 'run'::text) -> 'inputs'::text) ->> 'prompt'::text)) gin_trgm_ops) WHERE ((((params -> 'run'::text) -> 'inputs'::text) ->> 'prompt'::text) IS NOT NULL)
+generations | generations_trash_idx | CREATE INDEX generations_trash_idx ON public.generations USING btree (user_id, trashed_at DESC) WHERE (trashed_at IS NOT NULL)
+generations | generations_user_id_created_at_idx | CREATE INDEX generations_user_id_created_at_idx ON public.generations USING btree (user_id, created_at DESC)
+generations | generations_via_claim_idx | CREATE INDEX generations_via_claim_idx ON public.generations USING btree ((((params -> 'via'::text) ->> 'claim'::text))) WHERE (((params -> 'via'::text) ->> 'claim'::text) IS NOT NULL)
+generations | generations_wf_run_id_idx | CREATE INDEX generations_wf_run_id_idx ON public.generations USING btree ((((params -> 'workflow'::text) ->> 'runId'::text))) WHERE (((params -> 'workflow'::text) ->> 'runId'::text) IS NOT NULL)
+generations | generations_workflow_run_idx | CREATE INDEX generations_workflow_run_idx ON public.generations USING btree ((((params -> 'workflow'::text) ->> 'runId'::text))) WHERE (params ? 'workflow'::text)
+model_favourites | model_favourites_pkey | CREATE UNIQUE INDEX model_favourites_pkey ON public.model_favourites USING btree (user_id, model_id)
+model_favourites | model_favourites_user_idx | CREATE INDEX model_favourites_user_idx ON public.model_favourites USING btree (user_id, created_at)
+model_prices | model_prices_pkey | CREATE UNIQUE INDEX model_prices_pkey ON public.model_prices USING btree (model_id)
+model_prices | model_prices_synced_idx | CREATE INDEX model_prices_synced_idx ON public.model_prices USING btree (synced_at DESC)
+outfit_picks | outfit_picks_pkey | CREATE UNIQUE INDEX outfit_picks_pkey ON public.outfit_picks USING btree (id)
+outfit_picks | outfit_picks_reel_idx | CREATE INDEX outfit_picks_reel_idx ON public.outfit_picks USING btree (user_id, item_id, character_id, created_at DESC)
+outfit_picks | outfit_picks_user_idx | CREATE INDEX outfit_picks_user_idx ON public.outfit_picks USING btree (user_id, created_at DESC)
+profiles | profiles_pkey | CREATE UNIQUE INDEX profiles_pkey ON public.profiles USING btree (id)
+profiles | profiles_username_key | CREATE UNIQUE INDEX profiles_username_key ON public.profiles USING btree (username)
+reviews | reviews_note_trgm_idx | CREATE INDEX reviews_note_trgm_idx ON public.reviews USING gin (note gin_trgm_ops) WHERE (note IS NOT NULL)
+reviews | reviews_pkey | CREATE UNIQUE INDEX reviews_pkey ON public.reviews USING btree (id)
+reviews | reviews_run_ids_idx | CREATE INDEX reviews_run_ids_idx ON public.reviews USING gin (run_ids)
+reviews | reviews_title_trgm_idx | CREATE INDEX reviews_title_trgm_idx ON public.reviews USING gin (title gin_trgm_ops)
+reviews | reviews_user_kind_number_idx | CREATE UNIQUE INDEX reviews_user_kind_number_idx ON public.reviews USING btree (user_id, kind, number)
+reviews | reviews_user_status_idx | CREATE INDEX reviews_user_status_idx ON public.reviews USING btree (user_id, status, created_at DESC)
+saved_folders | saved_folders_pkey | CREATE UNIQUE INDEX saved_folders_pkey ON public.saved_folders USING btree (id)
+saved_folders | saved_folders_sibling_name_idx | CREATE UNIQUE INDEX saved_folders_sibling_name_idx ON public.saved_folders USING btree (user_id, COALESCE(parent_id, '00000000-0000-0000-0000-000000000000'::uuid), lower(name)) WHERE (system IS NULL)
+saved_folders | saved_folders_system_idx | CREATE UNIQUE INDEX saved_folders_system_idx ON public.saved_folders USING btree (user_id, system)
+saved_folders | saved_folders_user_idx | CREATE INDEX saved_folders_user_idx ON public.saved_folders USING btree (user_id, parent_id, sort)
+saved_items | saved_items_folder_idx | CREATE INDEX saved_items_folder_idx ON public.saved_items USING btree (user_id, folder_id, sort)
+saved_items | saved_items_generation_idx | CREATE INDEX saved_items_generation_idx ON public.saved_items USING btree (user_id, generation_id) WHERE (generation_id IS NOT NULL)
+saved_items | saved_items_generation_key | CREATE UNIQUE INDEX saved_items_generation_key ON public.saved_items USING btree (user_id, folder_id, generation_id)
+saved_items | saved_items_item_idx | CREATE INDEX saved_items_item_idx ON public.saved_items USING btree (user_id, item_id)
+saved_items | saved_items_item_media_key | CREATE UNIQUE INDEX saved_items_item_media_key ON public.saved_items USING btree (user_id, folder_id, item_id, media_index)
+saved_items | saved_items_pkey | CREATE UNIQUE INDEX saved_items_pkey ON public.saved_items USING btree (id)
+source_marks | source_marks_character_idx | CREATE INDEX source_marks_character_idx ON public.source_marks USING btree (user_id, character_id, marked_at DESC)
+source_marks | source_marks_pkey | CREATE UNIQUE INDEX source_marks_pkey ON public.source_marks USING btree (user_id, source_key, character_id)
+spend_claims | spend_claims_open_idx | CREATE INDEX spend_claims_open_idx ON public.spend_claims USING btree (user_id, expires_at) WHERE (released_at IS NULL)
+spend_claims | spend_claims_pkey | CREATE UNIQUE INDEX spend_claims_pkey ON public.spend_claims USING btree (id)
+spend_claims | spend_claims_user_created_idx | CREATE INDEX spend_claims_user_created_idx ON public.spend_claims USING btree (user_id, created_at)
+templates | templates_pkey | CREATE UNIQUE INDEX templates_pkey ON public.templates USING btree (id)
+templates | templates_user_created_idx | CREATE INDEX templates_user_created_idx ON public.templates USING btree (user_id, created_at DESC)
+trending_account_types | trending_account_types_order_idx | CREATE INDEX trending_account_types_order_idx ON public.trending_account_types USING btree (country, "position")
+trending_account_types | trending_account_types_pkey | CREATE UNIQUE INDEX trending_account_types_pkey ON public.trending_account_types USING btree (id)
+trending_copies | trending_copies_item_idx | CREATE INDEX trending_copies_item_idx ON public.trending_copies USING btree (user_id, item_id)
+trending_copies | trending_copies_pkey | CREATE UNIQUE INDEX trending_copies_pkey ON public.trending_copies USING btree (id)
+trending_copies | trending_copies_queued_idx | CREATE INDEX trending_copies_queued_idx ON public.trending_copies USING btree (user_id, status) WHERE (status = 'queued'::text)
+trending_copies | trending_copies_run_idx | CREATE INDEX trending_copies_run_idx ON public.trending_copies USING btree (run_id)
+trending_highlights | trending_highlights_copy_idx | CREATE INDEX trending_highlights_copy_idx ON public.trending_highlights USING btree (copy_status) WHERE (copy_status = ANY (ARRAY['pending'::text, 'failed'::text]))
+trending_highlights | trending_highlights_pkey | CREATE UNIQUE INDEX trending_highlights_pkey ON public.trending_highlights USING btree (id)
+trending_highlights | trending_highlights_profile_idx | CREATE INDEX trending_highlights_profile_idx ON public.trending_highlights USING btree (handle, network)
+trending_items | trending_items_copy_idx | CREATE INDEX trending_items_copy_idx ON public.trending_items USING btree (copy_status) WHERE (copy_status = ANY (ARRAY['pending'::text, 'failed'::text]))
+trending_items | trending_items_lazy_idx | CREATE INDEX trending_items_lazy_idx ON public.trending_items USING btree (id) WHERE ((copy_status = 'lazy'::text) AND (deleted_at IS NULL))
+trending_items | trending_items_library_idx | CREATE INDEX trending_items_library_idx ON public.trending_items USING btree (profile_handle, network, type, agency_created_at DESC) WHERE (deleted_at IS NULL)
+trending_items | trending_items_library_live_idx | CREATE INDEX trending_items_library_live_idx ON public.trending_items USING btree (profile_handle, network, type, agency_created_at DESC, id) WHERE ((deleted_at IS NULL) AND (media_count > 0))
+trending_items | trending_items_pkey | CREATE UNIQUE INDEX trending_items_pkey ON public.trending_items USING btree (id)
+trending_items | trending_items_source_idx | CREATE INDEX trending_items_source_idx ON public.trending_items USING btree (source, agency_created_at DESC) WHERE (deleted_at IS NULL)
+trending_items | trending_items_trends_idx | CREATE INDEX trending_items_trends_idx ON public.trending_items USING btree (agency_created_at DESC, id) WHERE ((deleted_at IS NULL) AND (source <> 'profile'::text) AND (media_count > 0))
+trending_items | trending_items_updated_idx | CREATE INDEX trending_items_updated_idx ON public.trending_items USING btree (agency_updated_at DESC)
+trending_profiles | trending_profiles_pkey | CREATE UNIQUE INDEX trending_profiles_pkey ON public.trending_profiles USING btree (handle, network)
+trending_sync | trending_sync_day_idx | CREATE UNIQUE INDEX trending_sync_day_idx ON public.trending_sync USING btree (kind, started_at) WHERE (kind = ANY (ARRAY['copies'::text, 'copy_cap'::text]))
+trending_sync | trending_sync_pkey | CREATE UNIQUE INDEX trending_sync_pkey ON public.trending_sync USING btree (id)
+trending_sync | trending_sync_started_idx | CREATE INDEX trending_sync_started_idx ON public.trending_sync USING btree (kind, started_at DESC)
+wardrobe_folders | wardrobe_folders_pkey | CREATE UNIQUE INDEX wardrobe_folders_pkey ON public.wardrobe_folders USING btree (id)
+wardrobe_folders | wardrobe_folders_user_id_path_key | CREATE UNIQUE INDEX wardrobe_folders_user_id_path_key ON public.wardrobe_folders USING btree (user_id, path)
+wardrobe_items | wardrobe_items_labels_gin | CREATE INDEX wardrobe_items_labels_gin ON public.wardrobe_items USING gin (labels jsonb_path_ops)
+wardrobe_items | wardrobe_items_name_trgm_idx | CREATE INDEX wardrobe_items_name_trgm_idx ON public.wardrobe_items USING gin (name gin_trgm_ops) WHERE (name IS NOT NULL)
+wardrobe_items | wardrobe_items_pkey | CREATE UNIQUE INDEX wardrobe_items_pkey ON public.wardrobe_items USING btree (id)
+wardrobe_items | wardrobe_items_tags_gin | CREATE INDEX wardrobe_items_tags_gin ON public.wardrobe_items USING gin (tags)
+wardrobe_items | wardrobe_items_undescribed_idx | CREATE INDEX wardrobe_items_undescribed_idx ON public.wardrobe_items USING btree (user_id) WHERE (description IS NULL)
+wardrobe_items | wardrobe_items_user_folder_idx | CREATE INDEX wardrobe_items_user_folder_idx ON public.wardrobe_items USING btree (user_id, folder, sort, created_at)
+wardrobe_items | wardrobe_items_user_idx | CREATE INDEX wardrobe_items_user_idx ON public.wardrobe_items USING btree (user_id, kind, folder, sort, created_at)
+workflow_presets | workflow_presets_pkey | CREATE UNIQUE INDEX workflow_presets_pkey ON public.workflow_presets USING btree (id)
+workflow_presets | workflow_presets_user_idx | CREATE INDEX workflow_presets_user_idx ON public.workflow_presets USING btree (user_id, updated_at DESC)
+workflow_runs | workflow_runs_due_idx | CREATE INDEX workflow_runs_due_idx ON public.workflow_runs USING btree (next_wake_at) WHERE ((next_wake_at IS NOT NULL) AND (status = ANY (ARRAY['queued'::text, 'running'::text])))
+workflow_runs | workflow_runs_label_trgm_idx | CREATE INDEX workflow_runs_label_trgm_idx ON public.workflow_runs USING gin (((params ->> 'label'::text)) gin_trgm_ops) WHERE ((params ->> 'label'::text) IS NOT NULL)
+workflow_runs | workflow_runs_name_trgm_idx | CREATE INDEX workflow_runs_name_trgm_idx ON public.workflow_runs USING gin (((definition ->> 'name'::text)) gin_trgm_ops) WHERE ((definition ->> 'name'::text) IS NOT NULL)
+workflow_runs | workflow_runs_note_trgm_idx | CREATE INDEX workflow_runs_note_trgm_idx ON public.workflow_runs USING gin (((params ->> 'note'::text)) gin_trgm_ops) WHERE ((params ->> 'note'::text) IS NOT NULL)
+workflow_runs | workflow_runs_parent_idx | CREATE INDEX workflow_runs_parent_idx ON public.workflow_runs USING btree (parent_run_id, item_index) WHERE (parent_run_id IS NOT NULL)
+workflow_runs | workflow_runs_pkey | CREATE UNIQUE INDEX workflow_runs_pkey ON public.workflow_runs USING btree (id)
+workflow_runs | workflow_runs_user_idx | CREATE INDEX workflow_runs_user_idx ON public.workflow_runs USING btree (user_id, created_at DESC)
+workflow_runs | workflow_runs_user_top_idx | CREATE INDEX workflow_runs_user_top_idx ON public.workflow_runs USING btree (user_id, created_at DESC) WHERE (parent_run_id IS NULL)
+workflow_runs | workflow_runs_via_claim_idx | CREATE INDEX workflow_runs_via_claim_idx ON public.workflow_runs USING btree ((((params -> 'via'::text) ->> 'claim'::text))) WHERE (((params -> 'via'::text) ->> 'claim'::text) IS NOT NULL)
+workflow_steps | workflow_steps_app_spend_idx | CREATE INDEX workflow_steps_app_spend_idx ON public.workflow_steps USING btree (user_id, finished_at) WHERE ((generation_id IS NULL) AND (finished_at IS NOT NULL))
+workflow_steps | workflow_steps_gen_idx | CREATE INDEX workflow_steps_gen_idx ON public.workflow_steps USING btree (generation_id) WHERE (generation_id IS NOT NULL)
+workflow_steps | workflow_steps_gens_idx | CREATE INDEX workflow_steps_gens_idx ON public.workflow_steps USING gin (generation_ids) WHERE (generation_ids IS NOT NULL)
+workflow_steps | workflow_steps_pkey | CREATE UNIQUE INDEX workflow_steps_pkey ON public.workflow_steps USING btree (id)
+workflow_steps | workflow_steps_run_key_idx | CREATE UNIQUE INDEX workflow_steps_run_key_idx ON public.workflow_steps USING btree (run_id, key, COALESCE(map_index, '-1'::integer))
+workflow_steps | workflow_steps_spend_idx | CREATE INDEX workflow_steps_spend_idx ON public.workflow_steps USING btree (user_id, via_token, created_at) WHERE ((via_token IS NOT NULL) AND (generation_id IS NULL))
+workflows | workflows_name_trgm_idx | CREATE INDEX workflows_name_trgm_idx ON public.workflows USING gin (name gin_trgm_ops)
+workflows | workflows_pkey | CREATE UNIQUE INDEX workflows_pkey ON public.workflows USING btree (id)
+workflows | workflows_user_live_idx | CREATE INDEX workflows_user_live_idx ON public.workflows USING btree (user_id, updated_at DESC) WHERE (archived_at IS NULL)
+workflows | workflows_user_slug_live_idx | CREATE UNIQUE INDEX workflows_user_slug_live_idx ON public.workflows USING btree (user_id, slug) WHERE (archived_at IS NULL)
+
+## rls (41)
+_backup_profiles_pre_rescale | True | False
+agent_memory | True | False
+agent_messages | True | False
+agent_threads | True | False
+api_tokens | True | False
+app_settings | True | False
+app_spend_claims | True | False
+atlas_keys | True | False
+bulk_batches | True | False
+bulk_items | True | False
+carousel_slides | True | False
+carousels | True | False
+character_agency_names | True | False
+character_assets | True | False
+characters | True | False
+copy_jobs | True | False
+credit_packs | True | False
+credit_transactions | True | False
+generations | True | False
+model_favourites | True | False
+model_prices | True | False
+outfit_picks | True | False
+profiles | True | False
+reviews | True | False
+saved_folders | True | False
+saved_items | True | False
+source_marks | True | False
+spend_claims | True | False
+templates | True | False
+trending_account_types | True | False
+trending_copies | True | False
+trending_highlights | True | False
+trending_items | True | False
+trending_profiles | True | False
+trending_sync | True | False
+wardrobe_folders | True | False
+wardrobe_items | True | False
+workflow_presets | True | False
+workflow_runs | True | False
+workflow_steps | True | False
+workflows | True | False
+
+## policies (41)
+agent_memory | own agent memory read | SELECT | {public} | (auth.uid() = user_id) | 
+agent_messages | own agent messages read | SELECT | {public} | (auth.uid() = user_id) | 
+agent_threads | own agent threads read | SELECT | {public} | (auth.uid() = user_id) | 
+api_tokens | own api tokens read | SELECT | {public} | (auth.uid() = user_id) | 
+app_settings | settings readable | SELECT | {public} | true | 
+bulk_batches | own batches | ALL | {public} | (auth.uid() = user_id) | (auth.uid() = user_id)
+bulk_items | own bulk items read | SELECT | {public} | (auth.uid() = user_id) | 
+carousel_slides | carousel slides are readable by their owner | SELECT | {authenticated} | (user_id = auth.uid()) | 
+carousels | carousels are readable by their owner | SELECT | {authenticated} | (user_id = auth.uid()) | 
+character_agency_names | own agency names read | SELECT | {public} | (auth.uid() = user_id) | 
+character_assets | own character assets read | SELECT | {public} | (auth.uid() = user_id) | 
+characters | own characters read | SELECT | {public} | (auth.uid() = user_id) | 
+copy_jobs | own copy jobs read | SELECT | {public} | (auth.uid() = user_id) | 
+credit_packs | packs readable | SELECT | {public} | active | 
+credit_transactions | own tx read | SELECT | {public} | (auth.uid() = user_id) | 
+generations | own generations read | SELECT | {public} | (auth.uid() = user_id) | 
+model_favourites | own model favourites read | SELECT | {public} | (auth.uid() = user_id) | 
+outfit_picks | own outfit picks read | SELECT | {public} | (auth.uid() = user_id) | 
+profiles | own profile read | SELECT | {public} | (auth.uid() = id) | 
+reviews | own reviews read | SELECT | {public} | (auth.uid() = user_id) | 
+saved_folders | own saved folders delete | DELETE | {public} | (auth.uid() = user_id) | 
+saved_folders | own saved folders insert | INSERT | {public} |  | ((auth.uid() = user_id) AND ((parent_id IS NULL) OR (EXISTS ( SELECT 1
+       FROM saved_folders p
+      WHERE ((p.id = saved_folders.parent_id) AND (p.user_id = auth.uid()))))))
+saved_folders | own saved folders read | SELECT | {public} | (auth.uid() = user_id) | 
+saved_folders | own saved folders update | UPDATE | {public} | (auth.uid() = user_id) | ((auth.uid() = user_id) AND ((parent_id IS NULL) OR (EXISTS ( SELECT 1
+       FROM saved_folders p
+      WHERE ((p.id = saved_folders.parent_id) AND (p.user_id = auth.uid()))))))
+saved_items | own saved items delete | DELETE | {public} | (auth.uid() = user_id) | 
+saved_items | own saved items insert | INSERT | {public} |  | ((auth.uid() = user_id) AND (EXISTS ( SELECT 1
+       FROM saved_folders f
+      WHERE ((f.id = saved_items.folder_id) AND (f.user_id = auth.uid())))) AND ((generation_id IS NULL) OR (EXISTS ( SELECT 1
+       FROM generations g
+      WHERE ((g.id = saved_items.generation_id) AND (g.user_id = auth.uid()))))))
+saved_items | own saved items read | SELECT | {public} | (auth.uid() = user_id) | 
+saved_items | own saved items update | UPDATE | {public} | (auth.uid() = user_id) | ((auth.uid() = user_id) AND (EXISTS ( SELECT 1
+       FROM saved_folders f
+      WHERE ((f.id = saved_items.folder_id) AND (f.user_id = auth.uid())))) AND ((generation_id IS NULL) OR (EXISTS ( SELECT 1
+       FROM generations g
+      WHERE ((g.id = saved_items.generation_id) AND (g.user_id = auth.uid()))))))
+source_marks | own source marks read | SELECT | {public} | (auth.uid() = user_id) | 
+templates | read own templates | SELECT | {public} | (auth.uid() = user_id) | 
+trending_account_types | trending account types read | SELECT | {authenticated} | true | 
+trending_copies | own trending copies read | SELECT | {public} | (auth.uid() = user_id) | 
+trending_highlights | trending highlights read | SELECT | {authenticated} | true | 
+trending_items | trending items read | SELECT | {authenticated} | true | 
+trending_profiles | trending profiles read | SELECT | {authenticated} | true | 
+wardrobe_folders | own wardrobe folders read | SELECT | {public} | (auth.uid() = user_id) | 
+wardrobe_items | own wardrobe read | SELECT | {public} | (auth.uid() = user_id) | 
+workflow_presets | own workflow presets read | SELECT | {public} | (auth.uid() = user_id) | 
+workflow_runs | own workflow runs read | SELECT | {public} | (auth.uid() = user_id) | 
+workflow_steps | own workflow steps read | SELECT | {public} | (auth.uid() = user_id) | 
+workflows | own or built-in workflows read | SELECT | {public} | ((user_id IS NULL) OR (auth.uid() = user_id)) | 
+
+## grants (135)
+_backup_profiles_pre_rescale | anon | REFERENCES,TRIGGER,TRUNCATE
+_backup_profiles_pre_rescale | authenticated | REFERENCES,TRIGGER,TRUNCATE
+_backup_profiles_pre_rescale | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+_backup_profiles_pre_rescale | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+agent_memory | authenticated | SELECT
+agent_memory | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+agent_memory | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+agent_messages | authenticated | SELECT
+agent_messages | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+agent_messages | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+agent_threads | authenticated | SELECT
+agent_threads | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+agent_threads | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+api_tokens | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+api_tokens | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+app_settings | anon | REFERENCES,SELECT,TRIGGER,TRUNCATE
+app_settings | authenticated | REFERENCES,SELECT,TRIGGER,TRUNCATE
+app_settings | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+app_settings | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+app_spend_claims | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+app_spend_claims | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+atlas_keys | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+atlas_keys | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+bulk_batches | anon | REFERENCES,TRIGGER,TRUNCATE
+bulk_batches | authenticated | REFERENCES,SELECT,TRIGGER,TRUNCATE
+bulk_batches | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+bulk_batches | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+bulk_items | anon | REFERENCES,TRIGGER,TRUNCATE
+bulk_items | authenticated | REFERENCES,SELECT,TRIGGER,TRUNCATE
+bulk_items | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+bulk_items | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+carousel_slides | anon | REFERENCES,TRIGGER,TRUNCATE
+carousel_slides | authenticated | REFERENCES,SELECT,TRIGGER,TRUNCATE
+carousel_slides | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+carousel_slides | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+carousels | anon | REFERENCES,TRIGGER,TRUNCATE
+carousels | authenticated | REFERENCES,SELECT,TRIGGER,TRUNCATE
+carousels | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+carousels | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+character_agency_names | anon | REFERENCES,TRIGGER,TRUNCATE
+character_agency_names | authenticated | REFERENCES,SELECT,TRIGGER,TRUNCATE
+character_agency_names | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+character_agency_names | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+character_assets | anon | REFERENCES,TRIGGER,TRUNCATE
+character_assets | authenticated | REFERENCES,SELECT,TRIGGER,TRUNCATE
+character_assets | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+character_assets | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+characters | anon | REFERENCES,TRIGGER,TRUNCATE
+characters | authenticated | REFERENCES,SELECT,TRIGGER,TRUNCATE
+characters | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+characters | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+copy_jobs | anon | REFERENCES,TRIGGER,TRUNCATE
+copy_jobs | authenticated | REFERENCES,SELECT,TRIGGER,TRUNCATE
+copy_jobs | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+copy_jobs | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+credit_packs | anon | REFERENCES,SELECT,TRIGGER,TRUNCATE
+credit_packs | authenticated | REFERENCES,SELECT,TRIGGER,TRUNCATE
+credit_packs | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+credit_packs | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+credit_transactions | anon | REFERENCES,TRIGGER,TRUNCATE
+credit_transactions | authenticated | REFERENCES,SELECT,TRIGGER,TRUNCATE
+credit_transactions | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+credit_transactions | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+generations | anon | REFERENCES,TRIGGER,TRUNCATE
+generations | authenticated | REFERENCES,SELECT,TRIGGER,TRUNCATE
+generations | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+generations | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+model_favourites | authenticated | SELECT
+model_favourites | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+model_favourites | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+model_prices | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+model_prices | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+outfit_picks | authenticated | SELECT
+outfit_picks | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+outfit_picks | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+profiles | anon | REFERENCES,TRIGGER,TRUNCATE
+profiles | authenticated | REFERENCES,SELECT,TRIGGER,TRUNCATE
+profiles | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+profiles | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+reviews | authenticated | SELECT
+reviews | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+reviews | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+saved_folders | authenticated | SELECT
+saved_folders | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+saved_folders | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+saved_items | authenticated | SELECT
+saved_items | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+saved_items | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+source_marks | anon | REFERENCES,TRIGGER,TRUNCATE
+source_marks | authenticated | REFERENCES,SELECT,TRIGGER,TRUNCATE
+source_marks | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+source_marks | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+spend_claims | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+spend_claims | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+templates | anon | REFERENCES,TRIGGER,TRUNCATE
+templates | authenticated | REFERENCES,SELECT,TRIGGER,TRUNCATE
+templates | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+templates | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+trending_account_types | authenticated | SELECT
+trending_account_types | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+trending_account_types | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+trending_copies | authenticated | SELECT
+trending_copies | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+trending_copies | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+trending_highlights | authenticated | SELECT
+trending_highlights | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+trending_highlights | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+trending_items | authenticated | SELECT
+trending_items | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+trending_items | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+trending_profiles | authenticated | SELECT
+trending_profiles | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+trending_profiles | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+trending_sync | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+trending_sync | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+wardrobe_folders | anon | REFERENCES,TRIGGER,TRUNCATE
+wardrobe_folders | authenticated | REFERENCES,SELECT,TRIGGER,TRUNCATE
+wardrobe_folders | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+wardrobe_folders | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+wardrobe_items | anon | REFERENCES,TRIGGER,TRUNCATE
+wardrobe_items | authenticated | REFERENCES,SELECT,TRIGGER,TRUNCATE
+wardrobe_items | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+wardrobe_items | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+workflow_presets | authenticated | SELECT
+workflow_presets | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+workflow_presets | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+workflow_runs | authenticated | SELECT
+workflow_runs | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+workflow_runs | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+workflow_steps | authenticated | SELECT
+workflow_steps | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+workflow_steps | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+workflows | authenticated | SELECT
+workflows | postgres | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+workflows | service_role | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+
+## views (0)
+
+## functions (25)
+app_row_usd(text,text,jsonb) | CREATE OR REPLACE FUNCTION public.app_row_usd(p_status text, p_mode text, p_params jsonb)
+     RETURNS numeric
+     LANGUAGE plpgsql
+     IMMUTABLE
+     SET search_path TO 'public'
+    AS $function$
+    declare
+      p      jsonb := coalesce(p_params, '{}'::jsonb);
+      failed boolean := p_status is not distinct from 'failed';
+      by_wf  boolean := coalesce(p -> 'workflow' ->> 'runId', '') <> '';
+      steps  jsonb := p -> 'swap' -> 'steps';
+      batch  jsonb := p -> 'swap' -> 'batch';
+      sec    numeric := greatest(coalesce(public.guard_num(p -> 'gpuSeconds'), 0), 0);
+      run    numeric;
+    begin
+      if p_mode is not distinct from 'swap' or (steps is not null and jsonb_typeof(steps) <> 'null') then
+        run := case
+          when sec > 0 then sec * 0.00044
+          when failed then 0
+          else coalesce(public.guard_est_swap_usd(
+            case when steps is null or jsonb_typeof(steps) = 'null' then 80 else public.guard_num(steps) end,
+            case when batch is null or jsonb_typeof(batch) = 'null' then 1 else public.guard_num(batch) end), 0)
+        end;
+        return run + case when by_wf then 0 else greatest(coalesce(public.guard_num(p -> 'promptMeta' -> 'usd'), 0), 0) end;
+      end if;
+      if p_mode is not distinct from 'upscale' or (p -> 'upscale' is not null and jsonb_typeof(p -> 'upscale') <> 'null') then
+        return 0;
+      end if;
+      return (case when by_wf then 0 else greatest(coalesce(public.guard_num(p -> 'analysisUsd'), 0), 0) end) + sec * 0.00044;
+    end $function$
+    
+app_spend_status(uuid) | CREATE OR REPLACE FUNCTION public.app_spend_status(p_user uuid)
+     RETURNS jsonb
+     LANGUAGE plpgsql
+     STABLE
+     SET search_path TO 'public'
+    AS $function$
+    declare
+      cap numeric;
+      t   jsonb;
+    begin
+      select app_daily_cap_usd into cap from public.profiles where id = p_user;
+      t := public.app_spend_today(p_user, now());
+      return t || jsonb_build_object('cap_usd', coalesce(cap, 25.00));
+    end $function$
+    
+app_spend_today(uuid,timestamp with time zone) | CREATE OR REPLACE FUNCTION public.app_spend_today(p_user uuid, p_now timestamp with time zone)
+     RETURNS jsonb
+     LANGUAGE plpgsql
+     STABLE
+     SET search_path TO 'public'
+    AS $function$
+    declare
+      day_start   timestamptz := date_trunc('day', p_now at time zone 'UTC') at time zone 'UTC';
+      rows_usd    numeric;
+      steps_usd   numeric;
+      settled_usd numeric;
+      open_usd    numeric;
+    begin
+      select coalesce(sum(public.app_row_usd(g.status, g.mode, g.params)), 0) into rows_usd
+        from public.generations g
+       where g.user_id = p_user and g.created_at >= day_start;
+      select coalesce(sum(greatest(s.usd, 0)
+               + case when s.kind = 'llm' then greatest(coalesce(public.guard_num(s.outputs -> 'usd'), 0), 0) else 0 end), 0)
+        into steps_usd
+        from public.workflow_steps s
+       where s.user_id = p_user and s.finished_at >= day_start and s.generation_id is null
+         and (s.kind = 'llm' or s.usd > 0);
+      select coalesce(sum(c.usd), 0) into settled_usd
+        from public.app_spend_claims c
+       where c.user_id = p_user and c.settled_at is not null and c.settled_at >= day_start;
+      select coalesce(sum(c.usd), 0) into open_usd
+        from public.app_spend_claims c
+       where c.user_id = p_user and c.released_at is null and c.settled_at is null and c.expires_at > p_now;
+      return jsonb_build_object('spent_usd', round(rows_usd + steps_usd + settled_usd, 6), 'open_usd', round(open_usd, 6));
+    end $function$
+    
+characters_agency_names_clean() | CREATE OR REPLACE FUNCTION public.characters_agency_names_clean()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    declare
+      n text;
+      out_names text[] := '{}';
+    begin
+      foreach n in array coalesce(new.agency_names, '{}') loop
+        n := btrim(n);
+        if n is null or n = '' then continue; end if;
+        if char_length(n) > 80 then
+          raise exception using errcode = '23514', message = format('agency name "%s…" is over 80 characters', left(n, 40));
+        end if;
+        if not exists (select 1 from unnest(out_names) x where lower(x) = lower(n)) then
+          out_names := out_names || n;
+        end if;
+      end loop;
+      new.agency_names := out_names;
+      return new;
+    end $function$
+    
+characters_agency_names_sync() | CREATE OR REPLACE FUNCTION public.characters_agency_names_sync()
+     RETURNS trigger
+     LANGUAGE plpgsql
+     SECURITY DEFINER
+     SET search_path TO 'public'
+    AS $function$
+    declare
+      clash record;
+    begin
+      select c.name_lower, c.character_id into clash
+        from public.character_agency_names c
+       where c.user_id = new.user_id
+         and c.character_id <> new.id
+         and c.name_lower in (select lower(x) from unnest(new.agency_names) x)
+       limit 1;
+      if found then
+        raise exception using errcode = '23505',
+          message = format('agency name "%s" is on another character', clash.name_lower),
+          detail = clash.character_id::text;
+      end if;
+      delete from public.character_agency_names where character_id = new.id;
+      insert into public.character_agency_names (user_id, name_lower, character_id)
+        select new.user_id, lower(x), new.id from unnest(new.agency_names) x;
+      return null;
+    end $function$
+    
+claim_app_spend(uuid,numeric,text,text,integer) | CREATE OR REPLACE FUNCTION public.claim_app_spend(p_user uuid, p_usd numeric, p_what text, p_ref text, p_ttl_seconds integer)
+     RETURNS jsonb
+     LANGUAGE plpgsql
+     SET search_path TO 'public'
+    AS $function$
+    declare
+      cap    numeric;
+      ts     timestamptz;
+      t      jsonb;
+      spent  numeric;
+      opened numeric;
+      cid    uuid;
+      ttl    int := least(greatest(coalesce(p_ttl_seconds, 600), 60), 3600);
+    begin
+      if p_usd is null or p_usd < 0 then
+        return jsonb_build_object('ok', false, 'reason', 'bad_estimate');
+      end if;
+      -- every app claim of this user waits here for the one before it (released at commit)
+      perform pg_advisory_xact_lock(hashtextextended('claim_app_spend:' || p_user::text, 0));
+      select app_daily_cap_usd into cap from public.profiles where id = p_user;
+      cap := coalesce(cap, 25.00);
+      ts := clock_timestamp(); -- after the wait: the claims committed meanwhile are visible below
+      t := public.app_spend_today(p_user, ts);
+      spent  := (t ->> 'spent_usd')::numeric;
+      opened := (t ->> 'open_usd')::numeric;
+      if spent + opened + p_usd > cap + 0.000000001 then
+        return jsonb_build_object('ok', false, 'reason', 'cap', 'cap_usd', cap, 'spent_usd', spent, 'open_usd', opened);
+      end if;
+      insert into public.app_spend_claims (user_id, usd, what, ref, created_at, expires_at)
+      values (p_user, p_usd, left(coalesce(p_what, ''), 80), left(p_ref, 200), ts, ts + make_interval(secs => ttl))
+      returning id into cid;
+      -- housekeeping: this user's claims older than a week go (open ones stopped counting long ago; settled ones are days old)
+      delete from public.app_spend_claims where user_id = p_user and created_at < ts - interval '7 days';
+      return jsonb_build_object('ok', true, 'reason', null, 'claim_id', cid, 'cap_usd', cap, 'spent_usd', spent,
+        'open_usd', round(opened + p_usd, 6));
+    end $function$
+    
+claim_spend(uuid,uuid,numeric,integer) | CREATE OR REPLACE FUNCTION public.claim_spend(p_user uuid, p_token uuid, p_usd numeric, p_in_flight_delta integer)
+     RETURNS jsonb
+     LANGUAGE plpgsql
+     SET search_path TO 'public'
+    AS $function$
+    declare
+      t      record;
+      ts     timestamptz;
+      spent  numeric;
+      flying int;
+      delta  int := greatest(coalesce(p_in_flight_delta, 0), 0);
+      cid    uuid;
+      facts  jsonb;
+    begin
+      if p_usd is null or p_usd < 0 then
+        return jsonb_build_object('ok', false, 'reason', 'bad_estimate');
+      end if;
+      if delta > 100 then
+        return jsonb_build_object('ok', false, 'reason', 'bad_delta');
+      end if;
+      -- every claim of this user waits here for the one before it (released at commit)
+      perform pg_advisory_xact_lock(hashtextextended('claim_spend:' || p_user::text, 0));
+      select id, daily_usd_cap, max_in_flight, paused, revoked_at into t
+        from public.api_tokens where id = p_token and user_id = p_user
+        for update;
+      if not found or t.revoked_at is not null then
+        return jsonb_build_object('ok', false, 'reason', 'no_token');
+      end if;
+      ts := clock_timestamp(); -- after the wait: the claims committed meanwhile are visible to the statements below
+      spent  := public.guard_spent_today(p_user, p_token, ts);
+      flying := public.guard_in_flight(p_user, ts);
+      facts := jsonb_build_object(
+        'cap_usd', t.daily_usd_cap, 'spent_usd', spent,
+        'cap_left_usd', case when t.daily_usd_cap is null then null else greatest(0, t.daily_usd_cap - spent) end,
+        'in_flight', flying, 'max_in_flight', t.max_in_flight);
+      if t.paused then
+        return facts || jsonb_build_object('ok', false, 'reason', 'paused');
+      end if;
+      if delta > 0 and t.max_in_flight is not null and flying + delta > t.max_in_flight then
+        return facts || jsonb_build_object('ok', false, 'reason', 'in_flight');
+      end if;
+      if t.daily_usd_cap is not null and spent + p_usd > t.daily_usd_cap + 0.000000001 then
+        return facts || jsonb_build_object('ok', false, 'reason', 'cap');
+      end if;
+      insert into public.spend_claims (user_id, token_id, usd, jobs, created_at, expires_at)
+      values (p_user, p_token, p_usd, delta, ts, ts + interval '6 minutes')
+      returning id into cid;
+      -- housekeeping: this user's claims older than a week go (they stopped counting after 6 min)
+      delete from public.spend_claims where user_id = p_user and created_at < ts - interval '7 days';
+      return jsonb_build_object(
+        'ok', true, 'reason', null, 'claim_id', cid,
+        'cap_usd', t.daily_usd_cap, 'spent_usd', round(spent + p_usd, 6),
+        'cap_left_usd', case when t.daily_usd_cap is null then null else greatest(0, round(t.daily_usd_cap - spent - p_usd, 6)) end,
+        'in_flight', flying + delta, 'max_in_flight', t.max_in_flight);
+    end $function$
+    
+confirm_credit_payment(uuid,text) | CREATE OR REPLACE FUNCTION public.confirm_credit_payment(p_txn uuid, p_payment_id text)
+     RETURNS boolean
+     LANGUAGE plpgsql
+     SECURITY DEFINER
+     SET search_path TO 'public'
+    AS $function$
+    declare v_user uuid; v_credits int; n int;
+    begin
+      update public.credit_transactions
+         set status = 'confirmed', confirmed_at = now(), provider_payment_id = p_payment_id
+       where id = p_txn and status = 'pending'
+       returning user_id, credits into v_user, v_credits;
+      get diagnostics n = row_count;
+      if n = 0 then return false; end if;                 -- duplicate webhook or unknown txn → no-op
+      update public.profiles set credits = credits + v_credits where id = v_user;
+      return true;
+    end; $function$
+    
+create_client(text,text,integer,text) | CREATE OR REPLACE FUNCTION public.create_client(p_username text, p_password text, p_credits integer DEFAULT 20, p_email_domain text DEFAULT 'clients.realstagram.ai'::text)
+     RETURNS uuid
+     LANGUAGE plpgsql
+     SECURITY DEFINER
+     SET search_path TO 'public'
+    AS $function$
+    declare v_user uuid := gen_random_uuid();
+            v_email text;
+    begin
+      if p_username !~ '^[a-z0-9._-]{2,32}$' then
+        raise exception 'username must match ^[a-z0-9._-]{2,32}$ (lowercase)';
+      end if;
+      if length(p_password) < 6 then
+        raise exception 'password must be at least 6 characters';
+      end if;
+      if p_email_domain is null or p_email_domain !~ '^[a-z0-9-]+(\.[a-z0-9-]+)+$' then
+        raise exception 'email domain must be a lower-case domain like clients.example.com';
+      end if;
+      v_email := p_username || '@' || p_email_domain;
+    
+      insert into auth.users
+        (instance_id, id, aud, role, email, encrypted_password,
+         email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
+         created_at, updated_at,
+         confirmation_token, recovery_token, email_change, email_change_token_new)
+      values
+        ('00000000-0000-0000-0000-000000000000', v_user, 'authenticated', 'authenticated',
+         v_email, extensions.crypt(p_password, extensions.gen_salt('bf')),
+         now(), '{"provider":"email","providers":["email"]}', '{}',
+         now(), now(), '', '', '', '');
+    
+      insert into auth.identities
+        (id, provider_id, user_id, identity_data, provider,
+         last_sign_in_at, created_at, updated_at)
+      values
+        (gen_random_uuid(), v_user::text, v_user,
+         jsonb_build_object('sub', v_user::text, 'email', v_email, 'email_verified', true),
+         'email', now(), now(), now());
+    
+      -- the on_auth_user_created trigger has made the profile; finish it
+      update public.profiles
+        set username = p_username, credits = p_credits
+        where id = v_user;
+    
+      return v_user;
+    end; $function$
+    
+deduct_credits(uuid,integer) | CREATE OR REPLACE FUNCTION public.deduct_credits(p_user uuid, p_amount integer)
+     RETURNS boolean
+     LANGUAGE plpgsql
+     SECURITY DEFINER
+     SET search_path TO 'public'
+    AS $function$
+    declare n int;
+    begin
+      update public.profiles set credits = credits - p_amount
+        where id = p_user and credits >= p_amount;
+      get diagnostics n = row_count;
+      return n > 0;
+    end; $function$
+    
+grant_credits(uuid,integer) | CREATE OR REPLACE FUNCTION public.grant_credits(p_user uuid, p_amount integer)
+     RETURNS integer
+     LANGUAGE plpgsql
+     SECURITY DEFINER
+     SET search_path TO 'public'
+    AS $function$
+    declare new_balance int;
+    begin
+      update public.profiles set credits = credits + p_amount
+        where id = p_user
+        returning credits into new_balance;
+      if new_balance is null then
+        raise exception 'no profile for user %', p_user;
+      end if;
+      return new_balance;
+    end; $function$
+    
+guard_claim_open(uuid,uuid,timestamp with time zone,timestamp with time zone,timestamp with time zone) | CREATE OR REPLACE FUNCTION public.guard_claim_open(p_user uuid, p_claim uuid, p_expires timestamp with time zone, p_released timestamp with time zone, p_now timestamp with time zone)
+     RETURNS boolean
+     LANGUAGE sql
+     STABLE
+     SET search_path TO 'public'
+    AS $function$
+      select p_released is null
+         and p_expires > p_now
+         and not exists (select 1 from public.generations g
+                          where (g.params -> 'via' ->> 'claim') = p_claim::text and g.user_id = p_user)
+         and not exists (select 1 from public.workflow_runs r
+                          where (r.params -> 'via' ->> 'claim') = p_claim::text and r.user_id = p_user)
+    $function$
+    
+guard_est_swap_usd(numeric,numeric) | CREATE OR REPLACE FUNCTION public.guard_est_swap_usd(p_steps numeric, p_batch numeric)
+     RETURNS numeric
+     LANGUAGE sql
+     IMMUTABLE
+     SET search_path TO 'public'
+    AS $function$
+      select case
+        when p_steps is null or p_batch is null or p_batch <= 0 then 0
+        else greatest(0, case
+          when least(80, greatest(20, p_steps)) <= 60
+            then 0.043 + (least(80, greatest(20, p_steps)) - 40) * (0.054 - 0.043) / 20
+          else 0.054 + (least(80, greatest(20, p_steps)) - 60) * (0.064 - 0.054) / 20
+        end) * p_batch
+      end
+    $function$
+    
+guard_in_flight(uuid,timestamp with time zone) | CREATE OR REPLACE FUNCTION public.guard_in_flight(p_user uuid, p_now timestamp with time zone)
+     RETURNS integer
+     LANGUAGE plpgsql
+     STABLE
+     SET search_path TO 'public'
+    AS $function$
+    declare
+      rows_n  int;
+      claim_n int;
+    begin
+      select (count(*) filter (where g.mode is distinct from 'carousel' or coalesce(g.params -> 'carousel' ->> 'id', '') = ''))
+           + (count(distinct g.params -> 'carousel' ->> 'id')
+                filter (where g.mode = 'carousel' and coalesce(g.params -> 'carousel' ->> 'id', '') <> ''))
+        into rows_n
+        from public.generations g
+       where g.user_id = p_user and g.status in ('pending', 'processing') and g.created_at >= p_now - interval '24 hours';
+      select coalesce(sum(c.jobs), 0) into claim_n
+        from public.spend_claims c
+       where c.user_id = p_user and c.jobs > 0 and c.released_at is null and c.expires_at > p_now
+         and public.guard_claim_open(c.user_id, c.id, c.expires_at, c.released_at, p_now);
+      return coalesce(rows_n, 0) + coalesce(claim_n, 0);
+    end $function$
+    
+guard_num(jsonb) | CREATE OR REPLACE FUNCTION public.guard_num(v jsonb)
+     RETURNS numeric
+     LANGUAGE sql
+     IMMUTABLE
+     SET search_path TO 'public'
+    AS $function$
+      select case
+        when v is null then null
+        when jsonb_typeof(v) = 'number' then (v #>> '{}')::numeric
+        when jsonb_typeof(v) = 'string'
+             and btrim(v #>> '{}') ~ '^[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?$' then btrim(v #>> '{}')::numeric
+        else null
+      end
+    $function$
+    
+guard_row_usd(text,text,jsonb) | CREATE OR REPLACE FUNCTION public.guard_row_usd(p_status text, p_mode text, p_params jsonb)
+     RETURNS numeric
+     LANGUAGE plpgsql
+     IMMUTABLE
+     SET search_path TO 'public'
+    AS $function$
+    declare
+      p      jsonb := coalesce(p_params, '{}'::jsonb);
+      failed boolean := p_status is not distinct from 'failed';
+      steps  jsonb := p -> 'swap' -> 'steps';
+      batch  jsonb := p -> 'swap' -> 'batch';
+      sec    numeric;
+      run    numeric;
+    begin
+      if p_mode is not distinct from 'swap' or (steps is not null and jsonb_typeof(steps) <> 'null') then
+        sec := greatest(coalesce(public.guard_num(p -> 'gpuSeconds'), 0), 0);
+        run := case
+          when sec > 0 then sec * 0.00044
+          when failed then 0
+          else public.guard_est_swap_usd(
+            case when steps is null or jsonb_typeof(steps) = 'null' then 80 else public.guard_num(steps) end,
+            case when batch is null or jsonb_typeof(batch) = 'null' then 1 else public.guard_num(batch) end)
+        end;
+        return run + greatest(coalesce(public.guard_num(p -> 'promptMeta' -> 'usd'), 0), 0);
+      end if;
+      if p_mode is not distinct from 'upscale' or (p -> 'upscale' is not null and jsonb_typeof(p -> 'upscale') <> 'null') then
+        return case when failed then 0 else greatest(coalesce(public.guard_num(p -> 'atlasUsd'), 0), 0) end;
+      end if;
+      -- a Wan video, a model run, a carousel slide — and anything else a token made
+      return (case when failed then 0 else greatest(coalesce(public.guard_num(p -> 'atlasUsd'), 0), 0) end)
+           + greatest(coalesce(public.guard_num(p -> 'analysisUsd'), 0), 0)
+           + greatest(coalesce(public.guard_num(p -> 'gpuSeconds'), 0), 0) * 0.00044;
+    end $function$
+    
+guard_spent_today(uuid,uuid,timestamp with time zone) | CREATE OR REPLACE FUNCTION public.guard_spent_today(p_user uuid, p_token uuid, p_now timestamp with time zone)
+     RETURNS numeric
+     LANGUAGE plpgsql
+     STABLE
+     SET search_path TO 'public'
+    AS $function$
+    declare
+      day_start   timestamptz := date_trunc('day', p_now at time zone 'UTC') at time zone 'UTC';
+      rows_usd    numeric;
+      steps_usd   numeric;
+      claim_usd   numeric;
+      settled_usd numeric;
+    begin
+      select coalesce(sum(public.guard_row_usd(g.status, g.mode, g.params)), 0) into rows_usd
+        from public.generations g
+       where g.user_id = p_user and g.created_at >= day_start and (g.params -> 'via' ->> 'token') = p_token::text;
+      select coalesce(sum(s.usd), 0) into steps_usd
+        from public.workflow_steps s
+       where s.user_id = p_user and s.via_token = p_token::text and s.created_at >= day_start
+         and s.generation_id is null and s.usd > 0;
+      select coalesce(sum(c.usd), 0) into claim_usd
+        from public.spend_claims c
+       where c.user_id = p_user and c.token_id = p_token and c.created_at >= day_start
+         and public.guard_claim_open(c.user_id, c.id, c.expires_at, c.released_at, p_now);
+      select coalesce(sum(c.usd), 0) into settled_usd
+        from public.spend_claims c
+       where c.user_id = p_user and c.token_id = p_token and c.settled_at is not null and c.settled_at >= day_start;
+      return round(rows_usd + steps_usd + claim_usd + settled_usd, 6);
+    end $function$
+    
+handle_new_user() | CREATE OR REPLACE FUNCTION public.handle_new_user()
+     RETURNS trigger
+     LANGUAGE plpgsql
+     SECURITY DEFINER
+     SET search_path TO 'public'
+    AS $function$
+    begin
+      insert into public.profiles (id) values (new.id);
+      return new;
+    end; $function$
+    
+refund_credits(uuid,integer) | CREATE OR REPLACE FUNCTION public.refund_credits(p_user uuid, p_amount integer)
+     RETURNS void
+     LANGUAGE plpgsql
+     SECURITY DEFINER
+     SET search_path TO 'public'
+    AS $function$
+    begin
+      update public.profiles set credits = credits + p_amount where id = p_user;
+    end; $function$
+    
+release_app_spend(uuid,uuid) | CREATE OR REPLACE FUNCTION public.release_app_spend(p_user uuid, p_claim uuid)
+     RETURNS jsonb
+     LANGUAGE plpgsql
+     SET search_path TO 'public'
+    AS $function$
+    begin
+      update public.app_spend_claims set released_at = clock_timestamp()
+       where id = p_claim and user_id = p_user and released_at is null and settled_at is null;
+      return jsonb_build_object('released', found);
+    end $function$
+    
+release_spend(uuid,uuid) | CREATE OR REPLACE FUNCTION public.release_spend(p_user uuid, p_claim uuid)
+     RETURNS jsonb
+     LANGUAGE plpgsql
+     SET search_path TO 'public'
+    AS $function$
+    begin
+      update public.spend_claims set released_at = clock_timestamp()
+       where id = p_claim and user_id = p_user and released_at is null;
+      return jsonb_build_object('released', found);
+    end $function$
+    
+rls_auto_enable() | CREATE OR REPLACE FUNCTION public.rls_auto_enable()
+     RETURNS event_trigger
+     LANGUAGE plpgsql
+     SECURITY DEFINER
+     SET search_path TO 'pg_catalog'
+    AS $function$
+    DECLARE
+      cmd record;
+    BEGIN
+      FOR cmd IN
+        SELECT *
+        FROM pg_event_trigger_ddl_commands()
+        WHERE command_tag IN ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
+          AND object_type IN ('table','partitioned table')
+      LOOP
+         IF cmd.schema_name IS NOT NULL AND cmd.schema_name IN ('public') AND cmd.schema_name NOT IN ('pg_catalog','information_schema') AND cmd.schema_name NOT LIKE 'pg_toast%' AND cmd.schema_name NOT LIKE 'pg_temp%' THEN
+          BEGIN
+            EXECUTE format('alter table if exists %s enable row level security', cmd.object_identity);
+            RAISE LOG 'rls_auto_enable: enabled RLS on %', cmd.object_identity;
+          EXCEPTION
+            WHEN OTHERS THEN
+              RAISE LOG 'rls_auto_enable: failed to enable RLS on %', cmd.object_identity;
+          END;
+         ELSE
+            RAISE LOG 'rls_auto_enable: skip % (either system schema or not in enforced list: %.)', cmd.object_identity, cmd.schema_name;
+         END IF;
+      END LOOP;
+    END;
+    $function$
+    
+settle_app_spend(uuid,uuid,numeric) | CREATE OR REPLACE FUNCTION public.settle_app_spend(p_user uuid, p_claim uuid, p_usd numeric)
+     RETURNS jsonb
+     LANGUAGE plpgsql
+     SET search_path TO 'public'
+    AS $function$
+    begin
+      update public.app_spend_claims set usd = greatest(coalesce(p_usd, 0), 0), settled_at = clock_timestamp()
+       where id = p_claim and user_id = p_user and released_at is null and settled_at is null;
+      return jsonb_build_object('settled', found);
+    end $function$
+    
+settle_spend(uuid,uuid,numeric) | CREATE OR REPLACE FUNCTION public.settle_spend(p_user uuid, p_claim uuid, p_usd numeric)
+     RETURNS jsonb
+     LANGUAGE plpgsql
+     SET search_path TO 'public'
+    AS $function$
+    begin
+      -- released too: a settled claim is no longer OPEN (guard_claim_open), it is counted as settled (guard_spent_today)
+      update public.spend_claims
+         set usd = greatest(coalesce(p_usd, 0), 0), settled_at = clock_timestamp(), released_at = clock_timestamp()
+       where id = p_claim and user_id = p_user and released_at is null and settled_at is null;
+      return jsonb_build_object('settled', found);
+    end $function$
+    
+trending_copy_reserve(integer,integer) | CREATE OR REPLACE FUNCTION public.trending_copy_reserve(p_want integer, p_cap integer)
+     RETURNS jsonb
+     LANGUAGE plpgsql
+     SET search_path TO 'public'
+    AS $function$
+    declare
+      d     timestamptz := date_trunc('day', now(), 'UTC');
+      r     record;
+      g     int;
+      n     int := 0;
+    begin
+      if p_want is null or p_want < 1 then
+        return jsonb_build_object('granted', 0, 'used', 0, 'cap_hit_now', false);
+      end if;
+      insert into public.trending_sync (kind, started_at, finished_at, copies_queued) values ('copies', d, now(), 0) on conflict do nothing;
+      select id, copies_queued into r from public.trending_sync where kind = 'copies' and started_at = d for update;
+      g := greatest(0, least(p_want, coalesce(p_cap, 0) - r.copies_queued));
+      update public.trending_sync set copies_queued = copies_queued + g, finished_at = now() where id = r.id;
+      if g < p_want then
+        insert into public.trending_sync (kind, started_at, finished_at, copies_queued, error)
+        values ('copy_cap', d, now(), r.copies_queued + g,
+                format('the daily copy cap (%s trending-copy runs per UTC day) was reached at %s — later copies wait for the next day (the next view / walk asks again)', p_cap, to_char(now() at time zone 'UTC', 'HH24:MI "UTC"')))
+        on conflict do nothing;
+        get diagnostics n = row_count;
+      end if;
+      return jsonb_build_object('granted', g, 'used', r.copies_queued + g, 'cap_hit_now', n > 0);
+    end $function$
+    
+
+## triggers (3)
+auth.users | on_auth_user_created | CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION handle_new_user()
+characters | characters_agency_names_clean | CREATE TRIGGER characters_agency_names_clean BEFORE INSERT OR UPDATE OF agency_names ON public.characters FOR EACH ROW EXECUTE FUNCTION characters_agency_names_clean()
+characters | characters_agency_names_sync | CREATE TRIGGER characters_agency_names_sync AFTER INSERT OR UPDATE OF agency_names, user_id ON public.characters FOR EACH ROW EXECUTE FUNCTION characters_agency_names_sync()
+
+## realtime publication (6)
+public | generations
+public | profiles
+public | reviews
+public | workflow_runs
+public | workflow_steps
+public | workflows
+
+## cron jobs (2)
+purge-cron-log | 20 3 * * * | True | delete from cron.job_run_details where end_time < now() - interval '2 days'
+workflows-tick | * * * * * | True | 
+          select net.http_post(
+            url := 'https://www.realstagram.ai/api/workflows/tick',
+            headers := jsonb_build_object(
+              'Content-Type', 'application/json',
+              'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'workflows_tick_secret' limit 1)
+            ),
+            body := '{"source": "cron"}'::jsonb,
+            timeout_milliseconds := 150000
+          );
+        
+
+## vault secret names (1)
+workflows_tick_secret

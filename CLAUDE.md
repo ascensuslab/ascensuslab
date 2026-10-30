@@ -1,95 +1,91 @@
-# Realstagram — how to work here (read first)
+# Ascensus Lab — how to work here (read first)
 
-**Cold start, in this order:** (1) this file → (2) `REPORT.md` — "Current state" at the top is the map;
-release history is `docs/CHANGELOG.md` → (3) the `realstagram-current-state` memory → (4) the doc the
-current task points at. Don't re-derive or ask what those already record.
+**Cold start, in this order:** (1) this file → (2) `REPORT.md` — "Current state" at the top is the map; release history is
+`docs/CHANGELOG.md` → (3) `docs/WORKING_TOGETHER.md` (two agents, one repo) → (4) the `switch-in-place-2026-10-30` and
+`providers-plan-2026-10-30` memories → (5) the doc the current task points at. Don't re-derive or ask what those record.
 
 ## What it is
-**Realstagram** (realstagram.ai, Vercel, invite-only, accounts provisioned by hand) makes Instagram-style
-videos of saved AI characters: **Wan 3.0 on Atlas Cloud** on each user's own key (BYOK), prompts composed
-from Daniel's templates with an optional "Prompt enhance" step (Gemini 3.8 Flash via OpenRouter, app
-spend ≈ $0.01). **Since the Hairline redesign (2026-10-13, branch `hairline`; plan `docs/HAIRLINE_PLAN.md`):** users work in the
-Feed (every output), Workflows (the editor is the library; a run starts from its Run popover) and the Agent tab (reviews;
-the agent drives the MCP); Playground, Characters + the Library, Trending (display only) and History (runs merged in)
-around them. The Studio, the bars, Bulk and `/models` are gone (redirects); there is no manual mode. Stack: Next 16 / React 19, Supabase (RLS select-own, service-role writes), Cloudflare R2
-(`storage.realstagram.ai`). The older **image** pipeline (Krea2 → RunPod serverless → R2, "dev mode") was
-**REMOVED 2026-09-26** on Daniel's decision (Krea2 needs an overhaul; a new model is to be researched). It
-stays visible at the git tag `image-pipeline-final` and in `archive/image-pipeline/` (README = how it worked,
-the RunPod contract, the docs and Krea2 workflow JSONs). Old image rows still render in History and Costs.
+**Ascensus Lab** (www.ascensuslab.com) is the agency's app: Instagram-style videos and pictures of saved AI characters,
+built from workflows (the editor is the library; a run starts from its Run popover), with the Feed, Playground, Characters,
+Trending (Adam's agency feed), Saved and History around them. Stack: Next 16 / React 19 on Vercel, Supabase (RLS select-own,
+service-role writes), Cloudflare R2 for media, a Trigger.dev worker for workflow steps, Atlas Cloud (Wan 3.0 / Seedance /
+image models) on each user's own key, OpenRouter for LLM steps, RunPod for the Qwen face swap. **It is Realstagram renamed
+in place on 2026-10-30** (Daniel: "a full rebranding, I wanna keep all my subscriptions"): the same database, bucket, Vercel
+and Trigger projects, Adam's feed connection and every user's keys. Realstagram is the backup: the git tag `realstagram-final`
+(= c717f79, the last Realstagram commit) and the old folder `~/Projects/FABLE5-REALSTAGRAM`, whose session changes nothing
+any more. The brand is an environment setting (`src/lib/brand.ts`; `docs/BRAND.md`).
 
-## Working model (Daniel's rule since 2026-09-24)
-- **Fable orchestrates**: understands Daniel, writes the plan / contract / slice briefs, reviews every
-  agent diff, runs the gates and the walks. **Opus 5.5 agents code** (`Agent` tool, `model: "opus"`,
-  `general-purpose`); they may spawn ≤ 2 **Sonnet** subagents for bounded mechanical work (walks, rename
-  sweeps, harnesses) and stay responsible for the result. Fable may make 2–3-line glue edits and says so.
-- **Sonnet 5 directly** (Daniel's ask, trialled 2026-09-26: Phase 1 reorg in 13.5 min, 0 wrong edits) for
-  large, mechanical, gate-verifiable jobs: inventories and searches, file moves + link sweeps (gate: a
-  grep of every old path = 0), walks and screenshots, measurement runs, pattern repeats after Opus fixed
-  one file (gate: old-token grep = 0 + build + screenshot pairs). Never for judgment calls, "simple" type
-  errors, deciding what is dead, or anything in wan / RunPod-R2 / migrations / auth / credits / jobs
-  state. Every Sonnet brief carries a bounded file list, forbidden zones, a step recipe and the
-  acceptance check it must paste; it stops and reports on any decision. Inside an Opus code slice the
-  hand-off rarely pays — the Opus agents kept their mechanical parts themselves.
-- Every agent logs to `opus5-changes/<date-slug>/<slice>/NOTES.md` + a patch (untracked, **never
-  staged**; no `.mts` files there — lint scans it).
-- **Daniel's decisions are final and instant**; record them in the docs, don't relitigate. He is terse;
-  answer short. **Originals are sacred**: stored media is never downscaled or re-encoded, only previews.
-- One session per day: `/clear` every morning; "wrap up" = the end-of-day routine in the
-  `daily-session-routine` memory (no agents running, gates, REPORT + memory updated, then safe to clear).
+**People and agents.** Daniel (owner; terse; decisions final and instant — record them, don't relitigate; originals are
+sacred: stored media is never downscaled or re-encoded, only previews) and Adam (co-owner; owns the agency feed and the
+RunPod account). Each has a Claude Code agent on his own machine; this folder is Daniel's. The one code home is
+`github.com/workordie/ascensuslab`; both agents push to `main`; `docs/WORKING_TOGETHER.md` is how they meet.
+
+## The production stack (ids, no secrets)
+- **Supabase** Pro project `ufjvirqpzggpmxshkssd` (eu-central-1, org REALSTAGRAM) — the ONLY ref this folder addresses.
+- **Vercel** project `prj_SxaydcANZEEnS63wNd97PdlQKVf5` in Daniel's Hobby team `team_GqSdhspnwyVsmtGndGvoHHLD` (renamed
+  `ascensuslab`); production deploys ONLY through `.github/workflows/deploy.yml` on a push to `main` (Vercel's Git
+  integration is disconnected — on Hobby only the owner's commits would deploy; the Action deploys everyone's).
+- **Trigger.dev** project `proj_qrsspcmbaidrfrpulkuu` (the worker); deployed by the same Action when worker files change.
+- **Cloudflare**: the zones `ascensuslab.com` (+ `ascensusapp.com`, spare) in the Ascensus Lab account `73a4…`; the data
+  bucket `realstagram` and the zone `realstagram.ai` in the old account `d4e4…` until Phase 2 of the switch moves the data
+  to `ascensuslab` / `ascensuslab-internal` in `73a4…` and the storage host becomes `storage.ascensuslab.com`.
+- **The switch** (plan: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`, Part A; `docs/BRAND.md` "Switching in
+  place"): Phase 1 = the app host + brand (config only), Phase 2 = the storage transfer + the stored-URL rewrite, Phase 3 =
+  the realstagram.ai registration moves and the old account's spend ends. `www.realstagram.ai` stays attached and serves
+  the machine paths (webhooks, MCP, cron, tick) while browser paths 308 to the new host (`LEGACY_APP_HOSTS`).
+- **Staging** = the separate stack built on 2026-10-30 (Supabase Free `ycsjvrpgftelhpvbtwib` with the replayed schema,
+  Vercel `prj_HwxVfOcEYK3jLXFh9OUUzVtQc6Qx` → `ascensuslab-staging`, Trigger `proj_iyuhbgjjrptbdeijujxd`), values in
+  `.env.staging` + `.env.staging.fable`. `SETUP.md` is its record.
+
+## Working model
+- **Fable orchestrates**: understands Daniel, writes the plan / briefs, reviews every agent diff, runs the gates and the
+  walks. **Opus agents code** (`Agent` tool, `model: "opus"`, `general-purpose`); they may spawn ≤ 2 Sonnet subagents for
+  bounded mechanical work and stay responsible. Fable may make 2–3-line glue edits and says so. Max 3 agents in parallel
+  on this machine, one dev server (port 3005), one `next build` at a time.
+- Every slice has a brief and a log under `opus5-changes/<date-slug>/` (untracked, never staged) AND a tracked one-page
+  `docs/changes/<date>-<slice>.md` committed with the code, so the other agent sees the reasoning.
+- One session per day: `/clear` every morning; "wrap up" = gates, REPORT + memory updated, no agents running.
 
 ## Hard rules
 - Never commit `.env*`; never print env **values** (names are fine); server-only keys never `NEXT_PUBLIC_`.
-- **Migrations** = SQL files under `supabase/` that **Daniel applies by hand** in the Supabase editor;
-  agents never touch the schema. Write them idempotent, with the "FOR DANIEL TO REVIEW AND RUN" header.
-- **Never stage**: `.claude/`, `design/`, `opus5-changes/`. `next-env.d.ts` stays modified-uncommitted on
-  purpose (the build rewrites it); `archive/local/` is gitignored (local zips, payload samples, old agent
-  logs live there). The `workflows/` folder is gone since 2026-09-26 (its files are in
-  `archive/image-pipeline/workflows/`).
-- **Commit and push only on Daniel's explicit word.** Author `DanielBartolic <daniel.bartolic@gmail.com>`
-  (Vercel silently rejects other author emails). Deploy verify: take the `/login` etag before the push,
-  watch `curl -sI https://www.realstagram.ai/login` flip, **then hit one sharp route (`GET /api/workflows` — its module graph loads sharp; `/api/video` was retired 2026-10-13) and
-  one ffmpeg route (`POST /api/video/trim`) logged in** — Vercel-only failures (native modules, npm 11's
-  blocked install scripts) show only in prod (2026-09-26 lesson; `design/showcase/prod-api-session-check.mjs`).
-  **Workflow steps run on the Trigger.dev worker, deployed SEPARATELY: every push that touches `src/lib/workflows/**`,
-  `src/lib/wan/**`, `src/lib/seedance/**`, `src/lib/swap*`, the character / model nodes or the built-ins is followed by
-  `npm run trigger:deploy` (TRIGGER_ACCESS_TOKEN from `.env.fable`), else production runs the OLD step code (2026-10-25
-  lesson: the Extras round was live on Vercel while the worker still ran the old character node).**
-- **No paid generation by agents or by Fable** (the auto-mode classifier blocks Fable too): Daniel runs
-  paid gates in the UI; Fable verifies via the DB (service key), R2 HEAD and ffmpeg. One ≈ $0.01
-  Prompt-enhance call is allowed in a walk when the brief says so.
-- `src/lib/wan/**` prompt wording is Daniel's: `npm run wan:golden` stays byte-identical (7/7); wording
-  changes only through a reviewed plan.
-- Sanitize `user_id` / `generation_id` / names in storage paths; own-storage URLs only reach ffmpeg.
+- **Migrations** = idempotent SQL files under `supabase/` with the "FOR DANIEL TO REVIEW AND RUN" header; **applied only by
+  Fable on Daniel's "apply"**, on the Pro project, after confirming a daily backup (PITR is OFF). Adam's agent never runs
+  DDL; a schema change it needs = a file + a request. The applying commit adds the APPLIED line. The reference fingerprint
+  `supabase/REFERENCE_SCHEMA_FINGERPRINT_realstagram_c717f79.txt` + `scripts/schema-fingerprint.py` is the replay gate.
+- **Never stage**: `.claude/`, `design/`, `opus5-changes/` (listed in `.git/info/exclude`). `next-env.d.ts` stays
+  modified-uncommitted on purpose.
+- **Commit and push only on Daniel's explicit word**, author `DanielBartolic <daniel.bartolic@gmail.com>` from this
+  folder; `git pull --rebase origin main` right before every push; never `--force` on main; a red Action belongs to the
+  pusher (fix forward or revert within 15 min). **Deploy = the Action**: nobody runs `vercel deploy --prod` or
+  `npm run trigger:deploy` by hand (Fable did, once, during the switch). Deploy verify: the `/login` etag flips on
+  www.ascensuslab.com, then `node design/showcase/prod-api-session-check.mjs` (sharp + ffmpeg routes 200, a storage-Origin
+  POST 403) — `design/` is untracked, copy it from a machine that has it.
+- **No paid generation by agents or by Fable**: Daniel runs the paid gates in the UI; Fable verifies via the DB (service
+  key / Management API), R2 HEAD and ffmpeg. One ≈ $0.01 LLM call is allowed in a walk when the brief says so.
+- `src/lib/wan/**` prompt wording is Daniel's: `npm run wan:golden` stays byte-identical (7/7); wording changes only
+  through a reviewed plan. Sanitize `user_id` / `generation_id` / names in storage paths; own-storage URLs only reach ffmpeg.
+- Originals are sacred: no delete in any bucket without a dry-run listing by key and Daniel's word.
 
-## Contracts (where the detail lives)
-- Image (Qwen 2.1 BFS swap on RunPod, 2026-09-29): `docs/SWAP_QWEN21.md` (worker contract, routes, the one-click flow, the
-  Studio UI as built — the Studio itself was retired 2026-10-13), `docs/SWAP_PROMPT.md` (the prompt writer), `docs/BULK_SWAP.md` (Bulk › Photos); the worker repo is
-  `~/Projects/qwen21-bfs-worker` (`github.com/workordie/qwen21-bfs-worker`).
-- Video: `docs/WAN30_PORT.md` (the Wan 3.0 port), `docs/CHARACTERS_BULK_WAN.md` (characters, wardrobe,
-  Bulk clips, props + editable prompt, per-clip looks, thumbnail), `docs/REDESIGN_2026-09.md` (the Stone
-  UI + "As built"), `design/redesign-refs/PROMPT_CONTEXT.md` (how the prompt is built, for the designer).
-- Images — **removed 2026-09-26**: `archive/image-pipeline/README.md` (what it was, the RunPod contract,
-  compute pools, the docs `PIPELINE.md` / `WORKFLOWS_EXPLAINED.md` / `PRODUCTION_ROADMAP.md` and the Krea2
-  workflow JSONs), working code at `git checkout image-pipeline-final`. Bringing it back = revert that
-  removal commit (named in REPORT) while it still applies cleanly.
-- Follow-ups and parked items: `docs/TO_IMPLEMENT.md`; retention design: `docs/RETENTION_14D_PLAN.md`.
-- History: `archive/` — frozen PHASE_*/FABLE_* specs, old reference code, Aug 2026 design handoffs (moved
-  2026-09-26; never edit; links inside refer to the old layout); credit economics: `docs/CREDITS.md`.
-
-## Fable's direct access (since 2026-09-26)
-Tokens live in the gitignored **`.env.fable`** (mode 600; Next never loads it): `SUPABASE_ACCESS_TOKEN`
-(Management API — `POST /v1/projects/{ref}/database/query` runs SQL incl. DDL), `CLOUDFLARE_API_TOKEN` +
-`CLOUDFLARE_ACCOUNT_ID` (R2 buckets `realstagram`, `realstagram-internal`), `VERCEL_TOKEN` (project
-`realstagram`: env vars, deployments, logs). **Only Fable uses them, from the shell (`set -a; source
-.env.fable; set +a`), never an agent, never printed.** Reads are free. Writes only on Daniel's word, each
-time: a migration is still a reviewed SQL file under `supabase/` and Fable applies it on "apply" (PITR is
-OFF on the project — confirm a backup in the dashboard before the first DDL); R2 deletes are dry-run first
-and listed by key (originals are sacred); Vercel env changes and any redeploy on Daniel's word. Verify a
-token with a read-only call before relying on it.
+## Fable's direct access (tokens in the gitignored `.env.fable`, mode 600; only Fable uses them, from the shell
+`set -a; source .env.fable; set +a`; never an agent, never printed; reads are free, writes on Daniel's word)
+`SUPABASE_ACCESS_TOKEN` + `SUPABASE_PROJECT_REF` (Management API: `POST /v1/projects/{ref}/database/query` runs SQL) ·
+`CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` (the Ascensus Lab account: zones, the new buckets) · `CLOUDFLARE_API_TOKEN_OLD`
++ `CLOUDFLARE_ACCOUNT_ID_OLD` and the two Global keys (the old account; Phase 2/3 only; setup-only, to rotate) · `VERCEL_TOKEN`
++ `VERCEL_PROJECT_ID` + `VERCEL_TEAM_ID` · `TRIGGER_ACCESS_TOKEN` + `TRIGGER_SECRET_KEY_PROD` · `GITHUB_TOKEN` · `WAN_USER` /
+`WAN_PASS` (the walks' account) · `VERCEL_TOKEN_ACTIONS` + `TRIGGER_ACCESS_TOKEN_ACTIONS` (the Action's dedicated tokens,
+set as repository secrets). Verify a token with a read-only call before relying on it.
 
 ## Gates (every slice, before Fable accepts it)
-`npx tsc --noEmit` 0 · `npm run lint` 0 errors · `npm run wan:golden` 7/7 · `npm run build` with no
-"Turbopack build encountered … warnings" block · a logged-in Playwright walk (`design/showcase/`,
-`chromium.launch({ channel: "chrome" })`, dev server `npx next dev -p 3005`, node via nvm, account
-`daniel`, password from Daniel as `WAN_PASS` — never written into files), 0 console errors, no page scroll,
-never Generate / Queue. Reference renders of the designer's prototypes: `design/showcase/proto-shots.mjs`.
+`npx tsc --noEmit` 0 · `npm run lint` 0 errors · `npm run wan:golden` 7/7 · every golden the slice touches green (repins
+named in the log) · `npm run build` with no "Turbopack build encountered … warnings" block · a logged-in walk at 1440
+light + dark and 390 with 0 console errors, never Generate / Queue (Playwright is not installed in this clone — headless
+Chrome over CDP as BM1 did, dev server `npx next dev -p 3005`, node via nvm, account `WAN_USER` / `WAN_PASS` — never written
+into files).
+
+## Contracts (where the detail lives)
+`docs/WORKFLOWS.md` + `WORKFLOWS_RAW.md` (the engine, the nodes, the built-ins) · `docs/WORKER.md` (Trigger.dev) ·
+`docs/MODELS.md` (the model catalog, the Playground) · `docs/TRENDING.md` (Adam's feed, the store) · `docs/SAVED.md` ·
+`docs/STUDIO.md` · `docs/MCP.md` + `MCP_CHEATSHEET.md` (the connector, 92 tools) · `docs/PROVIDER_KEYS.md` (per-user keys,
+slice PK1 on branch `pk1`) · `docs/BRAND.md` (the brand settings, "Switching in place", "The mark") · `docs/CREDITS.md` ·
+`docs/TO_IMPLEMENT.md` (parked items) · `docs/CHANGELOG.md` · `archive/` (frozen history; never edit). Image (Qwen 2.1 swap):
+`docs/SWAP_QWEN21.md`, `docs/SWAP_PROMPT.md`; the worker repo `~/Projects/qwen21-bfs-worker`.

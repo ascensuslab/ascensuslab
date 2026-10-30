@@ -1,23 +1,34 @@
-// The cross-site request refusal (H1 lockdown, 2026-10-24 — security audit S2's chain). PURE (the middleware runs it on
-// the edge; scripts/hardening-golden.mts pins it).
+// The cross-site request refusal (H1 lockdown, 2026-10-24 — security audit S2's chain) and the legacy-host redirect (LH1,
+// 2026-10-30). PURE (the middleware runs them on the edge; scripts/hardening-golden.mts pins them).
 //
-// The session cookies are SameSite=Lax and storage.realstagram.ai is the SAME SITE as the app, so a page there (or any
-// site, through a no-preflight text/plain POST) could act as a signed-in victim. Every /api/* request whose method
-// changes something (not GET / HEAD / OPTIONS) must therefore come from the app itself:
-//   - an Origin header, when present, must be one of the app's own origins (production: https://www.realstagram.ai
-//     and https://realstagram.ai; elsewhere — dev, a preview — also the request's own origin). "null" is refused.
+// The session cookies are SameSite=Lax. The storage host (BRAND.storageUrl) normally sits on a subdomain of the app's
+// own domain — the SAME SITE as the app (docs/BRAND.md "The storage-subdomain rule") — so a page there (or any site,
+// through a no-preflight text/plain POST) could act as a signed-in victim. During a host switch the storage host may sit
+// on another domain for a while (2026-10-30: the app on www.ascensuslab.com, storage still on storage.realstagram.ai) —
+// it is then cross-site, which the rule refuses anyway. Every /api/* request whose method changes something (not GET /
+// HEAD / OPTIONS) must therefore come from the app itself:
+//   - an Origin header, when present, must be one of the app's own origins (production: the brand's app URL and its
+//     apex — brand.ts appOrigins(); elsewhere — dev, a preview — also the request's own origin). "null" is refused.
 //   - no Origin but a Sec-Fetch-Site header: it must be "same-origin" or "none" (a typed URL / a bookmark).
-//     "same-site" is REFUSED: storage.realstagram.ai is same-site.
+//     "same-site" is REFUSED: a storage subdomain is same-site.
 //   - neither header (node scripts, curl, server-to-server): taken — a browser always sends one of them on a write.
 // The machine paths authenticate by signature / bearer / token, never by cookie, so they are exempt: the webhooks,
 // the agency's trending push, the MCP, Vercel Cron and pg_cron's tick (the middleware's own public list).
 // Answer: 403 { error: "cross-site request refused" }.
+//
+// LH1 (docs/BRAND.md "Switching in place"): a request on a LEGACY app host (LEGACY_APP_HOSTS, server env, a comma list —
+// 2026-10-30: www.realstagram.ai and realstagram.ai while that domain stays attached) is 308-redirected to the same path
+// and query on the brand's app URL — bookmarks and old links land on the new host — EXCEPT the machine paths, which the
+// old host keeps SERVING: Atlas / RunPod callbacks carry the base URL fixed at submit (and never follow a redirect), the
+// agency's push and the MCP connectors users already configured name the old host. The middleware asks first, before
+// the cross-site rule and the session.
 
 import { appOrigins } from "@/lib/brand";
 
 /** the production origins (www and the apex both reach the app) — BR1 (2026-10-29): from the brand (brand.ts appOrigins:
- *  NEXT_PUBLIC_APP_URL's origin + its apex; Realstagram: https://www.realstagram.ai and https://realstagram.ai). The
- *  same-site rule below assumes the storage host is a subdomain of the app's domain (docs/BRAND.md). */
+ *  NEXT_PUBLIC_APP_URL's origin + its apex; with no brand env: https://www.realstagram.ai and https://realstagram.ai).
+ *  Refusing "same-site" below covers a storage host on a subdomain of the app's domain; a storage host on another
+ *  domain is cross-site and refused as well (docs/BRAND.md). */
 export const APP_ORIGINS: readonly string[] = appOrigins();
 export const CROSS_SITE_REFUSED = "cross-site request refused";
 
@@ -68,4 +79,28 @@ export function crossSiteRefusal(req: {
     return s === "same-origin" || s === "none" ? null : CROSS_SITE_REFUSED;
   }
   return null;
+}
+
+/** LH1 — where a request on a legacy app host goes: null = serve it here (not a legacy host, a machine path, or a
+ *  malformed app URL); else the same path + query on appUrl's origin (the middleware answers 308). `host` is the Host
+ *  header, compared lower-cased without its port; `legacyHosts` are bare hosts (LEGACY_APP_HOSTS split on ","). The app's
+ *  own host never redirects, even if listed (no loop). */
+export function legacyHostRedirect(host: string | null, url: URL, legacyHosts: readonly string[], appUrl: string): URL | null {
+  if (!host || legacyHosts.length === 0) return null;
+  const bare = (h: string) => h.trim().toLowerCase().replace(/:\d+$/, "");
+  const h = bare(host);
+  if (!h || !legacyHosts.some((l) => bare(l) === h)) return null;
+  if (isMachineApiPath(url.pathname)) return null;
+  let app: URL;
+  try {
+    app = new URL(appUrl);
+  } catch {
+    return null;
+  }
+  if (app.hostname.toLowerCase() === h) return null;
+  // set on a URL of the app's origin, never parsed from the path: a path like "//evil.example/x" stays a path
+  const out = new URL(app.origin);
+  out.pathname = url.pathname;
+  out.search = url.search;
+  return out;
 }

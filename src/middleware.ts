@@ -1,13 +1,17 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { allowedOrigins, crossSiteRefusal } from "@/lib/crossSite";
+import { BRAND } from "@/lib/brand";
+import { allowedOrigins, crossSiteRefusal, legacyHostRedirect } from "@/lib/crossSite";
 
 // Refreshes the Supabase session cookie on every request and gates the app:
 // unauthenticated page loads redirect to /login; API routes answer 401 JSON.
+// LH1 (2026-10-30, docs/BRAND.md "Switching in place"): FIRST, a request on a legacy app host (LEGACY_APP_HOSTS, server
+// env, comma list; unset = none) is 308-redirected to the same path + query on BRAND.appUrl — except the machine paths
+// (crossSite.isMachineApiPath: webhooks, the trending push, the MCP, the crons, the tick), which the old host keeps serving.
 // H1 lockdown (2026-10-24, security audit S2 + scaling P6):
 //   - a write to /api/* (not GET / HEAD / OPTIONS) from another site is refused first, 403 { error: "cross-site request
-//     refused" } — src/lib/crossSite.ts (the Origin, else Sec-Fetch-Site; storage.realstagram.ai is same-site, so
-//     "same-site" is refused too); the machine paths below are exempt.
+//     refused" } — src/lib/crossSite.ts (the Origin, else Sec-Fetch-Site; a storage host on a subdomain of the app's
+//     domain is same-site, so "same-site" is refused too); the machine paths below are exempt.
 //   - the session is read with getClaims() (the JWT verified locally against the project's signing keys, cached; a
 //     symmetric-key project falls back to the Auth server, as getUser did) instead of getUser() (one Auth round trip per
 //     request). It refreshes an expiring session first, exactly as getUser did (both start from getSession()).
@@ -16,6 +20,10 @@ import { allowedOrigins, crossSiteRefusal } from "@/lib/crossSite";
 // middleware's is_active read keeps failing open (Daniel's Phase F choice).
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  const legacyHosts = (process.env.LEGACY_APP_HOSTS ?? "").split(",").map((h) => h.trim()).filter(Boolean);
+  const legacy = legacyHostRedirect(request.headers.get("host"), request.nextUrl, legacyHosts, BRAND.appUrl);
+  if (legacy) return NextResponse.redirect(legacy, 308);
 
   const refused = crossSiteRefusal({
     method: request.method,
