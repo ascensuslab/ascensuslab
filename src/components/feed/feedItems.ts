@@ -599,7 +599,7 @@ export function infoOf(it: FeedItem): LbRow[] {
   const key = isWanRow(row) ? wanAtlasUsd(row) / (isSwapJob(j) ? outputs : 1) : 0;
   const app = (isWanRow(row) ? wanAnalysisUsd(row) : rowUsd(row)) / (isSwapJob(j) ? outputs : 1);
   if (key > 0) rows.push({ label: "Cost", value: `≈ ${money(key)} · your key` });
-  else if (app > 0) rows.push({ label: "Cost", value: `≈ ${money(app)} · app` });
+  else if (app > 0) rows.push({ label: "Cost", value: `≈ ${money(app)} · your key` }); // PK1: the LLM / GPU money is the user's key's too
   if (it.url) rows.push({ label: "File", value: fileNameOf(it.url) });
   return rows;
 }

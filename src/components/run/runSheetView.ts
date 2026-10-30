@@ -550,7 +550,9 @@ function timesQty(qty: string, times: number): string {
 
 /** The run column's cost (CHANGES.md "Run column"): the big figure (what the key pays, else the whole), the note (the
  *  key step's tier · quantity × rate · your key — a list: "12 clips · 480p · auto length · your key"), and the app's
- *  line ("+ Gemini 3.8 Flash ≈ $0.01 · app" — `appName` from stepChips). No estimate yet: "—". */
+ *  line ("+ Gemini 3.8 Flash ≈ $0.01 · app" — `appName` from stepChips) — PK1 (2026-10-30): the LLM steps are on the
+ *  user's key too (estimate.ts puts them in paidUsd, llmUsd 0), so the app line only shows for an older estimate.
+ *  No estimate yet: "—". */
 export function costView(
   e: EstimateLike | null | undefined,
   opts: { items?: number; noun?: string; length?: string | null; appName?: string } = {},

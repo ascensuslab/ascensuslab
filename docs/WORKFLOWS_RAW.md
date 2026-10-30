@@ -20,7 +20,8 @@ the next prompt) is a SCRIPT node whose code is in the open. Nothing a built-in 
 reads and edits the same thing a person sees, and can build a workflow from scratch out of the same nodes.
 
 ## The node kinds after this change (the registry)
-- `llm` — ONE chat call. Fields = the request: `model` (the LLM catalog, named), `system` (text), `user` (text with `{{blanks}}`)
+- `llm` — ONE chat call, on the acting user's own OpenRouter key (PK1, 2026-10-30 — the Authorization header only, never in
+  the body or `request`; no key → 428 "No OpenRouter key on this account — add one in Costs › Keys."). Fields = the request: `model` (the LLM catalog, named), `system` (text), `user` (text with `{{blanks}}`)
   OR `parts` (an ordered list of `{ text }` / `{ file: <own-storage URL> }` for messages that interleave text and files —
   built by a script), `files` (attached after the text when `user` is used), `temperature`, `max_tokens`, `seed`,
   `response_format` (a JSON schema object, optional — an OpenRouter request field like the others), `reasoning`. Outputs:

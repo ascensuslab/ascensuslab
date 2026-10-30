@@ -328,7 +328,7 @@ check("G running: Sent as it reads · run 7a1f · only Wan 3.0 is paid; the prep
   "Sent as it reads · run 7a1f · only Wan 3.0 is paid; the prepared run is cancelled", "Sent as it reads · run 7a1f · only Wan 3.0 is paid",
 ]);
 check("G Prepare's button: Prepare / Prepare again, ≈ $0.01 / ≈ $0.05, the tooltip", [SV.STUDIO_COPY.prepare, SV.STUDIO_COPY.prepareAgain, SV.STUDIO_COPY.prepPrice, SV.STUDIO_COPY.prepTip("≈ $0.01")], [
-  "Prepare", "Prepare again", { wan: "≈ $0.01", seedance: "≈ $0.05" }, "Gemini watches the clip and writes the prompt and the settings · ≈ $0.01, paid by the app · never the video",
+  "Prepare", "Prepare again", { wan: "≈ $0.01", seedance: "≈ $0.05" }, "Gemini watches the clip and writes the prompt and the settings · ≈ $0.01 on your key · never the video",
 ]);
 // the renders
 state({ clip: null, characterId: ELENA, outfit: { mode: null, byHand: null } });
@@ -566,7 +566,7 @@ section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md
     priceOfState(D).breakdown, CV.carouselPriceOf({ n: 8, hasPhoto: false }).breakdown, CV.carouselPriceOf({ n: 0, hasPhoto: true }).breakdown, CV.carouselPriceOf({ n: 8, hasPhoto: true }).tip,
     CV.carouselPriceOf({ n: 8, hasPhoto: true, rate: 0.028 }).runPrice, CV.slideRateFromEstimate({ steps: [{ key: "read", kind: "llm", usd: 0.0009 }, { key: "edit", kind: "model", usd: 0.224 }] }, 8),
   ], [
-    "8 slides × $0.028 · Nano Banana 2 · on your key", "Pick a photo to see the price.", "Pick at least one style.", "Run · ⌘⏎ — 8 × $0.028 on your key, plus the read ≈ $0.004 (Gemini 3.8 Flash, paid by the app)", "≈ $0.23", 0.028,
+    "8 slides × $0.028 · Nano Banana 2 · on your key", "Pick a photo to see the price.", "Pick at least one style.", "Run · ⌘⏎ — 8 × $0.028 on your key, plus the read ≈ $0.004 (Gemini 3.8 Flash, on your key)", "≈ $0.23", 0.028,
   ]);
   check("R (QP1) the Carousel's count line quoted: \"8 slides × $0.028 · Nano Banana 2 · quoted on your key\", Run ≈ $0.23", [CV.carouselPriceOf({ n: 8, hasPhoto: true, rate: 0.028, quoted: true }).breakdown, CV.carouselPriceOf({ n: 8, hasPhoto: true, rate: 0.028, quoted: true }).runPrice, CV.slideQuotedFromEstimate({ steps: [{ key: "edit", kind: "model", quoted: true }] })], ["8 slides × $0.028 · Nano Banana 2 · quoted on your key", "≈ $0.23", true]);
   check("R the slot keys in plan order (\"now · 1\" …)", CV.plannedOf(CV.planOf(D)).map((s) => s.key).join(), "now · 1,now · 2,big · 1,big · 2,moment · 1,moment · 2,pro · 1,pro · 2");
@@ -596,7 +596,7 @@ section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md
   check("R the poses (§7.3): before Run the line; while reading (not drawn); after the read one row per slide, the declined one red", [
     CV.posesOf(null), CV.posesOf(readingR), (() => { const p = CV.posesOf(doneR); return p.kind === "lines" ? [p.sub, p.rows.length, p.rows[0], p.rows[5]] : p; })(), (() => { const p = CV.posesOf(runR); return p.kind === "lines" ? [p.sub, p.rows[2].tone, p.rows[3].tone] : p; })(),
   ], [
-    { kind: "wait", text: "Written when you run: Gemini 3.8 Flash reads the photo and writes one line per slide (≈ $0.004, paid by the app). They show here, next to their slide." },
+    { kind: "wait", text: "Written when you run: Gemini 3.8 Flash reads the photo and writes one line per slide (≈ $0.004, on your key). They show here, next to their slide." },
     { kind: "reading", sub: "Gemini 3.8 Flash · read · run 8d2a", text: "Gemini 3.8 Flash is reading the photo…" },
     ["8 lines · Gemini 3.8 Flash", 8, { key: "now · 1", text: "The hand slides to her cheek.", tone: "ink" }, { key: "moment · 2", text: "Pulls a sleeve over her hand and looks down. — declined, retry to try again", tone: "red" }],
     ["Gemini 3.8 Flash · read · run 8d2a", "ink", "mute"],
@@ -702,7 +702,7 @@ section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md
   const pplan = crender("carousel phone plan", true, "plan");
   check("R the phone's Plan tab (§9): Inputs ∣ Plan ∣ Stage (Plan lit), \"8 slides\" + Default · 4 × 2, four rows with the 44 targets (a 22 px box) and the 44 stepper, the phone's meanings, the poses line; the action bar: the breakdown + Run ≈ $0.23", [
     [...pplan.matchAll(/data-pane="(\w+)">(\w+)/g)].map((m) => m[2]).join(), /aria-selected="true" class="on" data-pane="plan"/.test(pplan), [...pplan.matchAll(/class="box44"/g)].length, [...pplan.matchAll(/class="sc-box big"/g)].length, [...pplan.matchAll(/class="sc-pstep"/g)].length,
-    text(pplan).includes("NowThe same moment, a breath later."), text(pplan).includes("MomentWhat she does a few seconds later."), text(pplan).includes("The poses are written when you run (Gemini 3.8 Flash, ≈ $0.004, paid by the app) and show under each slide on the Stage."),
+    text(pplan).includes("NowThe same moment, a breath later."), text(pplan).includes("MomentWhat she does a few seconds later."), text(pplan).includes("The poses are written when you run (Gemini 3.8 Flash, ≈ $0.004, on your key) and show under each slide on the Stage."),
     /data-action-bar="true"><span class="hl-glass up"[^>]*><\/span><span class="sc-pprice" data-price="true">8 slides × \$0\.028 · Nano Banana 2 · on your key<\/span><button[^>]*class="sv-prun sc"/.test(pplan), /Run<span class="p">≈ \$0\.23<\/span>/.test(pplan),
   ], ["Inputs,Plan,Stage", true, 4, 4, 4, true, true, true, true, true]);
   cstate({ photo, characterId: ELENA, runId: RUNC }, { runs: { [RUNC]: { startedAt: t0, view: view(8, { status: "done", declined: 5 }), sent: null, inSession: true, characterName: "Elena/Valentine" } } });
@@ -909,13 +909,13 @@ section("S the Image mode (ST3 — the brief §1)");
   // the price
   const pr = (steps: number, batch: number, o: { hasPhoto?: boolean; hasPrompt?: boolean; rate?: number | null } = {}) =>
     IV.imagePriceOf({ hasPhoto: o.hasPhoto ?? true, hasPrompt: o.hasPrompt ?? true, settings: { ...IV.DEFAULT_IMAGE_SETTINGS, steps, batch }, rate: o.rate ?? null });
-  check("S the price line at each steps / batch (pricing.ts per image × the batch, billed by the app — never \"on your key\"); Run ≈ the total; no photo; no prompt", [
+  check("S the price line at each steps / batch (pricing.ts per image × the batch — PK1: on the user's own key, \"your key\"); Run ≈ the total; no photo; no prompt", [
     IV.STEP_OPTIONS.map((s) => pr(s, 1).breakdown), [1, 2, 3].map((b) => pr(80, b).runPrice), pr(40, 2).breakdown, pr(80, 1, { hasPhoto: false }).breakdown, pr(80, 1, { hasPrompt: false }).breakdown,
     pr(80, 1).perImage === estSwapUsd(80, 1), pr(60, 3, { rate: 0.05 }).breakdown, IV.imageRateFromEstimate({ steps: [{ key: "write", kind: "llm", usd: 0.004 }, { key: "swap", kind: "gpu", usd: 0.128 }] }, 2),
   ], [
-    ["1 × 20 steps × $0.032 · Qwen 2.1 · billed by the app", "1 × 40 steps × $0.043 · Qwen 2.1 · billed by the app", "1 × 60 steps × $0.054 · Qwen 2.1 · billed by the app", "1 × 80 steps × $0.064 · Qwen 2.1 · billed by the app"],
-    ["≈ $0.06", "≈ $0.13", "≈ $0.19"], "2 × 40 steps × $0.043 · Qwen 2.1 · billed by the app", "Pick a photo to see the price.", "1 × 80 steps × $0.064 · Qwen 2.1 · billed by the app · Run needs a prompt", true,
-    "3 × 60 steps × $0.05 · Qwen 2.1 · billed by the app", 0.064,
+    ["1 × 20 steps × $0.032 · Qwen 2.1 · your key", "1 × 40 steps × $0.043 · Qwen 2.1 · your key", "1 × 60 steps × $0.054 · Qwen 2.1 · your key", "1 × 80 steps × $0.064 · Qwen 2.1 · your key"],
+    ["≈ $0.06", "≈ $0.13", "≈ $0.19"], "2 × 40 steps × $0.043 · Qwen 2.1 · your key", "Pick a photo to see the price.", "1 × 80 steps × $0.064 · Qwen 2.1 · your key · Run needs a prompt", true,
+    "3 × 60 steps × $0.05 · Qwen 2.1 · your key", 0.064,
   ]);
 
   // what Prepare and Run send
@@ -963,7 +963,7 @@ section("S the Image mode (ST3 — the brief §1)");
     { kind: "prepared", text: "Prepared with Qwen 2.1 · run 9b1c · $0.0031 · ", runId: RUNI, href: `/history/${RUNI}`, edited: true, notes: [] },
     [{ text: "A picture changed since Prepare: the prompt still describes the old one. Prepare again, or edit it.", ink: true }],
     { kind: "failed", head: "Not prepared", words: " — Write the prompt: Gemini declined. Nothing in the form changed.", runId: RUNI, href: `/history/${RUNI}` },
-    { kind: "running", text: "Sent as it reads · run 9b1c · only Qwen 2.1 is paid, by the app; the prepared run is cancelled" },
+    { kind: "running", text: "Sent as it reads · run 9b1c · only Qwen 2.1 is paid, on your key; the prepared run is cancelled" },
   ]);
 
   // the stage
@@ -1022,14 +1022,14 @@ section("S the Image mode (ST3 — the brief §1)");
     /aria-disabled="false"[^>]*data-prepare="true">[\s\S]*?Prepare<span class="p">≈ \$0\.01<\/span>/.test(ifilled), text(ifilled).includes("Prepare writes it from the photo, your notes and her pictures, or type your own."),
     [...ifilled.matchAll(/type="range" min="(\d+)" max="(\d+)" step="1"[^>]*data-steps="true" value="(\d+)"/g)].map((m) => `${m[1]}-${m[2]}@${m[3]}`), /data-steps="true" value="80"\/><span class="n">80<\/span>/.test(ifilled), /aria-checked="true" class="on" data-value="1">1</.test(ifilled),
     /data-seed="true"/.test(ifilled), /aria-expanded="false"[^>]*data-advanced="true"/.test(ifilled), /data-lut/.test(ifilled),
-    /data-price="true">1 × 80 steps × \$0\.064 · Qwen 2\.1 · billed by the app · Run needs a prompt</.test(ifilled), /aria-disabled="true"[^>]*data-run="true">[\s\S]*?Run<span class="p">≈ \$0\.06<\/span>/.test(ifilled),
+    /data-price="true">1 × 80 steps × \$0\.064 · Qwen 2\.1 · your key · Run needs a prompt</.test(ifilled), /aria-disabled="true"[^>]*data-run="true">[\s\S]*?Run<span class="p">≈ \$0\.06<\/span>/.test(ifilled),
   ], [true, true, ["40-80@80"], true, true, true, true, false, true, true]);
   istate({ photo: PHOTO, characterId: ELENA, picks: picksI, prompt: "PROMPT edited", prepared: prepd, settings: { ...IV.DEFAULT_IMAGE_SETTINGS, batch: 3, lut: 0.5 }, clothing: { mode: "pick", byHand: OUTFIT } });
   const iprep = irender("image prepared");
   check("S prepared: the prepared line (run 9b1c · $0.0031 · Open the run), Edited · Revert, the marked edit; Clothing Picked · Red dress (<image5>); Advanced open (LUT set); 3 × 80 · Run ≈ $0.19 on", [
     text(iprep).includes("Prepared with Qwen 2.1 · run 9b1c · $0.0031 · Open the run"), /data-edited="true">Edited/.test(iprep), /data-revert="true">Revert/.test(iprep), /<span class="mk"> edited<\/span>/.test(promptHtml("PROMPT edited", "PROMPT", {}, SV.STUDIO_COPY.emptySlot)),
     text(iprep).includes("Picked · Red dress"), /Clothing<\/span><span class="tok">&lt;image5&gt;/.test(iprep), /aria-expanded="true"[^>]*data-advanced="true"/.test(iprep), /data-lut="true"/.test(iprep),
-    /data-price="true">3 × 80 steps × \$0\.064 · Qwen 2\.1 · billed by the app</.test(iprep), /aria-disabled="false"[^>]*data-run="true">[\s\S]*?Run<span class="p">≈ \$0\.19<\/span>/.test(iprep),
+    /data-price="true">3 × 80 steps × \$0\.064 · Qwen 2\.1 · your key</.test(iprep), /aria-disabled="false"[^>]*data-run="true">[\s\S]*?Run<span class="p">≈ \$0\.19<\/span>/.test(iprep),
   ], [true, true, true, true, true, true, true, true, true, true]);
   istate({ photo: PHOTO, characterId: ELENA, picks: picksI, prompt: "P", runId: RUNI }, { session: [irun({ batch: 2 })] });
   const irunning = irender("image running");
@@ -1056,7 +1056,7 @@ section("S the Image mode (ST3 — the brief §1)");
   const iphoneP = irender("image phone prompt", true, "prompt");
   check("S the phone: Inputs ∣ Prompt ∣ Stage (Inputs lit), the action bar Prepare ≈ $0.01 + Run; the Prompt tab's settings rows and the price under them", [
     [...iphone.matchAll(/data-pane="(\w+)">(\w+)/g)].map((m) => m[2]).join(), /aria-selected="true" class="on" data-pane="inputs"/.test(iphone), /class="sv-pprep"[^>]*data-prepare="true">Prepare<span class="p">≈ \$0\.01<\/span>/.test(iphone),
-    /data-action-bar="true"><span class="hl-glass up"[^>]*><\/span><button[^>]*class="sv-pprep"[\s\S]*?class="sv-prun"/.test(iphone), /class="si-prow" data-setting="steps"/.test(iphoneP), text(iphoneP).includes("1 × 80 steps × $0.064 · Qwen 2.1 · billed by the app · Run needs a prompt"),
+    /data-action-bar="true"><span class="hl-glass up"[^>]*><\/span><button[^>]*class="sv-pprep"[\s\S]*?class="sv-prun"/.test(iphone), /class="si-prow" data-setting="steps"/.test(iphoneP), text(iphoneP).includes("1 × 80 steps × $0.064 · Qwen 2.1 · your key · Run needs a prompt"),
   ], ["Inputs,Prompt,Stage", true, true, true, true, true]);
   const iwords = JSON.stringify(IV.IMAGE_COPY);
   // AR2: the edit models' words run on the key — Qwen 2.1's (every other word, and the Qwen renders) never say it
@@ -1942,8 +1942,8 @@ section("AR2 the model switch (Qwen 2.1 · Nano Banana 2 · Grok Imagine Image 2
   ]);
   base({ model: "qwen" });
   const qhtml = renderToStaticMarkup(h(ImageMode as never, { phone: false } as never));
-  check("AR2 rendered back on Qwen 2.1: the face chip, the <imageN> tags, Steps / Batch / Seed, billed by the app", [
-    /data-face-needed/.test(qhtml), /data-slot="face" data-on="1"><span class="lab">Face<span class="tok">&lt;image2&gt;/.test(qhtml), /data-steps/.test(qhtml), /billed by the app/.test(qhtml), /data-edit-settings/.test(qhtml),
+  check("AR2 rendered back on Qwen 2.1: the face chip, the <imageN> tags, Steps / Batch / Seed, on your key (PK1)", [
+    /data-face-needed/.test(qhtml), /data-slot="face" data-on="1"><span class="lab">Face<span class="tok">&lt;image2&gt;/.test(qhtml), /data-steps/.test(qhtml), /· your key/.test(qhtml), /data-edit-settings/.test(qhtml),
   ], [true, true, true, true, false]);
   base({ model: "grok", extras: [{ url: `${PH}.x1.png`, name: "x1" }, { url: `${PH}.x2.png`, name: "x2" }] });
   const ghtml = renderToStaticMarkup(h(ImageMode as never, { phone: true, pane0: "inputs" } as never));

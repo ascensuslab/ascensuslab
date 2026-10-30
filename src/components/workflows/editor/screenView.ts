@@ -129,10 +129,11 @@ export function perOutput(est: Pick<RunEstimate, "usd" | "steps"> | null | undef
   if (one < 0.005) return `under $0.01 a ${noun}`;
   return `≈ ${money2(one)} a ${noun}`;
 }
-/** who pays: the user's key when any step bills it, else the app (an LLM, our GPU) */
+/** who pays: the user's key when any step bills it (PK1, 2026-10-30: every paid step — the LLM and the GPU too); "app"
+ *  only for an older estimate whose money is all the app's */
 export function payerWords(est: Pick<RunEstimate, "paidUsd" | "llmUsd" | "usd"> | null | undefined): "your key" | "app" | null {
   if (!est || !(est.usd > 0)) return null;
-  return est.paidUsd > 0 ? "your key" : "app";
+  return est.paidUsd > 0 || !(est.llmUsd > 0) ? "your key" : "app";
 }
 /** the toolbar's meta: "≈ $0.77 a clip · your key" (null = nothing to say) */
 export function metaLine(per: string | null, payer: string | null): string | null {

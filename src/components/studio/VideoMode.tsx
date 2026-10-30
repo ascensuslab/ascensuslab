@@ -28,7 +28,7 @@ import { favouritesFirst } from "@/components/playground/catalogView";
 import { CS_COPY, OUTFIT_MODES, clock, outfitWords, type OutfitMode } from "@/components/trending/copy/copyModel";
 import { STUDIO_MODELS, studioModelOf, type StudioKey, type StudioModel, type TokenSlot } from "@/components/studio/prepareView";
 import {
-  MAX_PROPS, SLOT_ROLES, STUDIO_COPY, THUMB_W, THUMB_W_PHONE, clipLinesOf, phoneTabsOf, priceOf, propLabelValid, quoteFromEstimate, rateFromEstimate, type RateQuote, refusalOf, sessionOf, settingsRows, slotMenuOf, slotRowOf,
+  MAX_PROPS, SLOT_ROLES, STUDIO_COPY, STUDIO_PROVIDERS, THUMB_W, missingProvidersOf, THUMB_W_PHONE, clipLinesOf, phoneTabsOf, priceOf, propLabelValid, quoteFromEstimate, rateFromEstimate, type RateQuote, refusalOf, sessionOf, settingsRows, slotMenuOf, slotRowOf,
   slotTokensOf, stageHasTwo, stageLightboxItemsOf, stageOf, statusOf, sentSecondsOf, outfitSigOf, videoExtrasOf, videoTokenThumbsOf, wanTokensOf, type PhonePane, type SettingRow, type StageRun,
 } from "@/components/studio/studioView";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
@@ -221,12 +221,13 @@ function useVideo() {
   const c = St.characterOf(d.characterId);
   const st = d.settings[m.key];
   const { rate, quote } = useRate(m, st.resolution, c?.id ?? null);
-  const { meta } = useKeyMeta();
+  const { meta, states } = useKeyMeta();
   const balance = useKeyBalance();
   const hasKey = meta ? meta.keys.length > 0 : true;
+  const missing = missingProvidersOf(states, STUDIO_PROVIDERS.video); // PK1: Prepare's analysis runs on the LLM key
   const hasPrompt = !!d.prompt.trim();
   const price = priceOf(m, { clipSeconds: d.clip ? d.clip.seconds : null, settings: st, rate, hasPrompt, quote });
-  const refusal = d.clip ? refusalOf(m, { hasKey, balance, usd: price.usd }) : null;
+  const refusal = d.clip ? refusalOf(m, { hasKey, balance, usd: price.usd, missing }) : null;
   const run = d.runId ? (s.session.find((r) => r.runId === d.runId) ?? null) : null;
   const running = run?.status === "running";
   const outfit = St.outfitChoiceOf(d);

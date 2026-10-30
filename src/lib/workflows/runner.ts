@@ -63,12 +63,8 @@
 //      it); pokeRun wakes too; (ii) a batch PARENT does not advance its admitted children inline — each is flipped
 //      queued → running (due now) and woken, so every item advances in its own task at once (a wake that fails → that
 //      child is advanced inline as in tick mode). The floors stay: with the worker's budget (NO_CLOCK_MS) they pass.
-// H2 (2026-10-24, spend caps — src/lib/appSpend.ts, docs/WORKFLOWS.md "Spend caps (H2)"): before an app-paid node (its
-// estimate on the RESOLVED inputs says paidBy "app": llm, gpu) starts, the step CLAIMS its worst case (worstUsd) of the
-// user's daily app budget (deps.appSpend.claim). Refused → the node never starts and the step fails with the cap's words
-// (`refused`: never retried; `onError: skip` skips it); refused only because other starts' claims are open, or the budget
-// unreadable → deferred (back to pending at its attempt, as E1's "too little time"). Whatever the start answered, the
-// claim is RELEASED once the step's writes are done (afterStart): the step's own row now carries the real cost.
+// H2's app spending cap (2026-10-24) is RETIRED (PK1, 2026-10-30 — docs/PROVIDER_KEYS.md): no step runs on an app key any
+// more (the llm and gpu nodes run on the user's own OpenRouter / RunPod keys), so nothing is claimed before a start.
 // Every write is conditional (status in …, attempt = the one read, lease_token = mine). Every error a step or a run
 // gets is WORKFLOW_WORDS', the node's own (never the provider's name), or this file's — a throw's message is scrubbed.
 // Dependencies (the pure core of slice EB, the registry of slice NN, the clock, the lease token) are injectable
@@ -78,7 +74,6 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cleanNote, noteParams } from "@/lib/jobNotes";
-import type { AppClaim } from "@/lib/appSpend";
 import { rowSpendUsd, SPEND_SELECT, type SpendRow } from "@/lib/mcp/guard";
 import {
   isTerminalStep,
@@ -122,12 +117,6 @@ export type RunnerDeps = {
   now: () => number;
   /** a fresh lease token */
   token: () => string;
-  /** H2 (2026-10-24): the app's daily cap — the claim an app-paid step (llm, gpu) takes before it starts, released once
-   *  the step's row carries the cost (src/lib/appSpend.ts; the goldens inject theirs) */
-  appSpend: {
-    claim: (admin: SupabaseClient, userId: string, node: Pick<NodeDef, "estimate" | "kind">, inputs: Obj, stepId: string, now: Date) => Promise<AppClaim>;
-    release: (admin: SupabaseClient, userId: string, claimId: string) => Promise<unknown>;
-  };
 };
 
 let defaultsOverride: Partial<RunnerDeps> | null = null;
@@ -158,10 +147,6 @@ export async function resolveRunnerDeps(given: Partial<RunnerDeps> = {}): Promis
     out.whenValue ??= resolve.whenValue;
   }
   if (!out.registry) out.registry = (await import("./nodes")).registry;
-  if (!out.appSpend) {
-    const app = await import("@/lib/appSpend");
-    out.appSpend = { claim: app.claimStepAppSpend, release: app.releaseAppSpend };
-  }
   return out as RunnerDeps;
 }
 
@@ -870,37 +855,17 @@ async function advanceSteps(
       const references = referencesFor(def, scope, inputs);
       if (references) ctx.extraParams = { ...ctx.extraParams, references };
     }
-    // H2: the app's daily cap — an app-paid step claims its worst case first (refused: the step fails with the words and
-    // is never retried; only others' starts in the way, or the budget unreadable: deferred like "too little time")
     let res: NodeStartResult;
-    let appClaimId: string | null = null;
-    let app: AppClaim;
     try {
-      app = await deps.appSpend.claim(admin, run.user_id, node, inputs, step.id, new Date(deps.now()));
+      res = await node.start(ctx, inputs);
     } catch (e) {
-      app = { ok: false, defer: true, error: `Today's app budget could not be checked (${scrubWords(errText(e))}), so nothing was sent — try again in a moment.` };
+      console.error(`workflow step ${row.id} (${row.kind}) threw:`, errText(e));
+      res = { ok: false, status: 500, error: scrubWords(errText(e)), transient: true };
     }
-    if (!app.ok) {
-      res = app.defer ? { ok: false, status: 429, error: app.error, deferred: true } : { ok: false, status: 402, error: app.error, refused: true };
-    } else {
-      appClaimId = app.claimId;
-      try {
-        res = await node.start(ctx, inputs);
-      } catch (e) {
-        console.error(`workflow step ${row.id} (${row.kind}) threw:`, errText(e));
-        res = { ok: false, status: 500, error: scrubWords(errText(e)), transient: true };
-      }
-    }
-    try {
-      return await afterStart(row, step, spec, node, attempt, res);
-    } finally {
-      // the step's row carries the cost now (an llm step's usd / outputs.usd, the GPU job's row) — or nothing was spent
-      if (appClaimId) await deps.appSpend.release(admin, run.user_id, appClaimId);
-    }
+    return afterStart(row, step, spec, node, attempt, res);
   };
 
-  /** what a start's answer does to its step (startNode's second half — H2 put it in its own function so the app claim is
-   *  released after every way out) */
+  /** what a start's answer does to its step (startNode's second half) */
   const afterStart = async (
     row: WorkflowStepRow,
     step: WorkflowStepRow,

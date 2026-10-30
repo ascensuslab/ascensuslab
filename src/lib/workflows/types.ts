@@ -409,16 +409,14 @@ export type OutputType = (typeof OUTPUT_TYPES)[number];
 export type NodeOutput = { key: string; type: OutputType; description?: string };
 /** a node's field: the models layer's FieldSpec (the form + validateInputs already handle it) + the runner's hint */
 export type NodeInput = FieldSpec & { widget?: Widget; dependsOn?: string[] };
-/** who pays: the user's key (paid rows), the app (LLM calls), nobody (pure) */
+/** who pays: the user's own key (every paid step since PK1, 2026-10-30 — the media models, the LLM calls, the GPU worker),
+ *  the app (no node answers it any more; kept for old estimates), nobody (pure) */
 export type PaidBy = "key" | "app" | "none";
 export type NodeEstimate = {
   usd: number;
   estimated: boolean;
   text: string;
   paidBy: PaidBy;
-  /** H2 (2026-10-24): the most this step can cost its payer — what the app's daily cap claims (src/lib/appSpend.ts);
-   *  absent = `usd`. The llm node: max_tokens or the ceiling, not the 1,024 the shown figure assumes. */
-  worstUsd?: number;
 };
 
 export type NodeCtx = {

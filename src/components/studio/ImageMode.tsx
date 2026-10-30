@@ -5,10 +5,10 @@
 // the mode row: inputs 360 (the photo — Carousel's picker, shared —, the character + Face · Body · Expressions · Solo ·
 // Full — AR1: each a choice, the selected thumb clicked again leaves the role out, the Face "needed by Qwen 2.1" —, Clothing
 // Pick… ∣ None, Extras ≤ 5, Notes, How it's made) ∣ the prompt 540 (Prepare ≈ $0.01, the status block, the prompt —
-// plain text, no @tokens —, the settings: Steps, Batch, Seed, Advanced LUT · Size; the price and Run, billed by the app)
+// plain text, no @tokens —, the settings: Steps, Batch, Seed, Advanced LUT · Size; the price and Run, on the user's key — PK1)
 // ∣ the stage (the photo as "The original", her version(s) beside it, the session strip). Phone: Inputs ∣ Prompt ∣ Stage,
 // the action bar Prepare + Run above the tab bar. The state and the calls: useImage.ts; the words and the rules:
-// imageView.ts. Only Prepare (cents, the app's) and Run (the swap, the app's GPU) spend — both pressed.
+// imageView.ts. Only Prepare (cents, the LLM key's) and Run (the swap, the user's GPU key) spend — both pressed.
 // AR2 (2026-10-24): the Model section (Video's seg, two by two — Qwen 2.1 · Nano Banana 2 · Grok Imagine Image 2.0 · GPT
 // Image 2, favourites first, Qwen the default): on an edit model every reference is a choice (the Face too), the
 // pictures' cap and tags are the model's, the settings are its schema's (Video's `sv-set` selects), the price is the
@@ -31,7 +31,7 @@ import { useModelFavourites } from "@/components/playground/useFavourites";
 import { favouritesFirst } from "@/components/playground/catalogView";
 import Sheet from "@/components/shell/Sheet";
 import { useAmbient } from "@/components/shell/Ambient";
-import { STUDIO_COPY, type PhonePane } from "@/components/studio/studioView";
+import { STUDIO_COPY, STUDIO_PROVIDERS, missingProvidersOf, providerKeyRefusal, type PhonePane } from "@/components/studio/studioView";
 import { photoLinesOf } from "@/components/studio/carouselView";
 import {
   BATCH_OPTIONS, CLOTHING_MODES, IMAGE_COPY, IMAGE_DEFAULTS, IMAGE_MODEL, IMAGE_ROLES, LUT_RANGE, SIZE_RANGE, STEP_RANGE, advancedEdited, clothingLineOf, clothingOf, imageSlotsOf, imageTokenThumbs,
@@ -135,9 +135,11 @@ function useImage() {
   const cloth = clothingOf(d.clothing, def);
   const rate = useSwapRate(m.edit ? null : (d.photo?.url ?? null), c?.id ?? null, d.settings.steps, d.settings.batch, s.rates);
   const quote = useEditQuote(m.edit, d.photo?.url ?? null, c?.id ?? null, m.edit ? d.edit[m.edit.key] : undefined, s.quotes);
-  const { meta } = useKeyMeta();
+  const { meta, states } = useKeyMeta();
   const balance = useKeyBalance();
   const hasKey = meta ? meta.keys.length > 0 : true;
+  // PK1: the swap runs on the LLM key (the writer) + the GPU key; an edit model on the media key + the LLM key
+  const missing = missingProvidersOf(states, m.edit ? STUDIO_PROVIDERS.edit : STUDIO_PROVIDERS.swap);
   const hasPrompt = !!d.prompt.trim();
   // EX1: her extras toggled on count with the hand-added ones
   const extrasN = d.herExtras.length + d.extras.length;
@@ -146,7 +148,7 @@ function useImage() {
   const price = m.edit
     ? editPriceOf({ m: m.edit, chosen: d.edit[m.edit.key], hasPhoto: !!d.photo, hasPrompt, pictures: Math.min(count, m.max), quote })
     : { ...imagePriceOf({ hasPhoto: !!d.photo, hasPrompt, settings: d.settings, rate }), quoted: false, tip: IMAGE_COPY.runTip };
-  const refusal = m.edit && d.photo ? editRefusalOf(m.label, { hasKey, balance, usd: price.usd }) : null;
+  const refusal = !d.photo ? null : m.edit ? editRefusalOf(m.label, { hasKey, balance, usd: price.usd, missing }) : providerKeyRefusal(missing);
   const run = d.runId ? (s.session.find((r) => r.runId === d.runId) ?? null) : null;
   const running = run?.status === "running";
   const edited = !!d.prepared && d.prompt !== d.prepared.text;

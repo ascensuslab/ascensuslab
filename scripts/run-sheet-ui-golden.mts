@@ -256,11 +256,11 @@ check("C a switch input of another widget, a step reference, a non-LLM step: not
   gateOf({ key: "a", kind: "llm", when: "$inputs.go" }, [{ key: "go", widget: "enhance" }])?.key,
 ], [false, false, false, false, "go"]);
 const analyze = byKey(VIDEO, "analyze");
-check("C the video's switch input: its own words", [analyze.label, analyze.note, analyze.widget], ["Analyze the clip with Gemini", "one Gemini call · ≈ $0.01 · app", "enhance"]);
+check("C the video's switch input: its own words", [analyze.label, analyze.note, analyze.widget], ["Analyze the clip with Gemini", "one Gemini call · ≈ $0.01 · your key", "enhance"]);
 check("C the switch card: the label · the model, the note's money, the note's words", switchCard(analyze, VIDEO.steps, LLM), {
   title: "Analyze the clip with Gemini",
   model: "Gemini 3.8 Flash",
-  cost: "≈ $0.01 · app",
+  cost: "≈ $0.01 · your key",
   explainer: "One Gemini call",
 });
 check("C a switch with a description and no note: the description, no cost", switchCard({ key: "go", widget: "enhance", label: "Write the caption with Claude", description: "One call reads the clip." }, [{ key: "w", kind: "llm", when: "$inputs.go", with: { model: "anthropic/claude-sonnet-5.5" } }], LLM), {

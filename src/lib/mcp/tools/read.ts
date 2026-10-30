@@ -708,7 +708,7 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
         "One job (a video, image, upscale, carousel slide or model run). id = its uuid, 4+ hex of it, an output id (\"5e35/c-005\") or a " +
         "single-output run's id. Compact by default: {id, short_id, status (queued | running | done | failed), kind, model, label, " +
         "output_urls (every output, in order), poster (a video's still), cost (key_usd = the owner's key; analysis_usd / prompt_usd = " +
-        "Gemini; swap_usd = the app's GPU), error, character_id, created_at, completed_at, sent ({at, by, name} | null), note, " +
+        "Gemini; swap_usd = the GPU — all on the owner's own keys), error, character_id, created_at, completed_at, sent ({at, by, name} | null), note, " +
         "workflow_run {run_id, item_index}}. full: true adds the prompt that shipped, settings, references, via, settled_by, notes' " +
         "pairs, a swap's raw_urls, a model run's inputs and the whole Job. Status is as stored: reconcile (or wait_for_job) asks the " +
         "provider for news. Free, reads only.",

@@ -14,6 +14,9 @@
 //   D  estimateLlmUsd: the token rule pinned on a fixture model, the defaults, a per-call price, a free model, an
 //      unknown id, DEFAULT_LLM by default, junk inputs, purity; the default's estimate = the rule × its live prices
 //   E  client-safe: llmCatalog.ts imports nothing but its two JSON files
+//   F  every model runs (moved here from spendcap:golden, retired with the app's daily cap — PK1, 2026-10-30): the
+//      catalog has no run gate (Daniel, 2026-10-25: "any model can be run"); max_tokens up to 200,000 (the step's bound
+//      and the field's); H2's worst-case helpers are gone with the cap
 //   npm run workflows:catalog-golden     exit 0 = all passed; otherwise the failures, exit 1
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -200,6 +203,21 @@ const listable = snapshot.models.filter((m) => !m.imageOutput && m.modalities.ou
   check("E llmCatalog.ts imports only its two JSON files (no node:, no server module)",
     eq(imports, ['import snapshotJson from "./llm.snapshot.json";', 'import curatedJson from "./llm-curated.json";']) && !/\brequire\(|process\.|node:/.test(src), show(imports));
   check("E the catalog never fetches", fetchCalls.length === 0 && !/\bfetch\(/.test(src));
+}
+
+// ── F. every model runs (from spendcap:golden A1–A3, PK1) ───────────────────────────────────────────────────────
+{
+  const c = cat as Record<string, unknown>;
+  check("F1 the catalog has no run gate (Daniel, 2026-10-25: \"any model can be run\")",
+    ["isRunnableLlm", "isCuratedLlm", "llmNotRunnable", "runnableLlmProblems", "SYSTEM_PINNED_LLMS"].every((k) => !(k in c)));
+  const { llmNode, llmFieldProblems } = await import("@/lib/workflows/nodes/llm");
+  check("F2 max_tokens: 200,000 passes, 200,001 is refused in words",
+    llmFieldProblems({ user: "x", max_tokens: 200000 }).length === 0 &&
+      llmFieldProblems({ user: "x", max_tokens: 200001 }).some((p) => p.field === "max_tokens" && p.message === "max_tokens must be a whole number from 1 to 200000."),
+    show(llmFieldProblems({ user: "x", max_tokens: 200001 })));
+  check("F3 the field's bound is 200,000", llmNode.inputs.find((f) => f.name === "max_tokens")?.max === 200000);
+  check("F4 H2's worst-case helpers are gone with the app's daily cap (PK1)", ["worstLlmUsd", "worstAnyCuratedLlmUsd", "LLM_ASSUMED_MAX_TOKENS"].every((k) => !(k in c)) &&
+    !("worstUsd" in llmNode.estimate({ user: "x" })) && llmNode.estimate({ user: "x" }).paidBy === "key");
 }
 
 console.log(`\n${fails.length ? `FAILED ${fails.length}` : "OK"} — ${pass}/${pass + fails.length} passed`);

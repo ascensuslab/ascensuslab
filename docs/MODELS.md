@@ -124,6 +124,11 @@ Every user- and agent-facing string: "on your Atlas key" → "on your key"; Cost
 `remove_key` (docs/MCP.md updated), every tool description and refusal text, the Agent page's copy. Gate: a grep of
 the components, the (app) pages and the MCP tool files for the provider's name finds only imports, internal
 identifiers and the key link.
+**PK1 (2026-10-30 — `docs/PROVIDER_KEYS.md`, Daniel's decision 1 "names quiet"):** with a key per provider the names come
+back where the user needs them — Costs › Keys' sections (Atlas Cloud · OpenRouter · RunPod), the key dialog's title, the
+no-key words ("No OpenRouter key on this account — add one in Costs › Keys.", the run route's 428 `missing`, the MCP's
+`no_openrouter_key:` / `no_runpod_key:`) and Costs' per-provider split. The media key's MCP code stays `no_key`, the MCP key
+tools' `provider` argument never names it (absent = the media key), and the engine's other words keep the scrub.
 
 ## 4. Gates
 tsc 0 · lint 0 · `wan:golden` 7/7 byte for byte · every existing golden green · `models:golden`, `models:run-golden`,

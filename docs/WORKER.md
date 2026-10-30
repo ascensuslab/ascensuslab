@@ -65,11 +65,12 @@ checkpointed and frees its slot; the 15 s lease waits hold theirs.
 ## Env on Trigger.dev (names only — Fable sets them)
 - `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — the admin client (`src/lib/supabase/server.ts`)
 - `CLOUDFLARE_R2_ACCESS_KEY_ID`, `CLOUDFLARE_R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_BUCKET`, `CLOUDFLARE_R2_PUBLIC_URL` — R2
-- `OPENROUTER_API_KEY` — the llm node
-- `ATLAS_KEY_SECRET` — decrypts each user's stored Atlas key (the run cores submit on the user's own key)
+- `ATLAS_KEY_SECRET` — decrypts each user's stored provider keys (PK1, 2026-10-30 — `docs/PROVIDER_KEYS.md`: Atlas Cloud,
+  OpenRouter and RunPod are every user's own; the llm, model and gpu nodes run on them; no provider key in the env)
 - `ATLAS_WEBHOOK_BASE_URL` — the webhook URL every submit carries (must stay the Vercel domain: the providers' webhooks
   land on Vercel, whose settle hook wakes the task)
-- `RUNPOD_API_KEY`, `RUNPOD_SWAP_ENDPOINT`, `RUNPOD_WEBHOOK_TOKEN` — the GPU swap node
+- `RUNPOD_WEBHOOK_TOKEN` — the GPU swap's webhook (the key and the endpoint id are the user's own: removed from the env
+  with PK1 — `OPENROUTER_API_KEY`, `RUNPOD_API_KEY`, `RUNPOD_SWAP_ENDPOINT` are read nowhere)
 - `FFMPEG_BIN` — the ffmpeg the image provides (see Deploy); `ffmpeg-static` returns it
 - optional, the same values as Vercel: `NEXT_PUBLIC_BILLING_MODE`, `PAYMENTS_ENABLED` (pricing words)
 - NOT needed: `WORKFLOWS_WORKER` (the task is always trigger mode), `WORKFLOWS_TICK_SECRET` (the task calls no route — it

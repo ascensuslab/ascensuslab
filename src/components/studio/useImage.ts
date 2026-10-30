@@ -21,7 +21,7 @@
 //   - EX1 (2026-10-25): a slot is a POSITION — a pick from its menu may be any picture of hers (pickAssetFor finds it in
 //     every kind); her extras are toggles (`herExtras`, sent by id before the hand-added extras, ≤ 5 together); AR1's
 //     per-version toggles are gone (a slot's tile opens its menu).
-// NOTHING here spends but Prepare (≈ $0.01, Gemini, the app's) and Run (the swap on the app's GPU, an edit on the
+// NOTHING here spends but Prepare (≈ $0.01, Gemini, on the user's key — PK1) and Run (the swap on the user's GPU key, an edit on the
 // user's key) — both pressed.
 
 import { useSyncExternalStore } from "react";

@@ -2,7 +2,7 @@
 
 The swap (Qwen Image 2.1 + the BFS head-swap LoRA on RunPod, `docs/SWAP_QWEN21.md`) reads one finished
 prompt. This slice writes it: **`POST /api/swap/prompt`** → `src/lib/swapPrompt.ts` → Gemini 3.8 Flash
-on OpenRouter (app spend, ≈ $0.01 a call) → the prompt the user sees, may edit, and sends to
+on OpenRouter (≈ $0.01 a call — on the user's own OpenRouter key since PK1, 2026-10-30; `SwapPromptInput.key`) → the prompt the user sees, may edit, and sends to
 `POST /api/swap`.
 
 It is a TypeScript port of the qwen21 HANDOFF's ComfyUI node, and it matches that node byte for byte on
@@ -204,7 +204,7 @@ The checks run in this order:
 | the outfit, which must be a wardrobe outfit of the user | 400 `outfit not found` |
 | every URL on our storage | 400 |
 | picture fetch or decode | 400. Storage trouble is a 502. |
-| Gemini | 422 on a refusal (`refused: true`), 502 on an upstream failure, 500 when `OPENROUTER_API_KEY` is not set |
+| Gemini | 422 on a refusal (`refused: true`), 502 on an upstream failure, 428 `no_openrouter_key` when no key is given (PK1) |
 
 The pictures are fetched from R2 in parallel, with a browser User-Agent, redirects refused and a cap of
 32 MB. They are prepared one at a time.

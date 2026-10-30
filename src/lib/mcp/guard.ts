@@ -31,9 +31,6 @@
 // refilled every 6 min — security audit F6); since H2 (2026-10-24, supabase/phase-bo-app-spend-cap.sql) chargeClaims SETTLES
 // the claim at the call's real cost: a settled claim counts for the rest of the UTC day (guard_spent_today). Before that
 // migration the claim is left to expire as before.
-// H2 also: the app's daily cap (src/lib/appSpend.ts — what the app's own keys spend per user, under these token caps)
-// reaches MCP tools through guardSpendCtx(guard): the guard's client + user — a guard createGuard did not make (a golden's
-// fake) has none, and nothing is checked.
 // Workflows (2026-10-07, docs/WORKFLOWS.md §4 ED): a workflow step's OWN spend counts too — workflow_steps.usd, what an
 // `llm` step's call cost on the app's key (a paid step keeps 0 there: its generations row, stamped like any other,
 // carries the money). readSpendRows adds this user's steps with via_token = this token, created since 00:00 UTC,
@@ -392,19 +389,11 @@ export function claimRefusal(a: ClaimAnswer, estUsd: number, what: string): stri
   }
 }
 
-/** The claims each guard made (releaseClaims reaches them without widening the Guard type) — and, for H2, the guard's
- *  client and user (guardSpendCtx). */
+/** The claims each guard made (releaseClaims reaches them without widening the Guard type). */
 const CLAIMS = new WeakMap<
   Guard,
   { open: string[]; release: () => Promise<void>; charge: (usd: number) => Promise<void>; db: SupabaseClient; userId: string; now: () => Date }
 >();
-
-/** H2: the client + user + clock of a guard createGuard made (an MCP tool reaches the app's daily cap through it —
- *  src/lib/appSpend.ts); null for any other guard (a golden's fake: nothing is checked). */
-export function guardSpendCtx(guard: Guard): { db: SupabaseClient; userId: string; now: () => Date } | null {
-  const c = CLAIMS.get(guard);
-  return c ? { db: c.db, userId: c.userId, now: c.now } : null;
-}
 
 /** Charge one claim at the call's real cost (supabase/phase-bo-app-spend-cap.sql settle_spend): it stops being "open"
  *  and counts for the rest of the UTC day. false = not settled (the function missing, a read error) — never throws. */

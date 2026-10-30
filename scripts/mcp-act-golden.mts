@@ -22,8 +22,9 @@ import ffmpegPath from "ffmpeg-static";
 
 // throwaway config, set before anything reads it — nothing here is a real key
 process.env.ATLAS_KEY_SECRET = "mcp-act-golden-throwaway-secret";
-process.env.RUNPOD_API_KEY = "golden-runpod-not-a-key";
-process.env.RUNPOD_SWAP_ENDPOINT = "golden-endpoint";
+// PK1 D: the swap runs on the account's own RunPod key + its endpoint id (a provider_keys row), never the env
+delete process.env.RUNPOD_API_KEY;
+delete process.env.RUNPOD_SWAP_ENDPOINT;
 process.env.OPENROUTER_API_KEY = "golden-openrouter-not-a-key";
 delete process.env.ATLAS_WEBHOOK_BASE_URL;
 delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
@@ -168,16 +169,16 @@ const CLIP = `${S}/uploads/${UID}/trending/item1/0.mp4`;
 const SWAP_OUT = `${S}/characters/${UID}/${ARIA}/swaps/${id(99)}/output_0.png`;
 const misc = (n: number) => Array.from({ length: n }, (_, i) => ({ url: `${S}/wardrobe/${UID}/misc/m${i}.png`, label: `prop number ${i + 1}` }));
 
-function keyRow(userId: string, kid: string, plain: string, provider = "atlas"): Row {
+function keyRow(userId: string, kid: string, plain: string, provider = "atlas", extra: Row = {}): Row {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", createHash("sha256").update(process.env.ATLAS_KEY_SECRET!).digest(), iv);
   const ct = Buffer.concat([c.update(plain, "utf8"), c.final()]);
-  return { id: kid, user_id: userId, provider, name: "Test key", key_last4: plain.slice(-4), active: true, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
+  return { id: kid, user_id: userId, provider, extra, name: "Test key", key_last4: plain.slice(-4), active: true, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
     key_ciphertext: `v1:${Buffer.concat([iv, c.getAuthTag(), ct]).toString("base64")}` };
 }
 /** PK1: the account's own OpenRouter key (the analysis, the prompt writer) */
 const OR_KEY = "sk-or-golden-act-5678";
-function fixture(withKey = true, withLlmKey = true): FakeDb {
+function fixture(withKey = true, withLlmKey = true, withGpuKey = true): FakeDb {
   const db = new FakeDb();
   const ch = (cid: string, name: string, over: Row = {}) => ({ id: cid, user_id: UID, name, gender: "woman", template_id: null, notes: `${name} notes`,
     extra: `${name} extra`, settings: {}, default_outfit_id: null, avatar_url: null, created_at: "2026-09-01T00:00:00Z", updated_at: "2026-09-01T00:00:00Z", ...over });
@@ -203,6 +204,7 @@ function fixture(withKey = true, withLlmKey = true): FakeDb {
   db.tables.wardrobe_items.push(wi(O1, "outfit", "o1.jpg"), wi(O2, "outfit", "o2.jpg"), wi(BG1, "background", "bg1.jpg"), wi(M1, "misc", "m1.png"), wi(OX, "outfit", "ox.jpg", OTHER));
   if (withKey) db.tables.provider_keys.push(keyRow(UID, KEY_ID, "stub-key-act-1234"));
   if (withLlmKey) db.tables.provider_keys.push(keyRow(UID, "45454545-4545-4545-8545-454545454545", OR_KEY, "openrouter"));
+  if (withGpuKey) db.tables.provider_keys.push(keyRow(UID, "46464646-4646-4646-8646-464646464646", "rpa_GOLDEN_ACT_9012", "runpod", { endpoints: { "qwen21-bfs": "golden-endpoint" } }));
   return db;
 }
 const build = (db: FakeDb, input: Obj) => buildWanJob(asAdmin(db), UID, { clip_url: CLIP, character_id: ARIA, ...input } as Any);
@@ -492,6 +494,13 @@ for (const [tool, args, est] of [
   const r5 = await h2b.call("generate_image", { character_id: ARIA, canvas_url: `${S}/uploads/${UID}/photo.jpg`, task: "x" });
   check("C generate_image (PK1): no OpenRouter key (the prompt writer's) → no_openrouter_key before the guard",
     r5.isError === true && /^no_openrouter_key: /.test(text(r5)) && at("guard:") < 0 && !calls.swap?.length, text(r5));
+  const noGpu = fixture(true, true, false);
+  reset();
+  const h2c = await harness(noGpu);
+  const r6 = await h2c.call("generate_image", { character_id: ARIA, canvas_url: `${S}/uploads/${UID}/photo.jpg`, task: "x" });
+  check("C generate_image (PK1 D): no RunPod key with an endpoint → no_runpod_key before the guard",
+    r6.isError === true && /^no_runpod_key: /.test(text(r6)) && at("guard:") < 0, text(r6));
+  await h2c.close();
   const dryNo = await h2b.call("generate_video", { ...VIDEO, duration: 5, dry_run: true });
   check("C generate_video dry_run (PK1): no OpenRouter key → ready false + the words", dryNo.isError !== true && (dryNo.structuredContent as Any).ready === false &&
     /^no_openrouter_key: /.test(String((dryNo.structuredContent as Any).missing)), JSON.stringify(dryNo.structuredContent).slice(0, 300));

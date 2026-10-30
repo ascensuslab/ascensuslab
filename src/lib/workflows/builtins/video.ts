@@ -65,7 +65,7 @@ export const definition: WorkflowDefinition = {
     { key: "skinLine", type: "boolean", widget: "checkbox", label: "Smooth, clear skin", default: BODY_DEFAULTS.skinLine },
     { key: "handsLine", type: "boolean", widget: "checkbox", label: "Hands keep what they hold", default: BODY_DEFAULTS.handsLine, note: "only added when Gemini notes she holds something" },
     { key: "describe", type: "boolean", widget: "checkbox", label: "Describe the clip", default: false, note: "off unless set; the Run sheet prefills the character's saved setting" },
-    { key: "analyze", type: "boolean", widget: "enhance", label: "Analyze the clip with Gemini", default: true, note: "one Gemini call · ≈ $0.01 · app" },
+    { key: "analyze", type: "boolean", widget: "enhance", label: "Analyze the clip with Gemini", default: true, note: "one Gemini call · ≈ $0.01 · your key" },
     { key: "resolution", type: "select", widget: "cells", label: "Resolution", options: ["480p", "720p", "1080p"], default: "480p" },
     {
       key: "duration", type: "select", widget: "seconds", label: "Length", options: ["auto", 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], default: "auto",

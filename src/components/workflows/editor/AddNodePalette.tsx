@@ -185,13 +185,13 @@ export function searchRows(opts: {
     add({ group: "Nodes", kind: "input", name: carryWords(need).replace(/^an? /, ""), sub: "a declared input — the Run sheet asks for it", price: "", make: { kind: "input", type, ...(need.t === "mediaList" ? { type: "list" as InputType, item: need.media as InputType } : {}) } });
   }
   const llmTakes = !give || give.t === "text" || give.t === "media" || give.t === "mediaList" || give.t === "select";
-  if (any || (give && llmTakes) || (need && (need.t === "text" || need.t === "any"))) add({ group: "Nodes", kind: "llm", name: opts.defaultLlmName, sub: "reads text · pictures · video · audio", price: "≈ $0.01 · app", make: { kind: "llm" } });
+  if (any || (give && llmTakes) || (need && (need.t === "text" || need.t === "any"))) add({ group: "Nodes", kind: "llm", name: opts.defaultLlmName, sub: "reads text · pictures · video · audio", price: "≈ $0.01 · your key", make: { kind: "llm" } });
   if (any || (give && give.t === "media" && give.media === "video") || (need && need.t === "number")) add({ group: "Nodes", kind: "measure", name: null, sub: "video → seconds · size · fps", price: "", make: { kind: "measure" } });
   // a script takes and gives anything it declares (its ports are added after it is made)
   add({ group: "Nodes", kind: "script", name: null, sub: "a JavaScript function · declare its inputs and outputs", price: "", make: { kind: "script" } });
   if (any || (give && (give.t === "text" || give.t === "any" || give.t === "job" || give.t === "select")) || (need && (need.t === "text" || need.t === "any" || need.t === "job"))) add({ group: "Nodes", kind: "template", name: null, sub: "text with {{blanks}}", price: "", make: { kind: "template" } });
   if (any || (give && give.t === "entity" && give.name === "character") || (need && ((need.t === "media" && need.media === "image") || need.t === "job"))) add({ group: "Nodes", kind: "character", name: null, sub: "a saved character’s pictures", price: "", make: { kind: "character" } });
-  if (any || (give && ((give.t === "media" && give.media === "image") || (give.t === "entity" && give.name === "character"))) || (need && need.t === "mediaList" && need.media === "image")) add({ group: "Nodes", kind: "gpu", name: "Qwen 2.1", sub: "our GPU · photo + character → pictures", price: "≈ $0.064 / picture · app", make: { kind: "gpu" } });
+  if (any || (give && ((give.t === "media" && give.media === "image") || (give.t === "entity" && give.name === "character"))) || (need && need.t === "mediaList" && need.media === "image")) add({ group: "Nodes", kind: "gpu", name: "Qwen 2.1", sub: "your GPU · photo + character → pictures", price: "≈ $0.064 / picture · your key", make: { kind: "gpu" } });
   if (any || give) add({ group: "Nodes", kind: "output", name: null, sub: "the run’s result", price: "", make: { kind: "output" } });
   // models
   for (const e of opts.models) {

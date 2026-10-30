@@ -86,8 +86,8 @@ export const CAROUSEL_COPY = {
   more: "One more",
   // §7.3 the poses
   thePoses: "The poses",
-  posesWait: "Written when you run: Gemini 3.8 Flash reads the photo and writes one line per slide (≈ $0.004, paid by the app). They show here, next to their slide.",
-  posesWaitPhone: "The poses are written when you run (Gemini 3.8 Flash, ≈ $0.004, paid by the app) and show under each slide on the Stage.",
+  posesWait: "Written when you run: Gemini 3.8 Flash reads the photo and writes one line per slide (≈ $0.004, on your key). They show here, next to their slide.",
+  posesWaitPhone: "The poses are written when you run (Gemini 3.8 Flash, ≈ $0.004, on your key) and show under each slide on the Stage.",
   /** not drawn: the read still going */
   posesReading: "Gemini 3.8 Flash is reading the photo…",
   posesSubRead: (run: string) => `Gemini 3.8 Flash · read · run ${run}`,
@@ -100,14 +100,14 @@ export const CAROUSEL_COPY = {
   breakdown: (n: number, rate: string) => `${n} ${n === 1 ? "slide" : "slides"} × ${rate} · Nano Banana 2 · on your key`,
   /** QP1 (2026-10-21): the slide's price quoted on the user's key */
   quotedBreakdown: (n: number, rate: string) => `${n} ${n === 1 ? "slide" : "slides"} × ${rate} · Nano Banana 2 · quoted on your key`,
-  quotedRunTip: (n: number, rate: string) => `Run · ⌘⏎ — ${n} × ${rate} quoted on your key, plus the read ≈ $0.004 (Gemini 3.8 Flash, paid by the app)`,
+  quotedRunTip: (n: number, rate: string) => `Run · ⌘⏎ — ${n} × ${rate} quoted on your key, plus the read ≈ $0.004 (Gemini 3.8 Flash, on your key)`,
   pickPhotoPrice: "Pick a photo to see the price.",
   /** not drawn: every tile off */
   noStyle: "Pick at least one style.",
   run: "Run",
   runAgain: "Run again",
   making: (k: number, n: number) => `Making ${k} of ${n}`,
-  runTip: (n: number, rate: string) => `Run · ⌘⏎ — ${n} × ${rate} on your key, plus the read ≈ $0.004 (Gemini 3.8 Flash, paid by the app)`,
+  runTip: (n: number, rate: string) => `Run · ⌘⏎ — ${n} × ${rate} on your key, plus the read ≈ $0.004 (Gemini 3.8 Flash, on your key)`,
   // §7.5 the stage
   stage: "Stage",
   theSet: "The set",

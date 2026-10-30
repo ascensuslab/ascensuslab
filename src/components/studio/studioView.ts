@@ -14,6 +14,8 @@ import { EXTRA_ROLE, extraLabelOf, type CharacterAsset, type CharacterRole, type
 import { runShortId } from "@/lib/displayIds";
 import { ITEM_ID_RE } from "@/lib/trending/shape";
 import { WAN_USD_PER_SECOND } from "@/lib/pricing";
+import type { ProviderKeyStates } from "@/lib/providerKeys";
+import { PROVIDERS, PROVIDER_IDS, type ProviderId } from "@/lib/providers";
 import { MAX_PROPS, MAX_PROP_LABEL, propLabelOk } from "@/lib/wan/compose";
 import { clock } from "@/components/trending/copy/copyModel";
 import { rateOf } from "@/components/run/popoverView";
@@ -143,7 +145,7 @@ export const STUDIO_COPY = {
   prepare: "Prepare",
   prepareAgain: "Prepare again",
   prepPrice: { wan: "≈ $0.01", seedance: "≈ $0.05" } as Record<StudioKey, string>,
-  prepTip: (price: string) => `Gemini watches the clip and writes the prompt and the settings · ${price}, paid by the app · never the video`,
+  prepTip: (price: string) => `Gemini watches the clip and writes the prompt and the settings · ${price} on your key · never the video`,
   /** ST4 (Daniel: "a simple prompt should not use Gemini, not any LLM — just a script"): no price, never "free" */
   simple: "Simple prompt",
   simpleTip: "Written from your inputs by a script — no model. Edit it as you like.",
@@ -199,6 +201,8 @@ export const STUDIO_COPY = {
   overBalancePhone: (balance: string) => `More than the ${balance} left on your key.`,
   topUp: "Top up on Costs",
   noKey: (m: string) => `No key for ${m} yet. Runs are paid on your own key.`,
+  /** PK1: another provider's key (the analysis, the prompt writer, the GPU) — "No OpenRouter key yet. …" */
+  noProviderKey: (provider: string) => `No ${provider} key yet. Runs are paid on your own key.`,
   connect: "Connect it on Costs",
   // §5 the stage
   stage: "Stage",
@@ -545,9 +549,41 @@ export function priceOf(m: StudioModel, o: { clipSeconds: number | null; setting
   return { seconds, rate, usd, breakdown: o.hasPrompt ? line : line + STUDIO_COPY.needsPrompt, runPrice: approxUsd(usd) };
 }
 export type Refusal = { kind: "balance" | "nokey"; text: string; phone: string; action: string; href: string };
-/** §4.5 "Refused": no key → Connect it on Costs; over the balance → Top up on Costs; else null */
-export function refusalOf(m: StudioModel, o: { hasKey: boolean; balance: { usd: number; text: string } | null; usd: number }): Refusal | null {
+
+/** PK1 (2026-10-30 — docs/PROVIDER_KEYS.md): what each Studio mode runs on — the Video and the Carousel the media key +
+ *  the LLM key (the analysis / the photo reading), the Image's Qwen swap the LLM key (the prompt writer) + the GPU key,
+ *  an edit model the media key + the LLM key. */
+export const STUDIO_PROVIDERS = {
+  video: ["atlas", "openrouter"],
+  carousel: ["atlas", "openrouter"],
+  swap: ["openrouter", "runpod"],
+  edit: ["atlas", "openrouter"],
+} as const satisfies Record<string, readonly ProviderId[]>;
+
+/** The providers among `need` with no usable key in the shell's states (no active key; a RunPod key without an endpoint
+ *  id), registry order; unknown states (outside the shell) → none. */
+export function missingProvidersOf(states: ProviderKeyStates | null | undefined, need: readonly ProviderId[]): ProviderId[] {
+  if (!states) return [];
+  return PROVIDER_IDS.filter((p) => need.includes(p)).filter((p) => {
+    const active = states[p].keys.find((k) => k.active);
+    return !active || (PROVIDERS[p].needsEndpoint && !Object.keys(active.extra?.endpoints ?? {}).length);
+  });
+}
+
+/** The refusal for the first missing key that is not the media key's (that one keeps its own words), else null. */
+export function providerKeyRefusal(missing: readonly ProviderId[] | undefined): Refusal | null {
+  const p = (missing ?? []).find((x) => x !== "atlas");
+  if (!p) return null;
+  const text = STUDIO_COPY.noProviderKey(PROVIDERS[p].name);
+  return { kind: "nokey", text, phone: text, action: STUDIO_COPY.connect, href: "/credits" };
+}
+
+/** §4.5 "Refused": no key → Connect it on Costs; over the balance → Top up on Costs; else null. PK1: `missing` = the other
+ *  providers' keys the mode needs (missingProvidersOf) — refused the same way, the provider named. */
+export function refusalOf(m: StudioModel, o: { hasKey: boolean; balance: { usd: number; text: string } | null; usd: number; missing?: readonly ProviderId[] }): Refusal | null {
   if (!o.hasKey) return { kind: "nokey", text: STUDIO_COPY.noKey(m.label), phone: STUDIO_COPY.noKey(m.label), action: STUDIO_COPY.connect, href: "/credits" };
+  const other = providerKeyRefusal(o.missing);
+  if (other) return other;
   const price = approxUsd(o.usd);
   if (o.balance && price && o.usd > o.balance.usd + 1e-9) {
     return { kind: "balance", text: STUDIO_COPY.overBalance(o.balance.text, price), phone: STUDIO_COPY.overBalancePhone(o.balance.text), action: STUDIO_COPY.topUp, href: "/credits" };

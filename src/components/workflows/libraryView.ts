@@ -403,9 +403,10 @@ export function needsEstimate(steps: readonly StepLike[]): boolean {
 }
 /** what a row's price reads (null = not known yet): the ONE paid model / GPU step's rate — a model by its catalog's lowest
  *  tier "$0.0612 / s · your key" (the card alone: a model step bills the user's key), a GPU step by the estimate
- *  "≈ $0.064 / picture · app"; several paid steps (or a workflow as a step) "≈ $1.55 / run" from the estimate with the
- *  defaults; an LLM-only workflow the model's rate "$0.30 / M tokens · app"; nothing paid "" (known: an empty price —
- *  FR, a free thing is never priced) */
+ *  "≈ $0.064 / picture · your key"; several paid steps (or a workflow as a step) "≈ $1.55 / run" from the estimate with
+ *  the defaults; an LLM-only workflow the model's rate "$0.30 / M tokens · your key"; nothing paid "" (known: an empty
+ *  price — FR, a free thing is never priced). PK1 (2026-10-30): every paid step is on the user's own keys ("· app" was
+ *  the LLM's and the GPU's until then). */
 export function priceLine(def: { steps: readonly StepLike[] }, est: EstimateLike | null | undefined, names: Names = {}): string | null {
   const byKey = new Map((est?.steps ?? []).map((s) => [s.key, s]));
   const heavy = def.steps.filter(isHeavy);
@@ -428,8 +429,8 @@ export function priceLine(def: { steps: readonly StepLike[] }, est: EstimateLike
   const llm = def.steps.find((s) => s.kind === "llm");
   if (llm) {
     const info = llmModelIsRef(llm) ? null : names.llm?.(stepId(llm, "model"));
-    if (info?.promptUsdPerM) return `${fmtRate(info.promptUsdPerM)} / M tokens · app`;
-    return total ? `${total} · app` : null;
+    if (info?.promptUsdPerM) return `${fmtRate(info.promptUsdPerM)} / M tokens · your key`;
+    return total ? `${total} · your key` : null;
   }
   // nothing that calls a model, nothing the registry marks paid: no price at all (the card knows it without an estimate)
   return est || !def.steps.some((s) => s.paid) ? "" : null;

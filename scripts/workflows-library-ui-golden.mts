@@ -17,7 +17,7 @@
 //      ModelPicker's curated set (modelRows: one chip, the lowest price, HOT or "one step", "+ N more")
 //   E  the price — priceLine on the built-ins' real estimates ("$0.0612 / s · your key", "≈ $0.064 / picture · app") and
 //      on the card alone (the one-model-step rows; needsEstimate: only the GPU built-in reads its estimate), an
-//      LLM-only workflow ("$0.75 / M tokens · app"), several paid steps ("≈ $1.55 / run"), nothing paid ("" — no price, FR)
+//      LLM-only workflow ("$0.75 / M tokens · your key" — PK1), several paid steps ("≈ $1.55 / run"), nothing paid ("" — no price, FR)
 //   F  the side panel's data — inputRows (the first 7 + "+ 7 more", types in words, a preset's empty inputs),
 //      fieldRows (a model's inputs), givesLine, runMedia, firstPicture, copyName
 //   (G the old library page's renders went with that page — Hairline U8, 2026-10-13)
@@ -328,11 +328,11 @@ const EST: Record<string, Pick<RunEstimate, "usd" | "steps">> = {
   check("E needsEstimate: two paid model steps, a workflow as a step", [lv.needsEstimate([{ key: "a", kind: "model" }, { key: "b", kind: "model" }]), lv.needsEstimate([{ key: "w", kind: "workflow" }]), lv.needsEstimate([{ key: "t", kind: "template" }])], [true, true, false]);
   check("E FR: a card of free steps only, no estimate: no price (\"\" — known, empty)", lv.priceLine({ steps: [{ key: "m", kind: "measure", paid: false }, { key: "t", kind: "template", paid: false }] }, null, NAMES), "");
   check("E an unknown paid kind, no estimate: not known", lv.priceLine({ steps: [{ key: "z", kind: "core.thing", paid: true }] }, null, NAMES), null);
-  check("E an LLM-only card (no estimate): the default model's rate", lv.priceLine({ steps: [{ key: "w", kind: "llm", paid: false }] }, null, NAMES), "$0.75 / M tokens · app");
+  check("E an LLM-only card (no estimate): the default model's rate (PK1: on the user's key)", lv.priceLine({ steps: [{ key: "w", kind: "llm", paid: false }] }, null, NAMES), "$0.75 / M tokens · your key");
   const two = { steps: [{ key: "w", kind: "model", with: { model: "alibaba/wan-3.0-prime/reference-to-video" } }, { key: "u", kind: "model", with: { model: "byteplus/video/upscaler" } }] };
   check("E two paid steps: the run's estimate", lv.priceLine(two, { usd: 1.55, steps: [{ key: "w", kind: "model", usd: 1.3, paidBy: "key", text: "" }, { key: "u", kind: "model", usd: 0.25, paidBy: "key", text: "" }] }, NAMES), "≈ $1.55 / run");
   check("E a workflow as a step: the run's estimate", lv.priceLine({ steps: [{ key: "s", kind: "workflow", with: { workflow: "builtin:video" } }] }, { usd: 0.87, steps: [] }, NAMES), "≈ $0.87 / run");
-  check("E an LLM-only workflow: the model's rate per M tokens, app", lv.priceLine({ steps: [{ key: "w", kind: "llm", with: { prompt: "x" } }] }, { usd: 0.0002, steps: [{ key: "w", kind: "llm", usd: 0.0002, paidBy: "app", text: "" }] }, NAMES), "$0.75 / M tokens · app");
+  check("E an LLM-only workflow: the model's rate per M tokens, your key (PK1)", lv.priceLine({ steps: [{ key: "w", kind: "llm", with: { prompt: "x" } }] }, { usd: 0.0002, steps: [{ key: "w", kind: "llm", usd: 0.0002, paidBy: "key", text: "" }] }, NAMES), "$0.75 / M tokens · your key");
   check("E FR: nothing paid: no price", lv.priceLine({ steps: [{ key: "t", kind: "template", with: {} }] }, { usd: 0, steps: [{ key: "t", kind: "template", usd: 0, paidBy: "none", text: "free" }] }, NAMES), "");
   check("E FR: the copy has no \"free\" word left", Object.prototype.hasOwnProperty.call(lv.WORDS, "free"), false);
 }

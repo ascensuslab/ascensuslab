@@ -1,7 +1,7 @@
 # Bulk › Carousels — many carousels at once with Nano Banana (2026-10-04)
 
 **What it is.** A Bulk batch of **photos × one character**: every photo becomes ONE carousel, which is the Studio's
-Carousel (`docs/CAROUSELS.md`, `startCarousel`) run once per photo. Gemini reads each photo once (≈ $0.004 of app spend),
+Carousel (`docs/CAROUSELS.md`, `startCarousel`) run once per photo. Gemini reads each photo once (≈ $0.004 on the user's own OpenRouter key — PK1),
 then the server sends one Nano Banana edit per planned slide (`google/nano-banana-2/edit-developer`, $0.028) on the
 **user's own active Atlas key** (BYOK: nothing deducted). The face reference goes along only when the photo's face
 shows. Daniel: *"make sure to make the bulk too, don't forget about bulk"*. The plan is
@@ -61,7 +61,7 @@ export type BulkCarouselSeed = { characterId: string | null; faceAssetId?: strin
   "photos": [{ "url": "https://storage.realstagram.ai/uploads/<user>/…", "name"?, "width"?, "height"? }] }   // 1–50, each once
 → 200 { batchId, total }
 → 401 not signed in · 404 { error: "character not found" }
-→ 500 { error, notConfigured: true }   OPENROUTER_API_KEY not set (first, before anything is read)
+→ 428 { error: "no_openrouter_key", noKey: true, provider: "openrouter" }   PK1: the reader's key (the user's own), with the Atlas key check
 → 400 { error }, in this order: the plan ("Pick 1 to 4 styles (now, big, moment, pro) and 1 to 6 poses per style.") ·
       the face ("That face picture isn't Elena's" / "Elena has no face picture") · the photos ("A carousels batch needs at
       least one photo." · "Carousel batches take at most 50 photos." · "\"IMG_1.jpg\" must be one of your own files." /
@@ -81,7 +81,7 @@ one `bulk_items` per photo `{ batch_id, user_id, idx, source_url, width, height,
 → 200 { generationId, skipped: true, adopted? }          // the photo's carousel lives / is done; or an unlinked live one
 → 200 { skipped: true, claimed: true }                   // another request holds this photo's claim
 → 428 { error: "no_atlas_key", noKey: true }             // before the claim (or startCarousel's own 428: claim released)
-→ 500 { error, notConfigured: true }                     // OPENROUTER_API_KEY: before the claim / startCarousel's, released
+→ 428 { error: "no_openrouter_key", noKey, provider }    // PK1: the reader's key — before the claim / startCarousel's, released
 → 502 { error, keyRefused: true, generationIds }         // the key was refused: the photo NOT linked, NOT blamed
 → 400 bad itemId · 404 "item not found" / "not a carousels batch item" · 409 "batch cancelled"
 → 422 / 502 / … { error, generationId? }                 // startCarousel's failure: the item's error "submit: …"; a failed

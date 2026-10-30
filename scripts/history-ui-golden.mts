@@ -268,13 +268,15 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   const v = costsView(L, "week", NOW, { usd: 16.34, last4: "f00d" });
   check("E1 the range words: the last 7 days / this month so far", [rangeOf("week", NOW).label, rangeOf("month", NOW).label, v.label, rangeOf("week", Date.parse("2026-10-03T12:00:00Z")).label], ["2 – 8 October", "October so far", "2 – 8 October", "27 September – 3 October"]);
   check("E2 the three stats' strings (the words follow the numbers)", v.stats.map((s) => [s.label, s.value, s.mask ?? null, s.sub]), [
-    ["This week", "$21.10", null, "$20.66 on your Atlas key · $0.45 billed by the app"],
+    // PK1 (2026-10-30): every cost is on the user's own keys — the split names each provider (the Wan rows' Gemini on
+    // OpenRouter, the swap's GPU on RunPod)
+    ["This week", "$21.10", null, "$20.66 Atlas Cloud · $0.19 OpenRouter · $0.26 RunPod"],
     ["Left on the Atlas key", "$16.34", "····f00d", "About 21 more Wan videos at this week’s rate"],
     ["One Wan video", "$0.77", null, "12.5 s on average at $0.0612 / s · Gemini adds about $0.007"],
   ]);
   check("E3 no Top up anywhere (D13)", JSON.stringify(v).includes("Top up"), false);
   check("E4 hidden at zero: no key → that stat goes; nothing spent → no \"$0.00\" stat, no Wan stat", [costsView(L, "week", NOW, null).stats.map((s) => s.id), costsView([], "week", NOW, null).stats, JSON.stringify(costsView([], "week", NOW, null)).includes("$0.00")], [["total", "wan"], [], false]);
-  check("E5 a key with balance but no Wan video this week: the balance, no \"N more\" line", costsView([row({ id: "x", at: "2026-10-08T10:00:00Z", appUsd: 0.26, keyUsd: 0, wan: null })], "week", NOW, { usd: 3, last4: "abcd" }).stats.map((s) => [s.id, s.sub]), [["total", "$0.26 billed by the app"], ["key", null]]);
+  check("E5 a key with balance but no Wan video this week: the balance, no \"N more\" line", costsView([row({ id: "x", at: "2026-10-08T10:00:00Z", appUsd: 0.26, keyUsd: 0, wan: null })], "week", NOW, { usd: 3, last4: "abcd" }).stats.map((s) => [s.id, s.sub]), [["total", "$0.26 RunPod"], ["key", null]]);
   check("E6 By day: 7 square bars, today in ink, values above (none on a day of nothing), max 170 px", v.days.map((d) => [d.label, d.value, d.h, d.today]), [
     ["Fri 2", null, 0, false],
     ["Sat 3", null, 0, false],
@@ -290,7 +292,7 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   const m = costsView(L, "month", NOW, { usd: 16.34, last4: "f00d" });
   check("E10 Month: \"This month\", a bar per day so far, \"at this month’s rate\"", [m.stats[0].label, m.days.length, m.days[0].label, m.days[7].label, m.stats[1].sub], ["This month", 8, "1", "Today", "About 21 more Wan videos at this month’s rate"]);
   const csv = costsCsv(L, "week", NOW);
-  check("E11 the CSV: its name, the header, one line per row of the range", [csv.name, csv.text.split("\n")[0], csv.text.trim().split("\n").length, csv.text.split("\n")[1]], ["costs-2026-10-02-to-2026-10-08.csv", "date,time,id,workflow,character,atlas_key_usd,app_usd", 29, "2026-10-08,18:05,w90,Wan 3.0 · one call,Elena/Valentine,0.7650,0.0070"]);
+  check("E11 the CSV: its name, the header, one line per row of the range", [csv.name, csv.text.split("\n")[0], csv.text.trim().split("\n").length, csv.text.split("\n")[1]], ["costs-2026-10-02-to-2026-10-08.csv", "date,time,id,workflow,character,atlas_usd,openrouter_usd,runpod_usd", 29, "2026-10-08,18:05,w90,Wan 3.0 · one call,Elena/Valentine,0.7650,0.0070,0.0000"]);
 }
 
 // ── F · the Panel lightbox's items (U1) + the phone (design/handoff-phone-2026-10-12 CHANGES §4 "History", "Costs") ──

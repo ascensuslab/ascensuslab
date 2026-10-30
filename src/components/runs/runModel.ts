@@ -161,7 +161,8 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 export const FREE_KINDS: ReadonlySet<string> = new Set(["measure", "template", "character", "script"]);
 /** the user's key pays (the provider's rows; the first build's core.* wrappers kept for old runs) */
 export const KEY_KINDS: ReadonlySet<string> = new Set(["model", "core.wan", "core.upscale", "core.carousel"]);
-/** the app pays (the LLM calls, the app's own GPU) */
+/** the LLM calls and the GPU worker — the app paid them until PK1 (2026-10-30); now the user's own OpenRouter / RunPod keys
+ *  do. Kept apart only for the money (their cost is the step's own usd, or its outputs.usd — usdOnRow) */
 export const APP_KINDS: ReadonlySet<string> = new Set(["llm", "gpu", "core.swap"]);
 export type Payer = "key" | "app" | "none";
 export const payerOf = (kind: string): Payer => (KEY_KINDS.has(kind) ? "key" : APP_KINDS.has(kind) ? "app" : "none");
@@ -415,12 +416,16 @@ export function itemMoney(it: Pick<RunItem, "steps">): { keyUsd: number; appUsd:
   return { keyUsd: Math.round(keyUsd * 1e6) / 1e6, appUsd: Math.round(appUsd * 1e6) / 1e6 };
 }
 
+/** what an item spent on the user's keys (PK1: the media rows and the LLM / GPU steps alike) */
+const spentOf = (m: { keyUsd: number; appUsd: number }) => m.keyUsd + m.appUsd;
+
 /** a definition of free steps only (FR: its run shows no cost at all) */
 export const freeOnly = (def: WorkflowDefinition | null): boolean => !!def && def.steps.length > 0 && def.steps.every((s) => FREE_KINDS.has(s.kind));
-/** the payers a definition has (the cost block shows a line for each) */
+/** the payers a definition has (the cost block shows a line for each). PK1 (2026-10-30): every paid step — the media
+ *  models, the LLM calls, the GPU — is on the user's own keys: one payer, "your key"; `app` is never true any more. */
 export function payersOf(def: WorkflowDefinition | null): { key: boolean; app: boolean } {
   const kinds = (def?.steps ?? []).map((s) => s.kind);
-  return { key: kinds.some((k) => KEY_KINDS.has(k)), app: kinds.some((k) => APP_KINDS.has(k)) };
+  return { key: kinds.some((k) => KEY_KINDS.has(k) || APP_KINDS.has(k)), app: false };
 }
 
 // ── an item's state ──────────────────────────────────────────────────────────────────────────────────────────
@@ -440,7 +445,7 @@ export function itemStatus(it: Pick<RunItem, "status" | "steps">): { word: strin
     case "cancelled":
       return { word: "cancelled", short: "cancelled", tone: "wait" };
     case "failed":
-      return { word: itemMoney(it).keyUsd > 0 ? "failed" : "failed · nothing charged", short: "failed", tone: "bad" };
+      return { word: spentOf(itemMoney(it)) > 0 ? "failed" : "failed · nothing charged", short: "failed", tone: "bad" };
     default:
       return { word: "queued", short: "queued", tone: "wait" };
   }
@@ -452,7 +457,7 @@ export function itemCostWord(it: RunItem, def: WorkflowDefinition | null): strin
   const m = itemMoney(it);
   const who = p.key ? "your key" : "app";
   if (it.status === "done" || it.status === "cancelled") {
-    const v = p.key ? m.keyUsd : m.appUsd;
+    const v = p.key ? spentOf(m) : m.appUsd;
     return v > 0 ? `${usd(v)} · ${who}` : null;
   }
   if (isLive(it.status)) {
@@ -529,9 +534,9 @@ export function appLineName(def: WorkflowDefinition | null, names: Readonly<Reco
   const models = [...new Set(app.map((s) => llmModelName(def, s, names)))];
   return models.length === 1 && models[0] ? models[0] : "LLM";
 }
-/** the rail's Cost block: running "so far · your key" · "Gemini 3.8 Flash · app" · "when done ≈ $x"; done "your key" ·
- *  app · "2 failed · nothing charged"; one run "your key" · "app"; nothing ran "$0.00" both — a line per payer the
- *  workflow has; none (no rows) for a workflow of free steps only (FR) */
+/** the rail's Cost block: running "so far · your key" · "when done ≈ $x"; done "your key" · "2 failed · nothing charged";
+ *  one run "your key"; nothing ran "$0.00" — PK1 (2026-10-30): one payer, the user's keys (the LLM and GPU money
+ *  included; the "app" line was theirs until then); none (no rows) for a workflow of free steps only (FR) */
 export function costRows(m: RunModel, names: Readonly<Record<string, string>> = {}): CostRow[] {
   const p = payersOf(m.def);
   const money = m.items.map(itemMoney);
@@ -543,11 +548,12 @@ export function costRows(m: RunModel, names: Readonly<Record<string, string>> = 
   // the app line names the LLM model its calls ran on ("Gemini 3.8 Flash · app")
   const appName = appLineName(m.def, names);
   const rows: CostRow[] = [];
+  // PK1: one payer — the user's keys carry the LLM / GPU money too (key + app)
   if (!m.batch) {
-    if (p.key) rows.push({ k: "your key", v: usd(key) });
+    if (p.key) rows.push({ k: "your key", v: usd(key + app) });
     if (p.app || !p.key) rows.push({ k: "app", v: usd(app) });
   } else {
-    if (p.key) rows.push({ k: live ? "so far · your key" : "your key", v: usd(key) });
+    if (p.key) rows.push({ k: live ? "so far · your key" : "your key", v: usd(key + app) });
     if (p.app || !p.key) rows.push({ k: appName ? `${appName} · app` : "app", v: usd(app) });
   }
   if (live) {
@@ -559,7 +565,7 @@ export function costRows(m: RunModel, names: Readonly<Record<string, string>> = 
   } else {
     const failed = m.items.filter((i) => isFailed(i.status));
     if (failed.length && m.batch) {
-      const charged = failed.reduce((s, it) => s + itemMoney(it).keyUsd, 0);
+      const charged = failed.reduce((s, it) => s + spentOf(itemMoney(it)), 0);
       rows.push({ k: `${failed.length} failed`, v: charged > 0 ? `${usd(charged)} charged` : "nothing charged", dim: true });
     }
   }
@@ -693,7 +699,7 @@ function outWords(g: StepGroup, def: WorkflowDefinition | null, values: Obj, len
       : typeof o.text === "string" && o.text
         ? "text"
         : m0(o);
-    return [what || null, `${usd(v)} · app`].filter(Boolean).join(" · ");
+    return [what || null, `${usd(v)} · your key`].filter(Boolean).join(" · "); // PK1: the LLM / GPU money is the user's key's
   }
   return "";
 }

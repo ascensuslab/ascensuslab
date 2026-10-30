@@ -556,10 +556,10 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     null,
   ]);
   const p = lightboxItemOf(ITEMS[5]);
-  check("(l) a swap picture: the photo + the face, its own run, PNG, the app's part per picture", [p.sources.map((s) => s.label), p.info.map((r) => r.label), p.info.find((r) => r.label === "Cost")?.value, p.file.type, p.info.find((r) => r.label === "Length")?.value], [
+  check("(l) a swap picture: the photo + the face, its own run, PNG, the GPU's part per picture (PK1: on the user's key)", [p.sources.map((s) => s.label), p.info.map((r) => r.label), p.info.find((r) => r.label === "Cost")?.value, p.file.type, p.info.find((r) => r.label === "Length")?.value], [
     ["Photo", "Face"],
     ["Run", "Date", "Output", "Length", "Cost", "File"],
-    `≈ ${money(gpuUsd(100) / 2)} · app`,
+    `≈ ${money(gpuUsd(100) / 2)} · your key`,
     "PNG",
     "—",
   ]);

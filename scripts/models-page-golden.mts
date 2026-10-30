@@ -624,9 +624,9 @@ const ROWS = cat.catalogRows(ENTRIES, {
   check("J3 used: a GPU step counts as worker:<id>, the writer by its id", [used.get("worker:qwen21-bfs"), used.get("google/gemini-3.8-flash"), used.get("alibaba/wan-3.0-prime/reference-to-video")], [1, 2, 1]);
   const SWAP_STILL = `${S}/characters/${USER}/c1/images/s1/output_0.png`;
   const APPS = cat.appRows({ prices: { "worker:qwen21-bfs": 0.064, "llm:google/gemini-3.8-flash": 0.00384 }, used, stills: new Map([["worker:qwen21-bfs", { url: SWAP_STILL, video: false }]]) });
-  check("J3 app rows: name · capability · for · price (≈, \"· app\") · used · href · the id shown", APPS.map((r) => [r.name, r.cap.cap, r.cap.ins, r.cap.out, r.forLine, cat.priceLine(r.price), r.used, r.href, r.shownId, r.app]), [
-    ["Qwen 2.1 BFS", "Image to image", ["Image"], "Image", "puts your character into a photo", "≈ $0.064 / image · app", 1, "/studio?mode=image", "qwen21-bfs", true],
-    ["Gemini 3.8 Flash", "Writes the prompts", ["Text", "Image", "Video"], "Text", "reads the pictures and the clip, writes the prompt", "≈ $0.00384 / call · app", 2, "/workflows/builtin:image", "google/gemini-3.8-flash", true],
+  check("J3 app rows: name · capability · for · price (≈, \"· your key\" — PK1: on the user's own keys) · used · href · the id shown", APPS.map((r) => [r.name, r.cap.cap, r.cap.ins, r.cap.out, r.forLine, cat.priceLine(r.price), r.used, r.href, r.shownId, r.app]), [
+    ["Qwen 2.1 BFS", "Image to image", ["Image"], "Image", "puts your character into a photo", "≈ $0.064 / image · your key", 1, "/studio?mode=image", "qwen21-bfs", true],
+    ["Gemini 3.8 Flash", "Writes the prompts", ["Text", "Image", "Video"], "Text", "reads the pictures and the clip, writes the prompt", "≈ $0.00384 / call · your key", 2, "/workflows/builtin:image", "google/gemini-3.8-flash", true],
   ]);
   check("J3 app rows: the account's swap still on Qwen's tile; the writer has none (its glyph)", [APPS[0].picture, APPS[0].own, APPS[1].picture], [SWAP_STILL, true, null]);
   check("J3 app rows: no price read → \"Price shown before it runs\" (a zero never shows)", cat.priceLine(cat.appRows({ prices: { "worker:qwen21-bfs": 0 } })[0].price), "Price shown before it runs");

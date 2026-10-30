@@ -1,10 +1,11 @@
 // Costs' PURE model (slice U2, 2026-10-12 — Hairline README §9 "Costs", Costs.dc.html; D13: no Top up). No React, no
 // browser: scripts/history-ui-golden.mts pins it. The page reads one ledger of the completed generations in the range
-// (CostsNext.tsx — the old Summary's query, the same money rules as useSpend: a row's key line = params.atlasUsd (an
-// upscale's estimate when unstamped), its app line = rowUsd (GPU seconds, a Wan row's Gemini analysis)) and this module
-// turns it into the words:
+// (CostsNext.tsx — the old Summary's query, the same money rules as useSpend: a row's Atlas line = params.atlasUsd (an
+// upscale's estimate when unstamped); PK1 (2026-10-30 — docs/PROVIDER_KEYS.md: every cost is on the user's own keys) its
+// OpenRouter line = the LLM money the row carries (a Wan row's Gemini analysis, a carousel's reading, the swap writer's),
+// its RunPod line = the swap's GPU seconds — `byProvider`) and this module turns it into the words:
 //   - the title row: "Costs" + "2 – 8 October" (Week) / "October so far" (Month)
-//   - three stats: This week $98.83 / "$94.99 on your Atlas key · $3.84 billed by the app"; Left on the Atlas key $16.34 /
+//   - three stats: This week $98.83 / "$94.99 Atlas Cloud · $3.84 OpenRouter · $1.20 RunPod"; Left on the Atlas key $16.34 /
 //     "····f…" / "About 21 more Wan videos at this week’s rate"; One Wan video $0.76 / "12.5 s on average at $0.0612 / s ·
 //     Gemini adds about $0.007" — the words follow the real numbers; a stat with no data is hidden, never "$0.00"
 //   - By day: one square bar per day (max 170 px; today --m-ink, the others --m-faint), the value above, the day below,
@@ -12,14 +13,18 @@
 //   - By workflow / By character: rows with a thumb, the name, a 2 px bar, the value, the share
 // The Atlas key is named as Daniel named it (2026-10-07: "Atlas key"); no other host appears.
 
+import { PROVIDER_IDS, PROVIDERS, type ProviderId } from "@/lib/providers";
+
 export type Range = "week" | "month";
 export type CostRow = {
   id: string;
   at: string;
-  /** on the user's own key */
+  /** on the user's Atlas key (the media models) */
   keyUsd: number;
-  /** billed by the app */
+  /** on the user's other keys (PK1: the LLM calls on OpenRouter, the GPU on RunPod — billed by the app before) */
   appUsd: number;
+  /** PK1: the row's money per provider (CostsNext.tsx); absent (an older caller) → byProviderOf's reading of keyUsd / appUsd */
+  byProvider?: Partial<Record<ProviderId, number>>;
   workflow: string;
   workflowRef: string | null;
   characterId: string | null;
@@ -99,6 +104,24 @@ export type CostsView = {
 
 const sum = (rows: readonly CostRow[]) => rows.reduce((s, r) => s + r.keyUsd + r.appUsd, 0);
 
+/** A row's money per provider: its own `byProvider`, else keyUsd on Atlas and appUsd on OpenRouter for a Wan video (its
+ *  Gemini analysis) or RunPod otherwise (the GPU). */
+export function byProviderOf(r: CostRow): Record<ProviderId, number> {
+  if (r.byProvider) return { atlas: r.byProvider.atlas ?? 0, openrouter: r.byProvider.openrouter ?? 0, runpod: r.byProvider.runpod ?? 0 };
+  return { atlas: r.keyUsd, openrouter: r.wan ? r.appUsd : 0, runpod: r.wan ? 0 : r.appUsd };
+}
+
+/** "$94.99 Atlas Cloud · $3.84 OpenRouter · $1.20 RunPod" — the providers with money, in registry order; null when none. */
+export function providerSplit(rows: readonly CostRow[]): string | null {
+  const per: Record<ProviderId, number> = { atlas: 0, openrouter: 0, runpod: 0 };
+  for (const r of rows) {
+    const b = byProviderOf(r);
+    for (const p of PROVIDER_IDS) per[p] += b[p];
+  }
+  const parts = PROVIDER_IDS.flatMap((p) => (usd(per[p]) ? [`${usd(per[p])} ${PROVIDERS[p].name}`] : []));
+  return parts.length ? parts.join(" · ") : null;
+}
+
 /** the whole page's words for a range; `balance` = the active key's balance (null = unknown / no key: that stat hides) */
 export function costsView(all: readonly CostRow[], range: Range, now: number, balance: { usd: number; last4: string } | null, opts: { barMax?: number } = {}): CostsView {
   // the tallest bar: 170 px on the desktop, 130 on the phone (phone CHANGES §4 "Costs" › "Bars")
@@ -113,8 +136,8 @@ export function costsView(all: readonly CostRow[], range: Range, now: number, ba
   // 1 · what the range cost (hidden at 0)
   const t = usd(total);
   if (t) {
-    const parts = [usd(key) ? `${usd(key)} on your Atlas key` : null, usd(app) ? `${usd(app)} billed by the app` : null].filter(Boolean);
-    stats.push({ id: "total", label: range === "week" ? "This week" : "This month", value: t, sub: parts.join(" · ") || null });
+    // PK1: every cost is on the user's own keys — the split names each provider
+    stats.push({ id: "total", label: range === "week" ? "This week" : "This month", value: t, sub: providerSplit(rows) });
   }
   // the Wan videos of the range (the per-video stat, the "N more" line)
   const wan = rows.filter((r) => r.wan && r.keyUsd > 0);
@@ -221,16 +244,17 @@ function shares(rows: readonly CostRow[], total: number, keyFn: (r: CostRow) => 
   });
 }
 
-/** the range's rows as CSV (the header row, then newest first): date, time, id, workflow, character, the key's and the
- *  app's dollars */
+/** the range's rows as CSV (the header row, then newest first): date, time, id, workflow, character, the dollars per
+ *  provider (PK1: atlas_usd, openrouter_usd, runpod_usd — every one on the user's own key) */
 export function costsCsv(all: readonly CostRow[], range: Range, now: number): { name: string; text: string } {
   const { since, days } = rangeOf(range, now);
   const rows = all.filter((r) => Date.parse(r.at) >= since).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const q = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-  const lines = ["date,time,id,workflow,character,atlas_key_usd,app_usd"];
+  const lines = [`date,time,id,workflow,character,${PROVIDER_IDS.map((p) => `${p}_usd`).join(",")}`];
   for (const r of rows) {
     const d = new Date(r.at);
-    lines.push([keyOf(d), `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`, r.id, q(r.workflow), q(r.character ?? ""), r.keyUsd.toFixed(4), r.appUsd.toFixed(4)].join(","));
+    const b = byProviderOf(r);
+    lines.push([keyOf(d), `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`, r.id, q(r.workflow), q(r.character ?? ""), ...PROVIDER_IDS.map((p) => b[p].toFixed(4))].join(","));
   }
   return { name: `costs-${days[0]}-to-${days[days.length - 1]}.csv`, text: `${lines.join("\n")}\n` };
 }

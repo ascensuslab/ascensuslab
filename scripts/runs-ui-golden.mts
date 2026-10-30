@@ -274,10 +274,11 @@ const cellsFor = (shape: Parameters<typeof videoSteps>[2], status: KidRowLite["s
   const carM = (d: number) => buildModel(runRow({ definition: CAR, inputs: {} }), [], [step(RUN, { key: "read", kind: "llm", status: "done", started_at: at(2), finished_at: at(9), usd: 0.004 }), ...mapRows(d, 8)]);
   check("B10 a map step done: ×8", cellsOf(carM(8).items[0].steps, CAR, { now: T0 + 60_000, names: NAMES }).map(cellText), ["Read the photo · Gemini 3.8 Flash ✓ 0:07", "Nano Banana 2 ×8 ✓ 2:10"]);
   check("B11 … while it runs: 3/8 and the clock", cellsOf(carM(3).items[0].steps, CAR, { now: T0 + 70_000, names: NAMES }).map(cellText)[1], "Nano Banana 2 3/8 1:00");
-  check("B12 the map's money: each slide once", (() => {
+  // PK1 (2026-10-30): one payer — the reading's LLM money is on the user's key too ($0.22 + $0.004)
+  check("B12 the map's money: each slide once (PK1: the reading on the key too)", (() => {
     const m2 = carM(8);
     return costRows({ ...m2, status: "done" }, NAMES);
-  })(), [{ k: "your key", v: "$0.22" }, { k: "app", v: "$0.004" }]);
+  })(), [{ k: "your key", v: "$0.23" }]);
 }
 
 // ── C · a batch: the counts line, the ETA, the cost block, the rows' words ───────────────────────────────────
@@ -298,15 +299,13 @@ const ITEMS = [
   check("C3 the ETA: the mean of the done items (156 s, 216 s) × ⌈1 left ÷ 2⌉", [etaSec(m.items, m.concurrency), leftWords(etaSec(m.items, m.concurrency))], [186, "about 4 min left"]);
   check("C4 nothing done yet: about — left", leftWords(etaSec([{ status: "running", startedAt: at(0), finishedAt: null }], 2)), "about — left");
   check("C5 three left at 2 at once: two rounds", etaSec([...m.items.slice(0, 2), { status: "queued", startedAt: null, finishedAt: null }, { status: "queued", startedAt: null, finishedAt: null }, { status: "running", startedAt: at(0), finishedAt: null }], 2), 372);
-  check("C6 the cost block while it runs: the app line named by its LLM model", costRows(m, NAMES), [
-    { k: "so far · your key", v: "$1.59" },
-    { k: "Gemini 3.8 Flash · app", v: "$0.03" },
+  check("C6 the cost block while it runs: one payer (PK1 — the LLM's $0.03 on the key: $1.59 + $0.03)", costRows(m, NAMES), [
+    { k: "so far · your key", v: "$1.62" },
     { k: "when done", v: "≈ $2.48", dim: true },
   ]);
   const done = buildModel(batchRow("done", ITEMS), [kids[0], kids[1], kids[2], kid(3, "done")], [...steps.filter((s) => s.run_id !== "kid-3"), ...videoSteps("kid-3", 3, "done")]);
-  check("C7 the cost block when done: the failed one charged nothing", costRows(done, NAMES), [
-    { k: "your key", v: "$2.39" },
-    { k: "Gemini 3.8 Flash · app", v: "$0.03" },
+  check("C7 the cost block when done: the failed one charged nothing (PK1: one payer, $2.39 + $0.03)", costRows(done, NAMES), [
+    { k: "your key", v: "$2.42" },
     { k: "1 failed", v: "nothing charged", dim: true },
   ]);
   check("C7b the app line: one model named · several = LLM · not named yet = LLM · our GPU too = app", [
@@ -316,7 +315,7 @@ const ITEMS = [
     appLineName(IMAGE, NAMES),
   ], ["Gemini 3.8 Flash", "LLM", "LLM", null]);
   check("C8 the rows' status words", m.items.map((i) => itemStatus(i).word), ["done", "done", "failed · nothing charged", "running"]);
-  check("C9 the rows' cost words", m.items.map((i) => itemCostWord(i, m.def)), ["$0.80 · your key", "$0.80 · your key", null, "≈ $0.87 · your key"]);
+  check("C9 the rows' cost words (PK1: the item's LLM call on the key too — $0.80 + $0.01)", m.items.map((i) => itemCostWord(i, m.def)), ["$0.81 · your key", "$0.81 · your key", null, "≈ $0.87 · your key"]);
   check("C10 the failure, verbatim", itemReason(m.items[2]), "the clip has no person in the first second");
   check("C11 the ids and the noun", [nounOf(VIDEO), m.items.map((i) => itemId(i.index, "clip"))], ["clip", ["c-001", "c-002", "c-003", "c-004"]]);
   check("C12 the length from the measure step", lengthOf(m.items[0]), "0:13");
@@ -329,7 +328,7 @@ const ITEMS = [
   const p = presetValuesOf(m);
   check("C18 Save as preset: the shared values, the clip stays empty", [p.saved, p.of, p.empty.slice(0, 3)], [7, 25, ["clip", "background", "props"]]);
   check("C19 the detail's step cards: one per step that costs — the free ones (helpers, scripts) none (FR); the one call", stepCards(m.items[0], m.def, { now: NOW, names: NAMES }).map((x) => [x.name, x.time, x.out]), [
-    ["Who is who · Gemini 3.8 Flash", "✓ 0:06", "people · notes · $0.010 · app"],
+    ["Who is who · Gemini 3.8 Flash", "✓ 0:06", "people · notes · $0.010 · your key"],
     ["Wan 3.0", "✓ 2:26", "video · 0:13 · 480p · $0.80 · your key"],
   ]);
   check("C20 a failed item's cards", stepCards(m.items[2], m.def, { now: NOW, names: NAMES }).map((x) => [x.name, x.time, x.out]), [
@@ -339,20 +338,20 @@ const ITEMS = [
   // two LLM steps on one model with nothing between them: one card
   const back = { ...VIDEO, steps: [{ key: "a", kind: "llm", title: "Read", with: { model: GEMINI } }, { key: "b", kind: "llm", title: "Check", with: { model: GEMINI } }] } as WorkflowDefinition;
   const bm = buildModel(runRow({ definition: back, status: "done" }), [], [step(RUN, { key: "a", kind: "llm", status: "done", started_at: at(0), finished_at: at(3), outputs: { json: { a: 1 }, usd: 0.001 } }), step(RUN, { key: "b", kind: "llm", status: "done", started_at: at(3), finished_at: at(5), outputs: { text: "ok", usd: 0.002 } })]);
-  check("C21 consecutive LLM cards on one model fold", stepCards(bm.items[0], back, { now: NOW, names: NAMES }).map((x) => [x.name, x.time, x.out]), [["Gemini 3.8 Flash × 2", "✓ 0:05", "a · $0.001 · app · text · $0.002 · app"]]);
+  check("C21 consecutive LLM cards on one model fold", stepCards(bm.items[0], back, { now: NOW, names: NAMES }).map((x) => [x.name, x.time, x.out]), [["Gemini 3.8 Flash × 2", "✓ 0:05", "a · $0.001 · your key · text · $0.002 · your key"]]);
 }
 
 // ── D · one run · nothing ran ───────────────────────────────────────────────────────────────────────────────
 {
   const one = buildModel(runRow({ status: "done", finished_at: at(156), outputs: { video: OUT(0), prompt: PROMPT } }), [], videoSteps(RUN, 0, "done"));
   check("D1 one run = one item", [one.batch, one.items.length], [false, 1]);
-  check("D2 one run's cost block: your key · app (the one call)", costRows(one, NAMES), [{ k: "your key", v: "$0.80" }, { k: "app", v: "$0.010" }]);
-  check("D3 one run while it runs: + when done", costRows(buildModel(runRow(), [], videoSteps(RUN, 0, "running")), NAMES).map((r) => `${r.k} ${r.v}`), ["your key $0.00", "app $0.010", "when done ≈ $0.87"]);
+  check("D2 one run's cost block: your key (PK1 — the one call on it too)", costRows(one, NAMES), [{ k: "your key", v: "$0.81" }]);
+  check("D3 one run while it runs: + when done", costRows(buildModel(runRow(), [], videoSteps(RUN, 0, "running")), NAMES).map((r) => `${r.k} ${r.v}`), ["your key $0.010", "when done ≈ $0.87"]);
   const noCalls = (runId: string, i: number) => videoSteps(runId, i, "failed-wan").map((s) => (s.kind === "llm" ? { ...s, outputs: null, status: "skipped" as StepStatus } : s));
   const none = buildModel(batchRow("failed", ITEMS.slice(0, 2)), [kid(0, "failed"), kid(1, "failed")], [...noCalls("kid-0", 0), ...noCalls("kid-1", 1)]);
   check("D4 failed before anything ran", nothingRan(none), true);
   check("D5 … the banner's reason, verbatim", runReason(none), "the key was refused — add a key with balance in Account · API key");
-  check("D6 … the cost block: $0.00 on both", costRows(none, NAMES), [{ k: "your key", v: "$0.00" }, { k: "app", v: "$0.00" }]);
+  check("D6 … the cost block: $0.00 (PK1: one payer)", costRows(none, NAMES), [{ k: "your key", v: "$0.00" }]);
   check("D7 a failure after money moved is not 'nothing ran'", nothingRan(buildModel(batchRow("failed", ITEMS.slice(0, 1)), [kid(0, "failed")], videoSteps("kid-0", 0, "failed-wan"))), false);
   check("D8 a failed item that spent on the key says 'failed'", itemStatus({ status: "failed", steps: buildModel(runRow(), [], videoSteps(RUN, 0, "done")).items[0].steps }).word, "failed");
   const nothingSingle = buildModel(runRow({ status: "failed", error: 'Step "measure": The clip must be one of your own files on our storage.' }), [], videoSteps(RUN, 0, "nothing"));
@@ -422,7 +421,7 @@ const ITEMS = [
   const scriptFail = videoSteps(RUN, 0, "done").map((s) => (s.key === "checkWho" ? { ...s, status: "failed" as StepStatus, error: "checkWho: Person 2 is not in the clip\nat line 4" } : s));
   const fm = buildModel(runRow({ status: "failed" }), [], scriptFail);
   check("H1 a failed SCRIPT keeps its card (its title, ✕, its error) — the other free steps none", stepCards(fm.items[0], fm.def, { now: NOW, names: NAMES }).map((x) => [x.name, x.time, x.out]), [
-    ["Who is who · Gemini 3.8 Flash", "✓ 0:06", "people · notes · $0.010 · app"],
+    ["Who is who · Gemini 3.8 Flash", "✓ 0:06", "people · notes · $0.010 · your key"],
     ["Check the answer", "✕ 0:00", "checkWho: Person 2 is not in the clip"],
     ["Wan 3.0", "✓ 2:26", "video · 0:13 · 480p · $0.80 · your key"],
   ]);

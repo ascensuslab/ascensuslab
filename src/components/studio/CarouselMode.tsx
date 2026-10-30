@@ -24,7 +24,7 @@ import { useKeyBalance } from "@/components/playground/usePlaygroundData";
 import { toast } from "@/components/ui/feedback";
 import { downloadUrl } from "@/lib/download";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
-import { STUDIO_COPY, refusalOf } from "@/components/studio/studioView";
+import { STUDIO_COPY, STUDIO_PROVIDERS, missingProvidersOf, refusalOf } from "@/components/studio/studioView";
 import type { StudioModel } from "@/components/studio/prepareView";
 import {
   CAROUSEL_COPY, carouselLightboxItemsOf, carouselPriceOf, carouselRunOf, carouselSessionOf, carouselStageOf, carouselStripOf, carouselTabsOf, faceThumbsOf,
@@ -99,10 +99,11 @@ function useCar() {
   const rate = useSlideRate(d.photo?.url ?? null, c?.id ?? null, plan, s.rates);
   const rateKey = plan && c?.id ? `${JSON.stringify(plan)}|${c.id}` : "";
   const price = carouselPriceOf({ n: planned.length, hasPhoto: !!d.photo, rate, quoted: !!rateKey && s.quotedRates[rateKey] === true });
-  const { meta } = useKeyMeta();
+  const { meta, states } = useKeyMeta();
   const balance = useKeyBalance();
   const hasKey = meta ? meta.keys.length > 0 : true;
-  const refusal = d.photo && planned.length ? refusalOf({ label: CAROUSEL_COPY.model } as StudioModel, { hasKey, balance, usd: price.usd }) : null;
+  const missing = missingProvidersOf(states, STUDIO_PROVIDERS.carousel); // PK1: the reading's LLM key too
+  const refusal = d.photo && planned.length ? refusalOf({ label: CAROUSEL_COPY.model } as StudioModel, { hasKey, balance, usd: price.usd, missing }) : null;
   const rec = d.runId ? (s.runs[d.runId] ?? null) : null;
   const run: CarouselRun | null = d.runId && rec ? carouselRunOf(d.runId, rec.view, d.retries[d.runId], rec.sent ?? undefined) : null;
   const running = !!run && run.status === "running";

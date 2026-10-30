@@ -856,7 +856,17 @@ until `next_wake_at`. `src/lib/workflows/worker.ts` holds the switch, the wake a
   `kind` | `default` | `picked`) from the character node's `references` output when the node gives them
   (`JobReferencePicture`); absent ones are left out.
 
-## Spend caps (H2, 2026-10-24; `opus5-changes/2026-10-24-hardening/h2/`; `npm run spendcap:golden`)
+## Spend caps (H2, 2026-10-24) → RETIRED 2026-10-30 (PK1 — `docs/PROVIDER_KEYS.md`)
+**Retired with the app's keys.** Since PK1 every paid step runs on the user's own key (the model node on Atlas Cloud, the
+llm node on OpenRouter, the gpu node on RunPod — each 428 without it; the run route and `run_workflow` / `run_preset`
+answer 428 / `no_*_key` before any row when a provider the run bills has no key), so the app spends nothing and has no
+cap left to keep. Gone: `src/lib/appSpend.ts` and its hooks (the runner's claim, the run route's 402, the MCP's app-budget
+refusal, `write_video_prompt`'s app claim), `estimateAppWorstUsd`, `NodeEstimate.worstUsd`, `worstLlmUsd` /
+`LLM_ASSUMED_MAX_TOKENS`, `npm run spendcap:golden` (its "every model runs" and `max_tokens` checks moved to
+`workflows:catalog-golden` F). Kept, unused: `profiles.app_daily_cap_usd` and every phase-aw / phase-bo SQL object (no
+migration; nothing dropped). The token's own caps (`daily_usd_cap`, `max_in_flight` — `src/lib/mcp/guard.ts`) stay.
+What H2 was, for the record:
+
 Security audit S1, scaling P8: **one per-user daily cap on what the APP's keys spend** (the LLM calls, the GPU worker, the prompt writer) — session runs and MCP runs alike. The user's
 own key (Atlas: Wan, models, upscales) is not capped here. Migration `supabase/phase-bo-app-spend-cap.sql`.
 - **Every model of the catalog runs.** H2 first allowed only `llm-curated.json` (+ Seedance's four Gemini pins) in runs

@@ -8,8 +8,8 @@
 //     workflow's image roles; `head` is the character's `face` role), the ★ default = pickAsset for the Qwen 2.1 worker
 //     and kind "image" —, Clothing (Pick… · None), Extras (≤ 5, each labelled with the <imageN> the writer and Qwen read
 //     it as), the notes (`task`), How it's made
-//   - the prompt pane: the status block, the price (`{batch} × {steps} steps × $0.064 · Qwen 2.1 · billed by the app` —
-//     the swap runs on the app's GPU, never "on your key"), the settings (Steps 20 ∣ 40 ∣ 60 ∣ 80, Batch 1 ∣ 2 ∣ 3, Seed,
+//   - the prompt pane: the status block, the price (`{batch} × {steps} steps × $0.064 · Qwen 2.1 · your key` — PK1,
+//     2026-10-30: the swap runs on the user's own RunPod key; it was "billed by the app"), the settings (Steps 20 ∣ 40 ∣ 60 ∣ 80, Batch 1 ∣ 2 ∣ 3, Seed,
 //     Advanced: LUT, Size)
 //   - Prepare: ONE run of builtin:image stopped after `final` (its finished prompt — the writer's answer behind the
 //     template's fixed opening and the two appends), the answer → the prompt in the editor
@@ -46,7 +46,8 @@ import { estSwapSeconds, estSwapUsd } from "@/lib/pricing";
 import { runShortId } from "@/lib/displayIds";
 import { clock } from "@/components/trending/copy/copyModel";
 import { progressLine, progressOf, readProgress, type SwapProgress } from "@/lib/progressView";
-import { approxUsd, rateText, runHref, stepLinesOf, STUDIO_COPY, type StepLine } from "@/components/studio/studioView";
+import { approxUsd, providerKeyRefusal, rateText, runHref, stepLinesOf, STUDIO_COPY, type StepLine } from "@/components/studio/studioView";
+import type { ProviderId } from "@/lib/providers";
 import { assetsOf, herAssetOf, herPictureCount, pickOfAsset, prepCost, preparedOf, slotChoicesOf, type Picks, type Prepared, type PrepareAnswer, type RolePick, type SlotChoiceGroup, type ViewLike } from "@/components/studio/prepareView";
 import type { StudioPhoto } from "@/components/studio/carouselView";
 import type { OpenedLine } from "@/components/studio/fromRow";
@@ -161,12 +162,12 @@ export const IMAGE_COPY = {
   // the prompt pane
   prompt: "Prompt",
   prepPrice: "≈ $0.01",
-  prepTip: "Gemini 3.8 Flash looks at the photo and her pictures and writes the swap prompt · ≈ $0.01, paid by the app · never the swap",
+  prepTip: "Gemini 3.8 Flash looks at the photo and her pictures and writes the swap prompt · ≈ $0.01 on your key · never the swap",
   before: "Prepare writes it from the photo, your notes and her pictures, or type your own.",
   beforeNoPhoto: "Pick a photo first. Prepare writes the prompt from it, or type your own.",
   preparing: `Preparing with ${IMAGE_MODEL}…`,
   prepared: (run: string, cost: string | null) => `Prepared with ${IMAGE_MODEL} · run ${run}${cost ? ` · ${cost}` : ""} · `,
-  running: (run: string, cancelled: boolean) => `Sent as it reads · run ${run} · only ${IMAGE_MODEL} is paid, by the app${cancelled ? "; the prepared run is cancelled" : ""}`,
+  running: (run: string, cancelled: boolean) => `Sent as it reads · run ${run} · only ${IMAGE_MODEL} is paid, on your key${cancelled ? "; the prepared run is cancelled" : ""}`,
   /** AR1: the numbers follow what goes (imageSlotsOf) */
   placeholder: (said: string) => `Describe the swap, or press Prepare. A typed prompt goes to Qwen 2.1 exactly as it reads: ${said}.`,
   placeholderPhone: "Describe the swap, or tap Prepare.",
@@ -184,9 +185,9 @@ export const IMAGE_COPY = {
   sizeTemplate: `${IMAGE_DEFAULTS.megapixels} MP · template`,
   sizeReset: "Template",
   // the price and Run
-  breakdown: (batch: number, steps: number, perImage: string) => `${batch} × ${steps} steps × ${perImage} · ${IMAGE_MODEL} · billed by the app`,
+  breakdown: (batch: number, steps: number, perImage: string) => `${batch} × ${steps} steps × ${perImage} · ${IMAGE_MODEL} · your key`,
   pickPhotoPrice: "Pick a photo to see the price.",
-  runTip: "Run · ⌘⏎ — billed by the app",
+  runTip: "Run · ⌘⏎ — on your key",
   // the stage
   stageSub: "The photo, until you run",
   runningSub: (run: string) => `run ${run} · ${IMAGE_MODEL}`,
@@ -208,16 +209,16 @@ export const IMAGE_COPY = {
   // AR2 the model switch
   model: "Model",
   modelLine: {
-    qwen: "Qwen 2.1 swaps the head in the photo on the app's GPU · billed by the app",
+    qwen: "Qwen 2.1 swaps the head in the photo on your GPU · on your key",
     nano: "Nano Banana 2 edits the photo with the pictures you pick · on your key",
     grok: "Grok Imagine Image 2.0 edits the photo with up to 4 pictures of hers · on your key",
     gpt: "GPT Image 2 edits the photo with the pictures you pick · on your key",
   } as Record<ImageModelKey, string>,
-  modelLinePhone: { qwen: "Head swap · billed by the app", nano: "An edit · on your key", grok: "An edit, 5 pictures at most · on your key", gpt: "An edit · on your key" } as Record<ImageModelKey, string>,
+  modelLinePhone: { qwen: "Head swap · on your key", nano: "An edit · on your key", grok: "An edit, 5 pictures at most · on your key", gpt: "An edit · on your key" } as Record<ImageModelKey, string>,
   howEdit: (model: string) => `Gemini 3.8 Flash writes the prompt for ${model} from your notes and the pictures. ${model} edits the photo: the person in it becomes her.`,
   sizeEdit: "Its size and shape: the model's settings, under the prompt.",
   photoLineEdit: "The model edits it: the person in it becomes her.",
-  prepTipEdit: (model: string) => `Gemini 3.8 Flash looks at the photo and her pictures and writes the prompt for ${model} · ≈ $0.01, paid by the app · never the edit`,
+  prepTipEdit: (model: string) => `Gemini 3.8 Flash looks at the photo and her pictures and writes the prompt for ${model} · ≈ $0.01 on your key · never the edit`,
   preparingWith: (model: string) => `Preparing with ${model}…`,
   preparedWith: (model: string, run: string, cost: string | null) => `Prepared with ${model} · run ${run}${cost ? ` · ${cost}` : ""} · `,
   runningEdit: (model: string, run: string, cancelled: boolean) => `Sent as it reads · run ${run} · only ${model} is paid, on your key${cancelled ? "; the prepared run is cancelled" : ""}`,
@@ -505,7 +506,7 @@ export const advancedEdited = (s: ImageSettings): boolean => s.lut !== IMAGE_DEF
 
 // ── the price (pricing.ts: per image at the steps × the batch — the app's GPU) ─────────────────────────────────────
 export type ImagePrice = { perImage: number; usd: number; breakdown: string; runPrice: string | null; seconds: number; usual: string };
-/** `{batch} × {steps} steps × $0.064 · Qwen 2.1 · billed by the app`; Run ≈ batch × per image. `rate` = the dry run's
+/** `{batch} × {steps} steps × $0.064 · Qwen 2.1 · your key`; Run ≈ batch × per image. `rate` = the dry run's
  *  per image when it answered, else pricing.ts's estSwapUsd at the steps. No photo → "Pick a photo to see the price."; no
  *  prompt → "… · Run needs a prompt" */
 export function imagePriceOf(o: { hasPhoto: boolean; hasPrompt: boolean; settings: ImageSettings; rate?: number | null }): ImagePrice {
@@ -590,8 +591,10 @@ export function editPriceOf(o: { m: EditModel; chosen: Record<string, string | n
 }
 /** the refusal under an edit model (it runs on the user's key): no key → Connect it on Costs; over the balance → Top up
  *  (studioView.refusalOf's words) */
-export function editRefusalOf(label: string, o: { hasKey: boolean; balance: { usd: number; text: string } | null; usd: number }): { kind: "nokey" | "balance"; text: string; action: string; href: string } | null {
+export function editRefusalOf(label: string, o: { hasKey: boolean; balance: { usd: number; text: string } | null; usd: number; missing?: readonly ProviderId[] }): { kind: "nokey" | "balance"; text: string; action: string; href: string } | null {
   if (!o.hasKey) return { kind: "nokey", text: STUDIO_COPY.noKey(label), action: STUDIO_COPY.connect, href: "/credits" };
+  const other = providerKeyRefusal(o.missing); // PK1: the prompt writer's key
+  if (other) return { kind: other.kind, text: other.text, action: other.action, href: other.href };
   const price = approxUsd(o.usd);
   if (o.balance && price && o.usd > o.balance.usd + 1e-9) return { kind: "balance", text: STUDIO_COPY.overBalance(o.balance.text, price), action: STUDIO_COPY.topUp, href: "/credits" };
   return null;

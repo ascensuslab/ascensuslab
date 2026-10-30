@@ -51,10 +51,9 @@
 //   cancel_run        no confirm: what is in flight and what would stop — nothing cancelled; confirm: true → cancelRun
 //   continue_run      a run paused by stop_after → the guard for the rest of its estimate → continueRun
 //   save_preset / list_presets / run_preset   a workflow + saved values; run_preset = run_workflow with the preset
-// H2 (2026-10-24, spend caps — docs/MCP_CHEATSHEET.md "Spend caps (H2)"): before the token's guard (run_workflow /
-// run_preset), the run's worst case on the APP's keys (estimate.ts estimateAppWorstUsd) must fit in what
-// is left of the owner's daily app budget (src/lib/appSpend.ts — reached through guardSpendCtx: a fake guard checks
-// nothing). Each app-paid step then claims its own worst case when it starts (runner.ts).
+// PK1 (2026-10-30 — docs/PROVIDER_KEYS.md): before the claim and the token's guard (run_workflow / run_preset), every
+// provider the run will bill needs the owner's own key (missingKeys over the EXPANDED steps — the refusal names each:
+// no_key / no_openrouter_key / no_runpod_key); a dry run says `missing_keys`. H2's app budget is retired with the app keys.
 // The engine's pieces are other slices' files (store, runner, tick, cancel, validate, estimate, nodes, the system
 // workflows, presets, export) — every one injectable (WorkflowsDeps, like ModelsDeps): the golden runs fakes and never loads them; the server
 // passes nothing and each is imported on first use. THE PROVIDER IS NEVER NAMED: the engine's words (errors, estimate
@@ -70,10 +69,9 @@ import { ownsCharacter, readBodyLooks } from "@/lib/charactersServer";
 import { claimDecision, claimIds } from "@/lib/mcp/tools/act";
 import { echoInputs, fieldView } from "@/lib/mcp/tools/models";
 import { STATUS_WORD, answer, noProvider, wordsOf } from "@/lib/mcp/tools/read";
-import { appRoomRefusal } from "@/lib/appSpend";
 import { missingKeysWords } from "@/lib/mcp/keyWords";
 import { NO_KEYS_TEXT_RE, providersOfRun, type ProviderId } from "@/lib/providers";
-import { guardSpendCtx, releasing } from "@/lib/mcp/guard";
+import { releasing } from "@/lib/mcp/guard";
 import { findRunsByPrefix, IdError, resolveRunRef } from "@/lib/mcp/ids";
 import { runShortId } from "@/lib/displayIds";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
@@ -152,8 +150,6 @@ export type WorkflowsDeps = {
   builtins: () => BuiltinDefinitions | Promise<BuiltinDefinitions>;
   validateDefinition: Lazy<typeof Validate.validateDefinition>;
   estimateRun: Lazy<typeof Estimate.estimateRun>;
-  /** H2: the run's worst case on the app's keys (estimate.ts estimateAppWorstUsd) */
-  estimateAppWorst: Lazy<typeof Estimate.estimateAppWorstUsd>;
   /** QP1 (2026-10-21): each paid model step quoted on the owner's key (workflows/quote.ts — never throws; no key → as it was) */
   quoteRun: (admin: SupabaseClient, userId: string, estimate: RunEstimate, ctx: { def: WorkflowDefinition; inputs: Obj; items: Obj[] }) => Promise<RunEstimate>;
   /** PK1 (2026-10-30): the providers among these the owner has no usable key for (providerKeyStore.missingProviderKey) */
@@ -224,7 +220,6 @@ const DEFAULTS: WorkflowsDeps = {
   builtins: async () => (await builtinDefs()).BUILTINS,
   validateDefinition: async (...a) => (await validate()).validateDefinition(...a),
   estimateRun: async (...a) => (await estimate()).estimateRun(...a),
-  estimateAppWorst: async (...a) => (await estimate()).estimateAppWorstUsd(...a),
   quoteRun: async (...a) => (await import("@/lib/workflows/quote")).quoteRunEstimate(...a),
   missingKeys: async (...a) => (await import("@/lib/providerKeyStore")).missingProviderKey(...a),
   createRun: async (...a) => (await store()).createRun(...a),
@@ -1389,12 +1384,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
       id = decided.id;
     }
 
-    // ── 2. the guard: H2's app budget (the run's worst case on the app's keys), then the token's ──
-    const app = guardSpendCtx(ctx.guard);
-    if (app) {
-      const words = await appRoomRefusal(app.db, app.userId, () => d.estimateAppWorst(def, values, itemValues, registry), "run", app.now());
-      if (words) throw new McpRefusal(words);
-    }
+    // ── 2. the token's guard ──
     await ctx.guard.assertSlot();
     await ctx.guard.assertCanSpend(est.usd, "workflow run");
 

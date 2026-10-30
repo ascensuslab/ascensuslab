@@ -6,7 +6,7 @@ The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs
 **The three things that matter**
 1. **Free vs paid.** Reading, listing, reviews, dry runs, copies, labels, notes, exports, saves are free. Paid ($) = the
    generate / run / upscale / carousel tools and `continue_run` — billed to the active Atlas key, checked first against this
-   token's daily cap and the jobs-in-flight limit. `write_video_prompt` costs ≈ $0.01 (Gemini, the app's key).
+   token's daily cap and the jobs-in-flight limit. `write_video_prompt` costs ≈ $0.01 (Gemini, on the owner's OpenRouter key).
    `dry_run: true` prices any run for free.
 2. **Short ids work everywhere.** A run = its first 4 hex (`5e35`); an output = `5e35/c-005` (item 5 of run 5e35; `p-` for a
    picture). get_run · wait_for_run · cancel_run · continue_run · get_job · wait_for_job take a uuid, 4+ hex of it, or an
@@ -91,12 +91,10 @@ The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs
 
 ## Money
 - `get_budget` — this token's cap, spent today, jobs in flight.
-- **Spend caps (H2, 2026-10-24)** — under the token's cap, ONE daily cap per owner on what the **app's** keys spend (LLM
-  steps, the GPU worker, the prompt writer; default $25 per UTC day, `profiles.app_daily_cap_usd`; the owner's own key
-  is not counted). `run_workflow` / `run_preset` refuse a run whose worst case does not fit in what is left, and every
-  LLM / GPU step claims its worst case when it starts (a refused step fails with the words; others still running → it
-  waits). The words say what was asked, what is left and when it resets (00:00 UTC). LLM steps run any model of
-  the catalog (Daniel, 2026-10-25). `write_video_prompt`'s ≈ $0.01 is charged to both caps at its real cost (it no longer expires).
+- **Spend caps (H2, 2026-10-24) → RETIRED 2026-10-30 (PK1)** — every paid call runs on the owner's own keys (Atlas Cloud ·
+  OpenRouter · RunPod, Costs › Keys), so there is no app budget any more; a run whose provider has no key is refused
+  (`no_key` / `no_openrouter_key` / `no_runpod_key`, before the guard). LLM steps run any model of the catalog (Daniel,
+  2026-10-25). `write_video_prompt`'s ≈ $0.01 (on the owner's OpenRouter key) is charged to the token's cap at its real cost.
 - `wan_price` — what a Wan video costs at a resolution and length.
 - Prices (QP1): `run_model` dry_run, `wan_price`, `plan_carousel` and `run_workflow` dry_run answer the figure quoted on the owner's key (`quoted: true`, `discount`); `quoted: false` = the price list's.
 - `list_keys` · `key_balance` — the Atlas keys, the active key's balance.

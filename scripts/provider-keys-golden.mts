@@ -37,11 +37,13 @@ const GOOD_OR = "sk-or-v1-good-0001";
 const DOWN_OR = "sk-or-v1-down-0503";
 const NET_OR = "sk-or-v1-nonet-000";
 const GOOD_RP = "rpa_GOODKEY_0001";
+const GOOD_RP2 = "rpa_GOODKEY_0002";
 const NET_RP = "rpa_NONET_00000";
 const ENDPOINT = "abc123endpoint";
 const ENDPOINT2 = "zzz999endpoint";
 const calls: { url: string; auth: string }[] = [];
 const chats: { auth: string; body: string }[] = [];
+const statusAsks: { endpoint: string; job: string; auth: string }[] = [];
 globalThis.fetch = (async (input: unknown, init?: { headers?: Record<string, string> }) => {
   const url = String(input);
   const auth = String(init?.headers?.Authorization ?? "");
@@ -63,9 +65,15 @@ globalThis.fetch = (async (input: unknown, init?: { headers?: Record<string, str
   const rp = /^https:\/\/api\.runpod\.ai\/v2\/([^/]+)\/health$/.exec(url);
   if (rp) {
     if (key === NET_RP) throw new TypeError("fetch failed");
-    if (key !== GOOD_RP) return new Response("Unauthorized", { status: 401 });
+    if (key !== GOOD_RP && key !== GOOD_RP2) return new Response("Unauthorized", { status: 401 });
     if (rp[1] !== ENDPOINT && rp[1] !== ENDPOINT2) return new Response("{\"error\":\"not found\"}", { status: 404 });
     return new Response(JSON.stringify({ jobs: { completed: 3, failed: 0, inProgress: 0, inQueue: 0, retried: 0 }, workers: { idle: 0, running: 0 } }), { status: 200 });
+  }
+  const st = /^https:\/\/api\.runpod\.ai\/v2\/([^/]+)\/status\/([^/]+)$/.exec(url);
+  if (st) {
+    // PK1 D: a swap's status, asked by the settle — the key it was asked with is recorded
+    statusAsks.push({ endpoint: st[1], job: st[2], auth });
+    return new Response(JSON.stringify({ id: st[2], status: "IN_QUEUE" }), { status: 200 });
   }
   if (url === "https://openrouter.ai/api/v1/chat/completions") {
     // PK1 C: one chat completion (the llm node) — the key it came with is recorded
@@ -500,6 +508,48 @@ let A1 = "", A2 = "", O1 = "", R1 = "", THEIRS = "";
   const reasons = RS.blockedReasons({ inputs: [], values: {}, needsKey: true, keySaved: false, missingKeys: ["atlas", "openrouter", "runpod"] });
   check("F5 blockedReasons: the media key's old words, then \"No OpenRouter key saved · add one in Costs › Keys\" / RunPod's",
     eq(reasons, ["No key saved · add one in Costs › Keys", "No OpenRouter key saved · add one in Costs › Keys", "No RunPod key saved · add one in Costs › Keys"]), reasons);
+}
+
+// ── G. PK1 D — RunPod on the user's own key + endpoint ─────────────────────────────────────────────────────────────
+{
+  const { settleSwapGeneration, settleRunpodKey } = await import("@/lib/swapSettle");
+  const RP = await import("@/lib/runpod");
+  // the account: R1 (GOOD_RP, endpoint ENDPOINT2 since C12) active; a second RunPod key K2 added inactive
+  const k2 = await store.addProviderKey(db, UID, "runpod", { key: GOOD_RP2, name: "Second GPU", extra: { endpoints: { "qwen21-bfs": ENDPOINT } } });
+  const swapRow = (pk: Obj | null, user = UID): Any => ({
+    id: "77777777-7777-4777-8777-777777777777", user_id: user, provider_job_id: `${ENDPOINT2}:job-9`, status: "processing", r2_prefix: null,
+    created_at: new Date(Date.now() - 60_000).toISOString(), params: { swap: { batch: 1 }, ...(pk ? { providerKey: pk } : {}) },
+  });
+  const pkOf = (id: string) => ({ provider: "runpod", id, name: "x", last4: "0000", endpoint: ENDPOINT2 });
+  check("G1 settleRunpodKey: the key the job was submitted on (params.providerKey.id), even when another is active",
+    (await settleRunpodKey(db, swapRow(pkOf(k2.id)))) === GOOD_RP2 && k2.active === false);
+  statusAsks.length = 0;
+  const out = await settleSwapGeneration(db, swapRow(pkOf(k2.id)), undefined, { source: "poll" });
+  check("G1 the settle asks RunPod's /status on the ROW's endpoint with that recorded key", out === "inflight" && statusAsks.length === 1 &&
+    statusAsks[0].endpoint === ENDPOINT2 && statusAsks[0].job === "job-9" && statusAsks[0].auth === `Bearer ${GOOD_RP2}`, statusAsks);
+  await store.softDeleteProviderKey(db, UID, "runpod", k2.id);
+  check("G2 the recorded key deleted → the active RunPod key", (await settleRunpodKey(db, swapRow(pkOf(k2.id)))) === GOOD_RP);
+  check("G2 a row recorded before PK1 (no providerKey) → the active RunPod key", (await settleRunpodKey(db, swapRow(null))) === GOOD_RP);
+  statusAsks.length = 0;
+  const stranger = "33333333-3333-4333-8333-333333333333";
+  const none = await settleSwapGeneration(db, swapRow(null, stranger), undefined, { source: "reconcile" });
+  check("G3 no RunPod key at all → \"inflight\", RunPod never asked (a re-saved key resumes it)", none === "inflight" && statusAsks.length === 0 && (await settleRunpodKey(db, swapRow(null, stranger))) === null);
+  statusAsks.length = 0;
+  const hooked = await settleSwapGeneration(db, swapRow(null, stranger), { id: "job-9", status: "IN_QUEUE" }, { source: "webhook" });
+  check("G3 … the webhook settles from its payload and needs no key", hooked === "inflight" && statusAsks.length === 0);
+  check("G4 the transport takes the key (and the endpoint) explicitly — no env helpers left",
+    RP.submitJob.length >= 2 && RP.fetchStatus.length === 2 && RP.cancelJob.length === 2 && !("assertSwapReady" in RP) && !("RunPodConfigError" in RP));
+  const auth = await store.getRunpodAuth(db, UID, "qwen21-bfs");
+  check("G4 getRunpodAuth after the second key went: the active key and ITS endpoint", eq(auth, { key: GOOD_RP, endpoint: ENDPOINT2, id: R1, name: "Agency GPU", last4: "0001" }), auth);
+  const { registry } = await import("@/lib/workflows/nodes/index");
+  const { NO_GPU_KEY } = await import("@/lib/workflows/nodes/runpod");
+  const gctx: Any = { admin: db, userId: stranger, runId: "r", stepId: "s", stepKey: "g", attempt: 1, generationId: () => "88888888-8888-4888-8888-888888888888",
+    deadlineMs: Date.now() + 120_000, extraParams: { workflow: {} }, now: () => Date.now() };
+  const g = (await registry.gpu.start(gctx, { worker: "qwen21-bfs", canvas: "x", head: "y", prompt: "p" })) as Any;
+  check("G5 the gpu node without the account's RunPod auth → 428 with NO_GPU_KEY's words, nothing sent", g.ok === false && g.status === 428 && g.error === NO_GPU_KEY && statusAsks.length === 0, g);
+  check("G5 the gpu estimate is paid on the key (\"· your key\")", registry.gpu.estimate({}).paidBy === "key" && / · your key$/.test(registry.gpu.estimate({}).text));
+  check("G6 the worker catalog names no endpoint (it is the user's: provider_keys.extra.endpoints)",
+    !JSON.stringify(Object.values((await import("@/lib/workflows/runpodWorkers")).RUNPOD_WORKERS)).match(/endpointEnv|RUNPOD_SWAP_ENDPOINT/));
 }
 
 // ── E. gates ───────────────────────────────────────────────────────────────────────────────────────────────────────

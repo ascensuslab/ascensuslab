@@ -143,7 +143,16 @@ connector → **33 tools**. Slice: `opus5-changes/2026-10-03-wardrobe-labels/` (
   (`withLineOnly`; an existing item keeps the line it has). Nothing runs after the answer. The label shape
   (`LABEL_SHAPE_WORDS`) lives in `src/lib/wardrobeDescribe.ts`, re-exported by `manage.ts`. Still 92 tools.
 
-## API keys (2026-10-03; the provider's name out 2026-10-06)
+## API keys (2026-10-03; the provider's name out 2026-10-06; every provider 2026-10-30 — PK1)
+**PK1 (2026-10-30 — `docs/PROVIDER_KEYS.md`)**: the six tools take an optional `provider` — absent = the media key (as
+below, word for word; the tools still never name that provider), `"openrouter"` = the LLM key, `"runpod"` = the GPU key.
+`add_key` takes `endpoint` (the swap worker's endpoint id on the owner's RunPod account — required for `"runpod"`, refused
+for the others; the key is checked against it). `list_keys {provider: "openrouter"}` answers each key's spend (`usage
+{used, cap, left}` — OpenRouter's `/key`, free); `key_balance {provider: "openrouter"}` the active key's; RunPod has no balance read.
+The refusals name whose key is missing: `no_key:` (media) · `no_openrouter_key:` · `no_runpod_key:` (src/lib/mcp/keyWords.ts)
+— generate_video / write_video_prompt (the analysis), generate_image (the writer + the GPU), the carousel tools (the
+reading) and run_workflow / run_preset (every provider the run bills; a dry run says `missing_keys`) refuse before the guard.
+Still 92 tools. The store is `providerKeyStore.ts` (one table `provider_keys`, phase-bs; `atlasKeyStore.ts` its Atlas face).
 Daniel: "make the agent through the MCP able to use and see the Atlas keys, name them and change them."
 **Renamed 2026-10-06** (docs/MODELS.md §3 E — Daniel: "don't mention Atlas anywhere — we are Realstagram and Atlas just
 enables us"): `list_atlas_keys` → `list_keys`, `atlas_balance` → `key_balance`, `add_atlas_key` → `add_key`,

@@ -24,6 +24,14 @@ the outfits"), with the Costs line "Outfit picks" (`costsModel.pickRowsOf`) and 
 (`profiles.agent_daily_cap_usd` — the column stays, read by nothing). The app calls no Anthropic model and reads no
 Anthropic key since. The old rows stay in `outfit_picks` (not shown).
 
+**App spend — the LLM calls and the GPU swap, and their daily cap (Spend caps H2, 2026-10-24) — RETIRED 2026-10-30
+(PK1, `docs/PROVIDER_KEYS.md`).** Daniel: "make runpod/atlas/openrouter all be through private keys … any user can add
+their own keys" — with no app fallback. Every paid call now runs on the acting user's own key (Atlas Cloud · OpenRouter ·
+RunPod, saved in Costs › Keys), so the app spends nothing: H2's per-user daily cap on the app's keys
+(`profiles.app_daily_cap_usd`, `src/lib/appSpend.ts`) has nothing left to count and its code is gone (the column and the
+phase-aw / phase-bo SQL objects stay, unused). Costs shows the week's money per provider ("$94.99 Atlas Cloud · $3.84
+OpenRouter · $1.20 RunPod"); the header chip says "on your keys".
+
 **Describe pricing formula** (in `src/lib/credits.ts`):
 
 ```

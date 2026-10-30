@@ -1,5 +1,10 @@
 # Atlas keys — several per account, one active (contract, 2026-09-26)
 
+> **Superseded 2026-10-30 by `docs/PROVIDER_KEYS.md` (PK1)** — one store for every provider (Atlas Cloud · OpenRouter ·
+> RunPod): the table is `provider_keys` (phase-bs; `atlas_keys` a transitional view until phase-bt), the store
+> `src/lib/providerKeyStore.ts` (`atlasKeyStore.ts` is its Atlas face), the routes `/api/account/keys` +
+> `/api/account/key-balances` (the Atlas routes below stay as aliases for one slice). The rules below hold per provider.
+
 Daniel, 2026-09-26: "keys will change regularly — add multiple Atlas keys to one account, give them
 custom names, toggle which one is active inside Costs; 'this week' shows the app spend + all Atlas keys
 combined; content shows which key generated it; a deleted key still shows its name and last four and

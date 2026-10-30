@@ -959,7 +959,7 @@ export function headWords(step: StepSpec, ctx: HeadCtx = {}): HeadWords {
       if (!id) return { ...base, sub: "no ports until a model is picked", rate: "no model yet", selector: "Pick a model" };
       const m = ctx.llm?.(id);
       const name = m?.name ?? titleTail(step.title);
-      return { ...base, model: name, sub: m ? `reads ${readsWords(m)}` : "", rate: m?.pricing ? `${perM(m.pricing.prompt)} tokens · app` : null, title: ownTitle(step, name) };
+      return { ...base, model: name, sub: m ? `reads ${readsWords(m)}` : "", rate: m?.pricing ? `${perM(m.pricing.prompt)} tokens · your key` : null, title: ownTitle(step, name) };
     }
     case "script":
       return { ...base, sub: scriptSub(step.with) };
@@ -973,7 +973,8 @@ export function headWords(step: StepSpec, ctx: HeadCtx = {}): HeadWords {
       const id = selectorValue(step, "worker") ?? "qwen21-bfs";
       const name = ctx.worker?.(id) ?? titleTail(step.title);
       const usd = ctx.usd?.(step.key);
-      return { ...base, model: name ? name.replace(/ swap$/, "") : null, sub: "our GPU · fixed ports", rate: usd ? `≈ $${Number(usd.toPrecision(2))} / picture · app` : "our GPU · app" };
+      // PK1: the GPU is the user's own (their RunPod key + endpoint)
+      return { ...base, model: name ? name.replace(/ swap$/, "") : null, sub: "your GPU · fixed ports", rate: usd ? `≈ $${Number(usd.toPrecision(2))} / picture · your key` : "your GPU · your key" };
     }
     case "template":
       return { ...base, sub: "helper · text with {{blanks}}" };

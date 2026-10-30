@@ -577,7 +577,7 @@ const PINS: Record<BuiltinSlug, string> = {
   // llm and paid step ({ on: "transient", times: 1 }; the carousel's edits on: ["declined", "transient"]) and nothing
   // else — with those fields taken out each definition hashes to its RAW pin again (fd79b808… / 3f0f6bf2… / 95a2f753… /
   // 7ba50069…; opus5-changes/2026-10-12-hairline/e1/NOTES.md)
-  video: "43c1cf97c8c793ede165cafc9fa9bee3144d50eea9ae6c883e0ab1a8ae7db456", // EX2 (2026-10-25): version 5 — the who step's `extrasAsProps` (her extras = the job's first props), the characters / props notes, the description (was fb35f71a… — V1's version 4, one Gemini call)
+  video: "2e74b9fce043fd05e9e4c3996c24bc116c3fe794cd9fa4b9d3e396d6d5798aee", // PK1 (2026-10-30): the analyze note "· app" → "· your key" (one word; was 43c1cf97… — EX2's). EX2 (2026-10-25): version 5 — the who step's `extrasAsProps` (her extras = the job's first props), the characters / props notes, the description (was fb35f71a… — V1's version 4, one Gemini call)
   image: "477edcb4dcc9593e92a593fdfde8d801a44dff7bc9e2ac3cf8b996b81d5a321b", // EX1 (2026-10-25): version 5 — the slots are positions, her extras (`extraAssets` → the who step's `extras`), the message's kinds / herExtras / extras out, the gpu step's extras from it, AR1's solo / full gone (was 5e0eb717… — AR1's version 4; before it 22d1f136…)
   upscale: "f4c492532608716f6999f4cb61693d688797734266055647fa72fe04a8947376",
   carousel: "c0e21ec69293aeb0dfc229461359cbcea4c10ff47d72fb3f11353c872d462699",
@@ -1088,8 +1088,8 @@ for (const slug of T.BUILTIN_SLUGS) {
   };
   check("I the input keys = version 2's + V1's eleven after extra, in order (the Run sheet, the presets, presetValuesFor); EX1: + extraAssets", T.BUILTIN_SLUGS.every((slug) => same(B.BUILTINS[slug].inputs.map((i) => i.key), V2[slug])));
   const inp = (slug: BuiltinSlug, key: string) => B.BUILTINS[slug].inputs.find((i) => i.key === key)!;
-  check("I the words: \"Analyze the clip with Gemini\" (one Gemini call · ≈ $0.01 · app), the notes \"read by Gemini\", the Image notes \"the prompt is written from it + the pictures\", \"a hand-written prompt skips the writer\" — the widgets and defaults as version 2's",
-    inp("video", "analyze").label === "Analyze the clip with Gemini" && inp("video", "analyze").note === "one Gemini call · ≈ $0.01 · app" && inp("video", "analyze").widget === "enhance" &&
+  check("I the words: \"Analyze the clip with Gemini\" (one Gemini call · ≈ $0.01 · your key — PK1), the notes \"read by Gemini\", the Image notes \"the prompt is written from it + the pictures\", \"a hand-written prompt skips the writer\" — the widgets and defaults as version 2's",
+    inp("video", "analyze").label === "Analyze the clip with Gemini" && inp("video", "analyze").note === "one Gemini call · ≈ $0.01 · your key" && inp("video", "analyze").widget === "enhance" &&
     inp("video", "analyze").default === true && inp("video", "notes").label === "Notes · read by Gemini" &&
     inp("image", "task").note === "what to change; the prompt is written from it + the pictures" && inp("image", "prompt").note === "a hand-written prompt skips the writer");
   check("I image megapixels: no default (a value would land in params.swap — the bar never sends one); the note names 1.4 MP",

@@ -92,8 +92,8 @@ the truth per attempt). `width` / `height` are also in the item's columns.
                   from 4 to 200.", "Seed must be …") · the photos'
                   own outfits, ONE wardrobe read ("Photo 2: That outfit is not in your wardrobe." · "Photo 2:
                   The outfit picture is not in our storage.")
-→ 500 { error }  swap not configured (names RUNPOD_API_KEY / RUNPOD_SWAP_ENDPOINT / OPENROUTER_API_KEY;
-                  nothing written) · "run supabase/phase-ac-bulk-wan.sql" (bulk_items.params missing: the
+→ 428 { error }  PK1 (2026-10-30): no_runpod_key / no_openrouter_key — the user's own keys (nothing written) ·
+→ 500 { error } "run supabase/phase-ac-bulk-wan.sql" (bulk_items.params missing: the
                   batch row is deleted again) · a database error
 ```
 Writes: `bulk_batches { user_id, name, total, status: "preparing", params: SwapBatchParams }` — `name`

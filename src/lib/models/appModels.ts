@@ -1,6 +1,6 @@
 // The app's own models in the Playground (AR4, 2026-10-24 — Daniel: "display a couple that are important to us"). Two
 // of the important set (src/lib/models/important.json) are not models of the provider's catalog: the Qwen 2.1 swap runs
-// on the app's own GPU worker (src/lib/workflows/runpod.json `qwen21-bfs`) and Gemini 3.8 Flash is the writer every
+// on a GPU worker (src/lib/workflows/runpod.json `qwen21-bfs` — the user's own RunPod endpoint since PK1) and Gemini 3.8 Flash is the writer every
 // system workflow calls (src/lib/workflows/llmCatalog.ts DEFAULT_LLM). Here they are as plain data, so the catalogue can
 // draw them as tiles beside the catalog's (catalogView.appRowOf) and the favourites route can accept their ids. They
 // have no page of their own: a tile opens where the model runs. The model is named; the host never is (Model disclosure).
@@ -24,7 +24,7 @@ export type AppModel = {
   forLine: string;
   /** where a click goes: where the model runs */
   href: string;
-  /** the per-run unit of its price (the app bills it: "· app") */
+  /** the per-run unit of its price (on the user's own key since PK1: "· your key") */
   unit: string;
   /** the id the account's workflows name it by (a step's `model` for the writer, its `worker` for the GPU worker — the
    *  "used" badge's count) */

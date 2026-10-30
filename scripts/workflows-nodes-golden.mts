@@ -68,8 +68,9 @@ process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY = "golden-secret-key";
 process.env.R2_BUCKET = "golden-bucket";
 process.env.ATLAS_KEY_SECRET = "workflows-nodes-golden-throwaway-secret";
 delete process.env.OPENROUTER_API_KEY; // PK1: the llm node reads the user's own OpenRouter key from the store, never the env
-process.env.RUNPOD_API_KEY = "golden-stub-runpod-key";
-process.env.RUNPOD_SWAP_ENDPOINT = "goldenendpoint";
+// PK1 D: the GPU runs on the account's own RunPod key + its endpoint id (a provider_keys row below), never the env
+delete process.env.RUNPOD_API_KEY;
+delete process.env.RUNPOD_SWAP_ENDPOINT;
 process.env.ATLAS_WEBHOOK_BASE_URL = "https://www.realstagram.ai";
 process.env.RUNPOD_WEBHOOK_TOKEN = "golden-hook-token";
 
@@ -108,6 +109,9 @@ const KEY_ID = "44444444-4444-4444-8444-444444444444";
 /** PK1: the account's own OpenRouter key (the llm node's) */
 const OR_KEY_ID = "45454545-4545-4545-8545-454545454545";
 const OR_KEY = "sk-or-golden-nodes-5678";
+/** PK1 D: the account's own RunPod key, with its endpoint id for the swap worker */
+const RP_KEY_ID = "46464646-4646-4646-8646-464646464646";
+const RP_KEY = "rpa_GOLDEN_NODES_9012";
 const CHAR = "22222222-2222-4222-8222-222222222222"; // Elena: face + body + expressions, all on our storage
 const CHAR2 = "23232323-2323-4323-8323-232323232323"; // Marco: a man, face only
 const CHAR_NOFACE = "33333333-3333-4333-8333-333333333333";
@@ -139,7 +143,7 @@ let orCalls: Obj[] = [];
 /** PK1: each OpenRouter call's Authorization header */
 let orAuths: string[] = [];
 let atlasCalls: { url: string; body?: Obj }[] = [];
-let runpodCalls: { url: string; body: Obj }[] = [];
+let runpodCalls: { url: string; body: Obj; auth?: string }[] = [];
 let storageGets: string[] = [];
 const unknown: string[] = [];
 let fetches = 0;
@@ -177,7 +181,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     throw new Error(`unstubbed provider call: ${url}`);
   }
   if (url.startsWith(RUNPOD + "/")) {
-    runpodCalls.push({ url, body: JSON.parse(String(init?.body)) as Obj });
+    runpodCalls.push({ url, body: JSON.parse(String(init?.body)) as Obj, auth: new Headers(init?.headers).get("authorization") ?? "" });
     return runpodAnswer(runpodCalls.length);
   }
   if (url.startsWith("https://static.atlascloud.ai/")) return new Response("offline", { status: 404 }); // the catalog's schema → its saved fixture
@@ -326,11 +330,11 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     return { data: out[0] ?? null, error: null };
   }
 }
-function keyRow(userId: string, id: string, plain: string, provider = "atlas"): Row {
+function keyRow(userId: string, id: string, plain: string, provider = "atlas", extra: Obj = {}): Row {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", createHash("sha256").update(process.env.ATLAS_KEY_SECRET!).digest(), iv);
   const ct = Buffer.concat([c.update(plain, "utf8"), c.final()]);
-  return { id, user_id: userId, provider, name: "Test key", key_last4: plain.slice(-4), active: true, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
+  return { id, user_id: userId, provider, extra, name: "Test key", key_last4: plain.slice(-4), active: true, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
     key_ciphertext: `v1:${Buffer.concat([iv, c.getAuthTag(), ct]).toString("base64")}` };
 }
 const T0 = "2026-10-01T00:00:00Z";
@@ -340,10 +344,11 @@ const character = (id: string, name: string, gender: "woman" | "man", settings: 
 });
 const asset = (id: string, cid: string, role: string, url: string) =>
   ({ id, user_id: UID, character_id: cid, role, url, name: null, width: null, height: null, is_default: true, sort: 0, created_at: T0 });
-const freshDb = (withKey = true, withLlmKey = true) => {
+const freshDb = (withKey = true, withLlmKey = true, withGpuKey = true) => {
   const db = new FakeDb();
   if (withKey) db.tables.provider_keys.push(keyRow(UID, KEY_ID, "stub-key-nodes-1234"));
   if (withLlmKey) db.tables.provider_keys.push(keyRow(UID, OR_KEY_ID, OR_KEY, "openrouter"));
+  if (withGpuKey) db.tables.provider_keys.push(keyRow(UID, RP_KEY_ID, RP_KEY, "runpod", { endpoints: { "qwen21-bfs": "goldenendpoint" } }));
   db.tables.characters.push(
     character(CHAR, "Elena", "woman", { resolution: "720p", ratio: "9:16", describe: true }),
     character(CHAR2, "Marco", "man"),
@@ -376,6 +381,7 @@ const { registry, getNode, llmFieldProblems } = await import("@/lib/workflows/no
 const { ANY_FIELD, validateDefinition } = await import("@/lib/workflows/validate");
 const { renderTemplate, renderWith, TEMPLATE_RENDERERS } = await import("@/lib/workflows/nodes/template");
 const { llmWords, llmMinStartLeftMs, LLM_DEADLINE_MARGIN_MS, LLM_MIN_CALL_MS, NO_LLM_KEY } = await import("@/lib/workflows/nodes/llm");
+const { NO_GPU_KEY } = await import("@/lib/workflows/nodes/runpod");
 const { KEY_SECRET_MISSING } = await import("@/lib/providerKeyStore");
 const { tooLongWords } = await import("@/lib/workflows/nodes/measure");
 const { startRunpodJob } = await import("@/lib/workflows/runpodStart");
@@ -588,15 +594,15 @@ const ACCEPTS = new Set(["image", "video", "audio", "any"]);
     const bad: string[] = [];
     if (w.id !== id) bad.push("id ≠ key");
     if (!getRunpodBuilder(w) || !(w.builder in RUNPOD_BUILDERS)) bad.push(`no builder ${w.builder}`);
-    if (!/^[A-Z][A-Z0-9_]*$/.test(w.endpointEnv)) bad.push("endpointEnv is not a variable name");
-    if (process.env[w.endpointEnv] && JSON.stringify(w).includes(process.env[w.endpointEnv]!)) bad.push("a value is written in the catalog");
+    // PK1 D: the endpoint id is the USER's (their RunPod key's extra.endpoints[<worker>]) — none in the catalog
+    if ("endpointEnv" in w || /endpoint/i.test(Object.keys(w).join(","))) bad.push("an endpoint field in the catalog");
     for (const [k, lim] of Object.entries(w.limits)) {
       if (typeof lim === "number") continue;
       const f = w.inputs.find((x) => x.name === k);
       if (!f || f.min !== lim.min || f.max !== lim.max) bad.push(`range ${k} ≠ its input's`);
     }
     if (!w.outputs.length) bad.push("no outputs");
-    check(`R ${id}: a builder, an endpoint variable NAME, its inputs' ranges = its limits`, !bad.length, bad);
+    check(`R ${id}: a builder, no endpoint in the catalog (PK1: the user's), its inputs' ranges = its limits`, !bad.length, bad);
   }
   const q = RUNPOD_WORKERS["qwen21-bfs"];
   const f = (n: string) => q.inputs.find((x) => x.name === n)!;
@@ -613,7 +619,7 @@ const ACCEPTS = new Set(["image", "video", "audio", "any"]);
   check("R qwen21-bfs: the inputs in <imageN> order (AR1: body / expressions optional, the head required; EX1: AR1's solo / full inputs gone — her sheets ride in extras) + the run's fields",
     same(q.inputs.map((x) => x.name), ["canvas", "head", "body", "expressions", "clothing", "extras", "prompt", "seed", "batch", "steps", "lutStrength", "megapixels"]) &&
     same(q.inputs.slice(0, 4).map((x) => x.required), [true, true, false, false]));
-  check("R qwen21-bfs: model / mode / folder = the swap row's", q.model === "qwen21-bfs" && q.mode === "swap" && q.folder === "swaps" && q.endpointEnv === "RUNPOD_SWAP_ENDPOINT");
+  check("R qwen21-bfs: model / mode / folder = the swap row's", q.model === "qwen21-bfs" && q.mode === "swap" && q.folder === "swaps");
   const est = RUNPOD_BUILDERS["qwen21-bfs"].estimate({ steps: 40, batch: 2 });
   check("R qwen21-bfs: the estimate = estSwapUsd", est === 0.086, est);
   // AR1 (2026-10-24): the references are a choice — the face required (Qwen's sentence), the rest when given, in order
@@ -1123,6 +1129,10 @@ const norm = (ins: Any) => ({ ...ins, id: "<id>", r2_prefix: String(ins.r2_prefi
     check(`S ${c.name}: the SAME generations insert, byte for byte, minus the id (params.swap's keys and order too)`, same(norm(insA), norm(insB)), { insA: norm(insA), insB: norm(insB) });
     check(`S ${c.name}: the same stamp (provider_job_id "{endpoint}:{job}", processing)`,
       gens(db1)[0].status === "processing" && gens(db2)[0].status === "processing" && gens(db2)[0].provider_job_id === "goldenendpoint:job-1");
+    check(`S ${c.name} (PK1 D): both submit to the ACCOUNT's endpoint with its own RunPod key; the row records it (params.providerKey)`,
+      runpodCalls[0]?.url === `${RUNPOD}/goldenendpoint/run` && runpodCalls[0]?.auth === `Bearer ${RP_KEY}` &&
+      same(insB.params.providerKey, { provider: "runpod", id: RP_KEY_ID, name: "Test key", last4: RP_KEY.slice(-4), endpoint: "goldenendpoint" }) &&
+      same(insA.params.providerKey, insB.params.providerKey) && !JSON.stringify(insB).includes(RP_KEY), { url: runpodCalls[0]?.url, pk: insB?.params?.providerKey });
   }
 
   // the gpu NODE: the deterministic id, the stamp, the core's keys win, 409
@@ -1183,11 +1193,19 @@ const norm = (ins: Any) => ({ ...ins, id: "<id>", r2_prefix: String(ins.r2_prefi
     check("S gpu node (E3): the token's slot full → deferred with the guard's words; no row, nothing sent",
       !z.ok && z.deferred === true && /1 job is in flight and this token allows 1 at a time/.test(z.error) && genInserts(dz).length === 0 && runpodCalls.length === 0, z);
   }
-  delete process.env.RUNPOD_API_KEY;
-  const dc = freshDb();
-  const unconfigured = (await node("gpu").start(ctxFor(dc), w)) as Any;
-  check("S RunPod not configured → 500 naming the variable, nothing written", !unconfigured.ok && unconfigured.status === 500 && /RUNPOD_API_KEY/.test(unconfigured.error) && dc.writes === 0);
-  process.env.RUNPOD_API_KEY = "golden-stub-runpod-key";
+  // PK1 D: no RunPod key (or one without an endpoint id for the worker) → 428 with NO_GPU_KEY's words, nothing written or sent
+  reset();
+  const dc = freshDb(true, true, false);
+  const noGpu = (await node("gpu").start(ctxFor(dc), w)) as Any;
+  check("S gpu node (PK1): no RunPod key → 428, NO_GPU_KEY's words, nothing written, nothing sent",
+    !noGpu.ok && noGpu.status === 428 && noGpu.error === NO_GPU_KEY && NO_GPU_KEY === "No RunPod key on this account — add one in Costs › Keys." && dc.writes === 0 && runpodCalls.length === 0, noGpu);
+  const de = freshDb(true, true, false);
+  de.tables.provider_keys.push(keyRow(UID, RP_KEY_ID, RP_KEY, "runpod", {}));
+  const noEp = (await node("gpu").start(ctxFor(de), w)) as Any;
+  check("S gpu node (PK1): a RunPod key without an endpoint id for the worker → the same 428, nothing written", !noEp.ok && noEp.status === 428 && de.writes === 0 && runpodCalls.length === 0, noEp);
+  const dsw = freshDb(true, true, false);
+  const sw = await startSwapJob(admin(dsw), UID, { characterId: CHAR_Q, canvasUrl: CANVAS, prompt: GOLDEN_PROMPT });
+  check("S startSwapJob (PK1): no RunPod key → 428 no_runpod_key, nothing written", !sw.ok && sw.status === 428 && sw.error === "no_runpod_key" && dsw.writes === 0, sw);
 
   // onSettle
   const done: SettledRow = { id: "x", status: "completed", mode: "swap", error: null,

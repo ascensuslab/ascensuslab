@@ -6,7 +6,7 @@
 //     "Image to video", "Reference to video" = video + image in, "Upscale video" …), derived from the catalog's task, kind
 //     and id (README §4 "Capabilities"); the type icons (the prototype's IC paths);
 //   the price a tile shows (priceOf): the cheapest priced tier "$0.0612" + "/ s · your key" (every catalog model runs on
-//     the user's own key; "· app" is the app-billed unit word, kept for a model the app bills); no priced tier → the
+//     the user's own key; "· app" was the app-billed unit word — no model is billed by the app since PK1); no priced tier → the
 //     prototype's "Price shown before it runs" — a zero price never shows;
 //   the model a version belongs to (groupKeyOf / modelNameOf / versionLabelOf / versionsOf): "Wan 3.0 Prime" and its
 //     versions "Image to video · Reference to video · Text to video" (the catalog's twins: the same id but its last part);
@@ -428,7 +428,8 @@ export function appRowOf(
     href: m.href,
     name: m.name,
     cap: { cap: m.cap, ins: [...m.ins], out: m.out },
-    price: usd && usd > 0 ? { main: `≈ ${fmtRate(usd)}`, unit: `${m.unit} · ${CAT_COPY.app}` } : { main: "", unit: CAT_COPY.noPrice },
+    // PK1 (2026-10-30): the app's own tiles run on the user's own keys too (OpenRouter / RunPod) — "· your key"
+    price: usd && usd > 0 ? { main: `≈ ${fmtRate(usd)}`, unit: `${m.unit} · ${CAT_COPY.yourKey}` } : { main: "", unit: CAT_COPY.noPrice },
     used: opts.used?.get(m.usedBy) ?? 0,
     picture: still?.url ?? null,
     own: !!still,

@@ -119,8 +119,9 @@ when the worker's template or client changes.
       settled while the prompt was written — the 15-minute orphan rule; nothing submitted)
 → 422 { error, generationId, refused: true }   one-click: Gemini refused ("Gemini refused to write the
                   prompt: …"; the row is failed with that text)
-→ 500 { error }   RunPod or (one-click) OPENROUTER_API_KEY not configured (names the env var; nothing
-                  written), a database read, or { error, generationId } when the job was submitted but
+→ 428 { error }   PK1: no_runpod_key (the user's RunPod key + endpoint) or, one-click, no_openrouter_key (the
+                  writer's key) — nothing written
+→ 500 { error }   a database read, or { error, generationId } when the job was submitted but
                   the row could not be stamped (the job RUNS)
 → 502 { error, generationId }   the prompt could not be written (one-click), the prompt came back too
                   late for the submit (the route's 285 s budget), or the submit failed — the row is failed
@@ -294,13 +295,13 @@ TIMED_OUT job or a handler `{error}` (those fail first, no HEAD); only files und
 
 | var | meaning |
 |---|---|
-| `RUNPOD_API_KEY` | the app's RunPod API key (pays for swaps) |
-| `RUNPOD_SWAP_ENDPOINT` | the qwen21-bfs serverless endpoint id |
+| ~~`RUNPOD_API_KEY`~~ | RETIRED 2026-10-30 (PK1, `docs/PROVIDER_KEYS.md`): each user's own RunPod key, saved in Costs › Keys |
+| ~~`RUNPOD_SWAP_ENDPOINT`~~ | RETIRED 2026-10-30: the user's own endpoint id, saved with that key (`provider_keys.extra.endpoints["qwen21-bfs"]`) |
 | `RUNPOD_WEBHOOK_TOKEN` | the shared secret in the webhook URL; unset → no webhook (poll / reconcile settle) |
 | `ATLAS_WEBHOOK_BASE_URL` | (existing) the app's public https base; the RunPod webhook URL is built on it too |
 
-Missing `RUNPOD_API_KEY` / `RUNPOD_SWAP_ENDPOINT` → `POST /api/swap` answers 500 naming the variable,
-before anything is written. The endpoint itself needs its execution timeout above the worker's
+No RunPod key with an endpoint id on the account → 428 `no_runpod_key`, before anything is written (PK1; the swap
+row records the key it ran on as `params.providerKey`, and the settle polls RunPod with that key). The endpoint itself needs its execution timeout above the worker's
 `MAX_EXECUTION_TIMEOUT` (900 s), e.g. 1200 s — see the worker README "Deploy".
 
 ## Pricing

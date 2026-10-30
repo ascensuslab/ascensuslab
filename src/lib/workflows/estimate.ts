@@ -13,10 +13,10 @@
 //     `slides` / `edit` maps over the reading's slides, 2026-10-07: without it 8 slides estimated as one, ≈ $0.032 for
 //     ≈ $0.228, and the MCP's daily-cap check under-counted); no `expect`, or a value it cannot count → 1, estimated;
 //   - a node whose estimate throws → $0, estimated.
-// usd = Σ; llmUsd = what the app pays (paidBy "app" — the LLM calls), paidUsd = what the user's key pays ("key");
-// `items` = the runs counted (max(1, items.length)); per step, the sums over every run and map item.
-// estimateAppWorstUsd (H2, 2026-10-24) — the same walk, the app-paid steps at their worst case (NodeEstimate.worstUsd): the
-// figure the run route and the MCP hold against the app's daily cap (src/lib/appSpend.ts). estimateRun's answer is unchanged.
+// usd = Σ; paidUsd = what the user's keys pay ("key" — since PK1, 2026-10-30, every paid step: the media models, the LLM
+// calls, the GPU worker); llmUsd = what the app pays (paidBy "app") — 0 now, kept in the shape for old answers;
+// `items` = the runs counted (max(1, items.length)); per step, the sums over every run and map item. (H2's
+// estimateAppWorstUsd — the app's daily cap — is retired with the app keys.)
 
 import { readPlan, slideCount } from "@/lib/carousel/types";
 import {
@@ -89,25 +89,12 @@ export function estimateRun(
   return estimateRunWith(def, inputs, items, registry).estimate;
 }
 
-/** H2 (2026-10-24, the app's daily cap — src/lib/appSpend.ts): the most this run can cost the APP (its paidBy "app"
- *  steps — the LLM calls, the GPU worker — at their `worstUsd`, else their usd), over every run and map item; a map over
- *  a step's output whose count is not known counts maxMapItems here (the shown estimate counts 1). What the run route
- *  and the MCP check against what is left today before a run is made. Pure. */
-export function estimateAppWorstUsd(
-  def: WorkflowDefinition,
-  inputs: Record<string, unknown> | null | undefined,
-  items: readonly Record<string, unknown>[] | null | undefined,
-  registry: NodeRegistry,
-): number {
-  return estimateRunWith(def, inputs, items, registry).appWorstUsd;
-}
-
 function estimateRunWith(
   def: WorkflowDefinition,
   inputs: Record<string, unknown> | null | undefined,
   items: readonly Record<string, unknown>[] | null | undefined,
   registry: NodeRegistry,
-): { estimate: RunEstimate; appWorstUsd: number } {
+): { estimate: RunEstimate } {
   const runs: (Record<string, unknown> | null)[] = items && items.length ? [...items] : [null];
   const acc = new Map<string, Acc>(
     def.steps.map((s) => {
@@ -116,12 +103,9 @@ function estimateRunWith(
     }),
   );
   let estimated = false;
-  /** H2: the app-paid worst case (estimateAppWorstUsd) */
-  let appWorst = 0;
 
-  /** one node estimate, counted `times` times (a map over a step's output: its expected items); `worstTimes` = the count
-   *  the worst case takes (an unknown map: maxMapItems) */
-  const call = (a: Acc, run: () => NodeEstimate, times = 1, worstTimes = times) => {
+  /** one node estimate, counted `times` times (a map over a step's output: its expected items) */
+  const call = (a: Acc, run: () => NodeEstimate, times = 1) => {
     let e: NodeEstimate;
     try {
       e = run();
@@ -129,10 +113,6 @@ function estimateRunWith(
       e = { usd: 0, estimated: true, text: "no estimate", paidBy: a.paidBy };
     }
     const usd = Number.isFinite(e.usd) && e.usd > 0 ? e.usd : 0;
-    if (e.paidBy === "app") {
-      const worst = typeof e.worstUsd === "number" && Number.isFinite(e.worstUsd) && e.worstUsd > usd ? e.worstUsd : usd;
-      appWorst += worst * worstTimes;
-    }
     a.usd += usd * times;
     a.paidBy = e.paidBy;
     a.texts.push(e.text);
@@ -188,7 +168,7 @@ function estimateRunWith(
         } else {
           const n = expected(s, def.inputs, values);
           if (n === null) estimated = true;
-          call(a, () => node.estimate(partial(w, scope, false) as Obj), n ?? 1, n ?? WORKFLOW_LIMITS.maxMapItems);
+          call(a, () => node.estimate(partial(w, scope, false) as Obj), n ?? 1);
         }
         continue;
       }
@@ -216,7 +196,6 @@ function estimateRunWith(
   const count = Math.max(1, items?.length ?? 0);
   return {
     estimate: { usd, llmUsd, paidUsd, estimated, items: count, steps, text: runEstimateText({ usd, llmUsd, paidUsd, estimated, items: count }) },
-    appWorstUsd: round6(appWorst),
   };
 }
 

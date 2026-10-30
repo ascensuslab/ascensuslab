@@ -2,7 +2,7 @@
 
 // Costs `/credits` (slice U2, 2026-10-12 — Hairline README §9 "Costs", Costs.dc.html; opened from the account menu; D13:
 // no Top up). The title row "Costs" + the range ("2 – 8 October" / "October so far"), Week ∣ Month, Download CSV; three
-// stats split by hairlines (what the range cost — on the Atlas key and billed by the app; what is left on the Atlas key
+// stats split by hairlines (what the range cost — per provider, all on the user's keys (PK1); what is left on the Atlas key
 // + "About N more Wan videos at this week’s rate"; one Wan video — the words follow the real numbers, a stat with no data
 // is hidden, never "$0.00"); Keys (the old KeysBox — switch, rename, delete, add — its logic unchanged, on the Hairline
 // tokens); the Claude connector under it (R2, 2026-10-17: the Agent tab's Connect panel moved here — ConnectPanel.tsx;
@@ -58,6 +58,8 @@ function wanSeconds(p: Obj): number | null {
   }
   return null;
 }
+/** a positive finite number, else 0 */
+const posNum = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 const isWanVideo = (p: Obj): boolean => {
   if (p.wan) return true;
   const run = isObj(p.run) ? p.run : null;
@@ -100,7 +102,11 @@ function useCostLedger(): CostRow[] | null {
         const p = isObj(g.params) ? g.params : {};
         const row = { mode: g.mode, prompt: g.prompt, params: g.params, image_urls: g.image_urls };
         const keyUsd = upscaleOf(row) ? (upscaleUsdOf(row) ?? 0) : isWanRow(row) ? wanAtlasUsd(row) : 0;
-        const appUsd = rowUsd(row);
+        // PK1 (2026-10-30): the rest is on the user's other keys — the LLM money a row carries (a Wan row's analysis, a
+        // carousel's reading, the swap writer's) on OpenRouter, a swap's GPU seconds on RunPod
+        const llmUsd = isWanRow(row) ? wanAnalysisUsd(row) : posNum(p.analysisUsd) + (isObj(p.promptMeta) ? posNum(p.promptMeta.usd) : 0);
+        const gpuUsd = isObj(p.swap) ? rowUsd(row) : 0;
+        const appUsd = llmUsd + gpuUsd;
         const rid = isObj(p.workflow) ? str(p.workflow.runId) : "";
         const run = rid ? runs.get(rid) : undefined;
         const bar = barWorkflowOf({ mode: g.mode, model: null, params: p });
@@ -118,6 +124,7 @@ function useCostLedger(): CostRow[] | null {
           at: g.created_at,
           keyUsd,
           appUsd,
+          byProvider: { atlas: keyUsd, openrouter: llmUsd, runpod: gpuUsd },
           workflow: run?.name || bar.name,
           workflowRef: run ? (run.workflow_id ?? run.workflow_slug) : bar.ref,
           characterId: hitName ? hitName.id : cid,

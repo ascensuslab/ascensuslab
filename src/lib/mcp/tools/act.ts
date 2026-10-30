@@ -577,7 +577,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
           jobRef: swap.jobRef,
           seed: swap.seed,
           usd: swap.usd,
-          next: "Rendering on the app's GPU (≈ 2–3 min warm). reconcile, then get_job(id): when completed, images = the graded outputs.",
+          next: "Rendering on the owner's GPU account (≈ 2–3 min warm). reconcile, then get_job(id): when completed, images = the graded outputs.",
         };
       }),
   );

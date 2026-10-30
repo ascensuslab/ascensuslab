@@ -1,5 +1,14 @@
 # To Implement — parked features (designs ready, build on Daniel's go)
 
+## Provider keys — PK1's follow-ups (2026-10-30, `docs/PROVIDER_KEYS.md`)
+- **PK1 F — after the app AND the worker run PK1 in production:** `supabase/phase-bt-…` drops the transitional view
+  `atlas_keys`; the alias routes `/api/account/atlas-key` + `/atlas-balance` go (nothing in the app calls them).
+- **Old rows' payer:** the run view and Costs read the LLM / GPU money of runs made before PK1 as "your key" too (the app
+  paid them) — the copy started with no such runs; a "before PK1 → app" rule if old runs ever matter.
+- **The provider in History and a run's details** ("· OpenRouter") and the Playground's provider badge — PV1.
+- **A RunPod key per worker:** the key form asks one endpoint per worker of runpod.json (one today); a second worker = one
+  more field, no migration.
+
 ## Hairline — not in R1 (parked, named — docs/HAIRLINE_PLAN.md §7, 2026-10-12; recorded by U8 2026-10-13)
 - **The invite store + the sign-up route** — accounts stay provisioned by hand; U7 built the Create account view only.
 - **Custom SMTP + the token-hash email template** for sign-in mail (Supabase Free sends few emails an hour).

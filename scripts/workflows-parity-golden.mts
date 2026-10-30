@@ -76,8 +76,9 @@ process.env.ATLAS_KEY_SECRET = "workflows-parity-golden-throwaway-secret";
 delete process.env.OPENROUTER_API_KEY; // PK1: the LLM calls run on the account's own OpenRouter key (the store), never the env
 /** PK1: the account's own OpenRouter key */
 const OR_KEY = "sk-or-golden-parity-5678";
-process.env.RUNPOD_API_KEY = "golden-stub-runpod-key";
-process.env.RUNPOD_SWAP_ENDPOINT = "goldenendpoint";
+// PK1 D: the swap runs on the account's own RunPod key + its endpoint id (a provider_keys row), never the env
+delete process.env.RUNPOD_API_KEY;
+delete process.env.RUNPOD_SWAP_ENDPOINT;
 process.env.ATLAS_WEBHOOK_BASE_URL = "https://www.realstagram.ai";
 process.env.RUNPOD_WEBHOOK_TOKEN = "golden-hook-token";
 
@@ -428,11 +429,11 @@ class FakeQuery implements PromiseLike<{ data: Any; error: Any }> {
 const admin = (db: FakeDb) => db as unknown as Any;
 const gens = (db: FakeDb) => db.tables.generations;
 const genWrites = (db: FakeDb) => db.writes.filter((w) => w.table === "generations");
-function keyRow(plain: string, provider = "atlas", id = KEY_ID): Row {
+function keyRow(plain: string, provider = "atlas", id = KEY_ID, extra: Row = {}): Row {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", createHash("sha256").update(process.env.ATLAS_KEY_SECRET!).digest(), iv);
   const ct = Buffer.concat([c.update(plain, "utf8"), c.final()]);
-  return { id, user_id: UID, provider, name: "Test key", key_last4: plain.slice(-4), active: true, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
+  return { id, user_id: UID, provider, extra, name: "Test key", key_last4: plain.slice(-4), active: true, created_at: "2026-09-01T00:00:00Z", deleted_at: null,
     key_ciphertext: `v1:${Buffer.concat([iv, c.getAuthTag(), ct]).toString("base64")}` };
 }
 const T0 = "2026-10-01T00:00:00Z";
@@ -445,7 +446,10 @@ const wardrobeRow = (id: string, kind: string, url: string, name: string | null 
   ({ id, user_id: UID, kind, folder: "", url, name, width: null, height: null, sort: 0, created_at: T0, labels: {}, tags: [] });
 const freshDb = () => {
   const db = new FakeDb();
-  db.tables.provider_keys.push(keyRow("stub-key-parity-1234"), keyRow(OR_KEY, "openrouter", "45454545-4545-4545-8545-454545454545"));
+  db.tables.provider_keys.push(
+    keyRow("stub-key-parity-1234"), keyRow(OR_KEY, "openrouter", "45454545-4545-4545-8545-454545454545"),
+    keyRow("rpa_GOLDEN_PARITY_9012", "runpod", "46464646-4646-4646-8646-464646464646", { endpoints: { "qwen21-bfs": "goldenendpoint" } }),
+  );
   return db;
 };
 

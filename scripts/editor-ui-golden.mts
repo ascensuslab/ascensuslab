@@ -611,7 +611,7 @@ check("C a declared port's type word", OUTPUT_TYPES.map((t) => fieldTypeWord({ n
   const ctx = { llm, model, defaultLlm: "google/gemini-3.8-flash", modelCount: 413, worker: () => "Qwen 2.1 swap", usd: () => 0.064 };
   const v = BUILTINS.video;
   const w = (k: string) => headWords(step(v, k), ctx);
-  check("G an LLM step: kind · model, what it reads, its own title", w("analysis"), { kind: "LLM", model: "Gemini 3.8 Flash", sub: "reads text · pictures · video · audio", rate: "$0.75 / M tokens · app", selector: null, search: false, title: "Who is who" });
+  check("G an LLM step: kind · model, what it reads, its own title", w("analysis"), { kind: "LLM", model: "Gemini 3.8 Flash", sub: "reads text · pictures · video · audio", rate: "$0.75 / M tokens · your key", selector: null, search: false, title: "Who is who" });
   check("G … drawn title first, the kind opening the sub line", nodeHead(w("analysis")), { lead: "Who is who", model: "Gemini 3.8 Flash", sub: "LLM · reads text · pictures · video · audio" });
   check("G a script: Script · JavaScript · n in → m out, no rate (free — FR: never priced)", w("whoMessage"), { kind: "Script", model: null, sub: "JavaScript · 3 in → 1 out", rate: null, selector: null, search: false, title: "Build the who-message" });
   check("G … drawn", nodeHead(w("whoMessage")), { lead: "Build the who-message", model: null, sub: "Script · JavaScript · 3 in → 1 out" });
@@ -625,18 +625,18 @@ check("C a declared port's type word", OUTPUT_TYPES.map((t) => fieldTypeWord({ n
   const FREE = ["measure", "character", "template", "script"];
   const allSteps = Object.values(BUILTINS).flatMap((d) => d.steps);
   check("G FR: every free node of the four system workflows has no rate (the board still draws it)", [allSteps.filter((s) => FREE.includes(s.kind)).length > 0, allSteps.filter((s) => FREE.includes(s.kind)).every((s) => headWords(s, ctx).rate === null)], [true, true]);
-  check("G FR: … the paid ones keep theirs (LLM · GPU · Wan)", [w("analysis").rate, headWords(step(BUILTINS.image, "swap"), ctx).rate, w("video").rate], ["$0.75 / M tokens · app", "≈ $0.064 / picture · app", "$0.0612 / s · your key"]);
+  check("G FR: … the paid ones keep theirs (LLM · GPU · Wan)", [w("analysis").rate, headWords(step(BUILTINS.image, "swap"), ctx).rate, w("video").rate], ["$0.75 / M tokens · your key", "≈ $0.064 / picture · your key", "$0.0612 / s · your key"]);
   check("G FR: measure and character have no rate", [w("measure").rate, w("who").rate], [null, null]);
   const palette = searchRows({ models: [], builtins: [], mine: [], defaultLlmName: "Gemini 3.8 Flash" });
   check("G FR: the node search — a free node (input, measure, script, template, character) carries no price; what costs keeps its own", palette.filter((r) => r.group === "Nodes").map((r) => [r.kind, r.price]), [
-    ["llm", "≈ $0.01 · app"], ["measure", ""], ["script", ""], ["template", ""], ["character", ""], ["gpu", "≈ $0.064 / picture · app"], ["output", ""],
+    ["llm", "≈ $0.01 · your key"], ["measure", ""], ["script", ""], ["template", ""], ["character", ""], ["gpu", "≈ $0.064 / picture · your key"], ["output", ""],
   ]);
   check("G FR: no node row says \"free\"", palette.some((r) => /\bfree\b/i.test(`${r.price} ${r.sub}`)), false);
-  check("G a generic LLM", headWords({ key: "x", kind: "llm", with: { model: "deepseek/deepseek-v4.1-flash" } }, ctx), { kind: "LLM", model: "DeepSeek V4.1 Flash", sub: "reads text", rate: "$0.03 / M tokens · app", selector: null, search: false, title: null });
+  check("G a generic LLM", headWords({ key: "x", kind: "llm", with: { model: "deepseek/deepseek-v4.1-flash" } }, ctx), { kind: "LLM", model: "DeepSeek V4.1 Flash", sub: "reads text", rate: "$0.03 / M tokens · your key", selector: null, search: false, title: null });
   check("G an old \"LLM · model\" title is not a title", headWords({ key: "x", kind: "llm", title: "LLM · Gemini 3.8 Flash", with: {} }, ctx).title, null);
   check("G an LLM before the pick", headWords({ key: "x", kind: "llm", with: {} }, { ...ctx, unpicked: true }), { kind: "LLM", model: null, sub: "no ports until a model is picked", rate: "no model yet", selector: "Pick a model", search: false, title: null });
   check("G a Model before the pick", headWords({ key: "x", kind: "model", with: {} }, ctx), { kind: "Model", model: null, sub: "its ports are the model’s own fields", rate: "no model yet", selector: "Search 413 models", search: true, title: null });
-  check("G the GPU", headWords(step(BUILTINS.image, "swap"), ctx), { kind: "GPU", model: "Qwen 2.1", sub: "our GPU · fixed ports", rate: "≈ $0.064 / picture · app", selector: null, search: false, title: null });
+  check("G the GPU", headWords(step(BUILTINS.image, "swap"), ctx), { kind: "GPU", model: "Qwen 2.1", sub: "your GPU · fixed ports", rate: "≈ $0.064 / picture · your key", selector: null, search: false, title: null });
   // the LLM node raw: the selector, the inspector-only fields, the ports
   check("G the selectors: the LLM's model only", [SELECTORS.llm, SELECTORS.template ?? null, SELECTORS.script ?? null], [["model"], null, null]);
   check("G the inspector-only fields", [INSPECTOR_ONLY.llm, INSPECTOR_ONLY.script], [["system", "vars", "response_format", "temperature", "seed", "max_tokens", "reasoning", "usdOnRow"], ["code", "ports"]]);
