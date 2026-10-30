@@ -1,7 +1,7 @@
 # Ascensus Lab — Project Report / START HERE
 
 **Current state (2026-10-30 night).** Ascensus Lab = Realstagram renamed IN PLACE (Daniel, 2026-10-30: "a full rebranding, keep all my
-subscriptions"); the backup is the tag `realstagram-final` (c717f79). **LIVE = 637b245 on www.ascensuslab.com (PV1, deployed 22:24Z with the
+subscriptions"); the backup is the tag `realstagram-final` (c717f79). **LIVE = 9c40f3d on www.ascensuslab.com (HK1, 23:17Z; PV1 637b245 at 22:24Z with the
 Phase-2 env; PK1 143a4a1 at 20:24Z; the switch's Phase 1 at ~18:12Z). STORAGE = `storage.ascensuslab.com` on the Ascensus Lab Cloudflare
 account since 2026-10-30 ~22:40Z (Phase 2 of the switch: 165.5 GB / 122,314 objects copied by Super Slurper and verified by count + size per
 prefix, the 65,038 stored URLs rewritten, the RunPod swap templates re-pointed, the nightly dump in `ascensuslab-internal`); PHASE 2b DONE ~23:01Z: client sign-in = `<name>@clients.ascensuslab.com` (3 accounts moved, check 7/7).** www.realstagram.ai
@@ -9,7 +9,7 @@ redirects browser paths and serves the machine paths; the old bucket is untouche
 Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.md` has the ids; `docs/changes/2026-10-30-switch.md` "Phase 2 executed".
 - **main** = 637b245: BM1 (the mark + splash) · SW1 (the Action, the legacy-host redirect, the switch SQL) · PK1 (every provider on the user's
   own key) · PV1 (one catalog over the providers, the Playground's Run through the engine) — all live.
-- **HK1 done** (2026-10-31 ~00:xxZ): PK1 F — the Atlas alias routes gone, `phase-bt` drops the transitional `atlas_keys` view; the backup reads
+- **HK1 live** (9c40f3d, 23:17Z; `phase-bt` APPLIED 23:26Z): PK1 F — the Atlas alias routes gone, the transitional `atlas_keys` view dropped; the backup reads
   workflow_runs in pages of 100 and workflow_steps of 250 (the statement timeout). `docs/changes/2026-10-30-housekeeping.md`.
 - **In flight (Fable):** — · Phase 3 after a week (realstagram.ai registration move, the $5 Images bundle off, the old buckets deleted on
   Daniel's word after a dry-run, D+14 redirect, `r2relay` deleted) (realstagram.ai registration
