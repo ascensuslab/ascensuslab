@@ -1,4 +1,9 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply"
+-- APPLIED on production (ufjvirqpzggpmxshkssd) 2026-10-30 ~22:36Z by Fable under the standing word — IN BATCHES: the single
+-- DO-block transaction below exceeds the Supabase Management API's ~100 s gateway limit (HTTP 524, nothing written), so the identical
+-- 24-column replace ran as short idempotent statements (the same guard + setter per column; 2,000 ids a call on trending_items,
+-- generations and workflow_steps): 65,038 rows written, every column left 0, vacuum analyze on the four big tables. A re-run of this
+-- file writes nothing (the like guard). In the SQL editor (no gateway limit) the file runs as written.
 -- (PITR is OFF on the project: confirm a backup in the dashboard first — this rewrites ≈ 65k rows.)
 -- switch-2026-10 · 02 · the stored storage URLs → the new storage host (SW1, 2026-10-30 — docs/BRAND.md
 -- "Switching in place"; PHASE 2 — NOT run at the app switch).

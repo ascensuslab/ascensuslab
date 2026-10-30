@@ -19,6 +19,7 @@ on:
       - "scripts/ops/**"
       - "docs/**"
       - "*.md"
+      - "supabase/**"
   workflow_dispatch:
 
 concurrency:

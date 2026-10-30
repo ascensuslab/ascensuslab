@@ -1,5 +1,11 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-10-30 ~22:40Z — PHASE 2: THE STORAGE LIVES IN THE ASCENSUS LAB ACCOUNT (config + one batched migration)
+_The 165.5 GB bucket copied server-side by Cloudflare's Super Slurper (by API: the cross-account recipe is the s3 vendor with the full bucket
+URL as endpoint), verified by count and size per prefix; the app and the worker write to `ascensuslab` / `ascensuslab-internal`; the 65,038
+stored URLs now say `storage.ascensuslab.com` (02-storage-host.sql, applied in batches — the Management API cuts a single long transaction);
+the RunPod swap worker writes there too. The old bucket stays as is until Phase 3. Log: `docs/changes/2026-10-30-switch.md` "Phase 2 executed"._
+
 ## 2026-10-30 — PV1: ONE CATALOG OVER THE PROVIDERS, THE PLAYGROUND'S RUN THROUGH THE ENGINE
 _Daniel: "do the same thing with OpenRouter … it needs to show if it's from OpenRouter or from Atlas … everything needs to be reproducible
 with workflows". The Playground lists every provider's models in one catalogue (the media models, OpenRouter's chat models — the curated

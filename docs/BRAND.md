@@ -138,7 +138,7 @@ them. Each is idempotent, runs as one transaction and has a matching rollback fi
 - `01-auth-client-domain.sql`: `@clients.realstagram.ai` → `@clients.ascensuslab.com` in `auth.users.email` and
   `auth.identities.identity_data`. Phase 2b, optional.
 
-**Phase 2, the storage move (later).** The bucket moves to the Ascensus Lab Cloudflare account. These names change
+**Phase 2, the storage move (DONE 2026-10-30 ~22:40Z — `docs/changes/2026-10-30-switch.md`).** The bucket moves to the Ascensus Lab Cloudflare account. These names change
 together on Vercel and Trigger.dev, followed by one build, `trigger:deploy` and then `02-storage-host.sql`:
 - the account and its keys: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_R2_ACCESS_KEY_ID`, `CLOUDFLARE_R2_SECRET_ACCESS_KEY`
   and `R2_ENDPOINT`. R2 keys belong to one account, and the account id is part of the endpoint;

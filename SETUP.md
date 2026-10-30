@@ -24,6 +24,23 @@ ascensuslab.com + ascensusapp.com. Its values live in `.env.staging` + `.env.sta
 > existing) — a first attempt streamed through Daniel's Mac at ~1.2 MB/s and was stopped after 5 GB (Daniel: use the right tool even
 > if it costs a click); `scripts/ops/r2copy.mjs --verify-only` verifies the copy by counts and sizes per prefix. Then: the env flip (Vercel + worker), the
 > 02-storage-host rewrite on production, the RunPod worker's R2 target, Phase 2b (e-mail domain), Phase 3.
+> **PHASE 2 STORAGE DONE 2026-10-30 ~22:40Z** (Fable, under the standing word; Daniel was away then back): Super Slurper **by API**, not the
+> dashboard — the public API's `r2` source only sees buckets of the calling account, so the cross-account copy is the `s3` vendor with the
+> endpoint = the FULL bucket URL (what the dashboard's "R2 Bucket URL" field sends); a bucket-scoped token fails the target precheck, an
+> account-level one passes; recipe in the memory `r2-cross-account-copy-super-slurper`. Jobs: `realstagram` → `ascensuslab` 122,354 objects,
+> 120,523 copied + 1,831 skipped (the Mac's 5 GB), 0 failed, 21:19–22:05Z; verified by `r2copy.mjs --verify-only`: every one of the 122,314
+> source objects present at the same size, 165.48 GB (characters 20.9 · generations 2.1 · trending 135.3 · uploads 7.1 · wardrobe 0.1 GB).
+> `realstagram-internal`: the 861 small objects copied; the 72 large ones (LoRAs, zips, aws-backup — 28.4 GB, none referenced by the app)
+> stalled in the first job (multipart uploads opened, no parts for an hour) → aborted and re-queued as two keys-only jobs that move at ~10 MB/s.
+> The flip: Vercel (prod + preview) + the worker env → the new account (`CLOUDFLARE_ACCOUNT_ID`, the `ascensuslab-app` keys — its value rolled
+> by API, `.env.staging` holds the STAGING token —, `R2_ENDPOINT`, `R2_BUCKET=ascensuslab`, `R2_BACKUP_BUCKET=ascensuslab-internal`,
+> `CLOUDFLARE_R2_PUBLIC_URL` + `NEXT_PUBLIC_STORAGE_URL=https://storage.ascensuslab.com`); the Action run 41137549892 (app 22:21–22:23Z,
+> worker 22:23–22:25Z); both RunPod swap templates (private epbh…, agency oqf9…) → the new bucket + host, `INPUT_URL_HOSTS` both hosts (RunPod's
+> edge blocks the python-urllib User-Agent: 1010); **02-storage-host.sql APPLIED in batches** — the file's single transaction exceeds the
+> Management API's ~100 s gateway limit (524, nothing written), so the same 24-column replace ran as short idempotent batches (2,000 ids a
+> call, 65 calls on trending_items): 65,038 rows, every column left 0, vacuum analyze on the four big tables; checks: a character asset 200
+> on the new host, its cdn-cgi thumb 200, prod-api-session-check 7/7, the nightly dump landed in `ascensuslab-internal` (`partial: true` —
+> workflow_runs skipped by the route's budget, a follow-up). Delta Slurper pass started 22:37Z. Old bucket untouched (Phase 3).
 
 > **PK1 LIVE 2026-10-30 20:24Z** = 143a4a1 (provider keys per user: OpenRouter · RunPod · Atlas; the app-spend cap retired): phase-bs APPLIED on
 > production (4 key rows, 3 active Atlas; the transitional `atlas_keys` view), main fast-forwarded to the pk1 branch, the Action deployed the app
