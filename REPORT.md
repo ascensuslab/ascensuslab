@@ -34,7 +34,7 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   every migration goes through BACKEND.
 - **In flight (Adam):** the GitHub ORGANISATION `ascensuslab` exists (Daniel, 2026-10-31 13:38Z); `ascensuslab/ascensuslab` is the repo's home
   since ~13:45Z (transferred by API; secrets, variables, Actions kept; the old URL redirects); the deploy path proven from the new home by run
-  41207336726 (13:54Z, both jobs green). **`adammgmtt` invited as organisation Owner 13:55Z (pending his accept)** — the test-account rehearsal
+  41207336726 (13:54Z, both jobs green). **`adammgmtt` is an organisation Owner (invited 13:55Z, ACCEPTED by ~14:25Z — members: adammgmtt, workordie)** — the test-account rehearsal
   skipped on Daniel's word. `docs/changes/2026-10-31-github-org.md`. NEXT: his accept → his own PAT for his agent → `.env.local` + the service
   tokens out of band (Daniel: "give him all the API tokens" — dedicated per-service tokens recommended, see the log); Cloudflare account member
   (Super Admin) needs his e-mail — GitHub + Cloudflare first, Supabase / Trigger on request (Daniel 14:10Z); the feed's push already points at
