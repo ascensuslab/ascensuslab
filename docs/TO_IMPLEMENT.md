@@ -379,3 +379,8 @@ this budget". Then the floors can go (or stay harmless).
   a migration on his word).
 
 - **Studio redesign (2026-10-25, Daniel): waits for his video of how he makes content; then a designer round. Nothing Studio-shaped (incl. the Sheet mode — Wan 2.7 body front/side/back + GPT expression sheet, decided 2026-10-25) is built before it.** The view tools' floating control = designer round 11 (`design/brief-view-tools-2026-10-25/`).
+
+- **Playground card pictures (2026-10-31, Daniel designs).** One designed square per capability family (input → output inside the
+  picture; 16 media families + chat + face swap), 1024 px WebP in `public/`; the catalog picks a per-model file, else the family's, else
+  today's fallbacks (`catalogView.ts mediaRowOf` → `picture`). Brief: https://claude.ai/artifact/SzC1gbtpkZo3dBQuQJdwTf. Code slice after the
+  files land (the features session). Open: keep the account's own newest still as an override, or always the designed picture.

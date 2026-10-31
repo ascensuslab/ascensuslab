@@ -1,6 +1,6 @@
 # Ascensus Lab — Project Report / START HERE
 
-**Current state (2026-10-30 night).** Ascensus Lab = Realstagram renamed IN PLACE (Daniel, 2026-10-30: "a full rebranding, keep all my
+**Current state (2026-10-31 morning).** Ascensus Lab = Realstagram renamed IN PLACE (Daniel, 2026-10-30: "a full rebranding, keep all my
 subscriptions"); the backup is the tag `realstagram-final` (c717f79). **LIVE = 9c40f3d on www.ascensuslab.com (HK1, 23:17Z; PV1 637b245 at 22:24Z with the
 Phase-2 env; PK1 143a4a1 at 20:24Z; the switch's Phase 1 at ~18:12Z). STORAGE = `storage.ascensuslab.com` on the Ascensus Lab Cloudflare
 account since 2026-10-30 ~22:40Z (Phase 2 of the switch: 165.5 GB / 122,314 objects copied by Super Slurper and verified by count + size per
@@ -11,16 +11,34 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   own key) · PV1 (one catalog over the providers, the Playground's Run through the engine) — all live.
 - **HK1 live** (9c40f3d, 23:17Z; `phase-bt` APPLIED 23:26Z): PK1 F — the Atlas alias routes gone, the transitional `atlas_keys` view dropped; the backup reads
   workflow_runs in pages of 100 and workflow_steps of 250 (the statement timeout). `docs/changes/2026-10-30-housekeeping.md`.
-- **In flight (Fable):** — · Phase 3 after a week (realstagram.ai registration move, the $5 Images bundle off, the old buckets deleted on
-  Daniel's word after a dry-run, D+14 redirect, `r2relay` deleted) (realstagram.ai registration
-  move, the old account's $5 Images bundle off, the old buckets deleted on Daniel's word, D+14 full redirect).
-- **In flight (Adam):** — (onboarding next: GitHub collaborator, the invites, his agent, the feed's push target → the new host).
-- Open: Daniel's live checks (a Wan run from a Playground model page, a Gemini call on /playground/llm, a swap); his OpenRouter + RunPod keys in
+- **In flight (Fable / BACKEND session):** **PHASE 3 STARTED 2026-10-31 ~06:50Z** on Daniel's word (`docs/changes/2026-10-31-phase3.md`):
+  `realstagram.ai` pre-created PENDING in the Ascensus Lab account (DNS, settings, transformations, the storage rules mirrored); the third
+  verification pass = the copy is complete (0 to copy on the main bucket; the internal one lacks only four retention-pruned dump folders);
+  the old account's $5 Images bundle cancelled at period end (2026-11-27). WAITS ON DANIEL: the registrar move's two clicks (Start in the
+  old account, approve in the new) → then `scripts/ops/phase3-landing.py bind` + `check`. Then D+14 (2026-11-13): the old domain → 308,
+  `LEGACY_APP_HOSTS` off, `r2relay` + the migration tokens deleted; the old buckets deleted only after a dry-run listing by key + his word.
+- **Two orchestrator sessions in this folder since 2026-10-31** (Daniel): **BACKEND** (this one: infrastructure, the switch, migrations,
+  accounts, the Action, Adam's onboarding) and **new features** (`ascensus-02`: product slices). Both follow `docs/WORKING_TOGETHER.md`; each
+  keeps its own In-flight line here; BACKEND holds port 3005, features 3006; one `next build` at a time (they message each other first);
+  every migration goes through BACKEND.
+- **In flight (new features):** — (no slice yet; its claim line arrives with its first `docs/changes/` log).
+- **In flight (Adam):** — (onboarding on Daniel's word: Daniel, 2026-10-31, wants a GitHub ORGANISATION — made from his login, the repo
+  transferred in, Adam a member from his own account — or, simpler, Adam as a collaborator on `workordie/ascensuslab`; then the invites, his
+  agent, the feed's push target → the new host).
+- **BLOCKING, DANIEL (found 2026-10-31 ~07:15Z): the Images Paid plan on the Ascensus Lab Cloudflare account.** The free 5,000 unique
+  transformations / month are exhausted → new thumbnails answer 429 (error 9422) and the app loads the full originals instead — the real cause of
+  the 2026-10-30 slowness (the cold cache and WEUR were secondary). It is the $5 / month product the old account had (+ $0.50 per 1,000 unique
+  transformations beyond 5,000). Daniel's word "buy" → Fable subscribes by API; or his click: dashboard → Ascensus Lab → Images → Plans.
+  Fable's 2026-10-30 "nothing to buy" was wrong. SETUP.md status has the detail.
+- Open: **the Playground card pictures** — Daniel designs one picture per capability family (input → output in the square); the brief:
+  https://claude.ai/artifact/SzC1gbtpkZo3dBQuQJdwTf (2026-10-31); the code slice (public files + the pick rule in `catalogView.ts`) follows
+  the files, in the features session. Daniel's live checks (a Wan run from a Playground model page, a Gemini call on /playground/llm, a swap); his OpenRouter + RunPod keys in
   Costs › Keys, then OPENROUTER_API_KEY / RUNPOD_API_KEY / RUNPOD_SWAP_ENDPOINT leave Vercel + Trigger; the nightly dump answered `partial: true`
   (workflow_runs: a 1,000-row page hit the statement timeout — HK1 fixes the page size); `create_client`'s default domain (phase-br) is still
   clients.realstagram.ai (04-create-client-default.sql); the internal bucket's 72 large files came through the `r2relay` Worker after Super
-  Slurper stalled on them (28.4 GB in 5.8 min; the Worker stays for Phase 3's passes, then goes); speed after the move = a cold edge cache
-  + the new bucket in WEUR vs the old EEUR (Smart Tiered Cache on, a warm-up done; re-home in EEUR only if the gap stays — SETUP status).
+  Slurper stalled on them (28.4 GB in 5.8 min; the Worker stays for Phase 3's passes, then goes); speed after the move = FIRST the exhausted free
+  transformations quota (thumbnails 429 → originals; the blocking item above), then a cold edge cache + the new bucket in WEUR vs the old EEUR
+  (Smart Tiered Cache on, a warm-up done; re-home in EEUR only if a gap stays once thumbnails serve — SETUP status).
 ---
 
 _Below: Realstagram's report as it stood at c717f79 — history, kept for the working model and the contracts._

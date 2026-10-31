@@ -66,6 +66,25 @@ ascensuslab.com + ascensusapp.com. Its values live in `.env.staging` + `.env.sta
 > production (4 key rows, 3 active Atlas; the transitional `atlas_keys` view), main fast-forwarded to the pk1 branch, the Action deployed the app
 > AND the worker (both jobs green), prod check 7/7. Each account now saves its own OpenRouter and RunPod keys in Costs › Keys (the agency's
 > RunPod endpoint is oqf9hrl5ft0ank); the three provider env names leave Vercel + Trigger once the keys are in. PV1 next on branch pv1.
+> **PHASE 3 STARTED 2026-10-31 ~06:50Z** on Daniel's word ("Can we just start?" — a day after Phase 2, not a week; the gate read from the
+> DB instead: 0 jobs in flight, 0 open runs, no MCP use since the flip). Done by API: `realstagram.ai` added to the Ascensus Lab account as a
+> PENDING Free zone (DNS imported from the old zone's export, settings + Image Transformations + the storage cache/nosniff rules mirrored,
+> DNSSEC off); the third verification pass found the main copy complete (122,314 / 165.48 GB, 0 to copy; the internal bucket lacks only
+> four dump folders its retention pruned); the old account's $5 Images bundle cancelled at period end (2026-11-27; it held nothing).
+> `storage.realstagram.ai` binds to the `ascensuslab` bucket only once the zone is active (`scripts/ops/phase3-landing.py bind`). WAITS
+> ON DANIEL: the registrar move's two clicks (Start in the old account's Manage Domain › Configuration — transfer lock off first —, approve
+> in the new account's Manage Domains › View Actions within 5 days). Then D+14 (2026-11-13): the whole old domain → 308, `LEGACY_APP_HOSTS`
+> dropped, `r2relay` + the migration tokens deleted; the old buckets deleted only after a dry-run listing by key + his word; `r2_paid` ends.
+> Log: `docs/changes/2026-10-31-phase3.md`.
+> **THUMBNAILS — found 2026-10-31 ~07:15Z while checking the storage hosts:** the Ascensus Lab account has used up Cloudflare's FREE quota of
+> 5,000 unique image transformations for the calendar month → every new thumbnail variant on `storage.ascensuslab.com/cdn-cgi/image/…` answers
+> **429, error 9422** ("usage limit reached … upgrade to an Images Paid plan"); variants transformed earlier keep serving. The app's `<img>` fallback
+> (`thumb.ts thumbFallback`) then loads the FULL ORIGINAL — this, more than the cold cache or the WEUR bucket, is the slowness Daniel felt on
+> 2026-10-30. The old account never hit it because it had the **Images Paid plan** (`images_v2_stream_bundle_basic`, $5 / month: the 100k
+> stored-images allowance + $0.50 per 1,000 unique transformations beyond the free 5,000). Fable's 2026-10-30 answer "no Images subscription
+> needed on the new account" was WRONG. FIX = the Images Paid plan on the Ascensus Lab account — a purchase, so Daniel's word ("buy": Fable
+> subscribes by API) or his click (dashboard → Ascensus Lab → Images → Plans). The free quota resets each calendar month; the app needs far more.
+
 ## 0. Already done (2026-10-30)
 - The clone, no remote (`git remote -v` is empty until step 2).
 - `.env.local`: the brand (section 1), bucket names, `WORKFLOWS_WORKER=trigger`, payments off, and five random secrets
