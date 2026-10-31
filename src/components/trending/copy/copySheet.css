@@ -1,6 +1,8 @@
 /* The Copy sheet (slice H2, 2026-10-14 — design/handoff-trending-2026-10-14/CHANGES.md §4 "Placement and material" +
    "Parts", §8 the phone; CopySheet.dc.html / P-CopySheet.dc.html inline values). Tokens: hairline.css (--m-*).
-   ORDER MATTERS in every backdrop pair: -webkit-backdrop-filter FIRST (BRIEF-COMMON "Glass order"). */
+   ORDER MATTERS in every backdrop pair: -webkit-backdrop-filter FIRST (BRIEF-COMMON "Glass order").
+   SR3 (2026-10-31): the set's rows, the row-mode / Queue-the-first-N outline buttons (.cs-ol) and .cs-in.sm went with the
+   set sheet; the `page` placement stays — RecreateSheet (a library's posts) uses it. */
 
 /* ── placement + material: the popup glass flush to the edge, no radius ── */
 .cs-sheet{display:flex;flex-direction:column;box-sizing:border-box;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal;
@@ -69,44 +71,9 @@
 .cs-aside .r{font-size:12.5px;line-height:1.45;text-wrap:pretty}
 .cs-aside .r.mute{color:var(--m-mute)}
 .cs-again{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:auto}
-.cs-ol{height:26px;flex:none;padding:0 9px;border:0;border-radius:5px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12px;font-weight:500;
-  white-space:nowrap;cursor:pointer;display:flex;align-items:center;gap:4px}
-.cs-ol:hover{background:var(--m-glass-3)}
-.cs-ol:disabled{opacity:.4;cursor:default;background:transparent}
-.cs-ol.sm{height:24px;padding:0 8px;font-size:11.5px}
-.cs-ol.mode{padding:0 6px 0 8px}
 
-/* the set's rows */
-.cs-rows{display:flex;flex-direction:column}
-.cs-rowhd{height:34px;flex:none;display:flex;align-items:center;padding:0 16px;font-size:11.5px;font-weight:600;color:var(--m-mute);box-shadow:inset 0 -1px 0 var(--m-edge)}
-.cs-rowhd>span:first-child{flex:1}
-.cs-rowhd .n{font-weight:500}
-.cs-row{padding:12px 16px;display:flex;gap:12px;box-shadow:inset 0 -1px 0 var(--m-edge)}
-.cs-row.cut{opacity:.45}
-.cs-row .th{position:relative;width:44px;height:78px;flex:none;border-radius:2px;overflow:hidden;background:var(--m-tile)}
-.cs-row .th img{width:100%;height:100%;object-fit:cover;display:block}
-.cs-row .len{position:absolute;left:3px;bottom:2px;color:#fff;font-size:10px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6);font-variant-numeric:tabular-nums}
-.cs-row .bd{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
-.cs-row .top{display:flex;align-items:baseline;gap:8px}
-.cs-row .hd{flex:1;min-width:0;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cs-row .pr{font-size:12px;font-variant-numeric:tabular-nums}
-.cs-row .pr.mute{color:var(--m-mute)}
-.cs-row .x{width:22px;height:22px;flex:none;align-self:center;padding:0;border:0;border-radius:4px;background:transparent;color:var(--m-mute);display:flex;align-items:center;
-  justify-content:center;cursor:pointer}
-.cs-row .x:hover{background:var(--m-glass-3)}
-.cs-row .of{display:flex;gap:9px;align-items:flex-start}
-.cs-row .ot{position:relative;width:30px;height:52px;flex:none;border-radius:2px;overflow:hidden;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
-.cs-row .ot.on{background:#fff}
-.cs-row .ot img{width:100%;height:100%;object-fit:contain;display:block}
-.cs-row .ow{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.cs-row .ow .h{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cs-row .ow .r{font-size:12px;line-height:1.4;text-wrap:pretty}
-.cs-row .ow .r.mute{color:var(--m-mute)}
-.cs-row .act{display:flex;align-items:center;gap:6px;padding-top:2px}
-.cs-row .only{font-size:11px;color:var(--m-mute)}
 .cs-in{height:32px;box-sizing:border-box;padding:0 10px;border:0;border-radius:6px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;outline:none;
   min-width:0}
-.cs-in.sm{height:28px;padding:0 9px;border-radius:5px;font-size:12px}
 .cs-in:focus{box-shadow:inset 0 0 0 1px var(--m-ink)}
 .cs-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
@@ -120,7 +87,6 @@
 .cs-line .v{color:var(--m-ink)}
 .cs-over{margin-top:4px;padding:7px 8px 7px 10px;border-radius:5px;background:color-mix(in srgb,var(--m-red) 9%,transparent);display:flex;align-items:center;gap:10px;font-size:12px}
 .cs-over .t{flex:1;color:var(--m-red);line-height:1.4}
-.cs-over .cs-ol{font-weight:600}
 .cs-sheet .cs-queue,.cs-phone .cs-queue{height:36px;margin-top:5px;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);font-size:13px;font-weight:600;cursor:pointer;
   font-variant-numeric:tabular-nums}
 .cs-sheet .cs-queue[aria-disabled="true"],.cs-phone .cs-queue[aria-disabled="true"]{opacity:.4;cursor:not-allowed}
@@ -159,23 +125,11 @@
 .cs-phone .cs-ofit{width:72px}
 .cs-phone .cs-aside .h,.cs-phone .cs-aside .r{font-size:13.5px}
 .cs-phone .cs-aside .r{line-height:1.4}
-.cs-phone .cs-again .cs-ol{height:44px;padding:0 12px;font-size:13.5px}
 .cs-phone .cs-lib{height:44px;padding:0 12px;font-size:13.5px}
-.cs-phone .cs-rowhd{padding:0}
-.cs-phone .cs-row{padding:12px 0}
-.cs-phone .cs-row .th{width:48px;height:85px}
-.cs-phone .cs-row .len{font-size:10.5px}
-.cs-phone .cs-row .hd{font-size:14px}
-.cs-phone .cs-row .pr{font-size:13px}
-.cs-phone .cs-row .x{width:32px;height:32px;border-radius:6px}
-.cs-phone .cs-row .ow .h,.cs-phone .cs-row .ow .r{font-size:13px}
-.cs-phone .cs-row .act{padding-top:0}
-.cs-phone .cs-ol.sm{height:36px;padding:0 12px;font-size:13px;border-radius:6px}
-.cs-phone .cs-in,.cs-phone .cs-in.sm{height:44px;padding:0 12px;font-size:16px;border-radius:6px}
+.cs-phone .cs-in{height:44px;padding:0 12px;font-size:16px;border-radius:6px}
 .cs-phone .cs-foot{padding:10px 16px calc(20px + env(safe-area-inset-bottom));gap:8px}
 .cs-phone .cs-pline{font-size:13px;color:var(--m-mute);font-variant-numeric:tabular-nums}
 .cs-phone .cs-over{margin-top:0;padding:8px 8px 8px 12px;border-radius:6px;font-size:13px}
-.cs-phone .cs-over .cs-ol{height:36px;padding:0 10px;font-size:13px;border-radius:6px}
 .cs-phone .cs-queue{height:48px;margin-top:0;font-size:15px}
 .cs-phone .cs-hint{font-size:12.5px}
 .cs-phone .cs-queued{min-height:48px;font-size:15px}

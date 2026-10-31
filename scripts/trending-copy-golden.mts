@@ -337,25 +337,27 @@ section("M H4: the sheet's outfit name, the kept inputs, Collapse");
   D.clearInputs("one");
   check("M the lightbox closing clears every one key", D.loadInputs("one", [A]), null);
 
-  // Collapse, don't close: the set sheet's glyph, the phone's word; the lightbox keeps Back to details
+  // Collapse, don't close: the phone's word; the lightbox keeps Back to details.
+  // SR3 repin (Studio round 11, 2026-10-31 — BRIEF decision 8): the SET sheet is gone (a set goes through the Studio panel,
+  // whose collapse glyph trending:ui-golden (r) pins) — these checks now render the one-reel sheet only, desktop and phone
   const reels = [{ id: A, handle: "@a", seconds: 9, thumb: null }, { id: B, handle: "@b", seconds: 12, thumb: null }];
-  const setHtml = renderToStaticMarkup(h(CopySheet, { mode: "set", reels, placement: "page", onClose: () => {} }));
   const oneHtml = renderToStaticMarkup(h(CopySheet, { mode: "one", reels: [reels[0]!], placement: "rail", onClose: () => {} }));
-  const phoneHtml = renderToStaticMarkup(h(CopySheet, { mode: "set", reels, placement: "page", phone: true, onClose: () => {} }));
+  const phoneHtml = renderToStaticMarkup(h(CopySheet, { mode: "one", reels: [reels[0]!], placement: "rail", phone: true, onClose: () => {} }));
   const head = (html: string) => html.match(/<button type="button" class="cs-x"[^>]*>.*?<\/button>/)?.[0] ?? "";
-  check("M the set sheet's × is the collapse glyph (two chevrons right, 14 px), aria Collapse, title 'Collapse — your settings stay'", [
-    /aria-label="Collapse"/.test(head(setHtml)), /title="Collapse — your settings stay"/.test(head(setHtml)), /width="14" height="14"/.test(head(setHtml)), head(setHtml).includes('d="M6 6l6 6-6 6 M12 6l6 6-6 6"'), head(setHtml).includes("M6 6l12 12"),
-  ], [true, true, true, true, false]);
+  check("M SR3: the sheet is one reel only — data-copy-sheet one, the rail; no set rows, no Remove from the set, no Queue the first N, no collapse glyph", [
+    /data-copy-sheet="one"/.test(oneHtml), /class="cs-sheet rail"/.test(oneHtml), /class="cs-phone rail"/.test(phoneHtml), /cs-rows|cs-row\b|Remove from the set|data-first-n|M6 6l6 6-6 6 M12 6l6 6-6 6/.test(oneHtml + phoneHtml),
+  ], [true, true, true, false]);
   check("M the lightbox's sheet keeps Back to details; the phone reads Collapse (was Cancel), its scrim too", [
     /aria-label="Back to details"/.test(head(oneHtml)), /class="cancel"[^>]*>Collapse<\/button>/.test(phoneHtml), phoneHtml.includes(">Cancel<"), /class="cs-scrim" aria-label="Collapse"/.test(phoneHtml),
   ], [true, true, false, true]);
-  D.saveInputs(D.inputsKey("set", [A, B]), inp({ notes: { [A]: "kept note" }, outfitMode: "own" }));
-  const reopened = renderToStaticMarkup(h(CopySheet, { mode: "set", reels, placement: "page", onClose: () => {} }));
-  check("M a sheet mounting on a kept set renders the kept note and mode", [reopened.includes('value="kept note"'), /data-mode="own"[^>]*>|aria-checked="true" class="on" data-mode="own"/.test(reopened)], [true, true]);
+  D.saveInputs(D.inputsKey("one", [A]), inp({ notes: { [A]: "kept note" }, outfitMode: "own" }));
+  const reopened = renderToStaticMarkup(h(CopySheet, { mode: "one", reels: [reels[0]!], placement: "rail", onClose: () => {} }));
+  check("M a sheet mounting on a kept reel renders the kept note and mode (SR3 repin: was a kept set)", [reopened.includes('value="kept note"'), /data-mode="own"[^>]*>|aria-checked="true" class="on" data-mode="own"/.test(reopened)], [true, true]);
+  D.clearInputs("one");
   const segOf = (html: string) => [...html.matchAll(/data-mode="([a-z]+)">([^<]+)</g)].map((m) => m[2]);
-  check("M AN1: every sheet (one reel, a set, the phone) offers Pick… · Own clothes · None (the phone: Own) and no pick parts — no Try again, no frames, no cost, no waiting", [
-    segOf(oneHtml), segOf(setHtml), segOf(phoneHtml), [oneHtml, setHtml, phoneHtml, reopened].some((x) => /data-try-again|Try again|cs-frames|data-read|under \$0\.01|Waiting for|data-mode="auto"/.test(x)),
-  ], [["Pick…", "Own clothes", "None"], ["Pick…", "Own clothes", "None"], ["Pick…", "Own", "None"], false]);
+  check("M AN1: every sheet (one reel, the phone) offers Pick… · Own clothes · None (the phone: Own) and no pick parts — no Try again, no frames, no cost, no waiting", [
+    segOf(oneHtml), segOf(phoneHtml), [oneHtml, phoneHtml, reopened].some((x) => /data-try-again|Try again|cs-frames|data-read|under \$0\.01|Waiting for|data-mode="auto"/.test(x)),
+  ], [["Pick…", "Own clothes", "None"], ["Pick…", "Own", "None"], false]);
   D.clearInputs("set");
 }
 

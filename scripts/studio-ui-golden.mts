@@ -210,12 +210,13 @@ section("SR1 the front door (tiles · Continue · Recent runs), the mode row");
     ["image", "/studio/image", "Image", "From Trending · @ana", "for Elena/Valentine · run 7a1f", "Yesterday", "https://storage.realstagram.ai/u/p.jpg"],
     ["seedance", "/studio/seedance", "Seedance 2.5", "From History · run 7a1f", "The prompt is in, not run", "", POSTER],
   ]);
-  check("SR1 Continue: the bulk draft until SR4 (Wan 3.0 · Bulk · n reels); a Wan draft with only her picked; junk → no row", [
+  // SR4 (2026-10-31) REPIN: the bulk's row is SR4's now — line 2 says its state (an SR1-shaped draft: no clip in yet → not prepared yet)
+  check("SR1 Continue: a bulk draft (Wan 3.0 · Bulk · n reels · its state — SR4's row); a Wan draft with only her picked; junk → no row", [
     DV.continueRowOf("wan", { kind: "bulk", reels: [{ url: CLIP }, { url: CLIP }], for: ELENA, savedAt: NOW - 2 * MIN }, names, NOW),
     DV.continueRowOf("wan", { v: 1, clip: null, characterId: ELENA, prompt: "" }, names, NOW)?.rest, DV.continueRowOf("wan", { v: 1, clip: null, characterId: ELENA, prompt: "" }, names, NOW)?.line,
     [DV.continueRowOf("wan", "x", names, NOW), DV.continueRowOf("image", { v: 2, photo: imD.photo }, names, NOW), DV.continueRowOf("carousel", { kind: "bulk", reels: [] }, names, NOW)],
   ], [
-    { path: "wan", href: "/studio/wan", mode: "Wan 3.0", when: "2 min ago", savedAt: NOW - 2 * MIN, rest: "Bulk · 2 reels", line: "for Elena/Valentine", thumb: POSTER },
+    { path: "wan", href: "/studio/wan", mode: "Wan 3.0", when: "2 min ago", savedAt: NOW - 2 * MIN, rest: "Bulk · 2 reels", line: "for Elena/Valentine · not prepared yet", thumb: POSTER },
     "No clip yet", "for Elena/Valentine · not prepared yet", [null, null, null],
   ]);
   const run = (id: string, slug: string | null, status: string, at: number, extra: Record<string, unknown> = {}) => ({ id, status, workflow: { ref: slug, id: null, slug, name: "", version: 1 }, itemCount: null, presetId: null, counts: {}, cost: {}, error: null, note: null, source: "studio", characterId: ELENA, stopAfter: null, createdAt: new Date(at).toISOString(), startedAt: null, finishedAt: null, updatedAt: new Date(at).toISOString(), ...extra });
@@ -2403,6 +2404,296 @@ section("SR2 Wan 3.0's inputs: her pictures open, the numbering, the payload, th
       [false, "old seedance", "wan", ""], [false, "newer"], ["wan note", true, false, ""],
     ]);
   }
+}
+
+// ── SR4 (round 11, 2026-10-31): Wan 3.0 bulk — the draft, the numbering per reel, the table's words and states, the prices,
+// the footer by state, what Run sends, a reel opened from the bulk (opus5-changes/2026-10-31-studio-round-11/BRIEF.md "SR4";
+// handoff studio-round-11 CHANGES §5–§7, Wan-Bulk.dc.html, Wan-Queue.dc.html). Offline: nothing is prepared or run here.
+section("SR4 Wan 3.0 bulk: the draft, the table, the prices, the runs, a reel opened from the bulk");
+{
+  const DV = await import("@/components/studio/door/doorView");
+  const BulkMode = comp(await import("@/components/studio/bulk/BulkMode"));
+  const ModeRow = named<AnyComp>(await import("@/components/studio/StudioPage"), "ModeRow");
+  const { WORKFLOW_LIMITS } = await import("@/lib/workflows/types");
+  const extra = (id: string, label: string, sort: number) => ({ ...asset(id, "face", `${id}.png`, false), role: "extra" as const, label, sort, width: 2000, height: 1000 });
+  const OUTFIT = { id: "0a1f0000-0000-4000-8000-0000000000aa", url: "https://storage.realstagram.ai/wardrobe/u/outfits/gym.png", name: "White crewneck, black biker shorts", description: "White crewneck, black biker shorts" };
+  const HER = { ...ELENA_C, default_outfit_id: OUTFIT.id, default_outfit: OUTFIT, assets: { ...ELENA_C.assets, extra: [extra("xs", "Selfie", 0)] } };
+  const C = HER as never;
+  const DEF = St.defaultOutfitOf(C);
+  // the seven reels picked in Trending (the mock's): handle, seconds
+  const REELS: [string, string, number][] = [["-100:1", "lena.moves", 11], ["-100:2", "mila.on.tour", 12], ["-100:3", "lena.moves", 12], ["-100:4", "studio.amelie", 9], ["-100:5", "nightshift.nora", 11], ["-100:6", "maya.daily", 14], ["-100:7", "lena.moves", 16]];
+  const clipOf = (id: string, handle: string, seconds: number) => ({ url: `https://storage.realstagram.ai/trending/instagram/${id}/0.mp4`, seconds, poster: `https://storage.realstagram.ai/trending/instagram/${id}/0.mp4.poster.jpg`, source: "trending" as const, reelId: id, handle, network: "instagram" });
+  const NOTE = "Same walk. Swap the ball for a coffee cup.";
+  const run = (n: number) => `5e4${n}aa00-0000-4000-8000-00000000000${n}`;
+  const prep = (n: number, text = `P${n}`) => ({ runId: run(n), model: "wan" as const, text, cost: 0.0051, notes: [], clipUsed: null, clipAsked: clipOf(...REELS[n - 1]).url, outfitSig: "pick", settings: { ...SV.DEFAULT_SETTINGS.wan } });
+  const base = () => {
+    const b = SV.newBulkOf(REELS.map((r) => r[0]), ELENA, "trending");
+    return { ...b, shared: { ...b.shared, picks: PV.defaultPicks(C, WAN.model) }, reels: b.reels.map((r, i) => ({ ...r, clip: clipOf(...REELS[i]) })) } as ReturnType<typeof SV.newBulkOf>;
+  };
+  const NOW = Date.parse("2026-10-31T19:00:00Z");
+  type SR4Bulk = ReturnType<typeof SV.newBulkOf>;
+  const O = { c: C, def: DEF, rate: (r: string) => SV.FALLBACK_RATE.wan[r] ?? 0, now: NOW };
+  // the drawn states (Wan-Bulk.dc.html's stage prop): set up · prepared (reel 2 left out, 3 with its own note + its prompt
+  // edited, 6 with no outfit picture, 3 and 4 ticked) · running (2 finished, 4 running) · finished
+  const SETUP = base();
+  const PREPARED = { ...SETUP, reels: SETUP.reels.map((r, i) => ({
+    ...r, out: i === 1, ticked: i === 2 || i === 3, prepared: prep(i + 1), prompt: i === 2 ? "P3 + by hand" : `P${i + 1}`,
+    own: i === 2 ? { note: NOTE } : i === 5 ? { outfit: { mode: "none" as const, byHand: null } } : {},
+  })) };
+  const batch = "ba7c0000-0000-4000-8000-0000000000bb";
+  const child = (k: number) => `7a${(20 + k).toString(16)}0000-0000-4000-8000-0000000000${(10 + k).toString().padStart(2, "0")}`;
+  const ran = (i: number, k: number, status: "running" | "done" | "failed", o: Record<string, unknown> = {}) => ({ runId: child(k), batchId: batch, item: k, alone: false, status, startedAt: NOW - 33_000, video: status === "done" ? `https://storage.realstagram.ai/workflows/u/${child(k)}/output_0.mp4` : null, genId: status === "done" ? `9e${k}00000-0000-4000-8000-000000000000` : null, error: null, usd: 0, ...o });
+  const inIdx = [0, 2, 3, 4, 5, 6];
+  const RUNNING = { ...PREPARED, reels: PREPARED.reels.map((r, i) => (i === 1 ? r : { ...r, ticked: false, prepared: { ...r.prepared!, cancelled: true }, run: ran(i, inIdx.indexOf(i), inIdx.indexOf(i) < 2 ? "done" : "running") })) };
+  const DONE = { ...RUNNING, reels: RUNNING.reels.map((r, i) => (i === 1 ? r : { ...r, run: ran(i, inIdx.indexOf(i), "done") })) };
+
+  check("SR4 the address: ?reels= (two or more) is the bulk; ?open=3 (1-based) opens reel 3 on the single screen; the hand-off key = the reels in order + For; Open / ‹ All 7 reels keep the other params", [
+    SV.readStudioParams(`?reels=-100:1,-100:2&for=${ELENA}&src=trending&open=3`, "wan").open, SV.readStudioParams("?open=0", "wan").open, SV.readStudioParams("?open=x", "wan").open,
+    SV.bulkHandoffOf(["-100:1", "-100:2"], ELENA), SV.bulkOpenHref("/studio/wan", `reels=-100%3A1,-100%3A2&for=${ELENA}&src=trending`, 2), SV.bulkOpenHref("/studio/wan", `reels=-100%3A1,-100%3A2&open=3`, null),
+  ], [3, undefined, undefined, `bulk:-100:1,-100:2|${ELENA}`, `/studio/wan?reels=-100%3A1,-100%3A2&for=${ELENA}&src=trending&open=3`, "/studio/wan?reels=-100%3A1,-100%3A2"]);
+  check("SR4 a fresh bulk: kind bulk in the Wan key's shape, the reels in order, For = her, nothing loaded / prepared / run, the shared inputs at the defaults (her ★ defaults from her slots)", [
+    (({ v, kind, model, src, handoff }) => ({ v, kind, model, src, handoff }))(SV.newBulkOf(["-100:1", "-100:2"], ELENA, "saved")), SV.newBulkOf(["-100:1"], null, null).reels[0], SV.newBulkOf(["-100:1"], ELENA, null).shared,
+  ], [
+    { v: 1, kind: "bulk", model: "wan", src: "saved", handoff: `bulk:-100:1,-100:2|${ELENA}` },
+    { id: "-100:1", clip: null, clipError: null, out: false, ticked: false, own: {}, prompt: "", simple: false, prepared: null, prep: { state: "idle" }, run: null },
+    { characterId: ELENA, picks: {}, pics: null, herExtras: [], outfit: { mode: null, byHand: null }, note: "", props: [], background: null, settings: SV.DEFAULT_SETTINGS.wan },
+  ]);
+
+  // the numbering per reel (decision 5 — the shared grid, or the reel's own)
+  const OWNPICS = { ...PREPARED, reels: PREPARED.reels.map((r, i) => (i === 3 ? { ...r, own: { pics: { ticked: ["f23", "e46", "xs"], added: [] } } } : r)) };
+  check("SR4 the numbering per reel: the shared ★ defaults (face @Image1, body @Image2, expressions @Image3, her ★ outfit @Image4); a reel's own ticks renumber it alone (no body: expressions @Image2, the outfit @Image3, her extra @Image4); no outfit picture of its own: no @Image4", [
+    SV.bulkNumberingOf(OWNPICS, 0, C, DEF).tokens, SV.bulkNumberingOf(OWNPICS, 0, C, DEF).outfit, SV.bulkNumberingOf(OWNPICS, 3, C, DEF).tokens, SV.bulkNumberingOf(OWNPICS, 3, C, DEF).outfit,
+    SV.bulkNumberingOf(OWNPICS, 3, C, DEF).refAssets, SV.bulkNumberingOf(OWNPICS, 5, C, DEF).outfit, SV.bulkNumberingOf(OWNPICS, null, C, DEF).tokens,
+  ], [
+    { f23: "@Image1", b45: "@Image2", e46: "@Image3" }, "@Image4", { f23: "@Image1", e46: "@Image2", xs: "@Image4" }, "@Image3", { face: "f23", body: null, expressions: "e46" }, null, { f23: "@Image1", b45: "@Image2", e46: "@Image3" },
+  ]);
+  check("SR4 References (§5.4): the pictures each reel sends in its @ order, titled `@Image1 · Face`; the outfit white `contain`; reel 6 (no outfit picture of its own) → no outfit thumb + the dashed slot; a left-out reel → none", [
+    SV.bulkRefsOf(OWNPICS, 0, C, DEF).map((f) => [f.title, f.contain]), SV.bulkRefsOf(OWNPICS, 3, C, DEF).map((f) => f.title), SV.bulkRowOf(OWNPICS, 5, O).refs.length, SV.bulkRowOf(OWNPICS, 5, O).noOutfitSlot, SV.bulkRowOf(OWNPICS, 0, O).noOutfitSlot,
+    SV.bulkRowOf(OWNPICS, 1, O).refs,
+  ], [
+    [["@Image1 · Face", false], ["@Image2 · Body", false], ["@Image3 · Expressions", false], ["@Image4 · Outfit · White crewneck, black biker shorts", true]],
+    ["@Image1 · Face", "@Image2 · Expressions", "@Image3 · Outfit · White crewneck, black biker shorts", "@Image4 · Selfie · extra"], 3, true, false, [],
+  ]);
+
+  // the reel's own changes: kept when the shared inputs move, dropped when equal again, her own pictures / outfit gone when she is switched
+  const B1 = SV.bulkRediffOf(PREPARED, { ...PREPARED.shared, note: "Slow it down." }, C, DEF);
+  const B2 = SV.bulkRediffOf(PREPARED, { ...PREPARED.shared, note: NOTE }, C, DEF);
+  const B3 = SV.bulkRediffOf(OWNPICS, { ...OWNPICS.shared, characterId: "11110000-0000-4000-8000-000000000001", picks: {}, pics: null, outfit: { mode: null, byHand: null } }, C, DEF);
+  const effOf = (b: SR4Bulk, i: number) => SV.bulkEffectiveOf(b, i);
+  check("SR4 own changes (§6 \"Changes here are for this reel only\"): the shared note changed → reel 3 keeps its own, the others take it; the shared note = reel 3's → reel 3 is as for all again; her switched → the reels' own pictures and outfit go", [
+    effOf(B1, 0).note, effOf(B1, 2).note, B1.reels[2].own, B2.reels[2].own, B3.reels[3].own, B3.reels[5].own,
+  ], ["Slow it down.", NOTE, { note: NOTE }, {}, {}, {}]);
+  const own = (shared: Record<string, unknown>, eff: Record<string, unknown>) => Object.keys(SV.bulkOwnOf({ ...SETUP.shared, ...shared } as never, { ...SETUP.shared, ...eff } as never, C, DEF));
+  check("SR4 bulkOwnOf: the outfit compared as worn (the Library's pick of her ★ default = her default = as for all); pictures by their ticks; props, background, settings by value", [
+    own({}, { outfit: { mode: "pick", byHand: OUTFIT } }), own({}, { outfit: { mode: "none", byHand: null } }), own({}, { pics: { ticked: ["f23", "b45", "e46"], added: [] } }), own({}, { pics: { ticked: ["f23"], added: [] } }),
+    own({}, { settings: { ...SV.DEFAULT_SETTINGS.wan, resolution: "720p" } }), own({}, { props: [{ url: "u", label: "the cup", name: "cup" }], background: { id: "bg", url: "b", name: "Beach" } }),
+  ], [[], ["outfit"], [], ["pics"], ["settings"], ["props", "background"]]);
+  const U4A = SV.bulkUseForAllOf({ ...PREPARED, reels: PREPARED.reels.map((r, i) => (i === 4 ? { ...r, own: { note: "Other." } } : r)) }, 2, C, DEF);
+  check("SR4 `Use them for all 7`: the reel's own changes become the shared ones — every reel takes them (theirs for those keys go), this one is as for all again; another key of their own stays", [
+    U4A.shared.note, U4A.reels.map((r) => r.own), SV.bulkUseForAllOf(SETUP, 0, C, DEF) === SETUP,
+  ], [NOTE, [{}, {}, {}, {}, {}, { outfit: { mode: "none", byHand: null } }, {}], true]);
+
+  // the table (§5.3–§5.5), drawn states
+  const vS = SV.bulkViewOf(SETUP, O);
+  const vP = SV.bulkViewOf(PREPARED, O);
+  const vR = SV.bulkViewOf(RUNNING, O);
+  const vD = SV.bulkViewOf(DONE, O);
+  check("SR4 the rows' reel and price (§5.4, §7: min(length, 14) × $0.0612 — 9 s ≈ $0.55 · 11 s ≈ $0.67 · 12 s ≈ $0.73 · 14 s ≈ $0.86; over 14 s `Trimmed to its first 14 s`); a left-out row", [
+    vS.rows.map((r) => [r.handle, r.len, r.trim]), vP.rows[1].len, vP.rows[1].status,
+  ], [[
+    ["@lena.moves", "0:11 · ≈ $0.67", false], ["@mila.on.tour", "0:12 · ≈ $0.73", false], ["@lena.moves", "0:12 · ≈ $0.73", false], ["@studio.amelie", "0:09 · ≈ $0.55", false],
+    ["@nightshift.nora", "0:11 · ≈ $0.67", false], ["@maya.daily", "0:14 · ≈ $0.86", false], ["@lena.moves", "0:16 · ≈ $0.86", true],
+  ], "0:12 · left out", "Left out"]);
+  check("SR4 set up (30): `7 in`; Prepare all ≈ $0.07; the status line; nothing tickable; `7 reels · 83 s × $0.0612 · on your key · 8 run at once`; Run all 7 ≈ $5.08 disabled (no prompts yet)", [
+    vS.forAll, vS.count, [vS.prep.label, vS.prep.price, vS.prep.disabled], vS.status, vS.all, vS.footer.price, vS.footer.ticked, (({ kind, label, price, disabled }) => ({ kind, label, price, disabled }))(vS.footer.main), vS.rows.map((r) => r.tags.length ? r.tags : r.status),
+  ], [
+    "For all 7 reels", "7 in", ["Prepare all", "≈ $0.07", false],
+    { kind: "setup", text: "Prepare all writes each reel’s prompt from its own clip. Open a reel to read or edit its prompt before you run.", spin: false, check: false },
+    { checked: "false", disabled: true }, "7 reels · 83 s × $0.0612 · on your key · 8 run at once", null, { kind: "run", label: "Run all 7", price: "≈ $5.08", disabled: true },
+    ["Not prepared", "Not prepared", "Not prepared", "Not prepared", "Not prepared", "Not prepared", "Not prepared"],
+  ]);
+  check("SR4 prepared (31): `6 in · 1 left out`; Prepare all again ≈ $0.06; `Prepared 6 with Wan 3.0 · $0.031 · 1 prompt edited by hand · …`; the header box mixed; Run 2 ticked ≈ $1.29; Run all 6 ≈ $4.35; the tags; ✓ Prepared · run 5e41; ▶'s title", [
+    vP.forAll, vP.count, [vP.prep.label, vP.prep.price], vP.status.text, vP.all.checked, vP.footer.price, vP.footer.ticked && [vP.footer.ticked.label, vP.footer.ticked.price, vP.footer.ticked.idx],
+    [vP.footer.main.label, vP.footer.main.price, vP.footer.main.disabled, vP.footer.main.idx], vP.rows.map((r) => r.tags), [vP.rows[0].status, vP.rows[0].sub, vP.rows[0].check], vP.rows[2].runTitle, vP.rows.map((r) => [r.canTick, r.ticked, r.canRun]),
+  ], [
+    "For all 6 reels", "6 in · 1 left out", ["Prepare all again", "≈ $0.06"], "Prepared 6 with Wan 3.0 · $0.031 · 1 prompt edited by hand · run them all, the ticked ones, or one with its ▶", "mixed",
+    "6 reels · 71 s × $0.0612 · on your key · 8 run at once", ["Run 2 ticked", "≈ $1.29", [2, 3]], ["Run all 6", "≈ $4.35", false, [0, 2, 3, 4, 5, 6]],
+    [[], [], [`Note: ${NOTE}`, "Prompt edited"], [], [], ["No outfit picture"], []], ["Prepared", "run 5e41", true], "Run just this reel · ≈ $0.73",
+    [[true, false, true], [false, false, false], [true, true, true], [true, true, true], [true, false, true], [true, false, true], [true, false, true]],
+  ]);
+  check("SR4 running (32): `Sent as they read · 2 finished, 4 running · …`; Finished (600) `0:11 · run 7a14` with her version's still; Running + the elapsed; Running (disabled); Prepare all off; no ▶, no × on a run reel", [
+    vR.status, [vR.rows[0].status, vR.rows[0].sub, vR.rows[0].strong, vR.rows[0].her], [vR.rows[3].status, vR.rows[3].sub, vR.rows[3].spin], [vR.footer.main.kind, vR.footer.main.label, vR.footer.main.disabled], vR.prep.disabled, vR.footer.ticked,
+    vR.rows.map((r) => [r.canRun, r.canLeave]),
+  ], [
+    { kind: "running", text: "Sent as they read · 2 finished, 4 running · each lands in Feed and History too", spin: true, check: false },
+    ["Finished", "0:11 · run 7a14", true, { thumb: `https://storage.realstagram.ai/workflows/u/${child(0)}/output_0.mp4.poster.jpg` }], ["Running", "0:33", true], ["running", "Running", true], true, null,
+    [[false, false], [false, false], [false, false], [false, false], [false, false], [false, false], [false, false]],
+  ]);
+  check("SR4 finished (33): `6 finished · $4.35 on your key · each is in History`; `… · paid on your key`; Download 6 (her versions, as they were made)", [
+    vD.status.text, vD.footer.price, [vD.footer.main.kind, vD.footer.main.label, vD.footer.main.title, vD.footer.main.idx], DV.continueRowOf("wan", DONE, () => "Elena/Valentine", NOW)?.line,
+  ], ["6 finished · $4.35 on your key · each is in History", "6 reels · 71 s × $0.0612 · paid on your key", ["download", "Download 6", "Her versions, as they were made", [0, 2, 3, 4, 5, 6]], "for Elena/Valentine · 6 finished, 1 left out"]);
+  // two ran on their own (Run 2 ticked); one failed (decision 11)
+  const ALONE = { ...PREPARED, reels: PREPARED.reels.map((r, i) => (i === 2 || i === 3 ? { ...r, ticked: false, prepared: { ...r.prepared!, cancelled: true }, run: { ...ran(i, i === 2 ? 0 : 1, "done"), alone: true } } : r)) };
+  const vA = SV.bulkViewOf(ALONE, O);
+  const FAILED = { ...ALONE, reels: ALONE.reels.map((r, i) => (i === 3 ? { ...r, run: { ...r.run!, status: "failed" as const, video: null, genId: null, error: "The model refused the clip.\nstep video: 422" } } : r)) };
+  const vF = SV.bulkViewOf(FAILED, O);
+  check("SR4 after Run 2 ticked: ` · 2 run on their own`; Run the other 4 ≈ $3.06 (50 s); a failed reel: `Failed` red, its title the error's first line, ▶ runs it again, no tick, not in Run the other", [
+    vA.count, [vA.footer.main.label, vA.footer.main.price, vA.footer.main.idx], [vF.rows[3].status, vF.rows[3].tone, vF.rows[3].title, vF.rows[3].canRun, vF.rows[3].canTick], vF.footer.main.idx, vF.count,
+  ], ["6 in · 1 left out · 2 run on their own", ["Run the other 4", "≈ $3.06", [0, 4, 5, 6]], ["Failed", "red", "The model refused the clip.", true, false], [0, 4, 5, 6], "6 in · 1 left out · 2 run on their own"]);
+  check("SR4 the status column, state by state (§5.4 + decision 11 + the not-drawn: the clip on its way / not brought in, a preparation that failed)", (() => {
+    const one = (r: Record<string, unknown>) => {
+      const row = SV.bulkRowOf({ ...SETUP, reels: [{ ...SETUP.reels[0], ...r }] }, 0, O);
+      return [row.state, row.status, row.sub, row.tone, row.title];
+    };
+    return [
+      one({}), one({ clip: null }), one({ clip: null, clipError: "This reel is gone from the feed." }), one({ prep: { state: "preparing", runId: run(1), model: "wan", steps: [] } }), one({ prep: { state: "failed", words: "No face found.\nmore", runId: run(1) } }),
+      one({ prompt: "x", simple: true }), one({ prompt: "x" }), one({ out: true }),
+    ];
+  })(), [
+    ["waiting", "Not prepared", "", "mute", null], ["loading", "Copying the clip…", "", "mute", null], ["noclip", "No clip", "", "red", "This reel is gone from the feed."], ["preparing", "Preparing…", "", "mute", null],
+    ["unprepared", "Not prepared", "", "red", "No face found."], ["typed", "Written", "Simple prompt", "ink", null], ["typed", "Written", "By hand", "ink", null], ["out", "Left out", "", "faint", null],
+  ]);
+  const TYPED = { ...SETUP, reels: SETUP.reels.map((r, i) => ({ ...r, out: i === 1, prompt: "x", simple: true })) };
+  check("SR4 Simple prompts: the script's prompt per reel (its own outfit: reel 6 without it); `Written by the script for 6 reels, no model. …`; Run all enabled", [
+    SV.bulkSimplePromptOf(PREPARED, 0, { c: C, def: DEF }), SV.bulkSimplePromptOf(PREPARED, 5, { c: C, def: DEF }), SV.bulkViewOf(TYPED, O).status.text, SV.bulkViewOf(TYPED, O).footer.main.disabled,
+  ], [
+    `Create me a video same as @Video1 but replace the character with the character Elena/Valentine (@Image1, @Image2, @Image3) and make her wear the outfit of @Image4. ${NOTE.replace("Same walk. Swap the ball for a coffee cup.", "").trim()}`.trim(),
+    "Create me a video same as @Video1 but replace the character with the character Elena/Valentine (@Image1, @Image2, @Image3).", "Written by the script for 6 reels, no model. Open one to read or edit it.", false,
+  ]);
+  const NOFACE = { ...PREPARED, shared: { ...PREPARED.shared, pics: { ticked: ["b45", "e46"], added: [] } } };
+  check("SR4 no face in her pictures: Prepare all, Simple prompts, Run all and Run ticked wait; no row can be ticked or run", [
+    SV.bulkViewOf(NOFACE, O).prep.disabled, SV.bulkViewOf(NOFACE, O).simpleDisabled, SV.bulkViewOf(NOFACE, O).footer.main.disabled, SV.bulkViewOf(NOFACE, O).rows.some((r) => r.canTick || r.canRun),
+  ], [true, true, true, false]);
+
+  // what the runs send (decision 9): ▶ = today's single Run for the reel; Run ticked / Run all = ONE batch, each item the reel's FULL inputs
+  const body3 = SV.runBodyOf(SV.bulkRunSourceOf(PREPARED, 2, { c: C, def: DEF, clip: "https://storage.realstagram.ai/uploads/u/trim-3.mp4" }), batch);
+  const body6 = SV.runBodyOf(SV.bulkRunSourceOf(PREPARED, 5, { c: C, def: DEF, clip: clipOf(...REELS[5]).url }), batch);
+  const declared = new Set(WAN_DEF.inputs.map((x) => x.key));
+  check("SR4 a reel's run inputs: the clip that goes, characters[0] (refAssets in its places, its outfit — none → null), its note as `extra`, `promptOverride` = its prompt as written, `analyze: false`, its settings — every key a declared input of builtin:video (items merge over inputs: no engine change); 8 at once = the engine's cap", [
+    body3.ref, body3.body.inputs, body6.body.inputs.characters, [...Object.keys(body3.body.inputs)].filter((k) => !declared.has(k)), SV.BULK_CONCURRENCY === WORKFLOW_LIMITS.maxConcurrency, SV.BULK_COPY.runNote(6),
+  ], [
+    "builtin:video",
+    {
+      clip: "https://storage.realstagram.ai/uploads/u/trim-3.mp4", characters: [{ characterId: ELENA, outfitId: OUTFIT.id, refAssets: { face: "f23", body: "b45", expressions: "e46" } }], extra: NOTE, promptOverride: "P3 + by hand",
+      resolution: "480p", duration: "auto", analyze: false, ratio: "adaptive", audio: true,
+    },
+    [{ characterId: ELENA, outfitId: null, refAssets: { face: "f23", body: "b45", expressions: "e46" } }], [], true, "Bulk in the Studio · 6 reels",
+  ]);
+
+  // a reel opened from the bulk (§6)
+  const band = SV.bulkBandOf(PREPARED, 2);
+  check("SR4 the band (§6): ‹ All 7 reels · Reel 3 of 7 · ‹ › (wrapping) · the tiles' titles (left out, its own changes) · the dot · Use them for all 7 (only with changes of its own); the opened reel's flags", [
+    [band.back, band.count, band.prev, band.next, band.applyToAll, band.canApplyToAll], band.tiles.map((t) => [t.title, t.on, t.out, t.own]), SV.bulkBandOf(PREPARED, 0).canApplyToAll, SV.bulkBandOf(PREPARED, 0).prev,
+    SV.bulkOwnFlagsOf(PREPARED, 2), SV.bulkOwnFlagsOf(PREPARED, 5),
+  ], [
+    ["All 7 reels", "Reel 3 of 7", 1, 3, "Use them for all 7", true],
+    [["Reel 1 · @lena.moves · 0:11", false, false, false], ["Reel 2 · @mila.on.tour · 0:12 · left out", false, true, false], ["Reel 3 · @lena.moves · 0:12 · has its own changes", true, false, true],
+      ["Reel 4 · @studio.amelie · 0:09", false, false, false], ["Reel 5 · @nightshift.nora · 0:11", false, false, false], ["Reel 6 · @maya.daily · 0:14 · has its own changes", false, false, true], ["Reel 7 · @lena.moves · 0:16", false, false, false]],
+    false, 6, { pics: false, outfit: false, background: false, props: false, note: true }, { pics: false, outfit: true, background: false, props: false, note: false },
+  ]);
+  check("SR4 the mode row's source line: the table `7 reels from Trending · for Elena/Valentine` (Saved / none); a reel opened `Bulk · reel 3 of 7 · @lena.moves · 0:12 · for Elena/Valentine`", [
+    SV.bulkSourceLineOf(PREPARED, null, "Elena/Valentine"), SV.bulkSourceLineOf({ ...PREPARED, src: "saved" }, null, null), SV.bulkSourceLineOf({ ...PREPARED, src: null }, null, "Elena/Valentine"), SV.bulkSourceLineOf(PREPARED, 2, "Elena/Valentine"),
+  ], ["7 reels from Trending · for Elena/Valentine", "7 reels from Saved", "7 reels · for Elena/Valentine", "Bulk · reel 3 of 7 · @lena.moves · 0:12 · for Elena/Valentine"]);
+  check("SR4 the door's Continue row (§2.3): `Wan 3.0 · Bulk · 7 reels from Trending` / `for Elena/Valentine · 6 prepared, 1 left out, not run`, the first clip's poster; the other states", [
+    (({ mode, rest, line, thumb }) => ({ mode, rest, line, thumb }))(DV.continueRowOf("wan", { ...PREPARED, savedAt: NOW }, () => "Elena/Valentine", NOW)!),
+    DV.bulkStateWords(SETUP.reels as never), DV.bulkStateWords(RUNNING.reels as never), DV.bulkStateWords(TYPED.reels as never), DV.bulkStateWords(FAILED.reels as never),
+    DV.continueRowOf("wan", { ...SETUP, reels: SETUP.reels.map((r) => ({ ...r, prep: { state: "preparing", runId: run(1), model: "wan", steps: [] } })) }, () => null, NOW)?.line,
+  ], [
+    { mode: "Wan 3.0", rest: "Bulk · 7 reels from Trending", line: "for Elena/Valentine · 6 prepared, 1 left out, not run", thumb: clipOf(...REELS[0]).poster },
+    "not prepared yet", "2 finished, 4 running, 1 left out", "6 written, 1 left out, not run", "1 finished, 1 failed, 4 prepared, 1 left out", "Preparing",
+  ]);
+
+  // the store: the view is the bulk's — a change on the left pane goes to the shared inputs, on a reel's screen to its own
+  const put = (b: SR4Bulk, view: number | null) => T.set((x) => ({ ...x, user: null, characters: [C], charError: null, session: [], now: NOW, askCharacter: false, bulk: b as never, view, draft: T.bulkView(b as never, view) }));
+  put(PREPARED, 2);
+  St.setNote("Hold the cup in the left hand.");
+  const afterReel = T.get().bulk!;
+  put(afterReel as never, null);
+  St.setNote("Slower.");
+  const afterShared = T.get().bulk!;
+  put(PREPARED, 3);
+  St.toggleHerPicture("b45");
+  const ticks = T.get().bulk!;
+  put(PREPARED, 5);
+  St.setSetting("resolution", "720p");
+  const settings5 = T.get().bulk!;
+  check("SR4 the store: a reel's screen writes its own (note, pictures, settings — the others untouched); the left pane writes the shared inputs (the reel keeps its own); the opened reel's view = its effective inputs", [
+    afterReel.reels[2].own, afterReel.shared.note, afterShared.shared.note, afterShared.reels[2].own, afterShared.reels.map((r) => SV.bulkEffectiveOf(afterShared, afterShared.reels.indexOf(r)).note),
+    ticks.reels[3].own, SV.bulkTagsOf(ticks, 3, DEF), settings5.reels[5].own.settings?.resolution, SV.bulkTagsOf(settings5, 5, DEF), T.bulkView(PREPARED as never, 2).note, T.bulkView(PREPARED as never, 5).outfit,
+  ], [
+    { note: "Hold the cup in the left hand." }, "", "Slower.", { note: "Hold the cup in the left hand." }, ["Slower.", "Slower.", "Hold the cup in the left hand.", "Slower.", "Slower.", "Slower.", "Slower."],
+    { pics: { ticked: ["f23", "e46"], added: [] } }, ["Her pictures"], "720p", ["No outfit picture", "Settings: 720p"], NOTE, { mode: "none", byHand: null },
+  ]);
+  put(PREPARED, null);
+  St.bulkSetOut(0, true);
+  St.bulkTick(4);
+  const outTick = T.get().bulk!;
+  St.bulkTickAll([0, 2, 3]);
+  const tickAll = T.get().bulk!.reels.map((r) => r.ticked);
+  put(SETUP, null);
+  St.bulkSimplePrompts();
+  const simple = T.get().bulk!;
+  put(PREPARED, 2);
+  St.bulkUseForAll();
+  const used = T.get().bulk!;
+  put(PREPARED, null);
+  St.startOver();
+  const over = T.get();
+  check("SR4 the store's bulk actions: × leaves a reel out (unticked) / tick / the header ticks all; Simple prompts writes every reel's (no model); Use them for all 7; Start over drops the bulk (a single, empty Wan draft)", [
+    [outTick.reels[0].out, outTick.reels[4].ticked], tickAll, simple.reels.map((r) => [r.simple, r.prompt.slice(0, 30)]).slice(0, 2), used.shared.note, used.reels[2].own,
+    [over.bulk, over.view, over.draft.clip, over.draft.characterId, over.draft.prompt],
+  ], [
+    [true, true], [true, false, true, true, false, false, false], [[true, "Create me a video same as @Vid"], [true, "Create me a video same as @Vid"]], NOTE, {}, [null, null, null, null, ""],
+  ]);
+
+  // the renders (desktop: set up, prepared, running, finished; the phone; a reel opened with the band)
+  const renderBulk = (name: string, b: SR4Bulk, view: number | null, phone = false) => {
+    put(b, view);
+    const html = renderToStaticMarkup(h(BulkMode as never, { phone, path: "/studio/wan", search: `reels=-100%3A1&for=${ELENA}&src=trending` } as never));
+    RENDERS.push({ name, html });
+    return html;
+  };
+  const rS = renderBulk("bulk set up", SETUP, null);
+  const rP = renderBulk("bulk prepared", PREPARED, null);
+  const rR = renderBulk("bulk running", RUNNING, null);
+  const rD = renderBulk("bulk finished", DONE, null);
+  check("SR4 the table rendered (30): the left pane (the band, her grid, the outfit row, Background `Each clip’s own`, the note's placeholder, the 4 settings, the length line); the header; the status line + Open the workflow; the columns; 7 rows; the footer", [
+    /<span class="t">For all 7 reels<\/span><span class="l">What you set here goes to every reel\. Open a reel to change it for that one only\.<\/span>/.test(rS), count(rS, /data-her-pic="/), /data-outfit="default"/.test(rS), text(rS).includes("BackgroundEach clip’s own"),
+    /placeholder="For every reel\. Optional"/.test(rS), [...rS.matchAll(/data-setting="(\w+)"/g)].map((m) => m[1]), text(rS).includes("Length is each reel’s own, up to 14 s. A longer reel is trimmed to its first 14 s, as a copy."),
+    /<span class="t">Reels<\/span><span class="c">7 in<\/span>/.test(rS), /title="Each reel’s prompt written from your inputs by a script — no model\. Free\."/.test(rS), /data-prepare-all="true">.*Prepare all<span class="p">≈ \$0\.07<\/span>/.test(rS),
+    /data-bulk-status="setup"/.test(rS) && /data-open-workflow/.test(rS), text(rS.match(/<div class="bk-cols">.*?<\/div>/)?.[0] ?? ""), count(rS, /role="listitem"/), count(rS, /class="bk-clip"/),
+    /<span class="pr">7 reels · 83 s × \$0\.0612 · on your key · 8 run at once<\/span>/.test(rS), /aria-disabled="true" title="Runs every reel with its prompt exactly as written · ⌘⏎" data-bulk-main="run">.*Run all 7<span class="p">≈ \$5\.08<\/span>/.test(rS),
+  ], [true, 11, true, true, true, ["resolution", "audio", "ratio", "seed"], true, true, true, true, true, "ReelReferencesOnly this reelStatus", 7, 7, true, true]);
+  check("SR4 the table rendered (31): the header box `aria-checked=\"mixed\"`; 2 rows ticked; the references 30 × 40 (7 rows' worth, the dashed slot once); the tags; ▶ on 6 rows; Open on 6; × on 6; Put back once; Run 2 ticked (outlined) and Run all 6", [
+    /role="checkbox" aria-checked="mixed" aria-label="Select every reel"/.test(rP), count(rP, /class="bk-row on"/), count(rP, /class="ref"/), count(rP, /class="ref fit"/), count(rP, /class="ref none" title="No outfit picture for this reel"/),
+    count(rP, /class="tag"/), count(rP, /class="all">As for all</), count(rP, /data-run-one="/), count(rP, /data-open-reel="/), count(rP, /data-leave="/), count(rP, /data-put-back="/), /class="nib">Not in this bulk</.test(rP),
+    /data-run-ticked="true">.*Run 2 ticked<span class="p">≈ \$1\.29<\/span>/.test(rP), /aria-disabled="false" title="Runs every reel with its prompt exactly as written · ⌘⏎" data-bulk-main="run">.*Run all 6<span class="p">≈ \$4\.35<\/span>/.test(rP),
+    /href="\/studio\/wan\?reels=-100%3A1&amp;for=[^"]+&amp;src=trending&amp;open=3"/.test(rP), /aria-label="Run just this reel · ≈ \$0\.73"/.test(rP),
+  ], [true, 2, 18, 5, 1, 3, 4, 6, 6, 6, 1, true, true, true, true, true]);
+  check("SR4 running and finished rendered (32, 33): the spinner line; Finished with her version's still (27 × 48); Running (disabled); `Download 6` with its title", [
+    /data-bulk-status="running"/.test(rR), count(rR, /class="her"/), count(rR, /class="bk-row" data-reel="\d" data-state="running"/), /aria-disabled="true" title="Runs every reel[^"]*" data-bulk-main="running"><span class="sv-spin on"/.test(rR),
+    /data-bulk-status="finished"/.test(rD), count(rD, /class="her"/), /title="Her versions, as they were made" data-bulk-main="download">.*Download 6/.test(rD), /paid on your key/.test(text(rD)),
+  ], [true, 2, 4, true, true, 6, true, true]);
+  const rPh = renderBulk("bulk phone", PREPARED, null, true);
+  check("SR4 the phone (decision 11): tabs Inputs ∣ Reels; the rows = clip · name and price · status · Open (no references, no tags); the 72 px action bar (Prepare all · Simple · Run all 6)", [
+    [...rPh.matchAll(/role="tab" aria-selected="(\w+)"[^>]*data-pane="(\w+)"/g)].map((m) => [m[2], m[1]]), count(rPh, /class="bk-prow( out)?"/), count(rPh, /class="ref/), count(rPh, /class="tag"/), count(rPh, /data-open-reel="/),
+    /data-action-bar="true".*data-prepare-all="true".*data-simple-prompts="true".*data-bulk-main="run"/.test(rPh), text(rPh).includes("Run all 6≈ $4.35"),
+  ], [[["inputs", "false"], ["reels", "true"]], 7, 0, 0, 6, true, true]);
+  const rO = renderBulk("bulk reel opened", PREPARED, 2);
+  const rO6 = renderBulk("bulk reel 6 opened", PREPARED, 5);
+  check("SR4 a reel opened (34): the single Wan screen with the band at the top of its inputs (‹ All 7 reels → the table, Reel 3 of 7, ‹ ›, 7 tiles — reel 3 ringed, reel 2 faded, the dots — the line and the quiet button); its own note tagged `Only this reel`; its prompt; reel 6's outfit `No outfit picture` tagged", [
+    /data-studio="video"/.test(rO), /<section class="bk-band" aria-label="The bulk" data-bulk-band="3">/.test(rO), /href="\/studio\/wan\?reels=-100%3A1&amp;for=[^"]+&amp;src=trending"[^>]*data-bulk-back/.test(rO) || /class="all" data-bulk-back/.test(rO),
+    text(rO).includes("All 7 reels") && text(rO).includes("Reel 3 of 7"), count(rO, /data-bulk-tile="/), count(rO, /class="t on"/), count(rO, /class="t out"/), count(rO, /class="dot"/),
+    /Changes here are for this reel only\.<\/span><button type="button" class="sv-ol q" aria-disabled="false"[^>]*>Use them for all 7</.test(rO), /<span class="sv-own" data-only-this-reel="note">Only this reel<\/span>/.test(rO),
+    /value="Same walk\. Swap the ball for a coffee cup\."/.test(rO), count(rO, /data-only-this-reel=/), /data-outfit="none"/.test(rO6) && /data-only-this-reel="outfit"/.test(rO6), /data-only-this-reel="note"/.test(rO6),
+  ], [true, true, true, true, 7, 1, 1, 2, true, true, true, 1, true, false]);
+  const rowBulk = renderToStaticMarkup(h(ModeRow as never, { path: "wan", source: SV.bulkSourceLineOf(PREPARED, null, "Elena/Valentine"), empty: false, onStartOver: () => {}, tag: DV.MODE_ROW_COPY.bulk } as never));
+  RENDERS.push({ name: "bulk mode row", html: rowBulk });
+  const pageSrc4 = readFileSync("src/components/studio/StudioPage.tsx", "utf8");
+  check("SR4 the mode row (§1.3, §5.1): `Wan 3.0 · Bulk · 7 reels from Trending · for Elena/Valentine`; StudioPage mounts the bulk on /studio/wan (the Bulk tag on the table only)", [
+    /<h1>Wan 3\.0<\/h1><span class="sv-tag">Bulk<\/span><span class="src">7 reels from Trending · for Elena\/Valentine<\/span>/.test(rowBulk),
+    /bulk \? <BulkMode phone=\{phone\} path=\{`\/studio\/\$\{path\}`\} search=\{search\} \/>/.test(pageSrc4), /tag=\{bulk && s\.view === null \? MODE_ROW_COPY\.bulk : null\}/.test(pageSrc4),
+  ], [true, true, true]);
 }
 
 // ── Q ───────────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -16,7 +16,8 @@ and the Model section are gone (the mode IS the model). The spec is the designer
   `/agent*` links light History). Phone tab bar (unchanged): Feed · Workflows · **Studio** (a frame + play icon) ·
   History · Characters. AccountMenu's Connect → `/credits#connect`.
 - **The addresses (round 11, SR1):** `/studio` = the front door · `/studio/wan?reel={trending id}&for={character id}` ·
-  `/studio/wan?reels={id,id,…}&for=&src=trending|saved` (the bulk — until it lands, the first reel) · `/studio/seedance` ·
+  `/studio/wan?reels={id,id,…}&for=&src=trending|saved` (the bulk — two or more reels; one reel = the single screen;
+  `&open=3` = reel 3 opened on the single screen — SR4) · `/studio/seedance` ·
   `/studio/image?photo={source}:{id}` · `/studio/carousel?photo={source}:{id}` · `?from=<row | run>` on the mode it names
   (OS1); any other `/studio/<x>` is a 404. `studioView.ts` builds them (`studioVideoHref`, `studioReelsHref`,
   `studioImageHref`, `studioCarouselHref`, `modeHref`; `fromRow.studioFromHref`). A legacy `/studio?mode=video|image|
@@ -25,8 +26,9 @@ and the Model section are gone (the mode IS the model). The spec is the designer
 - The drafts are per user per mode in localStorage — `rs.studio.v1.<user>.video` (Wan 3.0 — round 10's key, kept),
   `.seedance`, `.image`, `.carousel` — `<user>` = the account's email, else its name, lower-cased. A draft holds the clip /
   photo, character, picks, outfit, note, prompt, edits, settings, the prepared run, the run on the stage, and `savedAt`
-  (ms, Image and Carousel so far — the door's "12 min ago"); a new reel / For in the address starts a fresh draft; Start
-  over clears it, cancels a paused prepared run and drops the address's hand-off.
+  (ms — the door's "12 min ago"); a new reel / For in the address starts a fresh draft; Start over clears it, cancels a
+  paused prepared run and drops the address's hand-off. The Wan key holds a single (`kind: "single"`; none = single) or the
+  bulk (`kind: "bulk"` — SR4); the one replaces the other, as Start over would.
 - Trending's lightbox: `Do manually in the Studio` (outline, the sliders glyph, a hover hint) under Copy this reel… → the
   address above — it asks nothing. No For character → the Studio opens with her picker open. A trending carousel post →
   `/studio/carousel?photo=trending:{id}#{n}` — PI1 (2026-10-28): the picture you look at, n 1-based (slide 1 before; the
@@ -39,8 +41,8 @@ and the Model section are gone (the mode IS the model). The spec is the designer
   made by `scripts/studio-door-pictures.mts`, Daniel swaps them by name; Seedance's takes line reads `Up to 30 s` until its
   template exists; Carousel's 4 slide dots) → `/studio/<mode>` with nothing loaded; **Continue** (columns 1–2): one row per
   mode whose draft is not empty, newest first by `savedAt` — `Wan 3.0 · From Trending · @lena.moves` / `for Elena/Valentine
-  · prepared, not run` / `12 min ago`, the clip's poster or the photo; a bulk draft reads `Wan 3.0 · Bulk · n reels` until
-  SR4 draws it — → that mode's screen (its draft); **Recent runs** (columns 3–4): `GET /api/workflows/runs?limit=40` → the
+  · prepared, not run` / `12 min ago`, the clip's poster or the photo; the bulk `Wan 3.0 · Bulk · 7 reels from Trending` /
+  `for Elena/Valentine · 6 prepared, 1 left out, not run` (SR4) — → that mode's screen (its draft); **Recent runs** (columns 3–4): `GET /api/workflows/runs?limit=40` → the
   runs of `builtin:video | seedance | image | carousel` (not an edit model's `image-edit`) with no `stopAfter` (a prepared run is not a run),
   newest 8, their first output's still (`fetchRunThumbs`; a video's poster), the mode by the built-in, `Running` blurred
   with a spinner (re-read every 20 s while one runs), the title `Wan 3.0 · run 7a1f · Open the run` → `/history/<run>`;
@@ -478,6 +480,57 @@ handoff CHANGES §3, §8 + `RULE-actions.md`; brief `opus5-changes/2026-10-31-st
   `Pick`), Image's Revert a quiet button; a missing key names the model, never the provider (`modelKeyRefusal`): `No key
   for Qwen 2.1 yet. …`, an edit model's name, Carousel's `No key for Nano Banana 2 yet. …` · `Connect it on Costs`.
 - Gates: `studio:ui-golden` SR2 (+ D / F / G / H / N / O / V / X / OS / EX2 repinned); `wan:golden` 7/7.
+
+## Wan 3.0 bulk (round 11, slice SR4, 2026-10-31)
+Daniel: "an option to just run a couple… a specific one"; the table (option A), the references not the prompt, the price
+small. Spec: the round 11 handoff CHANGES §5–§7 (`Wan-Bulk`, `Bulk-*`, `Wan-Queue.dc.html`); brief
+`opus5-changes/2026-10-31-studio-round-11/BRIEF.md` "SR4" (decisions 4, 9–13). Code: `studioView.ts` (BULK_COPY and every
+rule — `bulkViewOf`, `bulkRowOf`, `bulkRefsOf`, `bulkTagsOf`, `bulkOwnOf` / `bulkRediffOf` / `bulkUseForAllOf`,
+`bulkRunSourceOf`, `bulkBandOf`, `bulkSourceLineOf` — pure), `useStudio.ts` (the bulk branch of the draft, the actions,
+the poll), `bulk/BulkMode.tsx` (the table, the phone, the mount), `bulk/BulkBand.tsx`, `bulk/bulkReads.ts`; the door's row
+in `door/doorView.ts`.
+- **The draft** (decision 4): `/studio/wan?reels=<two or more>&for=&src=` → `{ kind: "bulk", shared, reels, src, handoff }`
+  in the Wan key (the same reels + For keep it; `?reel=` / `?from=` replace it, and it replaces a single — the old one's
+  paused prepared runs cancelled). `shared` = the single screen's inputs (her pictures, outfit, note, props, background,
+  settings); each reel = its clip (our copy, `POST /api/studio/clip`, 3 at once), left out, ticked, its **own** changes
+  (any of those inputs — absent = as for all), its prompt, its paused prepared run, its run. The page always draws ONE
+  draft: the shared inputs (the table's left pane) or a reel's own over them (its single screen, `?open=3`); every change
+  goes back into the bulk — the left pane's into the shared inputs (each reel keeps what it had of its own; equal again =
+  as for all), a reel's screen into its own. Her switched anywhere = every reel's (their own pictures and outfit go).
+- **The table** (§5.2–§5.5, values and strings verbatim): left — `For all 6 reels` (the reels in) + the grid, the outfit
+  row, `Each clip’s own`, the note `For every reel. Optional`, Settings 2 × 2 (Resolution · Sound · Ratio · Seed), the
+  length line; right — `Reels` `6 in · 1 left out · 2 run on their own`, Simple prompts · `Prepare all ≈ $0.07` /
+  `Prepare all again ≈ $0.06`, the status line (six variants) + `Open the workflow`, the rows (☐ only on a reel that can
+  run · # · the 36 × 64 clip that plays on hover · `@handle` + `0:11 · ≈ $0.67` (+ `Trimmed to its first 14 s`) · its
+  References in @ order, 30 × 40 with `--m-lift`, titled `@Image1 · Face` (the outfit white `contain`; the background and
+  the props too), the dashed yellow slot when its own outfit is none · `Only this reel` tags or `As for all` · the status
+  · ▶ `Open ›` ×/`Put back`), the footer (`6 reels · 71 s × $0.0612 · on your key · 8 run at once` · `▶ Run 2 ticked ≈
+  $1.29` outlined · `▶ Run all 6 ≈ $4.35` black → `Run the other 4` → `Running` → `Download 6`).
+- **Prices** (§7): a row = min(length, 14) s (or its own Length) × the rate (the run route's dry run, FALLBACK_RATE until
+  it answers); every total = the sum of its rows; Prepare all = ≈ $0.01 × the reels it would prepare. No $0, no "free".
+- **Actions** (§5.7, decision 9): Prepare all = one Studio Prepare per reel in (`POST /api/studio/prepare`, marked at once,
+  sent 3 at a time, followed by `GET ?run=`; ≈ $0.01 each, the app's; each a paused run until it runs / Start over /
+  Prepare all again; a bulk reel keeps its settings). Simple prompts = `simplePromptOf` per reel. ▶ (and Run on a reel's
+  screen) = today's single Run for that reel (`runBodyOf` with its own inputs; a failed reel runs again this way). Run
+  ticked / Run all / Run the other = ONE `builtin:video` batch — `items` = each reel's full inputs (clip, characters[0],
+  props, backgroundId, `extra`, `promptOverride`, `analyze: false`, its settings; declared inputs merged over `inputs` by
+  the engine), `concurrency: 8`, `characterId`, note `Bulk in the Studio · n reels`; the clip = Prepare's trimmed copy,
+  else trimmed first on the server (`/api/video/trim`) when over 14 s. Then each paused prepared run that went is DELETEd.
+  Statuses: the batch's view every 3 s (its `children` in item order: ids, statuses, costs) and the ▶ runs' views; her
+  version = the generation the run made (`bulk/bulkReads.ts`, under RLS). `Download n` = those rows through the set
+  bars' download (`feed/useDownloadSet` — one file directly, else zips of the originals). Run all waits until every reel to
+  run has a prompt, while a face is missing and while any prepares. No `trending_copies` row (decision 10).
+- **A reel opened** (§6): VideoMode for that reel with the band (`‹ All 7 reels` · `Reel 3 of 7` · ‹ › · the tiles — ink
+  ring, .35 left out, the `#ffcc00` dot for its own changes · `Changes here are for this reel only.` · `Use them for all 7`,
+  a quiet button: its own changes become every reel's); `Only this reel` on the inputs it has of its own (her pictures,
+  the outfit, background, props, the note); the mode row `Bulk · reel 3 of 7 · @lena.moves · 0:12 · for Elena/Valentine`.
+- **Phone** (decision 11, not drawn): tabs `Inputs ∣ Reels`; a row = the clip · the handle and the price · the status ·
+  `Open ›`; the 72 px action bar (Prepare all · Simple · Run all / Download); a reel opens on the single screen's phone.
+- **Undrawn states**: `Failed` (`--m-red`, its title the error's first line, ▶ again); a Prepare that failed `Not
+  prepared` in red; a clip not brought in `No clip` (red, its words in the title — leave it out to run the rest).
+- Gates: `studio:ui-golden` SR4 (28 checks: the address, the draft, the numbering per reel, own changes, the four drawn
+  states' words and totals, the status column, Simple prompts, no face, what the runs send — every key a declared input,
+  the band, the source lines, the door's row, the store, the renders desktop / phone / a reel opened, the mode row).
 
 ## Models (AR2, 2026-10-24)
 Daniel: "we should have Nano Banana, we should have Grok image, we should have ChatGPT image. All of them should be

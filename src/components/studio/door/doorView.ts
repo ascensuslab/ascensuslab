@@ -7,7 +7,7 @@
 //   - Recent runs (§2.4): the user's last Studio-kind runs (GET /api/workflows/runs), prepared runs left out
 //   - the mode row (§1.3): `‹ Studio`, the mode's name, the source line with nothing loaded
 
-import { STUDIO_COPY, type StudioClip, type StudioPath } from "@/components/studio/studioView";
+import { BULK_COPY, STUDIO_COPY, bulkStateOf, type BulkReel, type ReelsSource, type StudioClip, type StudioPath } from "@/components/studio/studioView";
 import { CAROUSEL_COPY, carouselSourceLineOf, type StudioPhoto } from "@/components/studio/carouselView";
 import { builtinOf } from "@/components/studio/fromRow";
 import { runShortId } from "@/lib/displayIds";
@@ -33,8 +33,18 @@ export const DOOR_COPY = {
   onePerMode: "One draft per mode",
   continueEmpty: "Nothing in progress. Each mode keeps a draft of what you were making until you start over.",
   forName: (name: string) => `for ${name}`,
-  /** decision 3 / SR1: a bulk draft until SR4 draws its row (§2.3 "· Bulk · 7 reels from Trending") */
-  bulk: (n: number) => `Bulk · ${n} ${n === 1 ? "reel" : "reels"}`,
+  /** §2.3 the bulk's row (SR4): `Wan 3.0 · Bulk · 7 reels from Trending` (no source → `· Bulk · 7 reels`) */
+  bulk: (n: number, src: string | null = null) => `Bulk · ${n} ${n === 1 ? "reel" : "reels"}${src ? ` from ${src}` : ""}`,
+  /** §2.3 line 2 of the bulk's row: `6 prepared, 1 left out, not run`; not drawn: the other counts and states */
+  bulkParts: {
+    finished: (n: number) => `${n} finished`,
+    running: (n: number) => `${n} running`,
+    failed: (n: number) => `${n} failed`,
+    prepared: (n: number) => `${n} prepared`,
+    written: (n: number) => `${n} written`,
+    out: (n: number) => `${n} left out`,
+    notRun: "not run",
+  },
   // the draft's state (line 2 after "for <her> · "). Drawn: "prepared, not run", "not prepared yet". Not drawn: the rest.
   preparing: "preparing",
   ran: (run: string) => `run ${run}`,
@@ -136,6 +146,31 @@ function stateOf(d: Obj): string {
   return DOOR_COPY.notPrepared;
 }
 
+/** a bulk's state in words (§2.3 line 2): the reels finished / running / failed / prepared / written, left out, then
+ *  `not run` (something prepared, nothing run yet) or `not prepared yet`; `preparing` while one prepares */
+export function bulkStateWords(reels: readonly Obj[]): string {
+  const st = reels.map((r) =>
+    bulkStateOf({
+      out: r.out === true, run: isObj(r.run) && typeof r.run.status === "string" ? r.run : null, clip: isObj(r.clip) && str(r.clip.url) ? r.clip : null, clipError: str(r.clipError) || null,
+      prep: isObj(r.prep) && typeof r.prep.state === "string" ? r.prep : { state: "idle" }, prepared: isObj(r.prepared) ? r.prepared : null, prompt: str(r.prompt),
+    } as unknown as BulkReel),
+  );
+  const n = (k: string) => st.filter((x) => x === k).length;
+  const P = DOOR_COPY.bulkParts;
+  const parts: string[] = [];
+  if (n("preparing")) parts.push(DOOR_COPY.preparing);
+  else if (n("running")) parts.push(P.finished(n("done")), P.running(n("running")));
+  else {
+    if (n("done")) parts.push(P.finished(n("done")));
+    if (n("failed")) parts.push(P.failed(n("failed")));
+    if (n("prepared")) parts.push(P.prepared(n("prepared")));
+    if (n("typed")) parts.push(P.written(n("typed")));
+  }
+  if (n("out")) parts.push(P.out(n("out")));
+  if (!n("preparing") && !n("running") && !n("done") && !n("failed")) parts.push(n("prepared") || n("typed") ? P.notRun : DOOR_COPY.notPrepared);
+  return parts.join(", ");
+}
+
 /** one stored draft → its row; null = nothing in progress (an empty draft — Start over keeps the key —, a bad value) */
 export function continueRowOf(path: StudioPath, raw: unknown, nameOf: (id: string) => string | null, now: number): ContinueRow | null {
   if (!isObj(raw)) return null;
@@ -143,13 +178,18 @@ export function continueRowOf(path: StudioPath, raw: unknown, nameOf: (id: strin
   const cid = str(raw.characterId) || str(raw.for);
   const name = cid ? nameOf(cid) : null;
   const base = { path, href: `/studio/${path}`, mode: MODE_NAMES[path], when: savedAt ? agoOf(savedAt, now) : "", savedAt };
-  // the bulk (BRIEF decision 4 — SR4 writes it under the Wan key; its full row comes with SR4)
+  // the bulk (BRIEF decision 4 — SR4 writes it under the Wan key: studioView.BulkDraft)
   if (raw.kind === "bulk") {
-    const reels = Array.isArray(raw.reels) ? raw.reels : [];
+    const reels = Array.isArray(raw.reels) ? raw.reels.filter(isObj) : [];
     if (!reels.length) return null;
-    const first = isObj(reels[0]) ? reels[0] : {};
-    const poster = str(first.poster) || posterUrlOf(str(first.url)) || null;
-    return { ...base, rest: DOOR_COPY.bulk(reels.length), line: name ? DOOR_COPY.forName(name) : "", thumb: poster };
+    const shared = isObj(raw.shared) ? raw.shared : {};
+    const who = str(shared.characterId) || cid;
+    const her = who ? nameOf(who) : null;
+    // the first reel whose clip is in (its poster)
+    const clip = reels.map((r) => (isObj(r.clip) ? r.clip : r)).find((c) => str(c.url));
+    const thumb = clip ? str(clip.poster) || posterUrlOf(str(clip.url)) || null : null;
+    const src = raw.src === "trending" || raw.src === "saved" ? BULK_COPY.srcNames[raw.src as ReelsSource] : null;
+    return { ...base, rest: DOOR_COPY.bulk(reels.length, src), line: line2(her, bulkStateWords(reels)), thumb };
   }
   if (raw.v !== 1) return null;
   if (path === "wan" || path === "seedance") {

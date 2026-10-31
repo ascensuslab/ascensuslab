@@ -34,6 +34,8 @@ export type HerPicturesProps = {
   /** the designer's contract (`theme="dark"`); the app's theme is the page's own (html[data-theme]) and every colour here
    *  is a token, so nothing reads it */
   theme?: "light" | "dark";
+  /** round 11 (SR4 — CHANGES §3.6, §6): a bulk reel's own pictures — `Only this reel` beside the count */
+  tag?: string | null;
 };
 
 const Check = () => (
@@ -53,7 +55,7 @@ export const UpRight = ({ size = 11 }: { size?: number }) => (
   </svg>
 );
 
-export default function HerPictures({ character, ticked, tokens, onToggle, addLibrary, upload, added = [], herPageHref }: HerPicturesProps) {
+export default function HerPictures({ character, ticked, tokens, onToggle, addLibrary, upload, added = [], herPageHref, tag = null }: HerPicturesProps) {
   const file = useRef<HTMLInputElement>(null);
   if (!character)
     return (
@@ -69,6 +71,11 @@ export default function HerPictures({ character, ticked, tokens, onToggle, addLi
     <div className="hp" data-her-pictures={n}>
       <div className="hp-hd">
         <span className="c">{STUDIO_COPY.herPictures(n, grid.length)}</span>
+        {tag && (
+          <span className="sv-own" data-only-this-reel="pics">
+            {tag}
+          </span>
+        )}
         <Link href={herPageHref ?? `/characters/${encodeURIComponent(character.id)}`} className="hp-page" data-her-page>
           {STUDIO_COPY.herPage}
           <UpRight />

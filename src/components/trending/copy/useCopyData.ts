@@ -216,7 +216,12 @@ export function useReelContext(id: string | null): ReelContext | null {
 // it, and the lightbox moving to another reel keeps the shared settings and uses that reel's own note.
 // Cleared: after Queue (that key — CopySheet), Clear / leaving Select mode (every set key — TrendingPage), the lightbox
 // closing (every one key — Lightbox). A scope clear bumps its epoch: a sheet still open starts over.
+// SR3 (Studio round 11, 2026-10-31 — CHANGES §4.2/§4.4): the set's Studio panel (trending/panel/StudioPanel) keeps its
+// picks here too, under the same `set:` key — `dest` (Where they go) and `charPicked` (For); Open in the Studio clears
+// that key (and Select mode ending clears the scope, as before).
 export type Hand = { id: string; name: string; url: string };
+/** SR3: the panel's Where they go (the Studio's four modes — panel/panelModel.ts PanelDest) */
+export type InputsDest = "wan" | "seedance" | "image" | "carousel";
 export type SheetInputs = {
   choiceKey: string | null;
   charPicked: string | null;
@@ -227,8 +232,10 @@ export type SheetInputs = {
   rowHand: Record<string, Hand>;
   notes: Record<string, string>;
   removed: Record<string, true>;
+  /** SR3: the panel's destination (null = not picked: the set's default — Wan 3.0 for reels) */
+  dest: InputsDest | null;
 };
-export const EMPTY_INPUTS: SheetInputs = { choiceKey: null, charPicked: null, outfitMode: null, rowMode: {}, byHand: null, rowHand: {}, notes: {}, removed: {} };
+export const EMPTY_INPUTS: SheetInputs = { choiceKey: null, charPicked: null, outfitMode: null, rowMode: {}, byHand: null, rowHand: {}, notes: {}, removed: {}, dest: null };
 type Scope = "one" | "set";
 const INPUTS = new Map<string, SheetInputs>();
 const inputsEpoch: Record<Scope, number> = { one: 0, set: 0 };

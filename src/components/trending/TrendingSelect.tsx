@@ -3,6 +3,9 @@
 // Select mode's parts (slice H3, 2026-10-14 — design/handoff-trending-2026-10-14/CHANGES.md §2 "the set bar", §4 "Queued"
 // + the toast, §7 "Select", §8 the phone; Trending.dc.html / P-Trending.dc.html verbatim values). The page owns the mode
 // and the selection (TrendingPage); these draw it.
+// SR3 (2026-10-31): SetBar, PhoneSelBar, QueuedToast, useSetPrice and AR3's Recreate buttons below are GONE — every set bar
+// (the Trending tab, a profile's library, Saved) is ActionSetBar / PhoneActionBar and a set goes through the Studio panel;
+// the notes on them are kept for the record.
 //   SetBar          the right end of header row 1 (no floating bar), gap 12: `{n} selected` (12.5/600, tabular — `3 selected
 //                   · 1 hidden` when a filter hides some, plan call 1) or `Click reels to select them`; `Select all {n}` and
 //                   `Clear` (12.5 --m-mute, underlined, offset 2; Clear at .4 with nothing selected); the black
@@ -32,14 +35,24 @@
 //                   the Reels tab: an underlined text verb before the black Copy) and `copyN` (Copy counts the reels
 //                   only); PhoneSelBar's `all` (Clear counts the whole set) and `primary` (the Posts tab's black Recreate
 //                   in place of Copy). Without them every bar draws as before.
+//   SR3 (Studio round 11, 2026-10-31 — CHANGES §4.1, RULE-actions.md; BRIEF decision 7): Trending's tab and Saved draw
+//                   ActionSetBar — the selection pill (select all · `7 selected` · ×), the tools pill (30 × 26 icon
+//                   buttons, 16 px, stroke 1.8, a tooltip in full words with the count: Trending's ToolsTrending — Save to a
+//                   collection · Download 7 originals · Copy 7 ids; Saved's ToolsSaved — Move to a collection · Download 7
+//                   originals · Copy 7 ids · Remove 7 from this collection), `Do in the Studio` (the only black button, the
+//                   Studio glyph, no price — it opens the panel: trending/panel/StudioPanel) and `Done` (quiet). The phone:
+//                   PhoneActionBar — the tools as 44 × 48 icon buttons + the black Do in the Studio (Clear = Done since
+//                   SP1, so the summary line's Done is the way out). The price is gone from these bars: nothing is paid
+//                   until the Studio. SR3 follow-up (Fable, 2026-10-31): a profile's library takes the same bar (+ the
+//                   Recreate icon — Qwen 2.1 for its posts, RecreateSheet as before) and the Trending tab picks posts too.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
-import { CopyGlyph } from "@/components/trending/copy/CopySheet";
-import { CS_COPY, approx, priceOf } from "@/components/trending/copy/copyModel";
-import { DEFAULT_CHOICE, lastUsed, usePrice, useWorkflowChoices } from "@/components/trending/copy/useCopyData";
-import { TR_COPY, setCharacterOf, setEstimateFallback, setIdsText, type ReelRow, type SetBar as SetBarModel } from "@/components/trending/trendingModel";
-import type { RecreateVerb } from "@/components/trending/recreateModel";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { TR_COPY, type SetBar as SetBarModel } from "@/components/trending/trendingModel";
+import { PANEL_COPY, selLineOf } from "@/components/trending/panel/panelModel";
+import { toast } from "@/components/ui/feedback";
+import { downloadUrl } from "@/lib/download";
+import { TRASH_COPY } from "@/lib/saved/trashModel";
+import type { TrendingCopiedItemFile } from "@/lib/trending/types";
 
 /** Copy ids (R1 addendum, 2026-10-15): the set's ids to the clipboard, one a line; the label reads "Copied" for 1.4 s
  *  (the lightbox's Copy id pattern) */
@@ -61,20 +74,6 @@ function useCopyIds(text: string): [boolean, () => void] {
     t.current = setTimeout(() => setCopied(false), 1400);
   };
   return [copied, copy];
-}
-
-const TICK = "M5 12.5l4.5 4.5L19 7.5";
-
-/** the set's `≈ $x` (null = nothing to price). `hint` = the page's Character filter; `charIds` = our characters in order. */
-export function useSetPrice(rows: readonly ReelRow[], hint: string | null, charIds: readonly string[]): string | null {
-  const choices = useWorkflowChoices();
-  const last = lastUsed.workflow();
-  const choice = choices.find((c) => c.key === (last ?? DEFAULT_CHOICE.key)) ?? choices[0] ?? DEFAULT_CHOICE;
-  const charId = rows.length ? setCharacterOf(rows, hint, lastUsed.character(), charIds) : null;
-  const { dry } = usePrice(choice.ref, choice.presetId, charId);
-  if (!rows.length) return null;
-  const seconds = rows.map((r) => r.item.media[0]?.duration_seconds ?? 0);
-  return dry ? priceOf(dry, seconds).totalText || null : approx(setEstimateFallback(seconds));
 }
 
 /** AR5: the set bar's frame — `{n} selected` (`· {h} hidden`) or the hint, then `Select all {n}`, `Clear` and the page's
@@ -119,84 +118,8 @@ export function SetBarFrame({ n, hidden, allN, none = TR_COPY.selectNone, sheetO
   );
 }
 
-/** AR3: the picture glyph of Recreate (a frame, a horizon) */
-export function RecreateGlyph({ size = 14 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
-      <path d="M4 5h16v14H4z" />
-      <path d="M4 16l4.5-4.5 4 4 2.5-2.5L20 18" />
-    </svg>
-  );
-}
-
-/** AR3: `Recreate {n} with Qwen…` — black (`primary`: a library's Posts tab) or the underlined text verb */
-export function RecreateVerbButton({ v, primary, onClick }: { v: RecreateVerb; primary: boolean; onClick: () => void }) {
-  if (!primary) {
-    return (
-      <button type="button" className="ln" aria-disabled={v.disabled} title={v.tip} onClick={v.disabled ? undefined : onClick} data-recreate-set>
-        {v.sub ? `${v.label} · ${v.sub}` : v.label}
-      </button>
-    );
-  }
-  return (
-    <button type="button" className="tr-copyset" aria-disabled={v.disabled} title={v.tip} onClick={v.disabled ? undefined : onClick} data-recreate-set>
-      <RecreateGlyph size={14} />
-      {v.label}
-      {v.sub && <span className="p">{v.sub}</span>}
-    </button>
-  );
-}
-
-/** SO1: a set's other part (the Saved tab's outputs beside its reels) — counted in `{n} selected` / `Select all {n}` /
- *  Clear, never in Copy */
+/** SO1: a set's other part (the Saved tab's outputs beside its reels) — counted in `{n} selected` / `Select all {n}` */
 export type SetMore = { n: number; hidden: number; allN: number };
-
-export function SetBar({ bar, sheetOpen, price, onSelectAll, onClear, onCopy, extra, copyN, recreate, onDone, more }: {
-  bar: SetBarModel;
-  sheetOpen: boolean;
-  price: string | null;
-  onSelectAll: () => void;
-  onClear: () => void;
-  onCopy: () => void;
-  /** SV1: the page's own set verbs (Save to… · Move to… · Remove), before Copy ids */
-  extra?: ReactNode;
-  /** AR3: how many of the set Copy takes (its reels — a library's set holds posts too); default: the whole set */
-  copyN?: number;
-  /** AR3: a library's Recreate verb; `primary` = it is the black one (the Posts tab) and Copy drops to a text verb */
-  recreate?: { v: RecreateVerb; primary: boolean; onClick: () => void };
-  /** VT2: Done at the bar's right end */
-  onDone?: () => void;
-  /** SO1: the set's outputs (the Saved tab) — in the line and Select all, not in Copy */
-  more?: SetMore;
-}) {
-  const n = bar.rows.length;
-  const cn = copyN ?? n;
-  const ids = setIdsText(bar.rows);
-  const [copied, copyIds] = useCopyIds(ids);
-  return (
-    <SetBarFrame n={n + (more?.n ?? 0)} hidden={bar.hidden + (more?.hidden ?? 0)} allN={bar.allN + (more?.allN ?? 0)} sheetOpen={sheetOpen} onSelectAll={onSelectAll} onClear={onClear} onDone={onDone}>
-      {extra}
-      <button type="button" className="ln" aria-disabled={n === 0} title={TR_COPY.copyIdsTip} onClick={n ? copyIds : undefined} data-copy-ids={ids || undefined}>
-        {copied ? TR_COPY.copied : TR_COPY.copyIds}
-      </button>
-      {recreate && !recreate.primary && <RecreateVerbButton v={recreate.v} primary={false} onClick={recreate.onClick} />}
-      {recreate?.primary ? (
-        <>
-          <button type="button" className="ln" aria-disabled={cn === 0} onClick={cn ? onCopy : undefined} data-copy-set>
-            {TR_COPY.copySet(cn)}
-          </button>
-          <RecreateVerbButton v={recreate.v} primary onClick={recreate.onClick} />
-        </>
-      ) : (
-        <button type="button" className="tr-copyset" aria-disabled={cn === 0} onClick={cn ? onCopy : undefined} data-copy-set>
-          <CopyGlyph size={14} />
-          {TR_COPY.copySet(cn)}
-          {cn > 0 && price && <span className="p">{price}</span>}
-        </button>
-      )}
-    </SetBarFrame>
-  );
-}
 
 /** AR5: the phone's summary line in the mode, for any set (`n` selected, `hidden` of them hidden) */
 export function PhoneSelSummaryFrame({ n, hidden, allN, none = TR_COPY.selectNonePhone, onSelectAll, onDone }: { n: number; hidden: number; allN: number; none?: string; onSelectAll: () => void; onDone?: () => void }) {
@@ -234,73 +157,234 @@ export function PhoneSelBarFrame({ n, onClear, children }: { n: number; onClear:
   );
 }
 
-export function PhoneSelBar({ n, ids = "", price, onClear, onCopy, extra, noIds = false, all, primary }: {
-  n: number;
-  ids?: string;
-  price: string | null;
-  onClear: () => void;
-  onCopy: () => void;
-  /** SV1: the page's own set verbs (48 × 48 icon buttons), before Copy ids */
-  extra?: ReactNode;
-  /** SV1: the Saved tab's bar leaves Copy ids out (Move and Remove take its room at 390) */
-  noIds?: boolean;
-  /** AR3: the whole set's size (Clear, Copy ids) when `n` counts only what Copy takes; default `n` */
-  all?: number;
-  /** AR3: the black button in place of Copy (a library's Posts tab: PhoneRecreateButton) */
-  primary?: ReactNode;
-}) {
-  const [copied, copyIds] = useCopyIds(ids);
-  const a = all ?? n;
+// ── SR3: the set bar per the rule (CHANGES §4.1, RULE-actions.md) ──────────────────────────────────────────────────────
+/** one icon set (Trending-Studio.dc.html / Rule-Actions.dc.html): 24-unit paths, stroke 1.8, round caps and joins */
+const RULE_ICONS = {
+  /** select all: two frames and a tick */
+  selectAll: "M8 8h12v12H8z M4 16V4h12 M11 14l2 2 4-4",
+  clear: "M6 6l12 12 M18 6L6 18",
+  /** folder-plus (Save to a collection) */
+  save: "M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z M12 10.5v5 M9.5 13h5",
+  /** (SR3) the same folder with an arrow in (Move to a collection — not drawn) */
+  move: "M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z M8.5 13h6.5 M12.5 10.5L15 13l-2.5 2.5",
+  download: "M12 4v11 M7 10l5 5 5-5 M5 20h14",
+  copy: "M9 9h11v11H9z M5 15H4V4h11v1",
+  /** the trash (Rule-Actions.dc.html's third icon button — Saved's Remove) */
+  remove: "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13",
+  tick: "M5 12.5l4.5 4.5L19 7.5",
+  /** AR3's Recreate glyph (a frame, a horizon) — Qwen 2.1 for a library's posts */
+  recreate: "M4 5h16v14H4z M4 16l4.5-4.5 4 4 2.5-2.5L20 18",
+} as const;
+export type RuleIcon = keyof typeof RULE_ICONS;
+
+function RuleGlyph({ name, size = 16, sw = 1.8 }: { name: RuleIcon; size?: number; sw?: number }) {
   return (
-    <PhoneSelBarFrame n={a} onClear={onClear}>
-      {extra}
-      {!noIds && (
-        <button type="button" className="clr" aria-disabled={a === 0} aria-label={TR_COPY.copyIdsTip} onClick={a ? copyIds : undefined} data-copy-ids={ids || undefined}>
-          {copied ? TR_COPY.copied : TR_COPY.copyIds}
-        </button>
-      )}
-      {primary ?? (
-        <button type="button" className="pri" aria-disabled={n === 0} onClick={n ? onCopy : undefined} data-copy-set>
-          <CopyGlyph size={16} />
-          <span className="t">{TR_COPY.copySet(n)}</span>
-          {n > 0 && price && <span className="p">{price}</span>}
-        </button>
-      )}
-    </PhoneSelBarFrame>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={RULE_ICONS[name]} />
+    </svg>
   );
 }
 
-/** AR3: the phone's black `Recreate {n} with Qwen…` (+ the skipped reels / the price) */
-export function PhoneRecreateButton({ v, onClick }: { v: RecreateVerb; onClick: () => void }) {
+/** the Studio glyph (a frame with a play mark — `Do in the Studio`) */
+export function StudioGlyph({ size = 14 }: { size?: number }) {
   return (
-    <button type="button" className={`pri${v.sub ? " two" : ""}`} aria-disabled={v.disabled} title={v.tip} onClick={v.disabled ? undefined : onClick} data-recreate-set>
-      <RecreateGlyph size={16} />
-      <span className="t">{v.label}</span>
-      {v.sub && <span className="p">{v.sub}</span>}
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3.5 5h17v14h-17z" />
+      <path d="M10 9.5v5l4.2-2.5z" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** an icon button of the tools pill (30 × 26, 16 px — `phone`: the action bar's 44 × 48 outline, 18 px): the tooltip and
+ *  the aria-label are the same full words */
+export function ToolButton({ icon, label, onClick, disabled = false, busy = false, phone = false, data }: {
+  icon: RuleIcon;
+  label: string;
+  onClick: (e: MouseEvent<HTMLButtonElement>) => void;
+  disabled?: boolean;
+  /** a download running: off, aria-busy */
+  busy?: boolean;
+  phone?: boolean;
+  /** the verb's data attribute (data-set-save …) */
+  data: string;
+}) {
+  const off = disabled || busy;
+  return (
+    <button type="button" className={phone ? "sec" : "ib"} aria-label={label} title={label} aria-disabled={off} aria-busy={busy || undefined} onClick={off ? undefined : onClick} {...{ [data]: true }}>
+      <RuleGlyph name={icon} size={phone ? 18 : 16} />
     </button>
   );
 }
 
-/** `run` = the batch (the History row the copies sit under) */
-export function QueuedToast({ n, run, phone }: { n: number; run: string | null; phone: boolean }) {
-  const head = CS_COPY.toastPhone(n);
-  const href = run ? `/history?run=${encodeURIComponent(run)}` : "/history";
+/** Copy n ids as an icon button: the set's ids to the clipboard (the tick and "Copied" for 1.4 s) */
+export function CopyIdsTool({ ids, n, phone = false }: { ids: string; n: number; phone?: boolean }) {
+  const [copied, copyIds] = useCopyIds(ids);
+  return <ToolButton icon={copied ? "tick" : "copy"} label={copied ? TR_COPY.copied : PANEL_COPY.copyIds(n)} disabled={n === 0} phone={phone} onClick={copyIds} data="data-copy-ids" />;
+}
+
+/** Trending's tools: Save to a collection · Download n originals · Copy n ids (+ a profile's library: Recreate n posts with
+ *  Qwen — AR3's RecreateSheet; on the phone it takes Copy ids' room) */
+export function ToolsTrending({ n, ids, onSave, onDownload, busy, recreate, phone = false }: {
+  n: number;
+  ids: string;
+  /** desktop: the picker under the button (its rect); the phone: the picker as a sheet (null) */
+  onSave: (anchor: DOMRect | null) => void;
+  onDownload: () => void;
+  busy: boolean;
+  /** a library's posts (`posts` = how many the set holds) */
+  recreate?: { posts: number; onClick: () => void };
+  phone?: boolean;
+}) {
   return (
-    <div className={`tr-toast${phone ? " ph" : ""}`} role="status" data-toast>
-      <svg width={phone ? 13 : 12} height={phone ? 13 : 12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d={TICK} />
-      </svg>
-      {phone ? (
-        <span className="t">{head}</span>
-      ) : (
-        <span className="t">
-          <b>{head}</b>
-          {CS_COPY.toast(n).slice(head.length)}
+    <>
+      <ToolButton icon="save" label={PANEL_COPY.saveTo} disabled={n === 0} phone={phone} onClick={(e) => onSave(phone ? null : e.currentTarget.getBoundingClientRect())} data="data-set-save" />
+      <ToolButton icon="download" label={PANEL_COPY.download(n)} disabled={n === 0} busy={busy} phone={phone} onClick={onDownload} data="data-set-download" />
+      {!(phone && recreate) && <CopyIdsTool ids={ids} n={n} phone={phone} />}
+      {recreate && <ToolButton icon="recreate" label={PANEL_COPY.recreate(recreate.posts)} disabled={recreate.posts === 0} phone={phone} onClick={recreate.onClick} data="data-recreate-set" />}
+    </>
+  );
+}
+
+/** Saved's tools: Move to a collection · Download n originals · Copy n ids · Remove n from this collection (All saved:
+ *  from Saved). `n` = the whole set (the reels and the outputs); `idsN` = what Copy ids takes (the entries' ids). The
+ *  phone leaves Copy ids out (SV1: Move and Remove take its room at 390). */
+export function ToolsSaved({ n, ids, idsN, onMove, onDownload, busy, onRemove, removeLabel, phone = false }: {
+  n: number;
+  ids: string;
+  idsN: number;
+  onMove: (anchor: DOMRect | null) => void;
+  onDownload: () => void;
+  busy: boolean;
+  onRemove: () => void;
+  removeLabel: string;
+  phone?: boolean;
+}) {
+  return (
+    <>
+      <ToolButton icon="move" label={PANEL_COPY.moveTo} disabled={n === 0} phone={phone} onClick={(e) => onMove(phone ? null : e.currentTarget.getBoundingClientRect())} data="data-set-move" />
+      <ToolButton icon="download" label={PANEL_COPY.download(n)} disabled={n === 0} busy={busy} phone={phone} onClick={onDownload} data="data-set-download" />
+      {!phone && <CopyIdsTool ids={ids} n={idsN} />}
+      <ToolButton icon="remove" label={removeLabel} disabled={n === 0} phone={phone} onClick={onRemove} data="data-set-remove" />
+    </>
+  );
+}
+
+/** the set bar (desktop): the selection pill · the tools pill · `Do in the Studio` · `Done` (gap 8, the right end of
+ *  header row 1). `title` = the count in words ("7 reels" / "5 reels and 2 posts"); `canDo` = the set holds something the
+ *  Studio takes (else Do in the Studio is off, at .4). */
+export function ActionSetBar({ n, hidden, allN, title, onSelectAll, onClear, tools, canDo, onDo, onDone }: {
+  n: number;
+  hidden: number;
+  /** `Select all {n}` */
+  allN: number;
+  title: string;
+  onSelectAll: () => void;
+  onClear: () => void;
+  tools: ReactNode;
+  canDo: boolean;
+  onDo: () => void;
+  onDone: () => void;
+}) {
+  const all = TR_COPY.selectAll(allN);
+  return (
+    <div className="tr-acts" data-setbar>
+      <div className="tr-pill" role="group" aria-label={PANEL_COPY.selection} data-sel-pill>
+        <button type="button" className="ib sq" aria-label={all} title={all} aria-disabled={allN === 0} onClick={allN ? onSelectAll : undefined} data-select-all>
+          <RuleGlyph name="selectAll" size={15} />
+        </button>
+        <span className="n" title={title || undefined} data-sel-line>
+          {selLineOf(n, hidden)}
         </span>
-      )}
-      <Link className="go" href={href}>
-        {phone ? CS_COPY.toastPhoneOpen : CS_COPY.toastOpen}
-      </Link>
+        <button type="button" className="ib sq x" aria-label={PANEL_COPY.clear} title={PANEL_COPY.clear} onClick={onClear} data-clear>
+          <RuleGlyph name="clear" size={13} sw={2} />
+        </button>
+      </div>
+      <div className="tr-pill" role="group" aria-label={PANEL_COPY.tools} data-tools>
+        {tools}
+      </div>
+      <button type="button" className="tr-do" aria-disabled={!canDo} title={PANEL_COPY.doTip} onClick={canDo ? onDo : undefined} data-do-studio>
+        <StudioGlyph size={14} />
+        {PANEL_COPY.doInStudio}
+      </button>
+      <button type="button" className="tr-quiet" title={PANEL_COPY.doneTip} onClick={onDone} data-select-done>
+        {TR_COPY.selectDone}
+      </button>
     </div>
   );
+}
+
+/** the phone's action bar per the rule: the tools (44 × 48 icon buttons) + the black `Do in the Studio` (flex 1, 48) */
+export function PhoneActionBar({ tools, canDo, onDo }: { tools: ReactNode; canDo: boolean; onDo: () => void }) {
+  return (
+    <div className="hl-abar tr-abar" role="toolbar" aria-label={TR_COPY.select} data-sel-bar>
+      <span className="hl-glass up" aria-hidden="true" />
+      {tools}
+      <button type="button" className="pri do" aria-disabled={!canDo} title={PANEL_COPY.doTip} onClick={canDo ? onDo : undefined} data-do-studio>
+        <StudioGlyph size={16} />
+        <span className="t">{PANEL_COPY.doInStudio}</span>
+      </button>
+    </div>
+  );
+}
+
+// ── SR3: Trending's `Download n originals` ──────────────────────────────────────────────────────────────────────────
+/** the copy route's file → a name for the zip ("lena.moves.mp4"; a post's "lena.moves-2.jpg") */
+const fileNameOf = (f: TrendingCopiedItemFile): string => {
+  const ext = /\.([a-z0-9]{2,4})$/i.exec(f.url.split("?")[0] ?? "")?.[1] ?? (f.kind === "video" ? "mp4" : "jpg");
+  return `${f.name || "trending"}.${ext.toLowerCase()}`;
+};
+/** a set's item for the download: a reel (its video) or a post (every file — `files` = how many) */
+export type DownloadItem = { id: string; post: boolean; files: number };
+/** the copy route's calls: ≤ 8 items and ≤ 60 files each (the route's caps are 50 / 60) */
+export function downloadChunksOf(items: readonly DownloadItem[]): DownloadItem[][] {
+  const out: DownloadItem[][] = [];
+  let cur: DownloadItem[] = [];
+  let files = 0;
+  for (const it of items) {
+    const f = it.post ? Math.max(1, it.files) : 1;
+    if (cur.length && (cur.length >= 8 || files + f > 60)) {
+      out.push(cur);
+      cur = [];
+      files = 0;
+    }
+    cur.push(it);
+    files += f;
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+/** The set's originals: our copy of each (POST /api/trending/copy { items } — a reel's video, a post's every file; ≤ 8
+ *  items / 60 files a call; free, reused when already there, byte for byte), then ONE file directly (the lightbox's
+ *  Download original) or a zip made in the browser (zip.ts zipFiles — the highlights' "Download all"; in memory, ~1.2 GB
+ *  at most). Saved's set downloads through DL1's server zip (useDownloadSet("saved")); a Trending reel is not saved, so
+ *  that route refuses it. Select mode stays on. */
+export function useTrendingDownload(): { download: (items: readonly DownloadItem[]) => Promise<void>; busy: boolean } {
+  const [busy, setBusy] = useState(false);
+  const live = useRef(false);
+  const download = useCallback(async (items: readonly DownloadItem[]) => {
+    if (!items.length || live.current) return;
+    live.current = true;
+    setBusy(true);
+    try {
+      const files: TrendingCopiedItemFile[] = [];
+      for (const part of downloadChunksOf(items)) {
+        const res = await fetch("/api/trending/copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: part.map((it) => ({ id: it.id, media: it.post ? "all" : [0] })) }) });
+        const d = (await res.json().catch(() => null)) as { files?: TrendingCopiedItemFile[]; error?: unknown } | null;
+        if (!res.ok || !Array.isArray(d?.files)) throw new Error(typeof d?.error === "string" ? d.error : `the copy failed (HTTP ${res.status})`);
+        files.push(...d.files);
+      }
+      if (files.length === 1) await downloadUrl(files[0]!.url);
+      else if (files.length > 1) {
+        const { zipFiles } = await import("@/lib/zip");
+        const { skipped } = await zipFiles(files.map((f) => ({ url: f.url, name: fileNameOf(f) })), "trending-originals");
+        if (skipped) toast({ title: `${skipped} of ${files.length} files couldn't be fetched`, detail: "skipped — the rest are in the zip" });
+      }
+    } catch (e) {
+      toast({ kind: "err", title: TRASH_COPY.notDownloaded, detail: e instanceof Error ? e.message : String(e) });
+    } finally {
+      live.current = false;
+      setBusy(false);
+    }
+  }, []);
+  return { download, busy };
 }

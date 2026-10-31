@@ -1,0 +1,83 @@
+/* The Studio panel (slice SR3, Studio round 11, 2026-10-31 — CHANGES §1.2, §4.2–4.4; Trending-Studio.dc.html inline values).
+   Hairline tokens only (--m-*), both themes; loaded by TrendingPage and SavedPage. ORDER MATTERS in every backdrop pair:
+   -webkit- FIRST. */
+
+/* §4.2 where the Copy sheet sat: right 0, top 48, bottom 0, 360 wide; over the grid (no reflow). §1.2: the panel and its
+   collapsed bar take the DENSER panel glass, --m-panel-2 (hairline.css — light .92, dark .86); round 10's --m-panel (.8 /
+   .62) stays the popovers' */
+.tp-panel{position:fixed;right:0;top:48px;bottom:0;width:360px;z-index:30;display:flex;flex-direction:column;box-sizing:border-box;
+  background:var(--m-panel-2);-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
+  box-shadow:inset 1px 0 0 var(--m-edge-2),-30px 0 80px -30px rgba(0,0,0,.35);color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
+.tp-panel button,.tp-dock button,.tp-psheet button{font:inherit;color:inherit}
+.tp-ib{appearance:none;width:30px;height:30px;flex:none;padding:0;border:0;border-radius:6px;background:transparent;display:flex;align-items:center;
+  justify-content:center;cursor:pointer}
+.tp-ib:hover{background:var(--m-glass-2)}
+/* the header, 64 high, padding 0 16px 0 10px: the collapse glyph · `Do 7 in the Studio` (15/600) over the set (12 --m-mute) */
+.tp-head{height:64px;flex:none;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 16px 0 10px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.tp-head .tx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tp-head .t{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp-head .s{font-size:12px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* the body: padding 14px 16px 16px, gap 18, scrolls */
+.tp-body{flex:1;min-height:0;overflow:auto;padding:14px 16px 16px;display:flex;flex-direction:column;gap:18px;scrollbar-width:thin}
+.tp-sec{display:flex;flex-direction:column;gap:8px}
+.tp-lab{font-size:11.5px;font-weight:600;color:var(--m-mute)}
+/* Where they go: 2 × 2, gap 8; a destination min 104 high, padding 8, radius 8, gap 10 — the 44 × 78 picture (radius 3,
+   --m-lift), the name 13/600 over its line 11.5/1.38 */
+.tp-dests{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tp-dest{appearance:none;min-width:0;min-height:104px;box-sizing:border-box;display:flex;align-items:flex-start;gap:10px;padding:8px;border:0;border-radius:8px;
+  background:var(--m-glass);box-shadow:inset 0 0 0 1px var(--m-edge-2);text-align:left;cursor:pointer}
+.tp-dest:hover{background:var(--m-glass-3)}
+.tp-dest.picked{background:var(--m-glass-3);box-shadow:0 0 0 2px var(--m-ink)}
+.tp-dest.greyed{background:transparent;cursor:not-allowed}
+.tp-dest.greyed:hover{background:transparent}
+.tp-dest img{width:44px;height:78px;flex:none;border-radius:3px;object-fit:cover;box-shadow:var(--m-lift);background:var(--m-tile)}
+.tp-dest.greyed img{opacity:.35}
+.tp-dest .tx{min-width:0;display:flex;flex-direction:column;gap:3px;padding-top:1px}
+.tp-dest .n{font-size:13px;font-weight:600}
+.tp-dest.greyed .n{color:var(--m-faint)}
+.tp-dest .l{font-size:11.5px;line-height:1.38;color:var(--m-mute)}
+.tp-dest .l.strong{color:var(--m-ink);font-weight:500}
+/* For: the character chips, as the Copy sheet's — 34 high, padding 0 10px 0 4px, radius 6, a 26 px avatar; picked
+   --m-glass-3 + a 2 px ink ring, 600 */
+.tp-chars{display:flex;flex-wrap:wrap;gap:6px}
+.tp-char{appearance:none;height:34px;box-sizing:border-box;padding:0 10px 0 4px;border:0;border-radius:6px;background:transparent;
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:500;cursor:pointer;white-space:nowrap}
+.tp-char:hover{background:var(--m-glass-2)}
+.tp-char.on{background:var(--m-glass-3);box-shadow:0 0 0 2px var(--m-ink);font-weight:600}
+.tp-char img,.tp-char .av{width:26px;height:26px;flex:none;border-radius:4px;object-fit:cover;background:var(--m-tile)}
+.tp-line{font-size:12px;line-height:1.5;color:var(--m-mute)}
+/* the footer: padding 14px 16px 16px, the hairline over it; Open (black, full width, 40, 13.5/600) + the line (11.5, centred) */
+.tp-foot{flex:none;padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px;box-shadow:inset 0 1px 0 var(--m-edge-2)}
+.tp-panel .tp-open,.tp-psheet .tp-open{appearance:none;height:40px;flex:none;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);display:flex;
+  align-items:center;justify-content:center;gap:8px;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.tp-open[aria-disabled="true"]{opacity:.4;cursor:default}
+.tp-note{font-size:11.5px;color:var(--m-mute);text-align:center}
+.tp-panel button:focus-visible,.tp-dock button:focus-visible,.tp-psheet button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+.tp-dest.picked:focus-visible,.tp-char.on:focus-visible{box-shadow:0 0 0 2px var(--m-ink),0 0 0 4px var(--m-edge-2)}
+
+/* §4.4 collapsed: a bar at right 16, bottom 16, 392 × 64, radius 10 — expand · the destination's 27 × 48 picture ·
+   `Wan 3.0 · 7 reels` (13/600) over `for Elena/Valentine` (12 --m-mute) · Open in the Studio (black, 34) */
+.tp-dock{position:fixed;right:16px;bottom:16px;z-index:30;width:392px;height:64px;box-sizing:border-box;display:flex;align-items:center;gap:10px;
+  padding:0 10px 0 8px;border-radius:10px;background:var(--m-panel-2);-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2),0 24px 60px -20px rgba(0,0,0,.45);color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
+.tp-dock .pic{width:27px;height:48px;flex:none;border-radius:3px;object-fit:cover;background:var(--m-tile)}
+.tp-dock .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.tp-dock .t{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp-dock .s{font-size:12px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp-dock .go{appearance:none;height:34px;flex:none;padding:0 12px;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);font-size:12.5px;
+  font-weight:600;white-space:nowrap;cursor:pointer}
+.tp-dock .go[aria-disabled="true"]{opacity:.4;cursor:default}
+
+/* the phone (not drawn — BRIEF decision 11): the panel's body in the shell's bottom sheet (hairline .hl-sheet), the sizes of
+   round 10's phone rules (44 px chips, 48 px button, 13–15 px words) */
+.tp-psheet{display:flex;flex-direction:column;gap:16px}
+.tp-psub{font-size:13px;color:var(--m-mute);margin-top:-10px}
+.tp-psheet .tp-lab{font-size:13px}
+.tp-psheet .tp-dest .n{font-size:14px}
+.tp-psheet .tp-dest .l{font-size:12.5px}
+.tp-psheet .tp-char{height:44px;padding:0 12px 0 6px;font-size:14px}
+.tp-psheet .tp-char img,.tp-psheet .tp-char .av{width:30px;height:30px}
+.tp-psheet .tp-line{font-size:13px}
+.tp-pfoot{display:flex;flex-direction:column;gap:8px}
+.tp-psheet .tp-open{height:48px;font-size:15px}
+.tp-psheet .tp-note{font-size:12.5px}

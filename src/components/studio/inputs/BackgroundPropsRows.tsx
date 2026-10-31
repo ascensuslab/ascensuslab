@@ -27,9 +27,12 @@ export type BackgroundPropsRowsProps = {
   /** the background's value with none picked (default "The clip’s") */
   clipsLabel?: string;
   theme?: "light" | "dark";
+  /** round 11 (SR4 — CHANGES §3.6, §6): a bulk reel's own background / props — `Only this reel` before Library */
+  backgroundTag?: string | null;
+  propsTag?: string | null;
 };
 
-export default function BackgroundPropsRows({ background, backgroundToken, props, propTokens, room, onBackground, onProps, onPropLabel, onPropRemove, clipsLabel }: BackgroundPropsRowsProps) {
+export default function BackgroundPropsRows({ background, backgroundToken, props, propTokens, room, onBackground, onProps, onPropLabel, onPropRemove, clipsLabel, backgroundTag = null, propsTag = null }: BackgroundPropsRowsProps) {
   return (
     <section className="sv-sec bp" data-section="background-props">
       <div className="bp-row" data-section="background">
@@ -46,6 +49,11 @@ export default function BackgroundPropsRows({ background, backgroundToken, props
         ) : (
           <span className="v">{clipsLabel ?? STUDIO_COPY.bgClips}</span>
         )}
+        {backgroundTag && (
+          <span className="sv-own" data-only-this-reel="background">
+            {backgroundTag}
+          </span>
+        )}
         <button type="button" className="sv-ol q" onClick={onBackground} data-bg-library>
           {STUDIO_COPY.library}
         </button>
@@ -53,6 +61,11 @@ export default function BackgroundPropsRows({ background, backgroundToken, props
       <div className="bp-row" data-section="props">
         <span className="l">{STUDIO_COPY.props}</span>
         <span className={`v${props.length ? "" : " mute"}`}>{props.length ? STUDIO_COPY.propsOf(props.length, props.length + Math.max(0, room)) : STUDIO_COPY.propsNone(Math.max(0, room))}</span>
+        {propsTag && (
+          <span className="sv-own" data-only-this-reel="props">
+            {propsTag}
+          </span>
+        )}
         <button type="button" className="sv-ol q" disabled={room <= 0} title={room <= 0 ? STUDIO_COPY.refsFull : undefined} onClick={onProps} data-prop-library>
           {STUDIO_COPY.library}
         </button>

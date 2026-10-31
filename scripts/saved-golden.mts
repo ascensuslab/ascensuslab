@@ -527,9 +527,11 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   ], [true, true, false]);
   // PI1 repin: Saved's Select takes every entry with its file — a reel, a whole post, a picture saved by itself (savedPick;
   // the Copy sheet keeps Trending's `selectable` — the reels); Trending's own rule is unchanged (trending:ui-golden (p))
-  check("SP1 Saved: a paint sets entries (setPickOf; PI1: savedPick — a reel, a post, a picture); the grid gets it; the way in (hold, box, a paint's first reel) starts the Copy sheet shut", [
+  // SR3 repin (Studio round 11, 2026-10-31): the set's Copy sheet is retired (BRIEF decision 8) — the way in starts the Studio
+  // panel shut instead (setPanel(null))
+  check("SP1 Saved: a paint sets entries (setPickOf; PI1: savedPick — a reel, a post, a picture); the grid gets it; the way in (hold, box, a paint's first reel) starts the Studio panel shut", [
     /const paintPick = \(id: string, value: boolean\) => \{\s*const r = rowById\.get\(id\);\s*if \(!r \|\| !savedPick\(r\)\) return;\s*setPicks\(\(p\) => \(p \? setPickOf\(p, id, r, value\) : p\)\);/.test(page), /onHold=\{holdSelect\}\s*onPaint=\{paintPick\}/.test(page),
-    /const holdSelect = \(id: string\) => \{[\s\S]{0,260}setCopyOpen\(false\);\s*setPicks\(new Map\(\[\[id, r\]\]\)\);/.test(page),
+    /const holdSelect = \(id: string\) => \{[\s\S]{0,260}setPanel\(null\);\s*setPicks\(new Map\(\[\[id, r\]\]\)\);/.test(page),
   ], [true, true, true]);
   // the rule on Saved's state (a Map of picks): Remove / Move to… leave `new Map()` behind → out of the mode
   const one: ReadonlyMap<string, string> = new Map([["r1", "R1"]]);
@@ -965,9 +967,11 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const page = src("src/components/saved/SavedPage.tsx");
   const lb = src("src/components/lightbox/Lightbox.tsx");
   const plb = src("src/components/lightbox/PhoneLightbox.tsx");
-  check("(m) the Saved page: one row per ENTRY (item.id = the entry's id), savedPick for the set / the hold / the paint / Select all, the Copy sheet's reels only, a picture's tile = media[slide] + its corner, the lightbox items per entry, the keys through entryOfLbKey / lbKeyOfEntry", [
+  // SR3 repin (Studio round 11, 2026-10-31): the set's Copy sheet (the reels only) is retired — the Studio panel takes the
+  // set's shape (setShapeOf: a reel → Wan 3.0, a whole post → Carousel, a picture → Image; Saved's outputs counted, left out)
+  check("(m) the Saved page: one row per ENTRY (item.id = the entry's id), savedPick for the set / the hold / the paint / Select all, the Studio panel's shape (SR3), a picture's tile = media[slide] + its corner, the lightbox items per entry, the keys through entryOfLbKey / lbKeyOfEntry", [
     /type EntryRow = ReelRow & \{ post: string; slide: number \| null \};/.test(page), /item: id === r\.item\.id \? r\.item : \{ \.\.\.r\.item, id \}, post: r\.item\.id, slide: e\.slide/.test(page),
-    /setBarOf\(selected, [^\n]*, shown, savedPick\)/.test(page), /const copyRows = bar\.rows\.filter\(selectable\);/.test(page), /copyN=\{copyRows\.length\}/.test(page),
+    /setBarOf\(selected, [^\n]*, shown, savedPick\)/.test(page), /const shape = setShapeOf\(bar\.rows as EntryRow\[\], outSet\.n\);/.test(page), /<StudioPanel\s+shape=\{shape\}\s+src="saved"/.test(page),
     /tileOf\(r, char, chars, \{ phone, slide: r\.slide \}\)/.test(page), /const m = r\.item\.media\[r\.slide \?\? 0\];/.test(page), /pick: savedPick\(r\),/.test(page),
     /lbItemsOfEntry\(real, r\.slide\)/.test(page), /onOpen=\{\(id\) => setOpenKey\(lbKeyOfEntry\(id\)\)\}/.test(page), /openKey=\{openKey \? entryOfLbKey\(openKey\) : null\}/.test(page),
     /if \(bar\.rows\.length\) await dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\);/.test(page), /download\(it\.post\?\.id \?\? entryOfLbKey\(it\.key\), it\.post\?\.index \?\? 0\)/.test(page),

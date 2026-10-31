@@ -123,6 +123,134 @@ Banana 2 yet. Runs are paid on your own key.` · `Connect it on Costs`. Files: +
 `imageView.ts`, `carouselView.ts`. Gates: tsc 0 · lint 0 errors · `studio:ui-golden` 314/314 · `wan:golden` 7/7. Repins: D
 (+N label), R / S empty (`Pick`), S filled (Clothing); new: S Revert quiet, SR2 follow-up ×2.
 
-## SR3 —
+## SR3 — Trending's and Saved's set bars per the rule, and the Studio panel
 
-## SR4 —
+**What changed.** On the Trending tab and on Saved the set bar follows `RULE-actions.md` (CHANGES §4.1): the selection pill
+(select-all icon `Select all 225` · `7 selected`, titled `7 reels` / `5 reels and 2 posts` · × `Clear the selection`), the
+tools pill (30 × 26 icon buttons, 16 px, stroke 1.8, a full-word tooltip with the count — Trending: `Save to a collection` ·
+`Download 7 originals` · `Copy 7 ids`; Saved: `Move to a collection` · `Download 7 originals` · `Copy 7 ids` · `Remove 7 from
+this collection`), the only black button `Do in the Studio` (Studio glyph, no price, off at .4 when nothing can go) and `Done`
+(quiet). The phone: the tools as 44 × 48 icon buttons + the black Do in the Studio. `Do in the Studio` opens the Studio panel
+(§4.2–4.4) where the Copy sheet sat: 360 wide, `--m-panel` at the denser value with the blur, `Where they go` (a 2 × 2
+radiogroup with the door's pictures; picked / can be picked / greyed with §4.3's reason lines), `For` (the Copy sheet's
+character chips and default rule), the line, `Open 7 in the Studio →` + `Nothing is paid here. …`; collapsible to §4.4's bar;
+on the phone a bottom sheet. The picks persist in the H4 store (`SheetInputs.dest` added) under the set's key; Open clears
+it, ends Select mode and goes to `/studio/wan?reels=<ids in order>&for=&src=trending|saved` (one reel: `/studio/wan?reel=`),
+or for ONE photo / post `/studio/image?photo=` / `/studio/carousel?photo=` (several open the first — out of this round). The
+rule (§4.3): a reel → Wan 3.0, a photo (Saved's picture) → Image, a post → Carousel, an output nowhere, Seedance nothing; the
+kind with the most entries decides and only its destination can be picked. The set's Copy sheet, its Queue and the bar's
+price are retired on the Trending tab and Saved (decision 8); the lightbox's one-reel Copy sheet and `copy-run` are untouched.
+New: Trending's `Download n originals` (the copy route, 8 a call, then one file or a browser zip).
+
+**Files.** `src/components/trending/panel/{panelModel.ts, StudioPanel.tsx, panel.css}` (new), `TrendingSelect.tsx`
+(ActionSetBar · ToolsTrending · ToolsSaved · ToolButton · CopyIdsTool · PhoneActionBar · StudioGlyph · useTrendingDownload),
+`TrendingPage.tsx`, `src/components/saved/SavedPage.tsx`, `copy/useCopyData.ts` (`dest`), `trending.css`,
+`scripts/trending-ui-golden.mts`, `scripts/saved-golden.mts`, `docs/TRENDING.md`, `docs/SAVED.md`.
+
+**Gates.** tsc 0 · lint 0 errors · `trending:ui-golden` 287/287 (+32, section (r)) · `saved:golden` 189/189 ·
+`trending:copy-golden` 94/94 · `wan:golden` 7/7 · `studio:ui-golden` 314/314 · feed 286 · history 90 · shell 114 · media 73.
+
+**Repins.** `saved:golden` ×2 (source pins of the retired set sheet): SP1 "the way in starts the Copy sheet shut" →
+`setPanel(null)`; PI1 (m) `copyRows` / `copyN` → `setShapeOf(…)` + `<StudioPanel … src="saved"`. Nothing else moved.
+
+**Strings not in the handoff (SR3).** Saved's tooltips: `Move to a collection` · `Remove 7 from this collection` · `Remove 7
+from Saved`; singulars `Download 1 original` · `Copy 1 id`. The undrawn lines, the same rule said the same way — one reel:
+`Copies the reel. Opens it in Wan 3.0.`; photos: `Puts her in the photo. Opens it in Image.` · `One photo at a time for now:
+opens the first of the 3.` · `Takes reels, not photos.` · `Takes posts, not photos.` · `Takes no photo. It makes originals
+from templates.`; posts: `Makes her version of the post. Opens it in Carousel.` · `One post at a time for now: opens the first
+of the 3.` · `Takes reels, not posts.` · `Takes photos, not posts.` · `Takes no post. …`; posts in the majority: `Opens the
+first of the 5 posts. Leaves out 2 reels.` · `5 of the 7 are posts. Pick reels only to use it.`; a tie: `Opens the reel.
+Leaves out 1 post.` · `1 of the 2 is a reel. Pick photos only to use it.`; outputs: `Leaves out 2 outputs.` · `Takes reels,
+not outputs.`; three kinds: `Takes no reel, post or photo. …`. The line under For — one reel: `Opens Wan 3.0 with the reel.
+Her pictures, the outfit, a note and the settings are set there, it shows its price, and nothing runs until you press Run.`;
+Image / Carousel: `Opens Image with the [first] photo. The settings are set there, it shows its price, and nothing runs
+until you press Run.`. The footer: `Open 1 photo in the Studio` (the count of what opens), `Open in the Studio` (nothing can
+go), `Nothing is paid here. It shows its price in the Studio.`; the dock `Image · 1 photo` / `Carousel · 1 post`; the sub
+`… from Saved`; the phone sheet's Done reads `Collapse` (H4's word).
+
+**Open questions.** (1) A profile's library keeps its H3/AR3 bar (Copy n reels… ≈ $x, the set Copy sheet with Queue,
+Recreate) — the brief puts the libraries' bars out of this round; switch it too (Recreate needs a place)? (2) The Trending tab
+still picks reels only (H3), so screen 22's mixed set comes from Saved; Trending's carousels pickable = `pick = libraryPick` on
+the tab (two lines). (3) One reel opens the single screen, not a bulk of one. (4) Several photos / posts: the footer counts
+what opens (`Open 1 photo in the Studio`), not `Open 3`. (5) `--m-panel`'s denser value is redefined on the panel in
+`panel.css`; a hairline token would be cleaner (not SR3's file). (6) The phone bar drops Clear (= Done since SP1).
+
+
+### SR3 follow-up (Fable's decisions, 2026-10-31)
+A profile's library takes the same bar and the panel; AR3's Recreate becomes a tools-pill icon (`Recreate 2 posts with
+Qwen`, off as `Recreate posts with Qwen`; RecreateSheet as before). Dead for sets and removed: CopySheet's set mode (the
+one-reel sheet renders byte for byte as before; `mode` / `placement` narrowed to `"one"` / `"rail"`), copySheet.css's row
+rules, TrendingSelect's `SetBar` / `PhoneSelBar` / `useSetPrice` / `QueuedToast` / AR3's Recreate buttons, the toast's CSS.
+The Trending tab picks picture-first posts too (`pick = libraryPick`), so screen 22's mixed set happens there; Download
+takes a post's every file (≤ 8 items / 60 files a call). The denser glass is a token, `--m-panel-2` (hairline.css, light .92 /
+dark .86); round 10's `--m-panel` is unchanged. One reel opens the single screen; the footer counts what opens — both as
+built. **Known edges:** a Saved picture of a video slide counts as a photo and goes to Image, which refuses a video;
+Trending's Download zip is built in the browser (≈ 1.2 GB at most). Gates: tsc 0 · lint 0 errors (27 warnings) ·
+trending:ui 275/275 · saved 189/189 · trending:copy 94/94 · studio:ui 342/342 · wan 7/7. Repins: trending:ui (k) bar /
+phone bar / toast, (m) Save to…, (n) the library's bar, (o) labels, (p) the tab's rule, (r) CSS + wiring; trending:copy M ×4
+(the set sheet → the one-reel sheet).
+
+## SR4 — Wan 3.0 bulk, and a reel opened from the bulk
+
+**What changed.** `/studio/wan?reels=<two or more>&for=&src=` opens Wan 3.0 **bulk** (CHANGES §5, option A — the table): the
+Wan draft becomes `{ kind: "bulk", shared, reels }` in the same `.video` key (decision 4; one reel = the single screen; a
+single hand-off replaces a bulk and the reverse, as Start over would). Left, `For all n reels`: the single screen's own
+inputs (SR2's HerPictures / OutfitRow / BackgroundPropsRows `Each clip’s own`), the note `For every reel. Optional`,
+Settings 2 × 2, the length line. Right: `Reels` + `6 in · 1 left out · 2 run on their own`, Simple prompts, `Prepare all ≈
+$0.07`, the status line (six variants) + `Open the workflow`, one 80-high row per reel (☐ · # · the clip that plays on hover
+· `@handle` `0:11 · ≈ $0.67` · its References in @ order, 30 × 40 · `Only this reel` tags / `As for all` · its status · ▶
+`Open ›` × / `Put back`), the footer (the price line · `Run 2 ticked` · `Run all 6` / `Run the other 4` / `Running` /
+`Download 6`). **Prepare all** = one Studio Prepare per reel (marked at once, sent 3 at a time; each a paused run). **▶** =
+today's single Run for that reel. **Run ticked / Run all** = ONE `builtin:video` batch whose `items` are each reel's full
+inputs (incl. `promptOverride`, `analyze: false` — declared inputs, merged by the engine: no engine change), 8 at once; then
+the paused prepared runs that went are DELETEd. Statuses from the batch's view (`children`) every 3 s; her version from the
+generation the run made; `Download n` through the set bars' zip of the originals. A reel opened (`&open=3`) is the single
+Wan screen with the §6 band (`‹ All 7 reels` · `Reel 3 of 7` · ‹ › · the tiles with the yellow dot · `Use them for all 7`)
+and `Only this reel` on the inputs it has of its own; Run there runs that reel only. The door's Continue row reads `Wan 3.0
+· Bulk · 7 reels from Trending` / `for Elena/Valentine · 6 prepared, 1 left out, not run`. Phone: tabs `Inputs ∣ Reels`,
+collapsed rows, the 72 px bar. Also: a preparation's answer now lands only on the draft still waiting for that run (before,
+one arriving after Start over / a new hand-off was written into the new draft), and a run is followed once.
+
+**Files.** New `src/components/studio/bulk/{BulkMode.tsx, BulkBand.tsx, bulkReads.ts}`; `studioView.ts` (BULK_COPY + the
+pure bulk model; `readStudioParams` reads `open`), `useStudio.ts` (the bulk branch: load/save, begin, the view ↔ bulk
+write-back, the actions, the poll; Prepare routed by run id), `StudioPage.tsx` (the mount, the Bulk tag, the source line,
+Start over), `door/doorView.ts` (the bulk's Continue row only), `studio.css` (an appended bulk block), `VideoMode.tsx`
+(exports `useRate`; an optional `bulk` prop: the band + the tags) and `inputs/{HerPictures, OutfitRow, BackgroundPropsRows}.tsx`
+(an optional `tag`) — additive, absent = the same markup; `scripts/studio-ui-golden.mts`, `docs/STUDIO.md`.
+
+**Gates.** tsc 0 · lint 0 errors (27 old warnings) · `studio:ui-golden` 342/342 (+28, section SR4) · `wan:golden` 7/7
+(`src/lib/wan/**`, `src/lib/workflows/**` untouched) · `workflows:routes-golden` 292/0 · `history:ui-golden` 90/90 ·
+trending:copy 94 · shell 114 · models:page 321 · feed 286 · media 73. An offline flow script (mocked network: clips,
+Prepare all, a reel's own note + its Run, one batch, the poll, Start over, reload) 21/21.
+
+**Repins.** `studio:ui-golden` SR1 "Continue: the bulk draft" — the interim row's line 2 is SR4's now (`for Elena/Valentine ·
+not prepared yet`). Nothing else.
+
+**Strings not in the handoff.** Tags: `No note`, `Her pictures`, `Outfit: <name>`, `Background: <name>`, `Props: <labels>` /
+`No props`, `Settings: 720p · 10 s`, `+2 more`. Statuses: `Failed` (decision 11), `No clip` (red), a failed Prepare `Not
+prepared` in red, `By hand` (a prompt typed on its screen), `Copying the clip…` (reused). `, 1 failed` in the finished line;
+`2 prompts edited by hand`; `7 reels from Saved` / `7 reels · for …`; the phone's `Inputs` · `Reels` (`Bulk panes`); the
+batch's note `Bulk in the Studio · 6 reels`; the door's line 2 parts `2 finished, 4 running` · `6 written` · `1 failed`.
+
+**Open questions.** (1) Failed reels run again only with ▶ (not in `Run the other n`); `Download n` shows once nothing is left
+to run. (2) The batch's run note (above) — or none, like the single Studio run? (3) A reel's own Settings (changed on its
+screen) are kept over the left pane's; on its screen they carry no `Only this reel` (the prompt pane marks them as before).
+(4) Prepare all sends 3 at a time (a reload mid-queue: the unsent ones read `Not prepared` in red). (5) A reel whose clip
+cannot be copied blocks Run all until it is left out.
+
+## SR1b
+
+Daniel (2026-10-31): "make the cards look like the character cards" — the door's layout stays (four across, the header,
+Continue and Recent runs under them); each tile wears the Characters card. The picture on top (the same still, 3:4 cover at
+50% 25% on `--m-tile`), then the name (14 px 600), the tile's line (12 px muted) and the takes line (11.5 px muted, at the
+card's foot so the four line up); radius 2, `--m-glass`, hover `--m-glass-2`, 2 px gaps; the phone 2 across with the
+Characters phone sizes. The chevron circle is gone — the whole card is the link (focus ring `--m-ink`, offset 2). The
+Carousel keeps its 4 slide dots. Every word, href and `data-tile` is unchanged.
+
+**Files.** `door/StudioDoor.tsx` (the tiles' markup: `sd-cards` / `sd-card`, `.pic` + `.body`), NEW `door/door.css` (the
+values copied from characters.css, not imported), `app/(app)/studio/page.tsx` (imports door.css next to studio.css — not
+from StudioDoor.tsx, because the studio golden imports that module under tsx, which cannot load CSS). studio.css untouched:
+its `.sd-tiles` / `.sd-tile*` rules are dead now and go in a later commit.
+
+**Gates.** tsc 0 · lint 0 errors · `studio:ui-golden` 341/342 — one repin pending (the "SR1 the door rendered" case's tiles
+regex: `class="sd-tile"` → `class="sd-card"`, the expected hrefs unchanged), applied after wave 2 is committed.

@@ -139,17 +139,29 @@
 .tr-copyset .p{font-size:11.5px;font-weight:500;opacity:.65;font-variant-numeric:tabular-nums}
 .tr-copyset[aria-disabled="true"]{opacity:.4;cursor:default}
 .tr-setbar button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
-
-/* the toast after Queue (§4 "Queued": bottom-centre, 38 high, radius 8, the popup glass; Trending.dc.html z 35) */
-.tr-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:35;height:38px;box-sizing:border-box;padding:0 8px 0 14px;border-radius:8px;
-  background:var(--m-panel);-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
-  box-shadow:inset 0 0 0 1px var(--m-edge-2),0 24px 60px -20px rgba(0,0,0,.45);display:flex;align-items:center;gap:12px;font-family:var(--font-ui);
-  font-size:12.5px;line-height:normal;color:var(--m-ink);white-space:nowrap}
-.tr-toast b{font-weight:600}
-.tr-toast .go{height:26px;padding:0 9px;box-sizing:border-box;border-radius:5px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;
-  font-weight:600;color:var(--m-ink);text-decoration:none}
-.tr-toast .go:hover{background:var(--m-glass-2)}
-.tr-toast .go:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+/* SR3 (Studio round 11 — CHANGES §4.1, RULE-actions.md): Trending's and Saved's set bar — the selection pill · the tools
+   pill · the black Do in the Studio · Done (quiet), gap 8. A pill: 30 high, padding 0 2px, radius 6, --m-glass-2 + the
+   --m-edge-2 ring, gap 2; its icon buttons 30 × 26 (the selection pill's 26 × 26), radius 4, hover --m-glass-3. */
+.tr-acts{margin-left:auto;display:flex;align-items:center;gap:8px;flex:none;font-size:12.5px}
+.tr-pill{height:30px;flex:none;box-sizing:border-box;padding:0 2px;border-radius:6px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  display:flex;align-items:center;gap:2px}
+.tr-root .tr-pill .ib{appearance:none;width:30px;height:26px;flex:none;padding:0;border:0;border-radius:4px;background:transparent;display:flex;
+  align-items:center;justify-content:center;color:var(--m-ink);cursor:pointer}
+.tr-root .tr-pill .ib.sq{width:26px}
+.tr-root .tr-pill .ib.x{color:var(--m-mute)}
+.tr-pill .ib:hover{background:var(--m-glass-3)}
+.tr-root .tr-pill .ib.x:hover{color:var(--m-ink)}
+.tr-pill .ib[aria-disabled="true"]{opacity:.4;cursor:default}
+.tr-pill .ib[aria-disabled="true"]:hover{background:transparent}
+.tr-pill .ib[aria-busy="true"]{cursor:progress}
+.tr-pill .n{padding:0 6px;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tr-root .tr-do{appearance:none;height:30px;flex:none;padding:0 12px 0 10px;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);
+  font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:7px;cursor:pointer;white-space:nowrap}
+.tr-do[aria-disabled="true"]{opacity:.4;cursor:default}
+.tr-root .tr-quiet{appearance:none;height:30px;flex:none;padding:0 10px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  font-size:12.5px;font-weight:500;color:var(--m-ink);cursor:pointer;white-space:nowrap}
+.tr-quiet:hover{background:var(--m-glass-2)}
+.tr-acts button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
 
 /* under the media (§1: padding 7px 8px 12px, gap 2 — the handle, Open original · host, the caption) */
 .tr-under{padding:7px 8px 12px;display:flex;flex-direction:column;gap:2px;min-width:0;color:var(--m-ink)}
@@ -310,14 +322,12 @@
   .tr-abar .clr{padding:0 12px}
   .tr-abar .pri{padding:0 12px;gap:6px}
   .tr-abar .pri>svg{display:none}
-  /* AR3 (2026-10-24): the black Recreate with words under it ("1 reel skipped" / the price) — two lines, so
-     "Recreate 2 with Qwen…" still reads whole at 390 */
-  .tr-abar .pri.two{flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;min-width:0}
-  .tr-abar .pri.two .t{flex:none;max-width:100%;line-height:1.15}
-  .tr-abar .pri.two .p{font-size:12px;line-height:1.15}
-  .tr-toast.ph{left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));transform:none;height:auto;min-height:48px;padding:0 6px 0 14px;gap:10px;font-size:14px}
-  .tr-toast.ph .t{flex:1;font-weight:600}
-  .tr-toast.ph .go{height:36px;padding:0 10px;border-radius:6px;font-size:13.5px}
+  /* SR3 (round 11 — the rule at 390, not drawn): the tools as 44 × 48 outline icon buttons (hairline's .hl-abar .sec) and
+     the black `Do in the Studio` (flex 1, 48) with its Studio glyph */
+  .tr-abar .pri.do{display:flex;align-items:center;justify-content:center;gap:8px}
+  .tr-abar .pri.do>svg{display:block;flex:none}
+  .tr-abar .pri.do .t{flex:none}
+  .tr-abar .sec[aria-busy="true"]{cursor:progress}
   .tr-grid.phone .tr-under .hd{font-size:13px}
   .tr-grid.phone .tr-under .og{min-height:24px;font-size:12.5px}
   .tr-grid.phone .tr-under .cap{font-size:13px;line-height:1.35;padding-top:0}

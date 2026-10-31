@@ -54,32 +54,37 @@
 // (trendingModel.lbItemsOfEntry — keyed "pic:<id>#<n>" so the whole post's walk and its picture never share a key; the Info
 // rows lead with "Picture 2 of 7 in the post"). Select takes reels, whole posts and pictures (savedPick — the Copy sheet
 // and its price still take the reels only). A picture counts as one entry everywhere (`{n} reels`, the pane, the meta).
+// SR3 (Studio round 11, 2026-10-31 — CHANGES §4, RULE-actions.md; BRIEF decisions 7 + 8): the set bar follows the rule —
+// the selection pill · the tools pill (TrendingSelect ToolsSaved: Move to a collection · Download n originals · Copy n
+// ids · Remove n from this collection / from Saved) · the black `Do in the Studio` · Done; the phone: PhoneActionBar (Move ·
+// Download · Remove + Do in the Studio). `Do in the Studio` opens the Studio panel (trending/panel/StudioPanel, src
+// "saved"): a reel goes to Wan 3.0, a picture to Image, a whole post to Carousel, an output nowhere (it is left out); the
+// set's Copy sheet, its price and the Queued toast are retired here (decision 8). The lightbox's one-reel Copy sheet stays.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Lightbox from "@/components/lightbox/Lightbox";
 import { toast } from "@/components/ui/feedback";
 import { downloadUrl } from "@/lib/download";
-import { posterUrlOf } from "@/lib/poster";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { FilterTool, ShapeZoomTools, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
 import Sheet from "@/components/shell/Sheet";
-import type { TrendingCopiedFile, TrendingCopy } from "@/lib/trending/types";
-import CopySheet, { type CopyReel } from "@/components/trending/copy/CopySheet";
-import { clearInputs, type QueueAnswer } from "@/components/trending/copy/useCopyData";
-import { PhoneSelBar, PhoneSelSummary, QueuedToast, SetBar, useSetPrice } from "@/components/trending/TrendingSelect";
+import type { TrendingCopiedFile } from "@/lib/trending/types";
+import { clearInputs } from "@/components/trending/copy/useCopyData";
+import { ActionSetBar, PhoneActionBar, PhoneSelSummary, ToolsSaved } from "@/components/trending/TrendingSelect";
+import StudioPanel from "@/components/trending/panel/StudioPanel";
+import { PANEL_COPY, countWordsOf, setShapeOf } from "@/components/trending/panel/panelModel";
 import TrendingReels, { type GridRow } from "@/components/trending/TrendingReels";
 import { CharacterChips, CharacterDrop, Count, Drop, FilterSheetFrame, MenuRow, Seg, SheetGroup } from "@/components/trending/TrendingFilter";
 import { useDoneMarks, useOurCharacters } from "@/components/trending/useTrendingContext";
 import { useProfiles } from "@/components/trending/TrendingProfiles";
-import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, shortName, tileOf, toggleOf, withCopies, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
+import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, shortName, tileOf, toggleOf, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
 import { selectModeOn } from "@/lib/ui/useHold";
 import { SAVED_COPY, entryIdOf, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedSort, type SavedUrl } from "@/lib/saved/model";
 import { ancestorsOf } from "@/components/saved/savedView";
 import SavedTree, { DRAG_TYPE } from "@/components/saved/SavedTree";
 import SavePicker, { Glyph, type PickerMode } from "@/components/saved/SavePicker";
-import { PhoneSetMoveButtons, SetMoveButtons } from "@/components/saved/SetButtons";
 import type { LbSaved } from "@/components/saved/SaveRows";
 import { useTrashView } from "@/components/saved/TrashView";
 import { useDownloadSet } from "@/components/feed/useDownloadSet";
@@ -103,6 +108,7 @@ import {
 import "@/components/feed/feed.css";
 import "@/components/lightbox/lightbox.css";
 import "@/components/trending/trending.css";
+import "@/components/trending/panel/panel.css";
 import "@/components/library/library.css";
 import "@/components/saved/saved.css";
 
@@ -126,8 +132,6 @@ const NO_ROWS: ReadonlySet<string> = new Set();
 /** SO1: the outputs' FeedGrid size (0–4) from the reels' columns (TR_COLS 9 · 8 · 7 · 6 · 5 · 4): the default 6 → the
  *  Feed's default 2 */
 const outSizeOf = (zoom: number) => Math.max(0, Math.min(4, zoom - 1));
-const QUEUED_CLOSE_MS = 700;
-const TOAST_MS = 6000;
 
 const TYPE_OPTS = [
   { key: "all", label: "All" },
@@ -143,7 +147,7 @@ type ListState = { key: string; data: ListAnswer | null; error: string | null; s
  *  `post` = the post's / reel's own id, `slide` = the picture (0-based; null = the whole post / a reel) */
 type EntryRow = ReelRow & { post: string; slide: number | null };
 /** PI1: what Saved's Select takes — a reel with its video (Trending's rule), a whole post, a picture saved by itself (each
- *  with its file); the Copy sheet takes the reels among them only (`selectable`) */
+ *  with its file); SR3: the Studio panel sends the reels to Wan 3.0, a picture to Image, a post to Carousel */
 const savedPick = (r: ReelRow): boolean => {
   const slide = (r as Partial<EntryRow>).slide ?? null;
   if (slide !== null) return !!r.item.media[slide]?.url;
@@ -236,10 +240,8 @@ export default function SavedPage() {
   const charOf = useCallback((id: string | null): OurCharacter | null => (id ? (chars.find((c) => c.id === id) ?? null) : null), [chars]);
   const char = charOf(url.character);
 
-  // the copies Queue answered here (Queued at once on the tiles)
-  const [localCopies, setLocalCopies] = useState<Record<string, TrendingCopy[]>>({});
   // the posts / reels once each (PI1: a post and its picture share one)
-  const items = useMemo(() => withCopies([...new Map((entries ?? []).map((e) => [e.item.id, e.item])).values()], localCopies), [entries, localCopies]);
+  const items = useMemo(() => [...new Map((entries ?? []).map((e) => [e.item.id, e.item])).values()], [entries]);
   // PI1: the entries by their id (`<id>` / `<id>#<n>`)
   const byId = useMemo(() => new Map((entries ?? []).map((e) => [entryIdOf(e), e])), [entries]);
   // one row per entry; a reel's For = the character it was saved for, else its own mapped one (Trending's rule)
@@ -274,18 +276,18 @@ export default function SavedPage() {
   const outSet = feedSelOf(outSel, outAll, outItems, selectableItem);
   const more: SetMore = { n: outSet.n, hidden: outSet.hidden, allN: outSet.allN };
   const selected: ReadonlySet<string> = picks ? new Set(picks.keys()) : NONE;
-  const [copyOpen, setCopyOpen] = useState(false);
-  const sheetOn = selOn && copyOpen;
+  // SR3: the Studio panel (open / collapsed — null = not opened yet); it replaces the set's Copy sheet
+  const [panel, setPanel] = useState<"open" | "collapsed" | null>(null);
+  const panelOpen = selOn && panel === "open";
   const bar = setBarOf(selected, picks ? [...rows, ...[...picks.values()].filter((r) => !rowById.has(r.item.id))] : [], shown, savedPick);
-  /** PI1: what the Copy sheet takes — the set's reels (a post / a picture is not copied as a reel) */
-  const copyRows = bar.rows.filter(selectable);
   /** the whole set: the reels + the outputs (SO1) */
   const total = bar.rows.length + outSet.n;
-  const setPrice = useSetPrice(selOn ? copyRows : [], char?.id ?? null, chars.map((c) => c.id));
+  /** SR3: what the Studio takes of the set (a reel, a post, a picture — an output is left out) */
+  const shape = setShapeOf(bar.rows as EntryRow[], outSet.n);
   const endSelect = () => {
     setPicks(null);
     setOutSel(NO_ROWS);
-    setCopyOpen(false);
+    setPanel(null);
   };
   useEffect(() => {
     if (!selOn) clearInputs("set");
@@ -309,8 +311,8 @@ export default function SavedPage() {
     const r = rowById.get(id);
     if (!r || !savedPick(r)) return false;
     setOpenKey(null);
-    // SP1: a set emptied by a click / a paint left the mode with the Copy sheet's flag as it was — a new set starts shut
-    setCopyOpen(false);
+    // SP1: a set emptied by a click / a paint left the mode with the panel's state as it was — a new set starts shut (SR3)
+    setPanel(null);
     setPicks(new Map([[id, r]]));
   };
   // SP1: a paint over a reel — set in or out (the mode is on: the paint's first reel went through the hold's own action;
@@ -342,7 +344,7 @@ export default function SavedPage() {
     const it = outOf(key);
     if (!it || !selectableItem(it)) return false;
     setOpenKey(null);
-    setCopyOpen(false);
+    setPanel(null);
     setPicks(new Map());
     setOutSel(toggleRow(NO_ROWS, it, selectableItem));
   };
@@ -352,52 +354,15 @@ export default function SavedPage() {
   };
   // Clear empties the set — and the empty set leaves the mode (SP1: the phone's Clear too; the set's inputs go with it)
   const clearSel = endSelect;
-  const dropPick = (id: string) =>
-    setPicks((p) => {
-      if (!p?.has(id)) return p;
-      const m = new Map(p);
-      m.delete(id);
-      return m;
-    });
-  const copyReels: CopyReel[] = copyRows.map((r) => {
-    const m = r.item.media[0];
-    return { id: r.item.id, handle: r.item.author_handle.startsWith("@") ? r.item.author_handle : `@${r.item.author_handle}`, seconds: m?.duration_seconds ?? 0, thumb: m?.poster_url ?? posterUrlOf(m?.url) ?? null, forCharacterId: r.character?.id ?? null };
-  });
-  const [queuedToast, setQueuedToast] = useState<{ n: number; run: string } | null>(null);
-  const timers = useRef<{ close?: ReturnType<typeof setTimeout>; toast?: ReturnType<typeof setTimeout> }>({});
+  // SR3: Esc collapses the Studio panel to its bar (its picks stay — H4's store); the folder picker takes its own Esc first
   useEffect(() => {
-    const t = timers.current;
-    return () => {
-      clearTimeout(t.close);
-      clearTimeout(t.toast);
-    };
-  }, []);
-  const onQueued = (a: QueueAnswer & { character_id: string }) => {
-    const charId = a.character_id;
-    if (charId)
-      setLocalCopies((prev) => {
-        const next = { ...prev };
-        for (const it of a.items) next[it.reel_id] = [{ character_id: charId, run_id: it.run_id, batch_id: a.run_id, status: "queued" }, ...(next[it.reel_id] ?? [])];
-        return next;
-      });
-    clearTimeout(timers.current.close);
-    timers.current.close = setTimeout(() => {
-      setCopyOpen(false);
-      setPicks(null);
-      setOutSel(NO_ROWS);
-      setQueuedToast({ n: a.items.length, run: a.run_id });
-      clearTimeout(timers.current.toast);
-      timers.current.toast = setTimeout(() => setQueuedToast(null), TOAST_MS);
-    }, QUEUED_CLOSE_MS);
-  };
-  useEffect(() => {
-    if (!sheetOn) return;
+    if (!panelOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) setCopyOpen(false);
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[data-save-picker]")) setPanel("collapsed");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [sheetOn]);
+  }, [panelOpen]);
   useHideTabBar(phone && (selOn || (trashView && !!trash.phoneBar)));
 
   // ── the pointers in this view: a reel's / an output's save(s) in scope → the move groups / the remove ──
@@ -489,19 +454,19 @@ export default function SavedPage() {
 
   // the set bar's Move to… · Remove
   const [picker, setPicker] = useState<{ mode: PickerMode; anchor: DOMRect | null } | null>(null);
-  // VT2: Esc leaves the mode (the Copy sheet and the folder picker take their own Esc first)
+  // VT2: Esc leaves the mode (the Studio panel and the folder picker take their own Esc first)
   useEffect(() => {
-    if (!selOn || sheetOn || picker) return;
+    if (!selOn || panelOpen || picker) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !e.defaultPrevented) {
         setPicks(null);
         setOutSel(NO_ROWS);
-        setCopyOpen(false);
+        setPanel(null);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selOn, sheetOn, picker]);
+  }, [selOn, panelOpen, picker]);
   // DL1: Download — the picked reels' files; SO1: then the picked outputs' rows (a second run — one busy state over both)
   const dlReels = useDownloadSet("saved");
   const dlOut = useDownloadSet("rows");
@@ -716,17 +681,19 @@ export default function SavedPage() {
         {SAVED_COPY.includeSub}
       </button>
     ) : null;
+  // SR3: the set bar per the rule — Saved's verbs are icon buttons in the tools pill (their tooltips: panelModel PANEL_COPY)
+  const setRemoveLabel = allView ? PANEL_COPY.removeSaved(total) : PANEL_COPY.removeHere(total);
   const setBar = selOn && !phone && (
-    <SetBar
-      bar={bar}
-      sheetOpen={sheetOn}
-      price={setPrice}
+    <ActionSetBar
+      n={total}
+      hidden={bar.hidden + more.hidden}
+      allN={bar.allN + more.allN}
+      title={countWordsOf(shape)}
       onSelectAll={selectAll}
       onClear={clearSel}
-      onCopy={() => setCopyOpen(true)}
-      extra={<SetMoveButtons n={total} onMove={(a) => setMove(a)} onRemove={() => void setRemove()} removeLabel={allView ? SAVED_COPY.removeFromSaved : SAVED_COPY.remove} onDownload={setDownload} busy={dl.busy} />}
-      copyN={copyRows.length}
-      more={more}
+      tools={<ToolsSaved n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={(a) => setMove(a)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} />}
+      canDo={shape.main !== null}
+      onDo={() => setPanel("open")}
       onDone={endSelect}
     />
   );
@@ -890,7 +857,7 @@ export default function SavedPage() {
         </div>
       ) : (
         <div className="tr-heads">
-          <div className={`tr-h1${sheetOn ? " sheet" : ""}`}>{row1}</div>
+          <div className="tr-h1">{row1}</div>
           <div className="tr-h2">{row2}</div>
         </div>
       )}
@@ -927,19 +894,28 @@ export default function SavedPage() {
       )}
       {phone && trashView && trash.phoneBar}
       {phone && selOn && (
-        <PhoneSelBar
-          n={copyRows.length}
-          all={total}
-          ids={setIdsText(bar.rows)}
-          price={setPrice}
-          onClear={clearSel}
-          onCopy={() => setCopyOpen(true)}
-          noIds
-          extra={<PhoneSetMoveButtons n={total} onMove={() => setMove(null)} onRemove={() => void setRemove()} removeLabel={removeLabel} onDownload={setDownload} busy={dl.busy} />}
+        <PhoneActionBar
+          tools={<ToolsSaved phone n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={() => setMove(null)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} />}
+          canDo={shape.main !== null}
+          onDo={() => setPanel("open")}
         />
       )}
-      {sheetOn && <CopySheet mode="set" reels={copyReels} placement="page" phone={phone} characterHint={char?.id ?? null} onClose={() => setCopyOpen(false)} onQueued={onQueued} onRemove={dropPick} />}
-      {queuedToast && !selOn && <QueuedToast n={queuedToast.n} run={queuedToast.run} phone={phone} />}
+      {selOn && panel && (
+        <StudioPanel
+          shape={shape}
+          src="saved"
+          forIds={bar.rows.map((r) => r.character?.id ?? null)}
+          hint={char?.id ?? null}
+          collapsed={panel === "collapsed"}
+          phone={phone}
+          onCollapse={() => setPanel("collapsed")}
+          onExpand={() => setPanel("open")}
+          onOpened={(href) => {
+            endSelect();
+            router.push(href);
+          }}
+        />
+      )}
       {picker && (
         <SavePicker
           mode={picker.mode}

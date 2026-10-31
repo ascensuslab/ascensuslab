@@ -25,7 +25,7 @@
 // Select mode (slice H3 — CHANGES §2, §4 "Queued", §7 "Select", §8; plan calls 1 + 6): the Select toggle enters it (on
 // Trending and on a library's Reels — not Posts / Highlights this round); a tile click toggles the reel; the set bar sits at
 // the right end of header row 1 (the phone: the summary line + the bottom action bar, the tab bar hidden). A reel a
-// filter hides stays selected (`3 selected · 1 hidden`). `Copy {n} reels…` mounts H2's CopySheet (`mode: "set"`, the page
+// filter hides stays selected (`3 selected · 1 hidden`). [Retired by SR3, below:] `Copy {n} reels…` mounted H2's CopySheet (`mode: "set"`, the page
 // placement — 440 wide under the strip; the phone's sheet at top 56) with the reels in grid order. After Queue: the
 // answered runs are patched onto the loaded items (the tiles read Queued at once), and ~0.7 s later the sheet closes,
 // Select mode ends and the toast shows. Another view (Profiles, a library, Posts) leaves the mode. No Shift-click, no ⌘A.
@@ -40,7 +40,7 @@
 // sheet's last ×) ends it at once — the set bar goes, the hover boxes are back.
 // Recreate (AR3, 2026-10-24 — opus5-changes/2026-10-24-adam-review/BRIEFS.md "AR3"): a profile's library selects on its
 // Reels AND its Posts (one selection per library — Reels ↔ Posts keeps it, Highlights leaves the mode); a post (slide 1 a
-// picture) is pickable there (recreateModel.libraryPick). The set bar gains `Recreate {n} with Qwen…` (n = the posts; the
+// picture) is pickable there (recreateModel.libraryPick). [SR3: Recreate is an icon in the tools pill now.] The set bar gains `Recreate {n} with Qwen…` (n = the posts; the
 // Posts tab's black verb — Copy … reels drops to a text verb; the Reels tab's text verb), a mixed set says how many reels
 // are skipped ("reels go through Video"). It opens RecreateSheet (the Copy sheet's placement); after Run the sheet closes,
 // the mode ends and a toast points at History. Copy … reels and its price take the set's reels only.
@@ -54,6 +54,14 @@
 // Saved (SV1, 2026-10-19 — opus5-changes/2026-10-19-saved/BRIEF.md §3): the lightbox's `Save to…` row and the set bar's
 // `Save to…` (the phone: a bookmark button in the action bar) open the folder picker; a save patches the loaded items'
 // `saved` count at once (the tiles' bookmark), the next read brings it from saved_items. Nothing spent.
+// SR3 (Studio round 11, 2026-10-31 — CHANGES §4, RULE-actions.md; BRIEF decisions 7 + 8): on the Trending tab the set bar
+// follows the rule (TrendingSelect ActionSetBar: the selection pill · Save to a collection · Download n originals · Copy n
+// ids · the black `Do in the Studio` · Done; the phone: PhoneActionBar) and `Do in the Studio` opens the Studio panel
+// (trending/panel/StudioPanel — Where they go + For, collapsible to §4.4's bar; `Open n in the Studio` → /studio/wan?reels=…
+// &for=&src=trending, then Select mode ends). The Copy sheet for a set, its Queue, the Queued toast and the bar's price are
+// retired. SR3 follow-up (Fable, 2026-10-31): a profile's library takes the same bar (its tools + AR3's Recreate as an icon
+// — RecreateSheet as before) and the panel; the Trending tab picks posts too (libraryPick: a post whose slide 1 is a
+// picture — the handoff's screen 22 is a mixed set from Trending). The lightbox's one-reel Copy sheet is untouched.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -61,21 +69,19 @@ import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import { toast } from "@/components/ui/feedback";
 import { SAVED_COPY } from "@/lib/saved/model";
 import { downloadUrl } from "@/lib/download";
-import type { TrendingCopiedFile, TrendingCopy, TrendingProfile } from "@/lib/trending/types";
+import type { TrendingCopiedFile, TrendingProfile } from "@/lib/trending/types";
 import { FilterTool, ShapeZoomTools, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { selectModeOn } from "@/lib/ui/useHold";
-import CopySheet, { type CopyReel } from "@/components/trending/copy/CopySheet";
 import SavePicker from "@/components/saved/SavePicker";
-import { SetSaveButton, PhoneSetSaveButton } from "@/components/saved/SetButtons";
 import { savedHref, type LbSaved } from "@/components/saved/SaveRows";
 import { saveCharacterOf } from "@/components/saved/savedView";
-import { clearInputs, type QueueAnswer } from "@/components/trending/copy/useCopyData";
-import { PhoneRecreateButton, PhoneSelBar, PhoneSelSummary, QueuedToast, SetBar, useSetPrice } from "@/components/trending/TrendingSelect";
-import RecreateSheet, { useRecreateCharacters, useRecreatePrice } from "@/components/trending/RecreateSheet";
-import { RC_COPY, RECREATE_MAX, libraryPick, recreateCharacterOf, recreatePriceOf, recreateSetOf, recreateVerbOf } from "@/components/trending/recreateModel";
-import { lastUsed } from "@/components/trending/copy/useCopyData";
-import { posterUrlOf } from "@/lib/poster";
+import { clearInputs } from "@/components/trending/copy/useCopyData";
+import { ActionSetBar, PhoneActionBar, PhoneSelSummary, ToolsTrending, useTrendingDownload } from "@/components/trending/TrendingSelect";
+import StudioPanel from "@/components/trending/panel/StudioPanel";
+import { countWordsOf, setShapeOf } from "@/components/trending/panel/panelModel";
+import RecreateSheet from "@/components/trending/RecreateSheet";
+import { RC_COPY, libraryPick, recreateSetOf } from "@/components/trending/recreateModel";
 import { useAmbient } from "@/components/shell/Ambient";
 import { usePushedStrip } from "@/components/shell/phoneSlots";
 import type { PushedStripProps } from "@/components/shell/PhoneStrip";
@@ -132,7 +138,6 @@ import {
   reelRowsOf,
   regionsOf,
   selectAllOf,
-  selectable,
   setBarOf,
   setIdsText,
   shortName,
@@ -143,7 +148,6 @@ import {
   toggleOf,
   topTags,
   trSearch,
-  withCopies,
   type AccountCard,
   type LibFilters,
   type LibKind,
@@ -159,6 +163,7 @@ import {
 import "@/components/feed/feed.css";
 import "@/components/lightbox/lightbox.css";
 import "@/components/trending/trending.css";
+import "@/components/trending/panel/panel.css";
 
 const SHAPE_KEY = "rs.trending.shape";
 const COLS_KEY = "rs.trending.cols";
@@ -180,9 +185,6 @@ type Prefs = { shape: "rows" | "square"; zoom: number; lastChar: string | null }
  *  the list does not drop them — plan, call 1) */
 type SelState = { key: string; picks: ReadonlyMap<string, ReelRow> };
 const NONE: ReadonlySet<string> = new Set();
-/** the sheet closes this long after Queue answers (CHANGES §4 "Queued": "about 0.7 s later"); the toast stays 6 s */
-const QUEUED_CLOSE_MS = 700;
-const TOAST_MS = 6000;
 
 export default function TrendingPage() {
   const router = useRouter();
@@ -272,14 +274,12 @@ export default function TrendingPage() {
   const libChar = charOf(libCharId);
 
   const tagName = useCallback((slug: string) => meta?.tags.find((t) => t.slug === slug)?.name ?? slug, [meta]);
-  // the copies Queue answered here, on top of the loaded items' own (the next read brings the stored rows)
-  const [localCopies, setLocalCopies] = useState<Record<string, TrendingCopy[]>>({});
   // SV1: the saves made here, on top of the loaded items' own `saved` counts (the tiles' bookmark at once)
   const [localSaved, setLocalSaved] = useState<Record<string, number>>({});
   const items = useMemo(() => {
-    const withC = withCopies(feed.items ?? [], localCopies);
-    return Object.keys(localSaved).length ? withC.map((it) => (localSaved[it.id] && !(it.saved && it.saved >= localSaved[it.id]) ? { ...it, saved: localSaved[it.id] } : it)) : withC;
-  }, [feed.items, localCopies, localSaved]);
+    const loaded = feed.items ?? [];
+    return Object.keys(localSaved).length ? loaded.map((it) => (localSaved[it.id] && !(it.saved && it.saved >= localSaved[it.id]) ? { ...it, saved: localSaved[it.id] } : it)) : loaded;
+  }, [feed.items, localSaved]);
   const markSaved = useCallback((ids: readonly string[]) => setLocalSaved((m) => {
     const n = { ...m };
     for (const id of ids) n[id] = Math.max(1, n[id] ?? 0);
@@ -296,31 +296,37 @@ export default function TrendingPage() {
   // AR3: a library selects on its Reels and its Posts (one selection — the key ignores the tab); Highlights: no mode
   const libSel = view === "library" && !!profile && libKind !== "highlights";
   const selKey = view === "library" && profile ? (libSel ? `lib|${profile.handle}|${profile.network ?? ""}` : null) : view === "reels" ? "reels" : null;
-  const pick = libSel ? libraryPick : selectable;
+  // SR3 follow-up: the Trending tab picks what a library picks — a reel with its video, a post whose slide 1 is a picture
+  const pick = libraryPick;
   const [selState, setSelState] = useState<SelState | null>(null);
   // SP1: the empty set leaves the mode
   const selOn = !!selState && !!selKey && selState.key === selKey && selectModeOn(selState.picks);
   const picks = selOn ? selState.picks : null;
   const selected: ReadonlySet<string> = picks ? new Set(picks.keys()) : NONE;
-  const [copyOpen, setCopyOpen] = useState(false);
   const [recreateOpen, setRecreateOpen] = useState(false);
-  const sheetOn = selOn && (copyOpen || recreateOpen);
+  const sheetOn = selOn && recreateOpen;
+  // SR3: the set bar follows the rule and opens the Studio panel (open / collapsed — null = not opened yet)
+  const [panel, setPanel] = useState<"open" | "collapsed" | null>(null);
+  const panelOpen = selOn && panel === "open";
   // the picked rows as loaded now (fresh marks), else as picked (a reloaded list)
   const rowIds = new Set(rows.map((r) => r.item.id));
   const bar = setBarOf(selected, picks ? [...rows, ...[...picks.values()].filter((r) => !rowIds.has(r.item.id))] : [], shown, pick);
-  // Copy takes the set's reels; Recreate its posts (AR3)
-  const reelSet = libSel ? bar.rows.filter(selectable) : bar.rows;
+  // AR3: Recreate takes a library's posts (Qwen 2.1 — its own sheet, priced there); the panel takes the whole set (SR3)
   const rset = recreateSetOf(libSel ? bar.rows : []);
-  const setPrice = useSetPrice(selOn ? reelSet : [], char?.id ?? null, chars.map((c) => c.id));
-  const rChars = useRecreateCharacters(libSel);
-  const rCharId = selOn && rset.posts.length && rChars ? recreateCharacterOf(rset.posts, char?.id ?? null, lastUsed.character(), rChars) : null;
-  const rPrice = useRecreatePrice(rCharId && rChars?.find((c) => c.id === rCharId)?.refs.face ? rCharId : null);
-  const rVerb = recreateVerbOf({ posts: rset.posts.length, reels: rset.reels }, rPrice.steps ? recreatePriceOf(rPrice.steps, Math.min(RECREATE_MAX, rset.posts.length)).totalText || null : null);
-  const recreate = libSel ? { v: rVerb, primary: libKind === "posts", onClick: () => (setCopyOpen(false), setRecreateOpen(true)) } : undefined;
+  const shape = setShapeOf(bar.rows);
+  const tdl = useTrendingDownload();
+  const openRecreate = () => {
+    setPanel(null);
+    setRecreateOpen(true);
+  };
+  const openPanel = () => {
+    setRecreateOpen(false);
+    setPanel("open");
+  };
   const endSelect = () => {
     setSelState(null);
-    setCopyOpen(false);
     setRecreateOpen(false);
+    setPanel(null);
   };
   // H4: the set sheet's kept inputs end with the mode, however it ends (Done / Select, another view, after Queue)
   useEffect(() => {
@@ -342,8 +348,8 @@ export default function TrendingPage() {
     const r = rows.find((x) => x.item.id === id);
     if (!selKey || !r || !pick(r)) return false;
     setOpenKey(null);
-    setCopyOpen(false);
     setRecreateOpen(false);
+    setPanel(null);
     setSelState({ key: selKey, picks: new Map([[id, r]]) });
   };
   // SP1: a paint over a tile — set in or out (the mode is on: the paint's first tile went through the hold's own action;
@@ -367,79 +373,33 @@ export default function TrendingPage() {
     });
   // Clear empties the set — and the empty set leaves the mode (SP1: the phone's Clear too; the set's inputs go with it)
   const clearSel = endSelect;
-  const dropPick = (id: string) =>
-    setSelState((s) => {
-      if (!s || !s.picks.has(id)) return s;
-      const m = new Map(s.picks);
-      m.delete(id);
-      return { ...s, picks: m };
-    });
-  // the set for the sheet, in grid order (newest first — §10 "The order of a set"); a library's: its reels (AR3)
-  const copyReels: CopyReel[] = reelSet.map((r) => {
-    const m = r.item.media[0];
-    return {
-      id: r.item.id,
-      handle: r.item.author_handle.startsWith("@") ? r.item.author_handle : `@${r.item.author_handle}`,
-      seconds: m?.duration_seconds ?? 0,
-      thumb: m?.poster_url ?? posterUrlOf(m?.url) ?? null,
-      forCharacterId: r.character?.id ?? null,
-    };
-  });
-  // after Queue (§4 "Queued"): Queued on the tiles at once; the sheet closes ~0.7 s later, the mode ends, the toast
-  const [queuedToast, setQueuedToast] = useState<{ n: number; run: string } | null>(null);
-  const timers = useRef<{ close?: ReturnType<typeof setTimeout>; toast?: ReturnType<typeof setTimeout> }>({});
-  useEffect(() => {
-    const t = timers.current;
-    return () => {
-      clearTimeout(t.close);
-      clearTimeout(t.toast);
-    };
-  }, []);
-  const onQueued = (a: QueueAnswer & { character_id: string }) => {
-    const charId = a.character_id;
-    if (charId) {
-      setLocalCopies((prev) => {
-        const next = { ...prev };
-        for (const it of a.items) next[it.reel_id] = [{ character_id: charId, run_id: it.run_id, batch_id: a.run_id, status: "queued" }, ...(next[it.reel_id] ?? [])];
-        return next;
-      });
-    }
-    clearTimeout(timers.current.close);
-    timers.current.close = setTimeout(() => {
-      setCopyOpen(false);
-      setSelState(null);
-      setQueuedToast({ n: a.items.length, run: a.run_id });
-      clearTimeout(timers.current.toast);
-      timers.current.toast = setTimeout(() => setQueuedToast(null), TOAST_MS);
-    }, QUEUED_CLOSE_MS);
-  };
   // AR3: after Run — the sheet closes, the mode ends, the toast points at the batch in History
   const onRecreated = (a: { runId: string; n: number }) => {
     endSelect();
     toast({ kind: "ok", title: RC_COPY.toast(a.n), action: { label: RC_COPY.toastOpen, run: () => router.push(`/history?run=${encodeURIComponent(a.runId)}`) } });
   };
-  // Esc collapses the sheet (H4: its inputs stay — the set bar's Copy reopens it as left; a menu or the Library window
-  // inside it takes its own Esc first, in capture)
+  // Esc closes the Recreate sheet (a menu or the Library window inside it takes its own Esc first, in capture); SR3: the
+  // Studio panel collapses to its bar (its picks stay — H4's store)
   useEffect(() => {
-    if (!sheetOn) return;
+    if (!sheetOn && !panelOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) {
-        setCopyOpen(false);
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[data-save-picker]")) {
         setRecreateOpen(false);
+        setPanel((p) => (p === "open" ? "collapsed" : p));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [sheetOn]);
+  }, [sheetOn, panelOpen]);
   // VT2: Esc leaves the mode (a sheet takes its own Esc first — it collapses, the mode stays)
   useEffect(() => {
-    if (!selOn || sheetOn) return;
+    if (!selOn || sheetOn || panelOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[data-save-picker]")) setSelState(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selOn, sheetOn]);
+  }, [selOn, sheetOn, panelOpen]);
   // the phone: the tab bar hides while the mode's action bar is up (§8 "Select")
   useHideTabBar(phone && selOn);
 
@@ -447,7 +407,7 @@ export default function TrendingPage() {
     id: r.item.id,
     t: tileOf(r, char, chars, { phone, library: view === "library" }),
     media: r.item.media[0] ? { kind: r.item.media[0].kind, url: r.item.media[0].url, poster_url: r.item.media[0].poster_url } : null,
-    ...(libSel ? { pick: libraryPick(r) } : {}),
+    pick: pick(r),
   }));
   const todoN = view === "library" ? rows.filter((r) => statusOfRow(r, libChar) === "todo").length : todoCount(rows, url.tr, trChar);
   const counts = countsOf(rows, now);
@@ -773,17 +733,30 @@ export default function TrendingPage() {
         <Count text={countText} />
       </>
     );
+  // SR3: the set's items for Download (a post: every file) and the tools (a library adds AR3's Recreate)
+  const dlItems = bar.rows.map((r) => ({ id: r.item.id, post: r.item.type === "carousel", files: r.item.media.length }));
+  const toolsOf = (ph: boolean) => (
+    <ToolsTrending
+      phone={ph}
+      n={bar.rows.length}
+      ids={setIdsText(bar.rows)}
+      onSave={(a) => setSetSave(a)}
+      onDownload={() => void tdl.download(dlItems)}
+      busy={tdl.busy}
+      {...(libSel ? { recreate: { posts: rset.posts.length, onClick: openRecreate } } : {})}
+    />
+  );
   const setBar = selOn && !phone && (
-    <SetBar
-      bar={bar}
-      sheetOpen={sheetOn}
-      price={setPrice}
+    <ActionSetBar
+      n={bar.rows.length}
+      hidden={bar.hidden}
+      allN={bar.allN}
+      title={countWordsOf(shape)}
       onSelectAll={selectAll}
       onClear={clearSel}
-      onCopy={() => (setRecreateOpen(false), setCopyOpen(true))}
-      extra={<SetSaveButton n={bar.rows.length} onClick={(r) => setSetSave(r)} />}
-      copyN={reelSet.length}
-      recreate={recreate}
+      tools={toolsOf(false)}
+      canDo={shape.main !== null}
+      onDo={openPanel}
       onDone={endSelect}
     />
   );
@@ -1064,18 +1037,7 @@ export default function TrendingPage() {
           {sheetBody}
         </FilterSheetFrame>
       )}
-      {phone && selOn && (
-        <PhoneSelBar
-          n={reelSet.length}
-          all={bar.rows.length}
-          ids={setIdsText(bar.rows)}
-          price={setPrice}
-          onClear={clearSel}
-          onCopy={() => (setRecreateOpen(false), setCopyOpen(true))}
-          extra={<PhoneSetSaveButton n={bar.rows.length} onClick={() => setSetSave(null)} />}
-          {...(recreate?.primary ? { noIds: true, primary: <PhoneRecreateButton v={recreate.v} onClick={recreate.onClick} /> } : {})}
-        />
-      )}
+      {phone && selOn && <PhoneActionBar tools={toolsOf(true)} canDo={shape.main !== null} onDo={openPanel} />}
       {selOn && setSave !== undefined && bar.rows.length > 0 && (
         <SavePicker
           mode={{ kind: "save", ids: bar.rows.map((r) => r.item.id), characterId: saveCharacterOf(bar.rows.map((r) => r.character?.id ?? null), char?.id ?? null) }}
@@ -1089,11 +1051,23 @@ export default function TrendingPage() {
           }}
         />
       )}
-      {sheetOn && copyOpen && (
-        <CopySheet mode="set" reels={copyReels} placement="page" phone={phone} characterHint={char?.id ?? null} onClose={() => setCopyOpen(false)} onQueued={onQueued} onRemove={dropPick} />
+      {selOn && panel && (
+        <StudioPanel
+          shape={shape}
+          src="trending"
+          forIds={bar.rows.map((r) => r.character?.id ?? null)}
+          hint={char?.id ?? null}
+          collapsed={panel === "collapsed"}
+          phone={phone}
+          onCollapse={() => setPanel("collapsed")}
+          onExpand={() => setPanel("open")}
+          onOpened={(href) => {
+            endSelect();
+            router.push(href);
+          }}
+        />
       )}
       {sheetOn && recreateOpen && <RecreateSheet posts={rset.posts} skipped={rset.reels} phone={phone} characterHint={char?.id ?? null} onClose={() => setRecreateOpen(false)} onRan={onRecreated} />}
-      {queuedToast && !selOn && <QueuedToast n={queuedToast.n} run={queuedToast.run} phone={phone} />}
       <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={onDownload} characterHint={char?.id ?? null} saved={lbSaved} />
     </div>
   );

@@ -108,7 +108,8 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
 - The lightbox is Trending's (Copy this reel…, Do manually in the Studio, Save to…, Download original, Open original, Copy
   id) + `In: Anna / walking reels` · Move to… · Remove from folder (All saved: "Remove from Saved" = every folder). A reel
   that leaves the view steps the lightbox to its neighbour.
-- Select mode: Trending's set bar + Move to… · Remove (the phone: Clear · the folder · Remove · Copy…). VT2 (2026-10-25,
+- Select mode: ~~Trending's set bar + Move to… · Remove (the phone: Clear · the folder · Remove · Copy…)~~ — **the set bar
+  per the rule (SR3, Studio round 11, 2026-10-31 — see "The set bar and the Studio panel" below)**. VT2 (2026-10-25,
   Daniel's change A): no Select button — a reel's hover box (desktop) or the hold (HS1) enters it; Done (the set bar's right
   end / the phone's summary line), Esc or Clear leave it. The view tools (shape · − · +) and the sound float
   bottom-right (`shell/ViewTools.tsx`; the phone: Filter · Rows/Squares · the sound).
@@ -144,13 +145,36 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   and its picture in one folder open apart); the top bar's id and Copy id = its address `<id>#<n>`; the Info rows lead with
   **Picture · 2 of 7 in the post**; In: · Move to… · Remove act on that pointer; Do manually opens the Studio on it; Download
   original saves that picture (a whole post's slide its own slide). **Select** now takes every entry with its file — a reel,
-  a whole post, a picture (`savedPick`; the Copy sheet and its price still take only the reels); the set bar's Move to… /
+  a whole post, a picture (`savedPick`; SR3: the Studio panel sends the reels to Wan 3.0, a picture to Image, a post to
+  Carousel — the set's Copy sheet is retired); the set bar's Move to… /
   Remove act per pointer, Download sends `<id>#<n>` (one file) or the post's id (every file), Copy ids lists the entries'
   ids. Drag a picture tile onto a folder = move (or, from All saved, save) that picture. **Counts:** `{n} reels`, the pane
   and the header's meta count ENTRIES — a picture saved alone is one (a post and its picture: two). Type: a picture is
   Carousels. The URL is unchanged.
 
 - **Download (DL1, 2026-10-27):** a third set-bar verb, `Download` (the phone: an icon). It zips the picked reels' stored copies from our storage (`POST /api/export/zip { saved }`; one file downloads directly). A reel still only at the agency is left out. Saved › Trash has `Download {n}` beside Restore. See docs/HAIRLINE_2026-10.md §12.
+
+### The set bar and the Studio panel (SR3, Studio round 11, 2026-10-31)
+The designer's round 11 (`design/2026-10-31-saturday-studio-brief/handoff/studio-round-11/` CHANGES §4, `RULE-actions.md` —
+"actions are buttons, not underlined text"); Saved's bar is Trending's (docs/TRENDING.md "The set bar and the Studio
+panel") with Saved's own verbs; no designer drawing of Saved (§9) — the same parts.
+- **Desktop** (`TrendingSelect` `ActionSetBar` + `ToolsSaved`): the selection pill (Select all {n} · `{n} selected` — its
+  title the set in words, `5 reels and 2 outputs` — · ×) · the tools pill, icon buttons with full-word tooltips and the
+  count: **Move to a collection** (the picker under it) · **Download {n} originals** (DL1's two runs, off and aria-busy
+  while one runs) · **Copy {n} ids** (the entries' ids) · **Remove {n} from this collection** (All saved: **Remove {n} from
+  Saved**; the trash glyph) · the black **Do in the Studio** (no price; off at .4 when the set holds nothing the Studio
+  takes — outputs only) · Done. The underlined Move to… / Remove / Download, the black `Copy n reels… ≈ $x` and its
+  price are gone.
+- **The phone** (`PhoneActionBar`): Move · Download · Remove as 44 × 48 icon buttons + the black Do in the Studio (Copy ids
+  stays off at 390, as SV1 had it); the summary line keeps `{n} selected` · Select all · Done.
+- **Do in the Studio** opens the Studio panel (`trending/panel/StudioPanel`, src `saved`): a reel goes to Wan 3.0 (several →
+  `/studio/wan?reels=…&for=&src=saved`, the bulk; one → `/studio/wan?reel=…&for=`), a picture saved alone to Image
+  (`/studio/image?photo=trending:<id>#<n>`), a whole post to Carousel (`/studio/carousel?photo=trending:<id>`) — Image and
+  Carousel take ONE this round (a set of several opens the first; the line says so). Only the main kind's destination can
+  be picked; an output has none and is left out (counted in the lines). For = the character chips (default: the set's
+  saved-for character when they share one, else the page's Character, else the last used). Open ends Select mode.
+- The set's Copy sheet, its Queue, the `Queued` toast and the bar's price are retired on Saved (BRIEF decision 8); the
+  lightbox's one-reel Copy sheet (`Copy this reel… ≈ $x`) is unchanged.
 
 ## Save to… (Trending and Saved)
 The lightbox rail's `Save to…` (outline, the bookmark) under Do manually; the phone's details sheet the same; Trending's set
@@ -175,7 +199,9 @@ tile counts the folders holding the post or any picture of it.
   shows its subfolders' reels too); a pick = the reel's trending id (`takeReel`, the copy on demand runs).
 - The Run popover's Change inputs: Trending · **Saved** · History · Upload with the same folder menu; a Saved pick is copied
   at Run exactly as a Trending pick (`Editor.tsx`).
-- The Copy sheet: the Saved set bar's Copy with… hands the selected reels to the sheet as Trending's does.
+- ~~The Copy sheet: the Saved set bar's Copy with… hands the selected reels to the sheet as Trending's does.~~ SR3
+  (2026-10-31): the set goes through the Studio panel (Do in the Studio → Wan 3.0 / Image / Carousel); the lightbox's
+  one-reel Copy sheet stays.
 
 ## MCP (`src/lib/mcp/tools/saved.ts` — 89 tools; AR5 adds the Feed's Trash below — 92)
 `list_saved_folders` · `list_saved {folder?, recursive?, type?, character?, limit}` (compact: id · handle · seconds · folder

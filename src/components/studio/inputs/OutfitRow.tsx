@@ -27,6 +27,8 @@ export type OutfitRowProps = {
   onNone: () => void;
   /** the designer's contract (`theme="dark"`); every colour is a token, the page's theme rules */
   theme?: "light" | "dark";
+  /** round 11 (SR4 — CHANGES §3.6, §6): a bulk reel's own outfit — `Only this reel` on the header */
+  tag?: string | null;
 };
 
 const X = () => (
@@ -35,12 +37,17 @@ const X = () => (
   </svg>
 );
 
-export default function OutfitRow({ hasCharacter, outfit, isDefault, token, onLibrary, onNone }: OutfitRowProps) {
+export default function OutfitRow({ hasCharacter, outfit, isDefault, token, onLibrary, onNone, tag = null }: OutfitRowProps) {
   const state = outfit ? (isDefault ? "default" : "picked") : hasCharacter ? "none" : "before";
   return (
     <section className="sv-sec" data-section="outfit" data-outfit={state}>
       <div className="sv-hd">
         <span className="l">{STUDIO_COPY.outfit}</span>
+        {tag && (
+          <span className="sv-own" data-only-this-reel="outfit">
+            {tag}
+          </span>
+        )}
         {outfit && token && <span className="tok">{token}</span>}
       </div>
       <div className="or-row">

@@ -23,7 +23,7 @@ import type { PushedStripProps } from "@/components/shell/PhoneStrip";
 import { SoundTool, ViewToolsView, useViewTools } from "@/components/shell/ViewTools";
 import { useAccount } from "@/components/shell/AppShell";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { STUDIO_COPY, modeHref, readStudioParams, sourceLineOf, type StudioPath } from "@/components/studio/studioView";
+import { STUDIO_COPY, bulkSourceLineOf, modeHref, readStudioParams, sourceLineOf, type StudioPath } from "@/components/studio/studioView";
 import type { StudioKey } from "@/components/studio/prepareView";
 import { MODE_NAMES, MODE_ROW_COPY, studioUserOf } from "@/components/studio/door/doorView";
 import * as St from "@/components/studio/useStudio";
@@ -33,6 +33,7 @@ import VideoMode from "@/components/studio/VideoMode";
 import CarouselMode from "@/components/studio/CarouselMode";
 import * as Im from "@/components/studio/useImage";
 import ImageMode from "@/components/studio/ImageMode";
+import BulkMode from "@/components/studio/bulk/BulkMode";
 
 /** the mode row (§1.3): ‹ Studio · the mode's name (h1) · [a tag — the bulk's `Bulk`, SR4] · the source line · Start over
  *  (hidden when the page is empty; it costs nothing) */
@@ -98,6 +99,8 @@ export default function StudioPage({ path }: { path: StudioPath }) {
   // VideoMode mounts once the store holds THIS mode's draft: a child's effects run before this page's begin(), and
   // VideoMode's model lock (an effect) must never touch — nor its debounced save write — the other mode's draft
   const videoReady = s.user === videoUser;
+  // round 11 (SR4 — BRIEF decision 4): the Wan draft is a bulk (`?reels=` — the table; `?open=3` — a reel on the single screen)
+  const bulk = videoReady && path === "wan" ? s.bulk : null;
   const c = St.characterOf(d.characterId);
   const cs = Car.useCarouselStore();
   const cd = cs.draft;
@@ -123,23 +126,24 @@ export default function StudioPage({ path }: { path: StudioPath }) {
       return;
     }
     St.startOver();
-    if (params.reel || params.reels || params.for || params.from) router.replace(modeHref(path));
+    if (params.reel || params.reels || params.open || params.for || params.from) router.replace(modeHref(path));
   }, [mode, path, params, router]);
   const empty =
-    mode === "video" ? !d.clip && !d.prompt && !d.characterId && !s.clipBusy
+    mode === "video" ? !bulk && !d.clip && !d.prompt && !d.characterId && !s.clipBusy
     : mode === "image" ? !id.photo && !id.prompt && !id.characterId && !id.runId && !is.photoBusy
     : !cd.photo && !cd.characterId && !cd.runId && !cs.photoBusy;
   // phone: a pushed strip in place of the mode row (phoneStripOf)
   const pushed = useMemo(() => (phone ? phoneStripOf(path, empty, startOver) : null), [phone, path, empty, startOver]);
   usePushedStrip(pushed);
   const source =
-    mode === "video" ? sourceLineOf(d.clip, c?.name ?? null)
+    bulk ? bulkSourceLineOf(bulk, s.view, St.characterOf(bulk.shared.characterId)?.name ?? null)
+    : mode === "video" ? sourceLineOf(d.clip, c?.name ?? null)
     : mode === "image" ? carouselSourceLineOf(id.photo, St.characterOf(id.characterId)?.name ?? null)
     : carouselSourceLineOf(cd.photo, St.characterOf(cd.characterId)?.name ?? null);
   return (
     <div className={`sv${phone ? " phone" : ""}`} data-mode={mode} data-path={path}>
-      {!phone && <ModeRow path={path} source={source} empty={empty} onStartOver={startOver} />}
-      {mode === "video" ? (videoReady ? <VideoMode key={path} phone={phone} model={model} /> : null) : mode === "image" ? <ImageMode phone={phone} /> : <CarouselMode phone={phone} />}
+      {!phone && <ModeRow path={path} source={source} empty={empty} onStartOver={startOver} tag={bulk && s.view === null ? MODE_ROW_COPY.bulk : null} />}
+      {mode === "video" ? (bulk ? <BulkMode phone={phone} path={`/studio/${path}`} search={search} /> : videoReady ? <VideoMode key={path} phone={phone} model={model} /> : null) : mode === "image" ? <ImageMode phone={phone} /> : <CarouselMode phone={phone} />}
     </div>
   );
 }

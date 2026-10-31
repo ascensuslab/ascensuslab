@@ -1,6 +1,25 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
-## 2026-10-31 ~19:45Z — Studio round 11, wave 1: the front door, the mode routes, Wan 3.0's open pictures, the strip
+## 2026-10-31 ~21:30Z — Studio round 11, wave 2: the set bars per the rule, the Trending/Saved panel, Wan 3.0 bulk
+_SR3: Trending's, Saved's and the profile library's set bars follow RULE-actions — a selection pill (select all · `n selected` ·
+clear), a tools pill of icon buttons with full-word tooltips and counts (`Download 7 originals`, `Copy 7 ids`, `Save to a
+collection`; Saved's Move / Remove; the library's Recreate), one black `Do in the Studio` with no price, a quiet `Done`. The panel
+(360, `--m-panel-2`) replaces the Copy sheet for a set: Where they go (2 × 2 radios — a reel only to Wan 3.0, a photo to Image, a
+post to Carousel, Seedance never; the greyed ones say why) · For (her chips) · `Open n in the Studio →`, nothing priced; collapsible
+to a dock; picks kept per set. Queue for a set is retired everywhere (the one-reel lightbox sheet and copy-run stay); carousels
+are pickable on the Trending tab; `Download n originals` on Trending zips in the browser. SR4: `/studio/wan?reels=…&for=&src=`
+opens Wan 3.0 BULK — the shared inputs on the left (her pictures, the outfit, Background/Props, a note, the settings), one row per
+reel on the right (its clip, its length and price, its references in @ order, `Only this reel` tags, its status, ▶ · Open · ×),
+`Prepare all` (one paused Prepare per reel, 3 at a time), `Simple prompts`, `Run n ticked` / `Run all n` / `Run the other n` = ONE
+builtin:video batch with each reel's full inputs and its own prompt (8 at once), statuses from the batch's children, `Download n`;
+a reel opened from the bulk is the single screen with the `‹ All n reels` band and `Only this reel`; the bulk is the Wan draft
+(the door's Continue row names it). Prices before pay throughout; no `trending_copies` rows; Done stays manual. One glue edit:
+the bulk footer clears the floating sound tool. tsc 0 · lint 0 · studio:ui 342/342 · trending:ui 275/275 · saved 189 · trending:copy 94 ·
+wan 7/7 · shell 114 · history 90 · feed 286 · media 73 · workflows:routes 292 · models:page 321 · build clean · walks green at 1440
+light + dark and 390 (0 console errors). Log: `docs/changes/2026-10-31-studio-round-11.md`. Next: SR1b (the door's tiles as
+Characters cards, Daniel's ask) and the Seedance 2.5 screen (designer brief v3)._
+
+## 2026-10-31 ~18:35Z — Studio round 11, wave 1: the front door, the mode routes, Wan 3.0's open pictures, the strip
 _Daniel: "Studio needs to be completely redesigned … first there is a selection." The designer's round 11 (the Saturday brief folder) is the spec.
 `/studio` is a front door (four tiles Wan 3.0 · Seedance 2.5 · Image · Carousel, Continue = one draft per mode, Recent runs); each mode lives at
 `/studio/{wan,seedance,image,carousel}` (a legacy `?mode=` link is redirected with its params; `/studio/<bad>` 404s); the Video ∣ Image ∣ Carousel

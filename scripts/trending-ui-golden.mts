@@ -37,6 +37,13 @@
 //       single photo too; a reel none), a picture tile's corner `{slide + 1}/{N}` and its own file, the Saved entry's
 //       lightbox items (a picture = ONE item keyed "pic:<id>#<n>", its id the address, "Picture 2 of 4 in the post" first;
 //       a whole post = its slides as Trending walks them), the keys' mapping (entryOfLbKey / lbKeyOfEntry)
+//   (r) SR3 (Studio round 11, 2026-10-31 — CHANGES §4, RULE-actions.md): a set's shape (reels · posts · Saved's pictures ·
+//       outputs; the main kind, the ties), its words; Where they go — every line of §4.3's table verbatim (all reels; 5 reels
+//       + 2 posts) and the same rule for the undrawn shapes (all photos → Image, all posts → Carousel, one of each, posts in
+//       the majority, outputs only); the panel's view (title, sub, states, the line, Open's label, the note, the dock); Open's
+//       address (the bulk, one reel, one photo / post); For's default; the H4 store's `dest`; the set bar per the rule
+//       (the pills, the tooltips with the count, Do in the Studio — no price, off at .4 —, Done; Saved's verbs; the phone's
+//       bar); the panel rendered (desktop, mixed, collapsed, the phone's sheet); the CSS values; the pages' wiring
 //                                                                       npm run trending:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -88,7 +95,7 @@ import { ProfileCards } from "@/components/trending/TrendingProfiles";
 import * as TFilter from "@/components/trending/TrendingFilter";
 import { readFileSync } from "node:fs";
 import { CharacterChips, Count, Seg, networkOpts, regionOpts } from "@/components/trending/TrendingFilter";
-import { PhoneRecreateButton, PhoneSelBar, PhoneSelSummary, QueuedToast, RecreateVerbButton, SetBar } from "@/components/trending/TrendingSelect";
+import { ActionSetBar, PhoneActionBar, PhoneSelSummary, ToolsTrending, downloadChunksOf } from "@/components/trending/TrendingSelect";
 import * as RC from "@/components/trending/recreateModel";
 import * as RSheet from "@/components/trending/RecreateSheet";
 import { definition as IMAGE_DEF } from "@/lib/workflows/builtins/image";
@@ -434,31 +441,28 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(k) the patch twice / the stored row back: one copy per run", again[0].copies?.length, 1);
   check("(k) no patch → the items untouched", withCopies([rows[0].item], {})[0] === rows[0].item, true);
 
-  // the set bar's markup
+  // the set bar's markup — SR3 follow-up repin (2026-10-31): H3's underlined bar (`Select all · Clear · Copy ids` + the
+  // black `Copy {n} reels… ≈ $x`, its sheet-open line) is gone everywhere; the rule's bar (ActionSetBar) — (r) pins its
+  // full markup; here: the line, Select all, Copy ids' text and no price
   const noop = () => {};
-  const bar3 = renderToStaticMarkup(h(SetBar, { bar: b, sheetOpen: false, price: "≈ $2.29", onSelectAll: noop, onClear: noop, onCopy: noop }));
-  check("(k) the set bar: the line, Select all {n}, Clear, the black Copy {n} reels… ≈ $x", strip(bar3), '<div class="tr-setbar" data-setbar="true"><span class="n" data-sel-line="true">3 selected · 1 hidden</span><button type="button" class="ln" aria-disabled="false" data-select-all="true">Select all 4</button><button type="button" class="ln" aria-disabled="false" data-clear="true">Clear</button><button type="button" class="ln" aria-disabled="false" title="Copy the selected reels&#x27; ids, one per line — paste them to Claude (get_trending_item takes them)" data-copy-ids="-100:20\n-100:21\n-100:7">Copy ids</button><button type="button" class="tr-copyset" aria-disabled="false" data-copy-set="true">Copy 3 reels…<span class="p">≈ $2.29</span></button></div>');
+  const bar3 = renderToStaticMarkup(h(ActionSetBar, { n: b.rows.length, hidden: b.hidden, allN: b.allN, title: "3 reels", onSelectAll: noop, onClear: noop, tools: h(ToolsTrending, { n: 3, ids: setIdsText(b.rows), onSave: noop, onDownload: noop, busy: false }), canDo: true, onDo: noop, onDone: noop }));
+  check("(k) the set bar: '3 selected · 1 hidden', Select all 4 (the icon's label), Copy 3 ids, the black Do in the Studio — no Copy {n} reels…, no price", [
+    />3 selected · 1 hidden</.test(bar3), /aria-label="Select all 4"/.test(bar3), /aria-label="Copy 3 ids"/.test(bar3), /data-do-studio="true">/.test(bar3), /Copy 3 reels|≈ \$|data-copy-set/.test(bar3),
+  ], [true, true, true, true, false]);
   // R1 addendum (2026-10-15): Copy ids = the set's agency ids, one a line, newest first (what get_trending_item {ids} takes)
   check("(k) R1 Copy ids: the joined text = the selected reels' ids, one per line, in the set's order", setIdsText(b.rows), "-100:20\n-100:21\n-100:7");
   check("(k) R1 Copy ids words: 'Copy ids' → 'Copied' (the lightbox's word)", [TR_COPY.copyIds, TR_COPY.copied], ["Copy ids", "Copied"]);
-  check("(k) the set bar's Copy carries the dashed-frame glyph", /data-copy-set="true"><svg[^>]*><path d="M3\.5 4\.5h7v15h-7z"><\/path><path d="M13\.5 4\.5h7v15h-7z" stroke-dasharray="2\.2 2">/.test(bar3), true);
-  const bar0 = strip(renderToStaticMarkup(h(SetBar, { bar: setBarOf(new Set(), all, shownE), sheetOpen: false, price: null, onSelectAll: noop, onClear: noop, onCopy: noop })));
-  check("(k) nothing selected: 'Click reels to select them', Clear and Copy… disabled, no price", [/>Click reels to select them</.test(bar0), /aria-disabled="true" data-clear="true">Clear/.test(bar0), /aria-disabled="true" data-copy-set="true">Copy…<\/button>/.test(bar0)], [true, true, true]);
-  check("(k) never a zero: no price → no estimate on the button", /class="p"/.test(strip(renderToStaticMarkup(h(SetBar, { bar: b, sheetOpen: false, price: null, onSelectAll: noop, onClear: noop, onCopy: noop })))), false);
-  check("(k) the sheet open: the bar shows only '{n} selected'", strip(renderToStaticMarkup(h(SetBar, { bar: b, sheetOpen: true, price: "≈ $2.29", onSelectAll: noop, onClear: noop, onCopy: noop }))), '<div class="tr-setbar" data-setbar="true"><span class="n" data-sel-line="true">3 selected · 1 hidden</span></div>');
 
   // the phone: the summary line + the action bar
   check("(k) phone summary: '3 selected · 1 hidden' + 'Select all 4'", renderToStaticMarkup(h(PhoneSelSummary, { bar: b, onSelectAll: noop })), '<div class="tr-count sel" data-sel-summary="true"><span class="l" data-sel-line="true">3 selected · 1 hidden</span><button type="button" class="all" aria-disabled="false" data-select-all="true">Select all 4</button></div>');
   check("(k) VT2 phone summary + Done at its right end (the phone's way out — the hold enters)", renderToStaticMarkup(h(PhoneSelSummary, { bar: b, onSelectAll: noop, onDone: noop })), '<div class="tr-count sel" data-sel-summary="true"><span class="l" data-sel-line="true">3 selected · 1 hidden</span><button type="button" class="all" aria-disabled="false" data-select-all="true">Select all 4</button><button type="button" class="all done" data-select-done="true">Done</button></div>');
   check("(k) phone summary, nothing yet: 'Tap reels to select them'", />Tap reels to select them</.test(renderToStaticMarkup(h(PhoneSelSummary, { bar: setBarOf(new Set(), all, shownE), onSelectAll: noop }))), true);
-  const pbar = strip(renderToStaticMarkup(h(PhoneSelBar, { n: 3, ids: setIdsText(b.rows), price: "≈ $2.29", onClear: noop, onCopy: noop })));
-  check("(k) phone action bar: the glass, Clear (outline), the black Copy 3 reels… ≈ $2.29", pbar, '<div class="hl-abar tr-abar" role="toolbar" aria-label="Select" data-sel-bar="true"><span class="hl-glass up" aria-hidden="true"></span><button type="button" class="clr" aria-disabled="false" data-clear="true">Clear</button><button type="button" class="clr" aria-disabled="false" aria-label="Copy the selected reels&#x27; ids, one per line — paste them to Claude (get_trending_item takes them)" data-copy-ids="-100:20\n-100:21\n-100:7">Copy ids</button><button type="button" class="pri" aria-disabled="false" data-copy-set="true"><span class="t">Copy 3 reels…</span><span class="p">≈ $2.29</span></button></div>');
-  check("(k) phone action bar, nothing selected: both disabled, 'Copy…', no price", strip(renderToStaticMarkup(h(PhoneSelBar, { n: 0, price: "≈ $0.93", onClear: noop, onCopy: noop }))), '<div class="hl-abar tr-abar" role="toolbar" aria-label="Select" data-sel-bar="true"><span class="hl-glass up" aria-hidden="true"></span><button type="button" class="clr" aria-disabled="true" data-clear="true">Clear</button><button type="button" class="clr" aria-disabled="true" aria-label="Copy the selected reels&#x27; ids, one per line — paste them to Claude (get_trending_item takes them)">Copy ids</button><button type="button" class="pri" aria-disabled="true" data-copy-set="true"><span class="t">Copy…</span></button></div>');
-
-  // the toast (§4 "Toast (Trending)", §8 "Queued toast")
-  const td = strip(renderToStaticMarkup(h(QueuedToast, { n: 3, run: BATCH, phone: false })));
-  check("(k) the toast: '3 copies queued · follow them in History' + 'Open History' → the batch in History", td, `<div class="tr-toast" role="status" data-toast="true"><span class="t"><b>3 copies queued</b> · follow them in History</span><a class="go" href="/history?run=${BATCH}">Open History</a></div>`);
-  check("(k) the phone's toast: '3 copies queued' + 'History'; one copy", [strip(renderToStaticMarkup(h(QueuedToast, { n: 3, run: BATCH, phone: true }))), />1 copy queued</.test(renderToStaticMarkup(h(QueuedToast, { n: 1, run: null, phone: false })))], [`<div class="tr-toast ph" role="status" data-toast="true"><span class="t">3 copies queued</span><a class="go" href="/history?run=${BATCH}">History</a></div>`, true]);
+  // SR3 follow-up repin: the phone's action bar is the rule's (PhoneActionBar — (r) pins it); Queue for a set and its
+  // Queued toast are retired (the lightbox's one-reel sheet shows its own queued line)
+  const pbar = strip(renderToStaticMarkup(h(PhoneActionBar, { tools: h(ToolsTrending, { phone: true, n: 3, ids: setIdsText(b.rows), onSave: noop, onDownload: noop, busy: false }), canDo: true, onDo: noop })));
+  check("(k) phone action bar: the glass, Save · Download · Copy ids (44 × 48), the black Do in the Studio — no Clear, no Copy 3 reels…, no price", [
+    [...pbar.matchAll(/<button type="button" class="([^"]+)"/g)].map((m) => m[1]), /Clear|Copy 3 reels|≈ \$/.test(pbar),
+  ], [["sec", "sec", "sec", "pri do"], false]);
 }
 
 // (l) Account types (AT1, 2026-10-16 — BRIEF §3; the agency's spec "UI to build")
@@ -559,17 +563,19 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     /draggable/.test(bm),
   ], [true, false, false]);
   const sel = setBarOf(new Set([qRows[0].item.id]), qRows, qRows);
-  const bar = strip(renderToStaticMarkup(h(SetBar, { bar: sel, sheetOpen: false, price: null, onSelectAll: noop, onClear: noop, onCopy: noop, extra: h(SB.SetSaveButton, { n: 1, onClick: noop }) })));
-  check("(m) the set bar: Save to… after Clear, before Copy ids (the same underlined text button)", /data-clear="true">Clear<\/button><button type="button" class="ln" aria-disabled="false" title="Save this reel into one of your folders — a pointer, nothing is copied" data-set-save="true">Save to…<\/button><button type="button" class="ln"[^>]*data-copy-ids/.test(bar), true);
-  check("(m) Save to… disabled with nothing selected", /aria-disabled="true"[^>]*data-set-save="true">Save to…/.test(renderToStaticMarkup(h(SB.SetSaveButton, { n: 0, onClick: noop }))), true);
-  const pbar = strip(renderToStaticMarkup(h(PhoneSelBar, { n: 2, ids: "a\nb", price: null, onClear: noop, onCopy: noop, extra: h(SB.PhoneSetSaveButton, { n: 2, onClick: noop }) })));
-  check("(m) the phone's bar: Clear · the bookmark (48, aria 'Save to…') · Copy ids · Copy…", [...pbar.matchAll(/<button type="button" class="([^"]+)"[^>]*?(?:aria-label="([^"]+)")?[^>]*>/g)].map((m) => m[1]), ["clr", "clr svd-ib", "clr", "pri"]);
-  check("(m) the phone's bookmark is labelled", /class="clr svd-ib" aria-disabled="false" aria-label="Save to…" data-set-save="true"/.test(pbar), true);
+  // SR3 follow-up repin: Save to… on Trending's bar is the tools pill's `Save to a collection` (desktop: the picker under
+  // it; the phone: a 44 × 48 icon — the picker as a sheet); SetButtons' Save to… still serves the Feed
+  void sel;
+  const tb = strip(renderToStaticMarkup(h(ToolsTrending, { n: 1, ids: qRows[0].item.id, onSave: noop, onDownload: noop, busy: false })));
+  check("(m) the set bar: Save to a collection first in the tools pill, then Download, Copy ids", [...tb.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]), ["Save to a collection", "Download 1 original", "Copy 1 id"]);
+  check("(m) Save to… disabled with nothing selected (SetButtons — the Feed's)", /aria-disabled="true"[^>]*data-set-save="true">Save to…/.test(renderToStaticMarkup(h(SB.SetSaveButton, { n: 0, onClick: noop }))), true);
+  const pbar = strip(renderToStaticMarkup(h(ToolsTrending, { phone: true, n: 2, ids: "a\nb", onSave: noop, onDownload: noop, busy: false })));
+  check("(m) the phone's Save to a collection: a 44 × 48 icon, labelled", /<button type="button" class="sec" aria-label="Save to a collection" title="Save to a collection" aria-disabled="false" data-set-save="true">/.test(pbar), true);
   const mv = strip(renderToStaticMarkup(h(SB.SetMoveButtons, { n: 2, onMove: noop, onRemove: noop })));
   check("(m) the Saved tab's set verbs: Move to… · Remove (All saved: 'Remove from Saved')", [mv, />Remove from Saved</.test(renderToStaticMarkup(h(SB.SetMoveButtons, { n: 2, onMove: noop, onRemove: noop, removeLabel: "Remove from Saved" })))], [
     '<button type="button" class="ln" aria-disabled="false" data-set-move="true">Move to…</button><button type="button" class="ln" aria-disabled="false" data-set-remove="true">Remove</button>', true,
   ]);
-  check("(m) the phone's Saved bar leaves Copy ids out (noIds)", /data-copy-ids/.test(renderToStaticMarkup(h(PhoneSelBar, { n: 2, ids: "a", price: null, onClear: noop, onCopy: noop, noIds: true }))), false);
+  // SR3 repin: Saved's phone tools leave Copy ids out (ToolsSaved — (r) pins it)
   // the picker (the phone sheet renders on the server; the desktop popover is portalled — nothing before the browser)
   const pk = renderToStaticMarkup(h(SP.default, { mode: { kind: "save", ids: ["-100:20"], characterId: null }, anchor: null, phone: true, onClose: noop, onDone: noop }));
   check("(m) the picker (phone): 'Save to' sheet, the search 'Find a folder', New folder…, Save (disabled until a folder is picked), no price", [
@@ -623,26 +629,20 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(n) two posts: the price; reels only: disabled, 'reels go through Video'; nothing: disabled, no sub", [[vPosts.sub, vPosts.disabled], [vReels.label, vReels.sub, vReels.disabled], [vNone.sub, vNone.disabled]], [["≈ $0.14", false], ["Recreate with Qwen…", "reels go through Video", true], [null, true]]);
   check("(n) no price yet → no sub (never a zero)", RC.recreateVerbOf({ posts: 2, reels: 0 }, null).sub, null);
 
-  // the set bar (desktop)
-  const posTab = strip(renderToStaticMarkup(h(SetBar, { bar: lb, sheetOpen: false, price: "≈ $0.93", onSelectAll: noop, onClear: noop, onCopy: noop, copyN: 1, recreate: { v: vMixed, primary: true, onClick: noop } })));
-  check("(n) the Posts tab's bar: … Copy ids · `Copy 1 reel…` as a text verb · the black `Recreate 2 with Qwen…` + '1 reel skipped'", posTab.replace(/<button type="button" class="ln" aria-disabled="false" title="Copy the selected[^]*?Copy ids<\/button>/, "[ids]"),
-    '<div class="tr-setbar" data-setbar="true"><span class="n" data-sel-line="true">3 selected · 1 hidden</span><button type="button" class="ln" aria-disabled="false" data-select-all="true">Select all 2</button><button type="button" class="ln" aria-disabled="false" data-clear="true">Clear</button>[ids]<button type="button" class="ln" aria-disabled="false" data-copy-set="true">Copy 1 reel…</button><button type="button" class="tr-copyset" aria-disabled="false" title="1 reel is skipped — reels go through Video (Copy … reels)" data-recreate-set="true">Recreate 2 with Qwen…<span class="p">1 reel skipped</span></button></div>');
-  check("(n) Copy ids takes the whole set (posts too)", /data-copy-ids="profile:instagram:P1\nprofile:instagram:P2\nprofile:instagram:R1"/.test(posTab), true);
-  const reelTab = strip(renderToStaticMarkup(h(SetBar, { bar: lb, sheetOpen: false, price: "≈ $0.93", onSelectAll: noop, onClear: noop, onCopy: noop, copyN: 1, recreate: { v: vMixed, primary: false, onClick: noop } })));
-  check("(n) the Reels tab's bar: Recreate as a text verb with its words, then the black `Copy 1 reel… ≈ $0.93` (Copy counts the reels)",
-    /Copy ids<\/button><button type="button" class="ln" aria-disabled="false" title="1 reel is skipped — reels go through Video \(Copy … reels\)" data-recreate-set="true">Recreate 2 with Qwen… · 1 reel skipped<\/button><button type="button" class="tr-copyset" aria-disabled="false" data-copy-set="true">Copy 1 reel…<span class="p">≈ \$0.93<\/span><\/button><\/div>$/.test(reelTab), true);
-  const onlyPosts = strip(renderToStaticMarkup(h(SetBar, { bar: lb, sheetOpen: false, price: null, onSelectAll: noop, onClear: noop, onCopy: noop, copyN: 0, recreate: { v: vPosts, primary: true, onClick: noop } })));
-  check("(n) posts only: Copy… off (no reel), Recreate on with its price", [/aria-disabled="true" data-copy-set="true">Copy…</.test(onlyPosts), /aria-disabled="false"[^>]*data-recreate-set="true">Recreate 2 with Qwen…<span class="p">≈ \$0\.14</.test(onlyPosts)], [true, true]);
-  check("(n) reels only: Recreate disabled, 'reels go through Video'", /class="tr-copyset" aria-disabled="true"[^>]*data-recreate-set="true">Recreate with Qwen…<span class="p">reels go through Video</.test(strip(renderToStaticMarkup(h(RecreateVerbButton, { v: vReels, primary: true, onClick: noop })))), true);
-  check("(n) the black Recreate carries the picture glyph", /data-recreate-set="true"><svg[^>]*><path d="M4 5h16v14H4z"><\/path>/.test(renderToStaticMarkup(h(RecreateVerbButton, { v: vPosts, primary: true, onClick: noop }))), true);
-  check("(n) without `recreate` / `copyN` the bar draws as before (the (k) pin)", strip(renderToStaticMarkup(h(SetBar, { bar: lb, sheetOpen: false, price: null, onSelectAll: noop, onClear: noop, onCopy: noop }))).includes("data-recreate-set"), false);
-
-  // the phone's bar
-  const pb = strip(renderToStaticMarkup(h(PhoneSelBar, { n: 1, all: 3, ids: "x", price: "≈ $0.93", onClear: noop, onCopy: noop, noIds: true, primary: h(PhoneRecreateButton, { v: vMixed, onClick: noop }) })));
-  check("(n) the phone's Posts bar: Clear (the whole set) · the black `Recreate 2 with Qwen…` + '1 reel skipped' under it (two lines) — no Copy ids, no Copy", pb,
-    '<div class="hl-abar tr-abar" role="toolbar" aria-label="Select" data-sel-bar="true"><span class="hl-glass up" aria-hidden="true"></span><button type="button" class="clr" aria-disabled="false" data-clear="true">Clear</button><button type="button" class="pri two" aria-disabled="false" title="1 reel is skipped — reels go through Video (Copy … reels)" data-recreate-set="true"><span class="t">Recreate 2 with Qwen…</span><span class="p">1 reel skipped</span></button></div>');
-  check("(n) the phone's Recreate without words under it: one line (no `two`)", /class="pri" aria-disabled="true"[^>]*data-recreate-set="true">(<svg.*?<\/svg>)?<span class="t">Recreate with Qwen…<\/span><\/button>/.test(renderToStaticMarkup(h(PhoneRecreateButton, { v: vNone, onClick: noop }))), true);
-  check("(n) the phone's Reels bar, posts only picked: Clear on (all 2), Copy… off (n 0)", [/aria-disabled="false" data-clear="true"/.test(renderToStaticMarkup(h(PhoneSelBar, { n: 0, all: 2, price: null, onClear: noop, onCopy: noop }))), /aria-disabled="true" data-copy-set="true"/.test(renderToStaticMarkup(h(PhoneSelBar, { n: 0, all: 2, price: null, onClear: noop, onCopy: noop })))], [true, true]);
+  // the set bar — SR3 follow-up repin (2026-10-31): a library takes the rule's bar too; Recreate is an icon in the tools
+  // pill (the sheet's title as its tooltip, off with no post; priced in its sheet, not on the bar); Copy … reels is gone
+  // (the set goes through the Studio panel)
+  const tl = (posts: number, phone = false) => strip(renderToStaticMarkup(h(ToolsTrending, { phone, n: lb.rows.length, ids: setIdsText(lb.rows), onSave: noop, onDownload: noop, busy: false, recreate: { posts, onClick: noop } })));
+  check("(n) a library's tools: Save to a collection · Download 3 originals · Copy 3 ids · Recreate 2 posts with Qwen", [...tl(2).matchAll(/aria-label="([^"]+)"[^>]*aria-disabled="(true|false)"/g)].map((m) => `${m[1]}:${m[2]}`), [
+    "Save to a collection:false", "Download 3 originals:false", "Copy 3 ids:false", "Recreate 2 posts with Qwen:false",
+  ]);
+  check("(n) Copy ids takes the whole set (posts too)", /data-copy-ids/.test(tl(2)) && setIdsText(lb.rows) === "profile:instagram:P1\nprofile:instagram:P2\nprofile:instagram:R1", true);
+  check("(n) reels only: Recreate off ('Recreate posts with Qwen'); one post: 'Recreate 1 post with Qwen'; the picture glyph", [
+    /aria-label="Recreate posts with Qwen" title="Recreate posts with Qwen" aria-disabled="true" data-recreate-set="true"/.test(tl(0)), /aria-label="Recreate 1 post with Qwen"/.test(tl(1)),
+    /data-recreate-set="true"><svg[^>]*><path d="M4 5h16v14H4z M4 16l4\.5-4\.5 4 4 2\.5-2\.5L20 18"><\/path>/.test(renderToStaticMarkup(h(ToolsTrending, { n: 1, ids: "x", onSave: noop, onDownload: noop, busy: false, recreate: { posts: 1, onClick: noop } }))),
+  ], [true, true, true]);
+  check("(n) without `recreate` (the Trending tab, Saved) no Recreate", /data-recreate-set/.test(strip(renderToStaticMarkup(h(ToolsTrending, { n: 1, ids: "x", onSave: noop, onDownload: noop, busy: false })))), false);
+  check("(n) the phone's library tools: Save · Download · Recreate (44 × 48; Copy ids gives Recreate its room)", [...tl(2, true).matchAll(/class="sec" aria-label="([^"]+)"/g)].map((m) => m[1]), ["Save to a collection", "Download 3 originals", "Recreate 2 posts with Qwen"]);
 
   // the tiles: a post is pickable in a library (canPick), not elsewhere
   const postTile = (canPick?: boolean) =>
@@ -751,10 +751,11 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   const HOV = '<span class="tr-chk hov" aria-hidden="true" data-pickbox="true" title="Select"></span>';
   check("(o) the tile's markup with onHold = without + the hover box (out of the mode); the same in it", [tile({ onHold: noop }).replace(HOV, "") === tile({}), tile({ select: true, selected: true, onToggle: noop, onHold: noop }) === tile({ select: true, selected: true, onToggle: noop })], [true, true]);
   // VT2 (Daniel's change A): the hover box — a pickable tile, the desktop, outside the mode, a view with the mode (onHold)
-  check("(o) VT2 the hover box: before the region code (it moves over on hover, as in the mode); none on a carousel (Trending tab), the phone, in the mode, or without onHold (Highlights)", [
+  // SR3 follow-up: the Trending tab hands each tile `pick` (libraryPick) — a tile without it (here) keeps the tile's own rule
+  check("(o) VT2 the hover box: before the region code (it moves over on hover, as in the mode); none on a carousel without `pick` (a post opening on a video, any tab), the phone, in the mode, or without onHold (Highlights)", [
     tile({ onHold: noop }).includes(`${HOV}<span class="tr-rg">`), count(tile({ onHold: noop }, qRows[2]), "tr-chk"), count(tile({ onHold: noop, phone: true }), "tr-chk"), count(tile({ onHold: noop, select: true, onToggle: noop }), "tr-chk hov"), count(tile({}), "tr-chk"),
   ], [true, 0, 0, 0, 0]);
-  check("(o) VT2 a library's post (canPick) wears the box too", count(tile({ onHold: noop, canPick: true }, qRows[2]), "tr-chk hov"), 1);
+  check("(o) VT2 a picture-first post (canPick — a library's, and since SR3 the Trending tab's) wears the box too", count(tile({ onHold: noop, canPick: true }, qRows[2]), "tr-chk hov"), 1);
   const trCss = readFileSync("src/components/trending/trending.css", "utf8");
   check("(o) VT2 the box's CSS: hidden at rest (opacity 0, 120 ms), shown on hover / focus with the region at 34, never on a touch screen; the grid's foot 68 / 72 clear of the control", [
     trCss.includes(".tr-tile>.tr-chk.hov{opacity:0;pointer-events:auto;cursor:pointer;transition:opacity 120ms ease-out}"),
@@ -782,16 +783,23 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     [["a", "A"], ["b", "B"]], [], true, true,
   ]);
 
-  // the Trending tab end to end: TrendingPage's handlers (holdSelect / onToggle / paintPick) over ReelTileView's wiring
+  // the Trending tab end to end: TrendingPage's handlers (holdSelect / onToggle / paintPick) over ReelTileView's wiring.
+  // SR3 follow-up repin (2026-10-31): the tab picks what a library picks (`pick = libraryPick`, each tile handed it) — a reel
+  // with its video, a post whose slide 1 is a picture; qRows[2] opens on a video (still skipped), `postT` a picture (picked)
   type Sel = { key: string; picks: ReadonlyMap<string, ReelRow> } | null;
   let st = null as Sel;
   const KEY = "reels";
-  const rowOf = (id: string) => qRows.find((r) => r.item.id === id)!;
+  const [postT] = reelRowsOf([item("-100:30", { type: "carousel", media: [{ kind: "image", url: "https://cdn.agency.example/p.jpg", poster_url: null, width: 0, height: 0, duration_seconds: null, bytes: null, content_type: "image/jpeg" }] })], chars, profiles, []);
+  const tabRows = [...qRows, postT!];
+  const rowOf = (id: string) => tabRows.find((r) => r.item.id === id)!;
+  const tabMay = (r: ReelRow) => tileMay(r, RC.libraryPick(r));
+  const PMm = await import("@/components/trending/panel/panelModel");
+  const PM_shape = (x: Sel) => PMm.countWordsOf(PMm.setShapeOf(setBarOf(new Set(x ? [...x.picks.keys()] : []), tabRows, tabRows, RC.libraryPick).rows));
   const on = () => !!st && st.key === KEY && HM.selectModeOn(st.picks);
   const page = {
     holdSelect: (id: string) => {
       const r = rowOf(id);
-      if (!selectable(r)) return false;
+      if (!RC.libraryPick(r)) return false;
       st = { key: KEY, picks: new Map([[id, r]]) };
     },
     onToggle: (id: string) => {
@@ -805,16 +813,16 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     },
     paintPick: (id: string, value: boolean) => {
       const r = rowOf(id);
-      if (!selectable(r) || !st || st.key !== KEY) return;
+      if (!RC.libraryPick(r) || !st || st.key !== KEY) return;
       const m = setPickOf(st.picks, id, r, value);
       st = m === st.picks ? st : { ...st, picks: m };
     },
   };
-  const grid = HM.paintMachine({ apply: page.paintPick, may: (id) => tileMay(rowOf(id)) });
+  const grid = HM.paintMachine({ apply: page.paintPick, may: (id) => tabMay(rowOf(id)) });
   const press = (id: string, over: (string | null)[]) => {
     const r = rowOf(id);
     const select = on();
-    const may = tileMay(r);
+    const may = tabMay(r);
     const a = HM.holdAction({ select, may, enter: true });
     const act: (() => boolean | void) | null = a === "toggle" ? () => page.onToggle(id) : a === "enter" ? () => page.holdSelect(id) : null;
     const v = HM.paintAction({ select, may, enter: true, picked: select && !!st?.picks.has(id) });
@@ -836,7 +844,10 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   press(r1, [r3]);
   check("(p) a press on a picked reel unpicks it and the picked reel it enters → `1 selected`, still on", [on(), st ? [...st.picks.keys()] : null], [true, [r0]]);
   press(car, [r0]);
-  check("(p) a press on the carousel (not pickable here) paints nothing", [on(), st ? [...st.picks.keys()] : null], [true, [r0]]);
+  check("(p) a press on the carousel that opens on a video (not pickable) paints nothing", [on(), st ? [...st.picks.keys()] : null], [true, [r0]]);
+  press(postT!.item.id, [car, r1]);
+  check("(p) SR3: a press on a picture-first post on the Trending tab paints it in, with the reel it enters (the video-first post skipped) → a mixed set", [on(), st ? [...st.picks.keys()] : null, PM_shape(st)], [true, [r0, postT!.item.id, r1], "2 reels and 1 post"]);
+  press(postT!.item.id, [r1]);
   page.onToggle(r0);
   check("(p) the empty set leaves the mode: the last reel's box clicked → off (the set bar gone, the hover boxes back)", on(), false);
   press(r3, [r0]);
@@ -886,6 +897,209 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     TM.entryOfLbKey("pic:-100:77#2"), TM.entryOfLbKey("-100:77#2"), TM.entryOfLbKey("-100:77"), TM.entryOfLbKey("0a000000-0000-4000-8000-000000000001#0"),
     TM.lbKeyOfEntry("-100:77#2"), TM.lbKeyOfEntry("-100:77"), TM.PIC_KEY,
   ], ["-100:77#2", "-100:77", "-100:77", "0a000000-0000-4000-8000-000000000001", "pic:-100:77#2", "-100:77", "pic:"]);
+}
+
+// ── (r) SR3: Trending's and Saved's set bars per the rule, and the Studio panel ──────────────────────────────────────
+{
+  const PM = await import("@/components/trending/panel/panelModel");
+  const SP = await import("@/components/trending/panel/StudioPanel");
+  const TS = await import("@/components/trending/TrendingSelect");
+  const CD = await import("@/components/trending/copy/useCopyData");
+  const noop = () => {};
+  const strip = (x: string) => x.replace(/<svg[\s\S]*?<\/svg>/g, "");
+  const img = (n = 0) => ({ kind: "image" as const, url: `https://cdn.agency.example/p${n}.jpg`, poster_url: null, width: 0, height: 0, duration_seconds: null, bytes: null, content_type: "image/jpeg" });
+  const reels = (n: number, from = 0) => reelRowsOf(Array.from({ length: n }, (_, i) => item(`-200:${from + i}`)), chars, profiles, []);
+  const posts = (n: number, from = 0) => reelRowsOf(Array.from({ length: n }, (_, i) => item(`-300:${from + i}`, { type: "carousel", media: [img(0), img(1)] })), chars, profiles, []);
+  /** Saved's picture of a post (PI1: the entry's id `<id>#<n>`, `slide` 0-based) */
+  const pics = (n: number) => posts(n, 50).map((r, i) => ({ ...r, item: { ...r.item, id: `${r.item.id}#${(i % 2) + 1}` }, slide: i % 2 }));
+
+  // the shape
+  const s7 = PM.setShapeOf(reels(7));
+  const mix = PM.setShapeOf([...reels(5), ...posts(2)]);
+  check("(r) the shape: 7 reels → main reel; 5 reels + 2 posts → main reel, both kinds said in order; a reel row / a post row / a picture row", [
+    [s7.n, s7.main, s7.kinds], [mix.n, mix.main, mix.kinds, mix.counts], [PM.kindOfRow(reels(1)[0]!), PM.kindOfRow(posts(1)[0]!), PM.kindOfRow(pics(1)[0]!), PM.kindOfRow(qRows[2]!)],
+  ], [[7, "reel", ["reel"]], [7, "reel", ["reel", "post"], { reel: 5, post: 2, photo: 0, output: 0 }], ["reel", "post", "photo", "post"]]);
+  const tie = PM.setShapeOf([...posts(1), ...reels(1)]);
+  const pm = PM.setShapeOf([...reels(2), ...posts(5)]);
+  const outs = PM.setShapeOf([], 3);
+  check("(r) the main kind: a tie → the destinations' order (reel first); posts in the majority → post; outputs only → none (n counts them)", [tie.main, pm.main, [outs.main, outs.n, outs.entries.length]], ["reel", "post", [null, 3, 0]]);
+  check("(r) the words: '7 reels' · '5 reels and 2 posts' · '1 reel' · '5 reels, 2 posts and 1 output' · '2 photos'", [
+    PM.countWordsOf(s7), PM.countWordsOf(mix), PM.countWordsOf(PM.setShapeOf(reels(1))), PM.countWordsOf(PM.setShapeOf([...reels(5), ...posts(2)], 1)), PM.countWordsOf(PM.setShapeOf(pics(2))),
+  ], ["7 reels", "5 reels and 2 posts", "1 reel", "5 reels, 2 posts and 1 output", "2 photos"]);
+
+  // §4.3 Where they go — the drawn table, verbatim
+  const lines = (s: ReturnType<typeof PM.setShapeOf>) => PM.PANEL_DESTS.map((d) => PM.destLineOf(d, s));
+  check("(r) §4.3 all reels: Wan 3.0 · Seedance 2.5 · Image · Carousel", lines(s7), [
+    "Copies each reel. Opens them lined up in bulk.", "Takes no reel. It makes originals from templates.", "Takes photos, not reels.", "Takes posts, not reels.",
+  ]);
+  check("(r) §4.3 5 reels + 2 posts", lines(mix), [
+    "Opens the 5 reels in bulk. Leaves out 2 posts.", "Takes no reel or post. It makes originals from templates.", "5 of the 7 are reels. Pick photos only to use it.", "5 of the 7 are reels. Pick posts only to use it.",
+  ]);
+  // the undrawn shapes: the same rule, said the same way (docs/changes/2026-10-31-studio-round-11.md "SR3 — Strings")
+  check("(r) all photos (3) → Image picked; all posts (3) → Carousel picked (one at a time this round)", [lines(PM.setShapeOf(pics(3))), lines(PM.setShapeOf(posts(3)))], [
+    ["Takes reels, not photos.", "Takes no photo. It makes originals from templates.", "One photo at a time for now: opens the first of the 3.", "Takes posts, not photos."],
+    ["Takes reels, not posts.", "Takes no post. It makes originals from templates.", "Takes photos, not posts.", "One post at a time for now: opens the first of the 3."],
+  ]);
+  check("(r) one photo · one post · one reel (the picked line)", [PM.destLineOf("image", PM.setShapeOf(pics(1))), PM.destLineOf("carousel", PM.setShapeOf(posts(1))), PM.destLineOf("wan", PM.setShapeOf(reels(1)))], [
+    "Puts her in the photo. Opens it in Image.", "Makes her version of the post. Opens it in Carousel.", "Copies the reel. Opens it in Wan 3.0.",
+  ]);
+  check("(r) 2 reels + 5 posts (posts the majority): Carousel picked, the rest greyed with the counts", lines(pm), [
+    "5 of the 7 are posts. Pick reels only to use it.", "Takes no reel or post. It makes originals from templates.", "5 of the 7 are posts. Pick photos only to use it.", "Opens the first of the 5 posts. Leaves out 2 reels.",
+  ]);
+  check("(r) a tie (1 reel + 1 post): 'is a'; reels + outputs: the outputs left out; outputs only: nothing can go", [
+    lines(tie), PM.destLineOf("wan", PM.setShapeOf(reels(3), 2)), lines(outs).map((l) => l),
+  ], [
+    ["Opens the reel. Leaves out 1 post.", "Takes no reel or post. It makes originals from templates.", "1 of the 2 is a reel. Pick photos only to use it.", "1 of the 2 is a reel. Pick posts only to use it."],
+    "Opens the 3 reels in bulk. Leaves out 2 outputs.",
+    ["Takes reels, not outputs.", "Takes no output. It makes originals from templates.", "Takes photos, not outputs.", "Takes posts, not outputs."],
+  ]);
+
+  // the panel's view
+  const v7 = PM.panelViewOf(s7, "trending", null);
+  check("(r) §4.2 all reels: 'Do 7 in the Studio' / '7 reels from Trending'; Wan 3.0 picked, the rest greyed; the line; 'Open 7 in the Studio'; the note; the dock", [
+    v7.title, v7.sub, v7.dests.map((d) => `${d.name}:${d.state}:${d.picture}`), v7.dest, v7.explain, v7.openLabel, v7.note, v7.dockTitle, v7.dockPicture, v7.dests[0]!.strong,
+  ], [
+    "Do 7 in the Studio", "7 reels from Trending", ["Wan 3.0:picked:/studio/door/wan.webp", "Seedance 2.5:greyed:/studio/door/seedance.webp", "Image:greyed:/studio/door/image.webp", "Carousel:greyed:/studio/door/carousel.webp"], "wan",
+    "Opens Wan 3.0 with the 7 reels lined up in bulk. Her pictures, the outfit, a note and the settings are set there, each reel shows its price, and nothing runs until you press Run.",
+    "Open 7 in the Studio", "Nothing is paid here. Each reel shows its price in the Studio.", "Wan 3.0 · 7 reels", "/studio/door/wan.webp", false,
+  ]);
+  const vm = PM.panelViewOf(mix, "trending", "wan");
+  check("(r) §4.2 mixed: '5 reels and 2 posts, from Trending' (the comma); the picked line strong (ink 500); 'Open 5 reels in the Studio'; the line counts the reels", [
+    vm.title, vm.sub, vm.dests[0]!.strong, vm.openLabel, vm.explain.startsWith("Opens Wan 3.0 with the 5 reels lined up in bulk."), vm.dockTitle,
+  ], ["Do 7 in the Studio", "5 reels and 2 posts, from Trending", true, "Open 5 reels in the Studio", true, "Wan 3.0 · 5 reels"]);
+  const vp = PM.panelViewOf(PM.setShapeOf(pics(3)), "saved", null);
+  const vc = PM.panelViewOf(PM.setShapeOf(posts(1)), "saved", null);
+  check("(r) Saved's 3 photos: Image picked, 'Open 1 photo in the Studio' (the first — several are out of this round), its note; one post: 'Open 1 in the Studio'", [
+    [vp.sub, vp.dest, vp.openLabel, vp.explain, vp.note, vp.dockTitle], [vc.sub, vc.dest, vc.openLabel, vc.explain, vc.dockTitle],
+  ], [
+    ["3 photos from Saved", "image", "Open 1 photo in the Studio", "Opens Image with the first photo. The settings are set there, it shows its price, and nothing runs until you press Run.", "Nothing is paid here. It shows its price in the Studio.", "Image · 1 photo"],
+    ["1 post from Saved", "carousel", "Open 1 in the Studio", "Opens Carousel with the post. The settings are set there, it shows its price, and nothing runs until you press Run.", "Carousel · 1 post"],
+  ]);
+  check("(r) the picked destination: kept when it can be picked; a greyed one (Seedance, a stale pick) → the set's default; outputs only → none, Open off", [
+    PM.destOf(s7, "wan"), PM.destOf(s7, "seedance"), PM.destOf(s7, "carousel"), PM.destOf(pm, "wan"), PM.destOf(outs, "wan"), PM.panelViewOf(outs, "saved", null).openLabel, PM.openHrefOf(outs, null, null, "saved"),
+  ], ["wan", "wan", "wan", "carousel", null, "Open in the Studio", null]);
+
+  // §4.5 Open in the Studio
+  check("(r) §4.5 Open: Wan 3.0 → the reels in the set's order, for, src (the bulk); one reel → the single screen; Image → the first photo (its address); Carousel → the first post", [
+    PM.openHrefOf(PM.setShapeOf(reels(3)), "wan", "c-elena", "trending"), PM.openHrefOf(mix, "wan", "c-elena", "saved"), PM.openHrefOf(PM.setShapeOf(reels(1)), "wan", "c-elena", "trending"),
+    PM.openHrefOf(PM.setShapeOf(pics(2)), "image", "c-isa", "saved"), PM.openHrefOf(PM.setShapeOf(posts(2)), "carousel", null, "saved"), PM.openHrefOf(s7, "seedance", null, "trending"),
+  ], [
+    "/studio/wan?reels=-200%3A0,-200%3A1,-200%3A2&for=c-elena&src=trending", "/studio/wan?reels=-200%3A0,-200%3A1,-200%3A2,-200%3A3,-200%3A4&for=c-elena&src=saved", "/studio/wan?reel=-200%3A0&for=c-elena",
+    "/studio/image?photo=trending%3A-300%3A50%231&for=c-isa", "/studio/carousel?photo=trending%3A-300%3A0", null,
+  ]);
+  check("(r) For's default (the Copy sheet's rule): a pick of ours → the shared For → the filter → the last used → the first", [
+    PM.panelCharacterOf({ picked: "c-isa", forIds: ["c-elena"], hint: null, last: null, ids: ["c-elena", "c-isa"] }),
+    PM.panelCharacterOf({ picked: "gone", forIds: ["c-elena", "c-elena"], hint: "c-isa", last: null, ids: ["c-elena", "c-isa"] }),
+    PM.panelCharacterOf({ picked: null, forIds: ["c-elena", null], hint: "c-isa", last: "c-aria", ids: ["c-elena", "c-isa", "c-aria"] }),
+    PM.panelCharacterOf({ picked: null, forIds: [null], hint: null, last: "c-aria", ids: ["c-elena", "c-isa", "c-aria"] }),
+    PM.panelCharacterOf({ picked: null, forIds: [], hint: "gone", last: null, ids: ["c-isa"] }), PM.panelCharacterOf({ picked: null, forIds: [], hint: null, last: null, ids: [] }),
+  ], ["c-isa", "c-elena", "c-isa", "c-aria", "c-isa", null]);
+
+  // the H4 store keeps `dest` (Open clears the set's key; leaving Select mode the scope)
+  const K = CD.inputsKey("set", ["-200:1", "-200:0"]);
+  CD.saveInputs(K, { ...CD.EMPTY_INPUTS, dest: "wan", charPicked: "c-isa" });
+  const kept = CD.loadInputs("set", ["-200:0", "-200:1"]);
+  const moved = CD.loadInputs("set", ["-200:0", "-200:1", "-200:2"]);
+  CD.clearInputs({ key: K });
+  check("(r) the H4 store: dest + For kept under the set's key (collapse / reopen), carried to a changed set; Open clears the key; EMPTY_INPUTS.dest null", [[kept?.dest, kept?.charPicked], [moved?.dest, moved?.charPicked], CD.loadInputs("set", ["-200:0", "-200:1"]), CD.EMPTY_INPUTS.dest], [["wan", "c-isa"], ["wan", "c-isa"], null, null]);
+
+  // the set bar per the rule (§4.1)
+  const tools = h(TS.ToolsTrending, { n: 7, ids: "a\nb", onSave: noop, onDownload: noop, busy: false });
+  const sb = renderToStaticMarkup(h(TS.ActionSetBar, { n: 7, hidden: 0, allN: 225, title: "7 reels", onSelectAll: noop, onClear: noop, tools, canDo: true, onDo: noop, onDone: noop }));
+  check("(r) §4.1 the set bar: the selection pill (Select all 225 · '7 selected' titled '7 reels' · Clear the selection) · the tools pill (Save to a collection · Download 7 originals · Copy 7 ids) · Do in the Studio (titled, no price) · Done (Leave Select mode)", strip(sb),
+    '<div class="tr-acts" data-setbar="true"><div class="tr-pill" role="group" aria-label="The selection" data-sel-pill="true"><button type="button" class="ib sq" aria-label="Select all 225" title="Select all 225" aria-disabled="false" data-select-all="true"></button><span class="n" title="7 reels" data-sel-line="true">7 selected</span><button type="button" class="ib sq x" aria-label="Clear the selection" title="Clear the selection" data-clear="true"></button></div><div class="tr-pill" role="group" aria-label="Do with the selection" data-tools="true"><button type="button" class="ib" aria-label="Save to a collection" title="Save to a collection" aria-disabled="false" data-set-save="true"></button><button type="button" class="ib" aria-label="Download 7 originals" title="Download 7 originals" aria-disabled="false" data-set-download="true"></button><button type="button" class="ib" aria-label="Copy 7 ids" title="Copy 7 ids" aria-disabled="false" data-copy-ids="true"></button></div><button type="button" class="tr-do" aria-disabled="false" title="Pick where they go: Wan 3.0, Seedance 2.5, Image or Carousel" data-do-studio="true">Do in the Studio</button><button type="button" class="tr-quiet" title="Leave Select mode" data-select-done="true">Done</button></div>');
+  const icons = [...sb.matchAll(/<svg width="(\d+)" height="\d+" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="([\d.]+)"/g)].map((m) => `${m[1]}/${m[2]}`);
+  check("(r) one icon set: select all 15 · × 13 (stroke 2) · the tools 16 at stroke 1.8 · the Studio glyph 14; no '…', no '$', no underline class", [icons, /…|\$|class="ln"/.test(sb)], [["15/1.8", "13/2", "16/1.8", "16/1.8", "16/1.8", "14/1.8"], false]);
+  check("(r) the drawn paths: folder-plus, download, copy, the Studio frame + play", [
+    sb.includes('d="M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z M12 10.5v5 M9.5 13h5"'), sb.includes('d="M12 4v11 M7 10l5 5 5-5 M5 20h14"'), sb.includes('d="M9 9h11v11H9z M5 15H4V4h11v1"'),
+    sb.includes('<path d="M3.5 5h17v14h-17z"></path><path d="M10 9.5v5l4.2-2.5z" fill="currentColor"></path>'), sb.includes('d="M8 8h12v12H8z M4 16V4h12 M11 14l2 2 4-4"'),
+  ], [true, true, true, true, true]);
+  const off = strip(renderToStaticMarkup(h(TS.ActionSetBar, { n: 0, hidden: 0, allN: 0, title: "", onSelectAll: noop, onClear: noop, tools: h(TS.ToolsTrending, { n: 0, ids: "", onSave: noop, onDownload: noop, busy: false }), canDo: false, onDo: noop, onDone: noop })));
+  check("(r) nothing selected: Do in the Studio off (aria-disabled — .4 in the css), the tools off, the hint in the pill; a filter hiding some: '3 selected · 1 hidden'; a download running: off + aria-busy", [
+    /class="tr-do" aria-disabled="true"/.test(off), (off.match(/class="ib" [^>]*aria-disabled="true"/g) ?? []).length, />Click reels to select them</.test(off), PM.selLineOf(3, 1),
+    /aria-label="Download 7 originals" title="Download 7 originals" aria-disabled="true" aria-busy="true"/.test(renderToStaticMarkup(h(TS.ToolsTrending, { n: 7, ids: "a", onSave: noop, onDownload: noop, busy: true }))),
+  ], [true, 3, true, "3 selected · 1 hidden", true]);
+  check("(r) one: 'Download 1 original' · 'Copy 1 id'", [PM.PANEL_COPY.download(1), PM.PANEL_COPY.copyIds(1)], ["Download 1 original", "Copy 1 id"]);
+  // SR3 follow-up: Download takes posts too (every file) — the copy route's calls stay ≤ 8 items and ≤ 60 files
+  const dl = (n: number, post = false, files = 1) => Array.from({ length: n }, (_, i) => ({ id: `x${post ? "p" : "r"}${i}`, post, files }));
+  check("(r) Download's calls: 10 reels → 8 + 2; 7 posts of 20 files → 3 + 3 + 1 (≤ 60 files); 2 posts of 30 + a reel (one file whatever it says) → 2 + 1 (the 61st file waits)", [
+    downloadChunksOf(dl(10)).map((c) => c.length), downloadChunksOf(dl(7, true, 20)).map((c) => c.length), downloadChunksOf([...dl(2, true, 30), ...dl(1, false, 99)]).map((c) => c.length), downloadChunksOf([]).length,
+  ], [[8, 2], [3, 3, 1], [2, 1], 0]);
+  const sv = strip(renderToStaticMarkup(h(TS.ToolsSaved, { n: 9, ids: "a", idsN: 7, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: PM.PANEL_COPY.removeHere(9) })));
+  check("(r) Saved's tools (SR3's words): Move to a collection · Download 9 originals · Copy 7 ids (the entries) · Remove 9 from this collection (All saved: from Saved)", [
+    [...sv.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]), PM.PANEL_COPY.removeSaved(9),
+  ], [["Move to a collection", "Download 9 originals", "Copy 7 ids", "Remove 9 from this collection"], "Remove 9 from Saved"]);
+  const pb = strip(renderToStaticMarkup(h(TS.PhoneActionBar, { tools: h(TS.ToolsTrending, { phone: true, n: 3, ids: "a", onSave: noop, onDownload: noop, busy: false }), canDo: true, onDo: noop })));
+  check("(r) the phone's bar (390): the tools as 44 × 48 icon buttons (.sec) + the black Do in the Studio (no price); Saved's leaves Copy ids out", [
+    pb, [...strip(renderToStaticMarkup(h(TS.ToolsSaved, { phone: true, n: 2, ids: "a", idsN: 2, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: "Remove 2 from Saved" }))).matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]),
+  ], [
+    '<div class="hl-abar tr-abar" role="toolbar" aria-label="Select" data-sel-bar="true"><span class="hl-glass up" aria-hidden="true"></span><button type="button" class="sec" aria-label="Save to a collection" title="Save to a collection" aria-disabled="false" data-set-save="true"></button><button type="button" class="sec" aria-label="Download 3 originals" title="Download 3 originals" aria-disabled="false" data-set-download="true"></button><button type="button" class="sec" aria-label="Copy 3 ids" title="Copy 3 ids" aria-disabled="false" data-copy-ids="true"></button><button type="button" class="pri do" aria-disabled="false" title="Pick where they go: Wan 3.0, Seedance 2.5, Image or Carousel" data-do-studio="true"><span class="t">Do in the Studio</span></button></div>',
+    ["Move to a collection", "Download 2 originals", "Remove 2 from Saved"],
+  ]);
+
+  // the panel rendered
+  const pchars = [{ id: "c-elena", name: "Elena/Valentine", avatar: "https://storage.realstagram.ai/e.jpg" }, { id: "c-isa", name: "Isabelle", avatar: null }];
+  // (React 19 hoists an image preload link into static markup — not the panel's own markup)
+  const panel = (o: Record<string, unknown> = {}) =>
+    renderToStaticMarkup(h(SP.StudioPanelView, { v: v7, chars: pchars, charId: "c-elena", canOpen: true, onPick: noop, onChar: noop, onCollapse: noop, onExpand: noop, onOpen: noop, ...o })).replace(/<link rel="preload"[^>]*\/>/g, "");
+  const pd = panel();
+  check("(r) §4.2 the panel: the aside, the collapse button (aria 'Collapse', title 'Collapse — your settings stay'), the title over the sub", [
+    /^<aside class="tp-panel" aria-label="Do in the Studio" data-studio-panel="true"><div class="tp-head"><button type="button" class="tp-ib" aria-label="Collapse" title="Collapse — your settings stay" data-collapse="true"><svg[^>]*><path d="M6 6l6 6-6 6 M13 6l6 6-6 6"><\/path><\/svg><\/button><span class="tx"><span class="t">Do 7 in the Studio<\/span><span class="s">7 reels from Trending<\/span><\/span><\/div>/.test(pd),
+  ], [true]);
+  check("(r) Where they go: a radiogroup of four radios — Wan 3.0 checked; the greyed aria-disabled; the door's pictures; the lines", [
+    /<span class="tp-lab">Where they go<\/span><div class="tp-dests" role="radiogroup" aria-label="Where they go">/.test(pd),
+    [...pd.matchAll(/<button type="button" role="radio" aria-checked="(true|false)" aria-disabled="(true|false)" class="tp-dest (\w+)" data-dest="(\w+)"><img src="([^"]+)" alt=""\/><span class="tx"><span class="n">([^<]+)<\/span><span class="(l(?: strong)?)">([^<]+)</g)].map((m) => [m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]]),
+  ], [true, [
+    ["true", "false", "picked", "wan", "/studio/door/wan.webp", "Wan 3.0", "l", "Copies each reel. Opens them lined up in bulk."],
+    ["false", "true", "greyed", "seedance", "/studio/door/seedance.webp", "Seedance 2.5", "l", "Takes no reel. It makes originals from templates."],
+    ["false", "true", "greyed", "image", "/studio/door/image.webp", "Image", "l", "Takes photos, not reels."],
+    ["false", "true", "greyed", "carousel", "/studio/door/carousel.webp", "Carousel", "l", "Takes posts, not reels."],
+  ]]);
+  check("(r) For: the character chips (radios, the avatar or the blank), Elena checked; the line; the footer — Open 7 in the Studio + the arrow, the note; no '$', no outfit", [
+    /<span class="tp-lab">For<\/span><div class="tp-chars" role="radiogroup" aria-label="For which character"><button type="button" role="radio" aria-checked="true" class="tp-char on" data-char="c-elena"><img src="[^"]+" alt=""\/>Elena\/Valentine<\/button><button type="button" role="radio" aria-checked="false" class="tp-char" data-char="c-isa"><span class="av"><\/span>Isabelle<\/button><\/div><\/section>/.test(pd),
+    pd.includes(`<span class="tp-line">${v7.explain}</span>`),
+    /<div class="tp-foot"><button type="button" class="tp-open" aria-disabled="false" data-open-studio="true">Open 7 in the Studio<svg[^>]*><path d="M5 12h14 M13 6l6 6-6 6"><\/path><\/svg><\/button><span class="tp-note">Nothing is paid here\. Each reel shows its price in the Studio\.<\/span><\/div><\/aside>$/.test(pd),
+    /\$|[Oo]utfit/.test(pd.replace(v7.explain, "")),
+  ], [true, true, true, false]);
+  check("(r) the mixed panel: the Wan line strong; no characters yet (null) → For waits empty; none ([]) → no For", [
+    /data-dest="wan"><img[^>]*\/><span class="tx"><span class="n">Wan 3\.0<\/span><span class="l strong">Opens the 5 reels in bulk\. Leaves out 2 posts\.<\/span>/.test(panel({ v: vm })),
+    /tp-chars" role="radiogroup" aria-label="For which character"><\/div>/.test(panel({ chars: null })), /tp-chars/.test(panel({ chars: [] })),
+  ], [true, true, false]);
+  check("(r) §4.4 collapsed: the dock — expand (aria + title 'Open the panel again'), the picture, 'Wan 3.0 · 7 reels' over 'for Elena/Valentine', Open in the Studio", strip(panel({ collapsed: true })),
+    '<div class="tp-dock" role="region" aria-label="Do in the Studio, collapsed" data-studio-dock="true"><button type="button" class="tp-ib" aria-label="Open the panel again" title="Open the panel again" data-expand="true"></button><img class="pic" src="/studio/door/wan.webp" alt=""/><span class="tx"><span class="t">Wan 3.0 · 7 reels</span><span class="s">for Elena/Valentine</span></span><button type="button" class="go" aria-disabled="false" data-open-studio="true">Open in the Studio</button></div>');
+  const ph = panel({ phone: true });
+  check("(r) the phone (not drawn): the shell's bottom sheet — the title, Done reads 'Collapse', the sub, the same body (short names), Open; collapsed on the phone draws nothing", [
+    /<section class="hl-sheet" aria-label="Do 7 in the Studio">[\s\S]*<span class="t">Do 7 in the Studio<\/span><button type="button" class="done">Collapse<\/button>/.test(ph), /<button type="button" class="hl-sheet-scrim" aria-label="Collapse — your settings stay"><\/button>/.test(ph),
+    /<div class="tp-psheet" data-studio-panel="phone"><span class="tp-psub">7 reels from Trending<\/span>/.test(ph), />Elena<\/button>/.test(ph), /class="tp-pfoot"><button type="button" class="tp-open"/.test(ph), panel({ phone: true, collapsed: true }),
+  ], [true, true, true, true, true, ""]);
+
+  // the CSS values (§1.2 §4.1 §4.2 §4.4)
+  const css = readFileSync("src/components/trending/panel/panel.css", "utf8");
+  const tcss = readFileSync("src/components/trending/trending.css", "utf8");
+  // SR3 follow-up repin: the denser glass is a hairline token, --m-panel-2 (light .92 / dark .86), next to --m-lift; round
+  // 10's --m-panel stays as it was
+  const hcss = readFileSync("src/app/hairline.css", "utf8");
+  check("(r) the CSS: the panel 360 at right 0 / top 48 / bottom 0 over the grid; --m-panel-2 (light .92, dark .86 — hairline.css) on the panel and the dock with the blur; the dock 392 × 64 at right 16 / bottom 16; the pills, the 30 × 26 buttons, hover --m-glass-3, Do off at .4", [
+    css.includes(".tp-panel{position:fixed;right:0;top:48px;bottom:0;width:360px;"), [/--m-panel-2:rgba\(250,250,252,\.92\);/.test(hcss), /--m-panel-2:rgba\(34,34,40,\.86\);/.test(hcss), /--m-panel:rgba\(250,250,252,\.8\);/.test(hcss), /--m-panel:rgba\(34,34,40,\.62\);/.test(hcss), (css.match(/background:var\(--m-panel-2\)/g) ?? []).length, /--m-panel:/.test(css)],
+    css.includes("-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);"), css.includes(".tp-dock{position:fixed;right:16px;bottom:16px;z-index:30;width:392px;height:64px;"),
+    css.includes(".tp-dest img{width:44px;height:78px;flex:none;border-radius:3px;object-fit:cover;box-shadow:var(--m-lift);"), css.includes(".tp-dest.picked{background:var(--m-glass-3);box-shadow:0 0 0 2px var(--m-ink)}"), css.includes(".tp-dest.greyed img{opacity:.35}"),
+    tcss.includes(".tr-pill{height:30px;flex:none;box-sizing:border-box;padding:0 2px;border-radius:6px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);"),
+    tcss.includes(".tr-root .tr-pill .ib{appearance:none;width:30px;height:26px;"), tcss.includes(".tr-pill .ib:hover{background:var(--m-glass-3)}"), tcss.includes(".tr-do[aria-disabled=\"true\"]{opacity:.4;cursor:default}"),
+    /#[0-9a-f]{3,6}\b/i.test(css),
+  ], [true, [true, true, true, true, 2, false], true, true, true, true, true, true, true, true, true, false]);
+
+  // the wiring (the sources)
+  const tp = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
+  const sp = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  // SR3 follow-up repin (2026-10-31): the library takes the same bar; the set Copy sheet, its price and the toast are gone
+  check("(r) Trending (the tab AND a library): ActionSetBar + PhoneActionBar, Do in the Studio opens the panel (src trending), Open ends Select mode and goes; a library's tools add Recreate; no set Copy sheet, no price, no Queued toast; the tab picks posts (libraryPick)", [
+    /<ActionSetBar\s/.test(tp), /<PhoneActionBar tools=\{toolsOf\(true\)\}/.test(tp), /onDo=\{openPanel\}/.test(tp), /<StudioPanel\s+shape=\{shape\}\s+src="trending"/.test(tp),
+    /onOpened=\{\(href\) => \{\s*endSelect\(\);\s*router\.push\(href\);\s*\}\}/.test(tp), /\.\.\.\(libSel \? \{ recreate: \{ posts: rset\.posts\.length, onClick: openRecreate \} \} : \{\}\)/.test(tp),
+    /<CopySheet|useSetPrice|QueuedToast|onQueued|<SetBar\b|<PhoneSelBar\b|ruleBar/.test(tp), /const pick = libraryPick;/.test(tp), /pick: pick\(r\),/.test(tp), tp.includes('import "@/components/trending/panel/panel.css";'),
+  ], [true, true, true, true, true, true, false, true, true, true]);
+  check("(r) Saved: ActionSetBar + the phone's PhoneActionBar, the panel (src saved); no set Copy sheet, no price, no Queued toast", [
+    /<ActionSetBar\s/.test(sp), /<PhoneActionBar\s/.test(sp), /<StudioPanel\s+shape=\{shape\}\s+src="saved"/.test(sp), /<CopySheet|useSetPrice|QueuedToast|onQueued/.test(sp), sp.includes('import "@/components/trending/panel/panel.css";'),
+  ], [true, true, true, false, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

@@ -427,7 +427,14 @@ migration `supabase/phase-bf-copies-on-demand.sql`.
     re-queues every pending row at 05:00 UTC. That includes the ≈ 25 750 pending library rows, with no cap. Apply
     phase-bf (it moves them to lazy, which the old walk does not queue) or deploy the task before the next 05:00 UTC.
 
-## The hub (H2, 2026-10-14) — Copy this reel, Queue (the outfit pick retired 2026-10-29, AN1)
+## The hub (H2, 2026-10-14) — Copy this reel, Queue (the outfit pick retired 2026-10-29, AN1) — the Copy sheet: one reel, from the lightbox
+**Since SR3 (Studio round 11, 2026-10-31): the Copy sheet is ONE REEL, FROM THE LIGHTBOX** (`Copy this reel… ≈ $x`, 360 in
+the rail, Queue → `POST /api/trending/copy-run` — all unchanged). A set on the Trending tab (and on Saved) goes through
+the Studio panel instead (below, "The set bar and the Studio panel"); `Queue` for a set is retired (BRIEF decision 8) — on
+the Trending tab, a profile's library (SR3 follow-up) and Saved. The sheet's set mode is REMOVED from `CopySheet.tsx` (the
+rows, Remove from the set, Queue the first N, the queued-set line, the `page` placement for it; `copySheet.css`'s row rules),
+and so are the set bar's `Copy n reels… ≈ $x`, `useSetPrice` and the `Queued` toast. The one-reel sheet renders byte for
+byte as before. What follows describes the sheet as built in H2 (the set parts are history).
 Spec: `design/handoff-trending-2026-10-14/CHANGES.md` §4 §5 §8 (direction A); plan `docs/TRENDING_HUB_PLAN.md`; brief +
 notes + patch `opus5-changes/2026-10-14-trending-hub/h2/`. Pure model: `src/components/trending/copy/copyModel.ts`
 (the copy table verbatim, the modes → the run item, the price, the states); golden `npm run trending:copy-golden`.
@@ -487,6 +494,63 @@ notes + patch `opus5-changes/2026-10-14-trending-hub/h2/`. Pure model: `src/comp
   `useCopyData.choicesOf`), then the owner's; its price line is the engine's dry run folded on the reels' seconds
   (an 11 s reel: `Seedance 2.5 · 11 s × $0.30` $3.31 · the Gemini lines ≈ $0.30 estimated, ≈ $0.13 measured); a reel over 30 s is
   trimmed to its first 30 s.
+
+## The set bar and the Studio panel (SR3, Studio round 11, 2026-10-31)
+Spec: the designer's round 11 — `design/2026-10-31-saturday-studio-brief/handoff/studio-round-11/` CHANGES §4 (screens 20–23),
+`RULE-actions.md` (screen 40: "actions are buttons, not underlined text"); the brief
+`opus5-changes/2026-10-31-studio-round-11/BRIEF.md` decisions 7, 8, 11, 13. Log: `docs/changes/2026-10-31-studio-round-11.md`
+"SR3". Pure model `src/components/trending/panel/panelModel.ts` (the words, the set's shape, the lines, Open's address);
+golden `npm run trending:ui-golden` (r).
+- **The set bar** (Select mode on the Trending tab; `TrendingSelect` `ActionSetBar`, the right end of header row 1, gap 8):
+  the **selection pill** (30 high, `--m-glass-2` + the `--m-edge-2` ring, radius 6): the select-all icon button (26 × 26,
+  `aria-label` + title `Select all 225`) · `7 selected` (12.5/600 tabular; its title the set in words — `7 reels`; a filter
+  hiding some: `7 selected · 1 hidden`) · × (`Clear the selection`, `--m-mute` — Clear = Done since SP1); the **tools pill**
+  (30 × 26 icon buttons, 16 px, stroke 1.8, one icon set, hover `--m-glass-3`; tooltip = aria-label, full words with the
+  count): **Save to a collection** (folder-plus → the folder picker) · **Download 7 originals** · **Copy 7 ids** (the tick
+  and `Copied` for 1.4 s); **Do in the Studio** — the only black button (the Studio glyph, no price — nothing is paid until
+  the Studio; title `Pick where they go: Wan 3.0, Seedance 2.5, Image or Carousel`; off at .4 when nothing can go) · **Done**
+  (quiet, title `Leave Select mode`). Replaced: the underlined `Select all · Clear · Save to… · Copy ids` and `Copy n
+  reels… ≈ $x` (+ `useSetPrice`, removed). **A profile's library** (SR3 follow-up) draws the same bar; its tools pill adds
+  AR3's **Recreate** as an icon (the picture glyph; tooltip `Recreate 2 posts with Qwen`, off as `Recreate posts with Qwen`
+  with no post) — it opens RecreateSheet as before (priced there, not on the bar); the phone gives it Copy ids' room.
+- **Download n originals** (`useTrendingDownload`, new — the Trending tab had no set download): our copy of each reel's
+  video / each post's every file (`POST /api/trending/copy { items }`, ≤ 8 items and ≤ 60 files a call; free, reused, byte
+  for byte), then one file directly or a zip made in the browser (`zip.ts zipFiles`, `trending-originals-<date>.zip`); off +
+  aria-busy while it runs; Select mode stays on. (DL1's server zip takes saved reels only.)
+- **Known limit:** that zip is built in the browser's memory — about 1.2 GB at most (`zipFiles` refuses past it: "export
+  fewer items at a time"); a large Select all (hundreds of reels) can hit it.
+- **The phone (390, not drawn):** `PhoneActionBar` — the tools as 44 × 48 outline icon buttons + the black `Do in the Studio`
+  (flex 1, 48, its glyph); the summary line keeps `{n} selected` · Select all · Done (Clear left the bar — it was Done).
+- **The Studio panel** (`trending/panel/StudioPanel.tsx`, `panel.css`; `Do in the Studio` opens it): where the Copy sheet
+  sat — right 0, top 48, bottom 0, 360 wide, over the grid (no reflow), on round 11's denser glass **`--m-panel-2`**
+  (hairline.css, next to `--m-lift`: light rgba(250,250,252,.92) · dark rgba(34,34,40,.86); round 10's `--m-panel` stays the
+  popovers') with `blur(40px) saturate(1.8)`.
+  Header 64: the collapse glyph (`Collapse — your settings stay`) · `Do 7 in the Studio` over `7 reels from Trending` (a
+  mixed set: `5 reels and 2 posts, from Trending`). **Where they go**: a 2 × 2 `radiogroup` — Wan 3.0 · Seedance 2.5 ·
+  Image · Carousel, each the door's picture (`/studio/door/<mode>.webp`, 44 × 78, `--m-lift`), its name and one line;
+  picked (`--m-glass-3`, a 2 px ink ring) / can be picked / greyed (`aria-disabled`, the picture at .35, the name
+  `--m-faint`, the line says why). The rule (§4.3): a reel goes only to Wan 3.0, a photo (Saved's picture) to Image, a post
+  to Carousel; Seedance takes none (it makes originals from templates); the kind with the most entries decides (ties: Wan
+  3.0, Image, Carousel) and only its destination can be picked; the others say how many of the set are what. **For**: the
+  Copy sheet's character chips (34 high, a 26 px avatar; default: the set's For character when shared, else the
+  Character filter, else the last used, else the first). The line: `Opens Wan 3.0 with the 7 reels lined up in bulk. Her
+  pictures, the outfit, a note and the settings are set there, each reel shows its price, and nothing runs until you press
+  Run.` Footer: `Open 7 in the Studio →` (black, full width, 40; a part of the set: `Open 5 reels in the Studio`) +
+  `Nothing is paid here. Each reel shows its price in the Studio.` No outfit, no price, no batch here.
+- **Collapsed** (§4.4): a bar at right 16, bottom 16, 392 × 64 — expand (`Open the panel again`) · the destination's 27 × 48
+  picture · `Wan 3.0 · 7 reels` over `for Elena/Valentine` · `Open in the Studio` (black, 34). The set bar stays usable.
+  Esc collapses an open panel; Esc again leaves Select mode.
+- **The picks persist** in the H4 store (`useCopyData` — `dest` added to `SheetInputs`, with `charPicked`) under the set's key
+  (`set:<ids sorted>`): collapse and reopen, or change the set, and they are as left; **Open** clears that key, ends Select
+  mode and goes — **Wan 3.0**: `/studio/wan?reels=<ids in the set's order>&for=<character>&src=trending` (the bulk — SR4;
+  one reel: `/studio/wan?reel=<id>&for=` — the single screen); **Image / Carousel**: ONE photo / post
+  (`/studio/image?photo=trending:<id>[#n]`, `/studio/carousel?photo=trending:<id>`) — a set of several opens the first
+  this round (the line: `One post at a time for now: opens the first of the 3.`).
+- **The phone:** the panel's body in the shell's bottom sheet (its Done reads `Collapse`; the picks stay); no collapsed bar.
+- **The Trending tab picks posts too** (SR3 follow-up — the handoff's screen 22 is a mixed set from Trending): Select takes
+  what a library takes (`recreateModel.libraryPick`: a reel with its video, a post whose slide 1 is a picture; a post opening
+  on a video stays unpickable) — the hover box, the hold, the paint and Select all follow; a mixed set reads `5 reels and 2
+  posts, from Trending` and Wan 3.0 leaves the posts out. Saved adds pictures and outputs (docs/SAVED.md).
 
 ## Account types (AT1, 2026-10-16)
 The agency's spec, verbatim: `docs/agency/ACCOUNT_TYPES_SPEC_2026-10-16.md`. Brief, notes and patch:
@@ -551,7 +615,8 @@ no row (Carousel mode takes a picture). A highlight's story: as before.
 rows, nothing copied; a saved reel's tile wears a bookmark (the answers' `saved` count). The tab, the picker, the MCP: docs/SAVED.md.
 **PI1 (2026-10-28):** on a post's slide Save to… offers **This picture** (default) · **Whole post** — a picture saves by
 itself as `<id>#<n>` (1-based), its own pointer; the bookmark counts the folders holding the post or any picture of it.
-Trending's grid still picks whole posts (on a profile's Posts) and reels only — a single picture is saved from the lightbox.
+Trending's grid picks whole posts (a profile's Posts; since SR3 the Trending tab too) and reels — a single picture is saved
+from the lightbox.
 Recreate keeps its slide-1 rule.
 
 ## Recreate (AR3, 2026-10-24)
@@ -559,6 +624,9 @@ Daniel: "when you go on profiles … a bunch of posts … select multiple … re
 be using this but it just needs to be an option." Brief + notes + patch: `opus5-changes/2026-10-24-adam-review/` (BRIEFS.md
 "AR3", `ar3/`). No designer round — Hairline's own parts (the set bar, the Copy sheet's material). Walk:
 `design/showcase/ar3-walk.mjs` (dry run only), shots `design/showcase/ar3/`.
+**SR3 follow-up (2026-10-31):** the library's bar is the rule's (above, "The set bar and the Studio panel"): Recreate is an
+icon in its tools pill (`Recreate 2 posts with Qwen`), `Copy … reels` and its price are gone (the set goes through the Studio
+panel), and the Trending tab picks picture-first posts too. The bullets below are AR3 as built.
 - **Select on a profile's Posts.** A library's Select mode now works on Reels AND Posts with ONE selection per library
   (Reels ↔ Posts keeps it; Highlights leaves the mode). A post is pickable when its slide 1 is a picture
   (`recreateModel.recreatable` — a post opening on a video, or with no media, is dimmed); the Trending tab's rule is

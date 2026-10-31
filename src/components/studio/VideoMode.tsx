@@ -196,7 +196,7 @@ const NO_RATE: RateInfo = { rate: null, quote: null };
 const RATES = new Map<string, RateInfo>();
 /** the model's rate at the resolution from the run route's dry run (nothing run, nothing spent — QP1: its model step
  *  quoted on the user's key), cached per workflow + resolution + character; until it answers, studioView.FALLBACK_RATE */
-function useRate(m: StudioModel, resolution: string, characterId: string | null): RateInfo {
+export function useRate(m: StudioModel, resolution: string, characterId: string | null): RateInfo {
   const key = `${m.workflow}|${resolution}|${characterId ?? ""}`;
   const [r, setR] = useState<Rate>({ key, info: RATES.get(key) ?? null });
   useEffect(() => {
@@ -666,12 +666,23 @@ function ExtrasSection({ v, phone }: { v: V; phone: boolean }) {
   );
 }
 
-function NoteSection({ v, phone }: { v: V; phone: boolean }) {
+function NoteSection({ v, phone, tag = null }: { v: V; phone: boolean; tag?: string | null }) {
+  const label = (
+    <label htmlFor={`sv-note${phone ? "-p" : ""}`} className="sv-hd l">
+      {STUDIO_COPY.note}
+    </label>
+  );
   return (
     <section className="sv-sec last" data-section="note">
-      <label htmlFor={`sv-note${phone ? "-p" : ""}`} className="sv-hd l">
-        {STUDIO_COPY.note}
-      </label>
+      {/* round 11 (SR4 — CHANGES §3.6): a bulk reel's own note carries `Only this reel` on the label row */}
+      {tag ? (
+        <div className="sv-hd row">
+          {label}
+          <span className="sv-own" data-only-this-reel="note">{tag}</span>
+        </div>
+      ) : (
+        label
+      )}
       <input
         id={`sv-note${phone ? "-p" : ""}`}
         className="sv-input"
@@ -686,13 +697,18 @@ function NoteSection({ v, phone }: { v: V; phone: boolean }) {
   );
 }
 
-function InputsPane({ v, phone, onPickClip }: { v: V; phone: boolean; onPickClip: (anchor: HTMLElement | null) => void }) {
+/** round 11 (SR4 — CHANGES §6): a reel opened from the bulk — the band at the top of the inputs (bulk/BulkBand) and the
+ *  inputs it has of its own (each carries `Only this reel`, §3.6) */
+export type VideoBulkProps = { band: ReactNode; own: Partial<Record<"pics" | "outfit" | "background" | "props" | "note", boolean>>; tag: string };
+function InputsPane({ v, phone, onPickClip, bulk = null }: { v: V; phone: boolean; onPickClip: (anchor: HTMLElement | null) => void; bulk?: VideoBulkProps | null }) {
   const { d, n } = v;
   const wan = v.m.key === "wan";
   // AN1: her ★ default outfit until the row is changed; round 11: × = no outfit picture (Own clothes and None are one)
   const now = St.outfitNow(d);
+  const own = (k: keyof VideoBulkProps["own"]) => (bulk?.own[k] ? bulk.tag : null);
   return (
     <>
+      {bulk?.band}
       <ClipSection v={v} phone={phone} onPick={onPickClip} />
       <section className="sv-sec" data-section="character">
         {phone ? (
@@ -712,6 +728,7 @@ function InputsPane({ v, phone, onPickClip }: { v: V; phone: boolean; onPickClip
             onToggle={St.toggleHerPicture}
             addLibrary={St.herPictureFromLibrary}
             upload={St.herPictureUpload}
+            tag={own("pics")}
           />
         ) : (
           <>
@@ -722,7 +739,7 @@ function InputsPane({ v, phone, onPickClip }: { v: V; phone: boolean; onPickClip
           </>
         )}
       </section>
-      <OutfitRow hasCharacter={!!v.c} outfit={now.outfit} isDefault={now.isDefault} token={wan ? (n?.outfit ?? null) : v.toks.outfit} onLibrary={St.openOutfits} onNone={St.outfitNone} />
+      <OutfitRow hasCharacter={!!v.c} outfit={now.outfit} isDefault={now.isDefault} token={wan ? (n?.outfit ?? null) : v.toks.outfit} onLibrary={St.openOutfits} onNone={St.outfitNone} tag={own("outfit")} />
       {!wan && <ExtrasSection v={v} phone={phone} />}
       {wan && (
         <BackgroundPropsRows
@@ -735,9 +752,11 @@ function InputsPane({ v, phone, onPickClip }: { v: V; phone: boolean; onPickClip
           onProps={St.propFromLibrary}
           onPropLabel={St.setPropLabel}
           onPropRemove={St.removeProp}
+          backgroundTag={own("background")}
+          propsTag={own("props")}
         />
       )}
-      <NoteSection v={v} phone={phone} />
+      <NoteSection v={v} phone={phone} tag={own("note")} />
     </>
   );
 }
@@ -1241,7 +1260,7 @@ function useRowsLanding(v: V): void {
 // ── the mode ──────────────────────────────────────────────────────────────────────────────────────────────────────
 /** round 11 (the brief's SR1 §2 contract): `model` — the route's (/studio/wan → "wan", /studio/seedance → "seedance");
  *  there is no Model switch. Default Wan 3.0. */
-export default function VideoMode({ phone, model = "wan" }: { phone: boolean; model?: StudioKey }) {
+export default function VideoMode({ phone, model = "wan", bulk = null }: { phone: boolean; model?: StudioKey; bulk?: VideoBulkProps | null }) {
   const v = useVideo(model);
   // the draft follows the mode (a fresh /studio/seedance draft starts as Wan's; a draft from before round 11 may hold the
   // other model) — after the page's begin() has read it, so its model is checked on every change
@@ -1298,7 +1317,7 @@ export default function VideoMode({ phone, model = "wan" }: { phone: boolean; mo
           </div>
         </div>
         <div className="sv-pmain" data-pane-body={pane}>
-          {pane === "inputs" && <InputsPane v={v} phone onPickClip={openPicker} />}
+          {pane === "inputs" && <InputsPane v={v} phone onPickClip={openPicker} bulk={bulk} />}
           {pane === "prompt" && (
             <>
               {v.status.kind === "prepared" ? <PreparedLine v={v} phone /> : <StatusBlock v={v} phone />}
@@ -1349,7 +1368,7 @@ export default function VideoMode({ phone, model = "wan" }: { phone: boolean; mo
   return (
     <div className={`sv-panes${stageHasTwo(stage) ? " two" : ""}`} data-studio="video" data-panes={stageHasTwo(stage) ? "two" : "one"}>
       <aside className="sv-in" aria-label="Inputs">
-        <InputsPane v={v} phone={false} onPickClip={openPicker} />
+        <InputsPane v={v} phone={false} onPickClip={openPicker} bulk={bulk} />
       </aside>
       <main className="sv-mid" aria-label={STUDIO_COPY.prompt}>
         <PromptPane v={v} />

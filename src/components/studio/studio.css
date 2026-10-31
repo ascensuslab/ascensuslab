@@ -883,3 +883,132 @@
   .sv-status.phone .lk{padding-left:0;gap:6px 16px;font-size:13px}
   .sv-status.phone .sv-rv{height:32px}
 }
+
+/* ── Wan 3.0 bulk (round 11, SR4 2026-10-31 — CHANGES §5, §6; Wan-Bulk.dc.html / Wan-Queue.dc.html's values; bulk/*) ────
+   Two panes under the mode row: FOR ALL THE REELS 360 (the single screen's inputs — .sv-in) ∣ THE REELS (the header, the
+   status line, the table 18 · 16 · 36 · 160 · 1fr · 190 · 124 · 128, the footer). A reel opened from the bulk is the single
+   screen with the band at the top of its inputs. Colours are the Hairline tokens; the spec's literals are the clips' and
+   pictures' black / white backs (as .sv-cliptile, the outfit's white), the dashed slot's #cc9a00 at 70 % and the band's
+   7 px #ffcc00 dot. Phone (BRIEF decision 11 — not drawn): tabs Inputs ∣ Reels, a row = clip · name and price · status ·
+   Open ›, the 72 px action bar. */
+.bk{flex:1;min-height:0;display:grid;grid-template-columns:360px minmax(0,1fr)}
+.bk-forall{padding:12px 16px;display:flex;flex-direction:column;gap:3px;background:var(--m-glass);box-shadow:inset 0 -1px 0 var(--m-edge-2)}
+.bk-forall .t{font-size:13px;font-weight:600}
+.bk-forall .l{font-size:12px;line-height:1.4;color:var(--m-mute)}
+.sv-sec.bk-settings{gap:8px}
+.bk-settings .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+.bk-set .l{width:66px}
+.bk-main{min-height:0;min-width:0;display:flex;flex-direction:column}
+.bk-hd{height:52px;flex:none;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 16px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.bk-hd .t{font-size:14px;font-weight:600}
+.bk-hd .c{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.bk-hd .sp{flex:1}
+.bk-status{min-height:40px;flex:none;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:8px 16px;font-size:12px;color:var(--m-mute);box-shadow:inset 0 -1px 0 var(--m-edge)}
+.bk-status>svg{flex:none}
+.bk-status .w{flex:1;min-width:0;line-height:1.4}
+.bk-status .ul{flex:none;color:var(--m-ink);font-weight:500;text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
+.bk-cols,.bk-row{display:grid;grid-template-columns:18px 16px 36px 160px minmax(0,1fr) 190px 124px 128px;column-gap:12px;align-items:center;padding:0 16px}
+.bk-cols{height:32px;flex:none;font-size:11px;font-weight:600;color:var(--m-mute);box-shadow:inset 0 -1px 0 var(--m-edge)}
+.bk-cols .span2{grid-column:span 2}
+.bk-rows{flex:1;min-height:0;overflow:auto}
+.bk-row{height:80px;box-sizing:border-box;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.bk-row:hover,.bk-row.on{background:var(--m-glass)}
+.bk-cb{appearance:none;width:16px;height:16px;padding:0;border:0;border-radius:4px;background:transparent;box-shadow:inset 0 0 0 1.5px var(--m-edge-2);color:var(--m-on-btn);
+  display:flex;align-items:center;justify-content:center;cursor:pointer}
+.bk-cb.on{background:var(--m-btn);box-shadow:none}
+.bk-cb[aria-disabled="true"]{opacity:.3;cursor:default}
+.bk-row .n{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.bk-clip{position:relative;width:36px;height:64px;flex:none;border-radius:2px;overflow:hidden;background:#000}
+.bk-clip video{width:100%;height:100%;object-fit:cover;display:block}
+.bk-clip.wait{background:var(--m-tile)}
+.bk-row .reel,.bk-prow .reel{min-width:0;display:flex;flex-direction:column;gap:2px}
+.bk-row .reel .h,.bk-prow .reel .h{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk-row .reel .m,.bk-prow .reel .m{font-size:11.5px;color:var(--m-mute);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk-row .reel .tr{font-size:11.5px}
+.bk-row.out .bk-clip,.bk-row.out .reel,.bk-prow.out .bk-clip,.bk-prow.out .reel{opacity:.4}
+.bk-row .refs{min-width:0;display:flex;align-items:center;gap:4px;overflow:hidden}
+.bk-row .ref{width:30px;height:40px;flex:none;box-sizing:border-box;border-radius:3px;overflow:hidden;background:#000;box-shadow:var(--m-lift)}
+.bk-row .ref img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;display:block}
+.bk-row .ref.fit{background:#fff}
+.bk-row .ref.fit img{object-fit:contain;object-position:50% 50%}
+.bk-row .ref.none{border:1.5px dashed color-mix(in srgb,#cc9a00 70%,transparent);background:var(--m-mark);box-shadow:none}
+.bk-row .nib{font-size:12px;color:var(--m-faint);white-space:nowrap}
+.bk-row .own{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.bk-row .own .tag{max-width:100%;height:20px;box-sizing:border-box;padding:0 6px;border-radius:3px;background:var(--m-mark);font-size:11.5px;font-weight:500;display:flex;align-items:center}
+.bk-row .own .tag span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk-row .own .all{font-size:12px;color:var(--m-faint)}
+.bk-st{min-width:0;display:flex;align-items:center;gap:7px;font-size:12px}
+.bk-st>svg{flex:none}
+.bk-st .tx{min-width:0;display:flex;flex-direction:column;gap:1px}
+.bk-st .w{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk-st .s{font-size:11px;color:var(--m-mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.bk-st.mute .w{color:var(--m-mute)}
+.bk-st.ink .w{color:var(--m-ink)}
+.bk-st.faint .w{color:var(--m-faint)}
+.bk-st.red .w{color:var(--m-red)}
+.bk-st.b .w{font-weight:600}
+.bk-st .her{width:27px;height:48px;flex:none;box-sizing:border-box;border-radius:2px;overflow:hidden;background:#000;box-shadow:var(--m-lift)}
+.bk-st .her img{width:100%;height:100%;object-fit:cover;display:block}
+.bk-st .her.stub{background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;justify-content:center;color:var(--m-mute)}
+.bk-row .acts{display:flex;align-items:center;justify-content:flex-end;gap:4px}
+.bk-play{appearance:none;width:28px;height:28px;flex:none;padding:0;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  display:flex;align-items:center;justify-content:center;cursor:pointer}
+.bk-play:hover{background:var(--m-btn);color:var(--m-on-btn)}
+.bk-open{height:28px;flex:none;box-sizing:border-box;padding:0 6px 0 10px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;gap:2px;
+  font-size:12px;font-weight:500;white-space:nowrap;text-decoration:none}
+.bk-open:hover{background:var(--m-glass-2)}
+.bk-x{appearance:none;width:28px;height:28px;flex:none;padding:0;border:0;border-radius:6px;background:transparent;color:var(--m-mute);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.bk-x:hover{background:var(--m-glass-2);color:var(--m-ink)}
+.bk-cb:focus-visible,.bk-play:focus-visible,.bk-open:focus-visible,.bk-x:focus-visible,.bk-ticked:focus-visible,.bk-band a:focus-visible{outline:2px solid var(--m-ink);outline-offset:2px}
+.bk-foot{min-height:60px;flex:none;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:10px 72px 10px 16px;box-shadow:inset 0 1px 0 var(--m-edge-2)} /* Fable glue 2026-10-31: room on the right for the floating sound tool (VT2), which sat over Run all */
+.bk-foot .pr{flex:1;min-width:0;font-size:12px;line-height:1.4;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.bk-ticked{appearance:none;height:34px;flex:none;padding:0 12px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-ink);
+  font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px;white-space:nowrap;cursor:pointer}
+.bk-ticked:hover{background:var(--m-glass-2)}
+.bk-ticked .p{font-size:12px;font-weight:500;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.bk-ticked[aria-disabled="true"]{opacity:.4;cursor:default}
+.sv-ol.q[aria-disabled="true"]{opacity:.4;cursor:default}
+.sv-ol.q[aria-disabled="true"]:hover{background:transparent}
+/* §3.6 / §6 `Only this reel` — on an input the opened reel has of its own (18 high, --m-mark, 11 / 600) */
+.sv-own{height:18px;flex:none;box-sizing:border-box;padding:0 5px;border-radius:3px;background:var(--m-mark);color:var(--m-ink);font-size:11px;font-weight:600;
+  display:inline-flex;align-items:center;white-space:nowrap}
+.sv-hd .sv-own{align-self:center}
+/* §6 the band at the top of the opened reel's inputs */
+.bk-band{padding:10px 16px 12px;display:flex;flex-direction:column;gap:9px;background:var(--m-glass);box-shadow:inset 0 -1px 0 var(--m-edge-2)}
+.bk-band .r1{display:flex;align-items:center;gap:6px}
+.bk-band .all{height:28px;padding:0 8px 0 3px;margin-left:-6px;border-radius:6px;display:flex;align-items:center;gap:2px;font-size:12.5px;font-weight:600;text-decoration:none}
+.bk-band .all:hover,.bk-band .nav:hover{background:var(--m-glass-2)}
+.bk-band .sp{flex:1}
+.bk-band .c{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.bk-band .nav{width:28px;height:28px;flex:none;box-sizing:border-box;border-radius:6px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;justify-content:center}
+.bk-band .tiles{display:flex;gap:4px;padding:2px;margin:-2px;overflow-x:auto;scrollbar-width:none}
+.bk-band .tiles::-webkit-scrollbar{display:none;width:0;height:0}
+.bk-band .t{position:relative;width:36px;height:64px;flex:none;border-radius:2px;overflow:hidden;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.bk-band .t.on{box-shadow:0 0 0 2px var(--m-ink)}
+.bk-band .t img{width:100%;height:100%;object-fit:cover;display:block}
+.bk-band .t.out img{opacity:.35}
+.bk-band .t .dot{position:absolute;right:3px;top:3px;width:7px;height:7px;border-radius:50%;background:#ffcc00;box-shadow:0 0 0 1.5px rgba(0,0,0,.35)}
+.bk-band .r3{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;line-height:1.4}
+.bk-band .r3 .l{color:var(--m-mute)}
+@media (max-width:700px){
+  .bk-hd.phone{height:48px}
+  .bk-status.phone{font-size:13px;gap:10px}
+  .bk-status.phone .ul{font-size:13px}
+  .bk-prow{min-height:80px;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:8px 16px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+  .bk-prow .reel{flex:1}
+  .bk-prow .reel .h{font-size:14px}
+  .bk-prow .reel .m{font-size:13px}
+  .bk-prow .bk-st{flex:none;max-width:120px;font-size:13px}
+  .bk-prow .bk-st .s{font-size:12px}
+  .bk-prow .bk-open,.bk-prow .sv-ol.q{height:36px;padding:0 8px 0 12px;font-size:14px}
+  .bk-pprice{display:block;padding:12px 16px 16px;font-size:13px;line-height:1.4;color:var(--m-mute);font-variant-numeric:tabular-nums}
+  .sv.phone .bk-forall .t{font-size:15px}
+  .sv.phone .bk-forall .l{font-size:13px}
+  .sv.phone .bk-settings .grid{grid-template-columns:minmax(0,1fr);gap:8px}
+  .sv.phone .bk-set{height:44px}
+  .sv.phone .bk-set .v{height:44px;font-size:15px}
+  .sv.phone .bk-band .all{height:44px}
+  .sv.phone .bk-band .nav{width:44px;height:44px}
+  .sv.phone .bk-band .r3{font-size:13px}
+  .sv.phone .sv-own{height:22px;font-size:12px}
+}
