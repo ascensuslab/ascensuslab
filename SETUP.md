@@ -86,6 +86,10 @@ ascensuslab.com + ascensusapp.com. Its values live in `.env.staging` + `.env.sta
 > subscribes by API) or his click (dashboard → Ascensus Lab → Images → Plans). The free quota resets each calendar month; the app needs far more.
 > **FIXED ~07:40Z:** Daniel bought the Images + Stream Starter Bundle ($5 / month; $1 per 2,000 unique transformations beyond 5,000) on the
 > Ascensus Lab account; five never-requested thumbnail widths answer 200; the check is green on both storage hosts.
+> **LIVE CHECKS PASSED 07:42–07:58Z** (driven by Fable in Daniel's Chrome on his word — "Can you do them through the browser, please?" — on the
+> admin account; ≈ $0.27 in all): Wan 3.0 text-to-video 480p 5 s on the Atlas key ($0.20; a Playground run through the engine, the clip in
+> `ascensuslab` on the new host), Gemini 3.8 Flash on the OpenRouter key ($0.0018), a Studio face swap on the RunPod key + endpoint ($0.064; Prepare's
+> prompt through OpenRouter $0.0083; the PNG in `ascensuslab`). Every provider path is live on the new stack.
 
 ## 0. Already done (2026-10-30)
 - The clone, no remote (`git remote -v` is empty until step 2).

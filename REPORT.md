@@ -31,7 +31,10 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   slowness. SETUP.md status has the detail.
 - Open: **the Playground card pictures** — Daniel designs one picture per capability family (input → output in the square); the brief:
   https://claude.ai/artifact/SzC1gbtpkZo3dBQuQJdwTf (2026-10-31); the code slice (public files + the pick rule in `catalogView.ts`) follows
-  the files, in the features session. Daniel's live checks (a Wan run from a Playground model page, a Gemini call on /playground/llm, a swap); his OpenRouter + RunPod keys in
+  the files, in the features session. **the three live checks PASSED 2026-10-31 07:42–07:58Z** (Fable drove them in Daniel's Chrome on his word, admin account: Wan 3.0 text-to-video
+  on Atlas key ac78 $0.20 → a 5 s 854×480 clip in the new bucket; Gemini 3.8 Flash on OpenRouter $0.0018 as a Playground run; a Studio face swap on
+  RunPod key lnly / endpoint oqf9hrl5ft0ank $0.064 → a 7.1 MB PNG in the new bucket, its prompt written through OpenRouter $0.0083) — every
+  provider works end to end on the new host and the new storage; his OpenRouter + RunPod keys in
   Costs › Keys, then OPENROUTER_API_KEY / RUNPOD_API_KEY / RUNPOD_SWAP_ENDPOINT leave Vercel + Trigger; the nightly dump answered `partial: true`
   (workflow_runs: a 1,000-row page hit the statement timeout — HK1 fixes the page size); `create_client`'s default domain (phase-br) is still
   clients.realstagram.ai (04-create-client-default.sql); the internal bucket's 72 large files came through the `r2relay` Worker after Super
