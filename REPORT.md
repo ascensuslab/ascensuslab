@@ -1,7 +1,7 @@
 # Ascensus Lab — Project Report / START HERE
 
 **Current state (2026-10-31 midday).** Ascensus Lab = Realstagram renamed IN PLACE (Daniel, 2026-10-30: "a full rebranding, keep all my
-subscriptions"); the backup is the tag `realstagram-final` (c717f79). **LIVE = 9c40f3d on www.ascensuslab.com (HK1, 23:17Z; PV1 637b245 at 22:24Z with the
+subscriptions"); the backup is the tag `realstagram-final` (c717f79). **LIVE = 3f375c4 on www.ascensuslab.com (PC1 — the logo-based model cards, 2026-10-31 09:45Z, run 41189844574, etag flipped, prod check 7/7; before it 9c40f3d HK1, 2026-10-30 23:17Z; PV1 637b245 at 22:24Z with the
 Phase-2 env; PK1 143a4a1 at 20:24Z; the switch's Phase 1 at ~18:12Z). STORAGE = `storage.ascensuslab.com` on the Ascensus Lab Cloudflare
 account since 2026-10-30 ~22:40Z (Phase 2 of the switch: 165.5 GB / 122,314 objects copied by Super Slurper and verified by count + size per
 prefix, the 65,038 stored URLs rewritten, the RunPod swap templates re-pointed, the nightly dump in `ascensuslab-internal`); PHASE 2b DONE ~23:01Z: client sign-in = `<name>@clients.ascensuslab.com` (3 accounts moved, check 7/7).** www.realstagram.ai
@@ -19,7 +19,7 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   old `r2_paid`**; D+14 =
   2026-11-13: the old domain → 308 for everything, `LEGACY_APP_HOSTS` dropped, `r2relay` + the migration tokens deleted. Then Adam / the GitHub org.
 - **In flight (Fable / features session `ascensus-02`): PC1 — the Playground's model cards, LOGO-BASED (Daniel 2026-10-31: "show the input and
-  output right in the cards" → after the first set "make like a logo based cards"; his pick D of five layouts). READY, pushed on his word:** every card = the
+  output right in the cards" → after the first set "make like a logo based cards"; his pick D of five layouts). LIVE = 3f375c4 (pushed on his word 09:43Z; the Action green 09:45Z):** every card = the
   model maker's logo as the hero (55 marks vendored from the MIT set `@lobehub/icons-static-svg@1.101.0` + RunPod's own mark; monograms for 19 one-model
   developers) + the serving provider's mark (Atlas Cloud · OpenRouter · RunPod) in a small disc + the input → output strip; 170 generated WebPs (2.5 MB;
   `npm run models:pictures`, never overwrites a file it did not write — Daniel's designs replace ours by name); the rule model → developer × family →

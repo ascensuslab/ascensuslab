@@ -59,4 +59,7 @@ and list rows draws its `/models/<dev>__<fam>.webp`, loaded, 1024², no Referer 
 **Follow-ups.** Daniel's own pictures: drop `public/models/<slug>.webp`, run `npm run models:pictures`, commit both. The model
 page's header could take the same file later. `Catalog.tsx` still reads the account's outputs for the fallback chain only.
 
+**Shipped.** 3f375c4 pushed 2026-10-31 09:43Z on Daniel's word ("push"); Action run 41189844574 green at 09:45Z (2 m 21 s); the `/login`
+etag flipped; `prod-api-session-check.mjs` 7/7; the pictures serve from www.ascensuslab.com/models/… as image/webp.
+
 **Migration?** No.
