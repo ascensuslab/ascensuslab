@@ -37,7 +37,7 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   41207336726 (13:54Z, both jobs green). **`adammgmtt` is an organisation Owner (invited 13:55Z, ACCEPTED by ~14:25Z — members: adammgmtt, workordie)** — the test-account rehearsal
   skipped on Daniel's word. `docs/changes/2026-10-31-github-org.md`. NEXT: his accept → his own PAT for his agent → `.env.local` + the service
   tokens out of band (Daniel: "give him all the API tokens" — dedicated per-service tokens recommended, see the log); Cloudflare account member
-  (Super Admin) needs his e-mail — GitHub + Cloudflare first, Supabase / Trigger on request (Daniel 14:10Z); the feed's push already points at
+  **invited 2026-10-31 ~14:50Z as Super Administrator (adam.mgmt.pro@gmail.com, pending his accept)** — GitHub + Cloudflare first, Supabase / Trigger on request (Daniel 14:10Z); the feed's push already points at
   the new host (Daniel 14:10Z — at 11:05Z it still landed on the old one; both serve it until 2026-11-13). `docs/AGENT_ONBOARDING.md`.
 - **Thumbnails fixed 2026-10-31 ~07:40Z:** Daniel bought the Images + Stream Starter Bundle ($5 / month, the old account's product) on the
   Ascensus Lab account → new thumbnail variants answer 200 again (five never-requested widths checked; `phase3-landing.py check` green on both
