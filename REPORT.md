@@ -37,13 +37,14 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   accounts, the Action, Adam's onboarding) and **new features** (`ascensus-02`: product slices). Both follow `docs/WORKING_TOGETHER.md`; each
   keeps its own In-flight line here; BACKEND holds port 3005, features 3006; one `next build` at a time (they message each other first);
   every migration goes through BACKEND.
-- **In flight (agency agent, owner `adammgmtt`):** the GitHub ORGANISATION `ascensuslab` exists (Daniel, 2026-10-31 13:38Z); `ascensuslab/ascensuslab` is the repo's home
-  since ~13:45Z (transferred by API; secrets, variables, Actions kept; the old URL redirects); the deploy path proven from the new home by run
-  41207336726 (13:54Z, both jobs green). **`adammgmtt` is an organisation Owner (invited 13:55Z, ACCEPTED by ~14:25Z — members: adammgmtt, workordie)** — the test-account rehearsal
-  skipped on Daniel's word. `docs/changes/2026-10-31-github-org.md`. NEXT: his accept → his own PAT for his agent → `.env.local` + the service
-  tokens out of band (Daniel: "give him all the API tokens" — dedicated per-service tokens recommended, see the log); Cloudflare account member
-  **invited 2026-10-31 ~14:50Z as Super Administrator (adam.mgmt.pro@gmail.com, pending his accept)** — GitHub + Cloudflare first, Supabase / Trigger on request (Daniel 14:10Z); the feed's push already points at
-  the new host (Daniel 14:10Z — at 11:05Z it still landed on the old one; both serve it until 2026-11-13). `docs/AGENT_ONBOARDING.md`.
+- **In flight (agency agent, owner `adammgmtt`) — 2026-10-31 ~15:10Z:** onboarded (org Owner; this clone + `.env.local` in place, never
+  committed). **Deliverable 1 DONE:** `docs/changes/2026-10-31-agency-inventory.md` (no SQL DB on the agency side — JSON documents in the R2
+  bucket `ascensus-storage`; `trends/` ≈ 443 GB / 389 k objects; pipeline, URLs, what deletes, the webhook sender). **Deliverable 2 DONE:** the
+  push goes to `www.ascensuslab.com` (ping 200 ignored, wrong bearer 401). **Deliverable 3:** the Cloudflare invitation is on Adam's side
+  (accept pending). **Sync contract v2 LIVE on the agency CRM (43d74d6 + c1ccdb4):** `library_etag` per profile in `/api/v1/sync`, `GET
+  /api/v1/sync/profiles/{id}`, `item.*` only on an etag change with the etag in every payload, `status` / `model` filters on the library
+  routes — `docs/changes/2026-10-31-agency-sync-v2.md`. NEXT: your sync slice (migration + handler) → the one-storage brief (Super Slurper
+  needs a read token on `ascensus-storage`, owner to owner). The GitHub org history: `docs/changes/2026-10-31-github-org.md`.
 - **Thumbnails fixed 2026-10-31 ~07:40Z:** Daniel bought the Images + Stream Starter Bundle ($5 / month, the old account's product) on the
   Ascensus Lab account → new thumbnail variants answer 200 again (five never-requested widths checked; `phase3-landing.py check` green on both
   hosts). The free 5,000-transformations quota had been exhausted (429 / 9422 → the app loaded originals): the real cause of the 2026-10-30

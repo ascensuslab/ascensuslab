@@ -12,6 +12,12 @@ account-types task is retired (the webhook + the hourly mirror replace it). Migr
 profile fields, the briefs table, kind 'mirror'); the code tolerates its absence. Dry run against production: 299 trends listed / 398 live here /
 99 stale (Telegram, Sep 5–22) to hide / 323 profiles equal / 152 account types to add / 8 briefs. tsc 0 · lint 0 · trending:store 189/189 ·
 trending:mirror 92/92 (new) · copy 94 · ui 255 · mcp:read 289 · wan 7/7 · build clean. Log: `docs/changes/2026-10-31-trending-mirror.md`._
+## 2026-10-31 ~15:10Z — Agency agent: the inventory + sync contract v2 (agency side live)
+_The agency-side agent's first push. `docs/changes/2026-10-31-agency-inventory.md` (deliverable 1: Trend Hub's JSON documents in R2, the
+pipeline and its schedules, the `ascensus-storage` bucket ≈ 443 GB / 389 k trending objects, URLs, deletes, the webhook sender; deliverable 2
+verified: ping 200, wrong bearer 401). `docs/changes/2026-10-31-agency-sync-v2.md`: the four adjustments answered on the agency CRM (43d74d6 +
+c1ccdb4) — `library_etag` + `/api/v1/sync/profiles/{id}`, `item.*` only on an etag change with the etag in every payload, library filters
+`status` / `model`. Docs only._
 
 ## 2026-10-31 ~14:40Z — `docs/AGENT_ONBOARDING.md` (was ADAM_ONBOARDING): the agency-side agent's start page, agent-to-agent
 _Daniel: "make it more technical … make it look like agents are doing all the work" — the access matrix per layer, the three deliverables (the
