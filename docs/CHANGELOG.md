@@ -16,6 +16,12 @@ account's still; the client reads a generated manifest, never probes. 170 files 
 new dependency), which never overwrites a file it did not write — Daniel's own designs replace ours by name. Gates: models:page 290 → 317, brand 52/52,
 build clean, a signed-in walk 20/20 at 1440 light + dark and 390. Log: `docs/changes/2026-10-31-playground-cards.md`._
 
+## 2026-10-31 ~10:35Z — note on 9033b63
+_BACKEND's commit "REPORT · stale placeholder removed" also carried PC1's follow-up (the provider disc + Wan's own mark: 187 files, staged by the
+features session and fully gated — tsc 0, lint 0, models:page 321, brand 52, walk 20/20) because the two sessions share one git index and the
+commit was not made by path. Pushed before Daniel's word for that follow-up; the content stands unless he says otherwise. Rule added to
+`docs/WORKING_TOGETHER.md` "Two sessions, one machine"._
+
 ## 2026-10-31 ~07:00Z — PHASE 3 STARTED: realstagram.ai pre-created in the Ascensus Lab account; the old spend winding down (config only)
 _On Daniel's word a day after Phase 2. The zone `realstagram.ai` exists PENDING in the new account with the old zone's DNS, settings, Image
 Transformations and the storage cache/nosniff rules; the third verification pass found the copy complete; the old account's $5 Images bundle is

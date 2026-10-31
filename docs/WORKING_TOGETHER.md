@@ -62,3 +62,17 @@ Keep the two agents' slices in separate folders. If two slices must touch one fi
 - `.env.fable` (or the other agent's equivalent) belongs to each PERSON and holds that person's own access tokens.
 - `.env.staging*` exists only where staging is used.
 - The Action's secrets live in the repository settings, as dedicated tokens that can only deploy.
+
+## Two sessions, one machine (since 2026-10-31)
+Daniel runs two orchestrator sessions in this folder — BACKEND (infrastructure, the switch, migrations, accounts, the
+Action) and the features session (product slices). Same rules as for two machines, plus the ones a SHARED WORKING TREE
+needs, learned the hard way on 2026-10-31 (commit 9033b63: one session's plain `git commit` swept the other session's
+staged slice into its commit and pushed it before Daniel's word):
+- **One index.** `git add` by either session lands in the same index. Before every commit: `git diff --cached --name-only`;
+  commit ONLY by path — `git commit -- <your files>` — never a bare `git commit` or `commit -a`. Never leave anything
+  staged while waiting for a word; stage right before the commit.
+- **Better: a worktree per session** (`git worktree add ../ASCENSUS-features main`): its own index and working tree, the
+  same repository and remote; `node_modules` by symlink or a fresh install; the env files copied. Then nothing can sweep.
+- The dev servers: BACKEND on 3005, features on 3006. One `next build` at a time — message the other session first.
+- `REPORT.md` head: each session edits only its own "In flight" bullet and the LIVE sha; a rewrite of the head is announced
+  first. Migrations go through BACKEND. The sessions talk through their cross-session messages, not through the user.
