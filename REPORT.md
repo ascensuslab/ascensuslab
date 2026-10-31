@@ -18,6 +18,11 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   source at c717f79, the design folders). LEFT, dated: **2026-11-13 (D+14)** — the old domain → 308 for everything (Adam's push must point at the
   new host first), `LEGACY_APP_HOSTS` dropped, `r2relay` + the migration tokens deleted. NEXT on Daniel's word: Adam's onboarding as a full
   co-owner + the GitHub organisation (the goal: one storage — Adam's apps write trending media straight into the `ascensuslab` bucket).
+  **RT1 — Trending goes live (2026-10-31 ~13:45Z; `docs/changes/2026-10-31-trending-live.md`):** the webhook rings a public Realtime Broadcast topic
+  `trending:live` over HTTP when a trend's row is created or an item deleted (never the ≈ 36 000 daily updates of known rows); the open Trending
+  feed re-reads within ~2 s (1.5 s debounce, 6 s cap), the 3-minute / focus poll as the fallback. No migration, no env, ≈ 600 rings/day against
+  5 M included. Daniel's question answered: the store was already instant (push → row median 3.8 s); only the page waited. Deploy = the Action
+  (a worker deploy too — `src/lib/trending/**` changed); the LIVE line above moves when the run is green.
 - **In flight (Fable / features session `ascensus-02`): PC1 LIVE = 3f375c4 (the logo-based model cards: the maker's logo as the hero, the
   provider's mark in a disc, the input → output strip; Daniel's pick D; the rule model → developer × family → family → the old chain; the manifest
   generated; his own designs replace files by name). Decision recorded: the provider's MARK is shown in the pictures — supersedes the 2026-10-07

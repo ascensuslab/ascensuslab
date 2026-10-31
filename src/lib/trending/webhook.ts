@@ -13,9 +13,18 @@
 //   a malformed body            → 400 (no event; no item.id; no profile.handle)
 // The agency sends each event ONCE with no retry: a write that fails is logged and still answered 200 (a 5xx would buy
 // nothing) — the daily walk (reconcile.ts) is what makes the store complete. Each event keeps its one log line.
+// RT1 (2026-10-31, docs/TRENDING.md "Live (RT1)"): after a SUCCESSFUL write the writer's `ring` tells the open Trending
+// pages to re-read (live.ts ringTrendingLive — a public Realtime Broadcast doorbell, no data). It rings for item.created
+// of an item the Trending tab shows (shape.inTrendingTab, with media — a `media: []` row is never listed) whose row
+// changed (upsertItem's action new / changed — an unchanged row has nothing new to show), and for item.deleted when a
+// row was marked; item.updated ONLY when it creates the row (a trend first seen through an update — the ≈ 36 000 daily
+// updates of known rows never ring; the page's 3-minute / focus poll keeps covering those), never a library item (source
+// "profile"), never profile.updated. One ring per call at most, after the write and the queue (a
+// queue that fails does not stop it — the row landed); a ring that fails is one log line and the answer stays 200.
 
 import type { TrendingItem, TrendingProfile } from "@/lib/trending/types";
 import { inTrendingTab, readItem } from "@/lib/trending/shape";
+import type { TrendingLiveEvent } from "@/lib/trending/liveTopic";
 
 export const ITEM_EVENTS: ReadonlySet<string> = new Set(["item.created", "item.updated", "item.deleted"]);
 export const PROFILE_EVENT = "profile.updated";
@@ -26,6 +35,8 @@ export type WebhookWriter = {
   markDeleted(id: string): Promise<boolean>;
   upsertProfile(raw: unknown): Promise<{ created: boolean; profile: TrendingProfile } | null>;
   enqueueCopies(ids: string[]): Promise<number>;
+  /** RT1: ring the open Trending pages (the route: live.ts ringTrendingLive, after the answer) */
+  ring(event: Extract<TrendingLiveEvent, "item.created" | "item.deleted">): Promise<void>;
   log(line: string): void;
 };
 
@@ -64,20 +75,33 @@ export async function handleWebhook(body: unknown, w: WebhookWriter): Promise<We
   const id = typeof raw?.id === "string" || typeof raw?.id === "number" ? String(raw.id) : "";
   if (!id || id.length > 200) return { status: 400, body: { error: "item.id missing" } };
   w.log(`trending webhook: ${b.event} ${id.replace(/[^\w.:-]/g, "_").slice(0, 80)}`);
+  /** RT1: set once the write landed (see the header) */
+  let ring: "item.created" | "item.deleted" | null = null;
   try {
     if (b.event === "item.deleted") {
-      await w.markDeleted(id);
+      if (await w.markDeleted(id)) ring = "item.deleted";
     } else {
       const item = readItem(raw, undefined, { keepEmpty: true });
       if (!item) w.log(`trending webhook: ${clean(id)} not stored (not a readable item)`);
       else {
         const r = await w.upsertItem(item, raw);
+        // RT1: a created event whose row is new or changed — or an UPDATED event that creates the row (a trend we first see
+        // through an update; rare, and the ≈ 36 000 daily updates of known rows never ring)
+        const fresh = b.event === "item.created" ? r.action !== "unchanged" : r.action === "new";
+        if (fresh && inTrendingTab(item) && item.media.length > 0) ring = "item.created";
         // CP1: eager for a trend only — a library item's copy waits to be asked for
         if (r.pending && inTrendingTab(item)) await w.enqueueCopies([item.id]);
       }
     }
   } catch (e) {
     w.log(`trending webhook: ${clean(id)} not stored (${why(e)})`);
+  }
+  if (ring) {
+    try {
+      await w.ring(ring);
+    } catch (e) {
+      w.log(`trending live: ring failed (${why(e)})`);
+    }
   }
   return { status: 200, body: { ok: true } };
 }

@@ -5,7 +5,8 @@
 //   (c) the shared key builders with every ugly id (copy.ts sharedItemKey / sharedHighlightKey / sharedAvatarKey)
 //   (d) the keyset cursor both ways (stored.encodeCursor / decodeCursor / keysetFilter)
 //   (e) the URL choice copy-vs-agency (stored.chooseMedia / itemOut / highlightOut)
-//   (f) the webhook's three events (+ unknown, malformed) → the writer calls (webhook.handleWebhook with a fake writer)
+//   (f) the webhook's three events (+ unknown, malformed) → the writer calls (webhook.handleWebhook with a fake writer);
+//       RT1 (2026-10-31): the ring — a stored trend's item.created and a marked item.deleted ring, nothing else does
 //   (g) upsertItems / markDeleted / upsertHighlights against a fake admin; enqueueCopies' chunks + idempotency keys
 //   (h) the copier (storeCopy.copyStored): the shared key, files, a media change → new indexes, a failure, a race
 //   (j) copies on demand (CP1, 2026-10-17): lazy / the backfill rule / the demand rule, the webhook's trend-only enqueue,
@@ -231,35 +232,43 @@ section("(e) the URL choice");
 section("(f) the webhook → the writer");
 {
   const calls: string[] = [];
-  const fake = (pending: boolean, opts: { throws?: boolean } = {}): WebhookWriter => ({
+  const logs: string[] = [];
+  type FakeOpts = { throws?: boolean; action?: "new" | "changed" | "unchanged"; marked?: boolean; enqueueThrows?: boolean; ringThrows?: boolean };
+  const fake = (pending: boolean, opts: FakeOpts = {}): WebhookWriter => ({
     async upsertItem(item) {
       if (opts.throws) throw new Error("db down");
       calls.push(`upsertItem ${item.id} media ${item.media.length}`);
-      return { action: "new", pending };
+      return { action: opts.action ?? "new", pending };
     },
     async markDeleted(id) {
       calls.push(`markDeleted ${id}`);
-      return true;
+      return opts.marked ?? true;
     },
     async upsertProfile(raw) {
       calls.push(`upsertProfile ${(raw as { handle: string }).handle}`);
       return { created: true, profile: { handle: "x", name: "", avatar_url: null, network: "instagram", country: "", reel_count: 0, post_count: 0, last_check_at: null, status: "ready", expected_count: null } };
     },
     async enqueueCopies(ids) {
+      if (opts.enqueueThrows) throw new Error("trigger down");
       calls.push(`enqueueCopies ${ids.join(",")}`);
       return 1;
     },
-    log: () => {},
+    async ring(event) {
+      if (opts.ringThrows) throw new Error("realtime down");
+      calls.push(`ring ${event}`);
+    },
+    log: (line) => void logs.push(line),
   });
   const run = async (body: unknown, w: WebhookWriter) => {
     calls.length = 0;
+    logs.length = 0;
     const a = await handleWebhook(body, w);
     return { status: a.status, body: a.body, calls: [...calls] };
   };
-  check("f: item.created → upsert + enqueue", await run({ event: "item.created", item: rawTrend }, fake(true)), { status: 200, body: { ok: true }, calls: [`upsertItem ${rawTrend.id} media 1`, `enqueueCopies ${rawTrend.id}`] });
-  check("f: item.updated, copy not pending → no enqueue", await run({ event: "item.updated", item: rawTrend }, fake(false)), { status: 200, body: { ok: true }, calls: [`upsertItem ${rawTrend.id} media 1`] });
+  check("f: item.created → upsert + enqueue + ring item.created (RT1)", await run({ event: "item.created", item: rawTrend }, fake(true)), { status: 200, body: { ok: true }, calls: [`upsertItem ${rawTrend.id} media 1`, `enqueueCopies ${rawTrend.id}`, "ring item.created"] });
+  check("f: item.updated, copy not pending → no enqueue (a known row changed — RT1: no ring)", await run({ event: "item.updated", item: rawTrend }, fake(false, { action: "changed" })), { status: 200, body: { ok: true }, calls: [`upsertItem ${rawTrend.id} media 1`] });
   check("f: item.updated with media [] → stored (skipped row)", (await run({ event: "item.updated", item: rawEmpty }, fake(false))).calls, [`upsertItem ${rawEmpty.id} media 0`]);
-  check("f: item.deleted → markDeleted", await run({ event: "item.deleted", item: { id: rawTrend.id } }, fake(false)), { status: 200, body: { ok: true }, calls: [`markDeleted ${rawTrend.id}`] });
+  check("f: item.deleted → markDeleted + ring item.deleted (RT1)", await run({ event: "item.deleted", item: { id: rawTrend.id } }, fake(false)), { status: 200, body: { ok: true }, calls: [`markDeleted ${rawTrend.id}`, "ring item.deleted"] });
   check("f: profile.updated → upsertProfile", await run({ event: "profile.updated", profile: { handle: "lina.moves", network: "instagram", models: ["Aria"] } }, fake(false)), { status: 200, body: { ok: true }, calls: ["upsertProfile lina.moves"] });
   check("f: an unknown event → 200 ignored, no write", await run({ event: "item.liked", item: rawTrend }, fake(true)), { status: 200, body: { ok: true, ignored: true }, calls: [] });
   check("f: no event → 400", (await run({ item: rawTrend }, fake(true))).status, 400);
@@ -268,6 +277,24 @@ section("(f) the webhook → the writer");
   check("f: not JSON → 400", (await run(null, fake(true))).status, 400);
   check("f: an unreadable item → 200, nothing written", await run({ event: "item.created", item: { id: "x:1", type: "story" } }, fake(true)), { status: 200, body: { ok: true }, calls: [] });
   check("f: the write throws → still 200 (no retry from the agency)", (await run({ event: "item.created", item: rawTrend }, fake(true, { throws: true }))).status, 200);
+
+  // RT1 (2026-10-31): when the webhook rings the open Trending pages
+  check("f/RT1: item.created of a library item (source profile) → stored, never queued, NO ring", await run({ event: "item.created", item: rawReel }, fake(true)), { status: 200, body: { ok: true }, calls: [`upsertItem ${rawReel.id} media 1`] });
+  check("f/RT1: item.updated of a known trend → NO ring (≈ 36 000 a day — the 3-min poll covers them)", (await run({ event: "item.updated", item: rawTrend }, fake(true, { action: "changed" }))).calls, [`upsertItem ${rawTrend.id} media 1`, `enqueueCopies ${rawTrend.id}`]);
+  check("f/RT1: item.updated that stores a NEW trend row → rings (a trend first seen through an update; Fable at review)", (await run({ event: "item.updated", item: rawTrend }, fake(false, { action: "new" }))).calls, [`upsertItem ${rawTrend.id} media 1`, "ring item.created"]);
+  check("f/RT1: item.updated that CHANGED a known trend row → NO ring", (await run({ event: "item.updated", item: rawTrend }, fake(false, { action: "changed" }))).calls, [`upsertItem ${rawTrend.id} media 1`]);
+  check("f/RT1: item.created of a trend whose row was unchanged (already stored) → NO ring", (await run({ event: "item.created", item: rawTrend }, fake(false, { action: "unchanged" }))).calls, [`upsertItem ${rawTrend.id} media 1`]);
+  check("f/RT1: item.created of a trend whose row changed (a library row re-posted as a trend) → ring", (await run({ event: "item.created", item: rawTrend }, fake(false, { action: "changed" }))).calls, [`upsertItem ${rawTrend.id} media 1`, "ring item.created"]);
+  check("f/RT1: item.created with media [] (a skipped row — never listed) → stored, NO ring", (await run({ event: "item.created", item: rawEmpty }, fake(false))).calls, [`upsertItem ${rawEmpty.id} media 0`]);
+  check("f/RT1: item.deleted that marked nothing (unknown / already deleted) → NO ring", (await run({ event: "item.deleted", item: { id: "nope:1" } }, fake(false, { marked: false }))).calls, ["markDeleted nope:1"]);
+  const thrown = await run({ event: "item.created", item: rawTrend }, fake(true, { throws: true }));
+  check("f/RT1: the write throws → NO ring, still 200", [thrown.status, thrown.calls], [200, []]);
+  const noQueue = await run({ event: "item.created", item: rawTrend }, fake(true, { enqueueThrows: true }));
+  check("f/RT1: the row written, the queue throws → still rings (the write landed), 200", [noQueue.status, noQueue.calls], [200, [`upsertItem ${rawTrend.id} media 1`, "ring item.created"]]);
+  const badRing = await run({ event: "item.created", item: rawTrend }, fake(true, { ringThrows: true }));
+  check("f/RT1: a ring that throws → still 200 {ok}, the row stays written, one log line", [badRing.status, badRing.body, badRing.calls, logs.filter((l) => l.startsWith("trending live:"))], [200, { ok: true }, [`upsertItem ${rawTrend.id} media 1`, `enqueueCopies ${rawTrend.id}`], ["trending live: ring failed (realtime down)"]]);
+  check("f/RT1: profile.updated → NO ring", (await run({ event: "profile.updated", profile: { handle: "lina.moves", network: "instagram", models: [] } }, fake(false))).calls, ["upsertProfile lina.moves"]);
+  check("f/RT1: an unknown event / a malformed body → NO ring", [(await run({ event: "item.liked", item: rawTrend }, fake(true))).calls, (await run({ item: rawTrend }, fake(true))).calls], [[], []]);
 }
 
 section("(g) the writes against a fake admin; the queue");
@@ -697,6 +724,7 @@ section("(j) copies on demand (CP1)");
     markDeleted: async () => true,
     upsertProfile: async () => null,
     enqueueCopies: async (ids) => (calls.push(`enqueueCopies ${ids.join(",")}`), 1),
+    ring: async () => {}, // RT1 — pinned in (f)
     log: () => {},
   });
   calls.length = 0;

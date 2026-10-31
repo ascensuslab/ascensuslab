@@ -1,5 +1,18 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-10-31 ~13:40Z — RT1: Trending goes live (a Realtime ring from the webhook; the open page refreshes in ~2 s)
+_Daniel: "is there a reason the sync is not 100% instant?" → the store already was (Adam's push → our row, median 3.8 s over 593 items);
+the wait was the page's 3-minute / focus poll. "Okay, then let's do it." One public Supabase Realtime Broadcast topic `trending:live`:
+the webhook rings it over HTTP (realtime-js `httpSend`, 3 s, after the 200 — Adam never waits) when a trend's row is created (an
+`item.created` new/changed, or an `item.updated` that creates the row) or an item is deleted — never for the ≈ 36 000 daily updates of
+known rows; the daily walk rings once when it stored a new trend; the Trending feed (never a library) listens and runs its existing
+`since` merge after a 1.5 s debounce (6 s cap), the poll staying as the fallback. No migration, no env, no dependency; ≈ 600 rings/day
+against the Pro plan's 5 M messages. Live proof on a production build: one ring → exactly one `GET /api/trending?…since=` 1.7 s later;
+three rings 300 ms apart → one request; a library open → none. tsc 0 · lint 0 · trending:store 168/168 (12 new f/RT1 checks, 4 repins)
+· trending:ui 255/255 · mcp:read 289/289 · trending:copy 94/94 · wan 7/7 · build clean · walk 1440 light/dark + 390, 0 console errors.
+Known as built: a deleted card stays until the next reload; a back-filled trend stamped older than the newest card is not in a `since`
+answer (both pre-existing, parked in TO_IMPLEMENT). Log: `docs/changes/2026-10-31-trending-live.md`._
+
 ## 2026-10-31 ~10:33Z — PC1 follow-up: the provider disc readable, Wan's own mark
 _Daniel on the live cards: "router doesn't have one. WAN image." The provider disc grows from 132 to 168 px (the OpenRouter mark was a blob at tile
 size); the 34 Wan models take the developer slug `wan` and six `wan__<family>` pictures with Wan's purple knot (the Wan-Video GitHub avatar), the

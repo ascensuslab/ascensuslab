@@ -1,15 +1,16 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/server";
 import { enqueueCopies, markDeleted, upsertItem, upsertProfile } from "@/lib/trending/store";
 import { handleWebhook } from "@/lib/trending/webhook";
+import { ringTrendingLive } from "@/lib/trending/live";
 
 // Trending (2026-09-30, PLAN.md §4) — the agency's push, as promised to Adam this morning:
 //   POST /api/trending/webhook · Authorization: Bearer <TRENDING_WEBHOOK_SECRET>
 //   body { event: "item.created" | "item.updated" | "item.deleted", item: Item } → 200 { ok: true }, fast.
 // No session (the secret is the auth — compared in constant time; unset secret = every call 401).
 // v1 stores nothing: it checks the event and item.id, logs ONE line ("trending webhook: item.updated
-// <id>") and answers; the page's poll (focus + every 3 min, `since`) stays the way changes arrive.
+// <id>") and answers; the page's poll (focus + every 3 min, `since`) stays the way changes arrive (until RT1, below).
 // Answers: bad / missing bearer 401 · unreadable body, no event, no item.id / profile.handle 400 · an unknown event 200
 // (ignored, E4) · GET etc. 405
 // (only POST is exported, like the other webhooks).
@@ -25,6 +26,11 @@ import { handleWebhook } from "@/lib/trending/webhook";
 // profile row. The logic is src/lib/trending/webhook.ts handleWebhook (the store golden runs it with fakes); the answers
 // and the log lines are unchanged; a write that fails is logged and still a 200 (the agency never retries — the daily
 // walk completes the store).
+// RT1 (2026-10-31, docs/TRENDING.md "Live (RT1)"): the open Trending pages no longer wait for their 3-minute poll — a
+// stored trend's item.created and an item.deleted RING them (webhook.ts decides when; live.ts ringTrendingLive sends
+// one public Realtime Broadcast on `trending:live` over HTTP, 3 s at most). The ring runs AFTER the answer (next/server
+// after()), so Adam's 200 never waits on Realtime and a failed ring is one log line. The 3-minute / focus poll stays as
+// the fallback.
 
 function bearerOk(header: string | null): boolean {
   const expected = process.env.TRENDING_WEBHOOK_SECRET;
@@ -49,6 +55,8 @@ export async function POST(req: NextRequest) {
     upsertProfile: (raw) => upsertProfile(db(), raw),
     // CP1: the client counts the daily copy cap (store.ts enqueueCopies); only a trend is queued (webhook.ts)
     enqueueCopies: (ids) => enqueueCopies(db(), ids),
+    // RT1: after the answer is sent (never throws — live.ts)
+    ring: async (event) => after(() => ringTrendingLive(db(), event)),
     log: (line) => console.info(line),
   });
   return NextResponse.json(a.body, { status: a.status });

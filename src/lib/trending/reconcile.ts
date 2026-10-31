@@ -14,6 +14,8 @@
 //      not copied yet. CP1 (2026-10-17): never a library item (lazy, or pending / failed with source 'profile' — copied
 //      on demand, store.ts askCopies); the rows it left are counted in the log line (copies_skipped).
 //   7. the trending_sync row: the counts, the errors in words.
+//   8. RT1 (2026-10-31, docs/TRENDING.md "Live (RT1)"): a walk that stored ≥ 1 new trend (step 1) rings the open Trending
+//      pages once (live.ts ringTrendingLive, event "walk" — never throws; a failure is one log line).
 // One profile's failure never stops the walk (its error is recorded, the next profile goes on).
 // Resume (a full walk): the sync row's `cursor` is written after every page — { walk_started_at, trends: "done" |
 // <cursor>, libs_done: […], at: { lib, cursor } }. A full walk that finds an unfinished backfill younger than
@@ -25,6 +27,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { agencyGet } from "@/lib/trending/agency";
 import { readHighlights, readItem, readProfile } from "@/lib/trending/shape";
 import { MAX_COPY_ATTEMPTS, dbError, enqueueCopies, upsertHighlights, upsertItems, upsertProfiles, type CopyKind, type ReadContext } from "@/lib/trending/store";
+import { ringTrendingLive } from "@/lib/trending/live";
 import type { TrendingItem, TrendingProfile, TrendingProfileLibrary } from "@/lib/trending/types";
 
 export type WalkOptions = { full?: boolean; maxItems?: number };
@@ -133,6 +136,7 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
 
   // ── 1. the trends ──
   let trendsComplete = cursor.trends === "done";
+  let trendsNew = 0; // RT1 (step 8)
   if (!trendsComplete && budgetLeft()) {
     try {
       let since = "";
@@ -148,7 +152,9 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
         if (since) sp.set("since", since);
         if (at) sp.set("cursor", at);
         const page = readPage(await d.get(`/api/v1/trending?${sp}`));
-        count(await upsertItems(admin, page.entries, { source: "telegram" }), page.unreadable);
+        const c = await upsertItems(admin, page.entries, { source: "telegram" });
+        trendsNew += c.new;
+        count(c, page.unreadable);
         at = page.next;
         if (full) cursor.trends = at;
         await save();
@@ -290,6 +296,8 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
     `trending walk (${kind}${res.resumed ? ", resumed" : ""}${opts.maxItems ? `, ≤ ${opts.maxItems} items` : ""}): ${res.items_seen} seen, ${res.items_new} new, ${res.items_changed} changed, ` +
       `${res.profiles} profiles, ${res.highlights} highlights, ${res.deleted} deleted, ${res.copies_queued} copy tasks, ${res.errors.length} errors, ${Math.round(res.ms / 1000)} s`,
   );
+  // ── 8. the doorbell (RT1) ──
+  if (trendsNew > 0) await ringTrendingLive(admin, "walk", d.log);
   return res;
 }
 

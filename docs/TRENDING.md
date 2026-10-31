@@ -227,6 +227,44 @@ change** in this slice. Brief + notes + patch: `opus5-changes/2026-10-14-trendin
   ≈ 17 000 items, ≈ 50–120 GB through the worker at 4 lanes: hours. The page shows our copy for what has landed.
 - Golden: `npm run trending:store-golden` (pure; mapping, rules, keys, cursor, URL choice, webhook, the copier).
 
+## Live (RT1, 2026-10-31)
+Daniel: "Is there a reason the sync is not 100% instant?" The store already was (Adam's push → our row, median 3.8 s); the wait
+was the page, which re-read every 3 minutes or on focus. "Okay, then let's do it." Brief, notes:
+`opus5-changes/2026-10-31-trending-live/`; one page: `docs/changes/2026-10-31-trending-live.md`. No migration, no new env, no new
+dependency.
+- **The doorbell.** One public Supabase Realtime **Broadcast** topic, `trending:live`, event `changed`, payload
+  `{ event: "item.created" | "item.deleted" | "walk", at }` (`src/lib/trending/liveTopic.ts`). It carries no data: a page that
+  hears it reads through its own signed-in routes, exactly as on focus. No table, no publication, no RLS involved.
+- **The sender** (`src/lib/trending/live.ts` `ringTrendingLive(admin, event)`): `admin.channel("trending:live").httpSend(…)`
+  — realtime-js 2.110's REST delivery (`POST /realtime/v1/api/broadcast`, 202), never a socket. 3 s timeout; it never throws;
+  a failure is one log line, `trending live: ring failed (<why>)`. Fable's probe (2026-10-31): sent in 312 ms, a
+  publishable-key subscriber had it 240 ms later.
+- **When it rings** (`webhook.ts`, after a successful write; the route rings in `after()`, so Adam's 200 never waits):
+  - `item.created` of an item the Trending tab shows (`inTrendingTab`, with media) whose row is new or changed;
+  - `item.deleted` when a row was marked;
+  - `item.updated` **only when it creates the row** (a trend first seen through an update; Fable, at review) — the ≈ 36 000
+    daily updates of known rows never ring (a ring each would reload every open tab every ~2 s all day; the poll keeps
+    covering updates); never a library item (`source: "profile"`), never `profile.updated`; at most one ring per call.
+  - The daily walk (`reconcile.ts`, step 8): one `walk` ring at its end when it stored ≥ 1 new trend.
+- **The listener** (`useTrending.ts`, the Trending feed only — a profile's library never subscribes): one channel per page on
+  the browser client; on a ring it runs the existing live merge (`since` = the newest loaded) with the 20 s gap waived,
+  after a trailing debounce of **1.5 s** (a burst → one merge), held to **6 s** after a burst's first ring (a steady stream
+  still merges); never two merges at once, never beside a reload or a Load more (it waits and asks again). The 3-minute /
+  focus / visibility poll stays as the fallback — a tab whose socket died catches up there. realtime-js hands back the
+  channel a client already holds for a topic, so the hook must stay the topic's one holder; `removeChannel` takes a
+  channel off the client in the same tick, so a remount (StrictMode, a library and back) always gets a fresh one.
+- **What a ring cannot do (as built).** The merge adds and replaces, it never removes, and the list answers no deleted row:
+  an `item.deleted` ring re-reads but the deleted card stays until the next reload (filters, navigation) — as before RT1.
+  Likewise a back-filled trend stamped older than the newest loaded item is not in a `since` answer. A public topic can be
+  rung by anyone holding the publishable key; the worst it buys is one merge per open tab every 1.5–6 s.
+- **Cost.** ≈ 580 trend creates a day + a few deletes + ≤ 1 walk ring ≈ 600 rings/day. Realtime bills each message sent and
+  each delivered: 600 × (1 + open tabs) a day — 10 tabs open all day ≈ 6 600/day ≈ 200 000/month against the Pro plan's
+  5 M included (≈ 4 %). Each open Trending tab holds one Realtime connection (500 included).
+- **Why not `postgres_changes`.** `trending_items` would have to join the `supabase_realtime` publication (a migration), and
+  every one of ≈ 36 000 updates a day would be a message per subscribed tab (10 tabs ≈ 11 M/month, over the 5 M), each
+  authorized against RLS in the database, each carrying the row (`raw` included). The publication is untouched.
+- Golden: `npm run trending:store-golden` (f/RT1 — the ring's rules, a ring that throws, a write that throws).
+
 ## Copies on demand (CP1, 2026-10-17)
 The incident: the agency pushed ≈ 48 000 library items on 10-16. The webhook queued one `trending-copy` run **per item**
 (23 874 runs, 33 h of worker time, $4.62), and Trigger.dev's free $5 ran out at 11:46 UTC. The rule since (Daniel's call,

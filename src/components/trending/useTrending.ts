@@ -8,6 +8,13 @@
 //     status=all and `since` = the newest updated_at loaded, and merges by id: a known item is replaced
 //     in place (a done one dims — nothing jumps), a new one is added when it matches the status filter;
 //     more than a page of changes → a plain reload. An item marked done in another tab arrives this way.
+//   · RT1 (2026-10-31, docs/TRENDING.md "Live (RT1)"): the Trending feed (never a profile's library) also listens on
+//     the public Realtime Broadcast topic `trending:live` (liveTopic.ts) — the webhook rings it when a trend arrives or
+//     an item is deleted, the daily walk when it stored a new trend — and runs the same merge at once (the 20 s gap
+//     waived) after a trailing debounce of 1.5 s (a burst of rings → one merge; a steady stream still merges every 6 s),
+//     never beside a merge, a reload or a Load more already in flight (it waits for it and asks again). One channel per
+//     page (TrendingPage mounts this hook once). The timers above stay as the fallback: a tab whose socket died catches
+//     up on focus or within 3 min.
 //   · a failed fetch keeps what is shown (the same filters' last page) and says why, with Retry.
 //   · READ ONLY since slice U6 (2026-10-12, D9 — Trending is display only; Fable: the agent marks and retires over the
 //     MCP): the page's writes (Mark done / todo, Retire, Done by, the Send marks — setStatus, setStatusMany, markSent,
@@ -31,7 +38,9 @@
 // its "profile:…" id) — separate lists, separate keys.
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 import { inLibrary, inTrendingTab, querySearch, readQuery } from "@/lib/trending/shape";
+import { TRENDING_LIVE_EVENT, TRENDING_LIVE_TOPIC, isLivePayload } from "@/lib/trending/liveTopic";
 import { doneFor } from "@/lib/trending/format";
 import {
   NOT_DONE_BY_FILTER,
@@ -76,6 +85,10 @@ const SCAN_PAGES = 8;
 
 const POLL_MS = 3 * 60_000;
 const POLL_GAP_MS = 20_000;
+/** RT1: a ring merges this long after the LAST ring of a burst … */
+const RING_DEBOUNCE_MS = 1_500;
+/** … and never later than this after the burst's FIRST ring */
+const RING_MAX_WAIT_MS = 6_000;
 
 type Loaded = {
   /** the filters these items answer (querySearch of them) */
@@ -128,6 +141,8 @@ export function useTrending(src: FeedSource) {
   /** bumps on every reload: an older answer (a slow page, a poll) is dropped */
   const gen = useRef(0);
   const lastFetch = useRef(0);
+  /** a live merge in flight — never two at once (RT1) */
+  const polling = useRef(false);
 
   const reload = useCallback(async (k: string) => {
     const my = ++gen.current;
@@ -184,23 +199,27 @@ export function useTrending(src: FeedSource) {
     }
   }, [busy, data, key, scan, want]);
 
-  // the live merge (see the header) — an effect event, so the timers always see the current list
-  const poll = useEffectEvent(async () => {
-    if (src.kind !== "trending") return; // a profile's library: no poll, a plain Load more
-    if (busy || Date.now() - lastFetch.current < POLL_GAP_MS) return;
+  // the live merge (see the header) — an effect event, so the timers always see the current list. `rung` (RT1): a ring
+  // asked for it, the 20 s gap is waived. → false only when something already in flight made it stand down (the ring
+  // then asks again); true when it merged, reloaded or had nothing to do.
+  const poll = useEffectEvent(async (rung = false): Promise<boolean> => {
+    if (src.kind !== "trending") return true; // a profile's library: no poll, a plain Load more
+    if (busy || polling.current) return false;
+    if (!rung && Date.now() - lastFetch.current < POLL_GAP_MS) return true;
     if (!data || data.key !== key || data.items.length === 0) {
       void reload(key);
-      return;
+      return true;
     }
     const newest = data.items.reduce((m, i) => (Date.parse(i.updated_at) > Date.parse(m) ? i.updated_at : m), data.items[0].updated_at);
     const my = gen.current;
     lastFetch.current = Date.now();
+    polling.current = true;
     try {
       const res = await fetchList({ ...upstreamOf(filters), status: "all", since: newest, limit: TRENDING_MAX_LIMIT });
-      if (gen.current !== my) return;
+      if (gen.current !== my) return true;
       if (res.next_cursor) {
         void reload(key); // more changed than one page holds
-        return;
+        return true;
       }
       const want = filters.status ?? "todo";
       const stateOf = (i: TrendingItem) => (modelX ? (doneFor(i, modelX) ? "done" : "todo") : i.status);
@@ -214,9 +233,11 @@ export function useTrending(src: FeedSource) {
       });
       setError(null);
     } catch (e) {
-      if (gen.current !== my) return;
-      setError({ key, message: e instanceof Error ? e.message : String(e) });
+      if (gen.current === my) setError({ key, message: e instanceof Error ? e.message : String(e) });
+    } finally {
+      polling.current = false;
     }
+    return true;
   });
 
   useEffect(() => {
@@ -233,6 +254,44 @@ export function useTrending(src: FeedSource) {
       document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
+
+  // RT1 (see the header): the doorbell — the Trending feed only (a library, or nothing listed, never subscribes)
+  const live = src.kind === "trending";
+  useEffect(() => {
+    if (!live) return;
+    const supabase = createClient();
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let first = 0;
+    const fire = () => {
+      timer = null;
+      if (cancelled) return;
+      void poll(true).then((ran) => {
+        if (!ran && !cancelled) ring(); // something was in flight: once more, after it
+      });
+    };
+    const ring = () => {
+      const now = Date.now();
+      if (timer) clearTimeout(timer);
+      else first = now;
+      timer = setTimeout(fire, Math.max(0, Math.min(RING_DEBOUNCE_MS, first + RING_MAX_WAIT_MS - now)));
+    };
+    // the browser client is a singleton and channel(topic) hands back a channel it already holds under that topic
+    // (realtime-js 2.110): this hook is the topic's one holder (TrendingPage mounts it once). removeChannel takes the
+    // channel off the client in the same tick (phoenix closes a leaving channel locally), so a remount — StrictMode, a
+    // library and back — always gets a fresh one
+    const channel = supabase
+      .channel(TRENDING_LIVE_TOPIC)
+      .on("broadcast", { event: TRENDING_LIVE_EVENT }, ({ payload }) => {
+        if (isLivePayload(payload)) ring();
+      })
+      .subscribe();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      void supabase.removeChannel(channel);
+    };
+  }, [live]);
 
   // what the page shows: this filter's items, split by the status tab
   const current = data && data.key === key ? data : null;

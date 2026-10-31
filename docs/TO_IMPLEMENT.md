@@ -393,3 +393,9 @@ this budget". Then the floors can go (or stay harmless).
 - **The Workflows tab (Daniel, 2026-10-31: "such a mess … I never use it, it doesn't seem useful to me, it's very messy").** A candidate slice
   for the features session; ask Daniel what he wants from it before touching it (the editor is the library and the Run popover starts runs —
   the tab's purpose may need re-stating, not more UI).
+
+- **Trending live — two limits of the `since` merge (RT1, 2026-10-31; `docs/TRENDING.md` "Live (RT1)").** A ring re-runs the page's
+  `since` merge, which adds and replaces cards but never removes one, and the list answers no deleted row — so an `item.deleted` ring
+  leaves the card until the next reload; a trend the walk back-fills with an `updated_at` older than the newest card is not in a `since`
+  answer either (both pre-existing: the 3-minute poll has the same two limits). The fix is a quiet reload on `item.deleted` / `walk` rings
+  (≈ 2 lines in `useTrending.ts`; it drops pages loaded with Load more) — on Daniel's go, if a stale deleted card ever bothers anyone.
