@@ -11,23 +11,13 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   own key) · PV1 (one catalog over the providers, the Playground's Run through the engine) — all live.
 - **HK1 live** (9c40f3d, 23:17Z; `phase-bt` APPLIED 23:26Z): PK1 F — the Atlas alias routes gone, the transitional `atlas_keys` view dropped; the backup reads
   workflow_runs in pages of 100 and workflow_steps of 250 (the statement timeout). `docs/changes/2026-10-30-housekeeping.md`.
-- **In flight (Fable / BACKEND session):** **PHASE 3 — the registration MOVED 2026-10-31 ~08:09Z, the zone active in the Ascensus Lab account
-  08:17Z, `storage.realstagram.ai` bound to the `ascensuslab` bucket 08:19Z** (`docs/changes/2026-10-31-phase3.md`; the old account's zone is `moved`,
-  its registrar list empty; the old host still 308s browsers and serves the machine paths). The copy is verified complete (three passes); the old
-  $5 Images bundle ends 2026-11-27. the two old buckets: Daniel's word "Delete old buckets" 09:35Z → a 1-day expire-all lifecycle rule on each (the dry run showed a perfect mirror;
-  the 94 unique old dumps archived into the new internal bucket first). **NEXT 2026-11-01 (Fable): confirm 0 objects → delete both buckets → remove the
-  old `r2_paid`**; D+14 =
-  2026-11-13: the old domain → 308 for everything, `LEGACY_APP_HOSTS` dropped, `r2relay` + the migration tokens deleted. Then Adam / the GitHub org.
-- **In flight (Fable / features session `ascensus-02`): PC1 — the Playground's model cards, LOGO-BASED (Daniel 2026-10-31: "show the input and
-  output right in the cards" → after the first set "make like a logo based cards"; his pick D of five layouts). LIVE = 3f375c4 (pushed on his word 09:43Z; the Action green 09:45Z):** every card = the
-  model maker's logo as the hero (55 marks vendored from the MIT set `@lobehub/icons-static-svg@1.101.0` + RunPod's own mark; monograms for 19 one-model
-  developers) + the serving provider's mark (Atlas Cloud · OpenRouter · RunPod) in a small disc + the input → output strip; 170 generated WebPs (2.5 MB;
-  `npm run models:pictures`, never overwrites a file it did not write — Daniel's designs replace ours by name); the rule model → developer × family →
-  family → the old chain; the manifest module generated. **Decision recorded: the provider's MARK is shown in the pictures — supersedes the
-  2026-10-07 "provider never shown" rule for the pictures only; the UI's strings still never name one (models golden §G stands; the AN1 brand gate
-  gains a 3-line exemption for the one vendor mark).** Gates: tsc 0 · lint 0 · wan 7/7 · models:page 290 → 317 · models 164 · brand 52 · build clean (74
-  pages) · walk 20/20 (1440 light + dark, 390). `docs/changes/2026-10-31-playground-cards.md`. Also: `tsconfig` excludes `opus5-changes` + `design`.
-  Parked on Daniel's words ("the Workflows tab is such a mess, I never use it"): a candidate slice — hide it or rebuild it as linear recipes; ask first.
+- **In flight (Fable / BACKEND session):** **PHASE 3 essentially DONE 2026-10-31** (`docs/changes/2026-10-31-phase3.md`): the realstagram.ai
+  registration moved to the Ascensus Lab account (~08:09Z), its zone active there (08:17Z), `storage.realstagram.ai` bound to the `ascensuslab`
+  bucket (08:19Z), **the two old buckets deleted on Daniel's word (11:20Z)**, the old account's R2 + Images subscriptions ending 2026-11-27 — the
+  old account holds nothing. The website's offline backup is in `~/Backups/ascensuslab/` (git bundle of all history + tags, the Realstagram
+  source at c717f79, the design folders). LEFT, dated: **2026-11-13 (D+14)** — the old domain → 308 for everything (Adam's push must point at the
+  new host first), `LEGACY_APP_HOSTS` dropped, `r2relay` + the migration tokens deleted. NEXT on Daniel's word: Adam's onboarding as a full
+  co-owner + the GitHub organisation (the goal: one storage — Adam's apps write trending media straight into the `ascensuslab` bucket).
 - **Two orchestrator sessions in this folder since 2026-10-31** (Daniel): **BACKEND** (this one: infrastructure, the switch, migrations,
   accounts, the Action, Adam's onboarding) and **new features** (`ascensus-02`: product slices). Both follow `docs/WORKING_TOGETHER.md`; each
   keeps its own In-flight line here; BACKEND holds port 3005, features 3006; one `next build` at a time (they message each other first);
