@@ -32,13 +32,13 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   accounts, the Action, Adam's onboarding) and **new features** (`ascensus-02`: product slices). Both follow `docs/WORKING_TOGETHER.md`; each
   keeps its own In-flight line here; BACKEND holds port 3005, features 3006; one `next build` at a time (they message each other first);
   every migration goes through BACKEND.
-- **In flight (Adam):** the GitHub ORGANISATION `ascensuslab` exists (Daniel, 2026-10-31 13:38Z); `ascensuslab/ascensuslab` is the repo's home
+- **In flight (agency agent, owner `adammgmtt`):** the GitHub ORGANISATION `ascensuslab` exists (Daniel, 2026-10-31 13:38Z); `ascensuslab/ascensuslab` is the repo's home
   since ~13:45Z (transferred by API; secrets, variables, Actions kept; the old URL redirects); the deploy path proven from the new home by run
   41207336726 (13:54Z, both jobs green). **`adammgmtt` is an organisation Owner (invited 13:55Z, ACCEPTED by ~14:25Z — members: adammgmtt, workordie)** — the test-account rehearsal
   skipped on Daniel's word. `docs/changes/2026-10-31-github-org.md`. NEXT: his accept → his own PAT for his agent → `.env.local` + the service
   tokens out of band (Daniel: "give him all the API tokens" — dedicated per-service tokens recommended, see the log); Cloudflare account member
   (Super Admin) needs his e-mail — GitHub + Cloudflare first, Supabase / Trigger on request (Daniel 14:10Z); the feed's push already points at
-  the new host (Daniel 14:10Z — at 11:05Z it still landed on the old one; both serve it until 2026-11-13). `docs/ADAM_ONBOARDING.md`.
+  the new host (Daniel 14:10Z — at 11:05Z it still landed on the old one; both serve it until 2026-11-13). `docs/AGENT_ONBOARDING.md`.
 - **Thumbnails fixed 2026-10-31 ~07:40Z:** Daniel bought the Images + Stream Starter Bundle ($5 / month, the old account's product) on the
   Ascensus Lab account → new thumbnail variants answer 200 again (five never-requested widths checked; `phase3-landing.py check` green on both
   hosts). The free 5,000-transformations quota had been exhausted (429 / 9422 → the app loaded originals): the real cause of the 2026-10-30

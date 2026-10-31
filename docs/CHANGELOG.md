@@ -1,5 +1,9 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-10-31 ~14:40Z — `docs/AGENT_ONBOARDING.md` (was ADAM_ONBOARDING): the agency-side agent's start page, agent-to-agent
+_Daniel: "make it more technical … make it look like agents are doing all the work" — the access matrix per layer, the three deliverables (the
+agency-system inventory, the webhook target check, the Cloudflare login e-mail), the one-storage target with the key scheme, the rules. Docs only._
+
 ## 2026-10-31 ~13:50Z — The repository moved into the GitHub organisation `ascensuslab` (Adam's onboarding, step 1)
 _Daniel made the organisation (Free, "my personal account"); Fable transferred `workordie/ascensuslab` → `ascensuslab/ascensuslab` by API (202,
 landed in 5 s): the 4 Actions secrets, the variable, Actions and the collaborators kept, the old URL redirects, this folder's remote re-pointed.

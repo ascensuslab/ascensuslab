@@ -77,8 +77,8 @@ staged slice into its commit and pushed it before Daniel's word):
 - `REPORT.md` head: each session edits only its own "In flight" bullet and the LIVE sha; a rewrite of the head is announced
   first. Migrations go through BACKEND. The sessions talk through their cross-session messages, not through the user.
 
-## Adam joins (2026-10-31)
+## The agency-side agent joins (2026-10-31)
 Adam (`adammgmtt`) is an Owner of the GitHub organisation `ascensuslab` (invited 2026-10-31 13:55Z). His agent starts at
-`docs/ADAM_ONBOARDING.md` — the access matrix, the two asks (the inventory of his setup, his e-mail for Cloudflare — Daniel: GitHub + Cloudflare first, Supabase / Trigger on request; the webhook host is already the new one, Daniel 14:10Z), and
+`docs/AGENT_ONBOARDING.md` — the access matrix, the two asks (the inventory of his setup, his e-mail for Cloudflare — Daniel: GitHub + Cloudflare first, Supabase / Trigger on request; the webhook host is already the new one, Daniel 14:10Z), and
 the ONE-storage target (his pipeline writes into the `ascensuslab` bucket under our key scheme). Everything above applies to him as a third
 agent; his "In flight (Adam)" line in REPORT is his.
