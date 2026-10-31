@@ -106,6 +106,17 @@ Then `npm run trigger:deploy` (prod), set the env above, then `WORKFLOWS_WORKER=
   (`npm run trending:backfill`).
 - **`trending-reconcile-daily`**: `schedules.task` with `cron: "0 5 * * *"`. It triggers `trending-reconcile { full: false }`
   (idempotencyKey per day). A scheduled task's payload is the schedule's, so the walk is a task of its own.
+- **`trending-mirror`** (`src/trigger/trendingMirror.ts`, SY1 2026-10-31 — docs/TRENDING.md "The mirror (SY1)"): payload
+  `{ dryRun?, full? }`, `queue: { name: "trending-mirror" }`, `concurrency: { total: 1 }`, `machine: "small-2x"`,
+  `maxDuration: 900`. It is `src/lib/trending/mirror.ts`: `/api/v1/sync` → the trends refetched by etag (4 at a time) and
+  the unlisted ones soft-deleted, the profiles, ≤ 10 dirty libraries replaced (none started after 10 min), the account
+  types, the model briefs — each removal soft and under the 50 % guard; one `trending_sync` row (kind `mirror`). It needs
+  phase-bv (before it, it records and writes nothing). `npm run trending:mirror` triggers it; `-- --dry-run` / `--verify`
+  run read-only on the shell.
+- **`trending-mirror-hourly`**: `schedules.task` with `cron: "17 * * * *"`. It triggers `trending-mirror {}` (idempotencyKey
+  per hour), as the daily one does.
+- **`trending-account-types`** (the 10-minute schedule of AT1): **retired by SY1** — the file is gone, so the next deploy
+  drops the schedule; the agency pushes `account_type.*` and the hourly mirror reconciles them.
 - Env on Trigger.dev, on top of the list above (names only — Fable sets them): `TRENDING_API_URL`, `TRENDING_API_KEY`;
   optional `TRENDING_MAX_COPY_BYTES`. Supabase and R2 are already listed. On Vercel, `TRENDING_SOURCE=store` flips the
   read path once the backfill has run (default agency). `TRIGGER_SECRET_KEY` (already there for the worker) lets the

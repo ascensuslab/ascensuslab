@@ -34,7 +34,18 @@ Base `TRENDING_API_URL` (prod `https://ascensusagency.com`). Read-only key, one 
   T1 (2026-10-14) every event is also written to the store ("Stored (T1)" below) — before, it stored nothing and the
   page's `since` poll (focus + every 3 min) was the only way changes arrived (the page still polls). Since E4 (2026-10-12) also
   `{ event: "profile.updated", profile }` (→ 200, one log line) and any unknown event → 200 `{ ok: true, ignored: true }` —
-  "Profile models — E4" below.
+  "Profile models — E4" below. Since SY1 (2026-10-31, "The mirror (SY1)" below): items carry an `etag` (an `item.updated`
+  whose etag we already hold writes nothing), and `profile.deleted { profile: { id, handle, network } }`,
+  `account_type.updated { account_type }` / `account_type.deleted { account_type: { id } }`, `model_brief.updated
+  { model_brief }` / `model_brief.deleted { model_brief: { id } }` are stored too.
+- The mirror's endpoints (SY1, 2026-10-31): `GET /api/v1/sync` → `{ generated_at, routes, meta: { etag }, trending: [{ id,
+  status, updated_at, etag }], profiles: [{ id ("instagram:handle"), handle, network, updated_at, etag, library_etag }],
+  account_types: [{ id, country, updated_at, etag }], model_briefs: [{ id, country, model, etag }] }` — everything that
+  exists (105 KB on 2026-10-31: 299 · 323 · 217 · 8); `library_etag` appeared on its profiles ≈ 14:50Z that day (not on
+  `/api/v1/profiles`). `GET /api/v1/model-briefs` → `{ model_briefs: [{ id ("FR:valentine"), country, model, brief, notes,
+  account_types, other_good_accounts, synced_at, etag }] }`. `/api/v1/profiles` rows now also carry `id`, `added_at`,
+  `added_by`, `auto_follow`, `state` (active | error | banned | private), `error`, `note` ({ text, by, at } | null), `etag`;
+  every object's etag is the same value in `/sync` and in its own answer.
 
 ## Ours
 - Env (never values): `TRENDING_API_URL`, `TRENDING_API_KEY`, `TRENDING_WEBHOOK_SECRET` — `.env.local` and Vercel prod +
@@ -195,6 +206,7 @@ change** in this slice. Brief + notes + patch: `opus5-changes/2026-10-14-trendin
     walk.
   - The answers and the log lines are unchanged. A failed write is logged and still a 200 (the agency never retries).
   - The logic is in `src/lib/trending/webhook.ts`.
+  - SY1 (2026-10-31): the etag skip and six more events — "The mirror (SY1)" below.
 - **The tasks** (Trigger.dev, docs/WORKER.md):
   - `trending-copy` (`src/trigger/trendingCopy.ts` → `storeCopy.ts copyStored`): 4 at once, 1800 s. It copies through
     `copy.ts` (byte for byte, the 512 MB cap, the DNS check, HEAD-and-reuse, immutable, a poster per video) to the shared
@@ -264,6 +276,89 @@ dependency.
   every one of ≈ 36 000 updates a day would be a message per subscribed tab (10 tabs ≈ 11 M/month, over the 5 M), each
   authorized against RLS in the database, each carrying the row (`raw` included). The publication is untouched.
 - Golden: `npm run trending:store-golden` (f/RT1 — the ring's rules, a ring that throws, a write that throws).
+
+## The mirror (SY1, 2026-10-31)
+The agency's contract (its agent, 2026-10-31): "Make Ascensus Lab an exact, self-healing mirror of Trend Hub (read-only) …
+`GET /api/v1/sync` returns the COMPLETE list of what exists, with an etag per object … run it every hour … id missing or etag
+different → refetch and overwrite; id on your side but not in the list → delete on your side; a profile whose etag changed →
+refetch its library and REPLACE it; compare etags, never dates … VERIFY: after one reconciliation your counts equal the
+lists." Daniel: "we can start working on what you said." Fable's answer (sent): **every deletion on our side is soft**; a
+per-profile `library_etag` was requested (it arrived on `/sync` the same afternoon); model briefs are stored, no UI yet.
+Brief + notes: `opus5-changes/2026-10-31-trending-mirror/`; one page: `docs/changes/2026-10-31-trending-mirror.md`;
+migration `supabase/phase-bv-trending-mirror.sql`.
+- **The run** — `src/lib/trending/mirror.ts` `mirror(admin, { dryRun?, full? }, deps)` (pure core, injectable `get` / `now` /
+  `log` / `ring` / `enqueue`), one `trending_sync` row of kind `mirror` per run:
+  1. `GET /api/v1/sync`. No `generated_at`, or one of the four lists missing → **abort**: the row says so, nothing else is
+     written (an empty `trending` list is never read as "delete everything").
+  2. **Trends.** Every listed id we lack, hold with no / another etag, hold deleted, or hold as a library row → `GET
+     /api/v1/trending/{id}` (4 at a time) → `store.upsertItems` with **force** (the answer by id is the version the agency
+     holds: the date order is not consulted). Ours not listed (`source <> 'profile'`, live) → `deleted_at`. One that also
+     sits in a profile's library (`profile_handle`) is refetched instead: a 404 deletes it, a library answer moves it back
+     to its library. **A refetch that fails is recorded and the row left as it is — never deleted because a fetch failed.**
+  3. **Profiles.** One `GET /api/v1/profiles` → `store.planProfiles`: every field (the new ones in `readProfileExtras`) +
+     etag + raw; `/sync`'s `library_etag` rides on the row. A profile neither `/sync` nor `/profiles` lists → `removed_at`,
+     cascaded by `store.removeProfiles`: its library items (`source 'profile'`) `deleted_at`, its highlights `removed_at` (a
+     trend it once posted stays a trend).
+  4. **Libraries.** ≤ 10 dirty profiles a run, the oldest `library_dirty_at` first, none started after 10 minutes: `/reels`
+     and `/posts` to the end and `/highlights` through the daily walk's own code (`reconcile.ts walkLibrary` /
+     `refreshHighlights` — factored out, both call them), with **replacement**: the library's items this refresh did not
+     see → `deleted_at` (`deleteUnseenLibrary`), highlights no longer listed → `removed_at`. Success → `library_dirty_at`
+     null (unless a writer marked it again during the refresh); a failure leaves it dirty for the next hour.
+  5. **Account types.** One `GET /api/v1/account-types` → `planAccountTypes` / `writeAccountTypes` (etag; soft removal).
+  6. **Model briefs.** One `GET /api/v1/model-briefs` → `trending_model_briefs` (raw + etag; `deleted_at`).
+  7. The copies of the trends and highlights it left pending are queued (eager, as the webhook does; a library item stays
+     lazy); one RT1 ring (`walk`) when ≥ 1 trend was created; one log line per collection — `trending mirror: trends 299
+     listed · 12 fetched · 3 new · 9 changed · 98 deleted · 0 failed` …; `cursor` = every collection's counts + the guards.
+  - **The guard, per collection** (trends, profiles, account types, model briefs): a list holding under half of what we
+    hold live removes nothing that run; the words go into the row's `error`.
+  - `dryRun`: the lists read, every plan computed and logged, **nothing written** (no row either), nothing refetched,
+    queued or rung. `full`: every listed trend refetched whatever its etag (a repair run).
+  - Each step stands alone: one that fails is recorded and the next goes on.
+- **The etag rules** (`store.ts`):
+  - `planItem`: a **changed** etag is a new version whatever the compared fields say; a **first** one (none stored) is a
+    change only under force — else the first walk after phase-bv would rewrite every library item it reads.
+  - `libraryDirty` (the walk's step 2, the webhook's `profile.updated` and the mirror all write through it): a profile new to
+    us → dirty; else the etag that decides — `library_etag` once the incoming row carries the key **or one is stored**
+    (`/profiles` and the webhook do not carry it, so a stored one keeps their profile etag from dirtying), else the
+    profile's `etag` — dirties when the stored one exists and differs. **A first etag never dirties** (the first run after
+    phase-bv would otherwise dirty all 323). A profile back from removed is dirty. An already dirty one keeps its older mark.
+  - Before phase-bv, a write carrying its columns is refused (PGRST204 / 42703): `sy1Write` strips them and writes again,
+    `sy1Read` reads without them — once per process, one log line. The webhook and the walks keep working through a deploy
+    that lands before the migration; the account types keep to the uuid ids; the mirror task records and writes nothing
+    (the sync log refuses kind `mirror`).
+- **Tables** (phase-bv): `trending_items.etag`; `trending_profiles` + `etag`, `agency_id`, `added_at`, `added_by`,
+  `auto_follow`, `state`, `error`, `note`, `library_etag`, `library_dirty_at`; `trending_account_types` + `etag`,
+  `removed_at`, and its key **uuid → text**; NEW `trending_model_briefs` (service role only); `trending_sync.kind` + `mirror`.
+- **The account types: 65 here vs 217 there.** Not a country filter: since the agency's CRM import, 152 of its 217 types
+  (DE 31, IT 31, ES 30, NO 30, BR 30 — empty placeholders today: no accounts, no models, no Notion page) carry ids like
+  `crm:DE:ce794d1a-cad`. phase-bd's key was a uuid and `readAccountType` skipped any other id (Fable's call 2026-10-16, when
+  all 21 were uuids) — the table held exactly the uuid ones, US 34 + FR 31. The mirror stores all 217 (phase-bv's text key;
+  the reader keeps a CRM id as sent, a uuid lower-cased); **the Account types section will list DE · IT · ES · NO · BR**
+  (its country seg is data-driven). The comparison now ignores jsonb's key order (Postgres reorders an object's keys, so
+  every type with accounts read as "changed" — 28 of 65 on 2026-10-31).
+- **The webhook** (`webhook.ts`, the route wires the writers): items store `etag`; an `item.updated` carrying the etag we
+  hold → nothing written, queued or rung, its one log line `… unchanged (etag)`; `profile.updated` stores the new fields +
+  etag (the dirty rule); `profile.deleted` → `removeProfiles`; `account_type.updated / .deleted` → `upsertAccountType` /
+  `removeAccountType`; `model_brief.updated / .deleted` → `upsertModelBrief` / `deleteModelBrief`. A known event with no id /
+  handle → 400; unknown events keep the 200 ignored.
+- **The readers** (verified): the Trending list, a library page, get / getMany hide `deleted_at`; the profiles list and a
+  library's profile hide `removed_at`; the highlights read hides `removed_at`; `storedAccountTypes` (the section, the
+  profiles' tags, the MCP's `list_account_types`) hides a removed type. Saved and the zip export read a pointer's row
+  whatever its `deleted_at` — a saved reel the mirror hides from the feed stays in its folders, files included.
+- **The tasks** (`src/trigger/trendingMirror.ts`, docs/WORKER.md): `trending-mirror` `{ dryRun?, full? }` (one at a time,
+  small-2x, 900 s) and the schedule `trending-mirror-hourly` (`17 * * * *`, it triggers the task, idempotencyKey per hour).
+  The 10-minute `trending-account-types` is retired (its file deleted).
+- **From the shell** (`scripts/trending-mirror.mts`): `npm run trending:mirror -- --dry-run` — the plan against the live API
+  and `.env.local`'s database, read-only (the client wrapped: any write throws); `-- --verify` — `/sync`'s list lengths
+  beside our live counts; with no flag it triggers the task (`TRIGGER_SECRET_KEY` of the target environment).
+- **The first run** (the dry run, 2026-10-31 ≈ 14:56Z, before phase-bv): trends 299 listed · 398 live here · 299 to fetch
+  (no etag stored) · 99 to delete (stale, Sep 5–22, none in a library); profiles 323 · 0 new · 0 to remove · 0 dirty
+  (library_etag decides); account types 217 · 152 new (the CRM ids) · 0 to remove; model briefs 8 new.
+- **Limits, as built.** The library refresh takes ≤ 240 a day; if the agency's `library_etag` moved for every profile every
+  day the queue would lag (the oldest first, nothing starves). A library too big to read within the run's budget stays dirty
+  and is retried from the start. A forced refetch racing a webhook can write the older version — the next hour heals it.
+- Golden: `npm run trending:mirror-golden` (the rules, a dry run, a real run, a second run, the guards, the library queue,
+  library_etag, the aborts, the cascade, the writers before phase-bv); `trending:store-golden` (f/SY1, i/SY1).
 
 ## Copies on demand (CP1, 2026-10-17)
 The incident: the agency pushed ≈ 48 000 library items on 10-16. The webhook queued one `trending-copy` run **per item**
@@ -391,10 +486,12 @@ Read-only toward the agency.
 - **Sync** (`src/lib/trending/accountTypes.ts`):
   - The answer is read defensively. A type without a uuid id is skipped with one log line, and a bad handle is dropped.
   - `planAccountTypes` upserts by id and **deletes the ids a full answer no longer carries** (the spec's rule). An answer
-    without the list deletes nothing.
+    without the list deletes nothing. **SY1 (2026-10-31): the delete is retired** — a type no longer listed gets
+    `removed_at` (phase-bv), under the 50 % guard, and comes back when listed again; every reader leaves a removed type out.
   - Every sync writes one `trending_sync` row (counts, `cursor = { deleted, skipped, synced_at }`, the words on a failure).
   - The Trigger schedule `trending-account-types` (`src/trigger/trendingAccountTypes.ts`) runs every 10 minutes, one at a
-    time. **It needs a Trigger deploy.**
+    time. **RETIRED by SY1 (2026-10-31)**: the agency now pushes `account_type.updated / .deleted`, and the hourly mirror
+    reconciles the whole list (the section's own refresh, below, stays).
   - The daily reconcile's profiles step stores `account_types` (`store.profileColumns`).
 - **Refresh when opened**: `GET /api/trending/account-types` → `source.accountTypes()`.
   - Store source: `accountTypesFresh`. When the table's newest `seen_at` is older than 10 minutes, it syncs first. Only one

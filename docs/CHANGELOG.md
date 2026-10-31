@@ -1,5 +1,18 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-10-31 ~15:05Z — SY1: the mirror — the trending store becomes an exact, self-healing mirror of Trend Hub (etags, hourly)
+_The agency-side agent's contract (GET /api/v1/sync: every object with an etag; "id missing or etag different → refetch; not listed → delete;
+a profile whose etag changed → replace its library"); Daniel: "we can start working on what you said". Ours: an hourly worker task
+`trending-mirror-hourly` (:17) refetches missing / changed trends by id, soft-deletes what the list no longer has (a 50 % guard per collection;
+a failed fetch never deletes), refreshes ≤ 10 dirty libraries a run (dirty = the profile's `library_etag` changed — the agency added the field
+while the slice was built — never a first-time etag), stores all 217 account types (the key widened from uuid to text: 152 CRM ids were silently
+refused before → five more countries appear in Account types) and the 8 model briefs (no UI yet, parked). The webhook learns profile.deleted,
+account_type.updated / deleted, model_brief.updated / deleted and skips an item.updated whose etag is unchanged (≈ 36 000 a day). The 10-minute
+account-types task is retired (the webhook + the hourly mirror replace it). Migration `supabase/phase-bv-trending-mirror.sql` (etag columns, the
+profile fields, the briefs table, kind 'mirror'); the code tolerates its absence. Dry run against production: 299 trends listed / 398 live here /
+99 stale (Telegram, Sep 5–22) to hide / 323 profiles equal / 152 account types to add / 8 briefs. tsc 0 · lint 0 · trending:store 189/189 ·
+trending:mirror 92/92 (new) · copy 94 · ui 255 · mcp:read 289 · wan 7/7 · build clean. Log: `docs/changes/2026-10-31-trending-mirror.md`._
+
 ## 2026-10-31 ~14:40Z — `docs/AGENT_ONBOARDING.md` (was ADAM_ONBOARDING): the agency-side agent's start page, agent-to-agent
 _Daniel: "make it more technical … make it look like agents are doing all the work" — the access matrix per layer, the three deliverables (the
 agency-system inventory, the webhook target check, the Cloudflare login e-mail), the one-storage target with the key scheme, the rules. Docs only._

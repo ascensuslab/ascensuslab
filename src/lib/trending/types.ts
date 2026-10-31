@@ -262,7 +262,8 @@ export type AccountTypeProfile = {
 };
 
 export type AccountType = {
-  /** the agency's id (a uuid) — the primary key */
+  /** the agency's id — the primary key: a uuid (US, FR), or since the agency's CRM import a `crm:<country>:<hex>` id (DE,
+   *  IT, ES, NO, BR — stored from SY1, 2026-10-31: phase-bv widens the key to text) */
   id: string;
   name: string;
   /** "US" | "FR" | … (upper case; "" when unsaid) */
@@ -280,3 +281,16 @@ export type AccountType = {
 /** GET /api/trending/account-types — `as_of` = when the list was last read from the agency (null = never: the mock, or
  *  an empty store) */
 export type AccountTypesAnswer = { account_types: AccountType[]; source: TrendingSourceKind; as_of: string | null };
+
+// ── Model briefs (SY1, 2026-10-31 — the agency's mirror contract; stored, no UI yet: docs/TO_IMPLEMENT.md) ───────────────
+// GET /api/v1/model-briefs → { model_briefs: [{ id ("FR:valentine"), country, model, brief, notes, account_types,
+// other_good_accounts, synced_at, etag }] }: how the agency briefs a model (its look, its accounts). Stored in
+// trending_model_briefs (phase-bv) — the row as received in `raw`; deleted_at when the agency no longer lists it.
+export type ModelBrief = {
+  /** "<country>:<model>" as the agency names it ("US:ember (no face)" — spaces and parentheses included) */
+  id: string;
+  country: string;
+  model: string;
+  etag: string | null;
+  synced_at: string | null;
+};

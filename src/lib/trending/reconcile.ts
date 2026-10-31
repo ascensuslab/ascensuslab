@@ -22,11 +22,17 @@
 // RESUME_WINDOW_MS takes its cursor over (that row is closed "resumed by <id>") — so a re-run, or Trigger.dev's retry of a
 // task that died, starts where the last one stopped and still deletes only what the WHOLE walk did not see.
 // `maxItems` (a bounded walk — the dev check of BRIEF §8): stop reading once that many items were read.
+// SY1 (2026-10-31, the mirror — mirror.ts; docs/TRENDING.md "The mirror (SY1)"): the per-library walk (walkLibrary), a
+// profile's highlights (refreshHighlights) and the deletion of what a library walk to the end did not see
+// (deleteUnseenLibrary) are factored out — the walk's steps 3 / 4 / 5 and the mirror's library refresh run the same code.
+// Step 2 goes through store.planProfiles: the /profiles fields + etag kept, a changed etag marks the library dirty (the
+// mirror refreshes it within the hour), and a removal waits for the 50 % guard and cascades (library items deleted_at,
+// highlights removed_at — soft).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { agencyGet } from "@/lib/trending/agency";
 import { readHighlights, readItem, readProfile } from "@/lib/trending/shape";
-import { MAX_COPY_ATTEMPTS, dbError, enqueueCopies, upsertHighlights, upsertItems, upsertProfiles, type CopyKind, type ReadContext } from "@/lib/trending/store";
+import { MAX_COPY_ATTEMPTS, dbError, enqueueCopies, upsertHighlights, upsertItems, upsertProfiles, type CopyKind, type ReadContext, type UpsertCounts } from "@/lib/trending/store";
 import { ringTrendingLive } from "@/lib/trending/live";
 import type { TrendingItem, TrendingProfile, TrendingProfileLibrary } from "@/lib/trending/types";
 
@@ -73,7 +79,7 @@ const why = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 const libKey = (p: Pick<TrendingProfile, "network" | "handle">, lib: TrendingProfileLibrary): string => `${p.network}:${p.handle}:${lib}`;
 
 /** a page of the agency's items → the readable ones with their raw rows, and how many were not readable */
-function readPage(data: unknown): { entries: { item: TrendingItem; raw: unknown }[]; unreadable: number; next: string | null } {
+export function readPage(data: unknown): { entries: { item: TrendingItem; raw: unknown }[]; unreadable: number; next: string | null } {
   const d = obj(data);
   const raw = Array.isArray(d.items) ? d.items : [];
   const entries: { item: TrendingItem; raw: unknown }[] = [];
@@ -175,7 +181,9 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
   try {
     const raw = obj(await d.get("/api/v1/profiles")).profiles;
     const listed = (Array.isArray(raw) ? raw : []).map((r) => ({ profile: readProfile(r), raw: r })).filter((x): x is { profile: TrendingProfile; raw: unknown } => x.profile !== null);
-    await upsertProfiles(admin, listed);
+    const pr = await upsertProfiles(admin, listed);
+    // SY1: a removal held back by the 50 % guard is said in the sync row's words
+    if (pr.guard) res.errors.push(pr.guard);
     profiles = listed.map((x) => x.profile);
     res.profiles = profiles.length;
   } catch (e) {
@@ -188,25 +196,18 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
     for (const lib of ["reels", "posts"] as const) {
       const key = libKey(p, lib);
       if (libsComplete.has(key) || !budgetLeft()) continue;
-      const ctx: ReadContext = { source: "profile", handle: p.handle };
       try {
-        let at: string | null = full && cursor.at?.lib === key ? cursor.at.cursor : null;
-        let complete = false;
-        for (let pages = 0; full || pages < INCREMENTAL_PAGES; pages++) {
-          const sp = new URLSearchParams({ network: p.network, limit: pageSize() });
-          if (at) sp.set("cursor", at);
-          const data = await d.get(`/api/v1/profiles/${encodeURIComponent(p.handle)}/${lib}?${sp}`);
-          if (data === null) break; // no longer followed (404)
-          const page = readPage(data);
-          const c = await upsertItems(admin, page.entries, ctx);
-          count(c, page.unreadable);
-          at = page.next;
-          if (full) cursor.at = at ? { lib: key, cursor: at } : null;
-          if (!at) complete = true;
-          else if (!full && page.entries.length > 0 && c.unchanged === c.seen) break; // a whole page already known as is
-          if (!at || !budgetLeft()) break;
-          if (full) await save();
-        }
+        const { complete } = await walkLibrary(admin, p, lib, d.get, {
+          full,
+          from: full && cursor.at?.lib === key ? cursor.at.cursor : null,
+          pageSize,
+          budgetLeft,
+          onPage: (c, unreadable, next) => {
+            count(c, unreadable);
+            if (full) cursor.at = next ? { lib: key, cursor: next } : null;
+          },
+          onNext: full ? () => save() : undefined,
+        });
         if (complete) {
           libsComplete.add(key);
           if (full) cursor.libs_done = [...libsComplete];
@@ -222,11 +223,8 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
   for (const p of profiles) {
     if (p.network !== "instagram") continue;
     try {
-      const data = await d.get(`/api/v1/profiles/${encodeURIComponent(p.handle)}/highlights?network=instagram`);
-      if (data === null) continue;
-      const page = readHighlights(data, p.handle, "instagram");
-      await upsertHighlights(admin, { handle: page.profile.handle || p.handle, network: "instagram" }, page.highlights);
-      res.highlights += page.highlights.length;
+      const h = await refreshHighlights(admin, p, d.get);
+      if (h) res.highlights += h.listed;
     } catch (e) {
       res.errors.push(`@${p.handle} highlights: ${why(e)}`);
     }
@@ -254,24 +252,16 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
   }
   if (full && !opts.maxItems) {
     const now = iso(d.now());
-    const unseen = () => admin.from("trending_items").update({ deleted_at: now }).is("deleted_at", null).lt("seen_at", cursor.walk_started_at);
     try {
       if (trendsComplete) {
-        const { data, error } = await unseen().neq("source", "profile").select("id");
+        const { data, error } = await admin.from("trending_items").update({ deleted_at: now }).is("deleted_at", null).lt("seen_at", cursor.walk_started_at).neq("source", "profile").select("id");
         if (error) throw dbError(error, "delete trends");
         res.deleted += data?.length ?? 0;
       }
       for (const p of profiles) {
         for (const lib of ["reels", "posts"] as const) {
           if (!libsComplete.has(libKey(p, lib))) continue;
-          const { data, error } = await unseen()
-            .eq("source", "profile")
-            .eq("profile_handle", p.handle)
-            .eq("network", p.network)
-            .eq("type", lib === "reels" ? "reel" : "carousel")
-            .select("id");
-          if (error) throw dbError(error, "delete library");
-          res.deleted += data?.length ?? 0;
+          res.deleted += await deleteUnseenLibrary(admin, p, lib, cursor.walk_started_at, now);
         }
       }
     } catch (e) {
@@ -299,6 +289,87 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
   // ── 8. the doorbell (RT1) ──
   if (trendsNew > 0) await ringTrendingLive(admin, "walk", d.log);
   return res;
+}
+
+// ── the per-library code, shared with the mirror (SY1) ───────────────────────────────────────────────────────────────
+
+export type LibraryWalkOptions = {
+  /** to the end (a backfill, the mirror's refresh); else incremental: until a whole page is already known as is, at most
+   *  INCREMENTAL_PAGES pages */
+  full: boolean;
+  /** the cursor to resume from (a backfill's) */
+  from?: string | null;
+  /** a page's size (the walk's: 100, or what a bounded walk has left) */
+  pageSize?: () => string;
+  /** false → stop after this page (a bounded walk) */
+  budgetLeft?: () => boolean;
+  /** each page once written: its counts, its unreadable rows, the next cursor (null = the last page) */
+  onPage?: (c: UpsertCounts, unreadable: number, next: string | null) => void;
+  /** before reading the next page (the backfill saves its cursor here) */
+  onNext?: () => Promise<void>;
+  /** the stamp the items are written with (seen_at — the mirror's replacement compares against it); default now */
+  nowIso?: () => string;
+};
+
+/** One followed profile's library (/reels or /posts), newest first, every page read with readPage and written with
+ *  store.upsertItems (source "profile", the profile's handle). → complete (the last page was read) and whether the agency
+ *  answered 404 (no longer followed). Throws on a failed read or write (the caller records it). */
+export async function walkLibrary(
+  admin: SupabaseClient,
+  p: Pick<TrendingProfile, "handle" | "network">,
+  lib: TrendingProfileLibrary,
+  get: (path: string) => Promise<unknown | null>,
+  o: LibraryWalkOptions,
+): Promise<{ complete: boolean; notFollowed: boolean }> {
+  const ctx: ReadContext = { source: "profile", handle: p.handle };
+  let at: string | null = o.from ?? null;
+  for (let pages = 0; o.full || pages < INCREMENTAL_PAGES; pages++) {
+    const sp = new URLSearchParams({ network: p.network, limit: o.pageSize?.() ?? String(PAGE) });
+    if (at) sp.set("cursor", at);
+    const data = await get(`/api/v1/profiles/${encodeURIComponent(p.handle)}/${lib}?${sp}`);
+    if (data === null) return { complete: false, notFollowed: true }; // no longer followed (404)
+    const page = readPage(data);
+    const c = await upsertItems(admin, page.entries, ctx, o.nowIso?.());
+    at = page.next;
+    o.onPage?.(c, page.unreadable, at);
+    if (!at) return { complete: true, notFollowed: false };
+    if (!o.full && page.entries.length > 0 && c.unchanged === c.seen) break; // a whole page already known as is
+    if (o.budgetLeft && !o.budgetLeft()) break;
+    await o.onNext?.();
+  }
+  return { complete: false, notFollowed: false };
+}
+
+/** One Instagram profile's highlights (/highlights — no cursor, the whole set), written with store.upsertHighlights (the
+ *  ones gone from the answer get removed_at — the set is replaced). → the counts, or null when the agency answered 404. */
+export async function refreshHighlights(
+  admin: SupabaseClient,
+  p: Pick<TrendingProfile, "handle">,
+  get: (path: string) => Promise<unknown | null>,
+  nowIso?: string,
+): Promise<{ listed: number; new: number; changed: number; removed: number; pending: string[] } | null> {
+  const data = await get(`/api/v1/profiles/${encodeURIComponent(p.handle)}/highlights?network=instagram`);
+  if (data === null) return null;
+  const page = readHighlights(data, p.handle, "instagram");
+  const w = await upsertHighlights(admin, { handle: page.profile.handle || p.handle, network: "instagram" }, page.highlights, nowIso);
+  return { listed: page.highlights.length, ...w };
+}
+
+/** deleted_at for a library's items a walk to the end did not see (seen_at older than `beforeIso`; source 'profile' — a
+ *  trend it once posted is the trends' business). The rows and their files stay. → how many were marked. */
+export async function deleteUnseenLibrary(admin: SupabaseClient, p: Pick<TrendingProfile, "handle" | "network">, lib: TrendingProfileLibrary, beforeIso: string, nowIso: string): Promise<number> {
+  const { data, error } = await admin
+    .from("trending_items")
+    .update({ deleted_at: nowIso })
+    .is("deleted_at", null)
+    .lt("seen_at", beforeIso)
+    .eq("source", "profile")
+    .eq("profile_handle", p.handle)
+    .eq("network", p.network)
+    .eq("type", lib === "reels" ? "reel" : "carousel")
+    .select("id");
+  if (error) throw dbError(error, "delete library");
+  return data?.length ?? 0;
 }
 
 /** the due filter: pending, or failed with attempts left (PostgREST or()) */

@@ -12,6 +12,9 @@
 //   (j) copies on demand (CP1, 2026-10-17): lazy / the backfill rule / the demand rule, the webhook's trend-only enqueue,
 //       the walk's filter (step 6), the daily cap, ⌈n/25⌉ runs, the ask (+ its memo), the library read's ask of the
 //       displayed page, copyStoredNow, the writer before phase-bf (the check refuses lazy → pending)
+//   SY1 (2026-10-31, the mirror): (f) the webhook's six new events + the item.updated etag skip; (i) the CRM ids read,
+//       removals SOFT (removed_at) under the 50 % guard, a removed type listed again comes back, jsonb's key order is not a
+//       change. The mirror's own rules: npm run trending:mirror-golden.
 //                                                                    npm run trending:store-golden   (exit 0 = N/N OK)
 import { highlightAsItem, readItem } from "@/lib/trending/shape";
 import { sharedAvatarKey, sharedCoverKey, sharedHighlightKey, sharedItemKey } from "@/lib/trending/copy";
@@ -233,7 +236,7 @@ section("(f) the webhook → the writer");
 {
   const calls: string[] = [];
   const logs: string[] = [];
-  type FakeOpts = { throws?: boolean; action?: "new" | "changed" | "unchanged"; marked?: boolean; enqueueThrows?: boolean; ringThrows?: boolean };
+  type FakeOpts = { throws?: boolean; action?: "new" | "changed" | "unchanged"; marked?: boolean; enqueueThrows?: boolean; ringThrows?: boolean; etag?: string | null; etagThrows?: boolean };
   const fake = (pending: boolean, opts: FakeOpts = {}): WebhookWriter => ({
     async upsertItem(item) {
       if (opts.throws) throw new Error("db down");
@@ -258,6 +261,33 @@ section("(f) the webhook → the writer");
       calls.push(`ring ${event}`);
     },
     log: (line) => void logs.push(line),
+    // SY1
+    async storedEtag(id) {
+      if (opts.etagThrows) throw new Error("db down");
+      calls.push(`storedEtag ${id}`);
+      return opts.etag ?? null;
+    },
+    async removeProfile(p) {
+      if (opts.throws) throw new Error("db down");
+      calls.push(`removeProfile ${p.network}:${p.handle}`);
+      return { profiles: 1, items: 12, highlights: 2 };
+    },
+    async upsertAccountType(raw) {
+      calls.push(`upsertAccountType ${(raw as { id: string }).id}`);
+      return { created: true };
+    },
+    async removeAccountType(id) {
+      calls.push(`removeAccountType ${id}`);
+      return true;
+    },
+    async upsertModelBrief(raw) {
+      calls.push(`upsertModelBrief ${(raw as { id: string }).id}`);
+      return { created: true };
+    },
+    async deleteModelBrief(id) {
+      calls.push(`deleteModelBrief ${id}`);
+      return true;
+    },
   });
   const run = async (body: unknown, w: WebhookWriter) => {
     calls.length = 0;
@@ -295,6 +325,29 @@ section("(f) the webhook → the writer");
   check("f/RT1: a ring that throws → still 200 {ok}, the row stays written, one log line", [badRing.status, badRing.body, badRing.calls, logs.filter((l) => l.startsWith("trending live:"))], [200, { ok: true }, [`upsertItem ${rawTrend.id} media 1`, `enqueueCopies ${rawTrend.id}`], ["trending live: ring failed (realtime down)"]]);
   check("f/RT1: profile.updated → NO ring", (await run({ event: "profile.updated", profile: { handle: "lina.moves", network: "instagram", models: [] } }, fake(false))).calls, ["upsertProfile lina.moves"]);
   check("f/RT1: an unknown event / a malformed body → NO ring", [(await run({ event: "item.liked", item: rawTrend }, fake(true))).calls, (await run({ item: rawTrend }, fake(true))).calls], [[], []]);
+
+  // SY1 (2026-10-31): the etag skip, the mirror contract's events
+  const withEtag = { ...rawTrend, etag: "e-2" };
+  const skipped = await run({ event: "item.updated", item: withEtag }, fake(true, { etag: "e-2", action: "new" }));
+  check("f/SY1: item.updated whose etag equals the stored one → NOTHING written, queued or rung; 200; one log line 'unchanged (etag)'", [skipped.status, skipped.body, skipped.calls, logs], [200, { ok: true }, [`storedEtag ${rawTrend.id}`], [`trending webhook: item.updated ${rawTrend.id} unchanged (etag)`]]);
+  check("f/SY1: item.updated with another etag → written as before", (await run({ event: "item.updated", item: withEtag }, fake(true, { etag: "e-1", action: "changed" }))).calls, [`storedEtag ${rawTrend.id}`, `upsertItem ${rawTrend.id} media 1`, `enqueueCopies ${rawTrend.id}`]);
+  check("f/SY1: item.updated, none stored yet → written", (await run({ event: "item.updated", item: withEtag }, fake(false, { etag: null, action: "changed" }))).calls, [`storedEtag ${rawTrend.id}`, `upsertItem ${rawTrend.id} media 1`]);
+  check("f/SY1: item.updated with no etag → no read, written as before", (await run({ event: "item.updated", item: rawTrend }, fake(false, { etag: "e-2", action: "changed" }))).calls, [`upsertItem ${rawTrend.id} media 1`]);
+  check("f/SY1: item.created with the stored etag → written as before (the skip is item.updated's)", (await run({ event: "item.created", item: withEtag }, fake(false, { etag: "e-2", action: "unchanged" }))).calls, [`upsertItem ${rawTrend.id} media 1`]);
+  check("f/SY1: the stored etag unread (db down) → written as usual", (await run({ event: "item.updated", item: withEtag }, fake(false, { etagThrows: true, action: "changed" }))).calls, [`upsertItem ${rawTrend.id} media 1`]);
+  const pd = await run({ event: "profile.deleted", profile: { id: "instagram:lina.moves", handle: "lina.moves", network: "instagram" } }, fake(false));
+  check("f/SY1: profile.deleted → removeProfile (the cascade is the writer's), 200, one log line, no ring", [pd.status, pd.body, pd.calls, logs], [200, { ok: true }, ["removeProfile instagram:lina.moves"], ["trending webhook: profile.deleted instagram:lina.moves"]]);
+  check("f/SY1: profile.deleted with the id only → its network + handle", (await run({ event: "profile.deleted", profile: { id: "tiktok:moto.mia" } }, fake(false))).calls, ["removeProfile tiktok:moto.mia"]);
+  check("f/SY1: profile.deleted with no handle, no id → 400", (await run({ event: "profile.deleted", profile: {} }, fake(false))).status, 400);
+  const pdFail = await run({ event: "profile.deleted", profile: { handle: "x", network: "instagram" } }, fake(false, { throws: true }));
+  check("f/SY1: profile.deleted whose write throws → still 200, logged", [pdFail.status, logs.some((l) => l.includes("not stored (db down)"))], [200, true]);
+  check("f/SY1: account_type.updated → upsertAccountType", (await run({ event: "account_type.updated", account_type: { id: "crm:DE:ce794d1a-cad", name: "viral reels" } }, fake(false))).calls, ["upsertAccountType crm:DE:ce794d1a-cad"]);
+  check("f/SY1: account_type.deleted → removeAccountType", (await run({ event: "account_type.deleted", account_type: { id: "c131c122-3267-450e-8d13-91f4542378a6" } }, fake(false))).calls, ["removeAccountType c131c122-3267-450e-8d13-91f4542378a6"]);
+  check("f/SY1: account_type.* with no id → 400", [(await run({ event: "account_type.updated", account_type: {} }, fake(false))).status, (await run({ event: "account_type.deleted" }, fake(false))).status], [400, 400]);
+  check("f/SY1: model_brief.updated → upsertModelBrief", (await run({ event: "model_brief.updated", model_brief: { id: "FR:valentine", country: "FR", model: "Valentine", etag: "b1" } }, fake(false))).calls, ["upsertModelBrief FR:valentine"]);
+  check("f/SY1: model_brief.deleted → deleteModelBrief", (await run({ event: "model_brief.deleted", model_brief: { id: "US:ember (no face)" } }, fake(false))).calls, ["deleteModelBrief US:ember (no face)"]);
+  check("f/SY1: model_brief.* with no id → 400", (await run({ event: "model_brief.updated", model_brief: { country: "FR" } }, fake(false))).status, 400);
+  check("f/SY1: an unknown event is still ignored", (await run({ event: "model.renamed", model: { id: "x" } }, fake(false))).body, { ok: true, ignored: true });
 }
 
 section("(g) the writes against a fake admin; the queue");
@@ -548,14 +601,17 @@ section("(i) account types (AT1): the reader, the full-answer rule, the sync row
       },
       { id: ID2.toUpperCase(), name: "Biker girl", country: "us", position: 2, models: ["Valentine", "valentine"], profiles: [{ handle: "@moto.mia", network: "TikTok", status: "not_followed", in_notion: false }, { handle: "moto.mia", network: "tiktok" }, { handle: "bad handle!" }], links_not_imported: ["https://www.instagram.com/reel/AB/", "not a url"] },
       { id: ID3, name: "fille d'à côté", country: "FR", position: 0, models: [], profiles: [] },
-      { id: "not-a-uuid", name: "skipped" },
+      { id: "not a usable id!", name: "skipped" },
       { name: "no id" },
       { id: ID1, name: "a repeat" },
     ],
     synced_at: { US: "2026-10-16T04:20:00.000Z", FR: "2026-10-16T04:20:00.000Z", bogus: "x" },
   };
   const read = AT.readAccountTypes(answer);
-  check("i: the readable types, in the answer's order; a non-uuid id / no id / a repeat skipped with the reason", [read.entries.map((e) => e.type.id), read.skipped.map((x) => x.reason), read.full], [[ID1, ID2, ID3], ["no uuid id", "no uuid id", "a repeated id"], true]);
+  check("i: the readable types, in the answer's order; an unusable id / no id / a repeat skipped with the reason (SY1: 'no usable id')", [read.entries.map((e) => e.type.id), read.skipped.map((x) => x.reason), read.full], [[ID1, ID2, ID3], ["no usable id", "no usable id", "a repeated id"], true]);
+  // SY1: the agency's CRM ids (152 of its 217 types on 2026-10-31) are read, kept as sent; a uuid is still lower-cased
+  const crm = AT.readAccountTypes({ account_types: [{ id: "crm:DE:ce794d1a-cad", name: "viral reels", country: "DE", position: 0 }, { id: ID1.toUpperCase(), name: "x" }] });
+  check("i/SY1: a CRM id read as sent (case kept); a uuid lower-cased", crm.entries.map((e) => e.type.id), ["crm:DE:ce794d1a-cad", ID1]);
   check("i: the spec's example read field by field", read.entries[0].type, {
     id: ID1, name: "viral seedance reels", country: "US", position: 0, models: ["Aria", "Elena", "Katzu"], notion_url: "https://www.notion.so/...",
     profiles: [{ handle: "aiko.afterparty", network: "instagram", status: "ready", in_notion: true, added_at: "2026-10-16T01:00:01.263Z", name: "aikoto min kimmy", avatar_url: "https://x.example/_avatar.jpg", reel_count: 120, post_count: 30 }],
@@ -576,10 +632,17 @@ section("(i) account types (AT1): the reader, the full-answer rule, the sync row
     { ...rowOf(read.entries[2]), id: GONE, name: "deleted on the agency's side" },
   ];
   const plan = AT.planAccountTypes(prev, read, NOW);
-  check("i: plan — upsert every listed id; the renamed one changed (same row); the absent id deleted; Postgres' +00:00 stamp = the agency's Z", [plan.upserts.map((r) => [r.id, r.name]), plan.deleteIds, plan.new, plan.changed, plan.unchanged], [[[ID1, "viral seedance reels"], [ID2, "Biker girl"], [ID3, "fille d'à côté"]], [GONE], 1, 1, 1]);
+  check("i: plan — upsert every listed id; the renamed one changed (same row); the absent id removed (SY1: soft); Postgres' +00:00 stamp = the agency's Z", [plan.upserts.map((r) => [r.id, r.name]), plan.removeIds, plan.new, plan.changed, plan.unchanged], [[[ID1, "viral seedance reels"], [ID2, "Biker girl"], [ID3, "fille d'à côté"]], [GONE], 1, 1, 1]);
   check("i: plan — seen_at bumped on every row, first_seen_at on the new one only", [plan.upserts.every((r) => r.seen_at === NOW), plan.upserts.map((r) => "first_seen_at" in r)], [true, [false, false, true]]);
-  check("i: plan — not a full answer → nothing deleted", AT.planAccountTypes(prev, { entries: [], full: false }, NOW).deleteIds, []);
-  check("i: plan — a full EMPTY answer deletes them all (the spec: absent = deleted)", AT.planAccountTypes(prev, { entries: [], full: true }, NOW).deleteIds.length, 3);
+  check("i: plan — not a full answer → nothing removed", AT.planAccountTypes(prev, { entries: [], full: false }, NOW).removeIds, []);
+  const emptyPlan = AT.planAccountTypes(prev, { entries: [], full: true }, NOW);
+  check("i/SY1: plan — a full EMPTY answer removes nothing (the 50 % guard — AT1 deleted them all), the guard's words", [emptyPlan.removeIds, /under half of the 3 we hold live/.test(emptyPlan.guard ?? "")], [[], true]);
+  const onePlan = AT.planAccountTypes(prev, { entries: [read.entries[0]], full: true }, NOW);
+  check("i/SY1: plan — 1 listed of 3 live → the guard holds (nothing removed); 2 of 3 → the absent one removed", [onePlan.removeIds, AT.planAccountTypes(prev, { entries: read.entries.slice(0, 2), full: true }, NOW).removeIds], [[], [GONE]]);
+  const back = AT.planAccountTypes([{ ...prev[0], removed_at: NOW }], { entries: [read.entries[0]], full: true }, NOW);
+  check("i/SY1: plan — a removed type listed again comes back (removed_at null, counted revived + changed)", [back.revived, back.changed, back.upserts[0].removed_at], [1, 1, null]);
+  const reordered = AT.planAccountTypes([{ ...prev[0], profiles: prev[0].profiles.map((x) => Object.fromEntries(Object.entries(x).reverse())) as typeof prev[0]["profiles"] }], { entries: [read.entries[0]], full: true }, NOW);
+  check("i/SY1: plan — jsonb's key order is not a change (Postgres reorders an object's keys)", [reordered.changed, reordered.unchanged], [0, 1]);
 
   // the sync against a small fake admin: one trending_sync row, the upsert, the delete; a failure → the words, a throw
   type R = Record<string, unknown>;
@@ -617,7 +680,8 @@ section("(i) account types (AT1): the reader, the full-answer rule, the sync row
           }
           if (op === "update") {
             for (const r of m) Object.assign(r, payload);
-            return res({ data: null, error: null });
+            ops.push(`update ${table} ${m.length}`);
+            return res({ data: m.map((r) => ({ id: r.id })), error: null });
           }
           if (op === "delete") {
             tables[table] = rows().filter((r) => !m.includes(r));
@@ -640,21 +704,21 @@ section("(i) account types (AT1): the reader, the full-answer rule, the sync row
   const logs: string[] = [];
   const s1 = await AT.syncAccountTypes(admin, { get: async (path) => (asked.push(path), answer), now: () => Date.parse(NOW), log: (l) => logs.push(l) });
   check("i: sync — one GET of the full list (no since), read-only", asked, ["/api/v1/account-types"]);
-  check("i: sync — the counts; the table = the answer (renamed in place, the absent one gone)", [s1.seen, s1.new, s1.changed, s1.deleted, s1.skipped, tables.trending_account_types.map((r) => [r.id, r.name]).sort()], [3, 1, 1, 1, 3, [[ID3, "fille d'à côté"], [ID2, "Biker girl"], [ID1, "viral seedance reels"]].sort()]);
+  check("i: sync — the counts; the table = the answer (renamed in place; SY1: the absent one REMOVED, its row kept)", [s1.seen, s1.new, s1.changed, s1.removed, s1.skipped, tables.trending_account_types.map((r) => [r.id, r.name, r.removed_at ?? null]).sort()], [3, 1, 1, 1, 3, [[ID3, "fille d'à côté", null], [ID2, "Biker girl", null], [ID1, "viral seedance reels", null], [GONE, "deleted on the agency's side", NOW]].sort()]);
   const sync = tables.trending_sync[0];
-  check("i: sync — the trending_sync row: kind account_types, the counts, the cursor, finished, no error", [sync.kind, sync.items_seen, sync.items_new, sync.items_changed, sync.copies_queued, sync.cursor, sync.finished_at, sync.error ?? null], ["account_types", 3, 1, 1, 0, { deleted: [GONE], skipped: 3, synced_at: { US: "2026-10-16T04:20:00.000Z", FR: "2026-10-16T04:20:00.000Z" } }, NOW, null]);
-  check("i: sync — one log line for the skipped rows, one for the counts", [logs.length, /skipped 3 of 6/.test(logs[0] ?? ""), /3 listed · 1 new · 1 changed · 1 deleted/.test(logs[1] ?? "")], [2, true, true]);
-  check("i: sync — new rows written apart (first_seen_at), the delete by id", ops.filter((o) => !o.startsWith("insert")), ["upsert trending_account_types 1", "upsert trending_account_types 2", "delete trending_account_types 1"]);
+  check("i: sync — the trending_sync row: kind account_types, the counts, the cursor, finished, no error", [sync.kind, sync.items_seen, sync.items_new, sync.items_changed, sync.copies_queued, sync.cursor, sync.finished_at, sync.error ?? null], ["account_types", 3, 1, 1, 0, { removed: [GONE], skipped: 3, synced_at: { US: "2026-10-16T04:20:00.000Z", FR: "2026-10-16T04:20:00.000Z" } }, NOW, null]);
+  check("i: sync — one log line for the skipped rows, one for the counts", [logs.length, /skipped 3 of 6/.test(logs[0] ?? ""), /3 listed · 1 new · 1 changed · 1 removed/.test(logs[1] ?? "")], [2, true, true]);
+  check("i: sync — new rows written apart (first_seen_at); SY1: removed_at by id, never a delete", ops.filter((o) => o.includes("trending_account_types")), ["upsert trending_account_types 1", "upsert trending_account_types 2", "update trending_account_types 1"]);
   let threw = "";
   await AT.syncAccountTypes(admin, { get: async () => ({ nope: true }), now: () => Date.parse(NOW), log: () => {} }).catch((e: Error) => (threw = e.message));
   const s2 = tables.trending_sync[1];
-  check("i: sync — an answer without the list → throws, the row has the words, nothing deleted", [threw, s2.error, s2.finished_at, tables.trending_account_types.length], ["the agency's answer carried no account_types list", "the agency's answer carried no account_types list", NOW, 3]);
+  check("i: sync — an answer without the list → throws, the row has the words, nothing removed", [threw, s2.error, s2.finished_at, tables.trending_account_types.filter((r) => !r.removed_at).length], ["the agency's answer carried no account_types list", "the agency's answer carried no account_types list", NOW, 3]);
 
   // the refresh: fresh → the table, no sync; stale → one sync, then the table; a failed sync → the table as it is
   for (const r of tables.trending_account_types) r.seen_at = NOW;
   tables.trending_sync.length = 0;
   let syncs = 0;
-  const fake = async () => (syncs++, { syncId: "x", seen: 0, new: 0, changed: 0, deleted: 0, skipped: 0, ms: 0, error: null });
+  const fake = async () => (syncs++, { syncId: "x", seen: 0, new: 0, changed: 0, removed: 0, skipped: 0, ms: 0, error: null });
   const fresh = await AT.accountTypesFresh(admin, { now: () => Date.parse(NOW) + 9 * 60_000, sync: fake, canSync: () => true });
   check("i: refresh — 9 min old → the table, no sync, in the section's order", [syncs, fresh.synced, fresh.types.map((t) => t.name), fresh.as_of], [0, false, ["viral seedance reels", "Biker girl", "fille d'à côté"], NOW]);
   const stale = await AT.accountTypesFresh(admin, { now: () => Date.parse(NOW) + 11 * 60_000, sync: fake, canSync: () => true });
@@ -726,6 +790,13 @@ section("(j) copies on demand (CP1)");
     enqueueCopies: async (ids) => (calls.push(`enqueueCopies ${ids.join(",")}`), 1),
     ring: async () => {}, // RT1 — pinned in (f)
     log: () => {},
+    // SY1 — pinned in (f)
+    storedEtag: async () => null,
+    removeProfile: async () => ({ profiles: 0, items: 0, highlights: 0 }),
+    upsertAccountType: async () => null,
+    removeAccountType: async () => false,
+    upsertModelBrief: async () => null,
+    deleteModelBrief: async () => false,
   });
   calls.length = 0;
   await handleWebhook({ event: "item.created", item: rawReel }, w(true));

@@ -21,6 +21,11 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   feed re-reads within ~2 s (1.5 s debounce, 6 s cap), the 3-minute / focus poll as the fallback. No migration, no env, ≈ 600 rings/day against
   5 M included. Daniel's question answered: the store was already instant (push → row median 3.8 s); only the page waited. Deploy = the Action
   (a worker deploy too — `src/lib/trending/**` changed): run 41204437553 green 13:16Z, LIVE above.
+  **SY1 — the mirror (pushed 2026-10-31 ~15:05Z; `docs/changes/2026-10-31-trending-mirror.md`):** Trend Hub's `GET /api/v1/sync` (an etag per object)
+  drives an hourly worker task that refetches changed / missing trends, soft-deletes the unlisted (50 % guard), refreshes ≤ 10 dirty libraries a run
+  (`library_etag`), stores all 217 account types (key uuid → text; +5 countries visible) and the 8 model briefs (no UI, parked); the webhook learns
+  six events and skips unchanged etags; the 10-minute account-types task retired. Migration `phase-bv` applied by Fable after the backup check;
+  the first run hides ≈ 99 stale trends — then live counts = Trend Hub's lists (299 / 323 / 217 / 8).
 - **In flight (Fable / features session `ascensus-02`): PC1 LIVE = 3f375c4 (the logo-based model cards: the maker's logo as the hero, the
   provider's mark in a disc, the input → output strip; Daniel's pick D; the rule model → developer × family → family → the old chain; the manifest
   generated; his own designs replace files by name). Decision recorded: the provider's MARK is shown in the pictures — supersedes the 2026-10-07

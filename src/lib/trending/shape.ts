@@ -11,6 +11,10 @@
 // Highlights (2026-10-03): readHighlights (the agency's { profile, highlights, total }, a highlight with no media
 // skipped) and highlightAsItem (a highlight as an item for copy.ts — its id carries scraped_at, so a re-scrape
 // never reuses the old copies).
+// The mirror (SY1, 2026-10-31 — docs/TRENDING.md "The mirror (SY1)"): readEtag (the agency's per-object etag),
+// readProfileExtras (the /profiles fields the store keeps but the app does not answer — readProfile's output is
+// unchanged, so the page and the MCP answer what they did), readModelBrief; readTypeRefs takes the CRM ids
+// (`crm:DE:<hex>`) too.
 
 import {
   MAX_MODEL_NAME,
@@ -20,6 +24,7 @@ import {
   type TrendingItem,
   type TrendingMedia,
   type TrendingMeta,
+  type ModelBrief,
   type TrendingHighlight,
   type TrendingHighlightMedia,
   type TrendingProfile,
@@ -243,17 +248,76 @@ export function readProfile(v: unknown): TrendingProfile | null {
   };
 }
 
-/** a profile's account types: [{ id, name }] with a usable id (1–64 of letters, digits, -), deduped by id, ≤ 50 */
+/** an account type's id: the agency's uuid, or (SY1, 2026-10-31) its CRM id `crm:DE:ce794d1a-cad` — letters, digits and
+ *  : _ . -, 1–100, starting with a letter or digit */
+export const ACCOUNT_TYPE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,99}$/;
+
+/** a profile's account types: [{ id, name }] with a usable id (ACCOUNT_TYPE_ID_RE), deduped by id, ≤ 50 */
 export function readTypeRefs(v: unknown): TrendingRef[] {
   const out: TrendingRef[] = [];
   for (const x of Array.isArray(v) ? v : []) {
     const o = obj(x);
     const id = str(o.id).trim();
-    if (!/^[A-Za-z0-9-]{1,64}$/.test(id) || out.some((r) => r.id === id)) continue;
+    if (!ACCOUNT_TYPE_ID_RE.test(id) || out.some((r) => r.id === id)) continue;
     out.push({ id, name: str(o.name).trim().slice(0, 120) || id });
     if (out.length >= 50) break;
   }
   return out;
+}
+
+/** an etag as the agency sends it (SY1, 2026-10-31: a short hex string per object — the same value in /api/v1/sync and in
+ *  the object's own answer): trimmed, 1–200; null when absent or not a string */
+export const readEtag = (v: unknown): string | null => {
+  const s = typeof v === "string" ? v.trim() : "";
+  return s && s.length <= 200 ? s : null;
+};
+
+/** The /api/v1/profiles fields the store keeps beside readProfile's (SY1, 2026-10-31): the agency's id
+ *  ("instagram:handle"), added_at / added_by, auto_follow, state (active | error | banned | private), error, note
+ *  ({ text, by, at } | null, as sent), etag — and library_etag ONLY when the row carries the key (requested from the agency
+ *  on 2026-10-31, not sent yet: its presence is what switches the library dirty rule — store.ts libraryDirty). */
+export function readProfileExtras(v: unknown): {
+  agency_id: string | null;
+  added_at: string | null;
+  added_by: string | null;
+  auto_follow: boolean | null;
+  state: string | null;
+  error: string | null;
+  note: Obj | null;
+  etag: string | null;
+  library_etag?: string | null;
+} {
+  const o = obj(v);
+  const added = str(o.added_at);
+  const note = o.note && typeof o.note === "object" && !Array.isArray(o.note) ? (o.note as Obj) : null;
+  return {
+    agency_id: str(o.id).trim().slice(0, 200) || null,
+    added_at: Number.isFinite(Date.parse(added)) ? added : null,
+    added_by: readRef(o.added_by)?.name.slice(0, 200) ?? null,
+    auto_follow: typeof o.auto_follow === "boolean" ? o.auto_follow : null,
+    state: str(o.state).trim().toLowerCase().slice(0, 40) || null,
+    error: str(o.error).trim().slice(0, 2000) || null,
+    note,
+    etag: readEtag(o.etag),
+    ...("library_etag" in o ? { library_etag: readEtag(o.library_etag) } : {}),
+  };
+}
+
+/** One model brief (SY1, 2026-10-31 — GET /api/v1/model-briefs: { id: "FR:valentine", country, model, brief, notes,
+ *  account_types, other_good_accounts, synced_at, etag }), or null (no usable id: a string of 1–200). The rest of the row
+ *  is kept as received (`raw`) — nothing reads it yet. */
+export function readModelBrief(v: unknown): ModelBrief | null {
+  const o = obj(v);
+  const id = str(o.id).trim();
+  if (!id || id.length > 200) return null;
+  const synced = str(o.synced_at);
+  return {
+    id,
+    country: str(o.country).trim().toUpperCase().slice(0, 8),
+    model: str(o.model).trim().slice(0, 200),
+    etag: readEtag(o.etag),
+    synced_at: Number.isFinite(Date.parse(synced)) ? synced : null,
+  };
 }
 
 function readHighlightMedia(v: unknown): TrendingHighlightMedia | null {

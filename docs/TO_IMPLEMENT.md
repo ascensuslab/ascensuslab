@@ -1,5 +1,15 @@
 # To Implement — parked features (designs ready, build on Daniel's go)
 
+## Parked 2026-10-31 — model briefs in the UI (SY1, `docs/TRENDING.md` "The mirror (SY1)")
+- The agency's model briefs (`/api/v1/model-briefs`: per country + model — the brief, notes, its account types, other good
+  accounts) are STORED since SY1 (`trending_model_briefs`, the row as received in `raw`, kept in step by the hourly mirror and
+  the `model_brief.*` webhook). No reader yet: where they show (a character's page beside its agency names? the Account types
+  section? an MCP tool?) is Daniel's call. The table is service role only — a reader through the service role needs no
+  policy; a signed-in select would add one.
+- The Account types section now lists the agency's CRM types (DE · IT · ES · NO · BR, empty placeholders today) — if Daniel
+  wants them hidden until they hold accounts, that is a reader rule (e.g. leave out a type with no accounts and no models),
+  not a mirror rule.
+
 ## Parked 2026-10-31 — the Workflows tab (Daniel: "such a mess, I never use it, it doesn't seem useful")
 - A candidate slice. Nothing touched. Before any work: ask Daniel what he wants the tab to be (or whether it goes) — the
   editor is the library and a run starts from its Run popover (`docs/WORKFLOWS.md`), so "the tab" may mean the list, the

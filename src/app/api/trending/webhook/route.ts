@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/server";
-import { enqueueCopies, markDeleted, upsertItem, upsertProfile } from "@/lib/trending/store";
+import { deleteModelBrief, enqueueCopies, markDeleted, removeProfiles, storedEtag, upsertItem, upsertModelBrief, upsertProfile } from "@/lib/trending/store";
+import { removeAccountType, upsertAccountType } from "@/lib/trending/accountTypes";
 import { handleWebhook } from "@/lib/trending/webhook";
 import { ringTrendingLive } from "@/lib/trending/live";
 
@@ -31,6 +32,10 @@ import { ringTrendingLive } from "@/lib/trending/live";
 // one public Realtime Broadcast on `trending:live` over HTTP, 3 s at most). The ring runs AFTER the answer (next/server
 // after()), so Adam's 200 never waits on Realtime and a failed ring is one log line. The 3-minute / focus poll stays as
 // the fallback.
+// SY1 (2026-10-31, docs/TRENDING.md "The mirror (SY1)"): the agency's mirror contract — items carry an `etag` (an
+// item.updated with the etag we hold writes nothing), and six more events land here: profile.deleted (the profile, its
+// library and its highlights hidden — soft), account_type.updated / .deleted, model_brief.updated / .deleted. Same
+// answers, same one log line per event; the hourly mirror (src/trigger/trendingMirror.ts) is the net.
 
 function bearerOk(header: string | null): boolean {
   const expected = process.env.TRENDING_WEBHOOK_SECRET;
@@ -58,6 +63,13 @@ export async function POST(req: NextRequest) {
     // RT1: after the answer is sent (never throws — live.ts)
     ring: async (event) => after(() => ringTrendingLive(db(), event)),
     log: (line) => console.info(line),
+    // SY1
+    storedEtag: (id) => storedEtag(db(), id),
+    removeProfile: (p) => removeProfiles(db(), [p]),
+    upsertAccountType: (raw) => upsertAccountType(db(), raw),
+    removeAccountType: (id) => removeAccountType(db(), id),
+    upsertModelBrief: (raw) => upsertModelBrief(db(), raw),
+    deleteModelBrief: (id) => deleteModelBrief(db(), id),
   });
   return NextResponse.json(a.body, { status: a.status });
 }
