@@ -1,5 +1,10 @@
 # To Implement — parked features (designs ready, build on Daniel's go)
 
+## Parked 2026-10-31 — the Workflows tab (Daniel: "such a mess, I never use it, it doesn't seem useful")
+- A candidate slice. Nothing touched. Before any work: ask Daniel what he wants the tab to be (or whether it goes) — the
+  editor is the library and a run starts from its Run popover (`docs/WORKFLOWS.md`), so "the tab" may mean the list, the
+  editor, or both.
+
 ## Provider keys — PK1's follow-ups (2026-10-30, `docs/PROVIDER_KEYS.md`)
 - ✅ DONE 2026-10-30 (slice HK1, `docs/changes/2026-10-30-housekeeping.md`) — **PK1 F — after the app AND the worker run
   PK1 in production:** `supabase/phase-bt-drop-atlas-keys-view.sql` drops the transitional view `atlas_keys` (Fable applies
@@ -384,3 +389,7 @@ this budget". Then the floors can go (or stay harmless).
   picture; 16 media families + chat + face swap), 1024 px WebP in `public/`; the catalog picks a per-model file, else the family's, else
   today's fallbacks (`catalogView.ts mediaRowOf` → `picture`). Brief: https://claude.ai/artifact/SzC1gbtpkZo3dBQuQJdwTf. Code slice after the
   files land (the features session). Open: keep the account's own newest still as an override, or always the designed picture.
+
+- **The Workflows tab (Daniel, 2026-10-31: "such a mess … I never use it, it doesn't seem useful to me, it's very messy").** A candidate slice
+  for the features session; ask Daniel what he wants from it before touching it (the editor is the library and the Run popover starts runs —
+  the tab's purpose may need re-stating, not more UI).

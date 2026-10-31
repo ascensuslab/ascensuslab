@@ -86,6 +86,15 @@ ascensuslab.com + ascensusapp.com. Its values live in `.env.staging` + `.env.sta
 > subscribes by API) or his click (dashboard → Ascensus Lab → Images → Plans). The free quota resets each calendar month; the app needs far more.
 > **FIXED ~07:40Z:** Daniel bought the Images + Stream Starter Bundle ($5 / month; $1 per 2,000 unique transformations beyond 5,000) on the
 > Ascensus Lab account; five never-requested thumbnail widths answer 200; the check is green on both storage hosts.
+> **REGISTRATION MOVED 2026-10-31 ~08:09Z** (Daniel's two clicks: Start in the old account, approve in the new; Cloudflare wrote the new
+> nameserver pair into the registration at once; auto-renew came on in the new account; a 30-day transfer-out lock runs to 2026-11-30). The zone
+> went ACTIVE in the Ascensus Lab account at 08:17Z; the watcher bound **`storage.realstagram.ai` as the second custom domain of the `ascensuslab`
+> bucket** (certificate active 08:19Z) — both storage hosts now serve the same objects with the cache + nosniff headers, so every old URL in a
+> browser cache or an MCP text keeps resolving. The old account: zone `moved` (auto-deleted by Cloudflare after 14 days), no registrar domains,
+> its bucket custom domain dead; it still holds the two old buckets (`r2_paid`) and the Images bundle ending 2026-11-27. www.realstagram.ai still
+> 308s browser paths to the new host and serves the machine paths (DNS-only records to Vercel, unchanged by the move; Vercel's two domains stay
+> verified). LEFT in Phase 3: the two old buckets (a dry-run listing by key, then Daniel's word — the only objects nowhere else are four old dump
+> folders), D+14 = 2026-11-13 (the old domain → 308 for everything, `LEGACY_APP_HOSTS` dropped, `r2relay` + the migration tokens deleted).
 > **LIVE CHECKS PASSED 07:42–07:58Z** (driven by Fable in Daniel's Chrome on his word — "Can you do them through the browser, please?" — on the
 > admin account; ≈ $0.27 in all): Wan 3.0 text-to-video 480p 5 s on the Atlas key ($0.20; a Playground run through the engine, the clip in
 > `ascensuslab` on the new host), Gemini 3.8 Flash on the OpenRouter key ($0.0018), a Studio face swap on the RunPod key + endpoint ($0.064; Prepare's

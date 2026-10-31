@@ -11,12 +11,11 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   own key) · PV1 (one catalog over the providers, the Playground's Run through the engine) — all live.
 - **HK1 live** (9c40f3d, 23:17Z; `phase-bt` APPLIED 23:26Z): PK1 F — the Atlas alias routes gone, the transitional `atlas_keys` view dropped; the backup reads
   workflow_runs in pages of 100 and workflow_steps of 250 (the statement timeout). `docs/changes/2026-10-30-housekeeping.md`.
-- **In flight (Fable / BACKEND session):** **PHASE 3 STARTED 2026-10-31 ~06:50Z** on Daniel's word (`docs/changes/2026-10-31-phase3.md`):
-  `realstagram.ai` pre-created PENDING in the Ascensus Lab account (DNS, settings, transformations, the storage rules mirrored); the third
-  verification pass = the copy is complete (0 to copy on the main bucket; the internal one lacks only four retention-pruned dump folders);
-  the old account's $5 Images bundle cancelled at period end (2026-11-27). WAITS ON DANIEL: the registrar move's two clicks (Start in the
-  old account, approve in the new) → then `scripts/ops/phase3-landing.py bind` + `check`. Then D+14 (2026-11-13): the old domain → 308,
-  `LEGACY_APP_HOSTS` off, `r2relay` + the migration tokens deleted; the old buckets deleted only after a dry-run listing by key + his word.
+- **In flight (Fable / BACKEND session):** **PHASE 3 — the registration MOVED 2026-10-31 ~08:09Z, the zone active in the Ascensus Lab account
+  08:17Z, `storage.realstagram.ai` bound to the `ascensuslab` bucket 08:19Z** (`docs/changes/2026-10-31-phase3.md`; the old account's zone is `moved`,
+  its registrar list empty; the old host still 308s browsers and serves the machine paths). The copy is verified complete (three passes); the old
+  $5 Images bundle ends 2026-11-27. LEFT: the two old buckets — dry-run listing by key, then Daniel's word, then `r2_paid` there ends; D+14 =
+  2026-11-13: the old domain → 308 for everything, `LEGACY_APP_HOSTS` dropped, `r2relay` + the migration tokens deleted. Then Adam / the GitHub org.
 - **Two orchestrator sessions in this folder since 2026-10-31** (Daniel): **BACKEND** (this one: infrastructure, the switch, migrations,
   accounts, the Action, Adam's onboarding) and **new features** (`ascensus-02`: product slices). Both follow `docs/WORKING_TOGETHER.md`; each
   keeps its own In-flight line here; BACKEND holds port 3005, features 3006; one `next build` at a time (they message each other first);
