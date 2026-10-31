@@ -1,5 +1,13 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-10-31 ~16:20Z — SY1b: the mirror fetches trends from the paged list (the agency's per-id endpoint is ≈ 20 s a call)
+_phase-bv APPLIED 15:28Z (Daniel's word). The first mirror run (15:29Z) timed out at 900 s having written nothing: GET /api/v1/trending/{id}
+answers in 19–20 s per call (agency.ts gives up at 15 s), 299 × 15 s ÷ 4 > 15 min. The paged list (status=all, limit=100) returns all 299 items
+with etags in 1.4 s → step b now reads the list first (≤ 10 pages) and writes the fetch ids from it; per-id GETs only for ids the list lacks + the
+rechecks (≤ 8 a run, 2 at once, the rest deferred to the next hour); a 6-minute budget for the step. The sync row's cursor records pages /
+found_in_list / per_id / deferred. The agency told (via Daniel). trending:mirror-golden 102/102 · store 189 · wan 7/7 · build clean. Dry run:
+299 from the list in 3 pages · 0 by id · 99 to delete._
+
 ## 2026-10-31 ~15:05Z — SY1: the mirror — the trending store becomes an exact, self-healing mirror of Trend Hub (etags, hourly)
 _The agency-side agent's contract (GET /api/v1/sync: every object with an etag; "id missing or etag different → refetch; not listed → delete;
 a profile whose etag changed → replace its library"); Daniel: "we can start working on what you said". Ours: an hourly worker task

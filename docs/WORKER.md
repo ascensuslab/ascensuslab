@@ -108,8 +108,9 @@ Then `npm run trigger:deploy` (prod), set the env above, then `WORKFLOWS_WORKER=
   (idempotencyKey per day). A scheduled task's payload is the schedule's, so the walk is a task of its own.
 - **`trending-mirror`** (`src/trigger/trendingMirror.ts`, SY1 2026-10-31 — docs/TRENDING.md "The mirror (SY1)"): payload
   `{ dryRun?, full? }`, `queue: { name: "trending-mirror" }`, `concurrency: { total: 1 }`, `machine: "small-2x"`,
-  `maxDuration: 900`. It is `src/lib/trending/mirror.ts`: `/api/v1/sync` → the trends refetched by etag (4 at a time) and
-  the unlisted ones soft-deleted, the profiles, ≤ 10 dirty libraries replaced (none started after 10 min), the account
+  `maxDuration: 900`. It is `src/lib/trending/mirror.ts`: `/api/v1/sync` → the trends refetched by etag (from the paged
+  list — 3 pages, ≈ 1.4 s; per-id only for stragglers, ≤ 8 a run, 2 at once, a 6-minute budget: the per-id endpoint takes
+  ≈ 20 s, which timed the first run out at 900 s) and the unlisted ones soft-deleted, the profiles, ≤ 10 dirty libraries replaced (none started after 10 min), the account
   types, the model briefs — each removal soft and under the 50 % guard; one `trending_sync` row (kind `mirror`). It needs
   phase-bv (before it, it records and writes nothing). `npm run trending:mirror` triggers it; `-- --dry-run` / `--verify`
   run read-only on the shell.

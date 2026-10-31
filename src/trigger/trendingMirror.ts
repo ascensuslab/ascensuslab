@@ -32,7 +32,8 @@ export const trendingMirror = task({
   // one mirror at a time: the hourly run and a manual one never write the same rows side by side
   concurrency: { total: 1 },
   machine: "small-2x",
-  // the first run refetches every listed trend (≈ 300 GETs, 4 at a time); the library refreshes stop starting at 10 min
+  // the trends come from the paged list (≈ 1.4 s; per-id ≤ 8, a 6-min budget — the first run, all per-id, timed out here);
+  // the library refreshes stop starting at 10 min
   maxDuration: 900,
   run: async (payload: MirrorOptions): Promise<MirrorResult> => {
     const log = (line: string) => logger.info(line);

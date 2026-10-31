@@ -12,9 +12,12 @@
 //   (g) library_etag in /sync decides
 //   (h) abort: a malformed /sync, the sync log refusing kind 'mirror' (phase-bv not applied)
 //   (i) profile.deleted's cascade (store.removeProfiles); the writers before phase-bv (sy1Write / sy1Read)
+//   (j) the trends LIST FIRST (the fix after the first run, 2026-10-31 15:29Z — the per-id endpoint ≈ 20 s): the paged list
+//       answers the fetch set; per-id only for the ids it lacks + the rechecks, ≤ 8 a run, 2 at once, the rest deferred;
+//       the step's budget; ≤ 10 pages; a failed page falls back to per-id and deletes nothing; an equal etag is not written
 //                                                                    npm run trending:mirror-golden   (exit 0 = N/N OK)
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { LIBRARIES_PER_RUN, mirror, planTrends, readSync, type MirrorDeps, type TrendState } from "@/lib/trending/mirror";
+import { LIBRARIES_PER_RUN, LIST_PAGES, PER_ID_CONCURRENCY, PER_ID_MAX, TREND_BUDGET_MS, mirror, planTrends, readSync, type MirrorDeps, type TrendState } from "@/lib/trending/mirror";
 import { libraryDirty, planItem, planProfiles, removeProfiles, resetSy1Columns, sy1ColumnsMissing, upsertItems, upsertProfiles, type ItemState } from "@/lib/trending/store";
 import { readItem, readProfile } from "@/lib/trending/shape";
 import type { TrendingProfile } from "@/lib/trending/types";
@@ -225,6 +228,12 @@ type Agency = {
   byId: Record<string, Row | null>;
   /** listed ids /api/v1/trending/{id} answers 404 for */
   gone: Set<string>;
+  /** listed ids the paged list (/api/v1/trending?status=all) leaves out — they go by id */
+  listOmit?: Set<string>;
+  /** the list's page size whatever the `limit` asked (to walk many pages) */
+  listPageSize?: number;
+  /** called on every per-id GET (a golden moves its clock here) */
+  onPerId?: () => void;
   throwsFor: Set<string>;
   profiles: Row[];
   /** /sync's profile entries' extra keys (library_etag) by handle */
@@ -236,6 +245,7 @@ type Agency = {
 };
 function fakeAgency(a: Agency) {
   const asked: string[] = [];
+  const flight = { now: 0, max: 0 };
   const get = async (path: string): Promise<unknown | null> => {
     asked.push(path);
     const [p, qs] = path.split("?");
@@ -254,8 +264,20 @@ function fakeAgency(a: Agency) {
         }
       );
     }
+    if (p === "/api/v1/trending") {
+      const all = a.trending.filter((t) => !a.listOmit?.has(String(t.id)));
+      const at = Number(sp.get("cursor") ?? 0);
+      const n = a.listPageSize ?? Number(sp.get("limit") ?? 50);
+      return { items: clone(all.slice(at, at + n)), next_cursor: at + n < all.length ? String(at + n) : null, total: all.length };
+    }
     const one = /^\/api\/v1\/trending\/(.+)$/.exec(p);
     if (one) {
+      // a per-id GET: slow in real life (≈ 20 s) — here it yields, so the lanes overlap and the in-flight count is real
+      a.onPerId?.();
+      flight.now++;
+      flight.max = Math.max(flight.max, flight.now);
+      await new Promise((r) => setTimeout(r, 2));
+      flight.now--;
       const id = decodeURIComponent(one[1]);
       const listed = a.trending.find((t) => t.id === id);
       const x = a.gone.has(id) ? null : (listed ?? a.byId[id] ?? null);
@@ -278,7 +300,7 @@ function fakeAgency(a: Agency) {
     if (p === "/api/v1/model-briefs") return { model_briefs: clone(a.briefs) };
     return null;
   };
-  return { get, asked };
+  return { get, asked, flight };
 }
 
 const depsOf = (get: MirrorDeps["get"], clock: { t: number }, sink: { logs: string[]; rings: number; queued: { kind: string; ids: string[] }[] }): Partial<MirrorDeps> => ({
@@ -433,6 +455,7 @@ const agencyNow = (): Agency => ({
   ],
   byId: { X2: libItem("X2", "p2", { updated_at: "2026-10-31T10:00:00.000Z" }) }, // X3: 404
   gone: new Set(["T6"]),
+  listOmit: new Set(["T5", "T6"]),
   throwsFor: new Set(["/api/v1/trending/T5"]),
   profiles: [profileRaw("p1"), profileRaw("p2", { etag: "p-p2-v2" }), profileRaw("p3"), profileRaw("p4")],
   syncProfileExtra: {},
@@ -490,7 +513,8 @@ section("(b) a dry run writes nothing");
   const sink = sinkOf();
   const r = await mirror(db.admin, { dryRun: true }, depsOf(ag.get, { t: Date.parse(T0) }, sink));
   check("b: dry run — NOTHING written (no sync row, no row of any table), nothing queued, no ring", [db.writes, sink.queued, sink.rings, r.syncId], [[], [], 0, null]);
-  check("b: dry run — only the lists were read from the agency (no refetch, no library)", ag.asked, ["/api/v1/sync", "/api/v1/profiles", "/api/v1/account-types", "/api/v1/model-briefs"]);
+  check("b: dry run — only the lists were read from the agency, the trends' paged list included (no per-id GET, no library)", ag.asked, ["/api/v1/sync", "/api/v1/trending?status=all&limit=100", "/api/v1/profiles", "/api/v1/account-types", "/api/v1/model-briefs"]);
+  check("b: dry run — the trends' transport: 3 of the 5 in the list (1 page), 4 by id (T5, T6 + the 2 rechecks), none deferred", r.trends && [r.trends.found_in_list, r.trends.pages, r.trends.per_id, r.trends.deferred], [3, 1, 4, 0]);
   check("b: dry run — the trends' plan", r.trends && [r.trends.listed, r.trends.live, r.trends.fetch, r.trends.fetch_why, r.trends.to_delete, r.trends.recheck], [7, 8, 5, "2 etag · 2 new · 1 no etag", 1, 2]);
   check("b: dry run — the profiles' plan (p4 new, p2 changed, p3 first etag; p2 + p4 to mark dirty; p5 to remove)", r.profiles && [r.profiles.new, r.profiles.changed, r.profiles.first_etag, r.profiles.dirty, r.profiles.to_remove], [1, 1, 1, 2, 1]);
   check("b: dry run — the libraries it would take", r.libraries?.picked, ["instagram:p2", "instagram:p4"]);
@@ -512,7 +536,11 @@ const r1 = await mirror(run1.admin, {}, depsOf(ag1.get, clock1, sink1));
   check("c: trends — etag differs (T2) → fetched, overwritten (the new caption, the new etag)", [items.get("T2")?.caption, items.get("T2")?.etag], ["the agency changed the words", "e-T2"]);
   check("c: trends — no etag stored (T4) → fetched, the etag stored (force)", items.get("T4")?.etag, "e-T4");
   check("c: trends — a failed refetch never deletes: T6 (404) live with its old etag; T5 (threw) never created", [items.get("T6")?.deleted_at, items.get("T6")?.etag, items.has("T5")], [null, "old", false]);
-  check("c: trends — the failures in the words", /trends: 2 refetches failed \(.*T5.*T6: 404|trends: 2 refetches failed \(.*T6: 404.*T5/.test(r1.errors.join(" · ")), true);
+  check("c: trends — the failures in the words", /trends: 2 refetches failed · .*(T5: .*T6: 404|T6: 404.*T5: )/.test(r1.errors.join(" · ")), true);
+  check("c: trends — the list first: T2, T3, T4 from its one page; by id only T5, T6 (the list lacks them) and the rechecks X2, X3", [
+    r1.trends && [r1.trends.pages, r1.trends.found_in_list, r1.trends.per_id, r1.trends.deferred], ag1.asked.filter((x) => x.startsWith("/api/v1/trending/")).sort(),
+  ], [[1, 3, 4, 0], ["/api/v1/trending/T5", "/api/v1/trending/T6", "/api/v1/trending/X2", "/api/v1/trending/X3"]]);
+  check(`c: trends — at most ${PER_ID_CONCURRENCY} per-id GETs at once`, ag1.flight.max <= PER_ID_CONCURRENCY && ag1.flight.max > 0, true);
   check("c: trends — an extra (X1) → deleted_at, the row kept (soft)", [items.get("X1")?.deleted_at, items.has("X1")], [T0, true]);
   check("c: trends — an extra in a library answered as a library item (X2) → back in its library, live", [items.get("X2")?.source, items.get("X2")?.deleted_at, items.get("X2")?.profile_handle], ["profile", null, "p2"]);
   check("c: trends — an extra in a library the agency answers 404 for (X3) → deleted_at", items.get("X3")?.deleted_at, T0);
@@ -702,6 +730,60 @@ section("(i) profile.deleted's cascade; the writers before phase-bv");
     console.info = origInfo;
     resetSy1Columns();
   }
+}
+
+section("(j) the trends: the list first, per-id bounded");
+{
+  const ids = Array.from({ length: 12 }, (_, i) => `S${String(i).padStart(2, "0")}`);
+  const base = (over: Partial<Agency> = {}): Agency => ({ ...agencyNow(), trending: ids.map((id) => item(id)), gone: new Set(), byId: {}, throwsFor: new Set(), profiles: [], libs: {}, accountTypes: [], briefs: [], ...over });
+  const ours = (etag: string | null = "old") => ({
+    trending_items: [...ids.map((id) => storedItem(item(id), { etag })), storedItem(item("STALE"))],
+    trending_profiles: [], trending_highlights: [], trending_account_types: [], trending_model_briefs: [], trending_sync: [],
+  });
+  const byEtag = (db: ReturnType<typeof fakeDb>) => db.tables.trending_items.filter((x) => ids.includes(String(x.id))).map((x) => x.etag);
+
+  // the list answers them all: no per-id GET, every one written, the unlisted STALE deleted
+  const all = fakeDb(ours());
+  const agAll = fakeAgency(base());
+  const rAll = await mirror(all.admin, {}, depsOf(agAll.get, { t: Date.parse(T0) }, sinkOf()));
+  check("j: the list holds the 12 → written from it (their new etags), no per-id GET; the unlisted one deleted", [
+    rAll.trends && [rAll.trends.pages, rAll.trends.found_in_list, rAll.trends.per_id, rAll.trends.fetched, rAll.trends.changed, rAll.trends.deleted], agAll.asked.filter((x) => x.startsWith("/api/v1/trending/")), new Set(byEtag(all)).size === 12 && !byEtag(all).includes("old"),
+  ], [[1, 12, 0, 12, 12, 1], [], true]);
+  const again = await mirror(all.admin, { full: true }, depsOf(fakeAgency(base()).get, { t: Date.parse(T0) + 60_000 }, sinkOf()));
+  all.writes.length = 0;
+  const again2 = await mirror(all.admin, { full: true }, depsOf(fakeAgency(base()).get, { t: Date.parse(T0) + 120_000 }, sinkOf()));
+  check("j: full — every listed trend read from the list; an etag that equals ours = unchanged, NOT written", [again.trends && [again.trends.found_in_list, again.trends.unchanged, again.trends.fetched], again2.trends?.unchanged, all.writes.filter((w) => w.includes("trending_items"))], [[12, 12, 0], 12, []]);
+
+  // the list lacks them all: ≤ 8 by id, 2 at once, 4 deferred (not written, never deleted)
+  const cap = fakeDb(ours());
+  const agCap = fakeAgency(base({ listOmit: new Set(ids) }));
+  const rCap = await mirror(cap.admin, {}, depsOf(agCap.get, { t: Date.parse(T0) }, sinkOf()));
+  check(`j: the list lacks 12 → ${PER_ID_MAX} by id (≤ ${PER_ID_CONCURRENCY} at once), 4 deferred with the words; the deferred keep their row as it was`, [
+    rCap.trends && [rCap.trends.per_id, rCap.trends.fetched, rCap.trends.deferred, rCap.trends.deferred_ids, rCap.trends.deferred_why], agCap.flight.max, byEtag(cap).filter((e) => e === "old").length, cap.tables.trending_items.filter((x) => ids.includes(String(x.id)) && x.deleted_at).length,
+  ], [[8, 8, 4, ["S08", "S09", "S10", "S11"], "8 by id a run"], 2, 4, 0]);
+  check("j: the deferred are in the sync row's cursor", ((cap.tables.trending_sync[0].cursor as Row).trends as Row).deferred, 4);
+
+  // the budget: a per-id GET that takes 4 minutes → the step stops issuing after the 2 in flight; c–g still run
+  const clock = { t: Date.parse(T0) };
+  const bud = fakeDb(ours());
+  const rBud = await mirror(bud.admin, {}, depsOf(fakeAgency(base({ listOmit: new Set(ids), onPerId: () => void (clock.t += 4 * 60_000) })).get, clock, sinkOf()));
+  check(`j: the step's budget (${TREND_BUDGET_MS / 60_000} min) — 2 issued, the other 10 deferred (the cap and the budget named); the run goes on to the other steps`, [
+    rBud.trends && [rBud.trends.per_id, rBud.trends.deferred], /8 by id a run · the step's 6 minutes/.test(rBud.trends?.deferred_why ?? ""), rBud.account_types !== null && rBud.model_briefs !== null, bud.tables.trending_sync[0].finished_at !== null,
+  ], [[2, 10], true, true, true]);
+
+  // ≤ 10 pages: a list of 1-item pages → 10 read, the 2 beyond go by id
+  const pg = fakeDb(ours());
+  const agPg = fakeAgency(base({ listPageSize: 1 }));
+  const rPg = await mirror(pg.admin, {}, depsOf(agPg.get, { t: Date.parse(T0) }, sinkOf()));
+  check(`j: at most ${LIST_PAGES} pages — 10 found there, 2 by id`, rPg.trends && [rPg.trends.pages, rPg.trends.found_in_list, rPg.trends.per_id, rPg.trends.fetched], [10, 10, 2, 12]);
+
+  // a list page that fails → by id within the cap; nothing listed is deleted
+  const bad = fakeDb(ours());
+  const agBad = fakeAgency(base({ throwsFor: new Set(["/api/v1/trending"]) }));
+  const rBad = await mirror(bad.admin, {}, depsOf(agBad.get, { t: Date.parse(T0) }, sinkOf()));
+  check("j: a failed list page → the words, 8 by id, 4 deferred; no listed row deleted (only the unlisted STALE)", [
+    /the list's page 1 failed/.test(rBad.errors.join(" · ")), rBad.trends && [rBad.trends.pages, rBad.trends.per_id, rBad.trends.deferred, rBad.trends.deleted], bad.tables.trending_items.filter((x) => x.deleted_at).map((x) => x.id),
+  ], [true, [0, 8, 4, 1], ["STALE"]]);
 }
 
 console.log(fail ? `${pass}/${pass + fail} OK — ${fail} FAILED` : `${pass}/${pass} OK`);

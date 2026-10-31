@@ -7,12 +7,18 @@
 // the same day): every deletion is SOFT — deleted_at / removed_at; the rows and the files stay (originals are sacred).
 //   a. GET /api/v1/sync. No generated_at, or one of the four lists missing → ABORT: the sync row says so, nothing else is
 //      written.
-//   b. trends: every listed id we lack, hold under no / another etag, hold deleted, or hold as a library row → GET
-//      /api/v1/trending/{id} (FETCH_CONCURRENCY at a time) → store.upsertItems with `force` (the answer by id is the version
-//      the agency holds now — the date order is not consulted). Ours not listed (source <> 'profile', live) → deleted_at;
+//   b. trends: every listed id we lack, hold under no / another etag, hold deleted, or hold as a library row → read from
+//      the agency's PAGED LIST (GET /api/v1/trending?status=all&limit=100, ≤ LIST_PAGES pages — 299 items in 3 pages,
+//      1.4 s; the items carry their etag) → store.upsertItems with `force` (the agency's current version — the date order
+//      is not consulted; an etag that now equals ours = unchanged, not written). Only the ids the pages lack and the
+//      rechecks (below) go to GET /api/v1/trending/{id} — ≈ 20 s each on 2026-10-31, past agency.ts' 15 s timeout — at most
+//      PER_ID_MAX a run, PER_ID_CONCURRENCY at a time; the rest DEFERRED to the next hour (counted, named in the cursor).
+//      The step stops issuing requests after TREND_BUDGET_MS. Ours not listed (source <> 'profile', live) → deleted_at;
 //      one that also sits in a profile's library (profile_handle) is refetched instead — a 404 deletes it, a library answer
-//      moves it back to its library. A refetch that fails is recorded and the row left as it is: nothing is ever deleted
-//      because a fetch failed.
+//      moves it back to its library. A refetch that fails (or is deferred, or a list page that fails) is recorded and the
+//      row left as it is: nothing is ever deleted because a fetch failed.
+//      (First run, 2026-10-31 15:29Z: 299 per-id GETs at ≈ 20 s each, 4 at a time, timed out at the task's 900 s having
+//      written nothing — hence the list first.)
 //   c. profiles: one GET /api/v1/profiles → store.planProfiles (every field + etag + raw; the library dirty rule —
 //      store.libraryDirty; a profile neither /sync nor /profiles lists is removed, cascaded: library deleted_at,
 //      highlights removed_at).
@@ -56,14 +62,21 @@ import {
   type ProfileState,
 } from "@/lib/trending/store";
 import { ACCOUNT_TYPES_PATH, planAccountTypes, readAccountTypeRows, readAccountTypes, writeAccountTypes } from "@/lib/trending/accountTypes";
-import { deleteUnseenLibrary, refreshHighlights, walkLibrary } from "@/lib/trending/reconcile";
+import { deleteUnseenLibrary, readPage, refreshHighlights, walkLibrary } from "@/lib/trending/reconcile";
 import { ringTrendingLive } from "@/lib/trending/live";
-import type { TrendingProfile } from "@/lib/trending/types";
+import type { TrendingItem, TrendingProfile } from "@/lib/trending/types";
 
 export const MIRROR_TASK_ID = "trending-mirror";
 export const SYNC_PATH = "/api/v1/sync";
-/** trends refetched at once (the agency's API: be gentle — the brief's ≤ 4) */
-export const FETCH_CONCURRENCY = 4;
+/** the trends' paged list: at most this many pages of TREND_PAGE a run (299 items = 3 pages on 2026-10-31) */
+export const LIST_PAGES = 10;
+export const TREND_PAGE = 100;
+/** the per-id GETs (the ids the list lacks + the rechecks): at most this many a run, this many at once — the agency's
+ *  /api/v1/trending/{id} answered in ≈ 20 s on 2026-10-31 (agency.ts gives up at 15 s) */
+export const PER_ID_MAX = 8;
+export const PER_ID_CONCURRENCY = 2;
+/** step b issues no request once it is this old (the list + ≤ 8 per-id GETs fit well inside; c–g are a GET each) */
+export const TREND_BUDGET_MS = 6 * 60_000;
 /** libraries refreshed per run (the brief: ≤ 10, the oldest dirty mark first) */
 export const LIBRARIES_PER_RUN = 10;
 /** no library refresh starts once the run is this old (the task's maxDuration is 900 s) */
@@ -286,6 +299,14 @@ export type MirrorResult = {
     fetch_why: string;
     recheck: number;
     to_delete: number;
+    /** the list's pages read; the fetch ids found there; the per-id GETs issued; the ids left to the next hour */
+    pages: number;
+    found_in_list: number;
+    per_id: number;
+    deferred: number;
+    /** the first deferred ids and why (the cap, the budget) */
+    deferred_ids: string[];
+    deferred_why: string | null;
     fetched: number;
     new: number;
     changed: number;
@@ -435,6 +456,12 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
       fetch_why: reasons(plan.fetch),
       recheck: plan.recheck.length,
       to_delete: plan.delete.length,
+      pages: 0,
+      found_in_list: 0,
+      per_id: 0,
+      deferred: 0,
+      deferred_ids: [],
+      deferred_why: null,
       fetched: 0,
       new: 0,
       changed: 0,
@@ -445,16 +472,93 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
     };
     res.trends = t;
     if (plan.guard) res.errors.push(plan.guard);
+    const stepStart = d.now();
+    const inBudget = () => d.now() - stepStart < TREND_BUDGET_MS;
+    const failures: string[] = [];
+
+    // 1. the paged list (a read — the dry run reads it too): the fetch ids it holds are written from it
+    const fromList = new Map<string, { item: TrendingItem; raw: unknown }>();
+    if (plan.fetch.length) {
+      let cursor: string | null = null;
+      for (let page = 0; page < LIST_PAGES; page++) {
+        if (!inBudget()) {
+          failures.push(`the list stopped at page ${page + 1} (the step's ${TREND_BUDGET_MS / 60_000} minutes are spent)`);
+          break;
+        }
+        const sp = new URLSearchParams({ status: "all", limit: String(TREND_PAGE) });
+        if (cursor) sp.set("cursor", cursor);
+        try {
+          const pg = readPage(await d.get(`/api/v1/trending?${sp}`));
+          t.pages++;
+          for (const e of pg.entries) fromList.set(e.item.id, e);
+          cursor = pg.next;
+        } catch (e) {
+          // the rest go by id, within the cap and the budget — a failed page never deletes anything
+          failures.push(`the list's page ${page + 1} failed (${why(e)})`);
+          break;
+        }
+        if (!cursor) break;
+      }
+    }
+    const write: { item: TrendingItem; raw: unknown }[] = [];
+    const stragglers: string[] = [];
+    for (const f of plan.fetch) {
+      const hit = fromList.get(f.id);
+      if (!hit) {
+        stragglers.push(f.id);
+        continue;
+      }
+      t.found_in_list++;
+      // an etag that now equals ours: nothing to write (a deleted row / a library row is written whatever its etag)
+      const o = ours.get(f.id);
+      if ((f.why === "etag" || f.why === "full") && o?.etag != null && readEtag(obj(hit.raw).etag) === o.etag) t.unchanged++;
+      else write.push(hit);
+    }
+    // 2. by id: the ids the pages lack, then the rechecks — ≤ PER_ID_MAX, the rest deferred to the next hour
+    const queue = [...stragglers.map((id) => ({ id, recheck: false })), ...plan.recheck.map((id) => ({ id, recheck: true }))];
+    const perId = queue.slice(0, PER_ID_MAX);
+    const deferred = queue.slice(PER_ID_MAX).map((j) => j.id);
+    let deferredWhy = deferred.length ? `${PER_ID_MAX} by id a run` : "";
+
     if (dry) {
+      t.per_id = perId.length;
+      t.deferred = deferred.length;
+      t.deferred_ids = deferred.slice(0, 10);
+      t.deferred_why = deferredWhy || null;
+      if (failures.length) res.errors.push(`trends: ${failures.join("; ")}`);
       d.log(
-        `${tag}: trends ${t.listed} listed · ${t.live} live here · ${t.fetch} to fetch${t.fetch ? ` (${t.fetch_why})` : ""} · ${t.to_delete} to delete` +
-          `${t.recheck ? ` · ${t.recheck} to recheck (also in a library)` : ""}${plan.guard ? ` — ${plan.guard}` : ""}`,
+        `${tag}: trends ${t.listed} listed · ${t.live} live here · ${t.fetch} to fetch${t.fetch ? ` (${t.fetch_why})` : ""} — ${t.found_in_list} in the list (${t.pages} pages), ` +
+          `${t.per_id} by id, ${t.deferred} deferred · ${t.to_delete} to delete${t.recheck ? ` · ${t.recheck} to recheck (also in a library)` : ""}${plan.guard ? ` — ${plan.guard}` : ""}`,
       );
     } else {
       const toDelete = [...plan.delete];
-      const failures: string[] = [];
-      const jobs = [...plan.fetch.map((f) => ({ id: f.id, recheck: false })), ...plan.recheck.map((id) => ({ id, recheck: true }))];
-      await parallel(jobs, FETCH_CONCURRENCY, async (job) => {
+      // the list's items, in batches (a trend's copy is eager; a created trend rings)
+      for (const part of chunks(write, 100)) {
+        for (const group of [part.filter((e) => inTrendingTab(e.item)), part.filter((e) => !inTrendingTab(e.item))]) {
+          if (!group.length) continue;
+          try {
+            const c = await upsertItems(admin, group, { source: "telegram" }, iso(), { force: true });
+            t.fetched += c.seen;
+            t.new += c.new;
+            t.changed += c.changed;
+            t.unchanged += c.unchanged;
+            if (inTrendingTab(group[0].item)) {
+              pendingTrends.push(...c.pending);
+              created += c.new;
+            }
+          } catch (e) {
+            t.failed += group.length;
+            failures.push(`${group.length} from the list: ${why(e)}`);
+          }
+        }
+      }
+      await parallel(perId, PER_ID_CONCURRENCY, async (job) => {
+        if (!inBudget()) {
+          deferred.push(job.id);
+          deferredWhy = [deferredWhy, `the step's ${TREND_BUDGET_MS / 60_000} minutes`].filter(Boolean).join(" · ");
+          return;
+        }
+        t.per_id++;
         try {
           const data = await d.get(`/api/v1/trending/${encodeURIComponent(job.id)}`);
           if (data === null) {
@@ -490,14 +594,20 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
           failures.push(`${job.id}: ${why(e)}`);
         }
       });
-      if (failures.length) res.errors.push(`trends: ${failures.length} refetches failed (${failures.slice(0, 10).join("; ")})`);
+      t.deferred = deferred.length;
+      t.deferred_ids = deferred.slice(0, 10);
+      t.deferred_why = deferredWhy || null;
+      if (failures.length) res.errors.push(`trends: ${t.failed ? `${t.failed} refetches failed · ` : ""}${failures.slice(0, 10).join("; ")}`);
       const now = iso();
       for (const part of chunks(toDelete, 200)) {
         const { data, error } = await admin.from("trending_items").update({ deleted_at: now }).in("id", part).is("deleted_at", null).neq("source", "profile").select("id");
         if (error) throw dbError(error, "trends delete");
         t.deleted += data?.length ?? 0;
       }
-      d.log(`${tag}: trends ${t.listed} listed · ${t.fetched} fetched · ${t.new} new · ${t.changed} changed · ${t.deleted} deleted · ${t.failed} failed${plan.guard ? ` — ${plan.guard}` : ""}`);
+      d.log(
+        `${tag}: trends ${t.listed} listed · ${t.fetched} fetched (${t.found_in_list} from the list's ${t.pages} pages, ${t.per_id} by id) · ${t.new} new · ${t.changed} changed · ` +
+          `${t.deleted} deleted · ${t.failed} failed · ${t.deferred} deferred${plan.guard ? ` — ${plan.guard}` : ""}`,
+      );
     }
   } catch (e) {
     err("trends", e);

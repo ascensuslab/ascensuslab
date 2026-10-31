@@ -1,4 +1,8 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply".
+-- APPLIED on production (ufjvirqpzggpmxshkssd) 2026-10-31 ~15:28Z by Fable on Daniel's word ("im on manual now so u can work
+-- again"; the auto-mode gate had refused the same call at 15:12Z), after the SY1 build (7270185, Action run 41213919175) went live
+-- and the 2026-10-31 01:18Z Supabase backup was confirmed: the etag columns present, trending_account_types.id = text (65 rows
+-- unchanged), trending_model_briefs with RLS on, the sync check carries 'mirror'; a second run changed nothing.
 -- (PITR is OFF on the project: confirm a backup in the dashboard first.)
 -- phase-bv · the trending MIRROR (SY1, 2026-10-31 — opus5-changes/2026-10-31-trending-mirror/BRIEF.md; docs/TRENDING.md "The
 -- mirror (SY1)"; docs/changes/2026-10-31-trending-mirror.md).

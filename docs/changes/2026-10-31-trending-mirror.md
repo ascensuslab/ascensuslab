@@ -53,6 +53,19 @@ library) · profiles 323 listed (323 in /sync) · 0 new · 0 to remove · 0 dirt
 trending:mirror-golden` 92/92 (new) · `trending:copy-golden` 94/94 · `trending:ui-golden` 255/255 · `mcp:read-golden`
 289/289 · `wan:golden` 7/7 · `npm run build` with no Turbopack warnings block.
 
+**First run (15:29Z) and the fix.** With phase-bv applied (15:28Z) and the slice deployed (7270185), the first real run
+(`run_06gp551bvrbrannl6p9om0ssa2`) timed out at 900 s having written nothing (no `finished_at`, no cursor, zero etags). Fable
+measured the cause: the agency's per-item `GET /api/v1/trending/{id}` takes 19–20 s per request (raw and encoded ids alike,
+200 at the end), past agency.ts' 15 s timeout — all 299 refetches failed, 4 at a time ≈ 19 min. The paged list `GET
+/api/v1/trending?status=all&limit=100` answers all 299 with their etag in 3 pages, 1.4 s; our reads were fine (0.6 s). Fix in
+`mirror.ts` step b, the design kept: the list first (≤ 10 pages; an etag that now equals ours = unchanged, not written);
+per-id only for the ids the pages lack + the rechecks, ≤ 8 a run, 2 at once, the rest deferred (counted, named in the
+cursor); a 6-minute budget for the step, then c–g as before. The agency's ≈ 20 s per-id endpoint is reported to them. Golden
+`trending:mirror-golden` 102/102 (+ (j): the list first, the cap, the budget, ≤ 10 pages, a failed page; repinned (b) — the dry
+run reads the list too — and (c) — T5 / T6 are now stragglers the list lacks). Dry run after the fix: 299 listed · 299 to
+fetch — 299 in the list (3 pages), 0 by id, 0 deferred · 99 to delete · profiles 323 first etag · account types 152 new ·
+briefs 8 new (7 GETs, 8 s).
+
 **For Fable.** Apply phase-bv (it also widens `trending_account_types.id` to text), push (the Action deploys the app and the
 worker — the worker deploy adds `trending-mirror` + its schedule and drops `trending-account-types`), then `npm run
 trending:mirror` (or wait for :17) and `npm run trending:mirror -- --verify`.

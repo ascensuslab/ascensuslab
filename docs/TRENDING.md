@@ -290,11 +290,15 @@ migration `supabase/phase-bv-trending-mirror.sql`.
   `log` / `ring` / `enqueue`), one `trending_sync` row of kind `mirror` per run:
   1. `GET /api/v1/sync`. No `generated_at`, or one of the four lists missing → **abort**: the row says so, nothing else is
      written (an empty `trending` list is never read as "delete everything").
-  2. **Trends.** Every listed id we lack, hold with no / another etag, hold deleted, or hold as a library row → `GET
-     /api/v1/trending/{id}` (4 at a time) → `store.upsertItems` with **force** (the answer by id is the version the agency
-     holds: the date order is not consulted). Ours not listed (`source <> 'profile'`, live) → `deleted_at`. One that also
-     sits in a profile's library (`profile_handle`) is refetched instead: a 404 deletes it, a library answer moves it back
-     to its library. **A refetch that fails is recorded and the row left as it is — never deleted because a fetch failed.**
+  2. **Trends.** Every listed id we lack, hold with no / another etag, hold deleted, or hold as a library row → read from
+     the agency's **paged list first** (`GET /api/v1/trending?status=all&limit=100` + `next_cursor`, ≤ 10 pages — its items
+     carry their etag) → `store.upsertItems` with **force** (the agency's current version: the date order is not
+     consulted; an etag that now equals ours is counted unchanged, not written). Only the ids the pages lack and the
+     rechecks go to `GET /api/v1/trending/{id}` — **≤ 8 a run, 2 at once**, the rest **deferred** to the next hour (count +
+     ids + why in the cursor); the step issues nothing after **6 minutes** and the run goes on to steps 3–7. Ours not listed
+     (`source <> 'profile'`, live) → `deleted_at`. One that also sits in a profile's library (`profile_handle`) is
+     refetched by id instead: a 404 deletes it, a library answer moves it back to its library. **A refetch that fails, is
+     deferred, or whose list page failed is recorded and the row left as it is — never deleted because a fetch failed.**
   3. **Profiles.** One `GET /api/v1/profiles` → `store.planProfiles`: every field (the new ones in `readProfileExtras`) +
      etag + raw; `/sync`'s `library_etag` rides on the row. A profile neither `/sync` nor `/profiles` lists → `removed_at`,
      cascaded by `store.removeProfiles`: its library items (`source 'profile'`) `deleted_at`, its highlights `removed_at` (a
@@ -354,11 +358,24 @@ migration `supabase/phase-bv-trending-mirror.sql`.
 - **The first run** (the dry run, 2026-10-31 ≈ 14:56Z, before phase-bv): trends 299 listed · 398 live here · 299 to fetch
   (no etag stored) · 99 to delete (stale, Sep 5–22, none in a library); profiles 323 · 0 new · 0 to remove · 0 dirty
   (library_etag decides); account types 217 · 152 new (the CRM ids) · 0 to remove; model briefs 8 new.
+- **First run (2026-10-31 15:29Z) and the fix.** phase-bv applied 15:28Z, the slice deployed (7270185). The first real run
+  (`run_06gp551bvrbrannl6p9om0ssa2`) **timed out at the task's 900 s having written nothing** (its sync row: no
+  `finished_at`, no cursor; zero etags anywhere). Cause, measured by Fable: the agency's per-item `GET /api/v1/trending/{id}`
+  takes **19–20 s per request** (raw and URL-encoded ids alike, 200 at the end) — past agency.ts' 15 s timeout, so every
+  one of the 299 refetches failed, 4 at a time ≈ 19 min. The paged list is fast: `GET /api/v1/trending?status=all&limit=100`
+  answers all 299 items **with their etag** in 3 pages, 1.4 s in all (reel 230, carousel 69); our DB reads were fine (the
+  live-trends read 0.6 s, an index-only scan). The fix (step 2 above): the list first; per-id only for stragglers and
+  rechecks, ≤ 8 a run, 2 at once, within a 6-minute budget for the step. The agency's ≈ 20 s per-id endpoint is reported to
+  them. The cursor's `trends` holds `pages`, `found_in_list`, `per_id`, `deferred` (+ `deferred_ids`, `deferred_why`).
+  The dry run after the fix (≈ 15:45Z, phase-bv applied): trends 299 listed · 398 live · 299 to fetch — 299 in the list
+  (3 pages), 0 by id, 0 deferred · 99 to delete; profiles 323 · 323 first etag · 0 dirty; account types 217 · 152 new;
+  model briefs 8 new; 7 agency GETs, 8 s.
 - **Limits, as built.** The library refresh takes ≤ 240 a day; if the agency's `library_etag` moved for every profile every
   day the queue would lag (the oldest first, nothing starves). A library too big to read within the run's budget stays dirty
   and is retried from the start. A forced refetch racing a webhook can write the older version — the next hour heals it.
 - Golden: `npm run trending:mirror-golden` (the rules, a dry run, a real run, a second run, the guards, the library queue,
-  library_etag, the aborts, the cascade, the writers before phase-bv); `trending:store-golden` (f/SY1, i/SY1).
+  library_etag, the aborts, the cascade, the writers before phase-bv, the list first + the per-id cap / budget / page
+  limit / a failed page); `trending:store-golden` (f/SY1, i/SY1).
 
 ## Copies on demand (CP1, 2026-10-17)
 The incident: the agency pushed ≈ 48 000 library items on 10-16. The webhook queued one `trending-copy` run **per item**
