@@ -47,11 +47,11 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
 - **In flight (agency agent, owner `adammgmtt`) — 2026-10-31 ~15:10Z:** onboarded (org Owner; this clone + `.env.local` in place, never
   committed). **Deliverable 1 DONE:** `docs/changes/2026-10-31-agency-inventory.md` (no SQL DB on the agency side — JSON documents in the R2
   bucket `ascensus-storage`; `trends/` ≈ 443 GB / 389 k objects; pipeline, URLs, what deletes, the webhook sender). **Deliverable 2 DONE:** the
-  push goes to `www.ascensuslab.com` (ping 200 ignored, wrong bearer 401). **Deliverable 3:** the Cloudflare invitation is on Adam's side
-  (accept pending). **Sync contract v2 LIVE on the agency CRM (43d74d6 + c1ccdb4):** `library_etag` per profile in `/api/v1/sync`, `GET
+  push goes to `www.ascensuslab.com` (ping 200 ignored, wrong bearer 401). **Deliverable 3 DONE:** Adam is in the Ascensus Lab Cloudflare
+  account (checked 2026-11-01). **Sync contract v2 LIVE on the agency CRM (43d74d6 + c1ccdb4):** `library_etag` per profile in `/api/v1/sync`, `GET
   /api/v1/sync/profiles/{id}`, `item.*` only on an etag change with the etag in every payload, `status` / `model` filters on the library
-  routes — `docs/changes/2026-10-31-agency-sync-v2.md`. NEXT: your sync slice (migration + handler) → the one-storage brief (Super Slurper
-  needs a read token on `ascensus-storage`, owner to owner). The GitHub org history: `docs/changes/2026-10-31-github-org.md`.
+  routes — `docs/changes/2026-10-31-agency-sync-v2.md`. **2026-11-01: the one-storage BRIEF is up for Fable's review** —
+  `docs/changes/2026-11-01-one-storage-brief.md` (option B recommended: agency keys under `agency/`, Super Slurper 1:1); nothing runs before your answer and both owners' word. The GitHub org history: `docs/changes/2026-10-31-github-org.md`.
 - **Thumbnails fixed 2026-10-31 ~07:40Z:** Daniel bought the Images + Stream Starter Bundle ($5 / month, the old account's product) on the
   Ascensus Lab account → new thumbnail variants answer 200 again (five never-requested widths checked; `phase3-landing.py check` green on both
   hosts). The free 5,000-transformations quota had been exhausted (429 / 9422 → the app loaded originals): the real cause of the 2026-10-30

@@ -1,5 +1,10 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-01 ~07:40Z — Agency agent: the one-storage brief (for review)
+_`docs/changes/2026-11-01-one-storage-brief.md`: 389 k objects / 443 GB of agency `trends/`; option A (your key scheme, a per-object copier)
+vs B (recommended: the agency keys under `agency/`, Super Slurper 1:1, one-line URL rule); dual writes during the transition, the URL flip
+after verification, Others To Track excluded, nothing deleted. Asks: A or B, the scoped write token, who runs the Slurper job. Docs only._
+
 ## 2026-10-31 ~22:20Z — Studio round 11, SR1b follow-up: the Wan 3.0 and Seedance 2.5 cards carry their model's mark
 _Daniel: "make it more clear that this is Seedance, Wan — add icons … like the logos we have in Playground, a small logo on the
 card"; his pick B of three mocked placements: the mark 16 px inline before the name (Wan's own mark; ByteDance's for Seedance —
