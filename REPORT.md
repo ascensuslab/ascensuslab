@@ -1,7 +1,7 @@
 # Ascensus Lab — Project Report / START HERE
 
 **Current state (2026-10-31 midday).** Ascensus Lab = Realstagram renamed IN PLACE (Daniel, 2026-10-30: "a full rebranding, keep all my
-subscriptions"); the backup is the tag `realstagram-final` (c717f79). **LIVE = 7270185 on www.ascensuslab.com (SY1 — the mirror; 2026-10-31 15:19Z, run 41213919175 green: Vercel 15:17Z + the worker 15:19Z, the schedule `trending-mirror-hourly` registered; before it 5c0aad9 — RT1 13:16Z, run 41204437553; before it 9033b63 — PC1's follow-up 10:37Z, run 41193341329; Phase-2 env; PK1 143a4a1 at 20:24Z; the switch's Phase 1 at ~18:12Z). STORAGE = `storage.ascensuslab.com` on the Ascensus Lab Cloudflare
+subscriptions"); the backup is the tag `realstagram-final` (c717f79). **LIVE = 78ff00d on www.ascensuslab.com (SY1b — the mirror reads the paged list; 2026-10-31 16:19Z, run 41218577025 green; the first complete mirror run 16:20Z: 59 s, 299 trends written, 99 stale hidden, 152 account types + 8 briefs added, live counts = Trend Hub's 299 / 323 / 217 / 8; before it 7270185 — SY1 15:19Z, run 41213919175; before it 5c0aad9 — RT1 13:16Z, run 41204437553; before it 9033b63 — PC1's follow-up 10:37Z, run 41193341329; Phase-2 env; PK1 143a4a1 at 20:24Z; the switch's Phase 1 at ~18:12Z). STORAGE = `storage.ascensuslab.com` on the Ascensus Lab Cloudflare
 account since 2026-10-30 ~22:40Z (Phase 2 of the switch: 165.5 GB / 122,314 objects copied by Super Slurper and verified by count + size per
 prefix, the 65,038 stored URLs rewritten, the RunPod swap templates re-pointed, the nightly dump in `ascensuslab-internal`); PHASE 2b DONE ~23:01Z: client sign-in = `<name>@clients.ascensuslab.com` (3 accounts moved, check 7/7).** www.realstagram.ai
 redirects browser paths and serves the machine paths; the old bucket is untouched (Phase 3 deletes it after a week, dry-run + Daniel's word).
@@ -24,9 +24,9 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   **SY1 — the mirror (pushed 2026-10-31 ~15:05Z; `docs/changes/2026-10-31-trending-mirror.md`):** Trend Hub's `GET /api/v1/sync` (an etag per object)
   drives an hourly worker task that refetches changed / missing trends, soft-deletes the unlisted (50 % guard), refreshes ≤ 10 dirty libraries a run
   (`library_etag`), stores all 217 account types (key uuid → text; +5 countries visible) and the 8 model briefs (no UI, parked); the webhook learns
-  six events and skips unchanged etags; the 10-minute account-types task retired. Migration `phase-bv` NOT YET APPLIED (Fable's apply was stopped by the
-  permission gate 15:12Z; waiting for Daniel — the SQL editor, or his word; the code tolerates its absence, the mirror writes nothing until then);
-  the first run hides ≈ 99 stale trends — then live counts = Trend Hub's lists (299 / 323 / 217 / 8).
+  six events and skips unchanged etags; the 10-minute account-types task retired. Migration `phase-bv` APPLIED 15:28Z (Daniel's word, manual
+  mode). First run 15:29Z timed out (their per-id endpoint ≈ 20 s a call) → SY1b (78ff00d): the paged list first. **Verified 16:21Z: live counts =
+  Trend Hub's lists — 299 / 323 / 217 / 8 EQUAL**; 99 stale Telegram trends hidden; Account types shows 5 more countries. Hourly at :17.
 - **In flight (Fable / features session `ascensus-02`): PC1 LIVE = 3f375c4 (the logo-based model cards: the maker's logo as the hero, the
   provider's mark in a disc, the input → output strip; Daniel's pick D; the rule model → developer × family → family → the old chain; the manifest
   generated; his own designs replace files by name). Decision recorded: the provider's MARK is shown in the pictures — supersedes the 2026-10-07
