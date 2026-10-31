@@ -38,7 +38,8 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   41207336726 (13:54Z, both jobs green). **`adammgmtt` invited as organisation Owner 13:55Z (pending his accept)** — the test-account rehearsal
   skipped on Daniel's word. `docs/changes/2026-10-31-github-org.md`. NEXT: his accept → his own PAT for his agent → `.env.local` + the service
   tokens out of band (Daniel: "give him all the API tokens" — dedicated per-service tokens recommended, see the log); Cloudflare account member
-  (Super Admin) needs his e-mail; the feed's push target → the new host (before 2026-11-13).
+  (Super Admin) needs his e-mail — GitHub + Cloudflare first, Supabase / Trigger on request (Daniel 14:10Z); the feed's push already points at
+  the new host (Daniel 14:10Z — at 11:05Z it still landed on the old one; both serve it until 2026-11-13). `docs/ADAM_ONBOARDING.md`.
 - **Thumbnails fixed 2026-10-31 ~07:40Z:** Daniel bought the Images + Stream Starter Bundle ($5 / month, the old account's product) on the
   Ascensus Lab account → new thumbnail variants answer 200 again (five never-requested widths checked; `phase3-landing.py check` green on both
   hosts). The free 5,000-transformations quota had been exhausted (429 / 9422 → the app loaded originals): the real cause of the 2026-10-30

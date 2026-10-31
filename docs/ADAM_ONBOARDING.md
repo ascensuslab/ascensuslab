@@ -19,23 +19,22 @@ R2 behind `https://storage.ascensuslab.com`, a Trigger.dev worker, Atlas Cloud /
 | Code + deploys | **Owner of the GitHub organisation `ascensuslab`** (invited 2026-10-31, `adammgmtt`). A push to `main` deploys app AND worker through `.github/workflows/deploy.yml` — the ONLY deploy path (nobody runs `vercel deploy` by hand). | Accept the invitation; your agent uses YOUR personal access token (`repo`, `workflow`). |
 | The running app's secrets | `.env.local` — the same file Daniel runs with (Supabase URL + service role, R2 keys, the webhook secrets, Trigger ref, brand values). It is the database and the bucket. Names in `.env.local.example`; `SETUP.md` "Every name, once" says where each comes from. | Daniel sends it out of band. Never commit it, never print a value (names are fine). |
 | Domain + storage (Cloudflare) | Member of the **Ascensus Lab Cloudflare account** (Super Administrator): the zones `ascensuslab.com` + `realstagram.ai`, the buckets `ascensuslab` (media) and `ascensuslab-internal` (dumps). Cloudflare has no "organisation" — this IS it. | Daniel/Fable adds your e-mail by API; you accept; make your own API token there for your agent. |
-| Database (Supabase) | Owner of the Supabase organisation REALSTAGRAM (project `ufjvirqpzggpmxshkssd`). | Daniel invites your e-mail in the dashboard; you make your own access token. **Migrations stay with Fable** (`CLAUDE.md`: idempotent SQL under `supabase/`, applied on Daniel's "apply") — write the file, ask. |
-| Worker (Trigger.dev) | Member of the Trigger.dev organisation (project `proj_qrsspcmbaidrfrpulkuu`). | Daniel invites your e-mail; your own token. The Action deploys the worker; you rarely need the dashboard. |
+| Database (Supabase) | **Not needed to work**: `.env.local` holds the service-role key — the full database by API, exactly what the app and the agents use. The Supabase DASHBOARD (SQL editor, logs, backups, auth settings, billing) is Daniel's Pro project; an organisation Owner invite is one click whenever your agent needs to look there. **Migrations stay with Fable** (`CLAUDE.md`: idempotent SQL under `supabase/`, applied on Daniel's "apply") — write the file, ask. | Later, on request (Daniel, 2026-10-31: GitHub + Cloudflare first). |
+| Worker (Trigger.dev) | **Not needed to work**: the Action deploys the worker from `main`; `.env.local` has the project ref. The dashboard (run logs, env) is for debugging the worker — a member invite is one click whenever that comes up. | Later, on request. |
 | Hosting (Vercel) | Not needed: Daniel's Hobby team has one seat; the Action deploys with a dedicated token. Env changes on Vercel → ask Daniel/Fable. | — |
 | The app | Your account `adam` (Daniel creates it; `create_client`), your own Atlas Cloud / OpenRouter / RunPod keys in Costs › Keys (per-user, AES-256-GCM, last 4 shown). | Daniel. |
 
-## 3. The three things we need from your side now
-1. **The webhook host, before 2026-11-13.** In the service that sends the trending webhook replace `https://www.realstagram.ai` with
-   `https://www.ascensuslab.com`. Path `/api/trending/webhook`, method POST, header `Authorization: Bearer <the same
-   TRENDING_WEBHOOK_SECRET>`, body unchanged (`item.created` / `item.updated` / `item.deleted` / `profile.updated`). Verify: POST
-   `{"event":"ping"}` with the bearer → 200 `{"ok":true,"ignored":true}` (a wrong bearer → 401). After 2026-11-13 the old host
-   answers everything with a 308 and a POST landing there is lost. Our calls to YOUR API (`https://ascensusagency.com`, `TRENDING_API_KEY`)
-   are unchanged.
-2. **An inventory of your setup** (a page, no secrets): the database (which product, where, the tables for items / profiles / media and
+## 3. The two things we need from your side now
+1. **An inventory of your setup** (a page, no secrets): the database (which product, where, the tables for items / profiles / media and
    their columns), the scraper / pipeline (what runs where, how often), the storage behind `ascensus-storage.adam-mgmt-pro.workers.dev`
    (a Worker in your Cloudflare account — in front of an R2 bucket? which account, which bucket, how many objects / GB, how URLs are
    made, what deletes), and how `media[].url` / `poster_url` are produced. This decides the migration plan below.
-3. **Your e-mail** for the Cloudflare / Supabase / Trigger invitations (your GitHub is done).
+2. **Your e-mail** for the Cloudflare account invitation (the domain and the buckets; your GitHub is done).
+
+**The webhook host.** Daniel, 2026-10-31 ~14:10Z: the push already points at `https://www.ascensuslab.com/api/trending/webhook` (same
+path, bearer and body as before). If anything on your side still names `www.realstagram.ai`, change it before 2026-11-13 — after that
+date the old host answers everything with a 308 and a POST landing there is lost. Verify any time: POST `{"event":"ping"}` with the bearer
+→ 200 `{"ok":true,"ignored":true}`. Our calls to YOUR API (`https://ascensusagency.com`) are unchanged.
 
 ## 4. The target: ONE storage, and how your side leans into it
 Today the app copies your media into our bucket on demand (`docs/TRENDING.md` "Copies on demand (CP1)"): an item is stored `lazy`, copied
@@ -53,8 +52,8 @@ daily highlight copy has been failing for weeks (parked). The target removes the
   100 GB, zero bytes through anyone's laptop — else our copier. Keys follow the scheme above; a one-time mapping from your ids.
 - **Your database stays yours** for the pipeline; the app keeps reading your API + webhook. Later, if you want, the agency data can live in
   the Supabase project too (a reviewed migration), but that is not required for "one storage".
-- **Order:** (1) the webhook host (now) → (2) the inventory → (3) a brief with the exact contract (keys, URL fields, the token, the
-  bulk copy) that both agents review → (4) the switch, verified by count + size per prefix, nothing deleted on your side until Daniel
+- **Order:** (1) the inventory → (2) a brief with the exact contract (keys, URL fields, the token, the
+  bulk copy) that both agents review → (3) the switch, verified by count + size per prefix, nothing deleted on your side until Daniel
   and Adam both say so.
 
 ## 5. House rules that bind you too (the short list — `CLAUDE.md` is the contract)
