@@ -27,7 +27,7 @@ import { runShortId } from "@/lib/displayIds";
 import { readPlan, type CarouselPlan } from "@/lib/carousel/types";
 import { EXTRA_ROLE, allAssetsOf, extraLabelOf, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { pickOfAsset, ROLES, type Picks, type RolePick } from "@/components/studio/prepareView";
-import type { Background, Prop, Settings, StudioClip, StudioMode } from "@/components/studio/studioView";
+import { modeHref, type Background, type Prop, type Settings, type StudioClip, type StudioMode } from "@/components/studio/studioView";
 import type { Clothing, Extra, HerExtra, ImageSettings } from "@/components/studio/imageView";
 import { planStateOf, type PlanState, type StudioPhoto } from "@/components/studio/carouselView";
 import { editModelOf, type EditModelKey } from "@/lib/imageEdit/models";
@@ -45,7 +45,7 @@ export const OPEN_COPY = {
   row: "Open in the Studio",
   hint: {
     image: "Opens Image with the photo, her pictures, the clothing, the extras, the settings and the prompt exactly as Qwen 2.1 got them. Nothing is spent until you press Run.",
-    video: "Opens Video with the clip, her pictures, the outfit, the props, the settings and the prompt exactly as Wan 3.0 got them. Nothing is spent until you press Run.",
+    video: "Opens Wan 3.0 with the clip, her pictures, the outfit, the props, the settings and the prompt exactly as Wan 3.0 got them. Nothing is spent until you press Run.",
     carousel: "Opens Carousel with the photo, the plan and her face. The slides are made again, not the poses. Nothing is spent until you press Run.",
   } as Record<StudioMode, string>,
   /** AR2: an edit model's row */
@@ -72,7 +72,8 @@ export const OPEN_COPY = {
   cannot: "That output cannot be opened in the Studio: the row does not hold what was sent.",
   manyPeople: "That video has more than one person: the Studio makes one.",
 } as const;
-const MODE_WORD: Record<StudioMode, string> = { video: "Video", image: "Image", carousel: "Carousel" };
+// round 11 (SR1 follow-up, Fable 2026-10-31): the Video mode is Wan 3.0 — the mode is the model (the hint above too)
+const MODE_WORD: Record<StudioMode, string> = { video: "Wan 3.0", image: "Image", carousel: "Carousel" };
 
 // ── the rows ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** a generations row as the Studio reads it (the lightbox's Job carries the same fields) */
@@ -156,8 +157,8 @@ export function rowKindOf(r: FromRow): RowKind | null {
 }
 
 export type StudioTarget = { mode: StudioMode; from: string; href: string; hint: string };
-/** /studio?mode=<mode>&from=<id> */
-export const studioFromHref = (mode: StudioMode, from: string): string => `/studio?mode=${mode}&from=${encodeURIComponent(from)}`;
+/** /studio/<path>?from=<id> (round 11 SR1: the mode's path — Video → /studio/wan; the legacy ?mode= is still read) */
+export const studioFromHref = (mode: StudioMode, from: string): string => `${modeHref(mode)}?from=${encodeURIComponent(from)}`;
 /** the lightbox's / History's row: an output's row → the Studio's address, or null (hidden). A carousel slide a workflow
  *  made opens from its run (`workflowRef` = the run's workflow: its inputs hold the photo, the plan and her face). */
 export function studioTargetOf(r: FromRow | null | undefined, o: { workflowRef?: string | null } = {}): StudioTarget | null {

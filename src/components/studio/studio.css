@@ -8,15 +8,22 @@
 .sv button,.sv input,.sv select,.sv-pop button,.sv-pop input{font-family:inherit;color:inherit}
 .sv a,.sv-pop a{color:inherit}
 
-/* §2 the mode row: 52 high, the hairline under it */
-.sv-moderow{height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;box-shadow:inset 0 -1px 0 var(--m-edge-2);white-space:nowrap;min-width:0}
-.sv-modes{height:30px;flex:none;padding:2px;box-sizing:border-box;border-radius:6px;background:var(--m-sel);display:flex;font-size:12.5px}
-.sv-modes a{display:flex;align-items:center;padding:0 16px;border-radius:4px;font-weight:500;color:var(--m-mute);text-decoration:none}
-.sv-modes a.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600;color:var(--m-ink)}
+/* §2 the mode row: 52 high, the hairline under it. Round 11 (SR1, 2026-10-31 — CHANGES §1.3, Studio-Wan.dc.html): the
+   Video ∣ Image ∣ Carousel switch is gone; `‹ Studio` (back to the door) · a 1 × 18 divider · the mode's name (h1) ·
+   [the bulk's tag] · the source line · Start over */
+.sv-moderow{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px 0 10px;box-shadow:inset 0 -1px 0 var(--m-edge-2);white-space:nowrap;min-width:0}
+.sv-moderow .sv-back{height:30px;flex:none;padding:0 9px 0 5px;box-sizing:border-box;border-radius:6px;display:flex;align-items:center;gap:3px;font-size:12.5px;font-weight:500;color:var(--m-mute);text-decoration:none}
+.sv-moderow .sv-back:hover{background:var(--m-glass-2);color:var(--m-ink)}
+.sv-moderow .sv-back:focus-visible{outline:2px solid var(--m-ink);outline-offset:2px}
+.sv-moderow .sv-div{width:1px;height:18px;flex:none;background:var(--m-edge-2)}
+.sv-moderow h1{margin:0 0 0 2px;flex:none;font-size:14px;font-weight:600}
+.sv-moderow .sv-tag{height:20px;flex:none;padding:0 7px;box-sizing:border-box;border-radius:4px;background:var(--m-sel);display:flex;align-items:center;font-size:11.5px;font-weight:600}
 .sv-moderow .src{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;color:var(--m-mute)}
 .sv-moderow .sp{flex:1}
 .sv-startover{height:30px;flex:none;padding:0 10px;border:0;border-radius:6px;background:transparent;font-size:12.5px;color:var(--m-mute);cursor:pointer}
 .sv-startover:hover{background:var(--m-glass-2)}
+/* the phone (SR1 follow-up): the same quiet button on the right of the pushed strip, at the phone's 44 px target */
+.hl-pstrip .sv-startover{height:44px;font-size:13px}
 
 /* the three flush panes: inputs 360 ∣ the middle 540 ∣ the stage */
 .sv-panes{flex:1;min-height:0;display:grid;grid-template-columns:360px 540px minmax(0,1fr)}
@@ -151,7 +158,6 @@
 .sv-status .nt.ink{color:var(--m-ink)}
 .sv .ul{color:var(--m-ink);font-weight:500;text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
 .sv-edited{height:18px;flex:none;padding:0 5px;border-radius:3px;background:var(--m-mark);color:var(--m-ink);font-weight:600;display:flex;align-items:center}
-.sv-revert{appearance:none;flex:none;border:0;padding:0;background:transparent;font-size:12px;color:var(--m-mute);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .sv-red{display:flex;align-items:flex-start;gap:10px;padding:7px 8px 7px 10px;margin:-2px -6px;border-radius:5px;background:color-mix(in srgb,var(--m-red) 9%,transparent)}
 .sv-red .w{flex:1;color:var(--m-red);line-height:1.45}
 .sv-red .w b{font-weight:600}
@@ -177,7 +183,8 @@
   box-shadow:inset 0 0 0 1px var(--m-edge);vertical-align:1px;font-family:var(--font-num);font-size:11px;font-weight:600;line-height:1;white-space:nowrap;cursor:default}
 .sv-prompt .tk img{width:14px;height:14px;flex:none;border-radius:2px;object-fit:cover;object-position:50% 20%}
 .sv-prompt .tk.mk{background:var(--m-mark)}
-.sv-prompt .tk.empty{color:var(--m-red);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--m-red) 40%,transparent)}
+/* round 11 (SR2 — CHANGES §3.7): a token with no picture behind it now — --m-red on its 14 % tint, no thumb */
+.sv-prompt .tk.empty{color:var(--m-red);background:color-mix(in srgb,var(--m-red) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--m-red) 40%,transparent)}
 .sv-skel{display:flex;flex-direction:column;gap:10px}
 .sv-skel span{height:12px;border-radius:2px;background:linear-gradient(90deg,var(--m-sel),var(--m-glass-3),var(--m-sel));background-size:200% 100%;animation:sv-sweep 1.6s linear infinite}
 
@@ -573,7 +580,6 @@
   .sv-status.phone{min-height:0;padding:12px 16px;gap:4px;font-size:13px}
   .sv-status.phone .l2{display:flex;align-items:center;gap:10px}
   .sv-status.phone .sv-edited{height:22px;padding:0 6px}
-  .sv-status.phone .sv-revert{height:32px;padding:0 4px;font-size:13px}
   .sv-status.phone .steps{padding-left:20px}
   .sv-status.phone .nt{padding-left:0}
   .sv-ppbody{padding:14px 16px 16px}
@@ -733,3 +739,147 @@
    a label Wan cannot read (an @, a line break) in red; "Her page" as an inline link inside the line */
 .si-her .lb.bad{color:var(--m-red)}
 .sv-line .sv-link.inl{display:inline;font-size:inherit;text-decoration:underline;text-underline-offset:2px;color:var(--m-ink)}
+
+/* ── the front door, /studio (round 11, SR1 2026-10-31 — CHANGES §2, Main.dc.html's values; door/StudioDoor.tsx) ──────
+   Under the strip: padding 26 16 24, a column with gap 22. The four tiles (4 × 1fr, gap 12; each 280 high, the 9:16
+   still 158 wide flush left), then Continue (columns 1–2) and Recent runs (3–4). Phone (not drawn): one column of tiles,
+   the sections stacked, the runs 4 across. */
+.sd{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;padding:26px 16px 24px;display:flex;flex-direction:column;gap:22px;
+  color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
+.sd a{color:inherit;text-decoration:none}
+.sd a:focus-visible{outline:2px solid var(--m-ink);outline-offset:2px}
+.sd-hd{display:flex;align-items:baseline;gap:12px}
+.sd-hd h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.sd-hd span{font-size:12.5px;color:var(--m-mute)}
+.sd-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.sd-tile{height:280px;display:flex;border-radius:8px;overflow:hidden;background:var(--m-glass);box-shadow:inset 0 0 0 1px var(--m-edge-2);transition:background .15s,box-shadow .15s}
+.sd-tile:hover{background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2),0 18px 40px -22px rgba(0,0,0,.45)}
+.sd-tile .pic{position:relative;width:158px;flex:none;background:#000}
+.sd-tile .pic img{width:100%;height:100%;object-fit:cover;display:block}
+.sd-tile .dots{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:5px}
+.sd-tile .dots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.5)}
+.sd-tile .dots i:first-child{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.4)}
+.sd-tile .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;padding:16px 16px 14px}
+.sd-tile .nm{font-size:17px;font-weight:600;letter-spacing:-.01em}
+.sd-tile .ln{font-size:13px;line-height:1.45}
+.sd-tile .sp{flex:1}
+.sd-tile .ft{display:flex;align-items:flex-end;gap:8px}
+.sd-tile .tk{flex:1;font-size:12px;line-height:1.4;color:var(--m-mute)}
+.sd-tile .go{width:28px;height:28px;flex:none;box-sizing:border-box;border-radius:50%;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;justify-content:center}
+.sd-below{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
+.sd-sec{grid-column:span 2;min-width:0;display:flex;flex-direction:column;gap:8px}
+.sd-h2{height:20px;display:flex;align-items:baseline;gap:8px}
+.sd-h2 h2{margin:0;flex:1;font-size:11.5px;font-weight:600;color:var(--m-mute)}
+.sd-h2 span,.sd-h2 a{font-size:12px;color:var(--m-mute)}
+.sd-h2 a:hover{color:var(--m-ink)}
+.sd-rows{display:flex;flex-direction:column;border-radius:8px;overflow:hidden;background:var(--m-glass);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.sd-row{height:72px;flex:none;display:flex;align-items:center;gap:12px;padding:0 14px 0 12px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.sd-row:last-child{box-shadow:none}
+.sd-row:hover{background:var(--m-glass-2)}
+.sd-row .th{width:32px;height:57px;flex:none;border-radius:2px;object-fit:cover;background:var(--m-tile)}
+.sd-row .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.sd-row .l1{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sd-row .l1 span{font-weight:500;color:var(--m-mute)}
+.sd-row .l2{font-size:12px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sd-row .when{font-size:12px;color:var(--m-mute);white-space:nowrap}
+.sd-row svg{flex:none;color:var(--m-mute)}
+.sd-empty{min-height:72px;box-sizing:border-box;border-radius:8px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;padding:14px;font-size:12.5px;line-height:1.45;color:var(--m-mute)}
+.sd-wait{min-height:72px}
+.sd-runs{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+.sd-run{min-width:0;display:flex;flex-direction:column;gap:4px}
+.sd-run .th{position:relative;display:block;aspect-ratio:9/16;border-radius:2px;overflow:hidden;background:var(--m-tile)}
+.sd-run .th img{width:100%;height:100%;object-fit:cover;display:block}
+.sd-run.running .th img{filter:blur(6px)}
+.sd-run .spin{position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;box-sizing:border-box;border-radius:50%;border:1.8px solid rgba(255,255,255,.4);border-top-color:#fff;animation:sd-spin .9s linear infinite}
+@keyframes sd-spin{to{transform:rotate(360deg)}}
+.sd-run .m{font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sd-run .w{font-size:11px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sd-run .w.red{color:var(--m-red)}
+@media (max-width:700px){
+  .sd{padding:16px 16px 24px;gap:18px}
+  .sd-hd{flex-direction:column;gap:4px}
+  .sd-tiles{grid-template-columns:minmax(0,1fr);gap:10px}
+  .sd-tile{height:150px}
+  .sd-tile .pic{width:84px}
+  .sd-tile .tx{padding:12px 12px 10px;gap:5px}
+  .sd-tile .nm{font-size:16px}
+  .sd-below{grid-template-columns:minmax(0,1fr);gap:18px}
+  .sd-sec{grid-column:auto}
+  .sd-runs{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+
+/* Studio round 11 — SR2 (2026-10-31; design/2026-10-31-saturday-studio-brief/handoff/studio-round-11 CHANGES §3, §8,
+   Studio-Wan.dc.html's values). Wan 3.0's inputs: her pictures as ONE grid of ticks (inputs/HerPictures), the outfit as one
+   row (inputs/OutfitRow), Background and Props as two rows (inputs/BackgroundPropsRows); the status block's second line;
+   RULE-actions' quiet buttons (Library, Revert — outlined, never underlined) and `Her page ↗`. Colours are the Hairline
+   tokens; the overlays ON a picture (the tick's ring, the ★ and @Image badges) are the drawing's fixed whites and blacks in
+   both themes, like the thumbs' ★ above. */
+.sv-ol.q{height:28px;flex:none;padding:0 10px;border-radius:6px;font-size:12px;font-weight:500}
+.sv .hp-page{display:inline-flex;align-items:center;gap:3px;flex:none;font-size:12px;color:var(--m-mute);text-decoration:none}
+.sv .hp-page:hover{color:var(--m-ink)}
+.hp{display:flex;flex-direction:column;gap:8px}
+.hp-hd{display:flex;align-items:baseline;gap:8px}
+.hp-hd .c{flex:1;min-width:0;font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.hp-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 6px}
+.hp-t{appearance:none;min-width:0;padding:0;border:0;background:transparent;display:flex;flex-direction:column;gap:4px;text-align:left;cursor:pointer}
+.hp-t .pic{position:relative;display:block;width:100%;aspect-ratio:3/4;border-radius:3px;overflow:hidden;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.hp-t.on .pic{box-shadow:0 0 0 2px var(--m-ink)}
+.hp-t .pic img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;display:block;opacity:.5;transition:opacity .12s}
+.hp-t.on .pic img{opacity:1}
+.hp-t:not(.on):hover .pic img{opacity:.75}
+.hp-t:focus-visible{outline:none}
+.hp-t:focus-visible .pic{outline:2px solid var(--m-ink);outline-offset:2px}
+.hp-t .pic .tick{position:absolute;right:4px;top:4px;width:16px;height:16px;box-sizing:border-box;border-radius:50%;background:rgba(0,0,0,.22);
+  box-shadow:0 0 0 1.5px #fff,0 1px 3px rgba(0,0,0,.3);color:var(--m-on-btn);display:flex;align-items:center;justify-content:center}
+.hp-t.on .pic .tick{background:var(--m-btn)}
+.hp-t .pic .star{position:absolute;left:4px;top:4px;width:15px;height:15px;border-radius:3px;background:rgba(0,0,0,.55);color:#fff;font-size:9px;
+  display:flex;align-items:center;justify-content:center}
+.hp-t .pic .tok{position:absolute;left:4px;bottom:4px;height:16px;padding:0 4px;border-radius:3px;background:rgba(0,0,0,.62);color:#fff;
+  font-family:var(--font-num);font-size:10px;font-weight:600;display:flex;align-items:center}
+.hp-t .lb{font-size:11.5px;font-weight:500;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hp-t.on .lb{font-weight:600;color:var(--m-ink)}
+.hp-add{min-width:0;display:flex;flex-direction:column;gap:4px}
+.hp-add .tile{appearance:none;width:100%;aspect-ratio:3/4;box-sizing:border-box;padding:0;border-radius:3px;border:1px dashed var(--m-faint);background:transparent;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:var(--m-mute);font-size:11.5px;font-weight:500;cursor:pointer}
+.hp-add .tile:hover{border-color:var(--m-mute);background:var(--m-glass-2);color:var(--m-ink)}
+.hp-add .up{appearance:none;align-self:flex-start;padding:0;border:0;background:transparent;font-size:11.5px;color:var(--m-mute);cursor:pointer}
+.hp-add .up:hover{color:var(--m-ink)}
+.sv-line.red{color:var(--m-red)}
+/* §3.4 the outfit, one row: a 42 × 56 picture (white, contain) · the name over ★ her default · Library · × */
+.or-row{display:flex;align-items:center;gap:10px}
+.or-pic{width:42px;height:56px;flex:none;box-sizing:border-box;border-radius:2px;overflow:hidden;border:1px dashed var(--m-faint)}
+.or-pic.on{border:0;background:#fff;box-shadow:inset 0 0 0 1px var(--m-edge)}
+.or-pic img{width:100%;height:100%;object-fit:contain;display:block}
+.or-row .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.or-row .tx .h{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.or-row .tx .m{font-size:12px;line-height:1.4;color:var(--m-mute)}
+.sv .or-x{appearance:none;width:28px;height:28px;flex:none;padding:0;border:0;border-radius:6px;background:transparent;color:var(--m-mute);display:flex;align-items:center;
+  justify-content:center;cursor:pointer}
+.sv .or-x:hover{background:var(--m-glass-2);color:var(--m-ink)}
+/* §3.5 Background and Props: two rows (30), the label 82, the value, Library */
+.sv-sec.bp{padding:12px 16px;gap:6px}
+.bp-row{display:flex;align-items:center;gap:10px;min-height:30px}
+.bp-row .l{width:82px;flex:none;font-size:11.5px;font-weight:600;color:var(--m-mute)}
+.bp-row .v{flex:1;min-width:0;display:flex;align-items:center;gap:7px;font-size:12.5px}
+.bp-row .v.mute{color:var(--m-mute)}
+.bp-row .v img{width:21px;height:28px;flex:none;border-radius:2px;object-fit:cover;background:var(--m-tile)}
+.bp-row .v .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bp-row .v .tok{flex:none}
+.sv-sec.bp .sv-props{padding-top:4px}
+/* §3.7 the status block: the second line (indented 19) — Open the run · Open the workflow, links inside the sentence */
+.sv-status .lk{display:flex;flex-wrap:wrap;gap:4px 14px;padding-left:19px}
+@media (max-width:700px){
+  .sv.phone .hp-hd .c,.sv.phone .hp-page{font-size:13px}
+  .sv.phone .hp-t .lb{font-size:12.5px}
+  .sv.phone .hp-add .up{min-height:32px;font-size:12.5px}
+  .sv.phone .or-pic{width:48px;height:64px}
+  .sv.phone .or-row .tx .h{font-size:14px}
+  .sv.phone .or-row .tx .m{font-size:13px}
+  .sv.phone .sv-ol.q{height:36px;padding:0 12px;font-size:14px}
+  .sv.phone .or-x{width:36px;height:36px}
+  .sv.phone .bp-row{min-height:44px}
+  .sv.phone .bp-row .l{width:92px;font-size:13px}
+  .sv.phone .bp-row .v{font-size:14px}
+  .sv-status.phone .lk{padding-left:0;gap:6px 16px;font-size:13px}
+  .sv-status.phone .sv-rv{height:32px}
+}

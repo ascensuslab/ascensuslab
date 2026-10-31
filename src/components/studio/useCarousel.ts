@@ -4,7 +4,7 @@
 // store like Video's (useStudio.ts — it survives a navigation inside the app: the session strip is "this visit"), the
 // draft saved per user and per mode in localStorage (`rs.studio.v1.<user>.carousel` — CHANGES §12.5). The characters
 // are Video's list (useStudio.ensureCharacters — one read for both modes).
-//   - the hand-off: /studio?mode=carousel&photo={source}:{id}[&for=<character>] — History "<row id>[#n]" (the row read
+//   - the hand-off: /studio/carousel?photo={source}:{id}[&for=<character>] — History "<row id>[#n]" (the row read
 //     under RLS: its n-th picture, its run, her), Trending "<post id>[#n]" (POST /api/trending/copy: the post's picture
 //     onto our storage — free; the first one when no n), Library "<item id>" (the wardrobe list), Upload "<own-storage
 //     URL>". A new hand-off starts a fresh photo (the plan stays: it is a preference); no For → her from a History
@@ -102,7 +102,8 @@ function save(): void {
   const user = S.user;
   saveT = setTimeout(() => {
     try {
-      localStorage.setItem(keyOf(user), JSON.stringify(S.draft));
+      // round 11 (SR1): `savedAt` (ms) — the front door's Continue row says when ("12 min ago") and orders the drafts by it
+      localStorage.setItem(keyOf(user), JSON.stringify({ ...S.draft, savedAt: Date.now() }));
     } catch {
       // private mode / quota: the draft lives for this visit only
     }

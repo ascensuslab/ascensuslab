@@ -40,7 +40,7 @@ export const CAROUSEL_COPY = {
   // §7.1 the photo
   photo: "Photo",
   change: "Change",
-  pick: "Pick…",
+  pick: "Pick", // round 11 (RULE-actions): no "…"
   noPhoto: "No photo yet",
   noPhotoLine: "Upload · Library · History · a Trending post",
   rides: "The original rides with the set as its first picture.",

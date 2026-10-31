@@ -27,13 +27,19 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   six events and skips unchanged etags; the 10-minute account-types task retired. Migration `phase-bv` APPLIED 15:28Z (Daniel's word, manual
   mode). First run 15:29Z timed out (their per-id endpoint ≈ 20 s a call) → SY1b (78ff00d): the paged list first. **Verified 16:21Z: live counts =
   Trend Hub's lists — 299 / 323 / 217 / 8 EQUAL**; 99 stale Telegram trends hidden; Account types shows 5 more countries. Hourly at :17.
-- **In flight (Fable / features session `ascensus-02`): PC1 LIVE = 3f375c4 (the logo-based model cards: the maker's logo as the hero, the
-  provider's mark in a disc, the input → output strip; Daniel's pick D; the rule model → developer × family → family → the old chain; the manifest
-  generated; his own designs replace files by name). Decision recorded: the provider's MARK is shown in the pictures — supersedes the 2026-10-07
-  "provider never shown" rule for the pictures only; the UI's strings still never name one (models golden §G; the AN1 gate's 3-line exemption).
-  Follow-up LIVE in 9033b63 (Daniel: "router doesn't have one. WAN image."; pushed inside BACKEND's commit before his word — the content was fully gated): the provider disc 168 px, the Wan models on the developer slug
-  `wan` with Wan's own mark (6 files; 176 in all); models:page 321 · brand 52 · walk 20/20. `docs/changes/2026-10-31-playground-cards.md`.
-  Parked on his words ("the Workflows tab is such a mess, I never use it"): hide it or rebuild it as linear recipes — ask first.
+- **In flight (Fable / features session `ascensus-02`): the Studio redesign (round 11).** Daniel 2026-10-31: "Studio needs to be completely
+  redesigned" → the designer brief + folder `design/2026-10-31-saturday-studio-brief/` (untracked) → the designer's round 11 handoff landed the
+  same evening (`handoff/studio-round-11/`, the spec) → the code program `opus5-changes/2026-10-31-studio-round-11/BRIEF.md` (untracked), four
+  slices: **SR1** door · routes `/studio/{wan,seedance,image,carousel}` (legacy `?mode=` redirected) · strip (Workflows last) · mode row;
+  **SR2** Wan's inputs (her pictures = one grid of ticks, the one-row outfit, the numbering, RULE-actions); **SR3** Trending/Saved set bars per the
+  rule + the panel (replaces the Copy sheet for a set; no Queue); **SR4** Wan bulk (a table; one `builtin:video` batch with a prompt per item).
+  **Wave 1 (SR1 + SR2) gated 2026-10-31 evening, awaiting Daniel's commit word:** tsc 0 · lint 0 · studio:ui 314/314 · wan 7/7 · shell 114 ·
+  models 164 · models:page 321 · history 90 · feed 286 · media 73 · trending:ui 255 · trending:copy 94 · saved 189 · build clean · walk 60/61 at
+  1440 light + dark and 390 (the one miss = a dev-only React warning on `/studio/<bad>`'s 404 — the same on `/history/<bad>`, app-wide, logged).
+  SR3 in flight. `docs/changes/2026-10-31-studio-round-11.md`. PC1 (the model cards) LIVE = 3f375c4 + 9033b63 (`docs/changes/2026-10-31-playground-cards.md`).
+  **Seedance 2.5 templates** (Daniel: "we need to design the Seedance templates first"): the designer brief is being written in the same folder
+  (`seedance-templates/`); the engine gaps are known (no draft switch, no draft_id stored, no fetch step) — memory `seedance-template-pipeline-2026-10-31`.
+  Parked for Daniel: Workflows on the phone tab bar; hiding the empty account-type placeholders (BACKEND's reader rule); a UI for the 8 model briefs.
 - **Two orchestrator sessions in this folder since 2026-10-31** (Daniel): **BACKEND** (this one: infrastructure, the switch, migrations,
   accounts, the Action, Adam's onboarding) and **new features** (`ascensus-02`: product slices). Both follow `docs/WORKING_TOGETHER.md`; each
   keeps its own In-flight line here; BACKEND holds port 3005, features 3006; one `next build` at a time (they message each other first);

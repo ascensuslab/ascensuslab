@@ -1,0 +1,187 @@
+"use client";
+
+// The Studio's front door, `/studio` (round 11, slice SR1, 2026-10-31 — the designer's handoff studio-round-11/CHANGES.md
+// §2, Main.dc.html / Door-*.dc.html; screenshots 01–04). Four tiles (Wan 3.0 · Seedance 2.5 · Image · Carousel), each a
+// link to its mode's screen with nothing loaded; under them Continue (one row per mode that has a draft — the four
+// localStorage drafts, read after mount) and Recent runs (GET /api/workflows/runs?limit=40 → the Studio's kinds, prepared
+// runs left out, newest 8; thumbs from fetchRunThumbs; a running one blurred with a spinner, re-read every 20 s while one
+// runs). The words and the rules are doorView.ts (pure — the golden renders <DoorView/> from given rows). Phone (≤ 700):
+// one column of tiles, the sections stacked, the runs 4 across (not drawn — round 10's phone rules, CHANGES §9).
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useAccount } from "@/components/shell/AppShell";
+import { listRuns, type RunSummary } from "@/lib/workflows/client";
+import { fetchRunThumbs } from "@/components/runs/useRunData";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import * as St from "@/components/studio/useStudio";
+import { STUDIO_PATHS, type StudioPath } from "@/components/studio/studioView";
+import {
+  DOOR_COPY, DOOR_TILES, continueRowsOf, doorRunsOf, draftKeyOf, recentRunsOf, studioUserOf, type ContinueRow, type RecentRun,
+} from "@/components/studio/door/doorView";
+
+function Chevron() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+/** the door, pure: `rows` / `runs` null = still reading (an empty box of the same height, so nothing jumps) */
+export function DoorView({ rows, runs }: { rows: ContinueRow[] | null; runs: RecentRun[] | null }) {
+  return (
+    <div className="sd" data-door>
+      <header className="sd-hd">
+        <h1>{DOOR_COPY.title}</h1>
+        <span>{DOOR_COPY.sub}</span>
+      </header>
+      <nav className="sd-tiles" aria-label={DOOR_COPY.tilesLabel}>
+        {DOOR_TILES.map((t) => (
+          <Link key={t.path} href={t.href} className="sd-tile" data-tile={t.path}>
+            <span className="pic">
+              {/* eslint-disable-next-line @next/next/no-img-element -- a fixed 9:16 still from public/, drawn as is */}
+              <img src={t.picture} alt="" />
+              {t.dots > 0 && (
+                <span className="dots" aria-hidden="true">
+                  {Array.from({ length: t.dots }, (_, i) => (
+                    <i key={i} />
+                  ))}
+                </span>
+              )}
+            </span>
+            <span className="tx">
+              <span className="nm">{t.name}</span>
+              <span className="ln">{t.line}</span>
+              <span className="sp" />
+              <span className="ft">
+                <span className="tk">{t.takes}</span>
+                <span className="go">
+                  <Chevron />
+                </span>
+              </span>
+            </span>
+          </Link>
+        ))}
+      </nav>
+      <div className="sd-below">
+        <section className="sd-sec" aria-label={DOOR_COPY.continue}>
+          <div className="sd-h2">
+            <h2>{DOOR_COPY.continue}</h2>
+            {rows && rows.length > 0 && <span>{DOOR_COPY.onePerMode}</span>}
+          </div>
+          {rows === null ? (
+            <div className="sd-wait" />
+          ) : rows.length ? (
+            <div className="sd-rows">
+              {rows.map((r) => (
+                <Link key={r.path} href={r.href} className="sd-row" data-continue={r.path}>
+                  {r.thumb ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- a storage thumb (thumbUrl), its fallback the original
+                    <img className="th" src={thumbUrl(r.thumb, 64)} alt="" onError={thumbFallback} />
+                  ) : (
+                    <span className="th" />
+                  )}
+                  <span className="tx">
+                    <span className="l1">
+                      {r.mode} <span>· {r.rest}</span>
+                    </span>
+                    {r.line && <span className="l2">{r.line}</span>}
+                  </span>
+                  {r.when && <span className="when">{r.when}</span>}
+                  <Chevron />
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="sd-empty">{DOOR_COPY.continueEmpty}</div>
+          )}
+        </section>
+        <section className="sd-sec" aria-label={DOOR_COPY.recent}>
+          <div className="sd-h2">
+            <h2>{DOOR_COPY.recent}</h2>
+            <Link href="/history">{DOOR_COPY.allHistory}</Link>
+          </div>
+          {runs === null ? (
+            <div className="sd-wait" />
+          ) : runs.length ? (
+            <div className="sd-runs">
+              {runs.map((r) => (
+                <Link key={r.id} href={r.href} title={r.title} className={`sd-run${r.running ? " running" : ""}`} data-run={r.id}>
+                  <span className="th">
+                    {r.thumb && (
+                      // eslint-disable-next-line @next/next/no-img-element -- a storage thumb (thumbUrl), its fallback the original
+                      <img src={thumbUrl(r.thumb, 200)} alt="" onError={thumbFallback} />
+                    )}
+                    {r.running && <span className="spin" aria-hidden="true" />}
+                  </span>
+                  <span className="m">{r.mode}</span>
+                  <span className={`w${r.failed ? " red" : ""}`}>{r.when}</span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="sd-empty">{DOOR_COPY.recentEmpty}</div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** the four drafts as stored (read once after mount — the server has no localStorage) */
+function useDrafts(user: string): { drafts: Partial<Record<StudioPath, unknown>>; now: number } | null {
+  const [got, setGot] = useState<{ drafts: Partial<Record<StudioPath, unknown>>; now: number } | null>(null);
+  useEffect(() => {
+    const drafts: Partial<Record<StudioPath, unknown>> = {};
+    for (const p of STUDIO_PATHS) {
+      try {
+        const raw = localStorage.getItem(draftKeyOf(user, p));
+        drafts[p] = raw ? JSON.parse(raw) : null;
+      } catch {
+        drafts[p] = null; // private mode / a bad value: no row
+      }
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a one-time read of localStorage, after mount
+    setGot({ drafts, now: Date.now() });
+  }, [user]);
+  return got;
+}
+
+/** the door's runs and their thumbs; re-read every 20 s while one of them runs */
+function useRecentRuns(): { runs: RunSummary[]; thumbs: Record<string, string[]>; now: number } | null {
+  const [got, setGot] = useState<{ runs: RunSummary[]; thumbs: Record<string, string[]>; now: number } | null>(null);
+  useEffect(() => {
+    let on = true;
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const read = async () => {
+      try {
+        const runs = doorRunsOf((await listRuns({ limit: 40 })).runs ?? []);
+        const thumbs = await fetchRunThumbs(runs.map((r) => ({ id: r.id, batch: r.itemCount != null })), 1).catch(() => ({}));
+        if (!on) return;
+        setGot({ runs, thumbs, now: Date.now() });
+        if (runs.some((r) => r.status === "running" || r.status === "queued")) t = setTimeout(read, 20_000);
+      } catch {
+        if (on) setGot((g) => g ?? { runs: [], thumbs: {}, now: Date.now() });
+      }
+    };
+    void read();
+    return () => {
+      on = false;
+      if (t) clearTimeout(t);
+    };
+  }, []);
+  return got;
+}
+
+export default function StudioDoor() {
+  const user = studioUserOf(useAccount());
+  const drafts = useDrafts(user);
+  const runs = useRecentRuns();
+  // her name on a Continue row (the Studio's one read of the characters)
+  useEffect(() => St.ensureCharacters(), []);
+  const characters = St.useStudioStore().characters;
+  const nameOf = (id: string) => characters?.find((c) => c.id === id)?.name ?? null;
+  const rows = drafts ? continueRowsOf(drafts.drafts, nameOf, drafts.now) : null;
+  return <DoorView rows={rows} runs={runs ? recentRunsOf(runs.runs, runs.thumbs, runs.now) : null} />;
+}

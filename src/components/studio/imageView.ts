@@ -46,7 +46,7 @@ import { estSwapSeconds, estSwapUsd } from "@/lib/pricing";
 import { runShortId } from "@/lib/displayIds";
 import { clock } from "@/components/trending/copy/copyModel";
 import { progressLine, progressOf, readProgress, type SwapProgress } from "@/lib/progressView";
-import { approxUsd, providerKeyRefusal, rateText, runHref, stepLinesOf, STUDIO_COPY, type StepLine } from "@/components/studio/studioView";
+import { approxUsd, modelKeyRefusal, rateText, runHref, stepLinesOf, STUDIO_COPY, type StepLine } from "@/components/studio/studioView";
 import type { ProviderId } from "@/lib/providers";
 import { assetsOf, herAssetOf, herPictureCount, pickOfAsset, prepCost, preparedOf, slotChoicesOf, type Picks, type Prepared, type PrepareAnswer, type RolePick, type SlotChoiceGroup, type ViewLike } from "@/components/studio/prepareView";
 import type { StudioPhoto } from "@/components/studio/carouselView";
@@ -142,7 +142,7 @@ export const IMAGE_COPY = {
   herExtrasFull: "Five extras in all: leave one out to add another.",
   picturesFull: `${PICTURES_MAX} pictures in all, the photo included: leave one out to add another.`,
   clothing: "Clothing",
-  clothingModes: { pick: "Pick…", none: "None" },
+  clothingModes: { pick: "Pick", none: "None" }, // round 11 (RULE-actions): no "…"
   clothingNone: "No outfit picture: she wears what the person in the photo wears.",
   clothingPick: "Pick an outfit from her wardrobe in the Library.",
   clothingPicked: (name: string) => `Picked · ${name}`,
@@ -593,7 +593,8 @@ export function editPriceOf(o: { m: EditModel; chosen: Record<string, string | n
  *  (studioView.refusalOf's words) */
 export function editRefusalOf(label: string, o: { hasKey: boolean; balance: { usd: number; text: string } | null; usd: number; missing?: readonly ProviderId[] }): { kind: "nokey" | "balance"; text: string; action: string; href: string } | null {
   if (!o.hasKey) return { kind: "nokey", text: STUDIO_COPY.noKey(label), action: STUDIO_COPY.connect, href: "/credits" };
-  const other = providerKeyRefusal(o.missing); // PK1: the prompt writer's key
+  // PK1: the prompt writer's key; round 11 (SR2 follow-up): the model is named, never the provider
+  const other = modelKeyRefusal(label, o.missing);
   if (other) return { kind: other.kind, text: other.text, action: other.action, href: other.href };
   const price = approxUsd(o.usd);
   if (o.balance && price && o.usd > o.balance.usd + 1e-9) return { kind: "balance", text: STUDIO_COPY.overBalance(o.balance.text, price), action: STUDIO_COPY.topUp, href: "/credits" };

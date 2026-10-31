@@ -206,6 +206,9 @@ export function prepareBodyOf(m: StudioModel, s: {
   props?: readonly { url: string; label: string }[]; backgroundId?: string | null;
   /** EX2: her extras toggled on (Wan: ≤ 6 with the props, hers first; Seedance: ≤ its extrasMax) */
   herExtras?: readonly { assetId: string }[];
+  /** round 11 (SR2, Wan): her grid's extras when one is not one of her Extras pictures — by URL with its label, the first
+   *  props (studioView.herNumberingOf's `extraProps`; Run sends the same) */
+  extraProps?: readonly { url: string; label: string }[];
 }): PrepareBody {
   const pictures: PrepareBody["pictures"] = {};
   for (const role of ROLES) {
@@ -216,6 +219,7 @@ export function prepareBodyOf(m: StudioModel, s: {
   const note = (s.note ?? "").replace(/\s+/g, " ").trim();
   const her = (s.herExtras ?? []).slice(0, m.extrasMax).map((x) => x.assetId);
   const room = m.key === "wan" ? Math.max(0, MAX_PROPS - her.length) : 0;
+  const props = [...(s.extraProps ?? []), ...(s.props ?? [])];
   return {
     workflow: m.workflow,
     clip: s.clip,
@@ -225,7 +229,7 @@ export function prepareBodyOf(m: StudioModel, s: {
     ...(her.length ? { extra_assets: her } : {}),
     ...(m.key === "seedance" && s.voice ? { voice: s.voice } : {}),
     ...(note ? { extra: note } : {}),
-    ...(m.key === "wan" && s.props?.length && room ? { props: s.props.slice(0, room).map((p) => ({ url: p.url, label: p.label.trim() })) } : {}),
+    ...(m.key === "wan" && props.length && room ? { props: props.slice(0, room).map((p) => ({ url: p.url, label: p.label.trim() })) } : {}),
     ...(m.key === "wan" && s.backgroundId ? { background_id: s.backgroundId } : {}),
     ...(s.id ? { id: s.id } : {}),
   };

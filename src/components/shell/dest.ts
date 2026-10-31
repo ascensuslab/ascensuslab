@@ -3,22 +3,24 @@
 // ST1 (2026-10-17 — round 10 CHANGES §1, Daniel's pick "next to Feed"): the Studio sits second; the Agent tab is gone —
 // its reviews live at /reviews (slice R2), which lights History, and old /agent links do too.
 // SV1 (2026-10-19, docs/SAVED.md): Saved — the user's own folders of agency reels — sits between Trending and History.
+// Studio round 11 (SR1, 2026-10-31 — CHANGES §1.1, Daniel): Workflows moved from third to last. The phone TAB_BAR is
+// separate (TabBar.tsx) and unchanged (the handoff's open point 11.4).
 
 import { BRAND } from "@/lib/brand";
 
 export type StripDest = "feed" | "studio" | "workflows" | "playground" | "characters" | "trending" | "saved" | "history";
 
-/** The tabs, in the strip's order (round 10 CHANGES §1: Feed · Studio · Workflows · Playground · Characters · Trending ·
- *  History; SV1 adds Saved after Trending). */
+/** The tabs, in the strip's order (round 11 CHANGES §1.1: Feed · Studio · Playground · Characters · Trending · Saved ·
+ *  History · Workflows — Workflows last; round 10 had it third; SV1 added Saved after Trending). */
 export const STRIP_TABS: { dest: StripDest; label: string; href: string }[] = [
   { dest: "feed", label: "Feed", href: "/feed" },
   { dest: "studio", label: "Studio", href: "/studio" },
-  { dest: "workflows", label: "Workflows", href: "/workflows" },
   { dest: "playground", label: "Playground", href: "/playground" }, // U4 (2026-10-12): /models redirects here
   { dest: "characters", label: "Characters", href: "/characters" },
   { dest: "trending", label: "Trending", href: "/trending" },
   { dest: "saved", label: "Saved", href: "/saved" }, // SV1 (2026-10-19)
   { dest: "history", label: "History", href: "/history" },
+  { dest: "workflows", label: "Workflows", href: "/workflows" }, // round 11: last
 ];
 
 /** The strip's strings (CHANGES §1 "Copy (strip)"; the field's accessible name from Main's inline copy). */

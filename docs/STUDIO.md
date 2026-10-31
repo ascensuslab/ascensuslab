@@ -5,34 +5,66 @@ a time, by hand, everything visible before anything is paid. The spec is the des
 `design/handoff-studio-2026-10-17/` (README, CHANGES.md — every value and string). Daniel picked direction A (three panes)
 and "next to Feed". Brief, notes and patch: `opus5-changes/2026-10-17-studio/st1/`.
 
+**Round 11 (2026-10-31, `docs/changes/2026-10-31-studio-round-11.md`):** the Studio opens on a **front door** with four
+tiles — Wan 3.0 · Seedance 2.5 · Image · Carousel — and each mode is its own screen at `/studio/<mode>`; the mode switch
+and the Model section are gone (the mode IS the model). The spec is the designer's round 11
+(`design/2026-10-31-saturday-studio-brief/handoff/studio-round-11/`); round 10's still stands where round 11 is silent.
+
 ## Where it sits
-- The strip: Feed · **Studio** · Workflows · Playground · Characters · Trending · History (the Agent tab is gone — R2; the
-  reviews-waiting badge is on History, `/reviews*` and old `/agent*` links light History). Phone tab bar: Feed · Workflows ·
-  **Studio** (a frame + play icon) · History · Characters. AccountMenu's Connect → `/credits#connect`.
-- `/studio?mode=video&reel={trending id}&for={character id}` · `/studio?mode=carousel&photo={source}:{id}` (ST2). The
-  draft (clip, character, picks, outfit, note, model, prompt, edits, settings, the prepared run, the run on the stage) is
-  per user per mode in localStorage (`rs.studio.v1.<user>.video`); a new reel / For in the address starts a fresh draft
-  (the model stays); Start over clears it, cancels a paused prepared run and drops the address's hand-off.
+- The strip (round 11 §1.1): Feed · **Studio** · Playground · Characters · Trending · Saved · History · Workflows
+  (Workflows moved last; the Agent tab is gone — R2; the reviews-waiting badge is on History, `/reviews*` and old
+  `/agent*` links light History). Phone tab bar (unchanged): Feed · Workflows · **Studio** (a frame + play icon) ·
+  History · Characters. AccountMenu's Connect → `/credits#connect`.
+- **The addresses (round 11, SR1):** `/studio` = the front door · `/studio/wan?reel={trending id}&for={character id}` ·
+  `/studio/wan?reels={id,id,…}&for=&src=trending|saved` (the bulk — until it lands, the first reel) · `/studio/seedance` ·
+  `/studio/image?photo={source}:{id}` · `/studio/carousel?photo={source}:{id}` · `?from=<row | run>` on the mode it names
+  (OS1); any other `/studio/<x>` is a 404. `studioView.ts` builds them (`studioVideoHref`, `studioReelsHref`,
+  `studioImageHref`, `studioCarouselHref`, `modeHref`; `fromRow.studioFromHref`). A legacy `/studio?mode=video|image|
+  carousel&…` (or a hand-off with no mode — the old rule: a photo → Carousel, else Video) is replaced on the client by its
+  path with the other params kept (`legacyStudioHref`; video → wan), so old links, History rows and bookmarks still work.
+- The drafts are per user per mode in localStorage — `rs.studio.v1.<user>.video` (Wan 3.0 — round 10's key, kept),
+  `.seedance`, `.image`, `.carousel` — `<user>` = the account's email, else its name, lower-cased. A draft holds the clip /
+  photo, character, picks, outfit, note, prompt, edits, settings, the prepared run, the run on the stage, and `savedAt`
+  (ms, Image and Carousel so far — the door's "12 min ago"); a new reel / For in the address starts a fresh draft; Start
+  over clears it, cancels a paused prepared run and drops the address's hand-off.
 - Trending's lightbox: `Do manually in the Studio` (outline, the sliders glyph, a hover hint) under Copy this reel… → the
   address above — it asks nothing. No For character → the Studio opens with her picker open. A trending carousel post →
-  `mode=carousel&photo=trending:{id}#{n}` — PI1 (2026-10-28): the picture you look at, n 1-based (slide 1 before; the
+  `/studio/carousel?photo=trending:{id}#{n}` — PI1 (2026-10-28): the picture you look at, n 1-based (slide 1 before; the
   first slide and a single photo now get the row too). The M1 popover and the Playground's "Do manually" layer are gone;
-  `/playground/<model>?clip=&character=` redirects to the Studio (next.config.ts).
+  `/playground/<model>?clip=&character=` redirects to `/studio/wan?reel=&for=` (next.config.ts).
 
 ## The page (code: `src/components/studio/`)
-- `StudioPage.tsx` the skeleton: the mode row (Video ∣ Carousel links, the source line, Start over), `<VideoMode/>` or
-  `<CarouselMode/>` (ST2 fills the stub); phone: the switch in the header (useStripSwitch).
+- **The front door** (round 11 §2 — `door/StudioDoor.tsx`, the pure words and rules `door/doorView.ts`; `app/(app)/studio/
+  page.tsx`): `Studio` + its line; four tiles (4 × 1fr, 280 high, a 9:16 still 158 wide — `public/studio/door/<mode>.webp`,
+  made by `scripts/studio-door-pictures.mts`, Daniel swaps them by name; Seedance's takes line reads `Up to 30 s` until its
+  template exists; Carousel's 4 slide dots) → `/studio/<mode>` with nothing loaded; **Continue** (columns 1–2): one row per
+  mode whose draft is not empty, newest first by `savedAt` — `Wan 3.0 · From Trending · @lena.moves` / `for Elena/Valentine
+  · prepared, not run` / `12 min ago`, the clip's poster or the photo; a bulk draft reads `Wan 3.0 · Bulk · n reels` until
+  SR4 draws it — → that mode's screen (its draft); **Recent runs** (columns 3–4): `GET /api/workflows/runs?limit=40` → the
+  runs of `builtin:video | seedance | image | carousel` (not an edit model's `image-edit`) with no `stopAfter` (a prepared run is not a run),
+  newest 8, their first output's still (`fetchRunThumbs`; a video's poster), the mode by the built-in, `Running` blurred
+  with a spinner (re-read every 20 s while one runs), the title `Wan 3.0 · run 7a1f · Open the run` → `/history/<run>`;
+  `All in History` → `/history`. Empty states verbatim. Phone: one column of tiles, the sections stacked, runs 4 across.
+- `StudioPage.tsx` one mode's screen (`app/(app)/studio/[mode]/page.tsx` hands it the path): the mode row (round 11 §1.3 —
+  `‹ Studio` → the door, titled `Back to the Studio’s front door` · a divider · the mode's name as the h1 · the bulk's
+  `Bulk` tag · the source line: where the clip / the photo came from, else the mode's line — Wan and Seedance `Copy a reel.
+  She does what the woman in the clip does.`, Image `Put her in a photo.`, Carousel `Her version of a post.` · Start over),
+  then `<VideoMode model="wan"|"seedance"/>`, `<ImageMode/>` or `<CarouselMode/>`. Seedance begins its store as
+  `<user>|seedance` (useStudio's `keyOf` maps it to the `.seedance` key) and mounts VideoMode only once the store holds
+  that draft, so the two Video drafts never mix. Phone: no
+  mode row — a pushed strip (Back → the door, the mode's name, Start over on its right) that keeps the Studio tab lit.
 - `VideoMode.tsx` three flush panes (inputs 360 ∣ the prompt 540 ∣ the stage), the ambient = the clip's still.
-  - **Inputs**: the clip (54 × 96, plays on hover with sound, the 2 px "goes in" bar, the trim line; Change ▾ → the clip
-    picker: Trending (not made yet for her) · Library (clips: none today) · History · Upload); the character (a menu);
-    a thumb row per slot (Face · Body · Expressions; the selected ringed, ★ badge, `+N` → the slot menu: her pictures,
-    Library…, Upload); Seedance's Voice row (≤ 3 MB, rides as a data: URI); the Outfit row (the Copy sheet's: Pick… = the
-    Library, Own clothes, None — AN1, 2026-10-29: no Auto, no pick; the default is her ★ default outfit (Pick… with it,
-    "★ her default", Open the Library) when she has one, else None — `copyModel.outfitNowOf`; a draft saved with the old
-    Auto reads as not chosen); the Note (→
-    `extra`); the Model switch with its line.
-  - **The prompt pane**: Prepare ≈ $0.01 / ≈ $0.05 (outline); the status block (before / preparing with the named steps /
-    prepared "Prepared with Wan 3.0 · run 5e35 · $0.0051 · Open the run" + Edited · Revert + the notes / failed / running);
+  - **Inputs** (round 11, SR2 — "Wan 3.0's inputs" below): the clip (54 × 96, plays on hover with sound, the 2 px "goes
+    in" bar, the trim line; Change ▾ / Pick ▾ → the clip picker: Trending (not made yet for her) · Library (clips: none
+    today) · History · Upload); the character (a menu); **Wan 3.0**: her pictures as ONE grid of ticks
+    (`inputs/HerPictures.tsx`), the outfit as one row (`inputs/OutfitRow.tsx`), Background and Props as two rows
+    (`inputs/BackgroundPropsRows.tsx`), the Note; **Seedance 2.5** (as before round 11): a thumb row per slot (Face · Body ·
+    Expressions; the selected ringed, ★ badge, `+N` → the slot menu: her pictures, Library, Upload), the Voice row (≤ 3
+    MB, a data: URI), the same outfit row, its Extras toggles, the Note (→ `extra`). No Model switch: the mode is the model
+    (`VideoMode`'s `model`, from the route).
+  - **The prompt pane**: Prepare ≈ $0.01 / ≈ $0.05 (outline); the status block (before + `Open the workflow` / preparing
+    with the named steps / prepared "Prepared with Wan 3.0 · run 5e35 · $0.0051" + Edited · Revert (a quiet button) + the
+    notes, then the second line `Open the run · Open the workflow` / typed by Simple prompt / failed / running);
     the prompt (`PromptEditor.tsx`: a contenteditable drawn from the plain text — section headings styled, @tokens as
     chips with the 14 px thumb of the picture NOW in the slot, edits marked `--m-mark` against the prepared text; copy /
     paste plain text); the settings (Wan five, Seedance three); the price line and Run (black, ⌘⏎); the refused blocks.
@@ -44,6 +76,10 @@ and "next to Feed". Brief, notes and patch: `opus5-changes/2026-10-17-studio/st1
 - `useStudio.ts` the module store + the calls; `studioView.ts` / `prepareView.ts` the pure rules and every string.
 
 ## The wiring
+- **The door's reads** (round 11, SR1): the four drafts from localStorage (after mount), `GET /api/workflows/runs?limit=40`,
+  `fetchRunThumbs` (the generations stamped `params.workflow.runId`, under RLS) and the characters (`GET /api/characters`,
+  her name on a Continue row). Reads only: nothing is prepared, nothing is spent. A tile, a Continue row and a run are
+  plain links; a legacy address is a `router.replace` on the client.
 - **The clip**: `POST /api/studio/clip { reel_id }` → our stored copy (the store's shared copy, else the per-user copy).
 - **Prepare**: `POST /api/studio/prepare` (src/lib/studio/prepare.ts — M1's, moved): ONE run of `builtin:video` /
   `builtin:seedance` with `stopAfter` = the step before the model step (Wan `prompt`, Seedance `settings`), the run id the
@@ -202,7 +238,7 @@ share).
   that turns "none" into null), a reviewed change.
 - Gates: `studio:ui-golden` S; `workflows:routes-golden` IM; the walk `design/showcase/hairline-st3-walk.mjs`.
 
-## Video · Props and Background (ST3 scope extension, 2026-10-17)
+## Video · Props and Background (ST3 scope extension, 2026-10-17 — the rows are round 11's now: "Wan 3.0's inputs")
 Daniel: "in Studio I can't add misc items for Wan 3.0". Wan only (Seedance has neither input); kept in the draft, sent
 by Prepare and Run, put back by Reuse.
 - **Props** (under the Outfit row; `builtin:video`'s `props`, ≤ 6): a 56-high thumb each with its `@ImageN` and its label
@@ -368,7 +404,7 @@ menu. Code: `imageView.ts` (`imageSlotRowOf`, `imageSlotMenuOf`, `extraTilesOf`,
   `references:golden` W8–W12, `swap:graph`, `workflows:parity-golden` EX1 (the MCP path = the workflow path, byte for byte, with
   her full sheet as the face + an extra); the walk `design/showcase/ex1-walk.mjs` (31 checks, 1440 light + dark and 390).
 
-## Video · positions + her extras (EX2, 2026-10-25 — the Video mode's side of EX1)
+## Video · positions + her extras (EX2, 2026-10-25 — the Video mode's side of EX1; Wan 3.0's part superseded by round 11's grid, "Wan 3.0's inputs" below; Seedance's stays)
 Daniel: "sometimes it can be face, sometimes it can be a full character sheet … face is required in video swap." Brief, notes
 and patch: `opus5-changes/2026-10-25-extras/` (BRIEFS.md "EX2", `ex2/NOTES.md`). No designer round: Hairline's own parts (the
 Image mode's grouped menu and toggles). Code: `studioView.ts` (`slotRowOf`, `slotMenuOf`, `wanTokensOf` / `slotTokensOf`'s
@@ -402,6 +438,46 @@ Image mode's grouped menu and toggles). Code: `studioView.ts` (`slotRowOf`, `slo
   `extras`), `workflows:parity-golden` V (07-props with her extra = the MCP path byte for byte), `seedance:golden` E,
   `references:golden` W13–W16 (the node's `extrasAsProps`), `workflows:routes-golden` EX2, `workflows:builtins-golden` (v5 / v2
   pins, the cap = the schema); the walk `design/showcase/ex2-walk.mjs` (1440 light + dark, 390; dry runs only).
+
+## Wan 3.0's inputs (round 11, slice SR2, 2026-10-31)
+Daniel: "it shouldn't be this strict — you need face, you need a body, you need an expression… the defaults are picked by
+default, but you can also uncheck them"; "there's too many options here… just put the library in". Spec: the round 11
+handoff CHANGES §3, §8 + `RULE-actions.md`; brief `opus5-changes/2026-10-31-studio-round-11/BRIEF.md` "SR2" (decisions 5, 6,
+13). Code: `studioView.ts` (`herGridOf`, `herNumberingOf`, `toggledHerPicks`, `withAddedPic`, `herPicksFromSlots`,
+`picksOfNumbering`, `picsSigOf`, `wanGridTokenThumbsOf` — pure), `useStudio.ts` (`pics`, `toggleHerPicture`,
+`wanNumberingOf`), `inputs/*` (plain props, the bulk reuses them), `VideoMode.tsx`.
+- **Her pictures are open.** One grid of ALL her pictures in her page's order (faces, body, expressions — each ★ first — then
+  her extras), each a `role="checkbox"` tile (the tick, ★, its `@Image` token while ticked, `Face ★` / `Selfie · extra` under
+  it), then the add tile (`Library` · `or Upload`: a picture for this run, an extra). Her ★ defaults start ticked (the
+  slots' old rule: tagged for the model → for videos → ★); switching her ticks the new one's. The draft keeps the ticks
+  (`pics`); `null` = read from the slots + her extras (a draft from before round 11, Reuse, Open in the Studio).
+- **The numbering** (the job's order, unchanged): the first ticked face → `@Image1`, the first body → the next, the first
+  expressions → the next, the outfit, the background, then **every other ticked picture as an extra in grid order** (Wan
+  reads an extra as a labelled prop), then the props; ≤ 6 extras + props (a 7th is refused in words). Taking one out
+  renumbers at once; the chips follow (a token with nothing behind it is red, `No picture in this place now`).
+- **The payload is today's**: `refAssets { face, body | null, expressions | null }` (an id, or a URL for a picture that is
+  not hers) + her extras by id in the character entry's `extras`. **Except**: the character step takes only her Extras
+  pictures in `extras` (`nodes/character.ts`), so when an extra is another kind (a second face) or a Library pick, every
+  extra rides, in the same order, as the first `props` by URL with its label — the job and its numbers are identical, no
+  engine change. Prepare sends the same pictures. No face ticked → the red line; Prepare, Simple prompt and Run wait.
+- **The outfit is one row**: her ★ default (or the Library's pick) · `Library` · × (`No outfit picture` — she wears what the
+  woman in the clip wears, or what the note says). Round 10's Own clothes and None (both `outfitId: null`) are one state,
+  `none`; `own` reads as `none` on load, Reuse and Open in the Studio. The Copy sheet keeps its three modes.
+- **Background · Props**: two rows with `Library` (the Library's None puts the clip's background back); the props' tiles
+  under their row (label edited in place, ×). The Extras section, the Props paragraph and the Model section are gone.
+- **After Prepare**: a change of her pictures' places adds `Her pictures changed since Prepare, so the @Image numbers moved.
+  Prepare again, or edit the prompt.` (ink; `PreparedState.picsSig`), else the outfit's note. The refused block names the
+  model: `No key for Wan 3.0 yet. Runs are paid on your own key.` · `Connect it on Costs` (any key the run needs).
+- **A clip over 14 s**: `The clip was trimmed to its first 14 s, as a copy. The original stays as it is.`; the stage reads
+  `0:42 · uses 0:00–0:14`; Length `Auto · 14 s`. Prepare trims at the server; a Run without Prepare (Simple prompt, a typed
+  prompt) trims first through `POST /api/video/trim` (a copy) — when the clip's length is known.
+- **The drafts** (with SR1): Wan keeps `.video`, Seedance has `.seedance`; save() stamps `savedAt` and writes the key and
+  draft it was asked with; begin() flushes a waiting save before it swaps modes; a `.video` draft left on Seedance from
+  before round 11 moves once to `.seedance` (when that key is empty) and Wan opens empty.
+- **Every Studio screen (the SR2 follow-up)**: no "…" on a label (`Pick`, `Library`, Image's Clothing `Pick`, Carousel's
+  `Pick`), Image's Revert a quiet button; a missing key names the model, never the provider (`modelKeyRefusal`): `No key
+  for Qwen 2.1 yet. …`, an edit model's name, Carousel's `No key for Nano Banana 2 yet. …` · `Connect it on Costs`.
+- Gates: `studio:ui-golden` SR2 (+ D / F / G / H / N / O / V / X / OS / EX2 repinned); `wan:golden` 7/7.
 
 ## Models (AR2, 2026-10-24)
 Daniel: "we should have Nano Banana, we should have Grok image, we should have ChatGPT image. All of them should be

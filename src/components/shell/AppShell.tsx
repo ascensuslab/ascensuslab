@@ -69,7 +69,9 @@ export default function AppShell({ initialKeyStates, account, ambient, children 
 function Frame({ account, children }: { account: { name: string; email: string | null }; children: React.ReactNode }) {
   const pathname = usePathname() ?? "/";
   const slots = usePhoneSlots();
-  const pushed = !!(slots.pushed ?? pushedOf(pathname));
+  // a pushed screen lights no tab — unless it says it keeps its tab (round 11: a Studio mode under the door, `tab: true`)
+  const pushedProps = slots.pushed ?? pushedOf(pathname);
+  const pushed = !!pushedProps && !pushedProps.tab;
   // A1: the reviews waiting for the user (live) — History's count since ST1 (the Agent tab is gone; /reviews lights History)
   const waiting = useReviewsWaiting();
   return (

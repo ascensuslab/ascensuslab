@@ -7,6 +7,15 @@
 // Prepare, the status block, the prompt, the settings, the price and Run), the stage (the original, her version beside
 // it, the session strip). Phone (§9): the panes are the tabs Inputs ∣ Prompt ∣ Stage; Prepare and Run in a 72 px action
 // bar above the tab bar; the pickers are sheets; Run moves you to Stage.
+// Round 11 (slice SR2, 2026-10-31 — design/2026-10-31-saturday-studio-brief/handoff/studio-round-11 CHANGES §3, §8;
+// opus5-changes/2026-10-31-studio-round-11/BRIEF.md "SR2"): the mode IS the model — `model` comes from the route (/studio/wan
+// · /studio/seedance; SR1) and there is no Model switch. Wan 3.0's inputs: her pictures as ONE grid of ticks
+// (inputs/HerPictures — the numbering and the payload studioView.herNumberingOf), the outfit as one row (inputs/OutfitRow:
+// her ★ default · Library · ×), Background and Props as two rows (inputs/BackgroundPropsRows); the Extras section and the
+// Props paragraph are gone. Seedance 2.5 keeps today's slot rows, Voice and Extras (BRIEF decision 3) with the same outfit
+// row. The prompt pane's words are §3.7's (the status block's second line `Open the run · Open the workflow`, the typed
+// line, "Her pictures changed since Prepare…", the red chip "No picture in this place now", the refused block naming the
+// model); RULE-actions: Revert / Library are quiet buttons, `Her page ↗`, no "…".
 
 import Link from "next/link";
 import { BRAND } from "@/lib/brand";
@@ -23,16 +32,18 @@ import Sheet from "@/components/shell/Sheet";
 import { useAmbient } from "@/components/shell/Ambient";
 import { useKeyBalance } from "@/components/playground/usePlaygroundData";
 import { useModelRuns } from "@/components/playground/useModelRuns";
-import { useModelFavourites } from "@/components/playground/useFavourites";
-import { favouritesFirst } from "@/components/playground/catalogView";
-import { CS_COPY, OUTFIT_MODES, clock, outfitWords, type OutfitMode } from "@/components/trending/copy/copyModel";
+import { clock } from "@/components/trending/copy/copyModel";
 import { STUDIO_MODELS, studioModelOf, type StudioKey, type StudioModel, type TokenSlot } from "@/components/studio/prepareView";
 import {
-  MAX_PROPS, SLOT_ROLES, STUDIO_COPY, STUDIO_PROVIDERS, THUMB_W, missingProvidersOf, THUMB_W_PHONE, clipLinesOf, phoneTabsOf, priceOf, propLabelValid, quoteFromEstimate, rateFromEstimate, type RateQuote, refusalOf, sessionOf, settingsRows, slotMenuOf, slotRowOf,
-  slotTokensOf, stageHasTwo, stageLightboxItemsOf, stageOf, statusOf, sentSecondsOf, outfitSigOf, videoExtrasOf, videoTokenThumbsOf, wanTokensOf, type PhonePane, type SettingRow, type StageRun,
+  MAX_PROPS, SLOT_ROLES, STUDIO_COPY, STUDIO_PROVIDERS, THUMB_W, missingProvidersOf, THUMB_W_PHONE, clipLinesOf, phoneTabsOf, priceOf, quoteFromEstimate, rateFromEstimate, type RateQuote, refusalOf, sessionOf, settingsRows, slotMenuOf, slotRowOf,
+  slotTokensOf, stageHasTwo, stageLightboxItemsOf, stageOf, statusOf, sentSecondsOf, outfitSigOf, videoExtrasOf, videoTokenThumbsOf, type PhonePane, type SettingRow, type StageRun,
+  WORKFLOW_NAMES, herExtrasOfNumbering, picksOfNumbering, picsSigOf, wanGridTokenThumbsOf, workflowHref,
 } from "@/components/studio/studioView";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
-import PromptEditor, { type SlotThumbs } from "@/components/studio/PromptEditor";
+import PromptEditor, { type SlotThumbs, type TokenThumbs } from "@/components/studio/PromptEditor";
+import HerPictures from "@/components/studio/inputs/HerPictures";
+import OutfitRow from "@/components/studio/inputs/OutfitRow";
+import BackgroundPropsRows from "@/components/studio/inputs/BackgroundPropsRows";
 import ClipPicker from "@/components/studio/ClipPicker";
 import * as St from "@/components/studio/useStudio";
 import OpenedStatus from "@/components/studio/OpenedStatus";
@@ -214,10 +225,11 @@ function useRate(m: StudioModel, resolution: string, characterId: string | null)
   return (r.key === key ? r.info : RATES.get(key)) ?? NO_RATE;
 }
 
-function useVideo() {
+function useVideo(model: StudioKey) {
   const s = St.useStudioStore();
   const d = s.draft;
-  const m = studioModelOf(d.model) ?? STUDIO_MODELS[0];
+  // round 11: the mode IS the model (the route's — BRIEF SR1 §2); the draft follows it (St.lockModel, VideoMode's effect)
+  const m = studioModelOf(model) ?? STUDIO_MODELS[0];
   const c = St.characterOf(d.characterId);
   const st = d.settings[m.key];
   const { rate, quote } = useRate(m, st.resolution, c?.id ?? null);
@@ -227,10 +239,16 @@ function useVideo() {
   const missing = missingProvidersOf(states, STUDIO_PROVIDERS.video); // PK1: Prepare's analysis runs on the LLM key
   const hasPrompt = !!d.prompt.trim();
   const price = priceOf(m, { clipSeconds: d.clip ? d.clip.seconds : null, settings: st, rate, hasPrompt, quote });
-  const refusal = d.clip ? refusalOf(m, { hasKey, balance, usd: price.usd, missing }) : null;
+  // round 11 (BRIEF decision 13): the model is named, never the provider — "No key for Wan 3.0 yet. …"
+  const refusal = d.clip ? refusalOf(m, { hasKey, balance, usd: price.usd, missing, modelNamed: true }) : null;
   const run = d.runId ? (s.session.find((r) => r.runId === d.runId) ?? null) : null;
   const running = run?.status === "running";
   const outfit = St.outfitChoiceOf(d);
+  // round 11 (SR2): Wan's pictures are ONE grid of ticks — the numbering, the payload, the places (studioView.herNumberingOf)
+  const n = m.key === "wan" ? St.wanNumberingOf(d) : null;
+  const herPicks = n ? St.herPicksOf(d) : null;
+  const wanPicks = n ? picksOfNumbering(n) : null;
+  const noFace = !!n && !!c && n.noFace;
   const edited = !!d.prepared && (d.prompt !== d.prepared.text || JSON.stringify(st) !== JSON.stringify(d.prepared.settings));
   const status = statusOf({
     model: m,
@@ -243,17 +261,29 @@ function useVideo() {
     running: running && run ? { runId: run.runId, cancelledPrepared: !!d.prepared?.cancelled } : null,
     runFailed: run?.status === "failed" ? { runId: run.runId, words: run.error ?? "" } : null,
     opened: d.opened
-      ? openedLineOf(d.opened, { prompt: d.prompt, sig: openedSigVideo({ clip: d.clip, picks: d.picks, outfitUrl: outfit.mode === "own" || outfit.mode === "none" ? null : outfit.url, background: d.background, props: d.props, settings: st, herExtras: d.herExtras }) })
+      ? openedLineOf(d.opened, {
+          prompt: d.prompt,
+          sig: openedSigVideo({
+            clip: d.clip, picks: wanPicks ?? d.picks, outfitUrl: outfit.mode === "own" || outfit.mode === "none" ? null : outfit.url, background: d.background,
+            // round 11: the grid's extras as sent (her Extras pictures by id, else the first props)
+            props: n?.extraProps.length ? [...n.extraProps.map((p) => ({ ...p, name: p.label })), ...d.props] : d.props, settings: st, herExtras: n ? herExtrasOfNumbering(n) : d.herExtras,
+          }),
+        })
       : null,
+    // round 11 (CHANGES §3.7): her pictures' places vs the preparation's; the typed line; the outfit's token now
+    picsSig: n && c ? picsSigOf(n) : null,
+    typed: !!d.simple && hasPrompt,
+    outfitTok: n ? n.outfit : null,
   });
   const preparing = d.prep.state === "preparing";
-  const canPrepare = !!d.clip && !!c && !preparing && !running;
-  const canRun = hasPrompt && !!d.clip && !!c && !running && !preparing && !refusal;
+  // round 11 (CHANGES §3.3): no face ticked → Prepare, Simple prompt and Run wait (the red line under the grid says why)
+  const canPrepare = !!d.clip && !!c && !preparing && !running && !noFace;
+  const canRun = hasPrompt && !!d.clip && !!c && !running && !preparing && !refusal && !noFace;
   // ST4: the tokens as the slots are now (an emptied slot moves the ones after it up); Simple prompt (Wan only)
   // EX2: her extras toggled on take their tokens (Wan: the first props; Seedance: after the outfit)
   const toks = slotTokensOf(m, { body: !!d.picks.body, expressions: !!d.picks.expressions, outfit: !!outfit.url, background: m.key === "wan" && !!d.background, props: m.key === "wan" ? d.props.length : 0, extras: d.herExtras.length });
-  const canSimple = m.key === "wan" && !!c && !!d.picks.face && !preparing && !running;
-  return { s, d, m, c, st, price, refusal, run, running, outfit, edited, status, preparing, canPrepare, canRun, toks, canSimple };
+  const canSimple = m.key === "wan" && !!c && !noFace && !!wanPicks?.face && !preparing && !running;
+  return { s, d, m, c, st, price, refusal, run, running, outfit, edited, status, preparing, canPrepare, canRun, toks, canSimple, n, herPicks, noFace };
 }
 type V = ReturnType<typeof useVideo>;
 
@@ -284,6 +314,7 @@ function ClipSection({ v, phone, onPick }: { v: V; phone: boolean; onPick: (anch
             {STUDIO_COPY.clip} {m.tokens.clip && <span className="tok">{m.tokens.clip}</span>}
           </span>
           <button ref={btn} type="button" className="sv-link" onClick={() => onPick(btn.current)} data-change-clip>
+            {/* round 11 (RULE-actions): `Pick ▾` — no "…" */}
             {d.clip ? STUDIO_COPY.change : STUDIO_COPY.pickClip}
             <Chev />
           </button>
@@ -315,7 +346,7 @@ function ClipSection({ v, phone, onPick }: { v: V; phone: boolean; onPick: (anch
           </span>
           <span className="tx">
             <b>{s.clipBusy ? STUDIO_COPY.preparingClip : STUDIO_COPY.noClip}</b>
-            <span>{STUDIO_COPY.noClipLine}</span>
+            <span>{STUDIO_COPY.noClipLineOf(m.label, m.cap)}</span>
           </span>
         </button>
       )}
@@ -594,134 +625,9 @@ function VoiceRow({ v }: { v: V }) {
   );
 }
 
-function OutfitSection({ v, phone }: { v: V; phone: boolean }) {
-  const { d, m } = v;
-  // AN1 (2026-10-29): Pick… · Own clothes · None — the default rule (her ★ default outfit, else None) until a mode is chosen
-  const now = St.outfitNow(d);
-  const mode = now.mode;
-  const labels = phone ? CS_COPY.modesPhone : CS_COPY.modes;
-  const pic = (o: { url: string; name: string } | null) => (
-    <div className={`sv-ofit${o ? " on" : ""}`}>
-      {o && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={thumbUrl(o.url, 200)} alt={o.name} onError={thumbFallback} />
-      )}
-    </div>
-  );
-  let block: ReactNode;
-  if (mode === "pick") {
-    const h = now.outfit;
-    const w = outfitWords("pick", h, now.isDefault);
-    block = h ? (
-      <div className="sv-auto" data-pick={now.isDefault ? "default" : "hand"}>
-        {pic(h)}
-        <div className="tx">
-          <span className="h">{w.head}</span>
-          <span className="r mute">{w.line}</span>
-          <div className="again">
-            <button type="button" className="sv-ol sm" onClick={St.openOutfits} data-open-library>
-              {CS_COPY.openLibrary}
-            </button>
-          </div>
-        </div>
-      </div>
-    ) : (
-      <div className="sv-pickline">
-        <span className="sv-line">{CS_COPY.modeText.pick}</span>
-        <button type="button" className="sv-ol sm" onClick={St.openOutfits} data-open-library>
-          {CS_COPY.openLibrary}
-        </button>
-      </div>
-    );
-  } else block = <span className="sv-line">{mode === "own" ? STUDIO_COPY.outfitOwn : STUDIO_COPY.outfitNone}</span>;
-  return (
-    <section className="sv-sec" data-section="outfit">
-      <div className="sv-hd">
-        <span className="l">{STUDIO_COPY.outfit}</span>
-        {mode === "pick" && <span className="tok">{v.toks.outfit ?? m.tokens.outfit}</span>}
-      </div>
-      <div className="sv-seg three" role="radiogroup" aria-label={STUDIO_COPY.outfit}>
-        {OUTFIT_MODES.map((k: OutfitMode) => (
-          <button key={k} type="button" role="radio" aria-checked={mode === k} className={`${mode === k ? "on" : ""}${k === "own" ? " own" : ""}`} onClick={() => St.setOutfitMode(k)} data-mode={k}>
-            {labels[k]}
-          </button>
-        ))}
-      </div>
-      {block}
-    </section>
-  );
-}
-
-/** Props (ST3 scope extension — Wan only; builtin:video's `props`, ≤ 6): a 56-high thumb each with its label under it
- *  (edited in place), its @Image token (the job's order: after the outfit and the background), a ×; + → Library… · Upload */
-function PropsSection({ v, phone }: { v: V; phone: boolean }) {
-  const { d } = v;
-  const file = useRef<HTMLInputElement>(null);
-  // EX2: her extras are the first props — the hand-added ones take the tokens after them, ≤ 6 together
-  const her = d.herExtras.length;
-  const toks = wanTokensOf({ body: !!d.picks.body, expressions: !!d.picks.expressions, outfit: !!v.outfit.url, background: !!d.background, props: d.props.length, extras: her }).props;
-  const room = d.props.length + her < MAX_PROPS;
-  return (
-    <section className="sv-sec" data-section="props">
-      <div className="sv-hd">
-        <span className="l">{STUDIO_COPY.props}</span>
-        <span className="tok">{STUDIO_COPY.propsCount(d.props.length + her)}</span>
-      </div>
-      <div className="sv-props" data-props={d.props.length}>
-        {d.props.map((p, i) => {
-          const ok = propLabelValid(p.label);
-          return (
-            <div key={`${i}:${p.url}`} className="sv-prop" data-prop={i}>
-              <div className="pic" title={`${toks[i]} — ${p.label}`}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={thumbUrl(p.url, 200)} alt="" onError={thumbFallback} draggable={false} />
-                <span className="tg">{toks[i]}</span>
-                <button type="button" className="x" aria-label={STUDIO_COPY.propRemove(p.label)} onClick={() => St.removeProp(i)} data-remove-prop={i}>
-                  ×
-                </button>
-              </div>
-              <input
-                className={`lb${ok ? "" : " bad"}`}
-                value={p.label}
-                maxLength={120}
-                aria-label={`${STUDIO_COPY.propLabel} ${toks[i]}`}
-                title={ok ? STUDIO_COPY.propLabelTip : STUDIO_COPY.propLabelBad}
-                onChange={(e) => St.setPropLabel(i, e.target.value)}
-                data-prop-label={i}
-              />
-            </div>
-          );
-        })}
-        {room && (
-          <div className={`sv-propadd${phone ? " phone" : ""}`}>
-            <button type="button" className="sv-ol sm" onClick={St.propFromLibrary} title={STUDIO_COPY.propAdd} data-prop-library>
-              {STUDIO_COPY.library}
-            </button>
-            <button type="button" className="sv-ol sm" onClick={() => file.current?.click()} data-prop-upload>
-              {STUDIO_COPY.upload}
-            </button>
-            <input
-              ref={file}
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = "";
-                if (f) St.propUpload(f);
-              }}
-            />
-          </div>
-        )}
-      </div>
-      <span className="sv-line">{room ? STUDIO_COPY.propsLine : her ? STUDIO_COPY.refsFull : STUDIO_COPY.propsFull}</span>
-    </section>
-  );
-}
-
 /** Extras (EX2 — opus5-changes/2026-10-25-extras/BRIEFS.md decision 4): her Extras pictures as toggles (by label, off by
- *  default, the label under each, its @Image when it goes). Wan: they go in as the first props (≤ 6 with the props — the
- *  count is the two together); Seedance: after the outfit. None of hers → the line and her page. */
+ *  default, the label under each, its @Image when it goes) — Seedance only since round 11 (Wan's extras are her grid's):
+ *  after the outfit. None of hers → the line and her page. */
 function ExtrasSection({ v, phone }: { v: V; phone: boolean }) {
   const { d, m, c } = v;
   if (!c) return null;
@@ -760,52 +666,9 @@ function ExtrasSection({ v, phone }: { v: V; phone: boolean }) {
   );
 }
 
-/** Background (ST3 scope extension — Wan only): Keep the clip's (no backgroundId) · Pick… (the Library's backgrounds) */
-function BackgroundSection({ v }: { v: V }) {
-  const bg = v.d.background;
-  const tok = bg ? wanTokensOf({ body: !!v.d.picks.body, expressions: !!v.d.picks.expressions, outfit: !!v.outfit.url, background: true, props: 0 }).background : null;
-  return (
-    <section className="sv-sec" data-section="background">
-      <div className="sv-hd">
-        <span className="l">{STUDIO_COPY.background}</span>
-        {tok && <span className="tok">{tok}</span>}
-      </div>
-      <div className="sv-seg two" role="radiogroup" aria-label={STUDIO_COPY.background}>
-        <button type="button" role="radio" aria-checked={!bg} className={!bg ? "on" : undefined} onClick={St.keepBackground} data-bg="keep">
-          {STUDIO_COPY.bgModes.keep}
-        </button>
-        <button type="button" role="radio" aria-checked={!!bg} className={bg ? "on" : undefined} onClick={St.pickBackground} data-bg="pick">
-          {STUDIO_COPY.bgModes.pick}
-        </button>
-      </div>
-      {bg ? (
-        <div className="sv-auto" data-bg-picked>
-          <div className={`sv-ofit wide${bg.url ? " on" : ""}`}>
-            {bg.url && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={thumbUrl(bg.url, 200)} alt={bg.name} onError={thumbFallback} />
-            )}
-          </div>
-          <div className="tx">
-            <span className="h">{STUDIO_COPY.bgPicked(bg.name)}</span>
-            <span className="r mute">{STUDIO_COPY.bgPickedLine}</span>
-            <div className="again">
-              <button type="button" className="sv-ol sm" onClick={St.pickBackground} data-open-library>
-                {CS_COPY.openLibrary}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <span className="sv-line">{STUDIO_COPY.bgKeep}</span>
-      )}
-    </section>
-  );
-}
-
 function NoteSection({ v, phone }: { v: V; phone: boolean }) {
   return (
-    <section className="sv-sec" data-section="note">
+    <section className="sv-sec last" data-section="note">
       <label htmlFor={`sv-note${phone ? "-p" : ""}`} className="sv-hd l">
         {STUDIO_COPY.note}
       </label>
@@ -823,26 +686,11 @@ function NoteSection({ v, phone }: { v: V; phone: boolean }) {
   );
 }
 
-function ModelSection({ v, phone }: { v: V; phone: boolean }) {
-  // AR4 (2026-10-24): the user's favourite comes first (the order only — the default model stays Wan 3.0)
-  const fav = useModelFavourites();
-  const models = useMemo(() => favouritesFirst(STUDIO_MODELS, fav.ids, (m) => m.model), [fav.ids]);
-  return (
-    <section className="sv-sec last" data-section="model">
-      <span className="sv-hd l">{STUDIO_COPY.model}</span>
-      <div className="sv-seg two" role="radiogroup" aria-label={STUDIO_COPY.model}>
-        {models.map((x) => (
-          <button key={x.key} type="button" role="radio" aria-checked={v.m.key === x.key} className={v.m.key === x.key ? "on" : undefined} onClick={() => St.setModel(x.key)} data-model={x.key}>
-            {x.label}
-          </button>
-        ))}
-      </div>
-      <span className="sv-mline">{phone ? STUDIO_COPY.modelLinePhone[v.m.key] : STUDIO_COPY.modelLine[v.m.key]}</span>
-    </section>
-  );
-}
-
 function InputsPane({ v, phone, onPickClip }: { v: V; phone: boolean; onPickClip: (anchor: HTMLElement | null) => void }) {
+  const { d, n } = v;
+  const wan = v.m.key === "wan";
+  // AN1: her ★ default outfit until the row is changed; round 11: × = no outfit picture (Own clothes and None are one)
+  const now = St.outfitNow(d);
   return (
     <>
       <ClipSection v={v} phone={phone} onPick={onPickClip} />
@@ -855,17 +703,41 @@ function InputsPane({ v, phone, onPickClip }: { v: V; phone: boolean; onPickClip
             <CharacterButton v={v} phone={false} />
           </div>
         )}
-        {SLOT_ROLES.map((r) => (
-          <SlotRowView key={r} v={v} role={r} phone={phone} />
-        ))}
-        {v.m.key === "seedance" && <VoiceRow v={v} />}
+        {wan ? (
+          <HerPictures
+            character={v.c}
+            ticked={v.herPicks?.ticked ?? []}
+            added={v.herPicks?.added ?? []}
+            tokens={n?.tokens ?? {}}
+            onToggle={St.toggleHerPicture}
+            addLibrary={St.herPictureFromLibrary}
+            upload={St.herPictureUpload}
+          />
+        ) : (
+          <>
+            {SLOT_ROLES.map((r) => (
+              <SlotRowView key={r} v={v} role={r} phone={phone} />
+            ))}
+            <VoiceRow v={v} />
+          </>
+        )}
       </section>
-      <OutfitSection v={v} phone={phone} />
-      <ExtrasSection v={v} phone={phone} />
-      {v.m.key === "wan" && <PropsSection v={v} phone={phone} />}
-      {v.m.key === "wan" && <BackgroundSection v={v} />}
+      <OutfitRow hasCharacter={!!v.c} outfit={now.outfit} isDefault={now.isDefault} token={wan ? (n?.outfit ?? null) : v.toks.outfit} onLibrary={St.openOutfits} onNone={St.outfitNone} />
+      {!wan && <ExtrasSection v={v} phone={phone} />}
+      {wan && (
+        <BackgroundPropsRows
+          background={d.background}
+          backgroundToken={n?.background ?? null}
+          props={d.props}
+          propTokens={n?.props ?? []}
+          room={MAX_PROPS - (n?.extras.length ?? 0) - d.props.length}
+          onBackground={St.pickBackground}
+          onProps={St.propFromLibrary}
+          onPropLabel={St.setPropLabel}
+          onPropRemove={St.removeProp}
+        />
+      )}
       <NoteSection v={v} phone={phone} />
-      <ModelSection v={v} phone={phone} />
     </>
   );
 }
@@ -880,7 +752,7 @@ function PrepareButton({ v, phone = false }: { v: V; phone?: boolean }) {
       type="button"
       className={phone ? "sv-pprep" : "sv-prep"}
       aria-disabled={!v.canPrepare}
-      title={STUDIO_COPY.prepTip(price)}
+      title={v.m.key === "wan" ? STUDIO_COPY.prepTipWan : STUDIO_COPY.prepTip(price)}
       onClick={() => v.canPrepare && St.prepare()}
       data-prepare
     >
@@ -910,6 +782,28 @@ function SimpleButton({ v, phone = false }: { v: V; phone?: boolean }) {
   );
 }
 
+/** round 11 (CHANGES §3.7; RULE-actions 4): the brief's only two doors to the machinery — links inside the status sentence,
+ *  so they stay underlined: `Open the run` (the run in History) and `Open the workflow` (the mode's built-in) */
+function WorkflowLink({ v }: { v: V }) {
+  return (
+    <Link href={workflowHref(v.m)} className="ul" title={STUDIO_COPY.workflowTip(WORKFLOW_NAMES[v.m.key])} data-open-workflow>
+      {STUDIO_COPY.openWorkflow}
+    </Link>
+  );
+}
+function DoorsLine({ v, run }: { v: V; run: string | null | undefined }) {
+  return (
+    <div className="lk" data-doors>
+      {run && (
+        <Link href={run} className="ul" title={STUDIO_COPY.openRunTip} data-open-run>
+          {STUDIO_COPY.openRun}
+        </Link>
+      )}
+      <WorkflowLink v={v} />
+    </div>
+  );
+}
+
 function StatusBlock({ v, phone = false }: { v: V; phone?: boolean }) {
   const st = v.status;
   return (
@@ -923,7 +817,18 @@ function StatusBlock({ v, phone = false }: { v: V; phone?: boolean }) {
           </span>
         </div>
       )}
-      {st.kind === "before" && !v.s.opening && !v.s.openError && <span>{st.text}</span>}
+      {st.kind === "before" && !v.s.opening && !v.s.openError && (
+        <div className="l1">
+          <span className="sp">{st.text}</span>
+          <WorkflowLink v={v} />
+        </div>
+      )}
+      {st.kind === "typed" && (
+        <>
+          <span>{st.text}</span>
+          <DoorsLine v={v} run={null} />
+        </>
+      )}
       {st.kind === "opened" && <OpenedStatus line={st.line} />}
       {st.kind === "preparing" && (
         <>
@@ -965,17 +870,20 @@ function StatusBlock({ v, phone = false }: { v: V; phone?: boolean }) {
         </div>
       )}
       {st.kind === "running" && (
-        <div className="l1">
-          <Spin />
-          <span>{st.text}</span>
-        </div>
+        <>
+          <div className="l1">
+            <Spin />
+            <span>{st.text}</span>
+          </div>
+          <DoorsLine v={v} run={st.href} />
+        </>
       )}
     </div>
   );
 }
 
-/** the prepared line: "Prepared with Wan 3.0 · run 5e35 · $0.0051 · Open the run" — the run id in mono, Edited · Revert
- *  on the right (the phone: on their own line) */
+/** the prepared line: "Prepared with Wan 3.0 · run 5e35 · $0.0051" — the run id in mono, Edited · Revert on the right (the
+ *  phone: on their own line); the notes; round 11: the second line `Open the run · Open the workflow` */
 function PreparedLine({ v, phone = false }: { v: V; phone?: boolean }) {
   const st = v.status;
   if (st.kind !== "prepared") return null;
@@ -994,9 +902,6 @@ function PreparedLine({ v, phone = false }: { v: V; phone?: boolean }) {
           ) : (
             st.text
           )}
-          <Link href={st.href} className="ul ink" data-open-run>
-            {STUDIO_COPY.openRun}
-          </Link>
         </span>
         {!phone && <span className="sp" />}
         {!phone && st.edited && <EditedRevert />}
@@ -1007,20 +912,22 @@ function PreparedLine({ v, phone = false }: { v: V; phone?: boolean }) {
         </div>
       )}
       {st.notes.map((n) => (
-        <span key={n.text} className={`nt${n.ink ? " ink" : ""}`}>
+        <span key={n.text} className={`nt${n.ink ? " ink" : ""}`} {...(n.text === STUDIO_COPY.picsChanged ? { "data-pics-changed": true } : {})}>
           {n.text}
         </span>
       ))}
+      <DoorsLine v={v} run={st.href} />
     </div>
   );
 }
+/** Edited (the --m-mark chip) · Revert — round 11 (CHANGES §8, RULE-actions 3): a quiet button, never underlined */
 function EditedRevert() {
   return (
     <>
       <span className="sv-edited" data-edited>
         {STUDIO_COPY.edited}
       </span>
-      <button type="button" className="sv-revert" onClick={St.revert} data-revert>
+      <button type="button" className="sv-ol q sv-rv" onClick={St.revert} data-revert>
         {STUDIO_COPY.revert}
       </button>
     </>
@@ -1032,11 +939,15 @@ function PromptBody({ v, phone }: { v: V; phone: boolean }) {
   const thumbs = useMemo(() => slotThumbsOf(v), [v]);
   // Wan: the chips by token text (a background and props shift the numbers after the outfit — the job's @ order)
   const { d, outfit, m } = v;
-  // ST4: both models by token text — an emptied slot moves the tokens after it up; a token with nothing behind it is red
-  const byTok = useMemo(
-    () => videoTokenThumbsOf(m, { picks: d.picks, outfitUrl: outfit.url, background: m.key === "wan" ? d.background : null, props: m.key === "wan" ? d.props : [], herExtras: d.herExtras, c: v.c, thumb: (u) => thumbUrl(u, 64) }),
-    [m, d.picks, outfit.url, d.background, d.props, d.herExtras, v.c],
+  // ST4: both models by token text — an emptied slot moves the tokens after it up; a token with nothing behind it is red.
+  // Round 11: Wan's chips follow the grid's numbering ("No picture in this place now" when none is behind a token); kept
+  // by value (the numbering is read fresh each render)
+  const chipsKey = JSON.stringify(
+    v.n
+      ? wanGridTokenThumbsOf(v.n, { outfitUrl: outfit.url, background: d.background, props: d.props, thumb: (u) => thumbUrl(u, 64) })
+      : videoTokenThumbsOf(m, { picks: d.picks, outfitUrl: outfit.url, background: null, props: [], herExtras: d.herExtras, c: v.c, thumb: (u) => thumbUrl(u, 64) }),
   );
+  const byTok = useMemo(() => JSON.parse(chipsKey) as TokenThumbs, [chipsKey]);
   if (v.preparing && !v.d.prompt)
     return (
       <div className="sv-skel" aria-hidden>
@@ -1062,7 +973,7 @@ function PromptBody({ v, phone }: { v: V; phone: boolean }) {
       byTok={byTok}
       tokenMode={m.key}
       placeholder={placeholder}
-      emptyTitle={STUDIO_COPY.emptySlot}
+      emptyTitle={m.key === "wan" ? STUDIO_COPY.emptyPlace : STUDIO_COPY.emptySlot}
       disabled={v.running}
       phone={phone}
       onChange={St.setPrompt}
@@ -1206,7 +1117,7 @@ function StageBody({ v, phone, onPick, onOpen }: { v: V; phone: boolean; onPick:
         data-drop
       >
         <span className="t">{STUDIO_COPY.dropTitle}</span>
-        <span className="l">{STUDIO_COPY.dropLine}</span>
+        <span className="l">{STUDIO_COPY.dropLineOf(m.label, m.cap)}</span>
         <div className="b">
           {STUDIO_COPY.sources.map((s) => (
             <button key={s} type="button" className="sv-ol" onClick={(e) => onPick(phone ? null : (e.currentTarget as HTMLElement))} data-source={s}>
@@ -1328,8 +1239,16 @@ function useRowsLanding(v: V): void {
 }
 
 // ── the mode ──────────────────────────────────────────────────────────────────────────────────────────────────────
-export default function VideoMode({ phone }: { phone: boolean }) {
-  const v = useVideo();
+/** round 11 (the brief's SR1 §2 contract): `model` — the route's (/studio/wan → "wan", /studio/seedance → "seedance");
+ *  there is no Model switch. Default Wan 3.0. */
+export default function VideoMode({ phone, model = "wan" }: { phone: boolean; model?: StudioKey }) {
+  const v = useVideo(model);
+  // the draft follows the mode (a fresh /studio/seedance draft starts as Wan's; a draft from before round 11 may hold the
+  // other model) — after the page's begin() has read it, so its model is checked on every change
+  const draftModel = v.d.model;
+  useEffect(() => {
+    if (draftModel !== model) St.lockModel(model);
+  }, [draftModel, model]);
   useRowsLanding(v);
   useAmbient(v.d.clip ? (v.d.clip.poster ?? posterUrlOf(v.d.clip.url)) : null);
   const [picker, setPicker] = useState<{ anchor: DOMRect | null } | null>(null);

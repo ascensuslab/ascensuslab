@@ -103,7 +103,8 @@ function useCar() {
   const balance = useKeyBalance();
   const hasKey = meta ? meta.keys.length > 0 : true;
   const missing = missingProvidersOf(states, STUDIO_PROVIDERS.carousel); // PK1: the reading's LLM key too
-  const refusal = d.photo && planned.length ? refusalOf({ label: CAROUSEL_COPY.model } as StudioModel, { hasKey, balance, usd: price.usd, missing }) : null;
+  // round 11 (SR2 follow-up): a missing key names the model ("No key for Nano Banana 2 yet. …"), never the provider
+  const refusal = d.photo && planned.length ? refusalOf({ label: CAROUSEL_COPY.model } as StudioModel, { hasKey, balance, usd: price.usd, missing, modelNamed: true }) : null;
   const rec = d.runId ? (s.runs[d.runId] ?? null) : null;
   const run: CarouselRun | null = d.runId && rec ? carouselRunOf(d.runId, rec.view, d.retries[d.runId], rec.sent ?? undefined) : null;
   const running = !!run && run.status === "running";

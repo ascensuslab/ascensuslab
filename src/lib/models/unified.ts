@@ -55,8 +55,8 @@ export function llmEntryOf(m: LlmModel): LlmEntry {
 
 type WorkerJson = { id: string; title: string; inputs?: { name: string; default?: unknown }[] };
 const WORKERS = Object.values(workersJson as unknown as Record<string, WorkerJson>);
-/** where a worker runs (its tile opens it) — the Studio's Image runs the Qwen 2.1 swap */
-const GPU_HREF: Readonly<Record<string, string>> = { "qwen21-bfs": "/studio?mode=image" };
+/** where a worker runs (its tile opens it) — the Studio's Image runs the Qwen 2.1 swap (round 11: /studio/image) */
+const GPU_HREF: Readonly<Record<string, string>> = { "qwen21-bfs": "/studio/image" };
 /** a worker's default steps, as runpod.json declares them (80 for qwen21-bfs) */
 const defaultSteps = (w: WorkerJson): number => {
   const d = w.inputs?.find((i) => i.name === "steps")?.default;
@@ -72,7 +72,7 @@ export function gpuEntryOf(w: WorkerJson): GpuEntry {
     workerId: w.id,
     name: `Face swap · ${short}`,
     out: "image",
-    href: GPU_HREF[w.id] ?? "/studio?mode=image",
+    href: GPU_HREF[w.id] ?? "/studio/image",
     usdPerImage: Math.round(estSwapUsd(defaultSteps(w), 1) * 1e6) / 1e6,
   };
 }

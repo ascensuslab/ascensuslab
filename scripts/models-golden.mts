@@ -538,7 +538,7 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
     }), show(gem));
   const gpu = uni.getUnifiedEntry("worker:qwen21-bfs");
   check("E gpuEntryOf (qwen21-bfs): \"Face swap · Qwen 2.1\", an image, opens the Studio's Image, one picture at its 80 steps",
-    eq(gpu, { provider: "runpod", kind: "gpu", id: "worker:qwen21-bfs", workerId: "qwen21-bfs", name: "Face swap · Qwen 2.1", out: "image", href: "/studio?mode=image", usdPerImage: Math.round(estSwapUsd(80, 1) * 1e6) / 1e6 }) &&
+    eq(gpu, { provider: "runpod", kind: "gpu", id: "worker:qwen21-bfs", workerId: "qwen21-bfs", name: "Face swap · Qwen 2.1", out: "image", href: "/studio/image", usdPerImage: Math.round(estSwapUsd(80, 1) * 1e6) / 1e6 }) &&
       (gpu as { usdPerImage: number }).usdPerImage > 0, show(gpu));
   check("E getUnifiedEntry × 3 (a media id · llm: · worker:) and the unknowns of each → null",
     uni.getUnifiedEntry(WAN)?.provider === "atlas" && uni.getUnifiedEntry(WAN)?.id === WAN && gem?.provider === "openrouter" && gpu?.provider === "runpod" &&

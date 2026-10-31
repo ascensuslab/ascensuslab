@@ -356,7 +356,8 @@ const sending = runJob(7, { status: "submitting", startedAt: NOW - 1000 });
 // ── F · the shell and the routes (U0 2026-10-12: the strip; U4 2026-10-12: /models → /playground) ──────────────────────
 {
   const labels = STRIP_TABS.map((t) => t.label);
-  check("strip: the eight tabs, Playground fourth (round 10 CHANGES §1: the Studio next to Feed, the Agent gone; SV1: Saved after Trending)", labels, ["Feed", "Studio", "Workflows", "Playground", "Characters", "Trending", "Saved", "History"]);
+  // round 11 (SR1, 2026-10-31 — CHANGES §1.1) REPIN: Workflows moved last, Playground third
+  check("strip: the eight tabs, Playground third (round 10 CHANGES §1: the Studio next to Feed, the Agent gone; SV1: Saved after Trending; round 11: Workflows last)", labels, ["Feed", "Studio", "Playground", "Characters", "Trending", "Saved", "History", "Workflows"]);
   check("strip: Playground → /playground (U4)", STRIP_TABS.find((t) => t.dest === "playground")?.href, "/playground");
   check("shell: /playground, /playground/<id> and the old /models light Playground", [destOf("/playground"), destOf("/playground/alibaba/wan-3.0-prime/text-to-video"), destOf("/models"), destOf("/history"), destOf("/")], ["playground", "playground", "playground", "history", null]);
   check("phone tab bar: no Playground tab (Models is the Workflows | Models switch)", TAB_BAR.some((t) => t.href === "/models" || t.href === "/playground"), false);
@@ -374,9 +375,9 @@ const sending = runJob(7, { status: "submitting", startedAt: NOW - 1000 });
   const nextCfg = readFileSync("next.config.ts", "utf8");
   check("/models redirects to /playground (next.config.ts — the query, ?run= too, is kept)", [/\{ source: "\/models", destination: "\/playground", permanent: false \}/.test(nextCfg)], [true]);
   // ST1 (2026-10-17): M1's hand-off into the Playground opens the Studio; the Playground is the raw catalogue again
-  check("/playground/<model>?clip=&character= redirects to /studio?mode=video&reel=&for= (ST1)", [
+  check("/playground/<model>?clip=&character= redirects to /studio/wan?reel=&for= (ST1; round 11 SR1 REPIN: the path)", [
     /source: "\/playground\/:model\*"/.test(nextCfg), /key: "clip", value: "\(\?<clip>\.\+\)"/.test(nextCfg), /key: "character", value: "\(\?<character>\.\+\)"/.test(nextCfg),
-    /destination: "\/studio\?mode=video&reel=:clip&for=:character"/.test(nextCfg),
+    /destination: "\/studio\/wan\?reel=:clip&for=:character"/.test(nextCfg),
   ], [true, true, true, true]);
   const mp = readFileSync("src/components/playground/ModelPage.tsx", "utf8") + readFileSync("src/components/playground/InputsPanel.tsx", "utf8");
   check("the Playground carries no Do manually layer any more (no useManual, no slot pickers, no Prepare)", [/useManual|manualView|SlotPicker|ManualParts|Prepare with/.test(mp)], [false]);
@@ -670,7 +671,7 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   const stillsJ = new Map([["worker:qwen21-bfs", { url: SWAP_STILL, video: false }]]);
   const APPS = [cat.rowOf(uni.getUnifiedEntry("worker:qwen21-bfs")!, { used, stills: stillsJ }), cat.rowOf(uni.getUnifiedEntry("llm:google/gemini-3.8-flash")!, { used, stills: stillsJ })];
   check("J3 the worker's and the writer's rows: name · capability · for · price (\"· your key\") · used · href · the id shown · external · provider · developer", APPS.map((r) => [r.name, r.cap.cap, r.cap.ins, r.cap.out, r.forLine, cat.priceLine(r.price), r.used, r.href, r.shownId, r.external, r.provider, r.developer]), [
-    ["Face swap · Qwen 2.1", "Face swap", ["Image"], "Image", "puts your character into a photo", "≈ $0.064 / image · your key", 1, "/studio?mode=image", "qwen21-bfs", true, "runpod", "Qwen"],
+    ["Face swap · Qwen 2.1", "Face swap", ["Image"], "Image", "puts your character into a photo", "≈ $0.064 / image · your key", 1, "/studio/image", "qwen21-bfs", true, "runpod", "Qwen"],
     ["Gemini 3.8 Flash", "Text, pictures, video and sound to text", ["Text", "Image", "Video", "Audio"], "Text", "The default: what the built-ins use. Reads pictures and video.", "$0.75 / 1M in · $3.75 / 1M out · your key", 2, "/playground/llm/google/gemini-3.8-flash", "google/gemini-3.8-flash", false, "openrouter", "Google"],
   ]);
   // PC1 (2026-10-31; repinned — was "J3 the account's swap still on the worker's tile; the writer has none (its glyph)"): the
@@ -788,7 +789,7 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   check("J7 grid: a ★ per tile (a button beside the link), pressed on the favourites", [count(closed, /<button type="button" class="pg-star( on)?" aria-pressed="(true|false)"/), count(closed, /class="pg-star on" aria-pressed="true" aria-label="Remove from favourites"/), count(closed, /class="pg-star" aria-pressed="false" aria-label="Add to favourites"/)], [11, 3, 8]);
   check("J7 grid: no button inside a link", count(closed.replace(/<a [^>]*>[\s\S]*?<\/a>/g, (a) => (/<button/.test(a) ? "<<BAD>>" : "")), "<<BAD>>"), 0);
   // PC1 (2026-10-31; repinned — was "…, its glyph" = 1): the two draw their designed pictures (part 2: developer × family), no glyph
-  check("J7 grid: the worker's tile opens where it runs (the Studio); the writer's its own page (PV1: /playground/llm/…); PC1 their pictures, no glyph", [count(closed, 'href="/studio?mode=image"'), count(closed, 'href="/playground/llm/google/gemini-3.8-flash"'), count(closed, 'class="pg-glyph"'), count(closed, 'src="/models/qwen__face-swap.webp"'), count(closed, 'src="/models/google__chat.webp"')], [1, 1, 0, 1, 1]);
+  check("J7 grid: the worker's tile opens where it runs (the Studio); the writer's its own page (PV1: /playground/llm/…); PC1 their pictures, no glyph", [count(closed, 'href="/studio/image"'), count(closed, 'href="/playground/llm/google/gemini-3.8-flash"'), count(closed, 'class="pg-glyph"'), count(closed, 'src="/models/qwen__face-swap.webp"'), count(closed, 'src="/models/google__chat.webp"')], [1, 1, 0, 1, 1]);
   check("J7 grid: a twin's line under its name (Nano Banana 2 · the cheaper tier)", text(closed).includes("Nano Banana 2change a picture with a prompt · the cheaper tier, same model$0.028/ image · your key"), true);
   const opened = render("Catalog sections, Others open", el(CatalogView, { ...base, sections: withF, others: true, favs: new Set(FAVS) }));
   check("J7 grid: Others open — \"Hide\", every tile drawn (3 + 8 + 404), the meta", [count(opened, /data-section="others" aria-expanded="true"/), text(opened).includes("Others404Hide"), count(opened, 'class="pg-tile"'), text(opened).includes("413 models · showing 415")], [1, true, 415, true]);

@@ -31,7 +31,7 @@ import { useModelFavourites } from "@/components/playground/useFavourites";
 import { favouritesFirst } from "@/components/playground/catalogView";
 import Sheet from "@/components/shell/Sheet";
 import { useAmbient } from "@/components/shell/Ambient";
-import { STUDIO_COPY, STUDIO_PROVIDERS, missingProvidersOf, providerKeyRefusal, type PhonePane } from "@/components/studio/studioView";
+import { STUDIO_COPY, STUDIO_PROVIDERS, missingProvidersOf, modelKeyRefusal, type PhonePane } from "@/components/studio/studioView";
 import { photoLinesOf } from "@/components/studio/carouselView";
 import {
   BATCH_OPTIONS, CLOTHING_MODES, IMAGE_COPY, IMAGE_DEFAULTS, IMAGE_MODEL, IMAGE_ROLES, LUT_RANGE, SIZE_RANGE, STEP_RANGE, advancedEdited, clothingLineOf, clothingOf, imageSlotsOf, imageTokenThumbs,
@@ -148,7 +148,8 @@ function useImage() {
   const price = m.edit
     ? editPriceOf({ m: m.edit, chosen: d.edit[m.edit.key], hasPhoto: !!d.photo, hasPrompt, pictures: Math.min(count, m.max), quote })
     : { ...imagePriceOf({ hasPhoto: !!d.photo, hasPrompt, settings: d.settings, rate }), quoted: false, tip: IMAGE_COPY.runTip };
-  const refusal = !d.photo ? null : m.edit ? editRefusalOf(m.label, { hasKey, balance, usd: price.usd, missing }) : providerKeyRefusal(missing);
+  // round 11 (SR2 follow-up): the model is named in the refusal, never the provider ("No key for Qwen 2.1 yet. …")
+  const refusal = !d.photo ? null : m.edit ? editRefusalOf(m.label, { hasKey, balance, usd: price.usd, missing }) : modelKeyRefusal(m.label, missing);
   const run = d.runId ? (s.session.find((r) => r.runId === d.runId) ?? null) : null;
   const running = run?.status === "running";
   const edited = !!d.prepared && d.prompt !== d.prepared.text;
@@ -675,7 +676,8 @@ function EditedRevert() {
       <span className="sv-edited" data-edited>
         {STUDIO_COPY.edited}
       </span>
-      <button type="button" className="sv-revert" onClick={Im.revert} data-revert>
+      {/* round 11 (RULE-actions 3): Revert is a quiet button, never underlined */}
+      <button type="button" className="sv-ol q sv-rv" onClick={Im.revert} data-revert>
         {STUDIO_COPY.revert}
       </button>
     </>

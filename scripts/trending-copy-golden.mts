@@ -19,7 +19,7 @@
 //      the picker's markup (desktop + phone), the mapped row unchanged, the Status words for the chosen character
 //   DM slice ST1 (2026-10-17, round 10 §8 — it replaced M1's popover): the lightbox's `Do manually in the Studio` row
 //      (under Copy this reel…, above Download original — desktop rail and the phone's details sheet), its hover hint, its
-//      address /studio?mode=video&reel=<id>&for=<character> (a carousel post → mode=carousel&photo=trending:<id>); no popover
+//      address /studio/wan?reel=<id>&for=<character> (a carousel post → /studio/carousel?photo=trending:<id> — round 11 SR1: the paths); no popover
 //   R10 §11.1: the 14 s cap in every Copy price (the lightbox, the sheets, the set bar's fallback): a 0:15 reel ≈ $0.87
 //   Z  no word of the sheet names a host (/atlas|openrouter|runpod/i) and none reads "$0.00"
 //                                                                     npm run trending:copy-golden   (exit 0 = N/N OK)
@@ -431,20 +431,20 @@ section("DM slice ST1 (round 10 §8): Do manually in the Studio — the row, its
   const forEl = { id: ELENA, name: "Elena/Valentine" };
   const row = renderToStaticMarkup(h(DM.DoManuallyRow, { target: { kind: "reel", id: REEL }, forChar: forEl } as never));
   check("DM the desktop row: an outline link (dl ol) with the sliders glyph, \"Do manually in the Studio\", the hint under it", [
-    /<a class="dl ol mk-man" data-do-manually="true" href="\/studio\?mode=video&amp;reel=-1004285810078%3A3095&amp;for=11111111-1111-4111-8111-111111111111">/.test(row),
+    /<a class="dl ol mk-man" data-do-manually="true" href="\/studio\/wan\?reel=-1004285810078%3A3095&amp;for=11111111-1111-4111-8111-111111111111">/.test(row),
     row.includes('<path d="M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4.5v5 M9 14.5v5"></path>'), />Do manually in the Studio<\/a>/.test(row),
     row.includes('<span class="mk-man-hint">Opens the Studio with this clip, for Elena/Valentine. It asks nothing here, and nothing is spent until you press Run there.</span>'),
   ], [true, true, true, true]);
-  check("DM the address: /studio?mode=video&reel={id}&for={character}; no For character → no `for` (the Studio opens her picker)", [
+  check("DM the address: /studio/wan?reel={id}&for={character} (round 11 SR1 REPIN: the path); no For character → no `for` (the Studio opens her picker)", [
     DM.manualRowOf({ kind: "reel", id: REEL }, forEl).href, DM.manualRowOf({ kind: "reel", id: REEL }, null).href, DM.manualRowOf({ kind: "reel", id: REEL }, null).hint,
   ], [
-    `/studio?mode=video&reel=${encodeURIComponent(REEL)}&for=${ELENA}`, `/studio?mode=video&reel=${encodeURIComponent(REEL)}`,
+    `/studio/wan?reel=${encodeURIComponent(REEL)}&for=${ELENA}`, `/studio/wan?reel=${encodeURIComponent(REEL)}`,
     "Opens the Studio with this clip. It asks nothing here, and nothing is spent until you press Run there.",
   ]);
   check("DM a trending carousel post → Carousel mode with its first photo (photo=trending:{id}); a reel → Video; a story / a still reel → nothing", [
     DM.manualTargetOf({ key: "-100:77#2", video: false }, null), DM.manualRowOf({ kind: "photo", id: "-100:77" }, forEl).href,
     DM.manualTargetOf({ key: REEL, video: true }, REEL), DM.manualTargetOf({ key: "story-1", video: false }, null), DM.manualTargetOf({ key: REEL, video: true }, null),
-  ], [{ kind: "photo", id: "-100:77" }, `/studio?mode=carousel&photo=${encodeURIComponent("trending:-100:77")}&for=${ELENA}`, { kind: "reel", id: REEL }, null, null]);
+  ], [{ kind: "photo", id: "-100:77" }, `/studio/carousel?photo=${encodeURIComponent("trending:-100:77")}&for=${ELENA}`, { kind: "reel", id: REEL }, null, null]);
   // PI1 (2026-10-28 — opus5-changes/2026-10-28-saved-pictures/BRIEF.md §E): Do manually opens the slide you look at
   check("DM PI1 a post's slide (`post`) → that picture (index 0-based), the first and a single photo too; a video slide → nothing; no `post` (a highlight's story) → as before", [
     DM.manualTargetOf({ key: "-100:77#2", video: false, post: { id: "-100:77", index: 2 } }, null), DM.manualTargetOf({ key: "-100:77", video: false, post: { id: "-100:77", index: 0 } }, null),
@@ -457,12 +457,12 @@ section("DM slice ST1 (round 10 §8): Do manually in the Studio — the row, its
     pr.href, SVx.readStudioParams(pr.href.slice(pr.href.indexOf("?"))).photo, CVx.splitPick(SVx.readStudioParams(pr.href.slice(pr.href.indexOf("?"))).photo!.id), pr.hint,
     DM.manualRowOf({ kind: "photo", id: "-100:77", index: 0 }, null).href, DM.manualRowOf({ kind: "photo", id: "-100:77" }, null).href,
   ], [
-    `/studio?mode=carousel&photo=${encodeURIComponent("trending:-100:77#2")}&for=${ELENA}`, { source: "trending", id: "-100:77#2" }, { id: "-100:77", n: 2 },
+    `/studio/carousel?photo=${encodeURIComponent("trending:-100:77#2")}&for=${ELENA}`, { source: "trending", id: "-100:77#2" }, { id: "-100:77", n: 2 },
     "Opens the Studio with picture 2 of this post, for Elena/Valentine. It asks nothing here, and nothing is spent until you press Run there.",
-    `/studio?mode=carousel&photo=${encodeURIComponent("trending:-100:77#1")}`, `/studio?mode=carousel&photo=${encodeURIComponent("trending:-100:77")}`,
+    `/studio/carousel?photo=${encodeURIComponent("trending:-100:77#1")}`, `/studio/carousel?photo=${encodeURIComponent("trending:-100:77")}`,
   ]);
   const ph = renderToStaticMarkup(h(DM.DoManuallyPhone, { target: { kind: "reel", id: REEL }, forChar: forEl } as never));
-  check("DM the phone's row: the sheet's 48 px outline (ol big), the same words and address", [/<a class="ol big mk-man"/.test(ph), />Do manually in the Studio<\/a>/.test(ph), ph.includes("/studio?mode=video&amp;reel=")], [true, true, true]);
+  check("DM the phone's row: the sheet's 48 px outline (ol big), the same words and address", [/<a class="ol big mk-man"/.test(ph), />Do manually in the Studio<\/a>/.test(ph), ph.includes("/studio/wan?reel=")], [true, true, true]);
   // the rows' place: under Copy this reel…, above Download original (desktop rail); above Download original (phone sheet)
   const lb = readFileSync("src/components/lightbox/Lightbox.tsx", "utf8");
   const plb = readFileSync("src/components/lightbox/PhoneLightbox.tsx", "utf8");

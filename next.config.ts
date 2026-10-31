@@ -115,7 +115,8 @@ const nextConfig: NextConfig = {
           { type: "query", key: "clip", value: "(?<clip>.+)" },
           { type: "query", key: "character", value: "(?<character>.+)" },
         ],
-        destination: "/studio?mode=video&reel=:clip&for=:character",
+        // round 11 (SR1, 2026-10-31): the mode's path — Video is Wan 3.0 at /studio/wan
+        destination: "/studio/wan?reel=:clip&for=:character",
         permanent: false,
       },
       // The Library (2026-08-18) and the old Carousels (2026-09-26, with the image pipeline) were removed.

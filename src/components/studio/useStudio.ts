@@ -29,14 +29,15 @@ import { cancelRun, runWorkflow } from "@/lib/workflows/client";
 import { toast } from "@/components/ui/feedback";
 import { openLibrary } from "@/components/library";
 import { trimClip } from "@/components/run/clipSources";
-import { OUTFIT_MODES, outfitNowOf, type OutfitMode } from "@/components/trending/copy/copyModel";
+import { outfitNowOf } from "@/components/trending/copy/copyModel";
 import {
   defaultPicks, pickOfAsset, studioModelOf, STUDIO_MODELS,
   type OutfitLike, type PrepareAnswer, type Picks, type RolePick, type StudioKey, type StudioModel,
 } from "@/components/studio/prepareView";
 import {
   DEFAULT_SETTINGS, MAX_PROPS, STUDIO_COPY, isOverCap, simplePromptOf, outfitSigOf, prepStepsOf, propLabelOf, readStudioParams, runBodyOf, sentSecondsOf, settingsFromPrepared, toggledVideoExtras, withProp,
-  type Background, type OutfitChoice, type PrepPhase, type PreparedState, type Prop, type Settings, type StageRun, type StudioClip,
+  herExtrasOfNumbering, herNumberingOf, herPicksFromSlots, picksOfNumbering, picsSigOf, toggledHerPicks, withAddedPic,
+  type AddedPic, type Background, type HerNumbering, type HerPicks, type OutfitChoice, type PrepPhase, type PreparedState, type Prop, type Settings, type StageRun, type StudioClip,
 } from "@/components/studio/studioView";
 import type { HerExtra } from "@/components/studio/imageView";
 import { fetchWardrobe } from "@/lib/wardrobe";
@@ -48,14 +49,27 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
 // ── the draft (Video mode) ─────────────────────────────────────────────────────────────────────────────────────────
+/** round 11 (SR2 — CHANGES §3.4, BRIEF decision 6): the outfit is ONE row — her ★ default (or a Library pick) · × for no
+ *  outfit picture. Round 10's `own` and `none` (both sent `outfitId: null`) are one state, "none"; `own` is read as it on
+ *  load, Reuse and Open in the Studio. (The Copy sheet keeps its three modes — copyModel.OUTFIT_MODES.) */
+export type StudioOutfitMode = "pick" | "none";
+export const STUDIO_OUTFIT_MODES: readonly StudioOutfitMode[] = ["pick", "none"];
+/** a stored / handed-over mode → the Studio's: "own" → "none"; anything unknown (the retired Auto) → null (not chosen) */
+export const studioOutfitModeOf = (m: unknown): StudioOutfitMode | null => (m === "own" ? "none" : STUDIO_OUTFIT_MODES.includes(m as StudioOutfitMode) ? (m as StudioOutfitMode) : null);
 export type VideoDraft = {
   v: 1;
   model: StudioKey;
   clip: StudioClip | null;
   characterId: string | null;
   picks: Picks;
+  /** round 11 (SR2 — Wan): her pictures as ONE grid of ticks (studioView.herNumberingOf); null = read from `picks` +
+   *  `herExtras` (her ★ defaults, a draft from before round 11, Reuse, Open in the Studio) until a tile is clicked.
+   *  Seedance keeps its slots (`picks`) and its extras toggles (`herExtras`). */
+  pics?: HerPicks | null;
+  /** round 11: the prompt on the page was written by Simple prompt (the status block says so while it is there) */
+  simple?: boolean;
   /** AN1: mode null = not chosen yet — the default rule (her ★ default outfit, else None; copyModel.outfitNowOf) */
-  outfit: { mode: OutfitMode | null; byHand: OutfitLike | null };
+  outfit: { mode: StudioOutfitMode | null; byHand: OutfitLike | null };
   note: string;
   voice: { url: string; name: string } | null;
   /** Wan only (ST3 scope extension): the labelled props (≤ 6) and the background (null = keep the clip's) */
@@ -73,9 +87,11 @@ export type VideoDraft = {
   handoff: string | null;
   /** OS1: the run this draft was opened from (Open in the Studio) — the status line; null = not opened */
   opened: Opened | null;
+  /** round 11: when it was last saved (ms) — the front door's Continue row ("12 min ago"); written by save() */
+  savedAt?: number;
 };
 const emptyDraft = (model: StudioKey = "wan"): VideoDraft => ({
-  v: 1, model, clip: null, characterId: null, picks: {}, outfit: { mode: null, byHand: null }, note: "", voice: null, props: [], background: null, herExtras: [], prompt: "",
+  v: 1, model, clip: null, characterId: null, picks: {}, pics: null, simple: false, outfit: { mode: null, byHand: null }, note: "", voice: null, props: [], background: null, herExtras: [], prompt: "",
   prepared: null, settings: { wan: { ...DEFAULT_SETTINGS.wan }, seedance: { ...DEFAULT_SETTINGS.seedance } }, prep: { state: "idle" }, runId: null, handoff: null, opened: null,
 });
 
@@ -113,21 +129,49 @@ function setDraft(f: (d: VideoDraft) => VideoDraft): void {
 }
 
 // ── the draft in localStorage (per user, per mode — CHANGES §12.5) ─────────────────────────────────────────────────
-const keyOf = (user: string) => `rs.studio.v1.${user}.video`;
+const keyOf = (user: string) => (user.endsWith("|seedance") ? `rs.studio.v1.${user.slice(0, -"|seedance".length)}.seedance` : `rs.studio.v1.${user}.video`); // round 11 SR1: /studio/seedance begins as "<user>|seedance" — its own draft
 let saveT: ReturnType<typeof setTimeout> | null = null;
+/** the save waiting on its 250 ms (its key and its draft fixed when it was asked) */
+let pendingSave: (() => void) | null = null;
 function save(): void {
   if (!S.user) return;
   if (saveT) clearTimeout(saveT);
+  // round 11: the user (= the mode's key) AND the draft as they are now — a hop wan ↔ seedance inside the 250 ms swaps
+  // S.draft (begin), and the old timer must not write the new mode's draft under the old key (SR1's finding)
   const user = S.user;
-  saveT = setTimeout(() => {
+  const d = S.draft;
+  pendingSave = () => {
     try {
-      const d = S.draft;
-      // a preparation in flight is saved as its run id (a reload asks for its answer again)
-      localStorage.setItem(keyOf(user), JSON.stringify(d));
+      // a preparation in flight is saved as its run id (a reload asks for its answer again); round 11: `savedAt` — the
+      // front door's Continue row orders and times the drafts by it
+      localStorage.setItem(keyOf(user), JSON.stringify({ ...d, savedAt: Date.now() }));
     } catch {
       // private mode / quota: the draft lives for this visit only
     }
-  }, 250);
+  };
+  saveT = setTimeout(flushSave, 250);
+}
+/** round 11: the waiting save written now (begin() before it swaps the draft for another mode's) */
+function flushSave(): void {
+  if (saveT) clearTimeout(saveT);
+  saveT = null;
+  const f = pendingSave;
+  pendingSave = null;
+  f?.();
+}
+/** round 11 (SR1 ∥ SR2): Wan keeps round 10's `.video` key; Seedance has its own (`.seedance` — the store begins as
+ *  "<user>|seedance", keyOf maps it). A `.video` draft left on Seedance from before round 11 moves, once, to the Seedance
+ *  key (only when that one is still empty — a newer Seedance draft wins) and `.video` starts empty: it is never opened as
+ *  Wan's. */
+const SEEDANCE_USER = "|seedance";
+function moveSeedanceDraft(user: string, raw: string): void {
+  try {
+    const to = keyOf(`${user}${SEEDANCE_USER}`);
+    if (!localStorage.getItem(to)) localStorage.setItem(to, raw);
+    localStorage.removeItem(keyOf(user));
+  } catch {
+    // private mode / quota: nothing moves
+  }
 }
 function load(user: string): VideoDraft | null {
   try {
@@ -135,10 +179,17 @@ function load(user: string): VideoDraft | null {
     if (!raw) return null;
     const d = JSON.parse(raw) as VideoDraft;
     if (!d || d.v !== 1 || !studioModelOf(d.model)) return null;
+    if (d.model === "seedance" && !user.endsWith(SEEDANCE_USER)) {
+      moveSeedanceDraft(user, raw);
+      return null;
+    }
     const base = emptyDraft(d.model);
-    // AN1: a draft saved with the retired Auto (or anything unknown) reads as not chosen — the default rule
-    const outfit = { mode: OUTFIT_MODES.includes(d.outfit?.mode as OutfitMode) ? d.outfit.mode : null, byHand: d.outfit?.byHand ?? null };
-    return { ...base, ...d, outfit, opened: d.opened ?? null, props: Array.isArray(d.props) ? d.props.slice(0, MAX_PROPS) : [], background: d.background ?? null, herExtras: Array.isArray(d.herExtras) ? d.herExtras : [], settings: { wan: { ...base.settings.wan, ...d.settings?.wan }, seedance: { ...base.settings.seedance, ...d.settings?.seedance } } };
+    // AN1: a draft saved with the retired Auto (or anything unknown) reads as not chosen — the default rule; round 11:
+    // "own" reads as "none" (one state)
+    const outfit = { mode: studioOutfitModeOf(d.outfit?.mode), byHand: d.outfit?.byHand ?? null };
+    // round 11: the grid's ticks as saved (a draft from before round 11 has none — read from its slots)
+    const pics = d.pics && Array.isArray(d.pics.ticked) && Array.isArray(d.pics.added) ? { ticked: d.pics.ticked.filter((k) => typeof k === "string"), added: d.pics.added.filter((x) => !!x && typeof x.url === "string") } : null;
+    return { ...base, ...d, outfit, pics, simple: d.simple === true, opened: d.opened ?? null, props: Array.isArray(d.props) ? d.props.slice(0, MAX_PROPS) : [], background: d.background ?? null, herExtras: Array.isArray(d.herExtras) ? d.herExtras : [], settings: { wan: { ...base.settings.wan, ...d.settings?.wan }, seedance: { ...base.settings.seedance, ...d.settings?.seedance } } };
   } catch {
     return null;
   }
@@ -235,6 +286,8 @@ async function bringReel(reelId: string): Promise<void> {
 // ── the hand-off from the address (once per new reel / character) ───────────────────────────────────────────────
 export function begin(user: string, search: string): void {
   if (S.user !== user) {
+    // round 11: the other mode's waiting save lands under ITS key first (a hop wan ↔ seedance inside the 250 ms)
+    flushSave();
     const d = load(user);
     S = { ...S, user, draft: d ?? emptyDraft() };
   }
@@ -282,7 +335,7 @@ async function openFrom(id: string, why: string): Promise<void> {
   }
   set((s) => ({ ...s, opening: null, openError: null }));
   setDraft((x) => ({
-    ...x, model: "wan", clip: { ...r.clip, poster: posterUrlOf(r.clip.url) }, characterId: r.characterId, picks: r.picks, outfit: r.outfit, note: r.note, props: r.props, herExtras: r.herExtras,
+    ...x, model: "wan", clip: { ...r.clip, poster: posterUrlOf(r.clip.url) }, characterId: r.characterId, picks: r.picks, pics: null, simple: false, outfit: { mode: studioOutfitModeOf(r.outfit.mode), byHand: r.outfit.byHand }, note: r.note, props: r.props, herExtras: r.herExtras,
     background: r.background, prompt: r.prompt, settings: { ...x.settings, wan: r.settings }, prepared: null, prep: { state: "idle" }, runId: null, opened: r.opened,
   }));
   const named = [r.outfit.byHand?.url, r.background?.url].filter((u): u is string => !!u);
@@ -308,8 +361,55 @@ async function openFrom(id: string, why: string): Promise<void> {
 export function chooseCharacter(id: string): void {
   const c = characterOf(id);
   const m = studioModelOf(S.draft.model) ?? STUDIO_MODELS[0];
-  setDraft((x) => ({ ...x, characterId: id, picks: c ? defaultPicks(c, m.model) : {}, outfit: { mode: null, byHand: null }, herExtras: [] }));
+  // round 11: switching her ticks the new one's ★ defaults (the grid reads them from the slots until a tile is clicked)
+  setDraft((x) => ({ ...x, characterId: id, picks: c ? defaultPicks(c, m.model) : {}, pics: null, outfit: { mode: null, byHand: null }, herExtras: [] }));
   set((s) => ({ ...s, askCharacter: false }));
+}
+// ── round 11 (SR2): her pictures as one grid of ticks (Wan) ────────────────────────────────────────────────────────
+/** Wan's grid now: the draft's ticks, else her slots + her extras (her ★ defaults, a draft from before round 11, Reuse,
+ *  Open in the Studio) */
+export function herPicksOf(d: VideoDraft): HerPicks {
+  return d.pics ?? herPicksFromSlots(characterOf(d.characterId), d.picks, d.herExtras);
+}
+/** the numbering and the payload of Wan's grid now (studioView.herNumberingOf) — the inputs pane, Prepare, Run */
+export function wanNumberingOf(d: VideoDraft): HerNumbering {
+  return herNumberingOf(characterOf(d.characterId), herPicksOf(d), { outfit: !!outfitChoiceOf(d).url, background: !!d.background, props: d.props.length });
+}
+const notAdded = () => toast({ kind: "err", title: "Not added", detail: STUDIO_COPY.refsFull });
+/** a tile clicked: out, or in while the extras and the props fit in 6 (else the toast says why) */
+export function toggleHerPicture(key: string): void {
+  const d = S.draft;
+  const c = characterOf(d.characterId);
+  if (!c) return;
+  const r = toggledHerPicks(c, herPicksOf(d), key, d.props.length);
+  if (r.refused) return notAdded();
+  setDraft((x) => ({ ...x, pics: r.pics }));
+}
+function addHerPicture(p: AddedPic): void {
+  const d = S.draft;
+  const c = characterOf(d.characterId);
+  if (!c) return;
+  const r = withAddedPic(c, herPicksOf(d), p, d.props.length);
+  if (r.refused) return notAdded();
+  setDraft((x) => ({ ...x, pics: r.pics }));
+}
+/** the grid's add tile → the Library (any picture; it rides as an extra) */
+export function herPictureFromLibrary(): void {
+  const c = characterOf(S.draft.characterId);
+  openLibrary({ for: c?.name ?? STUDIO_COPY.character, current: null, none: false, onPick: (item) => item && addHerPicture({ url: item.url, name: displayNameOf(item), kind: EXTRA_ROLE }) });
+}
+/** the grid's add tile → an upload (a picture; it rides as an extra) */
+export function herPictureUpload(file: File): void {
+  if (!file.type.startsWith("image/")) return toast({ kind: "err", title: "Not added", detail: `${file.name}: a picture file` });
+  uploadFile(file)
+    .then((url) => addHerPicture({ url, name: file.name, kind: EXTRA_ROLE }))
+    .catch((e: unknown) => toast({ kind: "err", title: "Not added", detail: `${file.name}: ${e instanceof Error ? e.message : String(e)}` }));
+}
+/** round 11 (the brief's SR1 §2 contract): the mode IS the model — VideoMode's `model` prop; a draft holding the other
+ *  model (a fresh /studio/seedance draft starts as Wan's emptyDraft; a draft from before round 11 left on Seedance) is
+ *  switched to it the way the old Model switch did (its pictures kept) */
+export function lockModel(k: StudioKey): void {
+  if (S.draft.model !== k) setModel(k);
 }
 export const closeAskCharacter = () => set((s) => ({ ...s, askCharacter: false }));
 export function pickPicture(role: CharacterRole, pick: RolePick): void {
@@ -329,10 +429,12 @@ export function simplePrompt(): void {
   const m = studioModelOf(d.model) ?? STUDIO_MODELS[0];
   const c = characterOf(d.characterId);
   if (!c || d.prep.state === "preparing" || runningNow()) return;
-  const text = simplePromptOf({ model: m, name: c.name, gender: c.gender, picks: d.picks, outfit: !!outfitChoiceOf(d).url, background: !!d.background, note: d.note });
+  // round 11: Wan's places are the grid's (the first ticked face, body, expressions)
+  const picks = m.key === "wan" ? picksOfNumbering(wanNumberingOf(d)) : d.picks;
+  const text = simplePromptOf({ model: m, name: c.name, gender: c.gender, picks, outfit: !!outfitChoiceOf(d).url, background: !!d.background, note: d.note });
   if (!text) return;
   if (d.prepared && !d.prepared.cancelled) cancelQuietly(d.prepared.runId);
-  setDraft((x) => ({ ...x, prompt: text, prepared: null, prep: { state: "idle" } }));
+  setDraft((x) => ({ ...x, prompt: text, prepared: null, prep: { state: "idle" }, simple: true }));
 }
 /** a picture of hers into a slot — EX2: any kind (a slot is a position: her full-sheet extra may be the face) */
 export function pickAssetFor(role: CharacterRole, assetId: string): void {
@@ -388,7 +490,9 @@ export function defaultOutfitOf(c: CharacterWithAssets | null): OutfitLike | nul
 }
 /** the outfit as worn now (AN1: copyModel.outfitNowOf — the default rule until a mode is chosen) */
 export const outfitNow = (d: VideoDraft) => outfitNowOf(d.outfit.mode, d.outfit.byHand, defaultOutfitOf(characterOf(d.characterId)));
-export function setOutfitMode(mode: OutfitMode): void {
+/** round 11 (CHANGES §3.4): the row's × — no outfit picture */
+export const outfitNone = (): void => setOutfitMode("none");
+export function setOutfitMode(mode: StudioOutfitMode): void {
   // Pick… with nothing to wear (no outfit picked by hand, no ★ default of hers) → the Library
   if (mode === "pick" && !S.draft.outfit.byHand && !defaultOutfitOf(characterOf(S.draft.characterId))) {
     setDraft((x) => ({ ...x, outfit: { ...x.outfit, mode } }));
@@ -406,11 +510,11 @@ export function openOutfits(): void {
     onPick: (item) =>
       item
         ? setDraft((x) => ({ ...x, outfit: { mode: "pick", byHand: { id: item.id, url: item.url, name: displayNameOf(item) } } }))
-        : setDraft((x) => ({ ...x, outfit: { ...x.outfit, mode: "own" } })), // None in the Library = her own clothes (the Copy sheet's rule)
+        : setDraft((x) => ({ ...x, outfit: { ...x.outfit, mode: "none" } })), // None in the Library = no outfit picture (round 11: one state)
   });
 }
 /** the outfit the slot holds now (AN1: her ★ default outfit until another mode is chosen, else None; Pick… = the Library
- *  outfit — her ★ default when none was picked by hand; Own clothes / None = no outfit) */
+ *  outfit — her ★ default when none was picked by hand; round 11: "none" = no outfit picture) */
 export function outfitChoiceOf(d: VideoDraft): OutfitChoice {
   const n = outfitNow(d);
   return { mode: n.mode, id: n.outfit?.id ?? null, url: n.outfit?.url ?? null };
@@ -424,6 +528,8 @@ export function setVoice(file: File): void {
 export const clearVoice = () => setDraft((x) => ({ ...x, voice: null }));
 
 // ── the props and the background (ST3 scope extension — Wan only) ─────────────────────────────────────────────────
+/** the extras that share the 6 with the props: Wan's grid's (round 11), else her extras toggled on */
+const extrasCountOf = (d: VideoDraft): number => (d.model === "wan" ? wanNumberingOf(d).extras.length : d.herExtras.length);
 /** + → the Library on its `props` folder: the picked picture, labelled with its name (editable) */
 export function propFromLibrary(): void {
   openLibrary({
@@ -434,14 +540,14 @@ export function propFromLibrary(): void {
     onPick: (item) => {
       if (!item) return;
       const name = displayNameOf(item);
-      setDraft((x) => ({ ...x, props: withProp(x.props, { url: item.url, label: propLabelOf(name), name }, x.herExtras.length) }));
+      setDraft((x) => ({ ...x, props: withProp(x.props, { url: item.url, label: propLabelOf(name), name }, extrasCountOf(x)) }));
     },
   });
 }
 export function propUpload(file: File): void {
   if (!file.type.startsWith("image/")) return toast({ kind: "err", title: "Not added", detail: `${file.name}: a prop is a picture file` });
   uploadFile(file)
-    .then((url) => setDraft((x) => ({ ...x, props: withProp(x.props, { url, label: propLabelOf(file.name), name: file.name }, x.herExtras.length) })))
+    .then((url) => setDraft((x) => ({ ...x, props: withProp(x.props, { url, label: propLabelOf(file.name), name: file.name }, extrasCountOf(x)) })))
     .catch((e: unknown) => toast({ kind: "err", title: "Not added", detail: `${file.name}: ${e instanceof Error ? e.message : String(e)}` }));
 }
 export const setPropLabel = (i: number, label: string) =>
@@ -497,7 +603,7 @@ function pollSteps(runId: string, m: StudioModel): void {
     setDraft((x) => (x.prep.state === "preparing" && x.prep.runId === runId ? { ...x, prep: { ...x.prep, steps: prepStepsOf(m, steps) } } : x));
   }, STEPS_MS);
 }
-function landPrepared(a: PrepareAnswer, m: StudioModel, asked: { clip: string; outfitSig: string }): void {
+function landPrepared(a: PrepareAnswer, m: StudioModel, asked: { clip: string; outfitSig: string; picsSig?: string }): void {
   const text = typeof a.inputs.prompt === "string" ? a.inputs.prompt : "";
   setDraft((x) => {
     const settings = settingsFromPrepared(m, x.settings[m.key], a.inputs);
@@ -505,7 +611,7 @@ function landPrepared(a: PrepareAnswer, m: StudioModel, asked: { clip: string; o
       ...x,
       prompt: text,
       prep: { state: "idle" },
-      prepared: { runId: a.run_id, model: m.key, text, cost: a.prepared.cost_usd, notes: a.notes, clipUsed: a.clip, clipAsked: asked.clip, outfitSig: asked.outfitSig, settings },
+      prepared: { runId: a.run_id, model: m.key, text, cost: a.prepared.cost_usd, notes: a.notes, clipUsed: a.clip, clipAsked: asked.clip, outfitSig: asked.outfitSig, ...(asked.picsSig !== undefined ? { picsSig: asked.picsSig } : {}), settings },
       settings: { ...x.settings, [m.key]: settings },
     };
   });
@@ -521,7 +627,7 @@ async function follow(runId: string, key: StudioKey): Promise<void> {
     const p = S.draft.prep;
     if (p.state !== "preparing" || p.runId !== runId) return;
     const r = await getJson<PrepareAnswer & { status: string }>(`/api/studio/prepare?run=${encodeURIComponent(runId)}`).catch(() => null);
-    if (r && r.status === 200 && r.body.inputs) return landPrepared(r.body, m, { clip: S.draft.clip?.url ?? "", outfitSig: outfitSigOf(outfitChoiceOf(S.draft)) });
+    if (r && r.status === 200 && r.body.inputs) return landPrepared(r.body, m, { clip: S.draft.clip?.url ?? "", outfitSig: outfitSigOf(outfitChoiceOf(S.draft)), ...(m.key === "wan" ? { picsSig: picsSigOf(wanNumberingOf(S.draft)) } : {}) });
     if (r && r.status !== 202 && r.status !== 200) return failPrepare(runId, r.body.error ?? `HTTP ${r.status}`);
     await sleep(POLL_MS);
   }
@@ -530,17 +636,20 @@ export function prepare(): void {
   const d = S.draft;
   const m = studioModelOf(d.model) ?? STUDIO_MODELS[0];
   if (!d.clip || !d.characterId || d.prep.state === "preparing" || runningNow()) return;
+  // round 11 (SR2): Wan's pictures are the grid's — no face ticked, nothing is prepared (the red line says why)
+  const n = m.key === "wan" ? wanNumberingOf(d) : null;
+  if (n?.noFace) return;
   const id = uuid();
   const outfit = outfitChoiceOf(d);
-  const asked = { clip: d.clip.url, outfitSig: outfitSigOf(outfit) };
+  const asked = { clip: d.clip.url, outfitSig: outfitSigOf(outfit), ...(n ? { picsSig: picsSigOf(n) } : {}) };
   // a preparation made before goes (it never paid anything; the new one replaces it)
   if (d.prepared && !d.prepared.cancelled) cancelQuietly(d.prepared.runId);
-  setDraft((x) => ({ ...x, prep: { state: "preparing", runId: id, model: m.key, steps: prepStepsOf(m, null) }, prepared: x.prepared ? { ...x.prepared, cancelled: true } : null, opened: null }));
+  setDraft((x) => ({ ...x, prep: { state: "preparing", runId: id, model: m.key, steps: prepStepsOf(m, null) }, prepared: x.prepared ? { ...x.prepared, cancelled: true } : null, opened: null, simple: false }));
   pollSteps(id, m);
   const body = prepareBodyOf(m, {
-    clip: d.clip.url, characterId: d.characterId, picks: d.picks, outfitId: outfit.id ?? outfit.url ?? null,
+    clip: d.clip.url, characterId: d.characterId, picks: n ? picksOfNumbering(n) : d.picks, outfitId: outfit.id ?? outfit.url ?? null,
     voice: m.key === "seedance" ? (d.voice?.url ?? null) : null, note: d.note, id,
-    props: d.props, backgroundId: d.background?.id ?? null, herExtras: d.herExtras,
+    props: d.props, backgroundId: d.background?.id ?? null, herExtras: n ? herExtrasOfNumbering(n) : d.herExtras, ...(n?.extraProps.length ? { extraProps: n.extraProps } : {}),
   });
   void (async () => {
     try {
@@ -616,6 +725,9 @@ export async function run(price: { seconds: number; usd: number }): Promise<void
   const m = studioModelOf(d.model) ?? STUDIO_MODELS[0];
   const c = characterOf(d.characterId);
   if (!d.clip || !c || !d.prompt.trim() || runningNow() || d.prep.state === "preparing") return;
+  // round 11 (SR2): Wan's pictures are the grid's (the first ticked face is required)
+  const n = m.key === "wan" ? wanNumberingOf(d) : null;
+  if (n?.noFace) return;
   const id = uuid();
   const st = d.settings[m.key];
   const local: StageRun = {
@@ -630,7 +742,10 @@ export async function run(price: { seconds: number; usd: number }): Promise<void
     let clip = p && !p.cancelled && p.model === m.key && p.clipAsked === d.clip.url && p.clipUsed ? p.clipUsed : d.clip.url;
     if (clip === d.clip.url && isOverCap(m, d.clip.seconds)) clip = await trimClip(d.clip.url, m.cap);
     const { ref, body } = runBodyOf(
-      { model: m, clip, characterId: c.id, picks: d.picks, outfit: outfitChoiceOf(d), note: d.note, prompt: d.prompt, settings: st, voice: d.voice?.url ?? null, props: d.props, background: d.background, herExtras: d.herExtras },
+      {
+        model: m, clip, characterId: c.id, picks: n ? picksOfNumbering(n) : d.picks, outfit: outfitChoiceOf(d), note: d.note, prompt: d.prompt, settings: st, voice: d.voice?.url ?? null,
+        props: d.props, background: d.background, herExtras: n ? herExtrasOfNumbering(n) : d.herExtras, ...(n?.extraProps.length ? { extraProps: n.extraProps } : {}),
+      },
       id,
     );
     await runWorkflow(ref, body);
@@ -691,7 +806,7 @@ export async function reuse(id: string): Promise<void> {
   const ofit = isObj(whoRefs.outfit) ? whoRefs.outfit : null;
   const outfitId = person.outfitId;
   const outfit: VideoDraft["outfit"] =
-    outfitId === null ? { mode: "own", byHand: null } : typeof outfitId === "string" ? { mode: "pick", byHand: { id: outfitId, url: typeof ofit?.url === "string" ? ofit.url : "", name: typeof ofit?.name === "string" ? ofit.name : STUDIO_COPY.outfit } } : { mode: null, byHand: null };
+    outfitId === null ? { mode: "none", byHand: null } : typeof outfitId === "string" ? { mode: "pick", byHand: { id: outfitId, url: typeof ofit?.url === "string" ? ofit.url : "", name: typeof ofit?.name === "string" ? ofit.name : STUDIO_COPY.outfit } } : { mode: null, byHand: null };
   const promptStep = Array.isArray(b.steps) ? (b.steps as Obj[]).find((s) => s.key === (m.key === "wan" ? "prompt" : "settings")) : undefined;
   const sent = typeof inputs.promptOverride === "string" ? inputs.promptOverride : promptStep && isObj(promptStep.outputs) && typeof promptStep.outputs.promptWire === "string" ? promptStep.outputs.promptWire : "";
   const st: Settings = {
@@ -718,6 +833,9 @@ export async function reuse(id: string): Promise<void> {
     model: m.key,
     characterId: cid,
     picks,
+    // round 11: the grid reads the run's places + her extras (pics null)
+    pics: null,
+    simple: false,
     outfit,
     note: typeof inputs.extra === "string" ? inputs.extra : "",
     props,

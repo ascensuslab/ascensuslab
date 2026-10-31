@@ -113,8 +113,9 @@ const tabsOf = (html: string) =>
 
 // ── B · the strip ────────────────────────────────────────────────────────────────────────────────────────────────────
 {
-  check("the eight tabs, in order (round 10 §1: the Studio next to Feed; no Agent; SV1: Saved after Trending)", STRIP_TABS.map((t) => [t.label, t.href]), [
-    ["Feed", "/feed"], ["Studio", "/studio"], ["Workflows", "/workflows"], ["Playground", "/playground"], ["Characters", "/characters"], ["Trending", "/trending"], ["Saved", "/saved"], ["History", "/history"],
+  // round 11 (SR1, 2026-10-31 — CHANGES §1.1) REPIN: Workflows last
+  check("the eight tabs, in order (round 10 §1: the Studio next to Feed; no Agent; SV1: Saved after Trending; round 11: Workflows last)", STRIP_TABS.map((t) => [t.label, t.href]), [
+    ["Feed", "/feed"], ["Studio", "/studio"], ["Playground", "/playground"], ["Characters", "/characters"], ["Trending", "/trending"], ["Saved", "/saved"], ["History", "/history"], ["Workflows", "/workflows"],
   ]);
   const base = { name: "daniel", running: 0 };
   // the lit tab per route, through destOf

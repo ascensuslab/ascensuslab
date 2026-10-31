@@ -3,7 +3,7 @@
 // The Studio's Image mode — its state and its calls (slice ST3, 2026-10-17; the brief §1). Video's module store
 // (useStudio.ts) for the Image built-in: the draft per user and per mode in localStorage (`rs.studio.v1.<user>.image`),
 // the characters read once for every mode (useStudio.ensureCharacters), the photo shared with Carousel (photoShare.ts).
-//   - the hand-off: /studio?mode=image&photo={source}:{id}[&for=<character>] — the photo resolved as Carousel resolves it
+//   - the hand-off: /studio/image?photo={source}:{id}[&for=<character>] — the photo resolved as Carousel resolves it
 //     (useCarousel.resolvePhoto: History / Trending (a free copy) / Library / Upload); no For → her from a History
 //     picture, else the character menu opens. A new hand-off starts a fresh draft (the settings stay).
 //   - Prepare: POST /api/studio/prepare { workflow: "builtin:image", … } with the run's id chosen here, the steps read
@@ -122,7 +122,8 @@ function save(): void {
   const user = S.user;
   saveT = setTimeout(() => {
     try {
-      localStorage.setItem(keyOf(user), JSON.stringify(S.draft));
+      // round 11 (SR1): `savedAt` (ms) — the front door's Continue row says when ("12 min ago") and orders the drafts by it
+      localStorage.setItem(keyOf(user), JSON.stringify({ ...S.draft, savedAt: Date.now() }));
     } catch {
       // private mode / quota: the draft lives for this visit only
     }

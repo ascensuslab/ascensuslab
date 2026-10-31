@@ -34,6 +34,9 @@ export type PushedStripProps = {
   actions?: ReactNode;
   /** or a state word on the right (13/600), e.g. "Failed" */
   state?: { word: string; tone?: "red" | "mute" };
+  /** round 11 (SR1 follow-up, 2026-10-31): the screen keeps its tab lit (a Studio mode under the door) — a pushed screen
+   *  otherwise lights none (AppShell) */
+  tab?: boolean;
 };
 
 /** The phone's copy that differs from the desktop's (phone CHANGES §1 "Copy", the pushed strips' "Back"). */

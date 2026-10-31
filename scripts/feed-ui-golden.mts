@@ -667,14 +667,14 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const st = (id: string) => lightboxItemOf(byRow(id)).studio;
   check("(o) the item's studio: the Qwen swap → Image, the Wan workflow row → Video, the old Wan bar row → Video (by the row's id); an upscale → none", [
     st(rows[0].id)?.href, st(rows[1].id)?.href, st(rows[2].id)?.href, st(up.id), st(rows[0].id)?.hint.startsWith("Opens Image with the photo"),
-  ], [`/studio?mode=image&from=${rows[0].id}`, `/studio?mode=video&from=${rows[1].id}`, `/studio?mode=video&from=${rows[2].id}`, null, true]);
+  ], [`/studio/image?from=${rows[0].id}`, `/studio/wan?from=${rows[1].id}`, `/studio/wan?from=${rows[2].id}`, null, true]); // round 11 (SR1) REPIN: the paths
   const items = [lightboxItemOf(byRow(rows[0].id)), lightboxItemOf(byRow(up.id))];
   const rail = (html: string) => html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
   const a = rail(renderToStaticMarkup(h(Lightbox, { items, openKey: items[0].key, onOpen: () => {} })));
   const b = rail(renderToStaticMarkup(h(Lightbox, { items, openKey: items[1].key, onOpen: () => {} })));
   const t = rail(renderToStaticMarkup(h(Lightbox, { items, openKey: items[0].key, onOpen: () => {}, variant: "trending" })));
   check("(o) the rail: `Open in the Studio` (outline, the sliders glyph, its hint in the title) after Download, before Copy id; hidden for the upscale; never on Trending", [
-    count(a, "data-open-studio"), new RegExp(`<a class="dl ol mk-man" title="Opens Image[^"]*" href="/studio\\?mode=image&amp;from=${rows[0].id}" data-open-studio="true"><svg`).test(a) || new RegExp(`href="/studio\\?mode=image&amp;from=${rows[0].id}"`).test(a),
+    count(a, "data-open-studio"), new RegExp(`<a class="dl ol mk-man" title="Opens Image[^"]*" href="/studio/image\\?from=${rows[0].id}" data-open-studio="true"><svg`).test(a) || new RegExp(`href="/studio/image\\?from=${rows[0].id}"`).test(a),
     a.indexOf("data-open-studio") > a.indexOf(">Download") && a.indexOf("data-open-studio") < a.indexOf("data-copy"), text(a).includes("Open in the Studio"), count(b, "data-open-studio"), count(t, "data-open-studio"),
   ], [1, true, true, true, 0, 0]);
   const p1 = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, infoOpen: true }));

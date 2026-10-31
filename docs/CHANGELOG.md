@@ -1,5 +1,19 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-10-31 ~19:45Z — Studio round 11, wave 1: the front door, the mode routes, Wan 3.0's open pictures, the strip
+_Daniel: "Studio needs to be completely redesigned … first there is a selection." The designer's round 11 (the Saturday brief folder) is the spec.
+`/studio` is a front door (four tiles Wan 3.0 · Seedance 2.5 · Image · Carousel, Continue = one draft per mode, Recent runs); each mode lives at
+`/studio/{wan,seedance,image,carousel}` (a legacy `?mode=` link is redirected with its params; `/studio/<bad>` 404s); the Video ∣ Image ∣ Carousel
+switch and the Model section are gone (the mode is the model; Seedance = today's pane locked to the model, its own draft, until its templates are
+designed); every mode screen has the mode row (`‹ Studio` · the name · the source line · Start over; a pushed strip on the phone). Wan 3.0: her
+pictures are ONE grid of ticks in her page's order with ★ defaults ticked (the numbering = first ticked face → @Image1, body, expressions, the
+outfit, then every other ticked picture as an extra, ≤ 6 with the props; renumbers at once; a token with no picture is red), the outfit is one row
+(★ default · Library · ×; Own clothes + None merged — both sent outfitId null), Background and Props as rows, the refused line names the model
+(`No key for Wan 3.0 yet…`), RULE-actions on every Studio screen (no "…", quiet Revert, `Her page ↗`). The strip: Workflows last. Drafts carry
+savedAt; a Seedance draft left in the Wan key moves once. `src/lib/wan/**` untouched. tsc 0 · lint 0 · studio:ui 314/314 · wan 7/7 · shell 114 ·
+models 164 · models:page 321 · history 90 · feed 286 · media 73 · trending:ui 255 · trending:copy 94 · saved 189 · build clean · walk 61/61 (1440
+light + dark, 390). Log: `docs/changes/2026-10-31-studio-round-11.md`. Next: SR3 (set bars + the panel) and SR4 (the bulk)._
+
 ## 2026-10-31 ~16:20Z — SY1b: the mirror fetches trends from the paged list (the agency's per-id endpoint is ≈ 20 s a call)
 _phase-bv APPLIED 15:28Z (Daniel's word). The first mirror run (15:29Z) timed out at 900 s having written nothing: GET /api/v1/trending/{id}
 answers in 19–20 s per call (agency.ts gives up at 15 s), 299 × 15 s ÷ 4 > 15 min. The paged list (status=all, limit=100) returns all 299 items
