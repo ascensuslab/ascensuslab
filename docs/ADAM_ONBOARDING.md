@@ -1,6 +1,6 @@
 # Adam's side — onboarding for Adam and his agent (2026-10-31)
 
-Written for Adam's Claude agent (and Adam). Daniel, 2026-10-31: Adam is co-owner; he gets exactly Daniel's access, "full control";
+Written for Adam's Claude agent (and Adam). Daniel, 2026-10-31: Adam is owner; he gets exactly Daniel's access, "full control";
 the goal is ONE storage — everything the agency produces and scrapes lands in the `ascensuslab` R2 bucket — and his setup leans into
 this one. Nothing here is a secret; every value travels out of band (Daniel → Adam), never through chat, files in git, or logs.
 

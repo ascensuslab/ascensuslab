@@ -15,8 +15,7 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   bucket (08:19Z), **the two old buckets deleted on Daniel's word (11:20Z)**, the old account's R2 + Images subscriptions ending 2026-11-27 — the
   old account holds nothing. The website's offline backup is in `/Volumes/SSD 1TB/Backups/ascensuslab/` (Daniel's external SSD; checksums verified; a README inside; the small files also in the SSD backup folder) (git bundle of all history + tags, the Realstagram
   source at c717f79, the design folders). LEFT, dated: **2026-11-13 (D+14)** — the old domain → 308 for everything (Adam's push must point at the
-  new host first), `LEGACY_APP_HOSTS` dropped, `r2relay` + the migration tokens deleted. NEXT on Daniel's word: Adam's onboarding as a full
-  co-owner + the GitHub organisation (the goal: one storage — Adam's apps write trending media straight into the `ascensuslab` bucket).
+  new host first), `LEGACY_APP_HOSTS` dropped, `r2relay` + the migration tokens deleted. NEXT on Daniel's word: Adam's onboarding as an owner + the GitHub organisation (the goal: one storage — Adam's apps write trending media straight into the `ascensuslab` bucket).
   **RT1 — Trending goes live (2026-10-31 ~13:45Z; `docs/changes/2026-10-31-trending-live.md`):** the webhook rings a public Realtime Broadcast topic
   `trending:live` over HTTP when a trend's row is created or an item deleted (never the ≈ 36 000 daily updates of known rows); the open Trending
   feed re-reads within ~2 s (1.5 s debounce, 6 s cap), the 3-minute / focus poll as the fallback. No migration, no env, ≈ 600 rings/day against

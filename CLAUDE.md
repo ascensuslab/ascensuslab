@@ -16,7 +16,7 @@ and Trigger projects, Adam's feed connection and every user's keys. Realstagram 
 any more. The brand is an environment setting (`src/lib/brand.ts`; `docs/BRAND.md`).
 
 **People and agents.** Daniel (owner; terse; decisions final and instant — record them, don't relitigate; originals are
-sacred: stored media is never downscaled or re-encoded, only previews) and Adam (co-owner; owns the agency feed and the
+sacred: stored media is never downscaled or re-encoded, only previews) and Adam (owner — Daniel, 2026-10-31: "it's always owner, we are owners"; owns the agency feed and the
 RunPod account). Each has a Claude Code agent on his own machine; this folder is Daniel's. The one code home is
 `github.com/ascensuslab/ascensuslab` (the GitHub organisation `ascensuslab`, Daniel its owner, since 2026-10-31; the old `workordie/…` URL redirects); both agents push to `main`; `docs/WORKING_TOGETHER.md` is how they meet.
 
