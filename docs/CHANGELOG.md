@@ -8,7 +8,9 @@ cancelled at period end. The registration move itself is Daniel's two clicks, th
 error 9422 → the app loads originals: the real cause of the 2026-10-30 slowness) — the Images Paid plan on the Ascensus Lab account is Daniel's
 purchase (bought ~07:40Z; thumbnails 200 again). The three live checks passed 07:42–07:58Z: Wan on Atlas, Gemini on OpenRouter, a swap on RunPod,
 all on the new host and the new bucket. **The realstagram.ai registration moved to the Ascensus Lab account ~08:09Z; the zone active there
-08:17Z; `storage.realstagram.ai` bound to the new bucket 08:19Z** — the old account now holds only the two old buckets. Log: `docs/changes/2026-10-31-phase3.md`._
+08:17Z; `storage.realstagram.ai` bound to the new bucket 08:19Z**. The old buckets: dry-run listing by key = a perfect mirror, the 94 unique old dumps
+archived into the new internal bucket, then on Daniel's word (09:35Z) a 1-day expire-all lifecycle rule on each — the empty buckets go on 2026-11-01.
+Log: `docs/changes/2026-10-31-phase3.md`._
 
 ## 2026-10-31 — HK1: PK1's transitional pieces out, the backup's page size (code + one migration)
 _The Atlas-only alias routes `/api/account/atlas-key` and `/atlas-balance` are gone (the client reads `/api/account/keys` and
