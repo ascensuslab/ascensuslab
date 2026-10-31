@@ -4,11 +4,13 @@
    50% 25% on --m-tile, the body 10 12 12 with gap 7, the name 14 px 600, the line 12 px muted, the last line 11.5 px muted.
    Added for the door alone: the grid never shrinks in .sd's fixed-height column (flex none); the body fills the card and
    the last line sits at its foot (the four "takes" lines level when one line wraps); the wrapping line's line-height 1.4;
-   the Carousel's slide dots over the picture (SR1's values — white over a photo, the same in both themes). The door's
-   padding, header, Continue and Recent runs stay studio.css's (.sd …); studio.css's .sd-tiles / .sd-tile* rules are dead
-   from here, removed in a later commit. Imported by app/(app)/studio/page.tsx next to studio.css (not by StudioDoor.tsx:
-   the studio golden imports that module under tsx, which cannot load a .css file). Daniel 2026-10-31 "keep it consistent":
-   the grid is the Characters tab's — five columns, the fifth cell empty — so a card is the same size there and here. */
+   the Carousel's slide dots over the picture (SR1's values — white over a photo, the same in both themes); Wan's and
+   Seedance's logo before the name (16 px, gap 7, colour marks — the same in dark; the name's text keeps the ellipsis).
+   The door's padding, header, Continue and Recent runs stay studio.css's (.sd …); studio.css's .sd-tiles / .sd-tile*
+   rules are dead from here, removed in a later commit. Imported by app/(app)/studio/page.tsx next to studio.css (not by
+   StudioDoor.tsx: the studio golden imports that module under tsx, which cannot load a .css file). Daniel 2026-10-31
+   "keep it consistent": the grid is the Characters tab's — five columns, the fifth cell empty — so a card is the same size
+   there and here. */
 .sd-cards{flex:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
 .sd-card{display:flex;flex-direction:column;border-radius:2px;overflow:hidden;background:var(--m-glass);cursor:pointer;color:inherit;text-decoration:none}
 .sd-card:hover{background:var(--m-glass-2)}
@@ -19,7 +21,9 @@
 .sd-card .dots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.5)}
 .sd-card .dots i:first-child{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.4)}
 .sd-card .body{flex:1;padding:10px 12px 12px;display:flex;flex-direction:column;gap:7px}
-.sd-card .name{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sd-card .name{display:flex;align-items:center;gap:7px;min-width:0;font-size:14px;font-weight:600}
+.sd-card .name .t{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sd-card .name .mark{width:16px;height:16px;object-fit:contain;flex:none}
 .sd-card .line{font-size:12px;line-height:1.4;color:var(--m-mute)}
 .sd-card .last{margin-top:auto;font-size:11.5px;color:var(--m-mute)}
 

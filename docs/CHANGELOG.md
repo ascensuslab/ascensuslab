@@ -1,5 +1,11 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-10-31 ~22:20Z — Studio round 11, SR1b follow-up: the Wan 3.0 and Seedance 2.5 cards carry their model's mark
+_Daniel: "make it more clear that this is Seedance, Wan — add icons … like the logos we have in Playground, a small logo on the
+card"; his pick B of three mocked placements: the mark 16 px inline before the name (Wan's own mark; ByteDance's for Seedance —
+the Playground pictures' logos, lobe-icons MIT, `public/studio/marks/`). Image and Carousel carry none. studio:ui 343/343 · tsc 0 ·
+lint 0 · walk 0 console errors (1440 light + dark)._
+
 ## 2026-10-31 ~20:40Z — Studio round 11, SR1b: the front door's tiles are Characters cards
 _Daniel: "I like the layout … just make the cards look like the character cards" → the four tiles take `.ch-card`'s clothes
 (the picture on top, 3:4 cover, the name · the line · the "takes" words under it, radius 2, glass, 2 px gaps), in the

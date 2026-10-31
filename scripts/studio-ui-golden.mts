@@ -247,6 +247,14 @@ section("SR1 the front door (tiles · Continue · Recent runs), the mode row");
     /class="go"/.test(door), readFileSync("src/app/(app)/studio/page.tsx", "utf8").includes('import "@/components/studio/door/door.css";'),
     /(^|[{;\s])--[a-z0-9-]+\s*:/m.test(readFileSync("src/components/studio/door/door.css", "utf8")),
   ], [true, ["/studio/wan", "/studio/seedance", "/studio/image", "/studio/carousel"], 4, 1, true, 3, true, 8, 1, true, 1, false, true, false]);
+  // SR1b (Daniel 2026-10-31: "add icons for Seedance and Wan … a small logo on the card"): the model's logo before the name
+  const markOf = (p: string) => {
+    const m = door.match(new RegExp(`data-tile="${p}"[^>]*>(?:(?!</a>)[\\s\\S])*?<span class="name">(?:<img class="mark" src="([^"]+)" alt="" draggable="false"/>)?<span class="t">`));
+    return m ? (m[1] ?? "none") : null; // null = the card's name not found
+  };
+  check("SR1b the marks: Wan 3.0 and Seedance 2.5 carry their logo before the name (public/studio/marks/), Image and Carousel none", [
+    DV.DOOR_TILES.map((t) => t.mark ?? null), DV.DOOR_TILES.map((t) => markOf(t.path)), DV.DOOR_TILES.filter((t) => t.mark).map((t) => existsSync(`public${t.mark}`)),
+  ], [["/studio/marks/wan.png", "/studio/marks/seedance.svg", null, null], ["/studio/marks/wan.png", "/studio/marks/seedance.svg", "none", "none"], [true, true]]);
   check("SR1 the door empty (§2.3 / §2.4 verbatim) and while reading (no empty words yet, no jump)", [
     text(empty).includes("Nothing in progress. Each mode keeps a draft of what you were making until you start over."), text(empty).includes("Runs you start in the Studio line up here, newest first."), text(empty).includes("One draft per mode"),
     count(reading, /class="sd-wait"/), /Nothing in progress|line up here/.test(text(reading)),

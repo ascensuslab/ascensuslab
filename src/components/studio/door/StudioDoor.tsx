@@ -10,6 +10,7 @@
 // SR1b (2026-10-31, Daniel: "make the cards look like the character cards"): each tile is a Characters card — the picture
 // on top (3:4), the name, the line, the "takes" line under it; no chevron (the whole card is the link). Its look is
 // door/door.css (the .ch-card values copied), loaded by app/(app)/studio/page.tsx; the layout around it is studio.css's.
+// Wan 3.0 and Seedance 2.5 carry their model's logo, 16 px, before the name (Daniel 2026-10-31; doorView's `mark`).
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -54,7 +55,13 @@ export function DoorView({ rows, runs }: { rows: ContinueRow[] | null; runs: Rec
               )}
             </span>
             <span className="body">
-              <span className="name">{t.name}</span>
+              <span className="name">
+                {t.mark && (
+                  // eslint-disable-next-line @next/next/no-img-element -- the model's logo from public/studio/marks/, 16 px, drawn as is
+                  <img className="mark" src={t.mark} alt="" draggable={false} />
+                )}
+                <span className="t">{t.name}</span>
+              </span>
               <span className="line">{t.line}</span>
               <span className="last">{t.takes}</span>
             </span>

@@ -85,17 +85,21 @@ export const MODE_ROW_COPY = {
 } as const;
 
 // ── the tiles (§2.2) ─────────────────────────────────────────────────────────────────────────────────────────────────
-export type DoorTile = { path: StudioPath; href: string; name: string; line: string; takes: string; picture: string; dots: number };
-const tile = (path: StudioPath, line: string, takes: string, dots = 0): DoorTile => ({
-  path, href: `/studio/${path}`, name: MODE_NAMES[path], line, takes, picture: `/studio/door/${path}.webp`, dots,
+/** `mark` (SR1b, Daniel 2026-10-31: "add icons for Seedance and Wan … a small logo on the card"): the model's logo, 16 px
+ *  before the name — public/studio/marks/ (wan.png = the Playground's Wan mark at 64 px; seedance.svg = lobe-icons'
+ *  bytedance-color, MIT — scripts/models-pictures/logos/ATTRIBUTION.md). Image and Carousel have none. */
+export type DoorTile = { path: StudioPath; href: string; name: string; line: string; takes: string; picture: string; dots: number; mark?: string };
+const tile = (path: StudioPath, line: string, takes: string, extra: { dots?: number; mark?: string } = {}): DoorTile => ({
+  path, href: `/studio/${path}`, name: MODE_NAMES[path], line, takes, picture: `/studio/door/${path}.webp`, dots: extra.dots ?? 0,
+  ...(extra.mark ? { mark: extra.mark } : {}),
 });
 export const DOOR_TILES: readonly DoorTile[] = [
-  tile("wan", "Copy a reel. She does what the woman in the clip does.", "From a reel, up to 14 s"),
+  tile("wan", "Copy a reel. She does what the woman in the clip does.", "From a reel, up to 14 s", { mark: "/studio/marks/wan.png" }),
   // BRIEF decision 3: the drawn "1 template · Cooking reel" would be false until the template exists
-  tile("seedance", "Make an original from a template.", "Up to 30 s"),
+  tile("seedance", "Make an original from a template.", "Up to 30 s", { mark: "/studio/marks/seedance.svg" }),
   tile("image", "Put her in a photo.", "From a photo · Qwen 2.1 swap"),
   // the 4 slide dots on its picture (6 px, the first white, the rest 50 %)
-  tile("carousel", "Her version of a post.", "From a post’s slides", 4),
+  tile("carousel", "Her version of a post.", "From a post’s slides", { dots: 4 }),
 ];
 
 // ── the times ────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -255,3 +255,9 @@ dead `.sd-tiles` / `.sd-tile*` rules removed (20 lines, nothing else); `scripts/
 **Gates.** tsc 0 · lint 0 errors · `studio:ui-golden` 342/342. **Repin:** the "SR1 the door rendered" case's tiles regex
 `class="sd-tile"` → `class="sd-card"` (the expected hrefs unchanged), plus three pins in the same case: no chevron on a tile,
 door.css imported by the door's route, door.css defines no token.
+
+**The marks** (Daniel: "add icons for Seedance and Wan … a small logo on the card", placement B): Wan 3.0 and Seedance 2.5
+show their model's logo, 16 px, before the name (`doorView` `DoorTile.mark`; `public/studio/marks/wan.png` = the Playground's
+Wan mark shrunk to 64 × 64 with sharp, `seedance.svg` = lobe-icons' `bytedance-color.svg`, MIT — see
+`scripts/models-pictures/logos/ATTRIBUTION.md`); Image and Carousel none; the name's text keeps its ellipsis. No repin;
+one new pin ("SR1b the marks") — `studio:ui-golden` 343/343.
