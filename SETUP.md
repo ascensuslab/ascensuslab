@@ -102,7 +102,7 @@ ascensuslab.com + ascensusapp.com. Its values live in `.env.staging` + `.env.sta
 > the old `r2_paid`; the old account then bills nothing after the Images bundle closes on 2026-11-27.
 > **DONE 11:20Z — the old buckets are deleted** (R2 ran the expire rule within 40 min; Daniel reaffirmed "delete … the data is not important, the
 > website is"; the last 26 objects + both buckets deleted by API, `r2_paid` cancelled). The old account holds nothing and bills nothing after
-> 2026-11-27. The website's offline backup: `~/Backups/ascensuslab/` (a git bundle of all history + tags, the Realstagram source zip at
+> 2026-11-27. The website's offline backup: `/Volumes/SSD 1TB/Backups/ascensuslab/` (Daniel's external SSD; checksums verified; a README inside; the small files also in the SSD backup folder) (a git bundle of all history + tags, the Realstagram source zip at
 > c717f79, the untracked design folders). What remains of Phase 3 is dated: 2026-11-13 (D+14).
 > **LIVE CHECKS PASSED 07:42–07:58Z** (driven by Fable in Daniel's Chrome on his word — "Can you do them through the browser, please?" — on the
 > admin account; ≈ $0.27 in all): Wan 3.0 text-to-video 480p 5 s on the Atlas key ($0.20; a Playground run through the engine, the clip in

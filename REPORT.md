@@ -14,7 +14,7 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
 - **In flight (Fable / BACKEND session):** **PHASE 3 essentially DONE 2026-10-31** (`docs/changes/2026-10-31-phase3.md`): the realstagram.ai
   registration moved to the Ascensus Lab account (~08:09Z), its zone active there (08:17Z), `storage.realstagram.ai` bound to the `ascensuslab`
   bucket (08:19Z), **the two old buckets deleted on Daniel's word (11:20Z)**, the old account's R2 + Images subscriptions ending 2026-11-27 — the
-  old account holds nothing. The website's offline backup is in `~/Backups/ascensuslab/` (git bundle of all history + tags, the Realstagram
+  old account holds nothing. The website's offline backup is in `/Volumes/SSD 1TB/Backups/ascensuslab/` (Daniel's external SSD; checksums verified; a README inside; the small files also in the SSD backup folder) (git bundle of all history + tags, the Realstagram
   source at c717f79, the design folders). LEFT, dated: **2026-11-13 (D+14)** — the old domain → 308 for everything (Adam's push must point at the
   new host first), `LEGACY_APP_HOSTS` dropped, `r2relay` + the migration tokens deleted. NEXT on Daniel's word: Adam's onboarding as a full
   co-owner + the GitHub organisation (the goal: one storage — Adam's apps write trending media straight into the `ascensuslab` bucket).

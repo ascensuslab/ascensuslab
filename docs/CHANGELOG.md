@@ -22,7 +22,7 @@ all on the new host and the new bucket. **The realstagram.ai registration moved 
 08:17Z; `storage.realstagram.ai` bound to the new bucket 08:19Z**. The old buckets: dry-run listing by key = a perfect mirror, the 94 unique old dumps
 archived into the new internal bucket, then on Daniel's word (09:35Z, reaffirmed 11:15Z: "the data is not important, the website is") **both old
 buckets deleted (11:20Z)** and the old account's R2 subscription cancelled — the old Cloudflare account holds nothing and bills nothing after
-2026-11-27. The website's offline backup: `~/Backups/ascensuslab/` (git bundle of all history + tags, the Realstagram source at c717f79). Log:
+2026-11-27. The website's offline backup: `/Volumes/SSD 1TB/Backups/ascensuslab/` (Daniel's external SSD; checksums verified; a README inside; the small files also in the SSD backup folder) (git bundle of all history + tags, the Realstagram source at c717f79). Log:
 `docs/changes/2026-10-31-phase3.md`._
 
 ## 2026-10-31 — HK1: PK1's transitional pieces out, the backup's page size (code + one migration)
