@@ -95,6 +95,10 @@ ascensuslab.com + ascensusapp.com. Its values live in `.env.staging` + `.env.sta
 > 308s browser paths to the new host and serves the machine paths (DNS-only records to Vercel, unchanged by the move; Vercel's two domains stay
 > verified). LEFT in Phase 3: the two old buckets (a dry-run listing by key, then Daniel's word — the only objects nowhere else are four old dump
 > folders), D+14 = 2026-11-13 (the old domain → 308 for everything, `LEGACY_APP_HOSTS` dropped, `r2relay` + the migration tokens deleted).
+> **Dry-run listing done 09:15Z** (`opus5-changes/2026-10-31-phase3/`): the main bucket is a perfect mirror (122,314 / 165.48 GB, 0 missing, 0
+> differs); the internal bucket's 94 files that existed only there (old dumps, 55.8 MB) were archived into `ascensuslab-internal/archive/…`, sizes
+> verified. The two old buckets now hold nothing unique; their deletion waits for Daniel's word (proposed: a 1-day expire-all lifecycle rule, then
+> delete the empty buckets).
 > **LIVE CHECKS PASSED 07:42–07:58Z** (driven by Fable in Daniel's Chrome on his word — "Can you do them through the browser, please?" — on the
 > admin account; ≈ $0.27 in all): Wan 3.0 text-to-video 480p 5 s on the Atlas key ($0.20; a Playground run through the engine, the clip in
 > `ascensuslab` on the new host), Gemini 3.8 Flash on the OpenRouter key ($0.0018), a Studio face swap on the RunPod key + endpoint ($0.064; Prepare's

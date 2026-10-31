@@ -14,7 +14,8 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
 - **In flight (Fable / BACKEND session):** **PHASE 3 — the registration MOVED 2026-10-31 ~08:09Z, the zone active in the Ascensus Lab account
   08:17Z, `storage.realstagram.ai` bound to the `ascensuslab` bucket 08:19Z** (`docs/changes/2026-10-31-phase3.md`; the old account's zone is `moved`,
   its registrar list empty; the old host still 308s browsers and serves the machine paths). The copy is verified complete (three passes); the old
-  $5 Images bundle ends 2026-11-27. LEFT: the two old buckets — dry-run listing by key, then Daniel's word, then `r2_paid` there ends; D+14 =
+  $5 Images bundle ends 2026-11-27. LEFT: the two old buckets — the dry-run listing is DONE (a perfect mirror; the 94 unique old dumps archived into the new internal bucket), **waiting for
+  Daniel's word to delete**, then `r2_paid` there ends; D+14 =
   2026-11-13: the old domain → 308 for everything, `LEGACY_APP_HOSTS` dropped, `r2relay` + the migration tokens deleted. Then Adam / the GitHub org.
 - **Two orchestrator sessions in this folder since 2026-10-31** (Daniel): **BACKEND** (this one: infrastructure, the switch, migrations,
   accounts, the Action, Adam's onboarding) and **new features** (`ascensus-02`: product slices). Both follow `docs/WORKING_TOGETHER.md`; each
