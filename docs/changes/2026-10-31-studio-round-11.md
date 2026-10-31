@@ -249,8 +249,9 @@ Carousel keeps its 4 slide dots. Every word, href and `data-tile` is unchanged.
 
 **Files.** `door/StudioDoor.tsx` (the tiles' markup: `sd-cards` / `sd-card`, `.pic` + `.body`), NEW `door/door.css` (the
 values copied from characters.css, not imported), `app/(app)/studio/page.tsx` (imports door.css next to studio.css — not
-from StudioDoor.tsx, because the studio golden imports that module under tsx, which cannot load CSS). studio.css untouched:
-its `.sd-tiles` / `.sd-tile*` rules are dead now and go in a later commit.
+from StudioDoor.tsx, because the studio golden imports that module under tsx, which cannot load CSS). studio.css: the
+dead `.sd-tiles` / `.sd-tile*` rules removed (20 lines, nothing else); `scripts/studio-ui-golden.mts`.
 
-**Gates.** tsc 0 · lint 0 errors · `studio:ui-golden` 341/342 — one repin pending (the "SR1 the door rendered" case's tiles
-regex: `class="sd-tile"` → `class="sd-card"`, the expected hrefs unchanged), applied after wave 2 is committed.
+**Gates.** tsc 0 · lint 0 errors · `studio:ui-golden` 342/342. **Repin:** the "SR1 the door rendered" case's tiles regex
+`class="sd-tile"` → `class="sd-card"` (the expected hrefs unchanged), plus three pins in the same case: no chevron on a tile,
+door.css imported by the door's route, door.css defines no token.

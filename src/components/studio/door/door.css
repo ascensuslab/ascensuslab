@@ -1,0 +1,33 @@
+/* The Studio's front door — its four tiles as the Characters cards (round 11, slice SR1b, 2026-10-31 — Daniel: "make the
+   cards look like the character cards", the door's layout kept). The values are characters.css's .ch-grid / .ch-card
+   (copied, not imported; the phone block too): radius 2, --m-glass (hover --m-glass-2), the picture on top 3:4 cover at
+   50% 25% on --m-tile, the body 10 12 12 with gap 7, the name 14 px 600, the line 12 px muted, the last line 11.5 px muted.
+   Added for the door alone: the grid never shrinks in .sd's fixed-height column (flex none); the body fills the card and
+   the last line sits at its foot (the four "takes" lines level when one line wraps); the wrapping line's line-height 1.4;
+   the Carousel's slide dots over the picture (SR1's values — white over a photo, the same in both themes). The door's
+   padding, header, Continue and Recent runs stay studio.css's (.sd …); studio.css's .sd-tiles / .sd-tile* rules are dead
+   from here, removed in a later commit. Imported by app/(app)/studio/page.tsx next to studio.css (not by StudioDoor.tsx:
+   the studio golden imports that module under tsx, which cannot load a .css file). Daniel 2026-10-31 "keep it consistent":
+   the grid is the Characters tab's — five columns, the fifth cell empty — so a card is the same size there and here. */
+.sd-cards{flex:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
+.sd-card{display:flex;flex-direction:column;border-radius:2px;overflow:hidden;background:var(--m-glass);cursor:pointer;color:inherit;text-decoration:none}
+.sd-card:hover{background:var(--m-glass-2)}
+.sd-card:focus-visible{position:relative;z-index:1;outline:2px solid var(--m-ink);outline-offset:2px}
+.sd-card .pic{position:relative;display:block;aspect-ratio:3/4;overflow:hidden;background:var(--m-tile)}
+.sd-card .pic img{width:100%;height:100%;object-fit:cover;object-position:50% 25%;display:block}
+.sd-card .dots{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:5px}
+.sd-card .dots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.5)}
+.sd-card .dots i:first-child{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.4)}
+.sd-card .body{flex:1;padding:10px 12px 12px;display:flex;flex-direction:column;gap:7px}
+.sd-card .name{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sd-card .line{font-size:12px;line-height:1.4;color:var(--m-mute)}
+.sd-card .last{margin-top:auto;font-size:11.5px;color:var(--m-mute)}
+
+/* the phone (characters.css's phone block: 2 across, the body 10 10 12 gap 4, 15 / 13 / 12.5 px) */
+@media (max-width:700px){
+  .sd-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sd-card .body{padding:10px 10px 12px;gap:4px}
+  .sd-card .name{font-size:15px}
+  .sd-card .line{font-size:13px}
+  .sd-card .last{font-size:12.5px}
+}

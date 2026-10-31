@@ -1,5 +1,12 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-10-31 ~20:40Z — Studio round 11, SR1b: the front door's tiles are Characters cards
+_Daniel: "I like the layout … just make the cards look like the character cards" → the four tiles take `.ch-card`'s clothes
+(the picture on top, 3:4 cover, the name · the line · the "takes" words under it, radius 2, glass, 2 px gaps), in the
+Characters tab's five-column grid (the fifth cell empty — "keep it consistent"), the layout otherwise unchanged (Continue and
+Recent runs under; 2 across on the phone). The old tile styles removed. studio:ui 342/342 · wan 7/7 · tsc 0 · lint 0 ·
+walk 0 console errors. Log: `docs/changes/2026-10-31-studio-round-11.md` (SR1b)._
+
 ## 2026-10-31 ~21:30Z — Studio round 11, wave 2: the set bars per the rule, the Trending/Saved panel, Wan 3.0 bulk
 _SR3: Trending's, Saved's and the profile library's set bars follow RULE-actions — a selection pill (select all · `n selected` ·
 clear), a tools pill of icon buttons with full-word tooltips and counts (`Download 7 originals`, `Copy 7 ids`, `Save to a

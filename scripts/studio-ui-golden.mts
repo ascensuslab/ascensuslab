@@ -238,11 +238,15 @@ section("SR1 the front door (tiles · Continue · Recent runs), the mode row");
   const empty = renderToStaticMarkup(h(DoorView as never, { rows: [], runs: [] } as never));
   const reading = renderToStaticMarkup(h(DoorView as never, { rows: null, runs: null } as never));
   RENDERS.push({ name: "door", html: door }, { name: "door empty", html: empty });
+  // SR1b REPIN (Daniel 2026-10-31): the tiles are Characters cards — class sd-card; + no chevron on a tile, door/door.css loaded
+  // by the door's route (not by StudioDoor.tsx: tsx cannot load CSS), door.css defines no token of its own
   check("SR1 the door rendered (§2.1–2.4): the h1 + its line; the 4 tiles → their paths with their pictures, the Carousel's 4 dots; Continue's rows + One draft per mode; the 8 runs (the running one spins), All in History", [
-    /<h1>Studio<\/h1><span>One thing at a time, by hand\. Pick what to make\.<\/span>/.test(door), [...door.matchAll(/class="sd-tile" data-tile="(\w+)" href="([^"]+)"|href="([^"]+)" class="sd-tile" data-tile="(\w+)"/g)].map((m) => m[2] ?? m[3]),
+    /<h1>Studio<\/h1><span>One thing at a time, by hand\. Pick what to make\.<\/span>/.test(door), [...door.matchAll(/class="sd-card" data-tile="(\w+)" href="([^"]+)"|href="([^"]+)" class="sd-card" data-tile="(\w+)"/g)].map((m) => m[2] ?? m[3]),
     count(door, /<img src="\/studio\/door\/\w+\.webp" alt=""\/>/), count(door, /<span class="dots" aria-hidden="true"><i><\/i><i><\/i><i><\/i><i><\/i><\/span>/), text(door).includes("One draft per mode"), count(door, /data-continue="/), text(door).includes("Wan 3.0 · From Trending · @lena.moves"),
     count(door, /data-run="/), count(door, /class="spin"/), /href="\/history"[^>]*>All in History<|>All in History</.test(door), count(door, /title="Wan 3\.0 · run 0001 · Open the run"/),
-  ], [true, ["/studio/wan", "/studio/seedance", "/studio/image", "/studio/carousel"], 4, 1, true, 3, true, 8, 1, true, 1]);
+    /class="go"/.test(door), readFileSync("src/app/(app)/studio/page.tsx", "utf8").includes('import "@/components/studio/door/door.css";'),
+    /(^|[{;\s])--[a-z0-9-]+\s*:/m.test(readFileSync("src/components/studio/door/door.css", "utf8")),
+  ], [true, ["/studio/wan", "/studio/seedance", "/studio/image", "/studio/carousel"], 4, 1, true, 3, true, 8, 1, true, 1, false, true, false]);
   check("SR1 the door empty (§2.3 / §2.4 verbatim) and while reading (no empty words yet, no jump)", [
     text(empty).includes("Nothing in progress. Each mode keeps a draft of what you were making until you start over."), text(empty).includes("Runs you start in the Studio line up here, newest first."), text(empty).includes("One draft per mode"),
     count(reading, /class="sd-wait"/), /Nothing in progress|line up here/.test(text(reading)),

@@ -6,7 +6,10 @@
 // localStorage drafts, read after mount) and Recent runs (GET /api/workflows/runs?limit=40 → the Studio's kinds, prepared
 // runs left out, newest 8; thumbs from fetchRunThumbs; a running one blurred with a spinner, re-read every 20 s while one
 // runs). The words and the rules are doorView.ts (pure — the golden renders <DoorView/> from given rows). Phone (≤ 700):
-// one column of tiles, the sections stacked, the runs 4 across (not drawn — round 10's phone rules, CHANGES §9).
+// the tiles 2 across, the sections stacked, the runs 4 across (not drawn — round 10's phone rules, CHANGES §9).
+// SR1b (2026-10-31, Daniel: "make the cards look like the character cards"): each tile is a Characters card — the picture
+// on top (3:4), the name, the line, the "takes" line under it; no chevron (the whole card is the link). Its look is
+// door/door.css (the .ch-card values copied), loaded by app/(app)/studio/page.tsx; the layout around it is studio.css's.
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -36,11 +39,11 @@ export function DoorView({ rows, runs }: { rows: ContinueRow[] | null; runs: Rec
         <h1>{DOOR_COPY.title}</h1>
         <span>{DOOR_COPY.sub}</span>
       </header>
-      <nav className="sd-tiles" aria-label={DOOR_COPY.tilesLabel}>
+      <nav className="sd-cards" aria-label={DOOR_COPY.tilesLabel}>
         {DOOR_TILES.map((t) => (
-          <Link key={t.path} href={t.href} className="sd-tile" data-tile={t.path}>
+          <Link key={t.path} href={t.href} className="sd-card" data-tile={t.path}>
             <span className="pic">
-              {/* eslint-disable-next-line @next/next/no-img-element -- a fixed 9:16 still from public/, drawn as is */}
+              {/* eslint-disable-next-line @next/next/no-img-element -- a fixed 9:16 still from public/, shown 3:4 (cover) */}
               <img src={t.picture} alt="" />
               {t.dots > 0 && (
                 <span className="dots" aria-hidden="true">
@@ -50,16 +53,10 @@ export function DoorView({ rows, runs }: { rows: ContinueRow[] | null; runs: Rec
                 </span>
               )}
             </span>
-            <span className="tx">
-              <span className="nm">{t.name}</span>
-              <span className="ln">{t.line}</span>
-              <span className="sp" />
-              <span className="ft">
-                <span className="tk">{t.takes}</span>
-                <span className="go">
-                  <Chevron />
-                </span>
-              </span>
+            <span className="body">
+              <span className="name">{t.name}</span>
+              <span className="line">{t.line}</span>
+              <span className="last">{t.takes}</span>
             </span>
           </Link>
         ))}

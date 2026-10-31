@@ -12,6 +12,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import StudioDoor from "@/components/studio/door/StudioDoor";
 import { legacyStudioHref } from "@/components/studio/studioView";
 import "@/components/studio/studio.css";
+import "@/components/studio/door/door.css";
 
 function Door() {
   const sp = useSearchParams();
