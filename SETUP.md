@@ -141,6 +141,12 @@ ascensuslab.com + ascensusapp.com. Its values live in `.env.staging` + `.env.sta
 9. DNS records come later: Vercel's (step 4) and Resend's (step 6).
 
 ## 2. GitHub — the repository (Daniel's personal account `workordie`, $0 for now)
+> **MOVED 2026-10-31 ~13:45Z (Fable, by API, on Daniel's word):** the repository now lives in the GitHub ORGANISATION `ascensuslab`
+> (`github.com/ascensuslab/ascensuslab`; Free plan; Daniel = `workordie` its owner; made by Daniel at 13:38Z, "My personal account").
+> `POST /repos/workordie/ascensuslab/transfer` → 202, landed in 5 s; the 4 Actions secrets + the variable, Actions enabled, the
+> collaborators and the old URL's redirect verified; this folder's remote re-pointed. Why: Adam contributes from his OWN GitHub account as
+> an organisation Owner (the goal of 2026-10-31). Next: a test account rehearses the member push → the Action deploys; then Adam's
+> invite. Log: `docs/changes/2026-10-31-github-org.md`. The steps below are the 2026-10-30 history.
 Why personal: Vercel's Hobby plan deploys a user's private repository but NOT a private repository owned by a GitHub
 organization (that needs Vercel Pro), and on Hobby only the team owner's commits deploy. Realstagram runs exactly this way.
 1. **New repository** under `workordie`: `ascensuslab`, **private**, empty (no README).
