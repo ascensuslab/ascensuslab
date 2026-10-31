@@ -1,7 +1,7 @@
 # Ascensus Lab — Project Report / START HERE
 
 **Current state (2026-10-31 midday).** Ascensus Lab = Realstagram renamed IN PLACE (Daniel, 2026-10-30: "a full rebranding, keep all my
-subscriptions"); the backup is the tag `realstagram-final` (c717f79). **LIVE = 3f375c4 on www.ascensuslab.com (PC1 — the logo-based model cards, 2026-10-31 09:45Z, run 41189844574, etag flipped, prod check 7/7; before it 9c40f3d HK1, 2026-10-30 23:17Z; PV1 637b245 at 22:24Z with the
+subscriptions"); the backup is the tag `realstagram-final` (c717f79). **LIVE = 9033b63 on www.ascensuslab.com (PC1's follow-up — the provider disc 168 px, Wan's own mark — 2026-10-31 10:37Z, run 41193341329, etag flipped, prod check 7/7; it went out inside BACKEND's REPORT commit, which swept the features session's staged files — see WORKING_TOGETHER "two sessions, one machine"; before it 3f375c4 PC1 09:45Z; before it 9c40f3d HK1, 2026-10-30 23:17Z; PV1 637b245 at 22:24Z with the
 Phase-2 env; PK1 143a4a1 at 20:24Z; the switch's Phase 1 at ~18:12Z). STORAGE = `storage.ascensuslab.com` on the Ascensus Lab Cloudflare
 account since 2026-10-30 ~22:40Z (Phase 2 of the switch: 165.5 GB / 122,314 objects copied by Super Slurper and verified by count + size per
 prefix, the 65,038 stored URLs rewritten, the RunPod swap templates re-pointed, the nightly dump in `ascensuslab-internal`); PHASE 2b DONE ~23:01Z: client sign-in = `<name>@clients.ascensuslab.com` (3 accounts moved, check 7/7).** www.realstagram.ai
@@ -22,7 +22,7 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   provider's mark in a disc, the input → output strip; Daniel's pick D; the rule model → developer × family → family → the old chain; the manifest
   generated; his own designs replace files by name). Decision recorded: the provider's MARK is shown in the pictures — supersedes the 2026-10-07
   "provider never shown" rule for the pictures only; the UI's strings still never name one (models golden §G; the AN1 gate's 3-line exemption).
-  Follow-up READY on his word (Daniel: "router doesn't have one. WAN image."): the provider disc 168 px, the Wan models on the developer slug
+  Follow-up LIVE in 9033b63 (Daniel: "router doesn't have one. WAN image."; pushed inside BACKEND's commit before his word — the content was fully gated): the provider disc 168 px, the Wan models on the developer slug
   `wan` with Wan's own mark (6 files; 176 in all); models:page 321 · brand 52 · walk 20/20. `docs/changes/2026-10-31-playground-cards.md`.
   Parked on his words ("the Workflows tab is such a mess, I never use it"): hide it or rebuild it as linear recipes — ask first.
 - **Two orchestrator sessions in this folder since 2026-10-31** (Daniel): **BACKEND** (this one: infrastructure, the switch, migrations,

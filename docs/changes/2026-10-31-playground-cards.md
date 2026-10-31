@@ -74,4 +74,7 @@ golden's "no file under public/models names a provider" and §G caught it); the 
 52 · generator 178 × unchanged on a second run · walk 20/20. Fable's note: for a change of this size, two agents were overkill — small
 tweaks are Fable's own edits from here (Daniel: "why do we need two agents for this?").
 
+**Follow-up shipped.** In 9033b63 (BACKEND's REPORT commit swept the features session's staged files — one checkout, one index; fully
+gated beforehand); Action run 41193341329 green 2026-10-31 10:37Z; the etag flipped; prod check 7/7; `wan__reference-to-video.webp` serves.
+
 **Migration?** No.
