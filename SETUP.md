@@ -84,6 +84,8 @@ ascensuslab.com + ascensusapp.com. Its values live in `.env.staging` + `.env.sta
 > stored-images allowance + $0.50 per 1,000 unique transformations beyond the free 5,000). Fable's 2026-10-30 answer "no Images subscription
 > needed on the new account" was WRONG. FIX = the Images Paid plan on the Ascensus Lab account — a purchase, so Daniel's word ("buy": Fable
 > subscribes by API) or his click (dashboard → Ascensus Lab → Images → Plans). The free quota resets each calendar month; the app needs far more.
+> **FIXED ~07:40Z:** Daniel bought the Images + Stream Starter Bundle ($5 / month; $1 per 2,000 unique transformations beyond 5,000) on the
+> Ascensus Lab account; five never-requested thumbnail widths answer 200; the check is green on both storage hosts.
 
 ## 0. Already done (2026-10-30)
 - The clone, no remote (`git remote -v` is empty until step 2).

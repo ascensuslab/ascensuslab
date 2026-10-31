@@ -25,11 +25,10 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
 - **In flight (Adam):** — (onboarding on Daniel's word: Daniel, 2026-10-31, wants a GitHub ORGANISATION — made from his login, the repo
   transferred in, Adam a member from his own account — or, simpler, Adam as a collaborator on `workordie/ascensuslab`; then the invites, his
   agent, the feed's push target → the new host).
-- **BLOCKING, DANIEL (found 2026-10-31 ~07:15Z): the Images Paid plan on the Ascensus Lab Cloudflare account.** The free 5,000 unique
-  transformations / month are exhausted → new thumbnails answer 429 (error 9422) and the app loads the full originals instead — the real cause of
-  the 2026-10-30 slowness (the cold cache and WEUR were secondary). It is the $5 / month product the old account had (+ $0.50 per 1,000 unique
-  transformations beyond 5,000). Daniel's word "buy" → Fable subscribes by API; or his click: dashboard → Ascensus Lab → Images → Plans.
-  Fable's 2026-10-30 "nothing to buy" was wrong. SETUP.md status has the detail.
+- **Thumbnails fixed 2026-10-31 ~07:40Z:** Daniel bought the Images + Stream Starter Bundle ($5 / month, the old account's product) on the
+  Ascensus Lab account → new thumbnail variants answer 200 again (five never-requested widths checked; `phase3-landing.py check` green on both
+  hosts). The free 5,000-transformations quota had been exhausted (429 / 9422 → the app loaded originals): the real cause of the 2026-10-30
+  slowness. SETUP.md status has the detail.
 - Open: **the Playground card pictures** — Daniel designs one picture per capability family (input → output in the square); the brief:
   https://claude.ai/artifact/SzC1gbtpkZo3dBQuQJdwTf (2026-10-31); the code slice (public files + the pick rule in `catalogView.ts`) follows
   the files, in the features session. Daniel's live checks (a Wan run from a Playground model page, a Gemini call on /playground/llm, a swap); his OpenRouter + RunPod keys in
