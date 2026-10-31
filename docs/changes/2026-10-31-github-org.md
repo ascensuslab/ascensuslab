@@ -13,14 +13,17 @@ belongs to my personal account" (Fable's advice: the only difference is the bill
   `workordie` stays admin. The old URL redirects (clone / fetch / push) — never re-create a repo at `workordie/ascensuslab`, that kills the
   redirect. This folder's `origin` re-pointed to `git@github.com:ascensuslab/ascensuslab.git` (one checkout serves both sessions).
 - Docs: `CLAUDE.md` (the code home), `SETUP.md` §2 (status), `REPORT.md` (Adam's line), this log, CHANGELOG.
-- **The first push from the new home is this commit** — the Action must deploy it (verified in the log line below).
+- **The proof the deploy path survived: run 41207336726** (`workflow_dispatch` on 44b3e22, 13:50–13:54Z, both jobs green; Vercel's production
+  deployment 44b3e22 now reads `ascensuslab/ascensuslab`). The docs-only commit itself started NO run — by design: the workflow's
+  `paths-ignore` skips `docs/**`, `*.md`, `supabase/**`, `scripts/ops/**` (so none of today's "Docs only" pushes ever deployed; a
+  docs-only push is never the test). Lesson kept here.
 
 **Facts for later.** A Free organisation: private repos with unlimited collaborators; NO branch protection on private repos (same as the
 personal Free plan today — both push to `main`, the Action deploys); Actions on private repos are metered as a $12/month included
 allowance (≈ 5 ¢ per deploy run → ≈ 250 runs/month; runs stop at the limit until it is raised). GitHub Team ($4/user/month) if protection
 is ever wanted.
 
-**Next (the rehearsal, Daniel's test account standing in for Adam).** Daniel creates the account (Fable never creates accounts) → Fable
-invites it as an organisation **Owner** (the role Adam gets) → Daniel accepts, makes a classic PAT (`repo`, `workflow`) → `GITHUB_TOKEN_TEST`
-in `.env.fable` → Fable clones with it into the scratchpad, pushes a docs-only commit as that user → the Action deploys it (the proof that a
-member's push reaches production) → the account is removed or kept as the template. Then Adam's real invite.
+**Adam invited (13:55Z).** Daniel: "we will skip the test account step, his real github is adammgmtt" → `PUT /orgs/ascensuslab/memberships/adammgmtt
+{"role":"admin"}` → the invitation is pending (role admin = organisation **Owner**, exactly Daniel's standing). Adam accepts it from his own
+account (github.com/ascensuslab, or the e-mail); his agent then uses HIS personal access token (`repo`, `workflow`) — nothing of Daniel's.
+The rehearsal with a test account was skipped on Daniel's word; the dispatch run above is the deploy-path proof.

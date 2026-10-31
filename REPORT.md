@@ -33,11 +33,12 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   accounts, the Action, Adam's onboarding) and **new features** (`ascensus-02`: product slices). Both follow `docs/WORKING_TOGETHER.md`; each
   keeps its own In-flight line here; BACKEND holds port 3005, features 3006; one `next build` at a time (they message each other first);
   every migration goes through BACKEND.
-- **In flight (Adam):** the GitHub ORGANISATION `ascensuslab` exists (Daniel, 2026-10-31 13:38Z) and `ascensuslab/ascensuslab` is the repo's home
-  since ~13:45Z (transferred by API; secrets, variables, Actions kept; the old URL redirects; `docs/changes/2026-10-31-github-org.md`). NEXT: Daniel's
-  test account (stands in for Adam) → invited as Owner → a docs-only push from it → the Action deploys (the rehearsal); then Adam's real invite
-  (his GitHub username + e-mail), Supabase org Owner, Cloudflare Super Admin, Trigger member, the `adam` app account, `.env.local` out of band,
-  the feed's push target → the new host (before 2026-11-13).
+- **In flight (Adam):** the GitHub ORGANISATION `ascensuslab` exists (Daniel, 2026-10-31 13:38Z); `ascensuslab/ascensuslab` is the repo's home
+  since ~13:45Z (transferred by API; secrets, variables, Actions kept; the old URL redirects); the deploy path proven from the new home by run
+  41207336726 (13:54Z, both jobs green). **`adammgmtt` invited as organisation Owner 13:55Z (pending his accept)** — the test-account rehearsal
+  skipped on Daniel's word. `docs/changes/2026-10-31-github-org.md`. NEXT: his accept → his own PAT for his agent → `.env.local` + the service
+  tokens out of band (Daniel: "give him all the API tokens" — dedicated per-service tokens recommended, see the log); Cloudflare account member
+  (Super Admin) needs his e-mail; the feed's push target → the new host (before 2026-11-13).
 - **Thumbnails fixed 2026-10-31 ~07:40Z:** Daniel bought the Images + Stream Starter Bundle ($5 / month, the old account's product) on the
   Ascensus Lab account → new thumbnail variants answer 200 again (five never-requested widths checked; `phase3-landing.py check` green on both
   hosts). The free 5,000-transformations quota had been exhausted (429 / 9422 → the app loaded originals): the real cause of the 2026-10-30

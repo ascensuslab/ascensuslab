@@ -3,8 +3,8 @@
 ## 2026-10-31 ~13:50Z — The repository moved into the GitHub organisation `ascensuslab` (Adam's onboarding, step 1)
 _Daniel made the organisation (Free, "my personal account"); Fable transferred `workordie/ascensuslab` → `ascensuslab/ascensuslab` by API (202,
 landed in 5 s): the 4 Actions secrets, the variable, Actions and the collaborators kept, the old URL redirects, this folder's remote re-pointed.
-This commit is the first push from the new home — its Action run is the proof the deploy path survived. Next: the test-account rehearsal of a
-member's push, then Adam's invite as Owner. Docs only. Log: `docs/changes/2026-10-31-github-org.md`._
+A docs-only push starts no run (`paths-ignore`), so the deploy path was proven by a manual dispatch: run 41207336726, 13:54Z, both jobs green,
+Vercel's deployment from `ascensuslab/ascensuslab`. `adammgmtt` invited as organisation Owner 13:55Z (Daniel skipped the test-account rehearsal). Docs only. Log: `docs/changes/2026-10-31-github-org.md`._
 
 ## 2026-10-31 ~13:40Z — RT1: Trending goes live (a Realtime ring from the webhook; the open page refreshes in ~2 s)
 _Daniel: "is there a reason the sync is not 100% instant?" → the store already was (Adam's push → our row, median 3.8 s over 593 items);
