@@ -310,7 +310,10 @@ const ALLOW: { file: string; re: RegExp; why: string }[] = [
 // ── D. the provider gate (AN1) ─────────────────────────────────────────────────────────────────────────────────────
 // The pattern is the one line allowed to spell the names. Its OpenRouter ids ("<vendor>/claude-…", "~<vendor>/claude-…") are
 // stripped from a line before it is tested in the curated list and the goldens; a line of the LLM catalog snapshot is
-// allowed when it is one catalog entry whose id is such an id (the vendor's name and model names ride along).
+// allowed when it is one catalog entry whose id is such an id (the vendor's name and model names ride along). PC1 part 2
+// (2026-10-31, Daniel: logo-based cards): the vendor's MARK is a label of an OpenRouter model's maker, like the ids — its
+// vendored file under scripts/models-pictures/logos/, the ATTRIBUTION.md line naming it, and the generated manifest's one
+// slug line ("<vendor>__<family>",) are allowed; nothing else (no code, no table, no key).
 const PROVIDER_RE = /anthropic|haiku|ANTHROPIC_API_KEY/i;
 {
   // the vendor's id on OpenRouter is the pattern's first word (so no other line spells it)
@@ -320,6 +323,11 @@ const PROVIDER_RE = /anthropic|haiku|ANTHROPIC_API_KEY/i;
   const SNAPSHOT = "src/lib/workflows/llm.snapshot.json";
   const STRIPPED = (rel: string) => rel === "src/lib/workflows/llm-curated.json" || /^scripts\/[a-z0-9-]+-golden\.mts$/.test(rel);
   const SELF = (rel: string, t: string) => rel === "scripts/brand-golden.mts" && /^const PROVIDER_RE = /.test(t);
+  // PC1 part 2: the vendor's mark (the file, its attribution line, its manifest slug) — the header says why
+  const MARK = (rel: string, t: string) =>
+    rel === `scripts/models-pictures/logos/${VENDOR}.svg` ||
+    rel === "scripts/models-pictures/logos/ATTRIBUTION.md" ||
+    (rel === "src/components/playground/modelPictures.ts" && new RegExp(`^"${VENDOR}__[a-z0-9-]+",$`).test(t));
   const BINARY = /\.(png|jpe?g|webp|gif|avif|heic|mp4|mov|webm|mp3|m4a|wav|ico|woff2?|ttf|zip|gz)$/i;
   const files: string[] = [];
   const walk = (dir: string) => {
@@ -333,13 +341,14 @@ const PROVIDER_RE = /anthropic|haiku|ANTHROPIC_API_KEY/i;
   walk(join(ROOT, "scripts"));
   files.push(join(ROOT, "package.json"));
   const offenders: string[] = [];
-  const allowed = { snapshot: 0, ids: 0, self: 0 };
+  const allowed = { snapshot: 0, ids: 0, self: 0, marks: 0 };
   for (const abs of files) {
     const rel = relative(ROOT, abs);
     readFileSync(abs, "utf8").split("\n").forEach((line, i) => {
       if (!PROVIDER_RE.test(line)) return;
       const t = line.trim();
       if (SELF(rel, t)) return void allowed.self++;
+      if (MARK(rel, t)) return void allowed.marks++;
       if (rel === SNAPSHOT) {
         let id = "";
         try {
@@ -353,7 +362,7 @@ const PROVIDER_RE = /anthropic|haiku|ANTHROPIC_API_KEY/i;
       offenders.push(`${rel}:${i + 1}: ${t.slice(0, 200)}`);
     });
   }
-  console.log(`  (provider gate: ${files.length} files; allowed: ${allowed.snapshot} catalog entries, ${allowed.ids} lines with OpenRouter ids, ${allowed.self} the pattern; ${offenders.length} elsewhere)`);
+  console.log(`  (provider gate: ${files.length} files; allowed: ${allowed.snapshot} catalog entries, ${allowed.ids} lines with OpenRouter ids, ${allowed.self} the pattern, ${allowed.marks} the vendor's mark (PC1); ${offenders.length} elsewhere)`);
   for (const o of offenders) console.log(`  OFFENDER ${o}`);
   check("D no line of src/**, scripts/** or package.json names the provider, its small model or its key (OpenRouter's ids aside)", offenders, []);
   check("D the dependency is gone from package.json and the lockfile", [

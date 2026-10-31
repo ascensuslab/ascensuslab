@@ -32,12 +32,15 @@
 //     runs, the Studio). Every row is on the user's own key ("· your key"; the app bills nothing since PK1). The filters
 //     add the providers, JSON answers, Free and a search (the Others head); the counts add the providers and Text out. The
 //     app's own list (appModels.ts) is gone: the GPU worker and the chat models are rows like any other.
+//   PC1 (2026-10-31 — Daniel: "show the input and output right in the cards"): a row's picture = the model's designed file,
+//     else its family's (pictureOf — /models/<slug>.webp, the manifest modelPictures.ts), else the still → the cover.
 
 import type { AnyEntry, CatalogEntry, GpuEntry, LlmEntry, PriceRow } from "@/lib/models/types";
 import { BRAND, ownModelPrefix, ownModelRest } from "@/lib/brand";
 import { fmtRate, unitWord, vendorName } from "@/components/models/modelsView";
 import { PROVIDER_IDS, type ProviderId } from "@/lib/providers";
 import importantJson from "@/lib/models/important.json";
+import { MODEL_PICTURE_SET } from "./modelPictures";
 
 // ── the copy (README §4; ModelCatalog.dc.html) ───────────────────────────────────────────────────────────────────────
 export const CAT_COPY = {
@@ -338,8 +341,11 @@ export type CatRow = {
   cap: Capability;
   price: TilePrice;
   used: number;
-  /** the picture: the account's still made with this model, else the model's own cover; null = none (audio: a waveform) */
+  /** the picture (PC1): the model's designed file, else its family's (/models/<slug>.webp); else the account's still made
+   *  with this model, else the model's own cover; null = none (audio: a waveform; a chat model, the worker: a glyph) */
   picture: string | null;
+  /** PC1: the picture is a local designed / family file under public/models/ (drawn as it is: no thumb, no Referer rule) */
+  designed: boolean;
   /** the picture is the account's own (a video's still goes through VideoStill) */
   own: boolean;
   video: boolean;
@@ -403,68 +409,153 @@ export function filterCounts(rows: readonly (Pick<CatRow, "cap"> & Partial<Pick<
   return { ins, outs, providers, json, free };
 }
 
+// ── PC1 (2026-10-31): the cards' pictures ───────────────────────────────────────────────────────────────────────────
+// One picture per family ("input → output", the agency's own art) so the catalogue reads as one system; a model may get its
+// own file later (Daniel's designs drop in under the same names). The manifest is generated from the folder, so the
+// client never probes for a 404 (scripts/models-pictures.mts writes it; docs/MODELS.md "The cards' pictures").
+/** the family a row's picture is drawn for: a chat model → "chat", the GPU worker → "face-swap", else its capability's
+ *  words lower-cased, spaces → "-" ("Text to image" → "text-to-image", "Image to 3D" → "image-to-3d") */
+export function familySlugOf(row: Pick<CatRow, "kind" | "cap">): string {
+  if (row.kind === "llm") return "chat";
+  if (row.kind === "gpu") return "face-swap";
+  return row.cap.cap.toLowerCase().replace(/ /g, "-");
+}
+/** a model's own file name: its row key lower-cased, every character outside [a-z0-9.] → "-", the runs collapsed, the
+ *  ends trimmed ("llm:google/gemini-3.8-flash" → "llm-google-gemini-3.8-flash") */
+export const modelSlugOf = (rowId: string): string => rowId.toLowerCase().replace(/[^a-z0-9.]+/g, "-").replace(/^-+|-+$/g, "");
+// PC1 part 2 (2026-10-31 — Daniel: "add the logo of the provider … the actual model provider … make like a logo based
+// cards"): a card's hero is its developer's logo; the generator (scripts/models-pictures.mts) imports these two slug functions.
+/** the developer words that name one maker several ways → its canonical slug (BRIEF-2's table: the logo file is chosen by
+ *  the generator) */
+const DEVELOPER_ALIAS: Readonly<Record<string, string>> = {
+  "bytedance-seed": "bytedance",
+  // BytePlus is ByteDance's cloud brand (the logo set has no BytePlus mark)
+  byteplus: "bytedance",
+  mistralai: "mistral",
+  spacexai: "xai",
+  "x-ai": "xai",
+  moonshotai: "moonshot",
+  "z-ai": "zai",
+  "arcee-ai": "arcee",
+  liquidai: "liquid",
+  rekaai: "reka",
+  kwaivgi: "kling",
+  kuaishou: "kling",
+  ltx: "lightricks",
+  "ltx-2-3-quality": "lightricks",
+  "meshy-v7": "meshy",
+  "tripo-h3-1": "tripo",
+  "krea-2-turbo": "krea",
+  "qwen-image-3-0": "qwen",
+  "qwen-image-3-0-pro": "qwen",
+  "hidream-o1-1-5": "hidream",
+  nousresearch: "nous",
+  inclusionai: "inclusionai",
+  // the catalog's vendor word "Sync.so" (the company is Sync)
+  "sync-so": "sync",
+};
+const slugWords = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+/** a row's developer word (CatRow.developer: "ByteDance Seed", "MistralAI", "Kuaishou", the brand's name …) → the maker's
+ *  canonical slug: lower case, every run outside [a-z0-9] → "-", trimmed, then the aliases; the brand's own name (the
+ *  provider's own models, shown as the app's) → "ascensus-lab" */
+export function developerSlugOf(developer: string): string {
+  const s = slugWords(developer);
+  if (s === slugWords(BRAND.name)) return "ascensus-lab";
+  return DEVELOPER_ALIAS[s] ?? s;
+}
+/** the developer × family file: "<developer>__<family>" (two underscores — modelSlugOf never makes one) */
+export const vendorFamilySlugOf = (row: Pick<CatRow, "developer" | "kind" | "cap">): string => `${developerSlugOf(row.developer)}__${familySlugOf(row)}`;
+/** a slug has a file under public/models/ — the generated manifest (modelPictures.ts), never the network */
+export const hasModelPicture = (slug: string): boolean => MODEL_PICTURE_SET.has(slug);
+export const modelPictureUrl = (slug: string): string => `/models/${slug}.webp`;
+/** The designed picture: the model's own file, else its developer × family file (part 2), else its family's; null = none
+ *  (the row falls back to today's chain — the account's still, then the cover). `has` = which slugs have a file (the
+ *  golden passes any set). */
+export function pictureOf(row: Pick<CatRow, "id" | "kind" | "cap" | "developer">, has: (slug: string) => boolean = hasModelPicture): string | null {
+  for (const slug of [modelSlugOf(row.id), vendorFamilySlugOf(row), familySlugOf(row)]) if (has(slug)) return modelPictureUrl(slug);
+  return null;
+}
+
 /** what a row's mapper needs beside the entry: the account's use, its stills, the media catalog's twins */
 export type RowCtx = {
   used?: ReadonlyMap<string, number>;
   stills?: ReadonlyMap<string, { url: string; video: boolean }>;
+  /** PC1: which picture slugs have a file under public/models/ (absent = the manifest, hasModelPicture) */
+  hasPicture?: (slug: string) => boolean;
   /** groupKeyOf → how many media entries share it (the model name without its version words) */
   groupSize?: ReadonlyMap<string, number>;
   /** twinKeyOf → how many media entries share it (the "for" line) */
   twins?: ReadonlyMap<string, number>;
 };
-/** a media model (Atlas Cloud) as a row: the account's newest still, else its cover; an audio model has none (a waveform) */
+/** a media model (Atlas Cloud) as a row: PC1 its designed / family picture; else the account's newest still, else its
+ *  cover; an audio model without a file has none (a waveform) */
 export function mediaRowOf(e: CatalogEntry, ctx: RowCtx = {}): CatRow {
   const still = ctx.stills?.get(e.id) ?? null;
   const audio = e.kind === "audio";
+  const cap = capabilityOf(e);
+  const developer = developerOf(e);
+  // PC1: a designed / family picture wins over the account's still (the account's results live on the model page)
+  const designed = pictureOf({ id: e.id, kind: e.kind, cap, developer }, ctx.hasPicture);
+  const own = !designed && !audio && !!still;
   return {
     id: e.id,
     shownId: displayIdOf(e),
     href: modelHref(e),
     name: modelNameOf(e, (ctx.groupSize?.get(groupKeyOf(e.id)) ?? 0) > 1),
-    cap: capabilityOf(e),
+    cap,
     price: priceOf(e),
     used: ctx.used?.get(e.id) ?? 0,
-    picture: audio ? null : (still?.url ?? e.coverUrl ?? null),
-    own: !audio && !!still,
-    video: !audio && !!still?.video,
+    picture: designed ?? (audio ? null : (still?.url ?? e.coverUrl ?? null)),
+    designed: !!designed,
+    own,
+    video: own && !!still?.video,
     forLine: forLineOf(e, ctx.twins ?? new Map()),
     external: false,
     // every media model is Atlas Cloud's (catalog.ts sets it at load — a snapshot entry read as is has none)
     provider: "atlas",
     kind: e.kind,
-    developer: developerOf(e),
+    developer,
     usedKey: e.id,
   };
 }
-/** PV1: a chat model (OpenRouter) as a row — its page /playground/llm/<id>, the text glyph (no picture), the per-1M
- *  price, its curated note as the line under its name, its facts */
+/** PV1: a chat model (OpenRouter) as a row — its page /playground/llm/<id>, PC1 the chat family's picture (none → the text
+ *  glyph), the per-1M price, its curated note as the line under its name, its facts */
 export function llmRowOf(e: LlmEntry, ctx: RowCtx = {}): CatRow {
+  const cap = llmCapabilityOf(e);
+  const developer = e.vendor || BRAND.name;
+  const designed = pictureOf({ id: e.id, kind: "llm", cap, developer }, ctx.hasPicture);
   return {
     id: e.id,
     shownId: e.modelId,
     href: llmHref(e.modelId),
     name: e.name,
-    cap: llmCapabilityOf(e),
+    cap,
     price: llmPriceOf(e),
     used: ctx.used?.get(e.modelId) ?? 0,
-    picture: null,
+    picture: designed,
+    designed: !!designed,
     own: false,
     video: false,
     forLine: e.curated?.note ?? null,
     external: false,
     provider: "openrouter",
     kind: "llm",
-    developer: e.vendor || BRAND.name,
+    developer,
     usedKey: e.modelId,
     llm: { context: e.context, json: e.structuredOutputs, free: e.free, inPerM: e.pricing.prompt, outPerM: e.pricing.completion },
   };
 }
 /** the GPU workers' one line (what it is for) */
 const GPU_FOR: Readonly<Record<string, string>> = { "qwen21-bfs": "puts your character into a photo" };
-/** PV1 (was AR4's appRowOf): a GPU worker (RunPod) as a row — its tile opens where it runs (the Studio's Image), the
- *  account's newest swap as its still, one picture's estimate, the used badge by "worker:<id>" */
+/** PV1 (was AR4's appRowOf): a GPU worker (RunPod) as a row — its tile opens where it runs (the Studio's Image), PC1 the
+ *  face swap's picture (none → the account's newest swap as its still, else a glyph), one picture's estimate, the used
+ *  badge by "worker:<id>" */
 export function gpuRowOf(e: GpuEntry, ctx: RowCtx = {}): CatRow {
   const still = ctx.stills?.get(e.id) ?? null;
+  // "Face swap · Qwen 2.1" → "Qwen" (the model's maker)
+  const developer = e.name.split(" · ").pop()?.split(" ")[0] || BRAND.name;
+  const designed = pictureOf({ id: e.id, kind: "gpu", cap: GPU_CAPABILITY, developer }, ctx.hasPicture);
+  const own = !designed && !!still;
   return {
     id: e.id,
     shownId: e.workerId,
@@ -473,15 +564,15 @@ export function gpuRowOf(e: GpuEntry, ctx: RowCtx = {}): CatRow {
     cap: GPU_CAPABILITY,
     price: gpuPriceOf(e),
     used: ctx.used?.get(e.id) ?? 0,
-    picture: still?.url ?? null,
-    own: !!still,
-    video: !!still?.video,
+    picture: designed ?? still?.url ?? null,
+    designed: !!designed,
+    own,
+    video: own && !!still?.video,
     forLine: GPU_FOR[e.workerId] ?? null,
     external: true,
     provider: "runpod",
     kind: "gpu",
-    // "Face swap · Qwen 2.1" → "Qwen" (the model's maker)
-    developer: e.name.split(" · ").pop()?.split(" ")[0] || BRAND.name,
+    developer,
     usedKey: e.id,
   };
 }
@@ -494,17 +585,23 @@ export function rowOf(e: AnyEntry, ctx: RowCtx = {}): CatRow {
 
 /** The catalogue's rows: the used models first (most used first), then the curated set in its order (PV1: the media
  *  curation, then the curated seven chat models — the curated list's ids), then the rest in the list's order. The
- *  picture: the account's newest still made with the model (`stills`), else its cover; an audio model has none (its
- *  tile is a waveform), a chat model neither (its glyph). */
+ *  picture (PC1): the model's designed file, else its family's (pictureOf over `hasPicture`, the manifest by default);
+ *  else the account's newest still made with the model (`stills` — the safety net for a family without a file), else its
+ *  cover; an audio model then has none (its tile is a waveform), a chat model neither (its glyph). */
 export function catalogRows(
   all: readonly AnyEntry[],
-  opts: { used?: ReadonlyMap<string, number>; stills?: ReadonlyMap<string, { url: string; video: boolean }>; curatedOrder?: readonly string[] } = {},
+  opts: {
+    used?: ReadonlyMap<string, number>;
+    stills?: ReadonlyMap<string, { url: string; video: boolean }>;
+    curatedOrder?: readonly string[];
+    hasPicture?: (slug: string) => boolean;
+  } = {},
 ): CatRow[] {
   const rank = new Map((opts.curatedOrder ?? []).map((id, i) => [id, i]));
   const media = all.filter((e): e is CatalogEntry => e.kind === "video" || e.kind === "image" || e.kind === "audio");
   const groupSize = new Map<string, number>();
   for (const e of media) groupSize.set(groupKeyOf(e.id), (groupSize.get(groupKeyOf(e.id)) ?? 0) + 1);
-  const ctx: RowCtx = { used: opts.used, stills: opts.stills, groupSize, twins: twinCountsOf(media) };
+  const ctx: RowCtx = { used: opts.used, stills: opts.stills, hasPicture: opts.hasPicture, groupSize, twins: twinCountsOf(media) };
   const rows = all.map((e, i) => ({ row: rowOf(e, ctx), i }));
   const curatedRank = (id: string) => rank.get(id) ?? Number.POSITIVE_INFINITY;
   rows.sort((a, b) => b.row.used - a.row.used || curatedRank(a.row.id) - curatedRank(b.row.id) || a.i - b.i);

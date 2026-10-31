@@ -12,8 +12,11 @@
 // Price, Used in). NO search box (README §4: the strip's field does it). The view and size persist on this device.
 // Phone: the Workflows | Models switch in the strip, one sideways row of 36 px toggles, the meta row with Clear (only
 // while a filter is on), two cards across (no list, no − / +).
-// The picture: the account's newest still made with the model (its own outputs), else the model's own cover; an audio
-// model is a waveform on --m-btn. The provider is never named (the ids read "realstagram/…" for its own models).
+// The picture (PC1, 2026-10-31 — Daniel: "show the input and output right in the cards"): the model's designed file, else
+// its family's (public/models/<slug>.webp — catalogView.pictureOf over the generated manifest modelPictures.ts), drawn as
+// it is; else the account's newest still made with the model (its own outputs), else the model's own cover; with none, an
+// audio model is a waveform on --m-btn, a chat model / the GPU worker its output's glyph. The provider is never named (the
+// ids read "realstagram/…" for its own models).
 // AR4 (2026-10-24 — Daniel: "display a couple that are important to us and then have others listed as others … maybe add
 // some to the favorites and they are displayed first"): the grid / list in three sections — Favourites (the user's own ★,
 // the order starred), the important set (src/lib/models/important.json, with the app's own Qwen 2.1 BFS and Gemini 3.8
@@ -34,7 +37,8 @@
 // title "Served by OpenRouter"); the rail adds a Provider group (one row per provider, with counts) and, while any
 // language model is in play, "Language models" (JSON answers · Free); the Others head carries a search box (desktop and
 // phone — a word filters every section and shows the matching Others). A chat model's tile opens /playground/llm/<id>
-// (its text glyph: no picture); the face swap's opens the Studio (`external`). The app's own list (appModels.ts) is gone.
+// (PC1: the chat family's picture; its text glyph without one); the face swap's opens the Studio (`external`). The app's
+// own list (appModels.ts) is gone.
 
 import Link from "next/link";
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -88,9 +92,14 @@ function Icon({ d, size, stroke = 1.9, className, style }: { d: string; size: nu
   );
 }
 
-/** the tile's picture (the account's still through thumbUrl / VideoStill; the cover as it is) */
+/** the tile's picture: PC1 a designed / family file as it is (our own square: no thumb, no Referer rule, never hidden);
+ *  else the account's still through thumbUrl / VideoStill, the cover as it is */
 function Picture({ r }: { r: CatRow }) {
   const [gone, setGone] = useState(false);
+  if (r.designed && r.picture) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img className="pg-pic designed" src={r.picture} alt="" loading="lazy" decoding="async" draggable={false} />;
+  }
   if (!r.picture && (r.external || r.kind === "llm")) {
     // a chat model (text) or the GPU worker with no still of the account's yet: its output's glyph
     return (

@@ -1,5 +1,16 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-10-31 ~09:22Z — PC1: the Playground's model cards, logo-based (the features session's first slice)
+_Daniel: "we need to have a unified system to display the models … show the input and output right in the cards already", then "make like a logo
+based cards" and, of five layouts, "Go with D". Every card's picture is now a generated 1024² WebP: the model maker's logo as the hero (55 marks vendored
+from the MIT set `@lobehub/icons-static-svg@1.101.0`, RunPod's from runpod.io; 19 one-model developers get a monogram; BytePlus carries the ByteDance
+mark), the serving provider's mark in a small disc (Atlas Cloud · OpenRouter · RunPod — his word supersedes the 2026-10-07 "provider never shown" rule for
+the pictures only; the UI's strings still never name one), and the family's input → output drawing as a strip. The rule in `catalogView.ts`: the model's
+own file → its developer × family file → its family file → the old chain (the account's still, the cover); a designed picture always wins over the
+account's still; the client reads a generated manifest, never probes. 170 files (2.5 MB) by `npm run models:pictures` (sharp over hand-written SVG, no
+new dependency), which never overwrites a file it did not write — Daniel's own designs replace ours by name. Gates: models:page 290 → 317, brand 52/52,
+build clean, a signed-in walk 20/20 at 1440 light + dark and 390. Log: `docs/changes/2026-10-31-playground-cards.md`._
+
 ## 2026-10-31 ~07:00Z — PHASE 3 STARTED: realstagram.ai pre-created in the Ascensus Lab account; the old spend winding down (config only)
 _On Daniel's word a day after Phase 2. The zone `realstagram.ai` exists PENDING in the new account with the old zone's DNS, settings, Image
 Transformations and the storage cache/nosniff rules; the third verification pass found the copy complete; the old account's $5 Images bundle is

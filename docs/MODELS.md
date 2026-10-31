@@ -772,3 +772,103 @@ chip / the key words) · `workflows:routes-golden` 269 → 292 (F′ — run-def
 `workflows:catalog-golden` 50 → 55 (E — llmEstimate.ts; G — llmEntryOf) · `editor:ui-golden` 805 → 813 (N) · `runs:ui-golden`
 116 → 117 · `history:ui-golden` 89 → 90 · `feed:ui-golden` 285 → 286 · repins in `workflows:nodes-golden` (282), `quote:golden`
 (80), `mcp:notes-golden` (48 — 92 tools) · `wan:golden` 7/7.
+
+## The cards' pictures (PC1, 2026-10-31)
+Daniel, 2026-10-31: "in the playground, there's like weird images … we need to have a unified system to display the models …
+some images are taken from Atlas and some are just placeholders … mostly what I'm looking for is to show the input and output
+right in the cards already." He designs the final pictures himself (the Claude doc "Playground model cards — design brief",
+2026-10-31); this slice makes the catalogue one system today with generated family pictures and takes his WebPs later with no
+code round — his files replace ours under the same names. Log: `docs/changes/2026-10-31-playground-cards.md` (+
+`opus5-changes/2026-10-31-playground-cards/`, untracked).
+
+**The rule** (pure, `catalogView.ts`, golden-pinned): a row's `picture` = the model's own file `/models/<modelSlug>.webp` if one
+exists → else (part 2, below) its developer × family file `/models/<developer>__<family>.webp` → else its family's
+`/models/<familySlug>.webp` → else today's chain (the account's newest still made with the model → the model's cover → none: an
+audio model's waveform, a chat model's / the worker's glyph). `pictureOf(row, has)` is the designed steps (`has` = which slugs
+have a file; the golden passes any set); `mediaRowOf` / `llmRowOf` / `gpuRowOf` apply it first and
+fall back to the chain (`catalogRows`' `stills` stays — the safety net for a family without a file). A designed or family picture
+ALWAYS wins over the account's own still (the account's results live on the model page). `CatRow.designed` = the picture is a
+local file under `public/models/`; `own` / `video` keep their meaning for the chain (the account's still; a clip's still through
+VideoStill). Twins share their family's picture. Stills only (no animated pictures).
+
+**The slugs** (`catalogView.ts`; the generator names its files the same way):
+- `familySlugOf(row)`: a chat model → `chat`; the GPU worker → `face-swap`; else the capability's words lower-cased, spaces →
+  `-` ("Text to image" → `text-to-image`, "Image to 3D" → `image-to-3d`, "Upscale video" → `upscale-video`).
+- `modelSlugOf(rowId)`: the row key lower-cased, every character outside `[a-z0-9.]` → `-`, the runs collapsed, the ends
+  trimmed — `alibaba/wan-3.0-prime/reference-to-video` → `alibaba-wan-3.0-prime-reference-to-video`, `llm:google/gemini-3.8-flash`
+  → `llm-google-gemini-3.8-flash`, `worker:qwen21-bfs` → `worker-qwen21-bfs`. The 789 rows give 789 distinct slugs, none a
+  family's. **The provider's own 30 models** (`atlascloud/…`) take no per-model file: one would carry the provider's name in its
+  path (the product never names it — the golden's §G); their developer × family file (`ascensus-lab__…`, part 2) serves them.
+- **The 16 families** (the catalog's 14 media families + chat + face-swap): `audio-to-text` 2 · `audio-to-video` 7 · `chat` 375 ·
+  `face-swap` 1 · `image-to-3d` 10 · `image-to-image` 76 · `image-to-video` 113 · `reference-to-video` 30 · `text-to-3d` 4 ·
+  `text-to-audio` 14 · `text-to-image` 65 · `text-to-video` 65 · `upscale-image` 2 · `upscale-video` 3 · `video-to-text` 1 ·
+  `video-to-video` 21. A catalog sync that brings a new capability fails the golden's family check → one new picture.
+
+**The manifest** — no 404 probing: `src/components/playground/modelPictures.ts` (GENERATED — `MODEL_PICTURES`, the slugs of every
+`public/models/*.webp`, sorted; `MODEL_PICTURE_SET`) is what the client reads (`hasModelPicture`, the default `has`); it never asks
+the network whether a file exists. The middleware's matcher skips `.webp`, so the files are served untouched (no thumb transform,
+no Referer rule — `Catalog.tsx` draws `<img class="pg-pic designed">` as is; `.pg-pic.designed` centres the square source, the
+22 % crop stays for the account's portrait stills). The list view's 36 px thumb is the same file.
+
+**The pictures' rules** (the designer brief's "File rules"): square 1024 × 1024 WebP, ≤ 80 KB, no transparency needed, the content
+inside an 8 % safe margin (82 px), its own background that works on the light AND the dark tile (no pure white or pure black
+fields), legible at 36 px. One recurring subject, one palette, one direction (input LEFT, output RIGHT as the hero, the same
+arrow on every card). No vendor marketing art; no Atlas hotlink once a family file exists. (Part 2 puts two marks in the
+picture — the developer's and the serving provider's — on Daniel's word; see below.)
+
+**Daniel's file replaces ours:** drop `public/models/<slug>.webp` (a family's name replaces its generated picture; a model's slug
+adds a picture for that one model), then run `npm run models:pictures` (`scripts/models-pictures.mts`) to refresh the manifest.
+The generator never overwrites a file it did not write: `public/models/manifest.json` records the sha256 of every file it wrote;
+a file whose bytes differ from its record (or that has none) is a designed file — kept and reported ("designed (kept)"). A
+per-model file shows only once the manifest lists it (the run above); a family file swapped in place needs no manifest change
+(its slug is already listed). Commit the WebP and the regenerated `modelPictures.ts` together; the deploy serves them.
+
+**Nothing else on the card changed**: the caption (icons → capability words), the name, the "for" line, the price with "your key",
+the provider badge, the used count, the ★, the hover. No database change; the model page is untouched.
+
+### Part 2 — the logos (2026-10-31)
+Daniel, 2026-10-31, after seeing the 16 family pictures: "I like the SVGs, but can you add the logo of the provider? So it needs to
+be Atlas logo, and it also then needs to be like the actual model provider. So Atlas, Byte Plus, or what else, like OpenAI for
+ChatGPT, and like Qwen, and you gotta find the actual logos of these companies and make like a logo based cards." Brief:
+`opus5-changes/2026-10-31-playground-cards/BRIEF-2.md`.
+
+**Two marks per card:** the **developer's** logo (who made the model — OpenAI, Qwen, Google, ByteDance, Kling …) is the HERO; the
+**serving provider's** mark (Atlas Cloud · OpenRouter · RunPod — `chat` → OpenRouter, `face-swap` → RunPod, else Atlas Cloud) sits
+small in a disc top-right; the input → output drawing stays as a strip along the foot. The 16 family files stay (re-rendered with
+the strip and the provider mark, their hero the drawing) — the fallback for a catalog sync that brings a developer with no file yet.
+
+**The logos' source and licence:** `@lobehub/icons-static-svg@1.101.0` (MIT; the set Atlas Cloud's own site serves its vendor
+icons from), the needed SVGs vendored byte for byte under `scripts/models-pictures/logos/` with its `ATTRIBUTION.md` — never
+under `public/` (no served path names a provider). The marks are their owners' trademarks, used to say who made / serves a
+model. A `-color` file where the set has one, else the mono file in the ink. Stand-ins: BytePlus → the ByteDance mark (BytePlus
+is ByteDance's cloud brand; the set has no BytePlus mark); Amazon → the Bedrock mark; the provider's own models
+(`atlascloud/…`, shown as the app's) → the app's own mark. **The monogram** (no logo file — always a mark): the developer word's
+initials (the first letter of its first two words: "TheDrummer" → "T", "Nex AGI" → "NA"), ink, weight 700, in a thin ring.
+
+**The rule's new step** (`catalogView.ts`; the generator imports the two functions — one table, no copy):
+`developerSlugOf(developer)` — the row's developer word (`CatRow.developer`: a media model's `vendorName(vendor)`, a chat model's
+vendor, the worker's maker, the brand's name for the provider's own models) lower-cased, every run outside `[a-z0-9]` → `-`,
+trimmed, then the aliases (`bytedance-seed` / `byteplus` → `bytedance` · `mistralai` → `mistral` · `spacexai` / `x-ai` → `xai` ·
+`moonshotai` → `moonshot` · `z-ai` → `zai` · `arcee-ai` → `arcee` · `liquidai` → `liquid` · `rekaai` → `reka` · `kwaivgi` /
+`kuaishou` → `kling` · `ltx` / `ltx-2-3-quality` → `lightricks` · `meshy-v7` → `meshy` · `tripo-h3-1` → `tripo` · `krea-2-turbo` →
+`krea` · `qwen-image-3-0(-pro)` → `qwen` · `hidream-o1-1-5` → `hidream` · `nousresearch` → `nous` · `sync-so` → `sync` · the
+brand's name → `ascensus-lab`). `vendorFamilySlugOf(row)` = `<developer>__<family>` (two underscores: a model slug never has one).
+`pictureOf`: the model's own file → **the developer × family file** → the family's → null (then the chain). Over the one catalog
+the 789 rows land on 73 developer slugs — 54 with a logo, 19 drawn as a monogram (youchuan, hi3d, veed, hidream, z-image,
+thinking-machines, sao10k, thedrummer, undi95, gryphe, mancer, anthracite-org, apodex, unbiased, prismml, meituan, nex-agi,
+inference-net, writer) — and on 154 developer × family pairs: the generator writes one file per pair (≈ 170 files with the
+families), and every row resolves to its pair's file.
+
+**What this supersedes and what it does not:** for the PICTURES only, the old rule "the provider is never shown" gives way — the
+provider's mark is pixels inside a WebP (Daniel's word, 2026-10-31). The product's STRINGS still never name a provider (the
+golden's §G stands: the badge, the Provider filter, the crumb chip and the missing key's words are the only places), no file
+under `public/models/` is named after one, and the logo sources live under `scripts/`.
+
+**Gates:** `models:page-golden` 290 → 317 (PC — the slugs on the brief's examples, `developerSlugOf` on its aliases and the brand,
+`vendorFamilySlugOf`, the rule's order on any set (model → developer × family → family → still → cover), the 789 rows on the table's
+73 developer slugs, the 154 pairs, every row on its developer × family file, the 16 families and their sizes, the model slugs
+distinct and never a family's, the manifest sorted / unique / its bytes / every family and pair in it / = the
+`public/models/*.webp` listing, every file 1024 × 1024 ≤ 80 KB (80 × 1024 bytes), no file named after a provider, the
+middleware's `.webp` skip, the grid / list / phone drawing `/models/<dev>__<fam>.webp` as is; repins — H's pictures, waveform,
+VideoStill and cover-Referer checks (today's chain now read on the same rows with no file), J3's swap still, J7's glyph, K4's chat
+row) · `models:golden` 164 · `wan:golden` 7/7.

@@ -49,6 +49,9 @@
 .pg-tile:hover{background:var(--m-glass-2)}
 .pg-tile .media{display:block;aspect-ratio:1/1;position:relative;overflow:hidden;background:var(--m-tile)}
 .pg-pic,.pg-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 22%;display:block}
+/* PC1 (2026-10-31): a designed / family picture is a square source in a square tile — centred (the 22 % is for the
+   account's portrait stills) */
+.pg-pic.designed{object-position:50% 50%}
 .pg-tile .used{position:absolute;left:7px;top:7px;height:20px;padding:0 6px;border-radius:3px;background:rgba(0,0,0,.55);color:#fff;
   font-size:10.5px;font-weight:600;display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
 .pg-wave{position:absolute;inset:0;background:var(--m-btn);display:flex;align-items:center;gap:3px;padding:0 16%}

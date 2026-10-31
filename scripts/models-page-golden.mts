@@ -47,9 +47,17 @@
 //      LLM page (step 5): llmPageFields on Gemini 3.8 Flash and a text-only model (from llmShapeFor — the node's own
 //      ports), panelOf on them, llmEstimateLine / llmEstimateUsd, llmBlockedReasons, llmDefinition + the form's inputs
 //      through presets.ts, llmTryOf, textFacts, stageText, TextStage / TextTryTile and LlmModelPage's first paint rendered
+//   PC PC1 (2026-10-31 — the cards show input → output; opus5-changes/2026-10-31-playground-cards/BRIEF.md): familySlugOf /
+//      modelSlugOf on the brief's examples, pictureOf's order (the model's file → its family's → the account's still → the
+//      cover, on any `has`), every one of the 789 rows on a designed file, the 16 families = the catalog's 14 + chat +
+//      face-swap, the manifest (sorted, unique, its bytes, = the public/models/*.webp listing; each file 1024 × 1024 ≤ 80 KB),
+//      the grid / list / phone drawing /models/… as is (no thumb, no referrerpolicy); H, J3, J7, K4 repinned (the designed
+//      files win; today's chain pinned on the same rows with no file). Part 2 (BRIEF-2.md — the logo cards): developerSlugOf
+//      and its aliases, vendorFamilySlugOf, the rule's new step (the model → developer × family → family), every row on
+//      one of the table's 73 developer slugs and on its developer × family file (154 pairs), no file named after a provider
 //   G  every render above: a provider named only inside the badge / the Provider filter / the crumb chip; no <video> at rest
 //   npm run models:page-golden        exit 0 = N/N OK; otherwise the failures, exit 1
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { CatalogEntry, CatalogModel, ModelEstimate, RunParams } from "@/lib/models/types";
@@ -397,7 +405,7 @@ const CAP_IDS: [string, string, string[], string][] = [
   ["sync/lipsync-v3", "Video to video", ["Video"], "Video"],
   ["meshy-v7/text-to-3d", "Text to 3D", ["Text"], "3D"],
 ];
-const ROWS = cat.catalogRows(ENTRIES, {
+const ROWS_OPTS = {
   used: cat.usedCountsOf([
     { ref: "builtin:video", steps: [{ model: "google/gemini-3.8-flash" }, { model: "alibaba/wan-3.0-prime/reference-to-video" }] },
     { ref: "wf-1", steps: [{ model: "alibaba/wan-3.0-prime/reference-to-video" }, { model: "alibaba/wan-3.0-prime/reference-to-video" }] },
@@ -406,7 +414,10 @@ const ROWS = cat.catalogRows(ENTRIES, {
   ]),
   stills: new Map([["alibaba/wan-3.0-prime/reference-to-video", { url: `${S}/generations/${USER}/abc/output_0.mp4`, video: true }]]),
   curatedOrder: CURATED.map((e) => e.id),
-});
+};
+const ROWS = cat.catalogRows(ENTRIES, ROWS_OPTS);
+// PC1 (2026-10-31): the same rows with no picture file — today's chain (the safety net for a family without a file)
+const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false });
 {
   check("capabilities: 10 known catalog entries (input type(s) → output, the name)", CAP_IDS.map(([id]) => { const c = cat.capabilityOf(entryOf(id)); return [id, c.cap, c.ins, c.out]; }), CAP_IDS);
   check("capabilities: the provider's own upscalers", [cat.capabilityOf(entryOf("atlascloud/video-upscaler")).cap, cat.capabilityOf(entryOf("atlascloud/image-upscaler")).cap], ["Upscale video", "Upscale image"]);
@@ -442,7 +453,11 @@ const ROWS = cat.catalogRows(ENTRIES, {
     // AR4: a Qwen 2.1 swap row is the worker's (its tile's still) — before AR4 it was null
   ], ["google/nano-banana-2/edit-developer", "alibaba/wan-3.0-prime/reference-to-video", "byteplus/video/upscaler", "google/nano-banana-2/edit-developer", "worker:qwen21-bfs", null, null]);
   check("order: the used first (most used first), then the curated set", ROWS.slice(0, 4).map((r) => r.id), ["alibaba/wan-3.0-prime/reference-to-video", "google/nano-banana-2/edit-developer", "byteplus/video/upscaler", CURATED[0].id]);
-  check("pictures: the account's still, else the cover; audio none", [ROWS[0].picture, ROWS[0].own, ROWS[0].video, ROWS[1].picture === entryOf(ROWS[1].id).coverUrl, ROWS.find((r) => r.id === "elevenlabs/v3/text-to-speech")?.picture], [`${S}/generations/${USER}/abc/output_0.mp4`, true, true, true, null]);
+  // PC1 (2026-10-31; repinned — was "pictures: the account's still, else the cover; audio none"; part 2 repinned again — the
+  // family files → the developer × family files): the designed file wins over the account's still, the cover and the
+  // waveform; with no file (ROWS0) the chain is today's, pinned as it was
+  check("pictures (PC1): the developer × family file first — over the account's still (Wan), the cover (Nano Banana 2), audio's waveform", [ROWS[0].picture, ROWS[0].designed, ROWS[0].own, ROWS[0].video, ROWS[1].picture, ROWS.find((r) => r.id === "elevenlabs/v3/text-to-speech")?.picture], ["/models/alibaba__reference-to-video.webp", true, false, false, "/models/google__image-to-image.webp", "/models/elevenlabs__text-to-audio.webp"]);
+  check("pictures (PC1, no file): the account's still, else the cover; audio none", [ROWS0[0].picture, ROWS0[0].designed, ROWS0[0].own, ROWS0[0].video, ROWS0[1].picture === entryOf(ROWS0[1].id).coverUrl, ROWS0.find((r) => r.id === "elevenlabs/v3/text-to-speech")?.picture], [`${S}/generations/${USER}/abc/output_0.mp4`, false, true, true, true, null]);
   const counts = cat.filterCounts(ROWS);
   // PV1: + Text out (speech to text, video understanding), the providers, the chat models' JSON / Free (none among the 413)
   check("filter counts over the 413 (Input · Output · PV1: Provider, JSON, Free)", counts, { ins: { Text: 148, Image: 238, Video: 55, Audio: 9 }, outs: { Image: 143, Video: 239, Audio: 14, Text: 3 }, providers: { atlas: 413, openrouter: 0, runpod: 0 }, json: 0, free: 0 });
@@ -493,9 +508,13 @@ const ROWS = cat.catalogRows(ENTRIES, {
   walk(tEl);
   btns.forEach((b) => b.props.onClick?.());
   check("VT3 CatalogTools: the same handlers — the toggle → list, − → z 1, + → z 3", calls, [["layout", "list"], ["z", 1], ["z", 3]]);
-  check("grid: an audio model is a waveform (22 bars)", count(grid.split('class="pg-tile"').find((t) => t.includes("Text to audio")) ?? "", /<span style="height:\d+%"><\/span>/), 22);
-  check("grid: the account's clip is its still (VideoStill), never a <video>", [count(grid, "<video"), count(grid, "rs-vstill pg-pic") > 0 || count(grid, "pg-pic rs-vstill") > 0], [0, true]);
-  check("grid: a cover goes without a Referer (its host refuses another site's)", count(grid, 'referrerPolicy="no-referrer"') + count(grid, 'referrerpolicy="no-referrer"'), ROWS.filter((r) => r.picture && !r.own).length);
+  // PC1 (2026-10-31; repinned — the three below): today's chain read on the grid with no picture file (grid0); the real
+  // grid draws the families' files instead (no waveform, no VideoStill, no referrerpolicy)
+  const grid0 = render("Catalog grid, no picture file", el(CatalogView, { ...base, rows: ROWS0 }));
+  const audioTile = (html: string) => html.split('class="pg-tile"').find((t) => t.includes("Text to audio")) ?? "";
+  check("grid: an audio model is a waveform (22 bars) — PC1: with no file; with a file its developer × family picture", [count(audioTile(grid0), /<span style="height:\d+%"><\/span>/), count(audioTile(grid), /<span style="height:\d+%"><\/span>/), count(audioTile(grid), /src="\/models\/[a-z0-9-]+__text-to-audio\.webp"/)], [22, 0, 1]);
+  check("grid: the account's clip is its still (VideoStill), never a <video> — PC1: with no file (a family's file wins)", [count(grid0, "<video"), count(grid0, "rs-vstill pg-pic") > 0 || count(grid0, "pg-pic rs-vstill") > 0, count(grid, "<video"), count(grid, "rs-vstill")], [0, true, 0, 0]);
+  check("grid: a cover goes without a Referer (its host refuses another site's) — PC1: with no file; a designed picture carries none", [count(grid0, 'referrerPolicy="no-referrer"') + count(grid0, 'referrerpolicy="no-referrer"'), count(grid, /referrerpolicy/i)], [ROWS0.filter((r) => r.picture && !r.own).length, 0]);
   const list = render("Catalog list", el(CatalogView, { ...base, layout: "list" }));
   // VT3 (repinned — the list's toggle title moved to CatalogTools)
   const tList = tl({ layout: "list" });
@@ -652,7 +671,12 @@ const ROWS = cat.catalogRows(ENTRIES, {
     ["Face swap · Qwen 2.1", "Face swap", ["Image"], "Image", "puts your character into a photo", "≈ $0.064 / image · your key", 1, "/studio?mode=image", "qwen21-bfs", true, "runpod", "Qwen"],
     ["Gemini 3.8 Flash", "Text, pictures, video and sound to text", ["Text", "Image", "Video", "Audio"], "Text", "The default: what the built-ins use. Reads pictures and video.", "$0.75 / 1M in · $3.75 / 1M out · your key", 2, "/playground/llm/google/gemini-3.8-flash", "google/gemini-3.8-flash", false, "openrouter", "Google"],
   ]);
-  check("J3 the account's swap still on the worker's tile; the writer has none (its glyph)", [APPS[0].picture, APPS[0].own, APPS[1].picture], [SWAP_STILL, true, null]);
+  // PC1 (2026-10-31; repinned — was "J3 the account's swap still on the worker's tile; the writer has none (its glyph)"): the
+  // face swap's and the chat family's files win (part 2: Qwen's and Google's developer × family files); with no file the swap
+  // still and the glyph as before
+  check("J3 PC1 the worker's tile: Qwen's face swap picture (over the account's swap still); the writer's: Google's chat picture", [APPS[0].picture, APPS[0].designed, APPS[0].own, APPS[1].picture, APPS[1].designed], ["/models/qwen__face-swap.webp", true, false, "/models/google__chat.webp", true]);
+  const APPS0 = [cat.rowOf(uni.getUnifiedEntry("worker:qwen21-bfs")!, { used, stills: stillsJ, hasPicture: () => false }), cat.rowOf(uni.getUnifiedEntry("llm:google/gemini-3.8-flash")!, { used, stills: stillsJ, hasPicture: () => false })];
+  check("J3 the account's swap still on the worker's tile; the writer has none (its glyph) — PC1: with no file", [APPS0[0].picture, APPS0[0].designed, APPS0[0].own, APPS0[1].picture, APPS0[1].designed], [SWAP_STILL, false, true, null, false]);
   check("J3 the worker with no price → \"Price shown before it runs\" (a zero never shows)", cat.priceLine(cat.gpuPriceOf({ usdPerImage: 0 })), "Price shown before it runs");
 
   // J4 · the sections
@@ -761,7 +785,8 @@ const ROWS = cat.catalogRows(ENTRIES, {
   check("J7 grid: the favourites lead, in the order starred", [...closed.matchAll(/data-model="([^"]+)"/g)].slice(0, 3).map((m) => m[1]), ["kwaivgi/kling-v3.0-pro/image-to-video", "bytedance/seedance-2.5/reference-to-video", "qwen21-bfs"]);
   check("J7 grid: a ★ per tile (a button beside the link), pressed on the favourites", [count(closed, /<button type="button" class="pg-star( on)?" aria-pressed="(true|false)"/), count(closed, /class="pg-star on" aria-pressed="true" aria-label="Remove from favourites"/), count(closed, /class="pg-star" aria-pressed="false" aria-label="Add to favourites"/)], [11, 3, 8]);
   check("J7 grid: no button inside a link", count(closed.replace(/<a [^>]*>[\s\S]*?<\/a>/g, (a) => (/<button/.test(a) ? "<<BAD>>" : "")), "<<BAD>>"), 0);
-  check("J7 grid: the worker's tile opens where it runs (the Studio); the writer's its own page (PV1: /playground/llm/…), its glyph", [count(closed, 'href="/studio?mode=image"'), count(closed, 'href="/playground/llm/google/gemini-3.8-flash"'), count(closed, 'class="pg-glyph"')], [1, 1, 1]);
+  // PC1 (2026-10-31; repinned — was "…, its glyph" = 1): the two draw their designed pictures (part 2: developer × family), no glyph
+  check("J7 grid: the worker's tile opens where it runs (the Studio); the writer's its own page (PV1: /playground/llm/…); PC1 their pictures, no glyph", [count(closed, 'href="/studio?mode=image"'), count(closed, 'href="/playground/llm/google/gemini-3.8-flash"'), count(closed, 'class="pg-glyph"'), count(closed, 'src="/models/qwen__face-swap.webp"'), count(closed, 'src="/models/google__chat.webp"')], [1, 1, 0, 1, 1]);
   check("J7 grid: a twin's line under its name (Nano Banana 2 · the cheaper tier)", text(closed).includes("Nano Banana 2change a picture with a prompt · the cheaper tier, same model$0.028/ image · your key"), true);
   const opened = render("Catalog sections, Others open", el(CatalogView, { ...base, sections: withF, others: true, favs: new Set(FAVS) }));
   check("J7 grid: Others open — \"Hide\", every tile drawn (3 + 8 + 404), the meta", [count(opened, /data-section="others" aria-expanded="true"/), text(opened).includes("Others404Hide"), count(opened, 'class="pg-tile"'), text(opened).includes("413 models · showing 415")], [1, true, 415, true]);
@@ -845,9 +870,10 @@ const ROWS = cat.catalogRows(ENTRIES, {
     [UROWS.slice(0, 69).every((r) => r.provider === "atlas"), UROWS.slice(69, 76).map((r) => r.id), UROWS[76].id, UROWS[77].provider],
     [true, CUR.filter((e) => e.kind === "llm").map((e) => e.id), "worker:qwen21-bfs", "atlas"]);
   const aion = UROWS.find((r) => r.id === "llm:aion-labs/aion-2.0")!;
-  check("K4 a text-only chat model's row: Text to text, per 1M in / out, its developer, its own page, its facts, the text glyph (no picture)",
+  // PC1 (2026-10-31; repinned — was "…, the text glyph (no picture)" with picture null): its developer's chat picture (part 2)
+  check("K4 a text-only chat model's row: Text to text, per 1M in / out, its developer, its own page, its facts, PC1 its developer's chat picture",
     [aion.cap, cat.priceLine(aion.price), aion.developer, aion.href, aion.shownId, aion.llm, aion.picture, aion.external, aion.usedKey],
-    [{ cap: "Text to text", ins: ["Text"], out: "Text" }, "$0.80 / 1M in · $1.60 / 1M out · your key", "AionLabs", "/playground/llm/aion-labs/aion-2.0", "aion-labs/aion-2.0", { context: 131072, json: true, free: false, inPerM: 0.8, outPerM: 1.6 }, null, false, "aion-labs/aion-2.0"]);
+    [{ cap: "Text to text", ins: ["Text"], out: "Text" }, "$0.80 / 1M in · $1.60 / 1M out · your key", "AionLabs", "/playground/llm/aion-labs/aion-2.0", "aion-labs/aion-2.0", { context: 131072, json: true, free: false, inPerM: 0.8, outPerM: 1.6 }, "/models/aionlabs__chat.webp", false, "aion-labs/aion-2.0"]);
   const vis = UROWS.find((r) => r.id === "llm:anthropic/claude-sonnet-5.5")!;
   check("K4 a picture-reading one: \"Text and pictures to text\" (the plan's words)", [vis.cap.cap, vis.cap.ins], ["Text and pictures to text", ["Text", "Image"]]);
   const freeRow = UROWS.find((r) => r.llm?.free)!;
@@ -985,6 +1011,169 @@ const ROWS = cat.catalogRows(ENTRIES, {
     [true, 1, true, true]);
   check("K5 LlmModelPage: the run is blocked while the inputs are read (aria-disabled), the price line under the stage",
     [count(page, /class="run" aria-disabled="true" title="Reading the model’s inputs"/), text(page).includes("$0.75/ 1M in · $3.75 / 1M out · your key") || text(page).includes("$0.75 / 1M in · $3.75 / 1M out · your key")], [1, true]);
+}
+
+// ── PC · PC1 (2026-10-31): the cards' pictures — input → output; part 2 the logos (docs/MODELS.md "The cards' pictures") ─
+{
+  const uni = await import("@/lib/models/unified");
+  const mp = await import("@/components/playground/modelPictures");
+  const { BRAND } = await import("@/lib/brand");
+  const sharp = (await import("sharp")).default;
+  // decision 3: the 16 family slugs — the catalog's 14 media families + the chat models + the face swap
+  const FAMILIES = [
+    "audio-to-text", "audio-to-video", "chat", "face-swap", "image-to-3d", "image-to-image", "image-to-video", "reference-to-video",
+    "text-to-3d", "text-to-audio", "text-to-image", "text-to-video", "upscale-image", "upscale-video", "video-to-text", "video-to-video",
+  ];
+  type FamRow = Parameters<typeof cat.familySlugOf>[0];
+  const capRow = (cap: string, kind: FamRow["kind"] = "image"): FamRow => ({ kind, cap: { cap, ins: [], out: "Image" } });
+  check("PC1 familySlugOf: the capability's words lower-cased, spaces → -; a chat model → chat, the GPU worker → face-swap (decision 3)", [
+    cat.familySlugOf(capRow("Text to image")), cat.familySlugOf(capRow("Image to 3D")), cat.familySlugOf(capRow("Upscale video", "video")),
+    cat.familySlugOf(capRow("Text and pictures to text", "llm")), cat.familySlugOf(capRow("Face swap", "gpu")),
+  ], ["text-to-image", "image-to-3d", "upscale-video", "chat", "face-swap"]);
+  check("PC1 modelSlugOf: lower case, every character outside [a-z0-9.] → -, the runs collapsed, the ends trimmed (decision 3)", [
+    cat.modelSlugOf("alibaba/wan-3.0-prime/reference-to-video"), cat.modelSlugOf("llm:google/gemini-3.8-flash"), cat.modelSlugOf("worker:qwen21-bfs"),
+    cat.modelSlugOf("/X-AI/Grok:free--v2_/"),
+  ], ["alibaba-wan-3.0-prime-reference-to-video", "llm-google-gemini-3.8-flash", "worker-qwen21-bfs", "x-ai-grok-free-v2"]);
+
+  // part 2 (BRIEF-2.md): the developer's slug — the words, then the aliases (one maker named several ways → its canonical slug)
+  const ALIASES: [string, string][] = [
+    ["ByteDance", "bytedance"], ["ByteDance Seed", "bytedance"], ["BytePlus", "bytedance"], ["Mistral", "mistral"], ["Mistralai", "mistral"],
+    ["xAI", "xai"], ["SpaceXAI", "xai"], ["x-ai", "xai"], ["MoonshotAI", "moonshot"], ["Z.ai", "zai"], ["z-ai", "zai"], ["Arcee AI", "arcee"],
+    ["LiquidAI", "liquid"], ["Rekaai", "reka"], ["kwaivgi", "kling"], ["Kuaishou", "kling"], ["LTX", "lightricks"], ["ltx-2.3-quality", "lightricks"],
+    ["meshy-v7", "meshy"], ["tripo-h3.1", "tripo"], ["krea-2-turbo", "krea"], ["qwen-image-3.0", "qwen"], ["qwen-image-3.0-pro", "qwen"],
+    ["hidream-o1-1.5", "hidream"], ["NousResearch", "nous"], ["inclusionAI", "inclusionai"], ["Sync.so", "sync"], ["Black Forest Labs", "black-forest-labs"],
+    ["Dots Studio", "dots-studio"], ["OpenAI", "openai"], ["Qwen", "qwen"], ["TheDrummer", "thedrummer"], ["Inference.net", "inference-net"], ["  Thinking  Machines ", "thinking-machines"],
+  ];
+  check("PC1 developerSlugOf: lower case, every run outside [a-z0-9] → -, trimmed, then the aliases (BRIEF-2's table)", ALIASES.map(([w]) => [w, cat.developerSlugOf(w)]), ALIASES);
+  check("PC1 developerSlugOf: the brand's own name (the provider's own models, shown as the app's) → ascensus-lab; the golden runs on the default brand", [
+    BRAND.name, cat.developerSlugOf(BRAND.name), cat.developerSlugOf("Ascensus Lab"), cat.developerOf(entryOf("atlascloud/image-upscaler")),
+  ], ["Realstagram", "ascensus-lab", "ascensus-lab", "Realstagram"]);
+  const U = (id: string) => uni.getUnifiedEntry(id)!;
+  const WAN_ID = "alibaba/wan-3.0-prime/reference-to-video";
+  const WAN_E = entryOf(WAN_ID);
+  const gem = cat.rowOf(U("llm:google/gemini-3.8-flash"));
+  check("PC1 vendorFamilySlugOf: \"<developer>__<family>\" (two underscores — a model slug never has one)", [
+    cat.vendorFamilySlugOf(cat.rowOf(U(WAN_ID))), cat.vendorFamilySlugOf(gem), cat.vendorFamilySlugOf(cat.rowOf(U("worker:qwen21-bfs"))),
+    cat.vendorFamilySlugOf(cat.rowOf(U("atlascloud/image-upscaler"))), cat.vendorFamilySlugOf(cat.rowOf(U("byteplus/video/upscaler"))), cat.vendorFamilySlugOf(cat.rowOf(U("kwaivgi/kling-v3.0-pro/image-to-video"))),
+  ], ["alibaba__reference-to-video", "google__chat", "qwen__face-swap", "ascensus-lab__upscale-image", "bytedance__upscale-video", "kling__image-to-video"]);
+
+  // the rule's order (decision 1 + part 2), on any set of files
+  const STILL = { url: `${S}/generations/${USER}/abc/output_0.mp4`, video: true };
+  const setOf = (...slugs: string[]) => (slug: string) => slugs.includes(slug);
+  const wanWith = (has: (slug: string) => boolean, stills = new Map([[WAN_ID, STILL]])) => {
+    const r = cat.mediaRowOf(WAN_E, { stills, hasPicture: has });
+    return [r.picture, r.designed, r.own, r.video];
+  };
+  check("PC1 the rule's order (Wan 3.0 Prime with the account's still and a cover): its own file → its developer × family file → its family's → the still → the cover; another developer's or family's file is not its", [
+    wanWith(setOf("alibaba-wan-3.0-prime-reference-to-video", "alibaba__reference-to-video", "reference-to-video")), wanWith(setOf("alibaba__reference-to-video", "reference-to-video")),
+    wanWith(setOf("reference-to-video", "google__reference-to-video", "alibaba__image-to-video")), wanWith(setOf("google__reference-to-video", "image-to-video")), wanWith(setOf(), new Map()),
+  ], [
+    ["/models/alibaba-wan-3.0-prime-reference-to-video.webp", true, false, false], ["/models/alibaba__reference-to-video.webp", true, false, false],
+    ["/models/reference-to-video.webp", true, false, false], [STILL.url, false, true, true], [WAN_E.coverUrl, false, false, false],
+  ]);
+  check("PC1 pictureOf: the model's file → the developer × family file → the family's → null (the chain); the default `has` = the manifest", [
+    cat.pictureOf(gem, setOf("llm-google-gemini-3.8-flash", "google__chat", "chat")), cat.pictureOf(gem, setOf("google__chat", "chat")), cat.pictureOf(gem, setOf("openai__chat", "chat")), cat.pictureOf(gem, setOf()),
+    cat.pictureOf(gem), cat.pictureOf({ id: WAN_ID, kind: "video", cap: cat.capabilityOf(WAN_E), developer: cat.developerOf(WAN_E) }),
+    [cat.hasModelPicture("chat"), cat.hasModelPicture("google__chat"), cat.hasModelPicture("llm-google-gemini-3.8-flash")],
+  ], ["/models/llm-google-gemini-3.8-flash.webp", "/models/google__chat.webp", "/models/chat.webp", null, "/models/google__chat.webp", "/models/alibaba__reference-to-video.webp", [true, true, false]]);
+  const SWAP = { url: `${S}/characters/${USER}/c1/images/s1/output_0.png`, video: false };
+  const noFile = (id: string, stills?: ReadonlyMap<string, { url: string; video: boolean }>) => {
+    const r = cat.rowOf(U(id), { stills, hasPicture: setOf() });
+    return [r.picture, r.designed, r.own];
+  };
+  check("PC1 no file: an audio model has none (its waveform), a chat model none (its glyph), the worker the account's swap, else none (its glyph)", [
+    noFile("elevenlabs/v3/text-to-speech"), noFile("llm:google/gemini-3.8-flash"), noFile("worker:qwen21-bfs", new Map([["worker:qwen21-bfs", SWAP]])), noFile("worker:qwen21-bfs"),
+  ], [[null, false, false], [null, false, false], [SWAP.url, false, true], [null, false, false]]);
+  const pic = (id: string) => cat.rowOf(U(id)).picture;
+  check("PC1 twins share their developer × family picture (a developer tier, the versions of one model)", [
+    pic("google/nano-banana-2/edit"), pic("google/nano-banana-2/edit-developer"), pic("alibaba/wan-3.0-prime/image-to-video"), pic("alibaba/wan-3.0-prime/text-to-video"), pic(WAN_ID),
+  ], ["/models/google__image-to-image.webp", "/models/google__image-to-image.webp", "/models/alibaba__image-to-video.webp", "/models/alibaba__text-to-video.webp", "/models/alibaba__reference-to-video.webp"]);
+
+  // the one catalog (789 rows) on the real manifest
+  const UROWS = cat.catalogRows(uni.listUnified({ all: true }), { curatedOrder: uni.listUnified().map((e) => e.id) });
+  // BRIEF-2's table: the 54 developers with a logo (ascensus-lab = the app's own mark) and the 19 drawn as a monogram. One of
+  // them is read from its OpenRouter id, never spelled: brand-golden's D (AN1) allows no other line to name that vendor
+  const AN1_DEV = cat.developerSlugOf(cat.rowOf(U("llm:anthropic/claude-sonnet-5.5")).developer);
+  const LOGO_DEVS = [
+    "aionlabs", "alibaba", "amazon", AN1_DEV, "arcee", "ascensus-lab", "baidu", "black-forest-labs", "bytedance", "cohere", "deepseek", "dots-studio",
+    "elevenlabs", "fireworks", "google", "ibm", "ideogram", "inception", "inclusionai", "kling", "krea", "kwaipilot", "lightricks", "liquid", "luma", "meshy",
+    "meta", "microsoft", "minimax", "mistral", "moonshot", "morph", "nous", "nvidia", "openai", "perceptron", "perplexity", "pixverse", "poolside", "qwen",
+    "reka", "relace", "sakana", "stepfun", "suno", "sync", "tencent", "tripo", "upstage", "venice", "vidu", "xai", "xiaomi", "zai",
+  ];
+  const MONOGRAM_DEVS = [
+    "anthracite-org", "apodex", "gryphe", "hi3d", "hidream", "inference-net", "mancer", "meituan", "nex-agi", "prismml", "sao10k", "thedrummer",
+    "thinking-machines", "undi95", "unbiased", "veed", "writer", "youchuan", "z-image",
+  ];
+  const devs = [...new Set(UROWS.map((r) => cat.developerSlugOf(r.developer)))].sort();
+  check("PC1 every one of the 789 rows lands on a developer slug of BRIEF-2's table — the 54 with a logo, the 19 monograms; none else", [
+    devs.filter((d) => !LOGO_DEVS.includes(d) && !MONOGRAM_DEVS.includes(d)), LOGO_DEVS.filter((d) => !devs.includes(d)), MONOGRAM_DEVS.filter((d) => !devs.includes(d)), devs.length,
+  ], [[], [], [], 73]);
+  const PAIRS = [...new Set(UROWS.map((r) => cat.vendorFamilySlugOf(r)))].sort();
+  check("PC1 the developer × family pairs the two catalogs contain: 154 (the generator makes one file each)", PAIRS.length, 154);
+  check("PC1 every one of the 789 rows resolves to its developer × family file (the real manifest) — none falls to a plain family file; no still, no cover, no hotlink", [
+    UROWS.length, UROWS.filter((r) => r.designed && r.picture === `/models/${cat.vendorFamilySlugOf(r)}.webp` && !r.own && !r.video).length,
+  ], [789, 789]);
+  const fam = new Map<string, number>();
+  for (const r of UROWS) fam.set(cat.familySlugOf(r), (fam.get(cat.familySlugOf(r)) ?? 0) + 1);
+  check("PC1 the 16 family slugs = the families of the 413 media models (14) + chat + face-swap", [...fam.keys()].sort(), FAMILIES);
+  check("PC1 the families' sizes over the one catalog (the brief's count: 413 media in 14 · 375 chat · 1 face swap)", Object.fromEntries([...fam].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))), {
+    chat: 375, "image-to-video": 113, "image-to-image": 76, "text-to-image": 65, "text-to-video": 65, "reference-to-video": 30, "video-to-video": 21, "text-to-audio": 14,
+    "image-to-3d": 10, "audio-to-video": 7, "text-to-3d": 4, "upscale-video": 3, "audio-to-text": 2, "upscale-image": 2, "face-swap": 1, "video-to-text": 1,
+  });
+  const mslugs = UROWS.map((r) => cat.modelSlugOf(r.id));
+  check("PC1 the model slugs: one per row (789 distinct — two models never share a file), none a family's, none with \"__\" (a model's file never stands in for a family or a developer × family)", [new Set(mslugs).size, mslugs.filter((m) => FAMILIES.includes(m)), mslugs.filter((m) => m.includes("__"))], [789, [], []]);
+
+  // the manifest (decision 4) and the folder it lists (Agent B's generated files; Daniel's replace them under the same names)
+  const LIST = [...mp.MODEL_PICTURES];
+  check("PC1 the manifest (modelPictures.ts): sorted (plain string order), unique, the set = the list; every family kept (the fallback for a new developer) and every developer × family pair in it", [
+    LIST.join(" ") === [...LIST].sort().join(" "), new Set(LIST).size === LIST.length, [...mp.MODEL_PICTURE_SET].join(" ") === LIST.join(" "), FAMILIES.filter((f) => !mp.MODEL_PICTURE_SET.has(f)), PAIRS.filter((p) => !mp.MODEL_PICTURE_SET.has(p)).length,
+  ], [true, true, true, [], 0]);
+  const MANIFEST_SRC = [
+    "// GENERATED by scripts/models-pictures.mts (`npm run models:pictures`) — do not edit. The pictures under public/models/",
+    "// (their slugs, no extension), sorted: the per-model files (modelSlugOf) and the family files (familySlugOf).",
+    "export const MODEL_PICTURES: readonly string[] = [",
+    ...LIST.map((m) => `  "${m}",`),
+    "];",
+    "export const MODEL_PICTURE_SET: ReadonlySet<string> = new Set(MODEL_PICTURES);",
+    "",
+  ].join("\n");
+  check("PC1 the manifest module's bytes: decision 4's form for its list (the generator writes the same)", readFileSync("src/components/playground/modelPictures.ts", "utf8") === MANIFEST_SRC, true);
+  const DIR = "public/models";
+  const onDisk = existsSync(DIR) ? readdirSync(DIR).filter((f) => f.endsWith(".webp")).map((f) => f.slice(0, -".webp".length)).sort() : [];
+  check("PC1 the manifest = the public/models/*.webp listing", onDisk, LIST);
+  // ≤ 80 KB = 80 × 1024 bytes (decision 5)
+  const wrong: unknown[] = [];
+  for (const m of onDisk) {
+    const file = `${DIR}/${m}.webp`;
+    const meta = await sharp(file).metadata();
+    const bytes = statSync(file).size;
+    if (meta.format !== "webp" || meta.width !== 1024 || meta.height !== 1024 || bytes > 80 * 1024) wrong.push([m, meta.format, meta.width, meta.height, bytes]);
+  }
+  check("PC1 every picture on disk: a 1024 × 1024 WebP ≤ 80 KB (decision 5), one per manifest slug", [onDisk.length, wrong], [LIST.length, []]);
+  // part 2: the provider's mark is pixels inside a picture — never a served path's words (the logo sources live under scripts/)
+  check("PC1 no file under public/models names a provider", (existsSync(DIR) ? readdirSync(DIR) : []).filter((f) => /atlas|openrouter|runpod/i.test(f)), []);
+  check("PC1 the middleware leaves a .webp alone (its matcher skips it — the pictures are served untouched)", /\|webp\|/.test(readFileSync("src/middleware.ts", "utf8")), true);
+
+  // the renders: every tile, every list row, the phone — the designed picture as is
+  const secs = cat.catalogSections(UROWS, { favourites: null });
+  const ub = {
+    total: UROWS.length, rows: UROWS, counts: cat.filterCounts(UROWS), filters: cat.NO_FILTERS, layout: "grid", z: 1, phone: false, onIn: noop, onOut: noop, onUsed: noop, onClear: noop,
+    onProvider: noop, onJson: noop, onFree: noop, onQuery: noop, onOthers: noop, onStar: noop, sections: secs, others: true,
+  };
+  const IMG = /<img class="pg-pic designed" src="\/models\/[a-z0-9._-]+\.webp" alt="" loading="lazy" decoding="async" draggable="false"\/>/;
+  const g = render("Catalog PC1 every tile", el(CatalogView, ub));
+  const tiles = g.split('class="pg-tile"').slice(1);
+  const order = [...secs.favourites, ...secs.important, ...secs.others];
+  check("PC1 grid (Others open — the 789 tiles): every tile draws src=\"/models/<dev>__<fam>.webp\" as is — the row's picture, in order; no thumb, no referrerpolicy, no hotlink, no waveform / glyph / still", [
+    tiles.length, count(g, IMG), count(g, /src="\/models\/[a-z0-9-]+__[a-z0-9-]+\.webp"/), tiles.map((t) => /<img class="pg-pic designed" src="([^"]+)"/.exec(t)?.[1] ?? null).join(" ") === order.map((r) => r.picture).join(" "),
+    count(g, /referrerpolicy/i), count(g, "/cdn-cgi/image/"), count(g, "static.atlascloud.ai"), count(g, 'class="pg-wave"'), count(g, 'class="pg-glyph"'), count(g, "rs-vstill"),
+  ], [789, 789, 789, true, 0, 0, 0, 0, 0, 0]);
+  const lst = render("Catalog PC1 list", el(CatalogView, { ...ub, layout: "list" }));
+  check("PC1 list: every row's 36 px thumb is its designed picture", [count(lst, 'class="pg-lrow"'), count(lst, new RegExp(`<span class="th">${IMG.source}</span>`))], [789, 789]);
+  const ph = render("Catalog PC1 phone", el(CatalogView, { ...ub, phone: true }));
+  check("PC1 phone: the same pictures on the two-across cards", [count(ph, 'class="pg-tile"'), count(ph, IMG)], [789, 789]);
+  const pcss = readFileSync("src/components/playground/playground.css", "utf8");
+  check("PC1 playground.css: a designed picture centred in its square (the 22 % stays for the account's portrait stills)", [pcss.includes(".pg-pic.designed{object-position:50% 50%}"), pcss.includes("object-fit:cover;object-position:50% 22%")], [true, true]);
 }
 
 // ── G · every render: a provider named only as data (PV1), no <video> at rest ──────────────────────────────────────────
