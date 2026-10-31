@@ -54,7 +54,9 @@
 //      the grid / list / phone drawing /models/… as is (no thumb, no referrerpolicy); H, J3, J7, K4 repinned (the designed
 //      files win; today's chain pinned on the same rows with no file). Part 2 (BRIEF-2.md — the logo cards): developerSlugOf
 //      and its aliases, vendorFamilySlugOf, the rule's new step (the model → developer × family → family), every row on
-//      one of the table's 73 developer slugs and on its developer × family file (154 pairs), no file named after a provider
+//      one of the table's 73 developer slugs and on its developer × family file (160 pairs), no file named after a provider;
+//      the 34 Wan models (Daniel's look at the live cards) on the developer slug "wan" (isWanId — Wan's mark; 6 files); no
+//      own file today (the per-model step is for Daniel's files)
 //   G  every render above: a provider named only inside the badge / the Provider filter / the crumb chip; no <video> at rest
 //   npm run models:page-golden        exit 0 = N/N OK; otherwise the failures, exit 1
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -454,9 +456,9 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   ], ["google/nano-banana-2/edit-developer", "alibaba/wan-3.0-prime/reference-to-video", "byteplus/video/upscaler", "google/nano-banana-2/edit-developer", "worker:qwen21-bfs", null, null]);
   check("order: the used first (most used first), then the curated set", ROWS.slice(0, 4).map((r) => r.id), ["alibaba/wan-3.0-prime/reference-to-video", "google/nano-banana-2/edit-developer", "byteplus/video/upscaler", CURATED[0].id]);
   // PC1 (2026-10-31; repinned — was "pictures: the account's still, else the cover; audio none"; part 2 repinned again — the
-  // family files → the developer × family files): the designed file wins over the account's still, the cover and the
-  // waveform; with no file (ROWS0) the chain is today's, pinned as it was
-  check("pictures (PC1): the developer × family file first — over the account's still (Wan), the cover (Nano Banana 2), audio's waveform", [ROWS[0].picture, ROWS[0].designed, ROWS[0].own, ROWS[0].video, ROWS[1].picture, ROWS.find((r) => r.id === "elevenlabs/v3/text-to-speech")?.picture], ["/models/alibaba__reference-to-video.webp", true, false, false, "/models/google__image-to-image.webp", "/models/elevenlabs__text-to-audio.webp"]);
+  // family files → the developer × family files, the Wan models on Wan's: wan__<family>): the designed file wins over the
+  // account's still, the cover and the waveform; with no file (ROWS0) the chain is today's, pinned as it was
+  check("pictures (PC1): the developer × family file first — Wan's over the account's still (Wan 3.0 Prime), Google's over the cover (Nano Banana 2), ElevenLabs' over audio's waveform", [ROWS[0].picture, ROWS[0].designed, ROWS[0].own, ROWS[0].video, ROWS[1].picture, ROWS.find((r) => r.id === "elevenlabs/v3/text-to-speech")?.picture], ["/models/wan__reference-to-video.webp", true, false, false, "/models/google__image-to-image.webp", "/models/elevenlabs__text-to-audio.webp"]);
   check("pictures (PC1, no file): the account's still, else the cover; audio none", [ROWS0[0].picture, ROWS0[0].designed, ROWS0[0].own, ROWS0[0].video, ROWS0[1].picture === entryOf(ROWS0[1].id).coverUrl, ROWS0.find((r) => r.id === "elevenlabs/v3/text-to-speech")?.picture], [`${S}/generations/${USER}/abc/output_0.mp4`, false, true, true, true, null]);
   const counts = cat.filterCounts(ROWS);
   // PV1: + Text out (speech to text, video understanding), the providers, the chat models' JSON / Free (none among the 413)
@@ -1052,10 +1054,15 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   const WAN_ID = "alibaba/wan-3.0-prime/reference-to-video";
   const WAN_E = entryOf(WAN_ID);
   const gem = cat.rowOf(U("llm:google/gemini-3.8-flash"));
-  check("PC1 vendorFamilySlugOf: \"<developer>__<family>\" (two underscores — a model slug never has one)", [
-    cat.vendorFamilySlugOf(cat.rowOf(U(WAN_ID))), cat.vendorFamilySlugOf(gem), cat.vendorFamilySlugOf(cat.rowOf(U("worker:qwen21-bfs"))),
+  check("PC1 isWanId (on the id the product shows): alibaba/wan-… and the provider's own wan-… (\"<brand>/wan-…\"); not HappyHorse, not another own model, not the catalog's own spelling", [
+    cat.isWanId("alibaba/wan-3.0-prime/reference-to-video"), cat.isWanId(cat.displayIdOf({ id: "atlascloud/wan-2.2/image-to-video", vendor: "" })), cat.isWanId("realstagram/wan-2.2-turbo/image-to-video"),
+    cat.isWanId("alibaba/happyhorse-1.0/image-to-video"), cat.isWanId("realstagram/image-upscaler"), cat.isWanId("atlascloud/wan-2.2/image-to-video"), cat.isWanId("wan-video/x"),
+  ], [true, true, true, false, false, false, false]);
+  check("PC1 vendorFamilySlugOf: \"<developer>__<family>\" (two underscores — a model slug never has one); a Wan model's developer slug is wan (its developer word stays Alibaba / the brand)", [
+    cat.vendorFamilySlugOf(cat.rowOf(U(WAN_ID))), cat.vendorFamilySlugOf(cat.rowOf(U("atlascloud/wan-2.2/image-to-video"))), [cat.rowOf(U(WAN_ID)).developer, cat.rowOf(U("atlascloud/wan-2.2/image-to-video")).developer],
+    cat.vendorFamilySlugOf(cat.rowOf(U("alibaba/happyhorse-1.0/image-to-video"))), cat.vendorFamilySlugOf(gem), cat.vendorFamilySlugOf(cat.rowOf(U("worker:qwen21-bfs"))),
     cat.vendorFamilySlugOf(cat.rowOf(U("atlascloud/image-upscaler"))), cat.vendorFamilySlugOf(cat.rowOf(U("byteplus/video/upscaler"))), cat.vendorFamilySlugOf(cat.rowOf(U("kwaivgi/kling-v3.0-pro/image-to-video"))),
-  ], ["alibaba__reference-to-video", "google__chat", "qwen__face-swap", "ascensus-lab__upscale-image", "bytedance__upscale-video", "kling__image-to-video"]);
+  ], ["wan__reference-to-video", "wan__image-to-video", ["Alibaba", "Realstagram"], "alibaba__image-to-video", "google__chat", "qwen__face-swap", "ascensus-lab__upscale-image", "bytedance__upscale-video", "kling__image-to-video"]);
 
   // the rule's order (decision 1 + part 2), on any set of files
   const STILL = { url: `${S}/generations/${USER}/abc/output_0.mp4`, video: true };
@@ -1065,17 +1072,17 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
     return [r.picture, r.designed, r.own, r.video];
   };
   check("PC1 the rule's order (Wan 3.0 Prime with the account's still and a cover): its own file → its developer × family file → its family's → the still → the cover; another developer's or family's file is not its", [
-    wanWith(setOf("alibaba-wan-3.0-prime-reference-to-video", "alibaba__reference-to-video", "reference-to-video")), wanWith(setOf("alibaba__reference-to-video", "reference-to-video")),
-    wanWith(setOf("reference-to-video", "google__reference-to-video", "alibaba__image-to-video")), wanWith(setOf("google__reference-to-video", "image-to-video")), wanWith(setOf(), new Map()),
+    wanWith(setOf("alibaba-wan-3.0-prime-reference-to-video", "wan__reference-to-video", "reference-to-video")), wanWith(setOf("wan__reference-to-video", "reference-to-video")),
+    wanWith(setOf("reference-to-video", "alibaba__reference-to-video", "wan__image-to-video")), wanWith(setOf("alibaba__reference-to-video", "image-to-video")), wanWith(setOf(), new Map()),
   ], [
-    ["/models/alibaba-wan-3.0-prime-reference-to-video.webp", true, false, false], ["/models/alibaba__reference-to-video.webp", true, false, false],
+    ["/models/alibaba-wan-3.0-prime-reference-to-video.webp", true, false, false], ["/models/wan__reference-to-video.webp", true, false, false],
     ["/models/reference-to-video.webp", true, false, false], [STILL.url, false, true, true], [WAN_E.coverUrl, false, false, false],
   ]);
   check("PC1 pictureOf: the model's file → the developer × family file → the family's → null (the chain); the default `has` = the manifest", [
     cat.pictureOf(gem, setOf("llm-google-gemini-3.8-flash", "google__chat", "chat")), cat.pictureOf(gem, setOf("google__chat", "chat")), cat.pictureOf(gem, setOf("openai__chat", "chat")), cat.pictureOf(gem, setOf()),
-    cat.pictureOf(gem), cat.pictureOf({ id: WAN_ID, kind: "video", cap: cat.capabilityOf(WAN_E), developer: cat.developerOf(WAN_E) }),
+    cat.pictureOf(gem), cat.pictureOf({ id: WAN_ID, shownId: WAN_ID, kind: "video", cap: cat.capabilityOf(WAN_E), developer: cat.developerOf(WAN_E) }),
     [cat.hasModelPicture("chat"), cat.hasModelPicture("google__chat"), cat.hasModelPicture("llm-google-gemini-3.8-flash")],
-  ], ["/models/llm-google-gemini-3.8-flash.webp", "/models/google__chat.webp", "/models/chat.webp", null, "/models/google__chat.webp", "/models/alibaba__reference-to-video.webp", [true, true, false]]);
+  ], ["/models/llm-google-gemini-3.8-flash.webp", "/models/google__chat.webp", "/models/chat.webp", null, "/models/google__chat.webp", "/models/wan__reference-to-video.webp", [true, true, false]]);
   const SWAP = { url: `${S}/characters/${USER}/c1/images/s1/output_0.png`, video: false };
   const noFile = (id: string, stills?: ReadonlyMap<string, { url: string; video: boolean }>) => {
     const r = cat.rowOf(U(id), { stills, hasPicture: setOf() });
@@ -1085,9 +1092,13 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
     noFile("elevenlabs/v3/text-to-speech"), noFile("llm:google/gemini-3.8-flash"), noFile("worker:qwen21-bfs", new Map([["worker:qwen21-bfs", SWAP]])), noFile("worker:qwen21-bfs"),
   ], [[null, false, false], [null, false, false], [SWAP.url, false, true], [null, false, false]]);
   const pic = (id: string) => cat.rowOf(U(id)).picture;
-  check("PC1 twins share their developer × family picture (a developer tier, the versions of one model)", [
-    pic("google/nano-banana-2/edit"), pic("google/nano-banana-2/edit-developer"), pic("alibaba/wan-3.0-prime/image-to-video"), pic("alibaba/wan-3.0-prime/text-to-video"), pic(WAN_ID),
-  ], ["/models/google__image-to-image.webp", "/models/google__image-to-image.webp", "/models/alibaba__image-to-video.webp", "/models/alibaba__text-to-video.webp", "/models/alibaba__reference-to-video.webp"]);
+  check("PC1 twins share their developer × family picture (a developer tier, the versions of one model — HappyHorse on Alibaba's, Wan on Wan's)", [
+    pic("google/nano-banana-2/edit"), pic("google/nano-banana-2/edit-developer"), pic("alibaba/happyhorse-1.0/image-to-video"), pic("alibaba/happyhorse-1.0/text-to-video"),
+    pic("alibaba/wan-3.0-prime/image-to-video"), pic("alibaba/wan-3.0-prime/text-to-video"), pic(WAN_ID),
+  ], [
+    "/models/google__image-to-image.webp", "/models/google__image-to-image.webp", "/models/alibaba__image-to-video.webp", "/models/alibaba__text-to-video.webp",
+    "/models/wan__image-to-video.webp", "/models/wan__text-to-video.webp", "/models/wan__reference-to-video.webp",
+  ]);
 
   // the one catalog (789 rows) on the real manifest
   const UROWS = cat.catalogRows(uni.listUnified({ all: true }), { curatedOrder: uni.listUnified().map((e) => e.id) });
@@ -1109,10 +1120,24 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
     devs.filter((d) => !LOGO_DEVS.includes(d) && !MONOGRAM_DEVS.includes(d)), LOGO_DEVS.filter((d) => !devs.includes(d)), MONOGRAM_DEVS.filter((d) => !devs.includes(d)), devs.length,
   ], [[], [], [], 73]);
   const PAIRS = [...new Set(UROWS.map((r) => cat.vendorFamilySlugOf(r)))].sort();
-  check("PC1 the developer × family pairs the two catalogs contain: 154 (the generator makes one file each)", PAIRS.length, 154);
-  check("PC1 every one of the 789 rows resolves to its developer × family file (the real manifest) — none falls to a plain family file; no still, no cover, no hotlink", [
+  check("PC1 the developer × family pairs the two catalogs contain: 160 — 154 + Wan's 6 (the generator makes one file each)", PAIRS.length, 160);
+  // the Wan models (Daniel, 2026-10-31, on the live cards — Fable's option (b)): Wan's mark through the developer slug "wan"
+  // (isWanId on the shown id) — their developer WORD stays Alibaba / the brand, so the alias table cannot carry it; no per-model
+  // file (that step stays for Daniel's own), no served path names a provider
+  const WAN_RE = /^(alibaba|atlascloud)\/wan-/;
+  const WAN_ROWS = UROWS.filter((r) => WAN_RE.test(r.id));
+  check("PC1 the Wan models: 34 rows (29 alibaba/wan-…, 5 of the provider's own wan-…); isWanId(shownId) picks exactly them", [
+    WAN_ROWS.length, WAN_ROWS.filter((r) => r.id.startsWith("alibaba/")).length, WAN_ROWS.filter((r) => !r.id.startsWith("alibaba/")).length, UROWS.filter((r) => cat.isWanId(r.shownId) !== WAN_RE.test(r.id)).map((r) => r.id),
+  ], [34, 29, 5, []]);
+  const wanFam = new Map<string, number>();
+  for (const r of WAN_ROWS) wanFam.set(cat.vendorFamilySlugOf(r), (wanFam.get(cat.vendorFamilySlugOf(r)) ?? 0) + 1);
+  check("PC1 the Wan rows resolve to wan__<family> — the exact set (6 files) and their sizes", [Object.fromEntries([...wanFam].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))), WAN_ROWS.filter((r) => r.picture !== `/models/${cat.vendorFamilySlugOf(r)}.webp`).map((r) => r.id)], [
+    { "wan__image-to-video": 14, "wan__text-to-video": 7, "wan__image-to-image": 4, "wan__text-to-image": 4, "wan__reference-to-video": 3, "wan__video-to-video": 2 }, [],
+  ]);
+  check("PC1 every one of the 789 rows resolves to its developer × family file (the real manifest) — none to an own file, none to a plain family file; no still, no cover, no hotlink", [
     UROWS.length, UROWS.filter((r) => r.designed && r.picture === `/models/${cat.vendorFamilySlugOf(r)}.webp` && !r.own && !r.video).length,
   ], [789, 789]);
+  check("PC1 the own files: none today — no row's model slug is in the manifest (the per-model step is for Daniel's files)", UROWS.filter((r) => cat.hasModelPicture(cat.modelSlugOf(r.id))).map((r) => r.id), []);
   const fam = new Map<string, number>();
   for (const r of UROWS) fam.set(cat.familySlugOf(r), (fam.get(cat.familySlugOf(r)) ?? 0) + 1);
   check("PC1 the 16 family slugs = the families of the 413 media models (14) + chat + face-swap", [...fam.keys()].sort(), FAMILIES);
@@ -1125,9 +1150,10 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
 
   // the manifest (decision 4) and the folder it lists (Agent B's generated files; Daniel's replace them under the same names)
   const LIST = [...mp.MODEL_PICTURES];
-  check("PC1 the manifest (modelPictures.ts): sorted (plain string order), unique, the set = the list; every family kept (the fallback for a new developer) and every developer × family pair in it", [
-    LIST.join(" ") === [...LIST].sort().join(" "), new Set(LIST).size === LIST.length, [...mp.MODEL_PICTURE_SET].join(" ") === LIST.join(" "), FAMILIES.filter((f) => !mp.MODEL_PICTURE_SET.has(f)), PAIRS.filter((p) => !mp.MODEL_PICTURE_SET.has(p)).length,
-  ], [true, true, true, [], 0]);
+  check("PC1 the manifest (modelPictures.ts): sorted (plain string order), unique, the set = the list; every family kept (the fallback for a new developer) and every developer × family pair (Wan's six among them) in it — nothing else", [
+    LIST.join(" ") === [...LIST].sort().join(" "), new Set(LIST).size === LIST.length, [...mp.MODEL_PICTURE_SET].join(" ") === LIST.join(" "), FAMILIES.filter((f) => !mp.MODEL_PICTURE_SET.has(f)), PAIRS.filter((p) => !mp.MODEL_PICTURE_SET.has(p)),
+    LIST.filter((x) => !FAMILIES.includes(x) && !PAIRS.includes(x)), LIST.length,
+  ], [true, true, true, [], [], [], 176]);
   const MANIFEST_SRC = [
     "// GENERATED by scripts/models-pictures.mts (`npm run models:pictures`) — do not edit. The pictures under public/models/",
     "// (their slugs, no extension), sorted: the per-model files (modelSlugOf) and the family files (familySlugOf).",
@@ -1164,10 +1190,11 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   const g = render("Catalog PC1 every tile", el(CatalogView, ub));
   const tiles = g.split('class="pg-tile"').slice(1);
   const order = [...secs.favourites, ...secs.important, ...secs.others];
-  check("PC1 grid (Others open — the 789 tiles): every tile draws src=\"/models/<dev>__<fam>.webp\" as is — the row's picture, in order; no thumb, no referrerpolicy, no hotlink, no waveform / glyph / still", [
-    tiles.length, count(g, IMG), count(g, /src="\/models\/[a-z0-9-]+__[a-z0-9-]+\.webp"/), tiles.map((t) => /<img class="pg-pic designed" src="([^"]+)"/.exec(t)?.[1] ?? null).join(" ") === order.map((r) => r.picture).join(" "),
+  check("PC1 grid (Others open — the 789 tiles): every tile draws src=\"/models/<dev>__<fam>.webp\" as is (the 34 Wan models: wan__…) — the row's picture, in order; no thumb, no referrerpolicy, no hotlink, no waveform / glyph / still", [
+    tiles.length, count(g, IMG), count(g, /src="\/models\/[a-z0-9-]+__[a-z0-9-]+\.webp"/), count(g, 'src="/models/wan__'),
+    tiles.map((t) => /<img class="pg-pic designed" src="([^"]+)"/.exec(t)?.[1] ?? null).join(" ") === order.map((r) => r.picture).join(" "),
     count(g, /referrerpolicy/i), count(g, "/cdn-cgi/image/"), count(g, "static.atlascloud.ai"), count(g, 'class="pg-wave"'), count(g, 'class="pg-glyph"'), count(g, "rs-vstill"),
-  ], [789, 789, 789, true, 0, 0, 0, 0, 0, 0]);
+  ], [789, 789, 789, 34, true, 0, 0, 0, 0, 0, 0]);
   const lst = render("Catalog PC1 list", el(CatalogView, { ...ub, layout: "list" }));
   check("PC1 list: every row's 36 px thumb is its designed picture", [count(lst, 'class="pg-lrow"'), count(lst, new RegExp(`<span class="th">${IMG.source}</span>`))], [789, 789]);
   const ph = render("Catalog PC1 phone", el(CatalogView, { ...ub, phone: true }));

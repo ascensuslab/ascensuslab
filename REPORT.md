@@ -18,11 +18,17 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   source at c717f79, the design folders). LEFT, dated: **2026-11-13 (D+14)** — the old domain → 308 for everything (Adam's push must point at the
   new host first), `LEGACY_APP_HOSTS` dropped, `r2relay` + the migration tokens deleted. NEXT on Daniel's word: Adam's onboarding as a full
   co-owner + the GitHub organisation (the goal: one storage — Adam's apps write trending media straight into the `ascensuslab` bucket).
+- **In flight (Fable / features session `ascensus-02`): PC1 LIVE = 3f375c4 (the logo-based model cards: the maker's logo as the hero, the
+  provider's mark in a disc, the input → output strip; Daniel's pick D; the rule model → developer × family → family → the old chain; the manifest
+  generated; his own designs replace files by name). Decision recorded: the provider's MARK is shown in the pictures — supersedes the 2026-10-07
+  "provider never shown" rule for the pictures only; the UI's strings still never name one (models golden §G; the AN1 gate's 3-line exemption).
+  Follow-up READY on his word (Daniel: "router doesn't have one. WAN image."): the provider disc 168 px, the Wan models on the developer slug
+  `wan` with Wan's own mark (6 files; 176 in all); models:page 321 · brand 52 · walk 20/20. `docs/changes/2026-10-31-playground-cards.md`.
+  Parked on his words ("the Workflows tab is such a mess, I never use it"): hide it or rebuild it as linear recipes — ask first.
 - **Two orchestrator sessions in this folder since 2026-10-31** (Daniel): **BACKEND** (this one: infrastructure, the switch, migrations,
   accounts, the Action, Adam's onboarding) and **new features** (`ascensus-02`: product slices). Both follow `docs/WORKING_TOGETHER.md`; each
   keeps its own In-flight line here; BACKEND holds port 3005, features 3006; one `next build` at a time (they message each other first);
   every migration goes through BACKEND.
-- **In flight (new features):** — (no slice yet; its claim line arrives with its first `docs/changes/` log).
 - **In flight (Adam):** — (onboarding on Daniel's word: Daniel, 2026-10-31, wants a GitHub ORGANISATION — made from his login, the repo
   transferred in, Adam a member from his own account — or, simpler, Adam as a collaborator on `workordie/ascensuslab`; then the invites, his
   agent, the feed's push target → the new host).

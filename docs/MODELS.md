@@ -798,7 +798,8 @@ VideoStill). Twins share their family's picture. Stills only (no animated pictur
   trimmed — `alibaba/wan-3.0-prime/reference-to-video` → `alibaba-wan-3.0-prime-reference-to-video`, `llm:google/gemini-3.8-flash`
   → `llm-google-gemini-3.8-flash`, `worker:qwen21-bfs` → `worker-qwen21-bfs`. The 789 rows give 789 distinct slugs, none a
   family's. **The provider's own 30 models** (`atlascloud/…`) take no per-model file: one would carry the provider's name in its
-  path (the product never names it — the golden's §G); their developer × family file (`ascensus-lab__…`, part 2) serves them.
+  path (the product never names it — the golden's §G); their developer × family file (`ascensus-lab__…`, part 2; the Wan ones
+  `wan__…`) serves them. Today no row has an own file: the per-model step is reserved for Daniel's bespoke files.
 - **The 16 families** (the catalog's 14 media families + chat + face-swap): `audio-to-text` 2 · `audio-to-video` 7 · `chat` 375 ·
   `face-swap` 1 · `image-to-3d` 10 · `image-to-image` 76 · `image-to-video` 113 · `reference-to-video` 30 · `text-to-3d` 4 ·
   `text-to-audio` 14 · `text-to-image` 65 · `text-to-video` 65 · `upscale-image` 2 · `upscale-video` 3 · `video-to-text` 1 ·
@@ -856,18 +857,32 @@ brand's name → `ascensus-lab`). `vendorFamilySlugOf(row)` = `<developer>__<fam
 `pictureOf`: the model's own file → **the developer × family file** → the family's → null (then the chain). Over the one catalog
 the 789 rows land on 73 developer slugs — 54 with a logo, 19 drawn as a monogram (youchuan, hi3d, veed, hidream, z-image,
 thinking-machines, sao10k, thedrummer, undi95, gryphe, mancer, anthracite-org, apodex, unbiased, prismml, meituan, nex-agi,
-inference-net, writer) — and on 154 developer × family pairs: the generator writes one file per pair (≈ 170 files with the
-families), and every row resolves to its pair's file.
+inference-net, writer) — and on 160 developer × family pairs (with Wan's six, below): the generator writes one file per pair
+(176 files with the 16 families), and every row resolves to its pair's file.
+
+**The Wan developer slug** (Daniel, 2026-10-31, on the live cards: Wan's mark on the Wan models): the 34 Wan models — 29
+`alibaba/wan-…` and 5 of the provider's own `wan-…` (shown "<brand>/wan-…") — draw `wan__<family>` (six files: image-to-video
+14 · text-to-video 7 · image-to-image 4 · text-to-image 4 · reference-to-video 3 · video-to-video 2) with Wan's mark as the hero.
+`isWanId(shownId)` picks them on the id the product shows (`alibaba/wan-…`, or brand.ts `ownModelRest` = "wan-…" — the provider is
+never spelled) and `vendorFamilySlugOf` gives them the developer slug `wan`. Why not the alias table: the developer WORD is
+"Alibaba" for all 41 `alibaba/…` models (Wan, HappyHorse, Qwen-Image) and the brand's for the provider's own, and it stays so
+(the breadcrumb, the search); only the picture's developer slug changes, so HappyHorse and Qwen-Image keep `alibaba__<family>`.
+Why not per-model files: five of them would carry the provider's id in a served path (§G, and no file under `public/models/`
+is named after a provider); the per-model step stays reserved for Daniel's bespoke files. The mark's source: the Wan-Video
+organisation's GitHub avatar (github.com/Wan-Video — the logo set has no Wan icon), vendored as
+`scripts/models-pictures/logos/wan.png` with its line in `ATTRIBUTION.md`. **The provider disc grows** (pictures only): 132 →
+168 px, centred at (858, 166), the mark inside 80 → 112 px (the generator's `DISC`).
 
 **What this supersedes and what it does not:** for the PICTURES only, the old rule "the provider is never shown" gives way — the
 provider's mark is pixels inside a WebP (Daniel's word, 2026-10-31). The product's STRINGS still never name a provider (the
 golden's §G stands: the badge, the Provider filter, the crumb chip and the missing key's words are the only places), no file
 under `public/models/` is named after one, and the logo sources live under `scripts/`.
 
-**Gates:** `models:page-golden` 290 → 317 (PC — the slugs on the brief's examples, `developerSlugOf` on its aliases and the brand,
-`vendorFamilySlugOf`, the rule's order on any set (model → developer × family → family → still → cover), the 789 rows on the table's
-73 developer slugs, the 154 pairs, every row on its developer × family file, the 16 families and their sizes, the model slugs
-distinct and never a family's, the manifest sorted / unique / its bytes / every family and pair in it / = the
+**Gates:** `models:page-golden` 290 → 321 (PC — the slugs on the brief's examples, `developerSlugOf` on its aliases and the brand,
+`isWanId`, `vendorFamilySlugOf`, the rule's order on any set (model → developer × family → family → still → cover), the 789 rows
+on the table's 73 developer slugs, the 160 pairs, the 34 Wan rows on `wan__<family>` (the six and their sizes), every row on its
+developer × family file and none on an own file, the 16 families and their sizes, the model slugs distinct and never a family's,
+the manifest sorted / unique / its bytes / every family and pair in it, nothing else (176) / = the
 `public/models/*.webp` listing, every file 1024 × 1024 ≤ 80 KB (80 × 1024 bytes), no file named after a provider, the
 middleware's `.webp` skip, the grid / list / phone drawing `/models/<dev>__<fam>.webp` as is; repins — H's pictures, waveform,
 VideoStill and cover-Referer checks (today's chain now read on the same rows with no file), J3's swap still, J7's glyph, K4's chat

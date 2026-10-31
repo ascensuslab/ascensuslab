@@ -62,4 +62,16 @@ page's header could take the same file later. `Catalog.tsx` still reads the acco
 **Shipped.** 3f375c4 pushed 2026-10-31 09:43Z on Daniel's word ("push"); Action run 41189844574 green at 09:45Z (2 m 21 s); the `/login`
 etag flipped; `prod-api-session-check.mjs` 7/7; the pictures serve from www.ascensuslab.com/models/… as image/webp.
 
+**Follow-up (same day, Daniel after seeing the live cards: "router doesn't have one. WAN image.").** (1) The OpenRouter mark in the
+provider disc read as a blob at tile size (a 26 px disc, a 16 px mark; OpenRouter's own favicon glyph has the same shape — the mark, not
+the file, was the problem): the disc is now 168 px with the mark at 112, centred at (858, 166), for all three providers. (2) The Wan
+models carried Alibaba's swoosh (their developer word): the Wan ids now take the developer slug `wan` (`isWanId` on the shown id —
+`alibaba/wan-…` and the provider's own `<brand>/wan-…`; `developerSlugOf` and the caption's word unchanged), so their pictures are the six
+`wan__<family>` files with Wan's purple knot (the Wan-Video GitHub avatar, `scripts/models-pictures/logos/wan.png`, in ATTRIBUTION). A
+first cut made 34 per-model files and was withdrawn: five of them would have carried the provider's id in a served path (the models
+golden's "no file under public/models names a provider" and §G caught it); the per-model step stays reserved for Daniel's own files.
+176 files now (160 pairs + 16 families, 2.92 MB). Gates: tsc 0 · lint 0 errors · wan 7/7 · models:page 317 → **321** · models 164 · brand
+52 · generator 178 × unchanged on a second run · walk 20/20. Fable's note: for a change of this size, two agents were overkill — small
+tweaks are Fable's own edits from here (Daniel: "why do we need two agents for this?").
+
 **Migration?** No.

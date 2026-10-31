@@ -47,12 +47,16 @@
 //      a mono file in the ink, a colour file as it is; the MONOGRAM where LOGOS has no file (the developer word's initials:
 //      the first letter of its first two words, Helvetica Neue 700 in the ink, in a ring of the box's size, stroke 14, ink
 //      at 35 %). Under it THE STRIP: the drawing scaled 0.46 about its centre, centred at (512, 820) (x 314–710, y 705–935);
-//    · the PROVIDER DISC, top right on both: a 132 px disc of #1b1c21 with a 3 px ring (ink at 30 %) centred at (874, 150)
-//      (as far into the corner as the safe margin allows), the serving provider's mark fitted into 80 × 80 in the ink;
-//      the family decides the provider: chat → OpenRouter, face-swap → RunPod, else Atlas Cloud. (The pictures may show the
-//      provider — Daniel's word, part 2; the product's strings still never name one.)
+//    · the PROVIDER DISC, top right on all three: a 168 px disc of #1b1c21 with a 3 px ring (ink at 30 %) centred at
+//      (858, 166) — its right edge at 942, its top at 82: the corner of the safe margin — the serving provider's mark fitted
+//      into 112 × 112 in the ink (Daniel: at 80 the OpenRouter mark was a blob on the tile); the family decides the
+//      provider: chat → OpenRouter, face-swap → RunPod, else Atlas Cloud. (The pictures may show the provider — Daniel's
+//      word, part 2; the product's strings still never name one.)
 //  - The logos: scripts/models-pictures/logos/*.svg (lobe-icons, MIT; runpod.svg from runpod.io — ATTRIBUTION.md there),
-//    kept byte for byte as shipped; the app's own models carry public/brand/mark.svg. No marketing art.
+//    kept byte for byte as shipped; the app's own models carry public/brand/mark.svg. The Wan models (catalogView's
+//    isWanId → the developer slug "wan", Daniel 2026-10-31: Wan's own mark, not Alibaba's) carry wan.png. A mark with no
+//    vector may be a .png: cropped to its drawn extent, resized by sharp (lanczos) to its fitted size and embedded as a
+//    data: image; a .svg of the same name wins when there is one. No marketing art.
 //
 // The glyph vocabulary (one function each, composed per family):
 //  text       three rounded bars of falling length (a prompt)
@@ -325,12 +329,12 @@ const providerOf = (family: string): ProviderKey => (family === "chat" ? "openro
 const PROVIDER_FILES = new Set<string>(Object.values(PROVIDERS).map((p) => p.file));
 
 /** a developer's logo: the app's mark for its own models; the table's file; else the file named as the slug, if the folder
- *  has one (never a provider's mark); else null (the monogram) */
+ *  has one — its .svg, else its .png (wan.png) — never a provider's mark; else null (the monogram) */
 function logoFileOf(dev: string): string | null {
   if (dev === "ascensus-lab") return BRAND_MARK;
   if (LOGOS[dev]) return join(LOGO_DIR, `${LOGOS[dev]}.svg`);
-  const same = join(LOGO_DIR, `${dev}.svg`);
-  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(dev) && !PROVIDER_FILES.has(dev) && existsSync(same) ? same : null;
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(dev) || PROVIDER_FILES.has(dev)) return null;
+  return [".svg", ".png"].map((ext) => join(LOGO_DIR, `${dev}${ext}`)).find((f) => existsSync(f)) ?? null;
 }
 
 /** A mark's root attributes it paints with, its inside, and its drawn extent in its own units (measured, not its viewBox:
@@ -389,18 +393,36 @@ function monogram(word: string, cx: number, cy: number, size: number) {
 // ── composition v2 ────────────────────────────────────────────────────────────────────────────────────────────────────
 const HERO = { x: 512, y: 440, size: 300 };
 const STRIP = { y: 820, s: 0.46 };
-const DISC = { x: 874, y: 150, r: 66, mark: 80 };
+const DISC = { x: 858, y: 166, r: 84, mark: 112 };
 
+/** A raster logo: the alpha's bounding box cropped, resized (lanczos) to its fitted size inside w × h, embedded centred on
+ *  (cx, cy) as a data: PNG at whole pixels. */
+async function placeRaster(file: string, cx: number, cy: number, w: number, h: number) {
+  const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  let x0 = info.width, y0 = info.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) {
+    if (data[(y * info.width + x) * 4 + 3] <= 8) continue;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  if (x1 < 0) throw new Error(`${REL(file)}: draws nothing`);
+  const cw = x1 + 1 - x0, ch = y1 + 1 - y0, s = Math.min(w / cw, h / ch), tw = Math.round(cw * s), th = Math.round(ch * s);
+  const png = await sharp(file).extract({ left: x0, top: y0, width: cw, height: ch }).resize(tw, th, { kernel: "lanczos3" }).png({ compressionLevel: 9 }).toBuffer();
+  return `<image x="${Math.round(cx - tw / 2)}" y="${Math.round(cy - th / 2)}" width="${tw}" height="${th}" xlink:href="data:image/png;base64,${png.toString("base64")}"/>`;
+}
 async function heroOf(dev: { slug: string; word: string }) {
   const file = logoFileOf(dev.slug);
   if (!file) return monogram(dev.word, HERO.x, HERO.y, HERO.size);
+  if (file.endsWith(".png")) return placeRaster(file, HERO.x, HERO.y, HERO.size, HERO.size);
   const m = await markOf(file);
   if (!m) throw new Error(`the logo for "${dev.slug}" is missing: ${REL(file)}`);
   return placeMark(m, HERO.x, HERO.y, HERO.size, HERO.size);
 }
 async function discOf(p: ProviderKey) {
   const m = await markOf(join(LOGO_DIR, `${PROVIDERS[p].file}.svg`));
-  const inside = m ? placeMark(m, DISC.x, DISC.y, DISC.mark, DISC.mark) : letters(initialsOf(PROVIDERS[p].word).slice(0, 1), DISC.x, DISC.y, 64);
+  const inside = m ? placeMark(m, DISC.x, DISC.y, DISC.mark, DISC.mark) : letters(initialsOf(PROVIDERS[p].word).slice(0, 1), DISC.x, DISC.y, 0.8 * DISC.mark);
   return `<circle cx="${DISC.x}" cy="${DISC.y}" r="${DISC.r}" fill="${GROUND[1]}"/>`
     + `<circle cx="${DISC.x}" cy="${DISC.y}" r="${DISC.r - 1.5}" fill="none" stroke="${INK}" stroke-opacity=".3" stroke-width="3"/>${inside}`;
 }
@@ -428,7 +450,9 @@ for (const r of cat.catalogRows(uni.listUnified({ all: true }))) {
   if (!(family in FAMILIES)) { NO_DRAWING.add(family); continue; }
   if (!WORD.has(dev)) WORD.set(dev, r.developer);
   const slug = cat.vendorFamilySlugOf(r);
-  if (!TARGETS.has(slug)) TARGETS.set(slug, { family, dev: { slug: dev, word: WORD.get(dev)! } });
+  // the pair's developer is its file's prefix (vendorFamilySlugOf: "wan" for the Wan ids, whatever their developer word)
+  const pairDev = slug.slice(0, slug.indexOf("__"));
+  if (!TARGETS.has(slug)) TARGETS.set(slug, { family, dev: { slug: pairDev, word: WORD.get(pairDev) ?? r.developer } });
 }
 for (const f of NO_DRAWING) console.error(`NO DRAWING       family "${f}" — its rows fall back to their still / cover: add it to FAMILIES`);
 
@@ -535,6 +559,8 @@ for (const f of readdirSync(DIR).filter((x) => x.endsWith(".webp")).sort()) {
   line(ours ? "stale (ours)" : "designed (kept)", `public/models/${f}`, m.info + (m.ok ? "" : " — NOT 1024×1024 ≤ 80 KB"), bytes.length);
 }
 
+// a record whose file is gone and is no longer a target is dropped (a missing target was written again above)
+for (const slug of Object.keys(manifest.generated)) if (!TARGETS.has(slug) && !existsSync(join(DIR, `${slug}.webp`))) delete manifest.generated[slug];
 const sorted = Object.fromEntries(Object.entries(manifest.generated).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 putText(MANIFEST, `${JSON.stringify({ generated: sorted }, null, 2)}\n`);
 putText(MODULE, [
@@ -546,5 +572,5 @@ putText(MODULE, [
   "export const MODEL_PICTURE_SET: ReadonlySet<string> = new Set(MODEL_PICTURES);",
   "",
 ].join("\n"));
-const devFiles = slugs.filter((s) => s.includes("__")).length;
-console.log(`${slugs.length} pictures in public/models (${devFiles} developer × family, ${slugs.length - devFiles} family / per-model) · ${total} bytes (${(total / 1024 / 1024).toFixed(2)} MB)`);
+const devFiles = slugs.filter((s) => s.includes("__")).length, famFiles = slugs.filter((s) => s in FAMILIES).length;
+console.log(`${slugs.length} pictures in public/models (${devFiles} developer × family, ${slugs.length - devFiles - famFiles} per-model, ${famFiles} family) · ${total} bytes (${(total / 1024 / 1024).toFixed(2)} MB)`);

@@ -31,6 +31,12 @@ cards' ink `#eceef2`.
 RunPod's own mark, from runpod.io's navbar logo (`runpod-logo-white.svg` on its CDN). The wordmark's letters were removed and
 the hexagon kept in a 32 box as `currentColor` (Fable, 2026-10-31; the file's comment says so). The set has no RunPod icon.
 
+## `wan.png`
+Wan's own mark (the purple hexagonal knot): the Wan-Video organisation's GitHub avatar (https://github.com/Wan-Video), a
+200 × 200 PNG with transparency, taken by Fable on 2026-10-31. The set has no Wan icon. The mark is its owner's (Alibaba's
+Wan team) and is used only to say which model a card is. If a vector of the mark turns up, `wan.svg` under the same name
+replaces it: the generator prefers a `.svg` over a `.png` of the same name.
+
 ## Which file stands for whom (the generator's table, `LOGOS` in scripts/models-pictures.mts)
 Developers: openai → openai · qwen → qwen-color · google → google-color · anthropic → anthropic · mistral → mistral-color ·
 deepseek → deepseek-color · meta → meta-color · nvidia → nvidia-color · minimax → minimax-color · moonshot → moonshot ·
@@ -43,6 +49,6 @@ venice → venice-color · fireworks → fireworks-color · liquid → liquid ·
 vidu → vidu-color · black-forest-labs → bfl · lightricks → lightricks · pixverse → pixverse-color · luma → luma-color ·
 meshy → meshy-color · suno → suno · ideogram → ideogram · tripo → tripo-color · krea → krea · sync → sync ·
 elevenlabs → elevenlabs · zai → zai · inclusionai → ling-color · kwaipilot → kwaipilot-color · perceptron → perceptron ·
-reka → reka · relace → relace · dots-studio → dotsstudio. The app's own models (ascensus-lab) carry the app's mark,
+reka → reka · relace → relace · dots-studio → dotsstudio · wan (the Wan models, catalogView's isWanId) → wan.png. The app's own models (ascensus-lab) carry the app's mark,
 `public/brand/mark.svg`. Any other developer gets a monogram (its initials in a thin ring) drawn by the script.
 Providers (the corner disc): Atlas Cloud → atlascloud · OpenRouter → openrouter · RunPod → runpod.

@@ -1,5 +1,10 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-10-31 ~10:33Z — PC1 follow-up: the provider disc readable, Wan's own mark
+_Daniel on the live cards: "router doesn't have one. WAN image." The provider disc grows from 132 to 168 px (the OpenRouter mark was a blob at tile
+size); the 34 Wan models take the developer slug `wan` and six `wan__<family>` pictures with Wan's purple knot (the Wan-Video GitHub avatar), the
+other Alibaba models keep Alibaba's mark. 176 files. models:page 321/321 · brand 52/52 · walk 20/20. Log: `docs/changes/2026-10-31-playground-cards.md`._
+
 ## 2026-10-31 ~09:22Z — PC1: the Playground's model cards, logo-based (the features session's first slice)
 _Daniel: "we need to have a unified system to display the models … show the input and output right in the cards already", then "make like a logo
 based cards" and, of five layouts, "Go with D". Every card's picture is now a generated 1024² WebP: the model maker's logo as the hero (55 marks vendored

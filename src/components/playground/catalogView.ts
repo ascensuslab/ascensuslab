@@ -463,15 +463,21 @@ export function developerSlugOf(developer: string): string {
   if (s === slugWords(BRAND.name)) return "ascensus-lab";
   return DEVELOPER_ALIAS[s] ?? s;
 }
-/** the developer × family file: "<developer>__<family>" (two underscores — modelSlugOf never makes one) */
-export const vendorFamilySlugOf = (row: Pick<CatRow, "developer" | "kind" | "cap">): string => `${developerSlugOf(row.developer)}__${familySlugOf(row)}`;
+/** The Wan models (Daniel, 2026-10-31 — Wan's own mark on their cards): "alibaba/wan-…" and the provider's own "wan-…" ones,
+ *  read on the id the product SHOWS (displayIdOf — the provider's own read "<brand>/wan-…", brand.ts ownModelRest; the
+ *  provider is never spelled). Their developer word stays Alibaba / the brand; only their picture's developer slug is "wan". */
+export const isWanId = (shownId: string): boolean => shownId.startsWith("alibaba/wan-") || !!ownModelRest(shownId)?.startsWith("wan-");
+/** the developer × family file: "<developer>__<family>" (two underscores — modelSlugOf never makes one); a Wan model's
+ *  developer slug is "wan" (isWanId) */
+export const vendorFamilySlugOf = (row: Pick<CatRow, "shownId" | "developer" | "kind" | "cap">): string =>
+  `${isWanId(row.shownId) ? "wan" : developerSlugOf(row.developer)}__${familySlugOf(row)}`;
 /** a slug has a file under public/models/ — the generated manifest (modelPictures.ts), never the network */
 export const hasModelPicture = (slug: string): boolean => MODEL_PICTURE_SET.has(slug);
 export const modelPictureUrl = (slug: string): string => `/models/${slug}.webp`;
 /** The designed picture: the model's own file, else its developer × family file (part 2), else its family's; null = none
  *  (the row falls back to today's chain — the account's still, then the cover). `has` = which slugs have a file (the
  *  golden passes any set). */
-export function pictureOf(row: Pick<CatRow, "id" | "kind" | "cap" | "developer">, has: (slug: string) => boolean = hasModelPicture): string | null {
+export function pictureOf(row: Pick<CatRow, "id" | "shownId" | "kind" | "cap" | "developer">, has: (slug: string) => boolean = hasModelPicture): string | null {
   for (const slug of [modelSlugOf(row.id), vendorFamilySlugOf(row), familySlugOf(row)]) if (has(slug)) return modelPictureUrl(slug);
   return null;
 }
@@ -494,12 +500,13 @@ export function mediaRowOf(e: CatalogEntry, ctx: RowCtx = {}): CatRow {
   const audio = e.kind === "audio";
   const cap = capabilityOf(e);
   const developer = developerOf(e);
+  const shownId = displayIdOf(e);
   // PC1: a designed / family picture wins over the account's still (the account's results live on the model page)
-  const designed = pictureOf({ id: e.id, kind: e.kind, cap, developer }, ctx.hasPicture);
+  const designed = pictureOf({ id: e.id, shownId, kind: e.kind, cap, developer }, ctx.hasPicture);
   const own = !designed && !audio && !!still;
   return {
     id: e.id,
-    shownId: displayIdOf(e),
+    shownId,
     href: modelHref(e),
     name: modelNameOf(e, (ctx.groupSize?.get(groupKeyOf(e.id)) ?? 0) > 1),
     cap,
@@ -523,7 +530,7 @@ export function mediaRowOf(e: CatalogEntry, ctx: RowCtx = {}): CatRow {
 export function llmRowOf(e: LlmEntry, ctx: RowCtx = {}): CatRow {
   const cap = llmCapabilityOf(e);
   const developer = e.vendor || BRAND.name;
-  const designed = pictureOf({ id: e.id, kind: "llm", cap, developer }, ctx.hasPicture);
+  const designed = pictureOf({ id: e.id, shownId: e.modelId, kind: "llm", cap, developer }, ctx.hasPicture);
   return {
     id: e.id,
     shownId: e.modelId,
@@ -554,7 +561,7 @@ export function gpuRowOf(e: GpuEntry, ctx: RowCtx = {}): CatRow {
   const still = ctx.stills?.get(e.id) ?? null;
   // "Face swap · Qwen 2.1" → "Qwen" (the model's maker)
   const developer = e.name.split(" · ").pop()?.split(" ")[0] || BRAND.name;
-  const designed = pictureOf({ id: e.id, kind: "gpu", cap: GPU_CAPABILITY, developer }, ctx.hasPicture);
+  const designed = pictureOf({ id: e.id, shownId: e.workerId, kind: "gpu", cap: GPU_CAPABILITY, developer }, ctx.hasPicture);
   const own = !designed && !!still;
   return {
     id: e.id,
