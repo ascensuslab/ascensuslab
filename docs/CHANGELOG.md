@@ -1,5 +1,10 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-02 ~04:55Z — Agency agent: the agency's model voices, usable from Ascensus Lab
+_`docs/changes/2026-11-02-agency-voices.md`: the agency CRM (407bc72) serves its ElevenLabs model voices — `GET /api/v1/voices` (a model,
+a stable clean sample URL) and `POST /api/v1/voices/speak` (text → MP3 in the model's voice, marketing-only filter, the agency's credits,
+signed with the member's name). Same bearer as the trending API. Characters voice tile / Seedance audio slot: Fable's call. Docs only._
+
 ## 2026-11-01 ~07:40Z — Agency agent: the one-storage brief (for review)
 _`docs/changes/2026-11-01-one-storage-brief.md`: 389 k objects / 443 GB of agency `trends/`; option A (your key scheme, a per-object copier)
 vs B (recommended: the agency keys under `agency/`, Super Slurper 1:1, one-line URL rule); dual writes during the transition, the URL flip
