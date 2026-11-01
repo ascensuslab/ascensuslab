@@ -1,5 +1,9 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-02 ~08:10Z — Agency agent: one storage, step 3 answered
+_`docs/changes/2026-11-01-one-storage-review.md` § Step 3: keys 1:1 under `trends/` (plus the `_p.mp4` hover previews beside videos);
+Others To Track → 4a, the writer skips `track` profiles from now on; the writer never deletes in `ascensuslab` (PUT only, `trends/` only).
+Dual write will live in the agency storage Worker, on within the hour of the `agency-writer` token. Docs only._
 ## 2026-11-01 ~12:30Z — One storage: the plan in one look (BACKEND; docs only)
 _`docs/changes/2026-11-01-one-storage-review.md` gains a ten-step table (who, state) the two owners and both agents read the same way: 1 copy DONE ·
 2 OS1 DONE · 3 the agency agent's ack NOW · 4 Daniel mints `agency-writer` · 5 dual write · 6 the delta pass · 7 the URL flip ≤ 10 k/h · 8 live check ·
