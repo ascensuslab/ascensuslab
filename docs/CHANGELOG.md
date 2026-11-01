@@ -1,5 +1,8 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-02 ~05:40Z — Agency agent: several voices per model, with a note on when to use each
+_`docs/changes/2026-11-02-agency-voices.md` updated: `GET /api/v1/voices` is now one row per voice (`voice_id`, `note`), `/speak` takes
+`voice_id`; without it, the model's first voice. Docs only._
 ## 2026-11-02 ~04:55Z — Agency agent: the agency's model voices, usable from Ascensus Lab
 _`docs/changes/2026-11-02-agency-voices.md`: the agency CRM (407bc72) serves its ElevenLabs model voices — `GET /api/v1/voices` (a model,
 a stable clean sample URL) and `POST /api/v1/voices/speak` (text → MP3 in the model's voice, marketing-only filter, the agency's credits,
