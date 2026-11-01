@@ -680,6 +680,34 @@ panel), and the Trending tab picks picture-first posts too. The bullets below ar
 - **MCP**: unchanged (`run_workflow builtin:image` with `items` already does this).
 - Goldens: `trending:ui` (n) · `feed:ui` (q) · `workflows:routes` AR3.
 
+## Agency voices (VO1, 2026-11-01)
+The agency CRM's model voices (cloned per model; they never leave its account) — contract
+`docs/changes/2026-11-02-agency-voices.md`, brief + notes `opus5-changes/2026-11-01-agency-voices/`, log
+`docs/changes/2026-11-01-agency-voices-vo1.md`.
+- **The endpoint (theirs):** `GET /api/v1/voices` with the trending bearer → `{ voices: [{ model, market, voice_id, voice_name,
+  tags, note, sample_url, updated_at }], tones, max_chars }` — one row per voice (a model may have several; `tags` / `note` say
+  when to use each); `sample_url` = a clean ~5 s MP3 on the agency's media host (`…workers.dev/o/voiceovers/samples/<voice_id>.mp3`,
+  public, stable). 3 voices on 2026-11-01: Anna ("Anna Lush"), Elena, Valentine ("Valentine v2").
+- **The reader** (`src/lib/trending/agencyVoices.ts`): `readVoices` checks every row (strings, `tags` an array of strings,
+  `note` a string or null, `sample_url` https on the agency's media host or our storage — `isPlayableSample`); a row that
+  fails (or repeats a model + voice_id) is skipped into ONE line `agency voices: skipped N of M (…)`. `voicesForNames(voices,
+  agency_names)` = the voices whose `model` is one of a character's agency names (case aside, trimmed), the listing's order.
+  The module imports nothing of `agency.ts` (the Characters page imports its pure parts); the fetch restates agency.ts's 15 s
+  and error words; the bearer is read inside the call only.
+- **The hour cache:** `agencyVoices()` reads the listing at most once per `AGENCY_VOICES_TTL_MS` = 1 h per server instance
+  (the contract: the agency makes each sample lazily, one call per voice the first time); callers that arrive while a read
+  is out share it; a failed read is never kept; the agency not configured → `{ voices: [], source: "mock" }`, no call.
+- **Ours:** `GET /api/trending/voices` (session) → `{ voices, as_of, cached, source }`, `Cache-Control: private, max-age=300`;
+  the agency's failures → 502 / 504 as `agency-names`. Nothing on the server fetches a sample (display only: the browser plays it).
+- **The Characters page:** `useAgencyVoices()` — one GET per page mount; a failure = no voices (no toast). A character's Voice
+  section shows one tile per matching voice (`voice_name`, the `note` when given, a native `<audio controls preload="none">`
+  only for a sample on an allowed host) under "Voice from the agency — the sample, as the agent and the video workflows will
+  use it"; no match → D7's empty "Add a voice" tile, unchanged. The cards' chip: "Voice" (one) / "Voice · 2" (several) /
+  "No voice". The phone stacks the tiles.
+- **Parked — VO2** (the Seedance templates round; `docs/TO_IMPLEMENT.md`): "Her voice" (the sample into Seedance's `@Audio 1`
+  slot) and "Say this…" (`POST /api/v1/voices/speak`), an MCP `speak_as`. No `/speak` call anywhere in VO1; no MCP tool.
+- **Golden:** `characters:ui-golden` (a) + (k).
+
 ## Open
 Adam: confirm the `models_done` PATCH contract; make `not_done_by` filter (ours is behind `NOT_DONE_BY_FILTER = false`);
 CORS on the media host (then zips go direct, no copy); who/when a mark was made; profiles "mark as posted" per model.

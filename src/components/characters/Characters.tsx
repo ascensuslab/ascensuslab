@@ -11,7 +11,9 @@
 //   line; the dashed tile (min-height 220). VT2 (2026-10-25 — round 11 §4, open point 4): the strip's "+" went (the header
 //   is the same on every tab root) — the grid's dashed New character tile is the way in. No floating control here (no
 //   view tools, no video plays on this page).
-// The data: fetchCharacters (the client cache) + useCharacterStats (the same "made with" match as the page's grid).
+// The data: fetchCharacters (the client cache) + useCharacterStats (the same "made with" match as the page's grid) +
+// useAgencyVoices (VO1, 2026-11-01: ONE read of the agency's voices for every card — the voice chip "Voice" / "Voice · 2"
+// when the agency has voices for her agency names; a failed read = "No voice", as before).
 // New character (a name + Woman / Man → created and opened) keeps the old dialog's logic on the popup glass.
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -22,8 +24,10 @@ import { CHARACTER_NAME_MAX, characterAvatar, createCharacter, fetchCharacters, 
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
 import type { WanGender } from "@/lib/wan/types";
+import type { AgencyVoice } from "@/lib/trending/agencyVoices";
 import { CH_COPY, lastUsedLine, refChips } from "./characterModel";
 import { errText, isMigrationError } from "./characterUi";
+import { useAgencyVoices } from "./useAgencyVoices";
 import { useCharacterStats } from "./useCharacterData";
 
 export const PlusIcon = ({ size = 11, w = 2.6 }: { size?: number; w?: number }) => (
@@ -56,6 +60,7 @@ export default function Characters() {
 
   const ids = useMemo(() => (list ?? []).map((c) => c.id), [list]);
   const stats = useCharacterStats(ids);
+  const { voices } = useAgencyVoices();
   const total = ids.reduce((s, id) => s + (stats[id]?.videos ?? 0), 0);
   const counted = ids.length > 0 && ids.every((id) => stats[id]);
 
@@ -89,7 +94,7 @@ export default function Characters() {
       ) : (
         <div className="ch-grid">
           {(list ?? []).map((c) => (
-            <Card key={c.id} c={c} videos={stats[c.id]?.videos} last={lastUsedLine(stats[c.id]?.last, now)} phone={phone} />
+            <Card key={c.id} c={c} videos={stats[c.id]?.videos} last={lastUsedLine(stats[c.id]?.last, now)} voices={voices} phone={phone} />
           ))}
           {list && (
             <button type="button" className="ch-newtile" onClick={() => setCreating(true)}>
@@ -104,7 +109,7 @@ export default function Characters() {
   );
 }
 
-function Card({ c, videos, last, phone }: { c: CharacterWithAssets; videos: number | undefined; last: string; phone: boolean }) {
+function Card({ c, videos, last, voices, phone }: { c: CharacterWithAssets; videos: number | undefined; last: string; voices: readonly AgencyVoice[]; phone: boolean }) {
   const pic = characterAvatar(c);
   const n = videos == null ? "" : CH_COPY.videos(videos);
   return (
@@ -128,7 +133,7 @@ function Card({ c, videos, last, phone }: { c: CharacterWithAssets; videos: numb
           </span>
         )}
         <span className="chips">
-          {refChips(c).map((r) => (
+          {refChips(c, voices).map((r) => (
             <span key={r.label} className={r.ok ? "chip" : "chip off"}>
               {r.label}
             </span>

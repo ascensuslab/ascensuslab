@@ -1,5 +1,11 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-01 ~11:50Z — VO1: the agency's model voices on the Characters page (BACKEND)
+_Adam's CRM serves its cloned model voices (`GET /api/v1/voices`; contract `docs/changes/2026-11-02-agency-voices.md`). New `src/lib/trending/agencyVoices.ts`
+(the reader, `voicesForNames`, an hour's cache per instance, the bearer server-side) + `GET /api/trending/voices`; the Characters page shows one tile per
+voice for her agency names with the sample's native player, the cards "Voice" / "Voice · 2"; no match → the empty tile as before. VO2 (Seedance
+"Her voice" / "Say this…" → `/speak`) parked for the Seedance templates round. characters:ui 91/91 · wan 7/7 · build clean · walk 16/16.
+`docs/changes/2026-11-01-agency-voices-vo1.md`._
 ## 2026-11-01 ~11:30Z — One storage: gate 0 passed, ready for the copy (BACKEND)
 _Adam's read-only R2 token verified (Super Slurper's source precheck: success); `scripts/ops/one-storage-list.mjs` (new, read-only) listed the agency's
 `trends/`: 396 916 objects / 449.77 GB — media 1 785 / 1.67 GB, 328 profile slugs; the two Others To Track slugs 4 459 / 3.69 GB. The order

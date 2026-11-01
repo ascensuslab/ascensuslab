@@ -32,7 +32,13 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   `storage.ascensuslab.com/<agency key>`; the writer token is bucket-scoped (Daniel mints it); exclusions by key after the copy; the flip
   spread ≤ 10 k items/h; our slice OS1 = the poster rule + goldens. `docs/changes/2026-11-01-one-storage-review.md`. **Gate 0 PASSED
   ~11:25Z:** precheck success; the agency's `trends/` listed read-only = 396 916 objects / 449.77 GB (the brief's numbers + one day). **READY FOR THE
-  COPY — waiting for both owners' go** (Adam's agent acks keys 1:1 + the exclusion choice); then the Slurper job ≈ 90 min, verified by `--compare`.
+  COPY** — Daniel's go 2026-11-01 ~09:25Z ("go do it please"): a one-object test job completed and served from storage.ascensuslab.com, then the FULL
+  Slurper job `d6e75e5e…` over `trends/` started 09:27Z (skip existing; server-side, nothing through a laptop) — verification by `--dest` / `--compare` when it ends.
+  **VO1 — the agency's model voices on the Characters page (2026-11-01 ~11:50Z; `docs/changes/2026-11-01-agency-voices-vo1.md`):** Adam's CRM serves its
+  cloned model voices (`GET /api/v1/voices`, 3 today: Anna, Elena, Valentine); a character linked to an agency name shows one tile per voice with the
+  sample's player under "Voice from the agency…", the cards say "Voice" / "Voice · 2"; the listing cached an hour per instance, the bearer server-side,
+  nothing fetched by the server. VO2 (Seedance "Her voice" into `@Audio 1`, "Say this…" → `/speak`, an MCP tool) parked for the Seedance templates round.
+  tsc 0 · lint 0 · characters:ui 91/91 · wan 7/7 · build clean · walk 16/16 (1440 light + dark, 390; 0 console errors).
 - **In flight (Fable / features session `ascensus-02`): the Studio redesign (round 11).** Daniel 2026-10-31: "Studio needs to be completely
   redesigned" → the designer brief + folder `design/2026-10-31-saturday-studio-brief/` (untracked) → the designer's round 11 handoff landed the
   same evening (`handoff/studio-round-11/`, the spec) → the code program `opus5-changes/2026-10-31-studio-round-11/BRIEF.md` (untracked), four

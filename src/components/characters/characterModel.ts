@@ -2,8 +2,11 @@
 // names row + picker"; docs/HAIRLINE_PLAN.md D7 / D8 / D14; the phone package CHANGES §6). Pure: the cards' reference
 // chips, the meta lines, the reference tiles and their tags (E2's `for_use`), the agency picker's rows, every string.
 // Characters.tsx / CharacterPage.tsx draw it; scripts/characters-ui-golden.mts pins it.
+// VO1 (2026-11-01 — opus5-changes/2026-11-01-agency-voices/BRIEF.md): the voice chip reads the agency's voices for her
+// agency names (src/lib/trending/agencyVoices.ts voicesForNames); the voice section's line when she has some.
 
 import { CHARACTER_ROLES, EXTRA_ROLE, FOR_USE_ANY, forUseOf, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
+import { voicesForNames, type AgencyVoice } from "@/lib/trending/agencyVoices";
 
 /** Every string of the two pages (README §6, CHANGES §9 "Copy" — the apostrophes typographic; phone §6 "Copy"). The
  *  ones the spec does not draw are U5's (NOTES): the untagged second version, the kinds' tags, the "…" sheet, "Not
@@ -63,6 +66,8 @@ export const CH_COPY = {
   voice: "Voice",
   voiceSub: "Used for sound in the video workflows, and by the agent",
   voiceAdd: "Add a voice: one clean recording, 10 to 30 seconds",
+  /** VO1: the section's line when the agency has voices for her names (no provider named, no "AI") */
+  voiceFrom: "Voice from the agency — the sample, as the agent and the video workflows will use it",
   madeWith: (name: string) => `Made with ${name}`,
   openInFeed: "Open in the Feed",
   /** MP1: the sentinel's word while an older page is read (History's word, ACT_COPY.loadingOlder) */
@@ -76,14 +81,16 @@ export const CH_COPY = {
 
 export type RefChip = { label: string; ok: boolean };
 /** The four reference chips of a card (README §6: "Face · 2", "Body · 2" / "No body", "Sheet · 1" / "No sheet",
- *  "Voice" / "No voice"; a missing one in --m-mute). The voice is not stored yet (D7): always "No voice". */
-export function refChips(c: Pick<CharacterWithAssets, "assets">): RefChip[] {
+ *  "Voice" / "No voice"; a missing one in --m-mute). The voice is not stored (D7); VO1 (2026-11-01): the agency's voices
+ *  for her agency names — "Voice" (one), "Voice · 2" (several), else "No voice" (none, or the listing not read). */
+export function refChips(c: Pick<CharacterWithAssets, "assets" | "agency_names">, voices: readonly AgencyVoice[] = []): RefChip[] {
   const n = (r: CharacterRole) => c.assets?.[r]?.length ?? 0;
+  const v = voicesForNames(voices, c.agency_names).length;
   return [
     n("face") ? { label: `Face · ${n("face")}`, ok: true } : { label: "No face", ok: false },
     n("body") ? { label: `Body · ${n("body")}`, ok: true } : { label: "No body", ok: false },
     n("expressions") ? { label: `Sheet · ${n("expressions")}`, ok: true } : { label: "No sheet", ok: false },
-    { label: "No voice", ok: false },
+    v ? { label: v === 1 ? "Voice" : `Voice · ${v}`, ok: true } : { label: "No voice", ok: false },
   ];
 }
 

@@ -10,7 +10,7 @@
 //   rows, avatar 26, the name 13, the count 12); "…" (U5: the old side panel's settings in a sheet — CharacterSettings);
 //   "196 videos · last used today" + the id chip (22 px, outlined, mono 11, copies the id, "Copied" 1.4 s); the Agency
 //   names row (AgencyNames).
-//   References (References.tsx), Voice (D7: only the dashed "Add a voice: one clean recording, 10 to 30 seconds"),
+//   References (References.tsx), Voice (D7: the dashed "Add a voice: one clean recording, 10 to 30 seconds"; VO1 below),
 //   Made with {name} (MadeWith.tsx: the Feed's grid and lightbox; rows / squares · − · +, kept per screen in
 //   "rs.character.shape" / "rs.character.size"; "Open in the Feed"). No "Edit", no "Make a video".
 //   VT2 (2026-10-25 — round 11 §2; Daniel's change B): rows / squares · − · + left the header for the floating control
@@ -21,13 +21,18 @@
 //   phone strip has no buttons — phone §6), as before ("editing is desktop only", 2026-09-27).
 // Data: fetchCharacters (every character: the switcher and who carries which agency name), useCharacterStats (the
 // counts, the same match as the grid), GET /api/characters/uses (the tags' words + the tile menu), GET
-// /api/trending/agency-names (the agency's names: meta ∪ profiles — D14, 2026-10-25), useMadeWith (the character's rows).
+// /api/trending/agency-names (the agency's names: meta ∪ profiles — D14, 2026-10-25), useMadeWith (the character's rows),
+// useAgencyVoices (GET /api/trending/voices — VO1).
 // Writes: PATCH /api/characters (agency_names — the whole list; the settings), /api/characters/assets (upload →
 // record; the ★; for_use / label; remove — the file stays in storage).
 // EX1 (2026-10-25): Face · Body · Expression sheet · Extras. A picture chosen for Extras waits for its label (asked in
 // place: References' LabelAsk) and only then goes up and is recorded with it; until Fable applies
 // supabase/phase-bp-extras.sql (GET /api/characters/roles → { extras: false }) an Extras upload says "Not added · the
 // extras migration is not applied yet" before anything is uploaded.
+// VO1 (2026-11-01 — opus5-changes/2026-11-01-agency-voices/BRIEF.md; docs/TRENDING.md "Agency voices (VO1)"): the Voice
+// section (VoiceSection below) shows the agency's voices for her agency names — one tile per voice (its name, its note,
+// the sample's native player, only for a sample on the agency's media host or our storage) under "Voice from the agency…";
+// none (or the listing not read) → D7's empty tile, untouched. No upload, no "Say this…" (VO2, parked).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -57,12 +62,14 @@ import { parallel } from "@/lib/parallel";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploadFile } from "@/lib/uploadClient";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { isPlayableSample, voicesForNames, type AgencyVoice } from "@/lib/trending/agencyVoices";
 import AgencyNames from "./AgencyNames";
 import CharacterSettings from "./CharacterSettings";
 import MadeWith from "./MadeWith";
 import References, { type LabelPending, type PendingPic, type UseOption } from "./References";
 import { CH_COPY, oneMeta, shortCharacterId, tagsOf, withName, withoutName, type UseNames } from "./characterModel";
 import { errText, imageSize, isMigrationError } from "./characterUi";
+import { useAgencyVoices } from "./useAgencyVoices";
 import { useCharacterStats, useMadeWith } from "./useCharacterData";
 
 type Load = "loading" | "ok" | "missing" | "notfound" | "error";
@@ -219,6 +226,7 @@ export default function CharacterPage({ id }: { id: string }) {
   const ids = useMemo(() => (all ?? []).map((x) => x.id), [all]);
   const stats = useCharacterStats(ids);
   const agencyList = useAgencyList();
+  const agencyVoices = useAgencyVoices();
   const tags = useMemo(() => (c ? tagsOf(c) : []), [c]);
   const { names: useNames, uses } = useUses(tags);
   const extrasReady = useExtrasReady();
@@ -408,6 +416,7 @@ export default function CharacterPage({ id }: { id: string }) {
   const st = stats[c.id];
   const owners = (all ?? []).map((x) => ({ id: x.id, name: x.name, agency_names: x.agency_names ?? [] }));
   const myNames = c.agency_names ?? [];
+  const myVoices = voicesForNames(agencyVoices.voices, myNames);
   const idLabel = copied ? CH_COPY.copied : shortCharacterId(c.id);
 
   return (
@@ -555,22 +564,44 @@ export default function CharacterPage({ id }: { id: string }) {
         onLabelCancel={cancelLabelled}
       />
 
-      <section className="ch-sec ch-voice">
-        <div className="ch-sech">
-          <span className="t">{CH_COPY.voice}</span>
-          <span className="s">{CH_COPY.voiceSub}</span>
+      <VoiceSection voices={myVoices} phone={phone} />
+
+      <MadeWith c={c} characters={all ?? []} jobs={made.jobs} count={st ? st.videos : null} shape={shape} size={size} phone={phone} more={made} />
+    </div>
+  );
+}
+
+/** The Voice section. VO1 (2026-11-01): with the agency's voices for her names, one tile per voice — the name, its note
+ *  (when the agency gave one), the sample's native player (`preload="none"`: nothing loads until it is played; only for a
+ *  sample on the agency's media host or our storage — else the tile has no player) — under "Voice from the agency…".
+ *  Without: D7's empty tile (the asset role and the upload come later). */
+export function VoiceSection({ voices, phone }: { voices: readonly AgencyVoice[]; phone: boolean }) {
+  return (
+    <section className="ch-sec ch-voice">
+      <div className="ch-sech">
+        <span className="t">{CH_COPY.voice}</span>
+        <span className="s">{voices.length ? CH_COPY.voiceFrom : CH_COPY.voiceSub}</span>
+      </div>
+      {voices.length ? (
+        <div className="ch-voicetiles">
+          {voices.map((v) => (
+            <div key={`${v.model}|${v.voice_id}`} className="ch-voicetile" data-voice={v.voice_id}>
+              <span className="vn">{v.voice_name}</span>
+              {v.note && <span className="vs">{v.note}</span>}
+              {isPlayableSample(v.sample_url) && <audio controls preload="none" src={v.sample_url} aria-label={v.voice_name} />}
+            </div>
+          ))}
         </div>
-        {/* D7: the empty tile ships; the player and the asset role come later */}
+      ) : (
+        // D7: the empty tile; the asset role and the upload come later
         <div className="ch-voiceadd">
           <svg width={phone ? 14 : 13} height={phone ? 14 : 13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M12 5v14 M5 12h14" />
           </svg>
           {CH_COPY.voiceAdd}
         </div>
-      </section>
-
-      <MadeWith c={c} characters={all ?? []} jobs={made.jobs} count={st ? st.videos : null} shape={shape} size={size} phone={phone} more={made} />
-    </div>
+      )}
+    </section>
   );
 }
 

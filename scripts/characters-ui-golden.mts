@@ -1,6 +1,7 @@
 // The Characters golden (Hairline U5, 2026-10-12 — Hairline README §6; round 7 CHANGES §9 "Agency names row + picker";
 // docs/HAIRLINE_PLAN.md D7 / D8 / D14; the phone package CHANGES §6). Pins:
-//   (a) the cards' reference chips for known asset sets ("Face · 2", "No body", "Sheet · 1", "No voice")
+//   (a) the cards' reference chips for known asset sets ("Face · 2", "No body", "Sheet · 1", "No voice"; VO1: "Voice" /
+//       "Voice · 2" from the agency's voices for her agency names)
 //   (b) the meta lines: "3 characters · 227 videos", "196 videos · last used today", the last-used words, the id chip
 //   (c) the reference tiles and their tags from for_use ("Main · every model", "For Nano Banana 2", "Main · Wan 3.0",
 //       "For Qwen 2.1", "Not used yet"), the main first, the tags asked once
@@ -22,6 +23,12 @@
 //       (by id, in place, the order kept, nothing added or dropped, the same array when nothing changed — no `hasMore`,
 //       no cursor); the hook's wiring (the tick's by-id read with the same match, `live` on the in-flight rows, the first
 //       page on the mount and on focus ≤ once per 15 s — never on the tick)
+//   (k) VO1 (2026-11-01 — opus5-changes/2026-11-01-agency-voices/BRIEF.md): the agency's voices — readVoices on the
+//       listing's shape (3 rows) and its bad rows (no sample_url, http, another host, bad tags, a repeat: skipped, ONE
+//       line), voicesForNames (case aside, several per model, no match), agencyVoices (not configured → mock with no call;
+//       a failure never kept; one read an hour; callers share a read out; the bearer only in the header), the route, the
+//       hook, the voice section rendered (one / two voices: names, note, <audio> only for an allowed host; none: D7's
+//       empty tile), the CSS, the words (no provider named), no /speak
 //        npm run characters:ui-golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
@@ -49,12 +56,19 @@ import { readAgencyNames } from "@/lib/charactersServer";
 import { INFLIGHT_READ_MAX, inflightIds, isInflightRow, mergeById, mergePage, newestFirst } from "@/components/characters/madeWithPages";
 import { characterRowsFilter } from "@/lib/characterRows";
 import MadeWithMod from "@/components/characters/MadeWith";
+import * as CharacterPageMod from "@/components/characters/CharacterPage";
 import type { GenRow } from "@/lib/jobs";
+import { storageBase } from "@/lib/brand";
+import { AGENCY_VOICES_TTL_MS, agencyVoices, forgetAgencyVoices, isPlayableSample, readVoices, voicesForNames, type AgencyVoice } from "@/lib/trending/agencyVoices";
+import { TrendingSourceError } from "@/lib/trending/errors";
 
 const comp = <T,>(m: T): T => (typeof m === "function" ? m : (m as unknown as { default: T }).default);
 const AgencyNames = comp(AgencyNamesMod);
 const References = comp(ReferencesMod);
 const MadeWith = comp(MadeWithMod);
+// VO1: a named export of a "use client" module (tsx may hand it on the namespace or under `default`)
+const VoiceSection = ((CharacterPageMod as unknown as { VoiceSection?: unknown }).VoiceSection ??
+  (CharacterPageMod as unknown as { default: { VoiceSection: unknown } }).default.VoiceSection) as typeof CharacterPageMod.VoiceSection;
 
 let pass = 0;
 let fail = 0;
@@ -123,6 +137,21 @@ const isabelle = character("a41c0e92-0000-4000-8000-000000000002", "Isabelle", [
 const aria = character("3d7b5f10-0000-4000-8000-000000000003", "Aria", [asset("face", { is_default: true }), asset("expressions", { is_default: true })], []);
 const names = { "google/nano-banana-2": "Nano Banana 2", "alibaba/wan-3.0": "Wan 3.0", "qwen21-bfs": "Qwen 2.1" };
 
+// VO1: the agency's listing in the shape it answered on 2026-11-01 (GET /api/v1/voices — 3 voices; the ids and Valentine's French tag are stand-ins) + Anna's second
+// voice (Adam: several per model)
+const SAMPLE = (id: string) => `https://ascensus-storage.adam-mgmt-pro.workers.dev/o/voiceovers/samples/${id}.mp3`;
+const LISTING = {
+  voices: [
+    { model: "Anna", market: "US", voice_id: "vAnnaLush01", voice_name: "Anna Lush", tags: ["Chatting", "Marketing"], note: "Chatting · Marketing", sample_url: SAMPLE("vAnnaLush01"), updated_at: "2026-11-01T09:12:00.000Z" },
+    { model: "Elena", market: "US", voice_id: "vElena01", voice_name: "Elena", tags: [], note: null, sample_url: SAMPLE("vElena01"), updated_at: "2026-11-01T09:12:00.000Z" },
+    { model: "Valentine", market: "FR", voice_id: "vValentine02", voice_name: "Valentine v2", tags: ["Pour les vidéos marketing : voix posée, accent parisien léger"], note: "Pour les vidéos marketing : voix posée, accent parisien léger", sample_url: SAMPLE("vValentine02"), updated_at: "2026-11-01T09:12:00.000Z" },
+  ],
+  tones: [{ key: "natural", label: "Natural", hint: "as she talks" }, { key: "energetic", label: "Energetic", hint: "" }, { key: "calm", label: "Calm", hint: "" }],
+  max_chars: 1000,
+};
+const ANNA_STORIES = { model: "Anna", market: "US", voice_id: "vAnnaStories", voice_name: "Anna Stories", tags: ["Stories"], note: "Stories", sample_url: SAMPLE("vAnnaStories"), updated_at: "2026-11-01T09:12:00.000Z" };
+const VOICES: AgencyVoice[] = readVoices({ ...LISTING, voices: [...LISTING.voices, ANNA_STORIES] }, () => {});
+
 // (a) the chips
 check("(a) Elena's chips", refChips(elena), [
   { label: "Face · 2", ok: true },
@@ -133,6 +162,10 @@ check("(a) Elena's chips", refChips(elena), [
 check("(a) Isabelle's chips", refChips(isabelle).map((c) => c.label), ["Face · 1", "No body", "No sheet", "No voice"]);
 check("(a) Aria's chips", refChips(aria).map((c) => c.label), ["Face · 1", "No body", "Sheet · 1", "No voice"]);
 check("(a) no face", refChips(character("x", "X", [])).map((c) => c.label)[0], "No face");
+check("(a) VO1 with the agency's voices: Elena/Valentine (Valentine: one voice) → \"Voice\" ok; Isabelle (Belle: none) → \"No voice\"; Anna (two voices, \" anna \" case aside) → \"Voice · 2\"; no names → \"No voice\"", [
+  refChips(elena, VOICES)[3], refChips(isabelle, VOICES)[3], refChips(character("an", "Anna", [], [" anna "]), VOICES)[3], refChips(aria, VOICES)[3], refChips(elena, [])[3],
+], [{ label: "Voice", ok: true }, { label: "No voice", ok: false }, { label: "Voice · 2", ok: true }, { label: "No voice", ok: false }, { label: "No voice", ok: false }]);
+check("(a) VO1 the other three chips are unchanged by the voices", refChips(elena, VOICES).slice(0, 3), refChips(elena).slice(0, 3));
 
 // (b) meta lines
 const NOW = new Date(2026, 9, 12, 15, 0).getTime();
@@ -404,6 +437,137 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     /lastFirst\.current = Date\.now\(\);\s*const \{ data, error: e \} = await newest\(madeWithSelect\(id\)\)\.limit\(MADE_WITH_LIMIT\);/.test(data),
     /const onFocus = \(\) => \{\s*if \(Date\.now\(\) - lastFirst\.current >= MADE_WITH_LIVE_MS\) void load\(\);\s*\};\s*window\.addEventListener\("focus", onFocus\);/.test(data),
   ], [true, true]);
+}
+
+// (k) VO1 (2026-11-01): the agency's voices
+{
+  // readVoices on the listing's shape
+  const lines: string[] = [];
+  const three = readVoices(LISTING, (l) => lines.push(l));
+  check("(k) readVoices: the listing's 3 rows, every field kept (tags trimmed, note null when none), no line", [
+    three.map((v) => [v.model, v.market, v.voice_id, v.voice_name, v.tags.length, v.note]), three[0].sample_url, three[2].updated_at, lines,
+  ], [[["Anna", "US", "vAnnaLush01", "Anna Lush", 2, "Chatting · Marketing"], ["Elena", "US", "vElena01", "Elena", 0, null], ["Valentine", "FR", "vValentine02", "Valentine v2", 1, LISTING.voices[2].note]], SAMPLE("vAnnaLush01"), "2026-11-01T09:12:00.000Z", []]);
+  const good = LISTING.voices[0];
+  const own = `${storageBase()}/voiceovers/samples/vOwn.mp3`;
+  const bad = [
+    { ...good, voice_id: "noSample", sample_url: undefined },
+    { ...good, voice_id: "http", sample_url: "http://ascensus-storage.adam-mgmt-pro.workers.dev/o/voiceovers/samples/x.mp3" },
+    { ...good, voice_id: "elsewhere", sample_url: "https://evil.example/o/voiceovers/samples/x.mp3" },
+    { ...good, voice_id: "badTags", tags: ["ok", 3] },
+    { ...good, voice_id: "noTags", tags: undefined },
+    { ...good, voice_id: "", voice_name: "Nameless" },
+    { ...good, voice_id: "badNote", note: 4 },
+    good, // a repeat of row 1 (same model + voice_id)
+    "not a row",
+    { ...good, voice_id: "vOwn", sample_url: own },
+  ];
+  const skipped: string[] = [];
+  const read = readVoices({ voices: [good, ...bad] }, (l) => skipped.push(l));
+  check("(k) readVoices: bad rows skipped (no sample_url, http, another host, tags not strings / missing, no voice_id, a bad note, a repeat, not an object); a sample on our storage kept; ONE summary line", [
+    read.map((v) => v.voice_id), skipped.length, skipped[0]?.startsWith("agency voices: skipped 9 of 11 ("),
+    ["no sample_url", "a sample off the agency's host", "bad tags", "no model / voice", "a bad note", "a repeat"].every((w) => skipped[0]?.includes(w)),
+  ], [["vAnnaLush01", "vOwn"], 1, true, true]);
+  check("(k) readVoices: the rows themselves, nothing, junk → no voices and no line", [readVoices(LISTING.voices, () => {}).length, readVoices(null, (l) => skipped.push(l)), readVoices({ voices: "x" }, (l) => skipped.push(l)), skipped.length], [3, [], [], 1]);
+  check("(k) isPlayableSample: the agency's media host or our storage, https only", [isPlayableSample(SAMPLE("a")), isPlayableSample(own), isPlayableSample("https://evil.example/a.mp3"), isPlayableSample(SAMPLE("a").replace("https:", "http:")), isPlayableSample(null)], [true, true, false, false, false]);
+
+  // voicesForNames
+  check("(k) voicesForNames: case aside + trimmed; several per model in the listing's order; no match / no names → []", [
+    voicesForNames(VOICES, ["  ANNA "]).map((v) => v.voice_id), voicesForNames(VOICES, ["Valentine", "Elsa"]).map((v) => v.voice_name), voicesForNames(VOICES, ["Belle"]), voicesForNames(VOICES, []), voicesForNames(VOICES, undefined),
+    voicesForNames(VOICES, ["elena", "valentine"]).map((v) => v.model),
+  ], [["vAnnaLush01", "vAnnaStories"], ["Valentine v2"], [], [], [], ["Elena", "Valentine"]]);
+
+  // agencyVoices: the cache, the mock, the failures, the call (fetch stubbed — no network; test values only)
+  const env = { url: process.env.TRENDING_API_URL, key: process.env.TRENDING_API_KEY };
+  const realFetch = globalThis.fetch;
+  const calls: { url: string; method: string; auth: string | null }[] = [];
+  let answer: () => Response = () => new Response(JSON.stringify(LISTING), { status: 200 });
+  globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(u), method: init?.method ?? "GET", auth: new Headers(init?.headers).get("authorization") });
+    return answer();
+  }) as typeof fetch;
+  const T0 = Date.UTC(2026, 10, 1, 10, 0);
+  const caught = async (p: Promise<unknown>) => p.then(() => null, (e: unknown) => e);
+  try {
+    delete process.env.TRENDING_API_URL;
+    delete process.env.TRENDING_API_KEY;
+    forgetAgencyVoices();
+    const mock = await agencyVoices(T0);
+    check("(k) agencyVoices: the agency not configured → no voices, source mock, no call", [mock.source, mock.voices, mock.cached, calls.length], ["mock", [], false, 0]);
+    process.env.TRENDING_API_URL = "https://agency.test/";
+    process.env.TRENDING_API_KEY = "golden-bearer";
+    answer = () => new Response(JSON.stringify({ error: "voices are not configured" }), { status: 503 });
+    const e1 = (await caught(agencyVoices(T0))) as TrendingSourceError | null;
+    answer = () => new Response(JSON.stringify({ error: "nope" }), { status: 401 });
+    const e2 = (await caught(agencyVoices(T0))) as TrendingSourceError | null;
+    answer = () => new Response("<html>", { status: 200 });
+    const e3 = (await caught(agencyVoices(T0))) as TrendingSourceError | null;
+    check("(k) agencyVoices: a failure → TrendingSourceError 502 with the agency's words (503), \"refused our key\" (401), unreadable JSON (200 text) — none kept (each asks again)", [
+      e1 instanceof TrendingSourceError && e1.status, /HTTP 503.*voices are not configured/.test(e1?.message ?? ""), e2?.status, /refused our key/.test(e2?.message ?? ""), e3?.status, /readable JSON/.test(e3?.message ?? ""), calls.length,
+      [e1, e2, e3].some((e) => (e?.message ?? "").includes("golden-bearer")),
+    ], [502, true, 502, true, 502, true, 3, false]);
+    answer = () => new Response(JSON.stringify(LISTING), { status: 200 });
+    const [a, b] = await Promise.all([agencyVoices(T0), agencyVoices(T0)]);
+    const again = await agencyVoices(T0 + AGENCY_VOICES_TTL_MS - 1);
+    check("(k) agencyVoices: one read (two callers at once share it), kept an hour (cached: true, the same as_of), the hour later read again", [
+      calls.length, a.source, a.voices.length, a.cached, b.cached, again.cached, again.as_of, AGENCY_VOICES_TTL_MS,
+    ], [4, "agency", 3, false, false, true, new Date(T0).toISOString(), 3_600_000]);
+    const later = await agencyVoices(T0 + AGENCY_VOICES_TTL_MS);
+    check("(k) agencyVoices: GET {base}/api/v1/voices (the base's slash dropped) with the bearer in the header only", [later.cached, calls.length, calls[3].url, calls[3].method, calls[3].auth], [false, 5, "https://agency.test/api/v1/voices", "GET", "Bearer golden-bearer"]);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (env.url === undefined) delete process.env.TRENDING_API_URL;
+    else process.env.TRENDING_API_URL = env.url;
+    if (env.key === undefined) delete process.env.TRENDING_API_KEY;
+    else process.env.TRENDING_API_KEY = env.key;
+    forgetAgencyVoices();
+  }
+
+  // the route + the hook (their source)
+  const route = readFileSync("src/app/api/trending/voices/route.ts", "utf8");
+  check("(k) GET /api/trending/voices: the session gate first, agencyVoices(), private 300 s, the agency's failures as their status; GET only", [
+    /const \{ user, refusal \} = await requireActiveUser\(\);\s*if \(!user\) return refusal;/.test(route), /await agencyVoices\(\)/.test(route), /"Cache-Control": "private, max-age=300"/.test(route),
+    /if \(err instanceof TrendingSourceError\) return failed\(err, err\.status\);/.test(route), /export async function (POST|PATCH|PUT|DELETE)/.test(route),
+  ], [true, true, true, true, false]);
+  const lib = readFileSync("src/lib/trending/agencyVoices.ts", "utf8");
+  check("(k) agencyVoices.ts: no import of the trending client (the Characters page imports its pure parts); no /speak; the bearer never in a log line", [
+    /from "@\/lib\/trending\/agency"/.test(lib), /\/speak["'`]/.test(lib.replace(/^\s*\/\/.*$/gm, "")), /console\.\w+\([^)]*TRENDING_API_KEY/.test(lib),
+  ], [false, false, false]);
+  const hook = readFileSync("src/components/characters/useAgencyVoices.ts", "utf8");
+  const page = readFileSync("src/components/characters/CharacterPage.tsx", "utf8");
+  const list = readFileSync("src/components/characters/Characters.tsx", "utf8");
+  check("(k) the hook: ONE GET /api/trending/voices on the mount, the rows read again, a failure = no voices and no toast; the list reads it once for every card, the page once", [
+    (hook.match(/apiCall</g) ?? []).length, /apiCall<[^>]*>\("GET", "\/api\/trending\/voices"/.test(hook), /\}, \[\]\);/.test(hook), /readVoices\(r, \(\) => \{\}\)/.test(hook), /toast\(|ui\/feedback/.test(hook),
+    (list.match(/useAgencyVoices\(\)/g) ?? []).length, /refChips\(c, voices\)/.test(list), (page.match(/useAgencyVoices\(\)/g) ?? []).length, /voicesForNames\(agencyVoices\.voices, myNames\)/.test(page),
+  ], [1, true, true, true, false, 1, true, 1, true]);
+  check("(k) no /speak and no provider named anywhere on the Characters side", [
+    [hook, page, list, readFileSync("src/components/characters/characterModel.ts", "utf8")].some((t) => /\/speak|ElevenLabs/i.test(t)), Object.values(CH_COPY).some((v) => typeof v === "string" && /ElevenLabs|\bAI\b/.test(v)),
+  ], [false, false]);
+
+  // the voice section rendered
+  const vs = (voices: readonly AgencyVoice[], phone = false) => renderToStaticMarkup(h(VoiceSection, { voices, phone }));
+  const one = vs(voicesForNames(VOICES, elena.agency_names));
+  check("(k) one voice: the line \"Voice from the agency…\", one tile with the name + the note, ONE native player (controls, preload none, the sample), no empty tile", [
+    count(one, `<span class="s">${CH_COPY.voiceFrom}</span>`), count(one, 'class="ch-voicetile"'), count(one, '<span class="vn">Valentine v2</span>'), count(one, `<span class="vs">${LISTING.voices[2].note}</span>`),
+    count(one, "<audio"), count(one, `<audio controls="" preload="none" src="${SAMPLE("vValentine02")}"`), count(one, 'class="ch-voiceadd"'), count(one, CH_COPY.voiceSub),
+  ], [1, 1, 1, 1, 1, 1, 0, 0]);
+  const off = { ...ANNA_STORIES, voice_id: "vOff", voice_name: "Anna Off", note: null, sample_url: "https://evil.example/off.mp3" };
+  const two = vs([...voicesForNames(VOICES, ["Anna"]), off]);
+  check("(k) several voices: a tile each in the listing's order, the note only where given, a player only for a sample on an allowed host (the agency's) — the other host's tile has none", [
+    [...two.matchAll(/<span class="vn">([^<]*)<\/span>/g)].map((m) => m[1]), [...two.matchAll(/<span class="vs">([^<]*)<\/span>/g)].map((m) => m[1]), count(two, "<audio"), count(two, "evil.example"),
+    [...two.matchAll(/data-voice="([^"]*)"/g)].map((m) => m[1]),
+  ], [["Anna Lush", "Anna Stories", "Anna Off"], ["Chatting · Marketing", "Stories"], 2, 0, ["vAnnaLush01", "vAnnaStories", "vOff"]]);
+  const none = vs([]);
+  const nonePhone = vs([], true);
+  check("(k) no voice: D7's empty tile untouched (the words, the line, the + at 13 / 14 on the phone), no tile, no player", [
+    count(none, 'class="ch-voiceadd"'), count(none, `${CH_COPY.voiceAdd}</div>`), count(none, `<span class="s">${CH_COPY.voiceSub}</span>`), count(none, "ch-voicetile"), count(none, "<audio"), count(none, 'width="13"'), count(nonePhone, 'width="14"'),
+  ], [1, 1, 1, 0, 0, 1, 1]);
+  check("(k) the words: the section's line with voices", CH_COPY.voiceFrom, "Voice from the agency — the sample, as the agent and the video workflows will use it");
+  const css = readFileSync("src/components/characters/characters.css", "utf8");
+  const phoneCss = css.slice(css.indexOf("/* ── the phone (phone CHANGES §6) ── */"), css.indexOf("/* EX1 (2026-10-25)"));
+  check("(k) the CSS: the tiles side by side within 780 (two of 386 + 8), the player full width; the phone stacks them", [
+    css.includes(".ch-voicetiles{max-width:780px;display:flex;flex-wrap:wrap;gap:8px}"), /\.ch-voicetile\{width:386px;/.test(css), css.includes(".ch-voicetile audio{display:block;width:100%;"),
+    phoneCss.includes(".ch-voicetiles{flex-direction:column;flex-wrap:nowrap;max-width:none}") && phoneCss.includes(".ch-voicetile{width:auto;"),
+  ], [true, true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

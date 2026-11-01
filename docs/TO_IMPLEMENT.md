@@ -30,7 +30,14 @@
 ## Hairline — not in R1 (parked, named — docs/HAIRLINE_PLAN.md §7, 2026-10-12; recorded by U8 2026-10-13)
 - **The invite store + the sign-up route** — accounts stay provisioned by hand; U7 built the Create account view only.
 - **Custom SMTP + the token-hash email template** for sign-in mail (Supabase Free sends few emails an hour).
-- **The voice player** — the Voice tile ships empty (D7); the player and the asset role later.
+- **The voice player** — ✅ VO1 (2026-11-01, `docs/changes/2026-11-01-agency-voices-vo1.md`): the agency's voices play on a
+  character's page (one tile per voice for her agency names; the cards' "Voice" chip); the asset role (her own recording)
+  still later. **VO2 — parked for the Seedance templates round** (the Seedance pane is locked until its templates are
+  designed): **"Her voice"** = the agency's sample into the Seedance `@Audio 1` slot (today a ≤ 3 MB data URL from a file —
+  `useStudio.ts:686` `setVoice`; the sample would be fetched server-side and handed as a data URL, or copied under the agency's key
+  `voiceovers/samples/<id>.mp3` on our storage); **"Say this…"** → `POST /api/v1/voices/speak` `{ model, text, voice_id?,
+  tone, member: { name, email }, purpose: "seedance" }` (≤ 1 000 characters; `400 unsafe` → its `error` shown as is; the
+  agency's credits pay); an MCP tool `speak_as` later (repins the 92).
 - **Seedance / transcribe** — not in the toolset yet (a talking or lip-synced clip needs Seedance 2.5; content rules).
 - **The Vercel / Supabase Pro plans** — at the commercial step (E6), with the subscription billing path (D5).
 - **The worker as the default (R2)** — E5 built Trigger.dev behind `WORKFLOWS_WORKER=trigger`; the minute tick stays the net.
