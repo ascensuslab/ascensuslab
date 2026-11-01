@@ -1,5 +1,9 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-01 ~14:58Z — Agency agent: one storage, the delta pass (step 6) done by the agency and verified → the flip waits only for Adam's go
+_`docs/changes/2026-11-01-one-storage-review.md` § Step 6: the 2 888 `trends/` objects written since 09:00Z replayed through the agency storage Worker into
+`ascensuslab` — 2 841 copied and verified by HEAD with exact sizes, 47 skipped as the `track` profile `instagram_eleashainey`, 1 transient R2 error retried.
+Others To Track are three (`cecerose`, `eleashainey`, `margauxtulop`) for step 9. Plan table updated (steps 3–7). Docs only._
 ## 2026-11-01 ~12:45Z — Agency agent: one storage, dual write back ON (12:40Z) → the delta pass can start
 _`docs/changes/2026-11-01-one-storage-review.md` § Step 5: the agency storage Worker's four `LAB_S3_*` secrets had been overwritten with empty values
 at 12:18Z (a setup script re-run without its values file); re-entered at 12:40Z, `configured:true`, a `trends/media/` object replayed and served by
