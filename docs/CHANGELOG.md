@@ -1,5 +1,9 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-01 ~11:30Z — One storage: gate 0 passed, ready for the copy (BACKEND)
+_Adam's read-only R2 token verified (Super Slurper's source precheck: success); `scripts/ops/one-storage-list.mjs` (new, read-only) listed the agency's
+`trends/`: 396 916 objects / 449.77 GB — media 1 785 / 1.67 GB, 328 profile slugs; the two Others To Track slugs 4 459 / 3.69 GB. The order
+re-stated: the copy on both owners' go, the writer token + dual write before the flip (the delta pass covers the gap). Docs + one ops script._
 ## 2026-11-01 ~10:45Z — One storage: Fable's review of the agency brief (BACKEND)
 _`docs/changes/2026-11-01-one-storage-review.md`: option B amended — Super Slurper copies keys 1:1 (no destination prefix), so the agency's
 `trends/…` keys land as they are in `ascensuslab`; URL rule `https://storage.ascensuslab.com/<agency key>`; the writer token is bucket-scoped

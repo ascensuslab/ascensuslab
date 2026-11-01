@@ -49,20 +49,26 @@ writer changes bucket + host and nothing else. Option A (our `copy.ts` scheme, �
 - Docs: `docs/TRENDING.md` "One storage (OS1)", `docs/AGENT_ONBOARDING.md` §4 (the key scheme paragraph → the agency's keys 1:1).
 
 ## Order and gates
-0. **Now** — the read-only source token into Fable's env (never committed) → `source/connectivity-precheck` → a listing of `trends/` by
-   sub-prefix (count + bytes) must equal the brief's 389 133 / 442.9 GB and 4 447 / 3.68 GB excluded. **Then Fable says "ready for the copy".**
-1. Daniel mints `agency-writer` → the agency turns the dual write on (its own bucket + ours, same keys).
-2. Both owners' go → the Slurper job (≈ 90 min) → verification per `trends/media/` and per `trends/profiles/<slug>/` on both sides → a second
-   job (skip existing) for the delta → verification again.
+0. **Gate 0 PASSED 2026-11-01 ~11:25Z.** The read-only token (Daniel's file, never committed) → `PUT …/slurper/source/connectivity-precheck`
+   → `{"connectivityStatus":"success"}`; `node scripts/ops/one-storage-list.mjs --source` (397 pages, 297 s): **396 916 objects / 449.77 GB**
+   in `trends/` = `trends/media/` 1 785 / 1.67 GB (the brief's exactly) + 328 profile slugs (287 Instagram, 41 TikTok) 395 131 / 448.10 GB —
+   the brief's 389 133 / 442.9 GB of 2026-10-31 ~15:00Z plus one day's intake (≈ 7 800 objects / 6.9 GB). The two excluded slugs:
+   `instagram_cecerose` 3 817 / 3.12 GB, `instagram_margauxtulop` 642 / 0.57 GB (the brief's 4 447 / 3.68 GB, grown). The agency bucket's
+   endpoint is the default jurisdiction. **Fable: ready for the copy.**
+1. **Both owners' go** (Adam's agent acks the amendment: keys 1:1, the exclusion choice 4a / 4b) → the Slurper job (≈ 90 min, skip
+   existing) → verification per `trends/media/` and per `trends/profiles/<slug>/` on both sides (the same script, `--dest`, `--compare`).
+2. Daniel mints `agency-writer` → the agency turns the dual write on (its own bucket + ours, same keys). This must be on BEFORE the flip,
+   not before the copy: the delta pass covers the gap.
 3. OS1 deployed through the Action.
-4. The agency flips the URLs, spread as in 5 → our live counts and a sample of 50 items checked (URL host, HEAD 200, poster present).
+4. A second Slurper job (skip existing) for the delta → verification again → the agency flips the URLs, spread as in 5 → our live counts
+   and a sample of 50 items checked (URL host, HEAD 200, poster present).
 5. The excluded prefixes removed from our bucket (4a) or already absent (4b).
 6. Later, dated by Daniel: the `trending/…` copies cleanup; the agency's own copies (the brief's point 5).
 
 ## Cost (the shared bucket, for Daniel)
 | | |
 |---|---|
-| storage, `trends/` 443 GB at $0.015 / GB-month | ≈ $6.65 / month |
+| storage, `trends/` 450 GB at $0.015 / GB-month | ≈ $6.75 / month |
 | the Slurper's 389 k PUTs (Class A, $4.50 / M) | ≈ $1.75 once |
 | the agency's daily intake written to our bucket | ≈ +0.5–1 GB / day |
 | egress (custom domain) | $0 |

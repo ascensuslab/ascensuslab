@@ -30,8 +30,9 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   **One storage (2026-11-01):** the agency agent's brief (`docs/changes/2026-11-01-one-storage-brief.md`) reviewed — option B amended: Super
   Slurper has no destination prefix, so the agency's keys land 1:1 under `trends/` in `ascensuslab` (empty, no collision); URL rule
   `storage.ascensuslab.com/<agency key>`; the writer token is bucket-scoped (Daniel mints it); exclusions by key after the copy; the flip
-  spread ≤ 10 k items/h; our slice OS1 = the poster rule + goldens. `docs/changes/2026-11-01-one-storage-review.md`. WAITING: the agency's
-  read-only token in Fable's env (the file Daniel named is empty) → precheck + listing → "ready for the copy" → both owners' go.
+  spread ≤ 10 k items/h; our slice OS1 = the poster rule + goldens. `docs/changes/2026-11-01-one-storage-review.md`. **Gate 0 PASSED
+  ~11:25Z:** precheck success; the agency's `trends/` listed read-only = 396 916 objects / 449.77 GB (the brief's numbers + one day). **READY FOR THE
+  COPY — waiting for both owners' go** (Adam's agent acks keys 1:1 + the exclusion choice); then the Slurper job ≈ 90 min, verified by `--compare`.
 - **In flight (Fable / features session `ascensus-02`): the Studio redesign (round 11).** Daniel 2026-10-31: "Studio needs to be completely
   redesigned" → the designer brief + folder `design/2026-10-31-saturday-studio-brief/` (untracked) → the designer's round 11 handoff landed the
   same evening (`handoff/studio-round-11/`, the spec) → the code program `opus5-changes/2026-10-31-studio-round-11/BRIEF.md` (untracked), four
