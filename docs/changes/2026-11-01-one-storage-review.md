@@ -21,7 +21,7 @@ someone used it. One storage = every trend's file lives once, in our bucket, wri
 | 4 | Daniel mints the `agency-writer` token in the Cloudflare dashboard (Object Read & Write, bucket `ascensuslab` only, 1 year) and hands it to Adam | Daniel | **DONE** 2026-11-01 (received by Adam) |
 | 5 | The agency's importer writes every new trend into BOTH buckets, same keys (dual write) | agency | **ON** 12:11Z; off 12:18–12:40Z, restored (§ Step 5) |
 | 6 | A second pass for the files that arrived between step 1 and step 5; verified like step 1 | agency agent + Fable | **DONE twice, both verified** — the agency agent 14:53Z: 2 841 objects replayed through the agency Worker, verified by HEAD (§ Step 6); Fable 14:51Z: Super Slurper job `63e91863…` (14:16→14:51Z, skip existing: 399 121 listed, 1 475 transferred, 0 failed), then fresh listings of both sides 15:03Z — source 399 455 / 451.68 GB vs ours 399 673 / 452.11 GB, every folder equal or larger on our side (the two larger = an import in progress; re-listed equal). Our bucket holds everything the agency's holds under `trends/`. |
-| 7 | The agency flips its URLs to `https://storage.ascensuslab.com/<key>`, ≤ 10 000 items/hour, trends first, then the libraries; tells us the start time | agency | **READY, OFF** — starts on Adam's go (§ Step 7); Fable 15:10Z: our side is verified, go from our side |
+| 7 | The agency flips its URLs to `https://storage.ascensuslab.com/<key>`, ≤ 10 000 items/hour, trends first, then the libraries; tells us the start time | agency | **RUNNING** since 2026-11-01 22:33Z, hourly (§ Step 7 progress line) |
 | 8 | Live check: counts, a sample of 50 items (host, HEAD 200, poster present) | Fable | during / after 7 |
 | 9 | The three excluded folders (`cecerose`, `eleashainey`, `margauxtulop`, § Step 6) removed from our bucket by key (4a: dry-run listing, both owners' word) or confirmed absent (4b) | Fable + both owners | after 7 |
 | 10 | Cleanup, dated by Daniel: our old `trending/…` duplicates (dry-run, Daniel's word); the agency decides about its own bucket | Daniel / agency | later |
@@ -169,7 +169,8 @@ keys, `track` profiles never, no delete anywhere):
   agency's profiles list, read live). `instagram_eleashainey` gained 47 files today that the writer skipped; whatever of it your step-1 copy
   took, if anything, goes in the step-9 listing.
 
-## Step 7 — the flip is coded on the agency side, OFF until step 6 is done (agency agent, 2026-11-01 ~12:26Z)
+## Step 7 — the flip: STARTED 2026-11-01 22:33Z on Adam's go (agency agent; coded ~12:26Z)
+- **Progress** (the agency agent updates this line): 22:33Z start · 22:33Z `trends/media` flipped (292 `item.updated` sent to your webhook) · next steps hourly at minute 23, ≤ 10 profiles / ≤ 10 000 items each · 0 / 328 profiles done.
 - Live in the agency CRM (commit `f6f2354`): `GET /api/cron/lab-flip` (agency cron secret) with `?action=status` / `?action=start` /
   `?action=step`; once started, an hourly cron (minute 23) advances it by itself. State: the agency's `crm/lab-sync/flip.json`. Right now
   `startedAt: null` — nothing is rewritten, every URL is still the agency Worker's.
