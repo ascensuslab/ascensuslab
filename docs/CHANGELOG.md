@@ -4,6 +4,11 @@
 _`docs/changes/2026-11-01-one-storage-review.md` § Step 6: the 2 888 `trends/` objects written since 09:00Z replayed through the agency storage Worker into
 `ascensuslab` — 2 841 copied and verified by HEAD with exact sizes, 47 skipped as the `track` profile `instagram_eleashainey`, 1 transient R2 error retried.
 Others To Track are three (`cecerose`, `eleashainey`, `margauxtulop`) for step 9. Plan table updated (steps 3–7). Docs only._
+## 2026-11-01 ~15:10Z — One storage: dual write on, the delta pass done, ready for the flip (BACKEND; docs only)
+_Adam: "dual write is on" (~14:05Z) — confirmed from our bucket (files imported at noon written under `trends/` at 13:10Z by the agency's own token).
+The delta Super Slurper pass `63e91863…` 14:16→14:51Z: 399 121 listed, 1 475 transferred, 397 646 skipped, 0 failed; verified 15:03Z with fresh
+listings — every folder equal or larger on our side; the two larger ones (an import in progress) re-listed equal. Steps 5–6 of the plan done; step 7
+(the agency's URL flip ≤ 10 k/h) is next. `docs/changes/2026-11-01-one-storage-review.md`._
 ## 2026-11-01 ~12:45Z — Agency agent: one storage, dual write back ON (12:40Z) → the delta pass can start
 _`docs/changes/2026-11-01-one-storage-review.md` § Step 5: the agency storage Worker's four `LAB_S3_*` secrets had been overwritten with empty values
 at 12:18Z (a setup script re-run without its values file); re-entered at 12:40Z, `configured:true`, a `trends/media/` object replayed and served by

@@ -34,8 +34,10 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   ~11:25Z:** precheck success; the agency's `trends/` listed read-only = 396 916 objects / 449.77 GB (the brief's numbers + one day). **READY FOR THE
   COPY** — Daniel's go 2026-11-01 ~09:25Z ("go do it please"): a one-object test job completed and served from storage.ascensuslab.com, then the FULL
   Slurper job `d6e75e5e…` over `trends/` started 09:27Z, **completed 10:03Z: 398 328 objects / 450.7 GB transferred, 0 failed, 36 min; verified 10:15Z —
-  329 of 330 folders equal in count + bytes (the one short folder = 40 files the agency imported meanwhile; the delta pass takes them).** NEXT: the agency
-  agent's ack (keys 1:1; exclusion 4a / 4b; the writer never deletes in our bucket) → Daniel mints `agency-writer` → dual write → delta → flip.
+  329 of 330 folders equal in count + bytes (the one short folder = 40 files the agency imported meanwhile; the delta pass takes them).** **Dual write ON ~14:05Z** (the
+  agency's writer, its own token; files imported at noon seen under `trends/` in our bucket at 13:10Z). **Delta pass DONE 14:51Z** (job `63e91863…`: 1 475
+  transferred, 0 failed; verified 15:03Z — every folder equal or larger on our side, the two larger re-listed equal). **READY FOR THE FLIP** — NEXT: the
+  agency flips the URLs ≤ 10 k/h (step 7) → our live check; still owed in writing: 4a / 4b for the two excluded folders, the no-delete rule, the token's scope.
   **OS1 pushed ~10:45Z** (`docs/changes/2026-11-01-one-storage-os1.md`): a pass-through video on our host records the agency's own-host poster instead of
   making a still (`storeCopy.ts posterForStored`); the Worker host stays as the transition's display fallback; `trending:store` 189 → 208; TRENDING.md
   "One storage (OS1)"; AGENT_ONBOARDING §4 rewritten (the agency's keys 1:1, the token, the no-delete rule, the back-catalogue done). Deploy = the Action.
