@@ -23,7 +23,9 @@
 // "no key"): ProviderKeyConfigError, 503 at the key routes, a failed step with these words in the engine. A row that
 // does not decrypt under a PRESENT secret (another deploy's) still reads as unset — the UI asks for the key again.
 
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+// the cipher moved to secretBox.ts (TH2, 2026-11-01 — a pure move: the same format, the same loud missing secret); the
+// error class and its words are re-exported so every importer of this module stays as it is
+import { KEY_SECRET_MISSING, ProviderKeyConfigError, decryptKey, encryptKey } from "@/lib/secretBox";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAtlasBalance, validateAtlasKey } from "@/lib/atlas";
 import { getOpenrouterKeyInfo, validateOpenrouterKey } from "@/lib/openrouter";
@@ -46,43 +48,13 @@ import { RUNPOD_WORKER_IDS } from "@/lib/workflows/runpodWorkerList";
 
 type Obj = Record<string, unknown>;
 
-export class ProviderKeyConfigError extends Error {
-  constructor(msg: string) { super(msg); this.name = "ProviderKeyConfigError"; }
-}
+export { KEY_SECRET_MISSING, ProviderKeyConfigError };
 /** A refusal the route answers as 400 (bad name, bad key, the provider said no) or 404 (not the user's). */
 export class ProviderKeyInputError extends Error {
   constructor(msg: string, readonly status: 400 | 404 = 400) { super(msg); this.name = "ProviderKeyInputError"; }
 }
 
 const TABLE = "provider_keys";
-
-/** The words of a missing / too-short secret — what readCiphertext re-throws (every other decrypt failure degrades). */
-export const KEY_SECRET_MISSING = "the key secret is not configured (ATLAS_KEY_SECRET) — keys cannot be stored or read";
-
-function secretKey(): Buffer {
-  const secret = process.env.ATLAS_KEY_SECRET;
-  if (!secret || secret.length < 16) throw new ProviderKeyConfigError(KEY_SECRET_MISSING);
-  return createHash("sha256").update(secret).digest();
-}
-
-// v1:base64(iv | authTag | ciphertext)
-function encryptKey(plain: string): string {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", secretKey(), iv);
-  const ct = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
-  return `v1:${Buffer.concat([iv, cipher.getAuthTag(), ct]).toString("base64")}`;
-}
-
-function decryptKey(stored: string): string {
-  if (!stored.startsWith("v1:")) throw new ProviderKeyConfigError("unknown key ciphertext version");
-  const raw = Buffer.from(stored.slice(3), "base64");
-  const iv = raw.subarray(0, 12);
-  const tag = raw.subarray(12, 28);
-  const ct = raw.subarray(28);
-  const decipher = createDecipheriv("aes-256-gcm", secretKey(), iv);
-  decipher.setAuthTag(tag);
-  return Buffer.concat([decipher.update(ct), decipher.final()]).toString("utf8");
-}
 
 /** A stored ciphertext → the key, or null. A row that fails to DECRYPT (stored under a different
  *  ATLAS_KEY_SECRET — e.g. the local-dev secret vs the Vercel one on the shared database)

@@ -6,10 +6,12 @@
 // + "About N more Wan videos at this week’s rate"; one Wan video — the words follow the real numbers, a stat with no data
 // is hidden, never "$0.00"); Keys (the old KeysBox — switch, rename, delete, add — its logic unchanged, on the Hairline
 // tokens); the Claude connector under it (R2, 2026-10-17: the Agent tab's Connect panel moved here — ConnectPanel.tsx;
-// /credits#connect scrolls to it); By day (square bars, today in ink) with the peak's run; By workflow / By character (rows link to Workflows /
-// the character). Every figure comes from ONE read of the completed generations since the earliest day either range
-// needs (useCostLedger — the old Summary's query and money rules: the key line = params.atlasUsd, an upscale's estimate
-// when unstamped; the app line = rowUsd), the words from costsModel.ts. The credits billing mode keeps its packs page
+// /credits#connect scrolls to it); Trend Hub under it (TH2, 2026-11-01 — HubConnectBox.tsx: connect the CRM account so
+// Trending's edits reach Trend Hub as the person; /credits#hub scrolls to it); By day (square bars, today in ink) with the
+// peak's run; By workflow / By character (rows link to Workflows / the character). Every figure comes from ONE read of
+// the completed generations since the earliest day either range needs (useCostLedger — the old Summary's query and money
+// rules: the key line = params.atlasUsd, an upscale's estimate when unstamped; the app line = rowUsd), the words from
+// costsModel.ts. The credits billing mode keeps its packs page
 // (dev-mode-only, unchanged below). The page scrolls inside the shell's panel.
 
 import SidePanel from "@/components/ui/SidePanel";
@@ -17,6 +19,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import KeysBox from "@/components/costs/KeysBox";
 import { ConnectBox } from "@/components/costs/ConnectPanel";
+import { HubConnectBox, useHubBox, type HubBox } from "@/components/costs/HubConnectBox";
 import SpendChip from "@/components/costs/SpendChip";
 import { Group } from "@/components/ui/Group";
 import { Hint } from "@/components/ui/fields";
@@ -176,6 +179,8 @@ function UsdCosts() {
   const [now] = useState(() => Date.now());
   const balance = activeBalance(meta, bal.byId as Readonly<Record<string, { ok: boolean; balance?: number }>>);
   const phone = useIsPhone();
+  // TH2: the Trend Hub box's state + the sign-in's notice, held here so the desktop / phone switch keeps them
+  const hub = useHubBox();
   const v = useMemo(() => (ledger ? costsView(ledger, range, now, balance, { barMax: phone ? 130 : 170 }) : null), [ledger, range, now, balance, phone]);
   const amb = useMemo(() => (ledger ?? []).find((r) => r.thumb)?.thumb ?? null, [ledger]);
   const [ambFixed, setAmbFixed] = useState<string | null>(null);
@@ -192,7 +197,7 @@ function UsdCosts() {
     setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
   };
 
-  if (phone) return <PhoneCosts v={v} range={range} setRange={setRange} csv={csv} ready={!!ledger} />;
+  if (phone) return <PhoneCosts v={v} range={range} setRange={setRange} csv={csv} ready={!!ledger} hub={hub} />;
   return (
     <div className="co-page" data-costs>
       <div className="co-title">
@@ -235,6 +240,7 @@ function UsdCosts() {
             <KeysBox />
           </div>
           <ConnectBox />
+          <HubConnectBox hub={hub} />
           <div className="co-days">
             <div className="hd">
               <span className="t">{COSTS_COPY.byDay}</span>
@@ -308,7 +314,7 @@ function UsdCosts() {
 //    default for /credits: back · "Costs"; no tab lit); the range row (the label + a 36 px Range control), the figures
 //    stacked, Keys, By day (176 px, bars ≤ 130, gap 8), By workflow, By character (56 px rows, the bar under the name),
 //    Download CSV full width at the end. No Top up (D13). ──
-function PhoneCosts({ v, range, setRange, csv, ready }: { v: CostsView | null; range: Range; setRange: (r: Range) => void; csv: () => void; ready: boolean }) {
+function PhoneCosts({ v, range, setRange, csv, ready, hub }: { v: CostsView | null; range: Range; setRange: (r: Range) => void; csv: () => void; ready: boolean; hub: HubBox }) {
   return (
     <div className="cp-page" data-costs data-phone>
       <div className="cp-range">
@@ -342,6 +348,7 @@ function PhoneCosts({ v, range, setRange, csv, ready }: { v: CostsView | null; r
             <KeysBox />
           </div>
           <ConnectBox className="co-keys cp-keys co-connect" />
+          <HubConnectBox hub={hub} className="co-keys cp-keys co-hub" />
           <div className="cp-days">
             <div className="hd">
               <span className="t">{COSTS_COPY.byDay}</span>

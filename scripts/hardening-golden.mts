@@ -7,7 +7,10 @@
 //   C  the cross-site rule (lib/crossSite) as a pure function: same-origin / none / no header taken; same-site,
 //      cross-site, a foreign or "null" Origin refused; GET / HEAD / OPTIONS and the machine paths exempt; the
 //      middleware's public list and isMachineApiPath in step; the matcher covers every /api path; LH1's legacy-host
-//      redirect (browser paths on an old host → the app's host, 308, first; machine paths served; the app host never)
+//      redirect (browser paths on an old host → the app's host, 308, first; machine paths served; the app host never);
+//      TH2 (2026-11-01): the browser-navigation /api paths (the Trend Hub OAuth start + callback) reach their route without
+//      a session — the middleware run offline: start and the callback go on, /api/trending/hub cross-site POST 403, an
+//      unlisted /api path 401 — and each route sends a browser without a session to /login itself (302)
 //   D  the own-file parser (lib/storagePath): the %2e%2e case (and its cousins) refused everywhere it is used —
 //      isUnderStoragePrefix, isOwnStorageFile, upscaleStart.ownStoragePathError, media.isOwnStorageUrl (and through it
 //      wan/request.readWanJob and the GPU builder), trimClip (the caller's own, before ffmpeg), the routes' sources
@@ -212,6 +215,44 @@ const CS = await import("@/lib/crossSite");
   ok("C the middleware: the refusal first (403), getClaims (not getUser), every /api path matched",
     /crossSiteRefusal\(\{/.test(mw) && /status: 403/.test(mw) && /supabase\.auth\.getClaims\(\)/.test(mw) && !/auth\.getUser\(\)/.test(mw) && mw.includes('"/api/:path*"') &&
     mw.indexOf("crossSiteRefusal(") < mw.indexOf("createServerClient("));
+
+  // TH2 (2026-11-01): the browser-navigation /api paths — the Trend Hub OAuth start (Costs' link) and callback (the CRM's way back)
+  ok("C TH2 isBrowserNavigationApiPath: the Trend Hub OAuth start + callback only (no neighbour), and neither is a machine path",
+    CS.isBrowserNavigationApiPath("/api/agency/oauth/start") && CS.isBrowserNavigationApiPath("/api/agency/oauth/callback") &&
+    ["/api/agency/oauth/startx", "/api/agency/oauth/start/x", "/api/agency/oauth/callbackx", "/api/agency/oauth/callback/x", "/api/agency/oauth", "/api/agency/oauth/disconnect", "/api/agency/connection", "/api/trending/hub"].every((p) => !CS.isBrowserNavigationApiPath(p)) &&
+    !CS.isMachineApiPath("/api/agency/oauth/start") && !CS.isMachineApiPath("/api/agency/oauth/callback"));
+  ok("C TH2 the cross-site rule still covers them: a cross-site POST to start, the callback or /api/trending/hub → refused; same-origin taken; their GET never checked",
+    r({ pathname: "/api/agency/oauth/start", origin: "https://evil.example" }) === CS.CROSS_SITE_REFUSED &&
+    r({ pathname: "/api/agency/oauth/callback", origin: "https://evil.example" }) === CS.CROSS_SITE_REFUSED && r({ pathname: "/api/trending/hub", origin: "https://evil.example" }) === CS.CROSS_SITE_REFUSED &&
+    r({ pathname: "/api/trending/hub", secFetchSite: "cross-site" }) === CS.CROSS_SITE_REFUSED && r({ pathname: "/api/trending/hub", secFetchSite: "same-site" }) === CS.CROSS_SITE_REFUSED &&
+    r({ pathname: "/api/trending/hub", origin: "https://www.realstagram.ai" }) === null &&
+    r({ method: "GET", pathname: "/api/agency/oauth/callback", origin: "https://evil.example", secFetchSite: "cross-site" }) === null);
+  // the middleware itself, run offline (no cookie = no session; fetch is blocked above)
+  process.env.NEXT_PUBLIC_SUPABASE_URL ??= "https://golden-project.supabase.co";
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??= "golden-anon-key";
+  const { NextRequest } = await import("next/server");
+  const { middleware } = await import("@/middleware");
+  const mwRun = async (method: string, url: string, headers: Record<string, string> = {}) => {
+    const res = await middleware(new NextRequest(url, { method, headers }));
+    return { status: res.status, next: res.headers.get("x-middleware-next"), body: res.status === 200 ? "" : await res.text() };
+  };
+  const cbNav = await mwRun("GET", "https://www.realstagram.ai/api/agency/oauth/callback?code=c&state=s&iss=https%3A%2F%2Fascensusagency.com", { "sec-fetch-site": "cross-site" });
+  const hubX = await mwRun("POST", "https://www.realstagram.ai/api/trending/hub", { origin: "https://evil.example", "content-type": "application/json" });
+  const conn = await mwRun("GET", "https://www.realstagram.ai/api/agency/connection");
+  const disc = await mwRun("POST", "https://www.realstagram.ai/api/agency/oauth/disconnect", { "sec-fetch-site": "same-origin" });
+  const startNav = await mwRun("GET", "https://www.realstagram.ai/api/agency/oauth/start?return=/credits%23hub", { "sec-fetch-site": "same-origin" });
+  ok("C TH2 the middleware with no session: start and the callback reach their route; /api/trending/hub cross-site POST → 403; an unlisted /api path (connection, disconnect) → 401 JSON",
+    cbNav.status === 200 && cbNav.next === "1" && startNav.status === 200 && startNav.next === "1" && hubX.status === 403 && eq(JSON.parse(hubX.body), { error: "cross-site request refused" }) &&
+    conn.status === 401 && eq(JSON.parse(conn.body), { error: "not signed in" }) && disc.status === 401 && eq(JSON.parse(disc.body), { error: "not signed in" }),
+    { cbNav, startNav, hubX, conn, disc });
+  const noSession = (p: string) => {
+    const t = src(p);
+    return /requireActiveUser\(\)/.test(t) && /refusal\.status === 401\) return to\("\/login\?next=\/credits"\)/.test(t) && /refusal\.status === 403\) return to\("\/login\?error=deactivated"\)/.test(t) &&
+      /NextResponse\.redirect\(`\$\{base\(req\)\}\$\{path\}`, 302\)/.test(t) && !/if \(!user\) return refusal;/.test(t);
+  };
+  ok("C TH2 start and the callback check the session themselves (requireActiveUser): none → 302 /login?next=/credits, never a JSON dead end; the middleware asks isBrowserNavigationApiPath",
+    noSession("src/app/api/agency/oauth/start/route.ts") && noSession("src/app/api/agency/oauth/callback/route.ts") &&
+    /if \(!userId && !isPublic && !isBrowserNavigationApiPath\(pathname\)\)/.test(mw));
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════

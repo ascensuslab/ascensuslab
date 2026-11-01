@@ -15,6 +15,8 @@
 // The machine paths authenticate by signature / bearer / token, never by cookie, so they are exempt: the webhooks,
 // the agency's trending push, the MCP, Vercel Cron and pg_cron's tick (the middleware's own public list).
 // Answer: 403 { error: "cross-site request refused" }.
+// TH2 (2026-11-01): two browser-navigation /api paths (isBrowserNavigationApiPath — the Trend Hub OAuth start and callback)
+// reach their route without a session; they are GETs, and stay under this rule for anything else.
 //
 // LH1 (docs/BRAND.md "Switching in place"): a request on a LEGACY app host (LEGACY_APP_HOSTS, server env, a comma list —
 // 2026-10-30: www.realstagram.ai and realstagram.ai while that domain stays attached) is 308-redirected to the same path
@@ -44,6 +46,15 @@ export function isMachineApiPath(pathname: string): boolean {
     pathname.startsWith("/api/cron") ||
     pathname === "/api/workflows/tick"
   );
+}
+
+/** TH2 (2026-11-01): the browser-navigation /api paths — a top-level GET a browser lands on (Costs' "Connect my CRM account"
+ *  link to the OAuth start; the CRM sending the person back to the callback), where the middleware's JSON 401 would be a
+ *  dead end. Without a session the middleware lets them reach their route, which checks the session itself (none → 302
+ *  /login). They are NOT machine paths: the cross-site rule still applies to any write, and a legacy host still redirects
+ *  them. */
+export function isBrowserNavigationApiPath(pathname: string): boolean {
+  return pathname === "/api/agency/oauth/start" || pathname === "/api/agency/oauth/callback";
 }
 
 /** the origins a write may come from: the production two, APP_URL's, and — off production — the request's own */

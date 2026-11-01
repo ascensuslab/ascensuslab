@@ -159,3 +159,16 @@ a.co-row:hover .n{text-decoration:underline}
 .cp-page .cn-tog{width:44px;height:26px;border-radius:13px}
 .cp-page .cn-tog::after{width:22px;height:22px;border-radius:11px}
 .cp-page .cn-tog.on::after{left:20px}
+
+/* ── Trend Hub (TH2, 2026-11-01 — HubConnectBox.tsx): under the Claude connector on the same .co-keys frame, its title row
+   as the connector's; one line of state, the sign-in's notice, Connect (a link drawn as the primary button) / Disconnect,
+   the one sentence. ── */
+.co-hub .cn-head{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+.co-hub .cn-head .st-ch{font-size:15px;font-weight:600;color:var(--m-ink)}
+.hub-body{display:flex;flex-direction:column;align-items:flex-start;gap:8px;max-width:640px}
+.hub-state{font-size:12.5px;font-weight:500;color:var(--m-ink)}
+.hub-state.none,.hub-state.loading{font-weight:400;color:var(--m-mute)}
+.hub-note{font-size:12.5px;color:var(--m-ink)}
+.hub-note.bad{color:var(--m-red)}
+a.cn-btn{display:inline-flex;align-items:center;text-decoration:none}
+.cp-page .hub-state,.cp-page .hub-note{font-size:14px}

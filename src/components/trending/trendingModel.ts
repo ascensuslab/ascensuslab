@@ -22,6 +22,7 @@ import { keysOfItem } from "@/lib/trending/marks";
 import type { AccountType, AccountTypeProfile, TrendingCopy, TrendingItem, TrendingProfile, TrendingRef } from "@/lib/trending/types";
 import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
 import { SAVED_COPY, pictureRef } from "@/lib/saved/model";
+import { HUB_NO_CONNECTION, isHubNoConnection } from "@/lib/trending/hubCalls";
 
 // ── copy (verbatim from CHANGES; the few words it does not draw are marked "not drawn") ─────────────────────────────
 export const TR_COPY = {
@@ -150,7 +151,18 @@ export const TR_COPY = {
   typeTag: (name: string) => `Account type ${name}`,
   noTypes: "No account types yet",
   nothingMatches: "Nothing matches",
+  // TH2 (2026-11-01, docs/TRENDING.md "Trend Hub both ways (TH2)"): an edit sent to Trend Hub as the person without a live
+  // connection — the route's 428 { code: "no_hub_connection" }. The toast says the words; its action "Costs" opens the box.
+  hubConnect: HUB_NO_CONNECTION.error,
+  hubConnectAction: "Costs",
+  hubConnectHref: HUB_NO_CONNECTION.href,
 } as const;
+
+/** TH2: a failed edit's error → the toast it shows when it is the 428 "no connection" (null = another refusal: the
+ *  caller's own words) */
+export function hubRefusalToast(e: unknown): { title: string; action: { label: string; href: string } } | null {
+  return isHubNoConnection(e) ? { title: TR_COPY.hubConnect, action: { label: TR_COPY.hubConnectAction, href: TR_COPY.hubConnectHref } } : null;
+}
 
 /** the platforms drawn as logos (README §7: "Instagram or TikTok glyph"; never the word on a tile) */
 export type Platform = "instagram" | "tiktok";

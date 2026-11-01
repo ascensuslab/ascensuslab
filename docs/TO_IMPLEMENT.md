@@ -1,5 +1,20 @@
 # To Implement — parked features (designs ready, build on Daniel's go)
 
+## Parked 2026-11-01 — TH3, the new Trend Hub edit surfaces (TH2's follow-ups, `docs/TRENDING.md` "Trend Hub both ways (TH2)")
+- **TH3 — the edit surfaces**, designed with the features session on top of TH2's writer `POST /api/trending/hub` (the allow-list
+  already takes every call of the agency's contract §2 — `docs/changes/2026-11-01-trend-hub-two-way.md`): add a trend by link
+  (`PUT /api/trends`), tags (`tag`, the tag catalogue for admins), assign models (`assign`), followed profiles (add / delete / note /
+  assignModels / watch / retry / scrapeHighlight), account types (create / rename / members / models / order / personal / follow /
+  notes), model briefs (brief / star / typeNote / example / type / addOther / editOther). Each surface: optimistic at most, the
+  webhook the truth; the 428 → `useCopyData.toastHubRefusal` (the words with "Costs" → `/credits#hub`).
+- **The MCP as the person:** `mark_done` / `unmark_done` / `mark_trending` (the connector acting for its token's user) still write
+  through the app key (today's path). Routing them through `hub.ts asPerson` when the token's user is connected is a small change in
+  `src/lib/mcp/tools/trending.ts` (its own slice — the MCP golden pins those tools).
+- **A quiet "as the app" hint** in the lightbox's For row when the person is not connected (TH2 shows nothing there: no cheap state
+  read was at hand) — the mark route's answer already says `via: "hub" | "app"`.
+- **A dev callback** registered by Adam on the CRM (e.g. `http://localhost:3005/api/agency/oauth/callback`) would let the sign-in run
+  end to end from a dev server; today only the production callback is accepted.
+
 ## Parked 2026-10-31 — model briefs in the UI (SY1, `docs/TRENDING.md` "The mirror (SY1)")
 - The agency's model briefs (`/api/v1/model-briefs`: per country + model — the brief, notes, its account types, other good
   accounts) are STORED since SY1 (`trending_model_briefs`, the row as received in `raw`, kept in step by the hourly mirror and

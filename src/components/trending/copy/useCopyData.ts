@@ -20,15 +20,30 @@ import { loadAtlasBalancesIfStale, useAtlasBalances } from "@/lib/useAtlasBalanc
 import type { TrendingCopy } from "@/lib/trending/types";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { copyInputsOf, type DryPrice, type OutfitMode, type OutfitRef } from "@/components/trending/copy/copyModel";
+import { hubRefusalToast } from "@/components/trending/trendingModel";
+import { toast } from "@/components/ui/feedback";
 
 type Obj = Record<string, unknown>;
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
   const d = (await res.json().catch(() => null)) as (T & { error?: unknown }) | null;
-  // `words`: the route answered its own words (an { error } body) — a network failure / a non-JSON answer has none
-  if (!res.ok || !d) throw Object.assign(new Error(typeof d?.error === "string" ? d.error : `HTTP ${res.status}`), { status: res.status, words: typeof d?.error === "string" });
+  // `words`: the route answered its own words (an { error } body) — a network failure / a non-JSON answer has none;
+  // `code`: the route's machine word when it sent one (TH2: "no_hub_connection" with a 428)
+  if (!res.ok || !d) {
+    const code = (d as { code?: unknown } | null)?.code;
+    throw Object.assign(new Error(typeof d?.error === "string" ? d.error : `HTTP ${res.status}`), { status: res.status, words: typeof d?.error === "string", ...(typeof code === "string" ? { code } : {}) });
+  }
   return d;
+}
+
+/** TH2 (2026-11-01): a Trend Hub edit answered 428 no_hub_connection → the toast with "Costs" as its link to the box
+ *  (/credits#hub); → true when it was that refusal (the caller shows nothing else) */
+export function toastHubRefusal(e: unknown): boolean {
+  const t = hubRefusalToast(e);
+  if (!t) return false;
+  toast({ title: t.title, action: { label: t.action.label, run: () => window.location.assign(t.action.href) } });
+  return true;
 }
 
 // ── characters ──
@@ -304,7 +319,12 @@ export function queueCopy(o: { ref: string; presetId: string | null; characterId
   });
 }
 export function markReel(id: string, action: "done" | "undo" | "retire" | "unretire", characterId?: string): Promise<unknown> {
-  return call("/api/trending/mark", { method: "POST", body: JSON.stringify({ id, action, ...(characterId ? { character_id: characterId } : {}) }) });
+  // TH2: the route goes as the person when connected and takes today's path otherwise (never a 428) — the toast is there
+  // should a 428 ever come back
+  return call("/api/trending/mark", { method: "POST", body: JSON.stringify({ id, action, ...(characterId ? { character_id: characterId } : {}) }) }).catch((e) => {
+    toastHubRefusal(e);
+    throw e;
+  });
 }
 
 // ── remembered per browser ──

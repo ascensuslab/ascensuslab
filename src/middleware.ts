@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { BRAND } from "@/lib/brand";
-import { allowedOrigins, crossSiteRefusal, legacyHostRedirect } from "@/lib/crossSite";
+import { allowedOrigins, crossSiteRefusal, isBrowserNavigationApiPath, legacyHostRedirect } from "@/lib/crossSite";
 
 // Refreshes the Supabase session cookie on every request and gates the app:
 // unauthenticated page loads redirect to /login; API routes answer 401 JSON.
@@ -83,7 +83,10 @@ export async function middleware(request: NextRequest) {
     pathname === "/api/workflows/tick"; // pg_cron's minute tick (2026-10-07, docs/WORKFLOWS.md): WORKFLOWS_TICK_SECRET bearer
   // (crossSite.isMachineApiPath is this list's /api part — scripts/hardening-golden.mts keeps the two in step)
 
-  if (!userId && !isPublic) {
+  // TH2 (2026-11-01): a browser-navigation /api path (crossSite.isBrowserNavigationApiPath — the Trend Hub OAuth start and
+  // callback) goes on to its route without a session: a JSON 401 is a dead end for a browser; the route checks the session
+  // itself (none → 302 /login).
+  if (!userId && !isPublic && !isBrowserNavigationApiPath(pathname)) {
     if (pathname.startsWith("/api")) {
       return NextResponse.json({ error: "not signed in" }, { status: 401 });
     }
