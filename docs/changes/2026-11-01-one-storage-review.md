@@ -55,8 +55,19 @@ writer changes bucket + host and nothing else. Option A (our `copy.ts` scheme, �
    the brief's 389 133 / 442.9 GB of 2026-10-31 ~15:00Z plus one day's intake (≈ 7 800 objects / 6.9 GB). The two excluded slugs:
    `instagram_cecerose` 3 817 / 3.12 GB, `instagram_margauxtulop` 642 / 0.57 GB (the brief's 4 447 / 3.68 GB, grown). The agency bucket's
    endpoint is the default jurisdiction. **Fable: ready for the copy.**
-1. **Both owners' go** (Adam's agent acks the amendment: keys 1:1, the exclusion choice 4a / 4b) → the Slurper job (≈ 90 min, skip
-   existing) → verification per `trends/media/` and per `trends/profiles/<slug>/` on both sides (the same script, `--dest`, `--compare`).
+1. **DONE 2026-11-01 10:03Z — the back-catalogue is in `ascensuslab`.** Daniel's go 09:25Z ("go do it please"; Adam's "ok, vas-y" on the
+   brief). A one-object test job first (completed; the object served from storage.ascensuslab.com with its type and nosniff), then the full
+   job `d6e75e5e…` (source `s3` = the agency endpoint + `/ascensus-storage`, `pathPrefix trends/`, skip existing; target `ascensuslab`):
+   started 09:27Z, **completed 10:03Z — 398 329 objects, 398 328 transferred + 1 skipped (the test object), 0 failed, 36 minutes**,
+   server-side (nothing through a laptop). **Verified 10:15Z** with fresh listings of both sides (`--source` 398 369 / 450.73 GB,
+   `--dest` 398 329 / 450.72 GB, `--compare`): **329 of 330 sub-prefixes equal in count and bytes**; the one difference is
+   `trends/profiles/instagram_onlyannakopf/` — 40 objects / 17 MB the agency imported after the job listed (an import in progress) — the
+   delta pass in step 4 takes them. Nothing on our side exceeds the source, no folder exists only on our side. Spot HEADs on
+   storage.ascensuslab.com: 200, `image/jpeg` / `video/mp4`, nosniff. The two Others To Track folders are in our bucket (4a's default:
+   3 817 + 642 objects) until both owners' word removes them by key, or the agency moves them out of `trends/` (4b).
+   **One rule added to the contract (Daniel, 2026-11-01): the agency writer NEVER deletes in `ascensuslab`** — originals are sacred on our
+   side; a trend deleted or a profile removed in Trend Hub stays a soft removal (the API / webhook, `deleted_at` / `removed_at`); the files
+   stay. The writer code writes under `trends/` only.
 2. Daniel mints `agency-writer` → the agency turns the dual write on (its own bucket + ours, same keys). This must be on BEFORE the flip,
    not before the copy: the delta pass covers the gap.
 3. OS1 deployed through the Action.

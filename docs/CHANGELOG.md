@@ -1,5 +1,10 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-01 ~10:20Z — One storage: the back-catalogue copied and verified (BACKEND)
+_Daniel's go; Super Slurper job `d6e75e5e…` (agency `ascensus-storage/trends/` → `ascensuslab/trends/`, keys 1:1): 398 328 objects / 450.7 GB in 36 min,
+0 failed, server-side. Verified with fresh listings of both sides: 329 of 330 folders equal in count and bytes; the one short folder holds 40 files
+the agency imported during the job (the delta pass before the flip). Contract rule added: the agency writer never deletes in our bucket. Next: the
+agency agent's ack, the writer token (Daniel), dual write, OS1, delta, flip. `docs/changes/2026-11-01-one-storage-review.md`. Docs only._
 ## 2026-11-01 ~11:50Z — VO1: the agency's model voices on the Characters page (BACKEND)
 _Adam's CRM serves its cloned model voices (`GET /api/v1/voices`; contract `docs/changes/2026-11-02-agency-voices.md`). New `src/lib/trending/agencyVoices.ts`
 (the reader, `voicesForNames`, an hour's cache per instance, the bearer server-side) + `GET /api/trending/voices`; the Characters page shows one tile per
