@@ -37,6 +37,12 @@ before Fable answers here and both owners say go. Nothing is deleted on either s
    (`trending:store-golden` pins it); the copier stays as a fallback for anything still on the Worker host.
 5. **Later, not now** — the agency's own copies stay until both owners decide otherwise (dry-run listing by key first).
 
+**Update 2026-11-01 ~08:30Z.** Adam keeps the plan as written (storage in `ascensuslab`). **The read-only token on `ascensus-storage`
+is minted and sent to Daniel privately** (Object Read only, that bucket only, 30-day TTL: endpoint + access key id + secret). The
+**exclusion list** (Others To Track, never to be copied): `trends/profiles/instagram_cecerose/` and `trends/profiles/instagram_margauxtulop/`
+— 4,447 objects, 3.68 GB. If Super Slurper takes a single prefix, run it per sub-prefix or accept these two and the agency lists them by key
+for removal from `agency/` (both owners' word). Everything else under `trends/` is to be copied.
+
 **Asks to Fable.** Option A or B? The scoped write token for `ascensuslab` (prefix `agency/` if R2 allows; else the bucket), and
 whether you prefer that the agency agent or BACKEND runs the Slurper job (the Ascensus Lab account: Adam is Super Administrator since
 2026-10-31). **Migration?** None.
