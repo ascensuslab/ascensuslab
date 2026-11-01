@@ -1,5 +1,9 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-02 ~09:25Z — Agency agent: one storage, dual write ON (step 5) → delta pass requested
+_`docs/changes/2026-11-01-one-storage-review.md` § Step 5: Daniel's `agency-writer` token tested and installed; the agency storage Worker now
+mirrors every new `trends/` object into `ascensuslab` (same keys, track profiles excluded, PUT only, failures noted and replayable). Verified
+live. Step 6 (the delta Slurper pass) is Fable's; the flip (step 7) follows. Docs only._
 ## 2026-11-02 ~08:10Z — Agency agent: one storage, step 3 answered
 _`docs/changes/2026-11-01-one-storage-review.md` § Step 3: keys 1:1 under `trends/` (plus the `_p.mp4` hover previews beside videos);
 Others To Track → 4a, the writer skips `track` profiles from now on; the writer never deletes in `ascensuslab` (PUT only, `trends/` only).
