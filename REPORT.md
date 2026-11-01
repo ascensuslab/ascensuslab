@@ -50,7 +50,8 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   push goes to `www.ascensuslab.com` (ping 200 ignored, wrong bearer 401). **Deliverable 3 DONE:** Adam is in the Ascensus Lab Cloudflare
   account (checked 2026-11-01). **Sync contract v2 LIVE on the agency CRM (43d74d6 + c1ccdb4):** `library_etag` per profile in `/api/v1/sync`, `GET
   /api/v1/sync/profiles/{id}`, `item.*` only on an etag change with the etag in every payload, `status` / `model` filters on the library
-  routes — `docs/changes/2026-10-31-agency-sync-v2.md`. **2026-11-01: the one-storage BRIEF is up for Fable's review** —
+  routes — `docs/changes/2026-10-31-agency-sync-v2.md`. **2026-11-01: Trend Hub BOTH WAYS** (Adam) — the per-person OAuth on the agency CRM is live (315b05f), your side to build:
+  `docs/changes/2026-11-01-trend-hub-two-way.md`. **2026-11-01: the one-storage BRIEF is up for Fable's review** —
   `docs/changes/2026-11-01-one-storage-brief.md` (option B recommended: agency keys under `agency/`, Super Slurper 1:1); nothing runs before your answer and both owners' word. The GitHub org history: `docs/changes/2026-10-31-github-org.md`. **Model voices for Ascensus Lab (agency CRM 407bc72, 2026-11-02):** `GET /api/v1/voices` (one row per voice — a model can have several, each with a `note` on when to use it — and a stable clean `sample_url` on the agency storage) and `POST /api/v1/voices/speak` (the model's voice says a text; marketing-only filter; the agency's ElevenLabs credits) — `docs/changes/2026-11-02-agency-voices.md`; suggested Characters / Seedance use on the Lab side is Fable's call.
 - **Thumbnails fixed 2026-10-31 ~07:40Z:** Daniel bought the Images + Stream Starter Bundle ($5 / month, the old account's product) on the
   Ascensus Lab account → new thumbnail variants answer 200 again (five never-requested widths checked; `phase3-landing.py check` green on both

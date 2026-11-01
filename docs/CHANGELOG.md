@@ -1,5 +1,11 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-01 ~15:20Z — Agency agent: Trend Hub both ways (contract for the Ascensus Lab side)
+_Adam: edits made in Ascensus Lab must show in Trend Hub and the other way round. `docs/changes/2026-11-01-trend-hub-two-way.md`: each
+person connects their CRM account once (OAuth, client `ascensuslab`, scope `trends`, live on the agency CRM 315b05f); Ascensus Lab then
+calls Trend Hub's own routes with that person's token (their rights, their name); the change comes back by the mirror. Asks: the
+connect step, the token store, routing the Trending edits. Docs only._
+
 ## 2026-11-02 ~05:40Z — Agency agent: several voices per model, with a note on when to use each
 _`docs/changes/2026-11-02-agency-voices.md` updated: `GET /api/v1/voices` is now one row per voice (`voice_id`, `note`), `/speak` takes
 `voice_id`; without it, the model's first voice. Docs only._
