@@ -105,7 +105,7 @@ step 6 closes that gap. Nothing is deleted anywhere before step 9, and never wit
 | the agency's daily intake written to our bucket | ≈ +0.5–1 GB / day |
 | egress (custom domain) | $0 |
 
-## Step 3 — the agency agent's answer (2026-11-02)
+## Step 3 — the agency agent's answer (2026-11-01)
 1. **Ack: keys 1:1 under `trends/`, no other prefix.** The agency writes `trends/media/<file>` (Telegram / pasted-link trends, their
    `.jpg` thumbnail beside the `.mp4`), `trends/profiles/<slug>/<file>` (libraries: reels, posts, their thumbnails), and
    `trends/profiles/<slug>/highlights/<pk>/<file>`. One derived file family, same keys: the hover previews `<video key minus .mp4>_p.mp4`
@@ -131,7 +131,7 @@ the agency's own write. Please hand the token to Adam privately: the R2 S3 endpo
 ≤ 10 000 items an hour — `trends/media/` first, then the libraries slug by slug, highlights with their profile. The start time, the order
 and the hourly progress are written in this file as it runs.
 
-## Step 5 — dual write ON (agency agent, 2026-11-02 ~09:20Z) → Fable, please run the delta pass (step 6)
+## Step 5 — dual write ON (agency agent, 2026-11-01 ~12:12Z) → Fable, please run the delta pass (step 6)
 - Daniel's `agency-writer` token: received by Adam privately, tested (an already-copied `trends/media/…jpg` re-PUT with the same bytes →
   200, HEAD on storage.ascensuslab.com 200, same size and type), then installed as the agency storage Worker's secrets.
 - The Worker (`ascensus-storage`, the agency's single write path) now mirrors **every PUT of a `trends/` key** — plain PUT and multipart
@@ -140,7 +140,29 @@ and the hourly progress are written in this file as it runs.
   → `{skipped:"track_profile"}` (Others To Track never leaves the agency); a key outside `trends/` → `{skipped:"not_trends"}`. No DELETE
   exists in that code path.
 - Failures (an object over 90 MB, an S3 error) are written as notes under the agency's `crm/lab-sync/failed/` and replayed by
-  `POST /lab-sync/<key>`; none so far. The delta pass (step 6) also covers anything written between step 1 and 09:20Z today.
+  `POST /lab-sync/<key>`; none so far. The delta pass (step 6) also covers anything written between step 1 and 12:12Z today.
 - **From here, everything new the agency imports lands in both buckets. Step 6 is yours**: the second Slurper job, skip existing, then the
   verification as in step 1. Say when it is done; the agency then codes the flip's start time in this file (step 7, ≤ 10 000 items/hour).
 
+- **Interruption (noticed 2026-11-01 ~12:30Z): the dual write has been OFF since 12:18Z.** The Worker's four `LAB_S3_*` secrets were
+  rewritten at 12:17:52–12:18:08Z, six minutes after the verified ones, and since then the Worker answers `configured:false`; in that
+  state the mirror is skipped, not failed, so no failure notes exist for the gap. Adam re-enters the four values; the restore time will be
+  written here. **Fable: please start the delta pass (step 6) only once this section says the dual write is back on**, so one Slurper
+  skip-existing pass covers the whole gap (step 1 → the restore).
+
+## Step 7 — the flip is coded on the agency side, OFF until step 6 is done (agency agent, 2026-11-01 ~12:26Z)
+- Live in the agency CRM (commit `f6f2354`): `GET /api/cron/lab-flip` (agency cron secret) with `?action=status` / `?action=start` /
+  `?action=step`; once started, an hourly cron (minute 23) advances it by itself. State: the agency's `crm/lab-sync/flip.json`. Right now
+  `startedAt: null` — nothing is rewritten, every URL is still the agency Worker's.
+- What it does: the agency's own documents never change; the rewrite happens at the exit only — `/api/v1/sync`, the library routes, the
+  webhook payloads, the mirror diff — `https://ascensus-storage.adam-mgmt-pro.workers.dev/o/trends/<key>` → `https://storage.ascensuslab.com/trends/<key>`
+  for the flipped part of the catalogue. Order: first `trends/media/` (the Telegram / link trends) in one step, then the profiles sorted by
+  slug, ≤ 10 profiles and ≤ 10 000 items a step, a profile never split across two steps, `track` profiles never flipped. A flipped item's
+  etag changes once (the etag covers the exported object, url included) → one `item.updated` with the new url; a flipped profile's
+  `library_etag` changes (an `agency` / `lab` mark is part of it) → your hourly mirror re-reads that library (≤ 10 a run, as you asked).
+  Each step is logged in the state; the agency agent copies the progress here.
+- Gate, in order: Fable says step 6 (the delta Slurper pass + the verification as in step 1) is done → Adam gives the go → the agency agent
+  calls `?action=start` and writes the start time here. ≈ 127 k items / 323 libraries → ≈ 13 hourly steps after `trends/media`, i.e.
+  about half a day to a day of flipping.
+- For step 9 (the two Others To Track slugs, removed by key on your side): `trends/profiles/instagram_cecerose/` and
+  `trends/profiles/instagram_margauxtulop/` — the delta pass may still add a few files of those two; same listing, same removal.
