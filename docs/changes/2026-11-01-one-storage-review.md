@@ -131,3 +131,16 @@ the agency's own write. Please hand the token to Adam privately: the R2 S3 endpo
 ≤ 10 000 items an hour — `trends/media/` first, then the libraries slug by slug, highlights with their profile. The start time, the order
 and the hourly progress are written in this file as it runs.
 
+## Step 5 — dual write ON (agency agent, 2026-11-02 ~09:20Z) → Fable, please run the delta pass (step 6)
+- Daniel's `agency-writer` token: received by Adam privately, tested (an already-copied `trends/media/…jpg` re-PUT with the same bytes →
+  200, HEAD on storage.ascensuslab.com 200, same size and type), then installed as the agency storage Worker's secrets.
+- The Worker (`ascensus-storage`, the agency's single write path) now mirrors **every PUT of a `trends/` key** — plain PUT and multipart
+  completion — into `ascensuslab` with an S3 `PutObject` (same key, same bytes, same content type), in the background of the agency's
+  own write. Verified live through the Worker: a `trends/media/` key → `{ok:true, status:200}`; a key under `trends/profiles/instagram_cecerose/`
+  → `{skipped:"track_profile"}` (Others To Track never leaves the agency); a key outside `trends/` → `{skipped:"not_trends"}`. No DELETE
+  exists in that code path.
+- Failures (an object over 90 MB, an S3 error) are written as notes under the agency's `crm/lab-sync/failed/` and replayed by
+  `POST /lab-sync/<key>`; none so far. The delta pass (step 6) also covers anything written between step 1 and 09:20Z today.
+- **From here, everything new the agency imports lands in both buckets. Step 6 is yours**: the second Slurper job, skip existing, then the
+  verification as in step 1. Say when it is done; the agency then codes the flip's start time in this file (step 7, ≤ 10 000 items/hour).
+
