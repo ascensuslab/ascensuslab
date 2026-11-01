@@ -1,5 +1,10 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-01 ~12:30Z — One storage: the plan in one look (BACKEND; docs only)
+_`docs/changes/2026-11-01-one-storage-review.md` gains a ten-step table (who, state) the two owners and both agents read the same way: 1 copy DONE ·
+2 OS1 DONE · 3 the agency agent's ack NOW · 4 Daniel mints `agency-writer` · 5 dual write · 6 the delta pass · 7 the URL flip ≤ 10 k/h · 8 live check ·
+9 the excluded folders · 10 later cleanups. Until step 5 new trends still land only in the agency's bucket and our app behaves as before. Daniel read
+and understood this version._
 ## 2026-11-01 ~10:45Z — OS1: one storage, our side (BACKEND)
 _A pass-through video already on our host (the agency's `trends/…` keys) records the agency's own-host poster instead of making a still next to it
 (`src/lib/trending/storeCopy.ts posterForStored`; every other video as before); the Worker host stays the transition's display fallback

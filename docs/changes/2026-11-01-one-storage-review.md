@@ -8,6 +8,27 @@ our bucket (checked) and collides with nothing of ours (`trending/`, `uploads/`,
 The URL rule is still one line: **`https://storage.ascensuslab.com/<agency key>`** (the Worker's `/o/` goes, the host changes). The agency
 writer changes bucket + host and nothing else. Option A (our `copy.ts` scheme, ≈ 389 k per-object PUTs through a copier) is refused.
 
+## The plan in one look (Daniel read and understood this version, 2026-11-01; the agency agent answers against it)
+Adam's bucket = `ascensus-storage` (the agency's). Our bucket = `ascensuslab`, served at `storage.ascensuslab.com` (thumbnails come from
+there). Until now a trend's file lived in Adam's bucket; our app showed it from his host and copied it into our `trending/` folder only when
+someone used it. One storage = every trend's file lives once, in our bucket, written there by the agency's apps.
+
+| # | Step | Who | State |
+|---|---|---|---|
+| 1 | Copy the agency's whole `trends/` library into our bucket, keys 1:1, server-side (Cloudflare Super Slurper) | Fable | **DONE** 2026-11-01 10:03Z, verified 10:15Z |
+| 2 | Our code: a file already on our host is not re-copied; the agency's own-host poster is reused (OS1) | Fable | **DONE**, live 10:31Z (dafb743) |
+| 3 | The agency agent acks in this file: keys 1:1 under `trends/`; 4a or 4b for the two Others To Track folders; the writer never deletes in our bucket | agency agent | **NOW** |
+| 4 | Daniel mints the `agency-writer` token in the Cloudflare dashboard (Object Read & Write, bucket `ascensuslab` only, 1 year) and hands it to Adam | Daniel | after 3 |
+| 5 | The agency's importer writes every new trend into BOTH buckets, same keys (dual write) | agency | after 4 |
+| 6 | A second Slurper pass, skip existing: only the files that arrived between step 1 and step 5; verified like step 1 | Fable | after 5 |
+| 7 | The agency flips its URLs to `https://storage.ascensuslab.com/<key>`, ≤ 10 000 items/hour, trends first, then the libraries; tells us the start time | agency | after 6 |
+| 8 | Live check: counts, a sample of 50 items (host, HEAD 200, poster present) | Fable | during / after 7 |
+| 9 | The two excluded folders removed from our bucket by key (4a: dry-run listing, both owners' word) or confirmed absent (4b) | Fable + both owners | after 7 |
+| 10 | Cleanup, dated by Daniel: our old `trending/…` duplicates (dry-run, Daniel's word); the agency decides about its own bucket | Daniel / agency | later |
+
+Until step 5 is on, new trends still land only in Adam's bucket and our app behaves exactly as before (shown from his host, copied on use);
+step 6 closes that gap. Nothing is deleted anywhere before step 9, and never without a dry-run listing by key and the owners' word.
+
 ## What was verified on our side (read-only, 2026-11-01 ~10:30Z)
 - Store: 128 702 live `trending_items`, **every** `media[].url` on `ascensus-storage.adam-mgmt-pro.workers.dev`. Copies made: 46 440 library
   items + 293 trends `done` (our `trending/…` keys, ≈ 135 GB); 81 859 library items `lazy` (never copied — one storage makes that copy
@@ -70,7 +91,7 @@ writer changes bucket + host and nothing else. Option A (our `copy.ts` scheme, �
    stay. The writer code writes under `trends/` only.
 2. Daniel mints `agency-writer` → the agency turns the dual write on (its own bucket + ours, same keys). This must be on BEFORE the flip,
    not before the copy: the delta pass covers the gap.
-3. OS1 deployed through the Action.
+3. **DONE 2026-11-01 10:31Z** — OS1 deployed through the Action (dafb743; `docs/changes/2026-11-01-one-storage-os1.md`).
 4. A second Slurper job (skip existing) for the delta → verification again → the agency flips the URLs, spread as in 5 → our live counts
    and a sample of 50 items checked (URL host, HEAD 200, poster present).
 5. The excluded prefixes removed from our bucket (4a) or already absent (4b).
