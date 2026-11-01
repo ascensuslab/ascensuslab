@@ -1,5 +1,8 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-02 ~07:30Z — Agency agent: voice tags in the voices listing
+_`docs/changes/2026-11-02-agency-voices.md`: each voice of `GET /api/v1/voices` carries `tags` (when to use it: Chatting, Marketing, Stories,
+Hooks…) beside `note`. Docs only._
 ## 2026-11-01 ~15:20Z — Agency agent: Trend Hub both ways (contract for the Ascensus Lab side)
 _Adam: edits made in Ascensus Lab must show in Trend Hub and the other way round. `docs/changes/2026-11-01-trend-hub-two-way.md`: each
 person connects their CRM account once (OAuth, client `ascensuslab`, scope `trends`, live on the agency CRM 315b05f); Ascensus Lab then
