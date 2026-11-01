@@ -17,6 +17,10 @@ its copy directly (or only optimistically, the webhook being the truth). Live on
   reusing an old one revokes the connection). Refresh idle limit 30 days, connection 180 days. Revoke: `POST /api/mcp/oauth/revoke`.
 - Store the tokens server-side per user (encrypted, like provider keys). Never in the browser. If the person has no CRM account or
   no Trends access, the consent screen says so and returns `error=access_denied`.
+- **Who can connect** (Adam, 2026-11-01): a per-member « Ascensus Lab » switch in the CRM's Team › access panel — on by default
+  for Adam and the Managers, off for everyone else, changeable person by person. Without it the consent screen says so and
+  returns `error=access_denied`; switched off later, the next call is refused (401) and the connection must be made again.
+  (Daniel's CRM account is a Specialist: Adam switches it on if Daniel should edit Trend Hub from Ascensus Lab.)
 - A token is **only** valid on Trend Hub (audience `https://ascensusagency.com/api/trends`), never on the CRM's other routes or the
   Claude connector. The person is rechecked on every call (active, Trends section, same staff record): deactivating them in the CRM
   cuts Ascensus Lab off at once.
