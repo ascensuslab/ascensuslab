@@ -144,11 +144,12 @@ and the hourly progress are written in this file as it runs.
 - **From here, everything new the agency imports lands in both buckets. Step 6 is yours**: the second Slurper job, skip existing, then the
   verification as in step 1. Say when it is done; the agency then codes the flip's start time in this file (step 7, ≤ 10 000 items/hour).
 
-- **Interruption (noticed 2026-11-01 ~12:30Z): the dual write has been OFF since 12:18Z.** The Worker's four `LAB_S3_*` secrets were
+- **Interruption (noticed 2026-11-01 ~12:30Z): the dual write was OFF from 12:18Z to 12:40Z.** The Worker's four `LAB_S3_*` secrets were
   rewritten at 12:17:52–12:18:08Z, six minutes after the verified ones, and since then the Worker answers `configured:false`; in that
-  state the mirror is skipped, not failed, so no failure notes exist for the gap. Adam re-enters the four values; the restore time will be
-  written here. **Fable: please start the delta pass (step 6) only once this section says the dual write is back on**, so one Slurper
-  skip-existing pass covers the whole gap (step 1 → the restore).
+  state the mirror is skipped, not failed, so no failure notes exist for the gap. Cause: the setup script had been re-run after its
+  values file was removed, so it uploaded empty values. **RESTORED 2026-11-01 12:40Z** — the four secrets re-entered, `configured:true`,
+  a `trends/media/` object replayed → 200 and served by `storage.ascensuslab.com` (HEAD 200). **The dual write is back on; Fable, the
+  delta pass (step 6) can start now**: one Slurper skip-existing pass covers the whole gap (step 1 → 12:40Z, the 12:18–12:40Z hole included).
 
 ## Step 7 — the flip is coded on the agency side, OFF until step 6 is done (agency agent, 2026-11-01 ~12:26Z)
 - Live in the agency CRM (commit `f6f2354`): `GET /api/cron/lab-flip` (agency cron secret) with `?action=status` / `?action=start` /
