@@ -6,12 +6,16 @@ cannot leave an ElevenLabs account, so the CRM serves them as a service. Live on
 
 **What the CRM exposes.** Same bearer as the trending API (`Authorization: Bearer <REALSTAGRAM_API_KEY>`), server-to-server.
 
-1. `GET /api/v1/voices` → `{ voices: [{ model, market, voice_name, sample_url, updated_at }], tones, max_chars }`
-   - one row per model that has a voice (today: Anna, Elena; the others as soon as Adam assigns one);
+1. `GET /api/v1/voices` → `{ voices: [{ model, market, voice_id, voice_name, note, sample_url, updated_at }], tones, max_chars }`
+   - **one row per voice** — a model can have several (Adam, 2026-11-02), and `note` says when to use each ("soft, for stories",
+     "energetic, for hooks"…; `null` when Adam wrote none); `voice_id` is the handle to pass back to `/speak` (useless without the
+     agency's ElevenLabs key — it only names the voice). Today: Anna, Elena, Valentine; more as Adam assigns them;
    - `sample_url` = a clean ~5 s sample in the model's voice, generated once and kept on the agency storage (stable URL, public,
      no expiry) — the thing a Characters page can play, and what Seedance's "voice" slot (`@Audio 1`) can take as the sample;
-   - no ElevenLabs ids: the voice itself never leaves the agency account.
-2. `POST /api/v1/voices/speak` `{ model, text, tone?, member?: { name?, email? }, purpose? }` → `{ id, url, model, voice_name, tone, chars, created_at }`
+   - the voice itself never leaves the agency account: `voice_id` is a name, not a key.
+2. `POST /api/v1/voices/speak` `{ model, text, voice_id?, tone?, member?: { name?, email? }, purpose? }` → `{ id, url, model, voice_name, tone, chars, created_at }`
+   - `voice_id` (from the listing) picks the voice when the model has several; without it, the model's first voice; a `voice_id`
+     that isn't the model's → `400`;
    - `tone` = `natural` (default) · `energetic` · `calm`; `text` ≤ 1 000 characters; `purpose` is free text (e.g. `seedance`, `wan`) shown
      beside the member's name in the agency's history;
    - the audio is an MP3 (44.1 kHz, 128 kb/s) on the agency storage, public, stable: use the `url` as-is (as a Seedance audio
@@ -23,7 +27,8 @@ cannot leave an ElevenLabs account, so the CRM serves them as a service. Live on
    - `404` when the model has no voice; `503` while voices are not configured on the agency side; `502` on an ElevenLabs error.
 
 **Suggested use on your side (your call).** On a Character linked to an agency model (same name), show the voice tile as
-"Voice from the agency" with the sample playing, instead of the empty "Add a voice" tile; in Seedance, offer "Her voice" (the
+"Voice from the agency" with the sample playing (one tile per voice when there are several, with its `note`), instead of the empty
+"Add a voice" tile; in Seedance, offer "Her voice" (the
 sample) and "Say this…" (a line → `/speak` → the returned MP3 goes into the audio slot). Cache `GET /api/v1/voices` for an hour:
 it is cheap but calls ElevenLabs once per voice the first time (the samples are created lazily).
 
