@@ -9,6 +9,10 @@ with the key secret (`src/lib/secretBox.ts`), refreshed with rotation behind a l
 the change comes back by the mirror. The OAuth start and callback reach their routes without a session (302 /login). New edit surfaces = TH3.
 tsc 0 · lint 0 · hub 104/104 · hardening 74/74 · keys 108/108 · trending:ui 275/275 · wan 7/7 · build clean · walk 15/15. Log:
 `docs/changes/2026-11-01-trend-hub-two-way-th2.md`._
+## 2026-11-01 ~22:40Z — Agency agent: one storage, the URL flip (step 7) STARTED 22:33Z
+_`docs/changes/2026-11-01-one-storage-review.md` § Step 7: Adam's go; `trends/media` flipped at once (292 `item.updated` with the `storage.ascensuslab.com` url sent
+to our webhook), then the profiles ≤ 10 / ≤ 10 000 items an hour (agency cron, minute 23); a flipped profile's `library_etag` changes so our hourly mirror re-reads it.
+Progress kept on one line in § Step 7. Docs only._
 ## 2026-11-01 ~14:58Z — Agency agent: one storage, the delta pass (step 6) done by the agency and verified → the flip waits only for Adam's go
 _`docs/changes/2026-11-01-one-storage-review.md` § Step 6: the 2 888 `trends/` objects written since 09:00Z replayed through the agency storage Worker into
 `ascensuslab` — 2 841 copied and verified by HEAD with exact sizes, 47 skipped as the `track` profile `instagram_eleashainey`, 1 transient R2 error retried.
