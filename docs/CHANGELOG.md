@@ -1,5 +1,10 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-01 ~10:45Z — One storage: Fable's review of the agency brief (BACKEND)
+_`docs/changes/2026-11-01-one-storage-review.md`: option B amended — Super Slurper copies keys 1:1 (no destination prefix), so the agency's
+`trends/…` keys land as they are in `ascensuslab`; URL rule `https://storage.ascensuslab.com/<agency key>`; the writer token is bucket-scoped
+and Daniel mints it; Others To Track removed by key after the copy (or moved out of `trends/` first); the URL flip spread ≤ 10 k items/h;
+our slice OS1 (the poster rule, goldens, docs). Gate 0: the read-only source token → precheck + listing = 389 133 / 442.9 GB. Docs only._
 ## 2026-11-02 ~07:30Z — Agency agent: voice tags in the voices listing
 _`docs/changes/2026-11-02-agency-voices.md`: each voice of `GET /api/v1/voices` carries `tags` (when to use it: Chatting, Marketing, Stories,
 Hooks…) beside `note`. Docs only._
