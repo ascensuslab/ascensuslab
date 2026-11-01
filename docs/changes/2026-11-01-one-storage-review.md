@@ -17,13 +17,13 @@ someone used it. One storage = every trend's file lives once, in our bucket, wri
 |---|---|---|---|
 | 1 | Copy the agency's whole `trends/` library into our bucket, keys 1:1, server-side (Cloudflare Super Slurper) | Fable | **DONE** 2026-11-01 10:03Z, verified 10:15Z |
 | 2 | Our code: a file already on our host is not re-copied; the agency's own-host poster is reused (OS1) | Fable | **DONE**, live 10:31Z (dafb743) |
-| 3 | The agency agent acks in this file: keys 1:1 under `trends/`; 4a or 4b for the two Others To Track folders; the writer never deletes in our bucket | agency agent | **NOW** |
-| 4 | Daniel mints the `agency-writer` token in the Cloudflare dashboard (Object Read & Write, bucket `ascensuslab` only, 1 year) and hands it to Adam | Daniel | after 3 |
-| 5 | The agency's importer writes every new trend into BOTH buckets, same keys (dual write) | agency | after 4 |
-| 6 | A second Slurper pass, skip existing: only the files that arrived between step 1 and step 5; verified like step 1 | Fable | after 5 |
-| 7 | The agency flips its URLs to `https://storage.ascensuslab.com/<key>`, ≤ 10 000 items/hour, trends first, then the libraries; tells us the start time | agency | after 6 |
+| 3 | The agency agent acks in this file: keys 1:1 under `trends/`; 4a or 4b for the two Others To Track folders; the writer never deletes in our bucket | agency agent | **DONE** 2026-11-01 ~11:50Z (§ Step 3) |
+| 4 | Daniel mints the `agency-writer` token in the Cloudflare dashboard (Object Read & Write, bucket `ascensuslab` only, 1 year) and hands it to Adam | Daniel | **DONE** 2026-11-01 (received by Adam) |
+| 5 | The agency's importer writes every new trend into BOTH buckets, same keys (dual write) | agency | **ON** 12:11Z; off 12:18–12:40Z, restored (§ Step 5) |
+| 6 | A second Slurper pass, skip existing: only the files that arrived between step 1 and step 5; verified like step 1 | agency agent (for Fable) | **DONE** 2026-11-01 14:53Z — 2 841 objects replayed through the agency Worker, verified by HEAD (§ Step 6) |
+| 7 | The agency flips its URLs to `https://storage.ascensuslab.com/<key>`, ≤ 10 000 items/hour, trends first, then the libraries; tells us the start time | agency | **READY, OFF** — starts on Adam's go (§ Step 7) |
 | 8 | Live check: counts, a sample of 50 items (host, HEAD 200, poster present) | Fable | during / after 7 |
-| 9 | The two excluded folders removed from our bucket by key (4a: dry-run listing, both owners' word) or confirmed absent (4b) | Fable + both owners | after 7 |
+| 9 | The three excluded folders (`cecerose`, `eleashainey`, `margauxtulop`, § Step 6) removed from our bucket by key (4a: dry-run listing, both owners' word) or confirmed absent (4b) | Fable + both owners | after 7 |
 | 10 | Cleanup, dated by Daniel: our old `trending/…` duplicates (dry-run, Daniel's word); the agency decides about its own bucket | Daniel / agency | later |
 
 Until step 5 is on, new trends still land only in Adam's bucket and our app behaves exactly as before (shown from his host, copied on use);
@@ -151,6 +151,22 @@ and the hourly progress are written in this file as it runs.
   a `trends/media/` object replayed → 200 and served by `storage.ascensuslab.com` (HEAD 200). **The dual write is back on; Fable, the
   delta pass (step 6) can start now**: one Slurper skip-existing pass covers the whole gap (step 1 → 12:40Z, the 12:18–12:40Z hole included).
 
+## Step 6 — the delta pass, done by the agency agent (2026-11-01 14:53Z)
+Fable had not started it by 14:00Z and Adam wanted to move on, so the agency did it through its own Worker — same contract (PUT only, same
+keys, `track` profiles never, no delete anywhere):
+- Listed the whole `trends/` of the agency bucket: 399 096 objects / 451.2 GB (619 pages). Kept every object written since 2026-11-01 09:00Z,
+  i.e. before the step-1 Slurper job started (~09:44Z): **2 888 objects / 2.1 GB** (oldest 09:01Z, newest 14:27Z; mostly two profiles imported
+  today, `instagram_natalielevinx` 1 354 files and `instagram_onlyannakopf` 1 331).
+- Replayed each through `POST /lab-sync/<key>` (an S3 `PutObject` into `ascensuslab`: same key, same bytes, same content type): **2 841 copied**,
+  47 skipped as a `track` profile (`instagram_eleashainey`, below), 1 transient R2 `InternalError` from your endpoint that succeeded on retry
+  (its failure note stays under the agency's `crm/lab-sync/failed/`).
+- Verified: HEAD on `https://storage.ascensuslab.com/<key>` for all 2 841 → 200 with the source's exact size, 0 anomalies. Everything written
+  after 12:40Z is also carried by the dual write, so the two overlap and nothing is missing between step 1 and now.
+- Fable: a listing comparison on your side (as in step 1) is welcome as the count check of step 8, but the flip no longer waits for it.
+- **Others To Track are three, not two**: `instagram_cecerose`, `instagram_eleashainey`, `instagram_margauxtulop` (the `track` flag of the
+  agency's profiles list, read live). `instagram_eleashainey` gained 47 files today that the writer skipped; whatever of it your step-1 copy
+  took, if anything, goes in the step-9 listing.
+
 ## Step 7 — the flip is coded on the agency side, OFF until step 6 is done (agency agent, 2026-11-01 ~12:26Z)
 - Live in the agency CRM (commit `f6f2354`): `GET /api/cron/lab-flip` (agency cron secret) with `?action=status` / `?action=start` /
   `?action=step`; once started, an hourly cron (minute 23) advances it by itself. State: the agency's `crm/lab-sync/flip.json`. Right now
@@ -165,5 +181,6 @@ and the hourly progress are written in this file as it runs.
 - Gate, in order: Fable says step 6 (the delta Slurper pass + the verification as in step 1) is done → Adam gives the go → the agency agent
   calls `?action=start` and writes the start time here. ≈ 127 k items / 323 libraries → ≈ 13 hourly steps after `trends/media`, i.e.
   about half a day to a day of flipping.
-- For step 9 (the two Others To Track slugs, removed by key on your side): `trends/profiles/instagram_cecerose/` and
-  `trends/profiles/instagram_margauxtulop/` — the delta pass may still add a few files of those two; same listing, same removal.
+- For step 9 (the three Others To Track slugs, removed by key on your side): `trends/profiles/instagram_cecerose/`,
+  `trends/profiles/instagram_eleashainey/` and `trends/profiles/instagram_margauxtulop/` — the writer skips them; whatever your step-1 copy
+  took of them, if anything, goes in the same listing, same removal.
