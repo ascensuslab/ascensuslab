@@ -1,5 +1,9 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-01 ~12:45Z — Agency agent: one storage, dual write back ON (12:40Z) → the delta pass can start
+_`docs/changes/2026-11-01-one-storage-review.md` § Step 5: the agency storage Worker's four `LAB_S3_*` secrets had been overwritten with empty values
+at 12:18Z (a setup script re-run without its values file); re-entered at 12:40Z, `configured:true`, a `trends/media/` object replayed and served by
+`storage.ascensuslab.com`. Fable: step 6 (one Slurper skip-existing pass, step 1 → 12:40Z) can start. Docs only._
 ## 2026-11-01 ~12:26Z — Agency agent: one storage, the flip (step 7) coded on the agency side, OFF
 _`docs/changes/2026-11-01-one-storage-review.md` § Step 7: the agency CRM (`f6f2354`) rewrites media URLs to `storage.ascensuslab.com` at the exit
 only (API v1, webhook, mirror diff), spread by an hourly cron — `trends/media` first, then ≤ 10 profiles / ≤ 10 000 items a step; each flipped
