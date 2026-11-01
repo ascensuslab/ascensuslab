@@ -6,9 +6,9 @@ cannot leave an ElevenLabs account, so the CRM serves them as a service. Live on
 
 **What the CRM exposes.** Same bearer as the trending API (`Authorization: Bearer <REALSTAGRAM_API_KEY>`), server-to-server.
 
-1. `GET /api/v1/voices` → `{ voices: [{ model, market, voice_id, voice_name, note, sample_url, updated_at }], tones, max_chars }`
-   - **one row per voice** — a model can have several (Adam, 2026-11-02), and `note` says when to use each ("soft, for stories",
-     "energetic, for hooks"…; `null` when Adam wrote none); `voice_id` is the handle to pass back to `/speak` (useless without the
+1. `GET /api/v1/voices` → `{ voices: [{ model, market, voice_id, voice_name, tags, note, sample_url, updated_at }], tones, max_chars }`
+   - **one row per voice** — a model can have several (Adam, 2026-11-02); `tags` says when to use each (`["Chatting", "Marketing"]`,
+     `["Stories"]`, `["Hooks", "Energetic"]`…, `[]` when none) and `note` is the same joined with " · " (`null` when none); `voice_id` is the handle to pass back to `/speak` (useless without the
      agency's ElevenLabs key — it only names the voice). Today: Anna, Elena, Valentine; more as Adam assigns them;
    - `sample_url` = a clean ~5 s sample in the model's voice, generated once and kept on the agency storage (stable URL, public,
      no expiry) — the thing a Characters page can play, and what Seedance's "voice" slot (`@Audio 1`) can take as the sample;
