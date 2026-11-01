@@ -46,6 +46,15 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   sample's player under "Voice from the agency…", the cards say "Voice" / "Voice · 2"; the listing cached an hour per instance, the bearer server-side,
   nothing fetched by the server. VO2 (Seedance "Her voice" into `@Audio 1`, "Say this…" → `/speak`, an MCP tool) parked for the Seedance templates round.
   tsc 0 · lint 0 · characters:ui 91/91 · wan 7/7 · build clean · walk 16/16 (1440 light + dark, 390; 0 console errors).
+  **TH2 — Trend Hub both ways (2026-11-01 ~16:30Z; `docs/changes/2026-11-01-trend-hub-two-way-th2.md`; Daniel: "go"):** a person connects their
+  agency CRM account once on Costs ("Trend Hub" box under the Claude connector — OAuth 2.1 + PKCE, public client `ascensuslab`, scope `trends`, the
+  fixed callback `/api/agency/oauth/callback`); the tokens live in `agency_connections` (phase-bw, APPLIED ~15:40Z), encrypted with the key secret
+  (the cipher moved to `src/lib/secretBox.ts`), refreshed with rotation behind a lease + compare-and-set; ONE allow-listed route `POST /api/trending/hub`
+  carries any contract call to Trend Hub as the person; the lightbox's Retire / Unretire and Done-for-a-character go as the person when connected
+  (`mark/route.ts` → `hub.ts markTrend`), else exactly as before. The change comes back by the mirror. Only Adam and the Managers can connect (the CRM's
+  switch; Daniel's CRM account is a Specialist). New edit surfaces (add by link, tags, assign, notes, account types, briefs) = **TH3**, with the features
+  session, on top of the route. Open for Adam: does revoke cascade per person + client (a re-connect revokes nothing until answered). tsc 0 · lint 0 ·
+  hub 104/104 · hardening 74/74 · keys 108/108 · trending:ui 275/275 · wan 7/7 · build clean · walk 15/15 (Costs 1440 light + dark, 390). Pushed dfa36e5.
 - **In flight (Fable / features session `ascensus-02`): the Studio redesign (round 11).** Daniel 2026-10-31: "Studio needs to be completely
   redesigned" → the designer brief + folder `design/2026-10-31-saturday-studio-brief/` (untracked) → the designer's round 11 handoff landed the
   same evening (`handoff/studio-round-11/`, the spec) → the code program `opus5-changes/2026-10-31-studio-round-11/BRIEF.md` (untracked), four

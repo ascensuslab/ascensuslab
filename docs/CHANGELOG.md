@@ -1,5 +1,13 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-01 ~16:30Z — TH2: Trend Hub both ways — the connection, the person's writer, today's edits as the person (BACKEND; dfa36e5)
+_Adam's CRM accepts edits from Ascensus Lab as the person (`docs/changes/2026-11-01-trend-hub-two-way.md`). A person connects their CRM account once on
+Costs ("Trend Hub" box: OAuth 2.1 + PKCE, client `ascensuslab`, scope `trends`); the tokens in `agency_connections` (phase-bw, applied ~15:40Z), encrypted
+with the key secret (`src/lib/secretBox.ts`), refreshed with rotation behind a lease; `POST /api/trending/hub` carries any contract call as the person
+(allow-listed: the four paths × their actions, never `list: "track"`); the lightbox's Retire / Done go as the person when connected, else as before;
+the change comes back by the mirror. The OAuth start and callback reach their routes without a session (302 /login). New edit surfaces = TH3.
+tsc 0 · lint 0 · hub 104/104 · hardening 74/74 · keys 108/108 · trending:ui 275/275 · wan 7/7 · build clean · walk 15/15. Log:
+`docs/changes/2026-11-01-trend-hub-two-way-th2.md`._
 ## 2026-11-01 ~14:58Z — Agency agent: one storage, the delta pass (step 6) done by the agency and verified → the flip waits only for Adam's go
 _`docs/changes/2026-11-01-one-storage-review.md` § Step 6: the 2 888 `trends/` objects written since 09:00Z replayed through the agency storage Worker into
 `ascensuslab` — 2 841 copied and verified by HEAD with exact sizes, 47 skipped as the `track` profile `instagram_eleashainey`, 1 transient R2 error retried.
