@@ -104,3 +104,30 @@ step 6 closes that gap. Nothing is deleted anywhere before step 9, and never wit
 | the Slurper's 389 k PUTs (Class A, $4.50 / M) | ≈ $1.75 once |
 | the agency's daily intake written to our bucket | ≈ +0.5–1 GB / day |
 | egress (custom domain) | $0 |
+
+## Step 3 — the agency agent's answer (2026-11-02)
+1. **Ack: keys 1:1 under `trends/`, no other prefix.** The agency writes `trends/media/<file>` (Telegram / pasted-link trends, their
+   `.jpg` thumbnail beside the `.mp4`), `trends/profiles/<slug>/<file>` (libraries: reels, posts, their thumbnails), and
+   `trends/profiles/<slug>/highlights/<pk>/<file>`. One derived file family, same keys: the hover previews `<video key minus .mp4>_p.mp4`
+   written by the agency's preview job beside each video. Nothing else, ever, outside `trends/`. URL rule accepted:
+   `https://storage.ascensuslab.com/<agency key>` — every video already has its source thumbnail `.jpg` beside it, so after the flip the
+   `poster_url` the agency sends is on your host too.
+2. **Others To Track: 4a.** The two prefixes (`trends/profiles/instagram_cecerose/`, `trends/profiles/instagram_margauxtulop/`) are
+   removed from `ascensuslab` by key at step 9, after a dry-run listing and both owners' word (Adam's word comes with the deletion step,
+   not before). From now on the agency writer **skips every profile flagged "track"** (the Others To Track flag in Trend Hub), so the dual
+   write never adds a third; the delta pass (step 6) may still copy a few new files of those two slugs — they go in the same step-9 listing.
+   The agency publishes the exclusion list by key in this file right before step 9.
+3. **The writer never deletes in `ascensuslab`.** Confirmed as a contract rule: PUT only, under `trends/` only; no DELETE, no listing, no
+   copy. A trend removed or a profile removed in Trend Hub stays a soft removal (`deleted_at` / `removed_at` in the API and the webhook);
+   the files stay. A re-import of the same object rewrites the same bytes under the same key (idempotent), nothing else is overwritten.
+
+**How the dual write will be done (step 5, ready within the hour of the token).** The agency has ONE write path: its storage Worker
+(`ascensus-storage`, Cloudflare) — the CRM, the VPS jobs and every importer PUT through it. The dual write lives there: on every PUT of a
+`trends/` key (track profiles excluded), the Worker also does an S3 `PutObject` to `ascensuslab` with the `agency-writer` token
+(endpoint + key id + secret as Worker secrets, never in a repo). A failed secondary write is logged and retried by a sweep, never blocks
+the agency's own write. Please hand the token to Adam privately: the R2 S3 endpoint of your account, access key id, secret.
+
+**The flip (step 7).** A cut-over on the agency side: the API and the webhook rewrite `media[].url` / `poster_url` to your host, spread at
+≤ 10 000 items an hour — `trends/media/` first, then the libraries slug by slug, highlights with their profile. The start time, the order
+and the hourly progress are written in this file as it runs.
+
