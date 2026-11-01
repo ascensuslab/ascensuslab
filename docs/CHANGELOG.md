@@ -1,8 +1,9 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
-## 2026-11-01 ~16:30Z — TH2: Trend Hub both ways — the connection, the person's writer, today's edits as the person (BACKEND; dfa36e5)
+## 2026-11-01 15:30Z — LIVE = dfa36e5 (TH2; run 41321021683 green — Vercel 15:28Z, the worker 15:30Z; etag flipped; check 7/7; the five new routes probed live). Docs only.
+## 2026-11-01 15:24Z — TH2: Trend Hub both ways — the connection, the person's writer, today's edits as the person (BACKEND; dfa36e5)
 _Adam's CRM accepts edits from Ascensus Lab as the person (`docs/changes/2026-11-01-trend-hub-two-way.md`). A person connects their CRM account once on
-Costs ("Trend Hub" box: OAuth 2.1 + PKCE, client `ascensuslab`, scope `trends`); the tokens in `agency_connections` (phase-bw, applied ~15:40Z), encrypted
+Costs ("Trend Hub" box: OAuth 2.1 + PKCE, client `ascensuslab`, scope `trends`); the tokens in `agency_connections` (phase-bw, applied ~15:09Z), encrypted
 with the key secret (`src/lib/secretBox.ts`), refreshed with rotation behind a lease; `POST /api/trending/hub` carries any contract call as the person
 (allow-listed: the four paths × their actions, never `list: "track"`); the lightbox's Retire / Done go as the person when connected, else as before;
 the change comes back by the mirror. The OAuth start and callback reach their routes without a session (302 /login). New edit surfaces = TH3.

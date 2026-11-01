@@ -55,13 +55,13 @@ cascades per person + client), and the OAuth start is a browser-navigation path 
 74, `saved:golden` 189, `trending:copy-golden` 94, `workflows:nodes-golden` 282, `workflows:runner-golden` 150, `models:page-golden`
 321. `npm run build` and the walk (Costs 1440 light + dark + 390; the lightbox unchanged): Fable.
 
-**Fable's gates and the landing (2026-11-01 ~16:30Z).** Review: the OAuth helpers, the callback, the allow-list, the writer, the connection
+**Fable's gates and the landing (2026-11-01 15:09–15:30Z).** Review: the OAuth helpers, the callback, the allow-list, the writer, the connection
 store (lease + compare-and-set), the mark route, the middleware exemption and the migration read as briefed; the agent's six additions
 accepted, two changes asked and made (a re-connect revokes nothing; the OAuth start is a browser-navigation path). tsc 0 · lint 0 ·
 hub 104/104 · hardening 74/74 · keys 108/108 · trending:ui 275/275 · wan 7/7 · `npm run build` clean (no Turbopack warnings block; the five
 new routes listed) · walk 15/15 (`design/showcase/th2-walk.mjs`, untracked — Costs at 1440 light + dark and 390: the box under the Claude
 connector, "Not connected", the Connect link to the OAuth start, the one sentence, the denied notice and the query removed; /trending renders;
-0 console errors; shots in `design/showcase/out/th2/`). **phase-bw APPLIED on production 2026-11-01 ~15:40Z** (the 01:18Z daily backup
-confirmed first; table + RLS + 0 policies + grants checked; a second run changed nothing). Deploy = the Action; LIVE in REPORT.
+0 console errors; shots in `design/showcase/out/th2/`). **phase-bw APPLIED on production 2026-11-01 ~15:09Z** (the 01:18Z daily backup
+confirmed first; table + RLS + 0 policies + grants checked; a second run changed nothing). Pushed dfa36e5 15:24Z → Action run 41321021683 green (Vercel 15:28Z, the worker 15:30Z), the /login etag flipped, prod-api-session-check 7/7; live probes: /api/agency/connection 401 JSON, the OAuth start and callback 302 → /login without a session, a cross-site POST to /api/trending/hub 403, same-origin without a session 401. **LIVE = dfa36e5.**
 **Open for Adam:** does the CRM's revoke cascade to every token of the person for our client? (Until answered, a re-connect revokes
 nothing.) A dev callback for localhost would let the dance be tested off production.

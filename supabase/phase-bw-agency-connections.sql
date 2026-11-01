@@ -1,5 +1,5 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply".
--- APPLIED on production (ufjvirqpzggpmxshkssd) 2026-11-01 ~15:40Z by Fable under Daniel's "go" for TH2 (the standing word covers
+-- APPLIED on production (ufjvirqpzggpmxshkssd) 2026-11-01 ~15:09Z by Fable under Daniel's "go" for TH2 (the standing word covers
 -- an approved slice's migration after a backup check — the 2026-11-01 01:18Z daily backup confirmed first): the table present with its
 -- ten columns, RLS on, 0 policies, grants service_role (+ postgres) only; a second run changed nothing (idempotent).
 -- (PITR is OFF on the project: confirm a backup in the dashboard first.)
