@@ -35,7 +35,10 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   COPY** — Daniel's go 2026-11-01 ~09:25Z ("go do it please"): a one-object test job completed and served from storage.ascensuslab.com, then the FULL
   Slurper job `d6e75e5e…` over `trends/` started 09:27Z, **completed 10:03Z: 398 328 objects / 450.7 GB transferred, 0 failed, 36 min; verified 10:15Z —
   329 of 330 folders equal in count + bytes (the one short folder = 40 files the agency imported meanwhile; the delta pass takes them).** NEXT: the agency
-  agent's ack (keys 1:1; exclusion 4a / 4b; the writer never deletes in our bucket) → Daniel mints `agency-writer` → dual write → OS1 (in work) → delta → flip.
+  agent's ack (keys 1:1; exclusion 4a / 4b; the writer never deletes in our bucket) → Daniel mints `agency-writer` → dual write → delta → flip.
+  **OS1 pushed ~10:45Z** (`docs/changes/2026-11-01-one-storage-os1.md`): a pass-through video on our host records the agency's own-host poster instead of
+  making a still (`storeCopy.ts posterForStored`); the Worker host stays as the transition's display fallback; `trending:store` 189 → 208; TRENDING.md
+  "One storage (OS1)"; AGENT_ONBOARDING §4 rewritten (the agency's keys 1:1, the token, the no-delete rule, the back-catalogue done). Deploy = the Action.
   **VO1 — the agency's model voices on the Characters page (2026-11-01 ~11:50Z; `docs/changes/2026-11-01-agency-voices-vo1.md`):** Adam's CRM serves its
   cloned model voices (`GET /api/v1/voices`, 3 today: Anna, Elena, Valentine); a character linked to an agency name shows one tile per voice with the
   sample's player under "Voice from the agency…", the cards say "Voice" / "Voice · 2"; the listing cached an hour per instance, the bearer server-side,

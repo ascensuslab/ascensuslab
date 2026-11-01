@@ -41,15 +41,21 @@ Read order before any change: `CLAUDE.md` (the contract) → `REPORT.md` "Curren
 Today (`docs/TRENDING.md` "Copies on demand (CP1)"): items arrive by webhook, are stored `lazy`, copied into the bucket on display / use
 (`trending-copy` task, chunks ≤ 25, concurrency 4), and until then play from the agency Worker host (`src/lib/trending/mediaHosts.ts`
 `AGENCY_MEDIA_HOSTS`). 80 000+ items uncopied; the daily highlight copy OOM-fails (parked, `docs/TO_IMPLEMENT.md`). Target: no copy step.
-- **The agency pipeline writes originals into `ascensuslab` directly** with an R2 API token scoped to the bucket (Object Read & Write;
-  minted by the first owner / Fable, handed out of band), under the existing key scheme — `src/lib/trending/copy.ts` is the source of
-  truth: items `trending/{network}/{id}/{n}.{ext}` (`sharedItemKey`) · highlights `trending/highlights/{handle}/{id.stamp}/{n}.{ext}` +
-  cover (`sharedHighlightKey`, `sharedCoverKey`) · avatars `trending/profiles/{network}/{handle}/avatar-{hash}.{ext}` (`sharedAvatarKey`).
-  Public URL `https://storage.ascensuslab.com/<key>`. Never downscale or re-encode an original ("originals are sacred"); previews only.
-- **The agency API and webhook carry `media[].url` / `poster_url` on `storage.ascensuslab.com`.** The store treats an own-host URL as
-  `done` (nothing to copy); a small slice here pins it in `trending:store-golden` and demotes the copier to a fallback.
-- **Back-catalogue**: one server-side move — Super Slurper (Cloudflare R2 › Data migration) if the agency store is R2 (≈ 1 h / 100 GB,
-  zero bytes through a laptop), else the copier; a one-time id → key mapping; verified by count + size per prefix.
+- **The agency pipeline writes originals into `ascensuslab` directly, under ITS OWN keys** — its bucket's keys, 1:1 under `trends/`:
+  `trends/media/<file>` · `trends/profiles/<slug>/<file>` · `trends/profiles/<slug>/highlights/<pk>/<file>` (decided 2026-11-01,
+  `docs/changes/2026-11-01-one-storage-review.md`; **not** our `copy.ts` scheme `trending/…`, which stays the copier's for files still on
+  the Worker host). URL rule: `https://storage.ascensuslab.com/<agency key>` (the Worker's `/o/` goes, the host changes). The token:
+  `agency-writer`, an R2 API token with Object Read & Write on the bucket `ascensuslab` only (R2 scopes a token to a bucket, never to a
+  prefix — the writer code keeps to `trends/`), minted by the first owner (Daniel) in the dashboard, one year, handed owner to owner.
+  **The writer never deletes in `ascensuslab`**: a removal in Trend Hub stays soft (`deleted_at` / `removed_at` on the API / webhook),
+  the files stay. Never downscale or re-encode an original ("originals are sacred"); previews only. Detail: `docs/TRENDING.md` "One
+  storage (OS1)".
+- **The agency API and webhook carry `media[].url` / `poster_url` on `storage.ascensuslab.com`** (the flip, after the delta pass, spread
+  ≤ 10 000 items an hour). An own-host URL is own storage by the host rule: nothing is fetched or put; the store records the agency's key
+  and its poster as given (OS1, 2026-11-01 — `storeCopy.ts posterForStored`, pinned in `trending:store-golden`); the copier stays for
+  anything still on the Worker host.
+- **Back-catalogue — DONE 2026-11-01 10:03Z**: one server-side Super Slurper job, keys 1:1 (no mapping), 398 328 objects / 450.7 GB in
+  36 minutes, 0 failed, verified by count + bytes per folder on both sides (`scripts/ops/one-storage-list.mjs`); a delta pass before the flip.
 - **The agency database stays the pipeline's**; the app keeps reading the API + webhook. Moving agency data into the Supabase project is
   optional later (a reviewed migration), not part of "one storage".
 - **Order**: inventory → a brief with the exact contract (keys, URL fields, token, bulk copy) reviewed by both agents → the switch →

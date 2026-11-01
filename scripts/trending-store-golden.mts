@@ -15,6 +15,9 @@
 //   SY1 (2026-10-31, the mirror): (f) the webhook's six new events + the item.updated etag skip; (i) the CRM ids read,
 //       removals SOFT (removed_at) under the 50 % guard, a removed type listed again comes back, jsonb's key order is not a
 //       change. The mirror's own rules: npm run trending:mirror-golden.
+//   OS1 (2026-11-01, one storage): (k) the agency's keys 1:1 under trends/ on our host — the poster rule (storeCopy
+//       posterForStored: a pass-through video records the agency's own-host poster, no still made), the real copier's
+//       pass-through (nothing fetched), the display hosts (mediaHosts), the URL choice, an old trending/… copy re-pointed.
 //                                                                    npm run trending:store-golden   (exit 0 = N/N OK)
 import { highlightAsItem, readItem } from "@/lib/trending/shape";
 import { sharedAvatarKey, sharedCoverKey, sharedHighlightKey, sharedItemKey } from "@/lib/trending/copy";
@@ -942,6 +945,125 @@ section("(j) copies on demand (CP1)");
   await upsertItems(fr.admin, [{ item: reel2, raw: { ...rawReel, id: "profile:instagram:second" } }], { source: "profile", handle: "ameliaaaa18xo" }, NOW);
   check("j: before phase-bf — the process writes pending straight away afterwards (no second refusal)", fr.ops, ["upsert trending_items 1 (ignore duplicates)"]);
   S.setStoreDeps(null);
+}
+
+section("(k) one storage (OS1, 2026-11-01): the agency's keys 1:1 under trends/ on our host");
+{
+  const { copyStored, posterForStored } = await import("@/lib/trending/storeCopy");
+  const { copyMany, extOf } = await import("@/lib/trending/copy");
+  const { AGENCY_MEDIA_HOSTS, isAgencyMediaUrl, isDisplayableSourceUrl } = await import("@/lib/trending/mediaHosts");
+  const { isOwnStorageUrl } = await import("@/lib/media");
+  // production's storage base for this section only (brand.ts storageBase reads it on every call); restored below. No
+  // network: fetch counts and throws (the copier's pass-through never reaches it), the copies of other hosts are faked.
+  const hadBase = "CLOUDFLARE_R2_PUBLIC_URL" in process.env;
+  const base0 = process.env.CLOUDFLARE_R2_PUBLIC_URL;
+  const realFetch = globalThis.fetch;
+  let fetches = 0;
+  globalThis.fetch = (async () => {
+    fetches++;
+    throw new Error("golden: no network");
+  }) as typeof fetch;
+  process.env.CLOUDFLARE_R2_PUBLIC_URL = "https://storage.ascensuslab.com";
+  try {
+    const ONE = "https://storage.ascensuslab.com";
+    const WK = `${AG}/o`; // the Worker's URL rule before the flip: <host>/o/<agency key>
+    const MP4 = `${ONE}/trends/media/3095.mp4`;
+    const JPG = `${ONE}/trends/media/3095.jpg`;
+
+    // the pure rule
+    const v = (url: string, poster_url: string | null, kind: "video" | "image" = "video") => ({ kind, url, poster_url });
+    check("k/a: posterForStored — a pass-through video, its poster on our host → the agency's poster, nothing made", posterForStored(v(MP4, JPG), MP4), { use: JPG });
+    check("k/b: posterForStored — a pass-through video, a Worker-host poster → made next to the file (as today)", posterForStored(v(MP4, `${WK}/trends/media/3095.jpg`), MP4), { make: MP4 });
+    check("k/b: posterForStored — a pass-through video, no poster → made (as today)", posterForStored(v(MP4, null), MP4), { make: MP4 });
+    check("k/c: posterForStored — a Worker-host video copied to our key → made next to the copy, even with a poster on our host", posterForStored(v(`${WK}/trends/media/3095.mp4`, JPG), `${ONE}/trending/telegram/x/0.mp4`), { make: `${ONE}/trending/telegram/x/0.mp4` });
+    check("k: posterForStored — the file is not the media's URL → made (only a true pass-through takes the agency's poster)", posterForStored(v(MP4, JPG), `${ONE}/trends/media/other.mp4`), { make: `${ONE}/trends/media/other.mp4` });
+    check("k: posterForStored — a poster on our host that is not a clean own-storage URL (..) → made", posterForStored(v(MP4, `${ONE}/trends/../x.jpg`), MP4), { make: MP4 });
+    check("k: posterForStored — a picture → no poster, nothing made", posterForStored(v(`${ONE}/trends/media/1.jpg`, null, "image"), `${ONE}/trends/media/1.jpg`), { use: null });
+
+    // the real copier: an own-host agency file is nothing to copy (the store's keyFor, and the per-user default)
+    const rawFlip = { ...rawTrend, updated_at: "2026-11-01T12:00:00.000Z", media: [{ ...rawTrend.media[0], url: MP4, poster_url: JPG, bytes: 4321 }] };
+    const flipped = readItem(rawFlip)!;
+    const viaStore = await copyMany("store", [{ item: flipped, which: "all" }], { keyFor: (it, n, ext) => sharedItemKey(it.network, it.id, n, ext) });
+    const viaUser = await copyMany("user-1", [{ item: flipped, which: "all" }]);
+    check("k/a: the real copier passes an own-host agency file through — its URL, the feed's bytes, nothing fetched (store + per-user)", [viaStore.map((f) => [f.url, f.bytes]), viaUser.map((f) => [f.url, f.bytes]), fetches], [[[MP4, 4321]], [[MP4, 4321]], 0]);
+
+    // the task's copier over a fake admin: copy.ts's own pass-through for a file on our host, a fake copy for any other host
+    const copied: string[] = [];
+    const made: string[] = [];
+    const copy: typeof copyMany = async (u, reqs, o = {}) => {
+      const { item, which } = reqs[0];
+      const out: Awaited<ReturnType<typeof copyMany>> = [];
+      for (const n of which === "all" ? item.media.map((_, i) => i) : which) {
+        const m = item.media[n];
+        if (isOwnStorageUrl(m.url)) out.push(...(await copyMany(u, [{ item, which: [n] }], o)));
+        else {
+          const key = o.keyFor!(item, n, extOf(m));
+          copied.push(key);
+          out.push({ id: item.id, url: `${ONE}/${key}`, kind: m.kind, width: 0, height: 0, seconds: null, name: "x", bytes: 100 + n });
+        }
+      }
+      return out;
+    };
+    const deps = { copy, poster: async (url: string) => (made.push(url), `${url}.poster.jpg`) };
+    const rowOf = (raw: Record<string, unknown>, over: Row = {}): Row => ({ ...itemColumns(readItem(raw)!, raw), copy_status: "pending", copy_attempts: 0, files: null, deleted_at: null, ...over });
+    const LIB = `${ONE}/trends/profiles/instagram_ameliaaaa18xo`;
+    const rawWkPoster = { ...rawReel, id: "profile:instagram:OS1b1", media: [{ ...rawReel.media[0], url: `${LIB}/OS1b1.mp4`, poster_url: `${WK}/trends/profiles/instagram_ameliaaaa18xo/OS1b1.jpg` }] };
+    const rawNoPoster = { ...rawReel, id: "profile:instagram:OS1b2", media: [{ ...rawReel.media[0], url: `${LIB}/OS1b2.mp4`, poster_url: null }] };
+    const rawWorker = { ...rawTrend, id: "-1004285810078:9001", media: [{ ...rawTrend.media[0], url: `${WK}/trends/media/9001.mp4`, poster_url: `${WK}/trends/media/9001.jpg` }] };
+    const rawMixed = { ...rawTrend, id: "-1004285810078:9002", type: "carousel", media: [{ ...rawTrend.media[0], url: `${ONE}/trends/media/9002-1.mp4`, poster_url: `${ONE}/trends/media/9002-1.jpg` }, { kind: "image", url: `${WK}/trends/media/9002-2.jpg`, content_type: "image/jpeg" }] };
+    const fk = fakeAdmin({ trending_items: [rowOf(rawFlip), rowOf(rawWkPoster), rowOf(rawNoPoster), rowOf(rawWorker), rowOf(rawMixed)] }, {});
+    const sk = await copyStored(fk.admin, { ids: [String(rawFlip.id)] }, () => {}, deps);
+    const fileOf = (id: string) => ((fk.tables.trending_items.find((r) => r.id === id)!.files ?? []) as StoredFile[]).map((x) => [x.n, x.key, x.url, x.poster_url, x.bytes, x.src]);
+    check("k/a: a pass-through video with its own-host poster → done, the agency's key + poster recorded, nothing copied, the poster maker NOT called", [sk.done, fileOf(String(rawFlip.id)), copied, made, fetches], [
+      1, [[0, "trends/media/3095.mp4", MP4, JPG, 4321, MP4]], [], [], 0,
+    ]);
+    await copyStored(fk.admin, { ids: [rawWkPoster.id, rawNoPoster.id] }, () => {}, deps);
+    check("k/b: a pass-through video with a Worker-host / no poster → the poster maker called on the file (as today), nothing copied", [fileOf(rawWkPoster.id).map((f) => f[3]), fileOf(rawNoPoster.id).map((f) => f[3]), made, copied], [
+      [`${LIB}/OS1b1.mp4.poster.jpg`], [`${LIB}/OS1b2.mp4.poster.jpg`], [`${LIB}/OS1b1.mp4`, `${LIB}/OS1b2.mp4`], [],
+    ]);
+    made.length = 0;
+    await copyStored(fk.admin, { ids: [rawWorker.id] }, () => {}, deps);
+    check("k/c: a Worker-host video (not flipped yet) → still copied to the shared key + its poster made", [copied, made, fileOf(rawWorker.id).map((f) => [f[1], f[3], f[5]])], [
+      ["trending/telegram/-1004285810078_9001/0.mp4"], [`${ONE}/trending/telegram/-1004285810078_9001/0.mp4`], [["trending/telegram/-1004285810078_9001/0.mp4", `${ONE}/trending/telegram/-1004285810078_9001/0.mp4.poster.jpg`, `${WK}/trends/media/9001.mp4`]],
+    ]);
+    copied.length = 0;
+    made.length = 0;
+    await copyStored(fk.admin, { ids: [rawMixed.id] }, () => {}, deps);
+    check("k: a carousel half flipped → the own-host video passed through with the agency's poster, the Worker-host picture copied, nothing made", [fileOf(rawMixed.id).map((f) => [f[1], f[3]]), copied, made], [
+      [["trends/media/9002-1.mp4", `${ONE}/trends/media/9002-1.jpg`], ["trending/telegram/-1004285810078_9002/1.jpg", null]], ["trending/telegram/-1004285810078_9002/1.jpg"], [],
+    ]);
+
+    // the flip on an item copied before under trending/…: the URL changed → pending → re-pointed to the agency's key, nothing copied
+    copied.length = 0;
+    made.length = 0;
+    const oldKey = "trending/telegram/-1004285810078_3095/0.mp4";
+    const fo = fakeAdmin({ trending_items: [rowOf(rawTrend, { copy_status: "done", files: [{ n: 0, key: oldKey, url: `${ONE}/${oldKey}`, poster_url: `${ONE}/${oldKey}.poster.jpg`, bytes: 100, content_type: "video/mp4", src: `${AG}/t/3095.mp4` }] })] }, {});
+    const t = fo.tables.trending_items[0];
+    await upsertItems(fo.admin, [{ item: flipped, raw: rawFlip }], {}, NOW);
+    check("k: the flip (a new media URL on our host) → pending, the old trending/… file still on the row", [t.copy_status, (t.files as StoredFile[]).map((x) => x.key)], ["pending", [oldKey]]);
+    check("k/e: …and displayed from our host at once (the old copy is of an older URL)", (({ url, poster_url }) => ({ url, poster_url }))(chooseMedia(flipped.media, t.files as StoredFile[])[0]), { url: MP4, poster_url: JPG });
+    await copyStored(fo.admin, { ids: [flipped.id] }, () => {}, deps);
+    check("k: the next copy run re-points the files to the agency's key (a new index; the old key is not rewritten), nothing copied, nothing made", [(t.files as StoredFile[]).map((x) => [x.n, x.key, x.poster_url, x.src]), t.copy_status, copied, made, fetches], [
+      [[1, "trends/media/3095.mp4", JPG, MP4]], "done", [], [], 0,
+    ]);
+
+    // (d) the display hosts — the Worker host stays through the transition
+    check("k/d: isDisplayableSourceUrl — the agency's key on our host and the Worker host yes; another host, plain http no", [
+      isDisplayableSourceUrl(`${ONE}/trends/x.mp4`), isDisplayableSourceUrl(`${WK}/trends/x.mp4`), isDisplayableSourceUrl("https://cdn.example.com/trends/x.mp4"), isDisplayableSourceUrl("http://storage.ascensuslab.com/trends/x.mp4"),
+    ], [true, true, false, false]);
+    check("k/d: our host is own storage by the host rule (any prefix), never an agency media host; the Worker host still listed", [isOwnStorageUrl(`${LIB}/highlights/1/x.jpg`), isAgencyMediaUrl(`${ONE}/trends/x.mp4`), AGENCY_MEDIA_HOSTS], [true, false, ["ascensus-storage.adam-mgmt-pro.workers.dev"]]);
+
+    // (e) the URL choice: no recorded file → the agency's own-host url + poster as read (a lazy library item after the flip)
+    const shown = chooseMedia(flipped.media, null)[0];
+    check("k/e: chooseMedia with no recorded file → the agency's own-host url + poster", [shown.url, shown.poster_url], [MP4, JPG]);
+    const libRow: StoredItemRow = { id: rawNoPoster.id, raw: { ...rawReel, media: [{ ...rawReel.media[0], url: `${LIB}/R.mp4`, poster_url: `${LIB}/R.jpg` }] }, media: [], files: null, status: "todo", models_done: [], source: "profile", profile_handle: "ameliaaaa18xo", profile_models: null, agency_created_at: reel.created_at, copy_status: "lazy", copy_attempts: 0 };
+    const libOut = itemOut(libRow, { library: { handle: "ameliaaaa18xo" } })!;
+    check("k/e: itemOut — a lazy library item after the flip shows our host's url + poster", [libOut.media[0].url, libOut.media[0].poster_url], [`${LIB}/R.mp4`, `${LIB}/R.jpg`]);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (hadBase) process.env.CLOUDFLARE_R2_PUBLIC_URL = base0;
+    else delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
+  }
 }
 
 console.log(fail ? `${pass}/${pass + fail} OK — ${fail} FAILED` : `${pass}/${pass} OK`);

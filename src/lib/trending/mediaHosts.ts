@@ -5,6 +5,8 @@
 // DISPLAY ONLY: an <img> / a muted <video> in the browser. Nothing on the server ever fetches, probes, runs ffmpeg or hands
 // a provider one of these URLs — every run takes our own copy (copy_trending_media), and the server-side guards
 // (isOwnStorageUrl) refuse anything else, unchanged.
+// One storage (OS1, 2026-11-01): the agency's keys sit 1:1 under trends/ in our bucket — storage.ascensuslab.com/trends/… is OWN storage
+// by media.ts's host rule, never an entry here. The Worker host stays through the transition: an item not flipped yet displays from it.
 import { isOwnStorageUrl } from "@/lib/media";
 
 /** the hosts of the agency feed's media (add one here when the feed moves its files) */

@@ -427,6 +427,48 @@ migration `supabase/phase-bf-copies-on-demand.sql`.
     re-queues every pending row at 05:00 UTC. That includes the ≈ 25 750 pending library rows, with no cap. Apply
     phase-bf (it moves them to lazy, which the old walk does not queue) or deploy the task before the next 05:00 UTC.
 
+## One storage (OS1, 2026-11-01)
+The agency's files live in OUR bucket under the agency's own keys; the copier becomes a pass-through. Decision:
+`docs/changes/2026-11-01-one-storage-review.md` (Fable's review of the agency's brief `…-one-storage-brief.md`, option B as
+amended); brief + notes + patch `opus5-changes/2026-11-01-one-storage-os1/`; log `docs/changes/2026-11-01-one-storage-os1.md`.
+- **The key rule.** The agency's keys sit **1:1 under `trends/`** in `ascensuslab` (Super Slurper has no destination prefix):
+  `trends/media/<file>` (Telegram / pasted-link trends), `trends/profiles/<slug>/<file>` (libraries),
+  `trends/profiles/<slug>/highlights/<pk>/<file>`. `trends/` collides with nothing of ours (`trending/`, `uploads/`,
+  `characters/`, `generations/`, `wardrobe/`, `estimate/`). The back-catalogue was copied server-side on 2026-11-01 (398 328
+  objects / 450.7 GB, verified by count + bytes per sub-prefix); a delta pass runs before the flip.
+- **The URL rule.** `https://storage.ascensuslab.com/<agency key>` — the Worker's `…workers.dev/o/<agency key>` loses its
+  `/o/` and changes host. At the flip the agency API and webhook carry `media[].url` / `poster_url` on our host. Such a URL is
+  **own storage by the host rule** (`media.ts isOwnStorageUrl`: any key on our storage base, whatever the prefix).
+- **What the store does at the flip** (one `item.updated` per item, spread ≤ 10 000 items / h, trends first, then the libraries
+  profile by profile; a new `library_etag` per profile for the mirror):
+  - The writer (`store.ts planItem`): a changed `media[].url` → `pending` (a trend) / `lazy` (a library item), attempts 0.
+  - The page shows our host **at once**: `stored.ts chooseMedia` finds no file copied from the new URL and shows the agency's
+    `url` + `poster_url` as read — now ours.
+  - A copy run (a trend's task, a library item asked for or used) **downloads nothing**: `copy.ts copyOne` passes an
+    own-storage URL through (nothing fetched, nothing put); `files[n]` records the agency's key, its URL, the feed's bytes,
+    `src` = that URL. The per-user path (the copy route, the MCP, the batch) answers the agency's file itself too (no per-user
+    copy; `storedFiles` does not even ask the store for an item whose files are all ours). An avatar or a highlight cover on our
+    host is never copied either (`storeCopy.ts` skips own-storage ones; the read shows them as they are) — unchanged.
+  - **The poster rule** (`storeCopy.ts posterForStored`): a pass-through video whose `poster_url` is on our host records
+    **that poster** (the source's thumbnail, saved by the agency beside the video) — no still made, nothing written into
+    `trends/`. A pass-through video with a Worker-host or no poster gets the still as before (`ensurePoster`: a
+    `<key>.poster.jpg` beside it, i.e. under `trends/`). A video still on the Worker host is copied to `trending/…` with its
+    still, as before.
+  - **Old copies under `trending/…`** (≈ 46 440 library items + 293 trends, ≈ 135 GB): the URL changed, so the row is not
+    `current`; the next copy run re-points its `files` to the `trends/` key (a new index `n`, as any media change; nothing
+    copied). The old keys stay (originals are sacred) — a later cleanup, dry-run listed by key, Daniel's word.
+- **The Worker host is the transition's fallback.** `mediaHosts.ts AGENCY_MEDIA_HOSTS` keeps
+  `ascensus-storage.adam-mgmt-pro.workers.dev`: anything not flipped yet still displays (`isDisplayableSourceUrl` = own
+  storage or that host) and is still copied from it. It stays through the transition; taking it out is a later step, not
+  part of OS1.
+- **The contract rules (the agency writer).** It writes **under `trends/` only**, with the `agency-writer` R2 token (Object Read &
+  Write, bucket `ascensuslab` only — R2 tokens scope to a bucket, never a prefix; minted by Daniel, one year, revocable in one
+  click). It **never deletes in `ascensuslab`**: a trend deleted or a profile removed in Trend Hub stays a soft removal (the
+  API / webhook: `deleted_at` / `removed_at`); the files stay. Originals as downloaded — never re-encoded, never downscaled.
+  During the transition it writes both buckets (its own + ours, the same keys), on before the flip.
+- **No migration.** Golden: `npm run trending:store-golden` (k) — the poster rule, the real copier's pass-through, the display
+  hosts, the URL choice, an old `trending/…` copy re-pointed.
+
 ## The hub (H2, 2026-10-14) — Copy this reel, Queue (the outfit pick retired 2026-10-29, AN1) — the Copy sheet: one reel, from the lightbox
 **Since SR3 (Studio round 11, 2026-10-31): the Copy sheet is ONE REEL, FROM THE LIGHTBOX** (`Copy this reel… ≈ $x`, 360 in
 the rail, Queue → `POST /api/trending/copy-run` — all unchanged). A set on the Trending tab (and on Saved) goes through

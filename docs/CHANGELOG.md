@@ -1,5 +1,11 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-01 ~10:45Z — OS1: one storage, our side (BACKEND)
+_A pass-through video already on our host (the agency's `trends/…` keys) records the agency's own-host poster instead of making a still next to it
+(`src/lib/trending/storeCopy.ts posterForStored`; every other video as before); the Worker host stays the transition's display fallback
+(`mediaHosts.ts`). `trending:store-golden` 189 → 208 (the flip's cases, a half-flipped carousel, an old `trending/…` copy re-pointed with nothing
+copied). Docs: `docs/TRENDING.md` "One storage (OS1)", `docs/AGENT_ONBOARDING.md` §4 (the agency's keys 1:1 under `trends/`, the bucket-scoped
+token, the writer never deletes, the back-catalogue done). tsc 0 · lint 0 · wan 7/7 · build clean. `docs/changes/2026-11-01-one-storage-os1.md`._
 ## 2026-11-01 ~10:20Z — One storage: the back-catalogue copied and verified (BACKEND)
 _Daniel's go; Super Slurper job `d6e75e5e…` (agency `ascensus-storage/trends/` → `ascensuslab/trends/`, keys 1:1): 398 328 objects / 450.7 GB in 36 min,
 0 failed, server-side. Verified with fresh listings of both sides: 329 of 330 folders equal in count and bytes; the one short folder holds 40 files

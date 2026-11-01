@@ -15,6 +15,11 @@
 // asked for — askCopies flips it to pending before queueing it; a run queued before phase-bf finds its library rows lazy
 // and leaves them). copyStoredNow is the in-process path for an item USED (the Copy sheet's run, copyRun.ts): lazy rows
 // too, the row done at once, and copy.ts copyMany then answers from the shared copy (no per-user download).
+// One storage (OS1, 2026-11-01 — docs/TRENDING.md "One storage (OS1)"): the agency's files sit in OUR bucket under its own
+// keys (trends/…, on our host — own storage by media.ts's host rule). copy.ts passes such a file through (nothing fetched,
+// nothing put) and its `files` entry records the agency's key; a pass-through video whose poster is on our host too records
+// THAT poster (posterForStored) — no still is made, nothing is written into the agency's trends/ namespace. A pass-through
+// with no poster on our host, and every video copied from another host, get the still as before (d.poster).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { R2_PUBLIC } from "@/lib/r2";
@@ -42,6 +47,18 @@ const keyOf = (url: string, fallback: string): string => (url.startsWith(`${R2_P
 const due = (status: CopyStatus, attempts: number, lazy = false): boolean =>
   status === "pending" || (status === "failed" && attempts < MAX_COPY_ATTEMPTS) || (lazy && status === "lazy");
 
+/** What a stored file records as its poster (OS1). `use` = this poster as it is: a picture has none; a PASS-THROUGH video
+ *  (the media's URL is on our storage and the file IS that URL — copy.ts copyOne) whose media carries a poster on our
+ *  storage too → the agency's (the source's thumbnail, saved beside the video). `make` = the still is made next to this
+ *  file (d.poster → posterServer.ensurePoster): a video copied from another host, a pass-through with no poster on our
+ *  storage (today's behaviour, both). Pure. */
+export type PosterChoice = { use: string | null } | { make: string };
+export function posterForStored(m: Pick<TrendingMedia, "kind" | "url" | "poster_url">, fileUrl: string): PosterChoice {
+  if (m.kind !== "video") return { use: null };
+  if (fileUrl === m.url && isOwnStorageUrl(m.url) && isOwnStorageUrl(m.poster_url)) return { use: m.poster_url };
+  return { make: fileUrl };
+}
+
 /** Copy `media` of `item` (≤ MAX_COPY_FILES per call) with `keyFor` → our files, positional. Throws the first failure. */
 async function copyAll(d: CopyDeps, item: TrendingItem, keyFor: KeyFor, n0: number): Promise<StoredFile[]> {
   const out: StoredFile[] = [];
@@ -52,11 +69,12 @@ async function copyAll(d: CopyDeps, item: TrendingItem, keyFor: KeyFor, n0: numb
     for (let k = 0; k < which.length; k++) {
       const m = item.media[which[k]];
       const f = got[k];
+      const poster = posterForStored(m, f.url);
       out.push({
         n: n0 + which[k],
         key: keyOf(f.url, keyFor(item, which[k], extOf(m))),
         url: f.url,
-        poster_url: m.kind === "video" ? await d.poster(f.url) : null,
+        poster_url: "make" in poster ? await d.poster(poster.make) : poster.use,
         bytes: f.bytes,
         content_type: m.content_type,
         src: m.url,
