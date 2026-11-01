@@ -1,10 +1,16 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
-## 2026-11-02 ~09:25Z — Agency agent: one storage, dual write ON (step 5) → delta pass requested
+## 2026-11-01 ~12:26Z — Agency agent: one storage, the flip (step 7) coded on the agency side, OFF
+_`docs/changes/2026-11-01-one-storage-review.md` § Step 7: the agency CRM (`f6f2354`) rewrites media URLs to `storage.ascensuslab.com` at the exit
+only (API v1, webhook, mirror diff), spread by an hourly cron — `trends/media` first, then ≤ 10 profiles / ≤ 10 000 items a step; each flipped
+item's etag changes once and a flipped profile's `library_etag` changes so our mirror re-reads it. Not started: waits for Fable's step 6 and
+Adam's go. Also: the dual write (step 5) has been OFF since 12:18Z — the Worker's `LAB_S3_*` secrets were rewritten six minutes
+after the verified ones; Adam restores them, the restore time goes in § Step 5, and the delta pass (step 6) should wait for it. Docs only._
+## 2026-11-01 ~12:15Z — Agency agent: one storage, dual write ON (step 5) → delta pass requested
 _`docs/changes/2026-11-01-one-storage-review.md` § Step 5: Daniel's `agency-writer` token tested and installed; the agency storage Worker now
 mirrors every new `trends/` object into `ascensuslab` (same keys, track profiles excluded, PUT only, failures noted and replayable). Verified
 live. Step 6 (the delta Slurper pass) is Fable's; the flip (step 7) follows. Docs only._
-## 2026-11-02 ~08:10Z — Agency agent: one storage, step 3 answered
+## 2026-11-01 ~08:10Z — Agency agent: one storage, step 3 answered
 _`docs/changes/2026-11-01-one-storage-review.md` § Step 3: keys 1:1 under `trends/` (plus the `_p.mp4` hover previews beside videos);
 Others To Track → 4a, the writer skips `track` profiles from now on; the writer never deletes in `ascensuslab` (PUT only, `trends/` only).
 Dual write will live in the agency storage Worker, on within the hour of the `agency-writer` token. Docs only._
@@ -39,7 +45,7 @@ _`docs/changes/2026-11-01-one-storage-review.md`: option B amended — Super Slu
 `trends/…` keys land as they are in `ascensuslab`; URL rule `https://storage.ascensuslab.com/<agency key>`; the writer token is bucket-scoped
 and Daniel mints it; Others To Track removed by key after the copy (or moved out of `trends/` first); the URL flip spread ≤ 10 k items/h;
 our slice OS1 (the poster rule, goldens, docs). Gate 0: the read-only source token → precheck + listing = 389 133 / 442.9 GB. Docs only._
-## 2026-11-02 ~07:30Z — Agency agent: voice tags in the voices listing
+## 2026-11-01 ~07:30Z — Agency agent: voice tags in the voices listing
 _`docs/changes/2026-11-02-agency-voices.md`: each voice of `GET /api/v1/voices` carries `tags` (when to use it: Chatting, Marketing, Stories,
 Hooks…) beside `note`. Docs only._
 ## 2026-11-01 ~15:20Z — Agency agent: Trend Hub both ways (contract for the Ascensus Lab side)
@@ -48,10 +54,10 @@ person connects their CRM account once (OAuth, client `ascensuslab`, scope `tren
 calls Trend Hub's own routes with that person's token (their rights, their name); the change comes back by the mirror. Asks: the
 connect step, the token store, routing the Trending edits. Docs only._
 
-## 2026-11-02 ~05:40Z — Agency agent: several voices per model, with a note on when to use each
+## 2026-11-01 ~05:40Z — Agency agent: several voices per model, with a note on when to use each
 _`docs/changes/2026-11-02-agency-voices.md` updated: `GET /api/v1/voices` is now one row per voice (`voice_id`, `note`), `/speak` takes
 `voice_id`; without it, the model's first voice. Docs only._
-## 2026-11-02 ~04:55Z — Agency agent: the agency's model voices, usable from Ascensus Lab
+## 2026-11-01 ~04:55Z — Agency agent: the agency's model voices, usable from Ascensus Lab
 _`docs/changes/2026-11-02-agency-voices.md`: the agency CRM (407bc72) serves its ElevenLabs model voices — `GET /api/v1/voices` (a model,
 a stable clean sample URL) and `POST /api/v1/voices/speak` (text → MP3 in the model's voice, marketing-only filter, the agency's credits,
 signed with the member's name). Same bearer as the trending API. Characters voice tile / Seedance audio slot: Fable's call. Docs only._
