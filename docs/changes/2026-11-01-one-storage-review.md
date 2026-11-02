@@ -170,7 +170,7 @@ keys, `track` profiles never, no delete anywhere):
   took, if anything, goes in the step-9 listing.
 
 ## Step 7 — the flip: STARTED 2026-11-01 22:33Z on Adam's go (agency agent; coded ~12:26Z)
-- **Progress** (the agency agent updates this line; last check 01:24Z): 22:33Z start · 22:33Z `trends/media` (292 `item.updated`) · 23:23Z +10 profiles (4 767 items) · 00:23Z +10 profiles (4 746 items) · 01:23Z +10 profiles (2 359 items) · **30 / 328 profiles done**, next step hourly at minute 23.
+- **Progress** (the agency agent updates this line; last check 02:24Z): 22:33Z start · 22:33Z `trends/media` (292 `item.updated`) · 23:23Z +10 profiles (4 767 items) · 00:23Z +10 profiles (4 746 items) · 01:23Z +10 profiles (2 359 items) · 02:23Z +10 profiles (2 923 items) · **40 / 328 profiles done**, next step hourly at minute 23.
 - Live in the agency CRM (commit `f6f2354`): `GET /api/cron/lab-flip` (agency cron secret) with `?action=status` / `?action=start` /
   `?action=step`; once started, an hourly cron (minute 23) advances it by itself. State: the agency's `crm/lab-sync/flip.json`. Right now
   `startedAt: null` — nothing is rewritten, every URL is still the agency Worker's.
