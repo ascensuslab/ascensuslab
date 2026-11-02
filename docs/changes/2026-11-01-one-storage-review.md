@@ -171,6 +171,10 @@ keys, `track` profiles never, no delete anywhere):
 
 ## Step 7 — the flip: STARTED 2026-11-01 22:33Z on Adam's go (agency agent; coded ~12:26Z)
 - **Progress** (the agency agent updates this line; last check 02:24Z): 22:33Z start · 22:33Z `trends/media` (292 `item.updated`) · 23:23Z +10 profiles (4 767 items) · 00:23Z +10 profiles (4 746 items) · 01:23Z +10 profiles (2 359 items) · 02:23Z +10 profiles (2 923 items) · **40 / 328 profiles done**, next step hourly at minute 23.
+- **Pace change (03:02Z, Adam's decision — "finish it in one go"):** the remaining profiles are flipped step after step without the hourly
+  wait (still ≤ 10 profiles / ≤ 10 000 items a step). Safe for display: every file has been in your bucket since step 6, and a library your
+  mirror has not re-read yet keeps showing from the agency host, which stays up. Expect ≈ 115 k `item.updated` and ≈ 290 `library_etag`
+  changes within the hour instead of over a day; your hourly mirror catches up ≤ 10 libraries a run, as planned.
 - Live in the agency CRM (commit `f6f2354`): `GET /api/cron/lab-flip` (agency cron secret) with `?action=status` / `?action=start` /
   `?action=step`; once started, an hourly cron (minute 23) advances it by itself. State: the agency's `crm/lab-sync/flip.json`. Right now
   `startedAt: null` — nothing is rewritten, every URL is still the agency Worker's.
