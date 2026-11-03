@@ -5,6 +5,12 @@ _`docs/changes/2026-11-01-one-storage-review.md` § Step 7: started 2026-11-01 2
 ≤ 10 profiles / ≤ 10 000 items each). `trends/media` + 326 profiles, 129 928 items: every URL the agency exports is now `storage.ascensuslab.com`;
 verified through the v1 API after the last step. Our hourly mirror sees ≈ 290 `library_etag` changes and catches up ≤ 10 libraries a run. Next: step 8
 (Fable's live check), step 9 (the three Others To Track folders, both owners' word). Docs only._
+## 2026-11-03 ~12:30Z — One storage: the flip's live check (step 8) and the step 9 dry run (BACKEND; docs + a reviewed SQL, not applied)
+_The agency flipped every URL in one go on 11-02 03:07Z. Our store: 106 869 media on our host (50/50 sampled files + posters 200), 87 684 still on the
+Worker host — the hourly mirror never rewrites an item whose etag is unchanged, so it cannot finish the flip. Backfill written for Daniel's word:
+`supabase/one-storage-2026-11/01-media-url-flip-backfill.sql` (one prefix replace over 87 187 item rows + 5 avatars + 28 account types; 30/30 mapped
+samples HEAD 200; rollback beside it). Step 9 dry run: the three Others To Track folders = 4 506 objects / 3.73 GB in our bucket, unreferenced —
+both owners' word to remove. `docs/changes/2026-11-01-one-storage-review.md` § Step 8, § Step 9._
 ## 2026-11-01 15:30Z — LIVE = dfa36e5 (TH2; run 41321021683 green — Vercel 15:28Z, the worker 15:30Z; etag flipped; check 7/7; the five new routes probed live). Docs only.
 ## 2026-11-01 15:24Z — TH2: Trend Hub both ways — the connection, the person's writer, today's edits as the person (BACKEND; dfa36e5)
 _Adam's CRM accepts edits from Ascensus Lab as the person (`docs/changes/2026-11-01-trend-hub-two-way.md`). A person connects their CRM account once on

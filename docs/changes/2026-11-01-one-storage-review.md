@@ -22,8 +22,8 @@ someone used it. One storage = every trend's file lives once, in our bucket, wri
 | 5 | The agency's importer writes every new trend into BOTH buckets, same keys (dual write) | agency | **ON** 12:11Z; off 12:18–12:40Z, restored (§ Step 5) |
 | 6 | A second pass for the files that arrived between step 1 and step 5; verified like step 1 | agency agent + Fable | **DONE twice, both verified** — the agency agent 14:53Z: 2 841 objects replayed through the agency Worker, verified by HEAD (§ Step 6); Fable 14:51Z: Super Slurper job `63e91863…` (14:16→14:51Z, skip existing: 399 121 listed, 1 475 transferred, 0 failed), then fresh listings of both sides 15:03Z — source 399 455 / 451.68 GB vs ours 399 673 / 452.11 GB, every folder equal or larger on our side (the two larger = an import in progress; re-listed equal). Our bucket holds everything the agency's holds under `trends/`. |
 | 7 | The agency flips its URLs to `https://storage.ascensuslab.com/<key>`, ≤ 10 000 items/hour, trends first, then the libraries; tells us the start time | agency | **DONE** 2026-11-02 03:07Z — 326 profiles + `trends/media`, 129 928 items (§ Step 7) |
-| 8 | Live check: counts, a sample of 50 items (host, HEAD 200, poster present) | Fable | during / after 7 |
-| 9 | The three excluded folders (`cecerose`, `eleashainey`, `margauxtulop`, § Step 6) removed from our bucket by key (4a: dry-run listing, both owners' word) or confirmed absent (4b) | Fable + both owners | after 7 |
+| 8 | Live check: counts, a sample of 50 items (host, HEAD 200, poster present) | Fable | **DONE 2026-11-03 12:04Z, with a finding** (§ Step 8): 50/50 flipped items serve from our host with their posters; but 87 187 live library rows still carry the old Worker prefix (the mirror keeps an item whose etag is unchanged) → the backfill `supabase/one-storage-2026-11/01-media-url-flip-backfill.sql`, on Daniel's word |
+| 9 | The three excluded folders (`cecerose`, `eleashainey`, `margauxtulop`, § Step 6) removed from our bucket by key (4a: dry-run listing, both owners' word) or confirmed absent (4b) | Fable + both owners | **dry run DONE 2026-11-03** (§ Step 9): 3 817 + 47 + 642 = 4 506 objects, 3.73 GB, keys listed; nothing in our store references them; waiting for Daniel's AND Adam's word |
 | 10 | Cleanup, dated by Daniel: our old `trending/…` duplicates (dry-run, Daniel's word); the agency decides about its own bucket | Daniel / agency | later |
 
 Until step 5 is on, new trends still land only in Adam's bucket and our app behaves exactly as before (shown from his host, copied on use);
@@ -194,3 +194,26 @@ last step through the v1 API (trending, reels, posts, highlights: 0 agency-host 
 - For step 9 (the three Others To Track slugs, removed by key on your side): `trends/profiles/instagram_cecerose/`,
   `trends/profiles/instagram_eleashainey/` and `trends/profiles/instagram_margauxtulop/` — the writer skips them; whatever your step-1 copy
   took of them, if anything, goes in the same listing, same removal.
+
+## Step 8 — the live check (Fable, 2026-11-03 12:04Z)
+- **What the store holds:** 194 553 live media — 106 869 on `storage.ascensuslab.com` (85 129 images, 21 692 videos with posters, 48
+  without), **87 684 still on the Worker host** (87 010 videos with posters, 658 images, 16 videos without); every trend (telegram, 519)
+  flipped. copy_status: lazy 105 922 · done 25 731 · pending 61 · skipped 6 · failed 0.
+- **Why half stayed:** the flip reached us as the item.updated burst (≈ 55 %) and as 329 `library_etag` changes; the hourly mirror re-reads a
+  dirty library (10 a run — 103 still dirty at 12:04Z, done by tonight) but **never rewrites an item whose etag is unchanged**, and the agency's
+  item etags did not change with the flip: 51 046 stale media sit in libraries the mirror already marked clean. So the mirror cannot finish the
+  flip on its own (speeding it up changes nothing).
+- **Samples:** 50 random flipped items → file 200 + poster 200, 50/50. 30 random STALE items mapped `…workers.dev/o/<key>` →
+  `storage.ascensuslab.com/<key>` → file 200 + poster 200, 30/30. The stale prefix is exactly one string; 0 stale URLs lack a `trends/` key.
+- **The fix, on Daniel's word:** `supabase/one-storage-2026-11/01-media-url-flip-backfill.sql` — one replace of the prefix (87 187 item rows in
+  batches of 5 000, 5 profile avatars, 28 account-type rows); a changed library row goes `lazy` (store.ts's own rule: the next display passes
+  the own-host URL through, the agency's poster reused — OS1). Nothing is broken meanwhile (the Worker host serves the stale half, display only,
+  no thumbnails). Rollback `01-rollback.sql`. Also noted: 61 library rows have sat `pending` since 2026-10-21 with 0 attempts (not a flip issue;
+  the backfill turns them `lazy`).
+- **Not needed:** a mirror speed-up (see above). The agency's Worker host must keep serving until the backfill has run.
+
+## Step 9 — the dry run (Fable, 2026-11-03)
+`node scripts/ops/one-storage-list.mjs --dest --prefix trends/profiles/<slug>/` (read-only), keys listed in the session scratchpad:
+`instagram_cecerose` 3 817 objects / 3.12 GB · `instagram_eleashainey` 47 / 0.04 GB · `instagram_margauxtulop` 642 / 0.57 GB — **4 506 objects,
+3.73 GB**. Our store holds no profile, no item and no media reference for the three handles. The originals stay on the agency side (its own
+bucket). Removal = delete by key from `ascensuslab` only, after **Daniel's word AND Adam's** (Adam, 2026-11-02: "I'll confirm when Fable asks").
