@@ -1,5 +1,6 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-04 ~19:00Z — LIVE = ab92124 (LB1, the Library tab; run 41844186181 green; etag flipped; check 7/7; /library 200). Docs only.
 ## 2026-11-04 ~18:40Z — LB1: the Library tab — the wardrobe as a page (BACKEND)
 _Daniel: "we need library for clothing / background / misc items … a shared thing where we store whatever references we need". A page at `/library`
 with a ninth strip tab after Saved (phone: the account menu + a pushed screen), built from the pick window's parts (one reusable body; the window
