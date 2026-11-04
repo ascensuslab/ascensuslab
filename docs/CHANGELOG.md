@@ -1,5 +1,6 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-04 21:54Z — LIVE = 5611c03 (TM1b; run 41919685405 green — Vercel 21:51Z, the worker skipped; etag flipped 21:51:40Z; the four team SQL files APPLIED 21:51–21:53Z — 5 logins on @ascensuslab.com, the default, $wan_user gone, daniel an owner seat with his content moved in; sign-in 7/7 as agent@ascensuslab.com; the daniel seat reads the team's 8 characters / 342 pictures). Found: a second owner is not yet an owner to the routes / the UI (TM1 tests actor = account) → TM1c. Docs only.
 ## 2026-11-04 21:5xZ — TM1b: the team as Atlas does it — the `admin` account is the team, four logins at @ascensuslab.com (BACKEND)
 _Daniel (testing TM1): "like exactly how atlas does teams … one account is admin, but then other users will have their own logins … remove the
 @clients … just do daniel, adam, then also add andrei and rhein … so we will have 4 accounts" → "push apply, go". Nothing in TM1's model changes

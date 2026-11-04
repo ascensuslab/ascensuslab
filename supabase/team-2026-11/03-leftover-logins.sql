@@ -1,5 +1,6 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply"
--- NOT APPLIED YET. (PITR is OFF on the project: confirm a daily backup in the dashboard first.)
+-- APPLIED 2026-11-04 21:53:04Z by Fable (the first run at 21:51Z was refused — the profile's self-referencing account_id, fixed below):
+-- the $wan_user login deleted, 0 left. (PITR is OFF on the project: confirm a daily backup in the dashboard first.)
 -- team-2026-11 · 03 · the junk login "$wan_user" goes (TM1b, 2026-11-04). It is an auth user whose e-mail is a shell variable
 -- that was never expanded ($wan_user@clients.ascensuslab.com — a create_client call typed by a script), never signed in,
 -- and owns nothing: 0 characters, saves, library pictures, generations, runs, keys, tokens (counted 2026-11-04 — the first
@@ -31,6 +32,9 @@ begin
   if n > 0 then
     raise exception '$wan_user owns % row(s) now — not the empty login this file expects; nothing was deleted', n;
   end if;
+  -- the profile first: profiles.account_id references auth.users with NO ACTION, and the row points at itself, so the
+  -- cascade from auth.users alone is refused (23503 on the first run, 2026-11-04 21:51Z); the members rows cascade
+  delete from public.profiles where id = v_id;
   delete from auth.users where id = v_id;
   raise notice '$wan_user (%) deleted', v_id;
 end $$;

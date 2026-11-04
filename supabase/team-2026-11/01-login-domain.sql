@@ -1,5 +1,8 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply"
--- NOT APPLIED YET. (PITR is OFF on the project: confirm a daily backup in the dashboard first.)
+-- APPLIED 2026-11-04 21:51:40Z by Fable on the production project (ufjvirqpzggpmxshkssd), on Daniel's "push apply, go", the second the
+-- build with NEXT_PUBLIC_CLIENT_EMAIL_DOMAIN=ascensuslab.com went live (run 41919685405, the /login etag flipped 21:51:40Z; the daily
+-- backup of 01:18Z confirmed): 5 logins moved (admin, daniel, agent, poctest, $wan_user), 0 left on the old domain; the sign-in check
+-- 7/7 as agent@ascensuslab.com. (PITR is OFF on the project: confirm a daily backup in the dashboard first.)
 -- team-2026-11 · 01 · the logins lose "@clients": <name>@clients.ascensuslab.com → <name>@ascensuslab.com (TM1b, 2026-11-04 —
 -- Daniel: "remove the @clients if possible from the email or username or whatever and just have daniel-admin@ascensuslab.com"
 -- → "or just do daniel, adam, then also add andrei and rhein"; docs/TEAM.md "The logins").

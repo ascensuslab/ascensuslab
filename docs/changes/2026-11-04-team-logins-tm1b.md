@@ -29,3 +29,16 @@ the LIVE line. The moved ids: `opus5-changes/2026-11-04-team-logins/04-moved-ids
 
 **Gates.** tsc 0 · lint 0 errors · team 103/103 (F repinned: the login shown with the domain) · shell 120/120. No local build for the
 four-line word change — the Action's build is the gate (red = fix forward within 15 min).
+
+**The flip (2026-11-04 21:46–21:54Z).** Env set 21:46Z (Vercel production + preview, the worker, `.env.local`) after LB2's build had pulled
+its env. Pushed 5611c03 21:49:40Z → run 41919685405 green (Vercel 21:51:39Z; the worker skipped — no worker paths) → the /login etag
+flipped 21:51:40Z → the flip script ran the four files at once: **01 APPLIED 21:51:40Z** (5 logins moved, 0 left on the old domain),
+**02 APPLIED 21:51:41Z** (the default), 03 refused (23503: the junk login's profile points at itself through `account_id`, NO ACTION —
+fixed: the profile row first) → **03 APPLIED 21:53:04Z** ($wan_user gone), 04 refused twice (the characters trigger: daniel's 2026-09-25
+"Aria" carries the agency name the team's Aria has — fixed: such a name comes off daniel's character before the move, nothing deleted;
+then `daily_cap_usd` NOT NULL — fixed: 25 as the owner's own row has, owners are never capped) → **04 APPLIED 21:53:39Z**: daniel acts for
+the team as an owner (seats admin · Daniel), 0 content rows left under daniel, the team holds 4 009 generations (3 718 + 291), 342 library
+pictures (319 + 23), **8 characters — two pairs are daniel's old copies beside the team's (Aria / Aria, elena/valentine / Elena/Valentine);
+Daniel decides what to do with them (nothing is deleted by Fable)**; a second run changed nothing. Every refused run rolled back whole.
+The sign-in check 7/7 as agent@ascensuslab.com (21:51:44Z). Daniel's next clicks: Costs › Members → add adam, andrei, rhein (logins at
+@ascensuslab.com, passwords his); then Fable flips adam's role to owner by SQL on his word.
