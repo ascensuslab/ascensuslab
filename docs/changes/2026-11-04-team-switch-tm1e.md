@@ -27,7 +27,7 @@ Daniel's word) until e-mail exists.
 members, caps kept), `admin` an individual account again (its self row only), the team with 0 characters / 0 saves / 0 library / 0 runs,
 the four acting in the team; a second run changed nothing.
 
-**Fable's decisions after the hand-back (2026-11-05 23:13Z).** The agent's decisions accepted (the seat's role from its row in the
+**Fable's decisions after the hand-back (2026-11-04 23:13Z).** The agent's decisions accepted (the seat's role from its row in the
 browser seed too — a TM1c gap; a `sessionAdmin()` export for the golden; the switch always writes; five extra words). One change of mine:
 a team's own self row ("Ascensus Lab") is the account's NAME, not a person — `teamStore.peopleOf` drops it from the people and the
 Members list when the account has other seats (an individual account keeps its self row: the owner = you); team L repinned. Accepted

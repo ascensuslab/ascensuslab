@@ -1,6 +1,7 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
-## 2026-11-05 00:0xZ — TM1e: personal / team — the team is its own empty account, people switch into it (BACKEND)
+## 2026-11-04 23:18Z — LIVE = 31d9723 (TM1e; run 41932185498 green — Vercel, the worker skipped; etag flipped 23:16:42Z; check 7/7; the daniel seat switched personal → "Daniel" (no seats) → the team → "Ascensus Lab" (Daniel · Adam owners, Rhein · Andrei members) through the live route; a foreign id → 403). Docs only.
+## 2026-11-04 23:0xZ — TM1e: personal / team — the team is its own empty account, people switch into it (BACKEND)
 _Daniel (late 11-04): "we need personal/team is seperate thing, so like a team is like a new account and then other people can join" → "admin
 account has all this content, but then on team account it should be fresh without any characters any references and anything ONLY TRENDING HUB
 is still there". The Atlas model proper (checked against Atlas Cloud's and RunPod's docs on his ask): every login is a PERSONAL account (`admin` =
