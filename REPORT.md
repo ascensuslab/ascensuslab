@@ -38,8 +38,10 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   agency's writer, its own token; files imported at noon seen under `trends/` in our bucket at 13:10Z). **Delta pass DONE 14:51Z** (job `63e91863…`: 1 475
   transferred, 0 failed; verified 15:03Z — every folder equal or larger on our side, the two larger re-listed equal). **FLIPPED 2026-11-02 03:07Z** (the agency, in one go). **Step 8 checked 11-03 12:04Z:** 50/50 flipped items serve from our host with posters; **finding:**
   87 187 live library rows still carry the old Worker prefix (the mirror never rewrites an item whose etag is unchanged; the webhook burst did ≈ 55 %) → the
-  backfill `supabase/one-storage-2026-11/01-media-url-flip-backfill.sql` (one prefix replace; 30/30 mapped samples HEAD 200) **waits for Daniel's word**.
-  **Step 9 dry run:** the three Others To Track folders = 4 506 objects / 3.73 GB in our bucket, unreferenced, keys listed → **both owners' word** to remove.
+  backfill `supabase/one-storage-2026-11/01-media-url-flip-backfill.sql` **APPLIED 11-04 09:48Z** (Daniel: "apply"; 18 × 5 000-row updates): every live media
+  URL on our host (194 809, 0 stale), 50/50 files + posters 200 — **one storage complete on our side**. **Step 9 DONE 11-04 ~09:50Z** (Daniel's word; the
+  originals re-listed on the agency side first): 4 506 objects / 3.72 GB deleted by key, 0 left. Left: step 10 (our old `trending/…` copies, dated by Daniel).
+  **Vercel team renamed** `ascensus-realstagram` → **Ascensus Lab / `ascensuslab`** 11-04 (Daniel's word; the Action uses the team id — unaffected).
   Still owed in writing by the agency: the token's scope; the revoke-cascade answer (TH2).
   **Vercel paused the team 2026-11-03 20:05Z** (`softBlock FAIR_USE_LIMITS_EXCEEDED`, overage `fluidCpuDuration` — Hobby's 4 CPU-hours/month,
   blown by the flip's ≈ 130 k webhook events in one night): every host answered 402 `DEPLOYMENT_DISABLED` for ~13 h. **Daniel upgraded the team to

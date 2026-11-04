@@ -22,8 +22,8 @@ someone used it. One storage = every trend's file lives once, in our bucket, wri
 | 5 | The agency's importer writes every new trend into BOTH buckets, same keys (dual write) | agency | **ON** 12:11Z; off 12:18–12:40Z, restored (§ Step 5) |
 | 6 | A second pass for the files that arrived between step 1 and step 5; verified like step 1 | agency agent + Fable | **DONE twice, both verified** — the agency agent 14:53Z: 2 841 objects replayed through the agency Worker, verified by HEAD (§ Step 6); Fable 14:51Z: Super Slurper job `63e91863…` (14:16→14:51Z, skip existing: 399 121 listed, 1 475 transferred, 0 failed), then fresh listings of both sides 15:03Z — source 399 455 / 451.68 GB vs ours 399 673 / 452.11 GB, every folder equal or larger on our side (the two larger = an import in progress; re-listed equal). Our bucket holds everything the agency's holds under `trends/`. |
 | 7 | The agency flips its URLs to `https://storage.ascensuslab.com/<key>`, ≤ 10 000 items/hour, trends first, then the libraries; tells us the start time | agency | **DONE** 2026-11-02 03:07Z — 326 profiles + `trends/media`, 129 928 items (§ Step 7) |
-| 8 | Live check: counts, a sample of 50 items (host, HEAD 200, poster present) | Fable | **DONE 2026-11-03 12:04Z, with a finding** (§ Step 8): 50/50 flipped items serve from our host with their posters; but 87 187 live library rows still carry the old Worker prefix (the mirror keeps an item whose etag is unchanged) → the backfill `supabase/one-storage-2026-11/01-media-url-flip-backfill.sql`, on Daniel's word |
-| 9 | The three excluded folders (`cecerose`, `eleashainey`, `margauxtulop`, § Step 6) removed from our bucket by key (4a: dry-run listing, both owners' word) or confirmed absent (4b) | Fable + both owners | **dry run DONE 2026-11-03** (§ Step 9): 3 817 + 47 + 642 = 4 506 objects, 3.73 GB, keys listed; nothing in our store references them; waiting for Daniel's AND Adam's word |
+| 8 | Live check: counts, a sample of 50 items (host, HEAD 200, poster present) | Fable | **DONE** — checked 11-03 12:04Z (§ Step 8); the backfill **APPLIED 2026-11-04 09:48Z** on Daniel's "apply": every live media URL now on `storage.ascensuslab.com` (194 809; 0 stale), 50/50 files + posters 200 |
+| 9 | The three excluded folders (`cecerose`, `eleashainey`, `margauxtulop`, § Step 6) removed from our bucket by key (4a: dry-run listing, both owners' word) or confirmed absent (4b) | Fable + both owners | **DONE 2026-11-04 ~09:50Z** — Daniel's word (Adam's 11-02: "over to Fable for step 9… I'll confirm when Fable asks"); the originals re-listed on the agency side first (3 817 / 47 / 682 — all present); 4 506 objects / 3.72 GB deleted by key from `ascensuslab`, 0 errors, 0 left; the key lists kept in the session scratchpad |
 | 10 | Cleanup, dated by Daniel: our old `trending/…` duplicates (dry-run, Daniel's word); the agency decides about its own bucket | Daniel / agency | later |
 
 Until step 5 is on, new trends still land only in Adam's bucket and our app behaves exactly as before (shown from his host, copied on use);
@@ -217,3 +217,15 @@ last step through the v1 API (trending, reels, posts, highlights: 0 agency-host 
 `instagram_cecerose` 3 817 objects / 3.12 GB · `instagram_eleashainey` 47 / 0.04 GB · `instagram_margauxtulop` 642 / 0.57 GB — **4 506 objects,
 3.73 GB**. Our store holds no profile, no item and no media reference for the three handles. The originals stay on the agency side (its own
 bucket). Removal = delete by key from `ascensuslab` only, after **Daniel's word AND Adam's** (Adam, 2026-11-02: "I'll confirm when Fable asks").
+
+## Steps 8 + 9 landed (Fable, 2026-11-04)
+- **Backfill applied 09:45–09:48Z** (`supabase/one-storage-2026-11/01-media-url-flip-backfill.sql`, Daniel: "apply"; the 01:18Z backup confirmed).
+  The one DO block was cut off by the Management API and rolled back cleanly; the same statements ran as 18 separate 5 000-row updates. After:
+  0 / 0 / 0 stale; every live media URL on our host (194 809); copy_status lazy 131 025 · done 939 · skipped 6 (a changed row goes lazy — the next
+  display passes the own-host URL through, OS1 reuses the agency's poster); the 1 243 deleted rows untouched; 50/50 random items → file + poster 200.
+  **One storage is complete on our side**: the agency's Worker host is no longer referenced by any live row (it may be retired on the agency's
+  side whenever Adam wants; `mediaHosts.ts` keeps it as a display fallback, harmless).
+- **Step 9 done ~09:50Z** on Daniel's word: the originals re-listed on the agency side first (all present — `margauxtulop` there has grown to 682,
+  i.e. the agency keeps importing the tracked profiles into ITS bucket; our bucket still held 642 → the writer does NOT dual-write the tracked
+  profiles — good, keep it so); 4 506 objects / 3.72 GB deleted by key from `ascensuslab`, 0 errors, 0 left.
+- **Left:** step 10 (our old `trending/…` copies, ≈ 135 GB, dated by Daniel — a dry-run listing by key first); the agency's own copies (its call).

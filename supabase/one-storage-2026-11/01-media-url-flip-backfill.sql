@@ -1,5 +1,9 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on Daniel's word.
--- NOT APPLIED YET. (PITR is OFF on the project: confirm a daily backup in the dashboard first.)
+-- APPLIED on production (ufjvirqpzggpmxshkssd) 2026-11-04 09:45–09:48Z by Fable on Daniel's "apply" (the 2026-11-04 01:18Z daily backup
+-- confirmed first). NOT as one DO block: the Management API cut the single transaction off (rolled back cleanly, counts unchanged) — the
+-- same statements ran as 18 separate 5 000-row updates (87 185 rows, 5–21 s each) + the 5 profiles + the 28 account types. After: 0 / 0 / 0
+-- stale; media hosts = storage.ascensuslab.com only (194 809); copy_status lazy 131 025 · done 939 · skipped 6; the 1 243 deleted rows untouched;
+-- 50 random items → file 200 + poster 200, 50/50. (PITR is OFF on the project: confirm a daily backup in the dashboard first.)
 -- one-storage · 01 — the media URL flip, our side's backfill (2026-11-03; docs/changes/2026-11-01-one-storage-review.md § Step 8).
 --
 -- What happened: the agency flipped every URL it exports to https://storage.ascensuslab.com/<key> in one go on 2026-11-02 03:07Z

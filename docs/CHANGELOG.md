@@ -1,5 +1,11 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-04 ~09:50Z — One storage COMPLETE on our side: the URL backfill applied (step 8), the three tracked folders removed (step 9); the Vercel team renamed (BACKEND)
+_Daniel: "apply · yes delete · yes rename". Backfill 09:45–09:48Z as 18 × 5 000-row updates (the one DO block was cut off by the Management API and rolled
+back): 87 185 item rows + 5 avatars + 28 account types → every live media URL on storage.ascensuslab.com (194 809, 0 stale), 50/50 files + posters 200;
+changed rows lazy (OS1 reuses the agency's poster). Step 9: the originals re-listed on the agency side (all present), then 4 506 objects / 3.72 GB deleted
+by key from `ascensuslab`, 0 left (key lists kept). Vercel team → Ascensus Lab / `ascensuslab`. Left: step 10 (our old `trending/…` copies, Daniel's date).
+`docs/changes/2026-11-01-one-storage-review.md` "Steps 8 + 9 landed"._
 ## 2026-11-04 ~09:40Z — Vercel: the team paused by Hobby's fair-use limit (11-03 20:05Z), Pro since 09:33Z, the site back (BACKEND; docs only)
 _`softBlock FAIR_USE_LIMITS_EXCEEDED` / `fluidCpuDuration` after the one-storage flip's ≈ 130 k webhook events; every host 402 `DEPLOYMENT_DISABLED`
 for ~13 h. Daniel upgraded to Pro → the block lifted at once; verified: /login 200 (etag unchanged = dfa36e5 still LIVE), check 7/7, realstagram.ai
