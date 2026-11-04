@@ -674,8 +674,10 @@ section("I the actor-site gate");
 section("J the migration");
 {
   const sql = src("supabase/phase-by-team-accounts.sql");
-  check("J the review header (phase-bw's) and NOT APPLIED YET", sql.startsWith("-- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on \"apply\"") &&
-    /^-- NOT APPLIED YET\. \(PITR is OFF on the project: confirm a daily backup in the dashboard first\.\)/m.test(sql));
+  // the second line is "NOT APPLIED YET" until Fable applies it, then the APPLIED line (bc41391: 2026-11-04 16:57Z)
+  check("J the review header (phase-bw's) and NOT APPLIED YET / the APPLIED line", sql.startsWith("-- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on \"apply\"") &&
+    (/^-- NOT APPLIED YET\. \(PITR is OFF on the project: confirm a daily backup in the dashboard first\.\)/m.test(sql) ||
+      /^-- APPLIED 20\d\d-\d\d-\d\d \d\d:\d\dZ by Fable on the production project/m.test(sql)));
   const body = sql.replace(/^--.*$/gm, "");
   check("J one transaction (begin … commit), PostgREST told to reload", (body.match(/^begin;$/gm) ?? []).length === 1 && (body.match(/^commit;$/gm) ?? []).length === 1 && /notify pgrst, 'reload schema';/.test(body));
   check("J idempotent: the table / columns / index if not exists, the functions or-replace, the backfill only where null, the self rows on conflict do nothing",

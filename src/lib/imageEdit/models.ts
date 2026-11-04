@@ -126,6 +126,12 @@ export function imageEditNameOf(model: string | null | undefined): string | null
 }
 /** a workflow ref / slug ("builtin:image-edit", "image-edit") is this workflow */
 export const isImageEditRef = (v: unknown): boolean => v === IMAGE_EDIT_WORKFLOW || v === IMAGE_EDIT_SLUG;
+/** a workflow run's name as History shows it (AR2): a run of builtin:image-edit by its model ("Image · Nano Banana 2"), else
+ *  the definition's name, else "Workflow". One rule — History's run rows (historyModel.runFromWorkflow) and the Library's
+ *  "Used in" (LB2, src/lib/wardrobeUses.ts) read it. */
+export function workflowRunName(r: { workflow_slug: string | null | undefined; model?: string | null; name: string | null | undefined }): string {
+  return (isImageEditRef(r.workflow_slug) ? imageEditNameOf(r.model) : null) || r.name || "Workflow";
+}
 
 /** what the workflow's scripts are given per model (the step's `models` field — builtins/imageEdit.ts) */
 export type EditModelFacts = Record<string, { label: string; list: EditModel["list"]; max: number; naming: EditNaming; promptMax: number }>;

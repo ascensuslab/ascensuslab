@@ -25,6 +25,9 @@
 //     read it (folderLabel / folderPathLabels), so the page and the window never differ.
 //   - the page's URL (?folder=<path>&q=), a picture's label rows (the wardrobe_label shape's fields, read-only — the agent
 //     writes them), the characters' ★ defaults and "Default for…" (a toggle on characters.default_outfit_id).
+// LB2 (2026-11-04 — opus5-changes/2026-11-04-library-references/BRIEF.md; Daniel: "when you click on it … you can go to the
+// video that this thing was used in"): a picture's "Used in" — one row per run it was used in, "<name> · 4 Nov" (Saved's short
+// date words — team.ts savedOnDate) linking to the run's History page (/history/<runId>); none → "Not used in a run yet".
 
 import {
   LIBRARY_TOP,
@@ -39,6 +42,8 @@ import {
   type WardrobeKind,
 } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
+import { savedOnDate } from "@/lib/team";
+import type { WardrobeUse } from "@/lib/wardrobe";
 
 /** Every string of the Library (CHANGES §7 "Copy"; phone §4 "Copy"; U5's own where the spec draws none — flagged in
  *  NOTES: the confirm, the move menu, the new-folder field, the upload count). */
@@ -100,6 +105,9 @@ export const LIB_COPY = {
   noCharacters: "No characters yet",
   labelsNote: "Labels and tags are the agent’s: it writes them.",
   noLabels: "No labels yet. The agent writes them.",
+  // ── LB2: a picture's "Used in" ──
+  usedIn: "Used in",
+  notUsed: "Not used in a run yet",
 } as const;
 
 /** LB1 (Daniel, 2026-11-04): the three kinds' top folders, in his words. Display only. */
@@ -339,4 +347,14 @@ export const canBeDefault = (it: Pick<WardrobeItem, "kind">): boolean => it.kind
  *  — the character page's "No default outfit"). */
 export function defaultPatchOf(c: Pick<LibCharacter, "id" | "default_outfit_id">, itemId: string): { id: string; default_outfit_id: string | null } {
   return { id: c.id, default_outfit_id: c.default_outfit_id === itemId ? null : itemId };
+}
+
+// ── LB2: "Used in" ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A run's History page (= studioView.runHref — the Studio is not imported here). */
+export const usedInHref = (runId: string): string => `/history/${encodeURIComponent(runId)}`;
+/** One "Used in" row: "Video · 4 Nov" (the date left out when the time is not one). */
+export function usedInLine(u: Pick<WardrobeUse, "name" | "at">): string {
+  const d = savedOnDate(u.at);
+  return d ? `${u.name} · ${d}` : u.name;
 }

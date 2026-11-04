@@ -18,7 +18,7 @@ import { exportNames } from "@/lib/zip";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { studioTargetOf, studioTargetOfRun, type StudioTarget } from "@/components/studio/fromRow";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
-import { imageEditNameOf, isImageEditRef } from "@/lib/imageEdit/models";
+import { workflowRunName } from "@/lib/imageEdit/models";
 import { providerName, providerOfEndpoint, type ProviderId } from "@/lib/providers";
 
 /** an output's id (U1's rule, src/lib/displayIds.ts): "fde5/c-005" in a run of several, the run id alone in a run of one */
@@ -540,7 +540,7 @@ export function runFromWorkflow(r: WfRunLite, kids: readonly KidLite[], gens: re
     short,
     at: r.started_at ?? r.created_at,
     // AR2: a run of builtin:image-edit is named by its model ("Image · Nano Banana 2")
-    workflow: (isImageEditRef(r.workflow_slug) ? imageEditNameOf(r.model) : null) || r.name || "Workflow",
+    workflow: workflowRunName(r),
     workflowRef: wfRef(r),
     ...c,
     items,

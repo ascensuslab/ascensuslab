@@ -18,6 +18,9 @@
 //     a toggle; the PATCH /api/characters default_outfit_id), Open original, and Rename · Move to · Remove for that one
 //     picture (the window's writes). Labels and tags are read-only (Daniel's rule: the agent's tools write them). × or Esc
 //     closes it (a rename or a menu first); Manage closes it.
+//   - LB2 (2026-11-04): between the rows and the actions, "Used in" — the runs the picture was used in (GET
+//     /api/wardrobe/uses, read each time the open picture changes; nothing while it loads or when the read fails), one row
+//     a run "<name> · 4 Nov" linking to its History page; none → "Not used in a run yet". The phone sheet draws the same.
 // Phone (≤ 700 px, as the window does it): the shell's pushed strip "Library" (Back → the Feed; the account menu's Library
 //   row opens it — the Feed · Trending Hub · Saved switch can't take a fourth segment at 390: NOTES), a 44 px second bar of
 //   the window's sideways folder buttons, the search row, the 40 px sub-header (heading · count · Upload · Manage), the
@@ -26,6 +29,7 @@
 // The URL: /library?folder=<path>&q= (Saved's way: a folder pushes, the search rewrites in place).
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Sheet from "@/components/shell/Sheet";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
@@ -33,7 +37,7 @@ import { toast } from "@/components/ui/feedback";
 import { updateCharacter } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { librarySlug, normalizeFolder, type WardrobeItem } from "@/lib/wardrobe";
+import { fetchWardrobeUses, librarySlug, normalizeFolder, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { FolderMenu, Ic, cls, errText, useLibraryBody, useLibraryData, type LibraryNav, type LibraryPreload } from "./LibraryBody";
 import {
@@ -47,6 +51,8 @@ import {
   readLibraryUrl,
   starChip,
   tagsLine,
+  usedInHref,
+  usedInLine,
   type LibCharacter,
 } from "./libraryModel";
 
@@ -57,6 +63,8 @@ export type LibraryPageProps = {
   phone?: boolean;
   /** the picture whose detail is open at first (the golden) */
   open?: string;
+  /** LB2: a picture's "Used in" to show instead of the read (the golden): item id → its uses */
+  uses?: Readonly<Record<string, readonly WardrobeUse[]>>;
 };
 
 /** "Default for…": the character's default outfit becomes this picture — or none when it already was (a toggle) — through
@@ -69,7 +77,7 @@ export async function writeDefaultFor(c: LibCharacter, itemId: string): Promise<
 
 type DetailMenu = "move" | "default" | null;
 
-export default function LibraryPage({ preload, phone: forcePhone, open: firstOpen }: LibraryPageProps) {
+export default function LibraryPage({ preload, phone: forcePhone, open: firstOpen, uses: givenUses }: LibraryPageProps) {
   const router = useRouter();
   const pathname = usePathname() ?? "/library";
   const params = useSearchParams();
@@ -113,6 +121,21 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     setMenu(null);
     setRename(null);
   };
+
+  // ── LB2: the open picture's "Used in" — read each time the open picture changes; null = loading / not read (nothing shown)
+  const [usesRead, setUsesRead] = useState<{ id: string; list: readonly WardrobeUse[] | null } | null>(null);
+  useEffect(() => {
+    if (!openId || givenUses?.[openId]) return;
+    let live = true;
+    fetchWardrobeUses(openId).then(
+      (list) => live && setUsesRead({ id: openId, list }),
+      () => live && setUsesRead({ id: openId, list: null }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [openId, givenUses]);
+  const openUses: readonly WardrobeUse[] | null = openId ? (givenUses?.[openId] ?? (usesRead?.id === openId ? usesRead.list : null)) : null;
 
   const lib = useLibraryData(preload);
   const defaults = useMemo(() => defaultsByItem(lib.roster), [lib.roster]);
@@ -252,6 +275,24 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
           {wearers.length > 0 && kv("default", LIB_COPY.defaultOf, wearers.join(", "))}
         </div>
         <p className="note">{rows.length || tags ? LIB_COPY.labelsNote : LIB_COPY.noLabels}</p>
+        {openUses && (
+          <div className="libp-uses" data-uses={openUses.length}>
+            <span className="l">{LIB_COPY.usedIn}</span>
+            {openUses.length ? (
+              <ul>
+                {openUses.map((u) => (
+                  <li key={u.runId}>
+                    <Link href={usedInHref(u.runId)} data-run={u.runId} data-status={u.status || undefined}>
+                      {usedInLine(u)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <span className="none">{LIB_COPY.notUsed}</span>
+            )}
+          </div>
+        )}
         <div className="acts">
           {canBeDefault(it) && lib.roster.length > 0 && (
             <div className="wrap">

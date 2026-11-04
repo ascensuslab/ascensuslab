@@ -70,7 +70,26 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   lint 0 · team 103 · keys 108 · mcp 127 · hardening 77 · shell 120 · workflows:routes 301 · wan 7/7 · build clean · walk 20/20 (two seats on
   production, 0 console errors; the walk removes its test member). NEXT: **TM2** — the content lifecycle (Saved → Generated → Done, by X) and the
   Feed as the approval queue (to_approve · done · not_content): Daniel's five answers + the queue's confirmation pending (defaults in the plan);
-  then **TM3** (who did it on runs / marks / uploads, Costs by person, the Keys box for members).
+  then **TM3** (who did it on runs / marks / uploads, Costs by person, the Keys box for members). **Daniel, 2026-11-04 evening
+  (testing TM1): "like exactly how Atlas does teams … one account is admin, but then other users will have their own logins …
+  remove the @clients … just do daniel, adam, then also add andrei and rhein … so we will have 4 accounts".** → **TM1b** (before
+  TM2): the `admin` account IS the team; the logins become `<name>@ascensuslab.com` (the client domain env + the stored e-mails
+  rewritten in the same minutes — `supabase/team-2026-11/01-login-domain.sql` + `02-create-client-default.sql`, written, NOT
+  applied); `daniel` attached as an owner seat by SQL; adam, andrei, rhein added by Daniel in Costs › Members (the box's words:
+  a login at @ascensuslab.com, not a username); the junk `$wan_user` login removed (`03-leftover-logins.sql`). Waiting for
+  Daniel's "go" + his three answers (move `daniel`'s own content into the team · roles · the other old logins).
+  **LB2 — references land in the Library, "Used in", the themed scrollbars (2026-11-04 21:4xZ; `docs/changes/2026-11-04-library-references-lb2.md`;
+  Daniel, testing LB1: "add a random picture to the reference on anything. That should actually go to the library … you can go to the video
+  that this thing was used in … the scroll on the left tab looks like the default browser thing").** Every picture added as an input anywhere
+  is filed into Misc / references at upload (one hook in `uploadFile`; the file never moves; any size or format; the same picture = one row);
+  `createRun` records the Library pictures a run's inputs use (`wardrobe_uses`, **phase-bz — written, NOT applied; the code tolerates it**);
+  the picture's detail lists "Used in" → `/history/<run>`; the browser-drawn scrollbars gone everywhere (Chrome ≥ 121 ignores the hairline
+  bar on an element with `scrollbar-width`). Gates: tsc 0 · lint 0 · wardrobe:uses 47 · library:ui 76 · workflows 333 · routes 301 · team 103 ·
+  wan 7/7 · 92 tools · build clean · walk 12/12 (a real upload through the Image mode's picker). NEXT: Daniel's "apply" for phase-bz; his
+  next run fills a "Used in" row (Fable checks the DB). Also parked by Daniel the same evening: **"adding krea2 back"** — the Krea2 image
+  pipeline archived 2026-09-26 (`archive/image-pipeline/`, RunPod ComfyUI image-to-image). Daniel: "dont start on adding krea2 back
+  that is a more difficult process so we will need to plan it out, it is similar to qwen but krea2 require[s] [a] lora so its not
+  available for all its very specific" → NOT started; a plan first (a RunPod worker like the Qwen swap, per-character LoRAs).
   Still owed in writing by the agency: the token's scope; the revoke-cascade answer (TH2).
   **Vercel paused the team 2026-11-03 20:05Z** (`softBlock FAIR_USE_LIMITS_EXCEEDED`, overage `fluidCpuDuration` — Hobby's 4 CPU-hours/month,
   blown by the flip's ≈ 130 k webhook events in one night): every host answered 402 `DEPLOYMENT_DISABLED` for ~13 h. **Daniel upgraded the team to

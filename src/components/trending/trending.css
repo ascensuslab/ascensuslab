@@ -55,7 +55,7 @@
 
 /* the menus the design does not draw (Tags, Character, Added by): the Hairline popover menu, on the popup glass */
 .tr-menu{min-width:200px;max-width:320px;max-height:360px;overflow:auto;box-sizing:border-box;padding:4px;border-radius:8px;display:flex;flex-direction:column;
-  color:var(--m-ink);font-family:var(--font-ui);font-size:12.5px;scrollbar-width:thin}
+  color:var(--m-ink);font-family:var(--font-ui);font-size:12.5px}
 .tr-menu>button{appearance:none;border:0;background:transparent;min-height:30px;padding:0 9px;border-radius:5px;display:flex;align-items:center;gap:8px;
   text-align:left;font:inherit;color:var(--m-ink);cursor:pointer;flex:none}
 .tr-menu>button:hover{background:var(--m-sel)}

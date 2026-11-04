@@ -70,6 +70,7 @@
     "trending:mirror": "tsx scripts/trending-mirror.mts",
     "trending:mirror-golden": "tsx scripts/trending-mirror-golden.mts",
     "wardrobe:labels-golden": "tsx scripts/wardrobe-labels-golden.mts",
+    "wardrobe:uses-golden": "tsx scripts/wardrobe-uses-golden.mts",
     "shell:golden": "tsx scripts/shell-ui-golden.mts",
     "studio:ui-golden": "tsx scripts/studio-ui-golden.mts",
     "search:golden": "tsx scripts/search-golden.mts",

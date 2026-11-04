@@ -21,6 +21,10 @@
 //       the detail as a tall sheet
 //   (j) the URL, the label rows, the tags line, the ★ defaults, the Default for… toggle, the copy shared with the
 //       character page; (k) "Default for…" calls PATCH /api/characters with the character's id (set, then cleared)
+//   LB2 (2026-11-04 — opus5-changes/2026-11-04-library-references/BRIEF.md): (m) the detail's "Used in" — two uses as rows
+//       "<name> · 4 Nov" linking to /history/<run>, between the rows and the actions; none → "Not used in a run yet"; nothing
+//       while it loads; the phone sheet the same; the words and helpers; (n) the themed scrollbars — no
+//       `scrollbar-width:thin` left in library.css / saved.css (Chrome would draw its own bar and skip the hairline one)
 //        npm run library:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -54,8 +58,11 @@ import {
   searchPictures,
   uploadCaptionOf,
   uploadFolderOf,
+  usedInHref,
+  usedInLine,
 } from "@/components/library/libraryModel";
-import { kindOfFolder, librarySlug, topKindOf, type WardrobeFolderRow, type WardrobeItem } from "@/lib/wardrobe";
+import { kindOfFolder, librarySlug, topKindOf, type WardrobeFolderRow, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
+import { readFileSync } from "node:fs";
 
 const comp = <T,>(m: T): T => (typeof m === "function" ? m : (m as unknown as { default: T }).default);
 const Library = comp(LibraryMod);
@@ -392,6 +399,42 @@ check("(j) the page's strings carry no host name", /atlas|openrouter|runpod/i.te
   // the page's ?q= runs through useLibraryBody — the window's body — so both search the same way
   const viaUrl = renderToStaticMarkup(h(AppRouterContext.Provider, { value: router }, h(SearchParamsContext.Provider, { value: new URLSearchParams("q=seersucker") }, h(PageComp as never, { preload: { ...pagePreload, items: pool } } as never))));
   check("(l) search through the body (?q=seersucker): the results heading, the one tag match, nothing else", [count(viaUrl, "Results for “seersucker”"), count(viaUrl, `data-id="${knit.id}"`), count(viaUrl, 'class="lib-tile"'), count(viaUrl, ">1 picture<")], [1, 1, 1, 1]);
+}
+
+// (m) LB2: the detail's "Used in"
+{
+  const R1 = "c0000000-0000-4000-8000-000000000001";
+  const R2 = "c0000000-0000-4000-8000-000000000002";
+  const two: WardrobeUse[] = [
+    { runId: R2, at: "2026-11-04T12:00:00.000Z", name: "Image · Nano Banana 2", status: "running" },
+    { runId: R1, at: "2026-10-30T12:00:00.000Z", name: "Video", status: "succeeded" },
+  ];
+  const used = page("", { open: OUTFIT, uses: { [OUTFIT]: two } });
+  const block = /<div class="libp-uses" data-uses="2"><span class="l">Used in<\/span><ul>(.*?)<\/ul><\/div>/.exec(used);
+  const links = [...(block?.[1] ?? "").matchAll(/<li><a data-run="([^"]+)" data-status="([^"]+)" href="([^"]+)">([^<]+)<\/a><\/li>/g)].map((m) => [m[1], m[2], m[3], m[4]]);
+  check("(m) two uses: one row each, newest first as given — \"<name> · 4 Nov\" linking to the run's History page (/history/<run>)", links, [
+    [R2, "running", `/history/${R2}`, "Image · Nano Banana 2 · 4 Nov"],
+    [R1, "succeeded", `/history/${R1}`, "Video · 30 Oct"],
+  ]);
+  check("(m) the block sits between the rows (+ the labels note) and the actions", /<p class="note">[^<]*<\/p><div class="libp-uses" data-uses="2">.*?<\/div><div class="acts">/.test(used), true);
+  const none = page("", { open: OUTFIT, uses: { [OUTFIT]: [] } });
+  check("(m) no use → \"Not used in a run yet\" in the mute words, no list", [
+    count(none, '<div class="libp-uses" data-uses="0"><span class="l">Used in</span><span class="none">Not used in a run yet</span></div>'), count(none, "<ul>"),
+  ], [1, 0]);
+  check("(m) while the uses load (not read yet) → nothing drawn, no spinner", [count(page("", { open: OUTFIT }), "libp-uses"), count(page("", { open: OUTFIT }), "Not used")], [0, 0]);
+  const phUsed = page("", { phone: true, open: OUTFIT, uses: { [OUTFIT]: two } });
+  check("(m) the phone sheet draws the same block (one body)", [count(phUsed, 'class="libp-dbody ph"'), count(phUsed, '<div class="libp-uses" data-uses="2">'), count(phUsed, `href="/history/${R1}"`)], [1, 1, 1]);
+  check("(m) the words and the helpers: Used in · Not used in a run yet; the History link encoded; a line without a date when the time is none", [
+    LIB_COPY.usedIn, LIB_COPY.notUsed, usedInHref("fde5/x"), usedInLine({ name: "Video", at: "nope" }), usedInLine({ name: "Copy", at: "2026-11-04T12:00:00Z" }),
+  ], ["Used in", "Not used in a run yet", "/history/fde5%2Fx", "Video", "Copy · 4 Nov"]);
+}
+
+// (n) LB2: the themed scrollbars — an element with `scrollbar-width:thin` gets Chrome's own bar (≥ 121 ignores its
+// ::-webkit-scrollbar rules); the hairline bar (hairline.css) needs none
+{
+  const css = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+  check("(n) no scrollbar-width:thin in library.css and saved.css", ["src/components/library/library.css", "src/components/saved/saved.css"].map((p) => /scrollbar-width\s*:\s*thin/.test(css(p))), [false, false]);
+  check("(n) the hairline rules stay where they are (hairline.css: 6 px, the Firefox fallback)", [/html ::-webkit-scrollbar\{width:6px;height:6px\}/.test(css("src/app/hairline.css")), /@supports not selector\(::-webkit-scrollbar\)\{html \*\{scrollbar-width:thin;/.test(css("src/app/hairline.css"))], [true, true]);
 }
 
 // (k) Default for… → PATCH /api/characters {default_outfit_id, id} (fetch stubbed; nothing leaves the machine)

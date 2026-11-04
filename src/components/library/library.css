@@ -171,7 +171,6 @@
 .libp-h2 .lib-menu{top:40px}
 /* the pane and the grid */
 .lib-tree.libp-tree{position:fixed;left:0;top:145px;bottom:0;width:260px;z-index:4;font-size:13px;line-height:normal;color:var(--m-ink)}
-.lib-tree.libp-tree .list{scrollbar-width:thin}
 .tr-scroll.libp-scroll{left:260px}
 .libp-root.detail .tr-scroll.libp-scroll{right:360px}
 .libp-scroll .lib-gridwrap{overflow:visible;padding:12px 14px 18px}
@@ -182,7 +181,7 @@
   box-shadow:inset 1px 0 0 var(--m-edge);font-size:13px;line-height:normal;color:var(--m-ink)}
 .libp-detail .hd{height:46px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 16px;box-shadow:inset 0 -1px 0 var(--m-edge)}
 .libp-detail .hd .t{flex:1;min-width:0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.libp-detail .libp-dbody{flex:1;min-height:0;overflow:auto;padding:14px 16px 24px;scrollbar-width:thin}
+.libp-detail .libp-dbody{flex:1;min-height:0;overflow:auto;padding:14px 16px 24px}
 .libp-dbody{display:flex;flex-direction:column;gap:12px}
 .libp-dbody .pic{position:relative;flex:none;align-self:center;width:100%;max-width:240px;aspect-ratio:9/16;border-radius:2px;overflow:hidden;background:var(--m-tile)}
 .libp-dbody .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
@@ -195,6 +194,14 @@
 .libp-dbody .wrap{position:relative;display:flex}
 .libp-dbody a.lib-act{text-decoration:none;color:var(--m-ink)}
 .libp-dbody .lib-menu{left:0;right:auto;top:auto;bottom:calc(100% + 4px)}
+/* LB2 — Used in: the runs the picture was used in, one hairline row each (a link to its History page); none → the mute words */
+.libp-uses{display:flex;flex-direction:column;font-size:12.5px;line-height:1.4}
+.libp-uses .l{padding:0 0 4px;color:var(--m-mute)}
+.libp-uses ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column}
+.libp-uses li{box-shadow:inset 0 -1px 0 var(--m-edge)}
+.libp-uses a{display:block;padding:6px 0;color:var(--m-ink);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.libp-uses a:hover{text-decoration:underline;text-underline-offset:2px}
+.libp-uses .none{color:var(--m-mute)}
 .libp-rename{width:100%;box-sizing:border-box;height:24px;padding:0 6px;border:0;border-radius:4px;outline:0;background:var(--m-glass-3);
   box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;font-size:12.5px;color:var(--m-ink)}
 /* Default for…: the characters, ★ on the one(s) wearing it; the set row says what a click does (No default outfit) */
@@ -219,6 +226,8 @@
 .libp-dbody.ph .pic{max-width:260px}
 .libp-dbody.ph .kv{grid-template-columns:104px minmax(0,1fr);padding:8px 0;font-size:14px}
 .libp-dbody.ph .note{font-size:13px}
+.libp-dbody.ph .libp-uses{font-size:14px}
+.libp-dbody.ph .libp-uses a{padding:11px 0}
 .libp-dbody.ph .acts{flex-direction:column;flex-wrap:nowrap;gap:8px}
 .libp-dbody.ph .wrap{flex-direction:column;gap:8px}
 .libp-dbody.ph .lib-act{height:44px;justify-content:center;font-size:15px;font-weight:600}

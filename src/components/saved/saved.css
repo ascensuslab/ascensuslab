@@ -5,7 +5,7 @@
 /* ── the page: the pane (260) and the grid beside it ── */
 .svd-tree{position:fixed;left:0;top:145px;bottom:0;width:260px;z-index:4;box-sizing:border-box;display:flex;flex-direction:column;padding:10px 8px;
   box-shadow:inset -1px 0 0 var(--m-edge);font-size:13px;line-height:normal;color:var(--m-ink)}
-.svd-tree .list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:1px;scrollbar-width:thin}
+.svd-tree .list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:1px}
 .svd-tree .lib-frow{gap:6px;padding:0 4px 0 2px;color:var(--m-ink)}
 .svd-tree .lib-frow .k{flex:none;font-size:12px;font-weight:500;color:var(--m-mute);font-variant-numeric:tabular-nums}
 .svd-tree .lib-frow .ic{flex:none;color:var(--m-mute)}
@@ -89,7 +89,7 @@ span.svd-cv{cursor:default}
 .svd-picker .sr:focus-within{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
 .svd-picker .sr input{appearance:none;flex:1;min-width:0;height:100%;border:0;padding:0;background:transparent;font:inherit;font-size:12.5px;color:var(--m-ink);outline:none}
 .svd-picker .sr input::placeholder{color:var(--m-faint)}
-.svd-picker .ls{flex:1;min-height:0;overflow:auto;padding:4px 6px;display:flex;flex-direction:column;gap:1px;scrollbar-width:thin}
+.svd-picker .ls{flex:1;min-height:0;overflow:auto;padding:4px 6px;display:flex;flex-direction:column;gap:1px}
 .svd-picker .rw{height:30px;flex:none;display:flex;align-items:center;gap:2px;border-radius:5px;padding-right:6px}
 .svd-picker .rw:hover{background:var(--m-glass-2)}
 .svd-picker .rw.on{background:var(--m-sel)}

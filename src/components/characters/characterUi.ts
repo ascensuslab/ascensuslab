@@ -13,12 +13,5 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** A picture's natural size from its (object) URL; null when it can't be read. */
-export function imageSize(src: string): Promise<{ w: number; h: number } | null> {
-  return new Promise((resolve) => {
-    const img = new window.Image();
-    img.onload = () => resolve(img.naturalWidth > 0 ? { w: img.naturalWidth, h: img.naturalHeight } : null);
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
-}
+/** A picture's natural size from its (object) URL; null when it can't be read. One helper (LB2): src/lib/imageSize.ts. */
+export { imageSize } from "@/lib/imageSize";

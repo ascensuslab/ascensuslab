@@ -358,7 +358,7 @@
 .sc-pose .t{flex:1;font-size:12.5px;line-height:1.45}
 .sc-pose .t.mute{color:var(--m-mute)}
 .sc-pose .t.red{color:var(--m-red)}
-.sc-sbody{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;padding:0 16px;scrollbar-width:thin}
+.sc-sbody{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;padding:0 16px}
 .sc-sbody>.sv-drop{flex:1;margin:0 0 4px}
 /* CS1 (2026-10-25 — opus5-changes/2026-10-25-carousel-stage/BRIEF.md): ONE big slide — the selected entry at the largest
    3:4 the pane allows (the pane is a size container: min(its height, its width × 4/3), never past the slide's 1200) — the

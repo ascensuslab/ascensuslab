@@ -8,8 +8,18 @@
 // PUTs it beside the video as `<key>.poster.jpg` (presign `{ posterFor, size }`), so every grid shows the
 // still and never opens the mp4. Awaited (well under a second), but a failure only warns: the video URL is
 // returned either way (GET /api/media/poster makes a missing one later). Browser only (no `document` → skipped).
+// References (LB2, 2026-11-04 — docs/LIBRARY.md "References"; Daniel: "I just add a random picture to the reference on
+// anything. That should actually go to the library … as like references"): a PICTURE uploaded WITHOUT a scope (every input
+// slot — the Studio's, the Playground's, the LLM page's; uploads/{account}/…) is filed into the Library after its PUT:
+// POST /api/wardrobe { kind: "misc", folder: "props/references", url, name, width, height } through addWardrobeItem (it
+// drops the client caches), the size read as the Library's own upload reads it (src/lib/imageSize.ts). AWAITED — the row
+// exists before the run that uses the picture is created (createRun records the use) — but it never fails the upload: a
+// filing error is one console.warn and the URL is returned either way. Videos (clips) and scoped uploads (the
+// Characters', the Library's own) file nothing. The route answers the existing row for a URL already filed (a reuse).
 
+import { fileImageSize } from "@/lib/imageSize";
 import { POSTER_AT_SECONDS, POSTER_MAX_EDGE } from "@/lib/poster";
+import { LIBRARY_REFERENCES, addWardrobeItem } from "@/lib/wardrobe";
 
 /** Where a picture is filed (docs/CHARACTERS_BULK_WAN.md §2 + "Wardrobe (2026-09-25b)" + "Misc
  *  (2026-09-30)"), pictures only: { kind: "refs", characterId } → characters/{user}/{characterId}/refs/
@@ -20,6 +30,23 @@ import { POSTER_AT_SECONDS, POSTER_MAX_EDGE } from "@/lib/poster";
 export type PresignScope = { kind: "refs"; characterId: string } | { kind: "wardrobe" | "backgrounds" | "misc" };
 export const PRESIGN_SCOPE_KINDS: readonly PresignScope["kind"][] = ["refs", "wardrobe", "backgrounds", "misc"];
 export async function uploadFile(file: File, opts?: { scope?: PresignScope }): Promise<string> {
+  const url = await putFile(file, opts);
+  if (!opts?.scope && file.type.startsWith("image/")) await fileReference(file, url);
+  return url;
+}
+
+/** LB2: an input's picture → the Library's Misc / references (see the header). Never throws; a failure is one console.warn. */
+async function fileReference(file: File, url: string): Promise<void> {
+  try {
+    const size = await fileImageSize(file).catch(() => null);
+    await addWardrobeItem({ kind: "misc", folder: LIBRARY_REFERENCES, url, name: file.name || null, width: size?.w ?? null, height: size?.h ?? null });
+  } catch (e) {
+    console.warn(`the picture was not filed in the Library (${url}): ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/** The presign + the PUT (+ a video's poster), twice at most → the file's public URL. */
+async function putFile(file: File, opts?: { scope?: PresignScope }): Promise<string> {
   let lastError = "upload failed";
   for (let attempt = 0; attempt < 2; attempt++) {
     try {

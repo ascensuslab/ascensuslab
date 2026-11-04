@@ -36,8 +36,8 @@ its own name ("elena", "plan 3 picks").
   picture, its name (`displayNameOf`), Name (the slug Rename edits), Folder (in the words above), the derived line, the
   labels as rows (category, garments, footwear, accessories, colors, vibe, settings, season, coverage, set, quality, notes —
   only the ones present; the shape is `LABEL_SHAPE_WORDS`), the tags as words, who wears it by default, then
-  **Default for…**, **Open original** (the stored file, a new tab) and **Rename · Move to · Remove** for that one picture
-  (the window's writes; Remove takes the row only — the file stays in storage).
+  **Used in** (LB2 — below), **Default for…**, **Open original** (the stored file, a new tab) and **Rename · Move to ·
+  Remove** for that one picture (the window's writes; Remove takes the row only — the file stays in storage).
 - **Default for…** (outfits only): a menu of the characters; choosing one makes this picture her default outfit
   (`PATCH /api/characters {id, default_outfit_id}`); choosing the one already set clears it — the character page's words,
   "No default outfit". The ★ chips read the characters' `default_outfit_id` once with the page and again after a write.
@@ -45,6 +45,43 @@ its own name ("elena", "plan 3 picks").
   252 px free), so the phone opens the Library from the **account menu** (its first row) as a pushed screen (Back → the
   Feed, as Costs). Below the strip: the window's sideways folder buttons, the search row, the sub-header with Upload ·
   Manage, the 3-across grid; Manage hides the tab bar and shows the window's bottom bar.
+
+## References — every picture added as an input (LB2, 2026-11-04)
+Daniel, 2026-11-04: "Let's say I just add a random picture to the reference on anything. That should actually go to the
+library … as like references or something … just add like a folder references". Every PICTURE uploaded without a scope —
+every input slot: the Studio's (her pictures, a role's picture, a prop, an extra, the Image / Carousel photo), the
+Playground's media slots, the LLM page's pictures — is filed into the Library by `uploadFile` itself
+(`src/lib/uploadClient.ts`; no per-site code): after the PUT, `POST /api/wardrobe { kind: "misc", folder: "props/references",
+url, name, width, height }` through `addWardrobeItem` (the size read as the Library's own upload reads it —
+`src/lib/imageSize.ts`). It shows as **Misc / references** (`LIBRARY_REFERENCES` in `src/lib/wardrobe.ts`; the kind stays
+`misc`, no fourth kind). Awaited — the row exists before the run that uses the picture is created — but never fatal: a
+filing error is one `console.warn` and the upload resolves with its URL. Clips (videos) and scoped uploads (the Characters',
+the Library's own) file nothing.
+- **The route** takes a picture under `uploads/{account}/…` as well as `wardrobe/{account}/…` (any other prefix, another
+  account's, a foreign host → 400 "The picture must be uploaded first (its file belongs under your wardrobe or your
+  uploads)."). The row keeps the `uploads/` URL — the file never moves or is copied (originals are sacred).
+- **Dedupe**: a POST whose `url` already has a row for the account answers THAT row (200 `{ item }`, nothing written, the
+  file not read again) — "Use again", a reuse from History file nothing twice.
+- A reference skips the Library's pre-flight — any size, any picture format ("a random picture"; only a picture key's extension is checked, its size read from the file when it gives one, else the browser's); the Library's own uploads (`wardrobe/`) keep it.
+- `uploaded_by` = the person (TM1's `actorOf`).
+
+## Used in — from a picture to the runs it was used in (LB2)
+"… when you click on it … you can go to the video that this thing was used in." `wardrobe_uses { item_id, run_id, user_id,
+used_at }` (`supabase/phase-bz-library-uses.sql`; service role only, no policies; a run or a picture removed → its uses go).
+- **Written** by `createRun` (`src/lib/workflows/store.ts`, its tail) through `recordRunUses` (`src/lib/wardrobeUses.ts`):
+  every string in each inserted row's `inputs` (objects and arrays, depth ≤ 8) that is a file on our storage → the
+  account's `wardrobe_items` with that `url` (one `in (…)` read) → one row per (picture, run), upserted on the primary key
+  (duplicates ignored) — for the parent and every child. Every run path (the Studio's Prepare and its run, the Run popover,
+  the Playground's run-definition, the MCP's runs, a trend's copy run) and every Library picture (a reference, an outfit, a
+  background, a prop picked from the Library). Awaited, never thrown: the table missing → one warning per process.
+- **Read** by `GET /api/wardrobe/uses?id=<item>` → `{ uses: [{ runId, at, name, status }] }`, newest first, ≤ 50; `name` =
+  the run's name as History shows it (`workflowRunName` in `src/lib/imageEdit/models.ts` — History's run rows read it
+  too), `at` = the run's `created_at`; a batch's children whose parent is listed are left out (the parent's row stands for
+  the batch; a child alone keeps its row); another account's picture → 404 "wardrobe item not found"; the table missing →
+  `{ uses: [] }`.
+- **Shown** in the picture's detail (the panel and the phone sheet), between the rows and the actions: **Used in**, one row a
+  run — `<name> · 4 Nov` (Saved's short date) linking to `/history/<run>`; none → "Not used in a run yet" (mute). Read each
+  time the open picture changes; nothing while it loads (no spinner).
 
 ## The window — the pick
 `openLibrary(...)` (`openLibrary.tsx` → `Library.tsx`) stays the one way to PICK a picture for a row or a node: the context
@@ -59,4 +96,11 @@ chips, no editor. The derived line follows the labels (AN1).
 
 ## Gates
 `npm run library:ui-golden` (the window through the body, the words, the page at desktop and phone, the detail's rows, the ★
-chip, Default for… → the PATCH) · `npm run shell:golden` · `npm run models:page-golden` (the nine tabs).
+chip, Default for… → the PATCH; LB2: Used in, the scrollbar check) · `npm run wardrobe:uses-golden` (LB2: the URL collector,
+recordRunUses, createRun's call, the uses route, the uploads/ rule and the dedupe, uploadFile's filing) ·
+`npm run shell:golden` · `npm run models:page-golden` (the nine tabs).
+
+## The scrollbars (LB2)
+The tree and the detail scroll with the app's hairline bar (`src/app/hairline.css`: 6 px, no track). An element rule with
+`scrollbar-width:thin` makes Chrome ≥ 121 draw its own thin bar and ignore the `::-webkit-scrollbar` rules — so none is set
+(Firefox gets `thin` from hairline.css' `@supports not selector(::-webkit-scrollbar)` rule).

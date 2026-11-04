@@ -42,6 +42,7 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { posterUrlOf } from "@/lib/poster";
+import { recordRunUses } from "@/lib/wardrobeUses";
 import { childRunId } from "./ids";
 import { workerMode } from "./worker";
 import { workflowRefsOf, type WorkflowResolver } from "./expand";
@@ -224,6 +225,9 @@ export async function createRun(admin: SupabaseClient, input: CreateRunInput): P
   if (error?.code === "23505") throw new WorkflowStoreError("that run exists already", 409, "23505");
   if (error) throw dbError("workflow_runs insert", error);
   if (!Array.isArray(data) || data.length !== 1 + children.length) throw new WorkflowStoreError("workflow_runs insert: not every row came back", 500);
+  // LB2 (2026-11-04): the Library pictures the run's inputs use (the parent and every child) → wardrobe_uses, for the
+  // picture's "Used in". Awaited (the detail opened right after shows it); never throws — the run stands as made
+  await recordRunUses(admin, rows);
   return parent;
 }
 

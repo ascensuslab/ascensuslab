@@ -1096,7 +1096,9 @@ function parseCols(cols: string | null): [string, string, string | null][] | nul
   });
 }
 class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
-  private op: "select" | "insert" | "update" | "delete" = "select";
+  private op: "select" | "insert" | "update" | "delete" | "upsert" = "select";
+  /** LB2: an upsert's options (onConflict, ignoreDuplicates) */
+  private upsertOpts: { onConflict?: string; ignoreDuplicates?: boolean } = {};
   private filters: ((r: Row) => boolean)[] = [];
   private said: string[] = [];
   private payload: Row | Row[] = {};
@@ -1122,6 +1124,8 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
   insert(row: Row | Row[]) { this.op = "insert"; this.payload = row; return this; }
   update(patch: Row) { this.op = "update"; this.payload = patch; return this; }
   delete() { this.op = "delete"; return this; }
+  /** LB2 (2026-11-04): wardrobe_uses' upsert (createRun → recordRunUses) — on the onConflict columns, ignored duplicates */
+  upsert(rows: Row | Row[], opts: { onConflict?: string; ignoreDuplicates?: boolean } = {}) { this.op = "upsert"; this.payload = rows; this.upsertOpts = opts; return this; }
   then<A, B>(ok?: ((v: { data: unknown; error: unknown }) => A | PromiseLike<A>) | null, no?: ((e: unknown) => B | PromiseLike<B>) | null) {
     return new Promise<{ data: unknown; error: unknown }>((res) => setImmediate(() => res(this.run()))).then(ok, no);
   }
@@ -1140,13 +1144,27 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     return { data: (data as Row[])[0] ?? null, error: null };
   }
   private run(): { data: unknown; error: unknown } {
-    this.db.calls.push({ table: this.table, op: this.op, cols: this.cols, filters: this.said, payload: this.op === "insert" || this.op === "update" ? clone(this.payload) : undefined });
+    this.db.calls.push({ table: this.table, op: this.op, cols: this.cols, filters: this.said, payload: this.op === "insert" || this.op === "update" || this.op === "upsert" ? clone(this.payload) : undefined });
     if (this.db.failNext && this.db.failNext.table === this.table) {
       const { error } = this.db.failNext;
       this.db.failNext = null;
       return { data: null, error };
     }
     const t = (this.db.tables[this.table] ??= []);
+    if (this.op === "upsert") {
+      const keys = (this.upsertOpts.onConflict ?? "id").split(",");
+      const key = (r: Row) => keys.map((k) => String(r[k])).join("/");
+      const have = new Set(t.map(key));
+      for (const r of (Array.isArray(this.payload) ? this.payload : [this.payload]).map((x) => clone(x))) {
+        if (have.has(key(r))) {
+          if (this.upsertOpts.ignoreDuplicates) continue;
+          return { data: null, error: { code: "21000", message: "fake: a merge upsert is not faked" } };
+        }
+        have.add(key(r));
+        t.push(r);
+      }
+      return { data: null, error: null };
+    }
     if (this.op === "insert") {
       const rows = (Array.isArray(this.payload) ? this.payload : [this.payload]).map((r) => clone(r));
       const ids = new Set(t.map((r) => r.id));
@@ -1257,6 +1275,32 @@ async function throwsStore(fn: () => Promise<unknown>, status: number, re?: RegE
   check("C4 … the estimate: the parent's total, a child its share", parent.cost.estimatedUsd === 0.9 && kids.every((k) => (k.cost as Obj).estimatedUsd === 0.3));
   check("C4 … stop_after on every child", kids.every((k) => k.stop_after === "a") && parent.workflow_version === 3 && parent.workflow_slug === "mine");
   check("C4 every write set updated_at", writesStamped(db) && writesStamped(db2));
+  // LB2 (2026-11-04): createRun links the Library pictures its rows' inputs use (src/lib/wardrobeUses.ts → wardrobe_uses)
+  {
+    const { storageBase } = await import("@/lib/brand");
+    const PIC = `${storageBase()}/uploads/${UID}/1-ref.jpg`;
+    const ITEM = "a0000000-0000-4000-8000-00000000000a";
+    const db3 = new FakeDb();
+    db3.tables.wardrobe_items = [{ id: ITEM, user_id: UID, url: PIC }, { id: "a0000000-0000-4000-8000-0000000000ff", user_id: OTHER, url: PIC }];
+    await S.createRun(asAdmin(db3), { id: RUN, userId: UID, workflow: { id: null, slug: "builtin:video", name: def.name, version: 1, definition: def },
+      inputs: { character: { refs: [{ url: PIC }] } }, items: [{ text: "one" }, { text: "two" }], params: {}, estimate: est, now });
+    const after = db3.calls.slice(1).map((c) => ({ t: c.table, op: c.op, cols: c.cols, f: c.filters }));
+    check("C4 LB2 createRun: after the ONE insert, the account's Library pictures read by url (id, url), then the uses upserted", eq(after, [
+      { t: "wardrobe_items", op: "select", cols: "id, url", f: [`user_id=${UID}`, `url in ${PIC}`] },
+      { t: "wardrobe_uses", op: "upsert", cols: null, f: [] },
+    ]), after);
+    check("C4 LB2 … one use per run that holds the picture (the parent + both children), the account's id; nothing for the other account's row",
+      eq(db3.tables.wardrobe_uses, [RUN, ids.childRunId(RUN, 0), ids.childRunId(RUN, 1)].map((r) => ({ item_id: ITEM, run_id: r, user_id: UID }))), db3.tables.wardrobe_uses);
+    const db4 = new FakeDb();
+    db4.tables.wardrobe_items = [{ id: ITEM, user_id: UID, url: PIC }];
+    const real = console.warn;
+    const warned: string[] = [];
+    console.warn = (...a: unknown[]) => void warned.push(a.map(String).join(" "));
+    const missingUses = { ...db4, from: (t: string) => (t === "wardrobe_uses" ? { upsert: async () => ({ data: null, error: { code: "PGRST205", message: "Could not find the table 'public.wardrobe_uses'" } }) } : db4.from(t)) } as unknown as FakeDb;
+    const made = await S.createRun(asAdmin(missingUses), { id: RUN, userId: UID, workflow: { id: null, slug: null, name: "x", version: 1, definition: def }, inputs: { photo: PIC }, params: {}, estimate: est });
+    console.warn = real;
+    check("C4 LB2 … the uses table missing → the run is made and answered all the same (a warning at most, never a throw)", made.id === RUN && db4.tables.workflow_runs.length === 1 && warned.length <= 1, warned);
+  }
 
   const tooMany = await throwsStore(() => S.createRun(asAdmin(new FakeDb()), { userId: UID, workflow: { id: null, slug: null, name: "x", version: 1, definition: def }, inputs: {},
     items: Array.from({ length: 101 }, () => ({})), params: {}, estimate: est }), 400, /at most 100 items/);

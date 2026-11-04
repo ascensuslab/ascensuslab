@@ -23,7 +23,8 @@ import {
   listWardrobeFolders,
   updateWardrobeItem,
   wardrobeDbError,
-  wardrobePrefix, checkLibraryPicture, toWardrobeItem } from "@/lib/wardrobeServer";
+  wardrobePrefix, checkLibraryPicture, findWardrobeItemByUrl, referencePictureSize, toWardrobeItem } from "@/lib/wardrobeServer";
+import { mediaFamilyOf, typeOfExt } from "@/lib/mediaTypes";
 
 // The wardrobe library (2026-09-25b; docs/CHARACTERS_BULK_WAN.md "Wardrobe (2026-09-25b)" + "Misc
 // (2026-09-30)"): the account-wide outfits, backgrounds and misc references, in folders. The file
@@ -37,7 +38,13 @@ import {
 //   POST   { createFolder: { path } }                     → { folder }  a folder that holds nothing yet
 //                                                                       (wardrobe_folders; kept when it exists)
 //   POST   { kind, folder?, url, name?, width?, height? } → { item }   last in its folder (sort = max + 1);
-//          url must be ours (isOwnStorageUrl) AND under ${R2_PUBLIC}/wardrobe/{user}/
+//          url must be ours (isOwnStorageUrl) AND under ${R2_PUBLIC}/wardrobe/{user}/ — or (LB2, 2026-11-04)
+//          under ${R2_PUBLIC}/uploads/{user}/: a picture added as an input anywhere (uploadClient files it into
+//          props/references; the row keeps the uploads/ URL — the file never moves or is copied). A url the
+//          account already has a row for → THAT row (200, { item }; nothing written, the file not read again).
+//          A reference (uploads/) skips the pre-flight's size / format refusals ("a random picture" — Fable's LB2
+//          follow-up): only a picture by its key's extension (the presign names the key after the type); its size is
+//          read from the file when it gives one, else the body's width / height. wardrobe/ keeps the pre-flight.
 //   PATCH  { id, folder?, sort?, name? }                  → { item }   a new folder without a sort puts it
 //                                                                       last there; name null clears it
 //   PATCH  { renameFolder: { kind, from, to } }           → { moved }  the pictures in `from` and under it
@@ -56,8 +63,11 @@ import {
 
 const NOT_FOUND = { error: "wardrobe item not found" };
 const NO_BODY = "The request has no picture.";
-const BAD_URL = "The picture must be uploaded to your wardrobe first (its file belongs under your wardrobe folder).";
+const BAD_URL = "The picture must be uploaded first (its file belongs under your wardrobe or your uploads).";
 const BAD_SIZE = "The width and height must be whole pixels.";
+const NOT_A_PICTURE = "The file is not a picture.";
+/** a storage URL's extension ("…/1730-ab12.jpg" → "jpg"), else "" */
+const extOf = (url: string): string => /\.([a-z0-9]+)$/i.exec(new URL(url).pathname)?.[1] ?? "";
 const MAX_PX = 100_000;
 
 type Obj = Record<string, unknown>;
@@ -116,14 +126,32 @@ export async function POST(req: NextRequest) {
   const height = readPx(body.height);
   if (width === undefined || height === undefined) return bad(BAD_SIZE);
   const url = body.url;
-  // H1 (S7): parsed (lib/storagePath) — "…/wardrobe/<me>/%2e%2e/<victim>/…" no longer passes a raw prefix compare
-  if (!isOwnStorageUrl(url) || !isUnderStoragePrefix(url, wardrobePrefix(user.id).split("/"))) return bad(BAD_URL);
-  // the Library's pre-flight (Hairline E3; Fable's glue 2026-10-13): JPEG / PNG / WebP, ≥ 240 × 240, read from the file —
-  // a bad picture is refused in words and nothing is written; the size stored is the file's own
-  const pic = await checkLibraryPicture(url);
-  if (!pic.ok) return bad(pic.error);
+  // H1 (S7): parsed (lib/storagePath) — "…/wardrobe/<me>/%2e%2e/<victim>/…" no longer passes a raw prefix compare.
+  // LB2: the account's uploads/ too (a reference picture added as an input — uploadClient files it)
+  const reference = isUnderStoragePrefix(url, ["uploads", user.id]);
+  const under = isUnderStoragePrefix(url, wardrobePrefix(user.id).split("/")) || reference;
+  if (!isOwnStorageUrl(url) || !under) return bad(BAD_URL);
+  if (reference && mediaFamilyOf(typeOfExt(extOf(url))) !== "image") return bad(NOT_A_PICTURE);
+  let admin: ReturnType<typeof createAdminClient>;
   try {
-    const admin = createAdminClient();
+    admin = createAdminClient();
+    // LB2: a url already filed for the account → that row (the same picture used again files nothing twice)
+    const had = await findWardrobeItemByUrl(admin, user.id, url);
+    if (had) return NextResponse.json({ item: had });
+  } catch (e) {
+    return failed(e);
+  }
+  // the Library's pre-flight (Hairline E3; Fable's glue 2026-10-13): JPEG / PNG / WebP, ≥ 240 × 240, read from the file —
+  // a bad picture is refused in words and nothing is written; the size stored is the file's own. LB2: a reference
+  // (uploads/) is filed whatever its size or format — its size read from the file when it gives one, never refused
+  let pic: { width: number | null; height: number | null };
+  if (reference) pic = await referencePictureSize(url, { width, height });
+  else {
+    const checked = await checkLibraryPicture(url);
+    if (!checked.ok) return bad(checked.error);
+    pic = checked;
+  }
+  try {
     const where = folder.folder ?? "";
     const sort = await nextWardrobeSort(admin, user.id, kind, where);
     const { data, error } = await admin

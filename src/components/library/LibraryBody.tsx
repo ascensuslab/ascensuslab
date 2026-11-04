@@ -20,6 +20,7 @@ import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import { fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { invalidate } from "@/lib/clientCache";
+import { imageSize } from "@/lib/imageSize";
 import { parallel } from "@/lib/parallel";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploadFile } from "@/lib/uploadClient";
@@ -56,16 +57,6 @@ import {
 
 export const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(" ");
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/** A picture's natural size from its (object) URL; null when it can't be read. */
-function imageSize(src: string): Promise<{ w: number; h: number } | null> {
-  return new Promise((resolve) => {
-    const img = new window.Image();
-    img.onload = () => resolve(img.naturalWidth > 0 ? { w: img.naturalWidth, h: img.naturalHeight } : null);
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
-}
 
 // ── icons (Library.dc.html / P-Library.dc.html, verbatim paths) ──
 export const Ic = {

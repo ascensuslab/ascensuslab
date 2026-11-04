@@ -1,5 +1,18 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-04 21:4xZ — LB2: references land in the Library, "Used in" on a picture, the themed scrollbars everywhere (BACKEND)
+_Daniel (testing LB1): "I just add a random picture to the reference on anything. That should actually go to the library … a folder references
+… when you click on it … you can go to the video that this thing was used in … the scroll on the left tab looks like the default browser thing."
+Now: every picture added as an input anywhere (the Studio's slots, extras, props and photos, the Playground's and the LLM page's pictures — one
+hook in `uploadFile`) is filed into the Library at Misc / references the moment it lands (the file never moves; the same picture again = the
+same row; any size or format); `createRun` records which Library pictures a run's inputs use (`wardrobe_uses`, phase-bz — references, outfits,
+backgrounds, props alike; a batch counts once) and a picture's detail lists "Used in" newest first, each a link to its History page ("Not used
+in a run yet" when none); the browser-drawn scrollbars are gone everywhere — Chrome ≥ 121 ignores the app's hairline bar on any element that
+sets `scrollbar-width`, which the Library's tree and detail, Saved's tree and picker, the editor's menus, the Studio's and Trending's panes did.
+Migration `supabase/phase-bz-library-uses.sql` (+ the unique (user_id, url) index) NOT applied yet — the code tolerates it; Daniel's "apply".
+`docs/LIBRARY.md`. tsc 0 · lint 0 · wardrobe:uses 47 (new) · library:ui 76 · workflows 333 · workflows:routes 301 · studio:ui 343 · team 103
+(J repinned for phase-by's APPLIED line) · wan 7/7 · mcp:notes 92 tools · build clean · walk 12/12 (a real upload through the Image mode's
+picker landed in Misc / references; 0 console errors). Log: `docs/changes/2026-11-04-library-references-lb2.md`._
 ## 2026-11-04 17:25Z — LIVE = bc41391 (TM1, the team account; run 41875614265 green — Vercel + the worker; etag flipped; check 7/7; the members route 200 for the owner, 401 without a session). Docs only.
 ## 2026-11-04 17:13Z — TM1: the team account — members, the account's data shared, Saved signed "by X" (BACKEND)
 _Daniel: "lets do the saved characters first with team members". Members with their own logins made by the owner (`create_member`, modelled on

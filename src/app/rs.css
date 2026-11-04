@@ -140,7 +140,7 @@
 /* ═══ studio regions (from screens/studio-3a-gallery.html, tokenized) ═══ */
 
 
-.rs-insp-body{flex:1;min-height:0;overflow-y:auto;padding:13px var(--rs-s7);scrollbar-width:thin}
+.rs-insp-body{flex:1;min-height:0;overflow-y:auto;padding:13px var(--rs-s7)}
 .rs-group{margin-bottom:15px}
 
 /* ═══ bulk + batch monitor (Addendum 04, tokenized; tiles 3:4 per founder —

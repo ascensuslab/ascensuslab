@@ -21,6 +21,16 @@
 // Instant (2026-10-06, docs/INSTANT.md §1 rule 5): fetchWardrobe(kind) reads through the client cache
 // (src/lib/clientCache.ts, key wardrobeCacheKey(kind)); every writer below drops every kind's list before it
 // resolves — and the characters' list too when the write can change an embedded default outfit.
+//
+// References (LB2, 2026-11-04 — docs/LIBRARY.md "References"; Daniel: "I just add a random picture to the reference on
+// anything. That should actually go to the library"): every picture uploadFile() puts up WITHOUT a scope (an input slot's —
+// the Studio, the Playground, the LLM page; uploads/{account}/…) is filed here through addWardrobeItem as kind misc, folder
+// LIBRARY_REFERENCES ("props/references" — it shows as "Misc / references"); the row keeps the uploads/ URL (the file never
+// moves) and POST /api/wardrobe answers the existing row for a URL already filed. "Used in" (fetchWardrobeUses → GET
+// /api/wardrobe/uses): the runs a picture was used in — recorded by the server when a run is created
+// (src/lib/wardrobeUses.ts, table wardrobe_uses — supabase/phase-bz-library-uses.sql).
+//
+// The import from uploadClient.ts is a TYPE only (uploadClient imports addWardrobeItem from here at run time).
 
 import { apiCall, type ApiMethod } from "@/lib/apiCall";
 import { cachedFetch, invalidate } from "@/lib/clientCache";
@@ -85,6 +95,8 @@ export function topKindOf(path: string): WardrobeKind | null {
   for (const k of WARDROBE_KINDS) if (LIBRARY_TOP[k] === top) return k;
   return null;
 }
+/** LB2 (2026-11-04): where a picture added as an input lands (uploadFile without a scope) — Misc / references. */
+export const LIBRARY_REFERENCES = `${LIBRARY_TOP.misc}/references`;
 /** E3 (2026-10-12, the MCP after phase-ap): an agent's (kind, folder) → the Library path. The kinds are the top folders,
  *  so a folder under none of them goes under the kind's ("gym" + outfit → "outfits/gym", "" + misc → "props"); a path that
  *  already starts with one of the three words is a full path and stays as given ("outfits/gym", "props/cars"). The path
@@ -336,4 +348,12 @@ export async function createLibraryFolder(path: string): Promise<WardrobeFolderR
  *  point at it). A character whose default outfit it was has none afterwards. */
 export async function removeWardrobeItem(id: string): Promise<void> {
   await write<{ ok: true }>("DELETE", "/api/wardrobe", { id });
+}
+
+/** LB2: one run a picture was used in (GET /api/wardrobe/uses): the run's id, when it was made, its name as History shows
+ *  it (workflowRunName) and its status. */
+export type WardrobeUse = { runId: string; at: string; name: string; status: string };
+/** LB2: the runs a picture was used in, newest first (≤ 50). Not cached: read each time a picture's detail opens. */
+export async function fetchWardrobeUses(id: string): Promise<WardrobeUse[]> {
+  return (await call<{ uses?: WardrobeUse[] }>("GET", `/api/wardrobe/uses?id=${encodeURIComponent(id)}`)).uses ?? [];
 }

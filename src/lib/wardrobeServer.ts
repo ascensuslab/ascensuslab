@@ -105,6 +105,21 @@ export async function getWardrobeItemForUser(
   return data ? toWardrobeItem(data) : null;
 }
 
+/** LB2 (2026-11-04): the user's item recorded for this exact URL (the oldest when there are several), or null — POST
+ *  /api/wardrobe answers it instead of a second row (a reference picture used again files nothing twice). */
+export async function findWardrobeItemByUrl(admin: SupabaseClient, userId: string, url: string): Promise<WardrobeItem | null> {
+  const { data, error } = await admin
+    .from("wardrobe_items")
+    .select(WARDROBE_COLS)
+    .eq("user_id", userId)
+    .eq("url", url)
+    .order("created_at", { ascending: true })
+    .limit(1);
+  if (error) throw wardrobeDbError(error);
+  const row = Array.isArray(data) ? data[0] : null;
+  return row ? toWardrobeItem(row) : null;
+}
+
 type Page<T> = PromiseLike<{ data: T[] | null; error: { code?: string | null; message: string } | null }>;
 /** PostgREST clamps every read at max-rows (1 000 — see src/lib/pageAll.ts): drain the pages,
  *  failing loud on an error. */
@@ -377,6 +392,27 @@ export async function checkLibraryPicture(
   const no = pictureProblem(facts);
   if (no || !facts || facts.width === null || facts.height === null) return { ok: false, error: no ?? "The picture could not be read." };
   return { ok: true, width: facts.width, height: facts.height };
+}
+
+/** LB2 follow-up (Fable, 2026-11-04 — "a random picture"): a REFERENCE (an input's picture under uploads/{account}/) is
+ *  filed whatever its size or format — no pre-flight refusal. Its size is read from the file as the pre-flight reads it
+ *  (one Range read); when the file gives none (AVIF / HEIC, a damaged head, a failed read) the browser's (`fallback`), else
+ *  null. Never throws. */
+export async function referencePictureSize(
+  url: string,
+  fallback: { width: number | null; height: number | null },
+  probe: (url: string) => Promise<PictureFacts | null> = (u) => probePicture(u),
+): Promise<{ width: number | null; height: number | null }> {
+  let facts: PictureFacts | null = null;
+  try {
+    facts = await probe(url);
+  } catch {
+    facts = null;
+  }
+  const px = (v: number | null | undefined) => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null);
+  const w = px(facts?.width);
+  const h = px(facts?.height);
+  return w !== null && h !== null ? { width: w, height: h } : { width: fallback.width, height: fallback.height };
 }
 
 // ── the Library's folders (phase-ap, 2026-10-12 — Hairline U5) ───────────────────────────────────────────
