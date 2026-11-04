@@ -41,6 +41,11 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   backfill `supabase/one-storage-2026-11/01-media-url-flip-backfill.sql` (one prefix replace; 30/30 mapped samples HEAD 200) **waits for Daniel's word**.
   **Step 9 dry run:** the three Others To Track folders = 4 506 objects / 3.73 GB in our bucket, unreferenced, keys listed → **both owners' word** to remove.
   Still owed in writing by the agency: the token's scope; the revoke-cascade answer (TH2).
+  **Vercel paused the team 2026-11-03 20:05Z** (`softBlock FAIR_USE_LIMITS_EXCEEDED`, overage `fluidCpuDuration` — Hobby's 4 CPU-hours/month,
+  blown by the flip's ≈ 130 k webhook events in one night): every host answered 402 `DEPLOYMENT_DISABLED` for ~13 h. **Daniel upgraded the team to
+  Pro 11-04 ~09:33Z** → the block gone at once, /login 200 (the TH2 etag), prod-api-session-check 7/7, the legacy host 308, the tick never failed
+  (pg_cron queued its requests), no generation or run was in flight, the hourly mirror (Trigger.dev, unaffected) brought 144 new items meanwhile;
+  the agency's webhook pushes during the pause were lost (each sent once) — the mirror heals by etag. Next: Spend Management on Pro (Daniel's click).
   **OS1 pushed ~10:45Z** (`docs/changes/2026-11-01-one-storage-os1.md`): a pass-through video on our host records the agency's own-host poster instead of
   making a still (`storeCopy.ts posterForStored`); the Worker host stays as the transition's display fallback; `trending:store` 189 → 208; TRENDING.md
   "One storage (OS1)"; AGENT_ONBOARDING §4 rewritten (the agency's keys 1:1, the token, the no-delete rule, the back-catalogue done). Deploy = the Action.

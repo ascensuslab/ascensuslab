@@ -1,5 +1,10 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-04 ~09:40Z — Vercel: the team paused by Hobby's fair-use limit (11-03 20:05Z), Pro since 09:33Z, the site back (BACKEND; docs only)
+_`softBlock FAIR_USE_LIMITS_EXCEEDED` / `fluidCpuDuration` after the one-storage flip's ≈ 130 k webhook events; every host 402 `DEPLOYMENT_DISABLED`
+for ~13 h. Daniel upgraded to Pro → the block lifted at once; verified: /login 200 (etag unchanged = dfa36e5 still LIVE), check 7/7, realstagram.ai
+308, the tick green throughout, nothing in flight, the mirror brought 144 items during the pause. CLAUDE.md's Vercel line updated (Pro; the
+"needs a connected Git repository" banner is expected — Git is disconnected on purpose, the Action deploys)._
 ## 2026-11-02 ~03:10Z — Agency agent: one storage, the URL flip (step 7) is DONE
 _`docs/changes/2026-11-01-one-storage-review.md` § Step 7: started 2026-11-01 22:33Z, finished 2026-11-02 03:07Z in one go on Adam's decision (steps back to back,
 ≤ 10 profiles / ≤ 10 000 items each). `trends/media` + 326 profiles, 129 928 items: every URL the agency exports is now `storage.ascensuslab.com`;

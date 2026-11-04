@@ -22,9 +22,11 @@ RunPod account). Each has a Claude Code agent on his own machine; this folder is
 
 ## The production stack (ids, no secrets)
 - **Supabase** Pro project `ufjvirqpzggpmxshkssd` (eu-central-1, org REALSTAGRAM) — the ONLY ref this folder addresses.
-- **Vercel** project `prj_SxaydcANZEEnS63wNd97PdlQKVf5` in Daniel's Hobby team `team_GqSdhspnwyVsmtGndGvoHHLD` (renamed
-  `ascensuslab`); production deploys ONLY through `.github/workflows/deploy.yml` on a push to `main` (Vercel's Git
-  integration is disconnected — on Hobby only the owner's commits would deploy; the Action deploys everyone's).
+- **Vercel** project `prj_SxaydcANZEEnS63wNd97PdlQKVf5` in Daniel's team `team_GqSdhspnwyVsmtGndGvoHHLD` (dashboard name still
+  `ascensus-realstagram`) — **Pro since 2026-11-04** (Hobby paused the team on 11-03 20:05Z: fair-use limit, fluid CPU hours, after the
+  one-storage flip's ≈ 130 k webhook events; Daniel upgraded 11-04 09:3xZ, the pause lifted at once); production deploys ONLY through
+  `.github/workflows/deploy.yml` on a push to `main` (Vercel's Git integration is disconnected on purpose — the dashboard's "needs a
+  connected Git repository" banner is expected; the Action deploys everyone's commits).
 - **Trigger.dev** project `proj_qrsspcmbaidrfrpulkuu` (the worker); deployed by the same Action when worker files change.
 - **Cloudflare**: the zones `ascensuslab.com` (+ `ascensusapp.com`, spare) in the Ascensus Lab account `73a4…`; the data
   bucket `realstagram` and the zone `realstagram.ai` in the old account `d4e4…` until Phase 2 of the switch moves the data
