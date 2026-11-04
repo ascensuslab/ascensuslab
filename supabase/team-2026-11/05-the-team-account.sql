@@ -36,7 +36,7 @@ begin
   -- 1b · its self row (the account's name)
   insert into public.account_members (account_id, member_user_id, role, display_name, daily_cap_usd, added_by)
   values (t, t, 'owner', 'Ascensus Lab', 25, t)
-  on conflict (member_user_id) do update set account_id = excluded.account_id, role = 'owner', display_name = 'Ascensus Lab', removed_at = null;
+  on conflict (account_id, member_user_id) do update set role = 'owner', display_name = 'Ascensus Lab', removed_at = null;  -- the target follows 06 (was member_user_id when applied)
   -- 2 · the four seats onto the team (roles and caps kept)
   update public.account_members
      set account_id = t, added_by = t

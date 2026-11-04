@@ -41,3 +41,10 @@ untracked; dev server 3005; the daniel seat on production data): **13/13, 0 cons
 shows the Members box (no Add); the personal row → the POST → the reload → the menu's head is the name alone with the row "Ascensus
 Lab · team", the Members route answers no seats, Costs has no Members box; the team row → back, four seats; a foreign id → 403 "You are
 not on that team."; the phone menu has the row. The walk leaves daniel in the team.
+
+**TM1f (2026-11-04 23:27Z) — a person on more than one account; admin on the team.** Daniel, after the switch went live: "how do i see my
+team on admin?" — `admin` is his own account, not a seat, so its menu had no team row. TM1's `account_members` allowed ONE row per person
+(unique member_user_id): their own account OR a team. The Atlas model is personal + any number of teams, so `06-seats-on-many-accounts.sql`
+(APPLIED 23:27:46Z on "apply") makes the rule unique (account_id, member_user_id), re-creates `create_member` on it, and seats the admin
+login on the team as an owner ("Daniel (admin)"). No code change: every reader of the table already filters by account AND person
+(apiRoute, mcp/auth, teamStore, memberCap — checked). The `daniel` login is now optional: `admin` alone reaches both sides.
