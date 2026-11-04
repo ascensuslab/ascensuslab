@@ -1,5 +1,6 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-04 22:19Z — LIVE = 97c848b (TM1d; run 41923698303 green — Vercel, the worker skipped; etag flipped 22:17:33Z; check 7/7; the daniel seat lists admin · Daniel · Adam owners, Rhein · Andrei members; POST /api/account/members → 403 "Members are added internally for now."). Docs only.
 ## 2026-11-04 22:2xZ — TM1d: no Add in the product — members are added internally; the three seats made (BACKEND)
 _Daniel, seeing the box: "i still see the add a member thing, that shouldnt be a thing, why is there a password too? adding members shoudl only be
 possible internally for now". The Members box loses the Add button, the form and its state (no password field anywhere); `POST /api/account/members`
