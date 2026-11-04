@@ -15,6 +15,7 @@
 //   E  no host name in any row's words ("Atlas key" aside)
 //                                                                             npm run search:golden   (exit 0 = N/N OK)
 import {
+  GROUP_LABEL,
   GROUP_ORDER,
   HREF,
   emptyGroups,
@@ -195,6 +196,9 @@ class Q implements PromiseLike<{ data: unknown; error: null; count?: number | nu
       for (const part of this.cols.split(",").map((x) => x.trim()).filter(Boolean)) {
         const m = /^([A-Za-z_][A-Za-z0-9_]*):(.+)$/.exec(part);
         if (m) out[m[1]] = resolve(r, m[2]);
+        // LT1 (2026-11-04): phase-bx's computed field item_count(workflow_runs) — the length of `items` when it is an
+        // array, else null — answered as PostgREST would (the rows keep their `items`, as the table does)
+        else if (part === "item_count" && this.table === "workflow_runs") out.item_count = Array.isArray(r.items) ? r.items.length : null;
         else out[pathOf(part).cols.slice(-1)[0]] = resolve(r, part);
       }
       return out;
@@ -438,6 +442,17 @@ check("the fixed order itself", GROUP_ORDER, ["runs", "outputs", "reviews", "cha
   const answers = await Promise.all(["fde5", "elena", "wan", "rv_3c1a", "41d2", "7af6", "red dress", "nano banana", "upscale"].map((q) => S(q)));
   const words = answers.flatMap((a) => a.groups.flatMap((g) => [g.label, ...g.rows.flatMap((r) => [r.label, r.sub, r.chip])]));
   check("no host name in any row (Atlas key aside)", words.filter((w) => /atlas|openrouter|runpod|atlascloud/i.test(w.replace(/Atlas key/g, ""))), []);
+}
+
+// ── LT1 (2026-11-04): the Trending group names the page "Trending Hub"; the runs read a batch's COUNT ─────────────────
+{
+  const { readFileSync } = await import("node:fs");
+  const colsOf = (file: string) => /const RUN_COLS =\s*(?:\/\/[^\n]*\n\s*)*"([^"]*)"/.exec(readFileSync(file, "utf8"))?.[1].split(",").map((c) => c.trim()) ?? [];
+  const server = colsOf("src/lib/search/server.ts");
+  const hist = colsOf("src/components/history/useHistoryRuns.ts");
+  const e = await S("elena");
+  check("LT1 the group's name: Trending Hub (the palette's words; its rows unchanged)", [GROUP_LABEL.trending, e.groups.find((g) => g.key === "trending")?.label], ["Trending Hub", "Trending Hub"]);
+  check("LT1 the runs' columns: item_count (phase-bx's computed field), never the items array — in step with History's", [server.includes("item_count"), server.includes("items"), hist.includes("item_count"), hist.includes("items")], [true, false, true, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

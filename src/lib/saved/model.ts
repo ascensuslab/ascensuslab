@@ -7,7 +7,8 @@
 //   names         checkFolderName: trimmed, 1–80, never "/" (the path separator); unique among siblings, case aside
 //   paths         splitPath("Anna/walking reels") → the names; findByPath → the folder, or how far it got (the MCP
 //                 creates the rest)
-//   the list      groupSaves → one entry per reel (its saves in scope, newest first); filterEntries / sortEntries
+//   the list      groupSaves → one entry per reel (its saves in scope, newest first); filterEntries / sortEntries;
+//                 LT1: the pages (windowedList, savedOrder / savedOutputOrder, leanMedia, appendSavedPage)
 //   the URL       /saved?folder=<id>&type=&character=&sort=&q= (readSavedUrl / savedSearch)
 //   the bodies    the routes' validation (read*Body) — the words a refusal says
 // SO1 (2026-10-28 — opus5-changes/2026-10-28-save-outputs/BRIEF.md; Daniel: "also there should be a way to manually save
@@ -20,8 +21,13 @@
 // -1 = the whole post). Its ADDRESS everywhere the user / the agent sees it is `<post id>#<n>`, n 1-BASED (pictureRef ↔
 // readPictureRef — the one mapping). The tree counts (post, picture) as a target (`p:<id>:<index>`), the list groups by
 // it (SavedEntry.slide), the bodies take `<id>#<n>` in the same `ids` list.
+// LT1 (2026-11-04 — opus5-changes/2026-11-04-load-time/BRIEF.md; Daniel: "when I go to saved … it takes a lot of time to
+// load … it should be instant"): the list comes in PAGES (readListQuery's `offset` + `limit`, LIST_PAGE by default) —
+// `windowedList` names the reads whose window the pointers alone decide (`savedOrder` / `savedOutputOrder` — the
+// "saved" order before any item is read), `leanMedia` the media fields a list entry carries, `appendSavedPage` how the
+// page joins the next page to the loaded ones.
 
-import type { TrendingItem } from "@/lib/trending/types";
+import type { TrendingItem, TrendingMedia } from "@/lib/trending/types";
 import { isVideoJob, rowToJob, type GenRow } from "@/lib/jobs";
 import { lengthOf } from "@/components/feed/jobsView";
 
@@ -55,7 +61,7 @@ export const SAVED_COPY = {
   sortLength: "Length",
   searchPlaceholder: "Handle, caption or note",
   search: "Search",
-  emptyAll: "Save reels from Trending into folders of your own. Nothing is copied twice.",
+  emptyAll: "Save reels from Trending Hub into folders of your own. Nothing is copied twice.",
   emptyFolder: "Nothing in this folder yet.",
   emptyFilter: "Nothing matches",
   setup: "Saved is being set up",
@@ -88,9 +94,9 @@ export const SAVED_COPY = {
   /** `n` = the folder's saves (both kinds); `outputs` = how many of them are outputs (SO1) */
   deleteConfirm: (name: string, n: number, outputs = 0) =>
     n > 0 && outputs > 0
-      ? `Delete “${name}”? Its ${n.toLocaleString("en-US")} ${n === 1 ? "save leaves" : "saves leave"} Saved — nothing is deleted (reels stay on Trending, outputs in the Feed).`
+      ? `Delete “${name}”? Its ${n.toLocaleString("en-US")} ${n === 1 ? "save leaves" : "saves leave"} Saved — nothing is deleted (reels stay on Trending Hub, outputs in the Feed).`
       : n > 0
-        ? `Delete “${name}”? Its ${n.toLocaleString("en-US")} saved ${n === 1 ? "reel leaves" : "reels leave"} Saved — ${n === 1 ? "the reel stays" : "the reels stay"} on Trending.`
+        ? `Delete “${name}”? Its ${n.toLocaleString("en-US")} saved ${n === 1 ? "reel leaves" : "reels leave"} Saved — ${n === 1 ? "the reel stays" : "the reels stay"} on Trending Hub.`
         : `Delete “${name}”?`,
   dragHint: "Drag a reel onto a folder to move it",
   // PI1: the picker's switch on a post's slide (the Type filter's seg look) and a picture entry's Info row
@@ -396,13 +402,18 @@ export function findByPath(rows: readonly SavedFolderRow[], names: readonly stri
 }
 
 // ── the list ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** the pointers newest first, then their id (groupSaves, groupOutputs and LT1's savedOrder / savedOutputOrder — one order) */
+const newestSave = (a: SaveRow, b: SaveRow) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id);
+/** the "saved" sort's comparison (sortEntries / sortOutputs and LT1's window orders): the newest save first, then the id */
+const savedCmp = (atA: string, idA: string, atB: string, idB: string) => (-Date.parse(atA) || 0) - (-Date.parse(atB) || 0) || idA.localeCompare(idB);
+
 /** the saves in scope → one entry per reel still in the store (its saves newest first); `folders` names each save's
  *  folder. An item the store no longer answers is left out (the pointer stays — Daniel: originals are sacred). PI1: one
  *  entry per TARGET — a post and one of its pictures are two entries (`slide` 0-based; null = the whole post); a picture
  *  the post no longer has (a re-scrape with fewer) is left out the same way. */
 export function groupSaves(saves: readonly SaveRow[], items: ReadonlyMap<string, TrendingItem>, folders: readonly SavedFolderRow[]): SavedEntry[] {
   const by = new Map<string, { id: string; slide: number | null; refs: SaveRef[] }>();
-  const sorted = [...saves].sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
+  const sorted = [...saves].sort(newestSave);
   for (const s of sorted) {
     if (!s.item_id || !items.has(s.item_id)) continue;
     const slide = (s.media_index ?? -1) >= 0 ? s.media_index : null;
@@ -420,7 +431,7 @@ export function groupSaves(saves: readonly SaveRow[], items: ReadonlyMap<string,
  *  first). A row left out (archived, or in Trash) keeps its pointer — Restore shows it again. */
 export function groupOutputs(saves: readonly SaveRow[], rows: ReadonlyMap<string, GenRow & { trashed_at?: string | null }>, folders: readonly SavedFolderRow[]): SavedOutput[] {
   const by = new Map<string, SaveRef[]>();
-  const sorted = [...saves].sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
+  const sorted = [...saves].sort(newestSave);
   for (const s of sorted) {
     const g = s.item_id ? null : s.generation_id;
     const r = g ? rows.get(g) : undefined;
@@ -487,20 +498,86 @@ export function filterOutputs(outputs: readonly SavedOutput[], f: Pick<SavedFilt
 /** SO1: saved newest (default) · posted newest (the row's created_at) · length (a video's seconds, a picture 0); ties by
  *  the row's id */
 export function sortOutputs(outputs: readonly SavedOutput[], sort: SavedSort): SavedOutput[] {
-  const key = (o: SavedOutput): number => (sort === "posted" ? -Date.parse(o.row.created_at) || 0 : sort === "length" ? -outputSecondsOf(o.row) : -Date.parse(o.saved_at) || 0);
+  if (sort === "saved") return [...outputs].sort((a, b) => savedCmp(a.saved_at, a.row.id, b.saved_at, b.row.id));
+  const key = (o: SavedOutput): number => (sort === "posted" ? -Date.parse(o.row.created_at) || 0 : -outputSecondsOf(o.row));
   return [...outputs].sort((a, b) => key(a) - key(b) || a.row.id.localeCompare(b.row.id));
 }
 
 /** saved newest (default) · posted newest · length (longest first); ties by the item's id (PI1: the entry's id — a post
  *  before its pictures) */
 export function sortEntries(entries: readonly SavedEntry[], sort: SavedSort): SavedEntry[] {
-  const key = (e: SavedEntry): [number, string] =>
-    sort === "posted" ? [-Date.parse(e.item.created_at) || 0, entryIdOf(e)] : sort === "length" ? [-secondsOf(e), entryIdOf(e)] : [-Date.parse(e.saved_at) || 0, entryIdOf(e)];
+  if (sort === "saved") return [...entries].sort((a, b) => savedCmp(a.saved_at, entryIdOf(a), b.saved_at, entryIdOf(b)));
+  const key = (e: SavedEntry): [number, string] => (sort === "posted" ? [-Date.parse(e.item.created_at) || 0, entryIdOf(e)] : [-secondsOf(e), entryIdOf(e)]);
   return [...entries].sort((a, b) => {
     const [x, i] = key(a);
     const [y, j] = key(b);
     return x - y || i.localeCompare(j);
   });
+}
+
+// ── LT1: the pages ───────────────────────────────────────────────────────────────────────────────────────────────────
+/** a list read whose window the POINTERS alone decide — sort "saved", no Type / Character / search (the Saved tab's every
+ *  read; the MCP's list_saved without a filter): its order is the saves' own, so store.listSaved takes the page from
+ *  them and reads only that page's items / rows. Any other sort or filter needs the items' fields (posted, length, the
+ *  type, the handle / caption) or the rows' (the outputs' character, prompt) — that read loads them all, then cuts. */
+export const windowedList = (f: Pick<SavedFilters, "type" | "character" | "q">, sort: SavedSort): boolean => sort === "saved" && !f.type && !f.character && !lower(f.q ?? "");
+
+/** the reels' targets of these pointers in the "saved" order (sortEntries' — the newest save first, then the entry's
+ *  id), BEFORE any item is read: `key` = targetOf, `id` the post / reel, `slide` 0-based (null = the whole post). The
+ *  entries a window of it makes keep this order; a target whose item the store no longer answers drops out of its page. */
+export function savedOrder(saves: readonly SaveRow[]): { key: string; id: string; slide: number | null }[] {
+  const by = new Map<string, { key: string; id: string; slide: number | null; at: string; ref: string }>();
+  for (const s of [...saves].sort(newestSave)) {
+    if (!s.item_id) continue;
+    const key = targetOf(s)!;
+    if (by.has(key)) continue;
+    const slide = (s.media_index ?? -1) >= 0 ? s.media_index : null;
+    by.set(key, { key, id: s.item_id, slide, at: s.created_at, ref: refOf(s.item_id, slide ?? -1) });
+  }
+  return [...by.values()].sort((a, b) => savedCmp(a.at, a.ref, b.at, b.ref)).map(({ key, id, slide }) => ({ key, id, slide }));
+}
+/** the outputs' generation ids among these pointers that a folder shows (`live` — the user's, not archived, not in Trash)
+ *  in sortOutputs' "saved" order (the newest save first, then the row's id) */
+export function savedOutputOrder(saves: readonly SaveRow[], live: ReadonlySet<string>): string[] {
+  const at = new Map<string, string>();
+  for (const s of [...saves].sort(newestSave)) {
+    const g = s.item_id ? null : s.generation_id;
+    if (g && live.has(g) && !at.has(g)) at.set(g, s.created_at);
+  }
+  return [...at.entries()].sort(([ga, a], [gb, b]) => savedCmp(a, ga, b, gb)).map(([g]) => g);
+}
+
+/** a media entry as the list answers it — the fields the Saved tab reads: the tile (`kind`, `url`, `poster_url`, its
+ *  corner's `duration_seconds`), the lightbox (`width` × `height` = the stage's shape, `duration_seconds`, `bytes` = the
+ *  Download row's "MP4 · 13.4 MB") and the Length sort (`duration_seconds`). `content_type` (and anything else) stays out. */
+export type LeanMedia = Pick<TrendingMedia, "kind" | "url" | "poster_url" | "width" | "height" | "duration_seconds" | "bytes">;
+/** the item with its media entries lean (every entry kept — a carousel's slide count is `media.length`; nothing else of
+ *  the item changes). Applied once, in store.listSaved, to the answer — the store's own reads keep the full item. The
+ *  type says TrendingMedia: no Saved reader asks for `content_type` (LeanMedia names what is there). */
+export function leanMedia<T extends Pick<TrendingItem, "media">>(item: T): T {
+  const media: LeanMedia[] = item.media.map((m) => ({ kind: m.kind, url: m.url, poster_url: m.poster_url, width: m.width, height: m.height, duration_seconds: m.duration_seconds, bytes: m.bytes }));
+  return { ...item, media: media as TrendingMedia[] };
+}
+
+/** one page of GET /api/saved/items as the Saved tab keeps it (the loaded pages = one answer: offset 0, `limit` = the
+ *  window loaded so far) */
+export type SavedPageAnswer = { entries: SavedEntry[]; outputs?: SavedOutput[]; total: number; offset: number; limit: number; has_more: boolean; entry_total: number; output_total: number };
+/** the next page joined to the loaded ones — only when it starts where they end (else null: a page read before a re-read,
+ *  dropped); an entry / an output already there is not added twice; the counts and `has_more` are the newer page's */
+export function appendSavedPage<A extends SavedPageAnswer>(a: A, b: SavedPageAnswer): A | null {
+  if (b.offset !== a.offset + a.limit) return null;
+  const seen = new Set(a.entries.map(entryIdOf));
+  const seenOut = new Set((a.outputs ?? []).map((o) => o.row.id));
+  return {
+    ...a,
+    entries: [...a.entries, ...b.entries.filter((e) => !seen.has(entryIdOf(e)))],
+    outputs: [...(a.outputs ?? []), ...(b.outputs ?? []).filter((o) => !seenOut.has(o.row.id))],
+    limit: a.limit + b.limit,
+    has_more: b.has_more,
+    total: b.total,
+    entry_total: b.entry_total,
+    output_total: b.output_total,
+  };
 }
 
 // ── the URL ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -630,16 +707,21 @@ export function readUnsaveBody(b: unknown): Read<{ folder_id: string | null; ids
   if ("error" in t) return t;
   return { ok: { folder_id: b.folder_id ? String(b.folder_id).toLowerCase() : null, ...t.ok } };
 }
-/** GET /api/saved/items?folder=&recursive=1&type=&character=&sort=&q=&limit= */
+/** GET /api/saved/items?folder=&recursive=1&type=&character=&sort=&q=&offset=&limit= — LT1: a page: `offset` ≥ 0
+ *  (default 0), `limit` 1–LIST_MAX (default LIST_PAGE — was LIST_MAX) */
 export const LIST_MAX = 1000;
-export function readListQuery(sp: URLSearchParams): { folder: string | null; recursive: boolean; filters: SavedFilters; limit: number } {
+/** LT1: one page of the Saved tab (the route's default `limit`) */
+export const LIST_PAGE = 60;
+export function readListQuery(sp: URLSearchParams): { folder: string | null; recursive: boolean; filters: SavedFilters; offset: number; limit: number } {
   const u = readSavedUrl(sp);
   const r = sp.get("recursive");
   const limit = Number(sp.get("limit"));
+  const offset = Number(sp.get("offset"));
   return {
     folder: u.folder,
     recursive: r === "1" || r === "true",
     filters: { type: u.type, character: u.character, sort: u.sort, q: u.q },
-    limit: Number.isInteger(limit) && limit >= 1 ? Math.min(limit, LIST_MAX) : LIST_MAX,
+    offset: Number.isSafeInteger(offset) && offset > 0 ? offset : 0,
+    limit: Number.isInteger(limit) && limit >= 1 ? Math.min(limit, LIST_MAX) : LIST_PAGE,
   };
 }

@@ -46,7 +46,8 @@ export const GROUP_LABEL: Record<GroupKey | "recent" | "suggest", string> = {
   characters: "Characters",
   workflows: "Workflows",
   models: "Models",
-  trending: "Trending",
+  // LT1 (2026-11-04, Daniel: "rename the trending to 'Trending Hub'"): the group of the page's profiles and tags
+  trending: "Trending Hub",
   /** not drawn (CHANGES §2 "Open": "Matches in notes and prompt text: no group") */
   text: "In notes and prompts",
   recent: SEARCH_COPY.recent,

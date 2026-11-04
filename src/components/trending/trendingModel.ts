@@ -26,7 +26,8 @@ import { HUB_NO_CONNECTION, isHubNoConnection } from "@/lib/trending/hubCalls";
 
 // ── copy (verbatim from CHANGES; the few words it does not draw are marked "not drawn") ─────────────────────────────
 export const TR_COPY = {
-  trending: "Trending",
+  // LT1 (2026-11-04, Daniel: "rename the trending to 'Trending Hub'"): the page's name — the header's first segment
+  trending: "Trending Hub",
   profiles: "Profiles",
   views: "Trending or profiles",
   // the row's controls (§1 "Header row 2")
@@ -121,7 +122,7 @@ export const TR_COPY = {
   // Account types (AT1, 2026-10-16 — opus5-changes/2026-10-16-account-types/BRIEF.md §3; the agency's spec
   // docs/agency/ACCOUNT_TYPES_SPEC_2026-10-16.md "UI to build"; no designer round — Daniel's call)
   accountTypes: "Account types",
-  viewsAll: "Trending, profiles or account types",
+  viewsAll: "Trending Hub, profiles or account types",
   /** the meta line: "21 account types · 96 accounts" */
   typesMeta: (types: number, accounts: number) =>
     `${types.toLocaleString("en-US")} account ${types === 1 ? "type" : "types"} · ${accounts.toLocaleString("en-US")} ${accounts === 1 ? "account" : "accounts"}`,
@@ -415,7 +416,7 @@ export function lbItemOf(r: ReelRow, tagName: (slug: string) => string = (s) => 
     ratio: "9:16",
     id: r.item.id,
     name: r.item.author_handle,
-    sub: slides > 1 ? `On Trending · ${slide + 1}/${slides}` : "On Trending",
+    sub: slides > 1 ? `On Trending Hub · ${slide + 1}/${slides}` : "On Trending Hub",
     seconds: m?.duration_seconds ?? 0,
     sources: [],
     info,

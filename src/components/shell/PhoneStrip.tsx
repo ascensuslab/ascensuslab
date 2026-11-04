@@ -60,11 +60,11 @@ export function rootTitleOf(dest: StripDest | null): ReactNode {
   if (dest === "feed" || dest === "trending" || dest === "saved") {
     return (
       <Segmented
-        label="Feed, Trending or Saved"
+        label="Feed, Trending Hub or Saved"
         value={dest}
         items={[
           { key: "feed", label: "Feed", href: "/feed" },
-          { key: "trending", label: "Trending", href: "/trending" },
+          { key: "trending", label: "Trending Hub", href: "/trending" },
           { key: "saved", label: "Saved", href: "/saved" },
         ]}
       />

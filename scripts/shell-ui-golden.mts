@@ -113,9 +113,9 @@ const tabsOf = (html: string) =>
 
 // ── B · the strip ────────────────────────────────────────────────────────────────────────────────────────────────────
 {
-  // round 11 (SR1, 2026-10-31 — CHANGES §1.1) REPIN: Workflows last
+  // round 11 (SR1, 2026-10-31 — CHANGES §1.1) REPIN: Workflows last; LT1 (2026-11-04, Daniel) REPIN: "Trending Hub"
   check("the eight tabs, in order (round 10 §1: the Studio next to Feed; no Agent; SV1: Saved after Trending; round 11: Workflows last)", STRIP_TABS.map((t) => [t.label, t.href]), [
-    ["Feed", "/feed"], ["Studio", "/studio"], ["Playground", "/playground"], ["Characters", "/characters"], ["Trending", "/trending"], ["Saved", "/saved"], ["History", "/history"], ["Workflows", "/workflows"],
+    ["Feed", "/feed"], ["Studio", "/studio"], ["Playground", "/playground"], ["Characters", "/characters"], ["Trending Hub", "/trending"], ["Saved", "/saved"], ["History", "/history"], ["Workflows", "/workflows"],
   ]);
   const base = { name: "daniel", running: 0 };
   // the lit tab per route, through destOf
@@ -126,7 +126,8 @@ const tabsOf = (html: string) =>
     perRoute[r] = lit.length === 1 ? lit[0] : lit.length === 0 ? null : lit.join("+");
   }
   check("one tab lit per route (class on + aria-current), none on / · /bulk · /credits", perRoute, {
-    "/feed": "Feed", "/studio": "Studio", "/workflows": "Workflows", "/models": "Playground", "/characters": "Characters", "/trending": "Trending", "/saved": "Saved", "/history": "History",
+    // LT1 REPIN: "Trending Hub"
+    "/feed": "Feed", "/studio": "Studio", "/workflows": "Workflows", "/models": "Playground", "/characters": "Characters", "/trending": "Trending Hub", "/saved": "Saved", "/history": "History",
     "/runs/x": "History", "/reviews": "History", "/agent": "History", "/": null, "/bulk": null, "/credits": null,
   });
   const feed = render("strip feed", StripView, { ...base, active: "feed" });
@@ -229,9 +230,10 @@ const GROUPS: Group[] = [
   // the switch slot: the route's defaults
   const feedSw = strip(rootTitleOf("feed"));
   const segOf = (html: string) => [...html.matchAll(/<a ([^>]*)>([^<]*)<\/a>/g)].map((m) => [m[2], /href="([^"]+)"/.exec(m[1])?.[1], /aria-current="page"/.test(m[1])]);
-  check("phone strip: the Feed | Trending | Saved switch on /feed (SV1)", [/<nav class="hl-segc s32" aria-label="Feed, Trending or Saved">/.test(feedSw), segOf(feedSw).filter((x) => x[1] === "/feed" || x[1] === "/trending" || x[1] === "/saved")], [true, [["Feed", "/feed", true], ["Trending", "/trending", false], ["Saved", "/saved", false]]]);
+  // LT1 REPIN (2026-11-04): "Trending Hub" — the segment and the switch's accessible name
+  check("phone strip: the Feed | Trending | Saved switch on /feed (SV1)", [/<nav class="hl-segc s32" aria-label="Feed, Trending Hub or Saved">/.test(feedSw), segOf(feedSw).filter((x) => x[1] === "/feed" || x[1] === "/trending" || x[1] === "/saved")], [true, [["Feed", "/feed", true], ["Trending Hub", "/trending", false], ["Saved", "/saved", false]]]);
   const trSw = strip(rootTitleOf("trending"));
-  check("phone strip: Trending lit on /trending", segOf(trSw).filter((x) => x[2]).map((x) => x[0]), ["Trending"]);
+  check("phone strip: Trending lit on /trending", segOf(trSw).filter((x) => x[2]).map((x) => x[0]), ["Trending Hub"]);
   const svSw = strip(rootTitleOf("saved"));
   check("phone strip: Saved lit on /saved — the same switch (SV1)", [segOf(svSw).filter((x) => x[2]).map((x) => x[0]), segOf(svSw).length], [["Saved"], 3]);
   const wfSw = strip(rootTitleOf("playground"));

@@ -41,6 +41,8 @@ span.svd-cv{cursor:default}
    the Feed's tiles */
 .svd-outs{display:flex;flex-direction:column}
 .fd-head.svd-outh{height:28px;box-sizing:border-box;flex-direction:row;align-items:center;gap:5px;padding:0 14px}
+/* LT1: the next page's sentinel (1 px, under the reels or the outputs — SavedPage's IntersectionObserver watches it) */
+.svd-more{height:1px;flex:none}
 
 /* header row 1: Saved / Anna / walking reels · the meta */
 .svd-crumb{display:flex;align-items:center;gap:6px;min-width:0;font-size:15px;font-weight:600;white-space:nowrap}

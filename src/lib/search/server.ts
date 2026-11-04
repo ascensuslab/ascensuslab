@@ -77,8 +77,10 @@ export type SearchOptions = {
   group?: GroupKey | null;
 };
 
+// LT1 (2026-11-04): `item_count` = phase-bx's computed field (History's RUN_COLS — useHistoryRuns.ts — in step): a batch's
+// item count, null = a single run; was `items`, the whole array
 const RUN_COLS =
-  "id, status, workflow_id, workflow_slug, name:definition->>name, items, error, cost, characterId:inputs->>characterId, params, created_at, started_at";
+  "id, status, workflow_id, workflow_slug, name:definition->>name, item_count, error, cost, characterId:inputs->>characterId, params, created_at, started_at";
 const KID_COLS = "id, parent_run_id, item_index, status, error";
 const GEN_COLS =
   "id, status, image_urls, error, created_at, run_id:params->workflow->>runId, w:params->width, h:params->height, kind:params->run->>kind, ratio:params->run->inputs->>ratio";
@@ -157,7 +159,7 @@ function wfRunOf(r: Obj): WfRunLite {
     workflow_id: (r.workflow_id as string | null) ?? null,
     workflow_slug: (r.workflow_slug as string | null) ?? null,
     name: (r.name as string | null) ?? null,
-    items: Array.isArray(r.items) ? (r.items as unknown[]) : null,
+    itemCount: typeof r.item_count === "number" ? r.item_count : null,
     error: (r.error as string | null) ?? null,
     cost: isObj(r.cost) ? r.cost : null,
     characterId: str(r.characterId) || str(p.characterId) || null,
@@ -167,12 +169,12 @@ function wfRunOf(r: Obj): WfRunLite {
 }
 async function histRuns(admin: SupabaseClient, userId: string, runs: readonly WfRunLite[], idx: CharacterIndex): Promise<HistRun[]> {
   if (!runs.length) return [];
-  const batchIds = runs.filter((r) => r.items).map((r) => r.id);
+  const batchIds = runs.filter((r) => r.itemCount !== null).map((r) => r.id);
   const kids: KidLite[] = [];
   for (const ids of chunks(batchIds, 60)) {
     kids.push(...(await rows<KidLite>(admin.from("workflow_runs").select(KID_COLS).eq("user_id", userId).in("parent_run_id", ids).order("item_index", { ascending: true }).limit(5000))));
   }
-  const owners = [...runs.filter((r) => !r.items).map((r) => r.id), ...kids.map((k) => k.id)];
+  const owners = [...runs.filter((r) => r.itemCount === null).map((r) => r.id), ...kids.map((k) => k.id)];
   const gens: WfGenLite[] = [];
   for (const ids of chunks(owners, 120)) {
     gens.push(

@@ -20,6 +20,8 @@
 //   TR (slice AR5, 2026-10-24) "in Trash": History lists every row the owner moved out of the Feed; a run holding one wears
 //      the chip — "in Trash" (a run of one), "{n} in Trash" (of several); withTrashed counts the run's rows among the
 //      owner's trashed ids; the List / Board / Strips / phone rows draw it after the result words; none → no chip
+//   LT (slice LT1, 2026-11-04) the runs list without `items`: a batch is its item COUNT (phase-bx's computed field
+//      `item_count(workflow_runs)` — null = a single run); the hook selects `item_count`, never the array
 //   npm run history:ui-golden        (exit 0 = N/N OK)
 process.env.TZ = "UTC"; // the day sections and "21:40" are the viewer's local time: pinned for the golden
 import { createElement as h, type ReactElement } from "react";
@@ -114,7 +116,8 @@ const wf = (over: Partial<WfRunLite>): WfRunLite => ({
   workflow_id: "a1b2c3d4-0000-4000-8000-00000000000a",
   workflow_slug: null,
   name: "Wan 3.0 · one call",
-  items: null,
+  // LT1 repin (2026-11-04): a batch is its item COUNT (phase-bx's computed field item_count) — was the `items` array
+  itemCount: null,
   error: null,
   cost: { paidUsd: 0, llmUsd: 0, estimatedUsd: 0 },
   characterId: ELENA,
@@ -128,10 +131,10 @@ const gen = (run: string, i: number, status = "completed", url: string | null = 
 // fde5: 28 clips, items 5 and 21 failed, $19.84 (the designer's real batch)
 const fdeKids = Array.from({ length: 28 }, (_, i) => kid(FDE5, i, i === 4 || i === 20 ? "failed" : "done", i === 4 || i === 20 ? 'Step "video": Ran out of time sending the files; nothing was generated.' : null));
 const fdeGens = fdeKids.filter((k) => k.status === "done").map((k) => ({ ...gen(k.id, k.item_index!), image_urls: [OUT(FDE5, k.item_index!)] }));
-const fde5 = runFromWorkflow(wf({ items: Array.from({ length: 28 }, () => ({})), cost: { paidUsd: 19.6, llmUsd: 0.24 } }), fdeKids, fdeGens, IDX);
+const fde5 = runFromWorkflow(wf({ itemCount: 28, cost: { paidUsd: 19.6, llmUsd: 0.24 } }), fdeKids, fdeGens, IDX);
 // c1e4: running, 1 of 3
 const c1e4 = runFromWorkflow(
-  wf({ id: C1E4, status: "running", name: "Video · Wan 3.0", workflow_id: null, workflow_slug: "builtin:video", items: [{}, {}, {}], cost: { paidUsd: 0.76, llmUsd: 0 }, created_at: "2026-10-08T21:13:00Z", started_at: "2026-10-08T21:13:00Z" }),
+  wf({ id: C1E4, status: "running", name: "Video · Wan 3.0", workflow_id: null, workflow_slug: "builtin:video", itemCount: 3, cost: { paidUsd: 0.76, llmUsd: 0 }, created_at: "2026-10-08T21:13:00Z", started_at: "2026-10-08T21:13:00Z" }),
   [kid(C1E4, 0, "done"), kid(C1E4, 1, "running")],
   [{ ...gen(`${C1E4.slice(0, 8)}-kid-0`, 0), image_urls: [OUT(C1E4, 0)] }],
   IDX,
@@ -419,6 +422,21 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
     /hh-lay|hp-lay|useStripTools|className="dv"/.test(page),
   ], [true, false]);
   check("VT2 the css: the title row's divider and the old buttons gone; the foot 68 (desktop) / 72 (the phone)", [/\.hh-lay|\.hp-lay|\.hh-title \.dv/.test(css), css.includes(".hh-page{position:absolute;inset:0;overflow:auto;padding:0 0 68px;"), css.includes("scrollbar-width:none;padding-bottom:72px;box-sizing:border-box}")], [false, true, true]);
+}
+
+// ── LT1 (2026-11-04 — opus5-changes/2026-11-04-load-time/BRIEF.md §B): the runs list reads a batch's COUNT ──
+{
+  const { readFileSync } = await import("node:fs");
+  const hook = readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
+  const cols = /const RUN_COLS =\s*"([^"]*)"/.exec(hook)?.[1].split(",").map((c) => c.trim()) ?? [];
+  const empty = runFromWorkflow(wf({ id: "aaaa0000-6666-4000-8000-00000000000b", itemCount: 0, status: "queued" }), [], [], IDX);
+  const one = runFromWorkflow(wf({ id: "aaaa0000-6666-4000-8000-00000000000c", itemCount: null }), [], [gen("aaaa0000-6666-4000-8000-00000000000c", 1)], IDX);
+  check("LT1 a batch = itemCount not null (0 too: a batch of none, as an empty `items` array read); null = a single run; the children count when more", [
+    empty.items, empty.tiles.length, one.items, fde5.items, c1e4.items, runFromWorkflow(wf({ itemCount: 2 }), fdeKids, fdeGens, IDX).items,
+  ], [0, 0, 1, 28, 3, 28]);
+  check("LT1 the hook selects the computed field item_count (never the items array) and reads it as a number", [
+    cols.includes("item_count"), cols.includes("items"), hook.includes('itemCount: typeof r.item_count === "number" ? r.item_count : null,'), /runs\.filter\(\(r\) => r\.itemCount !== null\)/.test(hook),
+  ], [true, false, true, true]);
 }
 
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);

@@ -271,7 +271,8 @@ check("(d) Info rows, each a field", lb.info, [
   { label: "Status", value: "recreated in run fde5, for Elena/Valentine" },
   { label: "Tags", value: "#grwm #gymtok #ootd" },
 ]);
-check("(d) the item: the reel id, @handle, On Trending, the original, 9:16", [lb.id, lb.name, lb.sub, lb.url, lb.ratio, lb.video, lb.seconds, lb.link], ["profile:instagram:DPx3kQ2jA7b", "@lena.moves", "On Trending", "https://cdn.agency.example/r.mp4", "9:16", true, 12, null]);
+// LT1 REPIN (2026-11-04, Daniel: "rename the trending to 'Trending Hub'"): the second line names the page
+check("(d) the item: the reel id, @handle, On Trending, the original, 9:16", [lb.id, lb.name, lb.sub, lb.url, lb.ratio, lb.video, lb.seconds, lb.link], ["profile:instagram:DPx3kQ2jA7b", "@lena.moves", "On Trending Hub", "https://cdn.agency.example/r.mp4", "9:16", true, 12, null]);
 check("(d) the reel's poster rides on the item (no mp4 probe in the strips)", lb.poster, "https://cdn.agency.example/r.jpg");
 check("(d) the Platform row carries the logo for the phone", [lb.info[0].glyph?.startsWith("M7 3h10"), lbItemOf(rows[3]).info[0].glyph], [true, undefined]);
 check("(d) the phone caption", lb.caption, { glyph: lb.info[0].glyph, platform: "Instagram", handle: "@lena.moves", views: "4.1M", avatar: "https://storage.realstagram.ai/e.jpg", status: "recreated in run fde5, for Elena/Valentine" });
@@ -372,7 +373,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   const car = { ...rows[0], item: { ...rows[0].item, id: "car-1", type: "carousel" as const, media: [rows[0].item.media[0], rows[0].item.media[0]] } };
   check("(g) the defaults ask for reels", TR_DEFAULTS.type, "reel");
   check("(g) reels only by default; Carousels → the carousel alone", [filterRows([...rows, car], F({ status: "all" }), null).every((r) => r.item.type === "reel"), filterRows([...rows, car], F({ type: "carousel", status: "all" }), null).map((r) => r.item.id)], [true, ["car-1"]]);
-  check("(g) a carousel in the lightbox: one item per slide (key id#n past the first, the slide in the sub)", [lbItemOf(car).key, lbItemOf(car).sub, lbItemOf(car, (x) => x, 1).key, lbItemOf(car, (x) => x, 1).sub], ["car-1", "On Trending · 1/2", "car-1#1", "On Trending · 2/2"]);
+  check("(g) a carousel in the lightbox: one item per slide (key id#n past the first, the slide in the sub)", [lbItemOf(car).key, lbItemOf(car).sub, lbItemOf(car, (x) => x, 1).key, lbItemOf(car, (x) => x, 1).sub], ["car-1", "On Trending Hub · 1/2", "car-1#1", "On Trending Hub · 2/2"]); // LT1 REPIN: "Trending Hub"
 }
 
 // (k) Select mode and the set bar (H3)
@@ -1100,6 +1101,14 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(r) Saved: ActionSetBar + the phone's PhoneActionBar, the panel (src saved); no set Copy sheet, no price, no Queued toast", [
     /<ActionSetBar\s/.test(sp), /<PhoneActionBar\s/.test(sp), /<StudioPanel\s+shape=\{shape\}\s+src="saved"/.test(sp), /<CopySheet|useSetPrice|QueuedToast|onQueued/.test(sp), sp.includes('import "@/components/trending/panel/panel.css";'),
   ], [true, true, true, false, true]);
+}
+
+// ── LT1 (2026-11-04, Daniel: "rename the trending to 'Trending Hub'"): the page's NAME, wherever a user reads it ──
+{
+  const { LB_COPY, lbMetaOf } = await import("@/components/lightbox/lightboxModel");
+  check("LT1 the page's name: the header's first segment + its group's name, the lightbox's meta and second line; the view words inside a sentence unchanged", [
+    TR_COPY.trending, TR_COPY.viewsAll, LB_COPY.trending, LB_COPY.onTrending, lbMetaOf({ name: "@lena.moves", ratio: "9:16" }, 2, 40, "trending"), TR_COPY.profiles, TR_COPY.reels,
+  ], ["Trending Hub", "Trending Hub, profiles or account types", "Trending Hub", "On Trending Hub", "Trending Hub · 9:16 · 3 / 40", "Profiles", "Reels"]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

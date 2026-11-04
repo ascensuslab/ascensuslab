@@ -33,6 +33,13 @@
 //       untouched); the query shapes (saves per kind, the outputs' upsert, ownRows, Restore's folder-scoped delete); the
 //       views (the pane's outputs count, the picker's n); the wiring (the lightboxes, the Feed's set bar, Made with, the
 //       Saved page's Outputs block, its one Select mode, its second lightbox)
+//   (n) LT1 (2026-11-04 — opus5-changes/2026-11-04-load-time/BRIEF.md §A) the pages: leanMedia (the seven fields the tab
+//       reads, every entry kept, an image entry, a null poster, the store's item untouched); the query's offset / the
+//       default limit 120; over a recording memory: the default open reads ONLY its page's items (≤ 120), a search / a
+//       sort / a type reads every one; offset / limit / has_more / total on the answer; 3 pages of 50 over 130 (none
+//       twice, none missing, the full read's order); the outputs paged the same way (only the page's rows read in full,
+//       one in Trash out of the order and the count); a reel the store lost drops out of its page; appendSavedPage; the
+//       wiring (the route's offset, the page's sentinel / its re-read window / the rest for a filter or Select all)
 //                                                                       npm run saved:golden   (exit 0 = N/N OK)
 globalThis.fetch = (async (input: unknown) => {
   throw new Error(`the golden tried the network: ${String(input).slice(0, 80)}`);
@@ -236,12 +243,13 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     { ok: { from: F, to: G, ids: ["a"], generation_ids: [] } }, { error: M.SAVED_ERR.sameFolder }, { error: "Send { from, to, ids[] and / or generation_ids[] } (folder ids)." },
     { ok: { folder_id: null, ids: ["a"], generation_ids: [] } }, { ok: { folder_id: F, ids: ["a"], generation_ids: [] } }, { error: "Send { folder_id (null = every folder), ids[] and / or generation_ids[] }." },
   ]);
+  // LT1 repin (2026-11-04): the query answers `offset` too (0 here — section (n) pins it and the default limit 120)
   check("(h) the list query: folder, recursive, the filters, the limit (≤ 1000)", [
     M.readListQuery(new URLSearchParams(`folder=${F}&recursive=1&type=carousel&character=${ELENA}&sort=length&q=rain&limit=50`)),
     M.readListQuery(new URLSearchParams("folder=x&type=video&sort=nope&limit=5000")),
   ], [
-    { folder: F, recursive: true, filters: { type: "carousel", character: ELENA, sort: "length", q: "rain" }, limit: 50 },
-    { folder: null, recursive: false, filters: { type: null, character: null, sort: "saved", q: "" }, limit: 1000 },
+    { folder: F, recursive: true, filters: { type: "carousel", character: ELENA, sort: "length", q: "rain" }, offset: 0, limit: 50 },
+    { folder: null, recursive: false, filters: { type: null, character: null, sort: "saved", q: "" }, offset: 0, limit: 1000 },
   ]);
 }
 
@@ -268,8 +276,9 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(i) canNest: under level 4 only", [V.canNest({ level: 3 }), V.canNest({ level: 4 }), V.canNest(null)], [true, false, true]);
   check("(i) a set's For: the one they share, else the page's Character", [V.saveCharacterOf([ELENA, ELENA], ISA), V.saveCharacterOf([ELENA, ISA], ISA), V.saveCharacterOf([null, null], null), V.saveCharacterOf([], ELENA)], [ELENA, ISA, null, ELENA]);
   check("(i) the clip pickers' folder set includes the ancestors", V.folderSetOf(tree, ["b"]).sort(), ["a", "b"]);
+  // LT1 repin (2026-11-04, Daniel: "rename the trending to 'Trending Hub'"): the page's name in the empty words and Delete's
   check("(i) the words", [M.SAVED_COPY.meta(1, 1), M.SAVED_COPY.meta(12, 3), M.SAVED_COPY.savedTo("Anna / walking reels"), M.SAVED_COPY.emptyAll, M.SAVED_COPY.deleteConfirm("rain", 6)], [
-    "1 reel in 1 folder", "12 reels in 3 folders", "Saved to Anna / walking reels", "Save reels from Trending into folders of your own. Nothing is copied twice.", "Delete “rain”? Its 6 saved reels leave Saved — the reels stay on Trending.",
+    "1 reel in 1 folder", "12 reels in 3 folders", "Saved to Anna / walking reels", "Save reels from Trending Hub into folders of your own. Nothing is copied twice.", "Delete “rain”? Its 6 saved reels leave Saved — the reels stay on Trending Hub.",
   ]);
 }
 
@@ -564,8 +573,9 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(l) Delete's words and the refusal name the outputs (reels-only words unchanged)", [
     M.SAVED_COPY.deleteConfirm("best", 3, 1), M.SAVED_COPY.deleteConfirm("rain", 6), M.SAVED_ERR.notEmpty(3, 1), M.SAVED_ERR.notEmpty(2, 2), M.SAVED_ERR.notEmpty(2),
   ], [
-    "Delete “best”? Its 3 saves leave Saved — nothing is deleted (reels stay on Trending, outputs in the Feed).",
-    "Delete “rain”? Its 6 saved reels leave Saved — the reels stay on Trending.",
+    // LT1 repin: "Trending Hub" in Delete's words (SAVED_ERR — the routes' and the MCP's refusals — unchanged)
+    "Delete “best”? Its 3 saves leave Saved — nothing is deleted (reels stay on Trending Hub, outputs in the Feed).",
+    "Delete “rain”? Its 6 saved reels leave Saved — the reels stay on Trending Hub.",
     "That folder holds 2 saved reels and 1 saved output — remove them first, or delete with force (only the saves go; nothing is deleted).",
     "That folder holds 2 saved outputs — remove them first, or delete with force (only the saves go; nothing is deleted).",
     "That folder holds 2 saved reels — remove them first, or delete with force (the reels stay on Trending).",
@@ -995,6 +1005,117 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /slide \? \[whole \? slide\.post : pictureRef\(slide\.post, slide\.index\)\] : mode\.ids/.test(picker), /\{n > 1 && <span className="n">[^\n]*\n\s*\{sw\}\n\s*<\/div>/.test(picker),
   ], [true, true]);
   check("(m) the clip pickers skip a picture saved by itself (a Studio source from Saved: not in this slice)", /if \(typeof e\.slide === "number"\) continue;/.test(src("src/components/run/clipSources.ts")), true);
+}
+
+// ── (n) LT1 (2026-11-04): the pages ──────────────────────────────────────────────────────────────────────────────────
+{
+  const { MemTrash } = await import("./saved-memdb");
+  const { readFileSync } = await import("node:fs");
+  type Media = import("@/lib/trending/types").TrendingMedia;
+  const V0 = "https://storage.ascensuslab.com/trending/instagram/LEAN1/0.mp4";
+  const I1 = "https://storage.ascensuslab.com/trending/instagram/LEAN1/1.jpg";
+  const vid = { kind: "video", url: V0, poster_url: `${V0}.jpg`, width: 1080, height: 1920, duration_seconds: 12, bytes: 13_400_000, content_type: "video/mp4", extra: "agency" } as Media;
+  const pic: Media = { kind: "image", url: I1, poster_url: null, width: 1080, height: 1350, duration_seconds: null, bytes: null, content_type: "image/jpeg" };
+  const item = memItem("profile:instagram:LEAN1", { type: "carousel", media: [vid, pic] });
+  const lean = M.leanMedia(item);
+  const KEPT = ["kind", "url", "poster_url", "width", "height", "duration_seconds", "bytes"];
+  check("(n) leanMedia: every field dropped but the seven the tab reads (the tile, the lightbox's shape and size row, Length) — content_type and anything else out", lean.media.map((m) => Object.keys(m)), [KEPT, KEPT]);
+  check("(n) leanMedia: every entry kept (the slide count), an image entry, a null poster; the rest of the item as it was; the item given stays whole", [
+    lean.media.length, lean.media[1], JSON.stringify({ ...lean, media: [] }) === JSON.stringify({ ...item, media: [] }), item.media[0].content_type, (item.media[0] as Media & { extra?: string }).extra,
+  ], [2, { kind: "image", url: I1, poster_url: null, width: 1080, height: 1350, duration_seconds: null, bytes: null }, true, "video/mp4", "agency"]);
+
+  check("(n) the list query: offset (a whole number ≥ 0, else 0); the default limit LIST_PAGE 60, the cap LIST_MAX 1000", [
+    M.readListQuery(new URLSearchParams("offset=240&limit=120")), M.readListQuery(new URLSearchParams("")), M.readListQuery(new URLSearchParams("offset=-5")).offset, M.readListQuery(new URLSearchParams("offset=1.5")).offset,
+    M.readListQuery(new URLSearchParams("offset=x&limit=0")), M.LIST_PAGE, M.LIST_MAX,
+  ].map((x) => (typeof x === "object" ? [x.offset, x.limit] : x)), [[240, 120], [0, 60], 0, 0, [0, 60], 60, 1000]);
+  check("(n) windowedList: sort saved with no Type / Character / search only", [
+    M.windowedList({ type: null, character: null, q: "" }, "saved"), M.windowedList({ type: null, character: null, q: "   " }, "saved"), M.windowedList({ type: null, character: null, q: "" }, "posted"),
+    M.windowedList({ type: "reel", character: null, q: "" }, "saved"), M.windowedList({ type: null, character: ELENA, q: "" }, "saved"), M.windowedList({ type: null, character: null, q: "rain" }, "saved"),
+  ], [true, true, false, false, false, false]);
+
+  // a memory that records what is read: the items' ids, the rows read in full
+  class Rec extends MemSaved {
+    read: string[][] = [];
+    fullRows: string[][] = [];
+    async items(userId: string, ids: readonly string[]) {
+      this.read.push([...ids]);
+      return super.items(userId, ids);
+    }
+    async ownRows(userId: string, ids: readonly string[], lean = false) {
+      if (!lean) this.fullRows.push([...ids]);
+      return super.ownRows(userId, ids, lean);
+    }
+  }
+  const db = new Rec();
+  const F = await S.createFolder(db, U, "lt1", null);
+  const ids = Array.from({ length: 130 }, (_, i) => `profile:instagram:LT${String(i).padStart(3, "0")}`);
+  ids.forEach((id, i) => db.store.set(id, memItem(id, { created_at: `2026-09-${String(1 + (i % 28)).padStart(2, "0")}T10:00:00.000Z` })));
+  for (const id of ids) await S.saveItems(db, U, F.id, [id]); // one a second (the memory's clock): the last saved is the newest
+  db.read = [];
+  db.asked = [];
+  const p0 = await S.listSaved(db, U, null, { limit: 120 });
+  check("(n) the default open (sort saved, no filter) reads ONLY its page's items — one read of 120 ids; the page asks the copies of its reels only", [
+    db.read.map((r) => r.length), p0.entries.length, p0.entries[0].item.id, db.asked.length,
+  ], [[120], 120, ids[129], 120]);
+  check("(n) the answer: offset · limit · has_more · total · entry_total · output_total; the entries' media lean, the store's items whole", [
+    p0.offset, p0.limit, p0.has_more, p0.total, p0.entry_total, p0.output_total, Object.keys(p0.entries[0].item.media[0]), db.store.get(ids[129])!.media[0].content_type,
+  ], [0, 120, true, 130, 130, 0, KEPT, "video/mp4"]);
+  db.read = [];
+  const q = await S.listSaved(db, U, null, { limit: 120, filters: { q: "rain" } });
+  const posted = await S.listSaved(db, U, null, { offset: 120, limit: 120, filters: { sort: "posted" } });
+  check("(n) a search / a sort reads every item, then cuts (the same total, the page past 120 holds the last 10)", [db.read.map((r) => r.length), q.entries.length, q.total, q.has_more, posted.entries.length, posted.has_more, posted.offset], [[130, 130], 120, 130, true, 10, false, 120]);
+
+  const pages = [await S.listSaved(db, U, null, { offset: 0, limit: 50 }), await S.listSaved(db, U, null, { offset: 50, limit: 50 }), await S.listSaved(db, U, null, { offset: 100, limit: 50 })];
+  check("(n) 3 pages of 50 over 130: 50 · 50 · 30; has_more true · true · false; offset / limit as asked; total 130 on each", pages.map((p) => [p.entries.length, p.has_more, p.offset, p.limit, p.total]), [[50, true, 0, 50, 130], [50, true, 50, 50, 130], [30, false, 100, 50, 130]]);
+  const joined = pages.flatMap((p) => p.entries.map(M.entryIdOf));
+  db.read = [];
+  const whole = (await S.listSaved(db, U, null, { filters: { type: "reel" } })).entries.map(M.entryIdOf);
+  check("(n) … none twice, none missing, in the full read's order (saved newest first — the full read loads all 130)", [new Set(joined).size, joined.length, JSON.stringify(joined) === JSON.stringify(whole), joined[0] === ids[129] && joined[129] === ids[0], db.read.map((r) => r.length)], [130, 130, true, true, [130]]);
+  const a01 = M.appendSavedPage(pages[0], pages[1]);
+  const all3 = a01 && M.appendSavedPage(a01, pages[2]);
+  check("(n) appendSavedPage: the pages joined (130, the window 150, has_more false); a page that does not start where they end → null; an entry already there not twice", [
+    all3?.entries.length, all3?.limit, all3?.has_more, M.appendSavedPage(pages[0], pages[2]), M.appendSavedPage(pages[0], { ...pages[1], entries: [...pages[0].entries.slice(0, 2), ...pages[1].entries] })?.entries.length,
+  ], [130, 150, false, null, 100]);
+
+  // a reel the store no longer answers (a row with no file): out of its page, its pointer kept; the cheap total counts its target
+  db.store.delete(ids[129]);
+  const lost = await S.listSaved(db, U, null, { limit: 50 });
+  const lostFull = await S.listSaved(db, U, null, { limit: 50, filters: { type: "reel" } });
+  check("(n) a reel the store lost drops out of its page (49), its pointer stays; total: the pointers' targets (130) — the full read's 129", [lost.entries.length, lost.total, lostFull.entries.length, lostFull.total, db.saveRows.some((x) => x.item_id === ids[129])], [49, 130, 50, 129, true]);
+  db.store.set(ids[129], memItem(ids[129]));
+
+  // the outputs page the same way: only the page's rows are read in full; one in Trash is out of the order and the count
+  const m2 = new Rec();
+  const tr = new MemTrash(m2);
+  const G2 = await S.createFolder(m2, U, "outs", null);
+  const R2s = ["profile:instagram:OUT1", "profile:instagram:OUT2", "profile:instagram:OUT3"];
+  for (const id of R2s) m2.store.set(id, memItem(id));
+  await S.saveItems(m2, U, G2.id, R2s);
+  const O2 = (n: number) => `0b000000-0000-4000-8000-00000000000${n}`;
+  for (const n of [1, 2, 3, 4, 5, 6]) tr.add(U, O2(n), { created_at: `2026-10-2${n}T08:00:00.000Z` });
+  for (const n of [1, 2, 3, 4, 5, 6]) await S.saveOutputs(m2, U, G2.id, [O2(n)]);
+  m2.gens.get(O2(6))!.trashed_at = "2026-11-01T00:00:00.000Z";
+  m2.fullRows = [];
+  const o = [await S.listSaved(m2, U, G2.id, { limit: 2 }), await S.listSaved(m2, U, G2.id, { offset: 2, limit: 2 }), await S.listSaved(m2, U, G2.id, { offset: 4, limit: 2 })];
+  check("(n) outputs: each list cut [offset, offset + limit) — reels 2 · 1 · 0, outputs 2 · 2 · 1 (newest save first); the one in Trash left out (output_total 5); has_more till both end", o.map((p) => [p.entries.length, p.outputs.map((x) => x.row.id.slice(-1)), p.entry_total, p.output_total, p.total, p.has_more]), [
+    [2, ["5", "4"], 3, 5, 8, true], [1, ["3", "2"], 3, 5, 8, true], [0, ["1"], 3, 5, 8, false],
+  ]);
+  check("(n) … only each page's rows are read in full (2 · 2 · 1 — the Trash check is the lean read)", m2.fullRows.map((r) => r.length), [2, 2, 1]);
+
+  // the wiring (the sources)
+  const route = readFileSync("src/app/api/saved/items/route.ts", "utf8");
+  const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  const hook = readFileSync("src/components/saved/useSaved.ts", "utf8");
+  check("(n) the wiring: the route passes offset; the hook asks offset / limit; the page re-reads its window, joins pages, watches a sentinel in the scroller, loads the rest for a filter / a sort / Select all", [
+    route.includes("{ recursive: q.recursive, filters: q.filters, offset: q.offset, limit: q.limit }"),
+    /\.\.\.\(page\.offset \? \{ offset: String\(page\.offset\) \} : \{\}\)/.test(hook) && /\.\.\.\(page\.limit \? \{ limit: String\(page\.limit\) \} : \{\}\)/.test(hook),
+    page.includes("readSavedList(url.folder, sub, { limit: Math.min(LIST_MAX, Math.max(LIST_PAGE, keep)) })"),
+    page.includes("readSavedList(url.folder, sub, { offset: data.offset + data.limit, limit })") && page.includes("appendSavedPage(l.data, page)"),
+    /new IntersectionObserver\([\s\S]*?fetchPage\(LIST_PAGE\)[\s\S]*?\{ root: scroller\.current, rootMargin: "0px 0px 800px 0px" \}/.test(page),
+    /if \(filtering \|\| allPending\) fetchPage\(LIST_MAX\);/.test(page),
+    (page.match(/\{hasMore && (!?)reelsMore && sentinelEl\}/g) ?? []).length,
+    /data-saved-more/.test(page),
+  ], [true, true, true, true, true, true, 2, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

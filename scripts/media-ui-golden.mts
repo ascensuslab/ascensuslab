@@ -216,14 +216,15 @@ check("probe: a blob: preview as it is", probeSrc(BLOB), BLOB);
   });
   const tr = renderToStaticMarkup(h(Lightbox, { items: [reel, v(2)], openKey: "k1", onOpen: () => {}, variant: "trending" }));
   const trPanel = tr.slice(tr.indexOf("<aside"));
-  check("(g) Trending: the meta says Trending", lbMetaOf(reel, 0, 2, "trending"), "Trending · 9:16 · 1 / 2");
+  // LT1 REPIN (2026-11-04, Daniel: "rename the trending to 'Trending Hub'"): the page's name in the meta and the second line
+  check("(g) Trending: the meta says Trending", lbMetaOf(reel, 0, 2, "trending"), "Trending Hub · 9:16 · 1 / 2");
   check("(g) Trending: no Made from, the Reel rows, its note, Open original ↗ (a new tab)", [
     count(trPanel, "Made from"),
     txt(trPanel).split("|").filter((x) => x.trim()),
     count(trPanel, 'target="_blank"'),
   ], [
     0,
-    ["Details", "Hide", "@sofia.lux", "On Trending", "Reel", "Platform", "Instagram", "Region", "United States", "Views", "4.1M", "Status", "Recreated", "Tags", "#grwm #mirror",
+    ["Details", "Hide", "@sofia.lux", "On Trending Hub", "Reel", "Platform", "Instagram", "Region", "United States", "Views", "4.1M", "Status", "Recreated", "Tags", "#grwm #mirror",
       "The original reel, as it was posted.", "Download original", "MP4", "Open original", "Copy id"],
     1,
   ]);

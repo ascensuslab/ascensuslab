@@ -60,6 +60,13 @@
 // Download · Remove + Do in the Studio). `Do in the Studio` opens the Studio panel (trending/panel/StudioPanel, src
 // "saved"): a reel goes to Wan 3.0, a picture to Image, a whole post to Carousel, an output nowhere (it is left out); the
 // set's Copy sheet, its price and the Queued toast are retired here (decision 8). The lightbox's one-reel Copy sheet stays.
+// LT1 (2026-11-04 — opus5-changes/2026-11-04-load-time/BRIEF.md; Daniel: "when I go to saved … it should be instant"): the
+// list comes in PAGES of LIST_PAGE (60) in the default order — the server reads only that page's items. The next page
+// loads when the grid's end comes into view (an IntersectionObserver on a 1 px sentinel in the scroller, 800 px ahead; one
+// read at a time; a page joins only where the loaded ones end — appendSavedPage). A filter, a sort or Select all needs
+// every entry: the rest loads first (pages of LIST_MAX), then the page's own filter / sort / pick runs as before. A write's
+// re-read keeps the loaded window (up to LIST_MAX) so the grid does not shrink under the reader. The count reads the
+// whole set's while pages are missing.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -81,7 +88,7 @@ import { useDoneMarks, useOurCharacters } from "@/components/trending/useTrendin
 import { useProfiles } from "@/components/trending/TrendingProfiles";
 import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, shortName, tileOf, toggleOf, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
 import { selectModeOn } from "@/lib/ui/useHold";
-import { SAVED_COPY, entryIdOf, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedSort, type SavedUrl } from "@/lib/saved/model";
+import { LIST_MAX, LIST_PAGE, SAVED_COPY, appendSavedPage, entryIdOf, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedSort, type SavedUrl } from "@/lib/saved/model";
 import { ancestorsOf } from "@/components/saved/savedView";
 import SavedTree, { DRAG_TYPE } from "@/components/saved/SavedTree";
 import SavePicker, { Glyph, type PickerMode } from "@/components/saved/SavePicker";
@@ -205,10 +212,16 @@ export default function SavedPage() {
   const [list, setList] = useState<ListState>({ key: "", data: null, error: null, setup: false });
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((t) => t + 1), []);
+  // LT1: the window loaded so far — a re-read (a write's reload) keeps it, up to LIST_MAX; a new folder starts at a page
+  const loaded = useRef<{ key: string; n: number }>({ key: "", n: 0 });
+  useEffect(() => {
+    loaded.current = { key: list.key, n: list.data ? list.data.offset + list.data.limit : 0 };
+  }, [list]);
   useEffect(() => {
     if (trashView) return; // Saved › Trash reads its own (TrashView)
     let on = true;
-    readSavedList(url.folder, sub)
+    const keep = loaded.current.key === listKey ? loaded.current.n : 0;
+    readSavedList(url.folder, sub, { limit: Math.min(LIST_MAX, Math.max(LIST_PAGE, keep)) })
       .then((data) => on && setList({ key: listKey, data, error: null, setup: false }))
       .catch((e: unknown) => {
         if (!on) return;
@@ -219,7 +232,11 @@ export default function SavedPage() {
       on = false;
     };
   }, [url.folder, sub, listKey, tick, trashView]);
-  const entries: SavedEntry[] | null = list.key === listKey ? (list.data?.entries ?? null) : null;
+  const data = list.key === listKey ? list.data : null;
+  const entries: SavedEntry[] | null = data?.entries ?? null;
+  // LT1: more pages to read (either list); `reelsMore` = the reels' own list goes on (the sentinel sits under the reels)
+  const hasMore = !!data?.has_more;
+  const reelsMore = !!data && data.offset + data.limit < data.entry_total;
   // SO1: the folder's own outputs (none in Trash — the server leaves them out)
   const outputs: SavedOutput[] | null = useMemo(() => (list.key === listKey && list.data ? (list.data.outputs ?? []) : null), [list, listKey]);
   const setup = tree.setup || list.setup;
@@ -288,6 +305,7 @@ export default function SavedPage() {
     setPicks(null);
     setOutSel(NO_ROWS);
     setPanel(null);
+    setAllPending(false);
   };
   useEffect(() => {
     if (!selOn) clearInputs("set");
@@ -322,7 +340,7 @@ export default function SavedPage() {
     if (!r || !savedPick(r)) return;
     setPicks((p) => (p ? setPickOf(p, id, r, value) : p));
   };
-  const selectAll = () => {
+  const selectLoaded = () => {
     setPicks((p) => {
       if (!p) return p;
       const ids = selectAllOf(new Set(p.keys()), shown, savedPick);
@@ -332,6 +350,14 @@ export default function SavedPage() {
     });
     // SO1: every finished output the filters leave
     setOutSel((s) => selectAllRows(s, outItems, selectableItem));
+  };
+  // LT1: Select all takes every entry — with pages still to read the rest loads first (the effect under the paging picks
+  // once it is in); a second press while it loads asks again
+  const [allPending, setAllPending] = useState(false);
+  const selectAll = () => {
+    if (!hasMore) return selectLoaded();
+    setAllPending(true);
+    fetchPage(LIST_MAX);
   };
   // SO1: the outputs' Select mode (the Feed's rules: a finished output picks its ROW)
   const outOf = (key: string) => outAll.find((x) => x.key === key);
@@ -462,6 +488,7 @@ export default function SavedPage() {
         setPicks(null);
         setOutSel(NO_ROWS);
         setPanel(null);
+        setAllPending(false);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -626,6 +653,63 @@ export default function SavedPage() {
     (scroller.current?.querySelector(`.tr-tile[data-id="${CSS.escape(entryOfLbKey(openKey))}"]`) ?? scroller.current?.querySelector(`.fd-tile[data-key="${CSS.escape(openKey)}"]`))?.scrollIntoView({ block: "nearest" });
   }, [openKey]);
 
+  // ── LT1: the pages ──
+  // the next page: the sentinel's LIST_PAGE, the rest at LIST_MAX (a filter, a sort, Select all) — one read at a time; it
+  // joins the loaded pages only where they end (a page read before a re-read is dropped)
+  const paging = useRef(false);
+  // every page that came (joined or dropped) makes the observer and the rest's loop look again; a failed one does not (no
+  // loop on a server that keeps refusing — the next scroll asks again)
+  const [pagesIn, setPagesIn] = useState(0);
+  const fetchPage = useCallback(
+    (limit: number) => {
+      if (!data?.has_more || paging.current) return;
+      paging.current = true;
+      const key = listKey;
+      readSavedList(url.folder, sub, { offset: data.offset + data.limit, limit })
+        .then((page) => {
+          paging.current = false;
+          setPagesIn((n) => n + 1);
+          setList((l) => {
+            const joined = l.key === key && l.data ? appendSavedPage(l.data, page) : null;
+            return joined ? { ...l, data: joined } : l;
+          });
+        })
+        .catch(() => {
+          // a page that did not come: the sentinel asks again when it next comes into view (Select all: a second press)
+          paging.current = false;
+        });
+    },
+    [data, listKey, url.folder, sub],
+  );
+  // the grid's end in view (800 px ahead, in the scroller) → the next page; the observer is made again with every page,
+  // so a sentinel still in view after one asks for the next
+  const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!sentinel || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (es) => {
+        if (es.some((e) => e.isIntersecting)) fetchPage(LIST_PAGE);
+      },
+      { root: scroller.current, rootMargin: "0px 0px 800px 0px" },
+    );
+    io.observe(sentinel);
+    return () => io.disconnect();
+  }, [sentinel, fetchPage, pagesIn]);
+  // a filter, a sort or Select all works on every entry: the rest loads first, a page after the other
+  const filtering = !!url.type || !!url.character || url.sort !== "saved" || !!q.trim();
+  useEffect(() => {
+    if (filtering || allPending) fetchPage(LIST_MAX);
+  }, [filtering, allPending, fetchPage, pagesIn]);
+  // Select all pressed while pages were missing: everything is in → pick it all
+  useEffect(() => {
+    if (!allPending || hasMore) return;
+    queueMicrotask(() => {
+      setAllPending(false);
+      selectLoaded();
+    });
+  });
+  const sentinelEl = <div ref={setSentinel} className="svd-more" aria-hidden="true" data-saved-more />;
+
   // ── the strip's tools: desktop shape · − · +; the phone the Filter ──
   const badge = (url.type ? 1 : 0) + (url.character ? 1 : 0) + (url.sort !== "saved" ? 1 : 0) + (q.trim() ? 1 : 0);
   const zoomBy = (d: number) => {
@@ -655,7 +739,8 @@ export default function SavedPage() {
   );
 
   // ── the controls ──
-  const countText = entries ? SAVED_COPY.countLine(shown.length, outItems.length) : "";
+  // LT1: while pages are missing (and nothing filters) the whole set's counts; else what the view shows, as before
+  const countText = !entries ? "" : hasMore && !filtering && data ? SAVED_COPY.countLine(data.entry_total, data.output_total) : SAVED_COPY.countLine(shown.length, outItems.length);
   const meta = tree.folders ? SAVED_COPY.meta(tree.reels, tree.folderCount, tree.outputs) : "";
   const sortDrop = (
     <Drop label={SORT_LABEL[url.sort]} chosen={url.sort !== "saved"} title={SAVED_COPY.sort} control="sort">
@@ -750,7 +835,7 @@ export default function SavedPage() {
         Reload
       </button>
     </div>
-  ) : noFolders && entries && entries.length === 0 && outputs?.length === 0 ? (
+  ) : noFolders && entries && !hasMore && entries.length === 0 && outputs?.length === 0 ? (
     <div className="svd-empty" data-saved-empty="none">
       <p>{SAVED_COPY.emptyAll}</p>
       <button
@@ -767,11 +852,11 @@ export default function SavedPage() {
         {SAVED_COPY.newFolderPlain}
       </button>
     </div>
-  ) : entries && entries.length === 0 && outputs?.length === 0 ? (
+  ) : entries && !hasMore && entries.length === 0 && outputs?.length === 0 ? (
     <div className="tr-empty" data-saved-empty="folder">
       <span>{url.folder ? SAVED_COPY.emptyFolder : SAVED_COPY.emptyAll}</span>
     </div>
-  ) : entries && shown.length === 0 && outItems.length === 0 ? (
+  ) : entries && !hasMore && shown.length === 0 && outItems.length === 0 ? (
     <div className="tr-empty">
       <span>{SAVED_COPY.emptyFilter}</span>
     </div>
@@ -797,6 +882,8 @@ export default function SavedPage() {
           onDragStart={phone ? undefined : onDragStart}
         />
       )}
+      {/* LT1: the next page's sentinel — under the reels while their list goes on, else under the outputs */}
+      {hasMore && reelsMore && sentinelEl}
       {/* SO1: the folder's own outputs, under its reels (the Feed's tiles; skipped when none) */}
       {outItems.length > 0 && (
         <div className="svd-outs" data-saved-outputs>
@@ -820,6 +907,7 @@ export default function SavedPage() {
           />
         </div>
       )}
+      {hasMore && !reelsMore && sentinelEl}
     </>
   ) : null;
 

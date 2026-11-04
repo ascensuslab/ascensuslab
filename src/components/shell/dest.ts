@@ -17,7 +17,7 @@ export const STRIP_TABS: { dest: StripDest; label: string; href: string }[] = [
   { dest: "studio", label: "Studio", href: "/studio" },
   { dest: "playground", label: "Playground", href: "/playground" }, // U4 (2026-10-12): /models redirects here
   { dest: "characters", label: "Characters", href: "/characters" },
-  { dest: "trending", label: "Trending", href: "/trending" },
+  { dest: "trending", label: "Trending Hub", href: "/trending" }, // LT1 (2026-11-04, Daniel): the page's name
   { dest: "saved", label: "Saved", href: "/saved" }, // SV1 (2026-10-19)
   { dest: "history", label: "History", href: "/history" },
   { dest: "workflows", label: "Workflows", href: "/workflows" }, // round 11: last

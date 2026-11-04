@@ -778,7 +778,7 @@ const named = <T,>(m: unknown, k: string): T => {
     /requireActiveUser\(\)/.test(hubRoute) && /checkHubCall\(/.test(hubRoute) && /\{ status: 400 \}/.test(hubRoute) && /NextResponse\.json\(a\.data, \{ status: a\.status/.test(hubRoute));
   const sql = src("supabase/phase-bw-agency-connections.sql");
   check("L phase-bw: the review header; agency_connections with the brief's columns; RLS on, zero policies, service role only; one transaction, idempotent",
-    sql.startsWith("-- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on \"apply\".\n-- (PITR is OFF on the project: confirm a backup in the dashboard first.)") &&
+    sql.startsWith("-- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on \"apply\".\n") && /^-- \(PITR is OFF on the project: confirm a backup in the dashboard first\.\)/m.test(sql) &&
     /create table if not exists public\.agency_connections \(/.test(sql) && /user_id\s+uuid primary key references auth\.users \(id\) on delete cascade/.test(sql) &&
     ["access_ciphertext  text not null", "refresh_ciphertext text not null", "expires_at         timestamptz not null", "scope              text not null default 'trends'",
       "connected_at       timestamptz not null default now()", "updated_at         timestamptz not null default now()", "last_used_at       timestamptz", "last_error         text", "revoked_at         timestamptz"].every((c) => sql.includes(c)) &&

@@ -96,6 +96,27 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   `savedCounts` per post = distinct folders holding the post or any picture of it; `SavedDb.picturesReady`. The memory
   database: `MemSaved.pictures` (false = phase-bq not applied).
 
+- **LT1 in the code (2026-11-04 — pages; `docs/changes/2026-11-04-load-time-lt1.md`):** Daniel: "when I go to saved … it
+  takes a lot of time to load … it should be instant" (measured: 1.9–4.1 s and 2 395 KB for 1 000 entries — `item.media`
+  1 621 KB, 16 chunk reads one after the other, the limit applied after loading everything).
+  - `GET /api/saved/items` takes `offset` (≥ 0, default 0) beside `limit` (1–1 000, default **120** = `LIST_PAGE`; was 1 000):
+    BOTH lists are cut `[offset, offset + limit)` after the filter and the sort (stable: the sort, then the id). The answer
+    gains `offset`, `limit`, `has_more` (either list goes on), `entry_total` / `output_total` (each list's whole size);
+    `total` stays their sum.
+  - What a page reads (`store.listSaved`; `model.windowedList`): the **cheap** read — sort "saved" with no Type /
+    Character / search, i.e. every read the Saved tab makes and the MCP's `list_saved` without a filter — takes the page
+    from the POINTERS (`savedOrder` / `savedOutputOrder`: the "saved" order before any item is read) and reads only that
+    page's items (`db.items` — ≤ 120 ids) and its rows (`db.ownRows`; the outputs' visibility through the lean read
+    first). Every other sort or filter needs the items' / the rows' own fields (posted, length, the type, the handle /
+    caption / note, the outputs' character and prompt) and loads them all, as before, then cuts. In the cheap read
+    `entry_total` counts the reel targets the pointers name: a reel whose store row has no file any more (never in
+    practice — a pointer's FK cascades with its row) counts there and drops out of its page.
+  - The entries' media are LEAN (`model.leanMedia`, applied once in `listSaved` — the store's own reads keep the full
+    item): every entry kept (a carousel's slide count), each with `kind · url · poster_url · width · height ·
+    duration_seconds · bytes` — what the tab reads (the tile, the lightbox's shape and its "MP4 · 13.4 MB" row, the Length
+    sort); `content_type` and anything else stay out.
+  - `dbSaved.items` / `ownRows` read their chunks of 100 at once (≤ 10 in flight), not one after the other.
+
 ## The Saved tab — `/saved?folder=<id>&type=&character=&sort=&q=`
 - The strip: Feed · Studio · Workflows · Playground · Characters · Trending · **Saved** · History. The phone: the Feed
   switch becomes Feed · Trending · Saved; the tab bar lights Feed.
@@ -124,8 +145,17 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   picked: unpicking the last reel (a click, a paint, Clear — the phone's too — Remove, Move to…, the Copy sheet's last ×)
   ends it at once — the set bar goes, the hover boxes are back. Saved › Trash paints too (any row) and keeps an empty set
   (the hint; nothing to leave). Walk: `design/showcase/sp1-walk.mjs`.
-- Empty: "Save reels from Trending into folders of your own. Nothing is copied twice." + New folder; an empty folder
-  "Nothing in this folder yet."
+- Empty: "Save reels from Trending Hub into folders of your own. Nothing is copied twice." + New folder; an empty folder
+  "Nothing in this folder yet." (LT1, 2026-11-04: the page is named "Trending Hub" wherever a user reads it.)
+- **Pages (LT1, 2026-11-04):** the tab reads the list in pages of 120 in the default order (the server reads only that
+  page's items). The next page loads when the grid's end comes into view — an IntersectionObserver on a 1 px sentinel
+  (`.svd-more`, `data-saved-more`) in the scroller, 800 px ahead; under the reels while their list goes on, else under the
+  outputs; one read at a time; a page joins the loaded ones only where they end (`model.appendSavedPage` — a page read
+  before a re-read is dropped). The phone the same (the same scroller). A filter (Type, Character, search) or a sort other
+  than Saved newest works on EVERY entry, as before: the rest loads first (pages of 1 000), then the page's own filter and
+  sort run; Select all the same (it picks once everything is in; a second press asks again). A write's re-read keeps the
+  loaded window (up to 1 000) so the grid does not shrink under the reader. While pages are missing the count line reads
+  the whole set's (`entry_total` · `output_total`); the empty states wait for the last page.
 - **The outputs (SO1, 2026-10-28):** a folder (and All saved) lists its reels as before, then its OUTPUTS as a second block —
   a 28 px heading `Outputs · {n}` (the Feed's day-heading look; skipped when none) and the Feed's tiles (`FeedGrid` over
   `feedItemsOf(rows, NO_RUNS)`, as Saved › Trash draws them; the floating control's shape — squares → squares, rows →
@@ -218,7 +248,7 @@ items gain `picture` (n, 1-based; null = the whole post / a reel) and `pictures`
 counts as the tree does. Before phase-bq a picture is refused in the pictures' words. No new tool.
 
 ## Goldens
-`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m)) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
+`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
 `studio:ui-golden` SV1 · `shell:golden` (the eight tabs, the phone switch).
 
 ## Not done / open
@@ -229,7 +259,9 @@ counts as the tree does. Before phase-bq a picture is refused in the pictures' w
   picture entries); the Feed / History.
 - The folder ⋯ menu on the phone sits in the folder sheet (no drag on the phone).
 - `sort` on folders / saves is stored but not editable yet (folders by name; saves newest first).
-- The list reads up to 1 000 saves per view (`LIST_MAX`); paging when someone holds more.
+- ~~The list reads up to 1 000 saves per view (`LIST_MAX`); paging when someone holds more.~~ LT1 (2026-11-04): pages of
+  120, more on scroll. Open: `withCopies` (src/lib/trending/copies.ts — not LT1's) still reads `trending_copies` in chunks
+  one after the other (2 for a page; 17 when a filter loads everything).
 - SO1 not built: a saved mark on the Feed's tiles and an `In:` row in the Feed's lightbox (only the Saved tab shows where an
   output sits); drag an output tile onto a folder (Move to… does it); History's lightbox (it shows failed rows too); a
   folder's outputs on Trending's profile pages; the Studio as a source of saved outputs. The outputs' tiles read no

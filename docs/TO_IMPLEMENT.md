@@ -431,3 +431,8 @@ this budget". Then the floors can go (or stay harmless).
   leaves the card until the next reload; a trend the walk back-fills with an `updated_at` older than the newest card is not in a `since`
   answer either (both pre-existing: the 3-minute poll has the same two limits). The fix is a quiet reload on `item.deleted` / `walk` rings
   (≈ 2 lines in `useTrending.ts`; it drops pages loaded with Load more) — on Daniel's go, if a stale deleted card ever bothers anyone.
+
+## Saved — `withCopies` reads its chunks one after another (LT1 follow-up, 2026-11-04)
+`src/lib/trending/copies.ts withCopies` still reads its 100-id chunks sequentially: 2 reads per Saved page of 60, ≈ 17 when a filter or a sort
+loads the whole set. A `Promise.all` with a bound of 10 (as `store.ts items()` does since LT1) takes it to one round trip. Also: the Studio's
+source tabs still say "Trending" (a tuple of keys the Studio matches) — a display map would show "Trending Hub" (the features session's file).

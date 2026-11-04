@@ -420,8 +420,10 @@ export type WfRunLite = {
   workflow_id: string | null;
   workflow_slug: string | null;
   name: string | null;
-  /** the batch's items (null = a single run) — only their count is read */
-  items: unknown[] | null;
+  /** LT1 (2026-11-04): how many items the batch has — phase-bx's computed field `item_count(workflow_runs)` (the length of
+   *  its `items` array; null = not a batch, a single run). Was `items` itself (≈ 1 MB for 60 runs) of which only the count
+   *  was read. */
+  itemCount: number | null;
   error: string | null;
   cost: Obj | null;
   characterId: string | null;
@@ -462,7 +464,7 @@ const genAr = (g: WfGenLite, video: boolean) => {
 
 export function runFromWorkflow(r: WfRunLite, kids: readonly KidLite[], gens: readonly WfGenLite[], idx: CharacterIndex = NO_CHARACTERS): HistRun {
   const short = runShortId(r.id);
-  const batch = Array.isArray(r.items);
+  const batch = r.itemCount !== null;
   const paused = r.status === "paused";
   const live = !paused && LIVE.has(r.status);
   const base = `/history/${r.id}`;
@@ -472,7 +474,7 @@ export function runFromWorkflow(r: WfRunLite, kids: readonly KidLite[], gens: re
   let running = 0;
   let items: number;
   if (batch) {
-    items = Math.max(r.items!.length, kids.length);
+    items = Math.max(r.itemCount ?? 0, kids.length);
     const byKid = new Map<string, WfGenLite[]>();
     for (const g of gens) (byKid.get(g.run_id) ?? byKid.set(g.run_id, []).get(g.run_id)!).push(g);
     const sortedKids = kids.slice().sort((a, b) => (a.item_index ?? 0) - (b.item_index ?? 0));

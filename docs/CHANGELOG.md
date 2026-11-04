@@ -1,5 +1,12 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-04 ~15:10Z — LT1: Saved and History open fast; the Trending tab reads "Trending Hub" (BACKEND)
+_Daniel: "it should be instant" → measured on production: Saved 1.9–4.1 s / 2.4 MB (every saved item, full media, 16 sequential reads); History's
+runs list 1 MB (`items` never shown); History's run lookup 3.2 s cold (the planner had no statistics for the partial expression index under RLS).
+Now: a full expression index on the run id (13:40Z, 28–44 ms); Saved in pages of 60 — lean media entries, parallel chunk reads, the next page on
+scroll, a filter / sort / Select all loads the rest first; the runs list on the PostgREST computed field `item_count` (phase-bx, applied; 22 KB);
+"Trending Hub" in the strip, the phone strip, ⌘K, the Trending header and the lightbox. tsc 0 · lint 0 · every golden green (repins named in the
+log) · build clean · walk 12/12. Log: `docs/changes/2026-11-04-load-time-lt1.md`._
 ## 2026-11-04 ~09:50Z — One storage COMPLETE on our side: the URL backfill applied (step 8), the three tracked folders removed (step 9); the Vercel team renamed (BACKEND)
 _Daniel: "apply · yes delete · yes rename". Backfill 09:45–09:48Z as 18 × 5 000-row updates (the one DO block was cut off by the Management API and rolled
 back): 87 185 item rows + 5 avatars + 28 account types → every live media URL on storage.ascensuslab.com (194 809, 0 stale), 50/50 files + posters 200;

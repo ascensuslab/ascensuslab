@@ -120,8 +120,9 @@ export const LB_COPY = {
   openOriginal: "Open original",
   copy: "Copy id",
   copied: "Copied",
-  trending: "Trending",
-  onTrending: "On Trending",
+  // LT1 (2026-11-04): the page's name ("Trending Hub · 9:16 · 3 / 40", the second line "On Trending Hub")
+  trending: "Trending Hub",
+  onTrending: "On Trending Hub",
   keys: "← → · i · esc",
   keysOne: "i · esc",
   // U9 "Side by side": the keys hint gains c when the item has an original to compare with

@@ -10,7 +10,8 @@
 //                   answer, never blocking it
 //   unsave · moveItems (a reel already in the target loses only its old pointer)
 //   listSaved       the entries as TrendingItems from the store (stored.ts itemOut — Done per character, our copies,
-//                   the chips come for free) + each save's character, note, saved_at, folder
+//                   the chips come for free) + each save's character, note, saved_at, folder. LT1 (2026-11-04): a page
+//                   (offset / limit); the default open reads only its page's items — see the function; lean media
 //   resolveFolderRef  a folder id, or a path "Anna/walking reels" (created when missing, on request — the MCP)
 //   savedCounts     per item, how many of the user's folders hold it (Trending's bookmark mark — one in(...) a page)
 // A missing table (phase-bg not applied) → SavedMissingError; the routes answer 503 { setup: true } and the tab says
@@ -55,15 +56,19 @@ import {
   groupOutputs,
   groupSaves,
   isUuid,
+  leanMedia,
   moveFolderRule,
   pathOf,
   renameRule,
   rowCharacterOf,
+  savedOrder,
+  savedOutputOrder,
   sortEntries,
   sortOutputs,
   splitPath,
   subtreeIds,
   treeMeta,
+  windowedList,
   type SaveRow,
   type SavedEntry,
   type SavedFilters,
@@ -216,35 +221,100 @@ export async function savedCounts(db: SavedDb, userId: string, itemIds: readonly
   return out;
 }
 
-/** SO1: `outputs` = the folder's own outputs (not in Trash), each with its saves in scope; `total` counts both kinds */
-export type ListAnswer = { folder: { id: string; path: string } | null; recursive: boolean; entries: SavedEntry[]; outputs: SavedOutput[]; total: number };
+/** SO1: `outputs` = the folder's own outputs (not in Trash), each with its saves in scope; `total` counts both kinds.
+ *  LT1: one page — `offset` / `limit` as cut (each list `[offset, offset + limit)`), `entry_total` / `output_total` each
+ *  list's whole size (`total` their sum), `has_more` = either list goes on past the page */
+export type ListAnswer = {
+  folder: { id: string; path: string } | null;
+  recursive: boolean;
+  entries: SavedEntry[];
+  outputs: SavedOutput[];
+  total: number;
+  offset: number;
+  limit: number;
+  has_more: boolean;
+  entry_total: number;
+  output_total: number;
+};
 
-/** a folder's reels and outputs (`recursive` = with its subfolders'); no folder = every save of the user's */
-export async function listSaved(db: SavedDb, userId: string, folderId: string | null, opts: { recursive?: boolean; filters?: Partial<SavedFilters>; limit?: number } = {}): Promise<ListAnswer> {
-  const rows = await db.folders(userId);
-  let scope: string[] | undefined;
-  if (folderId) {
-    await folderOf(db, userId, folderId, rows);
-    scope = opts.recursive ? subtreeIds(rows, folderId) : [folderId];
-  }
-  const saves = inOwn(await db.saves(userId, scope ? { folderIds: scope } : undefined), rows);
-  const ids = [...new Set(saves.map((s) => s.item_id).filter((x): x is string => !!x))];
-  const genIds = [...new Set(saves.map((s) => (s.item_id ? null : s.generation_id)).filter((x): x is string => !!x))];
-  const [items, own] = await Promise.all([
-    ids.length ? db.items(userId, ids) : Promise.resolve(new Map<string, TrendingItem>()),
-    genIds.length ? db.ownRows(userId, genIds) : Promise.resolve([] as OwnRow[]),
-  ]);
+/** a folder's reels and outputs (`recursive` = with its subfolders'); no folder = every save of the user's.
+ *  LT1 (2026-11-04): a PAGE — `offset` (default 0) and `limit` (absent = every one) cut BOTH lists `[offset, offset +
+ *  limit)` after the filter and the sort (their order is stable: the sort, then the id). What is read:
+ *    cheap  (model.windowedList — sort "saved", no Type / Character / search: the Saved tab's every read, the MCP's
+ *           list_saved without a filter) the order is the pointers' own (savedOrder / savedOutputOrder), so the page is
+ *           taken from them and ONLY its items (db.items) and its rows (db.ownRows; the outputs' visibility through the
+ *           lean read first) are read — ≤ limit of each. `entry_total` = the reel targets the pointers name (a reel whose
+ *           store row has no file any more — never in practice: the pointer's FK cascades with the row — counts there
+ *           and drops out of its page).
+ *    full   (any other sort, any filter — they need the items' / rows' own fields) every item and row is read, as before,
+ *           then filtered, sorted and cut.
+ *  The answer's entries carry lean media (model.leanMedia — every entry, the fields the tab reads). */
+export async function listSaved(
+  db: SavedDb,
+  userId: string,
+  folderId: string | null,
+  opts: { recursive?: boolean; filters?: Partial<SavedFilters>; offset?: number; limit?: number } = {},
+): Promise<ListAnswer> {
+  // LT1: the folders and the pointers in one go when the scope is known without the tree (All saved, a folder alone);
+  // a folder with its subfolders needs the tree first. The folder is checked after (another user's → the refusal).
+  const sub = !!folderId && !!opts.recursive;
+  const [rows, early] = await Promise.all([db.folders(userId), sub ? Promise.resolve(null) : db.saves(userId, folderId ? { folderIds: [folderId] } : undefined)]);
+  if (folderId) await folderOf(db, userId, folderId, rows);
+  const saves = inOwn(early ?? (await db.saves(userId, { folderIds: subtreeIds(rows, folderId!) })), rows);
   const f = { type: opts.filters?.type ?? null, character: opts.filters?.character ?? null, q: opts.filters?.q ?? "" };
   const sort = opts.filters?.sort ?? "saved";
-  const entries = sortEntries(filterEntries(groupSaves(saves, items, rows), f), sort);
-  const grouped = groupOutputs(saves, new Map(own.map((r) => [r.id, r])), rows);
-  const names = f.q.trim() && grouped.length ? await db.characterNames(userId) : new Map<string, string>();
-  const outputs = sortOutputs(filterOutputs(grouped, f, names), sort);
-  const limit = opts.limit && opts.limit > 0 ? opts.limit : Math.max(entries.length, outputs.length);
-  const shown = entries.slice(0, limit);
+  const offset = Number.isSafeInteger(opts.offset) && opts.offset! > 0 ? opts.offset! : 0;
+  const lim = opts.limit && opts.limit > 0 ? opts.limit : Infinity;
+  const cut = <T,>(xs: readonly T[]): T[] => xs.slice(offset, offset + lim);
+  let entries: SavedEntry[];
+  let outputs: SavedOutput[];
+  let entryTotal: number;
+  let outputTotal: number;
+  if (windowedList(f, sort)) {
+    const order = savedOrder(saves);
+    const page = cut(order);
+    const keys = new Set(page.map((t) => t.key));
+    const ids = [...new Set(page.map((t) => t.id))];
+    const [items, live] = await Promise.all([ids.length ? db.items(userId, ids) : Promise.resolve(new Map<string, TrendingItem>()), visibleOutputs(db, userId, saves)]);
+    const outOrder = savedOutputOrder(saves, live);
+    const outPage = cut(outOrder);
+    const outKeys = new Set(outPage);
+    const own = outPage.length ? await db.ownRows(userId, outPage) : [];
+    entries = sortEntries(groupSaves(saves.filter((s) => keys.has(targetOf(s) ?? "")), items, rows), sort);
+    outputs = sortOutputs(groupOutputs(saves.filter((s) => !s.item_id && !!s.generation_id && outKeys.has(s.generation_id)), new Map(own.map((r) => [r.id, r])), rows), sort);
+    entryTotal = order.length;
+    outputTotal = outOrder.length;
+  } else {
+    const ids = [...new Set(saves.map((s) => s.item_id).filter((x): x is string => !!x))];
+    const genIds = [...new Set(saves.map((s) => (s.item_id ? null : s.generation_id)).filter((x): x is string => !!x))];
+    const [items, own] = await Promise.all([
+      ids.length ? db.items(userId, ids) : Promise.resolve(new Map<string, TrendingItem>()),
+      genIds.length ? db.ownRows(userId, genIds) : Promise.resolve([] as OwnRow[]),
+    ]);
+    const all = sortEntries(filterEntries(groupSaves(saves, items, rows), f), sort);
+    const grouped = groupOutputs(saves, new Map(own.map((r) => [r.id, r])), rows);
+    const names = f.q.trim() && grouped.length ? await db.characterNames(userId) : new Map<string, string>();
+    const allOut = sortOutputs(filterOutputs(grouped, f, names), sort);
+    entries = cut(all);
+    outputs = cut(allOut);
+    entryTotal = all.length;
+    outputTotal = allOut.length;
+  }
+  const most = Math.max(entryTotal, outputTotal);
   // CP1: the reels displayed ask for their copies (a library reel still lazy lands on our storage); PI1: once per post
-  db.ask([...new Set(shown.map((e) => e.item.id))]);
-  return { folder: folderId ? { id: folderId, path: pathOf(rows, folderId) } : null, recursive: !!opts.recursive, entries: shown, outputs: outputs.slice(0, limit), total: entries.length + outputs.length };
+  db.ask([...new Set(entries.map((e) => e.item.id))]);
+  return {
+    folder: folderId ? { id: folderId, path: pathOf(rows, folderId) } : null,
+    recursive: !!opts.recursive,
+    entries: entries.map((e) => ({ ...e, item: leanMedia(e.item) })),
+    outputs,
+    total: entryTotal + outputTotal,
+    offset,
+    limit: Number.isFinite(lim) ? lim : Math.max(0, most - offset),
+    has_more: offset + lim < most,
+    entry_total: entryTotal,
+    output_total: outputTotal,
+  };
 }
 
 // ── the folders ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -442,6 +512,21 @@ const FOLDER_COLS = "id, parent_id, name, sort, created_at, updated_at";
 let noSystemColumnAt = 0;
 const SYSTEM_RECHECK_MS = 60_000;
 const chunks = <T,>(xs: readonly T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+/** LT1: the reads in flight at once (the store's in(...) chunks) */
+const PARALLEL = 10;
+/** LT1: one read per chunk, ≤ PARALLEL in flight (was one after the other) — the answers in the chunks' order */
+async function eachChunk<T, R>(parts: readonly T[], read: (part: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(parts.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < parts.length) {
+      const i = next++;
+      out[i] = await read(parts[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, parts.length) }, worker));
+  return out;
+}
 
 /** PI1: is phase-bq applied — saved_items.media_index there (one probe per instance, kept: true for good, false re-asked
  *  after a minute — trash.ts trashReadyServer's shape). Server-side only: a browser never asks for the column. */
@@ -602,14 +687,16 @@ export function dbSaved(admin: SupabaseClient): SavedDb {
       const { ITEM_READ_COLS, itemOut } = await import("@/lib/trending/stored");
       const { withCopies } = await import("@/lib/trending/copies");
       const got: TrendingItem[] = [];
-      for (const part of chunks(ids, 100)) {
+      // LT1: the chunks at once (≤ PARALLEL in flight — was 16 one after the other for 1 000 saves)
+      const pages = await eachChunk(chunks(ids, 100), async (part) => {
         // deleted ones too: the user saved it — the row and its files stay (originals are sacred)
         const { data, error } = await admin.from("trending_items").select(ITEM_READ_COLS).in("id", part as string[]).gt("media_count", 0);
         if (error) throw new Error(`trending store read: ${error.message}`);
-        for (const r of (data ?? []) as Parameters<typeof itemOut>[0][]) {
-          const it = itemOut(r);
-          if (it) got.push(it);
-        }
+        return (data ?? []) as Parameters<typeof itemOut>[0][];
+      });
+      for (const r of pages.flat()) {
+        const it = itemOut(r);
+        if (it) got.push(it);
       }
       const withC = await withCopies(userId, got, admin);
       return new Map(withC.map((i) => [i.id, i]));
@@ -620,8 +707,8 @@ export function dbSaved(admin: SupabaseClient): SavedDb {
       return (data ?? []).length > 0;
     },
     async ownRows(userId, ids, lean = false) {
-      const out: OwnRow[] = [];
-      for (const part of chunks(ids, 100)) {
+      // LT1: the chunks at once (≤ PARALLEL in flight)
+      const pages = await eachChunk(chunks(ids, 100), async (part) => {
         const { data, error } = await admin
           .from("generations")
           .select(lean ? "id, trashed_at" : `${ROW_COLUMNS}, trashed_at`)
@@ -629,9 +716,9 @@ export function dbSaved(admin: SupabaseClient): SavedDb {
           .is("archived_at", null)
           .in("id", part as string[]);
         check(error, "rows read");
-        out.push(...((data ?? []) as unknown as OwnRow[]));
-      }
-      return out;
+        return (data ?? []) as unknown as OwnRow[];
+      });
+      return pages.flat();
     },
     async characterNames(userId) {
       const { data, error } = await admin.from("characters").select("id, name").eq("user_id", userId).limit(1000);

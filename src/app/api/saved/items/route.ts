@@ -7,11 +7,13 @@ import { bad, savedFail } from "@/lib/saved/route";
 
 // Saved · the pointers (slice SV1, 2026-10-19 — docs/SAVED.md). A save is a POINTER to a trending_items row: no file is
 // ever copied twice; removing one deletes the pointer only. Session auth; service-role writes scoped to the user.
-//   GET    ?folder=&recursive=1&type=&character=&sort=&q=&limit=
+//   GET    ?folder=&recursive=1&type=&character=&sort=&q=&offset=&limit=
 //          → { folder: { id, path } | null, recursive, entries: [{ item (a TrendingItem with its copies), saves: [{ id,
 //            folder_id, folder, character_id, note, saved_at }], saved_at }], outputs: [{ row (the Feed's columns),
-//            saves, saved_at }], total }   (no folder = every save; SO1: `outputs` = the user's own outputs saved there,
-//            none in Trash; type=output keeps only them; total counts both)
+//            saves, saved_at }], total, offset, limit, has_more, entry_total, output_total }   (no folder = every save;
+//            SO1: `outputs` = the user's own outputs saved there, none in Trash; type=output keeps only them; total counts
+//            both). LT1 (2026-11-04): a PAGE — offset ≥ 0 (default 0), limit 1–1000 (default 120) cut each list after
+//            the filter + the sort; has_more = either list goes on; the entries' media lean (store.listSaved)
 //   POST   { folder_id, ids?, generation_ids?, character_id?, note? } → { folder, saved, already, missing }   (a second
 //          save of the same reel / output in the same folder is a no-op — `already`; CP1: the reels' copies are asked for
 //          after the answer; SO1: generation_ids = the user's own rows — one not theirs is `missing`; the pointer carries
@@ -29,7 +31,7 @@ export async function GET(req: NextRequest) {
   if (!user) return refusal;
   const q = readListQuery(req.nextUrl.searchParams);
   try {
-    return NextResponse.json(await listSaved(dbSaved(createAdminClient()), user.id, q.folder, { recursive: q.recursive, filters: q.filters, limit: q.limit }));
+    return NextResponse.json(await listSaved(dbSaved(createAdminClient()), user.id, q.folder, { recursive: q.recursive, filters: q.filters, offset: q.offset, limit: q.limit }));
   } catch (err) {
     return savedFail(err);
   }

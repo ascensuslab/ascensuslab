@@ -42,6 +42,13 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   URL on our host (194 809, 0 stale), 50/50 files + posters 200 — **one storage complete on our side**. **Step 9 DONE 11-04 ~09:50Z** (Daniel's word; the
   originals re-listed on the agency side first): 4 506 objects / 3.72 GB deleted by key, 0 left. Left: step 10 (our old `trending/…` copies, dated by Daniel).
   **Vercel team renamed** `ascensus-realstagram` → **Ascensus Lab / `ascensuslab`** 11-04 (Daniel's word; the Action uses the team id — unaffected).
+  **LT1 — Saved and History open fast; "Trending Hub" (2026-11-04 ~15:10Z; `docs/changes/2026-11-04-load-time-lt1.md`; Daniel: "go"):** measured
+  on production — Saved's one call 1.9–4.1 s / 2.4 MB (1 000 full items, 16 sequential reads), History's runs list 1.0 s / 1 MB (`items`, only
+  its count read), History's run lookup 3.2 s cold (the planner ignored the partial expression index under RLS — no stats). Done: a FULL expression
+  index `generations_wf_run_id_full_idx` (13:40Z; 28–44 ms, no code) · Saved in pages of 60 with lean media, parallel reads, more on scroll ·
+  the runs list on the computed field `item_count` (phase-bx, APPLIED ~14:40Z; 22 KB) · the strip, the phone strip, ⌘K, the Trending header and
+  the lightbox say "Trending Hub" (routes, ids, the Studio's source keys unchanged). tsc 0 · lint 0 · saved 203 · history 92 · search 69 · shell 114 ·
+  trending:ui 276 · media:ui 73 · hub 104 · mcp 127 · wan 7/7 · build clean · walk 12/12.
   Still owed in writing by the agency: the token's scope; the revoke-cascade answer (TH2).
   **Vercel paused the team 2026-11-03 20:05Z** (`softBlock FAIR_USE_LIMITS_EXCEEDED`, overage `fluidCpuDuration` — Hobby's 4 CPU-hours/month,
   blown by the flip's ≈ 130 k webhook events in one night): every host answered 402 `DEPLOYMENT_DISABLED` for ~13 h. **Daniel upgraded the team to

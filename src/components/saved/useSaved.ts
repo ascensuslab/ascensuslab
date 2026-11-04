@@ -7,9 +7,10 @@
 // SO1 (2026-10-28): a save may point at one of the user's own outputs (a generations row): `saveOutputsToFolder`, the
 // moves / removes take `generationIds`, the holding read asks `generations=`, the list answers `outputs`, the tree
 // counts `outputs` too.
+// LT1 (2026-11-04): the list reads a PAGE (`readSavedList`'s offset / limit — the Saved tab loads more on scroll).
 
 import { useEffect, useState } from "react";
-import type { SavedEntry, SavedFolderNode, SavedOutput } from "@/lib/saved/model";
+import type { SavedFolderNode, SavedPageAnswer } from "@/lib/saved/model";
 import type { GenRow } from "@/lib/jobs";
 
 /** AR5: the Trash row (last in the tree): how many outputs are in Trash; ready false = phase-bk not applied yet */
@@ -79,9 +80,20 @@ export function useSavedTree(): TreeState & { reload: () => void } {
 }
 
 // ── the reads ────────────────────────────────────────────────────────────────────────────────────────────────────────
-export type ListAnswer = { folder: { id: string; path: string } | null; recursive: boolean; entries: SavedEntry[]; outputs?: SavedOutput[]; total: number };
-export const readSavedList = (folder: string | null, recursive: boolean) =>
-  call<ListAnswer>(`/api/saved/items?${new URLSearchParams({ ...(folder ? { folder } : {}), ...(recursive ? { recursive: "1" } : {}) }).toString()}`);
+/** LT1 (2026-11-04): one page — `offset` / `limit` as the route cut them, `has_more`, each list's whole size (model's
+ *  SavedPageAnswer; the Saved tab joins the pages with appendSavedPage) */
+export type ListAnswer = SavedPageAnswer & { folder: { id: string; path: string } | null; recursive: boolean };
+/** a page of a folder's list (LT1: absent `offset` = 0, absent `limit` = the route's LIST_PAGE); the filters and the sort
+ *  stay the page's own (it reads in the default order and loads the rest when a filter needs it) */
+export const readSavedList = (folder: string | null, recursive: boolean, page: { offset?: number; limit?: number } = {}) =>
+  call<ListAnswer>(
+    `/api/saved/items?${new URLSearchParams({
+      ...(folder ? { folder } : {}),
+      ...(recursive ? { recursive: "1" } : {}),
+      ...(page.offset ? { offset: String(page.offset) } : {}),
+      ...(page.limit ? { limit: String(page.limit) } : {}),
+    }).toString()}`,
+  );
 /** folder id → how many of `ids` (reels) and `generationIds` (SO1: outputs) it already holds (the picker's "Already
  *  here") */
 export const readHolding = (ids: readonly string[], generationIds: readonly string[] = []) => {
