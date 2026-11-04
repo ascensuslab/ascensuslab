@@ -52,7 +52,7 @@ begin
 
   -- 3 · admin on the team
   insert into public.account_members (account_id, member_user_id, role, display_name, daily_cap_usd, added_by)
-  values (t, a, 'owner', 'Daniel (admin)', 25, t)
+  values (t, a, 'owner', 'admin', 25, t)
   on conflict (account_id, member_user_id) do update set role = 'owner', removed_at = null;
   raise notice 'the admin login sits on the team as an owner';
 end $$;
@@ -63,5 +63,5 @@ commit;
 --   select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'public.account_members'::regclass and contype = 'u';
 --     -- account_members_account_member_key · UNIQUE (account_id, member_user_id)
 --   select display_name, role from public.account_members where account_id = (select id from auth.users where email = 'team@ascensuslab.com')
---     and removed_at is null order by added_at;   -- … Daniel (admin): owner
+--     and removed_at is null order by added_at;   -- … admin: owner
 --   select count(*) from public.account_members where member_user_id = (select id from auth.users where email = 'admin@ascensuslab.com');  -- 2

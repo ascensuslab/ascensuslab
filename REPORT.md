@@ -94,8 +94,9 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   the Members box only in a team, a team's self row not a person; walk 13/13 on production data (daniel, both sides) — pushed 23:15Z (11-04), see the LIVE line. Daniel asked for the Atlas Cloud / RunPod docs check: Atlas = personal + separate team accounts with their own balance, roles on
   invite links, a dropdown switcher (ours now); RunPod = convert-personal-into-team (TM1b's wrong half).
   **TM1f (23:27Z, "how do i see my team on admin?")**: a person may sit on MANY accounts (`06-seats-on-many-accounts.sql` APPLIED — unique
-  (account_id, member_user_id); `create_member` follows); the `admin` login is an owner seat of the team too — Daniel reaches both sides from
-  `admin` alone (verified live: personal → the team → back); the `daniel` login is optional. NEXT for Daniel: the agency's keys inside the team;
+  (account_id, member_user_id); `create_member` follows); the `admin` login is an owner seat of the team too (verified live: personal → the team → back). **`admin` and `daniel`
+  are two separate accounts and two separate seats** (Daniel, 11-05: "admin and daniel are seperate accounts"; the admin seat first read
+  "Daniel (admin)" — corrected to "admin"). NEXT for Daniel: the agency's keys inside the team;
   the three passwords handed over; the duplicate characters in `admin` (his call). NEXT for Daniel: Costs › Members as `admin` → add adam, andrei, rhein.
   **LB2 — references land in the Library, "Used in", the themed scrollbars (2026-11-04 21:4xZ; `docs/changes/2026-11-04-library-references-lb2.md`;
   Daniel, testing LB1: "add a random picture to the reference on anything. That should actually go to the library … you can go to the video

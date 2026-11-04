@@ -5,7 +5,7 @@ _Daniel: "how do i see my team on admin?" — `admin` was his own account, not a
 (APPLIED 23:27:46Z on "apply"): `account_members` unique (member_user_id) → unique (account_id, member_user_id) — the Atlas model is personal +
 any number of teams; `create_member` re-created on the rule; the admin login an owner seat of the team ("Daniel (admin)"). No code change (every
 reader filters by account and person). Verified live as admin: personal (admin alone, 8 characters) → the team ("Ascensus Lab": Daniel, Adam,
-Daniel (admin), Rhein, Andrei) → back. The `daniel` login is optional now._
+admin, Rhein, Andrei) → back. `admin` and `daniel` are two separate accounts and seats (Daniel: "admin and daniel are seperate accounts"; the seat first read "Daniel (admin)", corrected to "admin")._
 ## 2026-11-04 23:18Z — LIVE = 31d9723 (TM1e; run 41932185498 green — Vercel, the worker skipped; etag flipped 23:16:42Z; check 7/7; the daniel seat switched personal → "Daniel" (no seats) → the team → "Ascensus Lab" (Daniel · Adam owners, Rhein · Andrei members) through the live route; a foreign id → 403). Docs only.
 ## 2026-11-04 23:0xZ — TM1e: personal / team — the team is its own empty account, people switch into it (BACKEND)
 _Daniel (late 11-04): "we need personal/team is seperate thing, so like a team is like a new account and then other people can join" → "admin

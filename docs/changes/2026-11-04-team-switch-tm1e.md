@@ -46,5 +46,5 @@ not on that team."; the phone menu has the row. The walk leaves daniel in the te
 team on admin?" — `admin` is his own account, not a seat, so its menu had no team row. TM1's `account_members` allowed ONE row per person
 (unique member_user_id): their own account OR a team. The Atlas model is personal + any number of teams, so `06-seats-on-many-accounts.sql`
 (APPLIED 23:27:46Z on "apply") makes the rule unique (account_id, member_user_id), re-creates `create_member` on it, and seats the admin
-login on the team as an owner ("Daniel (admin)"). No code change: every reader of the table already filters by account AND person
-(apiRoute, mcp/auth, teamStore, memberCap — checked). The `daniel` login is now optional: `admin` alone reaches both sides.
+login on the team as an owner ("admin"). No code change: every reader of the table already filters by account AND person
+(apiRoute, mcp/auth, teamStore, memberCap — checked). `admin` and `daniel` stay two separate accounts and two separate seats (Daniel, 2026-11-05: "admin and daniel are seperate accounts" — the seat was first named "Daniel (admin)", corrected to "admin").
