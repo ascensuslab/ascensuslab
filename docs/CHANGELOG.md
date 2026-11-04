@@ -1,5 +1,6 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-04 ~15:40Z — LIVE = ad58e9b (LT1; run 41825709691 green; etag flipped; check 7/7). Re-measured on production: Saved's first page 0.4 s / 116 KB (was 1.9–4.1 s / 2.4 MB), History's runs list 0.24 s / 22 KB (was 1.0 s / 1 MB), the run lookup ~30 ms (was 3.2 s cold). Docs only.
 ## 2026-11-04 ~15:10Z — LT1: Saved and History open fast; the Trending tab reads "Trending Hub" (BACKEND)
 _Daniel: "it should be instant" → measured on production: Saved 1.9–4.1 s / 2.4 MB (every saved item, full media, 16 sequential reads); History's
 runs list 1 MB (`items` never shown); History's run lookup 3.2 s cold (the planner had no statistics for the partial expression index under RLS).

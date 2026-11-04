@@ -67,4 +67,4 @@ present and granted; verified through PostgREST as a user: the runs list **22 KB
 92/92 · search 69/69 · shell 114/114 · trending:ui 276/276 · trending:copy 94/94 · media:ui 73/73 · hub 104/104 · mcp 127 · wan 7/7 · `npm run
 build` clean · walk 12/12 (`design/showcase/lt1-walk.mjs`, untracked — Saved 1440 light + dark + 390: 60 tiles, then 180 / 120 after a scroll;
 History renders; the strip says "Trending Hub" and does not overflow at 390; 0 console errors; shots in `design/showcase/out/lt1/`).
-Re-measurement on production after the deploy: in REPORT's LIVE line.
+**LIVE = ad58e9b** (run 41825709691 green ~15:40Z, etag flipped, check 7/7). **Re-measured on production (the walk account):** `/api/saved/items` 1.0 s first / 0.4 s warm, 116 KB (was 1.9–4.1 s / 2 395 KB); `?offset=60` 0.5 s / 145 KB; History's runs list 0.24 s / 22 KB (was 1.0 s / 1 002 KB); the run lookup ~30 ms (was 3.2 s cold).
