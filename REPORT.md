@@ -54,6 +54,14 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   panel, the built-in's name / step title and the MCP descriptions now say so (47 lines in 23 files, 13 goldens repinned, `src/lib/wan/**` untouched,
   92 tools). Old runs keep their snapshot name "Video · Wan 3.0" in History. A Prime / Standard choice (Standard a third cheaper) = a later slice
   with the features session. tsc 0 · lint 0 · every golden green · build clean · walk 6/7 (the one miss = the old snapshots, as decided).
+  **LB1 — the Library tab (2026-11-04 ~18:40Z; `docs/changes/2026-11-04-library-tab-lb1.md`; Daniel: "we need library for clothing / background / misc
+  items … a shared thing where we store whatever references we need" → "go"):** the wardrobe is a page at `/library` with a ninth strip tab after Saved
+  (the phone: the account menu's first row + a pushed screen — the Feed switch has no room at 390); the pick window refactored into one reusable
+  body (byte-identical renders but the three folder words); the kinds read **Clothing · Backgrounds · Misc** (display only); a picture's detail (name,
+  folder, the derived line, the labels as rows, tags, Open original, Rename / Move / Remove) and **Default for…** (a character's ★ default outfit, the
+  ★ chip on the tile); the search matches the name, the tags and the line (Daniel's 10-03 rule). No migration. `docs/LIBRARY.md`. tsc 0 · lint 0 ·
+  library:ui 68 · shell 118 · models:page 321 · search 69 · wan 7/7 · build clean · walk 17/17. NEXT: the per-character wardrobe (a design round) and
+  TM1 (the team account model) on Daniel's go.
   Still owed in writing by the agency: the token's scope; the revoke-cascade answer (TH2).
   **Vercel paused the team 2026-11-03 20:05Z** (`softBlock FAIR_USE_LIMITS_EXCEEDED`, overage `fluidCpuDuration` — Hobby's 4 CPU-hours/month,
   blown by the flip's ≈ 130 k webhook events in one night): every host answered 402 `DEPLOYMENT_DISABLED` for ~13 h. **Daniel upgraded the team to

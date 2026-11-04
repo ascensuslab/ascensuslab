@@ -30,6 +30,7 @@ export function phoneTabOf(dest: StripDest | null, pushed = false): PhoneTab | n
   if (pushed) return null; // a pushed screen (Costs) lights no tab (P-Costs.dc.html)
   if (dest === "feed" || dest === "trending" || dest === "saved") return "feed";
   if (dest === "workflows" || dest === "playground") return "workflows";
+  if (dest === "library") return null; // LB1: the phone opens the Library from the account menu (a pushed screen, as Costs)
   return dest;
 }
 

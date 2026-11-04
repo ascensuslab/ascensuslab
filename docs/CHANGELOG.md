@@ -1,5 +1,12 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-04 ~18:40Z — LB1: the Library tab — the wardrobe as a page (BACKEND)
+_Daniel: "we need library for clothing / background / misc items … a shared thing where we store whatever references we need". A page at `/library`
+with a ninth strip tab after Saved (phone: the account menu + a pushed screen), built from the pick window's parts (one reusable body; the window
+unchanged but for the folder words): the tree with the kinds as Clothing · Backgrounds · Misc, search by name / tags / the derived line, Upload,
+Manage; a picture's detail with its label rows, tags, Open original, Rename / Move / Remove, and Default for… (a character's ★ outfit; the ★ chip).
+No migration. `docs/LIBRARY.md`. tsc 0 · lint 0 · library:ui 68/68 · shell 118/118 · models:page 321 · search 69 · wan 7/7 · build clean · walk 17/17.
+Log: `docs/changes/2026-11-04-library-tab-lb1.md`._
 ## 2026-11-04 ~17:15Z — LIVE = 1856f92 (WL1; run 41835162489 green; etag flipped; check 7/7). Docs only.
 ## 2026-11-04 ~16:50Z — WL1: the product says "Wan 3.0 Prime" (BACKEND; words only)
 _Daniel: "go from wan3.0 to wan 3.0 prime … do wan label for now". The Video workflow has run on Wan 3.0 Prime since 2026-10-07; only the words said

@@ -3,8 +3,9 @@
 // phone bar rendered to a string (react-dom/server — effects never run: what the shell paints first):
 //   A  destOf: every route → the tab it lights (`/`, `/bulk*`, `/credits` light nothing; `/runs*` lights History;
 //      `/models` lights Playground until U4)
-//   B  StripView: the eight tabs in order with their hrefs (ST1, round 10 §1: Feed · Studio · Workflows · Playground ·
-//      Characters · Trending · History — the Agent gone; SV1, 2026-10-19: Saved after Trending), the one lit per route (class "on" + aria-current, nothing
+//   B  StripView: the nine tabs in order with their hrefs (ST1, round 10 §1: Feed · Studio · Workflows · Playground ·
+//      Characters · Trending · History — the Agent gone; SV1, 2026-10-19: Saved after Trending; LB1, 2026-11-04: Library after
+//      Saved), the one lit per route (class "on" + aria-current, nothing
 //      else lit; /studio lights Studio, /reviews and the old /agent light History), the reviews badge on History — absent
 //      at 0, "3" at 3 —, "2 running" → History filtered to Running (D13) and nothing
 //      at 0, the field's strings (text, ⌘K, title, aria-label), the logo (title, → /feed, the Realstagram mark), the account
@@ -109,25 +110,27 @@ const tabsOf = (html: string) =>
 {
   const routes = ["/feed", "/studio", "/studio?mode=carousel", "/workflows", "/workflows/abc", "/models", "/models?model=x", "/playground", "/characters", "/characters/57ca70db", "/trending", "/history", "/runs", "/runs/fde5da06", "/reviews", "/reviews/x", "/agent", "/agent/reviews/x", "/", "/bulk", "/bulk/b1", "/credits", "/feedback", "/studios", "/saved", "/saved?folder=x", "/savedx"];
   check("destOf per route (ST1: /studio → Studio; the reviews and the old /agent links → History; SV1: /saved → Saved)", routes.map((r) => destOf(r)), ["feed", "studio", "studio", "workflows", "workflows", "playground", "playground", "playground", "characters", "characters", "trending", "history", "history", "history", "history", "history", "history", "history", null, null, null, null, null, null, "saved", "saved", null]);
+  // LB1 (2026-11-04): the Library page lights its tab; a look-alike path does not
+  check("destOf: /library, its folder + search URL → Library; /libraryx → none (LB1)", ["/library", "/library?folder=outfits%2Fstreet&q=red", "/library#x", "/libraryx"].map((r) => destOf(r)), ["library", "library", "library", null]);
 }
 
 // ── B · the strip ────────────────────────────────────────────────────────────────────────────────────────────────────
 {
-  // round 11 (SR1, 2026-10-31 — CHANGES §1.1) REPIN: Workflows last; LT1 (2026-11-04, Daniel) REPIN: "Trending Hub"
-  check("the eight tabs, in order (round 10 §1: the Studio next to Feed; no Agent; SV1: Saved after Trending; round 11: Workflows last)", STRIP_TABS.map((t) => [t.label, t.href]), [
-    ["Feed", "/feed"], ["Studio", "/studio"], ["Playground", "/playground"], ["Characters", "/characters"], ["Trending Hub", "/trending"], ["Saved", "/saved"], ["History", "/history"], ["Workflows", "/workflows"],
+  // round 11 (SR1, 2026-10-31 — CHANGES §1.1) REPIN: Workflows last; LT1 (2026-11-04, Daniel) REPIN: "Trending Hub"; LB1 (2026-11-04) REPIN: Library after Saved
+  check("the nine tabs, in order (round 10 §1: the Studio next to Feed; no Agent; SV1: Saved after Trending; round 11: Workflows last; LB1: Library after Saved)", STRIP_TABS.map((t) => [t.label, t.href]), [
+    ["Feed", "/feed"], ["Studio", "/studio"], ["Playground", "/playground"], ["Characters", "/characters"], ["Trending Hub", "/trending"], ["Saved", "/saved"], ["Library", "/library"], ["History", "/history"], ["Workflows", "/workflows"],
   ]);
   const base = { name: "daniel", running: 0 };
   // the lit tab per route, through destOf
   const perRoute: Record<string, string | null> = {};
-  for (const r of ["/feed", "/studio", "/workflows", "/models", "/characters", "/trending", "/saved", "/history", "/runs/x", "/reviews", "/agent", "/", "/bulk", "/credits"]) {
+  for (const r of ["/feed", "/studio", "/workflows", "/models", "/characters", "/trending", "/saved", "/library", "/history", "/runs/x", "/reviews", "/agent", "/", "/bulk", "/credits"]) {
     const tabs = tabsOf(render(`strip ${r}`, StripView, { ...base, active: destOf(r) }));
     const lit = tabs.filter((t) => t[2]).map((t) => t[0] as string);
     perRoute[r] = lit.length === 1 ? lit[0] : lit.length === 0 ? null : lit.join("+");
   }
   check("one tab lit per route (class on + aria-current), none on / · /bulk · /credits", perRoute, {
-    // LT1 REPIN: "Trending Hub"
-    "/feed": "Feed", "/studio": "Studio", "/workflows": "Workflows", "/models": "Playground", "/characters": "Characters", "/trending": "Trending Hub", "/saved": "Saved", "/history": "History",
+    // LT1 REPIN: "Trending Hub"; LB1: /library lights Library (a new route in the list)
+    "/feed": "Feed", "/studio": "Studio", "/workflows": "Workflows", "/models": "Playground", "/characters": "Characters", "/trending": "Trending Hub", "/saved": "Saved", "/library": "Library", "/history": "History",
     "/runs/x": "History", "/reviews": "History", "/agent": "History", "/": null, "/bulk": null, "/credits": null,
   });
   const feed = render("strip feed", StripView, { ...base, active: "feed" });
@@ -258,6 +261,7 @@ const GROUPS: Group[] = [
 
   // the pushed strip
   check("pushedOf: /credits is pushed (Costs → the Feed); the roots are not", [pushedOf("/credits"), pushedOf("/credits?x=1"), pushedOf("/feed"), pushedOf("/history")], [{ title: "Costs", back: "/feed" }, { title: "Costs", back: "/feed" }, null, null]);
+  check("pushedOf: /library is pushed on the phone (Library → the Feed — the account menu opens it, as Costs; LB1)", [pushedOf("/library"), pushedOf("/library?folder=outfits"), pushedOf("/libraryx")], [{ title: "Library", back: "/feed" }, { title: "Library", back: "/feed" }, null]);
   const costs = render("pushed costs", PushedStripView, { title: "Costs", back: "/feed" });
   check("pushed strip: Back (the chevron) → the fallback, the title, nothing on the right", [
     /<header class="hl-pstrip pushed"><span class="hl-glass" aria-hidden="true"><\/span>/.test(costs),
@@ -287,6 +291,7 @@ const GROUPS: Group[] = [
   ], ["feed", "feed", "workflows", "workflows", "studio", "history", "characters", null, null, "feed"]);
   const none = render("tab bar none", TabBar, { active: null });
   check("tab bar: nothing lit on Costs", count(none, 'class="on"'), 0);
+  check("tab bar: the Library lights no tab (a pushed screen from the account menu — LB1); the five tabs unchanged", [phoneTabOf("library"), phoneTabOf("library", true), tabs.length], [null, null, 5]);
 
   // the action bar: the label rules
   check("action bar: the live labels", [
@@ -319,10 +324,15 @@ const GROUPS: Group[] = [
 
   // the phone account popover: the same contents in a 300 px popover over a scrim
   const pm = render("phone menu", MenuView, { phone: true, name: "daniel", email: "daniel@clients.realstagram.ai", spend: "$98.83", keyLast4: "f3a1", balance: { text: "$16.34", title: "b" }, themePref: "light" });
-  check("phone menu: the scrim, the popover, the same contents", [
+  // LB1 (2026-11-04) REPIN: the phone's rows lead with Library (the Feed switch has no room for it at 390); the desktop menu is unchanged (C)
+  check("phone menu: the scrim, the popover, the same contents + Library first in the rows (LB1)", [
     /^<button type="button" class="hl-popm-scrim" aria-label="Close the menu"><\/button><section class="hl-popm hl-pop" aria-label="Account"><div class="hl-menu phone"/.test(pm),
     text(pm),
-  ], [true, "Ddanieldaniel@clients.realstagram.aiThis week$98.83Atlas key····f3a1$16.34SystemLightDarkCostsConnectSign out"]);
+  ], [true, "Ddanieldaniel@clients.realstagram.aiThis week$98.83Atlas key····f3a1$16.34SystemLightDarkLibraryCostsConnectSign out"]);
+  check("phone menu: Library → /library, before Costs; none in the desktop menu (LB1)", [
+    /<div class="rows"><a href="\/library">Library<\/a><a href="\/credits">Costs<\/a>/.test(pm),
+    /href="\/library"/.test(render("menu desktop (LB1)", MenuView, { name: "daniel", email: null, spend: "$—", keyLast4: "f3a1", themePref: "light" })),
+  ], [true, false]);
 
   // Search, full screen
   const ps = render("phone search", PhoneSearchView, { query: "", ambient: null });

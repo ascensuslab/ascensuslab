@@ -471,6 +471,10 @@ character. Full spec: the approved plan `/Users/daniel/.claude/plans/joyful-nibb
   labels write (`writeWardrobeLabels`). An upload (`POST /api/wardrobe`) has no labels, so no line; nothing runs after the
   answer. A line written from the picture by the retired describe (before AN1) is kept as it is. Golden
   `npm run wardrobe:labels-golden`.
+- **The Library tab (LB1, 2026-11-04)** — the wardrobe is also a page, `/library` (a strip tab after Saved; the phone: the
+  account menu), built from the pick window's parts; the kinds' top folders read Clothing · Backgrounds · Misc (display
+  only); a picture's detail shows its labels and tags read-only and sets a character's default outfit ("Default for…").
+  See `docs/LIBRARY.md`.
 
 ## Props + editable prompt (2026-09-25d)
 Any reference picture (a car, a handbag, a place) can join a Wan 3.0 job with a short label, and

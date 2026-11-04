@@ -1,7 +1,10 @@
 /* The Library (Hairline U5, 2026-10-12 — round 7 CHANGES §7 "Library" Layout / Parts; phone CHANGES §4). Glass order:
    -webkit-backdrop-filter BEFORE backdrop-filter in every rule (BRIEF-COMMON "Learned on day one"). The window uses the
    shared popup glass (.hl-pop: --m-panel + blur 40 saturate 1.8); its own shadow per §7. z 88: above the page's
-   overlays (the lightbox 80), under the confirm dialog (rs-modal-ov 90). */
+   overlays (the lightbox 80), under the confirm dialog (rs-modal-ov 90).
+   LB1 (2026-11-04): the page /library (LibraryPage.tsx, root .libp-root) draws the same parts — the phone rules below name
+   both roots (".lib-root.phone X,.libp-root.phone X": the same specificity, the window's look unchanged); the page's own
+   rules (Saved's shape, the detail, the ★ chip) are at the end. No new colours, no new fonts. */
 
 .lib-root{position:fixed;inset:0;z-index:88;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;-webkit-font-smoothing:antialiased}
 :where(.lib-root) button{font:inherit;color:inherit}
@@ -107,8 +110,8 @@
 .lib-root.phone .lib-ctx{font-size:13px}
 .lib-root.phone .lib-x{width:44px;height:44px}
 .lib-searchrow{flex:none;padding:2px 16px 10px}
-.lib-root.phone .lib-search{width:auto;height:44px;padding:0 12px;gap:8px}
-.lib-root.phone .lib-search input{font-size:16px}
+.lib-root.phone .lib-search,.libp-root.phone .lib-search{width:auto;height:44px;padding:0 12px;gap:8px}
+.lib-root.phone .lib-search input,.libp-root.phone .lib-search input{font-size:16px}
 .lib-fbtns{flex:none;display:flex;gap:6px;padding:0 16px 12px;overflow-x:auto;scrollbar-width:none;box-shadow:inset 0 -1px 0 var(--m-edge)}
 .lib-fbtns::-webkit-scrollbar{display:none}
 .lib-fbtn{height:36px;flex:none;padding:0 12px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
@@ -117,25 +120,107 @@
 .lib-fbtn .par{opacity:.6}
 .lib-fbtn .k{font-weight:500;opacity:.6}
 .lib-fbtn.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none;font-weight:600}
-.lib-root.phone .lib-sub{height:40px;box-shadow:none}
-.lib-root.phone .lib-sub .c{font-size:13px}
-.lib-root.phone .lib-gridwrap{padding:0 2px 16px}
-.lib-root.phone .lib-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 2px}
-.lib-root.phone .lib-tile{gap:5px}
-.lib-root.phone .lib-tile .pic{aspect-ratio:3/4}
-.lib-root.phone .lib-tile .cap{font-size:12px;padding:0 4px}
-.lib-root.phone .lib-tile:hover .pic{box-shadow:none}
-.lib-root.phone .lib-tile.cur .pic,.lib-root.phone .lib-tile.manage.on .pic{box-shadow:none;outline:2px solid var(--m-ink);outline-offset:-2px}
-.lib-root.phone .lib-tile .badge{width:20px;height:20px}
-.lib-root.phone .lib-tile .box{width:20px;height:20px;border-radius:4px}
+.lib-root.phone .lib-sub,.libp-root.phone .lib-sub{height:40px;box-shadow:none}
+.lib-root.phone .lib-sub .c,.libp-root.phone .lib-sub .c{font-size:13px}
+.lib-root.phone .lib-gridwrap,.libp-root.phone .lib-gridwrap{padding:0 2px 16px}
+.lib-root.phone .lib-grid,.libp-root.phone .lib-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 2px}
+.lib-root.phone .lib-tile,.libp-root.phone .lib-tile{gap:5px}
+.lib-root.phone .lib-tile .pic,.libp-root.phone .lib-tile .pic{aspect-ratio:3/4}
+.lib-root.phone .lib-tile .cap,.libp-root.phone .lib-tile .cap{font-size:12px;padding:0 4px}
+.lib-root.phone .lib-tile:hover .pic,.libp-root.phone .lib-tile:hover .pic{box-shadow:none}
+.lib-root.phone .lib-tile.cur .pic,.lib-root.phone .lib-tile.manage.on .pic,
+.libp-root.phone .lib-tile.cur .pic,.libp-root.phone .lib-tile.manage.on .pic{box-shadow:none;outline:2px solid var(--m-ink);outline-offset:-2px}
+.lib-root.phone .lib-tile .badge,.libp-root.phone .lib-tile .badge{width:20px;height:20px}
+.lib-root.phone .lib-tile .box,.libp-root.phone .lib-tile .box{width:20px;height:20px;border-radius:4px}
 .lib-root.phone .lib-tile.none .lines{font-size:12px}
-.lib-root.phone .lib-tile.add .w{font-size:12px}
-.lib-root.phone .lib-empty{padding:16px 14px 0;font-size:13px}
+.lib-root.phone .lib-tile.add .w,.libp-root.phone .lib-tile.add .w{font-size:12px}
+.lib-root.phone .lib-empty,.libp-root.phone .lib-empty{padding:16px 14px 0;font-size:13px}
 .lib-bar{height:80px;flex:none;box-sizing:border-box;padding:12px 16px calc(20px + env(safe-area-inset-bottom));display:flex;gap:8px;box-shadow:inset 0 1px 0 var(--m-edge)}
-.lib-bbtn,.lib-root.phone .lib-act{height:48px;flex:1;min-width:0;padding:0;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+.lib-bbtn,.lib-root.phone .lib-act,.libp-root.phone .libp-bar .lib-act{height:48px;flex:1;min-width:0;padding:0;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
   display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:600;cursor:pointer}
-.lib-root.phone .lib-act.move{gap:5px}
+.lib-root.phone .lib-act.move,.libp-root.phone .libp-bar .lib-act.move{gap:5px}
 .lib-bbtn.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
 .lib-root.phone .lib-menu{left:16px;right:16px;top:auto;bottom:88px;width:auto;max-height:50vh}
-.lib-root.phone .lib-menu .row{height:44px;font-size:15px}
-.lib-root.phone .lib-rename{height:24px;font-size:16px}
+.lib-root.phone .lib-menu .row,.libp-root.phone .lib-menu .row{height:44px;font-size:15px}
+.lib-root.phone .lib-rename,.libp-root.phone .lib-rename{height:24px;font-size:16px}
+
+/* ── LB1: the ★ chip — a picture that is some character's default outfit (the page; the badge's tokens) ── */
+.lib-tile .star{position:absolute;left:6px;bottom:6px;max-width:calc(100% - 12px);box-sizing:border-box;height:18px;padding:0 6px;border-radius:4px;
+  background:var(--m-btn);color:var(--m-on-btn);font-size:10.5px;font-weight:600;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ── LB1: the page (/library — LibraryPage.tsx). Saved's shape: trending.css's bands (.tr-heads at top 48: row 1 52, row 2
+   44, the hairline under it; .tr-scroll from 145) and Saved's 260 pane (saved.css .svd-tree's values); the window's parts
+   inside (the tree rows, the search, the buttons, the grid — its columns fill the width, ≥ 132 px a tile). ── */
+.libp-root{display:contents;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;-webkit-font-smoothing:antialiased}
+:where(.libp-root) button{font:inherit;color:inherit}
+.libp-root .tnum{font-variant-numeric:tabular-nums}
+.libp-heads .sp{flex:1;min-width:0}
+/* row 1: Library / Clothing / street · the meta (Saved's crumb) */
+.libp-crumb{display:flex;align-items:center;gap:6px;min-width:0;font-size:15px;font-weight:600;white-space:nowrap}
+.libp-crumb .t{appearance:none;border:0;padding:0;background:transparent;font:inherit;font-size:15px;font-weight:600;color:var(--m-ink);cursor:default}
+.libp-crumb .t.up{color:var(--m-mute);font-weight:500;cursor:pointer}
+.libp-crumb .t.up:hover{color:var(--m-ink)}
+.libp-crumb .c{display:flex;align-items:center;gap:6px;min-width:0}
+.libp-crumb .sl{color:var(--m-faint);font-weight:400}
+.libp-crumb .p{color:var(--m-mute);font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.libp-crumb .h{overflow:hidden;text-overflow:ellipsis;max-width:320px}
+/* row 2: the window's sub-header (the heading · the count; managing: n selected · Rename · Move to · Remove + its menu) */
+.libp-h2{position:relative}
+.libp-h2 .h{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.libp-h2 .c{font-size:12.5px;color:var(--m-mute);white-space:nowrap}
+.libp-h2 .lib-menu{top:40px}
+/* the pane and the grid */
+.lib-tree.libp-tree{position:fixed;left:0;top:145px;bottom:0;width:260px;z-index:4;font-size:13px;line-height:normal;color:var(--m-ink)}
+.lib-tree.libp-tree .list{scrollbar-width:thin}
+.tr-scroll.libp-scroll{left:260px}
+.libp-root.detail .tr-scroll.libp-scroll{right:360px}
+.libp-scroll .lib-gridwrap{overflow:visible;padding:12px 14px 18px}
+.libp-scroll .lib-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
+
+/* a picture's detail: the right panel (360, a hairline at its left), the window's 46 px header look */
+.libp-detail{position:fixed;right:0;top:145px;bottom:0;width:360px;z-index:4;box-sizing:border-box;display:flex;flex-direction:column;
+  box-shadow:inset 1px 0 0 var(--m-edge);font-size:13px;line-height:normal;color:var(--m-ink)}
+.libp-detail .hd{height:46px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 16px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.libp-detail .hd .t{flex:1;min-width:0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.libp-detail .libp-dbody{flex:1;min-height:0;overflow:auto;padding:14px 16px 24px;scrollbar-width:thin}
+.libp-dbody{display:flex;flex-direction:column;gap:12px}
+.libp-dbody .pic{position:relative;flex:none;align-self:center;width:100%;max-width:240px;aspect-ratio:9/16;border-radius:2px;overflow:hidden;background:var(--m-tile)}
+.libp-dbody .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.libp-dbody .kvs{display:flex;flex-direction:column}
+.libp-dbody .kv{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;padding:6px 0;box-shadow:inset 0 -1px 0 var(--m-edge);font-size:12.5px;line-height:1.4}
+.libp-dbody .kv .l{color:var(--m-mute)}
+.libp-dbody .kv .v{min-width:0;overflow-wrap:anywhere}
+.libp-dbody .note{margin:0;font-size:11.5px;line-height:1.4;color:var(--m-faint)}
+.libp-dbody .acts{display:flex;flex-wrap:wrap;gap:6px}
+.libp-dbody .wrap{position:relative;display:flex}
+.libp-dbody a.lib-act{text-decoration:none;color:var(--m-ink)}
+.libp-dbody .lib-menu{left:0;right:auto;top:auto;bottom:calc(100% + 4px)}
+.libp-rename{width:100%;box-sizing:border-box;height:24px;padding:0 6px;border:0;border-radius:4px;outline:0;background:var(--m-glass-3);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;font-size:12.5px;color:var(--m-ink)}
+/* Default for…: the characters, ★ on the one(s) wearing it; the set row says what a click does (No default outfit) */
+.libp-dmenu .row .st{width:12px;flex:none;text-align:center}
+.libp-dmenu .row.on{font-weight:600}
+.libp-dmenu .row .x{flex:none;font-size:11.5px;font-weight:500;color:var(--m-mute)}
+
+/* the phone (≤ 700 — useIsPhone): the shell's pushed strip, the second bar = the window's sideways folder buttons, the
+   window's search row / 40 px sub-header / 3-across grid in the scroller; Manage = the window's bottom bar on the glass
+   (the tab bar hidden); the detail in a tall sheet, its menus inline */
+.libp-root.phone{font-size:15px}
+/* two classes: trending.css's .tr-sub may load after this file (another route's chunk) */
+.tr-sub.libp-psub{padding:0 0 0 12px}
+.libp-psub .lib-fbtns{flex:1;min-width:0;padding:0 12px 0 0;box-shadow:none}
+.libp-root.phone .lib-searchrow{padding:10px 16px 6px}
+.libp-root.phone .libp-psubl{padding:0 12px 0 16px;gap:6px}
+.libp-root.phone .libp-psubl .lib-btn{height:32px;padding:0 10px;font-size:13.5px}
+.libp-root.phone.manage .tr-scroll.libp-scroll{bottom:80px}
+.libp-bar{position:fixed;left:0;right:0;bottom:0;z-index:20;box-shadow:none}
+.libp-root.phone .libp-bar .lib-menu{left:16px;right:16px;top:auto;bottom:88px;width:auto;max-height:50vh}
+.libp-dbody.ph{gap:14px}
+.libp-dbody.ph .pic{max-width:260px}
+.libp-dbody.ph .kv{grid-template-columns:104px minmax(0,1fr);padding:8px 0;font-size:14px}
+.libp-dbody.ph .note{font-size:13px}
+.libp-dbody.ph .acts{flex-direction:column;flex-wrap:nowrap;gap:8px}
+.libp-dbody.ph .wrap{flex-direction:column;gap:8px}
+.libp-dbody.ph .lib-act{height:44px;justify-content:center;font-size:15px;font-weight:600}
+.libp-dbody.ph .lib-menu{position:relative;left:auto;right:auto;top:auto;bottom:auto;width:auto;max-height:none}
+.libp-dbody.ph .libp-rename{height:32px;font-size:16px}

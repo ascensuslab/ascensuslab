@@ -5,6 +5,8 @@
 // the popup glass. Identity · This week › (→ Costs) · the active key + its balance (→ the key dialog, as the old
 // popover's "Change" did) · a hairline · System · Light · Dark · Costs · Connect (→ the Costs page's
 // Claude connector box, /credits#connect — R2 moved it there; ST1 owns the shell, 2026-10-17) · Sign out.
+// LB1 (2026-11-04): the phone's popover leads its rows with Library (→ /library) — the phone strip's Feed switch has no room
+// for it at 390; the desktop has the strip's tab.
 // Click outside and Esc close it (the design leaves both open — CHANGES §1 "Open / not drawn"; the brief closes them).
 // Mounted only while open, so the spend and balance reads stay off every strip render.
 
@@ -28,6 +30,7 @@ export const MENU_COPY = {
   keyLabel: "Atlas key",
   noKey: "not saved",
   costs: "Costs",
+  library: "Library",
   buyCredits: "Buy credits",
   connect: "Connect",
   signOut: "Sign out",
@@ -75,7 +78,7 @@ export function MenuView({ phone = false, ...props }: MenuViewProps) {
   if (!phone) return <MenuBody {...props} className="hl-menu hl-pop" />;
   return (
     <PopoverMenuView label="Account" closeLabel={MENU_PHONE_COPY.close} onClose={props.onClose}>
-      <MenuBody {...props} className="hl-menu phone" />
+      <MenuBody {...props} className="hl-menu phone" library />
     </PopoverMenuView>
   );
 }
@@ -83,7 +86,7 @@ export function MenuView({ phone = false, ...props }: MenuViewProps) {
 /** The phone popover's own string (the scrim's accessible name, P-Feed.dc.html). */
 export const MENU_PHONE_COPY = { close: "Close the menu" } as const;
 
-function MenuBody({ name, email, spend, keyLast4, keyId, keyTitle, balance, themePref, onTheme, onKey, onSignOut, onClose, menuRef, className }: Omit<MenuViewProps, "phone"> & { className: string }) {
+function MenuBody({ name, email, spend, keyLast4, keyId, keyTitle, balance, themePref, onTheme, onKey, onSignOut, onClose, menuRef, className, library = false }: Omit<MenuViewProps, "phone"> & { className: string; library?: boolean }) {
   const usd = BILLING_MODE === "usd";
   return (
     <div ref={menuRef} className={className} role="dialog" aria-label="Account">
@@ -125,6 +128,11 @@ function MenuBody({ name, email, spend, keyLast4, keyId, keyTitle, balance, them
         ))}
       </div>
       <div className="rows">
+        {library && (
+          <Link href="/library" onClick={onClose}>
+            {MENU_COPY.library}
+          </Link>
+        )}
         <Link href="/credits" onClick={onClose}>
           {usd ? MENU_COPY.costs : MENU_COPY.buyCredits}
         </Link>
