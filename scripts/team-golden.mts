@@ -474,7 +474,8 @@ section("F the Members box");
   const pw = /<input[^>]*data-member-field="password"[^>]*>/.exec(form)?.[0] ?? "";
   check("F the password field is a password field", /type="password"/.test(pw) && /autoComplete="new-password"|autocomplete="new-password"/i.test(pw), pw);
   const added = renderToStaticMarkup(h(View, { s: { ...base, data, added: "mia" }, meId: OWNER }));
-  check("F after Add: one line — the username can sign in, the password is not shown again", added.includes("mia can sign in now. The password is not shown again — hand it over yourself."));
+  // TM1b (2026-11-04): the login is shown with the brand's domain — "mia@<client domain> can sign in now…"
+  check("F after Add: one line — the login (with the domain) can sign in, the password is not shown again", added.includes("mia@") && added.includes(" can sign in now. The password is not shown again — hand it over yourself."));
   const nsu = renderToStaticMarkup(h(View, { s: { ...base, data: { members: [], defaultCapUsd: 25, notSetUp: T.TEAM_COPY.notSetUp } }, meId: OWNER }));
   check("F phase-by not applied → the words name the file; nothing to add", nsu.includes("supabase/phase-by-team-accounts.sql") && !/data-member-add/.test(nsu));
   const costs = src("src/components/costs/CostsNext.tsx");

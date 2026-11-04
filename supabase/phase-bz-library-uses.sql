@@ -1,5 +1,8 @@
 -- FOR DANIEL TO REVIEW AND RUN — phase-bz (2026-11-04): the Library's "Used in" — which runs a picture was used in (LB2).
--- NOT APPLIED YET. Idempotent: safe to run twice. Rollback: supabase/phase-bz-rollback.sql.
+-- APPLIED 2026-11-04 21:40Z by Fable on the production project (ufjvirqpzggpmxshkssd) through the Management API, on Daniel's
+-- "push apply, go" (the daily backup of 2026-11-04 01:18Z confirmed; 0 generations / runs in flight; 1 s). Verified: the table with
+-- RLS on and 0 policies, 3 indexes, the unique (user_id, url) index on wardrobe_items; a second run changed nothing.
+-- Idempotent: safe to run twice. Rollback: supabase/phase-bz-rollback.sql.
 --
 -- Daniel, 2026-11-04: "add a random picture to the reference on anything … that should actually go to the library …
 -- when you click on it … you can go to the video that this thing was used in". The picture lands in the Library at upload

@@ -52,11 +52,19 @@ is checked only where a run is CREATED (a long batch started under it may pass i
 "Costs by person"); `/api/models/run` checks it with no estimate (only "used up" — the core prices the run after).
 
 ## The Members page
-Costs › **Members** (`/credits#members`, the owner only): the list (name, username, role, today's spend, the cap, added on),
-**Add a member** (name, username, password, daily cap — the password lives in the form only, the login is made by
-`create_member` with the synthetic e-mail `<username>@<client domain>`; it is never shown again), **Set cap**, **Remove**
+Costs › **Members** (`/credits#members`, the owner only): the list (name, login, role, today's spend, the cap, added on),
+**Add a member** (name, login, password, daily cap — the password lives in the form only, the login is made by
+`create_member` as `<login>@<client domain>` — **`<name>@ascensuslab.com` since TM1b (2026-11-04 evening; Daniel: "like exactly how
+Atlas does teams … remove the @clients … just do daniel, adam, then also add andrei and rhein"): the `admin` account is the team,
+its seats daniel · adam · andrei · rhein; no e-mail is sent (there is no mail yet — the password is handed over by the owner;
+an invite by e-mail comes with SMTP)**; it is never shown again), **Set cap**, **Remove**
 (soft: `removed_at` + the login off; what they made stays, signed). Routes `GET / POST / PATCH / DELETE /api/account/members`
-(a member gets 403 in words). The new person signs in with the username and password on `/login`, as a client account does.
+(a member gets 403 in words). The new person signs in with the login (the part before @, or the full address) and the password on
+`/login`, as a client account does. **The logins (TM1b):** the client e-mail domain is `ascensuslab.com` (Vercel + the worker env,
+`.env.local`); the stored e-mails moved with it (`supabase/team-2026-11/01-login-domain.sql`), `create_client`'s default followed
+(`02-…`), the junk `$wan_user` login went (`03-…`), and `daniel`'s own account became an owner seat of the team with its content
+moved in (`04-daniel-into-the-team.sql`; the moved ids kept beside the session's scratchpad). An existing account joins a team only
+that way for now — by SQL on Daniel's word.
 
 ## Saved, signed
 `GET /api/saved/items` answers each save's `saved_by` and a `people` map (id → name). In team mode the opened item says it —

@@ -258,6 +258,7 @@ export function MembersBoxView({ s, meId }: { s: MembersBoxState & MembersBoxAct
           >
             {field("display_name", TEAM_COPY.displayName, "text", { maxLength: 40 })}
             {field("username", TEAM_COPY.username, "text", { maxLength: 32, autoCapitalize: "none" })}
+            <span className="cn-dim mb-hint" data-member-hint>{TEAM_COPY.loginHint}</span>
             {field("password", TEAM_COPY.password, "password")}
             {field("daily_cap_usd", TEAM_COPY.cap, "text", { inputMode: "decimal" })}
             {s.formError && <span className="cn-dim mb-bad" role="alert" data-member-form-error>{s.formError}</span>}

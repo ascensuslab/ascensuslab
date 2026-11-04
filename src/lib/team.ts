@@ -11,6 +11,7 @@
 //   saverName(…)        "Saved by X" on the Saved page: the saver's name in team mode, else null; shown only once the
 //                       item is opened (savedMetaOf — the lightbox's meta line; saverRowOf — the Saved rows), never on a tile
 //   readMemberInput     the Members box's "Add a member" form, checked (the same rules as create_member's)
+import { CLIENT_EMAIL_DOMAIN } from "@/lib/auth";
 
 /** the file that makes the team model (its words in the Members box until it is applied) */
 export const TEAM_MIGRATION_FILE = "supabase/phase-by-team-accounts.sql";
@@ -88,7 +89,7 @@ export const TEAM_COPY = {
   /** the keys' writes (Fable, 2026-11-04 — the keys are the OWNER's to manage; a member reads them) */
   keysOwnerOnly: "Only the owner manages the account's keys.",
   notSetUp: `Team accounts are not set up yet — run ${TEAM_MIGRATION_FILE} first.`,
-  intro: "People you add sign in with their own username and password and work on this account's characters, saves and runs. Paid runs use this account's keys, up to each member's daily cap.",
+  intro: "People you add sign in with their own login and password and work on this account's characters, saves and runs. Paid runs use this account's keys, up to each member's daily cap.",
   owner: "Owner",
   member: "Member",
   you: "you",
@@ -100,7 +101,8 @@ export const TEAM_COPY = {
   add: "Add a member",
   addTitle: "Add a member",
   displayName: "Name",
-  username: "Username",
+  username: "Login",
+  loginHint: `the part before @${CLIENT_EMAIL_DOMAIN}`,
   password: "Password",
   cap: "Daily cap (USD)",
   create: "Add",
@@ -112,13 +114,13 @@ export const TEAM_COPY = {
   removeBody: "They can no longer sign in. What they made stays on the account, signed with their name.",
   removed1: (name: string) => `${name} removed`,
   added1: (name: string) => `${name} added`,
-  shownOnce: (username: string) => `${username} can sign in now. The password is not shown again — hand it over yourself.`,
+  shownOnce: (username: string) => `${username}@${CLIENT_EMAIL_DOMAIN} can sign in now. The password is not shown again — hand it over yourself.`,
   couldNot: "Could not change the members",
-  badUsername: "The username is 2–32 lower-case letters, digits, dots, dashes or underscores.",
+  badUsername: `The login is 2–32 lower-case letters, digits, dots, dashes or underscores — the part before @${CLIENT_EMAIL_DOMAIN}.`,
   badPassword: `The password is at least ${MEMBER_PASSWORD_MIN} characters.`,
   badName: `The name is 1–${MEMBER_NAME_MAX} characters.`,
   badCap: `The daily cap is a number of dollars from 0 to ${MEMBER_CAP_MAX_USD}.`,
-  usernameTaken: "That username is taken — pick another.",
+  usernameTaken: "That login is taken — pick another.",
   notMember: "That person is not a member of this account.",
   ownerFixed: "The owner is not capped and cannot be removed.",
   capUsedUp: (usd: string) => `Your daily cap of ${usd} is used up — ask the owner.`,

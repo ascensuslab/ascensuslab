@@ -1,5 +1,15 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-04 21:5xZ — TM1b: the team as Atlas does it — the `admin` account is the team, four logins at @ascensuslab.com (BACKEND)
+_Daniel (testing TM1): "like exactly how atlas does teams … one account is admin, but then other users will have their own logins … remove the
+@clients … just do daniel, adam, then also add andrei and rhein … so we will have 4 accounts" → "push apply, go". Nothing in TM1's model changes
+(a seat sees the team's content, no switching): the client e-mail domain becomes `ascensuslab.com` (Vercel + the worker env + `.env.local`; the
+five stored logins rewritten at the etag flip — `supabase/team-2026-11/01-login-domain.sql`; `create_client`'s default follows — `02`; the junk
+`$wan_user` login goes — `03`), `daniel`'s own account becomes an owner seat of the team with its content moved in (`04-daniel-into-the-team.sql`;
+the moved ids kept as the rollback record), the Members box asks for a login at @ascensuslab.com (the words + a hint; no e-mail is sent — none
+exists yet), adam · andrei · rhein added by Daniel in Costs › Members (adam → owner by SQL after). `docs/TEAM.md` "The logins". tsc 0 · lint 0 ·
+team 103 (F repinned) · shell 120. Log: `docs/changes/2026-11-04-team-logins-tm1b.md`._
+## 2026-11-04 21:43Z — LIVE = b5362cd (LB2; run 41918165465 green — Vercel 21:41Z + the worker 21:43Z; etag flipped; check 7/7; phase-bz APPLIED 21:40Z, verified, idempotent). Docs only.
 ## 2026-11-04 21:4xZ — LB2: references land in the Library, "Used in" on a picture, the themed scrollbars everywhere (BACKEND)
 _Daniel (testing LB1): "I just add a random picture to the reference on anything. That should actually go to the library … a folder references
 … when you click on it … you can go to the video that this thing was used in … the scroll on the left tab looks like the default browser thing."
@@ -9,7 +19,7 @@ same row; any size or format); `createRun` records which Library pictures a run'
 backgrounds, props alike; a batch counts once) and a picture's detail lists "Used in" newest first, each a link to its History page ("Not used
 in a run yet" when none); the browser-drawn scrollbars are gone everywhere — Chrome ≥ 121 ignores the app's hairline bar on any element that
 sets `scrollbar-width`, which the Library's tree and detail, Saved's tree and picker, the editor's menus, the Studio's and Trending's panes did.
-Migration `supabase/phase-bz-library-uses.sql` (+ the unique (user_id, url) index) NOT applied yet — the code tolerates it; Daniel's "apply".
+Migration `supabase/phase-bz-library-uses.sql` (+ the unique (user_id, url) index) APPLIED 21:40Z on "push apply, go".
 `docs/LIBRARY.md`. tsc 0 · lint 0 · wardrobe:uses 47 (new) · library:ui 76 · workflows 333 · workflows:routes 301 · studio:ui 343 · team 103
 (J repinned for phase-by's APPLIED line) · wan 7/7 · mcp:notes 92 tools · build clean · walk 12/12 (a real upload through the Image mode's
 picker landed in Misc / references; 0 console errors). Log: `docs/changes/2026-11-04-library-references-lb2.md`._
