@@ -1,6 +1,7 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
-## 2026-11-04 ~17:20Z — TM1: the team account — members, the account's data shared, Saved signed "by X" (BACKEND)
+## 2026-11-04 17:25Z — LIVE = bc41391 (TM1, the team account; run 41875614265 green — Vercel + the worker; etag flipped; check 7/7; the members route 200 for the owner, 401 without a session). Docs only.
+## 2026-11-04 17:13Z — TM1: the team account — members, the account's data shared, Saved signed "by X" (BACKEND)
 _Daniel: "lets do the saved characters first with team members". Members with their own logins made by the owner (`create_member`, modelled on
 `create_client`); the account = the owner's user id — nothing moves, every row's `user_id` stays the account; `requireActiveUser()` answers the
 account as `user.id` plus the actor (`actorId`, `actorName`, `role`); 22 select-own read policies read through `acting_account_id()` (the per-person

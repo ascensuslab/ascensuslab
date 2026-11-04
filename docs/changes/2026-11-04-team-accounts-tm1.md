@@ -73,4 +73,6 @@ keys.", the account menu "Walk Member · admin"; a save through the route lands 
 owner's lightbox meta reads "Saved by Walk Member · 4 Nov" and no tile says "Saved by"; the Members box at 390; DELETE → the member's
 session answers 403. The walk hard-deletes its member and their saves at the end — nothing stays on production (the first run's
 leftovers removed by hand). The first run's two misses were timing (Trending's tiles paint after the 8 s settle; Costs at 390 loads
-slowly) — the walk now polls both. Pushed → the Action; LIVE in `REPORT.md`.
+slowly) — the walk now polls both. **Pushed as bc41391 (17:13Z) → run 41875614265 green 17:18Z (Vercel + the Trigger.dev worker) → LIVE:**
+the /login etag flipped, prod-api-session-check 7/7, `/api/account/members` 200 for the signed-in owner (the self row, cap null, $0 today) and
+401 without a session.
