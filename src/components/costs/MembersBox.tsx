@@ -2,23 +2,23 @@
 
 // Members (TM1, 2026-11-04 — docs/TEAM.md "The Members page"; opus5-changes/2026-11-04-team-accounts/BRIEF.md §7): a box on
 // Costs (/credits) under Trend Hub, on the same .co-keys frame, for the account's OWNER only (CostsNext mounts it when
-// useTeam().role is owner); /credits#members scrolls to it. Daniel's decisions: one login per person, made by the owner
-// (username + password — no e-mail flow); Owner + Member; a per-member daily cap on the team's keys.
+// useTeam().role is owner — TM1c: an owner SEAT too); /credits#members scrolls to it. Daniel's decisions: one login per person;
+// Owner + Member; a per-member daily cap on the team's keys. TM1d (2026-11-04 evening, Daniel: "i still see the add a member thing,
+// that shouldnt be a thing, why is there a password too? adding members shoudl only be possible internally for now"): NO Add form,
+// no password anywhere — a member is added internally (create_member by SQL on Daniel's word); the box lists, caps and removes.
 //   the list        each person: name · username · Owner / Member · today's spend · the cap (members) · added on —
 //                   removed ones last, dimmed
-//   Add a member    Name · Username · Password · Daily cap → POST /api/account/members; the password lives in the form only
-//                   (cleared on Add and on Cancel — never stored in the browser, never shown again); after it one line:
-//                   "<username> can sign in now. The password is not shown again — hand it over yourself."
+//   (no Add)        members are added internally — POST /api/account/members answers 403 in words
 //   Set cap         an inline amount + Save → PATCH { id, daily_cap_usd }
 //   Remove          a confirm, then DELETE { id } (soft: they can no longer sign in; what they made stays, signed)
 // phase-by not applied → the words with the file's name, nothing to add.
 //   useMembersBox()   the state (GET once) + the writes — MembersBoxView is pure on it (the golden renders it)
-import { useCallback, useEffect, useRef, useState, type InputHTMLAttributes } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiCall } from "@/lib/apiCall";
 import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import { fmtUsd } from "@/lib/pricing";
-import { MEMBER_CAP_DEFAULT_USD, TEAM_COPY, readCapValue, readMemberInput, roleWord, type MemberView, type MembersAnswer } from "@/lib/team";
+import { MEMBER_CAP_DEFAULT_USD, TEAM_COPY, readCapValue, roleWord, type MemberView, type MembersAnswer } from "@/lib/team";
 
 /** /credits#members lands on the box */
 export const MEMBERS_ANCHOR = "members";
@@ -29,28 +29,16 @@ const dateOf = (iso: string): string => {
   return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "—";
 };
 
-export type MemberForm = { display_name: string; username: string; password: string; daily_cap_usd: string };
-export const EMPTY_FORM: MemberForm = { display_name: "", username: "", password: "", daily_cap_usd: String(MEMBER_CAP_DEFAULT_USD) };
-
 export type MembersBoxState = {
   /** null = still reading */
   data: MembersAnswer | null;
   error: string | null;
   busy: boolean;
-  /** the Add form, open (null = closed) */
-  form: MemberForm | null;
-  formError: string | null;
-  /** the line after an Add (the username), null = none */
-  added: string | null;
   /** the member whose cap is being set + the amount typed */
   capEdit: { id: string; value: string } | null;
 };
 
 export type MembersBoxActions = {
-  openForm: () => void;
-  setForm: (f: MemberForm) => void;
-  cancelForm: () => void;
-  submit: () => void;
   editCap: (id: string, value: string) => void;
   cancelCap: () => void;
   saveCap: () => void;
@@ -62,9 +50,6 @@ export function useMembersBox(): MembersBoxState & MembersBoxActions {
   const [data, setData] = useState<MembersAnswer | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [form, setFormState] = useState<MemberForm | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [added, setAdded] = useState<string | null>(null);
   const [capEdit, setCapEdit] = useState<{ id: string; value: string } | null>(null);
   useEffect(() => {
     let on = true;
@@ -75,16 +60,14 @@ export function useMembersBox(): MembersBoxState & MembersBoxActions {
       on = false;
     };
   }, []);
-  const write = useCallback(async (method: "POST" | "PATCH" | "DELETE", body: unknown): Promise<(MembersAnswer & { id?: string }) | null> => {
+  const write = useCallback(async (method: "PATCH" | "DELETE", body: unknown): Promise<(MembersAnswer & { id?: string }) | null> => {
     setBusy(true);
     try {
       const a = await apiCall<MembersAnswer & { id?: string }>(method, "/api/account/members", body, "members");
       setData(a);
       return a;
     } catch (e) {
-      const words = e instanceof Error ? e.message : String(e);
-      if (method === "POST") setFormError(words);
-      else toast({ title: TEAM_COPY.couldNot, detail: words });
+      toast({ title: TEAM_COPY.couldNot, detail: e instanceof Error ? e.message : String(e) });
       return null;
     } finally {
       setBusy(false);
@@ -94,37 +77,7 @@ export function useMembersBox(): MembersBoxState & MembersBoxActions {
     data,
     error,
     busy,
-    form,
-    formError,
-    added,
     capEdit,
-    openForm: () => {
-      setAdded(null);
-      setFormError(null);
-      setFormState({ ...EMPTY_FORM, daily_cap_usd: String(data?.defaultCapUsd ?? MEMBER_CAP_DEFAULT_USD) });
-    },
-    setForm: (f) => setFormState(f),
-    cancelForm: () => {
-      setFormState(null);
-      setFormError(null);
-    },
-    submit: () => {
-      if (!form || busy) return;
-      const read = readMemberInput(form);
-      if ("error" in read) {
-        setFormError(read.error);
-        return;
-      }
-      void (async () => {
-        const a = await write("POST", { display_name: read.ok.displayName, username: read.ok.username, password: read.ok.password, daily_cap_usd: read.ok.dailyCapUsd });
-        if (!a) return;
-        // the password goes with the form — never kept, never shown again
-        setFormState(null);
-        setFormError(null);
-        setAdded(read.ok.username);
-        toast({ kind: "ok", title: TEAM_COPY.added1(read.ok.displayName) });
-      })();
-    },
     editCap: (id, value) => setCapEdit({ id, value }),
     cancelCap: () => setCapEdit(null),
     saveCap: () => {
@@ -152,21 +105,6 @@ export function useMembersBox(): MembersBoxState & MembersBoxActions {
 export function MembersBoxView({ s, meId }: { s: MembersBoxState & MembersBoxActions; meId: string }) {
   const data = s.data;
   const notSetUp = data?.notSetUp ?? null;
-  const field = (k: keyof MemberForm, label: string, type: "text" | "password" = "text", extra: InputHTMLAttributes<HTMLInputElement> = {}) => (
-    <label className="mb-field">
-      <span className="l">{label}</span>
-      <input
-        className="rs-input"
-        type={type}
-        value={s.form?.[k] ?? ""}
-        autoComplete={type === "password" ? "new-password" : "off"}
-        spellCheck={false}
-        onChange={(e) => s.form && s.setForm({ ...s.form, [k]: e.target.value })}
-        data-member-field={k}
-        {...extra}
-      />
-    </label>
-  );
   return (
     <>
       <div className="cn-head">
@@ -233,44 +171,6 @@ export function MembersBoxView({ s, meId }: { s: MembersBoxState & MembersBoxAct
               );
             })}
           </div>
-        )}
-        {s.added && (
-          <span className="mb-note" role="status" data-member-added>
-            {TEAM_COPY.shownOnce(s.added)}
-          </span>
-        )}
-        {data && !notSetUp && !s.form && (
-          <div className="cn-row">
-            <button type="button" className="cn-btn pri" onClick={s.openForm} data-member-add>
-              {TEAM_COPY.add}
-            </button>
-          </div>
-        )}
-        {s.form && (
-          <form
-            className="mb-form"
-            aria-label={TEAM_COPY.addTitle}
-            onSubmit={(e) => {
-              e.preventDefault();
-              s.submit();
-            }}
-            data-member-form
-          >
-            {field("display_name", TEAM_COPY.displayName, "text", { maxLength: 40 })}
-            {field("username", TEAM_COPY.username, "text", { maxLength: 32, autoCapitalize: "none" })}
-            <span className="cn-dim mb-hint" data-member-hint>{TEAM_COPY.loginHint}</span>
-            {field("password", TEAM_COPY.password, "password")}
-            {field("daily_cap_usd", TEAM_COPY.cap, "text", { inputMode: "decimal" })}
-            {s.formError && <span className="cn-dim mb-bad" role="alert" data-member-form-error>{s.formError}</span>}
-            <div className="cn-row">
-              <button type="submit" className="cn-btn pri" disabled={s.busy} data-member-create>
-                {TEAM_COPY.create}
-              </button>
-              <button type="button" className="cn-btn" onClick={s.cancelForm}>
-                {TEAM_COPY.cancel}
-              </button>
-            </div>
-          </form>
         )}
       </div>
     </>

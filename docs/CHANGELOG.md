@@ -1,5 +1,13 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-04 22:2xZ — TM1d: no Add in the product — members are added internally; the three seats made (BACKEND)
+_Daniel, seeing the box: "i still see the add a member thing, that shouldnt be a thing, why is there a password too? adding members shoudl only be
+possible internally for now". The Members box loses the Add button, the form and its state (no password field anywhere); `POST /api/account/members`
+answers 403 "Members are added internally for now." after the owner gate; the form's CSS gone; the intro says so. The three seats made by
+`create_member` through the Management API with passwords generated inside Postgres and written to a 600 file under `opus5-changes/` (never
+printed): adam (→ owner by SQL), andrei, rhein (members, $25 a day). The team: admin · Daniel · Adam owners, Andrei · Rhein members, every login
+`<name>@ascensuslab.com`. `docs/TEAM.md` "The Members page". tsc 0 · lint 0 · team 101 (the two form checks → their absence; G repinned to the 403) ·
+hardening 77 · shell 120 · workflows:routes 301. Log: `docs/changes/2026-11-04-team-logins-tm1b.md` (the TM1d paragraph)._
 ## 2026-11-04 22:03Z — LIVE = 23b5300 (TM1c; run 41921100511 green — Vercel, the worker skipped; etag flipped 22:01:02Z; check 7/7 as agent@ascensuslab.com; the daniel seat gets /api/account/members 200 as an owner — admin:owner · Daniel:owner — and the team's 8 characters / 342 pictures). Docs only.
 ## 2026-11-04 22:0xZ — TM1c: a seat's role is its members row's — an owner seat is an owner everywhere (BACKEND)
 _Found at the end of TM1b's flip: TM1 tested "owner" as actor = account, so Daniel's `daniel` seat (role owner in `account_members`) got 403 from

@@ -82,9 +82,12 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   cap); daniel is an owner seat of the team, his content moved in (the team now has two Arias and two Elena/Valentines — his old copies;
   Daniel decides). **Found at the end: a second owner is not yet an owner to the routes / the UI** — `/api/account/members` answers the daniel
   seat 403 and the Members box hides (TM1 tests "owner" as actor = account, not the members row's role) → **TM1c** (the role from the members row everywhere — `apiRoute`, the MCP token,
-  the members route, Costs) — **LIVE 22:01Z as 23b5300**: the daniel seat answers the members route 200 as an owner. NEXT for Daniel: Costs ›
-  Members (as `admin` or `daniel`) → add adam, andrei, rhein; then "adam owner" → Fable flips his role by SQL; and his word on the two
-  duplicate characters (Aria / Aria, elena/valentine / Elena/Valentine). NEXT for Daniel: Costs › Members as `admin` → add adam, andrei, rhein.
+  the members route, Costs) — **LIVE 22:01Z as 23b5300**: the daniel seat answers the members route 200 as an owner. **TM1d (22:1xZ, Daniel: "i still see the add a member
+  thing, that shouldnt be a thing, why is there a password too? adding members shoudl only be possible internally for now")**: the Add form
+  and the password gone from the box, POST → 403 in words; the three seats made internally (adam owner, andrei · rhein members at $25) with
+  passwords generated in Postgres → `opus5-changes/2026-11-04-team-logins/SEATS.txt` (600; Daniel hands them over, then deletes the file).
+  The team: admin · Daniel · Adam owners, Andrei · Rhein members. NEXT for Daniel: hand over the three passwords; his word on the two duplicate
+  characters (Aria / Aria, elena/valentine / Elena/Valentine). NEXT for Daniel: Costs › Members as `admin` → add adam, andrei, rhein.
   **LB2 — references land in the Library, "Used in", the themed scrollbars (2026-11-04 21:4xZ; `docs/changes/2026-11-04-library-references-lb2.md`;
   Daniel, testing LB1: "add a random picture to the reference on anything. That should actually go to the library … you can go to the video
   that this thing was used in … the scroll on the left tab looks like the default browser thing").** Every picture added as an input anywhere

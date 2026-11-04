@@ -49,3 +49,12 @@ so the daniel seat (role owner in `account_members`) got 403 from `/api/account/
 the cap already read the row (an owner seat is never capped); the keys' writes follow `user.role`. The box still makes members only and
 cannot cap / remove an owner seat (`ownerFixed`) — an owner seat's role is set or taken by SQL. `docs/TEAM.md` "Roles". Gates: tsc 0 ·
 lint 0 · team 103 (F repinned) · hardening · workflows:routes · mcp · keys · mcp:manage · mcp:act · shell — see the LIVE line.
+
+**TM1d (2026-11-04 22:1xZ) — no Add in the product; the three seats made internally.** Daniel, seeing the box: "i still see the add a
+member thing, that shouldnt be a thing, why is there a password too? adding members shoudl only be possible internally for now". The
+Members box loses the Add button, the form and its state (no password field anywhere); `POST /api/account/members` answers 403 "Members
+are added internally for now." (the owner gate first — hardening G's four `owner()` calls stay); the form's CSS gone; the intro says so.
+The three seats made by `create_member` through the Management API with passwords generated inside Postgres and written to
+`opus5-changes/2026-11-04-team-logins/SEATS.txt` (mode 600, git-excluded; never printed) — adam (→ owner by SQL), andrei, rhein (members,
+$25 a day). The team: admin · Daniel · Adam owners, Andrei · Rhein members, every login `<name>@ascensuslab.com`. Gates: tsc 0 · lint 0 ·
+team 103 (F repinned: the absence) · hardening 77 · shell 120 · workflows:routes 301 — see the LIVE line.

@@ -89,7 +89,7 @@ export const TEAM_COPY = {
   /** the keys' writes (Fable, 2026-11-04 — the keys are the OWNER's to manage; a member reads them) */
   keysOwnerOnly: "Only the owner manages the account's keys.",
   notSetUp: `Team accounts are not set up yet — run ${TEAM_MIGRATION_FILE} first.`,
-  intro: "People you add sign in with their own login and password and work on this account's characters, saves and runs. Paid runs use this account's keys, up to each member's daily cap.",
+  intro: "Members are added internally for now. Each signs in with their own login and works on this account's characters, saves and runs. Paid runs use this account's keys, up to each member's daily cap.",
   owner: "Owner",
   member: "Member",
   you: "you",
@@ -103,6 +103,8 @@ export const TEAM_COPY = {
   displayName: "Name",
   username: "Login",
   loginHint: `the part before @${CLIENT_EMAIL_DOMAIN}`,
+  /** TM1d: the product has no Add — POST /api/account/members answers this (members are made by create_member, internally) */
+  addInternal: "Members are added internally for now.",
   password: "Password",
   cap: "Daily cap (USD)",
   create: "Add",

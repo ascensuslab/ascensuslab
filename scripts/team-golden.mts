@@ -466,16 +466,10 @@ section("F the Members box");
   check("F the list: one row per person, the owner first with \"(you)\" and \"no cap\", a member's today and cap, a removed one says so",
     (html.match(/data-member="/g) ?? []).length === 3 && /Daniel<\/b><span class="me">\(you\)<\/span>/.test(html) && /no cap/.test(html) && /\$3\.94 today/.test(html) && /\$25\.00 a day/.test(html) && />removed</.test(html), html.slice(0, 900));
   check("F Set cap / Remove for a live MEMBER only (not the owner, not a removed one)", (html.match(/data-member-set-cap/g) ?? []).length === 1 && (html.match(/data-member-remove/g) ?? []).length === 1);
-  check("F \"Add a member\" shown (the form closed)", /data-member-add="true"[^>]*>Add a member</.test(html) && !/data-member-form/.test(html));
-  const form = renderToStaticMarkup(h(View, { s: { ...base, data, form: { display_name: "", username: "", password: "", daily_cap_usd: "25" } }, meId: OWNER }));
-  check("F Add's form: Name · Username · Password (type password, new-password) · Daily cap; Add + Cancel",
-    /data-member-field="display_name"/.test(form) && /data-member-field="username"/.test(form) && /data-member-field="password"/.test(form) &&
-      /data-member-field="daily_cap_usd"/.test(form) && /data-member-create="true"[^>]*>Add</.test(form) && />Cancel</.test(form), form.slice(0, 1200));
-  const pw = /<input[^>]*data-member-field="password"[^>]*>/.exec(form)?.[0] ?? "";
-  check("F the password field is a password field", /type="password"/.test(pw) && /autoComplete="new-password"|autocomplete="new-password"/i.test(pw), pw);
-  const added = renderToStaticMarkup(h(View, { s: { ...base, data, added: "mia" }, meId: OWNER }));
-  // TM1b (2026-11-04): the login is shown with the brand's domain — "mia@<client domain> can sign in now…"
-  check("F after Add: one line — the login (with the domain) can sign in, the password is not shown again", added.includes("mia@") && added.includes(" can sign in now. The password is not shown again — hand it over yourself."));
+  // TM1d (2026-11-04): no Add in the product — no button, no form, no password field; a member is added internally
+  check("F no Add: no button, no form, no password field anywhere in the box (members are added internally)",
+    !/data-member-add/.test(html) && !/data-member-form/.test(html) && !/type="password"/.test(html) && !/data-member-create/.test(html));
+  check("F the intro says members are added internally", html.includes("Members are added internally for now"));
   const nsu = renderToStaticMarkup(h(View, { s: { ...base, data: { members: [], defaultCapUsd: 25, notSetUp: T.TEAM_COPY.notSetUp } }, meId: OWNER }));
   check("F phase-by not applied → the words name the file; nothing to add", nsu.includes("supabase/phase-by-team-accounts.sql") && !/data-member-add/.test(nsu));
   const costs = src("src/components/costs/CostsNext.tsx");
@@ -511,7 +505,8 @@ section("G the members route");
     refused.every((x) => x.status === 403 && x.body?.error === T.TEAM_COPY.notOwner), refused);
   as(OWNER);
   const bad = await ans(R.POST(req("POST", { display_name: "", username: "mia", password: "secret1" })));
-  check("G the owner: a bad Add → 400 in words, nothing written", bad.status === 400 && bad.body.error === T.TEAM_COPY.badName, bad);
+  // TM1d (2026-11-04): no Add in the product — the owner's POST answers 403 in words, nothing written
+  check("G the owner: an Add → 403 in words (members are added internally), nothing written", bad.status === 403 && bad.body.error === T.TEAM_COPY.addInternal, bad);
   as(OWNER);
   const badCap = await ans(R.PATCH(req("PATCH", { id: MEMBER, daily_cap_usd: "lots" })));
   check("G the owner: a bad cap → 400 in words", badCap.status === 400 && badCap.body.error === T.TEAM_COPY.badCap, badCap);
@@ -520,8 +515,8 @@ section("G the members route");
   check("G the owner cannot remove themself (400)", self.status === 400 && self.body.error === T.TEAM_COPY.ownerFixed, self);
   AR.setSessionDeps(null);
   const rs = src("src/app/api/account/members/route.ts");
-  check("G the route: create_member through addMember with the client domain; the password never logged or answered",
-    /addMember\(admin, o\.accountId, read\.ok, CLIENT_EMAIL_DOMAIN\)/.test(rs) && !/console\.\w+\([^)]*password/.test(rs) && !/password:/.test(rs.split("export async function POST")[1]?.split("export async function PATCH")[0] ?? ""));
+  check("G the route does not add: POST answers addInternal after the owner gate; addMember is not imported; no password anywhere in the file",
+    /return answer\(\{ error: TEAM_COPY\.addInternal \}, 403\);/.test(rs) && !/addMember/.test(rs) && !/password/.test(rs));
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════

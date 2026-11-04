@@ -1,19 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
-import { CLIENT_EMAIL_DOMAIN } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
 import { memberSpendToday } from "@/lib/memberCap";
-import { MEMBER_CAP_DEFAULT_USD, TEAM_COPY, readCapValue, readMemberInput, type MembersAnswer, type MemberView } from "@/lib/team";
-import { TeamNotSetUp, TeamRefusal, addMember, listMembers, removeMember, setMemberCap } from "@/lib/teamStore";
+import { MEMBER_CAP_DEFAULT_USD, TEAM_COPY, readCapValue, type MembersAnswer, type MemberView } from "@/lib/team";
+import { TeamNotSetUp, TeamRefusal, listMembers, removeMember, setMemberCap } from "@/lib/teamStore";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // The account's members (TM1, 2026-11-04 — docs/TEAM.md "The Members page"; the Members box on Costs, /credits#members).
 // OWNER ONLY: a member gets 403 { error: "Only the account's owner manages its members." }. Session auth (requireActiveUser —
-// `user.id` is the account, `user.actorId` the signed-in person, `user.role` theirs). The password is taken once, handed to create_member
+// `user.id` is the account, `user.actorId` the signed-in person, `user.role` theirs). TM1d (2026-11-04): there is no Add — POST answers 403 in words (members are made internally, by SQL on Daniel's word).
 // (phase-by, security definer — the login's hash is made in the database) and never stored, logged or answered.
 //   GET                                                    → { members, defaultCapUsd } (members: MemberView — today's spend
 //                                                            per person, memberSpendToday; a figure that cannot be read = 0)
-//   POST   { display_name, username, password, daily_cap_usd? } → { id, members, defaultCapUsd }   (taken → 409; bad → 400)
+//   POST   (any body)                                → 403 { error: addInternal }   TM1d: members are added internally
 //   PATCH  { id, daily_cap_usd }                           → { members, defaultCapUsd }            (not a member → 404)
 //   DELETE { id }                                          → { members, defaultCapUsd }            (soft: removed_at + the
 //                                                            login off; what they made stays, signed)
@@ -73,19 +72,13 @@ export async function GET() {
   }
 }
 
-export async function POST(req: NextRequest) {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- the body is not read: there is no Add (TM1d)
+export async function POST(_req: NextRequest) {
   const o = await owner();
   if (o.refused) return o.refused;
-  const read = readMemberInput(await readBody(req));
-  if ("error" in read) return answer({ error: read.error }, 400);
-  try {
-    const admin = createAdminClient();
-    const id = await addMember(admin, o.accountId, read.ok, CLIENT_EMAIL_DOMAIN);
-    console.info(`members: ${o.accountId} added ${id} (${read.ok.username})`);
-    return answer({ id, ...(await state(admin, o.accountId)) });
-  } catch (err) {
-    return refusal(err);
-  }
+  // TM1d (2026-11-04, Daniel: "adding members should only be possible internally for now"): no Add in the product — a member is
+  // made by create_member, by SQL on his word (teamStore keeps its add for the day e-mail invites exist)
+  return answer({ error: TEAM_COPY.addInternal }, 403);
 }
 
 export async function PATCH(req: NextRequest) {

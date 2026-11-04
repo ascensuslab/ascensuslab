@@ -55,12 +55,13 @@ is checked only where a run is CREATED (a long batch started under it may pass i
 "Costs by person"); `/api/models/run` checks it with no estimate (only "used up" — the core prices the run after).
 
 ## The Members page
-Costs › **Members** (`/credits#members`, the owner only): the list (name, login, role, today's spend, the cap, added on),
-**Add a member** (name, login, password, daily cap — the password lives in the form only, the login is made by
-`create_member` as `<login>@<client domain>` — **`<name>@ascensuslab.com` since TM1b (2026-11-04 evening; Daniel: "like exactly how
-Atlas does teams … remove the @clients … just do daniel, adam, then also add andrei and rhein"): the `admin` account is the team,
-its seats daniel · adam · andrei · rhein; no e-mail is sent (there is no mail yet — the password is handed over by the owner;
-an invite by e-mail comes with SMTP)**; it is never shown again), **Set cap**, **Remove**
+Costs › **Members** (`/credits#members`, owners only): the list (name, login, role, today's spend, the cap, added on). **No Add
+(TM1d, 2026-11-04 evening — Daniel: "i still see the add a member thing, that shouldnt be a thing, why is there a password too? adding
+members shoudl only be possible internally for now"):** a member is made INTERNALLY — `create_member(owner, login, password, name, cap,
+'ascensuslab.com')` by SQL on Daniel's word, the password generated inside Postgres and handed to him in a 600 file under
+`opus5-changes/` (never in chat, never in the product); `POST /api/account/members` answers 403 "Members are added internally for
+now." (`teamStore.addMember` stays for the day e-mail invites exist). The team's seats (2026-11-04 22:1xZ): admin · daniel · adam
+(owners), andrei · rhein (members, $25 a day), all `<name>@ascensuslab.com`. **Set cap**, **Remove**
 (soft: `removed_at` + the login off; what they made stays, signed). Routes `GET / POST / PATCH / DELETE /api/account/members`
 (a member gets 403 in words). The new person signs in with the login (the part before @, or the full address) and the password on
 `/login`, as a client account does. **The logins (TM1b):** the client e-mail domain is `ascensuslab.com` (Vercel + the worker env,
