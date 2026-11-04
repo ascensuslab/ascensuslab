@@ -10,8 +10,16 @@ export const MCP_INSTRUCTIONS =
   `You operate ${BRAND.name} for its owner through these tools. The owner's chat message is the instruction; ask before anything paid you are unsure about.`;
 
 export type McpCtx = {
-  /** the token's owner — every read and write is scoped to this user (the admin client bypasses RLS) */
+  /** the ACCOUNT the token acts for — every read and write is scoped to it (the admin client bypasses RLS). TM1: a
+   *  member's token acts for the owner's account; an owner's for their own (= actorId) */
   userId: string;
+  /** TM1: the token's PERSON (api_tokens.user_id) — what the actor columns are stamped with (team.ts actorOf); absent =
+   *  the account itself (a golden's ctx) */
+  actorId?: string;
+  /** TM1: phase-by's columns are there (the token's profile answered account_id) */
+  actorColumns?: boolean;
+  /** TM1: the token's person's role on the account (a member: capped per day, the keys read-only); absent = the owner */
+  role?: "owner" | "member";
   /** api_tokens.id — what params.via.token stamps */
   tokenId: string;
   tokenName: string;

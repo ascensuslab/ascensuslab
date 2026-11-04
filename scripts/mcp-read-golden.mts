@@ -552,7 +552,9 @@ const fakeJobs = (): CopyJobStore => ({
     return jobsRows.filter((j) => (j.status === "queued" || j.status === "running") && (j.next_wake_at ?? "") <= nowIso && (!j.claimed_until || j.claimed_until < nowIso)).slice(0, limit).map((j) => ({ id: j.id, user_id: j.user_id }));
   },
 });
-trendingDeps.marks = () => fakeMarks();
+// TM1: the factory's second argument ({ by } — the token's person) is recorded (the TM1 section at the end pins it)
+const marksTeams: { by?: string | null }[] = [];
+trendingDeps.marks = (_admin, team) => (marksTeams.push(team ?? {}), fakeMarks());
 trendingDeps.copyJobs = () => fakeJobs();
 trendingDeps.background = (work) => void queued.push(work);
 const drain = async () => {
@@ -1208,6 +1210,27 @@ section("R1 short ids (ids.ts) + the compact job");
     return c.poster === `${(wanRow.image_urls as string[])[0]}.poster.jpg` && (c.cost as Obj).key_usd === 0.36 && !("prompt" in c);
   })());
   await rm.close();
+}
+
+// ── TM1 (2026-11-04 — docs/TEAM.md): mark_done / unmark_done through a token sign the mark with the token's PERSON
+//    (source_marks.marked_by — dbMarks' { by }; team.ts actorOf: null before phase-by / without a person) ──
+section("TM1 marks signed by the token's person");
+{
+  const PERSON = "99999999-9999-4999-8999-999999999999";
+  marksTeams.length = 0;
+  await mcp.call("list_trending", {});
+  ok("TM1 the golden's own ctx (no person) → the marks store gets { by: null }", marksTeams.length > 0 && marksTeams.every((t) => (t.by ?? null) === null), marksTeams);
+  const tm = await connect({ ...ctxOf(db, DEADLINE), actorId: PERSON, actorColumns: true, role: "member" } as McpCtx);
+  marksTeams.length = 0;
+  const m = await tm.call("mark_done", { source: { network: "instagram", post_id: "TM1" }, character_id: CLEO });
+  ok("TM1 mark_done through a member's token → the marks store is asked with { by: the person }", !m.isError && marksTeams.length > 0 && marksTeams.every((t) => t.by === PERSON), { err: textOf(m), marksTeams });
+  await tm.call("unmark_done", { source: { network: "instagram", post_id: "TM1" }, character_id: CLEO });
+  const pre = await connect({ ...ctxOf(db, DEADLINE), actorId: PERSON, actorColumns: false } as McpCtx);
+  marksTeams.length = 0;
+  await pre.call("list_trending", {});
+  ok("TM1 before phase-by (actorColumns false) → { by: null }", marksTeams.length > 0 && marksTeams.every((t) => (t.by ?? null) === null), marksTeams);
+  await tm.close();
+  await pre.close();
 }
 
 await mcp.close();

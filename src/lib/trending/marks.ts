@@ -167,7 +167,10 @@ function dbError(e: { code?: string | null; message: string }): Error {
   return new Error(MISSING.has(e.code ?? "") && /source_marks/.test(e.message) ? MARKS_MIGRATION : e.message);
 }
 
-export function dbMarks(admin: SupabaseClient): MarksStore {
+/** TM1: `by` = the person who marks (source_marks.marked_by on a new mark or a refreshed one — team.ts actorOf: null before
+ *  phase-by, then nothing is stamped) */
+export function dbMarks(admin: SupabaseClient, team: { by?: string | null } = {}): MarksStore {
+  const stamp = team.by ? { marked_by: team.by } : {};
   return {
     async read(userId, keys) {
       if (!keys.length) return [];
@@ -183,7 +186,7 @@ export function dbMarks(admin: SupabaseClient): MarksStore {
     async upsert(row) {
       const { data, error } = await admin
         .from("source_marks")
-        .upsert({ ...row, marked_at: new Date().toISOString() }, { onConflict: "user_id,source_key,character_id" })
+        .upsert({ ...row, ...stamp, marked_at: new Date().toISOString() }, { onConflict: "user_id,source_key,character_id" })
         .select(MARK_COLS)
         .single();
       if (error) throw dbError(error);

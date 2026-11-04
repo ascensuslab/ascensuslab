@@ -34,9 +34,9 @@ export async function GET(req: NextRequest) {
   const p = pkce();
   try {
     if (!origin) throw new Error("Trend Hub is not configured on this server (TRENDING_API_URL)");
-    sealed = encryptKey(JSON.stringify({ state: p.state, verifier: p.verifier, returnTo, at: Date.now(), uid: user.id }));
+    sealed = encryptKey(JSON.stringify({ state: p.state, verifier: p.verifier, returnTo, at: Date.now(), uid: user.actorId })); // TM1: the person, not the account
   } catch (e) {
-    console.warn(`trend hub: ${user.id} could not start the sign-in (${e instanceof Error ? e.message.slice(0, 160) : "error"})`);
+    console.warn(`trend hub: ${user.actorId} could not start the sign-in (${e instanceof Error ? e.message.slice(0, 160) : "error"})`);
     return to(noticePath(returnTo, "failed"));
   }
   const res = NextResponse.redirect(authorizeUrl({ origin, challenge: p.challenge, state: p.state }), 302);

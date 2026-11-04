@@ -111,6 +111,7 @@ import type * as Runner from "@/lib/workflows/runner";
 import type * as Store from "@/lib/workflows/store";
 import type * as Tick from "@/lib/workflows/tick";
 import type * as Validate from "@/lib/workflows/validate";
+import { actorOf } from "@/lib/team";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -1403,6 +1404,8 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
         params: { via: ctx.guard.stamp().via, note: a.note ?? null, source: "mcp" },
         stopAfter: a.stopAfter ?? null,
         estimate: est,
+        // TM1: the token's person (team.ts actorOf — null before phase-by)
+        ...(actorOf(ctx) ? { startedBy: actorOf(ctx) } : {}),
       });
     } catch (e) {
       if (!a.allowRepeat && isDuplicateError(e)) return skipped({ id, status: "running" });

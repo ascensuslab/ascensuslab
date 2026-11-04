@@ -1,6 +1,6 @@
 # 2026-11-04 · LT1 — Saved and History open fast; "Trending" reads "Trending Hub" (Fable — BACKEND; one Opus agent)
 
-**Claim (2026-11-04 ~13:50Z, in flight).** `src/lib/saved/{store,model}.ts`, `src/app/api/saved/items/route.ts`, `src/components/saved/{useSaved.ts,
+**Claim (2026-11-04 11:05Z, in flight).** `src/lib/saved/{store,model}.ts`, `src/app/api/saved/items/route.ts`, `src/components/saved/{useSaved.ts,
 SavedPage.tsx,saved.css}`, `src/components/history/{useHistoryRuns.ts,historyModel.ts}`, `src/lib/search/server.ts`, `supabase/phase-bx-load-time.sql`
 (new), the shell / palette / trending copy that names the Trending page, `scripts/saved-golden.mts` + the history / search / shell / trending UI goldens,
 `docs/SAVED.md`. Untouched: `src/lib/trending/stored.ts itemOut`, the Studio files, the MCP (92 tools), the mirror.
@@ -13,7 +13,7 @@ entries (`item.media` 1 621 KB; 16 sequential chunk reads; the limit applied aft
 only its count is read); the WF gens lookup 3.2 s cold — under RLS the planner walked all the user's rows through `generations_live_idx` and filtered
 the JSON path row by row (the partial expression index's statistics did not apply to the whole-table estimate: 1 115 rows guessed, 35 real).
 
-**Decision.** (1) Database, done by Fable 2026-11-04 ~13:40Z: `analyze` + a FULL expression index `generations_wf_run_id_full_idx` on
+**Decision.** (1) Database, done by Fable 2026-11-04 ≈ 10:55Z: `analyze` + a FULL expression index `generations_wf_run_id_full_idx` on
 `params->'workflow'->>'runId'` (concurrently, 1.4 s) → the planner estimates 66 and uses the expression index: 28–44 ms cold. No hook change.
 (2) Saved: lean media entries (`kind, url, poster_url, w, h`), parallel chunk reads, pages of 120 with `offset` / `has_more`, the page loads more on
 scroll. (3) History: `items` → the PostgREST computed field `item_count(workflow_runs)` (phase-bx). (4) "Trending Hub" as the page's name everywhere a
@@ -56,15 +56,15 @@ miss is pre-existing at HEAD (it pins phase-bw's first two header lines; the fil
 _Fable: the migration on production, `npm run build`, the walk (Saved 1440 light + dark + 390 with the scroll-load, History
 1440 + 390, the strip word) and the re-measurement (`/api/saved/items` ≤ 150 KB / ≤ 400 ms; the runs list ≤ 60 KB) — to fill._
 
-**Fable's review, gates and the landing (2026-11-04 ~15:10Z).** The agent's six "code won" points accepted (lean media keeps `width`/`height`/
+**Fable's review, gates and the landing (2026-11-04 12:01Z).** The agent's six "code won" points accepted (lean media keeps `width`/`height`/
 `duration_seconds`/`bytes` — the page reads them; `readSavedList`; filters and sorts stay client-side, the rest loads first). Decisions on its
 questions: **the page is 60, not 120** (Fable's glue edit: `LIST_PAGE = 60` + the saved golden's (n) pins — a first page ≈ 145 KB raw); the
 Studio's source tabs keep the word "Trending" (a tuple of keys the Studio's logic matches — the features session can relabel with a display
 map; the Costs box's "Trend Hub" is the agency product's name, kept); the desktop header "Trending Hub · Profiles · Account types" kept;
 `withCopies`'s sequential chunks = a follow-up (`docs/TO_IMPLEMENT.md`). The stale `hub:golden` pin on phase-bw's header (the APPLIED lines)
-repinned (Fable's glue edit). **phase-bx APPLIED ~14:40Z** (the 01:18Z backup confirmed; the index a no-op — created 13:40Z; `item_count`
+repinned (Fable's glue edit). **phase-bx APPLIED ≈ 11:40Z** (the 01:18Z backup confirmed; the index a no-op — created ≈ 10:55Z; `item_count`
 present and granted; verified through PostgREST as a user: the runs list **22 KB, was 1 002 KB**). tsc 0 · lint 0 · saved 203/203 · history
 92/92 · search 69/69 · shell 114/114 · trending:ui 276/276 · trending:copy 94/94 · media:ui 73/73 · hub 104/104 · mcp 127 · wan 7/7 · `npm run
 build` clean · walk 12/12 (`design/showcase/lt1-walk.mjs`, untracked — Saved 1440 light + dark + 390: 60 tiles, then 180 / 120 after a scroll;
 History renders; the strip says "Trending Hub" and does not overflow at 390; 0 console errors; shots in `design/showcase/out/lt1/`).
-**LIVE = ad58e9b** (run 41825709691 green ~15:40Z, etag flipped, check 7/7). **Re-measured on production (the walk account):** `/api/saved/items` 1.0 s first / 0.4 s warm, 116 KB (was 1.9–4.1 s / 2 395 KB); `?offset=60` 0.5 s / 145 KB; History's runs list 0.24 s / 22 KB (was 1.0 s / 1 002 KB); the run lookup ~30 ms (was 3.2 s cold).
+**LIVE = ad58e9b** (run 41825709691 green 12:03Z, etag flipped, check 7/7). **Re-measured on production (the walk account):** `/api/saved/items` 1.0 s first / 0.4 s warm, 116 KB (was 1.9–4.1 s / 2 395 KB); `?offset=60` 0.5 s / 145 KB; History's runs list 0.24 s / 22 KB (was 1.0 s / 1 002 KB); the run lookup ~30 ms (was 3.2 s cold).

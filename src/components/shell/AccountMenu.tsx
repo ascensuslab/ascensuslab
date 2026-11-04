@@ -9,6 +9,9 @@
 // for it at 390; the desktop has the strip's tab.
 // Click outside and Esc close it (the design leaves both open — CHANGES §1 "Open / not drawn"; the brief closes them).
 // Mounted only while open, so the spend and balance reads stay off every strip render.
+// TM1 (2026-11-04 — docs/TEAM.md): in TEAM MODE (useTeam().mode — ≥ 2 people on the account) the identity reads
+// "<person> · <account>" (the owner: their name alone) and the role (Owner / Member) under it, in place of the e-mail; an
+// individual account looks exactly as before.
 
 import { useEffect, useRef, type Ref } from "react";
 import Link from "next/link";
@@ -21,6 +24,8 @@ import { useTheme, type ThemePref } from "@/lib/theme";
 import { useCredits } from "@/lib/useCredits";
 import { useSpend } from "@/lib/useSpend";
 import { balanceText, balanceTitle, loadAtlasBalancesIfStale, useAtlasBalances } from "@/lib/useAtlasBalances";
+import { teamLineOf } from "@/lib/team";
+import { useTeam } from "@/lib/useTeam";
 
 /** The menu's strings (CHANGES §1 "Copy (strip)"; Connect and the theme seg from the U0 brief). The key row says
  *  "Atlas key" as the design does (Fable's review: keys keep their stored name — Daniel, 2026-10-07). */
@@ -67,6 +72,9 @@ export type MenuViewProps = {
   onSignOut?: () => void;
   onClose?: () => void;
   menuRef?: Ref<HTMLDivElement>;
+  /** TM1: team mode's identity — "<person> · <account>" and the role (null / absent = an individual account: the name and
+   *  the e-mail as before) */
+  team?: { line: string; role: string } | null;
   /** the phone's popover (U0 phone follow-up — the phone CHANGES §1 "Account popover"): the same contents at phone
    *  sizes (avatar 36, the spend row 44, the key line 13, rows 44) in the PopoverMenu at right 8 / top 50, 300 wide,
    *  over a transparent scrim (a tap anywhere else closes it) */
@@ -86,15 +94,15 @@ export function MenuView({ phone = false, ...props }: MenuViewProps) {
 /** The phone popover's own string (the scrim's accessible name, P-Feed.dc.html). */
 export const MENU_PHONE_COPY = { close: "Close the menu" } as const;
 
-function MenuBody({ name, email, spend, keyLast4, keyId, keyTitle, balance, themePref, onTheme, onKey, onSignOut, onClose, menuRef, className, library = false }: Omit<MenuViewProps, "phone"> & { className: string; library?: boolean }) {
+function MenuBody({ name, email, team = null, spend, keyLast4, keyId, keyTitle, balance, themePref, onTheme, onKey, onSignOut, onClose, menuRef, className, library = false }: Omit<MenuViewProps, "phone"> & { className: string; library?: boolean }) {
   const usd = BILLING_MODE === "usd";
   return (
     <div ref={menuRef} className={className} role="dialog" aria-label="Account">
       <div className="who">
         <span className="av" aria-hidden>{initialOf(name)}</span>
         <div className="id">
-          <b>{name}</b>
-          {email && email !== name && <span>{email}</span>}
+          <b data-team-line={team ? "" : undefined}>{team ? team.line : name}</b>
+          {team ? <span data-team-role>{team.role}</span> : email && email !== name && <span>{email}</span>}
         </div>
       </div>
       <Link href="/credits" className="spend" onClick={onClose}>
@@ -157,6 +165,7 @@ export default function AccountMenu({ name, email, onClose, phone = false }: {
 }) {
   const router = useRouter();
   const theme = useTheme();
+  const team = teamLineOf(useTeam());
   const { meta } = useKeyMeta();
   const spend = useSpend();
   const { credits } = useCredits();
@@ -203,6 +212,7 @@ export default function AccountMenu({ name, email, onClose, phone = false }: {
       menuRef={ref}
       name={name}
       email={email}
+      team={team}
       spend={spendText}
       keyLast4={meta === null ? undefined : (meta.active?.last4 ?? null)}
       keyId={meta?.active?.id}

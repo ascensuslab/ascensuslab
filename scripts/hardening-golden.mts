@@ -17,6 +17,8 @@
 //   E  the session gate's shape (apiRoute): failed() answers a SessionRefusal's own status; every session route opens
 //      with requireActiveUser (none still calls requireUser + unauthorized); trimServer's -protocol_whitelist
 //   F  next.config: the security headers on every path, the tracing entries (/api/reviews …)
+//   G  (TM1, 2026-11-04) the members route: no session → 401 on every method; a write from another site refused (not a
+//      machine path); every method opens with requireActiveUser + the owner gate
 //   npx tsx scripts/hardening-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -363,6 +365,30 @@ section("E the session gate");
   const trim = src("src/lib/trimServer.ts");
   ok("E trimServer: ffmpeg opens http(s) only (-protocol_whitelist before -i)", /"-protocol_whitelist", "http,https,tcp,tls"/.test(trim) &&
     trim.indexOf('"-protocol_whitelist"') < trim.indexOf('"-i", url'));
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+section("G the members route (TM1, 2026-11-04 — docs/TEAM.md)");
+{
+  // the members route needs a session (a fake one through apiRoute.setSessionDeps — no claims = none); a write from
+  // another site is refused by the middleware's rule (it is not a machine path)
+  const AR = await import("@/lib/apiRoute");
+  AR.setSessionDeps({ claims: async () => null, admin: () => ({}) as SupabaseClient });
+  const { NextRequest } = await import("next/server");
+  const MR = await import("@/app/api/account/members/route");
+  const rq = (method: string) => new NextRequest("http://localhost/api/account/members", { method, body: JSON.stringify({ id: ME }), headers: { "content-type": "application/json" } });
+  const st = [(await MR.GET()).status, (await MR.POST(rq("POST"))).status, (await MR.PATCH(rq("PATCH"))).status, (await MR.DELETE(rq("DELETE"))).status];
+  ok("G GET / POST / PATCH / DELETE /api/account/members without a session → 401 each", eq(st, [401, 401, 401, 401]), st);
+  AR.setSessionDeps(null);
+  const PROD = CS.allowedOrigins({ selfOrigin: "https://www.realstagram.ai", production: true, appUrl: null });
+  const r = (method: string, origin: string | null) => CS.crossSiteRefusal({ method, pathname: "/api/account/members", origin, secFetchSite: null, allowed: PROD });
+  ok("G a write to /api/account/members from another site (a foreign Origin, storage.*) → refused; from the app → taken; it is not a machine path",
+    ["POST", "PATCH", "DELETE"].every((m) => r(m, "https://evil.example") === CS.CROSS_SITE_REFUSED && r(m, "https://storage.realstagram.ai") === CS.CROSS_SITE_REFUSED && r(m, "https://www.realstagram.ai") === null) &&
+      !CS.isMachineApiPath("/api/account/members"));
+  const rs = src("src/app/api/account/members/route.ts");
+  ok("G the route opens every method with requireActiveUser and the OWNER gate (a member → 403 in words)", /const \{ user, refusal \} = await requireActiveUser\(\);/.test(rs) &&
+    /if \(user\.role !== "owner" \|\| user\.actorId !== user\.id\) return \{ accountId: null, refused: answer\(\{ error: TEAM_COPY\.notOwner \}, 403\) \};/.test(rs) &&
+    (rs.match(/const o = await owner\(\);/g) ?? []).length === 4);
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════

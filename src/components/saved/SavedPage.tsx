@@ -54,6 +54,10 @@
 // (trendingModel.lbItemsOfEntry — keyed "pic:<id>#<n>" so the whole post's walk and its picture never share a key; the Info
 // rows lead with "Picture 2 of 7 in the post"). Select takes reels, whole posts and pictures (savedPick — the Copy sheet
 // and its price still take the reels only). A picture counts as one entry everywhere (`{n} reels`, the pane, the meta).
+// TM1 (2026-11-04 — docs/TEAM.md): in TEAM MODE (useTeam().mode — ≥ 2 people on the account) an opened item says who saved
+// it — never the tile (Daniel, 2026-11-04): the lightbox's meta line "<folder> · Saved by Daniel · 4 Nov" (the newest save's
+// person and day; reels and outputs alike) and the Saved rows' `Saved by | Daniel · 4 Nov` under In:; an individual account
+// looks exactly as before.
 // SR3 (Studio round 11, 2026-10-31 — CHANGES §4, RULE-actions.md; BRIEF decisions 7 + 8): the set bar follows the rule —
 // the selection pill · the tools pill (TrendingSelect ToolsSaved: Move to a collection · Download n originals · Copy n
 // ids · Remove n from this collection / from Saved) · the black `Do in the Studio` · Done; the phone: PhoneActionBar (Move ·
@@ -99,6 +103,8 @@ import { TRASH_COPY } from "@/lib/saved/trashModel";
 import FeedGrid from "@/components/feed/FeedGrid";
 import { feedItemsOf, feedSelOf, lightboxItemsOf, rowIdOf, selectAllRows, selectableItem, setRow, toggleRow, type FeedItem, type FeedRuns } from "@/components/feed/feedItems";
 import { mergeRows } from "@/lib/jobs";
+import { saverName, saverRowOf, savedMetaOf } from "@/lib/team";
+import { useTeam } from "@/lib/useTeam";
 import { filterOutputs, sortOutputs, type SavedOutput } from "@/lib/saved/model";
 import type { SetMore } from "@/components/trending/TrendingSelect";
 import {
@@ -234,6 +240,14 @@ export default function SavedPage() {
   }, [url.folder, sub, listKey, tick, trashView]);
   const data = list.key === listKey ? list.data : null;
   const entries: SavedEntry[] | null = data?.entries ?? null;
+  // TM1: who saved it — team mode only (useTeam().mode: ≥ 2 people), shown once the item is opened (never on a tile); the
+  // names = the seed's live people + the answer's `people` (removed ones too — what they saved stays signed)
+  const team = useTeam();
+  const answerPeople = (data as { people?: Record<string, string> } | null)?.people;
+  const people = useMemo(() => ({ ...Object.fromEntries(team.people.map((p) => [p.id, p.name])), ...(answerPeople ?? {}) }), [team.people, answerPeople]);
+  const saverOf = (s: { saved_by?: string | null } | undefined): string | null => saverName(team.mode, s?.saved_by, people);
+  /** the lightbox's meta line: the folder line + " · Saved by Daniel · 4 Nov" (team mode; else the line as it was) */
+  const metaOf = (sub: string | null, s: { saved_by?: string | null; saved_at?: string } | undefined): string | null => savedMetaOf(sub, saverOf(s), s?.saved_at);
   // LT1: more pages to read (either list); `reelsMore` = the reels' own list goes on (the sentinel sits under the reels)
   const hasMore = !!data?.has_more;
   const reelsMore = !!data && data.offset + data.limit < data.entry_total;
@@ -437,6 +451,10 @@ export default function SavedPage() {
       if (!s) return null;
       return { folderId: s.folder_id, path: e!.saves.length > 1 ? `${s.folder} · +${e!.saves.length - 1}` : s.folder };
     },
+    byOf: (id) => {
+      const s = byId.get(id)?.saves[0];
+      return saverRowOf(saverOf(s), s?.saved_at);
+    },
     onChanged: (id) => {
       stepAway(id);
       reload();
@@ -461,6 +479,10 @@ export default function SavedPage() {
       const s = o?.saves[0];
       if (!o || !s) return null;
       return { folderId: s.folder_id, path: o.saves.length > 1 ? `${s.folder} · +${o.saves.length - 1}` : s.folder };
+    },
+    byOf: (rowId) => {
+      const s = outByRow.get(rowId)?.saves[0];
+      return saverRowOf(saverOf(s), s?.saved_at);
     },
     onChanged: (rowId) => {
       stepAway(rowId);
@@ -618,21 +640,26 @@ export default function SavedPage() {
   const lbItems = shown
     .filter((r) => r.item.media[r.slide ?? 0]?.url)
     .flatMap((r) => {
-      const where = byId.get(r.item.id)?.saves[0]?.folder ?? null;
+      const s0 = byId.get(r.item.id)?.saves[0];
+      const where = s0?.folder ?? null;
       const n = r.item.type === "carousel" ? r.item.media.length : 1;
       // the items carry the post's own id (`post`, Do manually, Save to…); a picture's id = its address (lbItemsOfEntry)
       const real = r.slide === null ? r : { ...r, item: { ...r.item, id: r.post } };
       return lbItemsOfEntry(real, r.slide).map((x) => {
         const i = x.post?.index ?? 0;
-        return where ? { ...x, sub: n > 1 ? `${where} · ${i + 1}/${n}` : where } : x;
+        // TM1: + " · Saved by Daniel · 4 Nov" in team mode (metaOf; the line exactly as before otherwise)
+        const sub = metaOf(where ? (n > 1 ? `${where} · ${i + 1}/${n}` : where) : null, s0);
+        return sub ? { ...x, sub } : x;
       });
     });
   const openEntry = openKey ? byId.get(entryOfLbKey(openKey)) : undefined;
   const lbHint = openEntry?.saves[0]?.character_id ?? char?.id ?? null;
   // SO1: the outputs' walk (the finished ones, in the block's order), each with its folder as the second line
   const outLb = lightboxItemsOf(outItems.filter((it) => it.status === "done" && it.url), outItems).map((x) => {
-    const where = outByRow.get(x.key.split("#")[0])?.saves[0]?.folder;
-    return where ? { ...x, sub: where } : x;
+    const s0 = outByRow.get(x.key.split("#")[0])?.saves[0];
+    // TM1: the folder + " · Saved by Daniel · 4 Nov" in team mode (metaOf)
+    const sub = metaOf(s0?.folder ?? null, s0);
+    return sub ? { ...x, sub } : x;
   });
   // Download original: the post's picture on show (PI1: a picture entry's own; a reel / the tile's button its first)
   const download = useCallback(async (id: string, index = 0) => {

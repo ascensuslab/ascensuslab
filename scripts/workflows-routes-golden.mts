@@ -1964,6 +1964,91 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   missingNow = [];
 }
 
+// ── TM (TM1, 2026-11-04 — docs/TEAM.md): the run route's actor and a member's daily cap ─────────────────────────────
+{
+  const MEMBER = "a0000000-0000-4000-8000-0000000000e1";
+  const capAsked: { user: Any; est: number }[] = [];
+  let capAnswer: Any = null;
+  const actorAsked: Any[] = [];
+  let actorAnswer: ((u: Any) => Any) | null = null;
+  H.setWorkflowRouteDeps({
+    ...engine,
+    memberCap: async (_a: unknown, u: Any, est: number) => {
+      log.push("memberCap");
+      capAsked.push({ user: u, est });
+      return capAnswer;
+    },
+    actorOf: async (u: Any) => {
+      actorAsked.push(u);
+      return actorAnswer ? actorAnswer(u) : u;
+    },
+  } as Any);
+  const body = { inputs: { clip: CLIP, character: ELENA } };
+
+  // a member over their cap → 402 in words with the code; nothing created, nothing advanced
+  reset();
+  user = { id: UID, actorId: MEMBER, role: "member", actorColumns: true } as Any;
+  capAnswer = { status: 402, error: "Your daily cap of $25.00 is used up — ask the owner.", code: "member_cap" };
+  let r = await read(runReq("builtin:video", body));
+  check("TM a member over their cap → 402 { error (the words), code: member_cap }; NOTHING created or advanced",
+    r.status === 402 && r.body.code === "member_cap" && r.body.error === "Your daily cap of $25.00 is used up — ask the owner." && calls.create.length === 0 && !has("createRun") && !has("advanceRun"), r.body);
+  check("TM the cap is asked after the key check, with the run's estimate and the member as the actor",
+    at("estimate:0") < at("memberCap") && capAsked.length === 1 && capAsked[0].est === 0.37 && capAsked[0].user.actorId === MEMBER && capAsked[0].user.role === "member", capAsked);
+
+  // a dry run is never refused (the cap is not even asked)
+  reset();
+  capAsked.length = 0;
+  r = await read(runReq("builtin:video", { ...body, dryRun: true }));
+  check("TM a member's dry run → 200, the cap not asked, nothing created", r.status === 200 && r.body.dryRun === true && capAsked.length === 0 && !has("createRun"), r.body);
+
+  // within the cap → the run, started_by = the person; the rows stay the ACCOUNT's
+  reset();
+  user = { id: UID, actorId: MEMBER, role: "member", actorColumns: true } as Any;
+  capAnswer = null;
+  r = await read(runReq("builtin:video", body));
+  check("TM a member within the cap → 200; createRun gets userId = the ACCOUNT and startedBy = the person",
+    r.status === 200 && calls.create.length === 1 && calls.create[0].userId === UID && calls.create[0].startedBy === MEMBER, calls.create[0]);
+
+  // before phase-by (actorColumns false) nothing is stamped
+  reset();
+  user = { id: UID, actorId: UID, role: "owner", actorColumns: false } as Any;
+  r = await read(runReq("builtin:video", body));
+  check("TM before phase-by (actorColumns false): createRun gets NO startedBy (the column is not there)", r.status === 200 && calls.create.length === 1 && !("startedBy" in calls.create[0]), calls.create[0]);
+
+  // a bare { id } (an in-process caller: the Studio's Prepare, a copy run) → actorOf answers the session's person
+  reset();
+  actorAsked.length = 0;
+  user = { id: UID };
+  actorAnswer = (u) => ({ ...u, actorId: MEMBER, role: "member", actorColumns: true });
+  capAnswer = { status: 402, error: "Your daily cap of $5.00 is used up — ask the owner.", code: "member_cap" };
+  r = await read(runReq("builtin:video", body));
+  check("TM a bare { id } user: actorOf resolves the person (the session's) — the member's cap applies through the Studio's / a copy run's in-process call",
+    r.status === 402 && actorAsked.length === 1 && actorAsked[0].actorId === undefined && !has("createRun"), { status: r.status, actorAsked });
+  capAnswer = null;
+  reset();
+  user = { id: UID };
+  r = await read(runReq("builtin:video", body));
+  check("TM … and its run is signed by that person", r.status === 200 && calls.create[0].startedBy === MEMBER, calls.create[0]);
+  actorAnswer = null;
+
+  // run-definition goes through the same order (the Playground's Run)
+  reset();
+  missingNow = [];
+  user = { id: UID, actorId: MEMBER, role: "member", actorColumns: true } as Any;
+  capAnswer = { status: 402, error: "Your daily cap of $25.00 is used up — ask the owner.", code: "member_cap" };
+  r = await read(R.runDef.POST(req("/api/workflows/run-definition", "POST", { definition: LLM_ONLY, inputs: { topic: "a beach" } })));
+  check("TM run-definition: a member over their cap → the same 402, nothing created", r.status === 402 && r.body.code === "member_cap" && !has("createRun"), r.body);
+  capAnswer = null;
+
+  // the real defaults: an owner (no role) is never capped and never read
+  reset();
+  H.setWorkflowRouteDeps(engine as Any);
+  user = { id: UID };
+  r = await read(runReq("builtin:video", body));
+  check("TM the real memberCap / actorOf with an owner's bare { id } (no session here): the run goes, no startedBy", r.status === 200 && calls.create.length === 1 && !("startedBy" in calls.create[0]), r.body);
+  user = { id: UID };
+}
+
 // ── Z no provider's name in any answer ────────────────────────────────────────────────────────────────────────
 {
   // PK1 carve-out (decision 1 — "names quiet"): a missing key's words name whose key to add, and `missing` / `code` carry

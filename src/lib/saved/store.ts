@@ -561,7 +561,13 @@ function soon(work: () => Promise<unknown>): void {
   }
 }
 
-export function dbSaved(admin: SupabaseClient): SavedDb {
+/** TM1 (2026-11-04 — docs/TEAM.md): `team.by` = the person saving (saved_items.saved_by, saved_folders.created_by on every
+ *  new row — team.ts actorOf: null before phase-by, nothing stamped); `team.columns` = phase-by's columns are there (the
+ *  pointers' reads carry saved_by — the Saved page's "Saved by X" in team mode). Absent = neither (the MCP, the goldens). */
+export function dbSaved(admin: SupabaseClient, team: { by?: string | null; columns?: boolean } = {}): SavedDb {
+  const by = team.by ? { saved_by: team.by } : {};
+  const madeBy = team.by ? { created_by: team.by } : {};
+  const byCol = team.columns ? ", saved_by" : "";
   return {
     async folders(userId) {
       const out: SavedFolderRow[] = [];
@@ -586,7 +592,7 @@ export function dbSaved(admin: SupabaseClient): SavedDb {
       return out;
     },
     async insertFolder(userId, row) {
-      const { data, error } = await admin.from("saved_folders").insert({ user_id: userId, parent_id: row.parent_id, name: row.name }).select(FOLDER_COLS).single();
+      const { data, error } = await admin.from("saved_folders").insert({ user_id: userId, parent_id: row.parent_id, name: row.name, ...madeBy }).select(FOLDER_COLS).single();
       if (error?.code === "23505") throw new SavedRefusal(SAVED_ERR.clash(row.name), 409);
       check(error, "folder write");
       return data as SavedFolderRow;
@@ -608,7 +614,7 @@ export function dbSaved(admin: SupabaseClient): SavedDb {
       const pics = await savedPicturesReady(admin);
       const run = async (folderIds?: readonly string[], col?: "item_id" | "generation_id", list?: readonly string[]) => {
         for (let from = 0; from < 50_000; from += 1000) {
-          let r = admin.from("saved_items").select(pics ? `${SAVE_COLS}, ${MEDIA_COL}` : SAVE_COLS).eq("user_id", userId);
+          let r = admin.from("saved_items").select((pics ? `${SAVE_COLS}, ${MEDIA_COL}` : SAVE_COLS) + byCol).eq("user_id", userId);
           if (folderIds) r = r.in("folder_id", folderIds as string[]);
           if (col && list) r = r.in(col, list as string[]);
           const { data, error } = await r.order("created_at", { ascending: false }).order("id", { ascending: true }).range(from, from + 999);
@@ -632,9 +638,9 @@ export function dbSaved(admin: SupabaseClient): SavedDb {
       // (-1 = the whole post); before it the old (user, folder, item) and no column — a picture can't be written then
       let pics = await savedPicturesReady(admin);
       if (!pics && rows.some((r) => !!r.item_id && (r.media_index ?? -1) >= 0)) throw new SavedMissingError(SAVED_ERR.picturesMissing);
-      const reelRows = () => rows.filter((r) => !!r.item_id).map((r) => ({ user_id: userId, folder_id: r.folder_id, item_id: r.item_id, ...(pics ? { media_index: r.media_index ?? -1 } : {}), character_id: r.character_id, note: r.note }));
+      const reelRows = () => rows.filter((r) => !!r.item_id).map((r) => ({ user_id: userId, folder_id: r.folder_id, item_id: r.item_id, ...(pics ? { media_index: r.media_index ?? -1 } : {}), character_id: r.character_id, note: r.note, ...by }));
       // SO1: one upsert per kind — each meets its own unique index (user, folder, item[, media_index]) / (user, folder, generation)
-      const outs = rows.filter((r) => !r.item_id && !!r.generation_id).map((r) => ({ user_id: userId, folder_id: r.folder_id, item_id: null, generation_id: r.generation_id, character_id: r.character_id, note: r.note }));
+      const outs = rows.filter((r) => !r.item_id && !!r.generation_id).map((r) => ({ user_id: userId, folder_id: r.folder_id, item_id: null, generation_id: r.generation_id, character_id: r.character_id, note: r.note, ...by }));
       const write = async (part: readonly Record<string, unknown>[], onConflict: string, words: string) => {
         const { data, error } = await admin.from("saved_items").upsert(part, { onConflict, ignoreDuplicates: true }).select("id");
         if (error?.code === "23503") throw new SavedRefusal(words, 404);

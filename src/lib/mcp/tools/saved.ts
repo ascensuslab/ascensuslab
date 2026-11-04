@@ -26,6 +26,7 @@ import { IdError, resolveJobRef } from "@/lib/mcp/ids";
 import { TRASH_MAX_IDS } from "@/lib/saved/trashModel";
 import { TrashMissingError, dbTrash, feedRows, restoreRows, trashRows, type TrashDb, type TrashRow } from "@/lib/saved/trash";
 import { dbMarks, doneForItems, type MarksStore } from "@/lib/trending/marks";
+import { actorOf } from "@/lib/team";
 import { MAX_DEPTH, MAX_IDS, NOTE_MAX, TARGET_ID_RE, flatTree, isUuid, type SavedEntry, type SavedOutput } from "@/lib/saved/model";
 import {
   SavedMissingError,
@@ -46,10 +47,12 @@ import {
 
 type Obj = Record<string, unknown>;
 
-/** what the tools reach the store and the marks through (the golden passes memory ones) */
+/** what the tools reach the store and the marks through (the golden passes memory ones). TM1 (2026-11-04): `team.by` = the
+ *  token's person (team.ts actorOf(ctx) — null before phase-by): a new save / folder carries saved_by / created_by, a mark
+ *  marked_by, exactly as the routes write them */
 export type SavedToolDeps = {
-  saved: (admin: SupabaseClient) => SavedDb;
-  marks: (admin: SupabaseClient) => MarksStore;
+  saved: (admin: SupabaseClient, team?: { by?: string | null; columns?: boolean }) => SavedDb;
+  marks: (admin: SupabaseClient, team?: { by?: string | null }) => MarksStore;
   /** AR5: the Trash's store */
   trash: (admin: SupabaseClient) => TrashDb;
   /** AR5: a job id as given (uuid, 4+ hex, an output id) → its uuid (src/lib/mcp/ids.ts) */
@@ -255,7 +258,9 @@ export const SAVED_SHAPES = {
 // ── registration ─────────────────────────────────────────────────────────────────────────────────────────────────────
 export function registerSaved(server: McpServer, ctx: McpCtx, deps: Partial<SavedToolDeps> = {}): void {
   const d: SavedToolDeps = { ...DEPS, ...deps };
-  const db = () => d.saved(ctx.admin);
+  // TM1: the token's person stamps what it writes (saved_by / created_by; nothing before phase-by)
+  const by = actorOf(ctx);
+  const db = () => d.saved(ctx.admin, { by });
   const u = ctx.userId;
 
   server.registerTool(
@@ -287,7 +292,7 @@ export function registerSaved(server: McpServer, ctx: McpCtx, deps: Partial<Save
       inputSchema: SAVED_SHAPES.list_saved,
       annotations: { readOnlyHint: true },
     },
-    async (args) => answer("list_saved", () => run(() => listSavedTool(db(), d.marks(ctx.admin), u, args))),
+    async (args) => answer("list_saved", () => run(() => listSavedTool(db(), d.marks(ctx.admin, { by }), u, args))),
   );
 
   server.registerTool(

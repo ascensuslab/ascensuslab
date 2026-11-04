@@ -44,6 +44,7 @@ import {
 import type { CatalogEntry, CatalogModel, FieldSpec, GpuEntry, LlmEntry, ModelEstimate, ModelKind, ModelPrice } from "@/lib/models/types";
 import { llmDefinition } from "@/lib/workflows/oneStep";
 import { MAX_CLIP_BYTES, downloadOwnMedia, dropTempDir, makeTempDir, probeClip } from "@/lib/wan/media";
+import { actorOf } from "@/lib/team";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -756,6 +757,8 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
           deadlineMs: ctx.deadlineMs ?? started + DEFAULT_BUDGET_MS,
           // the note also as params.note (2026-10-06, docs/MCP.md "Sent + notes"): the one key every row's Why reads
           extraParams: { ...ctx.guard.stamp(), ...noteParams(args.note) },
+          // TM1: the token's person → generations.started_by (team.ts actorOf — null before phase-by: not written)
+          ...(actorOf(ctx) ? { startedBy: actorOf(ctx) } : {}),
         });
         if (!run.ok) {
           if (run.status === 409 && !args.allow_repeat) return skipped({ id }, name);

@@ -51,13 +51,14 @@ export async function GET(req: NextRequest) {
   const sealed = readSealed(req.cookies.get(HUB_OAUTH_COOKIE)?.value, Date.now());
   const returnTo = sealed?.returnTo ?? "/credits#hub";
   const back = (notice: HubNotice, why?: string) => {
-    if (why) console.info(`trend hub: ${user.id} sign-in → ${notice} (${why})`);
+    if (why) console.info(`trend hub: ${user.actorId} sign-in → ${notice} (${why})`);
     return to(noticePath(returnTo, notice));
   };
   const origin = hubOrigin();
   if (!origin) return back("failed", "not configured (TRENDING_API_URL)");
   if (!sealed) return back("failed", "no sign-in in progress in this browser (the cookie is missing, expired or unreadable)");
-  if (sealed.uid !== user.id) return back("failed", "the sign-in was started by another account in this browser");
+  // TM1: the sign-in is the PERSON's (user.actorId — the seal carries who started it; a connection is never the account's)
+  if (sealed.uid !== user.actorId) return back("failed", "the sign-in was started by another account in this browser");
   const q = readCallbackQuery(req.nextUrl.searchParams, { state: sealed.state, iss: origin });
   if (!q.ok) return back(q.notice, q.why);
   let tokens: HubTokens;
@@ -67,12 +68,12 @@ export async function GET(req: NextRequest) {
     return back("failed", e instanceof Error ? `${e.name}: ${e.message.slice(0, 200)}` : "error");
   }
   try {
-    await saveConnection(createAdminClient(), user.id, tokens, { origin });
+    await saveConnection(createAdminClient(), user.actorId, tokens, { origin });
   } catch (e) {
     // the pair cannot be kept (no table, no key secret, the database down): the CRM forgets it (best effort)
     await revokeToken({ origin, token: tokens.refresh, hint: "refresh_token" });
     return back("failed", e instanceof Error ? `${e.name}: ${e.message.slice(0, 200)}` : "error");
   }
-  console.info(`trend hub: ${user.id} sign-in → connected`);
+  console.info(`trend hub: ${user.actorId} sign-in → connected`);
   return back("connected");
 }

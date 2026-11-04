@@ -1,6 +1,6 @@
 # 2026-11-04 · WL1 — the product says "Wan 3.0 Prime" (Fable — BACKEND; one Opus agent)
 
-**Claim (2026-11-04 ~16:00Z, in flight; words only).** Every `.ts` / `.tsx` under `src/` that names the model as "Wan 3.0" for a user or the MCP
+**Claim (2026-11-04 12:40Z, in flight; words only).** Every `.ts` / `.tsx` under `src/` that names the model as "Wan 3.0" for a user or the MCP
 agent: `src/components/studio/{fromRow,prepareView,studioView}.ts`, `studio/door/doorView.ts` (the features session's files — words only),
 `feed/{feedItems,jobsView}.ts`, `history/historyModel.ts`, `trending/panel/panelModel.ts`, `ui/ProviderKeyPanel.tsx`, `lightbox/Lightbox.tsx`,
 `src/lib/studio/prepare.ts`, `src/lib/wanStart.ts`, `src/lib/workflows/builtins/video.ts` (`name`, the step `title`), `src/lib/mcp/tools/{read,prompt,
@@ -50,7 +50,7 @@ untracked `design/loop/carousel/samples/…`) and `models:page-golden` 320/321 (
 
 _The landing: filled when the slice lands._
 
-**Fable's review and the landing (2026-11-04 ~16:50Z).** The diff spot-checked (the model's name only; `src/lib/wan/**` 0 lines; ids and model ids
+**Fable's review and the landing (2026-11-04 13:06Z).** The diff spot-checked (the model's name only; `src/lib/wan/**` 0 lines; ids and model ids
 untouched; 92 tools). Decisions on the agent's three points: (1) History's Workflow filter shows "Video · Wan 3.0" for runs made before today
 (a run's name is its definition snapshot) and "Video · Wan 3.0 Prime" for new runs and bar rows — accepted; naming a `builtin:` run by today's
 built-in = a later slice; (2) the prompt step's own refusal words stay (they are `src/lib/wan`'s wording, frozen); (3) `list_models`' "best first

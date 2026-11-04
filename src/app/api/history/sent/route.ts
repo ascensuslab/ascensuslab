@@ -24,7 +24,8 @@ export async function POST(req: NextRequest) {
     if (!ids) return NextResponse.json({ error: "ids must be 1–50 generation ids" }, { status: 400 });
     if (typeof b.sent !== "boolean") return NextResponse.json({ error: "sent must be true or false" }, { status: 400 });
     const admin = createAdminClient();
-    const name = b.sent ? await userDisplayName(admin, user) : "";
+    // TM1 (2026-11-04): the mark is signed with the PERSON's name (user.actorId's profile), the row is the account's
+    const name = b.sent ? await userDisplayName(admin, { id: user.actorId, email: user.email }) : "";
     const r = await markSent(admin, user.id, { ids, sent: b.sent, by: "user", name });
     return NextResponse.json({
       updated: r.updated,

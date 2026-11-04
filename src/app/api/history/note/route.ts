@@ -23,7 +23,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `note must be text of at most ${NOTE_MAX.toLocaleString("en-US")} characters ("" clears it)` }, { status: 400 });
     }
     const admin = createAdminClient();
-    const name = b.note.trim() ? await userDisplayName(admin, user) : "";
+    // TM1 (2026-11-04): the mark is signed with the PERSON's name (user.actorId's profile), the row is the account's
+    const name = b.note.trim() ? await userDisplayName(admin, { id: user.actorId, email: user.email }) : "";
     const r = await setJobNote(admin, user.id, { id: b.id, note: b.note, by: "user", name });
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
     return NextResponse.json({ id: r.id, note: r.note, noteBy: r.noteBy });

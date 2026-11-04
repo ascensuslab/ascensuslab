@@ -12,11 +12,14 @@
 // PI1 (2026-10-28 — opus5-changes/2026-10-28-saved-pictures/BRIEF.md §C): on a post's slide (`picture` — the item's
 // `post`) the picker opens with the switch This picture (default) · Whole post — `<id>#<n>` or `<id>`. The Saved
 // context's rows act on the entry's id as given (`<id>#<n>` for a picture entry — that pointer).
+// TM1 (2026-11-04 — docs/TEAM.md): in team mode the Saved context adds `Saved by | <name> · <date>` under In: (byOf — the
+// newest save's person and day; an individual account never has the row). Never on a tile.
 
 import { useState } from "react";
 import Link from "next/link";
 import { SAVED_COPY } from "@/lib/saved/model";
 import SavePicker, { Glyph, type PickerDone } from "@/components/saved/SavePicker";
+import { TEAM_COPY } from "@/lib/team";
 
 /** what a page tells the lightbox about Saved (absent = no Saved rows at all) */
 export type LbSaved = {
@@ -32,6 +35,8 @@ export type LbSaved = {
   onRemove?: (itemId: string) => Promise<void> | void;
   /** the Remove row's words (All saved: "Remove from Saved" — every folder) */
   removeLabel?: string;
+  /** TM1: who saved the open reel / output and when — "Daniel · 4 Nov" (team mode only — null / absent = no row) */
+  byOf?: (itemId: string) => string | null;
 };
 
 export const savedHref = (folderId: string | null) => (folderId ? `/saved?folder=${encodeURIComponent(folderId)}` : "/saved");
@@ -83,6 +88,7 @@ export function SaveToRow({ itemId, characterId, phone = false, onSaved, target 
 /** the Saved context: In: · Move to… · Remove from folder */
 export function SavedInRows({ itemId, ctx, phone = false }: { itemId: string; ctx: LbSaved; phone?: boolean }) {
   const at = ctx.inOf?.(itemId) ?? null;
+  const by = ctx.byOf?.(itemId) ?? null;
   const [anchor, setAnchor] = useState<DOMRect | null | undefined>(undefined);
   const [moved, setMoved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -95,6 +101,14 @@ export function SavedInRows({ itemId, ctx, phone = false }: { itemId: string; ct
           {moved ?? at?.path}
         </span>
       </div>
+      {by && (
+        <div className={phone ? "kv mk svd-in svd-by" : "kv svd-in svd-by"} data-saved-by-row>
+          <span className="l">{TEAM_COPY.savedByRow}</span>
+          <span className="v" title={by}>
+            {by}
+          </span>
+        </div>
+      )}
       {at && (
         <>
           <button type="button" className={phone ? "ol big svd-move" : "dl ol svd-move"} onClick={(e) => setAnchor(e.currentTarget.getBoundingClientRect())} data-saved-move>

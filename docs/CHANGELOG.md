@@ -1,25 +1,36 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
-## 2026-11-04 ~19:00Z — LIVE = ab92124 (LB1, the Library tab; run 41844186181 green; etag flipped; check 7/7; /library 200). Docs only.
-## 2026-11-04 ~18:40Z — LB1: the Library tab — the wardrobe as a page (BACKEND)
+## 2026-11-04 ~17:20Z — TM1: the team account — members, the account's data shared, Saved signed "by X" (BACKEND)
+_Daniel: "lets do the saved characters first with team members". Members with their own logins made by the owner (`create_member`, modelled on
+`create_client`); the account = the owner's user id — nothing moves, every row's `user_id` stays the account; `requireActiveUser()` answers the
+account as `user.id` plus the actor (`actorId`, `actorName`, `role`); 22 select-own read policies read through `acting_account_id()` (the per-person
+tables keep theirs); eight nullable actor columns stamped from now on (saved_by, created_by, started_by, marked_by, queued_by, uploaded_by);
+"Saved by X" in the lightbox / row detail only, team mode only (an individual account looks as before); members capped per UTC day ($25 default,
+402 in words), owners not; the keys are the owner's to manage (403 on a member's write, the MCP's four key writes refuse); the Members box on Costs
+(owner only: add, set cap, remove — soft). Migration `phase-by` APPLIED 16:57Z (Daniel: "run it"; rollback beside it). `docs/TEAM.md`. tsc 0 ·
+lint 0 · team 103 (new) · keys 108 · mcp 127 · mcp:saved 78 · mcp:read 292 · mcp:act 105 · hardening 77 · shell 120 · workflows:routes 301 · hub 104 ·
+mcp:notes 92 tools · wan 7/7 · build clean · walk 20/20 (two seats on production, 0 console errors, the test member removed after). Also: today's
+time labels from LT1 on were corrected from git and the Action (they had drifted 3–5 h ahead of UTC). Log: `docs/changes/2026-11-04-team-accounts-tm1.md`._
+## 2026-11-04 14:07Z — LIVE = ab92124 (LB1, the Library tab; run 41844186181 green; etag flipped; check 7/7; /library 200). Docs only.
+## 2026-11-04 14:05Z — LB1: the Library tab — the wardrobe as a page (BACKEND)
 _Daniel: "we need library for clothing / background / misc items … a shared thing where we store whatever references we need". A page at `/library`
 with a ninth strip tab after Saved (phone: the account menu + a pushed screen), built from the pick window's parts (one reusable body; the window
 unchanged but for the folder words): the tree with the kinds as Clothing · Backgrounds · Misc, search by name / tags / the derived line, Upload,
 Manage; a picture's detail with its label rows, tags, Open original, Rename / Move / Remove, and Default for… (a character's ★ outfit; the ★ chip).
 No migration. `docs/LIBRARY.md`. tsc 0 · lint 0 · library:ui 68/68 · shell 118/118 · models:page 321 · search 69 · wan 7/7 · build clean · walk 17/17.
 Log: `docs/changes/2026-11-04-library-tab-lb1.md`._
-## 2026-11-04 ~17:15Z — LIVE = 1856f92 (WL1; run 41835162489 green; etag flipped; check 7/7). Docs only.
-## 2026-11-04 ~16:50Z — WL1: the product says "Wan 3.0 Prime" (BACKEND; words only)
+## 2026-11-04 13:11Z — LIVE = 1856f92 (WL1; run 41835162489 green; etag flipped; check 7/7). Docs only.
+## 2026-11-04 13:06Z — WL1: the product says "Wan 3.0 Prime" (BACKEND; words only)
 _Daniel: "go from wan3.0 to wan 3.0 prime … do wan label for now". The Video workflow has run on Wan 3.0 Prime since 2026-10-07; only the words said
 "Wan 3.0". Now the Studio door and modes, the feed and History labels, the trending panel, the key panel, the built-in's name and step title and the
 MCP tool descriptions say "Wan 3.0 Prime" (47 lines in 23 files; 13 goldens repinned, the Video built-in's sha among them; `src/lib/wan/**` untouched,
 92 tools). Runs made before today keep their snapshot name. A Prime / Standard choice = a later slice. tsc 0 · lint 0 · goldens green · build clean ·
 walk 6/7 (the miss = the old snapshots). Log: `docs/changes/2026-11-04-wan-prime-label-wl1.md`._
-## 2026-11-04 ~15:40Z — LIVE = ad58e9b (LT1; run 41825709691 green; etag flipped; check 7/7). Re-measured on production: Saved's first page 0.4 s / 116 KB (was 1.9–4.1 s / 2.4 MB), History's runs list 0.24 s / 22 KB (was 1.0 s / 1 MB), the run lookup ~30 ms (was 3.2 s cold). Docs only.
-## 2026-11-04 ~15:10Z — LT1: Saved and History open fast; the Trending tab reads "Trending Hub" (BACKEND)
+## 2026-11-04 12:03Z — LIVE = ad58e9b (LT1; run 41825709691 green; etag flipped; check 7/7). Re-measured on production: Saved's first page 0.4 s / 116 KB (was 1.9–4.1 s / 2.4 MB), History's runs list 0.24 s / 22 KB (was 1.0 s / 1 MB), the run lookup ~30 ms (was 3.2 s cold). Docs only.
+## 2026-11-04 12:01Z — LT1: Saved and History open fast; the Trending tab reads "Trending Hub" (BACKEND)
 _Daniel: "it should be instant" → measured on production: Saved 1.9–4.1 s / 2.4 MB (every saved item, full media, 16 sequential reads); History's
 runs list 1 MB (`items` never shown); History's run lookup 3.2 s cold (the planner had no statistics for the partial expression index under RLS).
-Now: a full expression index on the run id (13:40Z, 28–44 ms); Saved in pages of 60 — lean media entries, parallel chunk reads, the next page on
+Now: a full expression index on the run id (≈ 10:55Z, 28–44 ms); Saved in pages of 60 — lean media entries, parallel chunk reads, the next page on
 scroll, a filter / sort / Select all loads the rest first; the runs list on the PostgREST computed field `item_count` (phase-bx, applied; 22 KB);
 "Trending Hub" in the strip, the phone strip, ⌘K, the Trending header and the lightbox. tsc 0 · lint 0 · every golden green (repins named in the
 log) · build clean · walk 12/12. Log: `docs/changes/2026-11-04-load-time-lt1.md`._

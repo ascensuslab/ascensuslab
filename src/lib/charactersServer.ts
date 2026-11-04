@@ -397,11 +397,12 @@ export function readCharacterFields(body: Obj, creating: boolean): CharacterFiel
   return out;
 }
 
-/** A new character for the user (fields already read, a name included) → it, with no pictures and no outfit. */
-export async function createCharacter(admin: SupabaseClient, userId: string, fields: CharacterFields): Promise<CharacterWithAssets> {
+/** A new character for the user (fields already read, a name included) → it, with no pictures and no outfit. TM1:
+ *  `createdBy` = the person who made it → characters.created_by (absent / null = not written — team.ts actorOf). */
+export async function createCharacter(admin: SupabaseClient, userId: string, fields: CharacterFields, createdBy: string | null = null): Promise<CharacterWithAssets> {
   const { data, error } = await admin
     .from("characters")
-    .insert({ user_id: userId, ...fields })
+    .insert({ user_id: userId, ...fields, ...(createdBy ? { created_by: createdBy } : {}) })
     .select(CHARACTER_COLS)
     .single();
   if (error) throw charactersDbError(error);

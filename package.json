@@ -82,6 +82,7 @@
     "mcp:saved-golden": "tsx scripts/mcp-saved-golden.mts",
     "progress:golden": "tsx scripts/progress-golden.mts",
     "hardening:golden": "tsx scripts/hardening-golden.mts",
+    "team:golden": "tsx scripts/team-golden.mts",
     "keys:golden": "tsx scripts/provider-keys-golden.mts",
     "hub:golden": "tsx scripts/hub-golden.mts",
     "brand:golden": "tsx scripts/brand-golden.mts",

@@ -7,6 +7,7 @@ import { ITEM_ID_RE } from "@/lib/trending/shape";
 import { agencyNamesOf, dbMarks, doneForItems } from "@/lib/trending/marks";
 import { withCopies } from "@/lib/trending/copies";
 import { CopyRunError, copyPrice, copyRun, readCopyReq } from "@/lib/trending/copyRun";
+import { actorOf } from "@/lib/team";
 
 // Queue from Trending (slice H2, 2026-10-14 — src/lib/trending/copyRun.ts is the work; CHANGES §4 / §5).
 //   POST copy-request.json's shape → { run_id, items: [{ reel_id, run_id }] } · with dryRun: true → the price
@@ -25,7 +26,8 @@ export async function POST(req: NextRequest) {
   if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400 });
   try {
     if (read.req.dryRun) return NextResponse.json(await copyPrice(user.id, read.req));
-    return NextResponse.json(await copyRun(createAdminClient(), user.id, read.req));
+    // TM1: the account's copy (user.id), queued_by = the person (team.ts actorOf)
+    return NextResponse.json(await copyRun(createAdminClient(), user.id, read.req, actorOf(user)));
   } catch (err) {
     if (err instanceof CopyRunError) return NextResponse.json({ error: err.message, ...err.more }, { status: err.status });
     if (err instanceof TrendingSourceError) return NextResponse.json({ error: err.message, ...(err.id ? { id: err.id } : {}) }, { status: err.status });

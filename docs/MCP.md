@@ -737,6 +737,16 @@ given). The export's `saved: ["<id>#<n>"]` (the set bars' Download) takes the sa
 Before phase-bq (`supabase/phase-bq-saved-pictures.sql`) is applied a picture is refused in words — "Saved pictures are
 being set up — the migration is not applied yet" — and a whole post saves as before. Golden: `mcp:saved-golden` F.
 
+**Team accounts (TM1, 2026-11-04 — docs/TEAM.md).** A token is a PERSON's (`api_tokens.user_id` — each person connects their
+own, from their own Costs box); it acts for that person's ACCOUNT: `checkToken` reads the person's `profiles.account_id`
+(an owner's = their own id) and the server's `ctx.userId` is the account (every read and write), `ctx.actorId` the person
+(`workflow_runs.started_by`, `generations.started_by` on run_model; the `via` stamp names the token, so the person). A
+removed member's token is refused as inactive; a member's paid tools meet their daily cap in the guard first (402 words,
+"Nothing was sent."); `claim_spend` (phase-by) takes a live member's token against the account. The saved tools sign what
+they write (`saved_by`, `created_by`) and mark_done its mark (`marked_by`) with the person; the key WRITES (add_key,
+rename_key, activate_key, remove_key) refuse a member's token: "Only the owner manages the account's keys." (list_keys /
+key_balance stay). 92 tools, nothing renamed.
+
 ## Known gaps (named, accepted 2026-10-02)
 - ~~The guard is best-effort: two parallel paid calls can each pass by one job / one estimate.~~ Closed 2026-10-12 (E3, the atomic guard above).
 - `continue_run`'s claim (the run row already exists, so nothing covers it) counts for its 6 minutes on top of the paid step it starts — conservative (it fails closed by one job / the run's remaining estimate, for ≤ 6 min).

@@ -51,6 +51,10 @@
 // PK1 (2026-10-30 — docs/PROVIDER_KEYS.md): after the estimate, every provider the run will bill (providersOfRun over the
 // EXPANDED steps) must have the user's own key — the dry run names what is missing (`missing`), a run answers 428 {
 // error, code, missing } before createRun. H2's app-budget check (402) is retired with the app keys.
+// TM1 (2026-11-04 — docs/TEAM.md): `user.id` is the ACCOUNT (requireUser answers it); the person who starts a run is the
+// actor (actorOf — the session's, also when an in-process caller hands a bare { id }: the Studio's Prepare, a Trending copy
+// run, a review's queue). A MEMBER's run is checked against their daily cap after the key check (memberCap — 402 { error,
+// code: "member_cap" }, nothing written; a dry run is never refused), and the run's rows carry started_by = the person.
 // Deps: WorkflowRouteDeps, each injectable — setWorkflowRouteDeps (scripts/workflows-routes-golden.mts drives the real
 // route files with fakes) or a handler's own `given`; the defaults import the engine's modules on first use.
 
@@ -100,6 +104,8 @@ import type * as Worker from "@/lib/workflows/worker";
 import type * as OpenRuns from "@/lib/workflows/openRuns";
 import { OPEN_IDS_MAX } from "@/components/feed/queuedRuns";
 import { PROVIDERS, noKeysText, providerOf, providersOf, providersOfRun, type ProviderId } from "@/lib/providers";
+import { actorOf, type TeamRole } from "@/lib/team";
+import type { CapRefusal } from "@/lib/memberCap";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -127,7 +133,9 @@ export const IMPORT_MAX_CHARS = 400_000;
 // ── the engine, injectable ─────────────────────────────────────────────────────────────────────────────────────
 /** a function of another module, loaded on first use: its answer, or a promise of it */
 type Lazy<F extends (...args: never[]) => unknown> = (...args: Parameters<F>) => ReturnType<F> | Promise<Awaited<ReturnType<F>>>;
-export type RouteUser = { id: string };
+/** the session's user: `id` = the ACCOUNT (the data owner); TM1's actor fields when the session gave them (absent = an
+ *  in-process caller's bare { id } — actorOf asks the session) */
+export type RouteUser = { id: string; actorId?: string; role?: TeamRole; actorColumns?: boolean };
 
 export type WorkflowRouteDeps = {
   /** the session's user (apiRoute.ts) */
@@ -181,6 +189,11 @@ export type WorkflowRouteDeps = {
   runStats: (admin: SupabaseClient, userId: string) => Promise<RunStats>;
   /** FQ1: the Feed's open runs in words (openRuns.ts readOpenRuns — GET /api/workflows/runs?open=1 / &ids=) */
   openRuns: typeof OpenRuns.readOpenRuns;
+  /** TM1: who starts the run — the user as given when it names its actor, else the session's person when the session is
+   *  this account's (apiRoute.currentActor), else the user as given (an owner) */
+  actorOf: (user: RouteUser) => Promise<RouteUser>;
+  /** TM1: a member's daily cap (memberCap.checkMemberCap) — null = go */
+  memberCap: (admin: SupabaseClient, user: RouteUser, estUsd: number) => Promise<CapRefusal | null>;
   now: () => number;
 };
 
@@ -234,6 +247,12 @@ const DEFAULTS: WorkflowRouteDeps = {
   savedLooks: async (...a) => (await import("@/lib/charactersServer")).readBodyLooks(...a),
   runStats: (...a) => readRunStats(...a),
   openRuns: async (...a) => (await import("@/lib/workflows/openRuns")).readOpenRuns(...a),
+  actorOf: async (user) => {
+    if (user.actorId) return user;
+    const me = await (await import("@/lib/apiRoute")).currentActor();
+    return me && me.id === user.id ? { id: user.id, actorId: me.actorId, role: me.role, actorColumns: me.actorColumns } : user;
+  },
+  memberCap: async (admin, user, estUsd) => (await import("@/lib/memberCap")).checkMemberCap(admin, user, estUsd),
   now: () => Date.now(),
 };
 
@@ -964,10 +983,16 @@ async function startRun(
   if (missing.length) {
     return refuse(428, `${noKeysText(missing)} Nothing was run.`, { code: PROVIDERS[missing[0]].noKey, missing });
   }
+  // TM1: a member's daily cap (the run's estimate counted) — 402 in words, nothing written; an owner is never capped
+  const who = await d.actorOf(user);
+  const capped = await d.memberCap(admin, who, est.usd);
+  if (capped) return refuse(capped.status, capped.error, capped.code ? { code: capped.code } : {});
+  const startedBy = actorOf(who);
 
   // ── 2. the run (its row is the first write) ──
   const run = await d.createRun(admin, {
     ...(isUuid(body.id) ? { id: body.id.toLowerCase() } : {}),
+    ...(startedBy ? { startedBy } : {}),
     userId: user.id,
     workflow: { id: found.id, slug: found.slug, name: found.name, version: found.version, definition: def },
     inputs: values,

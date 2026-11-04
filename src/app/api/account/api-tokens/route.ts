@@ -47,8 +47,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** a token id from the body, or "" (a malformed one would be a Postgres cast error, not a 400) */
 const idOf = (v: unknown) => (typeof v === "string" && UUID_RE.test(v) ? v : "");
 
-async function state(db: SupabaseClient, userId: string): Promise<{ tokens: TokenView[]; inFlight: number }> {
-  const [tokens, spent, inFlight] = await Promise.all([listTokens(userId, db), spendTodayByToken(db, userId), countInFlight(db, userId)]);
+// TM1 (2026-11-04 — docs/TEAM.md): a token is a PERSON's (api_tokens.user_id = user.actorId — each person's own connector);
+// what its jobs spent and the jobs in flight are the ACCOUNT's rows (user.id — every row's user_id).
+async function state(db: SupabaseClient, user: { id: string; actorId: string }): Promise<{ tokens: TokenView[]; inFlight: number }> {
+  const [tokens, spent, inFlight] = await Promise.all([listTokens(user.actorId, db), spendTodayByToken(db, user.id), countInFlight(db, user.id)]);
   return { tokens: tokens.map((t) => ({ ...t, spentTodayUsd: spent.get(t.id) ?? 0 })), inFlight };
 }
 
@@ -56,7 +58,7 @@ export async function GET() {
   try {
     const { user, refusal: refused } = await requireActiveUser();
     if (!user) return refused;
-    return NextResponse.json(await state(createAdminClient(), user.id));
+    return NextResponse.json(await state(createAdminClient(), user));
   } catch (err) {
     // the read the connector box makes on every visit to Costs: the table missing is a state, not a failure — 200 with
     // the words (no console error on the page until the SQL is run); the writes answer 503
@@ -77,16 +79,16 @@ export async function POST(req: NextRequest) {
     if (body.replace !== undefined) {
       const oldId = idOf(body.replace);
       if (!oldId) return NextResponse.json({ error: "which token to replace? (replace: id)" }, { status: 400 });
-      const r = await rotateToken(user.id, oldId, db);
+      const r = await rotateToken(user.actorId, oldId, db);
       ({ raw } = r);
       id = r.token.id;
       if (!r.oldRevoked) extra = { oldRevoked: false };
     } else {
-      const r = await createToken(user.id, body.name, { dailyUsdCap: body.daily_usd_cap, maxInFlight: body.max_in_flight }, db);
+      const r = await createToken(user.actorId, body.name, { dailyUsdCap: body.daily_usd_cap, maxInFlight: body.max_in_flight }, db);
       ({ raw } = r);
       id = r.token.id;
     }
-    const res = NextResponse.json({ token: raw, id, ...extra, ...(await state(db, user.id)) });
+    const res = NextResponse.json({ token: raw, id, ...extra, ...(await state(db, user)) });
     res.headers.set("Cache-Control", "no-store");
     return res;
   } catch (err) {
@@ -103,12 +105,12 @@ export async function PATCH(req: NextRequest) {
     if (!id) return NextResponse.json({ error: "which token? (id)" }, { status: 400 });
     const db = createAdminClient();
     await updateToken(
-      user.id,
+      user.actorId,
       id,
       { name: body.name, dailyUsdCap: body.daily_usd_cap, maxInFlight: body.max_in_flight, paused: body.paused },
       db,
     );
-    return NextResponse.json(await state(db, user.id));
+    return NextResponse.json(await state(db, user));
   } catch (err) {
     return refusal(err);
   }
@@ -122,8 +124,8 @@ export async function DELETE(req: NextRequest) {
     const id = idOf(body.id);
     if (!id) return NextResponse.json({ error: "which token? (id)" }, { status: 400 });
     const db = createAdminClient();
-    if (!(await revokeToken(user.id, id, db))) return NextResponse.json({ error: "no such live token" }, { status: 404 });
-    return NextResponse.json(await state(db, user.id));
+    if (!(await revokeToken(user.actorId, id, db))) return NextResponse.json({ error: "no such live token" }, { status: 404 });
+    return NextResponse.json(await state(db, user));
   } catch (err) {
     return refusal(err);
   }

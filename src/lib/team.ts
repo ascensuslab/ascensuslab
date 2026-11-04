@@ -1,0 +1,220 @@
+// The team account (TM1, 2026-11-04 — docs/TEAM.md; opus5-changes/2026-11-04-team-accounts/BRIEF.md). PURE: the shapes, the
+// words and the rules both sides read (the server's teamStore / memberCap / apiRoute, the browser's useTeam, MembersBox,
+// the Saved page, the account menu). Daniel's decisions (docs/changes/2026-11-04-team-plan.md): one login per person, made
+// by the owner; Owner + Member; the team's keys with a per-member daily cap; an individual account looks exactly as today.
+//
+// The model: the ACCOUNT = the owner's user id (every row's user_id); a person = an auth user whose profiles.account_id is
+// the account (an owner's is their own id). The signed-in person is the ACTOR: the per-person tables (api_tokens,
+// agency_connections) and the actor columns (saved_by, started_by, …) are theirs; everything else is the account's.
+//   teamMode(people)    the one rule: ≥ 2 live people → "Saved by X" and the menu's "<person> · <account>" show
+//   actorOf(who)        the id the actor columns are written with — null before phase-by (the columns are not there)
+//   saverName(…)        "Saved by X" on the Saved page: the saver's name in team mode, else null; shown only once the
+//                       item is opened (savedMetaOf — the lightbox's meta line; saverRowOf — the Saved rows), never on a tile
+//   readMemberInput     the Members box's "Add a member" form, checked (the same rules as create_member's)
+
+/** the file that makes the team model (its words in the Members box until it is applied) */
+export const TEAM_MIGRATION_FILE = "supabase/phase-by-team-accounts.sql";
+
+export type TeamRole = "owner" | "member";
+export const TEAM_ROLES: readonly TeamRole[] = ["owner", "member"];
+export const isTeamRole = (v: unknown): v is TeamRole => v === "owner" || v === "member";
+
+/** a person as the UI names them */
+export type TeamPerson = { id: string; name: string };
+
+/** what the (app) layout seeds into AppShell → useTeam() */
+export type TeamSeed = {
+  /** ≥ 2 live people on the account (teamMode) — "Saved by X" and the menu's team line show only then */
+  mode: boolean;
+  /** the signed-in person's role */
+  role: TeamRole;
+  /** the account (the owner): its id is every row's user_id; its name the owner's */
+  account: TeamPerson;
+  /** the signed-in person */
+  actor: TeamPerson;
+  /** the account's live people (the owner first), id → name for the "Saved by" chips */
+  people: TeamPerson[];
+};
+
+/** an individual account (no members, or phase-by not applied): the person is the owner of their own account */
+export function soloSeed(id: string, name: string): TeamSeed {
+  const me = { id, name };
+  return { mode: false, role: "owner", account: me, actor: me, people: [me] };
+}
+
+/** the one rule (Daniel, 2026-11-04: "this only will show up if there is actually a team, not an individual") */
+export const teamMode = (people: readonly unknown[]): boolean => people.length >= 2;
+
+/** the id to write into the actor columns (saved_by, started_by, …), or null — before phase-by the columns are not
+ *  there (`actorColumns` false) and a write carrying one would be refused; nothing is stamped then */
+export function actorOf(who: { actorId?: string | null; actorColumns?: boolean } | null | undefined): string | null {
+  return who && who.actorColumns && typeof who.actorId === "string" && who.actorId ? who.actorId : null;
+}
+
+/** one person of the account as GET /api/account/members answers it (the owner sees the list) */
+export type MemberView = {
+  /** the person's user id */
+  id: string;
+  name: string;
+  username: string | null;
+  role: TeamRole;
+  /** members only (owners are not capped) */
+  dailyCapUsd: number | null;
+  /** today's spend (UTC day) of what they started — memberCap.memberSpendToday */
+  spentTodayUsd: number;
+  addedAt: string;
+  removedAt: string | null;
+};
+
+export type MembersAnswer = {
+  members: MemberView[];
+  /** the cap a new member gets */
+  defaultCapUsd: number;
+  /** phase-by not applied → the words (the box shows them, Add is off) */
+  notSetUp?: string;
+};
+
+// ── the rules (create_member's, checked first in the app for the words) ────────────────────────────────────────────
+export const MEMBER_USERNAME_RE = /^[a-z0-9._-]{2,32}$/;
+export const MEMBER_PASSWORD_MIN = 6;
+export const MEMBER_NAME_MAX = 40;
+export const MEMBER_CAP_MAX_USD = 1000;
+export const MEMBER_CAP_DEFAULT_USD = 25;
+
+export const TEAM_COPY = {
+  boxTitle: "Members",
+  loading: "Loading…",
+  notOwner: "Only the account's owner manages its members.",
+  /** the keys' writes (Fable, 2026-11-04 — the keys are the OWNER's to manage; a member reads them) */
+  keysOwnerOnly: "Only the owner manages the account's keys.",
+  notSetUp: `Team accounts are not set up yet — run ${TEAM_MIGRATION_FILE} first.`,
+  intro: "People you add sign in with their own username and password and work on this account's characters, saves and runs. Paid runs use this account's keys, up to each member's daily cap.",
+  owner: "Owner",
+  member: "Member",
+  you: "you",
+  noCap: "no cap",
+  capOf: (usd: string) => `${usd} a day`,
+  spentToday: (usd: string) => `${usd} today`,
+  addedOn: (date: string) => `added ${date}`,
+  removed: "removed",
+  add: "Add a member",
+  addTitle: "Add a member",
+  displayName: "Name",
+  username: "Username",
+  password: "Password",
+  cap: "Daily cap (USD)",
+  create: "Add",
+  cancel: "Cancel",
+  setCap: "Set cap",
+  save: "Save",
+  remove: "Remove",
+  removeTitle: (name: string) => `Remove ${name}?`,
+  removeBody: "They can no longer sign in. What they made stays on the account, signed with their name.",
+  removed1: (name: string) => `${name} removed`,
+  added1: (name: string) => `${name} added`,
+  shownOnce: (username: string) => `${username} can sign in now. The password is not shown again — hand it over yourself.`,
+  couldNot: "Could not change the members",
+  badUsername: "The username is 2–32 lower-case letters, digits, dots, dashes or underscores.",
+  badPassword: `The password is at least ${MEMBER_PASSWORD_MIN} characters.`,
+  badName: `The name is 1–${MEMBER_NAME_MAX} characters.`,
+  badCap: `The daily cap is a number of dollars from 0 to ${MEMBER_CAP_MAX_USD}.`,
+  usernameTaken: "That username is taken — pick another.",
+  notMember: "That person is not a member of this account.",
+  ownerFixed: "The owner is not capped and cannot be removed.",
+  capUsedUp: (usd: string) => `Your daily cap of ${usd} is used up — ask the owner.`,
+  capWouldPass: (usd: string, left: string, est: string) => `This run (≈ ${est}) would pass your daily cap of ${usd} (${left} left today) — ask the owner.`,
+  /** "Saved by Daniel · 4 Nov" (the name and the date as saverRowOf makes them) */
+  savedBy: (nameAndDate: string) => `Saved by ${nameAndDate}`,
+  savedByRow: "Saved by",
+} as const;
+
+/** the code a capped member's refusal carries (402) */
+export const MEMBER_CAP_CODE = "member_cap";
+
+/** what the Add form sends, read and checked: the refusal's words, or the values */
+export type MemberInput = { displayName: string; username: string; password: string; dailyCapUsd: number };
+export function readMemberInput(v: unknown): { ok: MemberInput } | { error: string } {
+  const o = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  const displayName = typeof o.display_name === "string" ? o.display_name.replace(/\s+/g, " ").trim() : "";
+  if (!displayName || displayName.length > MEMBER_NAME_MAX) return { error: TEAM_COPY.badName };
+  const username = typeof o.username === "string" ? o.username.trim().toLowerCase() : "";
+  if (!MEMBER_USERNAME_RE.test(username)) return { error: TEAM_COPY.badUsername };
+  const password = typeof o.password === "string" ? o.password : "";
+  if (password.length < MEMBER_PASSWORD_MIN) return { error: TEAM_COPY.badPassword };
+  const cap = o.daily_cap_usd === undefined || o.daily_cap_usd === null || o.daily_cap_usd === "" ? MEMBER_CAP_DEFAULT_USD : readCapValue(o.daily_cap_usd);
+  if (cap === null) return { error: TEAM_COPY.badCap };
+  return { ok: { displayName, username, password, dailyCapUsd: cap } };
+}
+
+/** a daily cap in dollars (a number, or its text), 0 – 1000 to the cent; null = not one */
+export function readCapValue(v: unknown): number | null {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v.trim().replace(/^\$/, "")) : NaN;
+  if (!Number.isFinite(n) || n < 0 || n > MEMBER_CAP_MAX_USD) return null;
+  return Math.round(n * 100) / 100;
+}
+
+/** create_member's refusals ("member: <code>" in the exception) → the words and the status */
+export function memberRefusalOf(message: string): { status: 400 | 403 | 409; error: string } | null {
+  const m = /member: ([a-z_]+)/.exec(message);
+  switch (m?.[1]) {
+    case "not_owner":
+      return { status: 403, error: TEAM_COPY.notOwner };
+    case "bad_username":
+      return { status: 400, error: TEAM_COPY.badUsername };
+    case "bad_password":
+      return { status: 400, error: TEAM_COPY.badPassword };
+    case "bad_name":
+      return { status: 400, error: TEAM_COPY.badName };
+    case "bad_cap":
+      return { status: 400, error: TEAM_COPY.badCap };
+    case "bad_domain":
+      return { status: 400, error: "The sign-in domain of this server is not set up for new logins." };
+    case "username_taken":
+      return { status: 409, error: TEAM_COPY.usernameTaken };
+    default:
+      return null;
+  }
+}
+
+/** a MEMBER acting (the keys' writes refuse them): the role says member, or the person is not the account */
+export const isMemberActor = (who: { role?: TeamRole | null; actorId?: string | null; id?: string; userId?: string } | null | undefined): boolean =>
+  !!who && (who.role === "member" || (!!who.actorId && who.actorId !== (who.id ?? who.userId)));
+
+/** "Owner" / "Member" */
+export const roleWord = (r: TeamRole): string => (r === "owner" ? TEAM_COPY.owner : TEAM_COPY.member);
+
+/** the account menu's identity line in team mode: "<person> · <account>" (the owner's own: the name alone) */
+export function teamLineOf(seed: Pick<TeamSeed, "mode" | "actor" | "account" | "role">): { line: string; role: string } | null {
+  if (!seed.mode) return null;
+  const line = seed.actor.id === seed.account.id || !seed.account.name ? seed.actor.name : `${seed.actor.name} · ${seed.account.name}`;
+  return { line, role: roleWord(seed.role) };
+}
+
+/** the name of who saved it (a save's `saved_by`), in team mode only (an individual account: never) — null = nothing shown.
+ *  Never on a tile (Daniel, 2026-11-04): only once the item is opened — the lightbox's meta line (savedMetaOf) and the
+ *  Saved rows' "Saved by | <name> · <date>" (saverRowOf). */
+export function saverName(mode: boolean, savedBy: string | null | undefined, people: Readonly<Record<string, string>>): string | null {
+  if (!mode || !savedBy) return null;
+  return people[savedBy] ?? null;
+}
+
+/** "4 Nov" — the day a save was made (the viewer's own calendar); "" when the time is not one */
+export function savedOnDate(iso: string | null | undefined): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
+}
+
+/** the Saved rows' value: "Daniel · 4 Nov" (the date left out when unknown); null = no row */
+export function saverRowOf(name: string | null, savedAt: string | null | undefined): string | null {
+  if (!name) return null;
+  const d = savedOnDate(savedAt);
+  return d ? `${name} · ${d}` : name;
+}
+
+/** the lightbox's meta line on Saved: the folder line as it was + " · Saved by Daniel · 4 Nov" in team mode (null name =
+ *  the line exactly as before) */
+export function savedMetaOf(sub: string | null | undefined, name: string | null, savedAt: string | null | undefined): string | null {
+  const by = saverRowOf(name, savedAt);
+  const line = by ? TEAM_COPY.savedBy(by) : null;
+  return [sub || null, line].filter((x): x is string => !!x).join(" · ") || null;
+}

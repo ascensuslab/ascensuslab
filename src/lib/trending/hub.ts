@@ -205,12 +205,14 @@ export type MarkDeps = {
 
 /** The lightbox's For row: Retire / Unretire (the item's status), Done / Undo for a character (OUR mark + the agency's
  *  done-by). Connected → the agency's part goes as the person (asPerson); not connected → exactly today's path. Answers
- *  today's shape + `via` ("hub" | "app"). Throws what today's path throws (McpRefusal, TrendingSourceError). */
-export async function markTrend(deps: MarkDeps, userId: string, input: { id: string; action: MarkAction; character_id?: string }): Promise<Obj> {
-  const live = await deps.connected(userId).catch(() => false);
+ *  today's shape + `via` ("hub" | "app"). Throws what today's path throws (McpRefusal, TrendingSourceError).
+ *  TM1 (2026-11-04): `userId` = the ACCOUNT (the marks, the characters — its rows); `personId` = the signed-in person whose
+ *  OWN Trend Hub connection carries the agency's part (absent = the account itself — an owner, the MCP). */
+export async function markTrend(deps: MarkDeps, userId: string, input: { id: string; action: MarkAction; character_id?: string }, personId: string = userId): Promise<Obj> {
+  const live = await deps.connected(personId).catch(() => false);
   let via: "hub" | "app" = live ? "hub" : "app";
   const source = live
-    ? (uid: string) => asPerson(deps.source(uid), { hub: (call) => deps.hub(uid, call), optimistic: deps.optimistic, onVia: (v) => (via = v) })
+    ? (uid: string) => asPerson(deps.source(uid), { hub: (call) => deps.hub(personId, call), optimistic: deps.optimistic, onVia: (v) => (via = v) })
     : deps.source;
   if (input.action === "retire" || input.action === "unretire") {
     const result = await source(userId).setStatus(input.id, input.action === "retire" ? "done" : "todo");

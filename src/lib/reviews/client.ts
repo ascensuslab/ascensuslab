@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { cachedUser } from "@/lib/useUser";
+import { accountIdOf, cachedUser } from "@/lib/useUser";
 import { nudgeRun } from "@/lib/workflows/client";
 import type { DecisionsPatch, ItemDecision, ReviewRow } from "@/lib/reviews/types";
 import type { ReviewNamesMap } from "@/lib/reviews/store";
@@ -35,7 +35,8 @@ export const patchReview = (id: string, patch: DecisionsPatch) =>
 export const sendReview = (id: string) => call<ReviewAnswer>(`/api/reviews/${encodeURIComponent(id)}/send`, { method: "POST", body: "{}" });
 export const queueReview = (id: string) => call<ReviewAnswer>(`/api/reviews/${encodeURIComponent(id)}/queue`, { method: "POST", body: "{}" });
 
-/** one channel on the user's reviews rows; `onChange` fires (debounced) on any insert / update / delete */
+/** one channel on the user's reviews rows; `onChange` fires (debounced) on any insert / update / delete. TM1: the
+ *  ACCOUNT's rows (accountIdOf — a member's reviews are the owner's account's) */
 function useReviewsChannel(onChange: () => void): void {
   const ref = useRef(onChange);
   useEffect(() => {
@@ -51,7 +52,7 @@ function useReviewsChannel(onChange: () => void): void {
       if (!user || off) return;
       ch = sb
         .channel(`reviews-${crypto.randomUUID()}`)
-        .on("postgres_changes", { event: "*", schema: "public", table: "reviews", filter: `user_id=eq.${user.id}` }, () => {
+        .on("postgres_changes", { event: "*", schema: "public", table: "reviews", filter: `user_id=eq.${accountIdOf(user.id)}` }, () => {
           if (t) clearTimeout(t);
           t = setTimeout(() => ref.current(), 250);
         })

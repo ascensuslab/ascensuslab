@@ -10,7 +10,7 @@
 //      at 0, "3" at 3 —, "2 running" → History filtered to Running (D13) and nothing
 //      at 0, the field's strings (text, ⌘K, title, aria-label), the logo (title, → /feed, the Realstagram mark), the account
 //      button's letter + its ring only while open, the view-tools slot (empty → nothing inside; a node → rendered)
-//   C  MenuView: the identity, "This week" + the spend → /credits, the key row (label, ····last4, the balance; no key →
+//   C  MenuView: the identity (TM1: in team mode "<person> · <account>" + the role), "This week" + the spend → /credits, the key row (label, ····last4, the balance; no key →
 //      "not saved"), the theme seg (System · Light · Dark, the pref checked), Costs → /credits, Connect → /credits#connect (R2 moved the box to Costs),
 //      Sign out; no host name in any menu or strip string
 //   D  Palette (A2 filled it, 2026-10-13 — CHANGES §2): the dialog label, the placeholder + the input's label, "esc", the
@@ -179,6 +179,13 @@ const tabsOf = (html: string) =>
   check("menu: no key → \"not saved\", no balance; no email line", [text(nokey).includes("Atlas keynot saved"), count(nokey, "data-acct-key-balance"), count(nokey, "daniel@")], [true, 0, 0]);
   const reading = render("menu reading", MenuView, { name: "daniel", email: null, spend: "$—", keyLast4: undefined, themePref: "dark" });
   check("menu: the key still reading → the label alone", /<span class="l">Atlas key<\/span><span class="hl-spacer">/.test(reading), true);
+  // TM1 (2026-11-04 — docs/TEAM.md): team mode's identity — "<person> · <account>" + the role in place of the e-mail; the
+  // menus above (no `team`) are the individual account's, byte for byte as before
+  const team = render("menu team (TM1)", MenuView, { name: "mia", email: "mia@clients.ascensuslab.com", spend: "$—", keyLast4: "f3a1", themePref: "light", team: { line: "Mia K. · Daniel", role: "Member" } });
+  check("menu (TM1): team mode → \"Mia K. · Daniel\" + Member, no e-mail line; the avatar stays the person's", [
+    /<div class="id"><b data-team-line="">Mia K\. · Daniel<\/b><span data-team-role="true">Member<\/span><\/div>/.test(team), count(team, "mia@clients"), /<span class="av" aria-hidden="true">M<\/span>/.test(team),
+  ], [true, 0, true]);
+  check("menu (TM1): an individual account renders no team line", [count(menu, "data-team"), count(nokey, "data-team")], [0, 0]);
 }
 
 // ── D · the palette ──────────────────────────────────────────────────────────────────────────────────────────────────

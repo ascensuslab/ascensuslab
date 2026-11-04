@@ -165,3 +165,7 @@ span.svd-cv{cursor:default}
   background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 7px center;
   font-family:inherit;font-size:12px;color:var(--m-ink);cursor:pointer;text-overflow:ellipsis}
 .hw-svfold.ph,.svd-cfold.ph{height:36px;max-width:none;width:100%;margin-top:8px;font-size:16px}
+
+/* TM1 (2026-11-04 — docs/TEAM.md): "Saved by <name>" — team mode only, never on a tile (Daniel, 2026-11-04): the lightbox's
+   meta line carries it with the folder (the page's `sub`), and the Saved rows a `Saved by` row under In: (SaveRows). */
+.lb-panel .kv.svd-by .v{font-weight:500}

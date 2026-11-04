@@ -762,12 +762,13 @@ const named = <T,>(m: unknown, k: string): T => {
     /\.\.\.\(typeof code === "string" \? \{ code \} : \{\}\)/.test(ucd) && /export function toastHubRefusal\(/.test(ucd) && /action: \{ label: t\.action\.label, run: \(\) => window\.location\.assign\(t\.action\.href\) \}/.test(ucd) && /toastHubRefusal\(e\);/.test(ucd));
   const start = src("src/app/api/agency/oauth/start/route.ts");
   const cb = src("src/app/api/agency/oauth/callback/route.ts");
+  // TM1 (2026-11-04) repin: the seal and the bind name the PERSON (user.actorId — a connection is never the account's)
   check("L start: session first; ONE cookie rs_hub_oauth — httpOnly, Secure in production, SameSite=Lax, Path=/api/agency/oauth, 10 minutes — sealed with the key secret",
-    /requireActiveUser\(\)/.test(start) && /encryptKey\(JSON\.stringify\(\{ state: p\.state, verifier: p\.verifier, returnTo, at: Date\.now\(\), uid: user\.id \}\)\)/.test(start) &&
+    /requireActiveUser\(\)/.test(start) && /encryptKey\(JSON\.stringify\(\{ state: p\.state, verifier: p\.verifier, returnTo, at: Date\.now\(\), uid: user\.actorId \}\)\)/.test(start) &&
     /httpOnly: true,\s*secure: process\.env\.NODE_ENV === "production",\s*sameSite: "lax",\s*path: HUB_OAUTH_COOKIE_PATH,\s*maxAge: HUB_OAUTH_TTL_S/.test(start) &&
     O.HUB_OAUTH_COOKIE === "rs_hub_oauth" && O.HUB_OAUTH_COOKIE_PATH === "/api/agency/oauth" && O.HUB_OAUTH_TTL_S === 600);
   check("L callback: no session → 302 /login?next=/credits; the cookie cleared on every answer (single use) and bound to the user who started; state + iss checked; the code exchanged; a pair that cannot be saved revoked; ?hub=<notice>",
-    /if \(refusal\.status === 401\) return to\("\/login\?next=\/credits"\)/.test(cb) && /maxAge: 0/.test(cb) && /if \(sealed\.uid !== user\.id\) return back\("failed"/.test(cb) &&
+    /if \(refusal\.status === 401\) return to\("\/login\?next=\/credits"\)/.test(cb) && /maxAge: 0/.test(cb) && /if \(sealed\.uid !== user\.actorId\) return back\("failed"/.test(cb) &&
     /readCallbackQuery\(req\.nextUrl\.searchParams, \{ state: sealed\.state, iss: origin \}\)/.test(cb) &&
     /exchangeCode\(\{ origin, code: q\.code, verifier: sealed\.verifier \}\)/.test(cb) && /saveConnection\(/.test(cb) && /revokeToken\(\{ origin, token: tokens\.refresh/.test(cb) &&
     /NextResponse\.redirect\(`\$\{base\(req\)\}\$\{path\}`, 302\)/.test(cb));

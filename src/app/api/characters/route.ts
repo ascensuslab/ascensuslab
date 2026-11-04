@@ -13,6 +13,7 @@ import {
 } from "@/lib/charactersServer";
 import { isOwnStorageUrl } from "@/lib/media";
 import { isUnderStoragePrefix } from "@/lib/storagePath";
+import { actorOf } from "@/lib/team";
 
 // Characters (docs/CHARACTERS_BULK_WAN.md §4 + "Wardrobe (2026-09-25b)") — a name, a gender,
 // default notes / extra instruction / video settings, a default outfit (a wardrobe item) and
@@ -65,7 +66,8 @@ export async function POST(req: NextRequest) {
   const fields = readCharacterFields(body, true);
   if ("error" in fields) return bad(fields.error);
   try {
-    return NextResponse.json({ character: await createCharacter(createAdminClient(), user.id, fields) });
+    // TM1: the account's character (user.id), created_by = the person (team.ts actorOf)
+    return NextResponse.json({ character: await createCharacter(createAdminClient(), user.id, fields, actorOf(user)) });
   } catch (e) {
     return failed(e);
   }

@@ -10,6 +10,10 @@
 // (sign-in and sign-out run on this same browser client, then navigate client-side, so the page and its
 // cache live on): SIGNED_OUT, or a session of another user, drops the WHOLE client cache — every cached list
 // is the signed-in user's (characters, wardrobe, the user); USER_UPDATED drops the user.
+// TM1 (2026-11-04 — docs/TEAM.md): the signed-in user is a PERSON; the rows they read are their ACCOUNT's (every row's
+// user_id — an owner's is their own id, a member's the owner's). The (app) layout seeds the account (AppShell →
+// seedAccount); accountIdOf(user id) answers it for that person, else the id itself (an owner, before the seed, or another
+// person signed in since — the seed is per person).
 
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
@@ -62,3 +66,14 @@ export const peekUser = (): User | null => peek<User>(USER_KEY) ?? null;
 
 /** cb() whenever cachedUser()'s answer lands (useSyncExternalStore's subscribe). → unsubscribe */
 export const subscribeUser = (cb: () => void): (() => void) => subscribe(USER_KEY, () => cb());
+
+/** TM1: the account the layout read for this person (null = none seeded) */
+let seeded: { personId: string; accountId: string } | null = null;
+/** AppShell's seed (once per render — the same value every time): `personId` acts for `accountId` */
+export function seedAccount(personId: string, accountId: string): void {
+  if (!personId || !accountId) return;
+  if (seeded?.personId === personId && seeded.accountId === accountId) return;
+  seeded = { personId, accountId };
+}
+/** the ACCOUNT the person reads (the Realtime filters' user_id): the seeded one for that person, else their own id */
+export const accountIdOf = (personId: string): string => (seeded && seeded.personId === personId ? seeded.accountId : personId);

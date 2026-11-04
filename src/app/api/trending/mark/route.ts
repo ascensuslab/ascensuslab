@@ -10,6 +10,7 @@ import { markDone } from "@/lib/mcp/tools/trending";
 import { McpRefusal } from "@/lib/mcp/types";
 import { hubCall, markTrend, storedRowWriter, type MarkAction } from "@/lib/trending/hub";
 import { isHubConnected } from "@/lib/trending/hubConnections";
+import { actorOf } from "@/lib/team";
 
 // The lightbox's For row (slice H2, 2026-10-14 — CHANGES §5 item 5: "the existing Done / Retire per character,
 // unchanged" — the MCP's own writers, called in-process):
@@ -22,6 +23,8 @@ import { isHubConnected } from "@/lib/trending/hubConnections";
 // { action: "undone", id }, Done / Undo → { action: "doneModel", id, model: the character's agency name, done }; not
 // connected (or the connection went meanwhile) → exactly today's path, the app key's PATCH (`via: "app"`) — never a 428
 // here. OUR source_marks are written as today either way.
+// TM1 (2026-11-04): the marks are the ACCOUNT's (user.id); the connection is the PERSON's (user.actorId — markTrend's
+// personId); a new mark carries source_marks.marked_by = the person (team.ts actorOf; dbMarks' `by`).
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -44,7 +47,7 @@ export async function POST(req: NextRequest) {
       {
         source: getSource,
         copy: copyItemMedia,
-        marks: dbMarks(admin),
+        marks: dbMarks(admin, { by: actorOf(user) }),
         markDone,
         connected: (uid) => isHubConnected(admin, uid),
         hub: (uid, call) => hubCall(admin, uid, call),
@@ -52,6 +55,7 @@ export async function POST(req: NextRequest) {
       },
       user.id,
       { id, action: action as MarkAction, ...(cid ? { character_id: cid } : {}) },
+      user.actorId,
     );
     return NextResponse.json(out);
   } catch (err) {

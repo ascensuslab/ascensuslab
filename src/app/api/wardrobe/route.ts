@@ -4,6 +4,7 @@ import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { isOwnStorageUrl } from "@/lib/media";
 import { isUnderStoragePrefix } from "@/lib/storagePath";
 import { WARDROBE_FOLDER_ERROR, isWardrobeKind, normalizeFolder } from "@/lib/wardrobe";
+import { actorOf } from "@/lib/team";
 import {
   WARDROBE_BAD_KIND,
   WARDROBE_BAD_NAME,
@@ -127,7 +128,8 @@ export async function POST(req: NextRequest) {
     const sort = await nextWardrobeSort(admin, user.id, kind, where);
     const { data, error } = await admin
       .from("wardrobe_items")
-      .insert({ user_id: user.id, kind, folder: where, url, name: name.name ?? null, width: pic.width, height: pic.height, sort })
+      // TM1: the account's (user.id), uploaded_by = the person (team.ts actorOf — nothing before phase-by)
+      .insert({ user_id: user.id, kind, folder: where, url, name: name.name ?? null, width: pic.width, height: pic.height, sort, ...(actorOf(user) ? { uploaded_by: actorOf(user) } : {}) })
       .select(WARDROBE_COLS)
       .single();
     if (error) throw wardrobeDbError(error);

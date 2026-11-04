@@ -59,9 +59,15 @@ export function isTokenShape(raw: unknown): raw is string {
   return typeof raw === "string" && TOKEN_RE.test(raw);
 }
 
-/** What an MCP request runs as. */
+/** What an MCP request runs as. TM1: `userId` = the ACCOUNT (the data owner — profiles.account_id of the token's person;
+ *  the person's own id for an owner or before phase-by); `actorId` = the token's person (api_tokens.user_id). */
 export type ResolvedToken = {
   userId: string;
+  actorId: string;
+  /** phase-by's columns are there (the profile answered account_id) */
+  actorColumns: boolean;
+  /** the person's role on the account (a member is capped per day — memberCap) */
+  role: "owner" | "member";
   tokenId: string;
   tokenName: string;
   /** daily_usd_cap; null = no cap */
@@ -141,14 +147,36 @@ export async function checkToken(raw: string, db?: SupabaseClient): Promise<Toke
   const row = data as TokenRow | null;
   if (!row) return { ok: false, reason: "unknown" };
   if (row.revoked_at) return { ok: false, reason: "revoked" };
-  const { data: profile, error: pErr } = await admin.from("profiles").select("is_active").eq("id", row.user_id).maybeSingle();
+  // TM1: the person's profile answers their ACCOUNT too (phase-by's account_id; before it: none — the person is the account)
+  const readProfile = (cols: string) => admin.from("profiles").select(cols).eq("id", row.user_id).maybeSingle();
+  let actorColumns = true;
+  let { data: profile, error: pErr } = await readProfile("is_active, account_id");
+  if (pErr && (pErr.code === "42703" || pErr.code === "PGRST204")) {
+    actorColumns = false;
+    ({ data: profile, error: pErr } = await readProfile("is_active"));
+  }
   if (pErr) throw new Error(`profiles read: ${pErr.message}`);
-  if (profile && (profile as { is_active?: unknown }).is_active === false) return { ok: false, reason: "inactive" };
+  const p = profile as { is_active?: unknown; account_id?: unknown } | null;
+  if (p && p.is_active === false) return { ok: false, reason: "inactive" };
+  const accountId = actorColumns && typeof p?.account_id === "string" && p.account_id ? p.account_id.toLowerCase() : row.user_id;
+  if (accountId !== row.user_id) {
+    // a member's token: removed (their row) or the account switched off → refused as inactive
+    const [{ data: m, error: mErr }, { data: o, error: oErr }] = await Promise.all([
+      admin.from("account_members").select("removed_at").eq("member_user_id", row.user_id).eq("account_id", accountId).maybeSingle(),
+      admin.from("profiles").select("is_active").eq("id", accountId).maybeSingle(),
+    ]);
+    if (mErr) throw new Error(`account_members read: ${mErr.message}`);
+    if (oErr) throw new Error(`profiles read: ${oErr.message}`);
+    if (!o || (o as { is_active?: unknown }).is_active === false || (m as { removed_at?: unknown } | null)?.removed_at) return { ok: false, reason: "inactive" };
+  }
   const info = toInfo(row);
   return {
     ok: true,
     token: {
-      userId: row.user_id,
+      userId: accountId,
+      actorId: row.user_id,
+      actorColumns,
+      role: accountId === row.user_id ? "owner" : "member",
       tokenId: row.id,
       tokenName: row.name,
       capUsd: info.dailyUsdCap,

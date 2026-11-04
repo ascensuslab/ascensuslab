@@ -5,6 +5,7 @@ import { TARGET_ID_RE, isUuid, readFolderCreate, readFolderDelete, readFolderPat
 import { createFolder, dbSaved, deleteFolder, holding, moveFolder, renameFolder, tree } from "@/lib/saved/store";
 import { dbTrash, trashInfo } from "@/lib/saved/trash";
 import { bad, savedFail } from "@/lib/saved/route";
+import { actorOf } from "@/lib/team";
 
 // Saved · the folders (slice SV1, 2026-10-19 — docs/SAVED.md; the rules in src/lib/saved/model.ts). Session auth; the
 // service role writes, scoped to the user in code (src/lib/saved/store.ts).
@@ -21,6 +22,7 @@ import { bad, savedFail } from "@/lib/saved/route";
 //   DELETE ?id=&force=1                → { folders, unsaved }         (holding saves without force → 409; force deletes
 //                                                                      the POINTERS only — the reels stay on Trending)
 // The tables missing (phase-bg) → 503 { error, setup: true }.
+// TM1 (2026-11-04): the folders are the ACCOUNT's (user.id); a new one carries created_by = the person (team.ts actorOf).
 
 export async function GET(req: NextRequest) {
   const { user, refusal } = await requireActiveUser();
@@ -50,7 +52,7 @@ export async function POST(req: NextRequest) {
   const b = readFolderCreate(await req.json().catch(() => null));
   if ("error" in b) return bad(b.error);
   try {
-    return NextResponse.json(await createFolder(dbSaved(createAdminClient()), user.id, b.ok.name, b.ok.parent_id));
+    return NextResponse.json(await createFolder(dbSaved(createAdminClient(), { by: actorOf(user) }), user.id, b.ok.name, b.ok.parent_id));
   } catch (err) {
     return savedFail(err);
   }

@@ -293,8 +293,10 @@ check("B15 sumSpend = the sum of the rows", near(sumSpend(ROWS.map((r) => r.row)
   const c5 = await auth.checkToken(RAW, mk({ data: row() }, { data: null }).db);
   check("D5 no profile row → active (as the middleware)", c5.ok);
   const c6 = await auth.checkToken(RAW, mk({ data: row({ daily_usd_cap: "2.5", max_in_flight: 3, paused: true, last_used_at: "2026-10-02T12:00:00Z" }) }).db);
-  check("D6 ok → userId, tokenId, caps as numbers, paused, lastUsedAt", c6.ok && eq(c6.token, {
-    userId: UID, tokenId: TID, tokenName: "Agent", capUsd: 2.5, maxInFlight: 3, paused: true, lastUsedAt: "2026-10-02T12:00:00Z",
+  // TM1 (2026-11-04) repin: + actorId (the token's person), actorColumns (phase-by's account_id read), role — an owner's
+  // token: the account is the person (no account_id in this profile → their own id)
+  check("D6 ok → userId, tokenId, caps as numbers, paused, lastUsedAt (TM1: + actorId, actorColumns, role)", c6.ok && eq(c6.token, {
+    userId: UID, actorId: UID, actorColumns: true, role: "owner", tokenId: TID, tokenName: "Agent", capUsd: 2.5, maxInFlight: 3, paused: true, lastUsedAt: "2026-10-02T12:00:00Z",
   }), JSON.stringify(c6));
   const c7 = await auth.checkToken(RAW, mk({ data: row({ daily_usd_cap: null, max_in_flight: null }) }).db);
   check("D7 null caps → null (no cap / no limit)", c7.ok && c7.token.capUsd === null && c7.token.maxInFlight === null);

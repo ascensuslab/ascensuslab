@@ -327,6 +327,43 @@ const keys = (o: Any) => (o && typeof o === "object" ? Object.keys(o) : null);
   check("F delete_saved_folder force: the saves go (the post's two), the post stays in the store", [del.body.unsaved, mem.store.has(P)], [2, true]);
 }
 
+// ── TM1 (2026-11-04 — docs/TEAM.md): the token's PERSON stamps what the tools write (saved_by / created_by) — the store
+//    factories get { by: ctx.actorId } once phase-by's columns are there, { by: null } before (team.ts actorOf); the real
+//    dbSaved writing the columns from it is pinned in scripts/team-golden.mts (D) ──
+{
+  const PERSON = "99999999-9999-4999-8999-999999999999";
+  const seen: Any[] = [];
+  const connectAs = async (ctx: Any) => {
+    const server = new McpServer({ name: "golden", version: "0" });
+    T.registerSaved(server, ctx, {
+      saved: ((_a: unknown, team?: Any) => (seen.push({ store: "saved", ...(team ?? {}) }), mem)) as Any,
+      marks: ((_a: unknown, team?: Any) => (seen.push({ store: "marks", ...(team ?? {}) }), marks)) as Any,
+      trash: () => trash,
+      resolveJob: async (_a: unknown, _u: string, raw: string) => raw,
+    });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await server.connect(a);
+    const c = new Client({ name: "golden", version: "0" });
+    await c.connect(b);
+    return c;
+  };
+  const member = await connectAs({ userId: U, actorId: PERSON, actorColumns: true, role: "member", tokenId: "t", tokenName: "golden", admin: {}, guard: {} });
+  const r1 = await call("save_items", { folder: "Team/by", ids: [R1] }, member);
+  check("TM1 save_items through a member's token: the save store is asked with { by: the token's person } (saved_by / created_by)",
+    [r1.err, seen.filter((x) => x.store === "saved").every((x) => x.by === PERSON), seen.some((x) => x.store === "saved")], [false, true, true]);
+  seen.length = 0;
+  await call("list_saved", { folder: "Team/by" }, member);
+  check("TM1 list_saved: the marks store too gets { by: the person } (a mark it writes is signed)", seen.some((x) => x.store === "marks" && x.by === PERSON), true);
+  seen.length = 0;
+  const before = await connectAs({ userId: U, actorId: PERSON, actorColumns: false, tokenId: "t", tokenName: "golden", admin: {}, guard: {} });
+  await call("save_items", { folder: "Team/by", ids: [R2] }, before);
+  check("TM1 before phase-by (actorColumns false): { by: null } — nothing stamped", seen.filter((x) => x.store === "saved").map((x) => x.by), seen.filter((x) => x.store === "saved").map(() => null));
+  seen.length = 0;
+  const owner = await connectAs({ userId: U, actorId: U, actorColumns: true, role: "owner", tokenId: "t", tokenName: "golden", admin: {}, guard: {} });
+  await call("save_items", { folder: "Team/by", ids: [R1] }, owner);
+  check("TM1 the owner's token: { by: the owner } (an owner's saves are signed too — \"Saved by\" shows in team mode)", seen.filter((x) => x.store === "saved").every((x) => x.by === U) && seen.length > 0, true);
+}
+
 console.log(`\n${pass} passed, ${fails.length} failed`);
 if (fails.length) {
   console.log(fails.join("\n"));

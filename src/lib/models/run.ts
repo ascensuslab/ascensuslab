@@ -323,6 +323,8 @@ export type StartModelRunInput = {
   deadlineMs?: number;
   /** extra keys merged into params first (the MCP server's `via` stamp); the core's own keys win */
   extraParams?: Obj;
+  /** TM1 (phase-by): the person who started it → generations.started_by (absent / null = not written — team.ts actorOf) */
+  startedBy?: string | null;
 };
 /** 402 = a token's cap / switch refused a workflow step (the words say which); 429 = no job slot free for it now
  *  (the model node defers: the step waits) — phase-aw, Hairline E3 */
@@ -493,6 +495,7 @@ export async function startModelRun(
     const { error: insertErr } = await admin.from("generations").insert({
       id,
       user_id: userId,
+      ...(input.startedBy ? { started_by: input.startedBy } : {}),
       status: "pending",
       endpoint: "atlas",
       model: model.id,

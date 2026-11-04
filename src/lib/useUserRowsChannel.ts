@@ -9,10 +9,12 @@
 // select — and not at all when there is no user, as before.
 // The user is cachedUser() (src/lib/useUser.ts, 2026-10-06): one /auth/v1/user per page, not one
 // per channel (docs/INSTANT.md §1 rule 5).
+// TM1 (2026-11-04 — docs/TEAM.md): the filter is the ACCOUNT's id (accountIdOf — a member's rows are the owner's account's;
+// an owner's own id as before); RLS (phase-by's acting_account_id) lets the person see them.
 
 import { useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { cachedUser } from "@/lib/useUser";
+import { accountIdOf, cachedUser } from "@/lib/useUser";
 
 type Supabase = ReturnType<typeof createClient>;
 
@@ -59,7 +61,7 @@ export function useUserRowsChannel<Row extends { id: string }>(
         .channel(`${name}-${crypto.randomUUID()}`)
         .on(
           "postgres_changes",
-          { event: "*", schema: "public", table, filter: `user_id=eq.${user.id}` },
+          { event: "*", schema: "public", table, filter: `user_id=eq.${accountIdOf(user.id)}` },
           (payload) => {
             const row = payload.new as Row | undefined;
             if (!row?.id) return;

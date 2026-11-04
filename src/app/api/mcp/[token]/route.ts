@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { errorMessage } from "@/lib/apiRoute";
 import { API_TOKENS_MIGRATION, checkToken, touch, type TokenCheck, type TokenRefusal } from "@/lib/mcp/auth";
 import { createGuard } from "@/lib/mcp/guard";
+import { capGuard, checkMemberCap } from "@/lib/memberCap";
 import { mcpMethodNotAllowed, serveMcpPost } from "@/lib/mcp/http";
 import { buildServer } from "@/lib/mcp/server";
 import type { McpCtx } from "@/lib/mcp/types";
@@ -57,12 +58,18 @@ async function handle(req: NextRequest, { params }: { params: Promise<{ token: s
 
   if (req.method !== "POST") return mcpMethodNotAllowed();
 
+  // TM1: the data are the ACCOUNT's (t.userId); the token's person is the actor (the actor columns; a member's daily cap,
+  // checked in the guard every paid tool already calls first — memberCap.capGuard)
+  const guard = createGuard(db, t);
   const ctx: McpCtx = {
     userId: t.userId,
+    actorId: t.actorId,
+    actorColumns: t.actorColumns,
+    role: t.role,
     tokenId: t.tokenId,
     tokenName: t.tokenName,
     admin: db,
-    guard: createGuard(db, t),
+    guard: t.role === "member" ? capGuard(guard, (est) => checkMemberCap(db, { id: t.userId, actorId: t.actorId, role: t.role }, est)) : guard,
     deadlineMs: started + (maxDuration - DEADLINE_MARGIN_S) * 1000,
   };
   return serveMcpPost(req, buildServer(ctx), (err) =>

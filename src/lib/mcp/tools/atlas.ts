@@ -49,6 +49,7 @@ import type { ProviderId } from "@/lib/providers";
 import { DEFAULT_RUNPOD_WORKER } from "@/lib/workflows/runpodWorkerList";
 import { answer } from "@/lib/mcp/tools/read";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
+import { TEAM_COPY, isMemberActor } from "@/lib/team";
 import { WAN_USD_PER_SECOND } from "@/lib/pricing";
 
 type Obj = Record<string, unknown>;
@@ -138,8 +139,10 @@ function refusalOf(err: unknown, prefix: string): unknown {
   return err;
 }
 
-/** Writes stop while the token is switched off (nothing is spent, so the cap does not apply). */
+/** Writes stop while the token is switched off (nothing is spent, so the cap does not apply). TM1 (2026-11-04): and they
+ *  are the OWNER's — a member's token is refused in words (list_keys / the balance stay theirs to read). */
 async function assertNotPaused(ctx: McpCtx): Promise<void> {
+  if (isMemberActor(ctx)) throw new McpRefusal(TEAM_COPY.keysOwnerOnly);
   if ((await ctx.guard.budget()).paused) throw new McpRefusal(ATLAS_PAUSED);
 }
 

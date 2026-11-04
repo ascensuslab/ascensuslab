@@ -172,3 +172,34 @@ a.co-row:hover .n{text-decoration:underline}
 .hub-note.bad{color:var(--m-red)}
 a.cn-btn{display:inline-flex;align-items:center;text-decoration:none}
 .cp-page .hub-state,.cp-page .hub-note{font-size:14px}
+
+/* ── Members (TM1, 2026-11-04 — MembersBox.tsx): the account's owner only, under Trend Hub on the same .co-keys frame; the
+   title row as Trend Hub's; one row per person (name · username · role · today · cap · added · Set cap / Remove); the Add
+   form inline under the list. ── */
+.co-members .cn-head{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+.co-members .cn-head .st-ch{font-size:15px;font-weight:600;color:var(--m-ink)}
+.mb-body{display:flex;flex-direction:column;align-items:flex-start;gap:10px;max-width:760px}
+.mb-list{align-self:stretch;display:flex;flex-direction:column}
+.mb-row{display:grid;grid-template-columns:minmax(0,1.6fr) 70px 90px 90px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:38px;
+  padding:4px 0;box-shadow:inset 0 -1px 0 var(--m-edge);font-size:12.5px;color:var(--m-ink)}
+.mb-row .who{display:flex;align-items:baseline;gap:6px;min-width:0}
+.mb-row .who b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mb-row .who .me,.mb-row .who .un{color:var(--m-mute);white-space:nowrap}
+.mb-row .who .un{font-family:var(--font-mono, ui-monospace, monospace);font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
+.mb-row .role,.mb-row .added{color:var(--m-mute)}
+.mb-row .spent,.mb-row .cap{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.mb-row .acts{display:flex;align-items:center;gap:6px;justify-self:end}
+.mb-row.gone{opacity:.55}
+.mb-capin{width:72px;height:28px;padding:0 8px;font-size:12.5px}
+.mb-rm{color:var(--m-red)}
+.mb-note{font-size:12.5px;color:var(--m-ink)}
+.mb-bad{color:var(--m-red)}
+.mb-form{display:grid;grid-template-columns:repeat(2,minmax(0,220px));gap:10px 14px;align-items:end}
+.mb-form .cn-row,.mb-form .mb-bad{grid-column:1 / -1}
+.mb-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--m-mute)}
+.mb-field .rs-input{height:32px;padding:0 9px;font-size:13px}
+.cp-page .mb-row{grid-template-columns:minmax(0,1fr) auto;grid-auto-rows:auto;gap:2px 10px;padding:8px 0;font-size:14px}
+.cp-page .mb-row .who{grid-column:1 / -1}
+.cp-page .mb-row .acts{grid-column:1 / -1;justify-self:start;padding-top:4px}
+.cp-page .mb-form{grid-template-columns:minmax(0,1fr)}
+.cp-page .mb-field .rs-input{height:40px;font-size:16px}

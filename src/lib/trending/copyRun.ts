@@ -190,8 +190,9 @@ export async function copyPrice(userId: string, req: CopyReq): Promise<DryPrice 
 /** the source key a Done mark for this item goes under (marks.ts: its post first) */
 export const sourceKeyOf = (item: Pick<TrendingItem, "id" | "original_url">): string => postKeyOfItem(item) ?? trendingKey(item.id);
 
-/** the run (see the header) */
-export async function copyRun(admin: SupabaseClient, userId: string, req: CopyReq): Promise<{ run_id: string; items: { reel_id: string; run_id: string }[] }> {
+/** the run (see the header). TM1: `queuedBy` = the person who queued it → trending_copies.queued_by (absent / null = not
+ *  written — team.ts actorOf); the run itself is signed and capped by the run route (its actorOf / memberCap). */
+export async function copyRun(admin: SupabaseClient, userId: string, req: CopyReq, queuedBy: string | null = null): Promise<{ run_id: string; items: { reel_id: string; run_id: string }[] }> {
   const wf = await definitionOf(userId, req.workflow);
   const cap = capOf(wf.def, wf.keys.clip);
   const source = getSource(userId);
@@ -243,6 +244,7 @@ export async function copyRun(admin: SupabaseClient, userId: string, req: CopyRe
     outfit_id: x.mode === "pick" ? x.outfit_id : null,
     note: x.note,
     status: "queued",
+    ...(queuedBy ? { queued_by: queuedBy } : {}),
   }));
   const { error } = await admin.from("trending_copies").insert(rows);
   if (error) console.error(`trending copy-run ${batch}: the copy rows were not written: ${error.message}`);

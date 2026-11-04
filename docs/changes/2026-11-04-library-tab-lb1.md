@@ -1,6 +1,6 @@
 # 2026-11-04 · LB1 — the Library tab: the wardrobe as a page (Fable — BACKEND; one Opus agent)
 
-**Claim (2026-11-04 ~17:10Z, in flight).** NEW `src/app/(app)/library/page.tsx`, `src/components/library/LibraryPage.tsx` (+ `LibraryBody.tsx`),
+**Claim (2026-11-04 13:14Z, in flight).** NEW `src/app/(app)/library/page.tsx`, `src/components/library/LibraryPage.tsx` (+ `LibraryBody.tsx`),
 `docs/LIBRARY.md`. EDIT `src/components/library/**` (the window refactored into a reusable body — behaviour unchanged), `src/components/shell/dest.ts`
 (a ninth tab "Library" after Saved), `src/components/shell/PhoneStrip.tsx` (the switch), `AccountMenu.tsx` only if the phone needs it,
 `src/lib/search/model.ts` if ⌘K lists pages, the library / shell / models-page / search goldens, `docs/CHARACTERS_BULK_WAN.md` (one pointer line).
@@ -60,7 +60,7 @@ saved 203/203 · wan 7/7 · mcp:notes 48/48 (92 tools).
 
 _The build, the walk (/library 1440 light + dark + 390) and the landing: Fable's._
 
-**Fable's review, gates and the landing (2026-11-04 ~18:40Z).** Decisions on the agent's questions: the phone reaches the Library from the
+**Fable's review, gates and the landing (2026-11-04 14:05Z).** Decisions on the agent's questions: the phone reaches the Library from the
 account menu + a pushed "‹ Library" screen (the Feed switch has no room for a fourth segment at 390 unless "Trending Hub" is shortened — Daniel's
 word); the window says Clothing / Backgrounds / Misc too (one map); the one-line `TabBar.tsx` edit accepted; **the search matches the name, the tags
 and the derived line** (Daniel's rule of 2026-10-03: "tags live in ONE place — the finder's search box matches them" — over the window's name-only

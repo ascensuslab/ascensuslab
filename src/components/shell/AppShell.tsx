@@ -12,6 +12,9 @@
 // The (app) layout is a server component: it checks the user and reads, in one pass, the key state (the provider's
 // starting answer — no mount fetch), the account's name + email (the menu's identity) and the default ambient still
 // (the newest finished output's), and hands them in here.
+// TM1 (2026-11-04 — docs/TEAM.md): + the team seed (the account, the person, their role, the people, team mode) → useTeam()
+// (src/lib/useTeam.ts) under the shell, and the account's id → useUser's accountIdOf (the Realtime filters). Absent = the
+// individual seed (an owner of their own account — exactly as before).
 
 import { createContext, useContext, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
@@ -26,6 +29,9 @@ import { RunHandoff } from "@/components/run/RunHandoff";
 import { ToastHost } from "@/components/ui/feedback";
 import type { ProviderKeyStates } from "@/lib/providerKeys";
 import { useReviewsWaiting } from "@/lib/reviews/client";
+import { soloSeed, type TeamSeed } from "@/lib/team";
+import { TeamProvider } from "@/lib/useTeam";
+import { seedAccount } from "@/lib/useUser";
 
 // ── the account (A1, Daniel 2026-10-12: "the chatting icon shows a different letter than what the account letter actually
 //    shows") — the strip's account button and every avatar of the user read the same name (initialOf, KeyMeta.tsx) ──
@@ -42,27 +48,34 @@ export function useAccount(): AccountInfo {
 // the tab a path lights — kept exported from here (scripts/models-page-golden.mts imports it from the shell)
 export { destOf };
 
-export default function AppShell({ initialKeyStates, account, ambient, children }: {
+export default function AppShell({ initialKeyStates, account, ambient, team, children }: {
   /** Every provider's key state as the server read it (PK1; on error: no keys). */
   initialKeyStates: ProviderKeyStates;
   /** The account menu's identity (the profile's username, else the email). */
   account: { name: string; email: string | null };
   /** The default ambient still (null: the veil alone). */
   ambient: string | null;
+  /** TM1: the team seed (absent = an individual account) */
+  team?: TeamSeed;
   children: React.ReactNode;
 }) {
+  const seed = team ?? soloSeed("", account.name);
+  // the Realtime filters' account (idempotent — the same value every render)
+  seedAccount(seed.actor.id, seed.account.id);
   return (
-    <AccountProvider account={account}>
-      <KeyMetaProvider initial={initialKeyStates}>
-        <AmbientProvider fallback={ambient}>
-          <ViewToolsProvider>
-            <PhoneSlotsProvider>
-              <Frame account={account}>{children}</Frame>
-            </PhoneSlotsProvider>
-          </ViewToolsProvider>
-        </AmbientProvider>
-      </KeyMetaProvider>
-    </AccountProvider>
+    <TeamProvider team={seed}>
+      <AccountProvider account={account}>
+        <KeyMetaProvider initial={initialKeyStates}>
+          <AmbientProvider fallback={ambient}>
+            <ViewToolsProvider>
+              <PhoneSlotsProvider>
+                <Frame account={account}>{children}</Frame>
+              </PhoneSlotsProvider>
+            </ViewToolsProvider>
+          </AmbientProvider>
+        </KeyMetaProvider>
+      </AccountProvider>
+    </TeamProvider>
   );
 }
 

@@ -163,7 +163,7 @@ export type SavedFolderNode = {
 /** a pointer: to a trending reel (item_id) OR — SO1 — to one of the user's own outputs (generation_id); exactly one is set.
  *  PI1: `media_index` = the picture of the post it names (0-based; -1 = the whole post / a reel / an output — every pointer
  *  read before phase-bq) */
-export type SaveRow = { id: string; folder_id: string; item_id: string | null; generation_id: string | null; media_index: number; character_id: string | null; note: string | null; sort: number; created_at: string };
+export type SaveRow = { id: string; folder_id: string; item_id: string | null; generation_id: string | null; media_index: number; character_id: string | null; note: string | null; sort: number; created_at: string; saved_by?: string | null };
 export type SavedSort = "saved" | "posted" | "length";
 export const SORTS: readonly SavedSort[] = ["saved", "posted", "length"];
 /** SO1: "output" = the user's own outputs only (Reels / Carousels leave them out) */
@@ -171,8 +171,19 @@ export type SavedType = "reel" | "carousel" | "output";
 export type SavedFilters = { type: SavedType | null; character: string | null; sort: SavedSort; q: string };
 export const SAVED_DEFAULTS: SavedFilters = { type: null, character: null, sort: "saved", q: "" };
 
-/** one save of an entry, as the page and the tools read it */
-export type SaveRef = { id: string; folder_id: string; folder: string; character_id: string | null; note: string | null; saved_at: string };
+/** one save of an entry, as the page and the tools read it. TM1: `saved_by` = the person who saved it (phase-by's column;
+ *  present only when it was read — the Saved route reads it; null = before team accounts) */
+export type SaveRef = { id: string; folder_id: string; folder: string; character_id: string | null; note: string | null; saved_at: string; saved_by?: string | null };
+/** TM1: a pointer's SaveRef (saved_by carried only when the row was read with it — the MCP's answers stay as they were) */
+const saveRefOf = (s: SaveRow, folders: readonly SavedFolderRow[]): SaveRef => ({
+  id: s.id,
+  folder_id: s.folder_id,
+  folder: pathOf(folders, s.folder_id),
+  character_id: s.character_id,
+  note: s.note,
+  saved_at: s.created_at,
+  ...(s.saved_by !== undefined ? { saved_by: s.saved_by ?? null } : {}),
+});
 /** one reel of a Saved list: the trending item (Done per character, our copies, the chips — as on Trending) + its saves
  *  in scope, newest first. PI1: `slide` = the picture of the post the entry is (0-based — media[slide]); null = the whole
  *  post / a reel. A post and one of its pictures are two entries. */
@@ -419,7 +430,7 @@ export function groupSaves(saves: readonly SaveRow[], items: ReadonlyMap<string,
     const slide = (s.media_index ?? -1) >= 0 ? s.media_index : null;
     if (slide !== null && !items.get(s.item_id)!.media[slide]) continue;
     const k = targetOf(s)!;
-    const ref: SaveRef = { id: s.id, folder_id: s.folder_id, folder: pathOf(folders, s.folder_id), character_id: s.character_id, note: s.note, saved_at: s.created_at };
+    const ref = saveRefOf(s, folders);
     const g = by.get(k) ?? { id: s.item_id, slide, refs: [] };
     g.refs.push(ref);
     by.set(k, g);
@@ -436,7 +447,7 @@ export function groupOutputs(saves: readonly SaveRow[], rows: ReadonlyMap<string
     const g = s.item_id ? null : s.generation_id;
     const r = g ? rows.get(g) : undefined;
     if (!g || !r || r.trashed_at) continue;
-    const ref: SaveRef = { id: s.id, folder_id: s.folder_id, folder: pathOf(folders, s.folder_id), character_id: s.character_id, note: s.note, saved_at: s.created_at };
+    const ref = saveRefOf(s, folders);
     by.set(g, [...(by.get(g) ?? []), ref]);
   }
   return [...by.entries()].map(([id, refs]) => {

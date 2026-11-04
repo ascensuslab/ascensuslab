@@ -12,6 +12,7 @@ import {
   softDeleteProviderKey,
 } from "@/lib/providerKeyStore";
 import { PROVIDER_IDS, providerOf, type ProviderId } from "@/lib/providers";
+import { TEAM_COPY, isMemberActor } from "@/lib/team";
 
 // The user's provider keys — Atlas Cloud · OpenRouter · RunPod (PK1, 2026-10-30 — docs/PROVIDER_KEYS.md; Daniel: "any
 // user can add their own keys"; no app key). One store (src/lib/providerKeyStore.ts), one row per key, one ACTIVE key per
@@ -27,6 +28,9 @@ import { PROVIDER_IDS, providerOf, type ProviderId } from "@/lib/providers";
 //                                                           active key activates the provider's newest remaining one
 // Every write answers the full states (POST adds `added`), so the shell replaces its copy in one step. The Atlas-only
 // alias /api/account/atlas-key is gone (PK1 F, 2026-10-30).
+// TM1 (2026-11-04 — docs/TEAM.md): the keys are the ACCOUNT's (user.id) and the OWNER's to manage — POST / PATCH / DELETE
+// answer a MEMBER 403 { error: "Only the owner manages the account's keys." } before anything is read; GET stays for everyone
+// (the shell shows the active key; a member's paid runs bill it).
 
 /** The store's refusals → 400 / 404 with its words; a missing ATLAS_KEY_SECRET → 503; else 500. */
 function refusal(err: unknown): NextResponse {
@@ -38,6 +42,9 @@ function refusal(err: unknown): NextResponse {
     : "";
   return failed(msg + hint);
 }
+
+/** TM1: a member's write → 403 in words (the owner manages the keys) */
+const ownerOnly = () => NextResponse.json({ error: TEAM_COPY.keysOwnerOnly }, { status: 403 });
 
 type Obj = Record<string, unknown>;
 const readBody = async (req: NextRequest): Promise<Obj> => {
@@ -61,6 +68,7 @@ export async function POST(req: NextRequest) {
   try {
     const { user, refusal: refused } = await requireActiveUser();
     if (!user) return refused;
+    if (isMemberActor(user)) return ownerOnly();
     const body = await readBody(req);
     const provider = providerIn(body);
     if (!provider) return NextResponse.json({ error: WHICH_PROVIDER }, { status: 400 });
@@ -77,6 +85,7 @@ export async function PATCH(req: NextRequest) {
   try {
     const { user, refusal: refused } = await requireActiveUser();
     if (!user) return refused;
+    if (isMemberActor(user)) return ownerOnly();
     const body = await readBody(req);
     const provider = providerIn(body);
     if (!provider) return NextResponse.json({ error: WHICH_PROVIDER }, { status: 400 });
@@ -100,6 +109,7 @@ export async function DELETE(req: NextRequest) {
   try {
     const { user, refusal: refused } = await requireActiveUser();
     if (!user) return refused;
+    if (isMemberActor(user)) return ownerOnly();
     const body = await readBody(req);
     const provider = providerIn(body);
     if (!provider) return NextResponse.json({ error: WHICH_PROVIDER }, { status: 400 });

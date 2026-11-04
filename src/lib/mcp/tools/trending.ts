@@ -29,6 +29,7 @@ import {
   agencyNameFor, agencyNamesOf, dbMarks, doneForItems, keysOfItem, postKeyOfItem, readMarkSource, trendingKey,
   type MarkCharacter, type MarkRow, type MarksStore,
 } from "@/lib/trending/marks";
+import { actorOf } from "@/lib/team";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import { answer } from "@/lib/mcp/tools/read";
 import { agencyNames } from "@/lib/trending/agencyNames";
@@ -47,7 +48,7 @@ export type TrendingDeps = {
   source: (userId: string) => TrendingSource;
   copy: typeof copyItemMedia;
   /** E2: the done marks (absent = the source_marks table on ctx.admin) */
-  marks?: (admin: SupabaseClient) => MarksStore;
+  marks?: (admin: SupabaseClient, team?: { by?: string | null }) => MarksStore;
   /** E2: the batch copies (absent = the copy_jobs table on ctx.admin) */
   copyJobs?: (admin: SupabaseClient) => CopyJobStore;
   /** E2: run work after the answer (absent = next/server after()) */
@@ -556,7 +557,8 @@ export function registerTrending(server: McpServer, ctx: McpCtx, deps: Partial<T
 
 /** registerTrending with its feed and copy injected (the golden). */
 export function registerTrendingWith(server: McpServer, ctx: McpCtx, deps: TrendingDeps): void {
-  const marksOf = (c: McpCtx): MarksStore => (deps.marks ?? dbMarks)(c.admin);
+  // TM1 (2026-11-04): a mark carries marked_by = the token's person (team.ts actorOf — nothing before phase-by), as the route's
+  const marksOf = (c: McpCtx): MarksStore => (deps.marks ?? dbMarks)(c.admin, { by: actorOf(c) });
   const batchCtx = (): CopyBatchCtx => ({ admin: ctx.admin, userId: ctx.userId, deadlineMs: ctx.deadlineMs ?? Date.now() + 240_000 }); // no deadline (a test): the route's own budget
   server.registerTool(
     "list_trending",

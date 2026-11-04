@@ -76,6 +76,16 @@ Packs live in the `credit_packs` table — edit price/credits/active there.
 - **Manual grants:** `select grant_credits('<user-uuid>', 10000);` in the SQL editor — the balance
   updates live in the user's header via Realtime.
 - **All writes are server-side** (service role); the browser only reads its own balance under RLS.
+- **The member cap (TM1, 2026-11-04 — docs/TEAM.md).** A team account's paid runs go on the account's own keys (the
+  owner's — `provider_keys` stay the account's). The owner gives each MEMBER a daily cap in USD (`account_members.
+  daily_cap_usd`, default $25, 0 – 1,000; the Members box on Costs); owners are never capped. One helper decides
+  (`src/lib/memberCap.ts`): today's (UTC) spend of what the person started — the account's `generations` rows of today
+  with `started_by` = them, made by one of their MCP tokens, or made by a step of one of their runs (`workflow_runs.
+  started_by`), each row once, by the guard's own money rules (`rowSpendUsd`), + those runs' LLM steps' own `usd` — against
+  the cap, the run's estimate counted. It is checked where a run is CREATED: the run route and `run-definition` (the
+  Studio, the Playground, a Trending copy run, a review's queue all go through them), `/api/models/run`, and every MCP paid
+  tool (the request's guard). Over it → **402** `{ error: "Your daily cap of $25.00 is used up — ask the owner.", code:
+  "member_cap" }`, nothing written; a dry run is never refused. A run's later steps are not checked again.
 
 ## Tuning cheat-sheet (SQL editor)
 

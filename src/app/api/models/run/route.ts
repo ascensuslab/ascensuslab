@@ -3,6 +3,8 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { startModelRun } from "@/lib/models/run";
 import type { RunAnswer } from "@/lib/models/types";
+import { checkMemberCap } from "@/lib/memberCap";
+import { actorOf } from "@/lib/team";
 
 // Models — ONE run of any model of the catalog, on the USER's own key (docs/MODELS.md §3 B, 2026-10-06 — Daniel:
 // "full access to every tool that's available"; BYOK: the provider bills the key, creditCost 0). The Models page's
@@ -16,6 +18,8 @@ import type { RunAnswer } from "@/lib/models/types";
 //          (the row failed with words; `generationId` names it) · 500 submitted but not recorded (`generationId`)
 // The row settles through wanSettle (the webhook, reconcile, the cron) — every output mirrored to our storage.
 // next.config traces ffmpeg + sharp for this route (an input clip may be measured). The key is never logged.
+// TM1 (2026-11-04 — docs/TEAM.md): the row is the ACCOUNT's (user.id) with started_by = the person (team.ts actorOf); a
+// MEMBER over their daily cap → 402 { error, code: "member_cap" } before anything is sent (memberCap.checkMemberCap).
 
 // the inputs are fetched and sent to the provider (≤ 12 files, up to 200 MB a clip), then the submit
 export const maxDuration = 300;
@@ -30,7 +34,12 @@ export async function POST(req: NextRequest) {
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return NextResponse.json({ error: "Send the run as { model, inputs, note?, characterId?, id? }." }, { status: 400 });
     }
-    const started = await startModelRun(createAdminClient(), user.id, {
+    const admin = createAdminClient();
+    const capped = await checkMemberCap(admin, user);
+    if (capped) return NextResponse.json({ error: capped.error, ...(capped.code ? { code: capped.code } : {}) }, { status: capped.status });
+    const startedBy = actorOf(user);
+    const started = await startModelRun(admin, user.id, {
+      ...(startedBy ? { startedBy } : {}),
       model: typeof body.model === "string" ? body.model : "",
       inputs: body.inputs,
       note: typeof body.note === "string" ? body.note : null,

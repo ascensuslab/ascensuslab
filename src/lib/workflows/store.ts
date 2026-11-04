@@ -141,6 +141,9 @@ export type CreateRunInput = {
   /** E1: per item, its label (≤ 120 characters) and the input keys the caller gave for it → the child's params */
   itemMeta?: ({ label?: string | null; keys?: string[] } | null | undefined)[] | null;
   estimate: RunEstimate;
+  /** TM1 (phase-by): the person who started it → workflow_runs.started_by on the run and its children (absent / null =
+   *  not written — before phase-by the column is not there; team.ts actorOf) */
+  startedBy?: string | null;
   /** the clock (the golden's) */
   now?: () => number;
 };
@@ -215,7 +218,9 @@ export async function createRun(admin: SupabaseClient, input: CreateRunInput): P
     counts: stepCounts(def.steps.length),
     next_wake_at: null,
   }));
-  const { data, error } = await admin.from("workflow_runs").insert([parent, ...children]).select("id");
+  const by = input.startedBy && isUuid(input.startedBy) ? input.startedBy.toLowerCase() : null;
+  const rows = by ? [parent, ...children].map((r) => ({ ...r, started_by: by })) : [parent, ...children];
+  const { data, error } = await admin.from("workflow_runs").insert(rows).select("id");
   if (error?.code === "23505") throw new WorkflowStoreError("that run exists already", 409, "23505");
   if (error) throw dbError("workflow_runs insert", error);
   if (!Array.isArray(data) || data.length !== 1 + children.length) throw new WorkflowStoreError("workflow_runs insert: not every row came back", 500);

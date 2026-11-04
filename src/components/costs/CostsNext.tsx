@@ -7,7 +7,8 @@
 // is hidden, never "$0.00"); Keys (the old KeysBox — switch, rename, delete, add — its logic unchanged, on the Hairline
 // tokens); the Claude connector under it (R2, 2026-10-17: the Agent tab's Connect panel moved here — ConnectPanel.tsx;
 // /credits#connect scrolls to it); Trend Hub under it (TH2, 2026-11-01 — HubConnectBox.tsx: connect the CRM account so
-// Trending's edits reach Trend Hub as the person; /credits#hub scrolls to it); By day (square bars, today in ink) with the
+// Trending's edits reach Trend Hub as the person; /credits#hub scrolls to it); Members under it for the account's OWNER
+// (TM1, 2026-11-04 — MembersBox.tsx: add a person, set a daily cap, remove; /credits#members); By day (square bars, today in ink) with the
 // peak's run; By workflow / By character (rows link to Workflows / the character). Every figure comes from ONE read of
 // the completed generations since the earliest day either range needs (useCostLedger — the old Summary's query and money
 // rules: the key line = params.atlasUsd, an upscale's estimate when unstamped; the app line = rowUsd), the words from
@@ -20,6 +21,8 @@ import Link from "next/link";
 import KeysBox from "@/components/costs/KeysBox";
 import { ConnectBox } from "@/components/costs/ConnectPanel";
 import { HubConnectBox, useHubBox, type HubBox } from "@/components/costs/HubConnectBox";
+import { MembersBox } from "@/components/costs/MembersBox";
+import { useTeam } from "@/lib/useTeam";
 import SpendChip from "@/components/costs/SpendChip";
 import { Group } from "@/components/ui/Group";
 import { Hint } from "@/components/ui/fields";
@@ -181,6 +184,9 @@ function UsdCosts() {
   const phone = useIsPhone();
   // TH2: the Trend Hub box's state + the sign-in's notice, held here so the desktop / phone switch keeps them
   const hub = useHubBox();
+  // TM1: the Members box — the account's OWNER only (a member never sees it; the route refuses them too)
+  const team = useTeam();
+  const owner = team.role === "owner" && team.actor.id === team.account.id ? team.actor.id : null;
   const v = useMemo(() => (ledger ? costsView(ledger, range, now, balance, { barMax: phone ? 130 : 170 }) : null), [ledger, range, now, balance, phone]);
   const amb = useMemo(() => (ledger ?? []).find((r) => r.thumb)?.thumb ?? null, [ledger]);
   const [ambFixed, setAmbFixed] = useState<string | null>(null);
@@ -197,7 +203,7 @@ function UsdCosts() {
     setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
   };
 
-  if (phone) return <PhoneCosts v={v} range={range} setRange={setRange} csv={csv} ready={!!ledger} hub={hub} />;
+  if (phone) return <PhoneCosts v={v} range={range} setRange={setRange} csv={csv} ready={!!ledger} hub={hub} owner={owner} />;
   return (
     <div className="co-page" data-costs>
       <div className="co-title">
@@ -241,6 +247,7 @@ function UsdCosts() {
           </div>
           <ConnectBox />
           <HubConnectBox hub={hub} />
+          {owner !== null && <MembersBox meId={owner} />}
           <div className="co-days">
             <div className="hd">
               <span className="t">{COSTS_COPY.byDay}</span>
@@ -314,7 +321,7 @@ function UsdCosts() {
 //    default for /credits: back · "Costs"; no tab lit); the range row (the label + a 36 px Range control), the figures
 //    stacked, Keys, By day (176 px, bars ≤ 130, gap 8), By workflow, By character (56 px rows, the bar under the name),
 //    Download CSV full width at the end. No Top up (D13). ──
-function PhoneCosts({ v, range, setRange, csv, ready, hub }: { v: CostsView | null; range: Range; setRange: (r: Range) => void; csv: () => void; ready: boolean; hub: HubBox }) {
+function PhoneCosts({ v, range, setRange, csv, ready, hub, owner }: { v: CostsView | null; range: Range; setRange: (r: Range) => void; csv: () => void; ready: boolean; hub: HubBox; owner: string | null }) {
   return (
     <div className="cp-page" data-costs data-phone>
       <div className="cp-range">
@@ -349,6 +356,7 @@ function PhoneCosts({ v, range, setRange, csv, ready, hub }: { v: CostsView | nu
           </div>
           <ConnectBox className="co-keys cp-keys co-connect" />
           <HubConnectBox hub={hub} className="co-keys cp-keys co-hub" />
+          {owner !== null && <MembersBox meId={owner} className="co-keys cp-keys co-members" />}
           <div className="cp-days">
             <div className="hd">
               <span className="t">{COSTS_COPY.byDay}</span>

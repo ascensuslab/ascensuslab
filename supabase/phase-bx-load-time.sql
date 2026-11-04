@@ -1,13 +1,13 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply" (through the Management API).
--- APPLIED on production (ufjvirqpzggpmxshkssd) 2026-11-04 ~14:40Z by Fable under Daniel's "go" for LT1 (the 2026-11-04 01:18Z daily backup
--- confirmed first): the index had been created 13:40Z (concurrently, 1.4 s) and was a no-op here; `analyze`; the function item_count(workflow_runs)
+-- APPLIED on production (ufjvirqpzggpmxshkssd) 2026-11-04 ≈ 11:40Z by Fable under Daniel's "go" for LT1 (the 2026-11-04 01:18Z daily backup
+-- confirmed first): the index had been created ≈ 10:55Z (concurrently, 1.4 s) and was a no-op here; `analyze`; the function item_count(workflow_runs)
 -- present (stable), granted to authenticated + service_role; verified through PostgREST as a user (the runs list 22 KB, was 1 002 KB); a second run changed nothing.
 -- NOT APPLIED YET. (PITR is OFF on the project: confirm a daily backup in the dashboard first.)
 -- phase-bx · History opens fast (LT1, 2026-11-04 — opus5-changes/2026-11-04-load-time/BRIEF.md §B;
 -- docs/changes/2026-11-04-load-time-lt1.md). Daniel: "when I go to saved, and when I go to history, it takes a lot of time
 -- to load … it should be instant" → "go".
 --
---   1 · generations_wf_run_id_full_idx   RECORDS the index Fable created on production 2026-11-04 ~13:40Z (concurrently,
+--   1 · generations_wf_run_id_full_idx   RECORDS the index Fable created on production 2026-11-04 ≈ 10:55Z (concurrently,
 --       1.4 s): a FULL expression index on params->'workflow'->>'runId'. History's run → rows lookup
 --       (`.in("params->workflow->>runId", ids)` under RLS) took 3.2 s cold: the planner walked all the user's rows through
 --       generations_live_idx and filtered the JSON path row by row — the PARTIAL index generations_wf_run_id_idx
@@ -27,7 +27,7 @@
 -- then the block 3 (one transaction). Idempotent: a second run changes nothing (if not exists; create or replace; the
 -- grants re-stated).
 
--- 1 · the full expression index (already on production since 2026-11-04 ~13:40Z — this run is then a no-op)
+-- 1 · the full expression index (already on production since 2026-11-04 ≈ 10:55Z — this run is then a no-op)
 create index concurrently if not exists generations_wf_run_id_full_idx
   on public.generations (((params -> 'workflow') ->> 'runId'));
 
