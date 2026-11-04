@@ -1,5 +1,11 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-04 ~16:50Z — WL1: the product says "Wan 3.0 Prime" (BACKEND; words only)
+_Daniel: "go from wan3.0 to wan 3.0 prime … do wan label for now". The Video workflow has run on Wan 3.0 Prime since 2026-10-07; only the words said
+"Wan 3.0". Now the Studio door and modes, the feed and History labels, the trending panel, the key panel, the built-in's name and step title and the
+MCP tool descriptions say "Wan 3.0 Prime" (47 lines in 23 files; 13 goldens repinned, the Video built-in's sha among them; `src/lib/wan/**` untouched,
+92 tools). Runs made before today keep their snapshot name. A Prime / Standard choice = a later slice. tsc 0 · lint 0 · goldens green · build clean ·
+walk 6/7 (the miss = the old snapshots). Log: `docs/changes/2026-11-04-wan-prime-label-wl1.md`._
 ## 2026-11-04 ~15:40Z — LIVE = ad58e9b (LT1; run 41825709691 green; etag flipped; check 7/7). Re-measured on production: Saved's first page 0.4 s / 116 KB (was 1.9–4.1 s / 2.4 MB), History's runs list 0.24 s / 22 KB (was 1.0 s / 1 MB), the run lookup ~30 ms (was 3.2 s cold). Docs only.
 ## 2026-11-04 ~15:10Z — LT1: Saved and History open fast; the Trending tab reads "Trending Hub" (BACKEND)
 _Daniel: "it should be instant" → measured on production: Saved 1.9–4.1 s / 2.4 MB (every saved item, full media, 16 sequential reads); History's

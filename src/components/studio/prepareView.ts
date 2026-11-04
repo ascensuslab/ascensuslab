@@ -50,7 +50,7 @@ export type StudioModel = {
 export const STUDIO_MODELS: readonly StudioModel[] = [
   {
     key: "wan",
-    label: "Wan 3.0",
+    label: "Wan 3.0 Prime",
     model: "alibaba/wan-3.0-prime/reference-to-video",
     workflow: "builtin:video",
     order: ["face", "body", "expressions", "outfit"],

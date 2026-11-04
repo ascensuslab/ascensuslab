@@ -1709,7 +1709,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   ];
   const sdx = (n: number) => P.readPrepareBody({ workflow: "builtin:seedance", clip: CLIP, character_id: ELENA, outfit_id: null, pictures: {}, extra_assets: Array.from({ length: n }, (_, i) => `e7000000-0000-4000-8000-0000000000${String(i).padStart(2, "0")}`) }, UID);
   const xgot = [xref, sdx(10).ok, (sdx(11) as { error?: string }).error];
-  const xwant = [["extra_assets are ids of her extra pictures.", "extra_assets are ids of her extra pictures.", "Her extras and the props: at most 6 together (Wan reads each as a labelled picture).", "Her extras: at most 6 for Wan 3.0."], true, "Her extras: at most 10 for Seedance 2.5."];
+  const xwant = [["extra_assets are ids of her extra pictures.", "extra_assets are ids of her extra pictures.", "Her extras and the props: at most 6 together (Wan reads each as a labelled picture).", "Her extras: at most 6 for Wan 3.0 Prime."], true, "Her extras: at most 10 for Seedance 2.5."];
   check("EX2 … refused in words: an extra that is not an id, not a list, Wan's 7th with the props (2 + 5) or alone; Seedance takes 10, not 11", same(xgot, xwant), { got: xgot, want: xwant });
   reset();
   if (xb.ok) r = await P.prepareStudio(UID, xb.body, xb.m, { ...deps, seconds: async () => 11, trim: async () => ({ url: CLIP }) });

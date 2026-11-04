@@ -577,7 +577,7 @@ const PINS: Record<BuiltinSlug, string> = {
   // llm and paid step ({ on: "transient", times: 1 }; the carousel's edits on: ["declined", "transient"]) and nothing
   // else — with those fields taken out each definition hashes to its RAW pin again (fd79b808… / 3f0f6bf2… / 95a2f753… /
   // 7ba50069…; opus5-changes/2026-10-12-hairline/e1/NOTES.md)
-  video: "2e74b9fce043fd05e9e4c3996c24bc116c3fe794cd9fa4b9d3e396d6d5798aee", // PK1 (2026-10-30): the analyze note "· app" → "· your key" (one word; was 43c1cf97… — EX2's). EX2 (2026-10-25): version 5 — the who step's `extrasAsProps` (her extras = the job's first props), the characters / props notes, the description (was fb35f71a… — V1's version 4, one Gemini call)
+  video: "0bd4edabb36cc0956b11e9d616de71041337fc775292252c40e8fc23d147a8ea", // WL1 (2026-11-04): the words say "Wan 3.0 Prime" — the name "Video · Wan 3.0 Prime", the video step's title, the description's "the Wan 3.0 Prime model"; version 5 kept (was 2e74b9fc… — PK1's). PK1 (2026-10-30): the analyze note "· app" → "· your key" (one word; was 43c1cf97… — EX2's). EX2 (2026-10-25): version 5 — the who step's `extrasAsProps` (her extras = the job's first props), the characters / props notes, the description (was fb35f71a… — V1's version 4, one Gemini call)
   image: "477edcb4dcc9593e92a593fdfde8d801a44dff7bc9e2ac3cf8b996b81d5a321b", // EX1 (2026-10-25): version 5 — the slots are positions, her extras (`extraAssets` → the who step's `extras`), the message's kinds / herExtras / extras out, the gpu step's extras from it, AR1's solo / full gone (was 5e0eb717… — AR1's version 4; before it 22d1f136…)
   upscale: "f4c492532608716f6999f4cb61693d688797734266055647fa72fe04a8947376",
   carousel: "c0e21ec69293aeb0dfc229461359cbcea4c10ff47d72fb3f11353c872d462699",
@@ -667,7 +667,7 @@ const CHAINS: Record<BuiltinSlug, Link[]> = {
     ["merge", "script", "Merge the analysis"],
     ["prompt", "script", "Assemble the Wan prompt"],
     ["settings", "script", "Video settings"],
-    ["video", "model", "Wan 3.0"],
+    ["video", "model", "Wan 3.0 Prime"],
   ],
   image: [
     ["who", "character", "Character"],
@@ -1002,7 +1002,7 @@ for (const slug of T.BUILTIN_SLUGS) {
   const list = B.listBuiltins();
   check("A listBuiltins(): { slug, name, version (3; the Video 5 — EX2; the Image 5 — EX1; Seedance 2 — EX2; Image · Edit 2 — EX1), description, steps: kinds } per built-in, in order",
     same(list, T.BUILTIN_SLUGS.map((slug) => ({ slug, name: B.BUILTINS[slug].name, version: slug === "image" ? 5 : slug === "video" ? 5 : slug === "image-edit" ? 2 : slug === "seedance" ? 2 : 3, description: B.BUILTINS[slug].description, steps: CHAINS[slug].map((l) => l[1]) }))), list);
-  check("A listBuiltins(): the names", same(list.map((x) => x.name), ["Video · Wan 3.0", "Image · Qwen 2.1", "Upscale · BytePlus", "Carousel · Nano Banana", "Video · Seedance 2.5", "Image · Edit"]));
+  check("A listBuiltins(): the names", same(list.map((x) => x.name), ["Video · Wan 3.0 Prime", "Image · Qwen 2.1", "Upscale · BytePlus", "Carousel · Nano Banana", "Video · Seedance 2.5", "Image · Edit"]));
   check("A SCRIPT_STEPS: every bundled script is one step of a built-in, and every script step is one bundled script",
     same(Object.keys(B.SCRIPT_STEPS).sort(), KEYS) &&
     T.BUILTIN_SLUGS.every((slug) => B.BUILTINS[slug].steps.filter((s) => s.kind === "script").every((s) => Object.values(B.SCRIPT_STEPS).some(([w, k]) => w === slug && k === s.key))));

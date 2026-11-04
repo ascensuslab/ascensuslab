@@ -161,7 +161,7 @@ const byNewest = (list: readonly Job[]): Job[] => [...list].sort((a, b) => b.sta
 /** A row made by a bar has no workflow; it carries the system workflow's name that does its work now (RAW,
  *  2026-10-07: the four Studio flows ARE the system workflows). */
 const BAR_NAMES: Readonly<Record<string, string>> = {
-  video: "Video · Wan 3.0",
+  video: "Video · Wan 3.0 Prime",
   swap: "Image · Qwen 2.1",
   upscale: "Upscale · BytePlus",
   carousel: "Carousel · Nano Banana",

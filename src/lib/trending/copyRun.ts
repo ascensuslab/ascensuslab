@@ -126,7 +126,7 @@ async function definitionOf(userId: string, ref: string): Promise<{ ref: string;
   const d = await answerOf(await getWorkflowRoute(new Request(`http://local/api/workflows/${encodeURIComponent(ref)}`), ctxOf(ref), asUser(userId)));
   const def = d.definition as Def;
   const keys = isObj(def) && Array.isArray(def.inputs) ? copyInputsOf(def.inputs) : null;
-  if (!keys || (!keys.people && !keys.character)) throw new CopyRunError(400, "This workflow has no clip and character inputs — pick Video · Wan 3.0 or a workflow that takes a clip.");
+  if (!keys || (!keys.people && !keys.character)) throw new CopyRunError(400, "This workflow has no clip and character inputs — pick Video · Wan 3.0 Prime or a workflow that takes a clip.");
   return { ref: String(d.ref ?? ref), name: String(d.name ?? def.name ?? ref), def, keys };
 }
 

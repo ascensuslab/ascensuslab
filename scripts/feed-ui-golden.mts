@@ -237,7 +237,7 @@ const list = [c2, plain, c0, solo, c1, swapRow, slide];
 
 // ── (d) the model fact ──────────────────────────────────────────────────────────────────────────────────────────
 {
-  check("(d) wan3 → Wan 3.0; qwen21-bfs → Qwen 2.1", [modelNameOf({ model: "wan3", params: {} }), modelNameOf({ model: "qwen21-bfs", params: null })], ["Wan 3.0", "Qwen 2.1"]);
+  check("(d) wan3 → Wan 3.0 Prime; qwen21-bfs → Qwen 2.1", [modelNameOf({ model: "wan3", params: {} }), modelNameOf({ model: "qwen21-bfs", params: null })], ["Wan 3.0 Prime", "Qwen 2.1"]);
   const run = {
     model: "alibaba/wan-3.0-prime/reference-to-video",
     name: "Wan 3.0 Prime Reference-to-Video",
@@ -296,7 +296,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   ]);
   check("(g) the statuses", ITEMS.map((x) => x.status), ["done", "done", "running", "done", "done", "done", "failed", "done"]);
   check("(g) the real shapes", ITEMS.map((x) => x.ratio), ["9:16", "9:16", "9:16", "16:9", "3:4", "3:4", "9:16", "9:16"]);
-  check("(g) the names: the run's workflow, a bar row's system workflow", [...new Set(ITEMS.map((x) => x.name))], ["Wan 3.0 · one call", "Video · Wan 3.0", "Image · Qwen 2.1"]);
+  check("(g) the names: the run's workflow, a bar row's system workflow", [...new Set(ITEMS.map((x) => x.name))], ["Wan 3.0 · one call", "Video · Wan 3.0 Prime", "Image · Qwen 2.1"]);
   check("(g) the runs: the workflow's (3 outputs), the swap's own (2), none for a one-output bar row", ITEMS.map((x) => (x.run ? `${x.run.id.slice(0, 4)}:${x.run.outputs}` : null)), [
     "c1e4:3",
     "c1e4:3",
@@ -545,9 +545,9 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   ]);
   check("(l) the file: MP4, no size known; Open workflow → /workflows/<id>", [lb.file, lb.link], [{ type: "MP4", bytes: null }, { href: "/workflows/11112222-0000-4000-8000-000000000000" }]);
   const lbs = lightboxItemsOf(ITEMS.filter((x) => x.status === "done"), ITEMS);
-  check("(l) the phone details' facts line: a run's \"8 Oct · 2 finished · 1 running · $1.52 spent · run c1e4\", a one-off's \"8 Oct · Video · Wan 3.0\"", [lbs[0].facts, lbs[2].facts, lbs[3].facts], [
+  check("(l) the phone details' facts line: a run's \"8 Oct · 2 finished · 1 running · $1.52 spent · run c1e4\", a one-off's \"8 Oct · Video · Wan 3.0 Prime\"", [lbs[0].facts, lbs[2].facts, lbs[3].facts], [
     "8 Oct · 2 finished · 1 running · $1.52 spent · run c1e4",
-    "8 Oct · Video · Wan 3.0",
+    "8 Oct · Video · Wan 3.0 Prime",
     `8 Oct · 2 finished · ${money(gpuUsd(100))} spent · run 41d2`,
   ]);
   const w = lightboxItemOf(ITEMS[3]);
@@ -1014,10 +1014,10 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
 
   // the definitions in words (the server's compaction: the step's own title + its model; free steps unnamed on the card)
   const vid = O.compactDefinition(BUILTINS.video as Any, "builtin:video", {});
-  check("(s) Video · Wan 3.0 in words: the steps' labels, the paid ones (the Gemini call, the model), a video", [vid.name, vid.video, vid.steps.map((s) => `${s.label}${s.paid ? " $" : ""}`)], [
-    "Video · Wan 3.0",
+  check("(s) Video · Wan 3.0 Prime in words: the steps' labels, the paid ones (the Gemini call, the model), a video", [vid.name, vid.video, vid.steps.map((s) => `${s.label}${s.paid ? " $" : ""}`)], [
+    "Video · Wan 3.0 Prime",
     true,
-    ["Measure the clip", "Characters", "Build the who-message", "Who is who · Gemini 3.8 Flash $", "Check the answer", "Merge the analysis", "Assemble the Wan prompt", "Video settings", "Wan 3.0 $"],
+    ["Measure the clip", "Characters", "Build the who-message", "Who is who · Gemini 3.8 Flash $", "Check the answer", "Merge the analysis", "Assemble the Wan prompt", "Video settings", "Wan 3.0 Prime $"],
   ]);
   const img = O.compactDefinition(BUILTINS.image as Any, "builtin:image", {});
   check("(s) Image · Qwen 2.1: the writer by its model, the GPU step by its title; a picture", [img.video, img.steps.filter((s) => s.paid).map((s) => s.label)], [false, ["Write the prompt · Gemini 3.8 Flash", "Qwen 2.1"]]);
@@ -1151,7 +1151,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     Q.queuedLineOf({ status: "running", states: { analysis: "done", prompt: "running" } }, vid),
     Q.queuedLineOf({ status: "running", states: { analysis: "skipped", prompt: "done", video: "running" } }, vid),
     Q.queuedLineOf({ status: "paused", states: { analysis: "done" } }, vid),
-  ], ["Queued", "Queued", "Who is who · Gemini 3.8 Flash", "Wan 3.0", "Waiting for your review"]);
+  ], ["Queued", "Queued", "Who is who · Gemini 3.8 Flash", "Wan 3.0 Prime", "Waiting for your review"]);
 
   // Realtime
   const NEW = "e0e0e0e0-0000-4000-8000-000000000001";
@@ -1160,7 +1160,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   st = Q.applyStepRow(st, { run_id: R1, key: "prompt", status: "running", map_index: null });
   check("(s) a step event moves the line (the call done, a free step running: its words stay)", line(R1), "Who is who · Gemini 3.8 Flash");
   st = Q.applyStepRow(st, { run_id: R1, key: "video", status: "running", map_index: null });
-  check("(s) … the model step running", line(R1), "Wan 3.0");
+  check("(s) … the model step running", line(R1), "Wan 3.0 Prime");
   const late = Q.mergeAnswer(st, { runs: [{ ...r1, states: { analysis: "running" } }], defs: {}, skip: [] }).state;
   check("(s) a late answer never moves a step back (the step's newest state stays)", late.runs[R1].states, { analysis: "done", prompt: "running", video: "running" });
   check("(s) a map child running marks its step running; a linked row noted", [
@@ -1175,7 +1175,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const before1 = feedItemsOf([], new Map(), [elena], cardsBefore.filter((c) => c.run.id === R1));
   const after1 = feedItemsOf([ROW1], new Map(), [elena], Q.shownQueued(st, [ROW1]).filter((c) => c.run.id === R1));
   check("(s) the queued card: key = the run's, status running, its picture the clip, a video at 9:16, the character's name, no url", [before1.map((x) => [x.key, x.rk, x.status, x.still, x.video, x.ratio, x.names, x.url, x.queued?.line, x.queued?.href, x.id])], [
-    [[`run:${R1}`, `run:${R1}`, "running", OWN_CLIP, true, "9:16", ["Elena/Valentine"], null, "Wan 3.0", `/history/${R1}`, "a1a1"]],
+    [[`run:${R1}`, `run:${R1}`, "running", OWN_CLIP, true, "9:16", ["Elena/Valentine"], null, "Wan 3.0 Prime", `/history/${R1}`, "a1a1"]],
   ]);
   check("(s) the hand-over: the row in the Feed → no card, the real running card with the SAME React key, one tile (no double)", [after1.length, after1[0].key, after1[0].rk, after1[0].queued, after1[0].status, after1[0].id], [1, `${ROW1.id}#0`, `run:${R1}`, undefined, "running", "a1a1"]);
   check("(s) a run whose row is among the rows draws no card (even a row the Feed does not draw)", Q.shownQueued(st, [{ ...ROW1, mode: "model", params: { ...stamp(R1) } }]).map((c) => c.run.id).includes(R1), false);
@@ -1208,7 +1208,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(s) failed: the run leaves the cards, its end reported once", [Q.shownQueued(failedRow.state, []).some((c) => c.run.id === R1), failedRow.ended?.run.status, Q.applyRunRow(failedRow.state, { id: R1, status: "failed" }).ended], [false, "failed", null]);
   const withStep = Q.applyStepRow(st, { run_id: R1, key: "video", status: "failed", map_index: null });
   const e1 = Q.applyRunRow(withStep, { id: R1, status: "failed" }).ended!;
-  check("(s) the toast: `Run failed · {step}` · Open → /history/<run>", Q.failedToastOf(e1, false), { title: "Run failed · Wan 3.0", href: `/history/${R1}`, key: R1 });
+  check("(s) the toast: `Run failed · {step}` · Open → /history/<run>", Q.failedToastOf(e1, false), { title: "Run failed · Wan 3.0 Prime", href: `/history/${R1}`, key: R1 });
   const eK = Q.applyRunRow(Q.applyStepRow(st, { run_id: K0, key: "write", status: "failed", map_index: null }), { id: K0, status: "failed" }).ended!;
   check("(s) … a batch child: its batch's run page, the batch the key (one toast per batch); a free step's failure named too", [Q.failedToastOf(eK, false), Q.failedToastOf(Q.mergeAnswer(Q.EMPTY_QUEUED, A1).ended[0] ?? { run: A1.runs.find((r) => r.id === OLD)!, def: A1.defs[OLD] }, false)?.title], [
     { title: "Run failed · Write the prompt · Gemini 3.8 Flash", href: `/history/${B}`, key: B }, "Run failed · Who is who · Gemini 3.8 Flash",
@@ -1221,7 +1221,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     Q.failedToastOf({ run: { ...e1.run, states: {} }, def: e1.def }, false)?.title,
   ], [false, null, null, null, "Run failed"]);
   const missed = Q.mergeAnswer(st, { runs: [{ ...st.runs[R1], status: "failed", states: { ...st.runs[R1].states, video: "failed" } }], defs: {}, skip: [] });
-  check("(s) an end the events missed comes back with the poll (the run asked by id): reported as ended", [missed.ended.map((x) => x.run.status), Q.failedToastOf(missed.ended[0], false)?.title], [["failed"], "Run failed · Wan 3.0"]);
+  check("(s) an end the events missed comes back with the poll (the run asked by id): reported as ended", [missed.ended.map((x) => x.run.status), Q.failedToastOf(missed.ended[0], false)?.title], [["failed"], "Run failed · Wan 3.0 Prime"]);
   const reopened = Q.mergeAnswer(failedRow.state, { runs: [{ ...st.runs[R1], status: "running" }], defs: {}, skip: [] }).state;
   check("(s) an answer read before the end, landing after it, never opens the run again", reopened.runs[R1].status, "failed");
   // paused: a review waits (stays) · a Studio Prepare that paused (leaves)
@@ -1236,7 +1236,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const grid = (items: Any[], o: Record<string, unknown> = {}) => renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(items, "all", NOW), shape: "rows", size: 2, ...o }));
   const qHtml = grid(before1);
   check("(s) the tile: running + queued, its line, the sweep bar, the blurred still (a video still, never a <video>), no button, no price", [
-    /class="fd-tile running queued"/.test(qHtml), /data-queued="1"/.test(qHtml), text(qHtml).includes("Wan 3.0"), /data-pct="sweep"/.test(qHtml), count(qHtml, "<video"), /role="button"/.test(qHtml), /\$/.test(text(qHtml)), /title="Wan 3.0"/.test(qHtml),
+    /class="fd-tile running queued"/.test(qHtml), /data-queued="1"/.test(qHtml), text(qHtml).includes("Wan 3.0 Prime"), /data-pct="sweep"/.test(qHtml), count(qHtml, "<video"), /role="button"/.test(qHtml), /\$/.test(text(qHtml)), /title="Wan 3.0 Prime"/.test(qHtml),
   ], [true, true, true, true, 0, false, false, true]);
   const pItems = feedItemsOf([], new Map(), [elena], Q.shownQueued(paused, []).filter((c) => c.run.id === R1));
   const pHtml = grid(pItems);

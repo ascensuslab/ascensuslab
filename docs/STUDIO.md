@@ -10,6 +10,8 @@ tiles — Wan 3.0 · Seedance 2.5 · Image · Carousel — and each mode is its 
 and the Model section are gone (the mode IS the model). The spec is the designer's round 11
 (`design/2026-10-31-saturday-studio-brief/handoff/studio-round-11/`); round 10's still stands where round 11 is silent.
 
+**The model's name (WL1, 2026-11-04 — `docs/changes/2026-11-04-wan-prime-label-wl1.md`):** the Video tile, the mode's title and every Studio line say **Wan 3.0 Prime** — the model the Video mode has run since 2026-10-07 (`alibaba/wan-3.0-prime/reference-to-video`, unchanged); the path `/studio/wan`, the `wan` keys and the draft keys unchanged.
+
 ## Where it sits
 - The strip (round 11 §1.1): Feed · **Studio** · Playground · Characters · Trending · Saved · History · Workflows
   (Workflows moved last; the Agent tab is gone — R2; the reviews-waiting badge is on History, `/reviews*` and old

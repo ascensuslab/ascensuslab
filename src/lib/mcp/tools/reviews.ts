@@ -62,7 +62,7 @@ export const REVIEWS_SHAPES = {
       .string()
       .optional()
       .describe("The workflow (builtin:video, builtin:image, … or a workflow id from list_workflows). REQUIRED for a plan: its Queue runs this workflow over the approved items."),
-    model: z.string().optional().describe('The model as the owner reads it, e.g. "Wan 3.0 · one call" or "Qwen 2.1" (shown beside the character).'),
+    model: z.string().optional().describe('The model as the owner reads it, e.g. "Wan 3.0 Prime · one call" or "Qwen 2.1" (shown beside the character).'),
     settings: Settings.optional().describe(
       "The settings strip, shown once: {fields: [{key, label, kind: seg|value|text, options? (seg), value, reprices?: true}], estimate_usd?, " +
         "budget_cap_usd?}. A field whose key is an input of the workflow is sent with the run (e.g. {key: \"resolution\", label: \"Resolution\", " +

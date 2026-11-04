@@ -59,7 +59,7 @@ export const PANEL_COPY = {
    *  in the set: off, `Recreate posts with Qwen` */
   recreate: (n: number) => (n > 0 ? `Recreate ${fmt(n)} ${n === 1 ? "post" : "posts"} with Qwen` : "Recreate posts with Qwen"),
   doInStudio: "Do in the Studio",
-  doTip: "Pick where they go: Wan 3.0, Seedance 2.5, Image or Carousel",
+  doTip: "Pick where they go: Wan 3.0 Prime, Seedance 2.5, Image or Carousel",
   doneTip: "Leave Select mode",
   // §4.2 the panel
   panel: "Do in the Studio",
@@ -137,7 +137,7 @@ export function destLineOf(d: PanelDest, s: SetShape): string {
   if (M && kd === M) {
     const c = s.counts[M];
     if (!mixed) {
-      if (d === "wan") return c === 1 ? "Copies the reel. Opens it in Wan 3.0." : "Copies each reel. Opens them lined up in bulk.";
+      if (d === "wan") return c === 1 ? "Copies the reel. Opens it in Wan 3.0 Prime." : "Copies each reel. Opens them lined up in bulk.";
       if (c === 1) return d === "image" ? "Puts her in the photo. Opens it in Image." : "Makes her version of the post. Opens it in Carousel.";
       return `One ${ONE[M]} at a time for now: opens the first of the ${fmt(c)}.`;
     }
@@ -207,8 +207,8 @@ export function panelViewOf(s: SetShape, src: ReelsSource, picked: PanelDest | n
   const explain =
     dest === "wan"
       ? o === 1
-        ? "Opens Wan 3.0 with the reel. Her pictures, the outfit, a note and the settings are set there, it shows its price, and nothing runs until you press Run."
-        : `Opens Wan 3.0 with the ${fmt(o)} reels lined up in bulk. Her pictures, the outfit, a note and the settings are set there, each reel shows its price, and nothing runs until you press Run.`
+        ? "Opens Wan 3.0 Prime with the reel. Her pictures, the outfit, a note and the settings are set there, it shows its price, and nothing runs until you press Run."
+        : `Opens Wan 3.0 Prime with the ${fmt(o)} reels lined up in bulk. Her pictures, the outfit, a note and the settings are set there, each reel shows its price, and nothing runs until you press Run.`
       : dest === "image" || dest === "carousel"
         ? `Opens ${MODE_NAMES[dest]} with the ${s.counts[kd!] > 1 ? "first " : ""}${ONE[kd!]}. The settings are set there, it shows its price, and nothing runs until you press Run.`
         : "";

@@ -401,8 +401,8 @@ section("S SD1: Video · Seedance 2.5 in the sheet's workflow menu, with its pri
   const SD = BB.seedance;
   const card = (ref: string, d: { name: string; inputs: unknown[] }) => ({ ref, id: null, slug: null, name: d.name, version: 1, readOnly: true, description: null, inputs: d.inputs, steps: [], outputs: [] }) as never;
   const menu = D.choicesOf([card("builtin:video", BB.video), card("builtin:image", BB.image), card("builtin:upscale", BB.upscale), card("builtin:carousel", BB.carousel), card("builtin:seedance", SD)], [], []);
-  check("S the menu: Video · Wan 3.0 first, then Video · Seedance 2.5 (a clip and a character) — Image / Upscale / Carousel not offered", menu.map((c) => [c.ref, c.name, c.sub]), [
-    ["builtin:video", "Video · Wan 3.0", "480p · sound on"], ["builtin:seedance", "Video · Seedance 2.5", "720p"],
+  check("S the menu: Video · Wan 3.0 Prime first, then Video · Seedance 2.5 (a clip and a character) — Image / Upscale / Carousel not offered", menu.map((c) => [c.ref, c.name, c.sub]), [
+    ["builtin:video", "Video · Wan 3.0 Prime", "480p · sound on"], ["builtin:seedance", "Video · Seedance 2.5", "720p"],
   ]);
   const keys = M.copyInputsOf(SD.inputs as never);
   check("S its inputs as the sheet fills them: the clip, the one-character list, the note → extra; the clip cap 30 s", [keys, capOf(SD as never, "clip")], [{ clip: "clip", people: "characters", character: null, note: "extra" }, 30]);

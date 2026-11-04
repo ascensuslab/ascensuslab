@@ -202,7 +202,7 @@ for (const [slug, def] of Object.entries(BUILTINS) as [keyof typeof BUILTINS, Wo
   check("A video: the RAW steps, kinds and titles", v.steps.map((s) => `${s.key}:${s.kind}:${s.title}`), [
     "measure:measure:Measure the clip", "who:character:Characters", "whoMessage:script:Build the who-message", "analysis:llm:Who is who",
     "checkWho:script:Check the answer", "merge:script:Merge the analysis",
-    "prompt:script:Assemble the Wan prompt", "settings:script:Video settings", "video:model:Wan 3.0",
+    "prompt:script:Assemble the Wan prompt", "settings:script:Video settings", "video:model:Wan 3.0 Prime",
   ]);
   const g = definitionToGraph(v);
   check("A video: wires (55 in all: the one Gemini call, no body-sizes step)", g.wires.length, 55);

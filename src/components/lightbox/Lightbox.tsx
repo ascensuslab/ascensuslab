@@ -4,7 +4,7 @@
 // other three looks are not built). The Feed opens it today; Characters, History and Trending (variant "trending")
 // switch to it in their slices — until then they keep ui/MediaLightbox.tsx, untouched.
 //   - Overlay: inset 0 (over the strip, z 40), --m-scrim + blur(28px) saturate(1.3).
-//   - Top strip 44 px (glass, hairline): the id (mono 13 / 600), the meta "Wan 3.0 · one call · 9:16 · 8 / 186",
+//   - Top strip 44 px (glass, hairline): the id (mono 13 / 600), the meta "Wan 3.0 Prime · one call · 9:16 · 8 / 186",
 //     the keys "← → · i · esc" (mono 11), Details · Download · Close (30 × 30).
 //   - The media centred: 9:16 → 680 px tall, 3:4 → 620, 16:9 → 500 (clamped to the room), radius 6, black,
 //     --m-shadow. The ORIGINAL plays (never a re-encode); the controls overlay the bottom: the gradient, play / pause,

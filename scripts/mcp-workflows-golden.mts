@@ -1251,7 +1251,7 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
     scr[0].title === "Build the who-message" && scr[0].when === "$inputs.analyze", scr);
   check("R …steps name an llm step by its title + model; line names the one Gemini call and counts the free steps",
     g.steps.find((s: Any) => s.key === "analysis").name === "Who is who · Gemini 3.8 Flash" && !g.steps.some((s: Any) => s.key === "bodies") &&
-    g.line === "Who is who · Gemini 3.8 Flash → Wan 3.0 + 7 free steps" && g.note.startsWith(T.WORKFLOW_WORDS.builtinReadOnly) && /save_workflow \{id: "builtin:video"/.test(g.note), { line: g.line, note: g.note });
+    g.line === "Who is who · Gemini 3.8 Flash → Wan 3.0 Prime + 7 free steps" && g.note.startsWith(T.WORKFLOW_WORDS.builtinReadOnly) && /save_workflow \{id: "builtin:video"/.test(g.note), { line: g.line, note: g.note });
   const gi = sc(await h.call("get_workflow", { id: "builtin:image" }));
   const gc = sc(await h.call("get_workflow", { id: "builtin:carousel" }));
   const gu = sc(await h.call("get_workflow", { id: "builtin:upscale" }));
@@ -1266,7 +1266,7 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   // SD1 (2026-10-15): five — + Video · Seedance 2.5 (its nine Gemini calls on one line, then Seedance)
   // AR2 (2026-10-24): six — + Image · Edit (the writer → the chosen edit model)
   check("R list_workflows on the real ones: six system workflows, each with its line", lr.builtins.length === 6 &&
-    lr.builtins[0].line === "Who is who · Gemini 3.8 Flash → Wan 3.0 + 7 free steps" && /^6 system workflows and 1 of the owner's/.test(lr.note) &&
+    lr.builtins[0].line === "Who is who · Gemini 3.8 Flash → Wan 3.0 Prime + 7 free steps" && /^6 system workflows and 1 of the owner's/.test(lr.note) &&
     lr.builtins[4].name === "Video · Seedance 2.5" && /Seedance 2\.5/.test(lr.builtins[4].line) &&
     lr.builtins[5].name === "Image · Edit" && /^Write the prompt · Gemini 3\.8 Flash → Image edit/.test(lr.builtins[5].line), [lr.note, lr.builtins[4]?.line, lr.builtins[5]?.line]);
   check("R pure: wiredOrValue / callsLine / capStrings", wf.wiredOrValue("$inputs.notes") === "<from input notes>" && wf.wiredOrValue("$item.url") === "<the map's item>" &&

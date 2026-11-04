@@ -55,9 +55,9 @@ export function registerBudget(server: McpServer, ctx: McpCtx): void {
   server.registerTool(
     "wan_price",
     {
-      title: "Wan 3.0 price",
+      title: "Wan 3.0 Prime price",
       description:
-        "What one Wan 3.0 video costs at a resolution and length on the account's active key: quoted on that key (quoted: true, " +
+        "What one Wan 3.0 Prime video costs at a resolution and length on the account's active key: quoted on that key (quoted: true, " +
         "with the account's discount), else the model's listed unit price per second (quoted: false). Free.",
       inputSchema: {
         resolution: z.enum(["480p", "720p", "1080p"]).describe("output resolution"),

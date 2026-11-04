@@ -49,6 +49,11 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   the runs list on the computed field `item_count` (phase-bx, APPLIED ~14:40Z; 22 KB) · the strip, the phone strip, ⌘K, the Trending header and
   the lightbox say "Trending Hub" (routes, ids, the Studio's source keys unchanged). tsc 0 · lint 0 · saved 203 · history 92 · search 69 · shell 114 ·
   trending:ui 276 · media:ui 73 · hub 104 · mcp 127 · wan 7/7 · build clean · walk 12/12.
+  **WL1 — the product says "Wan 3.0 Prime" (2026-11-04 ~16:50Z; `docs/changes/2026-11-04-wan-prime-label-wl1.md`; Daniel: "do wan label for now"):** the Video
+  workflow has run on `alibaba/wan-3.0-prime/reference-to-video` since 10-07; the words in the Studio, the feed, History, the trending panel, the key
+  panel, the built-in's name / step title and the MCP descriptions now say so (47 lines in 23 files, 13 goldens repinned, `src/lib/wan/**` untouched,
+  92 tools). Old runs keep their snapshot name "Video · Wan 3.0" in History. A Prime / Standard choice (Standard a third cheaper) = a later slice
+  with the features session. tsc 0 · lint 0 · every golden green · build clean · walk 6/7 (the one miss = the old snapshots, as decided).
   Still owed in writing by the agency: the token's scope; the revoke-cascade answer (TH2).
   **Vercel paused the team 2026-11-03 20:05Z** (`softBlock FAIR_USE_LIMITS_EXCEEDED`, overage `fluidCpuDuration` — Hobby's 4 CPU-hours/month,
   blown by the flip's ≈ 130 k webhook events in one night): every host answered 402 `DEPLOYMENT_DISABLED` for ~13 h. **Daniel upgraded the team to

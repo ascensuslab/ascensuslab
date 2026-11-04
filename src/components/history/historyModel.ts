@@ -582,7 +582,7 @@ export function barWorkflowOf(g: Pick<BarGen, "mode" | "model" | "params">): { n
   if (g.mode === "carousel" || isObj(p.carousel)) return { name: "Carousel · Nano Banana", ref: "builtin:carousel" };
   if (g.mode === "upscale" || isObj(p.upscale)) return { name: "Upscale · BytePlus", ref: "builtin:upscale" };
   if (g.mode === "swap" || isObj(p.swap)) return { name: "Image · Qwen 2.1", ref: "builtin:image" };
-  if (p.wan) return { name: "Video · Wan 3.0", ref: "builtin:video" };
+  if (p.wan) return { name: "Video · Wan 3.0 Prime", ref: "builtin:video" };
   const run = isObj(p.run) ? p.run : null;
   if (run && typeof run.name === "string" && run.name) return { name: run.name, ref: null }; // a model run (the Models page)
   if (g.model === "sky" || (g.mode ?? "").startsWith("video")) return { name: "Video · SKY", ref: null }; // removed 2026-09-24
@@ -694,7 +694,7 @@ export type BatchLite = {
 export type BatchGenLite = { id: string; status: string; image_urls: string[] | null; error: string | null; created_at: string; mode: string | null; w?: unknown; h?: unknown; swapOutputs?: unknown; swapBatch?: unknown };
 export function batchWorkflowOf(b: Pick<BatchLite, "params">): { name: string; ref: string | null; video: boolean } {
   const p = isObj(b.params) ? b.params : {};
-  if (p.kind === "wan") return { name: "Video · Wan 3.0", ref: "builtin:video", video: true };
+  if (p.kind === "wan") return { name: "Video · Wan 3.0 Prime", ref: "builtin:video", video: true };
   if (p.kind === "swap") return { name: "Image · Qwen 2.1", ref: "builtin:image", video: false };
   if (p.kind === "upscale") return { name: "Upscale · BytePlus", ref: "builtin:upscale", video: true };
   if (p.kind === "carousel") return { name: "Carousel · Nano Banana", ref: "builtin:carousel", video: false };

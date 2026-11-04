@@ -45,7 +45,7 @@ export const OPEN_COPY = {
   row: "Open in the Studio",
   hint: {
     image: "Opens Image with the photo, her pictures, the clothing, the extras, the settings and the prompt exactly as Qwen 2.1 got them. Nothing is spent until you press Run.",
-    video: "Opens Wan 3.0 with the clip, her pictures, the outfit, the props, the settings and the prompt exactly as Wan 3.0 got them. Nothing is spent until you press Run.",
+    video: "Opens Wan 3.0 Prime with the clip, her pictures, the outfit, the props, the settings and the prompt exactly as Wan 3.0 Prime got them. Nothing is spent until you press Run.",
     carousel: "Opens Carousel with the photo, the plan and her face. The slides are made again, not the poses. Nothing is spent until you press Run.",
   } as Record<StudioMode, string>,
   /** AR2: an edit model's row */
@@ -73,7 +73,7 @@ export const OPEN_COPY = {
   manyPeople: "That video has more than one person: the Studio makes one.",
 } as const;
 // round 11 (SR1 follow-up, Fable 2026-10-31): the Video mode is Wan 3.0 — the mode is the model (the hint above too)
-const MODE_WORD: Record<StudioMode, string> = { video: "Wan 3.0", image: "Image", carousel: "Carousel" };
+const MODE_WORD: Record<StudioMode, string> = { video: "Wan 3.0 Prime", image: "Image", carousel: "Carousel" };
 
 // ── the rows ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** a generations row as the Studio reads it (the lightbox's Job carries the same fields) */
@@ -483,7 +483,7 @@ export function videoFromRow(r: FromRow, view: FromView | null, c: CharacterWith
   const herIds = Array.isArray(vin0.extras) ? (vin0.extras as unknown[]).filter((x): x is string => typeof x === "string") : [];
   const { her: herExtras, rest: props } = splitWanProps(c, sentProps, herIds);
   const seed = num(st.seed);
-  if (seed === null) notes.push(OPEN_COPY.noSeed("Wan 3.0"));
+  if (seed === null) notes.push(OPEN_COPY.noSeed("Wan 3.0 Prime"));
   if (!c) notes.push(OPEN_COPY.charGone(name));
   const duration = num(st.duration);
   const settings: Settings = {

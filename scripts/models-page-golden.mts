@@ -357,7 +357,7 @@ const sending = runJob(7, { status: "submitting", startedAt: NOW - 1000 });
 {
   const labels = STRIP_TABS.map((t) => t.label);
   // round 11 (SR1, 2026-10-31 — CHANGES §1.1) REPIN: Workflows moved last, Playground third
-  check("strip: the eight tabs, Playground third (round 10 CHANGES §1: the Studio next to Feed, the Agent gone; SV1: Saved after Trending; round 11: Workflows last)", labels, ["Feed", "Studio", "Playground", "Characters", "Trending", "Saved", "History", "Workflows"]);
+  check("strip: the eight tabs, Playground third (round 10 CHANGES §1: the Studio next to Feed, the Agent gone; SV1: Saved after Trending; round 11: Workflows last; LT1: the tab reads Trending Hub)", labels, ["Feed", "Studio", "Playground", "Characters", "Trending Hub", "Saved", "History", "Workflows"]);
   check("strip: Playground → /playground (U4)", STRIP_TABS.find((t) => t.dest === "playground")?.href, "/playground");
   check("shell: /playground, /playground/<id> and the old /models light Playground", [destOf("/playground"), destOf("/playground/alibaba/wan-3.0-prime/text-to-video"), destOf("/models"), destOf("/history"), destOf("/")], ["playground", "playground", "playground", "history", null]);
   check("phone tab bar: no Playground tab (Models is the Workflows | Models switch)", TAB_BAR.some((t) => t.href === "/models" || t.href === "/playground"), false);

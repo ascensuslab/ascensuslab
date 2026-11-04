@@ -458,7 +458,7 @@ export async function waitForJob(
     ...(args.full ? jobView(row) : jobCompact(row)),
     elapsed_seconds: Math.round((Date.now() - started) / 100) / 10,
     timed_out: !done,
-    ...(done ? {} : { hint: isRun ? RUN_WAIT_HINT : "Still generating — call wait_for_job again (a Wan 3.0 video usually takes a few minutes)." }),
+    ...(done ? {} : { hint: isRun ? RUN_WAIT_HINT : "Still generating — call wait_for_job again (a Wan 3.0 Prime video usually takes a few minutes)." }),
   };
 }
 
@@ -520,7 +520,7 @@ export const READ_SHAPES = {
     mode: z
       .enum(["video", "swap", "upscale", "carousel", "model", "any"])
       .default("any")
-      .describe('"video" = Wan 3.0 videos, "swap" = Qwen character images, "upscale" = upscaled videos, "carousel" = carousel slides (one row per slide; get_carousel groups them), "any" (default).'
+      .describe('"video" = Wan 3.0 Prime videos, "swap" = Qwen character images, "upscale" = upscaled videos, "carousel" = carousel slides (one row per slide; get_carousel groups them), "any" (default).'
         + ' "model" = a model run through run_model (any model from list_models; its `run` says which).'),
     since: z.string().datetime({ offset: true }).optional().describe('Only jobs created at or after this ISO time, e.g. "2026-10-02T00:00:00Z".'),
     limit: z.number().int().min(1).max(100).default(20).describe("How many, newest first: 1–100 (default 20)."),
@@ -569,7 +569,7 @@ export const READ_SHAPES = {
       .min(1)
       .max(30)
       .optional()
-      .describe("How long the cut is, 1–30 s (default 14 — the most Wan 3.0 takes as a reference clip). Shorter when the clip ends first."),
+      .describe("How long the cut is, 1–30 s (default 14 — the most Wan 3.0 Prime takes as a reference clip). Shorter when the clip ends first."),
   },
   reconcile: {},
   presign_upload: {
@@ -760,7 +760,7 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
     {
       title: "Trim clip",
       description:
-        "Cut a part of one of the user's clips into a NEW mp4 on their storage (the original is kept); free, no AI call. Wan 3.0 takes " +
+        "Cut a part of one of the user's clips into a NEW mp4 on their storage (the original is kept); free, no AI call. Wan 3.0 Prime takes " +
         "at most 14 s of reference clip: trim longer clips before write_video_prompt / generate_video. Answers {url, seconds, width, " +
         "height} — `seconds` is the cut's measured length (shorter than asked when the clip ends first).",
       inputSchema: READ_SHAPES.trim_clip,

@@ -187,7 +187,7 @@ section("SR1 the front door (tiles · Continue · Recent runs), the mode row");
   check("SR1 the tiles (§2.2, verbatim; Seedance's takes line = Up to 30 s — BRIEF decision 3): name · line · takes · href · picture · dots; the pictures are WebP ≤ 120 KB", [
     DV.DOOR_TILES.map((t) => [t.name, t.line, t.takes, t.href, t.picture, t.dots]), DV.DOOR_TILES.map((t) => existsSync(`public${t.picture}`) && statSync(`public${t.picture}`).size <= 120 * 1024),
   ], [[
-    ["Wan 3.0", "Copy a reel. She does what the woman in the clip does.", "From a reel, up to 14 s", "/studio/wan", "/studio/door/wan.webp", 0],
+    ["Wan 3.0 Prime", "Copy a reel. She does what the woman in the clip does.", "From a reel, up to 14 s", "/studio/wan", "/studio/door/wan.webp", 0],
     ["Seedance 2.5", "Make an original from a template.", "Up to 30 s", "/studio/seedance", "/studio/door/seedance.webp", 0],
     ["Image", "Put her in a photo.", "From a photo · Qwen 2.1 swap", "/studio/image", "/studio/door/image.webp", 0],
     ["Carousel", "Her version of a post.", "From a post’s slides", "/studio/carousel", "/studio/door/carousel.webp", 4],
@@ -206,17 +206,17 @@ section("SR1 the front door (tiles · Continue · Recent runs), the mode row");
   const names = (id: string) => (id === ELENA ? "Elena/Valentine" : null);
   const rows = DV.continueRowsOf({ wan: wanD, seedance: sdD, image: imD, carousel: carEmpty }, names, NOW);
   check("SR1 Continue (§2.3): one row per mode with a draft, newest first (no savedAt last); line 1 the mode · where it came from; line 2 for <her> · its state; the time; the thumb; an emptied draft has no row", rows.map((r) => [r.path, r.href, r.mode, r.rest, r.line, r.when, r.thumb]), [
-    ["wan", "/studio/wan", "Wan 3.0", "From Trending · @lena.moves", "for Elena/Valentine · prepared, not run", "12 min ago", POSTER],
+    ["wan", "/studio/wan", "Wan 3.0 Prime", "From Trending · @lena.moves", "for Elena/Valentine · prepared, not run", "12 min ago", POSTER],
     ["image", "/studio/image", "Image", "From Trending · @ana", "for Elena/Valentine · run 7a1f", "Yesterday", "https://storage.realstagram.ai/u/p.jpg"],
     ["seedance", "/studio/seedance", "Seedance 2.5", "From History · run 7a1f", "The prompt is in, not run", "", POSTER],
   ]);
   // SR4 (2026-10-31) REPIN: the bulk's row is SR4's now — line 2 says its state (an SR1-shaped draft: no clip in yet → not prepared yet)
-  check("SR1 Continue: a bulk draft (Wan 3.0 · Bulk · n reels · its state — SR4's row); a Wan draft with only her picked; junk → no row", [
+  check("SR1 Continue: a bulk draft (Wan 3.0 Prime · Bulk · n reels · its state — SR4's row); a Wan draft with only her picked; junk → no row", [
     DV.continueRowOf("wan", { kind: "bulk", reels: [{ url: CLIP }, { url: CLIP }], for: ELENA, savedAt: NOW - 2 * MIN }, names, NOW),
     DV.continueRowOf("wan", { v: 1, clip: null, characterId: ELENA, prompt: "" }, names, NOW)?.rest, DV.continueRowOf("wan", { v: 1, clip: null, characterId: ELENA, prompt: "" }, names, NOW)?.line,
     [DV.continueRowOf("wan", "x", names, NOW), DV.continueRowOf("image", { v: 2, photo: imD.photo }, names, NOW), DV.continueRowOf("carousel", { kind: "bulk", reels: [] }, names, NOW)],
   ], [
-    { path: "wan", href: "/studio/wan", mode: "Wan 3.0", when: "2 min ago", savedAt: NOW - 2 * MIN, rest: "Bulk · 2 reels", line: "for Elena/Valentine · not prepared yet", thumb: POSTER },
+    { path: "wan", href: "/studio/wan", mode: "Wan 3.0 Prime", when: "2 min ago", savedAt: NOW - 2 * MIN, rest: "Bulk · 2 reels", line: "for Elena/Valentine · not prepared yet", thumb: POSTER },
     "No clip yet", "for Elena/Valentine · not prepared yet", [null, null, null],
   ]);
   const run = (id: string, slug: string | null, status: string, at: number, extra: Record<string, unknown> = {}) => ({ id, status, workflow: { ref: slug, id: null, slug, name: "", version: 1 }, itemCount: null, presetId: null, counts: {}, cost: {}, error: null, note: null, source: "studio", characterId: ELENA, stopAfter: null, createdAt: new Date(at).toISOString(), startedAt: null, finishedAt: null, updatedAt: new Date(at).toISOString(), ...extra });
@@ -232,8 +232,8 @@ section("SR1 the front door (tiles · Continue · Recent runs), the mode row");
   // SR1 follow-up (Fable 2026-10-31) REPIN: only the four Studio built-ins — an edit model's run (builtin:image-edit) left out too
   check("SR1 Recent runs (§2.4): the four Studio built-ins only (a prepared run, an edit model's run, Upscale and a saved workflow left out), newest 8; the label by the built-in; Running / Failed / the time; the title; History's run; a video's poster", [
     recent.length, recent.map((r) => [r.mode, r.when, r.running, r.failed]), recent[0].title, recent[0].href, recent[1].thumb, recent[3].thumb, recent[0].thumb,
-  ], [8, [["Wan 3.0", "Running", true, false], ["Seedance 2.5", "1 h ago", false, false], ["Carousel", "Yesterday", false, false], ["Image", "2 days ago", false, false], ["Wan 3.0", "2 days ago", false, false], ["Wan 3.0", "2 days ago", false, false], ["Wan 3.0", "2 days ago", false, false], ["Image", "Failed", false, true]],
-    `Wan 3.0 · run 0001 · Open the run`, `/history/${rid(1)}`, `${OUTV}.poster.jpg`, "https://storage.realstagram.ai/swaps/u/r/output_0.png", null]);
+  ], [8, [["Wan 3.0 Prime", "Running", true, false], ["Seedance 2.5", "1 h ago", false, false], ["Carousel", "Yesterday", false, false], ["Image", "2 days ago", false, false], ["Wan 3.0 Prime", "2 days ago", false, false], ["Wan 3.0 Prime", "2 days ago", false, false], ["Wan 3.0 Prime", "2 days ago", false, false], ["Image", "Failed", false, true]],
+    `Wan 3.0 Prime · run 0001 · Open the run`, `/history/${rid(1)}`, `${OUTV}.poster.jpg`, "https://storage.realstagram.ai/swaps/u/r/output_0.png", null]);
   const door = renderToStaticMarkup(h(DoorView as never, { rows, runs: recent } as never));
   const empty = renderToStaticMarkup(h(DoorView as never, { rows: [], runs: [] } as never));
   const reading = renderToStaticMarkup(h(DoorView as never, { rows: null, runs: null } as never));
@@ -242,8 +242,8 @@ section("SR1 the front door (tiles · Continue · Recent runs), the mode row");
   // by the door's route (not by StudioDoor.tsx: tsx cannot load CSS), door.css defines no token of its own
   check("SR1 the door rendered (§2.1–2.4): the h1 + its line; the 4 tiles → their paths with their pictures, the Carousel's 4 dots; Continue's rows + One draft per mode; the 8 runs (the running one spins), All in History", [
     /<h1>Studio<\/h1><span>One thing at a time, by hand\. Pick what to make\.<\/span>/.test(door), [...door.matchAll(/class="sd-card" data-tile="(\w+)" href="([^"]+)"|href="([^"]+)" class="sd-card" data-tile="(\w+)"/g)].map((m) => m[2] ?? m[3]),
-    count(door, /<img src="\/studio\/door\/\w+\.webp" alt=""\/>/), count(door, /<span class="dots" aria-hidden="true"><i><\/i><i><\/i><i><\/i><i><\/i><\/span>/), text(door).includes("One draft per mode"), count(door, /data-continue="/), text(door).includes("Wan 3.0 · From Trending · @lena.moves"),
-    count(door, /data-run="/), count(door, /class="spin"/), /href="\/history"[^>]*>All in History<|>All in History</.test(door), count(door, /title="Wan 3\.0 · run 0001 · Open the run"/),
+    count(door, /<img src="\/studio\/door\/\w+\.webp" alt=""\/>/), count(door, /<span class="dots" aria-hidden="true"><i><\/i><i><\/i><i><\/i><i><\/i><\/span>/), text(door).includes("One draft per mode"), count(door, /data-continue="/), text(door).includes("Wan 3.0 Prime · From Trending · @lena.moves"),
+    count(door, /data-run="/), count(door, /class="spin"/), /href="\/history"[^>]*>All in History<|>All in History</.test(door), count(door, /title="Wan 3\.0 Prime · run 0001 · Open the run"/),
     /class="go"/.test(door), readFileSync("src/app/(app)/studio/page.tsx", "utf8").includes('import "@/components/studio/door/door.css";'),
     /(^|[{;\s])--[a-z0-9-]+\s*:/m.test(readFileSync("src/components/studio/door/door.css", "utf8")),
   ], [true, ["/studio/wan", "/studio/seedance", "/studio/image", "/studio/carousel"], 4, 1, true, 3, true, 8, 1, true, 1, false, true, false]);
@@ -263,7 +263,7 @@ section("SR1 the front door (tiles · Continue · Recent runs), the mode row");
   const rowSd = renderToStaticMarkup(h(ModeRow as never, { path: "seedance", source: "", empty: true, onStartOver: () => {} } as never));
   RENDERS.push({ name: "mode row", html: rowWan });
   check("SR1 the mode row (§1.3): ‹ Studio (its title), the divider, the name as the h1, the Bulk tag, the source line, Start over (hidden when empty); Seedance with nothing loaded reads Wan's line", [
-    /title="Back to the Studio’s front door"/.test(rowWan), count(rowWan, /class="sv-div"/), /<h1>Wan 3\.0<\/h1><span class="sv-tag">Bulk<\/span><span class="src">From Trending · @lena\.moves · 0:12 · for Elena\/Valentine<\/span>/.test(rowWan),
+    /title="Back to the Studio’s front door"/.test(rowWan), count(rowWan, /class="sv-div"/), /<h1>Wan 3\.0 Prime<\/h1><span class="sv-tag">Bulk<\/span><span class="src">From Trending · @lena\.moves · 0:12 · for Elena\/Valentine<\/span>/.test(rowWan),
     count(rowWan, /data-start-over/), /<h1>Seedance 2\.5<\/h1><span class="src">Copy a reel\. She does what the woman in the clip does\.<\/span>/.test(rowSd), count(rowSd, /data-start-over/),
   ], [true, 1, true, 1, true, 0]);
   // SR1 follow-up (Fable 2026-10-31): the phone's pushed strip — Back → the door, the name, Start over on its right; the tab lit
@@ -276,9 +276,9 @@ section("SR1 the front door (tiles · Continue · Recent runs), the mode row");
   RENDERS.push({ name: "phone strip", html: phFull });
   check("SR1 the phone's strip: Back → /studio, the mode's name, Start over (the quiet button) on its right — none when the page is empty; it keeps the Studio tab lit (AppShell)", [
     [pFull.title, pFull.back, pFull.tab, pEmpty.title], /href="\/studio"[^>]*aria-label="Back"|aria-label="Back"[^>]*href="\/studio"/.test(phFull) || /class="hl-p44" aria-label="Back" href="\/studio"/.test(phFull),
-    /<span class="hl-ptitle push">Wan 3\.0<\/span><span class="hl-spacer"><\/span><button type="button" class="sv-startover" data-start-over="true">Start over<\/button>/.test(phFull), count(phEmpty, /data-start-over/),
+    /<span class="hl-ptitle push">Wan 3\.0 Prime<\/span><span class="hl-spacer"><\/span><button type="button" class="sv-startover" data-start-over="true">Start over<\/button>/.test(phFull), count(phEmpty, /data-start-over/),
     /const pushed = !!pushedProps && !pushedProps\.tab;/.test(readFileSync("src/components/shell/AppShell.tsx", "utf8")),
-  ], [["Wan 3.0", "/studio", true, "Seedance 2.5"], true, true, 0, true]);
+  ], [["Wan 3.0 Prime", "/studio", true, "Seedance 2.5"], true, true, 0, true]);
   const pageSrc = readFileSync("src/components/studio/StudioPage.tsx", "utf8");
   check("SR1 the wiring: the [mode] route 404s anything but the four; the door redirects a legacy address; Seedance begins as <user>|seedance and useStudio's keyOf maps it to .seedance; VideoMode mounts only once the store holds that draft; VideoMode gets `model`; the phone strip is a pushed one back to the door", [
     /if \(!isStudioPath\(mode\)\) notFound\(\);/.test(readFileSync("src/app/(app)/studio/[mode]/page.tsx", "utf8")), /legacyStudioHref\(/.test(readFileSync("src/app/(app)/studio/page.tsx", "utf8")),
@@ -461,14 +461,14 @@ const steps = SV.prepStepsOf(WAN, view.steps);
 check("G before: with a clip / with none", [st({}), st({ hasClip: false })], [
   { kind: "before", text: "Prepare writes it from the clip, or type your own." }, { kind: "before", text: "Pick a clip first. Prepare writes the prompt from it, or type your own." },
 ]);
-check("G preparing: \"Preparing with Wan 3.0…\" and the steps named — done ✓, the current …, the waiting ones", [st({ prep: { state: "preparing", runId: RUN, model: "wan", steps } }).kind, steps], ["preparing", [
+check("G preparing: \"Preparing with Wan 3.0 Prime…\" and the steps named — done ✓, the current …, the waiting ones", [st({ prep: { state: "preparing", runId: RUN, model: "wan", steps } }).kind, steps], ["preparing", [
   { text: "Measure the clip ✓", state: "done" }, { text: "Characters ✓", state: "done" }, { text: "Analyze the clip · Gemini 3.8 Flash…", state: "current" }, { text: "Assemble the prompt", state: "waiting" },
 ]]);
 check("G … Seedance's steps (the models are its own steps')", SV.prepStepsOf(SD, null).map((s) => s.text), ["Describe · Gemini 3.5 Flash…", "Transcribe", "Observe", "Brief", "Write"]);
 const prep = st({ prepared: prepared(), edited: true });
 // round 11 (CHANGES §3.7): Open the run moved to the second line (with Open the workflow) — the line ends at the cost
-check("G prepared: \"Prepared with Wan 3.0 · run 5e35 · $0.0051\" + Open the run (/history/<run>), Edited", [prep.kind, prep.kind === "prepared" && prep.text, prep.kind === "prepared" && prep.href, prep.kind === "prepared" && prep.edited], [
-  "prepared", "Prepared with Wan 3.0 · run 5e35 · $0.0051", `/history/${RUN}`, true,
+check("G prepared: \"Prepared with Wan 3.0 Prime · run 5e35 · $0.0051\" + Open the run (/history/<run>), Edited", [prep.kind, prep.kind === "prepared" && prep.text, prep.kind === "prepared" && prep.href, prep.kind === "prepared" && prep.edited], [
+  "prepared", "Prepared with Wan 3.0 Prime · run 5e35 · $0.0051", `/history/${RUN}`, true,
 ]);
 check("G Seedance's prepared line, its cost to the tenth of a cent; its note (the clip not sent)", (() => {
   const v = st({ model: SD, prepared: prepared({ model: "seedance", cost: 0.031, notes: [PV.PREPARE_NOTES.clipNotSent] }) });
@@ -477,7 +477,7 @@ check("G Seedance's prepared line, its cost to the tenth of a cent; its note (th
 check("G the model switched after Prepare → the note keeps the text (ink)", (() => {
   const v = st({ model: SD, prepared: prepared() });
   return v.kind === "prepared" ? v.notes : v;
-})(), [{ text: "Written for Wan 3.0. Prepare again for Seedance 2.5 (≈ $0.05), or edit it yourself.", ink: true }]);
+})(), [{ text: "Written for Wan 3.0 Prime. Prepare again for Seedance 2.5 (≈ $0.05), or edit it yourself.", ink: true }]);
 check("G the outfit changed since Prepare → the note (ink)", (() => {
   const v = st({ prepared: prepared({ outfitSig: "pick:w1" }), outfitSig: "none" });
   return v.kind === "prepared" ? v.notes : v;
@@ -486,8 +486,8 @@ check("G failed: Not prepared — the step's words. Nothing in the form changed.
   const v = st({ prep: { state: "failed", words: "Analyze the clip · Gemini 3.8 Flash: no answer after 3 tries", runId: RUN } });
   return v.kind === "failed" ? [v.head + v.words, v.href] : v;
 })(), ["Not prepared — Analyze the clip · Gemini 3.8 Flash: no answer after 3 tries. Nothing in the form changed.", `/history/${RUN}`]);
-check("G running: Sent as it reads · run 7a1f · only Wan 3.0 is paid; the prepared run is cancelled", [st({ running: { runId: RUN2, cancelledPrepared: true } }), st({ running: { runId: RUN2, cancelledPrepared: false } })].map((v) => (v.kind === "running" ? v.text : v)), [
-  "Sent as it reads · run 7a1f · only Wan 3.0 is paid; the prepared run is cancelled", "Sent as it reads · run 7a1f · only Wan 3.0 is paid",
+check("G running: Sent as it reads · run 7a1f · only Wan 3.0 Prime is paid; the prepared run is cancelled", [st({ running: { runId: RUN2, cancelledPrepared: true } }), st({ running: { runId: RUN2, cancelledPrepared: false } })].map((v) => (v.kind === "running" ? v.text : v)), [
+  "Sent as it reads · run 7a1f · only Wan 3.0 Prime is paid; the prepared run is cancelled", "Sent as it reads · run 7a1f · only Wan 3.0 Prime is paid",
 ]);
 check("G Prepare's button: Prepare / Prepare again, ≈ $0.01 / ≈ $0.05, the tooltip", [SV.STUDIO_COPY.prepare, SV.STUDIO_COPY.prepareAgain, SV.STUDIO_COPY.prepPrice, SV.STUDIO_COPY.prepTip("≈ $0.01")], [
   "Prepare", "Prepare again", { wan: "≈ $0.01", seedance: "≈ $0.05" }, "Gemini watches the clip and writes the prompt and the settings · ≈ $0.01 on your key · never the video",
@@ -509,17 +509,17 @@ check("G empty: Prepare disabled, Pick on the clip, the drop target, \"Pick a cl
 ], [true, true, true, true, true, false]);
 check("G filled: Prepare ≈ $0.01 enabled; \"480p · 14 s × $0.0612 · on your key · Run needs a prompt\"; Run ≈ $0.86 disabled; the before line", [
   /aria-disabled="false"[^>]*data-prepare="true"><svg[\s\S]*?<\/svg>Prepare<span class="p">≈ \$0.01<\/span>/.test(fill), text(fill).includes("480p · 14 s × $0.0612 · on your key · Run needs a prompt"),
-  /aria-disabled="true"[^>]*data-run="true">[\s\S]*?Run<span class="p">≈ \$0.86<\/span>/.test(fill), /data-status="before"><div class="l1"><span class="sp">Prepare writes it from the clip, or type your own.<\/span><a class="ul" title="Video · Wan 3.0, in Workflows" data-open-workflow="true" href="\/workflows\/builtin:video">Open the workflow<\/a>/.test(fill),
+  /aria-disabled="true"[^>]*data-run="true">[\s\S]*?Run<span class="p">≈ \$0.86<\/span>/.test(fill), /data-status="before"><div class="l1"><span class="sp">Prepare writes it from the clip, or type your own.<\/span><a class="ul" title="Video · Wan 3.0 Prime, in Workflows" data-open-workflow="true" href="\/workflows\/builtin:video">Open the workflow<\/a>/.test(fill),
 ], [true, true, true, true]);
 check("G preparing: the status steps, the skeleton where the text lands, Prepare and Run disabled", [
-  text(preparing).includes("Preparing with Wan 3.0…"), text(preparing).includes("Analyze the clip · Gemini 3.8 Flash…"), count(preparing, /<span style="width:\d+%"><\/span>/) >= 9,
+  text(preparing).includes("Preparing with Wan 3.0 Prime…"), text(preparing).includes("Analyze the clip · Gemini 3.8 Flash…"), count(preparing, /<span style="width:\d+%"><\/span>/) >= 9,
   /aria-disabled="true"[^>]*data-prepare/.test(preparing), /aria-disabled="true"[^>]*data-run/.test(preparing),
 ], [true, true, true, true, true]);
 // round 11 (CHANGES §3.7, §8): the second line `Open the run · Open the workflow` (links in the sentence); Revert a quiet
 // button (outlined, never underlined)
 check("G prepared + edited: the line (the run id mono), the second line (Open the run · Open the workflow), Edited + Revert (a quiet button), the count, Prepare again, Run ≈ $0.86 enabled", [
-  /Prepared with Wan 3.0 · run <span class="mono">5e35<\/span> · \$0.0051<\/span>/.test(prepd) &&
-    /<div class="lk" data-doors="true"><a class="ul" title="The run in History" data-open-run="true" href="\/history\/5e35aa00-0000-4000-8000-000000000001">Open the run<\/a><a class="ul" title="Video · Wan 3.0, in Workflows" data-open-workflow="true" href="\/workflows\/builtin:video">Open the workflow<\/a><\/div>/.test(prepd),
+  /Prepared with Wan 3.0 Prime · run <span class="mono">5e35<\/span> · \$0.0051<\/span>/.test(prepd) &&
+    /<div class="lk" data-doors="true"><a class="ul" title="The run in History" data-open-run="true" href="\/history\/5e35aa00-0000-4000-8000-000000000001">Open the run<\/a><a class="ul" title="Video · Wan 3.0 Prime, in Workflows" data-open-workflow="true" href="\/workflows\/builtin:video">Open the workflow<\/a><\/div>/.test(prepd),
   /<span class="sv-edited" data-edited="true">Edited<\/span><button type="button" class="sv-ol q sv-rv" data-revert="true">Revert<\/button>/.test(prepd),
   text(prepd).includes(`${(WAN_TEXT.length + 35).toLocaleString("en-US")} characters`), />Prepare again</.test(prepd), /aria-disabled="false"[^>]*data-run="true">[\s\S]*?Run<span class="p">≈ \$0.86<\/span>/.test(prepd),
 ], [true, true, true, true, true]);
@@ -636,7 +636,7 @@ check("M the stage's header per state (CHANGES §5)", [
   SV.stageOf({ model: WAN, hasClip: true, run: run(), now: t0 + 48_000 }), SV.stageOf({ model: WAN, hasClip: true, run: run({ status: "done", video: `${CLIP}.out.mp4` }), now: t0 }),
 ], [
   { kind: "drop" }, { kind: "clip", title: "Stage", sub: "The clip, until you run" },
-  { kind: "running", title: "Stage", sub: "run 7a1f · Wan 3.0", card: "Wan 3.0 · running", time: "0:48 · usually 2–3 min" },
+  { kind: "running", title: "Stage", sub: "run 7a1f · Wan 3.0 Prime", card: "Wan 3.0 Prime · running", time: "0:48 · usually 2–3 min" },
   { kind: "done", title: "Side by side", sub: "Elena/Valentine · run 7a1f · 0:14 · 480p · $0.86" },
 ]);
 const ses = SV.sessionOf([run({ runId: "a1", startedAt: t0 - 9e5, status: "done", video: "x.mp4" }), run(), run({ runId: "b2", startedAt: t0 - 5e5, status: "done", video: "y.mp4", model: "seedance" })], RUN2);
@@ -651,9 +651,9 @@ const done = render("done");
 state({});
 const clipStage = render("clip on stage");
 check("M the original: 0:15 · uses 0:00–0:14, the 3 px bar at 93.3 %, \"Her version lands next to it when you run.\"", [text(clipStage).includes("The original0:15 · uses 0:00–0:14"), /<span style="width:93.3%"><\/span>/.test(clipStage), text(clipStage).includes("Her version lands next to it when you run.")], [true, true, true]);
-check("M running: the second card (Wan 3.0 · running, 0:48 · usually 2–3 min), the leave line, the prompt dimmed, Run → Running (disabled)", [
-  text(running).includes("Wan 3.0 · running0:48 · usually 2–3 min"), text(running).includes("You can leave the page: it lands in Feed and History too."), /class="sv-pbody dim"/.test(running),
-  /aria-disabled="true"[^>]*data-run="true">[\s\S]*?Running/.test(running), text(running).includes("Sent as it reads · run 7a1f · only Wan 3.0 is paid; the prepared run is cancelled"),
+check("M running: the second card (Wan 3.0 Prime · running, 0:48 · usually 2–3 min), the leave line, the prompt dimmed, Run → Running (disabled)", [
+  text(running).includes("Wan 3.0 Prime · running0:48 · usually 2–3 min"), text(running).includes("You can leave the page: it lands in Feed and History too."), /class="sv-pbody dim"/.test(running),
+  /aria-disabled="true"[^>]*data-run="true">[\s\S]*?Running/.test(running), text(running).includes("Sent as it reads · run 7a1f · only Wan 3.0 Prime is paid; the prepared run is cancelled"),
 ], [true, true, true, true, true]);
 check("PG Video running: no bar on the card (Wan sends no progress — never a bar that pretends), the time words as today; no bar on its session tile", [count(running, "pg-bar"), count(running, 'class="pb"'), text(running).includes("0:48 · usually 2–3 min")], [0, 0, true]);
 check("M done: Side by side, her version beside the original (with the clip's tile: three players, none playing at rest), Open in History · Reuse · Download, Run again", [
@@ -1605,7 +1605,7 @@ section("OS Open in the Studio (OS1 — the references, the settings and the pro
     ["Change bedsheets and remove deco… 20261018142607", "Anna tattoo reference — left sleeve (profile, 3/4, full arm)"], null, true, ANNA]);
   check("OS Video the settings = what Wan got (480p · 9 s · adaptive · sound on); no seed on the row → empty + SAID; the line names run e304 → its run view", [
     wv.settings, wv.opened.notes, wv.opened.runId, wv.opened.href,
-  ], [{ resolution: "480p", duration: 9, ratio: "adaptive", audio: true, seed: "" }, ["The row does not record its seed: Wan 3.0 picked one, so Run picks a new one."], "e3040213-de1e-4eeb-900f-f599672da154", "/history/e3040213-de1e-4eeb-900f-f599672da154"]);
+  ], [{ resolution: "480p", duration: 9, ratio: "adaptive", audio: true, seed: "" }, ["The row does not record its seed: Wan 3.0 Prime picked one, so Run picks a new one."], "e3040213-de1e-4eeb-900f-f599672da154", "/history/e3040213-de1e-4eeb-900f-f599672da154"]);
   const toks = SV.wanTokensOf({ body: !!wv.picks.body, expressions: !!wv.picks.expressions, outfit: true, background: !!wv.background, props: wv.props.length });
   const upTok = (promptStep.uploads as { role: string; token: string }[]).filter((u) => u.role !== "video").map((u) => `${u.role}:${u.token}`);
   check("OS Video the @ order the Studio sends = the one the run sent (the prompt step's uploads): face @Image1 … the props @Image5, @Image6", [
@@ -1617,7 +1617,7 @@ section("OS Open in the Studio (OS1 — the references, the settings and the pro
   ], [true, false, [{ characterId: ANNA, outfitId: WW.params.references.outfit.url, refAssets: { face: "233a86bc-1839-4b94-9f48-32ed9e332e70", body: "0b199283-e165-4090-a787-60e9316e85fc", expressions: "50d6823a-9134-4347-a85b-a890777e0792" } }],
     WV.inputs.props, ["480p", 9, "adaptive", true], false, false]);
   const noView = FR.videoFromRow(WW, null, ANNA_FULL as never) as typeof wv;
-  check("OS … without its run view the row's own references (E1) give the same roles; the note it does not hold is SAID", [noView.prompt === wv.prompt, noView.props, ROLES_.map((r) => noView.picks[r]?.url === wv.picks[r]?.url), noView.opened.notes], [true, wv.props, [true, true, true], ["The row does not record its note.", "The row does not record its seed: Wan 3.0 picked one, so Run picks a new one."]]);
+  check("OS … without its run view the row's own references (E1) give the same roles; the note it does not hold is SAID", [noView.prompt === wv.prompt, noView.props, ROLES_.map((r) => noView.picks[r]?.url === wv.picks[r]?.url), noView.opened.notes], [true, wv.props, [true, true, true], ["The row does not record its note.", "The row does not record its seed: Wan 3.0 Prime picked one, so Run picks a new one."]]);
 
   // Video: the old bar row (dded) — her character since gone
   const bv = FR.videoFromRow(WB, null, null) as typeof wv;
@@ -1625,9 +1625,9 @@ section("OS Open in the Studio (OS1 — the references, the settings and the pro
     bv.prompt === WB.params.prompt.trim(), [bv.clip.url === WB.params.job.clip.url, bv.clip.seconds], ROLES_.map((r) => [bv.picks[r]?.url === WB.params.uploads.find((u: { role: string }) => u.role === r).url, bv.picks[r]?.fromRun]), bv.outfit, bv.note === WB.params.job.user,
     bv.settings, bv.opened.notes, bv.opened.characterName, bv.opened.href, bv.characterId,
   ], [true, [true, 6.82], [[true, true], [true, true], [true, true]], { mode: "none", byHand: null }, true, { resolution: "480p", duration: 7, ratio: "adaptive", audio: true, seed: "" },
-    ["The row does not record its seed: Wan 3.0 picked one, so Run picks a new one.", "Aria is not one of yours any more: the pictures still come from the run, but Run needs one of your characters."], "Aria", `/history?run=${WB.id}`, "6605cdb1-c139-434e-a688-2f6b99f9665a"]);
+    ["The row does not record its seed: Wan 3.0 Prime picked one, so Run picks a new one.", "Aria is not one of yours any more: the pictures still come from the run, but Run needs one of your characters."], "Aria", `/history?run=${WB.id}`, "6605cdb1-c139-434e-a688-2f6b99f9665a"]);
   // SR1 follow-up (Fable 2026-10-31) REPIN: the Video mode is named Wan 3.0
-  check("OS a row opened in the wrong mode says so; two people refused in words", [FR.videoFromRow(QW, null, null), FR.imageFromRow(WB, null), FR.videoFromRow(twoPeople as never, null, null)], [{ error: "That output opens in Image." }, { error: "That output opens in Wan 3.0." }, { error: "That video has more than one person: the Studio makes one." }]);
+  check("OS a row opened in the wrong mode says so; two people refused in words", [FR.videoFromRow(QW, null, null), FR.imageFromRow(WB, null), FR.videoFromRow(twoPeople as never, null, null)], [{ error: "That output opens in Image." }, { error: "That output opens in Wan 3.0 Prime." }, { error: "That video has more than one person: the Studio makes one." }]);
 
   // the Video panes rendered from the workflow row's draft
   T.set((x) => ({ ...x, user: null, clipBusy: null, clipError: null, askCharacter: false, session: [], characters: [ANNA_FULL as never], charError: null, opening: null, openError: null,
@@ -2285,25 +2285,25 @@ section("SR2 Wan 3.0's inputs: her pictures open, the numbering, the payload, th
   ]);
   check("SR2 the typed line (Simple prompt); running carries its run's link; the workflow's link and tooltip", [stw({ typed: true }), stw({ running: { runId: RUN2, cancelledPrepared: true } }), SV.workflowHref(WAN), SV.STUDIO_COPY.workflowTip(SV.WORKFLOW_NAMES.wan), [WAN_DEF.name, SD_DEF.name]], [
     { kind: "typed", text: "Written from your inputs by a script, no model. Edit it as you like." },
-    { kind: "running", text: "Sent as it reads · run 7a1f · only Wan 3.0 is paid; the prepared run is cancelled", href: `/history/${RUN2}` },
-    "/workflows/builtin:video", "Video · Wan 3.0, in Workflows", [SV.WORKFLOW_NAMES.wan, SV.WORKFLOW_NAMES.seedance],
+    { kind: "running", text: "Sent as it reads · run 7a1f · only Wan 3.0 Prime is paid; the prepared run is cancelled", href: `/history/${RUN2}` },
+    "/workflows/builtin:video", "Video · Wan 3.0 Prime, in Workflows", [SV.WORKFLOW_NAMES.wan, SV.WORKFLOW_NAMES.seedance],
   ]);
-  check("SR2 the refused block names the model, never the provider (BRIEF decision 13): an LLM key missing → \"No key for Wan 3.0 yet…\" · Connect it on Costs (Carousel keeps the provider's words)", [
+  check("SR2 the refused block names the model, never the provider (BRIEF decision 13): an LLM key missing → \"No key for Wan 3.0 Prime yet…\" · Connect it on Costs (Carousel keeps the provider's words)", [
     SV.refusalOf(WAN, { hasKey: true, balance: null, usd: 0.86, missing: ["openrouter"], modelNamed: true }), SV.refusalOf(WAN, { hasKey: true, balance: null, usd: 0.86, missing: ["openrouter"] })?.text,
-  ], [{ kind: "nokey", text: "No key for Wan 3.0 yet. Runs are paid on your own key.", phone: "No key for Wan 3.0 yet. Runs are paid on your own key.", action: "Connect it on Costs", href: "/credits" }, "No OpenRouter key yet. Runs are paid on your own key."]);
+  ], [{ kind: "nokey", text: "No key for Wan 3.0 Prime yet. Runs are paid on your own key.", phone: "No key for Wan 3.0 Prime yet. Runs are paid on your own key.", action: "Connect it on Costs", href: "/credits" }, "No OpenRouter key yet. Runs are paid on your own key."]);
   // the clip over 14 s (CHANGES §3.2): trimmed as a copy, the stage's range, Length Auto · 14 s, ≈ $0.86
   const long = SV.clipLinesOf(WAN, clip(42));
   check("SR2 a clip over 14 s: the ink line \"…trimmed to its first 14 s, as a copy…\", the 2 px bar to 14 / 42, the stage's \"0:42 · uses 0:00–0:14\", Length Auto · 14 s, ≈ $0.86; 12 s: \"All 12 s go in…\" (mute)", [
     [long.trim, long.trimInk, long.usedPct], SV.STUDIO_COPY.uses("0:42", 14), SV.settingsRows(WAN, SV.DEFAULT_SETTINGS.wan, SV.sentSecondsOf(WAN, 42, "auto"), null)[1].value,
     SV.priceOf(WAN, { clipSeconds: 42, settings: SV.DEFAULT_SETTINGS.wan, rate: null, hasPrompt: true }).runPrice, [SV.clipLinesOf(WAN, clip(12)).trim, SV.clipLinesOf(WAN, clip(12)).trimInk],
   ], [
-    ["The clip was trimmed to its first 14 s, as a copy. The original stays as it is.", true, 33.3], "0:42 · uses 0:00–0:14", "Auto · 14 s", "≈ $0.86", ["All 12 s go in. Wan 3.0 takes up to 14 s.", false],
+    ["The clip was trimmed to its first 14 s, as a copy. The original stays as it is.", true, 33.3], "0:42 · uses 0:00–0:14", "Auto · 14 s", "≈ $0.86", ["All 12 s go in. Wan 3.0 Prime takes up to 14 s.", false],
   ]);
   check("SR2 the words (CHANGES §3.2, §3.7, §3.8): no clip; the drop target; Prepare's tooltip; Simple prompt's", [
     SV.STUDIO_COPY.noClipLineOf(WAN.label, WAN.cap), SV.STUDIO_COPY.dropLineOf(WAN.label, WAN.cap), SV.STUDIO_COPY.prepTipWan, SV.STUDIO_COPY.simpleTip,
   ], [
-    "Trending · Saved · Library · History · Upload. Wan 3.0 takes up to 14 s.", "or bring one in. It plays here, and her version lands next to it after Run. Wan 3.0 takes up to 14 s.",
-    "Gemini 3.8 Flash watches the clip and writes the prompt and the settings · ≈ $0.01 · the run pauses before Wan 3.0", "Written from your inputs by a script — no model. Edit it as you like.",
+    "Trending · Saved · Library · History · Upload. Wan 3.0 Prime takes up to 14 s.", "or bring one in. It plays here, and her version lands next to it after Run. Wan 3.0 Prime takes up to 14 s.",
+    "Gemini 3.8 Flash watches the clip and writes the prompt and the settings · ≈ $0.01 · the run pauses before Wan 3.0 Prime", "Written from your inputs by a script — no model. Edit it as you like.",
   ]);
 
   // rendered: the Wan inputs with her ★ defaults (and her ★ default outfit)
@@ -2324,14 +2324,14 @@ section("SR2 Wan 3.0's inputs: her pictures open, the numbering, the payload, th
     text(w).includes("BackgroundThe clip’sLibrary"), text(w).includes("PropsNone · up to 6Library"), /…/.test(text(inputs)), /class="(sv-link mute|sv-revert|ul)"/.test(inputs),
   ], [true, true, true, true, true, false, false]);
   check("SR2 rendered (Wan): Prepare's tooltip; the before line + Open the workflow; the drop line and `Pick` with no clip", [
-    /title="Gemini 3\.8 Flash watches the clip and writes the prompt and the settings · ≈ \$0\.01 · the run pauses before Wan 3\.0"/.test(w), text(w).includes("Prepare writes it from the clip, or type your own.Open the workflow"),
-    (() => { state({ clip: null }); const e = render("SR2 wan empty"); return [text(e).includes("or bring one in. It plays here, and her version lands next to it after Run. Wan 3.0 takes up to 14 s."), /data-change-clip="true">Pick<svg/.test(e), text(e).includes("No clip yetTrending · Saved · Library · History · Upload. Wan 3.0 takes up to 14 s.")]; })(),
+    /title="Gemini 3\.8 Flash watches the clip and writes the prompt and the settings · ≈ \$0\.01 · the run pauses before Wan 3\.0 Prime"/.test(w), text(w).includes("Prepare writes it from the clip, or type your own.Open the workflow"),
+    (() => { state({ clip: null }); const e = render("SR2 wan empty"); return [text(e).includes("or bring one in. It plays here, and her version lands next to it after Run. Wan 3.0 Prime takes up to 14 s."), /data-change-clip="true">Pick<svg/.test(e), text(e).includes("No clip yetTrending · Saved · Library · History · Upload. Wan 3.0 Prime takes up to 14 s.")]; })(),
   ], [true, true, [true, true, true]]);
   // no face ticked: the red line; Prepare, Simple prompt and Run wait
   state({ pics: { ticked: ["b45", "e46", "xt"], added: [] }, prompt: "P" }, { characters: [HER as never] });
   const nofc = render("SR2 wan no face");
   check("SR2 rendered: no face ticked → the red line (--m-red), Prepare / Simple prompt / Run disabled; the tokens follow (body @Image1)", [
-    /<span class="sv-line red" data-her-line="noface">Wan 3\.0 needs one picture of her face\. Check one to prepare or run\.<\/span>/.test(nofc), /aria-disabled="true"[^>]*data-prepare/.test(nofc), /aria-disabled="true"[^>]*data-simple/.test(nofc), /aria-disabled="true"[^>]*data-run/.test(nofc),
+    /<span class="sv-line red" data-her-line="noface">Wan 3\.0 Prime needs one picture of her face\. Check one to prepare or run\.<\/span>/.test(nofc), /aria-disabled="true"[^>]*data-prepare/.test(nofc), /aria-disabled="true"[^>]*data-simple/.test(nofc), /aria-disabled="true"[^>]*data-run/.test(nofc),
     /\.sv-line\.red\{color:var\(--m-red\)\}/.test(readFileSync("src/components/studio/studio.css", "utf8")), /data-her-pic="b45" data-kind="body"><span class="pic">(?:(?!<\/button>)[\s\S])*?<span class="tok">@Image1<\/span>/.test(nofc),
   ], [true, true, true, true, true, true]);
   // the store: a tile clicked → the draft's ticks; the payload follows; switching her re-ticks her ★ defaults
@@ -2355,7 +2355,7 @@ section("SR2 Wan 3.0's inputs: her pictures open, the numbering, the payload, th
   St.simplePrompt();
   const typed = render("SR2 simple prompt typed");
   check("SR2 rendered: Simple prompt → the typed line (no prepared line), Open the workflow only; the prompt the script wrote", [
-    /data-status="typed"><span>Written from your inputs by a script, no model\. Edit it as you like\.<\/span><div class="lk" data-doors="true"><a class="ul" title="Video · Wan 3\.0, in Workflows" data-open-workflow="true"/.test(typed), /data-open-run/.test(typed), T.get().draft.simple, T.get().draft.prompt,
+    /data-status="typed"><span>Written from your inputs by a script, no model\. Edit it as you like\.<\/span><div class="lk" data-doors="true"><a class="ul" title="Video · Wan 3\.0 Prime, in Workflows" data-open-workflow="true"/.test(typed), /data-open-run/.test(typed), T.get().draft.simple, T.get().draft.prompt,
   ], [true, false, true, "Create me a video same as @Video1 but replace the character with the character Elena/Valentine (@Image1, @Image2, @Image3)."]);
   // the phone (390): the grid in the Inputs tab, the doors in the Prompt tab's status
   state({}, { characters: [HER as never] });
@@ -2524,11 +2524,11 @@ section("SR4 Wan 3.0 bulk: the draft, the table, the prices, the runs, a reel op
     { checked: "false", disabled: true }, "7 reels · 83 s × $0.0612 · on your key · 8 run at once", null, { kind: "run", label: "Run all 7", price: "≈ $5.08", disabled: true },
     ["Not prepared", "Not prepared", "Not prepared", "Not prepared", "Not prepared", "Not prepared", "Not prepared"],
   ]);
-  check("SR4 prepared (31): `6 in · 1 left out`; Prepare all again ≈ $0.06; `Prepared 6 with Wan 3.0 · $0.031 · 1 prompt edited by hand · …`; the header box mixed; Run 2 ticked ≈ $1.29; Run all 6 ≈ $4.35; the tags; ✓ Prepared · run 5e41; ▶'s title", [
+  check("SR4 prepared (31): `6 in · 1 left out`; Prepare all again ≈ $0.06; `Prepared 6 with Wan 3.0 Prime · $0.031 · 1 prompt edited by hand · …`; the header box mixed; Run 2 ticked ≈ $1.29; Run all 6 ≈ $4.35; the tags; ✓ Prepared · run 5e41; ▶'s title", [
     vP.forAll, vP.count, [vP.prep.label, vP.prep.price], vP.status.text, vP.all.checked, vP.footer.price, vP.footer.ticked && [vP.footer.ticked.label, vP.footer.ticked.price, vP.footer.ticked.idx],
     [vP.footer.main.label, vP.footer.main.price, vP.footer.main.disabled, vP.footer.main.idx], vP.rows.map((r) => r.tags), [vP.rows[0].status, vP.rows[0].sub, vP.rows[0].check], vP.rows[2].runTitle, vP.rows.map((r) => [r.canTick, r.ticked, r.canRun]),
   ], [
-    "For all 6 reels", "6 in · 1 left out", ["Prepare all again", "≈ $0.06"], "Prepared 6 with Wan 3.0 · $0.031 · 1 prompt edited by hand · run them all, the ticked ones, or one with its ▶", "mixed",
+    "For all 6 reels", "6 in · 1 left out", ["Prepare all again", "≈ $0.06"], "Prepared 6 with Wan 3.0 Prime · $0.031 · 1 prompt edited by hand · run them all, the ticked ones, or one with its ▶", "mixed",
     "6 reels · 71 s × $0.0612 · on your key · 8 run at once", ["Run 2 ticked", "≈ $1.29", [2, 3]], ["Run all 6", "≈ $4.35", false, [0, 2, 3, 4, 5, 6]],
     [[], [], [`Note: ${NOTE}`, "Prompt edited"], [], [], ["No outfit picture"], []], ["Prepared", "run 5e41", true], "Run just this reel · ≈ $0.73",
     [[true, false, true], [false, false, false], [true, true, true], [true, true, true], [true, false, true], [true, false, true], [true, false, true]],
@@ -2606,12 +2606,12 @@ section("SR4 Wan 3.0 bulk: the draft, the table, the prices, the runs, a reel op
   check("SR4 the mode row's source line: the table `7 reels from Trending · for Elena/Valentine` (Saved / none); a reel opened `Bulk · reel 3 of 7 · @lena.moves · 0:12 · for Elena/Valentine`", [
     SV.bulkSourceLineOf(PREPARED, null, "Elena/Valentine"), SV.bulkSourceLineOf({ ...PREPARED, src: "saved" }, null, null), SV.bulkSourceLineOf({ ...PREPARED, src: null }, null, "Elena/Valentine"), SV.bulkSourceLineOf(PREPARED, 2, "Elena/Valentine"),
   ], ["7 reels from Trending · for Elena/Valentine", "7 reels from Saved", "7 reels · for Elena/Valentine", "Bulk · reel 3 of 7 · @lena.moves · 0:12 · for Elena/Valentine"]);
-  check("SR4 the door's Continue row (§2.3): `Wan 3.0 · Bulk · 7 reels from Trending` / `for Elena/Valentine · 6 prepared, 1 left out, not run`, the first clip's poster; the other states", [
+  check("SR4 the door's Continue row (§2.3): `Wan 3.0 Prime · Bulk · 7 reels from Trending` / `for Elena/Valentine · 6 prepared, 1 left out, not run`, the first clip's poster; the other states", [
     (({ mode, rest, line, thumb }) => ({ mode, rest, line, thumb }))(DV.continueRowOf("wan", { ...PREPARED, savedAt: NOW }, () => "Elena/Valentine", NOW)!),
     DV.bulkStateWords(SETUP.reels as never), DV.bulkStateWords(RUNNING.reels as never), DV.bulkStateWords(TYPED.reels as never), DV.bulkStateWords(FAILED.reels as never),
     DV.continueRowOf("wan", { ...SETUP, reels: SETUP.reels.map((r) => ({ ...r, prep: { state: "preparing", runId: run(1), model: "wan", steps: [] } })) }, () => null, NOW)?.line,
   ], [
-    { mode: "Wan 3.0", rest: "Bulk · 7 reels from Trending", line: "for Elena/Valentine · 6 prepared, 1 left out, not run", thumb: clipOf(...REELS[0]).poster },
+    { mode: "Wan 3.0 Prime", rest: "Bulk · 7 reels from Trending", line: "for Elena/Valentine · 6 prepared, 1 left out, not run", thumb: clipOf(...REELS[0]).poster },
     "not prepared yet", "2 finished, 4 running, 1 left out", "6 written, 1 left out, not run", "1 finished, 1 failed, 4 prepared, 1 left out", "Preparing",
   ]);
 
@@ -2702,8 +2702,8 @@ section("SR4 Wan 3.0 bulk: the draft, the table, the prices, the runs, a reel op
   const rowBulk = renderToStaticMarkup(h(ModeRow as never, { path: "wan", source: SV.bulkSourceLineOf(PREPARED, null, "Elena/Valentine"), empty: false, onStartOver: () => {}, tag: DV.MODE_ROW_COPY.bulk } as never));
   RENDERS.push({ name: "bulk mode row", html: rowBulk });
   const pageSrc4 = readFileSync("src/components/studio/StudioPage.tsx", "utf8");
-  check("SR4 the mode row (§1.3, §5.1): `Wan 3.0 · Bulk · 7 reels from Trending · for Elena/Valentine`; StudioPage mounts the bulk on /studio/wan (the Bulk tag on the table only)", [
-    /<h1>Wan 3\.0<\/h1><span class="sv-tag">Bulk<\/span><span class="src">7 reels from Trending · for Elena\/Valentine<\/span>/.test(rowBulk),
+  check("SR4 the mode row (§1.3, §5.1): `Wan 3.0 Prime · Bulk · 7 reels from Trending · for Elena/Valentine`; StudioPage mounts the bulk on /studio/wan (the Bulk tag on the table only)", [
+    /<h1>Wan 3\.0 Prime<\/h1><span class="sv-tag">Bulk<\/span><span class="src">7 reels from Trending · for Elena\/Valentine<\/span>/.test(rowBulk),
     /bulk \? <BulkMode phone=\{phone\} path=\{`\/studio\/\$\{path\}`\} search=\{search\} \/>/.test(pageSrc4), /tag=\{bulk && s\.view === null \? MODE_ROW_COPY\.bulk : null\}/.test(pageSrc4),
   ], [true, true, true]);
 }

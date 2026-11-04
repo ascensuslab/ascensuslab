@@ -219,7 +219,7 @@ const kid = (i: number, status: KidRowLite["status"], over: Partial<KidRowLite> 
 {
   check("A1 an LLM step: its own title + its model (looked up)", stepLabel(VIDEO, { key: "analysis", kind: "llm" }, NAMES), { name: "Who is who", model: "Gemini 3.8 Flash" });
   check("A2 … before the name has landed: the title alone (never the id)", stepLabel(VIDEO, { key: "analysis", kind: "llm" }), { name: "Who is who", model: null });
-  check("A3 a model step's title IS its model's short name", stepLabel(VIDEO, { key: "video", kind: "model" }, { "alibaba/wan-3.0-prime/reference-to-video": "Wan-3.0-Prime Reference-to-video" }), { name: "Wan 3.0", model: null });
+  check("A3 a model step's title IS its model's short name", stepLabel(VIDEO, { key: "video", kind: "model" }, { "alibaba/wan-3.0-prime/reference-to-video": "Wan-3.0-Prime Reference-to-video" }), { name: "Wan 3.0 Prime", model: null });
   check("A4 Write the prompt · Gemini 3.8 Flash", stepLabel(IMAGE, { key: "write", kind: "llm" }, NAMES), { name: "Write the prompt", model: "Gemini 3.8 Flash" });
   check("A5 GPU · Qwen 2.1", stepLabel(IMAGE, { key: "swap", kind: "gpu" }), { name: "Qwen 2.1", model: null });
   const untitled = { ...VIDEO, steps: [{ key: "ask", kind: "llm", with: { model: GEMINI } }, { key: "gated", kind: "llm", when: "$inputs.analyze", with: { model: GEMINI } }] } as WorkflowDefinition;
@@ -236,10 +236,10 @@ const kid = (i: number, status: KidRowLite["status"], over: Partial<KidRowLite> 
   check("A12 … unknown name: the key, never the id", stepLabel({ ...VIDEO, steps: [{ key: "gen", kind: "model", with: { model: "kwaivgi/kling-v3.0-pro/text-to-video" } }] } as WorkflowDefinition, { key: "gen", kind: "model" }).name, "gen");
   check("A13 the ids to look up: the LLM steps whose title does not carry the model (a model step's title names it)", modelIdsToName(VIDEO, buildModel(runRow(), [], videoSteps(RUN, 0, "done")).items[0].steps), [GEMINI]);
   check("A14 … an old \"LLM · model\" title carries it: nothing to look up", modelIdsToName(old, [{ key: "analysis", kind: "llm", title: "LLM · Gemini 3.8 Flash", status: "done", attempt: 1, mapIndex: null, generationId: null, generationIds: null, usd: 0, error: null, startedAt: null, finishedAt: null, outputs: outs }]), []);
-  check("A15 the chip line: the one LLM call, by its title and its model", chipLine(VIDEO, NAMES), { chips: ["Who is who · Gemini 3.8 Flash", "Wan 3.0"], free: 7 });
+  check("A15 the chip line: the one LLM call, by its title and its model", chipLine(VIDEO, NAMES), { chips: ["Who is who · Gemini 3.8 Flash", "Wan 3.0 Prime"], free: 7 });
   const line = (c: { chips: string[]; free: number }) => c.chips.join(" → ");
-  check("A16 … in words (the free steps not shown — FR)", line(chipLine(VIDEO, NAMES)), "Who is who · Gemini 3.8 Flash → Wan 3.0");
-  check("A17 … before the names land: the titles, never an id", chipLine(VIDEO), { chips: ["Who is who", "Wan 3.0"], free: 7 });
+  check("A16 … in words (the free steps not shown — FR)", line(chipLine(VIDEO, NAMES)), "Who is who · Gemini 3.8 Flash → Wan 3.0 Prime");
+  check("A17 … before the names land: the titles, never an id", chipLine(VIDEO), { chips: ["Who is who", "Wan 3.0 Prime"], free: 7 });
   check("A18 one LLM step keeps its title", [line(chipLine(IMAGE, NAMES)), line(chipLine(CAR, NAMES))], ["Write the prompt · Gemini 3.8 Flash → Qwen 2.1", "Read the photo · Gemini 3.8 Flash → Nano Banana 2"]);
   const two = { ...VIDEO, steps: [{ key: "a", kind: "llm", title: "Read", with: { model: GEMINI } }, { key: "b", kind: "llm", title: "Check", with: { model: "anthropic/claude-sonnet-5.5" } }, { key: "c", kind: "llm", title: "Again", with: { model: GEMINI } }] } as WorkflowDefinition;
   check("A19 two models: no fold", chipLine(two, { ...NAMES, "anthropic/claude-sonnet-5.5": "Claude Sonnet 5.5" }).chips, ["Read · Gemini 3.8 Flash", "Check · Claude Sonnet 5.5", "Again · Gemini 3.8 Flash"]);
@@ -252,21 +252,21 @@ const cellsFor = (shape: Parameters<typeof videoSteps>[2], status: KidRowLite["s
   return cellsOf(m.items[0].steps, m.def, { now: T0 + 171_000, status, names: NAMES }).map(cellText);
 };
 {
-  check("B1 done: one cell per step that takes time or money; the seven free (helpers + scripts) none (FR)", cellsFor("done", "done"), ["Who is who · Gemini 3.8 Flash ✓ 0:06", "Wan 3.0 ✓ 2:26"]);
-  check("B2 running: the live clock, no ✓", cellsFor("running"), ["Who is who · Gemini 3.8 Flash ✓ 0:06", "Wan 3.0 2:41"]);
+  check("B1 done: one cell per step that takes time or money; the seven free (helpers + scripts) none (FR)", cellsFor("done", "done"), ["Who is who · Gemini 3.8 Flash ✓ 0:06", "Wan 3.0 Prime ✓ 2:26"]);
+  check("B2 running: the live clock, no ✓", cellsFor("running"), ["Who is who · Gemini 3.8 Flash ✓ 0:06", "Wan 3.0 Prime 2:41"]);
   const m = buildModel(runRow(), [], videoSteps(RUN, 0, "running"));
   check("B3 running = the ring tone", cellsOf(m.items[0].steps, m.def, { now: T0 + 171_000 }).map((c) => c.tone), ["done", "run"]);
-  check("B4 failed at Who is who: ✕ 0:05, the rest skipped (the free steps that ran: no cell)", cellsFor("failed-who", "failed"), ["Who is who · Gemini 3.8 Flash ✕ 0:05", "Wan 3.0 skipped"]);
+  check("B4 failed at Who is who: ✕ 0:05, the rest skipped (the free steps that ran: no cell)", cellsFor("failed-who", "failed"), ["Who is who · Gemini 3.8 Flash ✕ 0:05", "Wan 3.0 Prime skipped"]);
   const pe = buildModel(runRow({ status: "failed" }), [], videoSteps(RUN, 0, "failed-who"));
   check("B5 failed / skipped tones", cellsOf(pe.items[0].steps, pe.def, { status: "failed" }).map((c) => c.tone), ["fail", "skip"]);
-  check("B6 the key refused at Wan 3.0", cellsFor("failed-wan", "failed"), ["Who is who · Gemini 3.8 Flash ✓ 0:06", "Wan 3.0 ✕ 0:02"]);
-  check("B7 a failed FREE step keeps its own cell (a failure is never hidden); nothing else ran", cellsFor("nothing", "failed"), ["Measure the clip ✕ 0:05", "Who is who · Gemini 3.8 Flash skipped", "Wan 3.0 skipped"]);
-  check("B8 a cancelled run says cancelled", cellsOf(buildModel(runRow({ status: "cancelled" }), [], videoSteps(RUN, 0, "failed-who")).items[0].steps, VIDEO, { status: "cancelled", names: NAMES }).map(cellText)[1], "Wan 3.0 cancelled");
+  check("B6 the key refused at Wan 3.0 Prime", cellsFor("failed-wan", "failed"), ["Who is who · Gemini 3.8 Flash ✓ 0:06", "Wan 3.0 Prime ✕ 0:02"]);
+  check("B7 a failed FREE step keeps its own cell (a failure is never hidden); nothing else ran", cellsFor("nothing", "failed"), ["Measure the clip ✕ 0:05", "Who is who · Gemini 3.8 Flash skipped", "Wan 3.0 Prime skipped"]);
+  check("B8 a cancelled run says cancelled", cellsOf(buildModel(runRow({ status: "cancelled" }), [], videoSteps(RUN, 0, "failed-who")).items[0].steps, VIDEO, { status: "cancelled", names: NAMES }).map(cellText)[1], "Wan 3.0 Prime cancelled");
   check("B9 queued: the steps not materialised yet = pending, no time, outlined", (() => {
     const q = buildModel(runRow({ status: "queued" }), [], []);
     const c = cellsOf(q.items[0].steps, q.def, { names: NAMES });
     return [c.map(cellText), c.map((x) => x.tone)];
-  })(), [["Who is who · Gemini 3.8 Flash", "Wan 3.0"], ["queue", "queue"]]);
+  })(), [["Who is who · Gemini 3.8 Flash", "Wan 3.0 Prime"], ["queue", "queue"]]);
   // a map step (the Carousel workflow): ×8 when done, 3/8 while it runs
   const mapRows = (doneKids: number, total: number): StepRowLite[] => [
     step(RUN, { key: "edit", kind: "model", status: doneKids === total ? "done" : "running", started_at: at(10), finished_at: doneKids === total ? at(140) : null }),
@@ -330,11 +330,11 @@ const ITEMS = [
   check("C18 Save as preset: the shared values, the clip stays empty", [p.saved, p.of, p.empty.slice(0, 3)], [7, 25, ["clip", "background", "props"]]);
   check("C19 the detail's step cards: one per step that costs — the free ones (helpers, scripts) none (FR); the one call", stepCards(m.items[0], m.def, { now: NOW, names: NAMES }).map((x) => [x.name, x.time, x.out]), [
     ["Who is who · Gemini 3.8 Flash", "✓ 0:06", "people · notes · $0.010 · your key"],
-    ["Wan 3.0", "✓ 2:26", "video · 0:13 · 480p · $0.80 · your key"],
+    ["Wan 3.0 Prime", "✓ 2:26", "video · 0:13 · 480p · $0.80 · your key"],
   ]);
   check("C20 a failed item's cards", stepCards(m.items[2], m.def, { now: NOW, names: NAMES }).map((x) => [x.name, x.time, x.out]), [
     ["Who is who · Gemini 3.8 Flash", "✕ 0:05", "nothing charged"],
-    ["Wan 3.0", "skipped", "skipped"],
+    ["Wan 3.0 Prime", "skipped", "skipped"],
   ]);
   // two LLM steps on one model with nothing between them: one card
   const back = { ...VIDEO, steps: [{ key: "a", kind: "llm", title: "Read", with: { model: GEMINI } }, { key: "b", kind: "llm", title: "Check", with: { model: GEMINI } }] } as WorkflowDefinition;
@@ -424,13 +424,13 @@ const ITEMS = [
   check("H1 a failed SCRIPT keeps its card (its title, ✕, its error) — the other free steps none", stepCards(fm.items[0], fm.def, { now: NOW, names: NAMES }).map((x) => [x.name, x.time, x.out]), [
     ["Who is who · Gemini 3.8 Flash", "✓ 0:06", "people · notes · $0.010 · your key"],
     ["Check the answer", "✕ 0:00", "checkWho: Person 2 is not in the clip"],
-    ["Wan 3.0", "✓ 2:26", "video · 0:13 · 480p · $0.80 · your key"],
+    ["Wan 3.0 Prime", "✓ 2:26", "video · 0:13 · 480p · $0.80 · your key"],
   ]);
-  check("H2 … and its cell (a failure is never hidden)", cellsOf(fm.items[0].steps, fm.def, { now: NOW, names: NAMES, status: "failed" }).map(cellText), ["Who is who · Gemini 3.8 Flash ✓ 0:06", "Check the answer ✕ 0:00", "Wan 3.0 ✓ 2:26"]);
+  check("H2 … and its cell (a failure is never hidden)", cellsOf(fm.items[0].steps, fm.def, { now: NOW, names: NAMES, status: "failed" }).map(cellText), ["Who is who · Gemini 3.8 Flash ✓ 0:06", "Check the answer ✕ 0:00", "Wan 3.0 Prime ✓ 2:26"]);
   const all = stepCards(buildModel(runRow({ status: "done" }), [], videoSteps(RUN, 0, "done")).items[0], VIDEO, { now: NOW, names: NAMES });
   check("H3 no card says \"free\", none is a helper group", [all.some((c) => /\bfree\b/.test(`${c.name} ${c.out}`)), all.some((c) => /Measure|Character|scripts?\b|templates?\b/.test(c.name))], [false, false]);
   // the chip line (the editor / the agent read it): the steps that cost, no "+ 8 free"; a free-only workflow: none
-  check("H4 the chip line names what costs, no free count", [chipLine(VIDEO, NAMES).chips.join(" → "), chipLine(VIDEO, NAMES).chips.some((c) => /free/.test(c))], ["Who is who · Gemini 3.8 Flash → Wan 3.0", false]);
+  check("H4 the chip line names what costs, no free count", [chipLine(VIDEO, NAMES).chips.join(" → "), chipLine(VIDEO, NAMES).chips.some((c) => /free/.test(c))], ["Who is who · Gemini 3.8 Flash → Wan 3.0 Prime", false]);
   const FREE_ONLY = { ...VIDEO, steps: VIDEO.steps.filter((s) => ["measure", "character", "template", "script"].includes(s.kind)) } as WorkflowDefinition;
   check("H5 a workflow of free steps only: no chips", chipLine(FREE_ONLY, NAMES).chips, []);
   const freeRun = buildModel(runRow({ status: "done", definition: FREE_ONLY, finished_at: at(10) }), [], videoSteps(RUN, 0, "done").filter((s) => s.kind !== "llm" && s.kind !== "model"));
@@ -471,7 +471,7 @@ const ITEMS = [
     [6, "Merge the analysis", "Script", "< 0.1 s", false],
     [7, "Assemble the Wan prompt", "Script", "< 0.1 s", false],
     [8, "Video settings", "Script", "< 0.1 s", false],
-    [9, "Wan 3.0", "Model · Wan 3.0 Prime", "Failed", true],
+    [9, "Wan 3.0 Prime", "Model · Wan 3.0 Prime", "Failed", true],
   ]);
   check("R5 the page opens on the failed step", defaultStep(sr.rows), 8);
   const files = itemFiles(ref.it);
@@ -480,7 +480,7 @@ const ITEMS = [
   const g = (key: string) => sr.groups.find((x) => x.key === key)!;
   const wanIn = { model: "alibaba/wan-3.0-prime/reference-to-video", prompt: PROMPT, videos: [CLIP(4)], images: [FACE, BODY, SHEET, DRESS], resolution: "480p", duration: 13, audio: true, characterId: "c1", analysisUsd: 0.01164, budget: { duration: 14 } };
   const wan = stepColumns(g("video"), ctx("video", wanIn));
-  check("R7 the failed Wan step's header: title · kind · \"Failed after 11.2 s\"", [wan.title, wan.kind, wan.meta], ["Wan 3.0", "Model · Wan 3.0 Prime", "Failed after 11.2 s"]);
+  check("R7 the failed Wan step's header: title · kind · \"Failed after 11.2 s\"", [wan.title, wan.kind, wan.meta], ["Wan 3.0 Prime", "Model · Wan 3.0 Prime", "Failed after 11.2 s"]);
   // PV1 (2026-10-30): a paid step names who served it — "Provider = Atlas Cloud" after the model
   check("R8 Went in: Files sent (the @tags, the captions) · the model and its provider (PV1) · the settings (Seed random) · the Prompt (200)", wan.wentIn.map((b) => (b.type === "files" ? [b.type, b.title, b.files.map((f) => `${f.tag} ${f.cap}`)] : b.type === "kv" ? [b.type, b.rows.map((r) => `${r.k} = ${r.v}`)] : b.type === "text" ? [b.type, b.title, b.maxH, b.mono] : [b.type])), [
     ["files", "Files sent", ["@Video1 Clip · 0:13", "@Image1 Face", "@Image2 Body", "@Image3 Expression sheet", "@Image4 Outfit"]],
@@ -511,7 +511,7 @@ const ITEMS = [
   const prompt = stepColumns(g("prompt"), ctx("prompt", null));
   check("R14 Assemble the Wan prompt: the Prompt where it is made (480)", prompt.cameOut.filter((b) => b.type === "text").map((b) => (b.type === "text" ? `${b.title}:${b.maxH}` : "")), ["Prompt:480"]);
   // EX2 (2026-10-25): the live Video built-in is version 5 (the who step's extrasAsProps; was 4)
-  check("R15 the facts row: the workflow + version, the date · start · length; Spent = the one Gemini call (the key paid nothing)", factsOf(m, ref.it, NOW), { workflow: "Video · Wan 3.0", version: "v5", date: "Wed 7 Oct · 22:19 · 12 s", spent: "$0.010" });
+  check("R15 the facts row: the workflow + version, the date · start · length; Spent = the one Gemini call (the key paid nothing)", factsOf(m, ref.it, NOW), { workflow: "Video · Wan 3.0 Prime", version: "v5", date: "Wed 7 Oct · 22:19 · 12 s", spent: "$0.010" });
   check("R16 times + prices: one decimal under a minute, m:ss over; never \"$0.00\"", [stepSecs(0.4), stepSecs(14.62), stepSecs(0.01), stepSecs(161), itemSecs(27.4), price(0), price(0.007), price(0.76)], ["0.4 s", "14.6 s", "< 0.1 s", "2:41", "27 s", null, "$0.007", "$0.76"]);
   // a finished item: the Wan step's Came out shows the media (opens the lightbox) + Took · Cost on the key
   const done = buildModel(batchRow("done", items), [kid(0, "done")], videoSteps("kid-0", 0, "done").map((s) => ({ ...s, run_id: "kid-0" })));

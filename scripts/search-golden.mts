@@ -412,7 +412,7 @@ check("the fixed order itself", GROUP_ORDER, ["runs", "outputs", "reviews", "cha
 }
 {
   const bar = await S("41d2");
-  check("an old bar row (D10): its run, History's words + money", [L(bar, "runs"), rowsOf(bar, "runs")[0]?.sub, rowsOf(bar, "runs")[0]?.href], [["41d2"], "Video · Wan 3.0 · Aria · Finished · $0.55", `/history?run=${B1}`]);
+  check("an old bar row (D10): its run, History's words + money", [L(bar, "runs"), rowsOf(bar, "runs")[0]?.sub, rowsOf(bar, "runs")[0]?.href], [["41d2"], "Video · Wan 3.0 Prime · Aria · Finished · $0.55", `/history?run=${B1}`]);
   const batch = await S("7af6");
   check("an old Bulk batch (D10): its run + its outputs (p-001 …)", [L(batch, "runs"), rowsOf(batch, "runs")[0]?.sub, L(batch, "outputs"), rowsOf(batch, "outputs")[1]?.href], [["7af6"], "Image · Qwen 2.1 · 2 pictures · 2 finished", ["7af6/p-001", "7af6/p-002"], `/history?run=${BB}&item=p-002`]);
   const show = await S("showcase");

@@ -342,6 +342,7 @@ Every model call of a system workflow is ONE `llm` step whose fields are the req
   `props`, ≤ 6 together): the who-message, the PROP lines and the uploads are compose's as for any prop — `wan:golden` 7/7,
   `src/lib/wan/**` untouched (`workflows:parity-golden` V: 07-props with her extra as the first reference = the MCP's misc,
   byte for byte, the golden prompt included).
+  The words (WL1, 2026-11-04 — `docs/changes/2026-11-04-wan-prime-label-wl1.md`): the name says **"Video · Wan 3.0 Prime"** and the `video` step's title "Wan 3.0 Prime" — the model the step has run since 2026-10-07 (`alibaba/wan-3.0-prime/reference-to-video`, unchanged); the slug, the ref `builtin:video` and the version (5) unchanged.
 - **Image · Qwen 2.1** (`builtin:image`): `who` · character · "Character" (face / body / expressions needed) → `message` ·
   script · "Build the writer message" (the `<imageN>` order, the prefix; `needWriter` false with a hand-written prompt) →
   `write` · llm · **"Write the prompt"** (Gemini 3.8 Flash · the bfs_fullbody system text · parts ← message · 0.4 · 8192

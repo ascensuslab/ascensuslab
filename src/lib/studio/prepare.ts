@@ -101,7 +101,7 @@ const strOrNull = (v: unknown): string | null => (typeof v === "string" && v.tri
 export function readPrepareBody(v: unknown, userId: string): { ok: true; body: PrepareBody; m: StudioModel } | { ok: false; error: string } {
   if (!isObj(v)) return { ok: false, error: "Send { workflow, clip, character_id, outfit_id, pictures }." };
   const m = studioModelOfWorkflow(typeof v.workflow === "string" ? v.workflow : null);
-  if (!m) return { ok: false, error: "workflow is builtin:video (Wan 3.0) or builtin:seedance (Seedance 2.5)." };
+  if (!m) return { ok: false, error: "workflow is builtin:video (Wan 3.0 Prime) or builtin:seedance (Seedance 2.5)." };
   const clip = strOrNull(v.clip);
   if (!clip) return { ok: false, error: "Pick a clip first." };
   if (ownStoragePathError(clip, userId)) return { ok: false, error: "The clip must be one of your files on our storage (a copied reel, an upload)." };
@@ -253,7 +253,7 @@ export async function preparedOfRun(userId: string, runId: string, given: Partia
     return imageResultOf(view, { pictures: isObj(inputs.refAssets) ? (inputs.refAssets as ImagePrepareBody["pictures"]) : {}, outfitId: typeof inputs.outfitId === "string" ? inputs.outfitId : null }, workflow);
   }
   const m = studioModelOfWorkflow(typeof wf.slug === "string" ? wf.slug : null);
-  if (!m) throw new PrepareError(400, "That run is not a preparation of Wan 3.0 or Seedance 2.5.");
+  if (!m) throw new PrepareError(400, "That run is not a preparation of Wan 3.0 Prime or Seedance 2.5.");
   const inputs = isObj(view.inputs) ? view.inputs : {};
   const person = Array.isArray(inputs.characters) && isObj(inputs.characters[0]) ? inputs.characters[0] : {};
   const pictures = isObj(person.refAssets) ? (person.refAssets as PrepareBody["pictures"]) : {};

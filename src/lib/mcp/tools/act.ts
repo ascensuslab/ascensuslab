@@ -383,9 +383,9 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
   server.registerTool(
     "generate_video",
     {
-      title: "Generate a Wan 3.0 video",
+      title: "Generate a Wan 3.0 Prime video",
       description:
-        "Replace the person in a clip with one of the owner's characters (Wan 3.0 on the owner's key). "
+        "Replace the person in a clip with one of the owner's characters (Wan 3.0 Prime on the owner's key). "
         + "The prompt is written by the Gemini analysis from the owner's templates and your notes / extra (this tool takes no prompt; "
         + "run_workflow builtin:video with its prompt input and the analysis off sends a prompt as written). "
         + "The server checks the job (blockers come back in words, nothing sent), checks the budget and in-flight limit, cuts an over-long clip, "

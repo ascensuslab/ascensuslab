@@ -29,10 +29,10 @@ import { SCRIPTS } from "./scripts.generated";
 const ANALYZE = "$inputs.analyze";
 
 export const definition: WorkflowDefinition = {
-  name: "Video · Wan 3.0",
+  name: "Video · Wan 3.0 Prime",
   slug: "video",
   version: 5,
-  description: "A clip, one to three characters (the picture per slot — any of hers — and her extras), optional outfit / background / props, notes — the clip and the faces read by Gemini 3.8 Flash in one call you can see and edit (who is who); the body sizes are inputs — the character's saved look, or picture only; scripts that check and merge the answer and assemble the Wan prompt from the app's templates, then one run of the Wan 3.0 model.",
+  description: "A clip, one to three characters (the picture per slot — any of hers — and her extras), optional outfit / background / props, notes — the clip and the faces read by Gemini 3.8 Flash in one call you can see and edit (who is who); the body sizes are inputs — the character's saved look, or picture only; scripts that check and merge the answer and assemble the Wan prompt from the app's templates, then one run of the Wan 3.0 Prime model.",
   inputs: [
     { key: "clip", type: "video", widget: "clip", label: "Clip", required: true, maxSeconds: 14 },
     {
@@ -208,7 +208,7 @@ export const definition: WorkflowDefinition = {
       },
     },
     {
-      key: "video", kind: "model", title: "Wan 3.0",
+      key: "video", kind: "model", title: "Wan 3.0 Prime",
       with: {
         model: "alibaba/wan-3.0-prime/reference-to-video",
         prompt: "$steps.prompt.outputs.promptWire",

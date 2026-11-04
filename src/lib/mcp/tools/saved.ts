@@ -238,7 +238,7 @@ export const SAVED_SHAPES = {
     mode: z
       .enum(["video", "swap", "upscale", "carousel", "model"])
       .optional()
-      .describe('"video" (Wan 3.0), "swap" (Qwen images), "upscale", "carousel" (slides), "model" (run_model runs). Absent = all.'),
+      .describe('"video" (Wan 3.0 Prime), "swap" (Qwen images), "upscale", "carousel" (slides), "model" (run_model runs). Absent = all.'),
     character_id: z.string().max(64).optional().describe("Only jobs made with this character (an id from list_characters)."),
     limit: z.number().int().min(1).max(100).optional().describe("How many, newest first: 1–100 (default 20)."),
     cursor: z.string().datetime({ offset: true }).optional().describe("The next page: the previous answer's next_cursor."),

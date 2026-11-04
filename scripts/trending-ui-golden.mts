@@ -942,7 +942,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     ["Takes reels, not posts.", "Takes no post. It makes originals from templates.", "Takes photos, not posts.", "One post at a time for now: opens the first of the 3."],
   ]);
   check("(r) one photo · one post · one reel (the picked line)", [PM.destLineOf("image", PM.setShapeOf(pics(1))), PM.destLineOf("carousel", PM.setShapeOf(posts(1))), PM.destLineOf("wan", PM.setShapeOf(reels(1)))], [
-    "Puts her in the photo. Opens it in Image.", "Makes her version of the post. Opens it in Carousel.", "Copies the reel. Opens it in Wan 3.0.",
+    "Puts her in the photo. Opens it in Image.", "Makes her version of the post. Opens it in Carousel.", "Copies the reel. Opens it in Wan 3.0 Prime.",
   ]);
   check("(r) 2 reels + 5 posts (posts the majority): Carousel picked, the rest greyed with the counts", lines(pm), [
     "5 of the 7 are posts. Pick reels only to use it.", "Takes no reel or post. It makes originals from templates.", "5 of the 7 are posts. Pick photos only to use it.", "Opens the first of the 5 posts. Leaves out 2 reels.",
@@ -957,17 +957,17 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
 
   // the panel's view
   const v7 = PM.panelViewOf(s7, "trending", null);
-  check("(r) §4.2 all reels: 'Do 7 in the Studio' / '7 reels from Trending'; Wan 3.0 picked, the rest greyed; the line; 'Open 7 in the Studio'; the note; the dock", [
+  check("(r) §4.2 all reels: 'Do 7 in the Studio' / '7 reels from Trending'; Wan 3.0 Prime picked, the rest greyed; the line; 'Open 7 in the Studio'; the note; the dock", [
     v7.title, v7.sub, v7.dests.map((d) => `${d.name}:${d.state}:${d.picture}`), v7.dest, v7.explain, v7.openLabel, v7.note, v7.dockTitle, v7.dockPicture, v7.dests[0]!.strong,
   ], [
-    "Do 7 in the Studio", "7 reels from Trending", ["Wan 3.0:picked:/studio/door/wan.webp", "Seedance 2.5:greyed:/studio/door/seedance.webp", "Image:greyed:/studio/door/image.webp", "Carousel:greyed:/studio/door/carousel.webp"], "wan",
-    "Opens Wan 3.0 with the 7 reels lined up in bulk. Her pictures, the outfit, a note and the settings are set there, each reel shows its price, and nothing runs until you press Run.",
-    "Open 7 in the Studio", "Nothing is paid here. Each reel shows its price in the Studio.", "Wan 3.0 · 7 reels", "/studio/door/wan.webp", false,
+    "Do 7 in the Studio", "7 reels from Trending", ["Wan 3.0 Prime:picked:/studio/door/wan.webp", "Seedance 2.5:greyed:/studio/door/seedance.webp", "Image:greyed:/studio/door/image.webp", "Carousel:greyed:/studio/door/carousel.webp"], "wan",
+    "Opens Wan 3.0 Prime with the 7 reels lined up in bulk. Her pictures, the outfit, a note and the settings are set there, each reel shows its price, and nothing runs until you press Run.",
+    "Open 7 in the Studio", "Nothing is paid here. Each reel shows its price in the Studio.", "Wan 3.0 Prime · 7 reels", "/studio/door/wan.webp", false,
   ]);
   const vm = PM.panelViewOf(mix, "trending", "wan");
   check("(r) §4.2 mixed: '5 reels and 2 posts, from Trending' (the comma); the picked line strong (ink 500); 'Open 5 reels in the Studio'; the line counts the reels", [
-    vm.title, vm.sub, vm.dests[0]!.strong, vm.openLabel, vm.explain.startsWith("Opens Wan 3.0 with the 5 reels lined up in bulk."), vm.dockTitle,
-  ], ["Do 7 in the Studio", "5 reels and 2 posts, from Trending", true, "Open 5 reels in the Studio", true, "Wan 3.0 · 5 reels"]);
+    vm.title, vm.sub, vm.dests[0]!.strong, vm.openLabel, vm.explain.startsWith("Opens Wan 3.0 Prime with the 5 reels lined up in bulk."), vm.dockTitle,
+  ], ["Do 7 in the Studio", "5 reels and 2 posts, from Trending", true, "Open 5 reels in the Studio", true, "Wan 3.0 Prime · 5 reels"]);
   const vp = PM.panelViewOf(PM.setShapeOf(pics(3)), "saved", null);
   const vc = PM.panelViewOf(PM.setShapeOf(posts(1)), "saved", null);
   check("(r) Saved's 3 photos: Image picked, 'Open 1 photo in the Studio' (the first — several are out of this round), its note; one post: 'Open 1 in the Studio'", [
@@ -1008,7 +1008,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   const tools = h(TS.ToolsTrending, { n: 7, ids: "a\nb", onSave: noop, onDownload: noop, busy: false });
   const sb = renderToStaticMarkup(h(TS.ActionSetBar, { n: 7, hidden: 0, allN: 225, title: "7 reels", onSelectAll: noop, onClear: noop, tools, canDo: true, onDo: noop, onDone: noop }));
   check("(r) §4.1 the set bar: the selection pill (Select all 225 · '7 selected' titled '7 reels' · Clear the selection) · the tools pill (Save to a collection · Download 7 originals · Copy 7 ids) · Do in the Studio (titled, no price) · Done (Leave Select mode)", strip(sb),
-    '<div class="tr-acts" data-setbar="true"><div class="tr-pill" role="group" aria-label="The selection" data-sel-pill="true"><button type="button" class="ib sq" aria-label="Select all 225" title="Select all 225" aria-disabled="false" data-select-all="true"></button><span class="n" title="7 reels" data-sel-line="true">7 selected</span><button type="button" class="ib sq x" aria-label="Clear the selection" title="Clear the selection" data-clear="true"></button></div><div class="tr-pill" role="group" aria-label="Do with the selection" data-tools="true"><button type="button" class="ib" aria-label="Save to a collection" title="Save to a collection" aria-disabled="false" data-set-save="true"></button><button type="button" class="ib" aria-label="Download 7 originals" title="Download 7 originals" aria-disabled="false" data-set-download="true"></button><button type="button" class="ib" aria-label="Copy 7 ids" title="Copy 7 ids" aria-disabled="false" data-copy-ids="true"></button></div><button type="button" class="tr-do" aria-disabled="false" title="Pick where they go: Wan 3.0, Seedance 2.5, Image or Carousel" data-do-studio="true">Do in the Studio</button><button type="button" class="tr-quiet" title="Leave Select mode" data-select-done="true">Done</button></div>');
+    '<div class="tr-acts" data-setbar="true"><div class="tr-pill" role="group" aria-label="The selection" data-sel-pill="true"><button type="button" class="ib sq" aria-label="Select all 225" title="Select all 225" aria-disabled="false" data-select-all="true"></button><span class="n" title="7 reels" data-sel-line="true">7 selected</span><button type="button" class="ib sq x" aria-label="Clear the selection" title="Clear the selection" data-clear="true"></button></div><div class="tr-pill" role="group" aria-label="Do with the selection" data-tools="true"><button type="button" class="ib" aria-label="Save to a collection" title="Save to a collection" aria-disabled="false" data-set-save="true"></button><button type="button" class="ib" aria-label="Download 7 originals" title="Download 7 originals" aria-disabled="false" data-set-download="true"></button><button type="button" class="ib" aria-label="Copy 7 ids" title="Copy 7 ids" aria-disabled="false" data-copy-ids="true"></button></div><button type="button" class="tr-do" aria-disabled="false" title="Pick where they go: Wan 3.0 Prime, Seedance 2.5, Image or Carousel" data-do-studio="true">Do in the Studio</button><button type="button" class="tr-quiet" title="Leave Select mode" data-select-done="true">Done</button></div>');
   const icons = [...sb.matchAll(/<svg width="(\d+)" height="\d+" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="([\d.]+)"/g)].map((m) => `${m[1]}/${m[2]}`);
   check("(r) one icon set: select all 15 · × 13 (stroke 2) · the tools 16 at stroke 1.8 · the Studio glyph 14; no '…', no '$', no underline class", [icons, /…|\$|class="ln"/.test(sb)], [["15/1.8", "13/2", "16/1.8", "16/1.8", "16/1.8", "14/1.8"], false]);
   check("(r) the drawn paths: folder-plus, download, copy, the Studio frame + play", [
@@ -1034,7 +1034,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(r) the phone's bar (390): the tools as 44 × 48 icon buttons (.sec) + the black Do in the Studio (no price); Saved's leaves Copy ids out", [
     pb, [...strip(renderToStaticMarkup(h(TS.ToolsSaved, { phone: true, n: 2, ids: "a", idsN: 2, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: "Remove 2 from Saved" }))).matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]),
   ], [
-    '<div class="hl-abar tr-abar" role="toolbar" aria-label="Select" data-sel-bar="true"><span class="hl-glass up" aria-hidden="true"></span><button type="button" class="sec" aria-label="Save to a collection" title="Save to a collection" aria-disabled="false" data-set-save="true"></button><button type="button" class="sec" aria-label="Download 3 originals" title="Download 3 originals" aria-disabled="false" data-set-download="true"></button><button type="button" class="sec" aria-label="Copy 3 ids" title="Copy 3 ids" aria-disabled="false" data-copy-ids="true"></button><button type="button" class="pri do" aria-disabled="false" title="Pick where they go: Wan 3.0, Seedance 2.5, Image or Carousel" data-do-studio="true"><span class="t">Do in the Studio</span></button></div>',
+    '<div class="hl-abar tr-abar" role="toolbar" aria-label="Select" data-sel-bar="true"><span class="hl-glass up" aria-hidden="true"></span><button type="button" class="sec" aria-label="Save to a collection" title="Save to a collection" aria-disabled="false" data-set-save="true"></button><button type="button" class="sec" aria-label="Download 3 originals" title="Download 3 originals" aria-disabled="false" data-set-download="true"></button><button type="button" class="sec" aria-label="Copy 3 ids" title="Copy 3 ids" aria-disabled="false" data-copy-ids="true"></button><button type="button" class="pri do" aria-disabled="false" title="Pick where they go: Wan 3.0 Prime, Seedance 2.5, Image or Carousel" data-do-studio="true"><span class="t">Do in the Studio</span></button></div>',
     ["Move to a collection", "Download 2 originals", "Remove 2 from Saved"],
   ]);
 
@@ -1047,11 +1047,11 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(r) §4.2 the panel: the aside, the collapse button (aria 'Collapse', title 'Collapse — your settings stay'), the title over the sub", [
     /^<aside class="tp-panel" aria-label="Do in the Studio" data-studio-panel="true"><div class="tp-head"><button type="button" class="tp-ib" aria-label="Collapse" title="Collapse — your settings stay" data-collapse="true"><svg[^>]*><path d="M6 6l6 6-6 6 M13 6l6 6-6 6"><\/path><\/svg><\/button><span class="tx"><span class="t">Do 7 in the Studio<\/span><span class="s">7 reels from Trending<\/span><\/span><\/div>/.test(pd),
   ], [true]);
-  check("(r) Where they go: a radiogroup of four radios — Wan 3.0 checked; the greyed aria-disabled; the door's pictures; the lines", [
+  check("(r) Where they go: a radiogroup of four radios — Wan 3.0 Prime checked; the greyed aria-disabled; the door's pictures; the lines", [
     /<span class="tp-lab">Where they go<\/span><div class="tp-dests" role="radiogroup" aria-label="Where they go">/.test(pd),
     [...pd.matchAll(/<button type="button" role="radio" aria-checked="(true|false)" aria-disabled="(true|false)" class="tp-dest (\w+)" data-dest="(\w+)"><img src="([^"]+)" alt=""\/><span class="tx"><span class="n">([^<]+)<\/span><span class="(l(?: strong)?)">([^<]+)</g)].map((m) => [m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]]),
   ], [true, [
-    ["true", "false", "picked", "wan", "/studio/door/wan.webp", "Wan 3.0", "l", "Copies each reel. Opens them lined up in bulk."],
+    ["true", "false", "picked", "wan", "/studio/door/wan.webp", "Wan 3.0 Prime", "l", "Copies each reel. Opens them lined up in bulk."],
     ["false", "true", "greyed", "seedance", "/studio/door/seedance.webp", "Seedance 2.5", "l", "Takes no reel. It makes originals from templates."],
     ["false", "true", "greyed", "image", "/studio/door/image.webp", "Image", "l", "Takes photos, not reels."],
     ["false", "true", "greyed", "carousel", "/studio/door/carousel.webp", "Carousel", "l", "Takes posts, not reels."],
@@ -1063,11 +1063,11 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     /\$|[Oo]utfit/.test(pd.replace(v7.explain, "")),
   ], [true, true, true, false]);
   check("(r) the mixed panel: the Wan line strong; no characters yet (null) → For waits empty; none ([]) → no For", [
-    /data-dest="wan"><img[^>]*\/><span class="tx"><span class="n">Wan 3\.0<\/span><span class="l strong">Opens the 5 reels in bulk\. Leaves out 2 posts\.<\/span>/.test(panel({ v: vm })),
+    /data-dest="wan"><img[^>]*\/><span class="tx"><span class="n">Wan 3\.0 Prime<\/span><span class="l strong">Opens the 5 reels in bulk\. Leaves out 2 posts\.<\/span>/.test(panel({ v: vm })),
     /tp-chars" role="radiogroup" aria-label="For which character"><\/div>/.test(panel({ chars: null })), /tp-chars/.test(panel({ chars: [] })),
   ], [true, true, false]);
-  check("(r) §4.4 collapsed: the dock — expand (aria + title 'Open the panel again'), the picture, 'Wan 3.0 · 7 reels' over 'for Elena/Valentine', Open in the Studio", strip(panel({ collapsed: true })),
-    '<div class="tp-dock" role="region" aria-label="Do in the Studio, collapsed" data-studio-dock="true"><button type="button" class="tp-ib" aria-label="Open the panel again" title="Open the panel again" data-expand="true"></button><img class="pic" src="/studio/door/wan.webp" alt=""/><span class="tx"><span class="t">Wan 3.0 · 7 reels</span><span class="s">for Elena/Valentine</span></span><button type="button" class="go" aria-disabled="false" data-open-studio="true">Open in the Studio</button></div>');
+  check("(r) §4.4 collapsed: the dock — expand (aria + title 'Open the panel again'), the picture, 'Wan 3.0 Prime · 7 reels' over 'for Elena/Valentine', Open in the Studio", strip(panel({ collapsed: true })),
+    '<div class="tp-dock" role="region" aria-label="Do in the Studio, collapsed" data-studio-dock="true"><button type="button" class="tp-ib" aria-label="Open the panel again" title="Open the panel again" data-expand="true"></button><img class="pic" src="/studio/door/wan.webp" alt=""/><span class="tx"><span class="t">Wan 3.0 Prime · 7 reels</span><span class="s">for Elena/Valentine</span></span><button type="button" class="go" aria-disabled="false" data-open-studio="true">Open in the Studio</button></div>');
   const ph = panel({ phone: true });
   check("(r) the phone (not drawn): the shell's bottom sheet — the title, Done reads 'Collapse', the sub, the same body (short names), Open; collapsed on the phone draws nothing", [
     /<section class="hl-sheet" aria-label="Do 7 in the Studio">[\s\S]*<span class="t">Do 7 in the Studio<\/span><button type="button" class="done">Collapse<\/button>/.test(ph), /<button type="button" class="hl-sheet-scrim" aria-label="Collapse — your settings stay"><\/button>/.test(ph),

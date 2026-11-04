@@ -52,7 +52,7 @@ export const STUDIO_COPY = {
   trimmed: (cap: number) => `The clip was trimmed to its first ${cap} s, as a copy. The original stays as it is.`,
   allIn: (s: number, model: string, cap: number) => `All ${s} s go in. ${model} takes up to ${cap} s.`,
   noClip: "No clip yet",
-  noClipLine: "Trending · Saved · Library · History · Upload. Wan 3.0 takes up to 14 s.",
+  noClipLine: "Trending · Saved · Library · History · Upload. Wan 3.0 Prime takes up to 14 s.",
   /** round 11: the mode's own model and cap (Wan 3.0 → noClipLine verbatim; Seedance 2.5 → "… takes up to 30 s." — not drawn) */
   noClipLineOf: (model: string, cap: number) => `Trending · Saved · Library · History · Upload. ${model} takes up to ${cap} s.`,
   preparingClip: "Copying the clip…",
@@ -106,7 +106,7 @@ export const STUDIO_COPY = {
   // as two rows; `Library` / `Her page ↗` per RULE-actions (no "…", no underline)
   herPictures: (on: number, all: number) => `Her pictures · ${on} of ${all} in`,
   herLine: "Her ★ defaults are in. Check or uncheck any; pictures past the face, body and expressions ride along as extras.",
-  herNoFace: "Wan 3.0 needs one picture of her face. Check one to prepare or run.",
+  herNoFace: "Wan 3.0 Prime needs one picture of her face. Check one to prepare or run.",
   herNoCharacter: "Her pictures show here once you pick her, with her ★ defaults already in. Take out or add any.",
   herDefaultTip: "★ her default",
   /** an extra's label under its tile ("Selfie · extra" — CHANGES §3.3); not drawn: the same for a picture added from the
@@ -140,7 +140,7 @@ export const STUDIO_COPY = {
   sources: ["Trending", "Saved", "Library", "History", "Upload"] as const,
   pickerSubTrending: (name: string | null) => (name ? `Not made yet for ${name} · newest first` : "newest first"),
   pickerSub: "newest first",
-  pickerFoot: "Wan 3.0 takes up to 14 s: a longer clip is trimmed from the start, as a copy. Seedance 2.5 takes up to 30 s.",
+  pickerFoot: "Wan 3.0 Prime takes up to 14 s: a longer clip is trimmed from the start, as a copy. Seedance 2.5 takes up to 30 s.",
   cancel: "Cancel",
   useClip: "Use this clip",
   /** not drawn: an empty source */
@@ -163,7 +163,7 @@ export const STUDIO_COPY = {
   prepPrice: { wan: "≈ $0.01", seedance: "≈ $0.05" } as Record<StudioKey, string>,
   prepTip: (price: string) => `Gemini watches the clip and writes the prompt and the settings · ${price} on your key · never the video`,
   /** round 11 (CHANGES §3.7): Wan 3.0's Prepare tooltip */
-  prepTipWan: "Gemini 3.8 Flash watches the clip and writes the prompt and the settings · ≈ $0.01 · the run pauses before Wan 3.0",
+  prepTipWan: "Gemini 3.8 Flash watches the clip and writes the prompt and the settings · ≈ $0.01 · the run pauses before Wan 3.0 Prime",
   /** ST4 (Daniel: "a simple prompt should not use Gemini, not any LLM — just a script"): no price, never "free" */
   simple: "Simple prompt",
   simpleTip: "Written from your inputs by a script — no model. Edit it as you like.",
@@ -764,7 +764,7 @@ export const runHref = (id: string): string => `/history/${encodeURIComponent(id
 /** round 11 (CHANGES §3.7): `Open the workflow` — the mode's built-in in Workflows (`/workflows/builtin:video`) */
 export const workflowHref = (m: Pick<StudioModel, "workflow">): string => `/workflows/${m.workflow}`;
 /** the built-in's name ("Video · Wan 3.0" — builtins/video.ts; the golden pins it) for the link's tooltip */
-export const WORKFLOW_NAMES: Record<StudioKey, string> = { wan: "Video · Wan 3.0", seedance: "Video · Seedance 2.5" };
+export const WORKFLOW_NAMES: Record<StudioKey, string> = { wan: "Video · Wan 3.0 Prime", seedance: "Video · Seedance 2.5" };
 /** the status block (§4.2) from the page's state */
 export function statusOf(o: {
   model: StudioModel;
@@ -1546,11 +1546,11 @@ export const BULK_COPY = {
   simpleTip: "Each reel’s prompt written from your inputs by a script — no model. Free.",
   prepareAll: "Prepare all",
   prepareAllAgain: "Prepare all again",
-  prepTip: "Gemini 3.8 Flash watches each clip and writes its prompt · ≈ $0.01 a reel · every run pauses before Wan 3.0",
+  prepTip: "Gemini 3.8 Flash watches each clip and writes its prompt · ≈ $0.01 a reel · every run pauses before Wan 3.0 Prime",
   setup: "Prepare all writes each reel’s prompt from its own clip. Open a reel to read or edit its prompt before you run.",
-  preparing: (n: number) => `Preparing ${n} with Wan 3.0… each run pauses before the paid step`,
+  preparing: (n: number) => `Preparing ${n} with Wan 3.0 Prime… each run pauses before the paid step`,
   prepared: (n: number, cost: string | null, edited: number) =>
-    `Prepared ${n} with Wan 3.0${cost ? ` · ${cost}` : ""}${edited ? ` · ${edited} ${edited === 1 ? "prompt" : "prompts"} edited by hand` : ""} · run them all, the ticked ones, or one with its ▶`,
+    `Prepared ${n} with Wan 3.0 Prime${cost ? ` · ${cost}` : ""}${edited ? ` · ${edited} ${edited === 1 ? "prompt" : "prompts"} edited by hand` : ""} · run them all, the ticked ones, or one with its ▶`,
   typed: (n: number) => `Written by the script for ${n} ${n === 1 ? "reel" : "reels"}, no model. Open one to read or edit it.`,
   running: (done: number, running: number) => `Sent as they read · ${done} finished, ${running} running · each lands in Feed and History too`,
   /** not drawn: `, 1 failed` after the count */

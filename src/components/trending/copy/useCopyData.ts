@@ -76,7 +76,7 @@ export function useCopyCharacters(): CopyCharacter[] | null {
 
 // ── workflows ──
 export type WorkflowChoice = { key: string; ref: string; presetId: string | null; name: string; sub: string };
-export const DEFAULT_CHOICE: WorkflowChoice = { key: "builtin:video", ref: "builtin:video", presetId: null, name: "Video · Wan 3.0", sub: "480p · sound on" };
+export const DEFAULT_CHOICE: WorkflowChoice = { key: "builtin:video", ref: "builtin:video", presetId: null, name: "Video · Wan 3.0 Prime", sub: "480p · sound on" };
 
 const subOf = (inputs: LibraryCard["inputs"], values: Obj = {}): string => {
   const v = (k: string) => (k in values ? values[k] : inputs.find((i) => i.key === k)?.default);

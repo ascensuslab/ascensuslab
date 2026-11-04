@@ -1442,11 +1442,11 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
     {
       title: "List workflows",
       description:
-        "The workflows you can run for the owner: the four SYSTEM workflows — builtin:video (a Wan 3.0 video of a character from a clip, the " +
+        "The workflows you can run for the owner: the four SYSTEM workflows — builtin:video (a Wan 3.0 Prime video of a character from a clip, the " +
         "Studio's Video), builtin:image (a character into a photo), builtin:upscale, builtin:carousel; read-only originals: your first edit " +
         "saves a copy of the owner's — and the owner's saved ones. Each: ref (what get_workflow / run_workflow take), name, description, version, " +
         "read_only, inputs (keys), steps [{key, kind, title, paid; an llm step: model + name \"<title> · <model>\"}], line (the calls in order: " +
-        "\"Who is who · Gemini 3.8 Flash → Wan 3.0 + 7 free steps\"). include_hidden: true adds the system workflows the owner hid (hidden: true). " +
+        "\"Who is who · Gemini 3.8 Flash → Wan 3.0 Prime + 7 free steps\"). include_hidden: true adds the system workflows the owner hid (hidden: true). " +
         "nodes: true also lists every step kind with its fields and outputs (to write your own — the script kind with its rules, the llm " +
         "kind with its request / response); nodes: true + model: \"<id>\" (or worker) answers " +
         "the adaptive kinds' exact ports for that model — an llm step has an images / video / audio port only when its model reads them. " +

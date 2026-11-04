@@ -27,8 +27,8 @@ const NAME_MAX = 40; // = providerKeyStore's PROVIDER_KEY_NAME_MAX
 const COPY: Record<ProviderId, { title: string; form: string; active: string; activate: string }> = {
   atlas: {
     title: "API key",
-    form: "Wan 3.0 videos run on your own provider account — the app charges nothing for them.",
-    active: "Wan 3.0 videos are billed to the active key — the app adds nothing on top.",
+    form: "Wan 3.0 Prime videos run on your own provider account — the app charges nothing for them.",
+    active: "Wan 3.0 Prime videos are billed to the active key — the app adds nothing on top.",
     activate: "Make it the active key (new videos use it)",
   },
   openrouter: {

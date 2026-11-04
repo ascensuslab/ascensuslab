@@ -215,7 +215,7 @@ export async function startWanJob(admin: SupabaseClient, userId: string, input: 
       return {
         ok: false,
         status: 400,
-        error: `The prompt is ${composed.prompt.length.toLocaleString("en-US")} characters; Wan 3.0 takes at most 20,000 characters.`,
+        error: `The prompt is ${composed.prompt.length.toLocaleString("en-US")} characters; Wan 3.0 Prime takes at most 20,000 characters.`,
       };
     }
 

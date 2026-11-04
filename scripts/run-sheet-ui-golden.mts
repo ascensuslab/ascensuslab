@@ -205,9 +205,9 @@ check("B phone upscale (nothing folds)", phoneFold(UPSCALE.inputs).label, "");
 check("B phone image", phoneFold(IMAGE.inputs).label, "Batch · Advanced 6");
 
 // ── C · the step chips, the LLM switch ──
-check("C video (the free steps not shown — FR)", stepChips(VIDEO.steps, LLM).line, "Gemini 3.8 Flash → Wan 3.0");
+check("C video (the free steps not shown — FR)", stepChips(VIDEO.steps, LLM).line, "Gemini 3.8 Flash → Wan 3.0 Prime");
 check("C video parts (`free` counts the left-out steps; nothing prints it)", (({ chips, free, appName }) => ({ chips, free, appName }))(stepChips(VIDEO.steps, LLM)), {
-  chips: ["Gemini 3.8 Flash", "Wan 3.0"],
+  chips: ["Gemini 3.8 Flash", "Wan 3.0 Prime"],
   free: 7,
   appName: "Gemini 3.8 Flash",
 });

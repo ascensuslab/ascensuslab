@@ -141,6 +141,7 @@ the step list's kinds, the catalog's own texts (names, descriptions, readmes —
 the agent's words (`clean` / `noProvider` stay — a node's estimate says "· your Atlas Cloud key", the routes answer "· your
 key"). `agentModelId` / `ownModelPrefix` stay: the brand's prefix is the agent-facing id of the provider's own models, not a
 disguise (docs/BRAND.md).
+**WL1 (2026-11-04 — `docs/changes/2026-11-04-wan-prime-label-wl1.md`):** the Video workflow's model is named **Wan 3.0 Prime** wherever the product or the agent names it (the Studio, the Feed, History, the Trending panel, the key words, the MCP tool texts) — the model it has run since 2026-10-07 (`alibaba/wan-3.0-prime/reference-to-video`, unchanged); the catalog's "Wan 3.0" is the Standard model (`alibaba/wan-3.0/…`).
 
 ## 4. Gates
 tsc 0 · lint 0 · `wan:golden` 7/7 byte for byte · every existing golden green · `models:golden`, `models:run-golden`,

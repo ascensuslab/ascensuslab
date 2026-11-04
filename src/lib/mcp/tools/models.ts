@@ -547,7 +547,7 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
       title: "List models",
       description:
         "The AI models you can run for the owner — video, image, audio and tools — each billed to the owner's own key at the price shown. " +
-        "Default: the curated set for AI-influencer content, best first (Wan 3.0, Seedance, Kling, Veo, Nano Banana, Seedream, lipsync, voices, upscalers …); " +
+        "Default: the curated set for AI-influencer content, best first (Wan 3.0 Prime, Seedance, Kling, Veo, Nano Banana, Seedream, lipsync, voices, upscalers …); " +
         "all: true lists every model (400+); kind and query narrow either list. Each: id (what model_info and run_model take), name, kind, task " +
         "(e.g. image-to-video), price {from_usd, unit, text, billed} = the cheapest tier (tiers: true adds every tier [{label, unit, usd, " +
         "estimated, inputs = the input values that select it}]; model_info always has them), profile, tags, family, developer (true = a cheaper " +

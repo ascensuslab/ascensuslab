@@ -20,7 +20,7 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 // ── the words ────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** the mode is the model: its name is the mode row's h1, the tile's name, the Continue row's and the run's label */
-export const MODE_NAMES: Record<StudioPath, string> = { wan: "Wan 3.0", seedance: "Seedance 2.5", image: "Image", carousel: "Carousel" };
+export const MODE_NAMES: Record<StudioPath, string> = { wan: "Wan 3.0 Prime", seedance: "Seedance 2.5", image: "Image", carousel: "Carousel" };
 
 export const DOOR_COPY = {
   // §2.1
