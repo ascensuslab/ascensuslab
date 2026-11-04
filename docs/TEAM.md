@@ -7,7 +7,10 @@ characters first with team members". The slice log: `docs/changes/2026-11-04-tea
 ## The model
 - **The account = the owner's user id.** Nothing moves: every row keeps `user_id` = the account. A **member** is a new auth
   user, made by the owner, whose `profiles.account_id` is the owner's id (an owner's `account_id` is their own id).
-- **Roles:** Owner + Member (`account_members.role`). The owner manages the members and the **keys** (Fable, 2026-11-04:
+- **Roles:** Owner + Member (`account_members.role`). **TM1c (2026-11-04 evening): a seat's role is its members row's** — `requireActiveUser`,
+  the MCP token and the browser's team seed read it, so an owner SEAT (Daniel's `daniel`, Adam's `adam` once flipped by SQL) is an owner
+  everywhere: the Members box, the keys' writes, no cap; the box itself still makes members only and cannot cap or remove an owner seat
+  (`ownerFixed`) — an owner seat's role is set or taken by SQL on Daniel's word. An owner manages the members and the **keys** (Fable, 2026-11-04:
   `/api/account/keys`' POST / PATCH / DELETE answer a member 403 "Only the owner manages the account's keys."; the MCP's
   add_key / rename_key / activate_key / remove_key refuse a member's token in the same words; GET, the balances, list_keys
   and key_balance stay readable — a member's runs bill the active key). Billing and settings by role: TM2 / TM3. Members do

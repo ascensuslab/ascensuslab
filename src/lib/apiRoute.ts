@@ -136,12 +136,12 @@ async function assertActive(userId: string): Promise<Identity> {
   let who: Identity = { accountId: account, name: str(row.username), role: "owner", actorColumns: columns };
   if (account !== userId) {
     // a MEMBER: their row (removed → refused) and the account's own switch (the owner's account off → so are they)
-    let m: { display_name?: unknown; removed_at?: unknown } | null;
+    let m: { display_name?: unknown; removed_at?: unknown; role?: unknown } | null;
     let owner: { is_active?: unknown } | null;
     try {
       const admin = adminOf();
       const [mr, or] = await Promise.all([
-        admin.from("account_members").select("display_name, removed_at").eq("member_user_id", userId).eq("account_id", account).maybeSingle(),
+        admin.from("account_members").select("display_name, removed_at, role").eq("member_user_id", userId).eq("account_id", account).maybeSingle(),
         admin.from("profiles").select("is_active").eq("id", account).maybeSingle(),
       ]);
       if (mr.error) throw new Error(mr.error.message);
@@ -157,7 +157,8 @@ async function assertActive(userId: string): Promise<Identity> {
       activeSeen.delete(userId);
       throw new SessionRefusal(403, ACCOUNT_DEACTIVATED);
     }
-    who = { ...who, name: str(m?.display_name) ?? who.name, role: "member" };
+    // TM1c (2026-11-04): the seat's role is its members row's — an owner seat (Daniel's, Adam's) is an owner everywhere; no row → member
+    who = { ...who, name: str(m?.display_name) ?? who.name, role: m?.role === "owner" ? "owner" : "member" };
   }
   if (activeSeen.size > 1000) activeSeen.clear();
   activeSeen.set(userId, { at: Date.now(), who });

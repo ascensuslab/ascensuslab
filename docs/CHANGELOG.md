@@ -1,5 +1,12 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-04 22:0xZ — TM1c: a seat's role is its members row's — an owner seat is an owner everywhere (BACKEND)
+_Found at the end of TM1b's flip: TM1 tested "owner" as actor = account, so Daniel's `daniel` seat (role owner in `account_members`) got 403 from
+`/api/account/members` and no Members box. Now `requireActiveUser` and the MCP token read the row's `role`; the members route and Costs gate on
+the role alone; the cap already read the row (an owner seat is never capped); the keys' writes follow the role. The box still makes members only
+and cannot cap or remove an owner seat — an owner seat's role is set or taken by SQL (Adam's, once Daniel adds him). `docs/TEAM.md` "Roles".
+tsc 0 · lint 0 · team 103 (F repinned) · hardening 77 (G repinned) · workflows:routes 301 · mcp 127 · keys 108 · mcp:manage 225 · mcp:act 105 ·
+shell 120. Log: `docs/changes/2026-11-04-team-logins-tm1b.md` (the TM1c paragraph)._
 ## 2026-11-04 21:54Z — LIVE = 5611c03 (TM1b; run 41919685405 green — Vercel 21:51Z, the worker skipped; etag flipped 21:51:40Z; the four team SQL files APPLIED 21:51–21:53Z — 5 logins on @ascensuslab.com, the default, $wan_user gone, daniel an owner seat with his content moved in; sign-in 7/7 as agent@ascensuslab.com; the daniel seat reads the team's 8 characters / 342 pictures). Found: a second owner is not yet an owner to the routes / the UI (TM1 tests actor = account) → TM1c. Docs only.
 ## 2026-11-04 21:5xZ — TM1b: the team as Atlas does it — the `admin` account is the team, four logins at @ascensuslab.com (BACKEND)
 _Daniel (testing TM1): "like exactly how atlas does teams … one account is admin, but then other users will have their own logins … remove the

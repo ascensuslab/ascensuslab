@@ -479,7 +479,7 @@ section("F the Members box");
   const nsu = renderToStaticMarkup(h(View, { s: { ...base, data: { members: [], defaultCapUsd: 25, notSetUp: T.TEAM_COPY.notSetUp } }, meId: OWNER }));
   check("F phase-by not applied → the words name the file; nothing to add", nsu.includes("supabase/phase-by-team-accounts.sql") && !/data-member-add/.test(nsu));
   const costs = src("src/components/costs/CostsNext.tsx");
-  check("F Costs mounts the box for the OWNER only (desktop + phone), under Trend Hub", /const owner = team\.role === "owner" && team\.actor\.id === team\.account\.id \? team\.actor\.id : null;/.test(costs) &&
+  check("F Costs mounts the box for an OWNER only — the role, TM1c (desktop + phone), under Trend Hub", /const owner = team\.role === "owner" \? team\.actor\.id : null;/.test(costs) &&
     (costs.match(/\{owner !== null && <MembersBox /g) ?? []).length === 2 && costs.indexOf("<HubConnectBox hub={hub} />") < costs.indexOf("{owner !== null && <MembersBox meId={owner} />}"));
 }
 

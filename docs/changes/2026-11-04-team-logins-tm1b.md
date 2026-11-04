@@ -42,3 +42,10 @@ pictures (319 + 23), **8 characters — two pairs are daniel's old copies beside
 Daniel decides what to do with them (nothing is deleted by Fable)**; a second run changed nothing. Every refused run rolled back whole.
 The sign-in check 7/7 as agent@ascensuslab.com (21:51:44Z). Daniel's next clicks: Costs › Members → add adam, andrei, rhein (logins at
 @ascensuslab.com, passwords his); then Fable flips adam's role to owner by SQL on his word.
+
+**TM1c (2026-11-04 ~22:0xZ) — a seat's role is its members row's.** Found at the end of the flip: TM1 tested "owner" as actor = account,
+so the daniel seat (role owner in `account_members`) got 403 from `/api/account/members` and no Members box. Now `requireActiveUser`
+(`apiRoute.ts`) reads the row's `role`, the MCP token (`mcp/auth.ts`) likewise, the members route and `CostsNext` gate on the role alone;
+the cap already read the row (an owner seat is never capped); the keys' writes follow `user.role`. The box still makes members only and
+cannot cap / remove an owner seat (`ownerFixed`) — an owner seat's role is set or taken by SQL. `docs/TEAM.md` "Roles". Gates: tsc 0 ·
+lint 0 · team 103 (F repinned) · hardening · workflows:routes · mcp · keys · mcp:manage · mcp:act · shell — see the LIVE line.

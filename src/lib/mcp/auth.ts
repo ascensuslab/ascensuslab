@@ -159,15 +159,17 @@ export async function checkToken(raw: string, db?: SupabaseClient): Promise<Toke
   const p = profile as { is_active?: unknown; account_id?: unknown } | null;
   if (p && p.is_active === false) return { ok: false, reason: "inactive" };
   const accountId = actorColumns && typeof p?.account_id === "string" && p.account_id ? p.account_id.toLowerCase() : row.user_id;
+  let seatRole: "owner" | "member" = "owner";
   if (accountId !== row.user_id) {
-    // a member's token: removed (their row) or the account switched off → refused as inactive
+    // a seat's token: removed (their row) or the account switched off → refused as inactive; the role is the row's (TM1c)
     const [{ data: m, error: mErr }, { data: o, error: oErr }] = await Promise.all([
-      admin.from("account_members").select("removed_at").eq("member_user_id", row.user_id).eq("account_id", accountId).maybeSingle(),
+      admin.from("account_members").select("removed_at, role").eq("member_user_id", row.user_id).eq("account_id", accountId).maybeSingle(),
       admin.from("profiles").select("is_active").eq("id", accountId).maybeSingle(),
     ]);
     if (mErr) throw new Error(`account_members read: ${mErr.message}`);
     if (oErr) throw new Error(`profiles read: ${oErr.message}`);
     if (!o || (o as { is_active?: unknown }).is_active === false || (m as { removed_at?: unknown } | null)?.removed_at) return { ok: false, reason: "inactive" };
+    seatRole = (m as { role?: unknown } | null)?.role === "owner" ? "owner" : "member";
   }
   const info = toInfo(row);
   return {
@@ -176,7 +178,7 @@ export async function checkToken(raw: string, db?: SupabaseClient): Promise<Toke
       userId: accountId,
       actorId: row.user_id,
       actorColumns,
-      role: accountId === row.user_id ? "owner" : "member",
+      role: seatRole,
       tokenId: row.id,
       tokenName: row.name,
       capUsd: info.dailyUsdCap,

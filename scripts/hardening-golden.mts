@@ -387,7 +387,8 @@ section("G the members route (TM1, 2026-11-04 — docs/TEAM.md)");
       !CS.isMachineApiPath("/api/account/members"));
   const rs = src("src/app/api/account/members/route.ts");
   ok("G the route opens every method with requireActiveUser and the OWNER gate (a member → 403 in words)", /const \{ user, refusal \} = await requireActiveUser\(\);/.test(rs) &&
-    /if \(user\.role !== "owner" \|\| user\.actorId !== user\.id\) return \{ accountId: null, refused: answer\(\{ error: TEAM_COPY\.notOwner \}, 403\) \};/.test(rs) &&
+    /if \(user\.role !== "owner"\) return \{ accountId: null, refused: answer\(\{ error: TEAM_COPY\.notOwner \}, 403\) \};/.test(rs) && // TM1c: the role alone (an owner seat is an owner)
+   
     (rs.match(/const o = await owner\(\);/g) ?? []).length === 4);
 }
 

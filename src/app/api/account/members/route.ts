@@ -36,11 +36,11 @@ function refusal(err: unknown): NextResponse {
   return failed(err);
 }
 
-/** the gate: a session, and the account's OWNER (a member → 403 in words) */
+/** the gate: a session, and an OWNER of the account — the account itself or an owner seat (TM1c; a member → 403 in words) */
 async function owner(): Promise<{ accountId: string; refused: null } | { accountId: null; refused: NextResponse }> {
   const { user, refusal } = await requireActiveUser();
   if (!user) return { accountId: null, refused: refusal };
-  if (user.role !== "owner" || user.actorId !== user.id) return { accountId: null, refused: answer({ error: TEAM_COPY.notOwner }, 403) };
+  if (user.role !== "owner") return { accountId: null, refused: answer({ error: TEAM_COPY.notOwner }, 403) };
   return { accountId: user.id, refused: null };
 }
 

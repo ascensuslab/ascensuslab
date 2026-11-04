@@ -81,8 +81,8 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   21:51–21:53Z (03 and 04 each refused once or twice and were fixed — the profile's self-reference, the agency-name clash on "aria", the NOT NULL
   cap); daniel is an owner seat of the team, his content moved in (the team now has two Arias and two Elena/Valentines — his old copies;
   Daniel decides). **Found at the end: a second owner is not yet an owner to the routes / the UI** — `/api/account/members` answers the daniel
-  seat 403 and the Members box hides (TM1 tests "owner" as actor = account, not the members row's role) → **TM1c** next: the role from the
-  members row everywhere (the Members box, the keys' writes, the cap). NEXT for Daniel: Costs › Members as `admin` → add adam, andrei, rhein.
+  seat 403 and the Members box hides (TM1 tests "owner" as actor = account, not the members row's role) → **TM1c** (the role from the members row everywhere — `apiRoute`, the MCP token,
+  the members route, Costs; pushed ~22:05Z, see the LIVE line). NEXT for Daniel: Costs › Members as `admin` → add adam, andrei, rhein.
   **LB2 — references land in the Library, "Used in", the themed scrollbars (2026-11-04 21:4xZ; `docs/changes/2026-11-04-library-references-lb2.md`;
   Daniel, testing LB1: "add a random picture to the reference on anything. That should actually go to the library … you can go to the video
   that this thing was used in … the scroll on the left tab looks like the default browser thing").** Every picture added as an input anywhere
