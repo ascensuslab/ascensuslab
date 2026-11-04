@@ -155,6 +155,12 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
   display:flex;align-items:center;text-decoration:none;color:var(--m-ink);cursor:pointer;text-align:left}
 .hl-menu .rows>.dim{color:var(--m-mute)}
 .hl-menu .rows>a:hover,.hl-menu .rows>button:hover{background:var(--m-glass-2)}
+/* TM1e: the switch rows under the identity (personal / team) — the rows' recipe */
+.hl-menu .ws{display:flex;flex-direction:column;margin:-4px}
+.hl-menu .ws>button{appearance:none;border:0;background:transparent;font:inherit;height:32px;padding:0 8px;border-radius:5px;display:block;
+  color:var(--m-ink);cursor:pointer;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hl-menu .ws>button:hover:not(:disabled){background:var(--m-glass-2)}
+.hl-menu .ws>button:disabled{color:var(--m-mute);cursor:default}
 
 /* the palette frame (CHANGES §2 "Layout" / "Parts"; A2 fills the groups) */
 .hl-scrim{position:fixed;inset:0;z-index:30;background:var(--m-scrim);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
@@ -276,7 +282,7 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
 .hl-menu.phone .key .m{font-size:12px}
 .hl-menu.phone .hl-seg{height:32px}
 .hl-menu.phone .hl-seg button{font-size:13px}
-.hl-menu.phone .rows>a,.hl-menu.phone .rows>button{height:44px;border-radius:6px}
+.hl-menu.phone .rows>a,.hl-menu.phone .rows>button,.hl-menu.phone .ws>button{height:44px;border-radius:6px}
 
 /* the action bar (README "Bottom action bar") */
 .hl-abar{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;align-items:center;gap:8px;box-sizing:border-box;

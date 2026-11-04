@@ -30,6 +30,8 @@
 //      sections, two-line rows, stills at their real shapes, no selection, the Ask row as the list's last row with the
 //      typed text as its chip — mono for an id — the no-match line)
 //   F  the theme default (D3): theme.ts and the layout's boot script both fall back to light, in sync
+//   (TM1e, 2026-11-04 late — personal / team) the account menu's switch rows: one per OTHER workspace right under the identity
+//   (in personal the team, in the team "<person> · personal"), desktop (C) and the phone's popover (E); none for a solo person
 //   npm run shell:golden        exit 0 = N/N OK; otherwise the failures, exit 1
 import { readFileSync } from "node:fs";
 import { createElement as h, type ReactElement } from "react";
@@ -90,6 +92,8 @@ function check(name: string, got: unknown, want: unknown) {
   }
 }
 const count = (html: string, needle: string) => html.split(needle).length - 1;
+/** TM1e: a team's account id (the switch rows' data-switch-to) */
+const TEAM_ID = "55555555-5555-4555-8555-555555555555";
 /** the visible text of a render (tags out, entities back) */
 const text = (html: string) =>
   html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
@@ -186,6 +190,28 @@ const tabsOf = (html: string) =>
     /<div class="id"><b data-team-line="">Mia K\. · Daniel<\/b><span data-team-role="true">Member<\/span><\/div>/.test(team), count(team, "mia@clients"), /<span class="av" aria-hidden="true">M<\/span>/.test(team),
   ], [true, 0, true]);
   check("menu (TM1): an individual account renders no team line", [count(menu, "data-team"), count(nokey, "data-team")], [0, 0]);
+  // TM1e (2026-11-04 late — personal / team): one switch row per OTHER workspace, right under the identity (team.ts switchRowsOf
+  // makes the list); the menus above carry none — a solo person's menu is byte for byte as before
+  const me = { name: "daniel", email: "daniel@ascensuslab.com", spend: "$—", keyLast4: "f3a1", themePref: "light" };
+  const inPersonal = render("menu personal + a team (TM1e)", MenuView, { ...me, switches: [{ to: TEAM_ID, label: "Ascensus Lab · team" }] });
+  const inTeam = render("menu in the team (TM1e)", MenuView, { ...me, team: { line: "Daniel · Ascensus Lab", role: "Owner" }, switches: [{ to: "personal", label: "Daniel · personal" }] });
+  check("menu (TM1e): in personal → one row \"Ascensus Lab · team\" (data-switch-to = the team's id) right under the identity, before This week; the e-mail line as before", [
+    /<span>daniel@ascensuslab\.com<\/span><\/div><\/div><div class="ws" role="group" aria-label="Switch account"><button type="button" data-switch-to="55555555-5555-4555-8555-555555555555">Ascensus Lab · team<\/button><\/div><a class="spend"/.test(inPersonal),
+    count(inPersonal, "data-switch-to"), count(inPersonal, "data-team"),
+  ], [true, 1, 0]);
+  check("menu (TM1e): in the team → the team line + the role, then \"Daniel · personal\" (data-switch-to=\"personal\")", [
+    /<b data-team-line="">Daniel · Ascensus Lab<\/b><span data-team-role="true">Owner<\/span><\/div><\/div><div class="ws" role="group" aria-label="Switch account"><button type="button" data-switch-to="personal">Daniel · personal<\/button><\/div><a class="spend"/.test(inTeam),
+    text(inTeam).startsWith("DDaniel · Ascensus LabOwnerDaniel · personalThis week"),
+  ], [true, true]);
+  const soloEmpty = render("menu solo, empty switches (TM1e)", MenuView, { ...me, switches: [] });
+  check("menu (TM1e): a solo person (no switches, or an empty list) → no row, no group", [count(menu, "data-switch-to"), count(menu, 'class="ws"'), count(nokey, 'class="ws"'), count(soloEmpty, 'class="ws"')], [0, 0, 0, 0]);
+  const busy = render("menu switching (TM1e)", MenuView, { ...me, switches: [{ to: TEAM_ID, label: "Ascensus Lab · team" }, { to: "personal", label: "Daniel · personal" }], switching: TEAM_ID });
+  check("menu (TM1e): a switch in flight → every row off, the clicked one busy", [count(busy, 'disabled=""'), /data-switch-to="55555555-5555-4555-8555-555555555555" disabled="" aria-busy="true"/.test(busy), count(busy, "aria-busy")], [2, true, 1]);
+  const hcss = readFileSync("src/app/hairline.css", "utf8");
+  check("menu (TM1e): the rows' CSS beside the menu's rows (32 px; the phone's 44 px)", [
+    hcss.includes(".hl-menu .ws{display:flex;flex-direction:column;margin:-4px}"), /\.hl-menu \.ws>button\{[^}]*height:32px/.test(hcss),
+    hcss.includes(".hl-menu.phone .rows>a,.hl-menu.phone .rows>button,.hl-menu.phone .ws>button{height:44px;border-radius:6px}"),
+  ], [true, true, true]);
 }
 
 // ── D · the palette ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -336,6 +362,14 @@ const GROUPS: Group[] = [
     /^<button type="button" class="hl-popm-scrim" aria-label="Close the menu"><\/button><section class="hl-popm hl-pop" aria-label="Account"><div class="hl-menu phone"/.test(pm),
     text(pm),
   ], [true, "Ddanieldaniel@clients.realstagram.aiThis week$98.83Atlas key····f3a1$16.34SystemLightDarkLibraryCostsConnectSign out"]);
+  // TM1e (2026-11-04 late): the same switch rows in the phone's popover (one markup — MenuBody); none for a solo person
+  const pmP = render("phone menu personal + a team (TM1e)", MenuView, { phone: true, name: "daniel", email: "daniel@ascensuslab.com", spend: "$—", keyLast4: "f3a1", themePref: "light", switches: [{ to: TEAM_ID, label: "Ascensus Lab · team" }] });
+  const pmT = render("phone menu in the team (TM1e)", MenuView, { phone: true, name: "daniel", email: "daniel@ascensuslab.com", spend: "$—", keyLast4: "f3a1", themePref: "light", team: { line: "Daniel · Ascensus Lab", role: "Owner" }, switches: [{ to: "personal", label: "Daniel · personal" }] });
+  check("phone menu (TM1e): personal → the team's row, in the team → \"Daniel · personal\", under the identity in the popover; none in the solo popover", [
+    /<div class="hl-menu phone"[\s\S]*?<\/div><\/div><div class="ws" role="group" aria-label="Switch account"><button type="button" data-switch-to="55555555-5555-4555-8555-555555555555">Ascensus Lab · team<\/button><\/div><a class="spend"/.test(pmP),
+    /<span data-team-role="true">Owner<\/span><\/div><\/div><div class="ws" role="group" aria-label="Switch account"><button type="button" data-switch-to="personal">Daniel · personal<\/button><\/div>/.test(pmT),
+    count(pm, "data-switch-to"),
+  ], [true, true, 0]);
   check("phone menu: Library → /library, before Costs; none in the desktop menu (LB1)", [
     /<div class="rows"><a href="\/library">Library<\/a><a href="\/credits">Costs<\/a>/.test(pm),
     /href="\/library"/.test(render("menu desktop (LB1)", MenuView, { name: "daniel", email: null, spend: "$—", keyLast4: "f3a1", themePref: "light" })),

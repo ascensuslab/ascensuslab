@@ -86,8 +86,14 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   thing, that shouldnt be a thing, why is there a password too? adding members shoudl only be possible internally for now")**: the Add form
   and the password gone from the box, POST → 403 in words; the three seats made internally (adam owner, andrei · rhein members at $25) with
   passwords generated in Postgres → `opus5-changes/2026-11-04-team-logins/SEATS.txt` (600; Daniel hands them over, then deletes the file).
-  The team: admin · Daniel · Adam owners, Andrei · Rhein members. NEXT for Daniel: hand over the three passwords; his word on the two duplicate
-  characters (Aria / Aria, elena/valentine / Elena/Valentine). NEXT for Daniel: Costs › Members as `admin` → add adam, andrei, rhein.
+  The team: admin · Daniel · Adam owners, Andrei · Rhein members. NEXT for Daniel: hand over the three passwords.
+  **TM1e (Daniel, late: "we need personal/team is seperate thing … a team is like a new account and then other people can join" → "admin
+  account has all this content, but then on team account it should be fresh … ONLY TRENDING HUB is still there")** — IN FLIGHT
+  (`docs/changes/2026-11-04-team-switch-tm1e.md`): the team = its own EMPTY account (`05-the-team-account.sql` **APPLIED 22:45Z** on Daniel's "apply"), the four seats move onto it, `admin` is Daniel's own again (the two duplicate characters are then his
+  personal matter); the switch slice built: the seed's workspaces, `POST /api/account/switch`, the menu rows ("Daniel · personal" / "Ascensus Lab · team"),
+  the Members box only in a team, a team's self row not a person; walk 13/13 on production data (daniel, both sides) — pushed ~00:1xZ 11-05, see the
+  LIVE line. Daniel asked for the Atlas Cloud / RunPod docs check: Atlas = personal + separate team accounts with their own balance, roles on
+  invite links, a dropdown switcher (ours now); RunPod = convert-personal-into-team (TM1b's wrong half). NEXT for Daniel: Costs › Members as `admin` → add adam, andrei, rhein.
   **LB2 — references land in the Library, "Used in", the themed scrollbars (2026-11-04 21:4xZ; `docs/changes/2026-11-04-library-references-lb2.md`;
   Daniel, testing LB1: "add a random picture to the reference on anything. That should actually go to the library … you can go to the video
   that this thing was used in … the scroll on the left tab looks like the default browser thing").** Every picture added as an input anywhere

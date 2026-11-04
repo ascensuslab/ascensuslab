@@ -11,6 +11,8 @@
 //   saverName(…)        "Saved by X" on the Saved page: the saver's name in team mode, else null; shown only once the
 //                       item is opened (savedMetaOf — the lightbox's meta line; saverRowOf — the Saved rows), never on a tile
 //   readMemberInput     the Members box's "Add a member" form, checked (the same rules as create_member's)
+//   switchRowsOf(seed)  TM1e (2026-11-04 late — personal / team): the account menu's rows, one per OTHER workspace the person
+//                       can act for ("Ascensus Lab · team" in personal, "Daniel · personal" in the team) — none for a solo person
 import { CLIENT_EMAIL_DOMAIN } from "@/lib/auth";
 
 /** the file that makes the team model (its words in the Members box until it is applied) */
@@ -22,6 +24,22 @@ export const isTeamRole = (v: unknown): v is TeamRole => v === "owner" || v === 
 
 /** a person as the UI names them */
 export type TeamPerson = { id: string; name: string };
+
+/** TM1e: a team the person holds a live seat on (account_members: member_user_id = the person, account_id = the team ≠ the
+ *  person, removed_at null) — its name is the team account's own self row's display_name ("Ascensus Lab") */
+export type TeamWorkspace = { id: string; name: string; role: TeamRole };
+
+/** TM1e (2026-11-04 late — Daniel: "personal/team is seperate thing, so like a team is like a new account and then other
+ *  people can join"): where the person can act — their PERSONAL account (their own id) and each team they are a seat on;
+ *  `current` = the account acted for (profiles.account_id). POST /api/account/switch moves between them. */
+export type TeamWorkspaces = {
+  /** the person themself (their own account — the id is the person's) */
+  personal: TeamPerson;
+  /** the person's live seats on other accounts (the teams) */
+  teams: TeamWorkspace[];
+  /** the account acted for right now: the person's own id (personal) or a team's */
+  current: string;
+};
 
 /** what the (app) layout seeds into AppShell → useTeam() */
 export type TeamSeed = {
@@ -35,12 +53,14 @@ export type TeamSeed = {
   actor: TeamPerson;
   /** the account's live people (the owner first), id → name for the "Saved by" chips */
   people: TeamPerson[];
+  /** TM1e: the person's workspaces — personal + their teams (the account menu's switch rows) */
+  workspaces: TeamWorkspaces;
 };
 
 /** an individual account (no members, or phase-by not applied): the person is the owner of their own account */
 export function soloSeed(id: string, name: string): TeamSeed {
   const me = { id, name };
-  return { mode: false, role: "owner", account: me, actor: me, people: [me] };
+  return { mode: false, role: "owner", account: me, actor: me, people: [me], workspaces: { personal: me, teams: [], current: id } };
 }
 
 /** the one rule (Daniel, 2026-11-04: "this only will show up if there is actually a team, not an individual") */
@@ -130,6 +150,20 @@ export const TEAM_COPY = {
   /** "Saved by Daniel · 4 Nov" (the name and the date as saverRowOf makes them) */
   savedBy: (nameAndDate: string) => `Saved by ${nameAndDate}`,
   savedByRow: "Saved by",
+  // TM1e (2026-11-04 late): personal / team — the account menu's switch rows and POST /api/account/switch's words
+  personalWord: "personal",
+  teamWord: "team",
+  /** a switch row: "Ascensus Lab · team" / "Daniel · personal" */
+  switchRow: (name: string, kind: string) => `${name} · ${kind}`,
+  /** the switch rows' group (its accessible name) */
+  switchGroup: "Switch account",
+  /** a team without a self row's name (never on production — every account has its self row) */
+  unnamedTeam: "Team",
+  notOnTeam: "You are not on that team.",
+  teamOff: "That team is switched off.",
+  badSwitch: "Which account? Send personal or a team's id.",
+  couldNotSwitch: "Could not switch",
+  switched: (name: string) => `Now in ${name}`,
 } as const;
 
 /** the code a capped member's refusal carries (402) */
@@ -183,6 +217,20 @@ export function memberRefusalOf(message: string): { status: 400 | 403 | 409; err
 /** a MEMBER acting (the keys' writes refuse them): the role says member, or the person is not the account */
 export const isMemberActor = (who: { role?: TeamRole | null; actorId?: string | null; id?: string; userId?: string } | null | undefined): boolean =>
   !!who && (who.role === "member" || (!!who.actorId && who.actorId !== (who.id ?? who.userId)));
+
+/** TM1e: the account menu's switch rows — one per workspace OTHER than the current one: in personal, each team
+ *  ("Ascensus Lab · team", `to` = the team's id); in a team, the person's own account ("Daniel · personal", `to` =
+ *  "personal") and any other team. A solo person (no teams, acting for themself): none. */
+export type SwitchRow = { to: string; label: string };
+export function switchRowsOf(seed: Pick<TeamSeed, "workspaces">): SwitchRow[] {
+  const w = seed.workspaces;
+  if (!w) return [];
+  const label = (name: string, kind: string) => (name ? TEAM_COPY.switchRow(name, kind) : kind);
+  const rows: SwitchRow[] = [];
+  if (w.current !== w.personal.id) rows.push({ to: "personal", label: label(w.personal.name, TEAM_COPY.personalWord) });
+  for (const t of w.teams) if (t.id !== w.current && t.id !== w.personal.id) rows.push({ to: t.id, label: label(t.name, TEAM_COPY.teamWord) });
+  return rows;
+}
 
 /** "Owner" / "Member" */
 export const roleWord = (r: TeamRole): string => (r === "owner" ? TEAM_COPY.owner : TEAM_COPY.member);

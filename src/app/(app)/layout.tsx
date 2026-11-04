@@ -77,10 +77,17 @@ async function readTeam(accountId: string, actor: { id: string; name: string; ro
   }
 }
 
-/** an owner's seed read before the profile answered (no name yet): the person's own name where the rows gave none */
+/** an owner's seed read before the profile answered (no name yet): the person's own name where the rows gave none (TM1e:
+ *  the workspaces' personal entry too) */
 function namedSeed(seed: TeamSeed, name: string): TeamSeed {
   const fill = (p: { id: string; name: string }) => (p.name ? p : { ...p, name });
-  return { ...seed, actor: fill(seed.actor), account: seed.account.id === seed.actor.id ? fill(seed.account) : seed.account, people: seed.people.map((p) => (p.id === seed.actor.id ? fill(p) : p)) };
+  return {
+    ...seed,
+    actor: fill(seed.actor),
+    account: seed.account.id === seed.actor.id ? fill(seed.account) : seed.account,
+    people: seed.people.map((p) => (p.id === seed.actor.id ? fill(p) : p)),
+    workspaces: { ...seed.workspaces, personal: fill(seed.workspaces.personal) },
+  };
 }
 
 const PICTURE_RE = /\.(png|jpe?g|webp|avif)(?:[?#]|$)/i;

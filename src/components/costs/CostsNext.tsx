@@ -185,9 +185,10 @@ function UsdCosts() {
   // TH2: the Trend Hub box's state + the sign-in's notice, held here so the desktop / phone switch keeps them
   const hub = useHubBox();
   // TM1: the Members box — an OWNER only (a member never sees it; the route refuses them too). TM1c: the role is the seat's
-  // (its members row) — an owner seat sees the box like the account itself
+  // (its members row) — an owner seat sees the box like the account itself. TM1e: only IN A TEAM (team mode — in a personal
+  // account the person is the owner of themself and the box would show empty)
   const team = useTeam();
-  const owner = team.role === "owner" ? team.actor.id : null;
+  const owner = team.mode && team.role === "owner" ? team.actor.id : null;
   const v = useMemo(() => (ledger ? costsView(ledger, range, now, balance, { barMax: phone ? 130 : 170 }) : null), [ledger, range, now, balance, phone]);
   const amb = useMemo(() => (ledger ?? []).find((r) => r.thumb)?.thumb ?? null, [ledger]);
   const [ambFixed, setAmbFixed] = useState<string | null>(null);

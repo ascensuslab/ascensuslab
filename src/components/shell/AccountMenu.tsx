@@ -12,8 +12,13 @@
 // TM1 (2026-11-04 — docs/TEAM.md): in TEAM MODE (useTeam().mode — ≥ 2 people on the account) the identity reads
 // "<person> · <account>" (the owner: their name alone) and the role (Owner / Member) under it, in place of the e-mail; an
 // individual account looks exactly as before.
+// TM1e (2026-11-04 late — personal / team, docs/TEAM.md "Personal and team"): under the identity, one row per OTHER workspace
+// the person can act for (team.ts switchRowsOf — in personal each team "Ascensus Lab · team", in a team "Daniel · personal";
+// `data-switch-to` = the team's id / "personal"); none for a solo person. A click → POST /api/account/switch → on ok a full
+// reload to /feed (window.location.assign — the keys, the Realtime filters and the team are seeded again by the layout; never
+// re-seeded in place); a refusal → a toast in its words. Desktop and phone: the same markup (MenuBody).
 
-import { useEffect, useRef, type Ref } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { initialOf, openAtlasKeyDialog, useKeyMeta } from "@/components/shell/KeyMeta";
@@ -24,7 +29,8 @@ import { useTheme, type ThemePref } from "@/lib/theme";
 import { useCredits } from "@/lib/useCredits";
 import { useSpend } from "@/lib/useSpend";
 import { balanceText, balanceTitle, loadAtlasBalancesIfStale, useAtlasBalances } from "@/lib/useAtlasBalances";
-import { teamLineOf } from "@/lib/team";
+import { toast } from "@/components/ui/feedback";
+import { TEAM_COPY, switchRowsOf, teamLineOf, type SwitchRow } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
 
 /** The menu's strings (CHANGES §1 "Copy (strip)"; Connect and the theme seg from the U0 brief). The key row says
@@ -75,6 +81,12 @@ export type MenuViewProps = {
   /** TM1: team mode's identity — "<person> · <account>" and the role (null / absent = an individual account: the name and
    *  the e-mail as before) */
   team?: { line: string; role: string } | null;
+  /** TM1e: the switch rows (team.ts switchRowsOf — one per OTHER workspace); empty / absent = none (a solo person) */
+  switches?: readonly SwitchRow[];
+  /** TM1e: a switch row clicked → its `to` ("personal" or the team's id) */
+  onSwitch?: (to: string) => void;
+  /** TM1e: the row whose switch is in flight (every row off meanwhile); null / absent = none */
+  switching?: string | null;
   /** the phone's popover (U0 phone follow-up — the phone CHANGES §1 "Account popover"): the same contents at phone
    *  sizes (avatar 36, the spend row 44, the key line 13, rows 44) in the PopoverMenu at right 8 / top 50, 300 wide,
    *  over a transparent scrim (a tap anywhere else closes it) */
@@ -94,7 +106,7 @@ export function MenuView({ phone = false, ...props }: MenuViewProps) {
 /** The phone popover's own string (the scrim's accessible name, P-Feed.dc.html). */
 export const MENU_PHONE_COPY = { close: "Close the menu" } as const;
 
-function MenuBody({ name, email, team = null, spend, keyLast4, keyId, keyTitle, balance, themePref, onTheme, onKey, onSignOut, onClose, menuRef, className, library = false }: Omit<MenuViewProps, "phone"> & { className: string; library?: boolean }) {
+function MenuBody({ name, email, team = null, switches = [], onSwitch, switching = null, spend, keyLast4, keyId, keyTitle, balance, themePref, onTheme, onKey, onSignOut, onClose, menuRef, className, library = false }: Omit<MenuViewProps, "phone"> & { className: string; library?: boolean }) {
   const usd = BILLING_MODE === "usd";
   return (
     <div ref={menuRef} className={className} role="dialog" aria-label="Account">
@@ -105,6 +117,15 @@ function MenuBody({ name, email, team = null, spend, keyLast4, keyId, keyTitle, 
           {team ? <span data-team-role>{team.role}</span> : email && email !== name && <span>{email}</span>}
         </div>
       </div>
+      {switches.length > 0 && (
+        <div className="ws" role="group" aria-label={TEAM_COPY.switchGroup}>
+          {switches.map((s) => (
+            <button key={s.to} type="button" data-switch-to={s.to} disabled={!!switching} aria-busy={switching === s.to || undefined} onClick={() => onSwitch?.(s.to)}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+      )}
       <Link href="/credits" className="spend" onClick={onClose}>
         <span className="l">{usd ? MENU_COPY.week : MENU_COPY.credits}</span>
         {spend ? <b>{spend}</b> : null}
@@ -165,7 +186,11 @@ export default function AccountMenu({ name, email, onClose, phone = false }: {
 }) {
   const router = useRouter();
   const theme = useTheme();
-  const team = teamLineOf(useTeam());
+  const seed = useTeam();
+  const team = teamLineOf(seed);
+  // TM1e: the other workspaces (personal / the teams) and the one being switched to
+  const switches = switchRowsOf(seed);
+  const [switching, setSwitching] = useState<string | null>(null);
   const { meta } = useKeyMeta();
   const spend = useSpend();
   const { credits } = useCredits();
@@ -196,6 +221,27 @@ export default function AccountMenu({ name, email, onClose, phone = false }: {
     };
   }, [onClose]);
 
+  // TM1e: POST /api/account/switch → a full reload on ok (the layout seeds the new account: keys, Realtime, team); a refusal → its words
+  async function switchTo(to: string) {
+    if (switching) return;
+    setSwitching(to);
+    let words: string | null = null;
+    try {
+      const r = await fetch("/api/account/switch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account: to }) });
+      const j = (await r.json().catch(() => null)) as { ok?: boolean; error?: string; account?: { name?: string } } | null;
+      if (r.ok && j?.ok) {
+        toast({ kind: "ok", title: TEAM_COPY.switched(j.account?.name || (to === "personal" ? TEAM_COPY.personalWord : TEAM_COPY.teamWord)) });
+        window.location.assign("/feed");
+        return;
+      }
+      words = j?.error || `${TEAM_COPY.couldNotSwitch} (${r.status})`;
+    } catch (e) {
+      words = `${TEAM_COPY.couldNotSwitch}: ${e instanceof Error ? e.message : String(e)}`;
+    }
+    setSwitching(null);
+    toast({ kind: "err", title: words });
+  }
+
   async function signOut() {
     await createClient().auth.signOut();
     router.push("/login");
@@ -213,6 +259,9 @@ export default function AccountMenu({ name, email, onClose, phone = false }: {
       name={name}
       email={email}
       team={team}
+      switches={switches}
+      switching={switching}
+      onSwitch={(to) => void switchTo(to)}
       spend={spendText}
       keyLast4={meta === null ? undefined : (meta.active?.last4 ?? null)}
       keyId={meta?.active?.id}

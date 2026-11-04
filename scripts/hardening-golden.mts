@@ -18,7 +18,9 @@
 //      with requireActiveUser (none still calls requireUser + unauthorized); trimServer's -protocol_whitelist
 //   F  next.config: the security headers on every path, the tracing entries (/api/reviews …)
 //   G  (TM1, 2026-11-04) the members route: no session → 401 on every method; a write from another site refused (not a
-//      machine path); every method opens with requireActiveUser + the owner gate
+//      machine path); every method opens with requireActiveUser + the owner gate. TM1e (2026-11-04 late): the switch route
+//      (POST /api/account/switch) the same way — 401 without a session, a write from another site refused, requireActiveUser
+//      first, POST its only method
 //   npx tsx scripts/hardening-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -390,6 +392,22 @@ section("G the members route (TM1, 2026-11-04 — docs/TEAM.md)");
     /if \(user\.role !== "owner"\) return \{ accountId: null, refused: answer\(\{ error: TEAM_COPY\.notOwner \}, 403\) \};/.test(rs) && // TM1c: the role alone (an owner seat is an owner)
    
     (rs.match(/const o = await owner\(\);/g) ?? []).length === 4);
+
+  // TM1e (2026-11-04 late — personal / team): POST /api/account/switch writes the person's profiles.account_id
+  AR.setSessionDeps({ claims: async () => null, admin: () => ({}) as SupabaseClient });
+  const SW = await import("@/app/api/account/switch/route");
+  const sw = await SW.POST(new NextRequest("http://localhost/api/account/switch", { method: "POST", body: JSON.stringify({ account: "personal" }), headers: { "content-type": "application/json" } }));
+  ok("G POST /api/account/switch without a session → 401", sw.status === 401, sw.status);
+  AR.setSessionDeps(null);
+  const rw = (method: string, origin: string | null) => CS.crossSiteRefusal({ method, pathname: "/api/account/switch", origin, secFetchSite: null, allowed: PROD });
+  ok("G a switch from another site (a foreign Origin, storage.*) → refused; from the app → taken; it is not a machine path",
+    rw("POST", "https://evil.example") === CS.CROSS_SITE_REFUSED && rw("POST", "https://storage.realstagram.ai") === CS.CROSS_SITE_REFUSED && rw("POST", "https://www.realstagram.ai") === null &&
+      !CS.isMachineApiPath("/api/account/switch"));
+  const ss = src("src/app/api/account/switch/route.ts");
+  const methods = Object.entries(SW).filter(([, v]) => typeof v === "function").map(([k]) => k);
+  ok("G the switch route: POST its only method (GET … → Next's 405), opened with requireActiveUser before the body is read",
+    eq(methods, ["POST"]) && /export async function POST\(req: NextRequest\) \{\n  const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;/.test(ss) &&
+      ss.indexOf("requireActiveUser()") < ss.indexOf("req.json()"), methods);
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════

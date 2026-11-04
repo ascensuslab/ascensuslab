@@ -1,5 +1,18 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-05 00:0xZ — TM1e: personal / team — the team is its own empty account, people switch into it (BACKEND)
+_Daniel (late 11-04): "we need personal/team is seperate thing, so like a team is like a new account and then other people can join" → "admin
+account has all this content, but then on team account it should be fresh without any characters any references and anything ONLY TRENDING HUB
+is still there". The Atlas model proper (checked against Atlas Cloud's and RunPod's docs on his ask): every login is a PERSONAL account (`admin` =
+Daniel's with everything); a TEAM is its own account — `team@ascensuslab.com`, username "team", self row "Ascensus Lab", nobody signs in as it,
+NO content (`supabase/team-2026-11/05-the-team-account.sql`, APPLIED 2026-11-04 22:45Z on "apply"); the four seats moved onto it (daniel · adam
+owners, andrei · rhein members); the Trending Hub is the global store. The switch reuses TM1's mechanism (`profiles.account_id` = the account
+acted for): the seed carries the person's workspaces, `POST /api/account/switch` updates it and drops the 10 s session cache entry, the account
+menu shows one row per other workspace — "Daniel · personal" in the team, "Ascensus Lab · team" in personal — and a full reload re-seeds
+everything; Costs › Members only in a team; a team's own self row is its name, not a person (`teamStore.peopleOf`); the browser seed reads a
+seat's role from its row (a TM1c gap). Per person, not per device; an MCP token acts on whichever side the person is on. `docs/TEAM.md`
+"Personal and team". tsc 0 · lint 0 · team 126 · shell 126 · hardening 80 · mcp:notes 92 tools · wan 7/7 · build clean · walk 13/13 (daniel on
+production data, both sides, desktop + phone, 0 console errors). Log: `docs/changes/2026-11-04-team-switch-tm1e.md`._
 ## 2026-11-04 22:19Z — LIVE = 97c848b (TM1d; run 41923698303 green — Vercel, the worker skipped; etag flipped 22:17:33Z; check 7/7; the daniel seat lists admin · Daniel · Adam owners, Rhein · Andrei members; POST /api/account/members → 403 "Members are added internally for now."). Docs only.
 ## 2026-11-04 22:2xZ — TM1d: no Add in the product — members are added internally; the three seats made (BACKEND)
 _Daniel, seeing the box: "i still see the add a member thing, that shouldnt be a thing, why is there a password too? adding members shoudl only be

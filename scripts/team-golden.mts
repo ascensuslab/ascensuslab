@@ -24,6 +24,11 @@
 //      refuse a member's token the same way (list / balance stay); the owner as before
 //   J  the migration: phase-by's header, one transaction, idempotent, the policies by name, acting_account_id, create_member
 //      (modelled on create_client: its checks, service_role only), claim_spend's widened lookup; the rollback keeps the data
+//   L  (TM1e, 2026-11-04 late) personal / team: the seed's workspaces (a person on one team — in personal and in the team —,
+//      a member, a solo person, a removed seat, a failed read), a seat's role from its row (TM1c's browser half), the menu's
+//      switch rows (switchRowsOf); POST /api/account/switch through the fake session: personal → the own id written, a team
+//      the person is on → its id, idempotent, a foreign id / a removed seat → 403 in words and nothing written, the team's
+//      account off → 403, a bad body → 400, before phase-by → 503, the answer's shape, the identity forgotten (forgetSession)
 //   npm run team:golden        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -237,7 +242,11 @@ const T = await import("@/lib/team");
   check("B saverName: the name in team mode only; an unknown id or no saved_by → null",
     T.saverName(true, MEMBER, people) === "Mia K." && T.saverName(false, MEMBER, people) === null && T.saverName(true, OTHER, people) === null && T.saverName(true, null, people) === null &&
       T.TEAM_COPY.savedBy("Mia K. · 4 Nov") === "Saved by Mia K. · 4 Nov");
-  check("B soloSeed: one person, not a team, the owner of their own account", eq(T.soloSeed(OWNER, "daniel"), { mode: false, role: "owner", account: { id: OWNER, name: "daniel" }, actor: { id: OWNER, name: "daniel" }, people: [{ id: OWNER, name: "daniel" }] }));
+  // TM1e REPIN: the seed carries the person's workspaces (a solo person: personal only, no teams, acting for themself)
+  check("B soloSeed: one person, not a team, the owner of their own account; workspaces = personal alone (TM1e)", eq(T.soloSeed(OWNER, "daniel"), {
+    mode: false, role: "owner", account: { id: OWNER, name: "daniel" }, actor: { id: OWNER, name: "daniel" }, people: [{ id: OWNER, name: "daniel" }],
+    workspaces: { personal: { id: OWNER, name: "daniel" }, teams: [], current: OWNER },
+  }), T.soloSeed(OWNER, "daniel"));
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -473,7 +482,8 @@ section("F the Members box");
   const nsu = renderToStaticMarkup(h(View, { s: { ...base, data: { members: [], defaultCapUsd: 25, notSetUp: T.TEAM_COPY.notSetUp } }, meId: OWNER }));
   check("F phase-by not applied → the words name the file; nothing to add", nsu.includes("supabase/phase-by-team-accounts.sql") && !/data-member-add/.test(nsu));
   const costs = src("src/components/costs/CostsNext.tsx");
-  check("F Costs mounts the box for an OWNER only — the role, TM1c (desktop + phone), under Trend Hub", /const owner = team\.role === "owner" \? team\.actor\.id : null;/.test(costs) &&
+  // TM1e REPIN: the box mounts only IN A TEAM (team mode) — in a personal account the person is the owner of themself
+  check("F Costs mounts the box for an OWNER in a TEAM only — team mode + the role (TM1c, TM1e), desktop + phone, under Trend Hub", /const owner = team\.mode && team\.role === "owner" \? team\.actor\.id : null;/.test(costs) &&
     (costs.match(/\{owner !== null && <MembersBox /g) ?? []).length === 2 && costs.indexOf("<HubConnectBox hub={hub} />") < costs.indexOf("{owner !== null && <MembersBox meId={owner} />}"));
 }
 
@@ -618,6 +628,7 @@ section("I the actor-site gate");
   const LISTED = [
     "src/app/api/account/api-tokens/route.ts",
     "src/app/api/account/members/route.ts",
+    "src/app/api/account/switch/route.ts", // TM1e REPIN: the switch writes the PERSON's profiles.account_id
     "src/app/api/agency/connection/route.ts",
     "src/app/api/agency/oauth/callback/route.ts",
     "src/app/api/agency/oauth/disconnect/route.ts",
@@ -664,6 +675,144 @@ section("I the actor-site gate");
   const U = await import("@/lib/useUser");
   U.seedAccount(MEMBER, OWNER);
   check("I accountIdOf: the seeded person → the account; anyone else → their own id", U.accountIdOf(MEMBER) === OWNER && U.accountIdOf(OTHER) === OTHER);
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+section("L personal / team (TM1e, 2026-11-04 late)");
+{
+  const TS = await import("@/lib/teamStore");
+  const { NextRequest } = await import("next/server");
+  const SW = await import("@/app/api/account/switch/route");
+  const TEAM = "55555555-5555-4555-8555-555555555555";
+  const seat = (account: string, id: string, role: string, name: string, at: string, removed: string | null = null): Obj =>
+    ({ account_id: account, member_user_id: id, role, display_name: name, daily_cap_usd: 25, added_at: at, removed_at: removed });
+  // the production shape after 05: the team is its own account (its self row "Ascensus Lab"); Daniel an owner seat, Mia a member
+  // seat; OTHER another account Daniel is not on; ELSE a solo person
+  const members = (over: { dan?: Partial<Obj> } = {}): Obj[] => [
+    seat(TEAM, TEAM, "owner", "Ascensus Lab", "2026-11-04T22:45:00Z"),
+    { ...seat(TEAM, OWNER, "owner", "Daniel", "2026-11-04T22:45:01Z"), ...(over.dan ?? {}) },
+    seat(TEAM, MEMBER, "member", "Mia K.", "2026-11-04T22:45:02Z"),
+    seat(OTHER, OTHER, "owner", "Other", "2026-11-01T00:00:00Z"),
+    seat(ELSE, ELSE, "owner", "Else", "2026-11-01T00:00:00Z"),
+  ];
+  const profiles = (danActsFor: string, over: Obj[] = []): Obj[] => [
+    { id: OWNER, is_active: true, username: "daniel", account_id: danActsFor },
+    { id: TEAM, is_active: true, username: "team", account_id: TEAM },
+    { id: MEMBER, is_active: true, username: "mia", account_id: TEAM },
+    { id: OTHER, is_active: true, username: "other", account_id: OTHER },
+    { id: ELSE, is_active: true, username: "else", account_id: ELSE },
+    ...over,
+  ];
+
+  // ── the seed's workspaces ──
+  let m = memDb({ account_members: members() });
+  const personal = await TS.readTeamSeed(m.db, OWNER, { id: OWNER, name: "daniel", role: "owner" });
+  check("L the seed in PERSONAL (a person on one team): an individual account (no team mode, owner of self), workspaces = personal + the team named by its self row, current = the own id",
+    eq(personal, {
+      mode: false, role: "owner", account: { id: OWNER, name: "daniel" }, actor: { id: OWNER, name: "daniel" }, people: [{ id: OWNER, name: "daniel" }],
+      workspaces: { personal: { id: OWNER, name: "daniel" }, teams: [{ id: TEAM, name: "Ascensus Lab", role: "owner" }], current: OWNER },
+    }), personal);
+  check("L … three reads: the account's rows, the person's seats, the teams' names (the self rows)", m.log.length === 3 && m.log.every((q) => q.table === "account_members" && q.op === "select"), m.log.map((q) => q.cols));
+  m = memDb({ account_members: members() });
+  // the layout passes "member" for anyone acting for another account — the seat's row says owner (TM1c's browser half)
+  const inTeam = await TS.readTeamSeed(m.db, TEAM, { id: OWNER, name: "daniel", role: "member" });
+  check("L the seed IN THE TEAM: team mode, the seat's role from its row (owner — not the layout's \"member\"), the account \"Ascensus Lab\", the person by the team's name for them, current = the team",
+    eq(inTeam, {
+      mode: true, role: "owner", account: { id: TEAM, name: "Ascensus Lab" }, actor: { id: OWNER, name: "Daniel" },
+      // the team's own self row is the account's name, not a person (teamStore.peopleOf, TM1e)
+      people: [{ id: OWNER, name: "Daniel" }, { id: MEMBER, name: "Mia K." }],
+      workspaces: { personal: { id: OWNER, name: "Daniel" }, teams: [{ id: TEAM, name: "Ascensus Lab", role: "owner" }], current: TEAM },
+    }), inTeam);
+  check("L … two reads (the team's name came with its rows — no names read)", m.log.length === 2, m.log.map((q) => q.cols));
+  const mia = await TS.readTeamSeed(memDb({ account_members: members() }).db, TEAM, { id: MEMBER, name: "mia", role: "member" });
+  check("L a MEMBER seat stays a member; their team carries role member", mia.role === "member" && eq(mia.workspaces, { personal: { id: MEMBER, name: "Mia K." }, teams: [{ id: TEAM, name: "Ascensus Lab", role: "member" }], current: TEAM }), mia);
+  const solo = await TS.readTeamSeed(memDb({ account_members: members() }).db, ELSE, { id: ELSE, name: "else", role: "owner" });
+  check("L a SOLO person: no teams, acting for themself", eq(solo.workspaces, { personal: { id: ELSE, name: "Else" }, teams: [], current: ELSE }) && solo.mode === false, solo);
+  const gone = await TS.readTeamSeed(memDb({ account_members: members({ dan: { removed_at: "2026-11-04T23:00:00Z" } }) }).db, OWNER, { id: OWNER, name: "daniel", role: "owner" });
+  check("L a REMOVED seat is not a team to switch into", eq(gone.workspaces.teams, []), gone.workspaces);
+  const failed = await TS.readTeamSeed(memDb({}, { fail: (q) => (q.table === "account_members" ? { code: "57014", message: "timeout" } : null) }).db, TEAM, { id: OWNER, name: "daniel", role: "member" });
+  check("L a failed read → the individual seed (its rule kept): no teams, current = the account acted for, the layout's role",
+    failed.mode === false && failed.role === "member" && eq(failed.workspaces, { personal: { id: OWNER, name: "daniel" }, teams: [], current: TEAM }), failed);
+
+  // ── the menu's rows ──
+  check("L switchRowsOf: in personal → the team (\"Ascensus Lab · team\", to = its id); in the team → \"Daniel · personal\" (to = personal); a solo person / soloSeed → none",
+    eq(T.switchRowsOf(personal), [{ to: TEAM, label: "Ascensus Lab · team" }]) && eq(T.switchRowsOf(inTeam), [{ to: "personal", label: "Daniel · personal" }]) &&
+      eq(T.switchRowsOf(solo), []) && eq(T.switchRowsOf(T.soloSeed(OWNER, "daniel")), []), [T.switchRowsOf(personal), T.switchRowsOf(inTeam), T.switchRowsOf(solo)]);
+  check("L … a failed read while in a team still offers personal (the way out)", eq(T.switchRowsOf(failed), [{ to: "personal", label: "daniel · personal" }]), T.switchRowsOf(failed));
+  check("L the words: personal, team, the row, the refusal, the switched toast",
+    T.TEAM_COPY.personalWord === "personal" && T.TEAM_COPY.teamWord === "team" && T.TEAM_COPY.switchRow("Ascensus Lab", "team") === "Ascensus Lab · team" &&
+      T.TEAM_COPY.notOnTeam === "You are not on that team." && T.TEAM_COPY.switched("Ascensus Lab") === "Now in Ascensus Lab");
+
+  // ── POST /api/account/switch through the fake session ──
+  const as = (sub: string | null, tables: Tables, opts: Parameters<typeof memDb>[1] = {}) => {
+    const mm = memDb(tables, opts);
+    AR.setSessionDeps({ claims: async () => (sub ? { sub, email: `${sub.slice(0, 4)}@ascensuslab.com` } : null), admin: () => mm.db });
+    return mm;
+  };
+  const post = async (body: unknown) => {
+    const r = await SW.POST(new NextRequest("http://localhost/api/account/switch", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } }));
+    return { status: r.status, body: (await r.json().catch(() => null)) as Any };
+  };
+  const writes = (mm: { log: Q[] }) => mm.log.filter((q) => q.op !== "select").map((q) => ({ table: q.table, op: q.op, payload: q.payload, where: q.filters }));
+  as(null, { profiles: profiles(TEAM), account_members: members() });
+  check("L no session → 401", (await post({ account: "personal" })).status === 401);
+
+  m = as(OWNER, { profiles: profiles(TEAM), account_members: members() });
+  let r = await post({ account: "personal" });
+  check("L in the team → personal: 200 { ok, account: { id: the own id, name } } — the shape exactly",
+    r.status === 200 && eq(r.body, { ok: true, account: { id: OWNER, name: "Daniel" } }), r);
+  check("L … ONE write: profiles.account_id = the person's own id, on the person's row", eq(writes(m), [{ table: "profiles", op: "update", payload: { account_id: OWNER }, where: [["eq", "id", OWNER]] }]), writes(m));
+
+  m = as(OWNER, { profiles: profiles(OWNER), account_members: members() });
+  r = await post({ account: TEAM.toUpperCase() });
+  check("L in personal → the team (a live seat; the id read case-blind): 200, the team's id written, named by its self row",
+    r.status === 200 && eq(r.body, { ok: true, account: { id: TEAM, name: "Ascensus Lab" } }) && eq(writes(m), [{ table: "profiles", op: "update", payload: { account_id: TEAM }, where: [["eq", "id", OWNER]] }]), { r, w: writes(m) });
+
+  m = as(OWNER, { profiles: profiles(TEAM), account_members: members() });
+  r = await post({ account: TEAM });
+  check("L idempotent: already in the team → the team again answers ok (the same value written)", r.status === 200 && r.body?.ok === true && r.body?.account?.id === TEAM && writes(m).length === 1, r);
+
+  m = as(OWNER, { profiles: profiles(OWNER), account_members: members() });
+  r = await post({ account: OTHER });
+  check("L a FOREIGN account (no seat on it) → 403 \"You are not on that team.\", nothing written", r.status === 403 && r.body?.error === T.TEAM_COPY.notOnTeam && writes(m).length === 0, { r, w: writes(m) });
+  m = as(OWNER, { profiles: profiles(OWNER), account_members: members() });
+  r = await post({ account: "66666666-6666-4666-8666-666666666666" });
+  check("L an id that is no account at all → 403 in the same words, nothing written", r.status === 403 && r.body?.error === T.TEAM_COPY.notOnTeam && writes(m).length === 0, r);
+  m = as(OWNER, { profiles: profiles(OWNER), account_members: members({ dan: { removed_at: "2026-11-04T23:00:00Z" } }) });
+  r = await post({ account: TEAM });
+  check("L a REMOVED seat → 403 in words, nothing written", r.status === 403 && r.body?.error === T.TEAM_COPY.notOnTeam && writes(m).length === 0, { r, w: writes(m) });
+  m = as(OWNER, { profiles: profiles(OWNER).map((p) => (p.id === TEAM ? { ...p, is_active: false } : p)), account_members: members() });
+  r = await post({ account: TEAM });
+  check("L the team's account switched off → 403 \"That team is switched off.\", nothing written", r.status === 403 && r.body?.error === T.TEAM_COPY.teamOff && writes(m).length === 0, r);
+  m = as(OWNER, { profiles: profiles(OWNER), account_members: members() });
+  const bad = [await post({ account: "nope" }), await post({}), await post(["personal"]), await post({ account: 7 })];
+  check("L a body that names no account → 400 in words, nothing written", bad.every((x) => x.status === 400 && x.body?.error === T.TEAM_COPY.badSwitch) && writes(m).length === 0, bad);
+  m = as(OWNER, { profiles: profiles(TEAM), account_members: members() }, { fail: (q) => (q.table === "profiles" && q.cols.includes("account_id") ? { code: "42703", message: "column profiles.account_id does not exist" } : null) });
+  r = await post({ account: "personal" });
+  check("L before phase-by (no profiles.account_id) → 503 with the set-up words, nothing written", r.status === 503 && r.body?.error === T.TEAM_COPY.notSetUp && writes(m).length === 0, r);
+
+  // the identity remembered (ACTIVE_TTL_MS) is dropped for the person by the switch: their next request reads the profile again
+  m = as(OWNER, { profiles: profiles(TEAM), account_members: members() });
+  await AR.requireActiveUser();
+  const before = m.log.length;
+  await AR.requireActiveUser();
+  const cached = m.log.length === before;
+  r = await post({ account: "personal" });
+  const afterSwitch = m.log.length;
+  await AR.requireActiveUser();
+  const reread = m.log.slice(afterSwitch).some((q) => q.table === "profiles" && q.op === "select");
+  check("L forgetSession: the switch drops the person's remembered identity — the next request reads the profile again", cached && r.status === 200 && reread, { cached, status: r.status, reread });
+  AR.forgetSession(OWNER);
+  AR.setSessionDeps(null);
+
+  const sw = src("src/app/api/account/switch/route.ts");
+  const fns = Object.entries(SW).filter(([, v]) => typeof v === "function").map(([k]) => k);
+  check("L the route: POST only; opens with requireActiveUser; the PERSON (user.actorId) switched, never user.id; forgetSession after the write",
+    eq(fns, ["POST"]) && /const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;/.test(sw) &&
+      /switchAccount\(sessionAdmin\(\), \{ id: user\.actorId, name: user\.actorName \?\? user\.email \?\? "" \}, target\);\n    forgetSession\(user\.actorId\);/.test(sw), fns);
+  const ar = src("src/lib/apiRoute.ts");
+  check("L apiRoute: forgetSession deletes the person's activeSeen entry; ACTIVE_TTL_MS is 10 s (the window another instance may answer the old account)",
+    /export function forgetSession\(userId: string\): void \{\n  activeSeen\.delete\(userId\);\n\}/.test(ar) && AR.ACTIVE_TTL_MS === 10_000);
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════

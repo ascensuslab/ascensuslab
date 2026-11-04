@@ -92,6 +92,15 @@ export function setSessionDeps(d: SessionDeps | null): void {
   noTeamColumnsAt = 0;
 }
 const adminOf = (): SupabaseClient => (sessionDeps ? sessionDeps.admin() : createAdminClient());
+/** TM1e: the service-role client the session gate itself reads with (the golden's fake under setSessionDeps; else
+ *  createAdminClient) — POST /api/account/switch writes through it, so the team golden drives the route offline. */
+export const sessionAdmin = (): SupabaseClient => adminOf();
+/** TM1e: forget the person's remembered identity (activeSeen) — POST /api/account/switch calls it after writing
+ *  profiles.account_id, so this instance answers the new account on the next request. Another server instance may still
+ *  answer the old account for up to ACTIVE_TTL_MS (accepted — docs/TEAM.md "Personal and team"). */
+export function forgetSession(userId: string): void {
+  activeSeen.delete(userId);
+}
 async function claimsOf(): Promise<{ sub?: unknown; email?: unknown } | null | undefined> {
   if (sessionDeps) return sessionDeps.claims();
   const supabase = await createClient();
