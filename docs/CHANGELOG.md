@@ -1,4 +1,5 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-11-05 13:1xZ — LIVE = 2c54a41 (NV1c — the marks: square-plus and signal; run 42033222816 green — Vercel; etag flipped 13:11:16Z; check 7/7).
 ## 2026-11-05 13:0xZ — NV1c: the strip's marks are Daniel's picks — Create = Lucide `square-plus` ("i like the + in a square"; the sparkle "looks very AI"), Trending Hub = Lucide `signal` ("the last network one"); Feed `layout-grid` and Media `image` stay. shell 149 · build clean.
 ## 2026-11-05 12:5xZ — LIVE = 091e4c3 (LB3 + NV1b; run 42029894998 green — Vercel; etag flipped 12:48:21Z; check 7/7; the walk 20/20 on the live site: the tree, the links three ways, Remove from, a real dropped upload through the live presign and R2 then linked, dark, the phone).
 ## 2026-11-05 12:5xZ — LB3: the Library reorganised — the characters' folders first, then Everything; character links; drag-and-drop upload (+ NV1b: Lucide icons; the phone grid fix) (BACKEND)
