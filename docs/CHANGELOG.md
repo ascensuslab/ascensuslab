@@ -1,4 +1,5 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-11-05 14:0xZ — LIVE = 2a76b5a (CH1; run 42041225399 green — Vercel; etag flipped 14:04:50Z; check 7/7; the walk 19/19 on the live site: the section with a real dropped upload linked to Anna Lush, Add from the Library, Remove from, a voice playing, the References in the lightbox on desktop and phone).
 ## 2026-11-05 14:0xZ — CH1: the Character page — her Library folder as a section (add there too), the voices as waveforms, the References in the lightbox (BACKEND)
 _Daniel (~13:0xZ, spoken): "the character wardrobe or library … needs to be visible on the character page … any items you can also add them through
 the character page … exactly the same thing as in the library … the voices … a visual representation of the voice … an option to download and or

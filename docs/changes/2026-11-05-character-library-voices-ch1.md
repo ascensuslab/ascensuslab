@@ -61,4 +61,4 @@ dropped on the section → "Drop to upload to Anna Lush" → the row in `outfits
 shown; play → the sample plays (the time advances, the button reads Pause) → pause; the References: 10 openable tiles with the "…" menu
 control, a click opens the lightbox, → moves to the next picture of the group, Escape closes; dark; the phone (390): the section, a tap on a
 reference opens the phone lightbox. Cleanup: the links and the dropped row removed (the file stays in storage).
-
+**Pushed as 2a76b5a (14:02Z) → run 42041225399 green (Vercel) → the /login etag flipped 14:04:50Z → LIVE:** prod-api-session-check 7/7; the walk against the live site 19/19, 0 console errors (14:07Z — the dropped picture went through the live presign and R2, was linked to Anna Lush and its row removed after; the voice played; the lightbox on desktop and the phone).
