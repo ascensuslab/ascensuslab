@@ -784,6 +784,26 @@ section("D write_video_prompt: act's job build + compose (analysis mocked) → t
   await refuses("the guard (cap)", { clip_url: CLIP, character_id: ARIA }, /^Today's spend would pass this token's \$2\.00 cap/, 1);
   guardSays = "";
 
+  // OF1: the owner-id set — a former owner's clip passes with the set, and the build gets it as its 4th argument
+  {
+    const SET = [U, OTHER];
+    const former = `${S}/uploads/${OTHER}/c.mp4`;
+    nextAnalysis = async () => ({ result: fromCase("06", [BIG]), seconds: 9.4 });
+    let got: readonly string[] | undefined;
+    const spyDeps: PromptDeps = { ...promptDeps, build: async (adm, uid, input, owners) => { got = owners; return buildWanJob(adm, uid, input, owners); } };
+    resetSpies();
+    const viaSet = await writeVideoPrompt({ ...ctxOf(db, DEADLINE), ownerIds: SET }, { clip_url: former, character_id: ARIA }, spyDeps);
+    ok("OF1 D write_video_prompt: a former owner's clip + the ctx's set → ready, no blockers; the build got the set", viaSet.ready === true && eq(viaSet.blockers, []) && eq(got, SET), [viaSet.blockers, got]);
+    const withSet = await connect({ ...ctxOf(db, DEADLINE), ownerIds: SET });
+    resetSpies();
+    const r = await withSet.call("write_video_prompt", { clip_url: former, character_id: ARIA });
+    ok("OF1 D write_video_prompt over MCP: not refused as another user's file with the set", r.isError !== true && spies.analyze === 1, textOf(r));
+    await withSet.close();
+    got = undefined;
+    await writeVideoPrompt(ctxOf(db, DEADLINE), { clip_url: CLIP, character_id: ARIA }, spyDeps);
+    ok("OF1 D write_video_prompt: a ctx WITHOUT the field → the build gets [userId]", eq(got, [U]), got);
+    nextAnalysis = async () => ({ result: fromCase("06", [BIG]), seconds: 9.4 });
+  }
   resetSpies();
   nextAnalysis = async () => {
     throw new WanAnalysisError("Gemini declined to look at this clip or these pictures, so there is no analysis. No other model is tried.", 422);
@@ -1037,6 +1057,21 @@ section("F list_characters, list_wardrobe, trim_clip, reconcile");
 
   const trim = await mcp.call("trim_clip", { url: "https://evil.example/c.mp4" });
   ok("F trim_clip: not our file → words (before any ffmpeg)", trim.isError === true && textOf(trim).startsWith("The clip must be one of your uploaded files.") && /copy_trending_media/.test(textOf(trim)), textOf(trim));
+
+  // OF1: trim_clip with the set — a former owner's file passes the url check; it fails AFTER it (an extension ffmpeg is never asked about)
+  {
+    const gif = `${S}/uploads/${OTHER}/c.gif`;
+    const noSet = await mcp.call("trim_clip", { url: gif });
+    const sc = await connect({ ...ctxOf(db), ownerIds: [U, OTHER] });
+    const withSet = await sc.call("trim_clip", { url: gif });
+    const empty = await connect({ ...ctxOf(db), ownerIds: [] });
+    const withNone = await empty.call("trim_clip", { url: `${S}/uploads/${U}/c.gif` });
+    ok("OF1 F trim_clip: another account's file WITHOUT the set → 'url must be one of your storage files'", noSet.isError === true && /url must be one of your storage files/.test(textOf(noSet)), textOf(noSet));
+    ok("OF1 F trim_clip: the former owner's file WITH the set passes the url check (fails later: only mp4 / mov / webm)", withSet.isError === true && /only mp4 \/ mov \/ webm/.test(textOf(withSet)), textOf(withSet));
+    ok("OF1 F trim_clip: an EMPTY set refuses even the account's own file", withNone.isError === true && /url must be one of your storage files/.test(textOf(withNone)), textOf(withNone));
+    await sc.close();
+    await empty.close();
+  }
 
   // presign_upload: the route's rules, a user-scoped key, a URL signed for this Content-Type + Content-Length
   const up = await mcp.call("presign_upload", { filename: "My Gym Clip.MP4", content_type: "video/mp4", size_bytes: 48_000_000 });

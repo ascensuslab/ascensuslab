@@ -68,8 +68,9 @@ export type PrepareDeps = {
   getWorkflow: typeof getWorkflowRoute;
   /** the clip's length (ffmpeg) */
   seconds: (url: string) => Promise<number>;
-  /** the first `seconds` of a clip, as a new file of the user's (the original stays) */
-  trim: (o: { userId: string; url: string; start: number; seconds: number; requireVideo: boolean }) => Promise<{ url: string }>;
+  /** the first `seconds` of a clip, as a new file of the user's (the original stays); `ownerIds` (OF1) = the account's
+   *  owner-id set the source is checked against */
+  trim: (o: { userId: string; ownerIds?: readonly string[]; url: string; start: number; seconds: number; requireVideo: boolean }) => Promise<{ url: string }>;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
   /** a run id when the page sent none */
@@ -97,14 +98,15 @@ async function answerOf(res: Response): Promise<Obj> {
 // ── the request ──────────────────────────────────────────────────────────────────────────────────────────────────
 const strOrNull = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 /** the body → the request, or the refusal in words (pure; the files' owner is checked by the engine's character step and
- *  the measure step — here only that the clip is one of the user's files on our storage) */
-export function readPrepareBody(v: unknown, userId: string): { ok: true; body: PrepareBody; m: StudioModel } | { ok: false; error: string } {
+ *  the measure step — here only that the clip is one of the user's files on our storage). `owner` = the account's id or
+ *  its owner-id set (OF1 — the route passes user.ownerIds: a clip moved into the team keeps its former account's id) */
+export function readPrepareBody(v: unknown, owner: string | readonly string[]): { ok: true; body: PrepareBody; m: StudioModel } | { ok: false; error: string } {
   if (!isObj(v)) return { ok: false, error: "Send { workflow, clip, character_id, outfit_id, pictures }." };
   const m = studioModelOfWorkflow(typeof v.workflow === "string" ? v.workflow : null);
   if (!m) return { ok: false, error: "workflow is builtin:video (Wan 3.0 Prime) or builtin:seedance (Seedance 2.5)." };
   const clip = strOrNull(v.clip);
   if (!clip) return { ok: false, error: "Pick a clip first." };
-  if (ownStoragePathError(clip, userId)) return { ok: false, error: "The clip must be one of your files on our storage (a copied reel, an upload)." };
+  if (ownStoragePathError(clip, owner)) return { ok: false, error: "The clip must be one of your files on our storage (a copied reel, an upload)." };
   const cid = typeof v.character_id === "string" ? v.character_id.trim().toLowerCase() : "";
   if (!UUID_RE.test(cid)) return { ok: false, error: "character_id is one of your characters' ids." };
   if (v.outfit_id !== null && v.outfit_id !== undefined && typeof v.outfit_id !== "string") return { ok: false, error: "outfit_id is an outfit's id, its picture's URL, or null." };
@@ -195,8 +197,15 @@ async function viewOf(d: PrepareDeps, userId: string, runId: string): Promise<Ob
   return answerOf(await d.getRun(new Request(`http://local/api/workflows/runs/${runId}`), ctxOf(runId), asUser(userId)));
 }
 
-/** Prepare (see the header) */
-export async function prepareStudio(userId: string, body: PrepareBody, m: StudioModel, given: Partial<PrepareDeps> = {}): Promise<PrepareResult> {
+/** Prepare (see the header). `opts.ownerIds` (OF1) = the account's owner-id set the clip's trim checks (the route's
+ *  user.ownerIds); the trimmed copy lands under the account. */
+export async function prepareStudio(
+  userId: string,
+  body: PrepareBody,
+  m: StudioModel,
+  given: Partial<PrepareDeps> = {},
+  opts: { ownerIds?: readonly string[] } = {},
+): Promise<PrepareResult> {
   const d: PrepareDeps = { ...DEFAULT_DEPS, ...given };
   const started = d.now();
   const def = await definitionOf(d, userId, m.workflow);
@@ -209,7 +218,7 @@ export async function prepareStudio(userId: string, body: PrepareBody, m: Studio
     const seconds = await d.seconds(clip).catch(() => 0);
     if (isTrimmed(seconds, cap)) {
       try {
-        clip = (await d.trim({ userId, url: clip, start: 0, seconds: cap, requireVideo: true })).url;
+        clip = (await d.trim({ userId, ...(opts.ownerIds ? { ownerIds: opts.ownerIds } : {}), url: clip, start: 0, seconds: cap, requireVideo: true })).url;
       } catch (e) {
         throw new PrepareError(502, `The clip could not be trimmed to ${cap} s (${e instanceof Error ? e.message : String(e)}).`);
       }

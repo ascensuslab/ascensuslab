@@ -248,9 +248,9 @@ function fakeGuard(paused = false) {
     async budget() { log.push("guard:budget"); return { capUsd: 0, spentTodayUsd: 0, inFlight: 0, maxInFlight: 0, paused }; },
   };
 }
-async function harness(db: FakeDb, paused = false, withRead = false) {
+async function harness(db: FakeDb, paused = false, withRead = false, ctxExtra: Obj = {}) {
   const server = new McpServer({ name: "golden", version: "0" });
-  const ctx: Any = { userId: UID, tokenId: "tok", tokenName: "golden", admin: db, guard: fakeGuard(paused) };
+  const ctx: Any = { userId: UID, tokenId: "tok", tokenName: "golden", admin: db, guard: fakeGuard(paused), ...ctxExtra };
   manage.registerManage(server, ctx);
   if (withRead) read.registerRead(server, ctx);
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -976,6 +976,27 @@ const ENTRY2 = {
 
 // ── E. the McpRefusal path stays quiet (sanity) ─────────────────────────────────────────────────
 check("E McpRefusal is the refusal class the tools throw", new McpRefusal("x") instanceof Error);
+
+// ── OF1. the owner-id set: a picture under a former owner's id ──────────────────────────────────────────────────
+{
+  const db = fixture();
+  const former = `${S}/wardrobe/${OTHER}/misc/m2.png`;
+  const h = await harness(db, false, false, { ownerIds: [UID, OTHER] });
+  const add = await h.call("character_asset_add", { character_id: ARIA, role: "face", url: former });
+  check("OF1 character_asset_add: a former owner's picture + the ctx's set → added (its own url kept, this user's row)",
+    !add.isError && sc(add).asset?.url === former, text(add));
+  const upd = await h.call("character_update", { id: ARIA, avatar_url: `${S}/uploads/${OTHER}/a.png` });
+  check("OF1 character_update: a former owner's avatar_url + the set → accepted", !upd.isError && sc(upd).character?.avatar_url === `${S}/uploads/${OTHER}/a.png`, text(upd));
+  const third = await h.call("character_update", { id: ARIA, avatar_url: `${S}/uploads/33333333-3333-4333-8333-333333333333/a.png` });
+  check("OF1 character_update: an id outside the set stays refused", third.isError === true && /own pictures on our storage/.test(text(third)), text(third));
+  await h.close();
+  const h0 = await harness(db);
+  const no = await h0.call("character_asset_add", { character_id: ARIA, role: "face", url: former });
+  const no2 = await h0.call("character_update", { id: ARIA, avatar_url: `${S}/uploads/${OTHER}/a.png` });
+  check("OF1 character_asset_add / character_update: WITHOUT the set the same pictures are refused",
+    no.isError === true && /own pictures on our storage/.test(text(no)) && no2.isError === true && /own pictures on our storage/.test(text(no2)), `${text(no)} | ${text(no2)}`);
+  await h0.close();
+}
 
 console.log(`\n${pass} passed, ${fails.length} failed`);
 if (fails.length) {

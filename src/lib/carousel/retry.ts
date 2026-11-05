@@ -27,6 +27,7 @@ import { getActiveAtlasKey } from "@/lib/atlasKeyStore";
 import { atlasWebhookUrl } from "@/lib/atlasWebhook";
 import { getCharacterAssetForUser } from "@/lib/charactersServer";
 import { ROW_COLUMNS, rowToJob, type GenRow, type Job } from "@/lib/jobs";
+import { ownerIdsOf } from "@/lib/storageOwners";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import { MAX_PICTURE_BYTES, fetchOwnMedia } from "@/lib/wan/media";
 import { CAROUSEL_MODE, readCarouselParams, type CarouselParams } from "./types";
@@ -100,6 +101,9 @@ export async function retryCarouselSlide(
     /** extra keys merged into the row's params at the claim (the MCP server's `via` stamp, so the token's daily
      *  cap counts the resend); the core's own keys win */
     extraParams?: Record<string, unknown>;
+    /** OF1 (2026-11-05): the account's owner-id set the slide's photo is checked against (storageOwners — the MCP's ctx);
+     *  absent = read here once, before the claim (the auto path from wanSettle has no session) */
+    ownerIds?: readonly string[];
   },
 ): Promise<RetryCarouselResult> {
   const auto = opts.source === "auto";
@@ -141,6 +145,9 @@ export async function retryCarouselSlide(
     keyInfo = { id: active.id, name: active.name, last4: active.last4 };
   }
   const keyName = keyInfo?.name ?? keyNameOf(fresh.params) ?? "your key";
+  // OF1: the account's owner-id set (a re-upload checks the photo against it — a photo moved into the team keeps its
+  // former account's id in its key); read once, before the claim — unread throws (nothing claimed, nothing sent)
+  const owners = opts.ownerIds ?? (await ownerIdsOf(admin, userId));
 
   // ── the claim (before anything is paid) ────────────────────────────────────
   const p = isObj(fresh.params) ? fresh.params : {};
@@ -184,7 +191,7 @@ export async function retryCarouselSlide(
   let reuploaded = false;
   const reupload = async (): Promise<string | null> => {
     reuploaded = true;
-    const got = await reuploadInputs(admin, userId, c, key!, useRef, left);
+    const got = await reuploadInputs(admin, userId, c, key!, useRef, left, owners);
     if (!got.ok) return got.error;
     inputs = got.inputs;
     const { error: e } = await admin
@@ -251,9 +258,10 @@ async function reuploadInputs(
   key: string,
   useRef: boolean,
   left: () => number,
+  owners: readonly string[],
 ): Promise<{ ok: true; inputs: { photo: string; face?: string } } | { ok: false; error: string }> {
   if (left() < 20_000) return { ok: false, error: "Ran out of time uploading the photo; nothing was generated. Try again." };
-  if (!c.photoUrl || ownStoragePathError(c.photoUrl, userId)) return { ok: false, error: "The slide's photo is not one of your files any more." };
+  if (!c.photoUrl || ownStoragePathError(c.photoUrl, owners)) return { ok: false, error: "The slide's photo is not one of your files any more." };
   const photo = await uploadPicture(key, c.photoUrl, "The photo", "photo", Math.min(120_000, left() - 10_000));
   if (!photo.ok) return { ok: false, error: photo.keyStatus ? keyRefusedWords("your key", photo.keyStatus) : photo.error };
   if (!useRef) return { ok: true, inputs: { photo: photo.url } };

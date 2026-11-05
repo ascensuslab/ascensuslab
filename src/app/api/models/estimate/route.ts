@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(answer, { status: 502, headers: NO_STORE });
     }
     const inputs = body?.inputs ?? {};
-    const checked = validateInputs(model, inputs, { userId: user.id });
+    const checked = validateInputs(model, inputs, { userId: user.id, ownerIds: user.ownerIds });
     let answer: ModelEstimateAnswer;
     if (checked.ok) {
       const base = estimateUsd(model, checked.body);

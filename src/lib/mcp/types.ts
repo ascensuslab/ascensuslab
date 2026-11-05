@@ -13,6 +13,10 @@ export type McpCtx = {
   /** the ACCOUNT the token acts for — every read and write is scoped to it (the admin client bypasses RLS). TM1: a
    *  member's token acts for the owner's account; an owner's for their own (= actorId) */
   userId: string;
+  /** OF1 (2026-11-05): the ACCOUNT's owner-id set (the account + its former owners — storageOwners.ownerIdsOf, read with
+   *  the token): what every READ-side own-file check takes. Read it through storageOwners.ownerSetOf(ctx) — absent =
+   *  [userId] (a golden's ctx). New keys stay under userId. */
+  ownerIds?: readonly string[];
   /** TM1: the token's PERSON (api_tokens.user_id) — what the actor columns are stamped with (team.ts actorOf); absent =
    *  the account itself (a golden's ctx) */
   actorId?: string;

@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
     };
     if (posterFor !== undefined) {
       // a video's still (see the header) — nothing else of the body is read
-      const p = readPosterFor(posterFor, size, user.id);
+      const p = readPosterFor(posterFor, size, user.ownerIds); // OF1: a moved video's still goes next to it
       if (!p.ok) return NextResponse.json({ error: p.error }, { status: 400 });
       return NextResponse.json(await signedPut(p.key, "image/jpeg", p.bytes));
     }

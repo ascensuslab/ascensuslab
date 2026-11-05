@@ -3,7 +3,7 @@
 // a path to each ("steps[2].with.clip"). SERVER: the sample check reuses the models layer's validateInputs, which
 // brings upscaleStart's own-storage rule with it (the UI validates through the routes / the MCP, never in the page).
 //
-// validateDefinition(def, registry, { sampleInputs?, resolveWorkflow?, userId? }), in order:
+// validateDefinition(def, registry, { sampleInputs?, resolveWorkflow?, userId?, ownerIds? }), in order:
 //    1. the zod shape (types.ts WorkflowDefinitionSchema; strict) — a broken shape stops here;
 //    2. unique keys within inputs, within steps, within outputs (an output may share a step's key: they live in
 //       different namespaces — $steps.video vs the run's outputs.video); the inputs' own sense (a select has options,
@@ -72,6 +72,9 @@ export type ValidateOptions = {
   resolveWorkflow?: WorkflowResolver | null;
   /** the caller: file values in sampleInputs are checked as this user's own storage (left out without it) */
   userId?: string;
+  /** OF1 (2026-11-05): with userId — the account's owner-id set the sample file values are checked against
+   *  (storageOwners.ts: a moved file keeps its former account's id in its key); absent = userId alone */
+  ownerIds?: readonly string[];
   /** slice AD: true = an adaptive node's step is checked against its exact ports (NodeDef.shape — the model node reads
    *  the model's schema, so the answer is a Promise); absent / false = the kinds' static base, synchronous (as before) */
   resolveShapes?: boolean;
@@ -621,7 +624,7 @@ function check(def: unknown, registry: NodeRegistry, opts: ValidateOptions, shap
   // 12. the sample inputs (a step's shape's fields when resolved)
   if (opts.sampleInputs !== undefined) {
     const inputsOf = (stepKey: string, node: NodeDef) => stepInputs(stepKey, node);
-    errors.push(...sampleErrors(d, origins, registry, opts.sampleInputs, opts.userId, inputsOf));
+    errors.push(...sampleErrors(d, origins, registry, opts.sampleInputs, opts.userId, opts.ownerIds, inputsOf));
   }
   if (errors.length) return { ok: false, errors, ...withNotes };
   return { ok: true, order: topo.order, definition: d, ...withNotes };
@@ -634,6 +637,7 @@ function sampleErrors(
   registry: NodeRegistry,
   sample: unknown,
   userId: string | undefined,
+  ownerIds: readonly string[] | undefined,
   inputsOf: (stepKey: string, node: NodeDef) => NodeInput[] = (_k, node) => node.inputs,
 ): ValidationError[] {
   const errors: ValidationError[] = [];
@@ -673,7 +677,7 @@ function sampleErrors(
       if (v !== undefined && v !== null) given[f.name] = v;
     }
     const model = { fields } as unknown as CatalogModel;
-    const res = validateInputs(model, given, { userId: userId ?? "" });
+    const res = validateInputs(model, given, { userId: userId ?? "", ...(userId && ownerIds ? { ownerIds } : {}) });
     if (res.ok) return;
     for (const msg of res.errors) {
       const m = /^"([^"]+)"/.exec(msg);

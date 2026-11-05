@@ -525,10 +525,13 @@ async function unsetDefault(admin: SupabaseClient, characterId: string, role: Ch
   if (error) throw charactersDbError(error);
 }
 
-/** The route's URL rule for a picture: ours AND under ${R2_PUBLIC}/characters/{user}/{character}/ — parsed (H1, S7:
- *  lib/storagePath; "…/<me>/<character>/%2e%2e/…" no longer passes a raw prefix compare). */
-export const characterFolderUrlError = (userId: string, characterId: string) => (url: unknown): string | null =>
-  isOwnStorageUrl(url) && isUnderStoragePrefix(url, characterPrefix(userId, characterId).split("/")) ? null : ASSET_NOT_IN_FOLDER;
+/** The route's URL rule for a picture: ours AND under ${R2_PUBLIC}/characters/{owner}/{character}/ — parsed (H1, S7:
+ *  lib/storagePath; "…/<me>/<character>/%2e%2e/…" no longer passes a raw prefix compare). `owner` (OF1, 2026-11-05): the
+ *  account's id, or its owner-id set (storageOwners — a moved character's pictures keep their former account's id). */
+export const characterFolderUrlError = (owner: string | readonly string[], characterId: string) => (url: unknown): string | null =>
+  isOwnStorageUrl(url) && (typeof owner === "string" ? [owner] : owner).some((o) => isUnderStoragePrefix(url, characterPrefix(o, characterId).split("/")))
+    ? null
+    : ASSET_NOT_IN_FOLDER;
 
 /** Record a picture already on R2 as one of the character's assets (input already read). Not the user's
  *  character → 404 whatever the url says; then `urlError` (default: the character-folder rule) decides the

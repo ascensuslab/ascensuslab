@@ -342,12 +342,23 @@ const putVideo = (key: string, body: Buffer, type = "video/mp4") => bucket.set(k
   putVideo(`uploads/${U}/201-broken.mp4`, GARBAGE);
   const bad = await ps.posterRouteAnswer(U, `${LOCAL}/uploads/${U}/201-broken.mp4`);
   check("C ffmpeg could not → 502 { error: \"the still could not be made\" }", bad.status === 502 && "error" in bad && bad.error === "the still could not be made", bad);
+  // OF1 (2026-11-05): the owner may be the account's owner-id SET (a generation moved into the team keeps its former
+  // account's id in its key) — the still is made NEXT TO the video, under that id
+  putVideo(`generations/${OTHER}/${G}/output_0.mp4`, LAND);
+  const moved = await ps.posterRouteAnswer([U, OTHER], `${LOCAL}/generations/${OTHER}/${G}/output_0.mp4`, now);
+  check("C OF1 a set member's video → 302, the still next to it (under the former id)", moved.status === 302 && "location" in moved &&
+    moved.location === `${LOCAL}/generations/${OTHER}/${G}/output_0.mp4.poster.jpg?v=${now / 1000}` && isJpeg(bucket.get(`generations/${OTHER}/${G}/output_0.mp4.poster.jpg`)?.body), moved);
+  const n1 = s3log.length;
+  const notInSet = await ps.posterRouteAnswer([U], `${LOCAL}/uploads/${OTHER}/1-ab.mp4`);
+  const emptySet = await ps.posterRouteAnswer([], own);
+  check("C OF1 a set without the key's owner → 403; an EMPTY set → 403 (refuses — never 'not signed in'); nothing sent to the bucket",
+    notInSet.status === 403 && emptySet.status === 403 && s3log.length === n1, { notInSet, emptySet });
 
   const route = readFileSync(join(ROOT, "src/app/api/media/poster/route.ts"), "utf8");
   // H1 (2026-10-24, S5): the gate is requireActiveUser (401 · 403 deactivated · 503), its refusal answered as is
   check("C the route: requireActiveUser → its refusal, the core, the 302, the JSON refusal, maxDuration 60, GET only",
     /const \{ user, refusal \} = await requireActiveUser\(\);\s*if \(!user\) return refusal;/.test(route) &&
-    /posterRouteAnswer\(user\.id, req\.nextUrl\.searchParams\.get\("src"\)\)/.test(route) &&
+    /posterRouteAnswer\(user\.ownerIds, req\.nextUrl\.searchParams\.get\("src"\)\)/.test(route) && // OF1 REPIN: the account's owner-id set
     /NextResponse\.redirect\(answer\.location, 302\)/.test(route) && /NextResponse\.json\(\{ error: answer\.error \}, \{ status: answer\.status \}\)/.test(route) &&
     /export const maxDuration = 60;/.test(route) && /export async function GET\(/.test(route) && !/export async function (POST|PUT|DELETE)/.test(route));
 }
@@ -376,12 +387,19 @@ const putVideo = (key: string, body: Buffer, type = "video/mp4") => bucket.set(k
   check("D posterFor: own video → its poster key, the size", eq(ok, { ok: true, key: `uploads/${U}/300-aaaaaaaa.mp4.poster.jpg`, bytes: 30_000 }), ok);
   const max = ps.readPosterFor(`${LOCAL}/characters/${U}/${G}/videos/${OTHER}/output_0.mp4#t=0.5`, 2 * 1024 * 1024, U);
   check("D posterFor: a character's clip, a fragment, exactly 2 MB", max.ok && max.key === `characters/${U}/${G}/videos/${OTHER}/output_0.mp4.poster.jpg`, max);
+  // OF1: the account's owner-id set — a moved video's still is signed next to it; a set without the owner, or an empty set, refused
+  const setOk = ps.readPosterFor(`${LOCAL}/uploads/${OTHER}/1-ab.mp4`, 1000, [U, OTHER]);
+  const setNo = ps.readPosterFor(`${LOCAL}/uploads/${OTHER}/1-ab.mp4`, 1000, [U]);
+  const setEmpty = ps.readPosterFor(own, 1000, []);
+  check("D OF1 posterFor with the set: a set member's video → its poster key next to it; a set without the owner / an empty set → refused in the same words",
+    eq(setOk, { ok: true, key: `uploads/${OTHER}/1-ab.mp4.poster.jpg`, bytes: 1000 }) && !setNo.ok && !setEmpty.ok &&
+      !setNo.ok && setNo.error === "posterFor must be one of your own videos" && !setEmpty.ok && setEmpty.error === "posterFor must be one of your own videos", { setOk, setNo, setEmpty });
 
   const route = readFileSync(join(ROOT, "src/app/api/upload/presign/route.ts"), "utf8");
   const auth = route.indexOf("if (!user) return refusal;"); // H1 (S5): requireActiveUser's gate
   const branch = route.indexOf("if (posterFor !== undefined)");
   check("D the presign route: posterFor read after the auth, refused 400 with the words, signed as image/jpeg with the size",
-    auth > 0 && branch > auth && /readPosterFor\(posterFor, size, user\.id\)/.test(route) &&
+    auth > 0 && branch > auth && /readPosterFor\(posterFor, size, user\.ownerIds\)/.test(route) && // OF1 REPIN: the account's owner-id set
     /if \(!p\.ok\) return NextResponse\.json\(\{ error: p\.error \}, \{ status: 400 \}\);/.test(route) &&
     /signedPut\(p\.key, "image\/jpeg", p\.bytes\)/.test(route) && /expiresIn: 600/.test(route));
   check("D the presign route: no Cache-Control on a presigned PUT (it would become a signed header)", !/CacheControl/.test(route));

@@ -253,6 +253,8 @@ const DEFS = JSON.parse(readFileSync(new URL("./fixtures/workflows/runner/defini
 
 // ── the fake nodes (t.*) ─────────────────────────────────────────────────────────────────────────────────────
 const calls: { kind: string; key: string; stepId: string; attempt: number; inputs: Obj; ctx: Obj }[] = [];
+/** OF1: every start's ctx.ownerIds (kept apart from `calls` — its ctx pins stay as they were) */
+const ownerSeen: { key: string; ownerIds: unknown }[] = [];
 const settles: { kind: string; ids: string[] }[] = [];
 const flakyLeft = new Map<string, number>();
 const newGate = () => {
@@ -269,6 +271,7 @@ function mk(kind: string, over: Partial<NodeDef> & Pick<NodeDef, "start">): Node
   };
 }
 function seen(kind: string, ctx: Any, inputs: Obj): void {
+  ownerSeen.push({ key: ctx.stepKey, ownerIds: clone(ctx.ownerIds) });
   calls.push({
     kind, key: ctx.stepKey, stepId: ctx.stepId, attempt: ctx.attempt, inputs: clone(inputs),
     ctx: { extraParams: clone(ctx.extraParams), itemIndex: ctx.itemIndex, characterId: ctx.characterId, deadlineMs: ctx.deadlineMs, gen0: ctx.generationId() },
@@ -487,6 +490,7 @@ const adv = (db: FakeDb, id: string, budgetMs = 60_000, source: "mcp" | "tick" |
 const kinds = (k: string) => calls.filter((c) => c.kind === k).length;
 const wfWrites = (db: FakeDb) => db.writes.filter((w) => w.table.startsWith("workflow_")).length;
 const reset = () => {
+  ownerSeen.length = 0;
   calls.length = 0;
   settles.length = 0;
   flakyLeft.clear();
@@ -528,6 +532,70 @@ section = "§D";
     a.ctx.deadlineMs === T0 + 60_000 - 1_500, a.ctx);
   const again = await adv(db, id);
   check("chain: a finished run is not leased again", !again.leased && again.status === "done" && calls.length === 3, again);
+}
+{
+  // OF1 (2026-11-05 — storageOwners.ts): NodeCtx.ownerIds = the run's ACCOUNT's owner-id set, read at most ONCE per advance call
+  // (before the first claim — never per step, never at a settle)
+  const ownerReads = (db: FakeDb) => {
+    const seenReads: [string, unknown][][] = [];
+    db.before = (q) => {
+      if (q.table === "account_file_owners") seenReads.push(clone(q.eqs));
+    };
+    return seenReads;
+  };
+  reset();
+  let db = new FakeDb();
+  let reads = ownerReads(db);
+  let id = await mkRun(db, "chain", { inputs: { text: "hi" } });
+  await adv(db, id);
+  check("OF1 chain, no allowlist rows: every step's ctx.ownerIds = [the account]; ONE read of account_file_owners for the 3 starts, by account_id",
+    ownerSeen.length === 3 && ownerSeen.every((o) => eq(o.ownerIds, [UID])) && reads.length === 1 && eq(reads[0], [["account_id", UID]]), { ownerSeen, reads });
+  reset();
+  db = new FakeDb();
+  db.tables.account_file_owners = [{ account_id: UID, owner_id: OTHER, note: "moved in" }, { account_id: OTHER, owner_id: VIA.token, note: "another account's" }];
+  reads = ownerReads(db);
+  id = await mkRun(db, "map");
+  await adv(db, id);
+  check("OF1 a map run with an allowlist row: every start — the children too — sees [the account, the former owner]; still ONE read per advance",
+    ownerSeen.length >= 4 && ownerSeen.every((o) => eq(o.ownerIds, [UID, OTHER])) && reads.length === 1, { ownerSeen, reads });
+  // a deps override (as `now` / `token`) reaches the nodes
+  reset();
+  db = new FakeDb();
+  id = await mkRun(db, "chain", { inputs: { text: "hi" } });
+  let asked = 0;
+  await runner.advanceRun(admin(db), id, { budgetMs: 60_000, source: "mcp", deps: { ownerIds: async (_a, acc) => (asked++, [acc, OTHER]) } });
+  check("OF1 RunnerDeps.ownerIds (injectable): asked once for the advance; every node sees its answer", asked === 1 && ownerSeen.length === 3 && ownerSeen.every((o) => eq(o.ownerIds, [UID, OTHER])), { asked, ownerSeen });
+  // a paid step: one read at its start; its settle (the hook → settleStep → the run done) reads none
+  reset();
+  db = new FakeDb();
+  reads = ownerReads(db);
+  id = await mkRun(db, "paidOne");
+  await adv(db, id);
+  const atStart = reads.length;
+  const row = gensOf(db, id)[0];
+  await settleRow(db, row.id, { url: `${OWN}/x.mp4` });
+  check("OF1 a paid step: ONE read at its start, NONE at its settle (no node checks files there); the run done",
+    atStart === 1 && reads.length === 1 && runOf(db, id).status === "done", { atStart, reads: reads.length, status: runOf(db, id).status });
+  // the set unread → the step waits at its attempt (nothing claimed, nothing started), the run is due again in 30 s — never failed
+  reset();
+  db = new FakeDb();
+  id = await mkRun(db, "chain", { inputs: { text: "hi" } });
+  const { OwnerIdsUnread } = await import("@/lib/storageOwners");
+  const errs = console.error;
+  const logged: string[] = [];
+  console.error = (...a: unknown[]) => void logged.push(a.map(String).join(" "));
+  const down = await runner.advanceRun(admin(db), id, { budgetMs: 60_000, source: "mcp", deps: { ownerIds: async () => { throw new OwnerIdsUnread("timeout"); } } });
+  console.error = errs;
+  const runDown = runOf(db, id);
+  const stepsDown = stepsOf(db, id);
+  check("OF1 the owner ids unread → nothing started, every step pending at attempt 0, the run running (not failed), due again in 30 s, the lease released; one 'storageOwners:' line",
+    down.leased && down.started === 0 && calls.length === 0 && runDown.status === "running" && runDown.error === null && runDown.next_wake_at === iso(T0 + 30_000) &&
+      runDown.lease_token === null && stepsDown.every((s) => s.status === "pending" && s.attempt === 0) && logged.length === 1 && logged[0].startsWith("storageOwners:"),
+    { down, run: { status: runDown.status, error: runDown.error, wake: runDown.next_wake_at }, steps: stepsDown.map((s) => [s.key, s.status, s.attempt]), logged });
+  clock.t = T0 + 30_000;
+  const back = await adv(db, id);
+  check("OF1 … and the next advance (the read answers) runs it to the end", back.status === "done" && runOf(db, id).status === "done" && calls.length === 3, back);
+  clock.t = T0;
 }
 {
   // a map fan-out (concurrency 2) + the join

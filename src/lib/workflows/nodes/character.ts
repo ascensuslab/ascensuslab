@@ -55,6 +55,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { EXTRA_ROLE, assetById, assetByUrl, extraLabelOf, pickAsset, type AssetConsumer, type PickRule } from "@/lib/characters";
 import { charactersDbError, getCharacterForUser, readUuid } from "@/lib/charactersServer";
 import { buildWanJob, isUserFile, type WanJobInput } from "@/lib/mcp/wanJobBuild";
+import { ownerSetOf } from "@/lib/storageOwners";
 import { MAX_PEOPLE, PROP_LABEL_ERROR, checkJob, propLabelOk, uploads } from "@/lib/wan/compose";
 import { CLIP_MISSING, readWanJob } from "@/lib/wan/request";
 import { WanJobError, hasPic, picUrl, type WanJob } from "@/lib/wan/types";
@@ -149,13 +150,20 @@ export async function assetIdByUrl(admin: SupabaseClient, userId: string, url: s
 export async function wardrobeIdByUrl(admin: SupabaseClient, userId: string, url: string, kind: "outfit" | "background" | "misc"): Promise<string | null> {
   return firstId(admin.from("wardrobe_items").select("id").eq("user_id", userId).eq("kind", kind).eq("url", url.trim()).limit(1));
 }
-/** an id stays; a URL → the user's wardrobe item with that URL (its id), else — one of the user's own files — the
- *  picture as it is (`{ url }`); anything else is handed on as it is (the builder answers it in its words) */
-async function wardrobeValue(admin: SupabaseClient, userId: string, v: string, kind: "outfit" | "background"): Promise<{ id: string } | { url: string }> {
+/** an id stays; a URL → the user's wardrobe item with that URL (its id), else — one of the account's own files (OF1:
+ *  `owners` = its owner-id set) — the picture as it is (`{ url }`); anything else is handed on as it is (the builder
+ *  answers it in its words) */
+async function wardrobeValue(
+  admin: SupabaseClient,
+  userId: string,
+  v: string,
+  kind: "outfit" | "background",
+  owners: readonly string[],
+): Promise<{ id: string } | { url: string }> {
   if (!isUrl(v)) return { id: v };
   const id = await wardrobeIdByUrl(admin, userId, v, kind);
   if (id) return { id };
-  return isUserFile(v.trim(), userId) ? { url: v.trim() } : { id: v };
+  return isUserFile(v.trim(), owners) ? { url: v.trim() } : { id: v };
 }
 
 // ── E2: the consumer of the pictures ──────────────────────────────────────────────────────────────────────────────
@@ -329,12 +337,15 @@ export const characterNode: NodeDef = {
     try {
       // E2: the paid step these pictures feed decides which version of each role goes
       const use = await consumerForStep(ctx.admin, ctx.userId, ctx.runId, ctx.stepKey);
+      // OF1: the run's account's owner-id set — every file check below (a picture moved into the team keeps its former
+      // account's id in its key); the DB reads stay the account's
+      const owners = ownerSetOf(ctx);
       const builds = [];
       const outfitUrls = new Map<number, string>(); // a person's outfit given as a picture of the user's, not an item
       let backgroundUrl: string | null = null;
       let backgroundId: string | null = null;
       if (typeof w.backgroundId === "string" && w.backgroundId) {
-        const b = await wardrobeValue(ctx.admin, ctx.userId, w.backgroundId, "background");
+        const b = await wardrobeValue(ctx.admin, ctx.userId, w.backgroundId, "background", owners);
         if ("url" in b) backgroundUrl = b.url;
         else backgroundId = b.id;
       }
@@ -360,7 +371,7 @@ export const characterNode: NodeDef = {
       for (const [i, p] of picks.picks.entries()) {
         let outfit = p.outfitId;
         if (typeof outfit === "string" && outfit) {
-          const o = await wardrobeValue(ctx.admin, ctx.userId, outfit, "outfit");
+          const o = await wardrobeValue(ctx.admin, ctx.userId, outfit, "outfit", owners);
           if ("url" in o) {
             outfitUrls.set(i, o.url);
             outfit = null; // built without one, the picture set on the person below
@@ -378,7 +389,7 @@ export const characterNode: NodeDef = {
           ...(i === 0 && text(w.notes) !== undefined ? { notes: text(w.notes) } : {}),
           ...(i === 0 && text(w.extra) !== undefined ? { extra: text(w.extra) } : {}),
         };
-        builds.push(await buildWanJob(ctx.admin, ctx.userId, input));
+        builds.push(await buildWanJob(ctx.admin, ctx.userId, input, owners));
       }
       // a step without a clip builds the people alone (the clip may come in later — the analysis's `video`)
       const blockers = [...new Set(builds.flatMap((b) => b.blockers).filter((b) => clip || b !== CLIP_MISSING))];

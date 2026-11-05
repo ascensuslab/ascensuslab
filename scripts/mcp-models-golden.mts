@@ -347,9 +347,9 @@ function fixture(): FakeDb {
   return db;
 }
 const answers: { tool: string; text: string }[] = [];
-async function harness(db: FakeDb, guardOpts: GuardOpts = {}, deps: Any = fakeDeps(), withRead = false) {
+async function harness(db: FakeDb, guardOpts: GuardOpts = {}, deps: Any = fakeDeps(), withRead = false, ctxExtra: Obj = {}) {
   const server = new McpServer({ name: "golden", version: "0" });
-  const ctx: Any = { userId: UID, tokenId: "tok-golden", tokenName: "golden", admin: db, guard: fakeGuard(guardOpts), deadlineMs: DEADLINE };
+  const ctx: Any = { userId: UID, tokenId: "tok-golden", tokenName: "golden", admin: db, guard: fakeGuard(guardOpts), deadlineMs: DEADLINE, ...ctxExtra };
   models.registerModels(server, ctx, deps);
   if (withRead) read.registerRead(server, ctx);
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -922,6 +922,40 @@ const runFields = (v: Any) => JSON.stringify({ kind: v.kind, model: v.model, run
   check("E3 refusedBilled: unknown for both (the provider's notes do not say) → \"unknown — check the ledger\"",
     models.refusedBilled(ed) === "unknown — check the ledger" && models.refusedBilled(pro) === "unknown — check the ledger" &&
       models.refusedBilled({ curated: { vertical: [], refusedBilled: "no — a declined edit is not billed (seen on the ledger)" } } as Any) === "no — a declined edit is not billed (seen on the ledger)");
+}
+
+// ── OF1. the owner-id set: run_model hands it to validateInputs AND startModelRun ────────────────────────────────
+{
+  const SET = [UID, OTHER];
+  const FORMER = `${S}/uploads/${OTHER}/pics/face.jpg`;
+  const seen: Any[] = [];
+  // a set-aware stand-in: a file is ours when its id is in opts.ownerIds (else opts.userId), as storagePath.isOwnStorageFile
+  const setAware = (m: CatalogModel, inputs: Obj, opts: { userId: string; ownerIds?: readonly string[] }) => {
+    seen.push(opts);
+    const ids = opts.ownerIds ?? [opts.userId];
+    const norm: Obj = {};
+    for (const [k, v] of Object.entries(inputs)) {
+      const hit = typeof v === "string" ? ids.find((o) => v.startsWith(`${S}/uploads/${o}/`)) : undefined;
+      norm[k] = hit && typeof v === "string" ? v.replace(`/uploads/${hit}/`, `/uploads/${UID}/`) : v;
+    }
+    return fakeValidate(m, norm, opts);
+  };
+  const db = fixture();
+  reset();
+  const h = await harness(db, {}, fakeDeps({ validateInputs: setAware }), false, { ownerIds: SET });
+  const r = await h.call("run_model", { model: VID, inputs: { ...GOOD, image: FORMER } });
+  check("OF1 run_model: an input file under a former owner's id + the ctx's set → runs; validateInputs got { userId, ownerIds }",
+    r.isError !== true && seen.length === 1 && seen[0]?.userId === UID && same(seen[0]?.ownerIds, SET), r.isError ? text(r) : seen);
+  check("OF1 run_model: startModelRun's input carries ownerIds and the RAW input url",
+    calls.start.length === 1 && same(calls.start[0]?.ownerIds, SET) && calls.start[0]?.inputs?.image === FORMER, calls.start[0]);
+  await h.close();
+  seen.length = 0;
+  reset();
+  const h0 = await harness(db, {}, fakeDeps({ validateInputs: setAware }));
+  const r0 = await h0.call("run_model", { model: VID, inputs: { ...GOOD, image: FORMER } });
+  check("OF1 run_model: WITHOUT the set the same file is refused (validate sees [userId]), nothing started",
+    r0.isError === true && /own files/.test(text(r0)) && calls.start.length === 0 && same(seen[0]?.ownerIds, [UID]), text(r0));
+  await h0.close();
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

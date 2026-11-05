@@ -10,6 +10,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/server";
 import { isMissingRelation } from "@/lib/charactersServer";
+import { ownerIdsOf } from "@/lib/storageOwners";
 
 export const TOKEN_PREFIX = "rs_";
 export const TOKEN_RE = /^rs_[A-Za-z0-9_-]{32}$/;
@@ -76,6 +77,9 @@ export type ResolvedToken = {
   maxInFlight: number | null;
   paused: boolean;
   lastUsedAt: string | null;
+  /** OF1 (2026-11-05): the ACCOUNT's owner-id set — the account first + its former owners (storageOwners.ownerIdsOf,
+   *  public.account_file_owners): the own-file rule's owner for every tool (McpCtx.ownerIds) */
+  ownerIds: string[];
 };
 export type TokenRefusal = "malformed" | "unknown" | "revoked" | "inactive" | "not-set-up";
 export type TokenCheck = { ok: true; token: ResolvedToken } | { ok: false; reason: TokenRefusal };
@@ -135,6 +139,8 @@ function dbFail(error: DbError, what: string): never {
  * Checks a raw token from the URL: its shape (no database read for a malformed one), its row by hash, not
  * revoked, the owner's profiles.is_active (as the middleware: false = locked out; a missing profile row =
  * active). A read error THROWS (fails closed — the route answers 500). The table missing = "not-set-up".
+ * OF1 (2026-11-05): a live token then reads the account's owner-id set (one read — storageOwners.ownerIdsOf); unread →
+ * throws storageOwners.OwnerIdsUnread (the route answers 503 in its words).
  */
 export async function checkToken(raw: string, db?: SupabaseClient): Promise<TokenCheck> {
   if (!isTokenShape(raw)) return { ok: false, reason: "malformed" };
@@ -171,6 +177,7 @@ export async function checkToken(raw: string, db?: SupabaseClient): Promise<Toke
     if (!o || (o as { is_active?: unknown }).is_active === false || (m as { removed_at?: unknown } | null)?.removed_at) return { ok: false, reason: "inactive" };
     seatRole = (m as { role?: unknown } | null)?.role === "owner" ? "owner" : "member";
   }
+  const ownerIds = await ownerIdsOf(admin, accountId);
   const info = toInfo(row);
   return {
     ok: true,
@@ -185,6 +192,7 @@ export async function checkToken(raw: string, db?: SupabaseClient): Promise<Toke
       maxInFlight: info.maxInFlight,
       paused: info.paused,
       lastUsedAt: row.last_used_at,
+      ownerIds,
     },
   };
 }

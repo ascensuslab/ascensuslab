@@ -22,6 +22,7 @@ export async function POST(req: NextRequest) {
     if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400 });
     const out = await trimClip({
       userId: user.id,
+      ownerIds: user.ownerIds, // OF1: the source may sit under a former owner's id; the cut lands under user.id
       url: read.url,
       start: read.start,
       seconds: read.seconds,

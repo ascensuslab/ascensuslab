@@ -3,9 +3,11 @@
 // in the Studio, on the batch-wan snapshot path (src/app/api/bulk/batch-wan/route.ts: characterToWan + the
 // wardrobe reads + readWanProps + checkJob). SERVER ONLY; reads only — nothing is written, nothing is spent.
 //
-// buildWanJob(admin, userId, input) → { job, characterId, blockers }:
+// buildWanJob(admin, userId, input, ownerIds?) → { job, characterId, blockers }:
 //   • the clip: one of the user's OWN files on our storage (ownStoragePathError — <root>/<user id>/…, root ∈
 //     uploads | generations | characters | wardrobe; no query, no "..") — never a foreign URL in the job;
+//     OF1 (2026-11-05): "own" = under the account's id or one of its OWNER-ID SET (`ownerIds`, a 4th parameter from the
+//     caller's ctx — never part of WanJobInput, the MCP's args shape: storageOwners.ts); every DB read stays `userId`'s;
 //   • the character: one of the user's (getCharacterForUser) → characterToWan: its ★ default face / body /
 //     expression sheet, the outfit (`outfit_id` absent = the character's default outfit, null = none, an id =
 //     a wardrobe outfit of the user's), the background (`background_id` absent / null = none, an id = a
@@ -83,9 +85,10 @@ export type WanJobBuild = {
 const ROLE_WORD: Record<JobRole, string> = { face: "face picture", body: "body picture", expressions: "expression sheet" };
 const NOT_OWN = "must be one of your own files on our storage (an upload, a copied trending file, a finished generation, a wardrobe or character picture)";
 
-/** `url` is one of THIS user's files on our storage (the server's rule — upscaleStart's ownStoragePathError). */
-export const isUserFile = (url: unknown, userId: string): url is string =>
-  typeof url === "string" && ownStoragePathError(url, userId) === null;
+/** `url` is one of THIS account's files on our storage (the server's rule — upscaleStart's ownStoragePathError). `owner`:
+ *  one id, or the account's owner-id set (OF1 — storageOwners.ts). */
+export const isUserFile = (url: unknown, owner: string | readonly string[]): url is string =>
+  typeof url === "string" && ownStoragePathError(url, owner) === null;
 
 const blank = (s: unknown): boolean => typeof s !== "string" || !s.trim();
 const toPic = (a: Pick<CharacterAsset, "url" | "name">): { url: string; name?: string } =>
@@ -99,6 +102,7 @@ async function readRef(
   character: CharacterWithAssets | null,
   role: JobRole,
   value: string,
+  owners: readonly string[],
 ): Promise<{ url: string; name?: string; assetId?: string; forUse?: string } | string> {
   const id = readUuid(value.trim());
   if (id) {
@@ -110,7 +114,7 @@ async function readRef(
     return `ref_assets.${role}: ${value} is not one of your character pictures (list_characters gives the ids).`;
   }
   const url = value.trim();
-  if (isUserFile(url, userId)) return { url };
+  if (isUserFile(url, owners)) return { url };
   return `ref_assets.${role}: the ${ROLE_WORD[role]} ${NOT_OWN} — or a picture id from list_characters.`;
 }
 
@@ -124,16 +128,18 @@ function withFace(c: CharacterWithAssets, face: { url: string; name?: string }):
   return { ...c, assets: { ...c.assets, face: [stand] } };
 }
 
-/** The Wan job one tool call makes (see the header). Reads only. */
-export async function buildWanJob(admin: SupabaseClient, userId: string, input: WanJobInput): Promise<WanJobBuild> {
+/** The Wan job one tool call makes (see the header). Reads only. `ownerIds` = the account's owner-id set the files are
+ *  checked against (OF1 — from the caller's ctx: storageOwners.ownerSetOf); absent = [userId]. */
+export async function buildWanJob(admin: SupabaseClient, userId: string, input: WanJobInput, ownerIds?: readonly string[]): Promise<WanJobBuild> {
   const blockers: string[] = [];
   const use = input.use ?? WAN_CONSUMER;
+  const owners: readonly string[] = ownerIds ?? [userId];
 
   // ── the clip: the user's own file, else nothing goes into the job ─────────
   const clipUrl = typeof input.clip_url === "string" ? input.clip_url.trim() : "";
   let clip: { url: string } | undefined;
   if (!clipUrl) blockers.push(CLIP_MISSING);
-  else if (!isUserFile(clipUrl, userId)) {
+  else if (!isUserFile(clipUrl, owners)) {
     blockers.push(`The clip ${NOT_OWN} — copy a trending reel with copy_trending_media first.`);
   } else clip = { url: clipUrl };
 
@@ -167,7 +173,7 @@ export async function buildWanJob(admin: SupabaseClient, userId: string, input: 
     const v = input.ref_assets?.[role];
     if (v === null && role !== "face") none.add(role);
     if (v === undefined || v === null || (typeof v === "string" && !v.trim())) continue;
-    const got = typeof v === "string" ? await readRef(admin, userId, character, role, v) : `ref_assets.${role} must be a picture id or a URL.`;
+    const got = typeof v === "string" ? await readRef(admin, userId, character, role, v, owners) : `ref_assets.${role} must be a picture id or a URL.`;
     if (typeof got === "string") blockers.push(got);
     else {
       const { assetId, forUse, ...pic } = got;
@@ -196,7 +202,7 @@ export async function buildWanJob(admin: SupabaseClient, userId: string, input: 
   const read = readWanProps(input.misc ?? []);
   if (!read.ok) blockers.push(`misc: ${read.error}`);
   else {
-    const foreign = read.props.flatMap((p, i) => (isUserFile(p.url, userId) ? [] : [i + 1]));
+    const foreign = read.props.flatMap((p, i) => (isUserFile(p.url, owners) ? [] : [i + 1]));
     if (foreign.length) blockers.push(`misc: reference${foreign.length > 1 ? "s" : ""} ${foreign.join(", ")} ${NOT_OWN}.`);
     else props = read.props;
   }

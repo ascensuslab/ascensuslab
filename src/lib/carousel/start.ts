@@ -216,6 +216,9 @@ export async function startCarousel(
     bulk?: { batchId: string; itemId: string; idx: number };
     /** extra keys merged into params first (the MCP server's `via` stamp); the core's own keys win */
     extraParams?: Record<string, unknown>;
+    /** OF1 (2026-11-05): the account's owner-id set the photo is checked against (storageOwners — the caller's ctx, never
+     *  a request body); absent = [userId]. The slides' folder stays the account's. */
+    ownerIds?: readonly string[];
   },
 ): Promise<StartCarouselResult> {
   const deadline = input.deadlineMs ?? Date.now() + 280_000;
@@ -226,7 +229,7 @@ export async function startCarousel(
   const read = readCarouselBody(input.body);
   if (!read.ok) return { ok: false, status: 400, error: read.error };
   const { ids, photoUrl, characterId, plan } = read.body;
-  if (ownStoragePathError(photoUrl, userId)) return { ok: false, status: 400, error: CAROUSEL_WORDS.photo };
+  if (ownStoragePathError(photoUrl, input.ownerIds ?? userId)) return { ok: false, status: 400, error: CAROUSEL_WORDS.photo };
   if (VIDEO_URL_RE.test(photoUrl)) return { ok: false, status: 400, error: CAROUSEL_WORDS.notPicture };
   const character = await getCharacterForUser(admin, userId, characterId); // a database error throws (the route's 500)
   if (!character) return { ok: false, status: 404, error: CAROUSEL_WORDS.character };

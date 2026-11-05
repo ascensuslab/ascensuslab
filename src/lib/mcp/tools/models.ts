@@ -45,6 +45,7 @@ import type { CatalogEntry, CatalogModel, FieldSpec, GpuEntry, LlmEntry, ModelEs
 import { llmDefinition } from "@/lib/workflows/oneStep";
 import { MAX_CLIP_BYTES, downloadOwnMedia, dropTempDir, makeTempDir, probeClip } from "@/lib/wan/media";
 import { actorOf } from "@/lib/team";
+import { ownerSetOf } from "@/lib/storageOwners";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -63,7 +64,8 @@ export type ModelsDeps = {
   /** entry + schema normalised + example; null = no such model */
   getModel: (id: string) => Promise<CatalogModel | null>;
   getModelReadme: (id: string) => Promise<string | null>;
-  validateInputs: (model: CatalogModel, inputs: Obj, opts: { userId: string }) => ValidateResult | Promise<ValidateResult>;
+  /** OF1: `ownerIds` = the account's owner-id set the file values are checked against (storageOwners) */
+  validateInputs: (model: CatalogModel, inputs: Obj, opts: { userId: string; ownerIds?: readonly string[] }) => ValidateResult | Promise<ValidateResult>;
   estimateUsd: (model: CatalogModel, body: Obj, opts?: { inputSeconds?: number }) => ModelEstimate | Promise<ModelEstimate>;
   /** a model billed by its INPUT clip's length: that clip measured (run.ts's rule — the first video file), else undefined */
   measureInputSeconds: (model: CatalogModel, body: Obj) => Promise<number | undefined>;
@@ -709,7 +711,7 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
         if (m.unsupported) {
           throw new McpRefusal(`Not sent: ${name} cannot be run here (${noProvider(m.unsupported)}). list_models has others.`);
         }
-        const checked = await d.validateInputs(m, args.inputs as Obj, { userId: ctx.userId });
+        const checked = await d.validateInputs(m, args.inputs as Obj, { userId: ctx.userId, ownerIds: ownerSetOf(ctx) });
         if (!checked.ok) {
           throw new McpRefusal(`Not sent — fix these:\n- ${checked.errors.map(errorWords).join("\n- ")}\n(model_info lists ${name}'s inputs.)`);
         }
@@ -751,6 +753,7 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
         const run = await d.startModelRun(ctx.admin, ctx.userId, {
           model: m.id,
           inputs: args.inputs as Obj,
+          ownerIds: ownerSetOf(ctx),
           note: args.note ?? null,
           characterId,
           id,

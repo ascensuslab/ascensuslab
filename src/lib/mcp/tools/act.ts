@@ -59,6 +59,7 @@ import { libraryPath, normalizeFolder, topKindOf, WARDROBE_FOLDER_ERROR, type Wa
 import { LABELS_INPUT, TAGS_INPUT } from "@/lib/mcp/tools/manage";
 import { noteInput } from "@/lib/mcp/tools/notes";
 import { noteParams } from "@/lib/jobNotes";
+import { ownerSetOf } from "@/lib/storageOwners";
 import {
   WARDROBE_COLS, checkLibraryPicture, ensureAgentFolder, readWardrobeLabels, toWardrobeItem, wardrobeDbError, writeWardrobeLabels,
 } from "@/lib/wardrobeServer";
@@ -147,11 +148,14 @@ export type ActDeps = {
   startUpscaleJob: (
     admin: SupabaseClient,
     userId: string,
-    input: { body: UpscaleBody; deadlineMs?: number } & Stamped,
+    /** OF1: `ownerIds` = the account's owner-id set the source is checked against (storageOwners) */
+    input: { body: UpscaleBody; deadlineMs?: number; ownerIds?: readonly string[] } & Stamped,
   ) => Promise<StartUpscaleResult>;
   /** measure → trim (when trimPlan says so) → the 30 s rule → Gemini's analysis */
   prepareAndAnalyze: (a: {
     userId: string;
+    /** OF1: the account's owner-id set the trim's source is checked against (storageOwners); absent = [userId] */
+    ownerIds?: readonly string[];
     job: WanJob;
     trim?: TrimAsk | null;
     settings: WanSettingsInput;
@@ -177,7 +181,7 @@ async function prepareAndAnalyze(a: Parameters<ActDeps["prepareAndAnalyze"]>[0])
     let trimmed: PreparedClip["trimmed"] = null;
     const plan = trimPlan(seconds, a.trim);
     if (plan) {
-      const out = await trimClip({ userId: a.userId, url, start: plan.start, seconds: plan.seconds, requireVideo: true });
+      const out = await trimClip({ userId: a.userId, ...(a.ownerIds ? { ownerIds: a.ownerIds } : {}), url, start: plan.start, seconds: plan.seconds, requireVideo: true });
       trimmed = { from: url, url: out.url, start: plan.start, seconds: out.seconds };
       url = out.url;
       path = join(dir, "trimmed");
@@ -402,7 +406,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
       paid("generate_video", async () => {
         const started = d.now();
         const deadline = deadlineOf(ctx, started);
-        // ── 1. reads only ──
+        // ── 1. reads only ── (OF1: the files checked against the account's owner-id set — storageOwners)
         const build = await buildWanJob(ctx.admin, ctx.userId, {
           clip_url: args.clip_url,
           character_id: args.character_id,
@@ -412,7 +416,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
           ...(args.notes !== undefined ? { notes: args.notes } : {}),
           ...(args.extra !== undefined ? { extra: args.extra } : {}),
           ...(args.ref_assets ? { ref_assets: args.ref_assets } : {}),
-        });
+        }, ownerSetOf(ctx));
         const settings: WanSettingsInput = {
           resolution: args.resolution,
           duration: args.duration ?? "auto",
@@ -456,6 +460,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
         // ── 3. the trim, the analysis (spends), then the start core (the first DB write) ──
         const prepared = await d.prepareAndAnalyze({
           userId: ctx.userId,
+          ownerIds: ownerSetOf(ctx),
           job: build.job,
           trim: args.trim ?? null,
           settings,
@@ -516,11 +521,11 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
         const started = d.now();
         const deadline = deadlineOf(ctx, started);
         // ── 1. reads only ──
-        if (!isUserFile(args.canvas_url.trim(), ctx.userId)) {
+        if (!isUserFile(args.canvas_url.trim(), ownerSetOf(ctx))) {
           throw new McpRefusal("Not sent: canvas_url must be one of your own files on our storage (copy a trending photo with copy_trending_media first).");
         }
         const extras = args.extra_urls ?? [];
-        const foreign = extras.flatMap((u, i) => (isUserFile(u.trim(), ctx.userId) ? [] : [i + 1]));
+        const foreign = extras.flatMap((u, i) => (isUserFile(u.trim(), ownerSetOf(ctx)) ? [] : [i + 1]));
         if (foreign.length) throw new McpRefusal(`Not sent: extra_urls ${foreign.join(", ")} must be your own files on our storage.`);
         const refAssets = parseRefAssets(args.ref_assets);
         if (refAssets === false) throw new McpRefusal("Not sent: ref_assets must be {face?, body?, expressions?} picture ids of hers (null = not sent).");
@@ -603,7 +608,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
         const body = readUpscaleBody({ resolution, sourceId: args.source_id, url: args.url });
         if (!body.ok) throw new McpRefusal(`Not sent: ${body.error}`);
         await activeKey(ctx);
-        const src = await resolveUpscaleSource(ctx.admin, ctx.userId, body.body);
+        const src = await resolveUpscaleSource(ctx.admin, ctx.userId, body.body, ownerSetOf(ctx));
         if (!src.ok) throw new McpRefusal(`Not sent: ${src.error}`);
         const seconds = src.source.sourceId ? await knownSeconds(ctx, src.source.sourceId) : null;
 
@@ -613,6 +618,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
         // ── 3. the start core ──
         const up = await d.startUpscaleJob(ctx.admin, ctx.userId, {
           body: body.body,
+          ownerIds: ownerSetOf(ctx),
           deadlineMs: deadlineOf(ctx, started),
           extraParams: { ...stampOf(ctx), ...noteParams(args.note) },
         });
@@ -669,11 +675,11 @@ const MAX_ITEM_NAME = 200;
  *  /api/wardrobe POST's insert (sort = last in its folder), but its URL rule is the server's own-file rule
  *  (Daniel, 2026-10-02: a generated picture is kept as is) instead of "under wardrobe/<user>/". */
 export async function saveToWardrobe(
-  ctx: Pick<McpCtx, "admin" | "userId">,
+  ctx: Pick<McpCtx, "admin" | "userId" | "ownerIds">,
   args: { url: string; kind: WardrobeKind; folder?: string; name?: string; labels?: Record<string, unknown>; tags?: string[] },
 ): Promise<Obj> {
   const url = args.url.trim();
-  if (!isUserFile(url, ctx.userId)) throw new McpRefusal("Not saved: the url must be one of your own files on our storage.");
+  if (!isUserFile(url, ownerSetOf(ctx))) throw new McpRefusal("Not saved: the url must be one of your own files on our storage.");
   if (!PICTURE_RE.test(new URL(url).pathname)) throw new McpRefusal("Not saved: only pictures (jpg, png, webp, avif, gif, heic) go in the wardrobe.");
   const given = args.folder === undefined ? "" : normalizeFolder(args.folder);
   if (given === null) throw new McpRefusal(`Not saved: ${WARDROBE_FOLDER_ERROR}`);

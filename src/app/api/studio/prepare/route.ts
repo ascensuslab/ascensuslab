@@ -45,10 +45,11 @@ export async function POST(req: NextRequest) {
       return refusal(err);
     }
   }
-  const read = readPrepareBody(raw, user.id);
+  // OF1: the clip checked against the account's owner-id set (a clip moved into the team keeps its former account's id)
+  const read = readPrepareBody(raw, user.ownerIds);
   if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400 });
   try {
-    return answer(await prepareStudio(user.id, read.body, read.m));
+    return answer(await prepareStudio(user.id, read.body, read.m, {}, { ownerIds: user.ownerIds }));
   } catch (err) {
     return refusal(err);
   }

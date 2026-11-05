@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   try {
     const { user, refusal } = await requireActiveUser();
     if (!user) return refusal;
-    const answer = await posterRouteAnswer(user.id, req.nextUrl.searchParams.get("src"));
+    const answer = await posterRouteAnswer(user.ownerIds, req.nextUrl.searchParams.get("src")); // OF1: the owner-id set
     if (answer.status === 302) return NextResponse.redirect(answer.location, 302);
     return NextResponse.json({ error: answer.error }, { status: answer.status });
   } catch (err) {

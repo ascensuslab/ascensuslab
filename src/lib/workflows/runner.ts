@@ -63,6 +63,12 @@
 //      it); pokeRun wakes too; (ii) a batch PARENT does not advance its admitted children inline — each is flipped
 //      queued → running (due now) and woken, so every item advances in its own task at once (a wake that fails → that
 //      child is advanced inline as in tick mode). The floors stay: with the worker's budget (NO_CLOCK_MS) they pass.
+// OF1 (2026-11-05 — storageOwners.ts): every node start gets NodeCtx.ownerIds = the run's ACCOUNT's owner-id set (the account +
+// the former owners whose content was moved into it — a moved file keeps its former account's id in its key), the own-file
+// rule's owner in the measure / llm / character / model nodes. RunnerDeps.ownerIds reads it at most ONCE per advance call,
+// just before the first claim (never per step, never at a settle — no node checks files there); unread → that step stays
+// pending at its attempt (nothing claimed), the pass stops ("owners") and the run is due again in OWNERS_RETRY_MS — the run
+// is never failed for it.
 // H2's app spending cap (2026-10-24) is RETIRED (PK1, 2026-10-30 — docs/PROVIDER_KEYS.md): no step runs on an app key any
 // more (the llm and gpu nodes run on the user's own OpenRouter / RunPod keys), so nothing is claimed before a start.
 // Every write is conditional (status in …, attempt = the one read, lease_token = mine). Every error a step or a run
@@ -75,6 +81,7 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cleanNote, noteParams } from "@/lib/jobNotes";
 import { rowSpendUsd, SPEND_SELECT, type SpendRow } from "@/lib/mcp/guard";
+import { ownerIdsOf } from "@/lib/storageOwners";
 import {
   isTerminalStep,
   retryCauses,
@@ -117,6 +124,9 @@ export type RunnerDeps = {
   now: () => number;
   /** a fresh lease token */
   token: () => string;
+  /** OF1: the run's account's owner-id set (storageOwners.ownerIdsOf) — read at most once per advance call, before the
+   *  first node start; throws when it could not be read (storageOwners.OwnerIdsUnread) */
+  ownerIds: (admin: SupabaseClient, accountId: string) => Promise<readonly string[]>;
 };
 
 let defaultsOverride: Partial<RunnerDeps> | null = null;
@@ -133,7 +143,7 @@ export const runnerNow = (given: Partial<RunnerDeps> = {}): (() => number) => gi
 /** The given deps over the overrides; whatever is still missing loaded from ./ids, ./graph, ./resolve, ./nodes. */
 export async function resolveRunnerDeps(given: Partial<RunnerDeps> = {}): Promise<RunnerDeps> {
   const have: Partial<RunnerDeps> = { ...(defaultsOverride ?? {}), ...given };
-  const out: Partial<RunnerDeps> = { now: () => Date.now(), token: () => randomUUID(), ...have };
+  const out: Partial<RunnerDeps> = { now: () => Date.now(), token: () => randomUUID(), ownerIds: ownerIdsOf, ...have };
   if (!out.stepId || !out.generationIdFor) {
     const ids = await import("./ids");
     out.stepId ??= ids.stepId;
@@ -194,6 +204,8 @@ export function startMinLeftMs(node: Pick<NodeDef, "kind" | "paid" | "minStartLe
 const PAID_POLL_MS = 60_000;
 const ERROR_MAX = 600;
 const IN_FLIGHT_ROW = ["pending", "processing"];
+/** OF1: the owner ids could not be read — the run is looked at again this much later (the worker's error wait) */
+const OWNERS_RETRY_MS = 30_000;
 
 /** E5: "worker" = the Trigger.dev task (lease_by / claimed_by say so) */
 export type AdvanceSource = "mcp" | "settle" | "tick" | "ui" | "cron" | "worker";
@@ -300,7 +312,8 @@ export function scopeOf(run: WorkflowRunRow, rows: WorkflowStepRow[]): ResolveSc
 /** NodeCtx for one step at one attempt (start and onSettle). `extraParams` = the MCP's `via` stamp + the note every row
  *  the step makes carries (params.note, jobNotes.ts noteParams — History's "Why" line, the MCP's job view): the step's
  *  own `note` when its node takes one and it was given, else the RUN's (`workflow_runs.params.note`) — + the workflow
- *  stamp. */
+ *  stamp. `ownerIds` (OF1): the account's owner-id set a start's file checks take — absent (a settle) = none in the ctx
+ *  (storageOwners.ownerSetOf falls back to [userId]). */
 export function ctxFor(
   admin: SupabaseClient,
   run: WorkflowRunRow,
@@ -309,6 +322,7 @@ export function ctxFor(
   deps: RunnerDeps,
   deadlineMs: number,
   note: string | null = cleanNote(run.params.note),
+  ownerIds?: readonly string[],
 ): NodeCtx {
   const stamp: WorkflowStamp = { runId: run.id, stepId: step.id, key: step.key, attempt };
   if (typeof run.item_index === "number") stamp.itemIndex = run.item_index;
@@ -317,6 +331,7 @@ export function ctxFor(
   return {
     admin,
     userId: run.user_id,
+    ...(ownerIds ? { ownerIds } : {}),
     runId: run.id,
     stepId: step.id,
     stepKey: step.key,
@@ -771,7 +786,7 @@ async function advanceParent(
 
 /** why the loop stopped: out of budget; a node that needs more time than is left (a paid one, an LLM one — the tick
  *  takes it); the per-call start limit; paused; failed */
-type StopReason = null | "budget" | "time" | "starts" | "paused" | "failed";
+type StopReason = null | "budget" | "time" | "starts" | "paused" | "failed" | "owners";
 
 // 3–6. a run with steps
 async function advanceSteps(
@@ -791,6 +806,8 @@ async function advanceSteps(
   let settled = 0;
   let stop: StopReason = null;
   let runError: string | null = null;
+  /** OF1: the run's account's owner-id set — read at most once per advance call, before the first claim (startNode) */
+  let owners: readonly string[] | null = null;
 
   // 3. the first advance: one row per step, then queued → running
   let rows = await readSteps(admin, run.id);
@@ -813,7 +830,7 @@ async function advanceSteps(
   }
 
   // one step's start (a top-level step, or a map child with its item)
-  const startNode = async (row: WorkflowStepRow, spec: StepSpec, scope: ResolveScope): Promise<"started" | "lost" | "time" | "starts" | FailureOutcome> => {
+  const startNode = async (row: WorkflowStepRow, spec: StepSpec, scope: ResolveScope): Promise<"started" | "lost" | "time" | "starts" | "owners" | FailureOutcome> => {
     const node = deps.registry[row.kind];
     if (!node) {
       const o = await failPendingStep(admin, row, spec, `Step "${row.key}": there is no node "${row.kind}".`, deps.now());
@@ -839,6 +856,16 @@ async function advanceSteps(
     if (takesNote && note && !cleanNote(inputs.note)) inputs = { ...inputs, note };
     // the time this node needs (its own minStartLeftMs on the resolved inputs, else the paid / llm rule)
     if (left() < startMinLeftMs(node, inputs)) return "time";
+    // OF1: the account's owner-id set (the own-file rule's owner) — once per advance call, before the first claim; unread →
+    // nothing claimed, the pass stops and the run is due again (OWNERS_RETRY_MS) — never failed for it
+    if (!owners) {
+      try {
+        owners = await deps.ownerIds(admin, run.user_id);
+      } catch (e) {
+        console.error(`storageOwners: workflow run ${run.id}: the owner ids could not be read — "${row.key}" waits, the run is due again: ${errText(e)}`);
+        return "owners";
+      }
+    }
     const nowMs = deps.now();
     const attempt = row.attempt + 1;
     const claimed = await writeStep(admin, row, ["pending", "ready"], {
@@ -849,7 +876,7 @@ async function advanceSteps(
     started++;
     if (node.paid) paidStarted++;
     const step: WorkflowStepRow = { ...row, status: "running", attempt, inputs };
-    const ctx = ctxFor(admin, run, step, attempt, deps, deadline - NODE_DEADLINE_MARGIN_MS, note);
+    const ctx = ctxFor(admin, run, step, attempt, deps, deadline - NODE_DEADLINE_MARGIN_MS, note, owners);
     // E1: the rows a paid step makes say which of the character's pictures they were sent with
     if (node.paid) {
       const references = referencesFor(def, scope, inputs);
@@ -1033,7 +1060,7 @@ async function advanceSteps(
         continue;
       }
       const o = await startNode(row, spec, scope);
-      if (o === "time" || o === "starts") {
+      if (o === "time" || o === "starts" || o === "owners") {
         stop = o;
         break;
       }
@@ -1048,7 +1075,7 @@ async function advanceSteps(
       const spec = specOf(def, row.key)!;
       const items = isObj(parent.inputs) && Array.isArray(parent.inputs.items) ? parent.inputs.items : [];
       const o = await startNode(row, spec, { ...scope, item: items[row.map_index ?? 0] });
-      if (o === "time" || o === "starts") {
+      if (o === "time" || o === "starts" || o === "owners") {
         stop = o;
         break;
       }
@@ -1105,6 +1132,8 @@ async function advanceSteps(
       const was = run.next_wake_at ? Date.parse(run.next_wake_at) : NaN;
       wake = Number.isFinite(was) && was <= nowMs ? was : nowMs;
     }
+    // OF1: the owner ids could not be read — the step never started; the run looks again shortly
+    if (stop === "owners") wake = nowMs + OWNERS_RETRY_MS;
     for (const r of rows) {
       if (!r.claimed_until) continue;
       if (r.status === "running" || backingOff(r, nowMs)) {

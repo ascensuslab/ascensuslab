@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { OWNER_IDS_UNREAD, ownerIdsOf } from "@/lib/storageOwners";
 import type { TeamRole } from "@/lib/team";
 
 // The session routes' shared scaffolding (2026-09-26 cleanup, slice 3). Small,
@@ -38,6 +39,10 @@ import type { TeamRole } from "@/lib/team";
 //   requireActor()      → { account, actor, role, actorColumns } | { refusal } — the same gate in the team's words.
 //   currentActor()      → the session's SessionUser or null, never throws, never logs (the workflow handlers' fallback
 //                         when an in-process caller hands them a bare { id }: the Studio's Prepare, a Trending copy run).
+// OF1 (2026-11-05 — storageOwners.ts): `user.ownerIds` = the ACCOUNT's owner-id set (the account + the former owners whose
+// content was moved into it: public.account_file_owners) — what every READ-side own-file check takes (a moved file keeps
+// its former account's id in its key). One read beside the identity's, remembered with it (ACTIVE_TTL_MS); unread → 503
+// OWNER_IDS_UNREAD (fails closed). The write prefixes of new files stay `user.id`.
 
 /** The signed-in user as the routes use it. TM1: `id` is the ACCOUNT (the data owner); the person is `actorId`. */
 export type SessionUser = {
@@ -52,6 +57,9 @@ export type SessionUser = {
   role: TeamRole;
   /** phase-by's columns are there (profiles.account_id read): the actor columns may be written (team.ts actorOf) */
   actorColumns: boolean;
+  /** OF1: the ids whose <root>/<id>/… files are the ACCOUNT's — the account first + its former owners
+   *  (storageOwners.ownerIdsOf, public.account_file_owners). Every READ-side own-file check takes it; new keys use `id`. */
+  ownerIds: string[];
 };
 
 /** requireActor()'s answer: the account (data), the person (actor), the role. */
@@ -74,8 +82,9 @@ export class SessionRefusal extends Error {
 
 /** how long an "active" answer (with the person's identity) is trusted per server instance */
 export const ACTIVE_TTL_MS = 10_000;
-/** the person's identity: the account they act for, their name, their role, whether phase-by's columns are there */
-type Identity = { accountId: string; name: string | null; role: TeamRole; actorColumns: boolean };
+/** the person's identity: the account they act for, their name, their role, whether phase-by's columns are there, the
+ *  account's owner-id set (OF1) */
+type Identity = { accountId: string; name: string | null; role: TeamRole; actorColumns: boolean; ownerIds: string[] };
 const activeSeen = new Map<string, { at: number; who: Identity }>();
 /** phase-by's profiles.account_id was missing at this time (ms): the profile is read without it for a minute */
 let noTeamColumnsAt = 0;
@@ -142,7 +151,7 @@ async function assertActive(userId: string): Promise<Identity> {
     throw new SessionRefusal(403, ACCOUNT_DEACTIVATED);
   }
   const account = columns && typeof row.account_id === "string" && UUID_RE.test(row.account_id) ? row.account_id.toLowerCase() : userId;
-  let who: Identity = { accountId: account, name: str(row.username), role: "owner", actorColumns: columns };
+  let who: Identity = { accountId: account, name: str(row.username), role: "owner", actorColumns: columns, ownerIds: [account] };
   if (account !== userId) {
     // a MEMBER: their row (removed → refused) and the account's own switch (the owner's account off → so are they)
     let m: { display_name?: unknown; removed_at?: unknown; role?: unknown } | null;
@@ -168,6 +177,14 @@ async function assertActive(userId: string): Promise<Identity> {
     }
     // TM1c (2026-11-04): the seat's role is its members row's — an owner seat (Daniel's, Adam's) is an owner everywhere; no row → member
     who = { ...who, name: str(m?.display_name) ?? who.name, role: m?.role === "owner" ? "owner" : "member" };
+  }
+  // OF1 (2026-11-05): the account's owner-id set — one read beside the identity's, remembered with it. Unread → 503 in
+  // words (storageOwners.OwnerIdsUnread: fails closed — never a silent narrowing that would read like the bug)
+  try {
+    who = { ...who, ownerIds: await ownerIdsOf(adminOf(), account) };
+  } catch (e) {
+    console.error(`requireUser: the account's owner ids could not be read (refused): ${e instanceof Error ? e.message : String(e)}`);
+    throw new SessionRefusal(503, OWNER_IDS_UNREAD);
   }
   if (activeSeen.size > 1000) activeSeen.clear();
   activeSeen.set(userId, { at: Date.now(), who });
@@ -195,7 +212,7 @@ export async function requireUser(): Promise<SessionUser | null> {
   }
   if (!person) return null;
   const who = await assertActive(person.sub);
-  return { id: who.accountId, email: person.email, actorId: person.sub, actorName: who.name, role: who.role, actorColumns: who.actorColumns };
+  return { id: who.accountId, email: person.email, actorId: person.sub, actorName: who.name, role: who.role, actorColumns: who.actorColumns, ownerIds: who.ownerIds };
 }
 
 /** The session's user, or null — never throws, never logs (no session, no request scope, a refusal: null). The workflow
@@ -205,7 +222,7 @@ export async function currentActor(): Promise<SessionUser | null> {
     const person = await sessionPerson();
     if (!person) return null;
     const who = await assertActive(person.sub);
-    return { id: who.accountId, email: person.email, actorId: person.sub, actorName: who.name, role: who.role, actorColumns: who.actorColumns };
+    return { id: who.accountId, email: person.email, actorId: person.sub, actorName: who.name, role: who.role, actorColumns: who.actorColumns, ownerIds: who.ownerIds };
   } catch {
     return null;
   }

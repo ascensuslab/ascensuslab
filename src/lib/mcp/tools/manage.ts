@@ -50,6 +50,7 @@ import {
 import { answer, characterView } from "@/lib/mcp/tools/read";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import { isUserFile } from "@/lib/mcp/wanJobBuild";
+import { ownerSetOf } from "@/lib/storageOwners";
 import { knownForUse } from "@/lib/workflows/nodes/character";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
 import type { WanRatio, WanResolution } from "@/lib/wan/types";
@@ -116,9 +117,10 @@ const NO_ASSET = "No character picture with that id in your account (list_charac
 const PICTURE_RE = /\.(jpe?g|png|webp|avif|gif|heic)$/i;
 const FILES_STAY = "The file stays on storage (old jobs may point at it); only the library entry is gone.";
 
-/** One of the user's own PICTURES on our storage (the server's own-file rule + a picture extension), else words. */
-function ownPictureError(url: unknown, userId: string, what: string): string | null {
-  if (typeof url !== "string" || url.length > 2000 || !isUserFile(url.trim(), userId)) {
+/** One of the user's own PICTURES on our storage (the server's own-file rule + a picture extension), else words. `owner`
+ *  = the account's id or its owner-id set (OF1 — storageOwners.ownerSetOf(ctx)). */
+function ownPictureError(url: unknown, owner: string | readonly string[], what: string): string | null {
+  if (typeof url !== "string" || url.length > 2000 || !isUserFile(url.trim(), owner)) {
     return `${what} must be one of your own pictures on our storage (${BRAND.storageUrl}/…: a url from list_wardrobe, list_characters, a generate_image output, or presign_upload's public_url).`;
   }
   if (!PICTURE_RE.test(new URL(url.trim()).pathname)) return `${what} must be a picture (jpg, png, webp, avif, gif, heic).`;
@@ -526,7 +528,7 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
         let avatarUrl: string | null | undefined;
         if (avatar_url === null) avatarUrl = null;
         else if (avatar_url !== undefined) {
-          const bad = ownPictureError(avatar_url, ctx.userId, "avatar_url");
+          const bad = ownPictureError(avatar_url, ownerSetOf(ctx), "avatar_url");
           if (bad) throw new McpRefusal(`Not changed: ${bad}`);
           avatarUrl = avatar_url.trim();
         }
@@ -587,7 +589,7 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
         const characterId = args.character_id.toLowerCase();
         const use = assetUse(args);
         const url = args.url.trim();
-        const own = ownPictureError(url, ctx.userId, "url");
+        const own = ownPictureError(url, ownerSetOf(ctx), "url");
         if (own) throw new McpRefusal(`Not added: ${own}`);
         // E3 pre-flight: JPEG / PNG / WebP, ≥ 240 × 240 px, read from the file (never converted or upscaled)
         const pic = await checkLibraryPicture(url);
@@ -605,7 +607,7 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
             makeDefault: args.make_default === true,
             ...use,
           },
-          (url) => ownPictureError(url, ctx.userId, "url"),
+          (url) => ownPictureError(url, ownerSetOf(ctx), "url"),
         );
         if (!out.ok) throw new McpRefusal(out.status === 404 ? NO_CHARACTER : `Not added: ${out.error}`);
         return { asset: assetView(out.asset), character: await characterOrRefuse(ctx, characterId) };

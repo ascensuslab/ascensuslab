@@ -10,6 +10,8 @@
 //     backslash, or a double encoding like %252e)
 //   - the parsed pathname equals the raw one (nothing normalised away)
 // Then the DECODED segments are compared with the caller's own prefix (case-insensitively: the ids are lower-case UUIDs).
+// OF1 (2026-11-05): the owner may be a SET — the account + the former owners whose content was moved into it
+// (storageOwners.ts, public.account_file_owners): a moved file keeps its former account's id in its key (files never move).
 
 import { storageBase } from "@/lib/brand";
 
@@ -72,12 +74,17 @@ export const SHARED_STORAGE_ROOT = "trending";
  *  measure node, trimServer and the llm node. Everyone's input, like `trending/…`. */
 export const SHARED_STORAGE_ROOT_2 = "trends";
 
-/** true when `url` is one of THIS user's files on our storage (<root>/<user id>/<…>, root ∈ OWN_STORAGE_ROOTS) or a
- *  shared trending copy (trending/<a>/<b>/<file>) — upscaleStart.ownStoragePathError's rule, parsed as above */
-export function isOwnStorageFile(url: unknown, userId: string): boolean {
+/** true when `url` is one of THIS account's files on our storage (<root>/<owner id>/<…>, root ∈ OWN_STORAGE_ROOTS, the
+ *  owner id = the account's or one in its owner-id set — OF1, storageOwners.ts) or a shared trending copy
+ *  (trending/<a>/<b>/<file>, trends/<a>/<file>) — upscaleStart.ownStoragePathError's rule, parsed as above. `owner`: one id
+ *  (a string), or the set (an empty set → false, as an empty id) */
+export function isOwnStorageFile(url: unknown, owner: string | readonly string[]): boolean {
+  const ids = (typeof owner === "string" ? [owner] : Array.isArray(owner) ? owner : [])
+    .filter((s): s is string => typeof s === "string" && !!s)
+    .map((s) => s.toLowerCase());
   const segs = storageKeySegments(url);
-  if (!segs || segs.length < 3 || !userId) return false;
+  if (!segs || segs.length < 3 || !ids.length) return false;
   if (segs[0] === SHARED_STORAGE_ROOT) return segs.length >= 4;
   if (segs[0] === SHARED_STORAGE_ROOT_2) return segs.length >= 3; // trends/media/<id>.mp4 · trends/profiles/<handle>/posts/<id>.mp4
-  return OWN_STORAGE_ROOTS.has(segs[0]) && segs[1].toLowerCase() === userId.toLowerCase();
+  return OWN_STORAGE_ROOTS.has(segs[0]) && ids.includes(segs[1].toLowerCase());
 }

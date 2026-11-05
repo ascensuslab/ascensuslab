@@ -2,6 +2,7 @@ import { NextResponse, after, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { errorMessage } from "@/lib/apiRoute";
 import { API_TOKENS_MIGRATION, checkToken, touch, type TokenCheck, type TokenRefusal } from "@/lib/mcp/auth";
+import { OWNER_IDS_UNREAD, OwnerIdsUnread } from "@/lib/storageOwners";
 import { createGuard } from "@/lib/mcp/guard";
 import { capGuard, checkMemberCap } from "@/lib/memberCap";
 import { mcpMethodNotAllowed, serveMcpPost } from "@/lib/mcp/http";
@@ -15,6 +16,7 @@ import type { McpCtx } from "@/lib/mcp/types";
 //   malformed / unknown / revoked token → 401 {error}   (one answer: no oracle)
 //   the owner's account deactivated     → 403 {error}   (the middleware's words)
 //   the table missing                   → 503 {error: run supabase/phase-ak-api-tokens.sql}
+//   the account's owner ids unread      → 503 {error: OWNER_IDS_UNREAD} (OF1 — storageOwners.ts; fails closed)
 //   GET / DELETE (valid token)          → 405: stateless — no SSE stream, no session to end
 //   POST                                → a fresh McpServer + transport (stateless, JSON answers; src/lib/mcp/http.ts)
 // maxDuration 300 (not the plan's 60, Fable's yes 2026-10-02): the cores the tools call run in 300 s routes
@@ -44,6 +46,7 @@ async function handle(req: NextRequest, { params }: { params: Promise<{ token: s
   try {
     check = await checkToken(raw, db);
   } catch (err) {
+    if (err instanceof OwnerIdsUnread) return NextResponse.json({ error: OWNER_IDS_UNREAD }, { status: 503 });
     console.error(`mcp: the token could not be checked: ${errorMessage(err)}`);
     return NextResponse.json({ error: "the token could not be checked — try again" }, { status: 500 });
   }
@@ -63,6 +66,7 @@ async function handle(req: NextRequest, { params }: { params: Promise<{ token: s
   const guard = createGuard(db, t);
   const ctx: McpCtx = {
     userId: t.userId,
+    ownerIds: t.ownerIds,
     actorId: t.actorId,
     actorColumns: t.actorColumns,
     role: t.role,

@@ -13,7 +13,10 @@
 //      unlisted /api path 401 — and each route sends a browser without a session to /login itself (302)
 //   D  the own-file parser (lib/storagePath): the %2e%2e case (and its cousins) refused everywhere it is used —
 //      isUnderStoragePrefix, isOwnStorageFile, upscaleStart.ownStoragePathError, media.isOwnStorageUrl (and through it
-//      wan/request.readWanJob and the GPU builder), trimClip (the caller's own, before ffmpeg), the routes' sources
+//      wan/request.readWanJob and the GPU builder), trimClip (the caller's own, before ffmpeg), the routes' sources;
+//      OF1 (2026-11-05): the owner may be a SET (the account + its former owners — storageOwners.ts) — a set member's file is
+//      taken, the traversal cousins stay refused under a set, the roots still gate, an empty set refuses; the routes' prefix
+//      checks run over user.ownerIds (.some) and still parse
 //   E  the session gate's shape (apiRoute): failed() answers a SessionRefusal's own status; every session route opens
 //      with requireActiveUser (none still calls requireUser + unauthorized); trimServer's -protocol_whitelist
 //   F  next.config: the security headers on every path, the tracing entries (/api/reviews …)
@@ -347,10 +350,23 @@ const SP = await import("@/lib/storagePath");
     SP.isOwnStorageFile(`${S}/trends/media/abc.mp4`, ME) && SP.isOwnStorageFile(`${S}/trends/profiles/instagram_x/posts/D1.mp4`, ME) && !SP.isOwnStorageFile(`${S}/trends/0.mp4`, ME) &&
     !SP.isOwnStorageFile(`${S}/uploads/${THEM}/a.png`, ME) && !SP.isOwnStorageFile(`${S}/test-bench/${ME}/a.png`, ME) &&
     !SP.isOwnStorageFile(`${S}/exports/${ME}/a.zip`, ME));
+  // OF1 (2026-11-05): the owner-id SET — a file moved into an account keeps its former account's id in its key
+  ok("D OF1 isOwnStorageFile with a set: a set member's file is taken ([ME, THEM] takes uploads/<them>/…); [ME] alone does not; an empty set refuses even the caller's own; case-insensitive",
+    SP.isOwnStorageFile(`${S}/uploads/${THEM}/a.png`, [ME, THEM]) && !SP.isOwnStorageFile(`${S}/uploads/${THEM}/a.png`, [ME]) &&
+      !SP.isOwnStorageFile(mine, []) && SP.isOwnStorageFile(mine, [THEM, ME.toUpperCase()]) &&
+      ["uploads", "generations", "characters", "wardrobe"].every((r) => SP.isOwnStorageFile(`${S}/${r}/${THEM}/a/b.png`, [ME, THEM])));
+  ok("D OF1 … every traversal cousin stays refused under a set; the roots still gate (test-bench / exports under a set member: no); the shared trending copies stay everyone's",
+    cousins.every((u) => !SP.isOwnStorageFile(u, [ME, THEM])) && !SP.isOwnStorageFile(`${S}/test-bench/${THEM}/a.png`, [ME, THEM]) &&
+      !SP.isOwnStorageFile(`${S}/exports/${THEM}/a.zip`, [ME, THEM]) && SP.isOwnStorageFile(`${S}/trends/media/abc.mp4`, [ME]) && SP.isOwnStorageFile(`${S}/trending/ig/123/0.mp4`, [ME]),
+    cousins.filter((u) => SP.isOwnStorageFile(u, [ME, THEM])));
   const { ownStoragePathError } = await import("@/lib/upscaleStart");
   ok("D upscaleStart.ownStoragePathError (the server's own-file rule) refuses the %2e%2e case and keeps its words",
     ownStoragePathError(`${S}/uploads/${ME}/%2e%2e/${THEM}/a.mp4`, ME) !== null && ownStoragePathError(`${S}/uploads/${ME}/a.mp4`, ME) === null &&
     ownStoragePathError(`${S}/uploads/${THEM}/a.mp4`, ME) === ownStoragePathError(`${S}/uploads/${ME}/%2e%2e/${THEM}/a.mp4`, ME));
+  ok("D OF1 ownStoragePathError with a set: a set member's file → null; the %2e%2e case still refused in the same words; an empty set refuses",
+    ownStoragePathError(`${S}/uploads/${THEM}/a.mp4`, [ME, THEM]) === null &&
+      ownStoragePathError(`${S}/uploads/${ME}/%2e%2e/${THEM}/a.mp4`, [ME, THEM]) === ownStoragePathError(`${S}/uploads/${THEM}/a.mp4`, ME) &&
+      ownStoragePathError(`${S}/uploads/${ME}/a.mp4`, []) === ownStoragePathError(`${S}/uploads/${THEM}/a.mp4`, ME));
   const { isOwnStorageUrl } = await import("@/lib/media");
   ok("D media.isOwnStorageUrl (on our storage at all) refuses an encoded dot / slash / backslash in the path, keeps a query",
     !isOwnStorageUrl(`${S}/uploads/${ME}/%2e%2e/${THEM}/a.mp4`) && !isOwnStorageUrl(`${S}/uploads/${ME}%2fa.mp4`) && !isOwnStorageUrl(`${S}/uploads/${ME}/a%5Cb.mp4`) &&
@@ -377,14 +393,38 @@ const SP = await import("@/lib/storagePath");
   const trimDotted = await thrown(trimClip({ userId: ME, url: `${S}/uploads/${ME}/%2e%2e/${THEM}/a.mp4`, start: 0, seconds: 2 }));
   ok("D trimClip: another user's clip, or the %2e%2e case → TrimError 400 before ffmpeg (the old words)",
     trimTheirs === "TrimError: url must be one of your storage files" && trimDotted === "TrimError: url must be one of your storage files", { trimTheirs, trimDotted });
+  // OF1: with ownerIds the set member's clip passes the url check — the RANGE check refuses next (nothing fetched); the
+  // %2e%2e case is still refused by the url check under a set
+  const trimSet = await thrown(trimClip({ userId: ME, ownerIds: [ME, THEM], url: `${S}/uploads/${THEM}/a.mp4`, start: -1, seconds: 2 }));
+  const trimSetDotted = await thrown(trimClip({ userId: ME, ownerIds: [ME, THEM], url: `${S}/uploads/${ME}/%2e%2e/${THEM}/a.mp4`, start: -1, seconds: 2 }));
+  const trimEmpty = await thrown(trimClip({ userId: ME, ownerIds: [], url: `${S}/uploads/${ME}/a.mp4`, start: -1, seconds: 2 }));
+  ok("D OF1 trimClip({ ownerIds }): a set member's clip passes the url check (the bad range refuses next — nothing fetched); the %2e%2e case and an empty set refused by the url check",
+    trimSet === "TrimError: bad trim range" && trimSetDotted === "TrimError: url must be one of your storage files" && trimEmpty === "TrimError: url must be one of your storage files",
+    { trimSet, trimSetDotted, trimEmpty });
   void TrimError;
   const wardrobe = src("src/app/api/wardrobe/route.ts");
   const characters = src("src/app/api/characters/route.ts");
   const charServer = src("src/lib/charactersServer.ts");
-  ok("D the wardrobe / character avatar / character asset checks parse (isUnderStoragePrefix), no raw startsWith prefix left",
-    /isUnderStoragePrefix\(url, wardrobePrefix\(user\.id\)\.split\("\/"\)\)/.test(wardrobe) && !/url\.startsWith\(`\$\{R2_PUBLIC\(\)\}/.test(wardrobe) &&
-    /isUnderStoragePrefix\(url, characterPrefix\(user\.id, id\)\.split\("\/"\)\)/.test(characters) && !/url\.startsWith\(folder\)/.test(characters) &&
-    /isUnderStoragePrefix\(url, characterPrefix\(userId, characterId\)\.split\("\/"\)\)/.test(charServer));
+  // OF1 REPIN (2026-11-05): the three prefix checks run over the account's owner-id set (.some) — still parsed, still no raw startsWith
+  ok("D the wardrobe / character avatar / character asset checks parse (isUnderStoragePrefix) over the account's owner-id set, no raw startsWith prefix left",
+    /user\.ownerIds\.some\(\(o\) => isUnderStoragePrefix\(url, wardrobePrefix\(o\)\.split\("\/"\)\)\)/.test(wardrobe) &&
+    /user\.ownerIds\.some\(\(o\) => isUnderStoragePrefix\(url, \["uploads", o\]\)\)/.test(wardrobe) && !/url\.startsWith\(`\$\{R2_PUBLIC\(\)\}/.test(wardrobe) &&
+    /user\.ownerIds\.some\(\(o\) => isUnderStoragePrefix\(url, characterPrefix\(o, id\)\.split\("\/"\)\)\)/.test(characters) && !/url\.startsWith\(folder\)/.test(characters) &&
+    /\.some\(\(o\) => isUnderStoragePrefix\(url, characterPrefix\(o, characterId\)\.split\("\/"\)\)\)/.test(charServer) &&
+    /characterFolderUrlError\(user\.ownerIds, characterId\)/.test(src("src/app/api/characters/assets/route.ts")));
+  // OF1: every session route's READ-side own-file check takes user.ownerIds (the write prefixes stay user.id)
+  const routeSrc = (p: string) => src(`src/app/api/${p}/route.ts`);
+  ok("D OF1 the session routes hand the own-file checks user.ownerIds: Prepare (the body + the trim), the trim route, the Playground's run + estimate, the poster route + the presign's posterFor; the presign's upload folders stay user.id",
+    /readPrepareBody\(raw, user\.ownerIds\)/.test(routeSrc("studio/prepare")) && /prepareStudio\(user\.id, read\.body, read\.m, \{\}, \{ ownerIds: user\.ownerIds \}\)/.test(routeSrc("studio/prepare")) &&
+      /ownerIds: user\.ownerIds,/.test(routeSrc("video/trim")) && /userId: user\.id,/.test(routeSrc("video/trim")) &&
+      /ownerIds: user\.ownerIds,/.test(routeSrc("models/run")) && /validateInputs\(model, inputs, \{ userId: user\.id, ownerIds: user\.ownerIds \}\)/.test(routeSrc("models/estimate")) &&
+      /posterRouteAnswer\(user\.ownerIds,/.test(routeSrc("media/poster")) && /readPosterFor\(posterFor, size, user\.ownerIds\)/.test(routeSrc("upload/presign")) &&
+      /uploads\/\$\{user\.id\}/.test(routeSrc("upload/presign")) && !/uploads\/\$\{user\.ownerIds/.test(routeSrc("upload/presign")));
+  const { characterFolderUrlError } = await import("@/lib/charactersServer");
+  const inFolder = (owner: string | string[], u: string) => characterFolderUrlError(owner, CHAR)(u) === null;
+  ok("D OF1 characterFolderUrlError over a set: her folder under a set member's id is taken; under nobody's in the set, or the %2e%2e case, refused",
+    inFolder([ME, THEM], `${S}/characters/${THEM}/${CHAR}/refs/1-a.png`) && !inFolder(ME, `${S}/characters/${THEM}/${CHAR}/refs/1-a.png`) &&
+      inFolder(ME, `${S}/characters/${ME}/${CHAR}/refs/1-a.png`) && !inFolder([ME, THEM], `${S}/characters/${ME}/${CHAR}/%2e%2e/x/refs/1-a.png`) && !inFolder([], `${S}/characters/${ME}/${CHAR}/refs/1-a.png`));
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -830,6 +870,7 @@ section("J the Library's folder delete (LB4, 2026-11-05 — docs/LIBRARY.md \"De
   const fresh = () => {
     tables = {
       profiles: [{ id: ME, is_active: true, username: "me", account_id: ME }, { id: THEM, is_active: true, username: "them", account_id: THEM }],
+      account_file_owners: [], // OF1 REPIN: the session gate reads the account's owner ids (none here)
       wardrobe_items: [pic(P1, ME, "outfits/street"), pic(P2, ME, "clients/anna"), pic(P3, THEM, "trips"), pic("a0000000-0000-4000-8000-000000000004", ME, "aXb/c"), pic("a0000000-0000-4000-8000-000000000005", ME, "s*t/in")],
       wardrobe_folders: [
         row(ME, "trips"), row(ME, "trips/beach"), row(ME, "trips/beach/day 1"), row(ME, "tripsx"), row(ME, "clients"), row(ME, "a*b"), row(ME, "aXb/d"), row(ME, "s*t"), row(THEM, "trips"),
@@ -850,7 +891,7 @@ section("J the Library's folder delete (LB4, 2026-11-05 — docs/LIBRARY.md \"De
   const notPath = [await call({ folder: "a/../b" }), await call({ folder: 5 }), await call({ folder: null })];
   ok("J 400 \"That folder cannot be deleted.\" for the top, a kind's top word (outfits · backgrounds · props, as typed) and a character's folder; the folder words for a non-path — the database never asked",
     fixed.every(([s, b]) => s === 400 && b?.error === "That folder cannot be deleted." && b.error === W.FOLDER_FIXED) &&
-      notPath.every(([s, b]) => s === 400 && b?.error === W.WARDROBE_FOLDER_ERROR) && log.every((l) => l.startsWith("GET profiles")) && JSON.stringify(tables) === snapshot,
+      notPath.every(([s, b]) => s === 400 && b?.error === W.WARDROBE_FOLDER_ERROR) && log.every((l) => l.startsWith("GET profiles") || l.startsWith("GET account_file_owners")) && JSON.stringify(tables) === snapshot,
     { fixed, notPath, log });
   log.length = 0;
   const full = [await call({ folder: "clients" }), await call({ folder: "clients/anna" }), await call({ folder: "outfits/street" })];

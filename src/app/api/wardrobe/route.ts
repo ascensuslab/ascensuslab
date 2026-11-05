@@ -148,8 +148,10 @@ export async function POST(req: NextRequest) {
   const url = body.url;
   // H1 (S7): parsed (lib/storagePath) — "…/wardrobe/<me>/%2e%2e/<victim>/…" no longer passes a raw prefix compare.
   // LB2: the account's uploads/ too (a reference picture added as an input — uploadClient files it)
-  const reference = isUnderStoragePrefix(url, ["uploads", user.id]);
-  const under = isUnderStoragePrefix(url, wardrobePrefix(user.id).split("/")) || reference;
+  // OF1 (2026-11-05): under ANY id of the account's owner-id set (a picture moved into the team keeps its former account's
+  // id in its key) — checks only: the row's user_id and every new key stay user.id
+  const reference = user.ownerIds.some((o) => isUnderStoragePrefix(url, ["uploads", o]));
+  const under = user.ownerIds.some((o) => isUnderStoragePrefix(url, wardrobePrefix(o).split("/"))) || reference;
   if (!isOwnStorageUrl(url) || !under) return bad(BAD_URL);
   if (reference && mediaFamilyOf(typeOfExt(extOf(url))) !== "image") return bad(NOT_A_PICTURE);
   let admin: ReturnType<typeof createAdminClient>;

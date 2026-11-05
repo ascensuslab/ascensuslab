@@ -424,6 +424,10 @@ export type NodeEstimate = {
 export type NodeCtx = {
   admin: SupabaseClient;
   userId: string;
+  /** OF1 (2026-11-05): the ids whose files this run may read — the run's account + its former owners (runner.ctxFor fills
+   *  it from RunnerDeps.ownerIds, read at most once per advance call — storageOwners.ts). Read it through
+   *  storageOwners.ownerSetOf(ctx): absent = [userId] (a golden's ctx, a settle's ctx). */
+  ownerIds?: readonly string[];
   runId: string;
   stepId: string;
   stepKey: string;

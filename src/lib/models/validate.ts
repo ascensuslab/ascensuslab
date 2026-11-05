@@ -84,8 +84,10 @@ const listOf = (opts: NonNullable<FieldSpec["options"]>) => {
   return vals.length > 20 ? `${vals.slice(0, 20).join(", ")} … (+${vals.length - 20} more)` : vals.join(", ");
 };
 
-/** The caller's inputs → the provider's body, or every reason it cannot be sent. */
-export function validateInputs(model: CatalogModel, inputs: unknown, opts: { userId: string }): ValidateResult {
+/** The caller's inputs → the provider's body, or every reason it cannot be sent. `opts.ownerIds` (OF1) = the account's
+ *  owner-id set the file values are checked against (storageOwners.ts — a moved file keeps its former account's id in
+ *  its key); absent = userId alone. */
+export function validateInputs(model: CatalogModel, inputs: unknown, opts: { userId: string; ownerIds?: readonly string[] }): ValidateResult {
   const errors: string[] = [];
   const uploads: UploadRef[] = [];
   if (!isObj(inputs)) return { ok: false, errors: ["inputs must be an object: { <input name>: value, … } (model_info lists them)"] };
@@ -128,7 +130,7 @@ export function validateInputs(model: CatalogModel, inputs: unknown, opts: { use
       }
       dataBytes += d.bytes;
     } else {
-      if (ownStoragePathError(value, opts.userId)) {
+      if (ownStoragePathError(value, opts.ownerIds ?? opts.userId)) {
         errors.push(`${where} ${NOT_OWN_FILE}`);
         return null;
       }

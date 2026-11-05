@@ -780,6 +780,63 @@ let bulkDb: FakeDb;
   check("E3 get_carousel_batch's photo: slide_urls [{idx, name, url}] of the done slides", (photo.slide_urls as Any[]).length === 8 && (photo.slide_urls as Any[])[7].name === "pro_2", JSON.stringify(photo.slide_urls));
 }
 
+// ── OF1. the owner-id set: a former owner's photo passes the tool's check AND the set reaches every core ──
+{
+  const SET = [UID, OTHER];
+  const former = `${S}/uploads/${OTHER}/x.jpg`;
+  const withSet: Obj = { ownerIds: SET };
+  // generate_carousel → startCarousel's input carries the set
+  {
+    const db = fixture();
+    reset();
+    const h = await harness(db, {}, fakeDeps(db), withSet);
+    const r = await h.call("generate_carousel", { photo_url: former, character_id: ELENA });
+    check("OF1 generate_carousel: a former owner's photo + the ctx's set → started; startCarousel gets ownerIds",
+      !r.isError && calls.start.length === 1 && eq(calls.start[0]?.ownerIds, SET) && calls.start[0]?.body.photoUrl === former, text(r).slice(0, 300));
+    await h.close();
+    reset();
+    const h0 = await harness(db);
+    const r0 = await h0.call("generate_carousel", { photo_url: former, character_id: ELENA });
+    check("OF1 generate_carousel: the same photo WITHOUT the set stays refused", r0.isError === true && text(r0).includes("photo_url must be one of your own pictures") && calls.start.length === 0, text(r0));
+    await h0.close();
+  }
+  // carousel_again + retry_carousel_slide
+  {
+    const db = readFixture();
+    const declined = db.tables.generations.find((r) => (r.params as Any)?.carousel?.id === C1 && r.status === "failed")!;
+    reset();
+    const h = await harness(db, {}, fakeDeps(db), withSet);
+    const a = await h.call("carousel_again", { carousel_id: C1 });
+    check("OF1 carousel_again: startCarousel gets ownerIds", !a.isError && eq(calls.start[0]?.ownerIds, SET), text(a).slice(0, 300));
+    reset();
+    const rr = await h.call("retry_carousel_slide", { generation_id: declined.id });
+    check("OF1 retry_carousel_slide: the retry core's opts carry ownerIds", !rr.isError && eq(calls.retry[0]?.opts.ownerIds, SET), text(rr).slice(0, 300));
+    await h.close();
+  }
+  // create_carousel_batch (the REAL core, spied) + run_carousel_batch
+  {
+    const db = fixture();
+    reset();
+    let fourth: unknown = "unset";
+    const spy = async (...a: Any[]) => { fourth = a[3]; return (createCarouselBatch as Any)(...a); };
+    const deps = fakeDeps(db, { createCarouselBatch: spy });
+    const h = await harness(db, {}, deps, withSet);
+    const r = await h.call("create_carousel_batch", { photo_urls: [former, ...photos(1)], character_id: ELENA, styles: ["moment"], per_style: 1 });
+    check("OF1 create_carousel_batch: a former owner's photo + the set → created; the core got the set as its 4th argument",
+      !r.isError && eq(fourth, SET) && db.tables.bulk_items.length === 2 && db.tables.bulk_items[0]?.source_url === former, text(r).slice(0, 300));
+    const bid = sc(r).batch_id;
+    reset();
+    const run = await h.call("run_carousel_batch", { batch_id: bid, max_photos: 1 });
+    check("OF1 run_carousel_batch: submitCarouselItem's opts carry ownerIds", !run.isError && calls.submit.length === 1 && eq(calls.submit[0]?.opts.ownerIds, SET), text(run).slice(0, 300));
+    await h.close();
+    reset();
+    const h0 = await harness(db);
+    const r0 = await h0.call("create_carousel_batch", { photo_urls: [former], character_id: ELENA });
+    check("OF1 create_carousel_batch: WITHOUT the set the former owner's photo is refused", r0.isError === true && /Photo 1 must be one of your own files/.test(text(r0)), text(r0));
+    await h0.close();
+  }
+}
+
 console.log(`\n${pass} passed, ${fails.length} failed`);
 if (fails.length) {
   for (const f of fails) console.log(`  ✗ ${f}`);

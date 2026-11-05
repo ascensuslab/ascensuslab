@@ -40,6 +40,7 @@ import { IdError, resolveJobRef } from "@/lib/mcp/ids";
 import { posterUrlOf } from "@/lib/poster";
 import { estSwapUsd } from "@/lib/pricing";
 import { readVideoTrimBody, trimClip } from "@/lib/trimServer";
+import { ownerSetOf } from "@/lib/storageOwners";
 import { folderTree, libraryPath, normalizeFolder, topKindOf, WARDROBE_KINDS, type WardrobeFolderRow, type WardrobeItem } from "@/lib/wardrobe";
 import { listWardrobeFolders, listWardrobeForUser, tagCounts, type WardrobeFilters } from "@/lib/wardrobeServer";
 
@@ -775,7 +776,7 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
               : read.error,
           );
         }
-        const out = await trimClip({ userId: ctx.userId, url: read.url, start: read.start, seconds: read.seconds, requireVideo: true });
+        const out = await trimClip({ userId: ctx.userId, ownerIds: ownerSetOf(ctx), url: read.url, start: read.start, seconds: read.seconds, requireVideo: true });
         return { url: out.url, seconds: out.seconds, width: out.width, height: out.height, start: read.start };
       }),
   );

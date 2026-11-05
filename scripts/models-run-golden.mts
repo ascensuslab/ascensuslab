@@ -739,6 +739,20 @@ const reset = () => {
   await refusal("13 files", { model: IMAGE.id, inputs: { prompt: "x", images: Array.from({ length: 13 }, () => own("a.png")) } }, 400, /at most 12 files; this one has 13/);
   await refusal("another user's file (checked here too)", { model: VIDEO.id, inputs: { prompt: "x", image: `${LOCAL}/uploads/${OTHER}/face.jpg` } }, 400, /^"image": must be one of your own files on our storage/);
   await refusal("a file on another host", { model: IMAGE.id, inputs: { prompt: "x", images: [own("a.png"), "https://evil.example/a.png"] } }, 400, /^"images" #2: must be one of your own files/);
+  // OF1 (2026-11-05): input.ownerIds = the account's owner-id set — handed to the validator AND used by the core's own re-check
+  {
+    reset();
+    const db = fresh();
+    const seenOpts: unknown[] = [];
+    const spy = { validateInputs: (m: CatalogModel, i: Obj, o: unknown) => (seenOpts.push(o), deps.validateInputs(m, i)) };
+    const theirs = `${LOCAL}/uploads/${OTHER}/face.jpg`;
+    const r = await start(db, { model: VIDEO.id, inputs: { prompt: "x", image: theirs }, ownerIds: [UID, OTHER] }, spy);
+    const g = gens(db)[0];
+    check("S OF1 input.ownerIds [me, the former owner]: the validator gets { userId, ownerIds }; the core's re-check takes the former owner's file — sent, the row the account's, run.inputs the URL as given",
+      r.ok && eq(seenOpts, [{ userId: UID, ownerIds: [UID, OTHER] }]) && g?.user_id === UID && g.params.run.inputs.image === theirs && apiCalls("/model/uploadMedia").length === 1,
+      { r, seenOpts, run: g?.params?.run });
+  }
+  await refusal("OF1 a set without the file's owner (checked here too)", { model: VIDEO.id, inputs: { prompt: "x", image: `${LOCAL}/uploads/${OTHER}/face.jpg` }, ownerIds: [UID] }, 400, /^"image": must be one of your own files on our storage/);
   await refusal("a data: URI it cannot read", { model: VIDEO.id, inputs: { prompt: "x", image: "data:image/png;base64," } }, 400, /^"image": the data: URI could not be read/);
   await refusal("another user's character", { model: AUDIO.id, characterId: "66666666-6666-4666-8666-666666666666", inputs: { text: "x" } }, 400, /^character not found$/);
   await refusal("a character id that is not one", { model: AUDIO.id, characterId: "abc", inputs: { text: "x" } }, 400, /^character not found$/);

@@ -1,4 +1,19 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-11-05 18:4xZ — OF1: the own-file rule learns an account's FORMER owner ids — content moved between accounts works again inside the team (BACKEND)
+_Daniel's runs in the team failed at the character step ("misc: reference 1 must be one of your own files…") and the prompt step ("Part 5 …"):
+the content moved admin → the team this morning (08/09; daniel → admin on 11-04 by 04) keeps the former account's id in every storage path
+(files never move) and every ownership-by-path check compared that id with the account. Daniel: "make sure everything works correct in the
+backend … there should still be a distinction between team/admin stuff but team stuff can be added by multiple members … it should just work
+make sure its clean" → "just apply and push when ready". A workflow mapped the ~35 call sites and three adversarial reviews settled the shape:
+an ALLOWLIST, not "every seat" — `account_file_owners(account_id, owner_id)` (phase-cb, APPLIED; seeded the team ← admin, the team ← daniel),
+read ONCE per request (`SessionUser.ownerIds`, cached with the 10 s identity), once per engine advance pass (`NodeCtx.ownerIds` — none per
+step, none at settle), once per MCP call (`ResolvedToken.ownerIds`); the rule `isOwnStorageFile(url, owner: string | string[])` and every
+read-side check (prepare, trim, measure / llm / character / model, models run + estimate, upscale, carousel start / retry / bulk, the wardrobe,
+characters, assets, presign-poster and poster routes, the MCP tools) take the set; new uploads keep landing under the account; a read
+failure fails CLOSED in words (503 / a transient pass / a refusal), `[]` refuses. The worker redeploys on any `src/lib/**` change
+(deploy.yml). docs/TEAM.md, docs/WORKER.md. tsc 0 · lint 0 · the full sweep 66/68 green (carousel:golden cannot run here; studio:ui's two reds
+are the features session's in-progress files) · hardening 127 · team 245 · runner 156 · nodes 287 · mcp 132 · upscale 113 · poster 101 · wan 7/7
+· 92 tools · build clean. Log: `docs/changes/2026-11-05-owner-ids-of1.md`._
 ## 2026-11-05 17:5xZ — SR5 + SR6: Wan 3.0 Prime bulk, round 12 (the designer's handoff of 2026-11-01) + the Studio says less (features session)
 _Daniel (14:5xZ): "go on round12"; (16:4xZ, testing on localhost) "remove her page … there's a lot of unnecessary text … it should be intuitive what
 goes where"; (17:4xZ) "commit". SR5: the left pane is only what goes to every reel (her pictures, the note, the settings — Outfit, Background and

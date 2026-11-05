@@ -70,6 +70,7 @@ import {
   type ChatArgs, type ChatErr, type ChatMessage, type ChatOk, type ContentPart, type JsonSchemaFormat,
 } from "@/lib/openrouter";
 import { ProviderKeyConfigError, getActiveProviderKey } from "@/lib/providerKeyStore";
+import { ownerSetOf } from "@/lib/storageOwners";
 import { SWAP_REF_MEGAPIXELS, preparePicture } from "@/lib/swapPrompt";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import {
@@ -605,10 +606,11 @@ async function call(ctx: NodeCtx, w: Obj): Promise<NodeStartResult> {
     if (!p.ok) return refuse(p.error);
     items.push(...p.items);
   }
-  // every file the user's own, and of a kind the model takes — before anything is fetched
+  // every file the user's own (OF1: the run's account's owner-id set), and of a kind the model takes — before anything is fetched
+  const owners = ownerSetOf(ctx);
   for (const it of items) {
     if (it.kind === "text") continue;
-    if (ownStoragePathError(it.url, ctx.userId)) return refuse(notOwn(it.what));
+    if (ownStoragePathError(it.url, owners)) return refuse(notOwn(it.what));
     if (!MODALITY[it.kind].takes(model)) {
       const which = hasUser ? "" : ` (${it.what.toLowerCase()} is ${it.kind === "image" ? "a picture" : it.kind === "video" ? "a clip" : "a sound"})`;
       return refuse(`${model.name} ${MODALITY[it.kind].verb}${which} — pick a model that does.`);

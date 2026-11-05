@@ -24,6 +24,7 @@ import { chargeClaims } from "@/lib/mcp/guard";
 import { answer } from "@/lib/mcp/tools/read";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import { buildWanJob, wanJobFields, type WanJobBuild, type WanJobInput } from "@/lib/mcp/wanJobBuild";
+import { ownerSetOf } from "@/lib/storageOwners";
 import { estWanUsd } from "@/lib/pricing";
 import { compose, MAX_PROMPT_CHARS, mergeAnalysis } from "@/lib/wan/compose";
 import { wanSettings } from "@/lib/wan/settings";
@@ -36,7 +37,8 @@ type Obj = Record<string, unknown>;
 export const PROMPT_EST_USD = 0.01;
 
 export type PromptDeps = {
-  build: (admin: SupabaseClient, userId: string, input: WanJobInput) => Promise<WanJobBuild>;
+  /** OF1: `ownerIds` = the account's owner-id set the files are checked against (storageOwners.ownerSetOf(ctx)) */
+  build: (admin: SupabaseClient, userId: string, input: WanJobInput, ownerIds?: readonly string[]) => Promise<WanJobBuild>;
   analyze: (job: WanJob, deadlineMs: number, key: string) => Promise<AnalyzedClip>;
 };
 const DEPS: PromptDeps = { build: buildWanJob, analyze: analyzeOwnClip };
@@ -102,7 +104,7 @@ export type WritePromptArgs = WanJobInput & {
 /** write_video_prompt's work (see the header). Every refusal before step 3 spends nothing. */
 export async function writeVideoPrompt(ctx: McpCtx, args: WritePromptArgs, deps: PromptDeps = DEPS): Promise<Obj> {
   const { resolution, duration, ratio, audio, ...input } = args;
-  const built = await deps.build(ctx.admin, ctx.userId, input);
+  const built = await deps.build(ctx.admin, ctx.userId, input, ownerSetOf(ctx));
   if (built.blockers.length) {
     throw new McpRefusal(`Nothing was spent — fix this first: ${built.blockers.join(" ")}`);
   }

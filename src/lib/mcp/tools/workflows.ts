@@ -112,6 +112,7 @@ import type * as Store from "@/lib/workflows/store";
 import type * as Tick from "@/lib/workflows/tick";
 import type * as Validate from "@/lib/workflows/validate";
 import { actorOf } from "@/lib/team";
+import { ownerSetOf } from "@/lib/storageOwners";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -1187,7 +1188,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
     const resolveWorkflow = await subWorkflows(d, def);
     // resolveShapes (slice AD): an adaptive step is checked against its model's exact ports (the model node reads the
     // model's schema — cached in-process)
-    return d.validateDefinition(def, registry, { ...(sampleInputs ? { sampleInputs } : {}), resolveWorkflow, userId: ctx.userId, resolveShapes: true });
+    return d.validateDefinition(def, registry, { ...(sampleInputs ? { sampleInputs } : {}), resolveWorkflow, userId: ctx.userId, ownerIds: ownerSetOf(ctx), resolveShapes: true });
   }
 
   async function requireCharacter(d: WorkflowsDeps, id: string): Promise<string> {

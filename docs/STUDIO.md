@@ -299,8 +299,13 @@ just use a script." Brief, notes and patch: `opus5-changes/2026-10-17-studio/st4
 - **Sound:** the speaker on the stage's cards is a toggle (`aria-pressed`; it was a drawing with no handler), one state for
   both cards and the clip tile's hover-play, kept in the draft (`sound`, on by default, kept across Start over); volume
   `SOUND_VOLUME = 0.5` (Daniel: "a bit too loud").
-- **Widths:** with two cards (running / done / failed) the panes are 360 · 440 · 640 and the pair 300 × 533 each, gap 12,
-  14 from the pane's edges; one card 360 · 540 · 540, the original 540 high. Below 1440 / a short window the pair shrinks.
+- **Widths:** with two cards (running / done / failed) the panes are 360 · 440 · 640 and the pair 300 × 533 each at 1440
+  (the width binds), gap 12, 14 from the pane's edges; one card 360 · 540 · 540. **SR7 (2026-11-05):** the clip — and the
+  pair — fills the stage's height: the stage's body is the cards' size container (padding 0 16 16; the pair's 0 14 14), the
+  card min(its height, its width's 16/9) — the pair's min(its height less the line (30) or the actions (42) under it, the
+  width's 8/9) —, from under `Stage` to above the session strip / the bottom edge, centred, never wider than the stage (was a
+  fixed 540 / `100vh − 362px`: at 1440 × 900 the original is 412 × 732, was 302 × 538). A wider window grows the pair. The
+  phone's Stage tab is unchanged (half the width each).
   A card click opens the Panel lightbox (her version carries the clip as its "Made from" source → Side by side there).
 
 ### The @ menu (scope extension 2 — Daniel: "when you type @ it should automatically show a dropdown of what images are available … also for Qwen")
@@ -520,12 +525,13 @@ branch of the draft, the actions, the poll), `bulk/BulkMode.tsx` (the table, the
   header's title).
 - **The right** (§2.2–§2.3): the header ☐ (select every reel) · `Reels` `6 in · 1 left out · 2 run on their own` · Simple
   prompts · `Prepare all ≈ $0.07`; the status line (set up: nothing — SR6; the others round 11's) + `Open the workflow`; one row per reel
-  (`16 · 112 · 112 · 1fr · auto`, about three at 1440 × 900, the list scrolls): ☐ (a reel that can run now) · **the original**
-  112 × 199 (`Original`, ▶ + its length, the 2 px used bar over 14 s; plays on hover with sound) · **her version** (the slot:
+  (`16 · 168 · 168 · 1fr · auto` — SR7, was 112; about two at 1440 × 900, the list scrolls): ☐ (a reel that can run now) ·
+  **the original** 168 × 299 (SR7, was 112 × 199; `Original`, ▶ + its length on a 51-high gradient, the 3 px used bar over
+  14 s — the chip and the length their size; plays on hover with sound) · **her version** (the slot, the same size:
   `lands here after Run` · spinner `Preparing` / `writing its prompt` · `ready to run` · spinner `Running` / `1:12 · about 3
   min` · her video in the same chrome once finished · `Left out`) · line 1 (`1 @lena.moves 0:11 · ≈ $0.67` + `· trimmed to
   its first 14 s` | the status: `Not prepared` · `Preparing…` · ✓ `Prepared run 5e41` · ✓ `Written Simple prompt` · `Running
-  1:12` · `Finished run 7a14` · `Left out` · `Pictures changed`) · References: `For all` (her ticked pictures, 60 × 80,
+  1:12` · `Finished run 7a14` · `Left out` · `Pictures changed`) · References: `For all` (her ticked pictures, 76 × 101 — SR7, was 60 × 80,
   read-only) ∣ `This reel` (its outfit — white, `contain` —, its background, its props, each with ×; `+ Outfit` while it has
   none, `+ Picture` while the 6 have room; none of them while it prepares, runs or has run; SR6: a tile carries its token
   only — its name is its title —, the groups' old words `Her pictures · for all` / `This reel · only here` their titles); the

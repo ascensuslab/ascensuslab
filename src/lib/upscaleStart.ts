@@ -10,6 +10,8 @@
 //   1. the source (resolveUpscaleSource): `sourceId` = one of the user's own generations rows —
 //      not archived (404), completed (400), its output a video (400) on the user's own storage —
 //      or `url` = a file in one of the user's own folders on our storage (ownStoragePathError: 400);
+//      OF1 (2026-11-05): "own" = under the account's id or one of its owner-id set (storageOwners.ts —
+//      a generation moved into the team keeps its former account's id in its key); input.ownerIds;
 //   2. an identical upscale already in flight (the same source URL at the same resolution, pending /
 //      processing and still live by the settle's clock) → 409 (the Wan claim pattern: nothing sent twice);
 //   3. the user's ACTIVE Atlas key → 428 "no_atlas_key" (the Wan start's answer, so every caller reads it alike);
@@ -132,24 +134,28 @@ export function readUpscaleBody(body: unknown): { ok: true; body: UpscaleBody } 
  *  The agency feed's stored copies (T1, 2026-10-14: trending/<network>/<item>/<n>.<ext>, trending/highlights/<handle>/
  *  <id>/<n>.<ext>) are shared, read-only inputs every signed-in user may run on — a reel under 14 s is never trimmed
  *  into the user's folder, so the shared key reaches the engine as it is (Fable, 2026-10-15: two copies from Trending
- *  failed at "measure" on it). */
-export function ownStoragePathError(url: string, userId: string): string | null {
+ *  failed at "measure" on it).
+ *  OF1 (2026-11-05): `owner` = one id, or the account's OWNER-ID SET (the account + the former owners whose content was
+ *  moved into it — storageOwners.ts): a moved file keeps its former account's id in its key. An empty set refuses. */
+export function ownStoragePathError(url: string, owner: string | readonly string[]): string | null {
   if (!isOwnStorageUrl(url) || !url.startsWith(R2_PUBLIC() + "/")) return UPSCALE_WORDS.notOwn;
-  return isOwnStorageFile(url, userId) ? null : UPSCALE_WORDS.notOwn;
+  return isOwnStorageFile(url, owner) ? null : UPSCALE_WORDS.notOwn;
 }
 
 // ── the source ──────────────────────────────────────────────────────────────
 export type UpscaleSource = { sourceId: string | null; sourceUrl: string; characterId: string | null };
 type Refusal = { ok: false; status: 400 | 404 | 409 | 428 | 500 | 502; error: string; generationId?: string };
 
-/** The body's source → the video URL on our storage (+ the row it came from and its character). */
+/** The body's source → the video URL on our storage (+ the row it came from and its character). `ownerIds` = the
+ *  account's owner-id set (OF1 — the file checks; the row read stays the account's); absent = [userId]. */
 export async function resolveUpscaleSource(
   admin: SupabaseClient,
   userId: string,
   body: UpscaleBody,
+  ownerIds: readonly string[] = [userId],
 ): Promise<{ ok: true; source: UpscaleSource } | Refusal> {
   if (body.url !== undefined) {
-    const bad = ownStoragePathError(body.url, userId);
+    const bad = ownStoragePathError(body.url, ownerIds);
     if (bad) return { ok: false, status: 400, error: bad };
     return { ok: true, source: { sourceId: null, sourceUrl: body.url, characterId: null } };
   }
@@ -166,7 +172,7 @@ export async function resolveUpscaleSource(
   if (row.status !== "completed") return { ok: false, status: 400, error: UPSCALE_WORDS.notDone };
   const url = Array.isArray(row.image_urls) ? row.image_urls.find((u): u is string => typeof u === "string" && !!u) : undefined;
   if (!url || !VIDEO_URL_RE.test(url)) return { ok: false, status: 400, error: UPSCALE_WORDS.notVideo };
-  const bad = ownStoragePathError(url, userId);
+  const bad = ownStoragePathError(url, ownerIds);
   if (bad) return { ok: false, status: 400, error: bad };
   return { ok: true, source: { sourceId: row.id, sourceUrl: url, characterId: row.character_id ?? null } };
 }
@@ -234,6 +240,8 @@ export async function startUpscaleJob(
     bulk?: { batchId: string; itemId: string; idx: number };
     /** extra keys merged into params first (the MCP server's `via` stamp); the core's own keys win */
     extraParams?: Record<string, unknown>;
+    /** OF1: the account's owner-id set the source is checked against (storageOwners); absent = [userId] */
+    ownerIds?: readonly string[];
   },
 ): Promise<StartUpscaleResult> {
   const deadline = input.deadlineMs ?? Date.now() + 280_000;
@@ -246,7 +254,7 @@ export async function startUpscaleJob(
     if (!UUID_RE.test(userId)) throw new Error("unexpected non-UUID user id");
 
     // ── 1. the source ───────────────────────────────────────────────────────
-    const src = await resolveUpscaleSource(admin, userId, body);
+    const src = await resolveUpscaleSource(admin, userId, body, input.ownerIds ?? [userId]);
     if (!src.ok) return src;
     const { sourceId, sourceUrl, characterId } = src.source;
 

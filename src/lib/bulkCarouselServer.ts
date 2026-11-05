@@ -17,6 +17,10 @@
 // it was a 500 naming the app's env key) — a batch that cannot run is never created. Then the batch
 // row (status "preparing", params = CarouselBatchParams with the face resolved ONCE) and one bulk_items
 // row per photo (status "captioned" = ready, prompt null). No items → no batch.
+// OF1 (2026-11-05 — storageOwners.ts): "the user's own folders" = the account's id or one of its OWNER-ID SET (a photo
+// moved into the team keeps its former account's id in its key): createCarouselBatch's 4th parameter `ownerIds` (from the
+// caller's ctx — never the body); submitCarouselItem's `opts.ownerIds`, else read ONCE per submit (ownerIdsOf, before the
+// claim; unread → 503 in words, nothing claimed) — handed to startCarousel with the item's photo.
 //
 // submitCarouselItem — one photo → one carousel, through startCarousel with the batch link. generate-
 // swap's structure and its CLAIM (generate-wan's, 2026-09-26): the user's carousel item (400 / 404) ·
@@ -67,6 +71,7 @@ import {
 } from "@/lib/carousel/types";
 import { defaultAsset } from "@/lib/characters";
 import { getCharacterForUser } from "@/lib/charactersServer";
+import { OWNER_IDS_UNREAD, OwnerIdsUnread, ownerIdsOf } from "@/lib/storageOwners";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import { ATLAS_ORPHAN_MS, ATLAS_TIMEOUT_MS, WAN_JOB_PREFIX } from "@/lib/wanSettle";
 
@@ -104,6 +109,8 @@ export type StartCarouselInput = {
   deadlineMs?: number;
   bulk?: { batchId: string; itemId: string; idx: number };
   extraParams?: Record<string, unknown>;
+  /** OF1: the account's owner-id set the photo is checked against (storageOwners); absent = [userId] */
+  ownerIds?: readonly string[];
 };
 /** What startCarousel answers (`jobs` = the rows as the feed's Job — read here only for status / error). */
 export type StartCarouselResult =
@@ -122,9 +129,9 @@ const realStart: StartCarouselFn = async (admin, userId, input) => {
 export type CarouselPhotoIn = { url: string; name?: string; width?: number; height?: number };
 
 /** `photos` of a carousel batch's create → the checked photos, or the 400's words: 1–50 · every photo a
- *  file in THIS user's own folders on our storage (named: its name in quotes, else "Photo n") · the
- *  same URL twice (named). Bad sizes are dropped; names cut to 200. Pure. */
-export function readCarouselPhotos(raw: unknown, userId: string): { ok: true; photos: CarouselPhotoIn[] } | { ok: false; error: string } {
+ *  file in THIS account's own folders on our storage (`owner`: its id, or its owner-id set — OF1) (named: its name in
+ *  quotes, else "Photo n") · the same URL twice (named). Bad sizes are dropped; names cut to 200. Pure. */
+export function readCarouselPhotos(raw: unknown, owner: string | readonly string[]): { ok: true; photos: CarouselPhotoIn[] } | { ok: false; error: string } {
   const list: Obj[] = Array.isArray(raw) ? raw.map((p) => (isObj(p) ? p : {})) : [];
   if (!list.length) return { ok: false, error: CAROUSEL_BULK_WORDS.noPhotos };
   if (list.length > MAX_CAROUSEL_PHOTOS) return { ok: false, error: CAROUSEL_BULK_WORDS.tooMany };
@@ -143,7 +150,7 @@ export function readCarouselPhotos(raw: unknown, userId: string): { ok: true; ph
   const label = (i: number) => (photos[i].name ? `"${photos[i].name}"` : `Photo ${i + 1}`);
   const seen = new Map<string, number>();
   for (const [i, p] of photos.entries()) {
-    if (!p.url || ownStoragePathError(p.url, userId)) return { ok: false, error: `${label(i)} must be one of your own files.` };
+    if (!p.url || ownStoragePathError(p.url, owner)) return { ok: false, error: `${label(i)} must be one of your own files.` };
     const first = seen.get(p.url);
     if (first !== undefined) {
       return { ok: false, error: `${label(i)} is in the batch twice (photos ${first + 1} and ${i + 1}) — each photo makes one carousel.` };
@@ -161,8 +168,9 @@ export const isKeyRefusal = (error: string): boolean => /^(?:The key ".*" was re
 
 // ── a carousel batch's create ────────────────────────────────────────────────
 /** A carousel batch's create (see the header; the MCP's create_carousel_batch). Body `{ characterId, faceAssetId?, plan:
- *  { styles, perStyle }, photos: [{ url, name?, width?, height? }] }` → 200 { batchId, total }. */
-export async function createCarouselBatch(admin: SupabaseClient, userId: string, raw: unknown): Promise<RouteAnswer> {
+ *  { styles, perStyle }, photos: [{ url, name?, width?, height? }] }` → 200 { batchId, total }. `ownerIds` (OF1) = the
+ *  account's owner-id set the photos are checked against — from the caller's ctx, never the body; absent = [userId]. */
+export async function createCarouselBatch(admin: SupabaseClient, userId: string, raw: unknown, ownerIds?: readonly string[]): Promise<RouteAnswer> {
   const body: Obj = isObj(raw) ? raw : {};
 
   // ── the plan ─────────────────────────────────────────────────────────────
@@ -185,7 +193,7 @@ export async function createCarouselBatch(admin: SupabaseClient, userId: string,
   if (!face) return bad(noFace(c.name));
 
   // ── the photos ───────────────────────────────────────────────────────────
-  const read = readCarouselPhotos(body.photos, userId);
+  const read = readCarouselPhotos(body.photos, ownerIds ?? userId);
   if (!read.ok) return bad(read.error);
   const { photos } = read;
 
@@ -310,12 +318,13 @@ async function missingKeys(admin: SupabaseClient, userId: string): Promise<Route
 
 /** A photo's submit (see the header; the MCP's run_carousel_batch). `budgetMs` = what startCarousel may still
  *  take (the route's budget less what has passed since its request began); `start` = the golden's
- *  stand-in for startCarousel (absent = the real one). */
+ *  stand-in for startCarousel (absent = the real one); `ownerIds` (OF1) = the account's owner-id set the photo is
+ *  checked against (the caller's ctx) — absent = read once here, before the claim. */
 export async function submitCarouselItem(
   admin: SupabaseClient,
   userId: string,
   raw: unknown,
-  opts: { budgetMs: number; start?: StartCarouselFn },
+  opts: { budgetMs: number; start?: StartCarouselFn; ownerIds?: readonly string[] },
 ): Promise<RouteAnswer> {
   const began = Date.now();
   const found = await loadCarouselItem(admin, userId, isObj(raw) ? raw.itemId : undefined);
@@ -357,6 +366,15 @@ export async function submitCarouselItem(
   // the two keys — before the claim: every photo would be refused the same way, so none is blamed
   const keyRefusal = await missingKeys(admin, userId);
   if (keyRefusal) return keyRefusal;
+  // OF1: the account's owner-id set startCarousel checks the photo against — the caller's, else read once (before the
+  // claim: unread → 503 in words, nothing claimed, the photo not blamed)
+  let owners: readonly string[];
+  try {
+    owners = opts.ownerIds ?? (await ownerIdsOf(admin, userId));
+  } catch (e) {
+    if (e instanceof OwnerIdsUnread) return answer(503, { error: OWNER_IDS_UNREAD });
+    throw e;
+  }
 
   let claimed = false;
   const failed = async (status: number, error: string, generationId?: string, extra: Record<string, unknown> = {}) => {
@@ -436,6 +454,7 @@ export async function submitCarouselItem(
       // the epoch ms by which startCarousel must be done: the route's budget less what has passed
       deadlineMs: Date.now() + Math.max(0, opts.budgetMs - (Date.now() - began)),
       bulk: { batchId: batch.id, itemId: item.id, idx: item.idx },
+      ownerIds: owners,
     });
   } catch (err) {
     // a throw past startCarousel's own handling: release the photo, then answer as before

@@ -14,6 +14,9 @@
 // shared trending copy (lib/storagePath.isOwnStorageFile — ownStoragePathError's rule, parsed; before, any file on our storage
 // passed: the route's header promised "one of the user's storage files" but checked only the origin), and ffmpeg may
 // open only http(s) (-protocol_whitelist, as posterServer's remote read and videoSeconds.ts do).
+// OF1 (2026-11-05): "the caller's files" = under the account's id or one of its owner-id set (storageOwners.ts — a clip
+// moved into the team keeps its former account's id in its key): trimClip's `ownerIds`; the trimmed file still lands under
+// uploads/<the account>.
 
 import { spawn } from "node:child_process";
 import { readFile, stat, unlink } from "node:fs/promises";
@@ -53,13 +56,14 @@ export class TrimError extends Error {
   }
 }
 
-/** The Board's own-storage check (null = fine): never let a trim fetch arbitrary hosts. With `userId` (trimClip — H1,
- *  S7): one of that user's own files or a shared trending copy (isOwnStorageFile), never another user's. */
-function trimUrlError(url: string, userId?: string): string | null {
+/** The Board's own-storage check (null = fine): never let a trim fetch arbitrary hosts. With `owner` (trimClip — H1,
+ *  S7): one of that account's own files (OF1: its owner-id set) or a shared trending copy (isOwnStorageFile), never
+ *  another account's. */
+function trimUrlError(url: string, owner?: string | readonly string[]): string | null {
   if (!url.startsWith(R2_PUBLIC() + "/") || url.length > 600 || url.includes("..")) {
     return "url must be one of your storage files";
   }
-  if (userId !== undefined && !isOwnStorageFile(url, userId)) return "url must be one of your storage files";
+  if (owner !== undefined && !isOwnStorageFile(url, owner)) return "url must be one of your storage files";
   return null;
 }
 
@@ -82,6 +86,9 @@ export type TrimResult = {
  */
 export async function trimClip(opts: {
   userId: string;
+  /** OF1: the ids whose files may be cut — the account's owner-id set (storageOwners); absent = [userId]. The output
+   *  always lands under uploads/<userId>. */
+  ownerIds?: readonly string[];
   url: string;
   start: number;
   seconds: number;
@@ -89,7 +96,7 @@ export async function trimClip(opts: {
 }): Promise<TrimResult> {
   const { userId, url, start, seconds: dur } = opts;
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(userId)) throw new Error("bad user id");
-  const urlErr = trimUrlError(url, userId);
+  const urlErr = trimUrlError(url, opts.ownerIds ?? userId);
   if (urlErr) throw new TrimError(400, urlErr);
   if (!Number.isFinite(start) || !Number.isFinite(dur) || start < 0 || dur <= 0) {
     throw new TrimError(400, "bad trim range");

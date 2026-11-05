@@ -11,6 +11,9 @@
 // allowed (the trimServer / wan/media.ts rule — a playlist dressed up as a clip cannot make it fetch anything).
 // The key rules, shared with the route and the presign's posterFor: a key we write is [A-Za-z0-9._/-] only, with no
 // empty or dot segment; its OWNER is the second segment under uploads/ characters/ generations/ wardrobe/.
+// OF1 (2026-11-05): the caller's folders = the account's id or one of its OWNER-ID SET (storageOwners.ts — a generation
+// moved into the team keeps its former account's id in its key). These two are WRITE grants for a still NEXT TO the
+// video (<video key>.poster.jpg): a moved video's poster lands under its former id, in the same bucket — accepted.
 // Logs name the key only (public storage paths; never another host's URL — it may be a signed link).
 
 import { spawn } from "node:child_process";
@@ -60,7 +63,9 @@ export function keyOwner(key: string): string | null {
   return parts.length >= 3 && USER_ROOTS.includes(parts[0]) && parts[1] ? parts[1] : null;
 }
 
-const sameUser = (a: string | null, b: string): boolean => !!a && a.toLowerCase() === b.toLowerCase();
+/** the key's owner is the caller's: one id, or one of the account's owner-id set (OF1; an empty set → no) */
+const sameUser = (a: string | null, b: string | readonly string[]): boolean =>
+  !!a && (typeof b === "string" ? [b] : b).some((x) => typeof x === "string" && !!x && a.toLowerCase() === x.toLowerCase());
 
 const notFound = (e: unknown): boolean =>
   (e as { name?: string })?.name === "NotFound" || (e as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode === 404;
@@ -184,12 +189,13 @@ export type PosterAnswer = { status: 302; location: string } | { status: 400 | 4
 
 /** The on-demand route: 401 no user · 400 not a video on our storage · 403 not in the caller's folder · 502 the
  *  still could not be made · else 302 to `<poster>?v=<unix seconds>` (the query misses the edge's cached 404 of
- *  the bare poster URL — see the route's header). */
-export async function posterRouteAnswer(userId: string | null, src: unknown, now = Date.now()): Promise<PosterAnswer> {
-  if (!userId) return { status: 401, error: "not signed in" };
+ *  the bare poster URL — see the route's header). `owner` = the account's id or its owner-id set (OF1 — the route
+ *  passes user.ownerIds; an empty set refuses: 403). */
+export async function posterRouteAnswer(owner: string | readonly string[] | null, src: unknown, now = Date.now()): Promise<PosterAnswer> {
+  if (!owner) return { status: 401, error: "not signed in" };
   const key = typeof src === "string" ? ownVideoKey(src.trim()) : null;
   if (!key) return { status: 400, error: "src must be a video on your storage" };
-  if (!sameUser(keyOwner(key), userId)) return { status: 403, error: "that video is not in your folders" };
+  if (!sameUser(keyOwner(key), owner)) return { status: 403, error: "that video is not in your folders" };
   const made = await ensurePoster(`${R2_PUBLIC()}/${key}`);
   if (!made) return { status: 502, error: "the still could not be made" };
   return { status: 302, location: `${made.url}?v=${Math.floor(now / 1000)}` };
@@ -197,15 +203,16 @@ export async function posterRouteAnswer(userId: string | null, src: unknown, now
 
 // ── POST /api/upload/presign { posterFor, size } (the browser's own still, after its video upload) ──
 /** → the poster key to sign and its byte count, or the 400's words. The video must be on our storage, in the
- *  caller's folder; the still 1 byte – 2 MB. */
+ *  caller's folders (OF1: the account's id or its owner-id set — the presign passes user.ownerIds); the still 1 byte –
+ *  2 MB. */
 export function readPosterFor(
   posterFor: unknown,
   size: unknown,
-  userId: string,
+  owner: string | readonly string[],
 ): { ok: true; key: string; bytes: number } | { ok: false; error: string } {
   const key = typeof posterFor === "string" ? ownVideoKey(posterFor.trim()) : null;
   if (!key) return { ok: false, error: "posterFor must be the URL of a video on your storage" };
-  if (!sameUser(keyOwner(key), userId)) return { ok: false, error: "posterFor must be one of your own videos" };
+  if (!sameUser(keyOwner(key), owner)) return { ok: false, error: "posterFor must be one of your own videos" };
   const bytes = Number(size);
   if (!Number.isInteger(bytes) || bytes <= 0 || bytes > POSTER_UPLOAD_MAX_BYTES) {
     return { ok: false, error: `the still must be 1 byte – ${POSTER_UPLOAD_MAX_BYTES / 1024 / 1024} MB` };

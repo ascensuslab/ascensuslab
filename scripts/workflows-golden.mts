@@ -474,6 +474,12 @@ console.log("\n§A validateDefinition");
   const theirs = `https://storage.realstagram.ai/uploads/${OTHER}/clip.mp4`;
   check("A12 with a userId: the user's own clip passes", validateDefinition(base(), FAKE, { sampleInputs: { text: "hi", clip: own }, userId: UID }).ok, errorsOf(validateDefinition(base(), FAKE, { sampleInputs: { text: "hi", clip: own }, userId: UID })));
   expectErr("A12 with a userId: someone else's clip → steps[1].with.clip", base(), "steps[1].with.clip", new RegExp(NOT_OWN_FILE.slice(0, 20)), { sampleInputs: { text: "hi", clip: theirs }, userId: UID });
+  // OF1 (2026-11-05): ownerIds = the account's owner-id set — threaded through the sample check (sampleErrors' own parameter)
+  check("A12 OF1 with ownerIds [me, the former owner]: the former owner's clip passes",
+    validateDefinition(base(), FAKE, { sampleInputs: { text: "hi", clip: theirs }, userId: UID, ownerIds: [UID, OTHER] }).ok,
+    errorsOf(validateDefinition(base(), FAKE, { sampleInputs: { text: "hi", clip: theirs }, userId: UID, ownerIds: [UID, OTHER] })));
+  expectErr("A12 OF1 … a set without that id still refuses it", base(), "steps[1].with.clip", new RegExp(NOT_OWN_FILE.slice(0, 20)), { sampleInputs: { text: "hi", clip: theirs }, userId: UID, ownerIds: [UID] });
+  expectErr("A12 OF1 … an EMPTY set refuses even the user's own clip", base(), "steps[1].with.clip", new RegExp(NOT_OWN_FILE.slice(0, 20)), { sampleInputs: { text: "hi", clip: own }, userId: UID, ownerIds: [] });
   const picOnly = base();
   picOnly.steps[1].with.clip = "$inputs.photo";
   check("A12 the sample check runs only when the structure is sound", paths(validateDefinition(picOnly, FAKE, { sampleInputs: {} })).every((p) => !p.startsWith("sampleInputs")));

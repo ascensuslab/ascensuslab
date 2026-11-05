@@ -119,7 +119,7 @@ export type RunDeps = {
   /** the catalog entry with its schema normalised; null = no such model (catalog.ts) */
   getModel(id: string): Promise<CatalogModel | null>;
   /** every error at once, or the body (forced + given values in FieldSpec order, `model` first) — validate.ts */
-  validateInputs(model: CatalogModel, inputs: Obj, opts: { userId: string }): RunValidation | Promise<RunValidation>;
+  validateInputs(model: CatalogModel, inputs: Obj, opts: { userId: string; ownerIds?: readonly string[] }): RunValidation | Promise<RunValidation>;
   /** the matching price tier × units — validate.ts; `inputSeconds` = the measured input clip (input_media_duration) */
   estimateUsd(model: CatalogModel, body: Obj, opts?: { inputSeconds?: number }): ModelEstimate | Promise<ModelEstimate>;
   /** QP1 (2026-10-21): the provider's quote on the user's key for this body (models/quote.ts quoteEstimate — never
@@ -325,6 +325,9 @@ export type StartModelRunInput = {
   extraParams?: Obj;
   /** TM1 (phase-by): the person who started it → generations.started_by (absent / null = not written — team.ts actorOf) */
   startedBy?: string | null;
+  /** OF1 (2026-11-05): the account's owner-id set the file inputs are checked against (storageOwners — the caller's
+   *  user.ownerIds / ctx); absent = [userId]. The row and its folder stay the account's. */
+  ownerIds?: readonly string[];
 };
 /** 402 = a token's cap / switch refused a workflow step (the words say which); 429 = no job slot free for it now
  *  (the model node defers: the step waits) — phase-aw, Hairline E3 */
@@ -359,7 +362,7 @@ export async function startModelRun(
     if (model.unsupported) return { ok: false, status: 400, error: RUN_WORDS.unsupported(model.name, model.unsupported) };
 
     // ── 2. the inputs ───────────────────────────────────────────────────────
-    const checked = await deps.validateInputs(model, isObj(input.inputs) ? input.inputs : {}, { userId });
+    const checked = await deps.validateInputs(model, isObj(input.inputs) ? input.inputs : {}, { userId, ...(input.ownerIds ? { ownerIds: input.ownerIds } : {}) });
     if (!checked.ok) {
       return { ok: false, status: 400, error: `Not sent — fix these: ${checked.errors.join("; ")}`, errors: [...checked.errors] };
     }
@@ -376,7 +379,7 @@ export async function startModelRun(
         const d = parseDataUri(u.value);
         if (!d) return { ok: false, status: 400, error: RUN_WORDS.badData(where(u)) };
         data.set(k, d);
-      } else if (ownStoragePathError(u.value, userId)) {
+      } else if (ownStoragePathError(u.value, input.ownerIds ?? userId)) {
         return { ok: false, status: 400, error: RUN_WORDS.notOwn(where(u)) };
       }
     }

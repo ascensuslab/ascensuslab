@@ -273,6 +273,25 @@ const tokens = (job: Any) => uploads(job).map((u) => `${u.token}:${u.role}`);
   const foreignMisc = await build(db, { misc: [misc(1)[0], { url: `${S}/uploads/${OTHER}/p.png`, label: "theirs" }] });
   check("A Misc: another user's file → blocker naming reference 2, no props in the job",
     foreignMisc.blockers.some((b) => /reference 2 must be one of your own files/.test(b)) && !(foreignMisc.job as Any).props, JSON.stringify(foreignMisc.blockers));
+  // OF1: the owner-id set (content moved between accounts keeps its former id in the key)
+  {
+    const SET = [UID, OTHER];
+    const former = `${S}/uploads/${OTHER}/a.mp4`;
+    const withSet = await buildWanJob(asAdmin(db), UID, { clip_url: former, character_id: ARIA } as Any, SET);
+    const noSet = await buildWanJob(asAdmin(db), UID, { clip_url: former, character_id: ARIA } as Any);
+    const evilSet = await buildWanJob(asAdmin(db), UID, { clip_url: "https://evil.example/a.mp4", character_id: ARIA } as Any, SET);
+    const miscSet = await buildWanJob(asAdmin(db), UID, { clip_url: CLIP, character_id: ARIA, misc: [misc(1)[0], { url: `${S}/uploads/${OTHER}/p.png`, label: "theirs" }] } as Any, SET);
+    const thirdSet = await buildWanJob(asAdmin(db), UID, { clip_url: `${S}/uploads/${"33333333-3333-4333-8333-333333333333"}/a.mp4`, character_id: ARIA } as Any, SET);
+    check("OF1 A clip under a former owner id + the set → no clip blocker, the clip is in the job",
+      !withSet.blockers.some((b) => /The clip must be one of your own files/.test(b)) && (withSet.job as Any).clip?.url === former, JSON.stringify(withSet.blockers));
+    check("OF1 A the same clip WITHOUT the set → the blocker, no clip",
+      noSet.blockers.some((b) => /The clip must be one of your own files/.test(b)) && !(noSet.job as Any).clip, JSON.stringify(noSet.blockers));
+    check("OF1 A a foreign host stays a blocker with any set; an id outside the set too",
+      evilSet.blockers.some((b) => /The clip must be one of your own files/.test(b)) && !(evilSet.job as Any).clip &&
+      thirdSet.blockers.some((b) => /The clip must be one of your own files/.test(b)), JSON.stringify([evilSet.blockers, thirdSet.blockers]));
+    check("OF1 A a Misc reference under a former owner id + the set → no blocker, the props are in the job",
+      miscSet.blockers.length === 0 && (miscSet.job as Any).props?.length === 2, JSON.stringify(miscSet.blockers));
+  }
   const atLabel = await build(db, { misc: [{ url: misc(1)[0].url, label: "@Image1 car" }] });
   check("A Misc: a label with @ → the label words", atLabel.blockers.some((b) => b.includes(PROP_LABEL_ERROR)), JSON.stringify(atLabel.blockers));
   const eleven = await build(db, { background_id: BG1, misc: misc(6) });
@@ -348,9 +367,9 @@ function fakeDeps(over: Partial<Any> = {}): Any {
     ...over,
   };
 }
-async function harness(db: FakeDb, guardOpts: GuardOpts = {}, deps: Any = fakeDeps()) {
+async function harness(db: FakeDb, guardOpts: GuardOpts = {}, deps: Any = fakeDeps(), ctxExtra: Obj = {}) {
   const server = new McpServer({ name: "golden", version: "0" });
-  const ctx: Any = { userId: UID, tokenId: "tok-golden", tokenName: "golden", admin: db, guard: fakeGuard(guardOpts), playbook: "", deadlineMs: DEADLINE };
+  const ctx: Any = { userId: UID, tokenId: "tok-golden", tokenName: "golden", admin: db, guard: fakeGuard(guardOpts), playbook: "", deadlineMs: DEADLINE, ...ctxExtra };
   act.registerAct(server, ctx, deps);
   const [a, b] = InMemoryTransport.createLinkedPair();
   await server.connect(a);
@@ -624,6 +643,36 @@ for (const [tool, args, est] of [
     none.isError === true && text(none) === act.UPSCALE_RESOLUTION_WORDS &&
       text(none) === 'Not sent: upscale_video needs a resolution — "720p" or "1080p" (60 fps, $0.003 per second of video either way). There is no default: pass resolution and call again.' &&
       at("guard:") < 0 && calls.up.length === 0, text(none));
+  await h.close();
+}
+// OF1 C: a ctx carrying the owner-id set — upscale_video, generate_video, generate_image, save_to_wardrobe
+{
+  const SET = [UID, OTHER];
+  const db = fixture();
+  reset();
+  const h = await harness(db, {}, fakeDeps(), { ownerIds: SET });
+  const former = `${S}/uploads/${OTHER}/clip.mp4`;
+  const up = await h.call("upscale_video", { url: former, resolution: "720p" });
+  check("OF1 C upscale_video: a former owner's clip + the ctx's set → not refused as foreign; startUpscaleJob gets ownerIds",
+    up.isError !== true && same(calls.up[0]?.ownerIds, SET) && calls.up[0]?.body.url === former, JSON.stringify(calls.up[0] ?? text(up)));
+  reset();
+  const vid = await h.call("generate_video", { ...VIDEO, clip_url: former });
+  check("OF1 C generate_video: the former owner's clip passes with the set; prepareAndAnalyze gets ownerIds; the clip is in the job",
+    vid.isError !== true && same(calls.analyze[0]?.ownerIds, SET) && calls.analyze[0]?.job?.clip?.url === former, JSON.stringify(calls.analyze[0]?.ownerIds ?? text(vid)));
+  reset();
+  const img = await h.call("generate_image", { character_id: ARIA, canvas_url: `${S}/uploads/${OTHER}/canvas.jpg`, task: "golden" });
+  check("OF1 C generate_image: a former owner's canvas passes the own-file check with the set", !/canvas_url/.test(text(img)) || img.isError !== true, text(img));
+  setPictureProbe(async () => ({ format: "png", width: 1024, height: 1536 }));
+  const saved = await h.call("save_to_wardrobe", { url: `${S}/uploads/${OTHER}/old.png`, kind: "misc" });
+  check("OF1 C save_to_wardrobe: a former owner's picture + the set → saved as this user's row, url unchanged",
+    saved.isError !== true && (saved.structuredContent as Any)?.item?.user_id === UID && (saved.structuredContent as Any)?.item?.url === `${S}/uploads/${OTHER}/old.png`, JSON.stringify(saved.structuredContent ?? text(saved)));
+  setPictureProbe(null);
+  // an EMPTY set refuses everything (a wiring bug shows)
+  const h0 = await harness(db, {}, fakeDeps(), { ownerIds: [] });
+  reset();
+  const none = await h0.call("upscale_video", { url: `${S}/uploads/${UID}/clip.mp4`, resolution: "720p" });
+  check("OF1 C an EMPTY set refuses even the account's own file", none.isError === true && calls.up.length === 0, text(none));
+  await h0.close();
   await h.close();
 }
 // C8b the note (2026-10-06, opus5-changes/2026-10-07-models/g-sent-notes): beside the stamp (params.note), trimmed

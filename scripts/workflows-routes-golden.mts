@@ -1465,6 +1465,30 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   const eq = (n: string, got: unknown, want: unknown) => check(n, same(got, want), { got, want });
   eq("M the body: an id that is not a UUID is refused; the page's id rides", [bad({ id: "x" }) !== "ok", bad({ id: "5e35aa00-0000-4000-8000-0000000000aa" })], [true, "ok"]);
 
+  // OF1 (2026-11-05): the clip under the account's owner-id set (a clip moved into the team keeps its former account's id) — the
+  // body's check AND the trim (prepareStudio's opts.ownerIds → the trim dep); the trimmed copy is the account's
+  {
+    reset();
+    seconds = 20;
+    t = NOW0;
+    onAdvance = (run) => {
+      run.status = "paused";
+      st.steps.set(run.id, [stepRow(run.id, "prompt", "script", { status: "done", outputs: { promptWire: "P3", refers: [] } }), stepRow(run.id, "settings", "script", { status: "done", outputs: { settings: { resolution: "720p" } } })]);
+    };
+    const moved = `${S}/uploads/${OTHER}/clips/beach.mp4`;
+    const body = { workflow: "builtin:video", clip: moved, character_id: ELENA, outfit_id: null, pictures: {} };
+    const wide = P.readPrepareBody(body, [UID, OTHER]);
+    const narrow = P.readPrepareBody(body, UID);
+    const n0 = trims.length;
+    if (wide.ok) r = await P.prepareStudio(UID, wide.body, wide.m, deps, { ownerIds: [UID, OTHER] });
+    check("M OF1 the owner-id set: a clip under the former owner's id is read (with UID alone: the same words as ever); prepareStudio hands the set to the trim (the cut lands under the account)",
+      wide.ok && !narrow.ok && narrow.error === "The clip must be one of your files on our storage (a copied reel, an upload)." && trims.length === n0 + 1 &&
+        trims[n0].userId === UID && same(trims[n0].ownerIds, [UID, OTHER]) && trims[n0].url === moved && calls.create[0]?.inputs?.clip === TRIM,
+      { wide: wide.ok, narrow, trim: trims[n0], clip: calls.create[0]?.inputs?.clip });
+    onAdvance = () => {};
+    seconds = 11;
+  }
+
   // the page's own run id: the run row takes it (the page polls the steps meanwhile; a second send is a 409)
   reset();
   seconds = 11;

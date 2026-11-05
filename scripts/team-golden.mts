@@ -62,6 +62,13 @@
 //      domain> (a synthetic login's local part); one's own login's local part taken; the same as now → nothing written; the
 //      unique index's race → 409; the identity forgotten (forgetSession); AccountBoxView (Email read only, Username prefilled,
 //      the rule, Save); SettingsPage mounts it FIRST in both layouts, for everyone (#account)
+//   P  (OF1, 2026-11-05 — the own-file rule's owner-id set, src/lib/storageOwners.ts) ownerIdsFromRows (the account first,
+//      lower-cased, each once, non-UUID junk dropped, never empty); ownerIdsOf on the in-memory db (ONE read of
+//      account_file_owners by account_id, no .limit; the relation missing → [account]; another error or a sync throw →
+//      OwnerIdsUnread; a non-UUID account → nothing read); ownerSetOf (absent → [userId], [] stays []); requireActiveUser:
+//      user.ownerIds = the ACCOUNT's allowlist (a team's owner and its member seat alike; a personal account its own id
+//      alone — the seats are never read for it), unread → 503 in words, the table missing → [account]; remembered with the
+//      identity and forgotten with it (forgetSession); currentActor carries it
 //   npm run team:golden        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -198,25 +205,31 @@ const AR = await import("@/lib/apiRoute");
   a = await AR.requireActor();
   check("A a member → account = the OWNER's id, actor = the person, role member, their display name",
     !a.refusal && a.account.id === OWNER && a.actor.id === MEMBER && a.role === "member" && a.actor.name === "Mia K.", a);
-  check("A a member's identity: the profile, then their account_members row + the account's own switch (three reads)",
-    m.log.length === 3 && m.log[0].table === "profiles" && m.log.slice(1).map((q) => q.table).sort().join(",") === "account_members,profiles", m.log.map((q) => q.table));
+  // OF1 REPIN (2026-11-05): + ONE read of the account's owner-id allowlist (account_file_owners), after the identity (was three)
+  check("A a member's identity: the profile, then their account_members row + the account's own switch, then the account's owner ids (four reads)",
+    m.log.length === 4 && m.log[0].table === "profiles" && m.log.slice(1, 3).map((q) => q.table).sort().join(",") === "account_members,profiles" &&
+      m.log[3].table === "account_file_owners" && m.log[3].filters.some(([op, k, v]) => op === "eq" && k === "account_id" && v === OWNER), m.log.map((q) => q.table));
   const u = await AR.requireActiveUser();
   check("A requireActiveUser keeps its shape: user.id = the ACCOUNT, user.actorId = the person, user.role, user.email the person's",
     !!u.user && u.user.id === OWNER && u.user.actorId === MEMBER && u.user.role === "member" && u.user.email === "2222@clients.example.com", u.user);
-  check("A the identity is remembered (ACTIVE_TTL_MS): the second call read nothing", m.log.length === 3 && AR.ACTIVE_TTL_MS === 10_000, m.log.length);
+  check("A the identity is remembered (ACTIVE_TTL_MS): the second call read nothing (OF1 REPIN: the owner ids remembered with it — four)", m.log.length === 4 && AR.ACTIVE_TTL_MS === 10_000, m.log.length);
 
   // before phase-by: profiles.account_id missing → the plain read; the person is the owner of their own account
   m = as(MEMBER, { profiles: profiles(), account_members: members() }, { fail: (q) => (q.table === "profiles" && q.cols.includes("account_id") ? { code: "42703", message: "column profiles.account_id does not exist" } : null) });
   a = await AR.requireActor();
+  // OF1 REPIN: + the owner-id read (account_file_owners — a table of its own, read whether or not phase-by is there)
   check("A phase-by not applied (42703 on account_id) → asked again without it; the owner of self, actorColumns false, no members read",
-    !a.refusal && a.account.id === MEMBER && a.actor.id === MEMBER && a.role === "owner" && a.actorColumns === false && m.log.length === 2 && m.log.every((q) => q.table === "profiles"), { a, log: m.log.map((q) => q.cols) });
+    !a.refusal && a.account.id === MEMBER && a.actor.id === MEMBER && a.role === "owner" && a.actorColumns === false && m.log.length === 3 &&
+      m.log.slice(0, 2).every((q) => q.table === "profiles") && m.log[2].table === "account_file_owners" && !m.log.some((q) => q.table === "account_members"), { a, log: m.log.map((q) => q.cols) });
   const team = await import("@/lib/team");
   check("A … and nothing is stamped then (actorOf → null)", team.actorOf({ actorId: MEMBER, actorColumns: false }) === null);
 
   // the account_members row missing for an owner of self (an account made after the file ran): owner of self, no members read
   m = as(ELSE, { profiles: profiles([{ id: ELSE, is_active: true, username: "solo", account_id: ELSE }]), account_members: [] });
   a = await AR.requireActor();
-  check("A no members row (an owner of self) → the owner of their own account; one read", !a.refusal && a.account.id === ELSE && a.role === "owner" && m.log.length === 1, a);
+  // OF1 REPIN: + the owner-id read (was one read)
+  check("A no members row (an owner of self) → the owner of their own account; two reads (the profile, the owner ids)",
+    !a.refusal && a.account.id === ELSE && a.role === "owner" && m.log.length === 2 && m.log[1].table === "account_file_owners", a);
 
   const refusalOf = async () => {
     const r = await AR.requireActor();
@@ -1850,6 +1863,115 @@ section("O your account — the username (LG1 §6, 2026-11-05)");
     /^return phone \? \(\n    <>\n      <AccountBox className="co-keys cp-keys co-account" \/>\n      <KeysSection className="co-keys cp-keys" \/>/.test(phoneHalf) &&
       /^\) : \(\n    <>\n      <AccountBox \/>\n      <KeysSection className="co-keys" \/>/.test(deskHalf) && (sp.match(/<AccountBox/g) ?? []).length === 2 && !/&& <AccountBox/.test(sp),
     { phone: phoneHalf.slice(0, 160), desk: deskHalf.slice(0, 120) });
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+section("P the own-file rule's owner-id set (OF1, 2026-11-05 — src/lib/storageOwners.ts)");
+{
+  const SO = await import("@/lib/storageOwners");
+  const TEAM = "55555555-5555-4555-8555-555555555555";
+  const ADMIN = "66666666-6666-4666-8666-666666666666";
+  const DAN = "77777777-7777-4777-8777-777777777777";
+  check("P ownerIdsFromRows: the account first, then the rows' owner ids lower-cased, each once (the account's own row not doubled); non-UUID junk dropped",
+    eq(SO.ownerIdsFromRows(TEAM, [{ owner_id: ADMIN.toUpperCase() }, { owner_id: DAN }, { owner_id: ADMIN }, { owner_id: TEAM }, { owner_id: "x" }, { owner_id: 5 }, {}]), [TEAM, ADMIN, DAN]));
+  check("P ownerIdsFromRows: never empty — no rows / null → [the account]; an upper-case account lower-cased",
+    eq(SO.ownerIdsFromRows(TEAM, []), [TEAM]) && eq(SO.ownerIdsFromRows(TEAM, null), [TEAM]) && eq(SO.ownerIdsFromRows(TEAM.toUpperCase(), undefined), [TEAM]));
+  const allow = (): Tables => ({
+    account_file_owners: [
+      { account_id: TEAM, owner_id: ADMIN, note: "08/09" },
+      { account_id: TEAM, owner_id: DAN, note: "04 → 08/09" },
+      { account_id: OTHER, owner_id: ELSE, note: "another account's move" },
+    ],
+  });
+  let m = memDb(allow());
+  const ids = await SO.ownerIdsOf(m.db, TEAM);
+  check("P ownerIdsOf: ONE read of account_file_owners (select owner_id, eq account_id = the account, no .limit) → [the account, its rows' owner ids]; another account's rows not in it",
+    eq(ids, [TEAM, ADMIN, DAN]) && m.log.length === 1 && m.log[0].table === "account_file_owners" && m.log[0].cols === "owner_id" &&
+      eq(m.log[0].filters, [["eq", "account_id", TEAM]]) && m.log[0].limit === undefined, { ids, log: m.log });
+  for (const code of ["42P01", "PGRST205"]) {
+    m = memDb(allow(), { fail: (q) => (q.table === "account_file_owners" ? { code, message: "relation \"public.account_file_owners\" does not exist" } : null) });
+    const got = await SO.ownerIdsOf(m.db, TEAM);
+    check(`P ownerIdsOf: the table missing (${code} — phase-cb not applied) → [the account] (today's rule: nothing widens), no throw`, eq(got, [TEAM]), got);
+  }
+  const thrown = async (p: Promise<unknown>) => {
+    try {
+      await p;
+      return null;
+    } catch (e) {
+      return e;
+    }
+  };
+  const errs = console.error;
+  const logged: string[] = [];
+  console.error = (...a: unknown[]) => void logged.push(a.map(String).join(" "));
+  const e1 = await thrown(SO.ownerIdsOf(memDb(allow(), { fail: (q) => (q.table === "account_file_owners" ? { code: "57014", message: "timeout" } : null) }).db, TEAM));
+  const e2 = await thrown(SO.ownerIdsOf({ from: () => { throw new TypeError("no from"); } } as unknown as SupabaseClient, TEAM));
+  console.error = errs;
+  check("P ownerIdsOf: any other error (a timeout) or a sync throw → throws OwnerIdsUnread in the gates' words (fails CLOSED — never a silent narrowing); one greppable 'storageOwners:' line each",
+    e1 instanceof SO.OwnerIdsUnread && e2 instanceof SO.OwnerIdsUnread && (e1 as Error).message === SO.OWNER_IDS_UNREAD &&
+      SO.OWNER_IDS_UNREAD === "Could not read the account's files rule — try again." && logged.length === 2 && logged.every((l) => l.startsWith("storageOwners:")), { e1: String(e1), e2: String(e2), logged });
+  m = memDb(allow());
+  const odd = await SO.ownerIdsOf(m.db, "not-a-uuid");
+  check("P ownerIdsOf: an account id that is not a UUID has no rows — nothing read", eq(odd, ["not-a-uuid"]) && m.log.length === 0, { odd, log: m.log });
+  check("P ownerSetOf: the ctx's set when the field is there; ABSENT → [userId] (a golden's bare ctx); an EMPTY set stays empty (refuses — a wiring bug shows)",
+    eq(SO.ownerSetOf({ userId: TEAM, ownerIds: [TEAM, ADMIN] }), [TEAM, ADMIN]) && eq(SO.ownerSetOf({ userId: TEAM }), [TEAM]) && eq(SO.ownerSetOf({ userId: TEAM, ownerIds: [] }), []));
+
+  // the session gate: the ACCOUNT's set, read once with the identity
+  const profiles = (): Obj[] => [
+    { id: TEAM, is_active: true, username: "team", account_id: TEAM },
+    { id: DAN, is_active: true, username: "daniel", account_id: TEAM },
+    { id: ADMIN, is_active: true, username: "admin", account_id: TEAM },
+    { id: ELSE, is_active: true, username: "solo", account_id: ELSE },
+  ];
+  const seats = (): Obj[] => [
+    { account_id: TEAM, member_user_id: DAN, role: "owner", display_name: "Daniel", removed_at: null },
+    { account_id: TEAM, member_user_id: ADMIN, role: "owner", display_name: "Admin", removed_at: null },
+    // a seat that is NOT an allowlisted former owner: its id never joins the team's set
+    { account_id: TEAM, member_user_id: ELSE, role: "member", display_name: "Solo", removed_at: null },
+  ];
+  const as = (sub: string, tables: Tables, opts: Parameters<typeof memDb>[1] = {}) => {
+    const mm = memDb(tables, opts);
+    AR.setSessionDeps({ claims: async () => ({ sub, email: `${sub.slice(0, 4)}@clients.example.com` }), admin: () => mm.db });
+    return mm;
+  };
+  as(TEAM, { profiles: profiles(), account_members: seats(), ...allow() });
+  const owner = await AR.requireActiveUser();
+  as(DAN, { profiles: profiles(), account_members: seats(), ...allow() });
+  const seat = await AR.requireActiveUser();
+  check("P requireActiveUser: user.ownerIds = the ACCOUNT's set — the team login itself and a seat acting in the team alike: [team, admin, daniel]",
+    eq(owner.user?.ownerIds, [TEAM, ADMIN, DAN]) && seat.user?.id === TEAM && seat.user?.actorId === DAN && eq(seat.user?.ownerIds, [TEAM, ADMIN, DAN]), { owner: owner.user, seat: seat.user });
+  m = as(ELSE, { profiles: profiles(), account_members: seats(), ...allow() });
+  const solo = await AR.requireActiveUser();
+  check("P a personal account's set is its own id alone — a seat on the team is never in the team's set and the team's former owners never reach a person's own (seats are not read for it)",
+    eq(solo.user?.ownerIds, [ELSE]) && !owner.user?.ownerIds.includes(ELSE) && !m.log.some((q) => q.table === "account_members"), { solo: solo.user, log: m.log.map((q) => q.table) });
+  const errs2 = console.error;
+  console.error = () => {};
+  as(TEAM, { profiles: profiles(), account_members: seats(), ...allow() }, { fail: (q) => (q.table === "account_file_owners" ? { code: "57014", message: "timeout" } : null) });
+  const down = await AR.requireActiveUser();
+  console.error = errs2;
+  const body = down.refusal ? await down.refusal.json() : null;
+  check("P the owner ids unread → 503 \"Could not read the account's files rule — try again.\" (fails closed; nothing remembered)", !down.user && down.refusal?.status === 503 && eq(body, { error: SO.OWNER_IDS_UNREAD }), { status: down.refusal?.status, body });
+  as(TEAM, { profiles: profiles(), account_members: seats(), ...allow() }, { fail: (q) => (q.table === "account_file_owners" ? { code: "42P01", message: "relation does not exist" } : null) });
+  const before = await AR.requireActiveUser();
+  check("P the table missing (phase-cb not applied) → 200 with [the account] — the rule as it was", eq(before.user?.ownerIds, [TEAM]), before.user);
+  const t = { profiles: profiles(), account_members: seats(), account_file_owners: [{ account_id: TEAM, owner_id: ADMIN }] as Obj[] };
+  m = as(TEAM, t);
+  const first = await AR.requireActiveUser();
+  t.account_file_owners.push({ account_id: TEAM, owner_id: DAN });
+  const cached = await AR.requireActiveUser();
+  AR.forgetSession(TEAM);
+  const fresh = await AR.requireActiveUser();
+  check("P the set is remembered with the identity (ACTIVE_TTL_MS) and forgotten with it (forgetSession): a row added shows on the next read",
+    eq(first.user?.ownerIds, [TEAM, ADMIN]) && eq(cached.user?.ownerIds, [TEAM, ADMIN]) && eq(fresh.user?.ownerIds, [TEAM, ADMIN, DAN]) &&
+      m.log.filter((q) => q.table === "account_file_owners").length === 2, { first: first.user?.ownerIds, cached: cached.user?.ownerIds, fresh: fresh.user?.ownerIds });
+  const ca = await AR.currentActor();
+  check("P currentActor carries the set too (the workflow handlers' fallback)", eq(ca?.ownerIds, [TEAM, ADMIN, DAN]), ca);
+  AR.setSessionDeps(null);
+  const ar = src("src/lib/apiRoute.ts");
+  const so = src("src/lib/storageOwners.ts");
+  check("P the wiring: apiRoute reads the set through storageOwners.ownerIdsOf and answers 503 OWNER_IDS_UNREAD; storageOwners imports only a type (the worker bundles it — never teamStore)",
+    /ownerIds: await ownerIdsOf\(adminOf\(\), account\)/.test(ar) && /throw new SessionRefusal\(503, OWNER_IDS_UNREAD\)/.test(ar) &&
+      (so.match(/^import /gm) ?? []).length === 1 && /^import type \{ SupabaseClient \} from "@supabase\/supabase-js";$/m.test(so) && !/teamStore/.test(so.replace(/^\/\/.*$/gm, "")));
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

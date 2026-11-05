@@ -7,6 +7,7 @@
 // view so the node picks it up the day it lands.
 
 import { join } from "node:path";
+import { ownerSetOf } from "@/lib/storageOwners";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import { CLIP_MAX_SECONDS } from "@/lib/wan/compose";
 import { MAX_CLIP_BYTES, WanMediaError, downloadOwnMedia, dropTempDir, makeTempDir, probeClip } from "@/lib/wan/media";
@@ -46,7 +47,8 @@ export const measureNode: NodeDef = {
   start: async (ctx, w): Promise<NodeStartResult> => {
     const url = typeof w.video === "string" ? w.video.trim() : "";
     if (!url) return { ok: false, status: 400, error: CLIP_MISSING };
-    if (ownStoragePathError(url, ctx.userId)) return { ok: false, status: 400, error: "The clip must be one of your own files on our storage." };
+    // OF1: the run's account's owner-id set (a clip moved into the team keeps its former account's id in its key)
+    if (ownStoragePathError(url, ownerSetOf(ctx))) return { ok: false, status: 400, error: "The clip must be one of your own files on our storage." };
     const max = typeof w.maxSeconds === "number" && Number.isFinite(w.maxSeconds) && w.maxSeconds > 0 ? w.maxSeconds : null;
     let tmp: string | null = null;
     try {

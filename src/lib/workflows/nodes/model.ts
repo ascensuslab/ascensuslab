@@ -41,6 +41,7 @@ import { agentModelId, catalogModelId, noProvider } from "@/lib/mcp/tools/read";
 import { generationIdFor } from "@/lib/workflows/ids";
 import { isOwnStorageUrl } from "@/lib/media";
 import { posterUrlOf } from "@/lib/poster";
+import { ownerSetOf } from "@/lib/storageOwners";
 import {
   isLiteralWrapper,
   type NodeDef, type NodeEstimate, type NodeInput, type NodeOutput, type NodeSettleResult, type NodeShape, type NodeStartResult, type SettledRow,
@@ -292,6 +293,8 @@ export const modelNode: NodeDef = {
         if (Array.isArray(data) && data.length) spent = null;
       }
       const r = await startModelRun(ctx.admin, ctx.userId, {
+        // OF1: the run's account's owner-id set (storageOwners) — the core's file checks
+        ownerIds: ownerSetOf(ctx),
         model: typeof w.model === "string" ? catalogModelId(w.model) : "",
         inputs: modelInputsOf(w),
         note: typeof w.note === "string" ? w.note : null,

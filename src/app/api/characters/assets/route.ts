@@ -4,7 +4,7 @@ import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { CHARACTER_ROLES, type CharacterRole } from "@/lib/characters";
 import { isOwnStorageUrl } from "@/lib/media";
 import { checkLibraryPicture } from "@/lib/wardrobeServer";
-import { AssetRefusal, addCharacterAsset, deleteCharacterAsset, readAssetUse, readUuid, updateCharacterAsset } from "@/lib/charactersServer";
+import { AssetRefusal, addCharacterAsset, characterFolderUrlError, deleteCharacterAsset, readAssetUse, readUuid, updateCharacterAsset } from "@/lib/charactersServer";
 import { knownForUse } from "@/lib/workflows/nodes/character";
 
 // A character's pictures (docs/CHARACTERS_BULK_WAN.md §4 + "Wardrobe (2026-09-25b)" + "Roles"): its references —
@@ -74,10 +74,11 @@ export async function POST(req: NextRequest) {
   if (!pic.ok) return bad(pic.error);
   try {
     // not the user's character → 404 whatever the url says; then the file must be in its folder
+    // OF1: the folder rule over the account's owner-id set (a moved character's existing pictures keep their former id)
     const out = await addCharacterAsset(createAdminClient(), user.id, {
       characterId, role, url: body.url, name, width: pic.width, height: pic.height, makeDefault,
       ...(use.label !== undefined ? { label: use.label } : {}),
-    });
+    }, characterFolderUrlError(user.ownerIds, characterId));
     if (!out.ok) return out.status === 404 ? NextResponse.json(NO_CHARACTER, { status: 404 }) : bad(out.error);
     return NextResponse.json({ asset: out.asset });
   } catch (e) {

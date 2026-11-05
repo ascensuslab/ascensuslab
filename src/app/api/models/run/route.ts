@@ -40,6 +40,7 @@ export async function POST(req: NextRequest) {
     const startedBy = actorOf(user);
     const started = await startModelRun(admin, user.id, {
       ...(startedBy ? { startedBy } : {}),
+      ownerIds: user.ownerIds, // OF1: the file inputs checked against the account's owner-id set
       model: typeof body.model === "string" ? body.model : "",
       inputs: body.inputs,
       note: typeof body.note === "string" ? body.note : null,

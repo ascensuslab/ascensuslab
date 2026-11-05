@@ -94,8 +94,9 @@ export async function PATCH(req: NextRequest) {
     if (body.avatar_url === null) avatarUrl = null;
     else if (body.avatar_url !== undefined) {
       const url = body.avatar_url;
-      // H1 (S7): parsed (lib/storagePath) — "…/<me>/<character>/%2e%2e/…" no longer passes a raw prefix compare
-      if (typeof url !== "string" || url.length > MAX_URL || !isOwnStorageUrl(url) || !isUnderStoragePrefix(url, characterPrefix(user.id, id).split("/"))) {
+      // H1 (S7): parsed (lib/storagePath) — "…/<me>/<character>/%2e%2e/…" no longer passes a raw prefix compare. OF1: her
+      // folder under ANY id of the account's owner-id set (a moved character's pictures keep their former account's id)
+      if (typeof url !== "string" || url.length > MAX_URL || !isOwnStorageUrl(url) || !user.ownerIds.some((o) => isUnderStoragePrefix(url, characterPrefix(o, id).split("/")))) {
         return bad(NOT_HERS);
       }
       avatarUrl = url;

@@ -85,6 +85,24 @@ there). `requireActor()` answers the same in the team's words. Only these use th
   and the MCP's other direct jobs (generate_video, swap, upscale, carousels) carry no `started_by` — their run carries it,
   and an MCP row names its token (`params.via.token`, a person's); the cap counts them through both.
 - Provider keys stay the ACCOUNT's (`user.id`). Storage keys use the account's id (`characters/<account>/…`).
+  **Moved content keeps its FORMER id (OF1, 2026-11-05 — `docs/changes/2026-11-05-owner-ids-of1.md`).** A move of rows between
+  accounts by SQL (team-2026-11/04: daniel → admin; 08 + 09: admin → the team) changes `user_id` and nothing else: files never
+  move (originals are sacred), so the team's moved pictures and videos still sit at `characters/<admin>/…`, `wardrobe/<admin>/…`,
+  `uploads/<admin>/…`, `generations/<admin>/…` (some at `<daniel>/…`). Every READ-side own-file check therefore takes the
+  account's **owner-id set** = the account's own id + the ids listed for it in `public.account_file_owners (account_id,
+  owner_id, note)` (`supabase/phase-cb-account-file-owners.sql`; seeded: the team ← admin, the team ← daniel). It is an
+  ALLOWLIST, never "every seat": a seat's personal files are not the team's, and a person on two teams carries nothing from one
+  to the other. Read once per unit of work through `src/lib/storageOwners.ts` — `user.ownerIds` (the session gate, remembered
+  with the identity for 10 s; unread → 503 "Could not read the account's files rule — try again."), `ctx.ownerIds` on the MCP
+  (the token check; unread → 503) and on a workflow node (`NodeCtx.ownerIds`, at most one read per advance; unread → the step
+  waits and the run is due again in 30 s, never failed). The table missing = the account's own id alone (the rule before OF1).
+  NEW keys keep the account's id (uploads, character refs, Library uploads, every job's folder); the one write a former id still
+  gets is a video's poster, put NEXT TO the video (`<video key>.poster.jpg` — posterServer). `trending/…` and `trends/…` stay
+  everyone's. **A future move of content between accounts adds its row** in the same SQL file that moves the rows:
+  `insert into public.account_file_owners (account_id, owner_id, note) values ('<receiving account>', '<the id the moved keys
+  carry>', '<the file>') on conflict do nothing;` — without it, the moved files are refused as "not one of your own files".
+  Never delete a former owner's login on the strength of the move alone: the row needs no login (no foreign key on owner_id),
+  but the files under that id stay where they are.
 - In-process callers that hand the run route a bare `{ id }` (the Studio's Prepare, a Trending copy run, a review's queue):
   the route asks the session who the person is (`apiRoute.currentActor`).
 

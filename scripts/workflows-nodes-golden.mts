@@ -699,6 +699,12 @@ const ACCEPTS = new Set(["image", "video", "audio", "any"]);
     !theirs.ok && !foreign.ok && theirs.status === 400 && /own files/.test(theirs.error) && !empty.ok && empty.error === CLIP_MISSING);
   const pic = (await m.start(ctxFor(freshDb()), { video: own("photo.jpg") })) as Any;
   check("M a picture → probeClip's words (400)", !pic.ok && pic.status === 400 && /MP4, MOV or WebM/.test(pic.error), pic);
+  // OF1 (2026-11-05): ctx.ownerIds = the run's account's owner-id set (a clip moved into the team keeps its former account's id)
+  const moved = (await m.start(ctxFor(freshDb(), { ownerIds: [UID, OTHER] }), { video: `${S}/uploads/${OTHER}/clip.mp4` })) as Any;
+  const narrow = (await m.start(ctxFor(freshDb(), { ownerIds: [UID] }), { video: `${S}/uploads/${OTHER}/clip.mp4` })) as Any;
+  const none = (await m.start(ctxFor(freshDb(), { ownerIds: [] }), { video: own("clip.mp4") })) as Any;
+  check("M OF1 ctx.ownerIds: a set member's clip is measured; the account alone refuses it; an EMPTY set refuses even the account's own (a wiring bug shows)",
+    moved.ok && Math.abs(moved.outputs.seconds - 2) < 0.05 && !narrow.ok && /own files/.test(narrow.error) && !none.ok && /own files/.test(none.error), { moved, narrow, none });
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -1088,6 +1094,18 @@ const decoded = (dataUrl: string) => Buffer.from(dataUrl.slice(dataUrl.indexOf("
     loose.ok && same(loose.outputs.job.characters[0].outfit, { url: own("still.png") }) && same(loose.outputs.job.background, { url: own("photo.jpg") }), loose);
   const notMine = (await H.start(ctxFor(db), { characters: [{ characterId: CHAR, outfitId: `${S}/uploads/${OTHER}/a.png` }], clip: own("clip.mp4") })) as Any;
   check("H an outfit URL that is not the user's → buildWanJob's words", !notMine.ok && /not in your wardrobe/.test(notMine.error), notMine);
+  // OF1 (2026-11-05): the moved pictures — ctx.ownerIds = [the account, the former owner]: the former owner's clip, outfit and
+  // reference are the account's (the character's rows stay the account's: getCharacterForUser reads with userId)
+  const set = { ownerIds: [UID, OTHER] };
+  const movedClip = (await H.start(ctxFor(db, set), { characters: [{ characterId: CHAR }], clip: `${S}/uploads/${OTHER}/clip.mp4` })) as Any;
+  const movedOutfit = (await H.start(ctxFor(db, set), { characters: [{ characterId: CHAR, outfitId: `${S}/uploads/${OTHER}/a.png` }], clip: own("clip.mp4") })) as Any;
+  const movedProp = (await H.start(ctxFor(db, set), { characters: [{ characterId: CHAR }], clip: own("clip.mp4"), props: [{ url: `${S}/wardrobe/${OTHER}/misc/bag.png`, label: "the red bag" }] })) as Any;
+  check("H OF1 ctx.ownerIds: the former owner's clip goes in the job (no own-file blocker); its picture as an outfit → that picture (not \"not in your wardrobe\"); its Misc reference taken",
+    movedClip.ok && movedClip.outputs.job.clip?.url === `${S}/uploads/${OTHER}/clip.mp4` &&
+      movedOutfit.ok && same(movedOutfit.outputs.job.characters[0].outfit, { url: `${S}/uploads/${OTHER}/a.png` }) &&
+      movedProp.ok && movedProp.outputs.job.props?.[0]?.url === `${S}/wardrobe/${OTHER}/misc/bag.png`, { movedClip, movedOutfit, movedProp });
+  const outside = (await H.start(ctxFor(db, set), { characters: [{ characterId: CHAR }], clip: `${S}/uploads/${CHAR2}/clip.mp4` })) as Any;
+  check("H OF1 … an id outside the set stays refused in buildWanJob's words", !outside.ok && /must be one of your own files/.test(outside.error), outside);
   r = (await H.start(ctxFor(db), { characters: [CHAR, CHAR2, CHAR, CHAR2] })) as Any;
   check("H four people → refused (3 at most)", !r.ok && /at most 3 people/.test(r.error));
   check("H reads only: nothing written", db.writes === 0);
@@ -1319,6 +1337,25 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
     check("K model (E1): \"Ran out of time sending the files\" (the row failed before the provider got anything) → transient; nothing uploaded, nothing submitted",
       !r6.ok && r6.transient === true && r6.error === RUN_WORDS.late && row6?.status === "failed" && !row6?.provider_job_id &&
         !atlasCalls.some((c) => c.url.endsWith("/uploadMedia") || !!c.body), { r6, row: row6 && { status: row6.status, provider_job_id: row6.provider_job_id }, calls: atlasCalls.map((c) => c.url) });
+  }
+  // OF1 (2026-11-05): the model node hands the run core ctx.ownerIds — a picture under the former owner's id passes the core's
+  // validate AND its re-check, the row stays the account's; without the set it is refused in the core's words, nothing sent
+  {
+    const EDIT = "google/nano-banana-2/edit-developer";
+    const moved = `${S}/uploads/${OTHER}/photo.jpg`;
+    files.set(moved, { bytes: PHOTO, type: "image/jpeg" });
+    reset();
+    const dbNo = freshDb();
+    const no = (await node("model").start(ctxFor(dbNo), { model: EDIT, prompt: "a cat", images: [moved] })) as Any;
+    const noCalls = atlasCalls.length;
+    reset();
+    const dbSet = freshDb();
+    const yes = (await node("model").start(ctxFor(dbSet, { ownerIds: [UID, OTHER] }), { model: EDIT, prompt: "a cat", images: [moved] })) as Any;
+    const row = dbSet.tables.generations?.[0];
+    check("K model OF1: ctx.ownerIds reaches the run core — the former owner's picture is sent (the row the account's); without the set → 400 in the core's words, nothing sent",
+      !no.ok && no.status === 400 && /own files/.test(no.error) && noCalls === 0 && !(dbNo.tables.generations ?? []).length &&
+        yes.ok && row?.user_id === UID && atlasCalls.some((c) => c.url.endsWith("/uploadMedia")) && atlasCalls.some((c) => !!c.body), { no, yes, calls: atlasCalls.map((c) => c.url) });
+    files.delete(moved);
   }
   // E3 (2026-10-12, phase-aw): a workflow step of a run a TOKEN made claims one job slot + its estimate atomically
   // (claim_spend) when it starts — no slot → the node defers (the step waits, nothing written); the cap → it fails in the
@@ -1670,6 +1707,22 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
   };
   await refusedAudio("a model that does not hear (Claude Sonnet 5.5) — before any fetch", { user: "x", model: SON, audio: own("tone.wav") }, /^Claude Sonnet 5\.5 does not hear audio — pick a model that does\.$/);
   await refusedAudio("another user's file — before any fetch", { user: "x", audio: `${S}/uploads/${OTHER}/a.wav` }, /own files/);
+  // OF1 (2026-11-05): with ctx.ownerIds the former owner's files pass the own-file check (the fake storage then 404s the ones it does
+  // not hold — any words but the own-file ones); the clip it holds goes through to the call
+  {
+    const set = { ownerIds: [UID, OTHER] };
+    reset();
+    orAnswer = orText("should not be called");
+    const img = (await L.start(ctxFor(freshDb(), set), { user: "x", images: [`${S}/uploads/${OTHER}/a.png`] })) as Any;
+    reset();
+    orAnswer = orText("should not be called");
+    const snd = (await L.start(ctxFor(freshDb(), set), { user: "x", audio: `${S}/uploads/${OTHER}/a.wav` })) as Any;
+    reset();
+    orAnswer = orText("she turns");
+    const part = (await L.start(ctxFor(freshDb(), set), { parts: [{ text: "x" }, { file: `${S}/uploads/${OTHER}/clip.mp4` }] })) as Any;
+    check("L OF1 ctx.ownerIds [me, former owner]: a picture / a sound / a part under the former owner's id pass the own-file check (no own-file words); the clip it holds reaches the call",
+      !img.ok && !/own files/.test(img.error ?? "") && !snd.ok && !/own files/.test(snd.error ?? "") && part.ok && orCalls.length === 1, { img, snd, part });
+  }
   await refusedAudio("not a URL", { user: "x", audio: 5 }, /sound file's URL/);
   await refusedAudio(`over ${LLM_MAX_AUDIO_SECONDS / 60} minutes → the words`, { user: "x", audio: own("long.mp3") }, new RegExp(`^The audio is 601(\\.\\d)? s long; a step takes at most 10 minutes \\(600 s\\)\\.$`), true);
   await refusedAudio("a clip with no sound track", { user: "x", audio: own("clip.mp4") }, /does the file have a sound track/, true);

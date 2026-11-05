@@ -7,7 +7,9 @@
 //   C  createGuard over the fake: the exact queries (user, day start, params.via.token, statuses, 24 h window),
 //      paging past 1,000 rows, no read when paused / uncapped, fail CLOSED on a read error, stamp()
 //   D  checkToken / resolveToken: malformed (no read), unknown, revoked, inactive, no profile row, numeric caps,
-//      the table missing (42P01 / PGRST205), read errors throw
+//      the table missing (42P01 / PGRST205), read errors throw; OF1 (2026-11-05): the token's ACCOUNT's owner-id set
+//      (ownerIds — one read of account_file_owners; a seat's token = the team's set; the allowlist missing → [account];
+//      unread → OwnerIdsUnread, the route's 503)
 //   E  create / rotate / update / revoke / touch: only the hash (+ the hint) is stored, the defaults, the
 //      10-token limit, a hash collision retried, every input refusal, rotate's order (new first, then the old
 //      revoked) and what it carries, scoped by user, touch never throws
@@ -19,6 +21,8 @@
 //      tools/call each on a new server; JSON answers, no session id; GET / DELETE → 405; a broken server → 500
 //   npx tsx scripts/mcp-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 const auth = await import("@/lib/mcp/auth");
@@ -35,6 +39,7 @@ const { mcpMethodNotAllowed, serveMcpPost } = await import("@/lib/mcp/http");
 type Obj = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
+const ROOT = new URL("..", import.meta.url).pathname;
 
 let pass = 0;
 const fails: string[] = [];
@@ -272,8 +277,9 @@ check("B15 sumSpend = the sum of the rows", near(sumSpend(ROWS.map((r) => r.row)
     id: TID, user_id: UID, name: "Agent", token_hint: "rs_abcd…wxyz", created_at: "2026-10-02T10:00:00Z", last_used_at: null, revoked_at: null,
     daily_usd_cap: 2, max_in_flight: 1, paused: false, ...o,
   });
-  const mk = (tokenAns: Answer, profileAns: Answer = { data: { is_active: true } }) =>
-    fakeDb((q) => (q.table === "api_tokens" ? tokenAns : q.table === "profiles" ? profileAns : { error: { message: "?" } }));
+  // OF1 (2026-11-05): a live token reads the account's owner-id allowlist (account_file_owners) — none here unless given
+  const mk = (tokenAns: Answer, profileAns: Answer = { data: { is_active: true } }, ownersAns: Answer = { data: [] }) =>
+    fakeDb((q) => (q.table === "api_tokens" ? tokenAns : q.table === "profiles" ? profileAns : q.table === "account_file_owners" ? ownersAns : { error: { message: "?" } }));
   const f1 = mk({ data: row() });
   for (const bad of ["not-a-token", "", `rs_${"A".repeat(31)}`]) {
     const c = await auth.checkToken(bad, f1.db);
@@ -295,8 +301,10 @@ check("B15 sumSpend = the sum of the rows", near(sumSpend(ROWS.map((r) => r.row)
   const c6 = await auth.checkToken(RAW, mk({ data: row({ daily_usd_cap: "2.5", max_in_flight: 3, paused: true, last_used_at: "2026-10-02T12:00:00Z" }) }).db);
   // TM1 (2026-11-04) repin: + actorId (the token's person), actorColumns (phase-by's account_id read), role — an owner's
   // token: the account is the person (no account_id in this profile → their own id)
-  check("D6 ok → userId, tokenId, caps as numbers, paused, lastUsedAt (TM1: + actorId, actorColumns, role)", c6.ok && eq(c6.token, {
+  // OF1 REPIN (2026-11-05): + ownerIds — the account's owner-id set (no allowlist rows → the account alone)
+  check("D6 ok → userId, tokenId, caps as numbers, paused, lastUsedAt (TM1: + actorId, actorColumns, role; OF1: + ownerIds)", c6.ok && eq(c6.token, {
     userId: UID, actorId: UID, actorColumns: true, role: "owner", tokenId: TID, tokenName: "Agent", capUsd: 2.5, maxInFlight: 3, paused: true, lastUsedAt: "2026-10-02T12:00:00Z",
+    ownerIds: [UID],
   }), JSON.stringify(c6));
   const c7 = await auth.checkToken(RAW, mk({ data: row({ daily_usd_cap: null, max_in_flight: null }) }).db);
   check("D7 null caps → null (no cap / no limit)", c7.ok && c7.token.capUsd === null && c7.token.maxInFlight === null);
@@ -314,6 +322,36 @@ check("B15 sumSpend = the sum of the rows", near(sumSpend(ROWS.map((r) => r.row)
     auth.resolveToken(RAW, mk({ data: row() }).db),
   ]);
   check("D11 resolveToken: null for malformed / unknown / revoked / inactive, the token when ok", r11.slice(0, 4).every((x) => x === null) && r11[4]?.tokenId === TID);
+
+  // OF1 (2026-11-05): the token's ACCOUNT's owner-id set — one read of account_file_owners after the token resolved
+  const ADMIN = "33333333-3333-4333-8333-333333333333";
+  const DAN = "44444444-4444-4444-8444-444444444444";
+  const TEAM = "55555555-5555-4555-8555-555555555555";
+  const f12 = mk({ data: row() }, { data: { is_active: true } }, { data: [{ owner_id: ADMIN }, { owner_id: DAN.toUpperCase() }, { owner_id: "junk" }] });
+  const c12 = await auth.checkToken(RAW, f12.db);
+  const q12 = f12.log.filter((q) => q.table === "account_file_owners");
+  check("D12 OF1 an owner's token: ownerIds = [the account, its allowlisted former owners] lower-cased (junk dropped) — ONE read by account_id",
+    c12.ok && eq(c12.token.ownerIds, [UID, ADMIN, DAN]) && q12.length === 1 && q12[0].cols === "owner_id" && has(q12[0], "eq", "account_id", UID), JSON.stringify({ c12, q12 }));
+  const f13 = fakeDb((q) =>
+    q.table === "api_tokens" ? { data: row() } :
+    q.table === "profiles" ? (has(q, "eq", "id", UID) ? { data: { is_active: true, account_id: TEAM } } : { data: { is_active: true } }) :
+    q.table === "account_members" ? { data: { removed_at: null, role: "member" } } :
+    q.table === "account_file_owners" ? (has(q, "eq", "account_id", TEAM) ? { data: [{ owner_id: ADMIN }] } : { data: [] }) : { error: { message: "?" } });
+  const c13 = await auth.checkToken(RAW, f13.db);
+  check("D13 OF1 a seat's token acts for the TEAM: the team's set (its allowlist), never the person's — the seat's own id not in it",
+    c13.ok && c13.token.userId === TEAM && c13.token.actorId === UID && eq(c13.token.ownerIds, [TEAM, ADMIN]), JSON.stringify(c13));
+  const missing = await Promise.all(["42P01", "PGRST205"].map((code) => auth.checkToken(RAW, mk({ data: row() }, { data: { is_active: true } }, { error: { code, message: "relation \"public.account_file_owners\" does not exist" } }).db)));
+  check("D14 OF1 the allowlist missing (phase-cb not applied: 42P01 / PGRST205) → ownerIds = [the account], the token ok", missing.every((c) => c.ok && eq(c.token.ownerIds, [UID])), JSON.stringify(missing));
+  const errs = console.error;
+  console.error = () => {};
+  const e15 = await rejects(auth.checkToken(RAW, mk({ data: row() }, { data: { is_active: true } }, { error: { code: "57014", message: "timeout" } }).db));
+  console.error = errs;
+  const { OwnerIdsUnread } = await import("@/lib/storageOwners");
+  check("D15 OF1 the allowlist unread (another error) → throws OwnerIdsUnread (fails closed — the route answers 503 in its words)", e15 instanceof OwnerIdsUnread, String(e15));
+  const mcpRoute = readFileSync(join(ROOT, "src/app/api/mcp/[token]/route.ts"), "utf8");
+  check("D16 OF1 the route: OwnerIdsUnread → 503 { error: OWNER_IDS_UNREAD } before the generic 500; the ctx carries ownerIds: t.ownerIds",
+    /if \(err instanceof OwnerIdsUnread\) return NextResponse\.json\(\{ error: OWNER_IDS_UNREAD \}, \{ status: 503 \}\);/.test(mcpRoute) &&
+      mcpRoute.indexOf("err instanceof OwnerIdsUnread") < mcpRoute.indexOf("the token could not be checked — try again") && /ownerIds: t\.ownerIds,/.test(mcpRoute));
 }
 
 // ── E. create / rotate / update / revoke / touch ─────────────────────────────

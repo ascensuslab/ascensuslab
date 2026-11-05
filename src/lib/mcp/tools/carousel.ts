@@ -67,6 +67,7 @@ import { noteInput } from "@/lib/mcp/tools/notes";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import { noteParams } from "@/lib/jobNotes";
 import { ownStoragePathError } from "@/lib/upscaleStart";
+import { ownerSetOf } from "@/lib/storageOwners";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -450,7 +451,8 @@ export type CarouselDeps = {
   startCarousel: (
     admin: SupabaseClient,
     userId: string,
-    input: { body: unknown; deadlineMs?: number; bulk?: { batchId: string; itemId: string; idx: number }; extraParams?: Obj },
+    /** OF1: `ownerIds` = the account's owner-id set the photo is checked against (storageOwners) */
+    input: { body: unknown; deadlineMs?: number; bulk?: { batchId: string; itemId: string; idx: number }; extraParams?: Obj; ownerIds?: readonly string[] },
   ) => Promise<StartCarouselResult | { ok: true; carouselId: string; generationIds: string[]; usd: number; jobs: readonly unknown[] }>;
   retryCarouselSlide: typeof retryCarouselSlide;
   createCarouselBatch: typeof createCarouselBatch;
@@ -489,7 +491,8 @@ async function requireKey(ctx: McpCtx, reading = true): Promise<void> {
   if (reading && !(await getActiveProviderKey(ctx.admin, ctx.userId, "openrouter"))) throw new McpRefusal(NO_OPENROUTER_KEY_WORDS);
 }
 function checkPhoto(ctx: McpCtx, url: string): void {
-  if (ownStoragePathError(url, ctx.userId)) throw new McpRefusal(PHOTO_WORDS);
+  // OF1: the account's owner-id set (a photo moved into the team keeps its former account's id in its key)
+  if (ownStoragePathError(url, ownerSetOf(ctx))) throw new McpRefusal(PHOTO_WORDS);
   if (VIDEO_URL_RE.test(url)) throw new McpRefusal(`Not sent: ${CAROUSEL_WORDS.notPicture}`);
 }
 /** The character and the face picture a carousel would use (startCarousel's rules, before the guard). */
@@ -596,6 +599,7 @@ async function makeCarousel(
     },
     deadlineMs: deadline,
     extraParams: { ...ctx.guard.stamp(), ...noteParams(a.note) },
+    ownerIds: ownerSetOf(ctx),
   });
   if (!r.ok) throw await refusalOf(ctx, r);
   const jobs = new Map(
@@ -830,7 +834,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
         // ── 2. the guard ──
         await guard(ctx, CAROUSEL_USD_PER_SLIDE, "carousel slide");
         // ── 3. the core ──
-        const r = await d.retryCarouselSlide(ctx.admin, ctx.userId, { id }, { source: "manual", deadlineMs: deadlineOf(ctx, d), extraParams: ctx.guard.stamp() });
+        const r = await d.retryCarouselSlide(ctx.admin, ctx.userId, { id }, { source: "manual", deadlineMs: deadlineOf(ctx, d), extraParams: ctx.guard.stamp(), ownerIds: ownerSetOf(ctx) });
         if (!r.ok) {
           if (r.status === 428) throw new McpRefusal(NO_KEY_WORDS);
           if (r.status === 400 && r.error === RETRY_WORDS.noPrompt) throw new McpRefusal(`Not sent: ${r.error} (carousel_again with carousel_id ${c.id}.)`);
@@ -938,7 +942,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
           ...(args.face_asset_id ? { faceAssetId: args.face_asset_id.toLowerCase() } : {}),
           plan: { styles: plan.styles, perStyle: plan.perStyle, ...(plan.counts ? { counts: plan.counts } : {}) },
           photos: list,
-        });
+        }, ownerSetOf(ctx));
         if (r.status === 428) throw new McpRefusal(noKeyWords(r.body.error));
         if (r.status !== 200) throw new McpRefusal(`Not created: ${String(r.body.error ?? "the batch was refused")}`);
         return {
@@ -1019,7 +1023,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
               break;
             }
             tried++;
-            const r = await d.submitCarouselItem(ctx.admin, ctx.userId, { itemId: it.id }, { budgetMs: Math.max(0, deadline - d.now() - 10_000), start });
+            const r = await d.submitCarouselItem(ctx.admin, ctx.userId, { itemId: it.id }, { budgetMs: Math.max(0, deadline - d.now() - 10_000), start, ownerIds: ownerSetOf(ctx) });
             await releaseClaims(ctx.guard); // this photo's rows carry its claim (or it wrote none): the next photo is counted afresh
             const b = r.body;
             const name = typeof it.params?.name === "string" ? it.params.name : null;

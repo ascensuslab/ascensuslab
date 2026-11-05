@@ -588,6 +588,84 @@ const submit = (db: FakeDb, itemId: string, start = stubStart(db)) => srv.submit
   check("F History's aggregate: another batch's counts unchanged (rows), slides 0", other?.done === 1 && other.slides === 0);
 }
 
+// ═════════════════════════════════════════════════════════════════════════════
+// OF1. the owner-id set (content moved between accounts keeps its former account id in the key)
+{
+  const SET = [UID, OTHER];
+  const ownerUp = (name: string) => up(name, OTHER);
+  const rr = (p: unknown, owner: string | readonly string[]) => srv.readCarouselPhotos(p, owner);
+  const photosO = [{ url: ownerUp("a.jpg") }, { url: ownerUp("b.jpg"), name: "b.jpg" }];
+  check("OF1 B readCarouselPhotos: photos under a former owner's id + the set → ok, kept as given",
+    (() => { const x = rr(photosO, SET); return x.ok && eq(x.photos, [{ url: ownerUp("a.jpg") }, { url: ownerUp("b.jpg"), name: "b.jpg" }]); })());
+  const solo = rr(photosO, UID);
+  check("OF1 B readCarouselPhotos: the same photos with the account alone → refused in the same words",
+    !solo.ok && solo.error === "Photo 1 must be one of your own files.", JSON.stringify(solo));
+  check("OF1 B readCarouselPhotos: an id outside the set / a foreign host stay refused with the set",
+    !rr([{ url: up("a.jpg", "77777777-7777-4777-8777-777777777777") }], SET).ok && !rr([{ url: `https://example.com/uploads/${OTHER}/x.jpg` }], SET).ok);
+  check("OF1 B readCarouselPhotos: an EMPTY set refuses even the account's own photo", !rr([{ url: up("a.jpg") }], []).ok);
+
+  // createCarouselBatch: the 4th parameter
+  {
+    const db = freshDb();
+    const withSet = await srv.createCarouselBatch(asAdmin(db), UID, body0({ photos: photosO }), SET);
+    check("OF1 C createCarouselBatch(…, set): a former owner's photos → 200, two items with their urls",
+      withSet.status === 200 && db.tables.bulk_items.length === 2 && db.tables.bulk_items[0].source_url === ownerUp("a.jpg"), JSON.stringify(withSet));
+    const db2 = freshDb();
+    const noSet = await srv.createCarouselBatch(asAdmin(db2), UID, body0({ photos: photosO }));
+    check("OF1 C createCarouselBatch WITHOUT the 4th argument → refused for the photo, nothing written",
+      noSet.status === 400 && /must be one of your own files/.test(String(noSet.body.error)) && db2.tables.bulk_batches.length === 0, JSON.stringify(noSet));
+    const db3 = freshDb();
+    const fromBody = await srv.createCarouselBatch(asAdmin(db3), UID, { ...body0({ photos: photosO }), ownerIds: SET });
+    check("OF1 C the set is never read from the body", fromBody.status === 400 && db3.tables.bulk_batches.length === 0, JSON.stringify(fromBody));
+  }
+
+  // submitCarouselItem: opts.ownerIds → the start's input
+  {
+    behaviour = "ok";
+    starts = [];
+    const { db, items } = await seeded();
+    const a = await srv.submitCarouselItem(asAdmin(db), UID, { itemId: items()[0].id }, { budgetMs: 285_000, start: stubStart(db), ownerIds: SET });
+    check("OF1 D submitCarouselItem(opts.ownerIds): 200, and startCarousel's input carries ownerIds = it",
+      a.status === 200 && starts.length === 1 && eq((starts[0] as Any).ownerIds, SET), JSON.stringify({ a, got: (starts[0] as Any)?.ownerIds }));
+  }
+  // WITHOUT opts.ownerIds → read ONCE from account_file_owners
+  {
+    behaviour = "ok";
+    starts = [];
+    const { db, items } = await seeded({ photos: 2 });
+    db.tables.account_file_owners = [{ account_id: UID, owner_id: OTHER }, { account_id: "55555555-5555-4555-8555-555555555555", owner_id: "66666666-6666-4666-8666-666666666666" }];
+    let reads = 0;
+    const realFrom = db.from.bind(db);
+    db.from = (t: string) => { if (t === "account_file_owners") reads++; return realFrom(t); };
+    const a = await submit(db, items()[0].id);
+    check("OF1 D submitCarouselItem WITHOUT opts.ownerIds: the set is read once from account_file_owners → [account, former owner]",
+      a.status === 200 && reads === 1 && eq((starts[0] as Any)?.ownerIds, [UID, OTHER]), JSON.stringify({ a, reads, got: (starts[0] as Any)?.ownerIds }));
+  }
+  // no rows (or the table missing) → [account]
+  {
+    behaviour = "ok";
+    starts = [];
+    const { db, items } = await seeded({ photos: 1 });
+    const a = await submit(db, items()[0].id);
+    check("OF1 D submitCarouselItem WITHOUT opts.ownerIds and no rows → startCarousel's input carries [account]", a.status === 200 && eq((starts[0] as Any)?.ownerIds, [UID]), JSON.stringify(a));
+  }
+  // the read fails (not a missing table) → 503 in words, nothing claimed, nothing started
+  {
+    behaviour = "ok";
+    starts = [];
+    const { db, items } = await seeded({ photos: 1 });
+    const realFrom = db.from.bind(db);
+    const failing = { select() { return this; }, eq() { return this; }, then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: null, error: { code: "57014", message: "canceling statement due to statement timeout" } }).then(ok) };
+    db.from = ((t: string) => (t === "account_file_owners" ? failing : realFrom(t))) as typeof db.from;
+    const before = db.writes;
+    const itemBefore = JSON.stringify(items()[0]);
+    const a = await submit(db, items()[0].id);
+    check("OF1 D submitCarouselItem: the set unread → 503 \"Could not read the account's files rule — try again.\"; no claim written, nothing started",
+      a.status === 503 && a.body.error === "Could not read the account's files rule — try again." && starts.length === 0 && db.writes === before && JSON.stringify(items()[0]) === itemBefore, JSON.stringify(a));
+  }
+  behaviour = "ok";
+}
+
 console.log(`\n${pass}/${pass + fails.length} passed`);
 if (fails.length) {
   console.log("FAILED:\n  " + fails.join("\n  "));

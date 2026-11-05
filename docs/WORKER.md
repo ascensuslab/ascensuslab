@@ -95,6 +95,15 @@ build: {
 ```
 Then `npm run trigger:deploy` (prod), set the env above, then `WORKFLOWS_WORKER=trigger` + `TRIGGER_SECRET_KEY` on Vercel.
 
+**Since SW1 the Action deploys the worker** (`.github/workflows/deploy.yml`, the `worker` job — nobody runs `trigger:deploy` by
+hand). Since OF1 (2026-11-05) its rule is **any change under `src/lib/`** (+ `src/trigger/`, `trigger.config.ts`,
+`package-lock.json`) since the last green run: the task bundles far more of `src/lib` than the old hand-kept list knew (the nodes
+reach `mcp/`, `charactersServer`, `carousel/`, `wanSettle` → `posterServer`, `storageOwners` …), and bc1ea7d nearly shipped a
+rule change to Vercel only. **The window:** the `worker` job runs after the Vercel job (`needs: deploy`), so the site is new
+minutes before the worker image. A run made in that window is advanced by the OLD worker and answers with the old rule's words;
+and a task already sleeping in `wait.until` stays on its old version until a fresh wake (a webhook, an outside advance)
+supersedes it. Test a worker-side change only after BOTH jobs are green, with a FRESH run.
+
 ## The trending store's tasks (T1, 2026-10-14 — docs/TRENDING.md "Stored (T1)")
 - **`trending-copy`** (`src/trigger/trendingCopy.ts`): payload `{ ids?, highlights?, avatars? }` (≤ 25),
   `queue: { name: "trending-copy" }`, `concurrency: { total: 4 }` (the runs keep 16 of the 20), `maxDuration: 1800`.

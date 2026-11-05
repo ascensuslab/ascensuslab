@@ -327,6 +327,16 @@ refused("json items (Kling multi_prompt) minItems", KLING, { image: OWN("a.jpg")
 refused("null where not nullable", WAN, { prompt: "x", seed: null }, /"seed" cannot be null/);
 refused("a file elsewhere on the internet", KLING, { image: "https://example.com/a.jpg" }, new RegExp(`"image" ${NOT_OWN_FILE.replace(/[().:]/g, "\\$&")}`));
 refused("a file in ANOTHER user's folder", KLING, { image: OWN("a.jpg", "uploads", OTHER) }, /"image" must be one of your own files on our storage \(presign_upload\) or a data: URI/);
+{
+  // OF1 (2026-11-05): opts.ownerIds = the account's owner-id set (a file moved into the account keeps its former owner's id)
+  const withSet = (inputs: unknown, ownerIds: string[]) => validateInputs(models[KLING] ?? modelOf(KLING), inputs, { userId: USER, ownerIds });
+  const moved = withSet({ image: OWN("a.jpg", "uploads", OTHER) }, [USER, OTHER]);
+  const narrow = withSet({ image: OWN("a.jpg", "uploads", OTHER) }, [USER]);
+  const empty = withSet({ image: OWN("a.jpg") }, []);
+  check("B OF1 ownerIds [me, the former owner]: the former owner's file is taken (the URL as given); [me] alone refuses it in the same words; an empty set refuses even my own",
+    moved.ok && (moved.body as Record<string, unknown>).image === OWN("a.jpg", "uploads", OTHER) && !narrow.ok && /"image" must be one of your own files/.test(narrow.errors[0]) &&
+      !empty.ok && /"image" must be one of your own files/.test(empty.errors[0]), show([moved, narrow, empty]));
+}
 refused("our storage, but outside the user folders", KLING, { image: `https://storage.realstagram.ai/public/${USER}/a.jpg` }, /own files/);
 refused("our storage with a query string", KLING, { image: `${OWN("a.jpg")}?x=1` }, /own files/);
 refused("a file of the wrong kind (URL extension)", KLING, { image: OWN("clip.mp4") }, /"image" takes an image \(that file is a video\)/);

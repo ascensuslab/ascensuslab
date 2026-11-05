@@ -216,6 +216,10 @@ const S = "https://storage.realstagram.ai";
     ["backslash", `${S}/uploads/${UID}\\a.mp4`],
   ];
   for (const [name, u] of bad) check(`D own path refuses: ${name}`, pe(u, UID) === up.UPSCALE_WORDS.notOwn);
+  // OF1 (2026-11-05): the owner may be the account's owner-id SET (a file moved into the team keeps its former account's id)
+  check("D OF1 the owner-id set: a set member's file → null; the account alone → notOwn; an empty set refuses even the account's own",
+    pe(`${S}/uploads/${OTHER}/a.mp4`, [UID, OTHER]) === null && pe(`${S}/uploads/${OTHER}/a.mp4`, [UID]) === up.UPSCALE_WORDS.notOwn &&
+      pe(`${S}/uploads/${UID}/a.mp4`, []) === up.UPSCALE_WORDS.notOwn && pe(`${S}/uploads/${UID}/../${OTHER}/a.mp4`, [UID, OTHER]) === up.UPSCALE_WORDS.notOwn);
 
   check("D estUpscaleUsd 10 s = $0.03 at either resolution", Math.abs(estUpscaleUsd(10, "720p") - 0.03) < 1e-12 && estUpscaleUsd(10, "1080p") === estUpscaleUsd(10, "720p"));
   check("D estUpscaleUsd bad length → 0", estUpscaleUsd(NaN, "720p") === 0 && estUpscaleUsd(-3, "720p") === 0 && UPSCALE_USD_PER_SECOND === 0.003);
@@ -553,6 +557,32 @@ const asAdmin = (db: FakeDb) => db as unknown as Parameters<typeof settleWanGene
   await refusal("sound only", { url: `${S}/uploads/${UID}/audio.mp4`, resolution: "720p" }, 400, /no picture track/);
   await refusal("61 s", { url: `${S}/uploads/${UID}/long.mp4`, resolution: "720p" }, 400, /61\.0 s\. Upscale takes at most 60 s/);
   await refusal("no Atlas key", { url: `${S}/uploads/${UID}/clip.mp4`, resolution: "720p" }, 428, /^no_atlas_key$/, fresh(false));
+  // OF1 (2026-11-05): a generation MOVED into the account keeps its former account's id in its output's key — the source check
+  // takes the account's owner-id set (resolveUpscaleSource's 4th parameter; startUpscaleJob's input.ownerIds); the row read
+  // stays the account's
+  {
+    const MOVED = "99999999-9999-4999-8999-999999999999";
+    const movedUrl = `${S}/generations/${OTHER}/${MOVED}/output_0.mp4`;
+    const db = fresh();
+    db.tables.generations.push({ id: MOVED, user_id: UID, status: "completed", mode: "video", image_urls: [movedUrl], character_id: null, archived_at: null,
+      created_at: "2026-09-30T10:00:00Z", params: {} });
+    const body = { resolution: "720p" as const, sourceId: MOVED };
+    const withSet = await up.resolveUpscaleSource(asAdmin(db), UID, body, [UID, OTHER]);
+    const without = await up.resolveUpscaleSource(asAdmin(db), UID, body);
+    const theirs = await up.resolveUpscaleSource(asAdmin(db), UID, { resolution: "720p", sourceId: "88888888-8888-4888-8888-88888888888b" }, [UID, OTHER]);
+    check("F OF1 resolveUpscaleSource: a moved generation (its video under the former id) → ok with the set; without it → 400 notOwn; another account's ROW stays 404 whatever the set",
+      withSet.ok && withSet.source.sourceUrl === movedUrl && withSet.source.sourceId === MOVED &&
+        !without.ok && without.status === 400 && without.error === up.UPSCALE_WORDS.notOwn && !theirs.ok && theirs.status === 404, JSON.stringify({ withSet, without, theirs }));
+    const byUrl = await up.resolveUpscaleSource(asAdmin(db), UID, { resolution: "720p", url: `${S}/uploads/${OTHER}/clip.mp4` }, [UID, OTHER]);
+    check("F OF1 resolveUpscaleSource: a url under a set member's id → ok", byUrl.ok && byUrl.source.sourceUrl === `${S}/uploads/${OTHER}/clip.mp4`, JSON.stringify(byUrl));
+    submits = [];
+    const before = JSON.stringify(db.tables.generations);
+    const narrow = await up.startUpscaleJob(asAdmin(db), UID, { body });
+    const wide = await up.startUpscaleJob(asAdmin(db), UID, { body, ownerIds: [UID, OTHER] });
+    check("F OF1 startUpscaleJob: input.ownerIds reaches the source check — without it the moved source is refused (400 notOwn, nothing written); with it the check passes (the fake storage then answers 404 for the file — never the own-file words)",
+      !narrow.ok && narrow.status === 400 && narrow.error === up.UPSCALE_WORDS.notOwn && !wide.ok && wide.error !== up.UPSCALE_WORDS.notOwn &&
+        /could not be fetched \(HTTP 404\)/.test(wide.error) && submits.length === 0 && JSON.stringify(db.tables.generations) === before, JSON.stringify({ narrow, wide }));
+  }
   // the same upscale already in flight → 409 before the key, the download or any write
   {
     const db = fresh();
