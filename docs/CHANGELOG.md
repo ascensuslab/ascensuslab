@@ -1,4 +1,5 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-11-05 12:1xZ — LIVE = b8a17bb (NV1 — the grouped tabs; run 42024630234 green — Vercel; etag flipped 12:10:41Z; check 7/7; the walk 16/16 on the live site: the four tabs with marks, hover, click, keys, a menu navigation, dark, 1024, the phone bar + the Media sheet).
 ## 2026-11-05 13:1xZ — NV1: the strip's tabs grouped — Feed · Create · Media · Trending Hub, with marks; the phone bar follows (BACKEND)
 _Daniel (~11:4xZ): "we have a lot of tabs on the top right now … group them together … library, saved, characters … are like media, and even history
 … generation would be like studio, playground, and workflows. And then trending hub is its own hub. And maybe add icons … you hover, and then they

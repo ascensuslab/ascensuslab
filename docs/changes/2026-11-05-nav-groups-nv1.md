@@ -58,4 +58,4 @@ the last workflow), the tab reads "Create · Workflows" lit and the menu is clos
 rightmost element at 1012 of 1024). The phone (390): the bar's four columns with Media lit on /library (no pushed screen any more), the
 root strip reading "Library" (the Feed · Trending Hub · Saved switch retired), tapping Media opens the sheet Characters · Saved · Library ·
 History with Library ticked, a row navigates to /saved and the sheet closes.
-
+**Pushed as b8a17bb (12:08Z) → run 42024630234 green (Vercel) → the /login etag flipped 12:10:41Z → LIVE:** prod-api-session-check 7/7; the walk against the live site 16/16, 0 console errors (12:13Z).
