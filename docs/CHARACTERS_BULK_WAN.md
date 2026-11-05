@@ -475,6 +475,10 @@ character. Full spec: the approved plan `/Users/daniel/.claude/plans/joyful-nibb
   account menu), built from the pick window's parts; the kinds' top folders read Clothing · Backgrounds · Misc (display
   only); a picture's detail shows its labels and tags read-only and sets a character's default outfit ("Default for…").
   See `docs/LIBRARY.md`.
+- **Character folders (LB3, 2026-11-05)** — the Library page's tree puts each character's folder first (her LINKED pictures + her
+  ★ default outfit), then Everything; a link is a `wardrobe_character_items` row beside the picture (`supabase/phase-ca-library-
+  character-links.sql`; `POST /api/wardrobe/links`; `GET /api/wardrobe` items carry `characters`) — no path, `kind` or
+  `default_outfit_id` changes. See `docs/LIBRARY.md` "The tree, the characters' folders and the links (LB3)".
 
 ## Props + editable prompt (2026-09-25d)
 Any reference picture (a car, a handbag, a place) can join a Wan 3.0 job with a short label, and

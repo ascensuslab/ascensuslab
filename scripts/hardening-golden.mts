@@ -30,6 +30,9 @@
 //      password or a secret, and its code never holds one (makeLogin answers { id, username }); the route and the store keep
 //      the EM2 rule (the same check above, the store's new makeLogin included). ST1 (2026-11-05): /settings behind the sign-in
 //      gate like /credits; the Trend Hub start / callback send a browser without a session to /login?next=/settings
+//   I  (LB3, 2026-11-05) the Library's links route (POST /api/wardrobe/links): no session → 401 before the body is read; a
+//      write from another site (a foreign Origin, storage.*) refused, from the app taken; not a machine path; POST its only
+//      method, opened with requireActiveUser; the wardrobe GET (it carries the links now) still opens with it
 //   npx tsx scripts/hardening-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -500,6 +503,39 @@ section("H the e-mail pages (EM1, 2026-11-05 — docs/TEAM.md \"Emails (EM1)\")"
   ok("H EM2: the sending key is read in lib/mail.ts only, as a server env (never NEXT_PUBLIC_), and only into the Authorization header",
     (mailSrc.match(/process\.env\.RESEND_API_KEY/g) ?? []).length === 1 && !/NEXT_PUBLIC_RESEND/.test(mailSrc) && /Authorization: `Bearer \$\{key\}`/.test(mailSrc) &&
       !/MailError\([^)]*(\$\{key\}|,\s*key\b)/.test(mailSrc) && (mailSrc.match(/\$\{key\}/g) ?? []).length === 1);
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+section("I the Library's links route (LB3, 2026-11-05 — docs/LIBRARY.md)");
+{
+  const AR = await import("@/lib/apiRoute");
+  const { NextRequest } = await import("next/server");
+  let bodyRead = false;
+  AR.setSessionDeps({ claims: async () => null, admin: () => ({}) as SupabaseClient });
+  const LR = await import("@/app/api/wardrobe/links/route");
+  const rq = new NextRequest("http://localhost/api/wardrobe/links", { method: "POST", body: JSON.stringify({ item_ids: [ME], character_id: ME, on: true }), headers: { "content-type": "application/json" } });
+  const realJson = rq.json.bind(rq);
+  rq.json = async () => {
+    bodyRead = true;
+    return realJson();
+  };
+  const st = (await LR.POST(rq)).status;
+  AR.setSessionDeps(null);
+  ok("I POST /api/wardrobe/links without a session → 401, the body never read", st === 401 && !bodyRead, { st, bodyRead });
+  const PROD = CS.allowedOrigins({ selfOrigin: "https://www.realstagram.ai", production: true, appUrl: null });
+  const r = (origin: string | null, secFetchSite: string | null = null) => CS.crossSiteRefusal({ method: "POST", pathname: "/api/wardrobe/links", origin, secFetchSite, allowed: PROD });
+  ok("I a link write from another site (a foreign Origin, storage.* — same SITE, \"null\", Sec-Fetch-Site same-site) → refused; from the app → taken; it is not a machine path",
+    r("https://evil.example") === CS.CROSS_SITE_REFUSED && r("https://storage.realstagram.ai") === CS.CROSS_SITE_REFUSED && r("null") === CS.CROSS_SITE_REFUSED &&
+      r(null, "same-site") === CS.CROSS_SITE_REFUSED && r("https://www.realstagram.ai") === null && !CS.isMachineApiPath("/api/wardrobe/links"));
+  const ls = src("src/app/api/wardrobe/links/route.ts");
+  const methods = Object.entries(LR).filter(([, v]) => typeof v === "function").map(([k]) => k);
+  ok("I the links route: POST its only method, opened with requireActiveUser before the body is read; the account's id (user.id) and the person (actorOf(user))",
+    eq(methods, ["POST"]) && /export async function POST\(req: NextRequest\) \{\n  const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;/.test(ls) &&
+      ls.indexOf("requireActiveUser()") < ls.indexOf("req.json()") && /writeCharacterLinks\(createAdminClient\(\), user\.id, actorOf\(user\), /.test(ls), methods);
+  const ws = src("src/app/api/wardrobe/route.ts");
+  const getSrc = ws.slice(ws.indexOf("export async function GET"), ws.indexOf("export async function POST"));
+  ok("I the wardrobe GET (it carries the links now — ?character=) still opens with requireActiveUser, before any parameter is read",
+    /^export async function GET\(req: NextRequest\) \{\n  const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;\n/.test(getSrc) && getSrc.indexOf("requireActiveUser()") < getSrc.indexOf("searchParams"));
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════

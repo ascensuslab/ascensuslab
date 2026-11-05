@@ -1,4 +1,18 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-11-05 12:5xZ — LB3: the Library reorganised — the characters' folders first, then Everything; character links; drag-and-drop upload (+ NV1b: Lucide icons; the phone grid fix) (BACKEND)
+_Daniel (~11:3xZ, spoken): "put everything in one folder … all clothing … under everything there's specific like loaned, random, lingerie … most
+importantly, we have character linked clothing … by default there's a clothing directory that is linked to character, and then you can add from
+everything to those characters, and it also should display there … the model directories come first, and under them it's everything … the whole
+thing should just be a big drag and drop." The tree: the characters first (virtual folders `character:<id>` = her linked pictures + her ★ default),
+then Everything = all pictures with Clothing's folders hoisted and Backgrounds / Misc as folders under it (the paths and `kind` unchanged — the
+Studio's pickers untouched, their renders byte-identical); the links in `wardrobe_character_items` (`supabase/phase-ca-library-character-links.sql`
+APPLIED 12:21:45Z) — "Add to…" from a picture's panel, from Manage, or a tile dragged onto her row; "Remove from <name>" unlinks only; `POST
+/api/wardrobe/links`, `GET /api/wardrobe` carries `characters` (+ `?character=`); the whole page a file drop zone ("Drop to upload to <folder>";
+in her folder the upload is linked to her). Glue: the phone grid sat 260 px in since LB1 (fixed); NV1b — the four strip marks are Lucide's
+layout-grid · sparkles · image · trending-up (Daniel: "use some already established icons … simpler"). `docs/LIBRARY.md`. tsc 0 · lint 0 ·
+library:ui 120 (was 76) · wardrobe:links 32 (new) · wardrobe:uses 47 · hardening 95 · team 212 · workflows:library-ui 170 · shell 149 · 92 tools ·
+wan 7/7 · build clean · walk 20/20 (the tree, the links three ways, Remove from, a real drag-and-drop upload through the presign and R2, dark,
+the phone; 0 console errors). Log: `docs/changes/2026-11-05-library-characters-lb3.md`._
 ## 2026-11-05 12:1xZ — LIVE = b8a17bb (NV1 — the grouped tabs; run 42024630234 green — Vercel; etag flipped 12:10:41Z; check 7/7; the walk 16/16 on the live site: the four tabs with marks, hover, click, keys, a menu navigation, dark, 1024, the phone bar + the Media sheet).
 ## 2026-11-05 13:1xZ — NV1: the strip's tabs grouped — Feed · Create · Media · Trending Hub, with marks; the phone bar follows (BACKEND)
 _Daniel (~11:4xZ): "we have a lot of tabs on the top right now … group them together … library, saved, characters … are like media, and even history

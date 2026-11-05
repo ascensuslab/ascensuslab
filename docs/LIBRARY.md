@@ -15,7 +15,8 @@ derived one-line description (`src/lib/wardrobeDescribe.ts`). No migration, no n
 `PATCH /api/characters` (`default_outfit_id`) do everything.
 
 ## The three kinds, in Daniel's words
-The kinds are the three top folders. They read **Clothing** (`outfits/…`), **Backgrounds** (`backgrounds/…`) and **Misc**
+(LB3 changed how the PAGE draws them — "The tree, the characters' folders and the links (LB3)" below; the pick window is as
+written here.) The kinds are the three top folders. They read **Clothing** (`outfits/…`), **Backgrounds** (`backgrounds/…`) and **Misc**
 (`props/…`) — display only: the paths, `kind`, `LIBRARY_TOP` and the R2 prefixes keep their words. One map,
 `topFolderWord` in `src/components/library/libraryModel.ts`, used by the page and the window alike (the tree, the headings,
 the Upload caption "to Clothing", the phone's folder buttons "Clothing/street", the page's crumb). Every other folder keeps
@@ -41,9 +42,10 @@ its own name ("elena", "plan 3 picks").
 - **Default for…** (outfits only): a menu of the characters; choosing one makes this picture her default outfit
   (`PATCH /api/characters {id, default_outfit_id}`); choosing the one already set clears it — the character page's words,
   "No default outfit". The ★ chips read the characters' `default_outfit_id` once with the page and again after a write.
-- **Phone (≤ 700 px)**: the Feed · Trending Hub · Saved switch has no room for a fourth segment at 390 (≈ 300 px needed,
-  252 px free), so the phone opens the Library from the **account menu** (its first row) as a pushed screen (Back → the
-  Feed, as Costs). Below the strip: the window's sideways folder buttons, the search row, the sub-header with Upload ·
+- **Phone (≤ 700 px)**: since NV1 (2026-11-05) the Library is a tab root under **Media** — the bar's Media sheet opens it and the
+  root strip reads "Library" (until NV1 it was a pushed screen from the account menu, the Feed · Trending Hub · Saved switch
+  having no room for a fourth segment at 390; the account menu's Library row stays). Below the strip: the window's sideways
+  folder buttons, the search row, the sub-header with Upload ·
   Manage, the 3-across grid; Manage hides the tab bar and shows the window's bottom bar.
 
 ## References — every picture added as an input (LB2, 2026-11-04)
@@ -83,6 +85,60 @@ used_at }` (`supabase/phase-bz-library-uses.sql`; service role only, no policies
   run — `<name> · 4 Nov` (Saved's short date) linking to `/history/<run>`; none → "Not used in a run yet" (mute). Read each
   time the open picture changes; nothing while it loads (no spinner).
 
+## The tree, the characters' folders and the links (LB3, 2026-11-05)
+Daniel, 2026-11-05: "we have to put everything in one folder … and then under everything, there's like specific like loaned,
+random, lingerie … and then most importantly, we have character linked clothing … by default there's a clothing directory that is
+linked to character, and then you can add from everything to those characters, and it also should display there … it should be
+clear on the library page, so the model directories come first, and under them it's everything." Brief, notes:
+`opus5-changes/2026-11-05-library-characters-lb3/`; the log `docs/changes/2026-11-05-library-characters-lb3.md`.
+- **The page's tree** (`libraryModel.pageTree`; display only — every path and `kind` stays, the Studio's pickers, the agent's tools
+  and the R2 prefixes read them): FIRST the characters, one folder each in the characters' order under a small "Characters" label —
+  `?folder=character:<id>`, virtual (no path, no `wardrobe_folders` row). THEN **Everything** (the whole Library, as the root was):
+  its children are Clothing's folders hoisted (`outfits/gym` shows as "gym", one level in; `outfits/agent/upscaled` keeps its
+  nesting; the `outfits` folder itself has no row — it IS Everything: `?folder=outfits` opens Everything), then **Backgrounds**
+  (`backgrounds/…`) and **Misc** (`props/…`) as two ordinary folders under it, then any other top folder by name. The header's
+  "{n} pictures in {m} folders" counts the real folders as before; the search is unchanged, but in a character's folder it searches
+  within her folder (her row stays lit). The crumb and the detail's Folder row read the page's words (`pagePathLabels`: "Library /
+  gym", "Backgrounds / rooms", her name). Move to lists Everything (= `outfits`) and its children; New folder on Everything (or in her
+  folder) makes `outfits/<name>`. **The pick window keeps its tree, its words and its markup byte for byte** (`library:ui-golden` (v)
+  pins the three renders' sha-256 from before LB3).
+- **A character's folder** = the pictures LINKED to her + her ★ default outfit (`characters.default_outfit_id`, read live — always
+  counted as linked, never copied into the table). Empty → "Nothing linked yet — add from Everything."
+- **The data** — `wardrobe_character_items { item_id → wardrobe_items, character_id → characters (both on delete cascade), user_id
+  (the account), added_by (the person — TM1's actorOf), added_at; primary key (item_id, character_id) }`, an index on
+  (user_id, character_id), RLS on with no policies (the service role — LB2's idiom): `supabase/phase-ca-library-character-links.sql`
+  (rollback beside it), **applied by Fable on Daniel's "apply"**. No backfill. Before it runs the code works: the links read as none
+  (every folder holds only her default), a link write answers 503 "Character folders are not set up yet — run
+  supabase/phase-ca-library-character-links.sql first." (the 42P01 / PGRST205 pattern of `wardrobeUses.ts`).
+- **The API** (`src/lib/wardrobeLinks.ts`; the client-safe shapes in `src/lib/wardrobe.ts`): every `GET /api/wardrobe` answer's items
+  carry `characters: string[]` — the linked character ids, in the order linked (ONE read of the table for the account, paged by
+  1 000); `&character=<id>` (with `?library=1` or `?kind=`) → her folder only; another account's character → 404 "character not
+  found". `POST /api/wardrobe/links { item_ids (1…500), character_id, on }` (session; any person of the account — every member works
+  on the team's content): the character and EVERY picture must be the account's (else 404 in words, nothing written); on → upsert
+  (a link already there is kept), off → delete; → `{ items: [{ id, characters }] }` (each asked picture's links after the write).
+  The MCP tools and the Studio's pickers are untouched (they never read `characters`).
+- **On the page**: (a) a picture's detail — **Add to…**, a menu of the characters (the Default for… idiom) with a tick on the folders
+  it is in; choosing toggles the link; her default outfit's row is ticked but shown, not a toggle ("Default outfit"); any kind of
+  picture links (Default for… stays outfits only); (b) Manage with a selection — **Add to…**, the same menu (one POST per character:
+  ticked when every selected picture is in her folder → unlinks them, else links them all); (c) on desktop, drag a tile (or the
+  selection it is part of) onto a character's row → linked (HTML5 drag carrying `text/x-wardrobe-items`, the ids a line; the row
+  lights while one is over it); (d) in her folder **Remove from <name>** unlinks (the picture stays in Everything) — the row's Remove
+  is NOT offered there; her default outfit alone has no link to remove (the button is off, its title says Default for… changes it).
+  The ★ chip and Default for… are as before. Each write toasts ("Added to Aria", "2 pictures removed from Aria"); a failure toasts
+  "The character folder could not be changed" with the route's words.
+
+## Drag-and-drop upload (LB3)
+"There should be an easy way to upload images … it should be like drag and drop … the whole thing should just be a big drag and drop."
+- The WHOLE page is a drop zone for files: window listeners while `/library` is open (desktop and phone), reacting only to a drag
+  whose types carry `"Files"` — a dragged tile never does, so linking never shows it. While files are over the page a quiet overlay
+  covers the pane and the grid (`.libp-drop`, no pointer): **"Drop to upload to <folder>"** in the open folder's words (Everything,
+  her name, "gym", Backgrounds, Misc).
+- A drop runs the Upload tile's path (`useLibraryBody` `addFiles` → `uploadPictures`): pictures only (anything else skipped, one toast
+  "Pictures only."); each: the size read (`src/lib/imageSize.ts`), `uploadFile` with the Library's scope for the folder's kind, `POST
+  /api/wardrobe`, three at a time, the Upload tile counting "2 of 5"; Everything → `outfits` (kind outfit — Everything is the clothing
+  library), a subfolder → that path, Backgrounds → `backgrounds`, Misc → `props`, a character's folder → `outfits` and then ONE link
+  POST for the new pictures. The list is read once at the end. The Upload button / tile still opens the file dialog.
+
 ## The window — the pick
 `openLibrary(...)` (`openLibrary.tsx` → `Library.tsx`) stays the one way to PICK a picture for a row or a node: the context
 line "Picking an outfit for …", the None tile, one click picks and closes, Esc, the scrim. Its body is the page's:
@@ -96,8 +152,12 @@ chips, no editor. The derived line follows the labels (AN1).
 
 ## Gates
 `npm run library:ui-golden` (the window through the body, the words, the page at desktop and phone, the detail's rows, the ★
-chip, Default for… → the PATCH; LB2: Used in, the scrollbar check) · `npm run wardrobe:uses-golden` (LB2: the URL collector,
-recordRunUses, createRun's call, the uses route, the uploads/ rule and the dedupe, uploadFile's filing) ·
+chip, Default for… → the PATCH; LB2: Used in, the scrollbar check; LB3: the page's tree, a character's folder, Add to… in the detail
+and in Manage, Remove from <name>, the drag, the drop overlay, uploadPictures, the window byte for byte) · `npm run
+wardrobe:uses-golden` (LB2: the URL collector, recordRunUses, createRun's call, the uses route, the uploads/ rule and the dedupe,
+uploadFile's filing) · `npm run wardrobe:links-golden` (LB3: the body reader, the links route on a fake database — upsert / delete,
+the account check, a member, the 503 before the table — the GET's `characters` and `?character=`, the migration's shape) ·
+`npm run hardening:golden` (LB3: the links route behind requireActiveUser, a storage-origin POST refused) ·
 `npm run shell:golden` · `npm run models:page-golden` (the nine tabs).
 
 ## The scrollbars (LB2)

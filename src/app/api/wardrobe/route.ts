@@ -25,6 +25,7 @@ import {
   wardrobeDbError,
   wardrobePrefix, checkLibraryPicture, findWardrobeItemByUrl, referencePictureSize, toWardrobeItem } from "@/lib/wardrobeServer";
 import { mediaFamilyOf, typeOfExt } from "@/lib/mediaTypes";
+import { CHARACTER_NOT_FOUND, linkedList } from "@/lib/wardrobeLinks";
 
 // The wardrobe library (2026-09-25b; docs/CHARACTERS_BULK_WAN.md "Wardrobe (2026-09-25b)" + "Misc
 // (2026-09-30)"): the account-wide outfits, backgrounds and misc references, in folders. The file
@@ -35,6 +36,11 @@ import { mediaFamilyOf, typeOfExt } from "@/lib/mediaTypes";
 //   GET    ?kind=outfit|background|misc (absent = all)    → { items: WardrobeItem[] }
 //   GET    ?library=1                                     → { items, folders } (the Library, U5: every picture +
 //                                                                       the folders that exist without pictures)
+//          LB3 (2026-11-05): every GET's items carry `characters` — the ids of the account's characters each picture is
+//          linked to (one read of wardrobe_character_items, src/lib/wardrobeLinks.ts; [] for all while phase-ca is not
+//          applied). `&character=<id>` (either form) → that character's folder only: her linked pictures + her ★ default
+//          outfit; a character that is not the account's → 404 {error:"character not found"}. Links are written by
+//          POST /api/wardrobe/links.
 //   POST   { createFolder: { path } }                     → { folder }  a folder that holds nothing yet
 //                                                                       (wardrobe_folders; kept when it exists)
 //   POST   { kind, folder?, url, name?, width?, height? } → { item }   last in its folder (sort = max + 1);
@@ -83,10 +89,15 @@ function readPx(v: unknown): number | null | undefined {
 export async function GET(req: NextRequest) {
   const { user, refusal } = await requireActiveUser();
   if (!user) return refusal;
+  // LB3: ?character=<id> → that character's folder (absent = every picture)
+  const character = req.nextUrl.searchParams.get("character");
+  const noCharacter = () => NextResponse.json({ error: CHARACTER_NOT_FOUND }, { status: 404 });
   if (req.nextUrl.searchParams.get("library") === "1") {
     try {
       const admin = createAdminClient();
-      const [items, folders] = await Promise.all([listWardrobeForUser(admin, user.id), listWardrobeFolders(admin, user.id)]);
+      const [all, folders] = await Promise.all([listWardrobeForUser(admin, user.id), listWardrobeFolders(admin, user.id)]);
+      const items = await linkedList(admin, user.id, all, character);
+      if (!items) return noCharacter();
       return NextResponse.json({ items, folders });
     } catch (e) {
       return failed(e);
@@ -95,7 +106,10 @@ export async function GET(req: NextRequest) {
   const kind = req.nextUrl.searchParams.get("kind") || undefined;
   if (kind !== undefined && !isWardrobeKind(kind)) return bad(WARDROBE_BAD_KIND);
   try {
-    return NextResponse.json({ items: await listWardrobeForUser(createAdminClient(), user.id, kind) });
+    const admin = createAdminClient();
+    const items = await linkedList(admin, user.id, await listWardrobeForUser(admin, user.id, kind), character);
+    if (!items) return noCharacter();
+    return NextResponse.json({ items });
   } catch (e) {
     return failed(e);
   }

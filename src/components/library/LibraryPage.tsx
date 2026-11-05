@@ -21,12 +21,22 @@
 //   - LB2 (2026-11-04): between the rows and the actions, "Used in" — the runs the picture was used in (GET
 //     /api/wardrobe/uses, read each time the open picture changes; nothing while it loads or when the read fails), one row
 //     a run "<name> · 4 Nov" linking to its History page; none → "Not used in a run yet". The phone sheet draws the same.
-// Phone (≤ 700 px, as the window does it): the shell's pushed strip "Library" (Back → the Feed; the account menu's Library
-//   row opens it — the Feed · Trending Hub · Saved switch can't take a fourth segment at 390: NOTES), a 44 px second bar of
+// Phone (≤ 700 px, as the window does it): the root strip reading "Library" (NV1, 2026-11-05: the Library is a Media tab
+//   root — the bar's Media sheet opens it; until NV1 it was a pushed screen from the account menu), a 44 px second bar of
 //   the window's sideways folder buttons, the search row, the 40 px sub-header (heading · count · Upload · Manage), the
 //   3-across 3:4 grid; Manage hides the tab bar and shows the window's bottom bar (Rename · Move to · Remove · Done); the
 //   detail is a tall sheet (its menus inline, 44 px rows).
 // The URL: /library?folder=<path>&q= (Saved's way: a folder pushes, the search rewrites in place).
+// LB3 (2026-11-05 — opus5-changes/2026-11-05-library-characters-lb3/BRIEF.md; docs/LIBRARY.md "The tree, the characters'
+// folders and the links (LB3)" + "Drag-and-drop upload"; Daniel: "the model directories come first, and under them it's
+// everything … the whole thing should just be a big drag and drop"): the body draws the page's tree (`characterFolders` —
+// the characters' folders, then Everything with Clothing's folders hoisted, Backgrounds, Misc; ?folder=character:<id>); the
+// crumb and the detail's Folder row read the page's words (pagePathLabels: "Library / street", "Backgrounds / rooms", her
+// name). The detail gains **Add to…** (the characters, a tick on the folders it is in — a toggle; her default outfit is in
+// her folder without a link: that row is shown, not a toggle) and, in a character's folder, **Remove from <name>** in place
+// of Remove (a link is removed, never the picture). The WHOLE page is a drop zone for files (window listeners while the page
+// is open; only a drag that carries "Files" — a dragged tile never does): a quiet overlay over the pane and the grid
+// "Drop to upload to <folder>" (the open folder's words), and a drop runs the Upload tile's path (body.addFiles).
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -39,15 +49,17 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { fetchWardrobeUses, librarySlug, normalizeFolder, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
-import { FolderMenu, Ic, cls, errText, useLibraryBody, useLibraryData, type LibraryNav, type LibraryPreload } from "./LibraryBody";
+import { CharacterMenu, FolderMenu, Ic, cls, errText, useLibraryBody, useLibraryData, type LibraryNav, type LibraryPreload } from "./LibraryBody";
 import {
   LIB_COPY,
+  addToRow,
   canBeDefault,
   defaultPatchOf,
   defaultsByItem,
-  folderPathLabels,
+  isLinked,
   labelRowsOf,
   librarySearch,
+  pagePathLabels,
   readLibraryUrl,
   starChip,
   tagsLine,
@@ -65,6 +77,12 @@ export type LibraryPageProps = {
   open?: string;
   /** LB2: a picture's "Used in" to show instead of the read (the golden): item id → its uses */
   uses?: Readonly<Record<string, readonly WardrobeUse[]>>;
+  /** LB3 (the golden): the detail's menu open at first */
+  menu?: DetailMenu;
+  /** LB3 (the golden): Manage on at first with these pictures selected (and its Add to… open) */
+  start?: { manage?: boolean; sel?: readonly string[]; addOpen?: boolean };
+  /** LB3 (the golden): the drop overlay shown, as while files are dragged over the page */
+  dropping?: boolean;
 };
 
 /** "Default for…": the character's default outfit becomes this picture — or none when it already was (a toggle) — through
@@ -75,9 +93,9 @@ export async function writeDefaultFor(c: LibCharacter, itemId: string): Promise<
   return { id: out.id, name: out.name, default_outfit_id: out.default_outfit_id ?? null };
 }
 
-type DetailMenu = "move" | "default" | null;
+type DetailMenu = "move" | "default" | "add" | null;
 
-export default function LibraryPage({ preload, phone: forcePhone, open: firstOpen, uses: givenUses }: LibraryPageProps) {
+export default function LibraryPage({ preload, phone: forcePhone, open: firstOpen, uses: givenUses, menu: firstMenu, start, dropping: forceDropping }: LibraryPageProps) {
   const router = useRouter();
   const pathname = usePathname() ?? "/library";
   const params = useSearchParams();
@@ -104,7 +122,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
 
   // ── a picture's detail ──
   const [openId, setOpenId] = useState<string | null>(firstOpen ?? null);
-  const [menu, setMenu] = useState<DetailMenu>(null);
+  const [menu, setMenu] = useState<DetailMenu>(firstMenu ?? null);
   const [draft, setDraft] = useState<string | null>(null);
   // the rename's draft, synchronously (a blur after Esc must not save it)
   const draftRef = useRef<string | null>(null);
@@ -165,8 +183,11 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     grabEsc: false,
     // a move, a rename or a removal can change a character's default (a removal clears it): read the characters again
     onChange: () => lib.readRoster(),
+    // LB3: the characters' folders first, then Everything; the links' parts
+    characterFolders: true,
+    start,
   });
-  const { data, items, tree, folder, searching, manage, busy, browse } = body;
+  const { data, items, tree, folder, searching, manage, busy, browse, charFolder } = body;
   const { searchField, grid, moveMenu, actions, fileInput, treeNav, folderButtons, subLine, manageLabel } = body.parts;
   useHideTabBar(phone && manage);
 
@@ -175,6 +196,56 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     body.toggleManage();
     closeDetail();
   };
+
+  // ── LB3: the whole page is a drop zone for files (a drag that carries "Files"; a dragged tile never does) ──
+  const [dropping, setDropping] = useState(!!forceDropping);
+  const addFiles = useRef(body.addFiles);
+  useEffect(() => {
+    addFiles.current = body.addFiles;
+  });
+  useEffect(() => {
+    let depth = 0; // dragenter / dragleave pairs: the overlay goes when the last one left
+    const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+    const enter = (e: DragEvent) => {
+      if (!carriesFiles(e)) return;
+      e.preventDefault();
+      depth++;
+      setDropping(true);
+    };
+    const over = (e: DragEvent) => {
+      if (!carriesFiles(e)) return;
+      e.preventDefault(); // a drop is taken here (the browser would open the file instead)
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    };
+    const leave = (e: DragEvent) => {
+      if (!carriesFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (!depth) setDropping(false);
+    };
+    const drop = (e: DragEvent) => {
+      if (!carriesFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setDropping(false);
+      const files = Array.from(e.dataTransfer?.files ?? []);
+      if (files.length) void addFiles.current(files);
+    };
+    window.addEventListener("dragenter", enter);
+    window.addEventListener("dragover", over);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragenter", enter);
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("drop", drop);
+    };
+  }, []);
+  const dropOverlay = dropping ? (
+    <div className="libp-drop" data-drop="" aria-hidden="true">
+      <span className="w">{LIB_COPY.dropTo(body.uploadWords)}</span>
+    </div>
+  ) : null;
 
   async function chooseDefault(c: LibCharacter, it: WardrobeItem) {
     setMenu(null);
@@ -198,6 +269,12 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     if (gone.includes(it.id)) closeDetail();
   }
 
+  /** LB3 — Add to…: the picture's link to the character toggled (POST /api/wardrobe/links) */
+  function chooseAddTo(c: LibCharacter, it: WardrobeItem, link: boolean) {
+    setMenu(null);
+    void body.linkIds([it.id], c, link);
+  }
+
   // ── the detail's body (the panel's and the phone sheet's) ──
   const detailBody = (it: WardrobeItem): ReactNode => {
     const slug = librarySlug(it);
@@ -206,7 +283,9 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     const rows = labelRowsOf(it.labels);
     const tags = tagsLine(it.tags);
     const wearers = defaults.get(it.id) ?? [];
-    const where = folderPathLabels(normalizeFolder(it.folder) ?? it.folder).join(" / ") || LIB_COPY.everything;
+    // LB3: the page's words — Clothing's folders under Everything ("street"), Backgrounds / Misc by their word
+    const where = pagePathLabels(normalizeFolder(it.folder) ?? it.folder).join(" / ") || LIB_COPY.everything;
+    const linkable = lib.roster.some((c) => !!c.id);
     const ar = it.width && it.height ? `${it.width} / ${it.height}` : undefined;
     const kv = (key: string, label: string, value: ReactNode) => (
       <div className="kv" key={key} data-row={key}>
@@ -303,6 +382,25 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
               {menu === "default" && defaultMenu}
             </div>
           )}
+          {linkable && (
+            <div className="wrap">
+              <button
+                type="button"
+                className="lib-act move"
+                style={{ opacity: busy ? 0.35 : 1 }}
+                disabled={busy}
+                aria-expanded={menu === "add"}
+                data-add-to=""
+                onClick={() => setMenu((m) => (m === "add" ? null : "add"))}
+              >
+                {LIB_COPY.addTo}
+                {Ic.chev()}
+              </button>
+              {menu === "add" && (
+                <CharacterMenu roster={lib.roster} rowOf={(c) => addToRow([it], c)} onPick={(c, link) => chooseAddTo(c, it, link)} onClose={() => setMenu(null)} className="libp-dmenu" />
+              )}
+            </div>
+          )}
           <a className="lib-act" href={it.url} target="_blank" rel="noopener noreferrer">
             {LIB_COPY.openOriginal}
           </a>
@@ -325,7 +423,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
             </button>
             {menu === "move" && (
               <FolderMenu
-                tree={tree}
+                tree={body.moveTree}
                 onPick={(path) => {
                   setMenu(null);
                   void body.moveIds([it.id], path);
@@ -334,9 +432,24 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
               />
             )}
           </div>
-          <button type="button" className="lib-act" style={{ opacity: busy ? 0.35 : 1 }} disabled={busy} onClick={() => void removeOne(it)}>
-            {LIB_COPY.remove}
-          </button>
+          {charFolder ? (
+            // LB3: in her folder a link is removed, never the picture (her default outfit alone has no link to remove)
+            <button
+              type="button"
+              className="lib-act"
+              style={{ opacity: busy || !isLinked(it, charFolder) ? 0.35 : 1 }}
+              disabled={busy || !isLinked(it, charFolder)}
+              title={isLinked(it, charFolder) ? undefined : LIB_COPY.defaultStays(charFolder.name)}
+              data-unlink=""
+              onClick={() => void body.linkIds([it.id], charFolder, false)}
+            >
+              {LIB_COPY.removeFrom(charFolder.name)}
+            </button>
+          ) : (
+            <button type="button" className="lib-act" style={{ opacity: busy ? 0.35 : 1 }} disabled={busy} onClick={() => void removeOne(it)}>
+              {LIB_COPY.remove}
+            </button>
+          )}
         </div>
       </div>
     );
@@ -382,11 +495,14 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
           </Sheet>
         )}
         {fileInput}
+        {dropOverlay}
       </div>
     );
   }
 
-  const crumb = searching ? [] : folderPathLabels(folder ?? "");
+  // LB3: the page's words ("Library / street", "Library / Backgrounds / rooms", "Library / Anna Lush"); a search in her folder
+  // keeps her name
+  const crumb = searching && !charFolder ? [] : pagePathLabels(folder ?? "", lib.roster);
   const up = crumb.length > 0;
   return (
     <div className={cls("libp-root", openItem && "detail")} data-testid="library-page">
@@ -443,6 +559,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
         </aside>
       )}
       {fileInput}
+      {dropOverlay}
     </div>
   );
 }

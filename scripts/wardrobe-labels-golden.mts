@@ -129,7 +129,8 @@ check("F the describe is gone: its server module, the outfit pick + its route, t
   Object.keys(pkg.scripts).filter((k) => k.startsWith("wardrobe:")),
   /describe(Soon|Quietly|Later|Outfit)|after\(/.test(readFileSync("src/app/api/wardrobe/route.ts", "utf8") + readFileSync("src/lib/mcp/tools/act.ts", "utf8")),
   // LB2 (2026-11-04) repin: wardrobe:uses-golden joined (the Library's "Used in"); no describe script came back
-], [[], ["wardrobe:labels-golden", "wardrobe:uses-golden"], false]);
+  // LB3 (2026-11-05) repin: wardrobe:links-golden joined (the Library's character folders); still no describe script
+], [[], ["wardrobe:labels-golden", "wardrobe:uses-golden", "wardrobe:links-golden"], false]);
 
 console.log(`\n${pass}/${pass + fail} OK`);
 process.exit(fail ? 1 : 0);

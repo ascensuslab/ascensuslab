@@ -14,8 +14,18 @@
 // with nothing of the page's open is left alone). The writes (renameItem · moveIds · removeIds) are returned too: the
 // page's detail runs them for its one picture. The data (useLibraryData — the pictures, the folders, the characters) is
 // read by the frame and handed in (`lib`): the page's ★ chips read the characters' default outfits from it.
+// LB3 (2026-11-05 — opus5-changes/2026-11-05-library-characters-lb3/BRIEF.md; docs/LIBRARY.md "The tree, the characters'
+// folders and the links (LB3)"): `characterFolders` (the page only — the window passes nothing and keeps its tree, parts and
+// markup byte for byte) draws libraryModel.pageTree: the characters' folders first ("Characters" over them; her LINKED
+// pictures + her ★ default outfit; a search there searches within her folder), then Everything with Clothing's folders
+// hoisted, Backgrounds and Misc. With it: Manage gains Add to… (a menu of the characters — addToRow's tick / toggle) and, in
+// a character's folder, "Remove from <name>" in place of Remove (a link is removed, never the picture); the desktop tiles
+// drag (one, or the selection it is part of) onto a character's row to link them ("text/x-wardrobe-items" — never "Files",
+// so the page's file overlay stays away); an upload — the tile's or a drop's (uploadPictures; the page's drop zone calls
+// addFiles) — into Everything / her folder lands in "outfits", and in her folder the new pictures are then linked to her
+// (ONE link POST); the list is read once at the end. linkIds (POST /api/wardrobe/links) is returned for the page's detail.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import { fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
@@ -31,22 +41,38 @@ import {
   fetchLibrary,
   kindOfFolder,
   librarySlug,
+  linkWardrobeItems,
   moveWardrobeItem,
   normalizeFolder,
   removeWardrobeItem,
   wardrobeScope,
   type WardrobeFolderRow,
   type WardrobeItem,
+  type WardrobeItemLinks,
 } from "@/lib/wardrobe";
 import {
   LIB_COPY,
+  addToRow,
+  characterIdOf,
+  characterPictures,
+  folderLabel,
   folderPictures,
   headingOf,
   isCurrent,
+  isLinked,
   libraryTree,
   manageLive,
   newFolderPath,
   openFolderOf,
+  pageFolderWords,
+  pageHeadingOf,
+  pageManageLive,
+  pageMoveTree,
+  pageNewFolderPath,
+  pagePhoneParts,
+  pageTree,
+  pageUploadCaptionOf,
+  pageUploadFolderOf,
   phoneFolderParts,
   searchPictures,
   uploadCaptionOf,
@@ -111,7 +137,59 @@ export const Ic = {
       <path d="M6 9l6 6 6-6" />
     </svg>
   ),
+  /** LB3: a character's folder (the page's tree) */
+  person: () => (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="ic">
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5 19.5c1.2-3.4 3.9-5 7-5s5.8 1.6 7 5" />
+    </svg>
+  ),
 };
+
+/** LB3: what a tile dragged onto a character's row carries (the picture ids, one a line). Never "Files": the page's file
+ *  overlay reacts to files only. */
+export const LIB_DRAG_TYPE = "text/x-wardrobe-items";
+
+/** LB3: one picture of an upload — the file and its object URL (the tile's preview; its size is read from it). */
+export type UploadEntry = { file: File; preview: string };
+/** LB3: the upload's work, the Upload tile's and a drop's alike: each picture's size (read from its preview), the presign
+ *  upload with the Library's scope for the folder's kind, POST /api/wardrobe (last in `folder`) — three at a time; then, for
+ *  a character's folder (`characterId`), ONE link POST for the pictures added. Never throws: → the pictures added (in the
+ *  batch's order), the failures in words ("name: why"), the link's error (null = linked, or nothing to link). */
+export async function uploadPictures<E extends UploadEntry>(
+  batch: readonly E[],
+  into: { folder: string; characterId: string | null },
+  onEach?: (e: E) => void,
+): Promise<{ added: WardrobeItem[]; failed: string[]; linkError: string | null }> {
+  const kind = kindOfFolder(into.folder);
+  const slots: (WardrobeItem | null)[] = batch.map(() => null);
+  const failed: string[] = [];
+  await parallel(batch, 3, async (e, i) => {
+    try {
+      const size = await imageSize(e.preview);
+      const url = await uploadFile(e.file, { scope: wardrobeScope(kind) });
+      slots[i] = await addWardrobeItem({ kind, folder: into.folder, url, name: e.file.name, width: size?.w ?? null, height: size?.h ?? null });
+    } catch (err) {
+      failed.push(`${e.file.name}: ${errText(err)}`);
+    } finally {
+      onEach?.(e);
+    }
+  });
+  const added = slots.filter((x): x is WardrobeItem => !!x);
+  let linkError: string | null = null;
+  if (into.characterId && added.length) {
+    try {
+      await linkWardrobeItems(
+        added.map((it) => it.id),
+        into.characterId,
+        true,
+      );
+    } catch (err) {
+      linkError = errText(err);
+    }
+  }
+  return { added, failed, linkError };
+}
 
 /** The data a golden starts from instead of the first read (the window's `characters` are names; the page's golden also
  *  gives `roster` — the characters with their default outfits). */
@@ -121,7 +199,9 @@ const rosterOf = (cs: readonly CharacterWithAssets[]): LibCharacter[] =>
   cs.map((c) => ({ id: c.id, name: c.name, default_outfit_id: c.default_outfit_id ?? null }));
 
 /** The Library's data: every picture + the folders that exist without pictures, read once and again after a change; the
- *  characters (their names order the tree; the page also reads their default outfits — LB1). */
+ *  characters (their names order the tree; the page also reads their default outfits — LB1). LB3: `rosterReady` (the
+ *  characters read once — a character's folder in the URL waits for it), `patchLinks` (a link write's answer → the
+ *  pictures' `characters`, no read again). */
 export function useLibraryData(preload?: LibraryPreload) {
   const [data, setData] = useState<{ items: WardrobeItem[]; folders: WardrobeFolderRow[] } | null>(
     preload ? { items: preload.items, folders: preload.folders } : null,
@@ -129,6 +209,7 @@ export function useLibraryData(preload?: LibraryPreload) {
   const [roster, setRoster] = useState<LibCharacter[]>(
     () => preload?.roster ?? (preload?.characters ?? []).map((name) => ({ id: "", name, default_outfit_id: null })),
   );
+  const [rosterReady, setRosterReady] = useState(!!preload?.roster);
   const chars = useMemo(() => roster.map((c) => c.name), [roster]);
   const seq = useRef(0);
   const refresh = useCallback(async (fresh = false) => {
@@ -146,13 +227,19 @@ export function useLibraryData(preload?: LibraryPreload) {
   const readRoster = useCallback(() => {
     fetchCharacters()
       .then((cs) => setRoster(rosterOf(cs)))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setRosterReady(true));
+  }, []);
+  /** LB3: a link write's answer → those pictures' `characters` (the list is not read again) */
+  const patchLinks = useCallback((links: readonly WardrobeItemLinks[]) => {
+    const next = new Map(links.map((l) => [l.id, l.characters]));
+    setData((d) => (d ? { ...d, items: d.items.map((it) => (next.has(it.id) ? { ...it, characters: [...(next.get(it.id) ?? [])] } : it)) } : d));
   }, []);
   useEffect(() => {
     queueMicrotask(() => void refresh());
     readRoster();
   }, [refresh, readRoster]);
-  return { data, chars, roster, setRoster, refresh, readRoster };
+  return { data, chars, roster, setRoster, rosterReady, refresh, readRoster, patchLinks };
 }
 
 type Up = { total: number; done: number; previews: { uid: number; url: string }[] };
@@ -186,19 +273,30 @@ export type LibraryBodyOptions = {
   chipOf?: (it: WardrobeItem) => string | null;
   /** the current pick's tick (default true; the page rings its open picture without one) */
   tick?: boolean;
+  /** LB3 — the page: the characters' folders first, then Everything (pageTree), and the links' parts (see the header).
+   *  Absent = the window's tree and parts, exactly as before. */
+  characterFolders?: boolean;
+  /** LB3 (the golden): Manage on at first with these pictures selected, the Add to… menu open */
+  start?: { manage?: boolean; sel?: readonly string[]; addOpen?: boolean };
 };
 
 export function useLibraryBody(o: LibraryBodyOptions) {
   const { phone, lib, want, current, none, nav, chipOf, tick = true } = o;
-  const { data, chars, refresh } = lib;
+  const { data, chars, refresh, roster, rosterReady } = lib;
   const items = useMemo(() => data?.items ?? [], [data]);
   const tree = useMemo(() => libraryTree(items, data?.folders ?? [], chars), [items, data, chars]);
+  // LB3: the page's tree (null = the window's)
+  const view = useMemo(() => (o.characterFolders ? pageTree(items, data?.folders ?? [], roster) : null), [o.characterFolders, items, data, roster]);
+  const known = (p: string): boolean =>
+    view
+      ? view.folders.some((f) => f.path === p) || view.characters.some((f) => f.path === p) || (!rosterReady && characterIdOf(p) !== null)
+      : tree.some((f) => f.path === p);
   // the open folder: null = Everything; undefined = not chosen yet (the first read decides — openFolderOf). The page's comes
   // from its URL: a folder the tree does not have (once read) is Everything.
   const [chosen, setChosen] = useState<string | null | undefined>(undefined);
   const [qState, setQState] = useState("");
   const folder = nav
-    ? nav.folder !== null && data && !tree.some((f) => f.path === nav.folder)
+    ? nav.folder !== null && data && !known(nav.folder)
       ? null
       : nav.folder
     : chosen === undefined
@@ -208,26 +306,43 @@ export function useLibraryBody(o: LibraryBodyOptions) {
       : chosen;
   const q = nav ? nav.q : qState;
   const setQ = (v: string) => (nav ? nav.go({ q: v }) : setQState(v));
-  const [manage, setManage] = useState(false);
-  const [sel, setSel] = useState<ReadonlySet<string>>(() => new Set());
+  const [manage, setManage] = useState(!!o.start?.manage);
+  const [sel, setSel] = useState<ReadonlySet<string>>(() => new Set(o.start?.sel ?? []));
   const [renaming, setRenaming] = useState<{ id: string; draft: string } | null>(null);
   const [moveOpen, setMoveOpen] = useState(false);
+  // LB3: Manage's Add to… menu (the page)
+  const [addOpen, setAddOpen] = useState(!!o.start?.addOpen);
   const [newFolder, setNewFolder] = useState<string | null>(null);
   const [up, setUp] = useState<Up | null>(null);
   const [busy, setBusy] = useState(false);
+  // LB3: the character row a tile is dragged over (its path)
+  const [over, setOver] = useState<string | null>(null);
+  const dragIds = useRef<string[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const uid = useRef(0);
-  const state = useRef({ renaming, moveOpen, newFolder });
+  const state = useRef({ renaming, moveOpen, addOpen, newFolder });
   const esc = useRef({ onEscape: o.onEscape, grab: o.grabEsc });
   useEffect(() => {
-    state.current = { renaming, moveOpen, newFolder };
+    state.current = { renaming, moveOpen, addOpen, newFolder };
     esc.current = { onEscape: o.onEscape, grab: o.grabEsc };
   });
 
   const searching = q.trim().length > 0;
-  const shown = useMemo(() => searchPictures(items, q) ?? folderPictures(items, folder), [items, q, folder]);
-  const heading = headingOf(folder, q);
+  // LB3: the open character's folder (the page), and one in the URL whose character is not read yet
+  const charFolder = view ? (roster.find((c) => !!c.id && characterIdOf(folder) === c.id) ?? null) : null;
+  const pendingChar = !!view && !charFolder && characterIdOf(folder) !== null;
+  const shown = useMemo(() => {
+    if (charFolder) {
+      const mine = characterPictures(items, charFolder);
+      return searchPictures(mine, q) ?? mine; // a search in her folder searches within it
+    }
+    if (pendingChar) return [];
+    return searchPictures(items, q) ?? folderPictures(items, folder);
+  }, [items, q, folder, charFolder, pendingChar]);
+  const heading = view ? pageHeadingOf(folder, q, roster) : headingOf(folder, q);
   const live = manageLive(sel.size);
+  const selItems = items.filter((x) => sel.has(x.id));
+  const pageLive = pageManageLive(selItems, charFolder);
   const showNone = none && !manage && !searching;
   const empty = shown.length === 0;
 
@@ -238,13 +353,14 @@ export function useLibraryBody(o: LibraryBodyOptions) {
       if (e.key !== "Escape") return;
       if (document.querySelector(".rs-modal-ov")) return; // a confirm owns its Esc
       const s = state.current;
-      const own = !!s.renaming || s.moveOpen || s.newFolder !== null;
+      const own = !!s.renaming || s.moveOpen || s.addOpen || s.newFolder !== null;
       if (own || esc.current.grab) {
         e.preventDefault();
         e.stopPropagation();
       }
       if (s.renaming) setRenaming(null);
       else if (s.moveOpen) setMoveOpen(false);
+      else if (s.addOpen) setAddOpen(false);
       else if (s.newFolder !== null) setNewFolder(null);
       else if (esc.current.onEscape()) {
         e.preventDefault();
@@ -268,6 +384,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
       setQState("");
     }
     setMoveOpen(false);
+    setAddOpen(false);
   };
 
   const pick = (it: WardrobeItem | null) => {
@@ -288,18 +405,24 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     setSel(new Set()); // Manage and Done both clear the selection
     setRenaming(null);
     setMoveOpen(false);
+    setAddOpen(false);
   };
 
   // ── writes (the old wardrobe finder's logic, kept) ──
+  /** Upload pictures into the open folder (the Upload tile, the file dialog; LB3: the page's drop zone too) — pictures only
+   *  (the rest skipped, one toast); LB3, the page: Everything / a character's folder → "outfits", in her folder then linked
+   *  to her (uploadPictures). The list is read once at the end. */
   async function addFiles(files: File[]) {
     const pics = files.filter((f) => f.type.startsWith("image/"));
-    if (pics.length < files.length) toast({ title: "Pictures only", detail: `${files.length - pics.length} skipped` });
+    if (pics.length < files.length) toast({ title: LIB_COPY.picturesOnly, detail: `${files.length - pics.length} skipped` });
     if (!pics.length) return;
-    const into = uploadFolderOf(folder);
-    const kind = kindOfFolder(into);
+    const into = view ? pageUploadFolderOf(folder) : uploadFolderOf(folder);
+    const linkTo = charFolder;
     if (nav) {
-      // the new pictures land in the folder: show it (the page: one URL write)
-      if (searching || folder === null) nav.go({ ...(folder === null ? { folder: into } : {}), ...(searching ? { q: "" } : {}) });
+      // the new pictures land in the folder: show it (the page: one URL write). LB3: the page's Everything and a
+      // character's folder show them where they are — only the search is cleared
+      const toInto = !view && folder === null;
+      if (searching || toInto) nav.go({ ...(toInto ? { folder: into } : {}), ...(searching ? { q: "" } : {}) });
     } else {
       if (searching) setQState(""); // the new pictures land in the folder: show it
       if (chosen === undefined || chosen === null) setChosen(into);
@@ -310,23 +433,76 @@ export function useLibraryBody(o: LibraryBodyOptions) {
       done: u?.done ?? 0,
       previews: [...(u?.previews ?? []), ...batch.map((b) => ({ uid: b.uid, url: b.preview }))],
     }));
-    const failed: string[] = [];
-    await parallel(batch, 3, async ({ file, preview, uid: id }) => {
-      try {
-        const size = await imageSize(preview);
-        const url = await uploadFile(file, { scope: wardrobeScope(kind) });
-        await addWardrobeItem({ kind, folder: into, url, name: file.name, width: size?.w ?? null, height: size?.h ?? null });
-      } catch (e) {
-        failed.push(`${file.name}: ${errText(e)}`);
-      } finally {
-        setUp((u) => (u ? { ...u, done: u.done + 1, previews: u.previews.filter((p) => p.uid !== id) } : u));
-      }
-    });
+    const out = await uploadPictures(batch, { folder: into, characterId: linkTo?.id ?? null }, ({ uid: id }) =>
+      setUp((u) => (u ? { ...u, done: u.done + 1, previews: u.previews.filter((p) => p.uid !== id) } : u)),
+    );
     await changed();
     setUp((u) => (u && u.done >= u.total ? null : u));
     for (const b of batch) URL.revokeObjectURL(b.preview);
-    if (failed.length) toast({ title: "Upload failed", detail: failed.join(" · ") });
+    if (out.failed.length) toast({ title: "Upload failed", detail: out.failed.join(" · ") });
+    if (out.linkError) toast({ title: LIB_COPY.linkFailed, detail: out.linkError });
   }
+
+  /** LB3: link (`on`) or unlink pictures and a character — POST /api/wardrobe/links; the answer patches the pictures' links
+   *  (no read again). Unlinking sends only the pictures linked to her (a default outfit alone has no link). → the ids
+   *  written, or null (nothing to write, or the write failed — a toast in words: the 503's "not set up yet" among them). */
+  async function linkIds(pick: readonly string[], c: LibCharacter, on: boolean): Promise<string[] | null> {
+    const ids = [...new Set(pick)].filter((id) => {
+      const it = items.find((x) => x.id === id);
+      return !!it && (on || isLinked(it, c));
+    });
+    if (!ids.length || !c.id) return null;
+    setBusy(true);
+    try {
+      lib.patchLinks(await linkWardrobeItems(ids, c.id, on));
+      toast({ kind: "ok", title: on ? LIB_COPY.linkedTo(ids.length, c.name) : LIB_COPY.unlinkedFrom(ids.length, c.name) });
+      return ids;
+    } catch (e) {
+      toast({ title: LIB_COPY.linkFailed, detail: errText(e) });
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** LB3: Manage's "Remove from <name>" in her folder — the selection's links to her go (the pictures stay in Everything). */
+  async function unlinkSel() {
+    if (!charFolder) return;
+    const gone = await linkIds([...sel], charFolder, false);
+    if (gone) setSel((s) => new Set([...s].filter((x) => !gone.includes(x))));
+  }
+
+  /** LB3: a tile's drag (the page, desktop): the picture — or the whole selection when it is part of it — onto a character's
+   *  row links them to her. */
+  const dragTile = (id: string, e: DragEvent<HTMLElement>) => {
+    const ids = manage && sel.has(id) ? [...sel] : [id];
+    dragIds.current = ids;
+    e.dataTransfer.setData(LIB_DRAG_TYPE, ids.join("\n"));
+    e.dataTransfer.effectAllowed = "copy";
+  };
+  const dragTiles = !!view && !phone;
+  /** LB3: a character's row as a drop target for dragged tiles (a hover state while one is over it) */
+  const dropOn = (f: LibFolder): TreeRowDrop | undefined => {
+    const c = f.character ? roster.find((x) => x.id === f.character) : undefined;
+    if (!c || phone) return undefined;
+    const ours = (e: DragEvent) => Array.from(e.dataTransfer.types).includes(LIB_DRAG_TYPE);
+    return {
+      onDragOver: (e) => {
+        if (!ours(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+        setOver(f.path);
+      },
+      onDragLeave: () => setOver((x) => (x === f.path ? null : x)),
+      onDrop: (e) => {
+        if (!ours(e)) return;
+        e.preventDefault();
+        setOver(null);
+        const raw = e.dataTransfer.getData(LIB_DRAG_TYPE);
+        void linkIds(raw ? raw.split("\n").filter(Boolean) : dragIds.current, c, true);
+      },
+    };
+  };
 
   /** Rename one picture (its name — the Library's slug); an empty or unchanged name does nothing. */
   async function renameItem(id: string, draft: string) {
@@ -412,7 +588,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     const draft = newFolder;
     setNewFolder(null);
     if (draft === null) return;
-    const path = newFolderPath(folder, draft);
+    const path = view ? pageNewFolderPath(folder, draft) : newFolderPath(folder, draft);
     if (!path) return;
     try {
       await createLibraryFolder(path);
@@ -492,6 +668,8 @@ export function useLibraryBody(o: LibraryBodyOptions) {
             aria-pressed={on}
             title={slug}
             data-id={it.id}
+            draggable={dragTiles && !editing ? true : undefined}
+            onDragStart={dragTiles && !editing ? (e) => dragTile(it.id, e) : undefined}
             onClick={() => !editing && toggle(it.id)}
             onKeyDown={(e) => {
               if (!editing && (e.key === " " || e.key === "Enter")) {
@@ -512,7 +690,15 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     }
     return (
       <div className="lib-cell" key={it.id}>
-        <button type="button" className={cls("lib-tile", cur && "cur")} title={slug} data-id={it.id} onClick={() => pick(it)}>
+        <button
+          type="button"
+          className={cls("lib-tile", cur && "cur")}
+          title={slug}
+          data-id={it.id}
+          draggable={dragTiles ? true : undefined}
+          onDragStart={dragTiles ? (e) => dragTile(it.id, e) : undefined}
+          onClick={() => pick(it)}
+        >
           <span className="pic">
             {img}
             {cur && tick && <span className="badge">{Ic.tick(phone ? 12 : 11)}</span>}
@@ -543,7 +729,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
           {Ic.plus(20, 1.8)}
           <span className="w">{up ? LIB_COPY.uploading(up.done, up.total) : LIB_COPY.upload}</span>
         </span>
-        <span className="cap faint">{uploadCaptionOf(folder)}</span>
+        <span className="cap faint">{view ? pageUploadCaptionOf(folder, roster) : uploadCaptionOf(folder)}</span>
       </button>
     </div>
   );
@@ -556,11 +742,27 @@ export function useLibraryBody(o: LibraryBodyOptions) {
         {pending}
         {uploadTile}
       </div>
-      {data && empty && <div className="lib-empty">{searching ? LIB_COPY.emptySearch : LIB_COPY.emptyFolder}</div>}
+      {data && empty && !pendingChar && (
+        <div className="lib-empty">{searching ? LIB_COPY.emptySearch : charFolder ? LIB_COPY.nothingLinked : LIB_COPY.emptyFolder}</div>
+      )}
     </div>
   );
 
-  const moveMenu = moveOpen ? <FolderMenu tree={tree} onPick={(path) => void moveTo(path)} onClose={() => setMoveOpen(false)} /> : null;
+  // LB3: the page's Move to lists Everything (= "outfits") and its children; Manage's Add to… shares the menu's place
+  const moveTree = view ? pageMoveTree(view, items) : tree;
+  const moveMenu = moveOpen ? (
+    <FolderMenu tree={moveTree} onPick={(path) => void moveTo(path)} onClose={() => setMoveOpen(false)} />
+  ) : addOpen && view ? (
+    <CharacterMenu
+      roster={roster}
+      rowOf={(c) => addToRow(selItems, c)}
+      onPick={(c, link) => {
+        setAddOpen(false);
+        void linkIds([...sel], c, link);
+      }}
+      onClose={() => setAddOpen(false)}
+    />
+  ) : null;
 
   const actions = (
     <>
@@ -583,20 +785,54 @@ export function useLibraryBody(o: LibraryBodyOptions) {
         style={{ opacity: live.move && !busy ? 1 : 0.35 }}
         disabled={!live.move || busy}
         aria-expanded={moveOpen}
-        onClick={() => setMoveOpen((o) => !o)}
+        onClick={() => {
+          setAddOpen(false);
+          setMoveOpen((o) => !o);
+        }}
       >
         {LIB_COPY.moveTo}
         {Ic.chev()}
       </button>
-      <button
-        type="button"
-        className="lib-act"
-        style={{ opacity: live.remove && !busy ? 1 : 0.35 }}
-        disabled={!live.remove || busy}
-        onClick={() => void removeIds([...sel])}
-      >
-        {LIB_COPY.remove}
-      </button>
+      {view && (
+        <button
+          type="button"
+          className="lib-act move"
+          style={{ opacity: pageLive.addTo && !busy ? 1 : 0.35 }}
+          disabled={!pageLive.addTo || busy}
+          aria-expanded={addOpen}
+          data-add-to=""
+          onClick={() => {
+            setMoveOpen(false);
+            setAddOpen((o) => !o);
+          }}
+        >
+          {LIB_COPY.addTo}
+          {Ic.chev()}
+        </button>
+      )}
+      {charFolder ? (
+        // LB3: in her folder a link is removed, never the picture
+        <button
+          type="button"
+          className="lib-act"
+          style={{ opacity: pageLive.unlink && !busy ? 1 : 0.35 }}
+          disabled={!pageLive.unlink || busy}
+          data-unlink=""
+          onClick={() => void unlinkSel()}
+        >
+          <span className="lw">{LIB_COPY.removeFrom(charFolder.name)}</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="lib-act"
+          style={{ opacity: live.remove && !busy ? 1 : 0.35 }}
+          disabled={!live.remove || busy}
+          onClick={() => void removeIds([...sel])}
+        >
+          {LIB_COPY.remove}
+        </button>
+      )}
     </>
   );
 
@@ -606,10 +842,26 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   const treeNav = (extra?: string) => (
     <nav className={cls("lib-tree", extra)} aria-label={LIB_COPY.folders}>
       <div className="list">
-        <TreeRow f={null} on={!searching && folder === null} onClick={() => openFolder(null)} />
-        {tree.map((f) => (
-          <TreeRow key={f.path} f={f} on={!searching && folder === f.path} onClick={() => openFolder(f.path)} />
-        ))}
+        {view ? (
+          // LB3, the page: the characters' folders (a search there stays in her folder), then Everything and its children
+          <>
+            {view.characters.length > 0 && <span className="lib-tgrp">{LIB_COPY.characters}</span>}
+            {view.characters.map((f) => (
+              <TreeRow key={f.path} f={f} on={folder === f.path} over={over === f.path} drop={dropOn(f)} onClick={() => openFolder(f.path)} />
+            ))}
+            <TreeRow f={null} on={!searching && folder === null} onClick={() => openFolder(null)} />
+            {view.folders.map((f) => (
+              <TreeRow key={f.path} f={f} on={!searching && folder === f.path} onClick={() => openFolder(f.path)} />
+            ))}
+          </>
+        ) : (
+          <>
+            <TreeRow f={null} on={!searching && folder === null} onClick={() => openFolder(null)} />
+            {tree.map((f) => (
+              <TreeRow key={f.path} f={f} on={!searching && folder === f.path} onClick={() => openFolder(f.path)} />
+            ))}
+          </>
+        )}
       </div>
       {newFolder === null ? (
         <button type="button" className="lib-newf" onClick={() => setNewFolder("")}>
@@ -638,9 +890,12 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   /** the phone's sideways folder buttons with counts; `extra` = the frame's own class */
   const folderButtons = (extra?: string) => (
     <nav className={cls("lib-fbtns", extra)} aria-label={LIB_COPY.folders}>
+      {view?.characters.map((f) => (
+        <FolderButton key={f.path} label={f.label} icon={Ic.person()} count={f.count} on={folder === f.path} onClick={() => openFolder(f.path)} />
+      ))}
       <FolderButton label={LIB_COPY.everything} icon={Ic.all()} count={items.length} on={!searching && folder === null} onClick={() => openFolder(null)} />
-      {tree.map((f) => {
-        const parts = phoneFolderParts(f.path);
+      {(view ? view.folders : tree).map((f) => {
+        const parts = view ? pagePhoneParts(f.path) : phoneFolderParts(f.path);
         return (
           <FolderButton
             key={f.path}
@@ -675,7 +930,14 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     data,
     items,
     tree,
+    /** LB3: the page's tree (null = the window's) and its Move to list */
+    view,
+    moveTree,
     folder,
+    /** LB3: the open character's folder (the page), else null */
+    charFolder,
+    /** LB3: where an upload / a drop lands, in the page's words ("Everything", "Anna Lush", "gym") */
+    uploadWords: view ? pageFolderWords(folder, roster) : folderLabel(uploadFolderOf(folder)),
     q,
     searching,
     shown,
@@ -686,26 +948,34 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     toggleManage,
     openFolder,
     browse,
+    addFiles,
     renameItem,
     moveIds,
     removeIds,
+    linkIds,
     parts: { searchField, grid, moveMenu, actions, fileInput, treeNav, folderButtons, subLine, manageLabel },
   };
 }
 
 export type LibraryBody = ReturnType<typeof useLibraryBody>;
 
-export function TreeRow({ f, on, onClick }: { f: LibFolder | null; on: boolean; onClick: () => void }) {
+/** LB3: a tree row as a drop target (a character's row on the page — dragged tiles link to her) */
+export type TreeRowDrop = { onDragOver: (e: DragEvent) => void; onDragLeave: () => void; onDrop: (e: DragEvent) => void };
+
+export function TreeRow({ f, on, over = false, drop, onClick }: { f: LibFolder | null; on: boolean; over?: boolean; drop?: TreeRowDrop; onClick: () => void }) {
   return (
     <button
       type="button"
-      className={cls("lib-frow", on && "on")}
+      className={cls("lib-frow", on && "on", over && "over")}
       style={{ paddingLeft: 8 + (f?.depth ?? 0) * 18 }}
       aria-current={on ? "true" : undefined}
       data-folder={f?.path ?? ""}
       onClick={onClick}
+      onDragOver={drop?.onDragOver}
+      onDragLeave={drop?.onDragLeave}
+      onDrop={drop?.onDrop}
     >
-      {f === null ? Ic.all() : f.agent ? Ic.agent() : Ic.folder()}
+      {f === null ? Ic.all() : f.character ? Ic.person() : f.agent ? Ic.agent() : Ic.folder()}
       <span className="n">{f === null ? LIB_COPY.everything : f.label}</span>
     </button>
   );
@@ -718,6 +988,55 @@ export function FolderButton({ label, icon, count, on, onClick }: { label: React
       <span className="n">{label}</span>
       {count > 0 && <span className="k tnum">{count}</span>}
     </button>
+  );
+}
+
+/** LB3 — "Add to…": the characters on the popup glass (the "Default for…" idiom), a tick on the ones the pictures are in
+ *  (addToRow); a choice writes the row's `link` (link / unlink). A row whose pictures are all there only as her default
+ *  outfit is shown, not a toggle ("Default outfit"). `className` = the frame's (the detail's libp-dmenu look). */
+export function CharacterMenu({
+  roster,
+  rowOf,
+  onPick,
+  onClose,
+  className,
+}: {
+  roster: readonly LibCharacter[];
+  rowOf: (c: LibCharacter) => { on: boolean; locked: boolean; link: boolean };
+  onPick: (c: LibCharacter, link: boolean) => void;
+  onClose: () => void;
+  className?: string;
+}) {
+  return (
+    <>
+      <button type="button" className="lib-menu-scrim" aria-label={LIB_COPY.close} onClick={onClose} />
+      <div className={cls("lib-menu hl-pop libp-amenu", className)} role="menu" aria-label={LIB_COPY.addTo}>
+        {roster
+          .filter((c) => !!c.id)
+          .map((c) => {
+            const r = rowOf(c);
+            return (
+              <button
+                key={c.id}
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={r.on}
+                className={cls("row", r.on && "on")}
+                disabled={r.locked}
+                title={r.locked ? LIB_COPY.defaultStays(c.name) : undefined}
+                data-character={c.id}
+                onClick={() => onPick(c, r.link)}
+              >
+                <span className="st" aria-hidden="true">
+                  {r.on ? Ic.tick(10) : null}
+                </span>
+                <span className="n">{c.name}</span>
+                {r.locked && <span className="x">{LIB_COPY.defaultHere}</span>}
+              </button>
+            );
+          })}
+      </div>
+    </>
   );
 }
 

@@ -30,6 +30,14 @@
 // /api/wardrobe/uses): the runs a picture was used in — recorded by the server when a run is created
 // (src/lib/wardrobeUses.ts, table wardrobe_uses — supabase/phase-bz-library-uses.sql).
 //
+// Character folders (LB3, 2026-11-05 — docs/LIBRARY.md "The tree, the characters' folders and the links (LB3)"; Daniel: "by default
+// there's a clothing directory that is linked to character, and then you can add from everything to those characters"): a
+// picture can be LINKED to any of the account's characters (table wardrobe_character_items — supabase/phase-ca-library-
+// character-links.sql; the server side is src/lib/wardrobeLinks.ts). GET /api/wardrobe fills `characters` on every item (the
+// linked character ids); linkWardrobeItems → POST /api/wardrobe/links writes them. A character's folder in the Library page =
+// her linked pictures + her ★ default outfit (read live from characters.default_outfit_id, never copied into the table). The
+// paths and `kind` never change for it: a link is a row beside the picture.
+//
 // The import from uploadClient.ts is a TYPE only (uploadClient imports addWardrobeItem from here at run time).
 
 import { apiCall, type ApiMethod } from "@/lib/apiCall";
@@ -73,6 +81,10 @@ export type WardrobeItem = {
   description?: string | null;
   /** phase-bb: "labels" (derived, no model call) or the model id that wrote it before AN1 */
   description_model?: string | null;
+  /** LB3 (2026-11-05): the ids of the account's characters this picture is LINKED to (wardrobe_character_items), as GET
+   *  /api/wardrobe answers them — [] = none (also before phase-ca is applied); absent = not read (an item from another
+   *  reader: the MCP, a pick). A character's ★ default outfit is in her folder without a link (not listed here). */
+  characters?: string[];
 };
 
 /** phase-ap: who made a folder / put a picture in */
@@ -348,6 +360,25 @@ export async function createLibraryFolder(path: string): Promise<WardrobeFolderR
  *  point at it). A character whose default outfit it was has none afterwards. */
 export async function removeWardrobeItem(id: string): Promise<void> {
   await write<{ ok: true }>("DELETE", "/api/wardrobe", { id });
+}
+
+// ── LB3: the character links ──────────────────────────────────────────────────────────────────────────────────────
+
+/** LB3: the migration the character folders need (the route's 503 names it). */
+export const CHARACTER_LINKS_MIGRATION = "supabase/phase-ca-library-character-links.sql";
+/** LB3: the words of POST /api/wardrobe/links while the table is missing (503) — the page's toast shows them. */
+export const LINKS_NOT_SET_UP = `Character folders are not set up yet — run ${CHARACTER_LINKS_MIGRATION} first.`;
+/** LB3: at most this many pictures in one link write. */
+export const LINK_IDS_MAX = 500;
+/** LB3: one picture's links after a write (POST /api/wardrobe/links answers one per picture asked). */
+export type WardrobeItemLinks = { id: string; characters: string[] };
+
+/** LB3: link (`on` true) or unlink (false) pictures and one of the account's characters — POST /api/wardrobe/links
+ *  { item_ids, character_id, on } → every asked picture's links as they stand after the write. The pictures themselves
+ *  never change (no path, no kind); a character's default outfit stays in her folder whatever its link. Drops the cached
+ *  wardrobe lists (their `characters` changed); the characters' list stays. */
+export async function linkWardrobeItems(itemIds: readonly string[], characterId: string, on: boolean): Promise<WardrobeItemLinks[]> {
+  return (await write<{ items?: WardrobeItemLinks[] }>("POST", "/api/wardrobe/links", { item_ids: [...itemIds], character_id: characterId, on }, false)).items ?? [];
 }
 
 /** LB2: one run a picture was used in (GET /api/wardrobe/uses): the run's id, when it was made, its name as History shows
