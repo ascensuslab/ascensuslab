@@ -11,10 +11,11 @@
 //   saverName(…)        "Saved by X" on the Saved page: the saver's name in team mode, else null; shown only once the
 //                       item is opened (savedMetaOf — the lightbox's meta line; saverRowOf — the Saved rows), never on a tile
 //   readMemberInput     the internal "Add a member" input (create_member's rules — teamStore.addMember; no form uses it since TM1d)
-//   readInviteInput     EM1 (2026-11-05): the Members box's add-by-email form, checked — email · name · role · cap (EM2: the
-//                       form is "Add a member" — the person gets their login + a first password by email)
-//   usernameCandidates  EM1: the profile name a person added by email gets (a client-domain address → its local part; else
-//                       the name's slug), then numbered fallbacks for profiles.username's unique rule
+//   readInviteInput     EM1 (2026-11-05): the Members box's add-by-email form, checked — email · name · role · cap (EM3: the
+//                       form is "Add to the team" — it seats a login that ALREADY exists; logins are made internally, by
+//                       teamStore.makeLogin through `npm run login:make` — docs/TEAM.md "Making a login")
+//   usernameCandidates  EM1: the profile name a new login gets (EM3: teamStore.makeLogin — a client-domain address → its local
+//                       part; else the name's slug), then numbered fallbacks for profiles.username's unique rule
 //   switchRowsOf(seed)  TM1e (2026-11-04 late — personal / team): the account menu's rows, one per OTHER workspace the person
 //                       can act for ("Ascensus Lab · team" in personal, "Daniel · personal" in the team) — none for a solo person
 import { CLIENT_EMAIL_DOMAIN } from "@/lib/auth";
@@ -99,10 +100,10 @@ export type MembersAnswer = {
   notSetUp?: string;
 };
 
-/** EM2: POST /api/account/members' answer — which path the add took ("new": a login made, the login + first password
- *  emailed; "existing": a login that signs in already got the seat, "you're on the team" emailed) + the list as GET.
- *  It never carries the first password (only the email does). */
-export type MemberAddedAnswer = MembersAnswer & { added: "new" | "existing" };
+/** EM2: POST /api/account/members' answer — which path the add took + the list as GET. EM3 (2026-11-05): "existing" is
+ *  the only path left (the box seats a login that already exists — the seat + "you're on the team" emailed; logins are made
+ *  internally, teamStore.makeLogin); the field stays so the box and the goldens keep their shape. No credential in it. */
+export type MemberAddedAnswer = MembersAnswer & { added: "existing" };
 
 // ── the rules (create_member's, checked first in the app for the words) ────────────────────────────────────────────
 export const MEMBER_USERNAME_RE = /^[a-z0-9._-]{2,32}$/;
@@ -152,19 +153,23 @@ export const TEAM_COPY = {
   usernameTaken: "That login is taken — pick another.",
   notMember: "That person is not a member of this account.",
   ownerFixed: "The owner is not capped and cannot be removed.",
-  // EM1 (2026-11-05): add by email. EM2 (2026-11-05 — Daniel: "we make the account internally with their email and then they
-  // recieve an email that they have access with a premade password"): the app emails the login + a first password itself
-  // (lib/mail.ts); a login that signs in already is told they are on the team
-  invite: "Add a member",
-  inviteTitle: "Add someone to the team",
-  inviteHint: "They get an email with their login and a first password; on their first sign-in we send them a link to choose their own. Someone who already has a login is told they are on the team.",
+  // EM1 (2026-11-05): add by email. EM2: the app emailed a new login + a first password itself (lib/mail.ts). EM3 (2026-11-05 —
+  // Daniel: "ok can we instead make accounts internally for now and then we can only add team as team once they already
+  // exists"): the box seats a login that ALREADY exists ("you're on the team" emailed); an unknown email is refused in words,
+  // nothing made or sent; logins are made internally (teamStore.makeLogin — `npm run login:make`)
+  invite: "Add to the team",
+  inviteTitle: "Add someone who already has a login",
+  inviteHint: "They get an email that they are on the team and find it in their account menu. Accounts are made internally for now.",
   email: "Email",
   role: "Role",
   inviteSend: "Add",
-  invited1: (name: string) => `${name} added — their login and first password are on their way`,
-  invitedExisting1: (name: string) => `${name} added — the email is on its way`,
+  invited1: (name: string) => `${name} added — the email is on its way`,
   /** POST from a personal account (the person acts for themself) — a personal account adds nobody */
   inviteFromTeam: "Add members from inside a team.",
+  /** EM3: the box's add for an address no login has (404) — nothing created, nothing sent */
+  noLogin: "No login with that email yet — accounts are made internally for now.",
+  /** EM3: makeLogin for an address a login already has (409) — nothing created, nothing sent */
+  loginExists: "A login with that email exists.",
   /** EM2: the server has no sending key (lib/mail.ts mailReady) — answered BEFORE anything is written (503) */
   mailNotSetUp: "Email is not set up on this server.",
   /** EM2: the email did not go — what the add wrote is undone (502) */
@@ -186,6 +191,8 @@ export const TEAM_COPY = {
   switchRow: (name: string, kind: string) => `${name} · ${kind}`,
   /** the switch rows' group (its accessible name) */
   switchGroup: "Switch account",
+  /** the tag after the account name in the menu while acting in a TEAM (Daniel, 2026-11-05: "just add like Ascensus Lab [TEAM]") */
+  teamTag: "TEAM",
   /** a team without a self row's name (never on production — every account has its self row) */
   unnamedTeam: "Team",
   notOnTeam: "You are not on that team.",
@@ -213,7 +220,7 @@ export function readMemberInput(v: unknown): { ok: MemberInput } | { error: stri
   return { ok: { displayName, username, password, dailyCapUsd: cap } };
 }
 
-// ── EM1 (2026-11-05): add by email (EM2: the login + a first password, emailed by the app) ─────────────────────────────
+// ── EM1 (2026-11-05): add by email (EM3: a login that already exists gets the seat; makeLogin reads the same input) ──────
 /** a plausible address (Supabase Auth checks for real); 254 characters at most */
 export const INVITE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const INVITE_EMAIL_MAX = 254;
@@ -318,11 +325,14 @@ export function switchRowsOf(seed: Pick<TeamSeed, "workspaces">): SwitchRow[] {
 /** "Owner" / "Member" */
 export const roleWord = (r: TeamRole): string => (r === "owner" ? TEAM_COPY.owner : TEAM_COPY.member);
 
-/** the account menu's identity line in team mode: "<person> · <account>" (the owner's own: the name alone) */
-export function teamLineOf(seed: Pick<TeamSeed, "mode" | "actor" | "account" | "role">): { line: string; role: string } | null {
+/** the account menu's identity line in team mode: "<person> · <account>" (the owner's own: the name alone); `tag` = "TEAM" while
+ *  the person acts in a TEAM account (workspaces.current ≠ their own id — Daniel, 2026-11-05: "Ascensus Lab [TEAM]"), absent otherwise */
+export function teamLineOf(seed: Pick<TeamSeed, "mode" | "actor" | "account" | "role"> & { workspaces?: TeamWorkspaces }): { line: string; role: string; tag?: string } | null {
   if (!seed.mode) return null;
   const line = seed.actor.id === seed.account.id || !seed.account.name ? seed.actor.name : `${seed.actor.name} · ${seed.account.name}`;
-  return { line, role: roleWord(seed.role) };
+  const w = seed.workspaces;
+  const inTeam = !!w && w.current !== w.personal.id;
+  return inTeam ? { line, role: roleWord(seed.role), tag: TEAM_COPY.teamTag } : { line, role: roleWord(seed.role) };
 }
 
 /** the name of who saved it (a save's `saved_by`), in team mode only (an individual account: never) — null = nothing shown.

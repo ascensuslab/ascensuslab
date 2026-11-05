@@ -25,7 +25,10 @@
 //      sign-in gate (the middleware run offline: no session → /login), /auth/confirm and /auth/callback public; U7's
 //      /auth/invite route gone. EM2 (2026-11-05): the members POST (add by email — the app emails a FIRST password) keeps its
 //      gates; no console line in the route, the store or lib/mail.ts interpolates a password (or the first password's
-//      variable); the route's answer type carries no password; the sending key is server-only
+//      variable); the route's answer type carries no password; the sending key is server-only. EM3 (2026-11-05): logins are
+//      made internally by scripts/make-login.mts — no console.* / process.stdout / process.stderr / io line in it mentions a
+//      password or a secret, and its code never holds one (makeLogin answers { id, username }); the route and the store keep
+//      the EM2 rule (the same check above, the store's new makeLogin included)
 //   npx tsx scripts/hardening-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -467,9 +470,24 @@ section("H the e-mail pages (EM1, 2026-11-05 — docs/TEAM.md \"Emails (EM1)\")"
   const membersType = teamTs.slice(teamTs.indexOf("export type MembersAnswer"), teamTs.indexOf("};", teamTs.indexOf("export type MembersAnswer")) + 2);
   const memberView = teamTs.slice(teamTs.indexOf("export type MemberView"), teamTs.indexOf("};", teamTs.indexOf("export type MemberView")) + 2);
   const rsrc = src("src/app/api/account/members/route.ts");
+  // EM3 REPIN (2026-11-05): `added` is "existing" only (the box seats a login that exists; makeLogin makes logins)
   ok("H EM2: the members POST answers MemberAddedAnswer (MembersAnswer + added) — no password field in any of the three types; the route never names a password",
-    /export type MemberAddedAnswer = MembersAnswer & \{ added: "new" \| "existing" \};/.test(answerType) && ![answerType, membersType, memberView].some((t) => /password/i.test(t.replace(/\/\*\*[\s\S]*?\*\//g, ""))) &&
+    /export type MemberAddedAnswer = MembersAnswer & \{ added: "existing" \};/.test(answerType) && ![answerType, membersType, memberView].some((t) => /password/i.test(t.replace(/\/\*\*[\s\S]*?\*\//g, ""))) &&
       /satisfies MemberAddedAnswer\);/.test(rsrc) && !/password/i.test(rsrc), { answerType, membersType: membersType.slice(0, 120) });
+  // EM3 (2026-11-05): the login is made internally by scripts/make-login.mts (Fable, on Daniel's word) — it never prints a
+  // password: no output line (console.*, process.stdout / process.stderr, the io's out / err) mentions one or a secret, and
+  // its code (the comments and the usage text aside) never names one — makeLogin's answer is read as { id, username } only
+  const mkSrc = src("scripts/make-login.mts");
+  const outLines = mkSrc.split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*\*)/.test(l) && /console\.|process\.(stdout|stderr)|\bio\.(out|err)\(|\b(out|err): \(/.test(l));
+  const usageAt = mkSrc.indexOf("export const USAGE = [");
+  const mkCode = (mkSrc.slice(0, usageAt) + mkSrc.slice(mkSrc.indexOf('].join("\\n");', usageAt)))
+    .replace(/\/\*\*[\s\S]*?\*\//g, "")
+    .split("\n")
+    .filter((l) => !/^\s*\/\//.test(l))
+    .join("\n");
+  ok("H EM3: scripts/make-login.mts never prints a password — no console.* / process.stdout / process.stderr / io.out / io.err line mentions a password or a secret; its code never names one; makeLogin's answer read as { id, username }",
+    usageAt > 0 && outLines.length >= 8 && !outLines.some((l) => /password|secret/i.test(l)) && !/password|secret/i.test(mkCode) && /const \{ id, username \} = await makeLogin\(/.test(mkSrc) &&
+      /io\.out\(`login made: \$\{args\.email\.trim\(\)\.toLowerCase\(\)\} → \$\{username \?\? "no username"\} \(\$\{id\}\) — the email is on its way`\);/.test(mkSrc), { outLines: outLines.filter((l) => /password|secret/i.test(l)), n: outLines.length });
   const mailSrc = src("src/lib/mail.ts");
   ok("H EM2: the sending key is read in lib/mail.ts only, as a server env (never NEXT_PUBLIC_), and only into the Authorization header",
     (mailSrc.match(/process\.env\.RESEND_API_KEY/g) ?? []).length === 1 && !/NEXT_PUBLIC_RESEND/.test(mailSrc) && /Authorization: `Bearer \$\{key\}`/.test(mailSrc) &&

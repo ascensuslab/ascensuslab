@@ -8,11 +8,14 @@
 //   listMembers(admin, accountId)            the Members box's list (removed ones last), without the spend
 //   addMember(admin, ownerId, input, domain) create_member (phase-by — security definer): the login, the profile, the row
 //                                            (the internal path — no route calls it since TM1d)
-//   addByEmail(admin, accountId, input, …)   EM2 (2026-11-05): POST /api/account/members — the app sends the email itself
-//                                            (lib/mail.ts): a new address → a login with a FIRST password + the seat + the
-//                                            profile + "your login + first password"; a login that signs in already → the
-//                                            seat + "you're on the team" (its password never touched); a send that fails
-//                                            undoes the writes (502)
+//   makeLogin(admin, { email, displayName }, appUrl)   EM3 (2026-11-05): a login made INTERNALLY (`npm run login:make` —
+//                                            scripts/make-login.mts, Fable on Daniel's word): a FIRST password, the login,
+//                                            the profile (a personal account) + "your login + first password" (lib/mail.ts);
+//                                            a login with that address already → 409; a send that fails undoes it (502)
+//   addByEmail(admin, accountId, input, …)   EM2 → EM3 (2026-11-05): POST /api/account/members — the seat for a login that
+//                                            ALREADY exists + "you're on the team" (the login never touched); no login with
+//                                            that address → 404 in words, nothing written or sent; a send that fails puts
+//                                            the seat back (502)
 //   setMemberCap(admin, accountId, id, usd)  a member's daily cap
 //   removeMember(admin, accountId, id)       soft: removed_at — any live seat, owner or member (EM2; the route keeps the
 //                                            account's self row and the person's own seat); a person acting for this team
@@ -29,6 +32,7 @@ import {
   MEMBER_CAP_DEFAULT_USD,
   TEAM_COPY,
   memberRefusalOf,
+  readInviteInput,
   soloSeed,
   teamMode,
   usernameCandidates,
@@ -244,24 +248,24 @@ export async function addMember(admin: SupabaseClient, ownerId: string, input: M
   return data;
 }
 
-// ── EM1 / EM2 (2026-11-05): add by email ────────────────────────────────────────────────────────────────────────────
-// THE RULE (docs/TEAM.md "Emails (EM1, EM2)"): Supabase Auth sends the TOKEN emails (recovery, magic link, confirmation, email
-// change — its templates over SMTP, Fable's config); the APP sends exactly two emails of its own, through the mail service's
-// HTTP API from lib/mail.ts (the one file that names it): "your login + first password" (accessEmail) and "you're on the
-// team" (teamEmail).
+// ── EM1 / EM2 / EM3 (2026-11-05): logins and seats by email ──────────────────────────────────────────────────────────
+// THE RULE (docs/TEAM.md "Emails (EM1, EM2, EM3)"): Supabase Auth sends the TOKEN emails (recovery, magic link, confirmation,
+// email change — its templates over SMTP, Fable's config); the APP sends exactly two emails of its own, through the mail
+// service's HTTP API from lib/mail.ts (the one file that names it): "your login + first password" (accessEmail — makeLogin:
+// a login made INTERNALLY, `npm run login:make`) and "you're on the team" (teamEmail — addByEmail: the Members box seating a
+// login that already exists).
 
 /** the auth user Supabase knows by this address (the admin API's listing — the auth schema is not served by PostgREST;
- *  the project holds tens of logins, one page) or null */
-type AuthPerson = { id: string; confirmed: boolean };
-async function authUserByEmail(admin: SupabaseClient, email: string): Promise<AuthPerson | null> {
+ *  the project holds tens of logins, one page) → its id, or null. Confirmed or not, a login is a login (EM3). */
+async function authUserByEmail(admin: SupabaseClient, email: string): Promise<string | null> {
   const want = email.toLowerCase();
   const perPage = 1000;
   for (let page = 1; page <= 20; page++) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage });
-    if (error) throw new Error(`team add: the logins were not read: ${error.message}`);
-    const users = (data?.users ?? []) as { id?: unknown; email?: unknown; email_confirmed_at?: unknown }[];
+    if (error) throw new Error(`team: the logins were not read: ${error.message}`);
+    const users = (data?.users ?? []) as { id?: unknown; email?: unknown }[];
     const hit = users.find((u) => typeof u.email === "string" && u.email.toLowerCase() === want);
-    if (hit && typeof hit.id === "string") return { id: hit.id.toLowerCase(), confirmed: !!hit.email_confirmed_at };
+    if (hit && typeof hit.id === "string") return hit.id.toLowerCase();
     if (users.length < perPage) return null;
   }
   return null;
@@ -272,7 +276,7 @@ const alreadyThere = (e: AuthErr) => !!e && (e.code === "email_exists" || e.code
 const badAddress = (e: AuthErr) => !!e && (e.code === "email_address_invalid" || e.code === "email_address_not_authorized" || (e.code === "validation_failed" && /email/i.test(e.message ?? "")));
 function authRefusal(e: AuthErr, what: string): Error {
   if (badAddress(e)) return new TeamRefusal(TEAM_COPY.badEmail, 400);
-  return new Error(`team add: ${what}: ${e?.message || e?.code || "no answer from the auth service"}`);
+  return new Error(`login make: ${what}: ${e?.message || e?.code || "no answer from the auth service"}`);
 }
 
 /** the seat: upserted on (account_id, member_user_id) — a removed one comes back (removed_at cleared, added_at now) */
@@ -306,144 +310,143 @@ async function seatBefore(admin: SupabaseClient, accountId: string, personId: st
   return (data as SeatBefore) ?? null;
 }
 
-/** a new person's profile (the trigger made it — id only): a name for the menu (the first free usernameCandidates) and
- *  the team as the account they act for (they land in it on first sign-in); credits 0 as create_member's. A name already
- *  there is kept. profiles.is_active is never written here (a new login is on by default; a switched-off one stays off). */
-async function finishProfile(admin: SupabaseClient, accountId: string, personId: string, input: InviteInput): Promise<void> {
+/** EM3 — the username part of a profile (split out of finishProfile): the first of usernameCandidates(name, email) no
+ *  profile holds yet (one read), or null (nothing usable — the menu shows the email) */
+async function freeUsername(admin: SupabaseClient, displayName: string, email: string): Promise<string | null> {
+  const wanted = usernameCandidates(displayName, email);
+  if (!wanted.length) return null;
+  const { data: taken, error } = await admin.from("profiles").select("username").in("username", wanted);
+  check(error, "names read");
+  const used = new Set(((taken ?? []) as { username?: unknown }[]).map((r) => r.username));
+  return wanted.find((w) => !used.has(w)) ?? null;
+}
+
+/** a new login's profile (the trigger on auth.users made it — id only): a name for the menu (a name already there is kept,
+ *  else freeUsername), `accountId` as the account they act for (EM3, makeLogin: their OWN id — a personal account; a team
+ *  seat comes later, from the box), credits 0 as create_member's. profiles.is_active is never written here (a new login is
+ *  on by default). → the username the profile holds now (null = none) */
+async function finishProfile(admin: SupabaseClient, accountId: string, personId: string, input: { email: string; displayName: string }): Promise<string | null> {
   const { data: prof, error: readErr } = await admin.from("profiles").select("id, username").eq("id", personId).maybeSingle();
   check(readErr, "profile read");
   const had = (prof as { username?: unknown } | null)?.username;
-  let username: string | null = null;
-  if (typeof had !== "string" || !had) {
-    const wanted = usernameCandidates(input.displayName, input.email);
-    if (wanted.length) {
-      const { data: taken, error: takenErr } = await admin.from("profiles").select("username").in("username", wanted);
-      check(takenErr, "names read");
-      const used = new Set(((taken ?? []) as { username?: unknown }[]).map((r) => r.username));
-      username = wanted.find((w) => !used.has(w)) ?? null;
-    }
-  }
+  const kept = typeof had === "string" && had ? had : null;
+  const username = kept ? null : await freeUsername(admin, input.displayName, input.email);
   const base = { account_id: accountId, credits: 0 };
   let { error } = await admin.from("profiles").update(username ? { ...base, username } : base).eq("id", personId);
   // a name taken between the read and the write (23505): the profile without it — the menu shows the email
-  if (error && username && error.code === "23505") ({ error } = await admin.from("profiles").update(base).eq("id", personId));
+  let lost = false;
+  if (error && username && error.code === "23505") {
+    ({ error } = await admin.from("profiles").update(base).eq("id", personId));
+    lost = true;
+  }
   check(error, "profile write");
+  return kept ?? (lost ? null : username);
 }
 
 /** one undo step, best effort: a failure is logged, never thrown (the next step still runs) */
-async function undoStep(what: string, step: () => PromiseLike<{ error: { message?: string | null } | null }>): Promise<void> {
+async function undoStep(label: string, what: string, step: () => PromiseLike<{ error: { message?: string | null } | null }>): Promise<void> {
   try {
     const { error } = await step();
-    if (error) console.error(`team add: undo: ${what} failed: ${error.message || "no answer"}`);
+    if (error) console.error(`${label}: undo: ${what} failed: ${error.message || "no answer"}`);
   } catch (e) {
-    console.error(`team add: undo: ${what} failed: ${e instanceof Error ? e.message : String(e)}`);
+    console.error(`${label}: undo: ${what} failed: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 
 /** the seat back as it was: none before → the row deleted; a removed (or live) one before → its values written back */
 async function undoSeat(admin: SupabaseClient, accountId: string, personId: string, before: SeatBefore): Promise<void> {
   if (!before) {
-    await undoStep("the seat's delete", () => admin.from("account_members").delete().eq("account_id", accountId).eq("member_user_id", personId));
+    await undoStep("team add", "the seat's delete", () => admin.from("account_members").delete().eq("account_id", accountId).eq("member_user_id", personId));
     return;
   }
   const { role, display_name, daily_cap_usd, added_by, added_at, removed_at } = before;
-  await undoStep("the seat's restore", () =>
+  await undoStep("team add", "the seat's restore", () =>
     admin.from("account_members").update({ role, display_name, daily_cap_usd, added_by, added_at, removed_at }).eq("account_id", accountId).eq("member_user_id", personId),
   );
 }
 
-/** a login made here, undone in this order: the seat, the profile (it points at the team), the login */
-async function undoNewLogin(admin: SupabaseClient, accountId: string, personId: string): Promise<void> {
-  await undoSeat(admin, accountId, personId, null);
-  await undoStep("the profile's delete", () => admin.from("profiles").delete().eq("id", personId));
-  await undoStep("the login's delete", () => admin.auth.admin.deleteUser(personId));
+/** EM3: a login made by makeLogin, undone in this order: the profile row (it points at the login), then the login */
+async function undoLogin(admin: SupabaseClient, personId: string): Promise<void> {
+  await undoStep("login make", "the profile's delete", () => admin.from("profiles").delete().eq("id", personId));
+  await undoStep("login make", "the login's delete", () => admin.auth.admin.deleteUser(personId));
 }
 
-/** an error after the writes → the route's answer: a send that did not go → 502 in words; anything else as it is */
+/** an error after the writes → the answer: a send that did not go → 502 in words; anything else as it is */
 const afterUndo = (e: unknown): unknown => (e instanceof MailError ? new TeamRefusal(TEAM_COPY.mailFailed, 502) : e);
 
-/** EM2 — POST /api/account/members' store (Daniel, 2026-11-05: "we make the account internally with their email and then
- *  they recieve an email that they have access with a premade password and their login email ofc and then once they login
- *  for the first time they will recieve email to change their password"). `accountId` = the TEAM (the route refuses a
- *  personal account first); `by` = the person adding (added_by); `appUrl` = where the email's buttons land
+/** EM3 — a login made INTERNALLY (Daniel, 2026-11-05: "ok can we instead make accounts internally for now and then we can
+ *  only add team as team once they already exists"): `npm run login:make -- --email <email> --name "<name>"` (scripts/
+ *  make-login.mts — Fable runs it, on Daniel's word; docs/TEAM.md "Making a login"). EM2's new-address path, moved out of
+ *  the Members box. `appUrl` = where the email's button lands (`<appUrl>/login`).
+ *    FIRST: no sending key (mailReady false)  → TeamRefusal 503 mailNotSetUp, nothing read or written
+ *    the email / the name (readInviteInput's rules) not valid → TeamRefusal 400 in words, nothing read or written
+ *    a login with this address already      → TeamRefusal 409 loginExists, nothing written or sent (the box seats it)
+ *    else → firstPassword() → auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { display_name,
+ *    first_password: true } }) → the profile (finishProfile: the first free username, account_id = the person's OWN id — a
+ *    personal account; credits 0) → accessEmail sent (the login, the first password, Sign in). Anything after the createUser
+ *    fails → undone: the profile row, then the login (each failure logged) → a failed send answers 502 mailFailed; anything
+ *    else is rethrown as it is.
+ *  The first password lives in this call and the email only: never returned, never in a log line. → { id, username } */
+export async function makeLogin(admin: SupabaseClient, input: { email: string; displayName: string }, appUrl: string): Promise<{ id: string; username: string | null }> {
+  if (!mailReady()) throw new TeamRefusal(TEAM_COPY.mailNotSetUp, 503);
+  const read = readInviteInput({ email: input.email, display_name: input.displayName });
+  if ("error" in read) throw new TeamRefusal(read.error, 400);
+  const { email, displayName } = read.ok;
+  if (await authUserByEmail(admin, email)) throw new TeamRefusal(TEAM_COPY.loginExists, 409);
+  const secret = firstPassword();
+  const { data, error } = await admin.auth.admin.createUser({ email, password: secret, email_confirm: true, user_metadata: { display_name: displayName, first_password: true } });
+  if (error) {
+    // made between the listing and the createUser (a race): a login exists — nothing was made here
+    if (alreadyThere(error)) throw new TeamRefusal(TEAM_COPY.loginExists, 409);
+    throw authRefusal(error, "the login was not made");
+  }
+  const raw = data?.user?.id;
+  if (typeof raw !== "string" || !raw) throw new Error("login make: no login came back");
+  const id = raw.toLowerCase();
+  try {
+    const username = await finishProfile(admin, id, id, { email, displayName });
+    await sendMail({ to: email, ...accessEmail({ brand: BRAND, name: displayName, email, password: secret, loginUrl: `${appUrl.replace(/\/+$/, "")}/login` }) });
+    return { id, username };
+  } catch (e) {
+    await undoLogin(admin, id);
+    throw afterUndo(e);
+  }
+}
+
+/** EM2 → EM3 — POST /api/account/members' store: the SEAT for a login that ALREADY exists (EM3, Daniel 2026-11-05: "we can
+ *  only add team as team once they already exists or otherwise it wont make a team member"). `accountId` = the TEAM (the
+ *  route refuses a personal account first); `by` = the person adding (added_by); `appUrl` = where the email's buttons land
  *  (`<appUrl>/login`, `<appUrl>/login?view=forgot`).
  *    FIRST: no sending key (mailReady false)  → TeamRefusal 503 mailNotSetUp, nothing read or written
- *    no login with this address              → firstPassword() → auth.admin.createUser({ email, password, email_confirm:
- *                                               true, user_metadata: { display_name, first_password: true } }) → the seat →
- *                                               the profile (finishProfile) → accessEmail sent → "new". Anything after the
- *                                               createUser fails → undone: the seat, the profile, the login (each failure
- *                                               logged) → a failed send answers 502 mailFailed
- *    a login that exists, UNCONFIRMED         → (an EM1 invite never finished) the same, with updateUserById(id, { password,
- *                                               email_confirm: true, user_metadata }) in place of createUser; a failure
- *                                               after it puts the seat back as it was (the login stays — it was theirs) → "new"
- *    a login that exists, confirmed           → a live seat on this team → 409 alreadyOnTeam, nothing written or sent; else
- *                                               the seat (a removed one comes back) → teamEmail (the team's name, the login,
- *                                               the Forgot link) → "existing"; a failed send puts the seat back as it was.
- *                                               Its password and metadata are NEVER touched.
- *  The first password lives in this call and the email only: never in the answer, never in a log line. → the id + the path. */
+ *    no login with this address              → TeamRefusal 404 noLogin — nothing written, nothing sent (logins are made
+ *                                               internally — makeLogin)
+ *    a login, confirmed OR not               → a live seat on this team → 409 alreadyOnTeam, nothing written or sent; else
+ *    (an unconfirmed one can still use          the seat (a removed one comes back) → teamEmail (the team's name, the login,
+ *    Forgot — its link confirms it)             the Forgot link) → "existing"; a failed send puts the seat back as it was →
+ *                                               502 mailFailed. The login — its password, metadata, profile — is NEVER touched.
+ *  → the id + the path ("existing", the only one now — the answer keeps the field). */
 export async function addByEmail(
   admin: SupabaseClient,
   accountId: string,
   input: InviteInput,
   appUrl: string,
   by: string = accountId,
-): Promise<{ id: string; added: "new" | "existing" }> {
+): Promise<{ id: string; added: "existing" }> {
   if (!mailReady()) throw new TeamRefusal(TEAM_COPY.mailNotSetUp, 503);
   const base = appUrl.replace(/\/+$/, "");
-  const loginUrl = `${base}/login`;
-  const meta = { display_name: input.displayName, first_password: true };
-  let person = await authUserByEmail(admin, input.email);
-
-  if (!person) {
-    const secret = firstPassword();
-    const { data, error } = await admin.auth.admin.createUser({ email: input.email, password: secret, email_confirm: true, user_metadata: meta });
-    if (!error) {
-      const raw = data?.user?.id;
-      if (typeof raw !== "string" || !raw) throw new Error("team add: no login came back");
-      const id = raw.toLowerCase();
-      try {
-        await writeSeat(admin, accountId, id, input, by);
-        await finishProfile(admin, accountId, id, input);
-        await sendMail({ to: input.email, ...accessEmail({ brand: BRAND, name: input.displayName, email: input.email, password: secret, loginUrl }) });
-      } catch (e) {
-        await undoNewLogin(admin, accountId, id);
-        throw afterUndo(e);
-      }
-      return { id, added: "new" };
-    }
-    if (!alreadyThere(error)) throw authRefusal(error, "the login was not made");
-    // made between the listing and the createUser (a race): listed again, then as a login that exists
-    person = await authUserByEmail(admin, input.email);
-    if (!person) throw new Error("team add: the address exists but its login was not found");
-  }
-
-  const before = await seatBefore(admin, accountId, person.id);
-
-  if (!person.confirmed) {
-    const secret = firstPassword();
-    const { error } = await admin.auth.admin.updateUserById(person.id, { password: secret, email_confirm: true, user_metadata: meta });
-    if (error) throw authRefusal(error, "the login was not updated");
-    try {
-      await writeSeat(admin, accountId, person.id, input, by);
-      await finishProfile(admin, accountId, person.id, input);
-      await sendMail({ to: input.email, ...accessEmail({ brand: BRAND, name: input.displayName, email: input.email, password: secret, loginUrl }) });
-    } catch (e) {
-      await undoSeat(admin, accountId, person.id, before);
-      throw afterUndo(e);
-    }
-    return { id: person.id, added: "new" };
-  }
-
+  const id = await authUserByEmail(admin, input.email);
+  if (!id) throw new TeamRefusal(TEAM_COPY.noLogin, 404);
+  const before = await seatBefore(admin, accountId, id);
   if (before && !before.removed_at) throw new TeamRefusal(TEAM_COPY.alreadyOnTeam, 409);
   const teamName = (await accountNamesOf(admin, [accountId])).get(accountId) ?? TEAM_COPY.unnamedTeam;
-  await writeSeat(admin, accountId, person.id, input, by);
+  await writeSeat(admin, accountId, id, input, by);
   try {
-    await sendMail({ to: input.email, ...teamEmail({ brand: BRAND, name: input.displayName, email: input.email, teamName, loginUrl, forgotUrl: `${base}/login?view=forgot` }) });
+    await sendMail({ to: input.email, ...teamEmail({ brand: BRAND, name: input.displayName, email: input.email, teamName, loginUrl: `${base}/login`, forgotUrl: `${base}/login?view=forgot` }) });
   } catch (e) {
-    await undoSeat(admin, accountId, person.id, before);
+    await undoSeat(admin, accountId, id, before);
     throw afterUndo(e);
   }
-  return { id: person.id, added: "existing" };
+  return { id, added: "existing" };
 }
 
 /** a live seat of the account, owner or member (none, or removed → 404 notMember) */

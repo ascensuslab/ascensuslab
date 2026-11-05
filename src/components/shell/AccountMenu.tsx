@@ -78,9 +78,10 @@ export type MenuViewProps = {
   onSignOut?: () => void;
   onClose?: () => void;
   menuRef?: Ref<HTMLDivElement>;
-  /** TM1: team mode's identity — "<person> · <account>" and the role (null / absent = an individual account: the name and
+  /** TM1: team mode's identity — "<person> · <account>" and the role, + `tag` "TEAM" while acting in a team (2026-11-05 — a small
+   *  pill after the line) (null / absent = an individual account: the name and
    *  the e-mail as before) */
-  team?: { line: string; role: string } | null;
+  team?: { line: string; role: string; tag?: string } | null;
   /** TM1e: the switch rows (team.ts switchRowsOf — one per OTHER workspace); empty / absent = none (a solo person) */
   switches?: readonly SwitchRow[];
   /** TM1e: a switch row clicked → its `to` ("personal" or the team's id) */
@@ -113,7 +114,10 @@ function MenuBody({ name, email, team = null, switches = [], onSwitch, switching
       <div className="who">
         <span className="av" aria-hidden>{initialOf(name)}</span>
         <div className="id">
-          <b data-team-line={team ? "" : undefined}>{team ? team.line : name}</b>
+          <b data-team-line={team ? "" : undefined}>
+            {team ? team.line : name}
+            {team?.tag ? <i className="tag" data-team-tag>{team.tag}</i> : null}
+          </b>
           {team ? <span data-team-role>{team.role}</span> : email && email !== name && <span>{email}</span>}
         </div>
       </div>

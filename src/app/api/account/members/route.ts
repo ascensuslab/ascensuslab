@@ -9,16 +9,17 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // The account's members (TM1, 2026-11-04 — docs/TEAM.md "The Members page"; the Members box on Costs, /credits#members).
 // OWNER ONLY: a member gets 403 { error: "Only the account's owner manages its members." }. Session auth (requireActiveUser —
 // `user.id` is the account, `user.actorId` the signed-in person, `user.role` theirs). EM1 / EM2 (2026-11-05): POST ADDS by
-// email — the app emails the person itself (teamStore.addByEmail → lib/mail.ts; docs/TEAM.md "Emails (EM1, EM2)").
+// email — the app emails the person itself (teamStore.addByEmail → lib/mail.ts; docs/TEAM.md "Emails (EM1, EM2, EM3)").
+// EM3 (2026-11-05): POST seats a login that ALREADY exists; logins are made internally (teamStore.makeLogin — `npm run
+// login:make`, docs/TEAM.md "Making a login"), never here.
 //   GET                                                    → { members, defaultCapUsd } (members: MemberView — today's spend
 //                                                            per person, memberSpendToday; a figure that cannot be read = 0)
-//   POST   { email, display_name, role, daily_cap_usd? }   → { added: "new" | "existing", members, defaultCapUsd }
+//   POST   { email, display_name, role, daily_cap_usd? }   → { added: "existing", members, defaultCapUsd }
 //            only INSIDE A TEAM (the person acting for another account): a personal account → 403 inviteFromTeam;
 //            400 in words for a bad email / name / role / cap; then teamStore.addByEmail: no sending key → 503 mailNotSetUp
-//            (nothing written); a new address → a login + the seat + the profile + the access email (mailTemplates
-//            accessEmail); a login that signs in already → the seat + the "you're on the team" email; already on the team →
-//            409; the email not sent → 502 mailFailed (the writes undone). No credential in the answer or the logs (only
-//            the email carries it — MemberAddedAnswer).
+//            (nothing written); no login with that email → 404 noLogin (nothing written or sent); a login (confirmed or
+//            not) → the seat + the "you're on the team" email (the login never touched); already on the team → 409; the
+//            email not sent → 502 mailFailed (the seat put back). No credential anywhere (MemberAddedAnswer).
 //   PATCH  { id, daily_cap_usd }                           → { members, defaultCapUsd }            (not a member → 404)
 //   DELETE { id }                                          → { members, defaultCapUsd }            (soft: removed_at; they
 //                                                            fall back to their personal account — the login is never

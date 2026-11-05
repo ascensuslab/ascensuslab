@@ -1,4 +1,13 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-11-05 08:2xZ — EM3: accounts are made internally; the team box seats EXISTING logins only; the TEAM tag in the account menu (BACKEND)
+_Daniel (~07:50Z): "ok can we instead make accounts internally for now and then we can only add team as team once they already exists … or it will
+only add if they accepts" → "lets just leave out accepting for now but we should add it later" (parked in `docs/TO_IMPLEMENT.md`); 08:0xZ: "just add
+like Ascensus Lab [TEAM]". A login is made internally — `npm run login:make -- --email <email> --name "<name>"` (`teamStore.makeLogin`: the login
+with a first password, the profile on the person's own account, "Your Ascensus Lab login" through Resend; the first sign-in → "Choose your
+password" as EM2); the Members box ("Add to the team") seats a login that already exists — an unknown email → 404 "No login with that email yet",
+nothing made or sent; a live seat → 409; the seat + "You're on <team>". The account menu shows a TEAM pill after the identity line while acting
+in a team. tsc 0 · lint 0 · team 202 · hardening 90 · login:ui 71 · shell 127 · 92 tools · wan 7/7 · build clean · walk 26/26 (the refusal, the
+script, the real emails, the first sign-in, the seat, an owner seat removed, the phone; 0 console errors). Log: `docs/changes/2026-11-05-internal-accounts-em3.md`._
 ## 2026-11-05 07:4xZ — LIVE = 640f3e5 (EM2; run 41988231649 green — Vercel; etag flipped 07:38:35Z; check 7/7; the walk 32/32 on the live site: the real emails to Resend's blackhole, the first password signs in, the "Choose your password" email, the existing path, an owner seat removed; the test seat and login removed). `supabase/team-2026-11/08-admin-content-into-the-team.sql` APPLIED 07:42:44Z (Daniel: "put just all characters + saved + library from admin to there" → "apply"): admin's characters (+ assets, agency names, outfit picks), Saved (folders, 1 633 items + the 7 generations the saved outputs point at) and Library (342 pictures) into the team; admin keeps its 4 002 other generations.
 ## 2026-11-05 02:4xZ — EM2: the first password — Add a member makes the login, emails login + first password, the first sign-in sends "choose your password" (BACKEND)
 _Daniel (~01:50Z): "we make the account internally with their email and then they recieve an email that they have access with a premade password and

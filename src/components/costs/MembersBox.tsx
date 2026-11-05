@@ -5,14 +5,16 @@
 // useTeam().role is owner — TM1c: an owner SEAT too); /credits#members scrolls to it. Daniel's decisions: one login per person;
 // Owner + Member; a per-member daily cap on the team's keys. TM1d (2026-11-04 evening, Daniel: "i still see the add a member thing,
 // that shouldnt be a thing, why is there a password too? adding members shoudl only be possible internally for now"): no Add
-// form, no password anywhere. EM1 (2026-11-05): add by email. EM2 (2026-11-05): "Add a member" — the SERVER makes the login
-// and emails the person their login + a first password (no password field here either; the box never sees one).
+// form, no password anywhere. EM1 (2026-11-05): add by email. EM2 (2026-11-05): the server made a new login and emailed it.
+// EM3 (2026-11-05 — Daniel: "make accounts internally for now and then we can only add team as team once they already
+// exists"): "Add to the team" seats a login that ALREADY exists; logins are made internally (`npm run login:make`). No
+// password field here either; the box never sees one.
 //   the list        each person: name · username · Owner / Member · today's spend · the cap (members) · added on —
 //                   removed ones last, dimmed
-//   Add a member    Email · Name · Role (Owner / Member) · Daily cap (members) → POST /api/account/members { email,
-//                   display_name, role, daily_cap_usd? } → a toast: "<name> added — their login and first password are on
-//                   their way" (a new address) or "<name> added — the email is on its way" (a login that exists); refusals
-//                   in words under the form (a bad field, already on the team, email not set up / not sent)
+//   Add to the team Email · Name · Role (Owner / Member) · Daily cap (members) → POST /api/account/members { email,
+//                   display_name, role, daily_cap_usd? } → the toast "<name> added — the email is on its way"; refusals in
+//                   words under the form (a bad field, no login with that email yet, already on the team, email not set
+//                   up / not sent)
 //   Set cap         a live MEMBER: an inline amount + Save → PATCH { id, daily_cap_usd }
 //   Remove          EM2: every live seat, owner or member, except the account's self row and your own — a confirm, then
 //                   DELETE { id } (soft: they fall back to their personal account — the login stays on; what they made in
@@ -36,8 +38,8 @@ export const MEMBERS_ANCHOR = "members";
 /** EM1: the Add form's fields as typed */
 export type InviteForm = { email: string; display_name: string; role: TeamRole; daily_cap_usd: string };
 export const EMPTY_INVITE: InviteForm = { email: "", display_name: "", role: "member", daily_cap_usd: String(MEMBER_CAP_DEFAULT_USD) };
-/** POST's answer (EM2: MemberAddedAnswer — which path the add took) */
-type InviteAnswer = MembersAnswer & { added?: "new" | "existing" };
+/** POST's answer (EM2: MemberAddedAnswer — which path the add took; EM3: "existing", the only one) */
+type InviteAnswer = MembersAnswer & { added?: "existing" };
 
 /** "4 November 2026" */
 const dateOf = (iso: string): string => {
@@ -93,7 +95,8 @@ export function useMembersBox(): MembersBoxState & MembersBoxActions {
       return a;
     } catch (e) {
       const words = e instanceof Error ? e.message : String(e);
-      // the add's refusal sits under its form (the field, already on the team, email not set up / not sent); the rest toast
+      // the add's refusal sits under its form (the field, no login yet, already on the team, email not set up / not sent);
+      // the rest toast
       if (method === "POST") setFormError(words);
       else toast({ title: TEAM_COPY.couldNot, detail: words });
       return null;
@@ -130,7 +133,7 @@ export function useMembersBox(): MembersBoxState & MembersBoxActions {
         if (!a) return;
         setFormState(null);
         setFormError(null);
-        toast({ kind: "ok", title: a.added === "existing" ? TEAM_COPY.invitedExisting1(displayName) : TEAM_COPY.invited1(displayName) });
+        toast({ kind: "ok", title: TEAM_COPY.invited1(displayName) });
       })();
     },
     editCap: (id, value) => setCapEdit({ id, value }),

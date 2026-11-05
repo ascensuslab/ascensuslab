@@ -203,6 +203,11 @@ const tabsOf = (html: string) =>
     /<b data-team-line="">Daniel · Ascensus Lab<\/b><span data-team-role="true">Owner<\/span><\/div><\/div><div class="ws" role="group" aria-label="Switch account"><button type="button" data-switch-to="personal">Daniel · personal<\/button><\/div><a class="spend"/.test(inTeam),
     text(inTeam).startsWith("DDaniel · Ascensus LabOwnerDaniel · personalThis week"),
   ], [true, true]);
+  const tagged = render("menu in the team, the TEAM tag (2026-11-05)", MenuView, { ...me, team: { line: "Daniel · Ascensus Lab", role: "Owner", tag: "TEAM" }, switches: [{ to: "personal", label: "Daniel · personal" }] });
+  check("menu: acting in a team → the TEAM pill right after the line, inside the <b> (Daniel: \"Ascensus Lab [TEAM]\"); none without the tag", [
+    /<b data-team-line="">Daniel · Ascensus Lab<i class="tag" data-team-tag="true">TEAM<\/i><\/b><span data-team-role="true">Owner<\/span>/.test(tagged),
+    count(inTeam, "data-team-tag"), count(menu, "data-team-tag"),
+  ], [true, 0, 0]);
   const soloEmpty = render("menu solo, empty switches (TM1e)", MenuView, { ...me, switches: [] });
   check("menu (TM1e): a solo person (no switches, or an empty list) → no row, no group", [count(menu, "data-switch-to"), count(menu, 'class="ws"'), count(nokey, 'class="ws"'), count(soloEmpty, 'class="ws"')], [0, 0, 0, 0]);
   const busy = render("menu switching (TM1e)", MenuView, { ...me, switches: [{ to: TEAM_ID, label: "Ascensus Lab · team" }, { to: "personal", label: "Daniel · personal" }], switching: TEAM_ID });

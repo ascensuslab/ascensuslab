@@ -6,7 +6,7 @@
 //                 chooses their own password through the link Supabase sends on their first sign-in
 //   teamEmail     a login that already signs in: "You're on the team" — the team's name, the login, no password; the
 //                 Forgot link
-// mail.ts sends them (teamStore.addByEmail).
+// mail.ts sends them (EM3: teamStore.makeLogin the first — `npm run login:make`; teamStore.addByEmail the second).
 
 /** what the templates need of the brand (BRAND: the name, the app's final host) */
 export type MailBrand = { name: string; appUrl: string };
@@ -67,7 +67,7 @@ function credentials(email: string, password: string): string {
 
 const footerText = (brand: MailBrand) => `—\n${brand.name} · ${hostOf(brand.appUrl)}`;
 
-/** the "your login + first password" email — a login made for the person (teamStore.addByEmail's new path) */
+/** the "your login + first password" email — a login made for the person (EM3: teamStore.makeLogin, run internally) */
 export function accessEmail(p: { brand: MailBrand; name: string; email: string; password: string; loginUrl: string }): Written {
   const title = "You have access";
   const html = frame(
@@ -97,7 +97,7 @@ export function accessEmail(p: { brand: MailBrand; name: string; email: string; 
   return { subject: oneLine(`Your ${p.brand.name} login`), html, text };
 }
 
-/** the "you're on the team" email — a login that already signs in got a seat (addByEmail's existing path); no password */
+/** the "you're on the team" email — a login that already exists got a seat (teamStore.addByEmail — the box); no password */
 export function teamEmail(p: { brand: MailBrand; name: string; email: string; teamName: string; loginUrl: string; forgotUrl: string }): Written {
   const title = "You're on the team";
   const html = frame(

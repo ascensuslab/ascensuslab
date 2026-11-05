@@ -134,6 +134,9 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
   align-items:center;justify-content:center;font-weight:700}
 .hl-menu .id{display:flex;flex-direction:column;gap:1px;min-width:0}
 .hl-menu .id b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the TEAM tag after the account name while acting in a team (2026-11-05: "Ascensus Lab [TEAM]") */
+.hl-menu .id b .tag{display:inline-block;margin-left:6px;padding:0 5px;border-radius:4px;font-size:9.5px;line-height:15px;font-weight:600;font-style:normal;
+  letter-spacing:.08em;text-transform:uppercase;color:var(--m-mute);box-shadow:inset 0 0 0 1px var(--m-edge-2);vertical-align:1px}
 .hl-menu .id span{font-size:12px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hl-menu a.spend{height:38px;padding:0 10px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;
   gap:8px;text-decoration:none;color:var(--m-ink)}

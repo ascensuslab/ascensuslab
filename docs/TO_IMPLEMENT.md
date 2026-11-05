@@ -1,5 +1,9 @@
 # To Implement — parked features (designs ready, build on Daniel's go)
 
+## Parked 2026-11-05 — the team seat's accept step (EM3, `docs/TEAM.md` "The Members page")
+- **An accept step for a team seat** (pending invites + a page) — Daniel 2026-11-05: "or it will only add if they accepts". EM3 seats
+  a login that already exists at once ("You're on <team>"); logins are made internally (`npm run login:make`).
+
 ## Parked 2026-11-01 — TH3, the new Trend Hub edit surfaces (TH2's follow-ups, `docs/TRENDING.md` "Trend Hub both ways (TH2)")
 - **TH3 — the edit surfaces**, designed with the features session on top of TH2's writer `POST /api/trending/hub` (the allow-list
   already takes every call of the agency's contract §2 — `docs/changes/2026-11-01-trend-hub-two-way.md`): add a trend by link
