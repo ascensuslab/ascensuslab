@@ -1,12 +1,17 @@
-// Sign in / Create account (slice U7, 2026-10-12; Daniel 2026-10-13: "the signup should just have email/password fields,
-// not an email-me-a-sign-in-link thing, looks confusing" — the link path is gone from the UI): the strings, the error
-// lines and the small pure rules of the flow. Spec: design/handoff-agent-2026-10-12/CHANGES.md §3 + the phone
-// package's CHANGES §4 "Sign in", less the link. The error lines are the slice's wording (u7 NOTES.md; "Invite only."
+// Sign in · Forgot password · Welcome · Reset (slice U7, 2026-10-12; Daniel 2026-10-13: "the signup should just have
+// email/password fields, not an email-me-a-sign-in-link thing, looks confusing" — the link path is gone from the UI): the
+// strings, the error lines and the small pure rules of the flow. Spec: design/handoff-agent-2026-10-12/CHANGES.md §3 + the
+// phone package's CHANGES §4 "Sign in", less the link. The error lines are the slice's wording (u7 NOTES.md; "Invite only."
 // verbatim from the brief). No React here: the login golden reads it as is.
+// EM1 (2026-11-05 — docs/TEAM.md "Emails (EM1)"): Supabase Auth sends every email (over Resend's SMTP); U7's invite-code
+// view ("Create your account") is gone — people join by an emailed invite from a team's Members box, land on /welcome to set
+// a password; /login has "Forgot your password?" (the recovery email → /reset). /auth/confirm takes an emailed link whose
+// session rides in the #fragment (an invite, the Members box's sign-in link — the implicit flow).
 
 import { BRAND } from "@/lib/brand";
 
-export type AuthView = "signin" | "invite";
+/** the two views of /login (`/login`, `/login?view=forgot`) */
+export type AuthView = "signin" | "forgot";
 
 export const AUTH_COPY = {
   wordmark: BRAND.name, // BR1: the brand's name
@@ -18,21 +23,47 @@ export const AUTH_COPY = {
     passwordLabel: "Password",
     passwordPlaceholder: "Password",
     button: "Sign in",
-    switchText: "Have an invite?",
-    switchButton: "Create your account",
+    /** EM1: under the password field */
+    forgot: "Forgot your password?",
   },
-  invite: {
-    title: "Create your account",
-    sub: "You need an invite code.",
-    codeLabel: "Invite code",
-    codePlaceholder: "From your invite email",
+  /** EM1: /login?view=forgot — resetPasswordForEmail, then the neutral line (a name@<client domain> login has no mailbox:
+   *  the line says nothing different) */
+  forgot: {
+    title: "Forgot your password?",
+    sub: "We email you a link to set a new one.",
     emailLabel: "Email",
     emailPlaceholder: "you@example.com",
-    passwordLabel: "Password",
-    passwordPlaceholder: "Password",
-    create: "Create account",
-    switchText: "Already have an account?",
+    button: "Send the link",
+    sent: "If that login has a mailbox, the email is on its way.",
+    switchText: "Remembered it?",
     switchButton: "Sign in",
+  },
+  /** EM1: /welcome — an invited person, signed in by the invite's link: the name (the invite's) and a password */
+  welcome: {
+    title: `Welcome to ${BRAND.name}`,
+    sub: "Set a password to sign in with next time.",
+    nameLabel: "Your name",
+    namePlaceholder: "Your name",
+    passwordLabel: "Password",
+    repeatLabel: "Repeat the password",
+    passwordPlaceholder: "At least 6 characters",
+    button: "Save and continue",
+    later: "Later",
+  },
+  /** EM1: /reset — signed in by the recovery link: a new password */
+  reset: {
+    title: "Set a new password",
+    sub: "For this login.",
+    subFor: (email: string) => `For ${email}.`,
+    passwordLabel: "New password",
+    repeatLabel: "Repeat the password",
+    passwordPlaceholder: "At least 6 characters",
+    button: "Save the password",
+  },
+  /** EM1: /auth/confirm — the moment between the emailed link and the page it opens */
+  confirm: {
+    title: "Signing you in",
+    sub: "One moment.",
   },
 } as const;
 
@@ -40,25 +71,30 @@ export const AUTH_COPY = {
 export const AUTH_ERRORS = {
   /** a password that does not match — the auth service does not say whether the email exists, so neither do we */
   wrongPassword: "Wrong email or password.",
-  /** an account the service will not make (no invite) */
+  /** an account the service will not make (sign-ups are off) */
   inviteOnly: "Invite only.",
-  inviteInvalid: "That invite code is not valid or was already used.",
-  emailTaken: "That email already has an account. Sign in instead.",
-  /** a landing from the callback (an admin-sent link that expired) — the UI sends no links itself */
-  linkExpired: "That link has expired or was already used. Sign in with your password.",
+  /** a landing from the callback (an emailed link that expired or was used) — EM1: a new link is the way back */
+  linkExpired: "That link has expired or was already used. Sign in, or ask for a new link.",
   deactivated: "This account is deactivated — ask your admin to restore it.",
   needEmail: "Enter your email.",
   badEmail: "Enter a valid email.",
   needPassword: "Enter your password.",
-  needCode: "Enter your invite code.",
   shortPassword: "Use at least 6 characters.",
   tooMany: "Too many tries. Wait a minute, then try again.",
   offline: "Could not reach the server. Try again.",
+  // EM1: /welcome and /reset
+  needName: "Enter your name.",
+  badName: "Your name is 1–40 characters.",
+  mismatch: "The two passwords differ.",
+  samePassword: "Use a password different from the old one.",
 } as const;
 
 /** Where an error line sits: under which field. */
-export type AuthField = "email" | "password" | "code" | "inviteEmail" | "invitePassword";
+export type AuthField = "email" | "password" | "name" | "newPassword" | "repeatPassword";
 export type AuthErrors = Partial<Record<AuthField, string>>;
+
+/** the request a line came from: sign in · the recovery email · /welcome · /reset */
+export type AuthPath = "password" | "forgot" | "welcome" | "reset";
 
 /** The minimum password length the auth service accepts (the project's create_client helper and the service default). */
 export const MIN_PASSWORD = 6;
@@ -78,8 +114,7 @@ export function authErrorLine(err: AuthFailure): string {
   if (code === "invalid_credentials" || /invalid login credentials/i.test(msg)) return AUTH_ERRORS.wrongPassword;
   if (code === "otp_disabled" || code === "signup_disabled" || code === "user_not_found" || /signups not allowed/i.test(msg))
     return AUTH_ERRORS.inviteOnly;
-  if (code === "email_exists" || code === "user_already_exists" || /already (been )?registered/i.test(msg)) return AUTH_ERRORS.emailTaken;
-  if (code === "invite") return AUTH_ERRORS.inviteInvalid;
+  if (code === "same_password") return AUTH_ERRORS.samePassword;
   if (code === "email_address_invalid" || (code === "validation_failed" && /email/i.test(msg))) return AUTH_ERRORS.badEmail;
   if (code === "weak_password") return AUTH_ERRORS.shortPassword;
   if (code.startsWith("over_") || err.status === 429 || /only request this after/i.test(msg)) return AUTH_ERRORS.tooMany;
@@ -90,16 +125,17 @@ export function authErrorLine(err: AuthFailure): string {
 }
 
 /** The field an error line belongs under, per path. */
-export function errorField(path: "password" | "invite", line: string): AuthField {
+export function errorField(path: AuthPath, line: string): AuthField {
   if (path === "password") return line === AUTH_ERRORS.wrongPassword || line === AUTH_ERRORS.needPassword ? "password" : "email";
-  if (line === AUTH_ERRORS.inviteInvalid || line === AUTH_ERRORS.needCode) return "code";
-  if (line === AUTH_ERRORS.shortPassword || line === AUTH_ERRORS.needPassword) return "invitePassword";
-  return "inviteEmail";
+  if (path === "forgot") return "email";
+  if (line === AUTH_ERRORS.needName || line === AUTH_ERRORS.badName) return "name";
+  if (line === AUTH_ERRORS.mismatch) return "repeatPassword";
+  return "newPassword";
 }
 
-/** The view a URL asks for (u7 BRIEF §4: `/login`, `/login?view=invite`). */
+/** The view a URL asks for (`/login`, EM1: `/login?view=forgot`; U7's `?view=invite` is gone → sign in). */
 export function viewFromParam(v: string | null | undefined): AuthView {
-  return v === "invite" ? "invite" : "signin";
+  return v === "forgot" ? "forgot" : "signin";
 }
 
 /** The line a landing on /login carries: the callback's `?error=link` (an expired or used link — u7 BRIEF §3), the
@@ -125,4 +161,49 @@ export function safeNext(next: string | null | undefined): string {
  *  username is allowed on the password path — usernames sign in as <name>@clients.realstagram.ai (lib/auth.ts). */
 export function looksLikeEmail(v: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+}
+
+/** EM1: a new password (/welcome, /reset), checked before the round trip (the service checks again) — the line, or null */
+export function newPasswordLine(password: string, repeat: string): string | null {
+  if (!password) return AUTH_ERRORS.needPassword;
+  if (password.length < MIN_PASSWORD) return AUTH_ERRORS.shortPassword;
+  if (password !== repeat) return AUTH_ERRORS.mismatch;
+  return null;
+}
+
+/** EM1: the name on /welcome, folded — 1–40 characters (the team's rule) — or the line */
+export function welcomeNameOf(raw: string): { name: string } | { line: string } {
+  const name = raw.replace(/\s+/g, " ").trim();
+  if (!name) return { line: AUTH_ERRORS.needName };
+  if (name.length > 40) return { line: AUTH_ERRORS.badName };
+  return { name };
+}
+
+/** EM1: where an emailed link lands when nothing else says, by the service's `type`: an invite → /welcome (set a
+ *  password), a recovery → /reset, anything else (a sign-in link) → the Feed */
+export function landingNextOf(type: string | null | undefined): string {
+  if (type === "invite") return "/welcome";
+  if (type === "recovery") return "/reset";
+  return "/feed";
+}
+
+/** EM1: /auth/confirm's decision on the address it opened with. The implicit flow (an invite, the Members box's sign-in
+ *  link) puts the session in the #fragment, which the server never sees — /auth/callback sends the browser here and the
+ *  fragment rides along. The tokens → set the session, then `next` (same-site; none → by the link's type); an error in
+ *  the fragment, or no tokens → /login?error=link (its line). */
+export type HashLanding = { go: string } | { tokens: { access_token: string; refresh_token: string }; next: string };
+export function hashLanding(hash: string, next: string | null | undefined): HashLanding {
+  const h = new URLSearchParams(hash.replace(/^#/, ""));
+  if (h.get("error") || h.get("error_code") || h.get("error_description")) return { go: "/login?error=link" };
+  const access_token = h.get("access_token") ?? "";
+  const refresh_token = h.get("refresh_token") ?? "";
+  if (!access_token || !refresh_token) return { go: "/login?error=link" };
+  return { tokens: { access_token, refresh_token }, next: next ? safeNext(next) : landingNextOf(h.get("type")) };
+}
+
+/** EM1: a session in the #fragment that reached /login (the service fell back to the site URL — a redirect not on its
+ *  list) → /auth/confirm with the fragment; else null */
+export function strayLandingOf(hash: string): string | null {
+  const h = new URLSearchParams(hash.replace(/^#/, ""));
+  return h.get("access_token") && h.get("refresh_token") ? `/auth/confirm${hash.startsWith("#") ? hash : `#${hash}`}` : null;
 }

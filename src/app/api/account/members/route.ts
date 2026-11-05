@@ -1,21 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
-import { failed, requireActiveUser } from "@/lib/apiRoute";
+import { failed, forgetSession, requireActiveUser, sessionAdmin } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { memberSpendToday } from "@/lib/memberCap";
-import { MEMBER_CAP_DEFAULT_USD, TEAM_COPY, readCapValue, type MembersAnswer, type MemberView } from "@/lib/team";
-import { TeamNotSetUp, TeamRefusal, listMembers, removeMember, setMemberCap } from "@/lib/teamStore";
+import { MEMBER_CAP_DEFAULT_USD, TEAM_COPY, readCapValue, readInviteInput, type MembersAnswer, type MemberView } from "@/lib/team";
+import { TeamNotSetUp, TeamRefusal, inviteAnon, inviteMember, listMembers, removeMember, setMemberCap } from "@/lib/teamStore";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // The account's members (TM1, 2026-11-04 — docs/TEAM.md "The Members page"; the Members box on Costs, /credits#members).
 // OWNER ONLY: a member gets 403 { error: "Only the account's owner manages its members." }. Session auth (requireActiveUser —
-// `user.id` is the account, `user.actorId` the signed-in person, `user.role` theirs). TM1d (2026-11-04): there is no Add — POST answers 403 in words (members are made internally, by SQL on Daniel's word).
-// (phase-by, security definer — the login's hash is made in the database) and never stored, logged or answered.
+// `user.id` is the account, `user.actorId` the signed-in person, `user.role` theirs). EM1 (2026-11-05): POST is the INVITE by
+// email — Supabase Auth sends the email (over Resend's SMTP, Fable's config); the route sends no mail itself.
 //   GET                                                    → { members, defaultCapUsd } (members: MemberView — today's spend
 //                                                            per person, memberSpendToday; a figure that cannot be read = 0)
-//   POST   (any body)                                → 403 { error: addInternal }   TM1d: members are added internally
+//   POST   { email, display_name, role, daily_cap_usd? }   → { invited: "new" | "existing", members, defaultCapUsd }
+//            only INSIDE A TEAM (the person acting for another account): a personal account → 403 inviteFromTeam;
+//            a new address → inviteUserByEmail + the seat + the profile (the link lands on /welcome); a login that exists →
+//            the seat + a sign-in link (signInWithOtp) — teamStore.inviteMember; 400 in words for a bad email / name /
+//            role / cap; already on the team → 409; Supabase's email rate limit → 429 tooManyInvites
 //   PATCH  { id, daily_cap_usd }                           → { members, defaultCapUsd }            (not a member → 404)
-//   DELETE { id }                                          → { members, defaultCapUsd }            (soft: removed_at + the
-//                                                            login off; what they made stays, signed)
+//   DELETE { id }                                          → { members, defaultCapUsd }            (soft: removed_at; they
+//                                                            fall back to their personal account — the login is never
+//                                                            switched off; what they made in the team stays, signed)
 // phase-by not applied → GET 200 { members: [], notSetUp } (the box shows the words); the writes 503 with the same words.
 
 export const dynamic = "force-dynamic";
@@ -35,12 +40,13 @@ function refusal(err: unknown): NextResponse {
   return failed(err);
 }
 
-/** the gate: a session, and an OWNER of the account — the account itself or an owner seat (TM1c; a member → 403 in words) */
-async function owner(): Promise<{ accountId: string; refused: null } | { accountId: null; refused: NextResponse }> {
+/** the gate: a session, and an OWNER of the account — the account itself or an owner seat (TM1c; a member → 403 in words).
+ *  `actorId` = the signed-in person (EM1: the inviter; = accountId in a personal account) */
+async function owner(): Promise<{ accountId: string; actorId: string; refused: null } | { accountId: null; actorId: null; refused: NextResponse }> {
   const { user, refusal } = await requireActiveUser();
-  if (!user) return { accountId: null, refused: refusal };
-  if (user.role !== "owner") return { accountId: null, refused: answer({ error: TEAM_COPY.notOwner }, 403) };
-  return { accountId: user.id, refused: null };
+  if (!user) return { accountId: null, actorId: null, refused: refusal };
+  if (user.role !== "owner") return { accountId: null, actorId: null, refused: answer({ error: TEAM_COPY.notOwner }, 403) };
+  return { accountId: user.id, actorId: user.actorId, refused: null };
 }
 
 async function state(admin: SupabaseClient, accountId: string): Promise<MembersAnswer> {
@@ -72,13 +78,24 @@ export async function GET() {
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- the body is not read: there is no Add (TM1d)
-export async function POST(_req: NextRequest) {
+export async function POST(req: NextRequest) {
   const o = await owner();
   if (o.refused) return o.refused;
-  // TM1d (2026-11-04, Daniel: "adding members should only be possible internally for now"): no Add in the product — a member is
-  // made by create_member, by SQL on his word (teamStore keeps its add for the day e-mail invites exist)
-  return answer({ error: TEAM_COPY.addInternal }, 403);
+  // EM1: a personal account (the person acting for themself) invites nobody — the team is its own account (TM1e)
+  if (o.accountId === o.actorId) return answer({ error: TEAM_COPY.inviteFromTeam }, 403);
+  const read = readInviteInput(await readBody(req));
+  if ("error" in read) return answer({ error: read.error }, 400);
+  // where the emailed links land: APP_URL in production (the request origin can be the internal deployment URL), else
+  // the request's own origin (as /auth/callback does)
+  const appUrl = process.env.APP_URL?.replace(/\/$/, "") || new URL(req.url).origin;
+  try {
+    const admin = sessionAdmin();
+    const done = await inviteMember(admin, inviteAnon(), o.accountId, read.ok, appUrl, o.actorId);
+    console.info(`members: ${o.actorId} invited ${done.id} to ${o.accountId} (${done.invited})`);
+    return answer({ invited: done.invited, ...(await state(admin, o.accountId)) });
+  } catch (err) {
+    return refusal(err);
+  }
 }
 
 export async function PATCH(req: NextRequest) {
@@ -106,8 +123,10 @@ export async function DELETE(req: NextRequest) {
   if (!id) return answer({ error: "which member? (id)" }, 400);
   if (id === o.accountId) return answer({ error: TEAM_COPY.ownerFixed }, 400);
   try {
-    const admin = createAdminClient();
+    const admin = sessionAdmin();
     await removeMember(admin, o.accountId, id);
+    // EM1 follow-up: their next request on this instance reads the profile again (now their personal account)
+    forgetSession(id);
     console.info(`members: ${o.accountId} removed ${id}`);
     return answer(await state(admin, o.accountId));
   } catch (err) {

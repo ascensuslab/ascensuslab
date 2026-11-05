@@ -1,32 +1,34 @@
-// The sign-in page's markup (slice U7, 2026-10-12; Daniel 2026-10-13: email + password only, no sign-in link): the two
-// views (signin · invite) on the Hairline tokens, desktop (Login.dc.html, shot 11) and phone (P-Login*.dc.html) from one
-// tree — the layout switch is CSS (src/components/auth/auth.css, ≤ 700 px). Pure: every value and handler comes in as a
-// prop (AuthPage holds the state and talks to the auth service), so the login golden renders it to a string.
+// The signed-out pages' markup (slice U7, 2026-10-12; Daniel 2026-10-13: email + password only, no sign-in link) on the
+// Hairline tokens, desktop (Login.dc.html, shot 11) and phone (P-Login*.dc.html) from one tree — the layout switch is CSS
+// (src/components/auth/auth.css, ≤ 700 px). Pure: every value and handler comes in as a prop (AuthPage / PasswordPage /
+// AuthConfirm hold the state and talk to the auth service), so the login golden renders each to a string.
+//   AuthView      /login: signin (+ EM1's "Forgot your password?" under the password field) · forgot (the recovery email)
+//   PasswordView  EM1: /welcome (an invited person: their name + a password, or Later) · /reset (a new password)
+//   ConfirmView   EM1: /auth/confirm (the moment an emailed link's session is set)
+// U7's "Create your account" view (an invite code) is gone (EM1 — people join by an emailed invite).
 //
-// Real forms where the prototype has none (u7 BRIEF §3): sign in is one <form> (Enter in either field signs in), invite
-// is one form. While a request is going its button's text dims and every input locks (readOnly — the look stays), no
-// spinner (BRIEF-COMMON rule 6).
+// Real forms where the prototype has none (u7 BRIEF §3): each view is one <form> (Enter in any field submits). While a
+// request is going its button's text dims and every input locks (readOnly — the look stays), no spinner (BRIEF-COMMON
+// rule 6).
 
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { AUTH_COPY, type AuthErrors, type AuthField, type AuthView as View } from "@/components/auth/authCopy";
 import { AuthAmbient, AuthSplash, AuthWordmark } from "@/components/auth/AuthChrome";
 
-export type AuthBusy = null | "password" | "invite";
+export type AuthBusy = null | "password" | "forgot";
 
 export interface AuthViewProps {
   view: View;
   email: string;
   password: string;
-  code: string;
-  invitePassword: string;
   errors: AuthErrors;
   busy: AuthBusy;
+  /** EM1: the recovery email was asked for (the neutral line shows) */
+  sent?: boolean;
   onEmail?: (v: string) => void;
   onPassword?: (v: string) => void;
-  onCode?: (v: string) => void;
-  onInvitePassword?: (v: string) => void;
   onPasswordSignIn?: () => void;
-  onCreate?: () => void;
+  onForgot?: () => void;
   onView?: (v: View) => void;
 }
 
@@ -44,13 +46,14 @@ function ErrLine({ field, errors }: { field: AuthField; errors: AuthErrors }) {
   );
 }
 
-/** A label wrapping its text and its input (CHANGES §3 "Field"), and the field's error line under it. */
+/** A label wrapping its text and its input (CHANGES §3 "Field"), the field's error line under it, then `after` (EM1: the
+ *  "Forgot your password?" text button under the password field). */
 function Field({
-  field, label, type, value, placeholder, autoComplete, mono, locked, errors, onChange, autoFocus,
+  field, label, type, value, placeholder, autoComplete, locked, errors, onChange, autoFocus, after,
 }: {
   field: AuthField; label: string; type: "email" | "password" | "text"; value: string; placeholder: string;
-  autoComplete: string; mono?: boolean; locked: boolean; errors: AuthErrors; onChange?: (v: string) => void;
-  autoFocus?: boolean;
+  autoComplete: string; locked: boolean; errors: AuthErrors; onChange?: (v: string) => void;
+  autoFocus?: boolean; after?: ReactNode;
 }) {
   const bad = !!errors[field];
   return (
@@ -60,11 +63,10 @@ function Field({
         <input
           type={type}
           name={field}
-          className={mono ? "mono" : undefined}
           value={value}
           placeholder={placeholder}
           autoComplete={autoComplete}
-          autoCapitalize={type === "password" ? undefined : "none"}
+          autoCapitalize={type === "password" ? undefined : field === "name" ? "words" : "none"}
           spellCheck={false}
           readOnly={locked}
           autoFocus={autoFocus}
@@ -74,11 +76,12 @@ function Field({
         />
       </label>
       <ErrLine field={field} errors={errors} />
+      {after}
     </div>
   );
 }
 
-// method="post": a submit before hydration (a slow first load) posts to /login instead of a GET that would put the
+// method="post": a submit before hydration (a slow first load) posts to the page instead of a GET that would put the
 // email — or the password — in the URL; once hydrated, onSubmit prevents it and the page talks to the auth service.
 const submit = (fn?: () => void) => (e: FormEvent) => {
   e.preventDefault();
@@ -116,41 +119,45 @@ function SignIn(p: AuthViewProps) {
           autoComplete="username" locked={locked} errors={p.errors} onChange={p.onEmail} />
         <Field field="password" label={C.signin.passwordLabel} type="password" value={p.password}
           placeholder={C.signin.passwordPlaceholder} autoComplete="current-password" locked={locked} errors={p.errors}
-          onChange={p.onPassword} />
+          onChange={p.onPassword}
+          after={
+            <button type="button" className="hl-auth-lk" onClick={() => p.onView?.("forgot")} aria-disabled={locked || undefined} data-auth-forgot>
+              {C.signin.forgot}
+            </button>
+          } />
         <button type="submit" className={`hl-auth-btn pri${p.busy === "password" ? " busy" : ""}`} aria-disabled={locked || undefined} aria-busy={p.busy === "password" || undefined}>
           {C.signin.button}
         </button>
       </form>
-      <Switch text={C.signin.switchText} button={C.signin.switchButton} onClick={() => p.onView?.("invite")} locked={locked} />
     </>
   );
 }
 
-function Invite(p: AuthViewProps) {
+/** EM1: the recovery email — one field (an email, or a username: it resolves as sign in does), the neutral line once
+ *  asked for, the way back to sign in */
+function Forgot(p: AuthViewProps) {
   const locked = p.busy !== null;
   return (
     <>
-      <Title title={C.invite.title} sub={C.invite.sub} />
-      <form className="hl-auth-form" method="post" noValidate onSubmit={submit(p.onCreate)}>
-        <Field field="code" label={C.invite.codeLabel} type="text" value={p.code} placeholder={C.invite.codePlaceholder}
-          autoComplete="off" mono locked={locked} errors={p.errors} onChange={p.onCode} />
-        <Field field="inviteEmail" label={C.invite.emailLabel} type="email" value={p.email} placeholder={C.invite.emailPlaceholder}
-          autoComplete="email" locked={locked} errors={p.errors} onChange={p.onEmail} />
-        <Field field="invitePassword" label={C.invite.passwordLabel} type="password"
-          value={p.invitePassword} placeholder={C.invite.passwordPlaceholder} autoComplete="new-password" locked={locked}
-          errors={p.errors} onChange={p.onInvitePassword} />
-        <button type="submit" className={`hl-auth-btn pri create${p.busy === "invite" ? " busy" : ""}`} aria-disabled={locked || undefined} aria-busy={p.busy === "invite" || undefined}>
-          {C.invite.create}
+      <Title title={C.forgot.title} sub={C.forgot.sub} />
+      <form className="hl-auth-form" method="post" noValidate onSubmit={submit(p.onForgot)}>
+        <Field field="email" label={C.forgot.emailLabel} type="email" value={p.email} placeholder={C.forgot.emailPlaceholder}
+          autoComplete="username" locked={locked} errors={p.errors} onChange={p.onEmail}
+          after={p.sent ? <p className="hl-auth-ok" role="status" data-auth-sent>{C.forgot.sent}</p> : null} />
+        <button type="submit" className={`hl-auth-btn pri${p.busy === "forgot" ? " busy" : ""}`} aria-disabled={locked || undefined} aria-busy={p.busy === "forgot" || undefined}>
+          {C.forgot.button}
         </button>
       </form>
-      <Switch text={C.invite.switchText} button={C.invite.switchButton} onClick={() => p.onView?.("signin")} locked={locked} />
+      <Switch text={C.forgot.switchText} button={C.forgot.switchButton} onClick={() => p.onView?.("signin")} locked={locked} />
     </>
   );
 }
 
-export default function AuthView(p: AuthViewProps) {
+/** The chrome every signed-out page shares: the ambient, the splash (desktop: the left side; phone: the band on top with
+ *  the wordmark on its faded edge), the glass panel with the wordmark, the column. */
+function AuthFrame({ view, children }: { view: string; children: ReactNode }) {
   return (
-    <div className="hl-auth" data-view={p.view}>
+    <div className="hl-auth" data-view={view}>
       <AuthAmbient />
       <main className="hl-auth-page">
         {/* desktop: the left side; phone: the band on top with the wordmark on its faded edge */}
@@ -165,12 +172,80 @@ export default function AuthView(p: AuthViewProps) {
           <div className="hl-auth-mk-d">
             <AuthWordmark />
           </div>
-          <div className="hl-auth-col">
-            {p.view === "signin" && <SignIn {...p} />}
-            {p.view === "invite" && <Invite {...p} />}
-          </div>
+          <div className="hl-auth-col">{children}</div>
         </section>
       </main>
     </div>
+  );
+}
+
+export default function AuthView(p: AuthViewProps) {
+  return (
+    <AuthFrame view={p.view}>
+      {p.view === "signin" && <SignIn {...p} />}
+      {p.view === "forgot" && <Forgot {...p} />}
+    </AuthFrame>
+  );
+}
+
+// ── EM1: /welcome and /reset ─────────────────────────────────────────────────────────────────────────────────────────
+export interface PasswordViewProps {
+  mode: "welcome" | "reset";
+  /** the signed-in login (the password manager's username; /reset names it) */
+  email: string;
+  /** /welcome: the name, prefilled from the invite */
+  name: string;
+  password: string;
+  repeat: string;
+  errors: AuthErrors;
+  busy: boolean;
+  onName?: (v: string) => void;
+  onPassword?: (v: string) => void;
+  onRepeat?: (v: string) => void;
+  onSave?: () => void;
+  /** /welcome: skip (the password can be set later through "Forgot your password?") */
+  onLater?: () => void;
+}
+
+export function PasswordView(p: PasswordViewProps) {
+  const welcome = p.mode === "welcome";
+  const W = C.welcome;
+  const R = C.reset;
+  const locked = p.busy;
+  return (
+    <AuthFrame view={p.mode}>
+      <Title title={welcome ? W.title : R.title} sub={welcome ? W.sub : p.email ? R.subFor(p.email) : R.sub} />
+      <form className="hl-auth-form" method="post" noValidate onSubmit={submit(p.onSave)}>
+        {/* the login, for the password manager to save the new password under (never shown) */}
+        <input type="email" name="username" autoComplete="username" value={p.email} readOnly hidden />
+        {welcome && (
+          <Field field="name" label={W.nameLabel} type="text" value={p.name} placeholder={W.namePlaceholder} autoComplete="name"
+            locked={locked} errors={p.errors} onChange={p.onName} />
+        )}
+        <Field field="newPassword" label={welcome ? W.passwordLabel : R.passwordLabel} type="password" value={p.password}
+          placeholder={welcome ? W.passwordPlaceholder : R.passwordPlaceholder} autoComplete="new-password" locked={locked}
+          errors={p.errors} onChange={p.onPassword} autoFocus={!welcome} />
+        <Field field="repeatPassword" label={welcome ? W.repeatLabel : R.repeatLabel} type="password" value={p.repeat}
+          placeholder={welcome ? W.passwordPlaceholder : R.passwordPlaceholder} autoComplete="new-password" locked={locked}
+          errors={p.errors} onChange={p.onRepeat} />
+        <button type="submit" className={`hl-auth-btn pri create${p.busy ? " busy" : ""}`} aria-disabled={locked || undefined} aria-busy={p.busy || undefined}>
+          {welcome ? W.button : R.button}
+        </button>
+      </form>
+      {welcome && (
+        <button type="button" className="hl-auth-btn sec" onClick={p.onLater} aria-disabled={locked || undefined} data-auth-later>
+          {W.later}
+        </button>
+      )}
+    </AuthFrame>
+  );
+}
+
+/** EM1: /auth/confirm — the title alone while the emailed link's session is set (then the page it opens) */
+export function ConfirmView() {
+  return (
+    <AuthFrame view="confirm">
+      <Title title={C.confirm.title} sub={C.confirm.sub} />
+    </AuthFrame>
   );
 }

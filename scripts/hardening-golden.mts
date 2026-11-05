@@ -20,7 +20,10 @@
 //   G  (TM1, 2026-11-04) the members route: no session → 401 on every method; a write from another site refused (not a
 //      machine path); every method opens with requireActiveUser + the owner gate. TM1e (2026-11-04 late): the switch route
 //      (POST /api/account/switch) the same way — 401 without a session, a write from another site refused, requireActiveUser
-//      first, POST its only method
+//      first, POST its only method. EM1 (2026-11-05): the members POST (the invite by email) still opens with
+//      requireActiveUser + the owner gate, a personal account refused before the body is read; /welcome and /reset behind the
+//      sign-in gate (the middleware run offline: no session → /login), /auth/confirm and /auth/callback public; U7's
+//      /auth/invite route gone
 //   npx tsx scripts/hardening-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -388,10 +391,15 @@ section("G the members route (TM1, 2026-11-04 — docs/TEAM.md)");
     ["POST", "PATCH", "DELETE"].every((m) => r(m, "https://evil.example") === CS.CROSS_SITE_REFUSED && r(m, "https://storage.realstagram.ai") === CS.CROSS_SITE_REFUSED && r(m, "https://www.realstagram.ai") === null) &&
       !CS.isMachineApiPath("/api/account/members"));
   const rs = src("src/app/api/account/members/route.ts");
+  // EM1 REPIN (2026-11-05): the gate's answer carries the person too (actorId — the inviter; = the account in a personal one)
   ok("G the route opens every method with requireActiveUser and the OWNER gate (a member → 403 in words)", /const \{ user, refusal \} = await requireActiveUser\(\);/.test(rs) &&
-    /if \(user\.role !== "owner"\) return \{ accountId: null, refused: answer\(\{ error: TEAM_COPY\.notOwner \}, 403\) \};/.test(rs) && // TM1c: the role alone (an owner seat is an owner)
+    /if \(user\.role !== "owner"\) return \{ accountId: null, actorId: null, refused: answer\(\{ error: TEAM_COPY\.notOwner \}, 403\) \};/.test(rs) && // TM1c: the role alone (an owner seat is an owner)
    
     (rs.match(/const o = await owner\(\);/g) ?? []).length === 4);
+  const postSrc = rs.slice(rs.indexOf("export async function POST"), rs.indexOf("export async function PATCH"));
+  ok("G EM1 POST (the invite by email) opens with the owner gate (requireActiveUser inside owner()) before the body is read; a personal account is refused before anything else",
+    /^export async function POST\(req: NextRequest\) \{\n  const o = await owner\(\);\n  if \(o\.refused\) return o\.refused;\n/.test(postSrc) && postSrc.indexOf("TEAM_COPY.inviteFromTeam") > 0 &&
+      postSrc.indexOf("TEAM_COPY.inviteFromTeam") < postSrc.indexOf("readBody(req)") && postSrc.indexOf("readBody(req)") < postSrc.indexOf("inviteMember("), postSrc.slice(0, 400));
 
   // TM1e (2026-11-04 late — personal / team): POST /api/account/switch writes the person's profiles.account_id
   AR.setSessionDeps({ claims: async () => null, admin: () => ({}) as SupabaseClient });
@@ -408,6 +416,31 @@ section("G the members route (TM1, 2026-11-04 — docs/TEAM.md)");
   ok("G the switch route: POST its only method (GET … → Next's 405), opened with requireActiveUser before the body is read",
     eq(methods, ["POST"]) && /export async function POST\(req: NextRequest\) \{\n  const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;/.test(ss) &&
       ss.indexOf("requireActiveUser()") < ss.indexOf("req.json()"), methods);
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+section("H the e-mail pages (EM1, 2026-11-05 — docs/TEAM.md \"Emails (EM1)\")");
+{
+  // the middleware run offline (no cookie = no session): the signed-in pages send a browser to /login; the link's landings
+  // (they MAKE the session) go on
+  process.env.NEXT_PUBLIC_SUPABASE_URL ??= "https://golden-project.supabase.co";
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??= "golden-anon-key";
+  const { NextRequest } = await import("next/server");
+  const { middleware } = await import("@/middleware");
+  const nav = async (path: string) => {
+    const res = await middleware(new NextRequest(`https://www.ascensuslab.com${path}`, { method: "GET" }));
+    const loc = res.headers.get("location");
+    return { status: res.status, to: loc ? new URL(loc).pathname : null, next: res.headers.get("x-middleware-next") };
+  };
+  const [welcome, reset, confirm, callback, login] = [await nav("/welcome"), await nav("/reset"), await nav("/auth/confirm?next=/welcome"), await nav("/auth/callback?next=/welcome"), await nav("/login?view=forgot")];
+  ok("H /welcome and /reset are behind the sign-in gate: no session → a redirect to /login (never served)",
+    [welcome, reset].every((x) => (x.status === 307 || x.status === 302) && x.to === "/login" && x.next === null), { welcome, reset });
+  ok("H /auth/confirm, /auth/callback and /login?view=forgot are public (the link's landings make the session)", [confirm, callback, login].every((x) => x.status === 200 && x.next === "1"), { confirm, callback, login });
+  const { existsSync } = await import("node:fs");
+  ok("H U7's /auth/invite route is gone (the invite is POST /api/account/members, owners inside a team)", !existsSync(join(ROOT, "src/app/auth/invite/route.ts")) && !existsSync(join(ROOT, "src/app/auth/invite")));
+  ok("H the pages: /welcome and /reset outside the (app) group, each asks for the session itself (none → /login)",
+    ["src/app/welcome/page.tsx", "src/app/reset/page.tsx"].every((p) => /const who = await sessionLogin\(\);\n  if \(!who\) redirect\("\/login"\);/.test(src(p))) && /getClaims\(\)/.test(src("src/components/auth/sessionLogin.ts")) &&
+      !existsSync(join(ROOT, "src/app/(app)/welcome")) && !existsSync(join(ROOT, "src/app/(app)/reset")));
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════

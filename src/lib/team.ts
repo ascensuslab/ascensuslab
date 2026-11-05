@@ -10,7 +10,10 @@
 //   actorOf(who)        the id the actor columns are written with — null before phase-by (the columns are not there)
 //   saverName(…)        "Saved by X" on the Saved page: the saver's name in team mode, else null; shown only once the
 //                       item is opened (savedMetaOf — the lightbox's meta line; saverRowOf — the Saved rows), never on a tile
-//   readMemberInput     the Members box's "Add a member" form, checked (the same rules as create_member's)
+//   readMemberInput     the internal "Add a member" input (create_member's rules — teamStore.addMember; no form uses it since TM1d)
+//   readInviteInput     EM1 (2026-11-05): the Members box's "Invite by email" form, checked — email · name · role · cap
+//   usernameCandidates  EM1: the profile name an invited person gets (a client-domain address → its local part; else the
+//                       name's slug), then numbered fallbacks for profiles.username's unique rule
 //   switchRowsOf(seed)  TM1e (2026-11-04 late — personal / team): the account menu's rows, one per OTHER workspace the person
 //                       can act for ("Ascensus Lab · team" in personal, "Daniel · personal" in the team) — none for a solo person
 import { CLIENT_EMAIL_DOMAIN } from "@/lib/auth";
@@ -109,7 +112,7 @@ export const TEAM_COPY = {
   /** the keys' writes (Fable, 2026-11-04 — the keys are the OWNER's to manage; a member reads them) */
   keysOwnerOnly: "Only the owner manages the account's keys.",
   notSetUp: `Team accounts are not set up yet — run ${TEAM_MIGRATION_FILE} first.`,
-  intro: "Members are added internally for now. Each signs in with their own login and works on this account's characters, saves and runs. Paid runs use this account's keys, up to each member's daily cap.",
+  intro: "Each person signs in with their own login and works on this account's characters, saves and runs. Paid runs use this account's keys, up to each member's daily cap.",
   owner: "Owner",
   member: "Member",
   you: "you",
@@ -123,8 +126,6 @@ export const TEAM_COPY = {
   displayName: "Name",
   username: "Login",
   loginHint: `the part before @${CLIENT_EMAIL_DOMAIN}`,
-  /** TM1d: the product has no Add — POST /api/account/members answers this (members are made by create_member, internally) */
-  addInternal: "Members are added internally for now.",
   password: "Password",
   cap: "Daily cap (USD)",
   create: "Add",
@@ -133,7 +134,7 @@ export const TEAM_COPY = {
   save: "Save",
   remove: "Remove",
   removeTitle: (name: string) => `Remove ${name}?`,
-  removeBody: "They can no longer sign in. What they made stays on the account, signed with their name.",
+  removeBody: "They fall back to their personal account. What they made in the team stays, signed with their name.",
   removed1: (name: string) => `${name} removed`,
   added1: (name: string) => `${name} added`,
   shownOnce: (username: string) => `${username}@${CLIENT_EMAIL_DOMAIN} can sign in now. The password is not shown again — hand it over yourself.`,
@@ -145,6 +146,21 @@ export const TEAM_COPY = {
   usernameTaken: "That login is taken — pick another.",
   notMember: "That person is not a member of this account.",
   ownerFixed: "The owner is not capped and cannot be removed.",
+  // EM1 (2026-11-05): invite by email — Supabase Auth sends the email (over Resend's SMTP); the app sends nothing itself
+  invite: "Invite by email",
+  inviteTitle: "Invite someone to the team",
+  inviteHint: "A new address gets an email to set a password. Someone who already has a login gets a sign-in link and finds the team in their account menu.",
+  email: "Email",
+  role: "Role",
+  inviteSend: "Send invite",
+  invited1: (name: string) => `${name} invited — the email is on its way`,
+  invitedExisting1: (name: string) => `${name} added — a sign-in link is on its way`,
+  /** POST from a personal account (the person acts for themself) — a personal account invites nobody */
+  inviteFromTeam: "Invite from inside a team.",
+  tooManyInvites: "Too many invites in the last hour — try later.",
+  badEmail: "Enter a valid email address.",
+  badRole: "The role is Owner or Member.",
+  alreadyOnTeam: "That person is already on the team.",
   capUsedUp: (usd: string) => `Your daily cap of ${usd} is used up — ask the owner.`,
   capWouldPass: (usd: string, left: string, est: string) => `This run (≈ ${est}) would pass your daily cap of ${usd} (${left} left today) — ask the owner.`,
   /** "Saved by Daniel · 4 Nov" (the name and the date as saverRowOf makes them) */
@@ -182,6 +198,60 @@ export function readMemberInput(v: unknown): { ok: MemberInput } | { error: stri
   const cap = o.daily_cap_usd === undefined || o.daily_cap_usd === null || o.daily_cap_usd === "" ? MEMBER_CAP_DEFAULT_USD : readCapValue(o.daily_cap_usd);
   if (cap === null) return { error: TEAM_COPY.badCap };
   return { ok: { displayName, username, password, dailyCapUsd: cap } };
+}
+
+// ── EM1 (2026-11-05): invite by email ───────────────────────────────────────────────────────────────────────────────
+/** a plausible address (Supabase Auth checks for real); 254 characters at most */
+export const INVITE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const INVITE_EMAIL_MAX = 254;
+
+/** what the Invite form sends, read and checked: POST /api/account/members { email, display_name, role, daily_cap_usd? } */
+export type InviteInput = { email: string; displayName: string; role: TeamRole; dailyCapUsd: number };
+/** The Invite form's input → the values, or the refusal's words. The email trimmed and lower-cased; the name folded
+ *  (1–40); the role Owner or Member (none given → Member); the cap for a member (none given → the default $25) — an
+ *  owner is never capped (the column's default is written). */
+export function readInviteInput(v: unknown): { ok: InviteInput } | { error: string } {
+  const o = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  const email = typeof o.email === "string" ? o.email.trim().toLowerCase() : "";
+  if (!email || email.length > INVITE_EMAIL_MAX || !INVITE_EMAIL_RE.test(email)) return { error: TEAM_COPY.badEmail };
+  const displayName = typeof o.display_name === "string" ? o.display_name.replace(/\s+/g, " ").trim() : "";
+  if (!displayName || displayName.length > MEMBER_NAME_MAX) return { error: TEAM_COPY.badName };
+  const role = o.role === undefined || o.role === null || o.role === "" ? "member" : o.role;
+  if (!isTeamRole(role)) return { error: TEAM_COPY.badRole };
+  if (role === "owner") return { ok: { email, displayName, role, dailyCapUsd: MEMBER_CAP_DEFAULT_USD } };
+  const cap = o.daily_cap_usd === undefined || o.daily_cap_usd === null || o.daily_cap_usd === "" ? MEMBER_CAP_DEFAULT_USD : readCapValue(o.daily_cap_usd);
+  if (cap === null) return { error: TEAM_COPY.badCap };
+  return { ok: { email, displayName, role, dailyCapUsd: cap } };
+}
+
+/** a text → a profiles.username (^[a-z0-9._-]{2,32}$): accents dropped, lower-cased, spaces → dots, anything else out;
+ *  "" when fewer than 2 characters are left */
+export function usernameSlug(text: string): string {
+  const s = text
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, ".")
+    .replace(/[^a-z0-9._-]/g, "")
+    .replace(/\.{2,}/g, ".")
+    .replace(/^[._-]+|[._-]+$/g, "")
+    .slice(0, 32)
+    .replace(/[._-]+$/g, "");
+  return MEMBER_USERNAME_RE.test(s) ? s : "";
+}
+
+/** EM1: the names an invited person's profile may take, best first — an address on the client domain signs in by its
+ *  local part (lib/auth resolveLoginEmail), so that one; else the display name's slug, else the address's local part's;
+ *  then the same with 2 … 9 (profiles.username is unique). [] = none (the profile keeps no name; the menu shows the email). */
+export function usernameCandidates(displayName: string, email: string, clientDomain: string = CLIENT_EMAIL_DOMAIN): string[] {
+  const at = email.lastIndexOf("@");
+  const local = at > 0 ? email.slice(0, at).toLowerCase() : "";
+  const domain = at > 0 ? email.slice(at + 1).toLowerCase() : "";
+  const base = domain === clientDomain.toLowerCase() && MEMBER_USERNAME_RE.test(local) ? local : usernameSlug(displayName) || usernameSlug(local);
+  if (!base) return [];
+  const out = [base];
+  for (let n = 2; n <= 9; n++) out.push(`${base.slice(0, 32 - String(n).length)}${n}`);
+  return out;
 }
 
 /** a daily cap in dollars (a number, or its text), 0 – 1000 to the cent; null = not one */

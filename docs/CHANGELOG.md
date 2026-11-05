@@ -1,5 +1,17 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-05 00:4xZ — EM1: emails through Supabase + Resend — Invite by email, /welcome, Forgot password + /reset; real emails for the seats (BACKEND)
+_Daniel (late 11-04): "lets do resend then … i wanna try resend" → "yes it works, please make the emails look nicer in theme" → "i would rather have
+all team members, expect the main admin to be connectd to real gmail/emails" → "go". Supabase Auth sends every email over Resend's SMTP; the app
+sends nothing and holds no mail key. Fable's config: `ascensuslab.com` verified in Resend (the four DNS records in Cloudflare), a fresh sending key
+in Supabase's SMTP, the sender "Ascensus Lab" <noreply@ascensuslab.com>, five branded templates on `{{ .TokenHash }}` → `/auth/callback` (a template
+change reaches the auth service after ~8 min). The slice: Invite by email in the Members box (inside a team, owners — Email · Name · Role · cap;
+the seat and the login at once; an existing login gets a sign-in link; a live seat → 409), `/welcome` (the name prefilled, a password, or Later),
+`/login?view=forgot` → `/reset`; U7's invite-code stub gone; removing a seat never switches off a login any more (the person falls back to their
+personal account). `07-real-emails.sql` APPLIED 00:34Z: adam · andrei · rhein's invented logins gone, the July gmail login folded into `daniel`,
+`daniel` signs in as daniel.bartolic@gmail.com. Cloudflare Email Routing enabled on the domain (the destination + the admin@ rule are Daniel's
+clicks). `docs/TEAM.md` "Emails (EM1)" + "The Members page". tsc 0 · lint 0 · team 159 · hardening 85 · login:ui 64 · shell 126 · 92 tools · wan 7/7 ·
+build clean · walk 19/19 (the invite → /welcome → password, forgot → /reset, the phone; 0 console errors). Log: `docs/changes/2026-11-05-emails-em1.md`._
 ## 2026-11-04 23:30Z — TM1f: a person on more than one account; the admin login seated on the team (BACKEND; SQL + docs only)
 _Daniel: "how do i see my team on admin?" — `admin` was his own account, not a seat. `supabase/team-2026-11/06-seats-on-many-accounts.sql`
 (APPLIED 23:27:46Z on "apply"): `account_members` unique (member_user_id) → unique (account_id, member_user_id) — the Atlas model is personal +

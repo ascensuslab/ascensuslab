@@ -7,17 +7,25 @@
 //   readPeople(admin, accountId)             id → display name (Saved's "Saved by X"); any failure → {} (no chip)
 //   listMembers(admin, accountId)            the Members box's list (removed ones last), without the spend
 //   addMember(admin, ownerId, input, domain) create_member (phase-by — security definer): the login, the profile, the row
+//                                            (the internal path — no route calls it since TM1d)
+//   inviteMember(admin, anon, accountId, …)  EM1 (2026-11-05): POST /api/account/members — Supabase Auth sends the email (the
+//                                            app sends none): a new address → inviteUserByEmail + the seat + the profile; a
+//                                            login that exists → the seat + a sign-in link (signInWithOtp, no user made)
 //   setMemberCap(admin, accountId, id, usd)  a member's daily cap
-//   removeMember(admin, accountId, id)       soft: removed_at + profiles.is_active = false (their session fails at
-//                                            requireUser within seconds; their MCP tokens at the next call); rows stay
+//   removeMember(admin, accountId, id)       soft: removed_at; a person acting for this team falls back to their PERSONAL
+//                                            account (profiles.account_id = their own id — the route forgets their identity);
+//                                            the login is NEVER switched off (EM1 follow-up); rows stay, signed
 // phase-by not applied (the table or the function missing) → TeamNotSetUp (the box shows TEAM_COPY.notSetUp).
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAnonClient } from "@/lib/supabase/server";
 import {
   MEMBER_CAP_DEFAULT_USD,
   TEAM_COPY,
   memberRefusalOf,
   soloSeed,
   teamMode,
+  usernameCandidates,
+  type InviteInput,
   type MemberInput,
   type MemberView,
   type TeamPerson,
@@ -34,9 +42,9 @@ export class TeamNotSetUp extends Error {
     this.name = "TeamNotSetUp";
   }
 }
-/** a refusal in words (400 / 403 / 404 / 409) */
+/** a refusal in words (400 / 403 / 404 / 409; 429 — EM1: Supabase Auth's email rate limit) */
 export class TeamRefusal extends Error {
-  constructor(message: string, readonly status: 400 | 403 | 404 | 409 = 400) {
+  constructor(message: string, readonly status: 400 | 403 | 404 | 409 | 429 = 400) {
     super(message);
     this.name = "TeamRefusal";
   }
@@ -229,6 +237,156 @@ export async function addMember(admin: SupabaseClient, ownerId: string, input: M
   return data;
 }
 
+// ── EM1 (2026-11-05): invite by email ───────────────────────────────────────────────────────────────────────────────
+// THE RULE (Daniel, 2026-11-04 late — docs/TEAM.md "Emails (EM1)"): Supabase Auth sends every email, over Resend's SMTP
+// (the sender, the domain and the branded templates are Fable's config); the app never sends mail and holds no mail key.
+
+/** what the existing person's sign-in link is sent with: an anon client's signInWithOtp (no cookies, no session) */
+export type OtpClient = { auth: Pick<SupabaseClient["auth"], "signInWithOtp"> };
+let anonDeps: (() => OtpClient) | null = null;
+/** the golden: a fake anon client (null = the real one, createAnonClient) */
+export function setInviteAnon(f: (() => OtpClient) | null): void {
+  anonDeps = f;
+}
+/** the server's anon client for the sign-in link — the IMPLICIT flow (createAnonClient): the emailed link carries the
+ *  session in its #fragment, which /auth/callback hands to /auth/confirm (a PKCE link would need a code verifier that only
+ *  this server call ever held) */
+export const inviteAnon = (): OtpClient => (anonDeps ? anonDeps() : createAnonClient());
+
+/** the auth user Supabase knows by this address (the admin API's listing — the auth schema is not served by PostgREST;
+ *  the project holds tens of logins, one page) or null */
+type AuthPerson = { id: string; confirmed: boolean };
+async function authUserByEmail(admin: SupabaseClient, email: string): Promise<AuthPerson | null> {
+  const want = email.toLowerCase();
+  const perPage = 1000;
+  for (let page = 1; page <= 20; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage });
+    if (error) throw new Error(`team invite: the logins were not read: ${error.message}`);
+    const users = (data?.users ?? []) as { id?: unknown; email?: unknown; email_confirmed_at?: unknown }[];
+    const hit = users.find((u) => typeof u.email === "string" && u.email.toLowerCase() === want);
+    if (hit && typeof hit.id === "string") return { id: hit.id.toLowerCase(), confirmed: !!hit.email_confirmed_at };
+    if (users.length < perPage) return null;
+  }
+  return null;
+}
+
+type AuthErr = { code?: string | null; status?: number | null; message?: string | null } | null | undefined;
+const rateLimited = (e: AuthErr) => !!e && (e.status === 429 || (e.code ?? "").startsWith("over_") || /rate limit|only request this after/i.test(e.message ?? ""));
+const alreadyThere = (e: AuthErr) => !!e && (e.code === "email_exists" || e.code === "user_already_exists" || /already (been )?registered/i.test(e.message ?? ""));
+const badAddress = (e: AuthErr) => !!e && (e.code === "email_address_invalid" || e.code === "email_address_not_authorized" || (e.code === "validation_failed" && /email/i.test(e.message ?? "")));
+function authRefusal(e: AuthErr, what: string): Error {
+  if (rateLimited(e)) return new TeamRefusal(TEAM_COPY.tooManyInvites, 429);
+  if (badAddress(e)) return new TeamRefusal(TEAM_COPY.badEmail, 400);
+  return new Error(`team invite: ${what}: ${e?.message || e?.code || "no answer from the auth service"}`);
+}
+
+/** the seat: upserted on (account_id, member_user_id) — a removed one comes back (removed_at cleared, added_at now) */
+async function writeSeat(admin: SupabaseClient, accountId: string, personId: string, input: InviteInput, by: string): Promise<void> {
+  const { error } = await admin.from("account_members").upsert(
+    {
+      account_id: accountId,
+      member_user_id: personId,
+      role: input.role,
+      display_name: input.displayName,
+      daily_cap_usd: input.role === "member" ? input.dailyCapUsd : MEMBER_CAP_DEFAULT_USD,
+      added_by: by,
+      added_at: new Date().toISOString(),
+      removed_at: null,
+    },
+    { onConflict: "account_id,member_user_id" },
+  );
+  check(error, "seat write");
+}
+
+/** a new person's profile (the trigger made it — id only): a name for the menu (the first free usernameCandidates) and
+ *  the team as the account they act for (they land in it on first sign-in); credits 0 as create_member's. A name already
+ *  there is kept. profiles.is_active is never written here (a new login is on by default; a switched-off one stays off). */
+async function finishProfile(admin: SupabaseClient, accountId: string, personId: string, input: InviteInput): Promise<void> {
+  const { data: prof, error: readErr } = await admin.from("profiles").select("id, username").eq("id", personId).maybeSingle();
+  check(readErr, "profile read");
+  const had = (prof as { username?: unknown } | null)?.username;
+  let username: string | null = null;
+  if (typeof had !== "string" || !had) {
+    const wanted = usernameCandidates(input.displayName, input.email);
+    if (wanted.length) {
+      const { data: taken, error: takenErr } = await admin.from("profiles").select("username").in("username", wanted);
+      check(takenErr, "names read");
+      const used = new Set(((taken ?? []) as { username?: unknown }[]).map((r) => r.username));
+      username = wanted.find((w) => !used.has(w)) ?? null;
+    }
+  }
+  const base = { account_id: accountId, credits: 0 };
+  let { error } = await admin.from("profiles").update(username ? { ...base, username } : base).eq("id", personId);
+  // a name taken between the read and the write (23505): the profile without it — the menu shows the email
+  if (error && username && error.code === "23505") ({ error } = await admin.from("profiles").update(base).eq("id", personId));
+  check(error, "profile write");
+}
+
+/** EM1 — POST /api/account/members' store. `accountId` = the TEAM (the route refuses a personal account first); `by` = the
+ *  person inviting (added_by); `appUrl` = where the emailed links land (`<appUrl>/auth/callback?next=…`).
+ *    no login with this address        → inviteUserByEmail (Supabase sends the branded invite; the user exists at once,
+ *                                         user_metadata.display_name = the name) → the seat → the profile (finishProfile)
+ *                                         → "new" — the link lands on /welcome (set a password)
+ *    a login invited but never signed in → the same (Supabase sends the invite again) → "new"
+ *    a login that signs in already       → a live seat on this team → 409 alreadyOnTeam, nothing written, nothing sent;
+ *                                         else the sign-in link first (signInWithOtp, shouldCreateUser false — the branded
+ *                                         "Sign in" email is the notice, v1) → the seat (a removed one comes back; the
+ *                                         login is never touched — a removal never switched it off) → "existing";
+ *                                         their profile is not changed (they switch to the team in the account menu)
+ *  Supabase's email rate limit (429 / over_*) → TeamRefusal 429 tooManyInvites; a bad address → 400 badEmail — nothing
+ *  written in either case. → the person's id and which path. */
+export async function inviteMember(
+  admin: SupabaseClient,
+  anon: OtpClient,
+  accountId: string,
+  input: InviteInput,
+  appUrl: string,
+  by: string = accountId,
+): Promise<{ id: string; invited: "new" | "existing" }> {
+  const callback = `${appUrl.replace(/\/$/, "")}/auth/callback`;
+  const toWelcome = `${callback}?next=/welcome`;
+  const toFeed = `${callback}?next=/feed`;
+  let person = await authUserByEmail(admin, input.email);
+
+  const sendInvite = async (): Promise<string | null> => {
+    const { data, error } = await admin.auth.admin.inviteUserByEmail(input.email, { data: { display_name: input.displayName }, redirectTo: toWelcome });
+    if (error) {
+      if (alreadyThere(error)) return null;
+      throw authRefusal(error, "the invite was not sent");
+    }
+    const id = data?.user?.id;
+    if (typeof id !== "string" || !id) throw new Error("team invite: no user came back");
+    return id.toLowerCase();
+  };
+
+  if (!person || !person.confirmed) {
+    const id = await sendInvite();
+    if (id) {
+      await writeSeat(admin, accountId, id, input, by);
+      await finishProfile(admin, accountId, id, input);
+      return { id, invited: "new" };
+    }
+    // Supabase says the address signs in already (made between the listing and the invite): the existing path
+    person = await authUserByEmail(admin, input.email);
+    if (!person) throw new Error("team invite: the address exists but its login was not found");
+    person = { ...person, confirmed: true };
+  }
+
+  const { data: seatRow, error: seatErr } = await admin
+    .from("account_members")
+    .select("removed_at")
+    .eq("account_id", accountId)
+    .eq("member_user_id", person.id)
+    .maybeSingle();
+  check(seatErr, "seat read");
+  const seat = seatRow as { removed_at?: unknown } | null;
+  if (seat && !seat.removed_at) throw new TeamRefusal(TEAM_COPY.alreadyOnTeam, 409);
+  const { error: otpErr } = await anon.auth.signInWithOtp({ email: input.email, options: { shouldCreateUser: false, emailRedirectTo: toFeed } });
+  if (otpErr) throw authRefusal(otpErr, "the sign-in link was not sent");
+  await writeSeat(admin, accountId, person.id, input, by);
+  return { id: person.id, invited: "existing" };
+}
+
 /** a live MEMBER of the account (an owner's row is not changed here) */
 async function memberRow(admin: SupabaseClient, accountId: string, id: string): Promise<MemberRow> {
   const { data, error } = await admin.from("account_members").select(MEMBER_COLS).eq("account_id", accountId).eq("member_user_id", id).maybeSingle();
@@ -245,7 +403,11 @@ export async function setMemberCap(admin: SupabaseClient, accountId: string, id:
   check(error, "cap write");
 }
 
-/** soft: removed_at + the login switched off (profiles.is_active = false); nothing they made moves */
+/** soft: removed_at; nothing they made moves. EM1 follow-up (2026-11-05 — Fable): since TM1f a person has a PERSONAL account
+ *  beside the team, so a removal NEVER switches off the login (profiles.is_active is not touched): a person acting for this
+ *  team falls back to their personal account (profiles.account_id = their own id — they land there on their next request;
+ *  the route drops their remembered identity, forgetSession, as the switch does). requireActiveUser refuses a removed seat
+ *  acting for the team anyway (another server instance for up to ACTIVE_TTL_MS — accepted, as the switch). */
 export async function removeMember(admin: SupabaseClient, accountId: string, id: string): Promise<void> {
   await memberRow(admin, accountId, id);
   const { error } = await admin
@@ -256,6 +418,6 @@ export async function removeMember(admin: SupabaseClient, accountId: string, id:
     .eq("role", "member")
     .is("removed_at", null);
   check(error, "remove");
-  const { error: pErr } = await admin.from("profiles").update({ is_active: false }).eq("id", id).eq("account_id", accountId);
-  if (pErr) throw new Error(`team remove: the login was not switched off: ${pErr.message}`);
+  const { error: pErr } = await admin.from("profiles").update({ account_id: id }).eq("id", id).eq("account_id", accountId);
+  if (pErr) throw new Error(`team remove: the person was not moved to their personal account: ${pErr.message}`);
 }

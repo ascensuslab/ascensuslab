@@ -226,7 +226,9 @@ the known stack. Section 12 (Vercel Pro) is then the path NOT taken.
    The agent can set them through the dashboard or the CLI once it has the token. Then it deploys the worker.
 
 ## 6. Resend — the sign-in e-mails (Free) — SKIPPED (Daniel, 2026-10-30: "it will just be an internal tool and we wont really need any emails being sent")
-No SMTP on the copy: accounts are made by hand (`create_client`) with synthetic `@clients.ascensuslab.com` addresses that receive nothing, so no e-mail is ever needed; a forgotten password is reset in the database by the agent (`update auth.users set encrypted_password = extensions.crypt('<new>', extensions.gen_salt('bf')) where email = …`). Supabase's built-in mailer stays as is. Revisit only if real-e-mail accounts are ever wanted. The steps below are kept for that day.
+**The staging copy still has no SMTP** (EM1, 2026-11-05: production's Supabase Auth sends over Resend — sender "Ascensus Lab"
+<noreply@ascensuslab.com>, `docs/TEAM.md` "Emails (EM1)"; on the copy Invite by email and Forgot your password fall back to Supabase's
+built-in mailer, a handful an hour — test them on production with generated links instead). No SMTP on the copy: accounts are made by hand (`create_client`) with synthetic `@clients.ascensuslab.com` addresses that receive nothing, so no e-mail is ever needed; a forgotten password is reset in the database by the agent (`update auth.users set encrypted_password = extensions.crypt('<new>', extensions.gen_salt('bf')) where email = …`). Supabase's built-in mailer stays as is. Revisit only if real-e-mail accounts are ever wanted. The steps below are kept for that day.
 1. Account on Daniel's e-mail; **Team**: add Adam if the Free plan allows a second member (the plan page says; Pro, $20,
    if it must be both).
 2. **Domains › Add**: `ascensuslab.com`, region EU. Resend lists DNS records (DKIM TXT, an MX + SPF TXT on a `send`

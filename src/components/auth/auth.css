@@ -1,4 +1,4 @@
-/* Sign in / Create account (slice U7, 2026-10-12) — design/handoff-agent-2026-10-12/CHANGES.md §3 "Layout" + "Parts"
+/* Sign in / Forgot / Welcome / Reset (slice U7, 2026-10-12; EM1 2026-11-05 — U7's Create account view is gone) — design/handoff-agent-2026-10-12/CHANGES.md §3 "Layout" + "Parts"
    (Login.dc.html, shot 11) and, ≤ 700 px, the phone package's CHANGES §4 "Sign in" (P-Login*.dc.html, shots 01–03).
    The tokens are the shell's (src/app/hairline.css); the ambient + veil are its .hl-amb / .hl-veil.
    The splash is the agency's lockup on near-black (BM1, 2026-10-30: /brand/auth-wall.webp, made by scripts/brand-icons.mts
@@ -46,14 +46,20 @@
 .hl-auth-f .h{font-weight:400;color:var(--m-mute)}
 .hl-auth-f input{width:100%;height:40px;box-sizing:border-box;margin:0;padding:0 12px;border:0;border-radius:6px;background:var(--m-glass-3);
   box-shadow:inset 0 0 0 1px var(--m-edge-2);font-family:var(--font-ui);font-size:14px;color:var(--m-ink);outline:none}
-.hl-auth-f input.mono{font-family:var(--font-num);font-size:13.5px;letter-spacing:.04em}
 .hl-auth-f input::placeholder{color:var(--m-faint);opacity:1}
-.hl-auth-f input.mono::placeholder{letter-spacing:.04em}
 /* the focus ring the design left out (CHANGES §3 "Open": no focus style) — u7 BRIEF §3: 0 0 0 1.5px --m-ink */
 .hl-auth-f input:focus{box-shadow:0 0 0 1.5px var(--m-ink)}
 /* Chrome's autofill keeps the glass (its own fill held off; the ink kept) */
 .hl-auth-f input:-webkit-autofill{-webkit-text-fill-color:var(--m-ink);caret-color:var(--m-ink);transition:background-color 600000s 0s,color 600000s 0s}
 .hl-auth-err{margin:0;font-size:12px;line-height:1.4;color:var(--m-red)}
+/* EM1 (2026-11-05): the forgot link under the password field (a text button, 12 px mute, ink on hover); the neutral
+   "sent" line under the recovery email's field (12 px ink) */
+.hl-auth-lk{align-self:flex-start;appearance:none;border:0;padding:0;margin:0;background:transparent;font-family:var(--font-ui);
+  font-size:12px;color:var(--m-mute);cursor:pointer;border-radius:3px}
+@media (hover:hover){.hl-auth-lk:not([aria-disabled=true]):hover{color:var(--m-ink)}}
+.hl-auth-lk[aria-disabled=true]{cursor:default}
+.hl-auth-lk:focus-visible{outline:none;box-shadow:0 0 0 1.5px var(--m-ink)}
+.hl-auth-ok{margin:0;font-size:12px;line-height:1.4;color:var(--m-ink)}
 
 /* the buttons: 40 px, radius 6, 13.5 px 600, the column's width; primary --m-btn / --m-on-btn, secondary the edge with
    hover --m-glass-2. While a request is going the text dims (no spinner — BRIEF-COMMON rule 6). */
@@ -101,10 +107,11 @@
   .hl-auth-col{width:auto;margin:0}
   .hl-auth-f .l{font-size:13px}
   .hl-auth-f input{height:48px;padding:0 14px;font-size:16px}
-  .hl-auth-f input.mono{font-size:16px}
   .hl-auth-btn{height:48px;font-size:15px}
   .hl-auth-sw{margin-top:2px;font-size:13px}
   .hl-auth-sw button{height:44px;font-size:13px}
       .hl-auth-err{font-size:13px}
+  .hl-auth-lk,.hl-auth-ok{font-size:13px}
+  .hl-auth-lk{min-height:32px}
   /* the text button keeps its drawn size with a 44 px hit area (phone README "Open") */
     }

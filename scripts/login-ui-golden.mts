@@ -1,14 +1,18 @@
 // Login UI golden (slice U7, 2026-10-12 — design/handoff-agent-2026-10-12/CHANGES.md §3 "Copy" + the phone package's
 // CHANGES §4 "Sign in": no string new): offline, no browser. AuthView rendered to a string (react-dom/server) per view,
 // and the pure rules of the flow (src/components/auth/authCopy.ts):
-//   A  signin — the title / sub, the labels + placeholders, one "Sign in" button, the switch line; ONE <form> (Enter in
-//      either field signs in; Daniel 2026-10-13: email + password only, no sign-in link); the wordmark; the splash =
-//      the production still, no mosaic
-//   C  invite — the code (mono), Email, Password (required), "Create account", the switch
+//   A  signin — the title / sub, the labels + placeholders, one "Sign in" button; ONE <form> (Enter in either field signs
+//      in; Daniel 2026-10-13: email + password only, no sign-in link); EM1: "Forgot your password?" under the password
+//      field (a text button, not a submit), NO "Create your account" switch; the wordmark; the splash = the agency lockup
+//   C  EM1 forgot (/login?view=forgot) — the title / sub, one Email field, "Send the link", the neutral line once sent
+//      (role status), the way back to Sign in; no password field; U7's invite-code view is gone (no code field anywhere)
 //   D  the error lines — under their field, in the one class (--m-red), aria-invalid + described-by; the busy look
 //      (the text dims, inputs readOnly, no spinner glyph)
 //   E  authErrorLine per service code; errorField per path; landingError (?error=link · deactivated · error_code ·
-//      #hash); safeNext; viewFromParam; /signup → /login?view=invite (+ the invite code kept)
+//      #hash); safeNext; viewFromParam (forgot; U7's invite → signin); /signup → /login (an old invite code dropped);
+//      EM1: newPasswordLine, welcomeNameOf, landingNextOf, hashLanding, strayLandingOf
+//   G  EM1 /welcome (the name prefilled, Password + Repeat, Save and continue, Later) · /reset (New password + Repeat, the
+//      login named) · /auth/confirm (the title alone); the pages' sources (signed-in pages, the callback's fragment hand-off)
 //   F  every render: no host name, no "$", no spinner / percentage
 //   npm run login:ui-golden        exit 0 = N/N OK; otherwise the failures, exit 1
 import { createElement as h, type ReactElement } from "react";
@@ -29,11 +33,17 @@ const comp = (m: unknown): AnyComp => {
   return (typeof d === "function" ? d : (d as { default: unknown }).default) as AnyComp;
 };
 const AuthView = comp(ViewMod);
+const named = <T,>(m: unknown, k: string): T => {
+  const o = m as Record<string, unknown>;
+  return (o[k] ?? (o.default as Record<string, unknown> | undefined)?.[k]) as T;
+};
+const PasswordView = named<AnyComp>(ViewMod, "PasswordView");
+const ConfirmView = named<AnyComp>(ViewMod, "ConfirmView");
 const fnOf = <T,>(m: unknown): T => {
   const d = (m as { default?: unknown }).default;
   return (typeof d === "function" ? d : (d as { default: unknown }).default) as T;
 };
-const SignupPage = fnOf<(p: { searchParams: Promise<Record<string, string>> }) => Promise<void>>(SignupMod);
+const SignupPage = fnOf<() => void>(SignupMod);
 
 let pass = 0;
 let fail = 0;
@@ -50,9 +60,15 @@ const count = (html: string, needle: string) => html.split(needle).length - 1;
 const text = (html: string) =>
   html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
 const RENDERS: { name: string; html: string }[] = [];
-const BASE = { email: "", password: "", code: "", invitePassword: "", errors: {}, busy: null };
+const BASE = { email: "", password: "", errors: {}, busy: null };
 const render = (name: string, props: Record<string, unknown>): string => {
   const html = renderToStaticMarkup(h(AuthView as never, { ...BASE, ...props } as never));
+  RENDERS.push({ name, html });
+  return html;
+};
+const PW_BASE = { email: "mia@example.com", name: "", password: "", repeat: "", errors: {}, busy: false };
+const renderPw = (name: string, props: Record<string, unknown>): string => {
+  const html = renderToStaticMarkup(h(PasswordView as never, { ...PW_BASE, ...props } as never));
   RENDERS.push({ name, html });
   return html;
 };
@@ -66,13 +82,17 @@ const E = copy.AUTH_ERRORS;
 // ── A · signin ───────────────────────────────────────────────────────────────────────────────────────────────────────
 {
   const html = render("signin", { view: "signin" });
-  check("signin: the strings, in order", leaves(html), ["Sign in", "Invite only.", "Email", "Password", "Sign in", "Have an invite?", "Create your account"]);
+  // EM1 REPIN: U7's "Have an invite? · Create your account" switch is gone; "Forgot your password?" sits under Password
+  check("signin: the strings, in order", leaves(html), ["Sign in", "Invite only.", "Email", "Password", "Forgot your password?", "Sign in"]);
   check("signin: placeholders", [...html.matchAll(/placeholder="([^"]+)"/g)].map((m) => m[1]), ["you@example.com", "Password"]);
   check("signin: one form, one submit, no link button, no divider", [count(html, "<form"), count(html, 'type="submit"'), /sign-in link|hl-auth-or/.test(html)], [1, 1, false]);
-  check("signin: the form holds Email, Password, then Sign in", (() => {
+  check("signin: the form holds Email, Password, the forgot link, then Sign in", (() => {
     const forms = [...html.matchAll(/<form[^>]*>([\s\S]*?)<\/form>/g)].map((m) => text(m[1].replace(/<input[^>]*name="(\w+)"[^>]*>/g, "[$1]")));
     return forms;
-  })(), ["Email[email]Password[password]Sign in"]);
+  })(), ["Email[email]Password[password]Forgot your password?Sign in"]);
+  check("signin (EM1): the forgot link is a text button (type button, not a submit) inside the password field's block, after its input",
+    /<div class="hl-auth-fw"><label class="hl-auth-f"><span class="l">Password<\/span><input[^>]*name="password"[^>]*\/><\/label><button type="button" class="hl-auth-lk" data-auth-forgot="true">Forgot your password\?<\/button><\/div>/.test(html), true);
+  check("signin (EM1): no Create your account, no invite code, no switch line", [/Create your account|Have an invite|invite code/i.test(text(html)), html.includes("hl-auth-sw"), /name="code"/.test(html)], [false, false, false]);
   check("signin: the form is noValidate (our lines, not the browser's bubbles) + method post (no credentials in a URL before hydration)", [count(html.toLowerCase(), 'novalidate=""'), count(html, 'method="post"')], [1, 1]);
   check("signin: autocomplete username + current-password", [/autocomplete="username"/i.test(html), /autocomplete="current-password"/i.test(html)], [true, true]);
   check("signin: the wordmark (desktop + phone placements), not a link", [count(html, ">Realstagram<"), /<a[\s>]/.test(html)], [2, false]);
@@ -81,18 +101,27 @@ const E = copy.AUTH_ERRORS;
   check("signin: a <main>, one h1", [count(html, "<main"), count(html, "<h1")], [1, 1]);
 }
 
-// ── C · invite ───────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── C · forgot (EM1) ─────────────────────────────────────────────────────────────────────────────────────────────────
 {
-  const html = render("invite", { view: "invite" });
-  check("invite: the strings, in order", leaves(html), [
-    "Create your account", "You need an invite code.", "Invite code", "Email", "Password",
-    "Create account", "Already have an account?", "Sign in",
-  ]);
-  check("invite: no 'optional' hint on Password (required since 2026-10-13), no link wording", /optional|use a link/i.test(text(html)), false);
-  check("invite: placeholders", [...html.matchAll(/placeholder="([^"]+)"/g)].map((m) => m[1]), ["From your invite email", "you@example.com", "Password"]);
-  check("invite: the code input is mono", /<input type="text"(?=[^>]*class="mono")(?=[^>]*name="code")[^>]*>/.test(html), true);
-  check("invite: one form, Create account is its submit (margin-top 4: .create)", [count(html, "<form"), /type="submit" class="hl-auth-btn pri create"/.test(html)], [1, true]);
-  check("invite: autocomplete email + new-password", [/autocomplete="email"/i.test(html), /autocomplete="new-password"/i.test(html)], [true, true]);
+  const html = render("forgot", { view: "forgot", email: "mia@example.com" });
+  check("forgot: the strings, in order", leaves(html), ["Forgot your password?", "We email you a link to set a new one.", "Email", "Send the link", "Remembered it?", "Sign in"]);
+  check("forgot: one form, one Email field (the address typed on sign in kept), one submit, no password field",
+    [count(html, "<form"), count(html, "<input"), /<input type="email"[^>]*name="email" value="mia@example.com"\/>/.test(html), count(html, 'type="submit"'), /type="password"/.test(html)], [1, 1, true, 1, false]);
+  check("forgot: autocomplete username (a username resolves as sign in does)", /autocomplete="username"/i.test(html), true);
+  check("forgot: no line before it is sent", [/data-auth-sent/.test(html), count(html, 'role="status"')], [false, 0]);
+  const sent = render("forgot sent", { view: "forgot", email: "mia@example.com", sent: true });
+  check("forgot sent: the neutral line under the field (role status, not an error)", text(sent.match(/<p class="hl-auth-ok" role="status" data-auth-sent="true">([\s\S]*?)<\/p>/)?.[1] ?? ""), "If that login has a mailbox, the email is on its way.");
+  check("forgot sent: the line sits in the field's block, before the button; no error line", (() => {
+    const f = sent.match(/<form[^>]*>([\s\S]*?)<\/form>/)?.[1] ?? "";
+    return f.indexOf('name="email"') < f.indexOf("data-auth-sent") && f.indexOf("data-auth-sent") < f.indexOf('type="submit"') && !sent.includes("hl-auth-err");
+  })(), true);
+  check("forgot: the copy (EM1)", copy.AUTH_COPY.forgot, {
+    title: "Forgot your password?", sub: "We email you a link to set a new one.", emailLabel: "Email", emailPlaceholder: "you@example.com",
+    button: "Send the link", sent: "If that login has a mailbox, the email is on its way.", switchText: "Remembered it?", switchButton: "Sign in",
+  });
+  check("U7's invite-code words are gone (invite.*, the switch, inviteInvalid / emailTaken / needCode); \"Invite only.\" stays as the sub",
+    [Object.keys(copy.AUTH_COPY), Object.keys(copy.AUTH_COPY.signin), "inviteInvalid" in copy.AUTH_ERRORS, "emailTaken" in copy.AUTH_ERRORS, "needCode" in copy.AUTH_ERRORS, copy.AUTH_COPY.signin.sub],
+    [["wordmark", "signin", "forgot", "welcome", "reset", "confirm"], ["title", "sub", "emailLabel", "emailPlaceholder", "passwordLabel", "passwordPlaceholder", "button", "forgot"], false, false, false, "Invite only."]);
 }
 
 // ── D · the error lines + busy ───────────────────────────────────────────────────────────────────────────────────────
@@ -108,35 +137,40 @@ const E = copy.AUTH_ERRORS;
   check("no account: \"Invite only.\" under Email", text(only.match(/id="hl-auth-err-email"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? ""), "Invite only.");
   const exp = render("signin expired link", { view: "signin", errors: { email: E.linkExpired } });
   check("expired link (an admin-sent one): its line under Email", text(exp.match(/id="hl-auth-err-email"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? ""), E.linkExpired);
-  const inv = render("invite invalid", { view: "invite", errors: { code: E.inviteInvalid } });
-  check("invalid invite: under Invite code", text(inv.match(/id="hl-auth-err-code"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? ""), E.inviteInvalid);
-  const taken = render("invite taken", { view: "invite", errors: { inviteEmail: E.emailTaken } });
-  check("email registered: under the invite's Email", text(taken.match(/id="hl-auth-err-inviteEmail"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? ""), E.emailTaken);
-  const short = render("invite short password", { view: "invite", errors: { invitePassword: E.shortPassword } });
-  check("short password: under the invite's Password", text(short.match(/id="hl-auth-err-invitePassword"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? ""), "Use at least 6 characters.");
-  check("one error line per render, role alert", [wrong, only, exp, inv, taken, short].map((x) => [count(x, 'class="hl-auth-err"'), count(x, 'role="alert"')]), Array(6).fill([1, 1]));
-  check("the error strings (the slice's wording, NOTES.md; 2026-10-13 without the link)", E, {
+  // EM1 REPIN: the invite view's three lines (code / email taken / its password) → the forgot view's and the new password's
+  const fbad = render("forgot bad email", { view: "forgot", errors: { email: E.badEmail } });
+  check("forgot: a bad address under its Email", text(fbad.match(/id="hl-auth-err-email"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? ""), E.badEmail);
+  const ftoo = render("forgot too many", { view: "forgot", errors: { email: E.tooMany } });
+  check("forgot: the rate limit under its Email", text(ftoo.match(/id="hl-auth-err-email"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? ""), E.tooMany);
+  const short = renderPw("reset short password", { mode: "reset", errors: { newPassword: E.shortPassword } });
+  check("short password: under the new password", text(short.match(/id="hl-auth-err-newPassword"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? ""), "Use at least 6 characters.");
+  check("one error line per render, role alert", [wrong, only, exp, fbad, ftoo, short].map((x) => [count(x, 'class="hl-auth-err"'), count(x, 'role="alert"')]), Array(6).fill([1, 1]));
+  // EM1 REPIN: inviteInvalid / emailTaken / needCode gone with U7's invite view; linkExpired no longer says "with your password"
+  // (an invited person has none yet — a new link is the way back); four lines for /welcome and /reset
+  check("the error strings (the slice's wording, NOTES.md; 2026-10-13 without the link; EM1)", E, {
     wrongPassword: "Wrong email or password.",
     inviteOnly: "Invite only.",
-    inviteInvalid: "That invite code is not valid or was already used.",
-    emailTaken: "That email already has an account. Sign in instead.",
-    linkExpired: "That link has expired or was already used. Sign in with your password.",
+    linkExpired: "That link has expired or was already used. Sign in, or ask for a new link.",
     deactivated: "This account is deactivated — ask your admin to restore it.",
     needEmail: "Enter your email.",
     badEmail: "Enter a valid email.",
     needPassword: "Enter your password.",
-    needCode: "Enter your invite code.",
     shortPassword: "Use at least 6 characters.",
     tooMany: "Too many tries. Wait a minute, then try again.",
     offline: "Could not reach the server. Try again.",
+    needName: "Enter your name.",
+    badName: "Your name is 1–40 characters.",
+    mismatch: "The two passwords differ.",
+    samePassword: "Use a password different from the old one.",
   });
   const busy = render("signin busy", { view: "signin", busy: "password", email: "a@b.co" });
   check("busy: the Sign in button dims (.busy, aria-busy), the same text", [/class="hl-auth-btn pri busy"[^>]*aria-busy="true"[^>]*>Sign in</.test(busy)], [true]);
+  // EM1 REPIN: the second control is the forgot link now (was the switch button)
   check("busy: every input readOnly, every other control aria-disabled", [count(busy.toLowerCase(), "readonly"), count(busy, "<input"), count(busy, 'aria-disabled="true"'), count(busy, "<button")], [2, 2, 2, 2]);
   const idle = render("signin idle", { view: "signin" });
   check("idle: nothing locked", [count(idle.toLowerCase(), "readonly"), count(idle, "aria-disabled"), count(idle, "aria-busy")], [0, 0, 0]);
-  const ibusy = render("invite busy", { view: "invite", busy: "invite" });
-  check("busy invite: Create account dims, 3 inputs locked", [/class="hl-auth-btn pri create busy"/.test(ibusy), count(ibusy.toLowerCase(), "readonly")], [true, 3]);
+  const fbusy = render("forgot busy", { view: "forgot", busy: "forgot" });
+  check("busy forgot: Send the link dims, its one input locked, the way back aria-disabled", [/class="hl-auth-btn pri busy"[^>]*aria-busy="true"[^>]*>Send the link</.test(fbusy), count(fbusy.toLowerCase(), "readonly"), count(fbusy, 'aria-disabled="true"')], [true, 1, 2]);
 }
 
 // ── E · the rules ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -148,9 +182,7 @@ const E = copy.AUTH_ERRORS;
     L({ code: "otp_disabled", message: "Signups not allowed for otp" }),
     L({ code: "signup_disabled" }),
     L({ code: "user_not_found" }),
-    L({ code: "email_exists" }),
-    L({ code: "user_already_exists" }),
-    L({ code: "invite" }),
+    L({ code: "same_password", message: "New password should be different from the old password." }),
     L({ code: "email_address_invalid" }),
     L({ code: "validation_failed", message: "email" }),
     L({ code: "weak_password" }),
@@ -164,15 +196,18 @@ const E = copy.AUTH_ERRORS;
     L({ code: "something_new", message: "A true sentence from the service." }),
     L({}),
   ], [
-    E.wrongPassword, E.wrongPassword, E.inviteOnly, E.inviteOnly, E.inviteOnly, E.emailTaken, E.emailTaken, E.inviteInvalid,
+    E.wrongPassword, E.wrongPassword, E.inviteOnly, E.inviteOnly, E.inviteOnly, E.samePassword,
     E.badEmail, E.badEmail, E.shortPassword, E.tooMany, E.tooMany, E.tooMany, E.tooMany, E.linkExpired, E.linkExpired, E.offline,
     "A true sentence from the service.", E.offline,
   ]);
   const F = copy.errorField;
+  // EM1 REPIN: the invite path → forgot / welcome / reset
   check("errorField per path", [
     F("password", E.wrongPassword), F("password", E.needPassword), F("password", E.tooMany), F("password", E.inviteOnly),
-    F("invite", E.inviteInvalid), F("invite", E.emailTaken), F("invite", E.shortPassword), F("invite", E.needPassword), F("invite", E.offline),
-  ], ["password", "password", "email", "email", "code", "inviteEmail", "invitePassword", "invitePassword", "inviteEmail"]);
+    F("forgot", E.badEmail), F("forgot", E.tooMany),
+    F("welcome", E.needName), F("welcome", E.badName), F("welcome", E.shortPassword), F("welcome", E.mismatch), F("welcome", E.offline),
+    F("reset", E.needPassword), F("reset", E.mismatch), F("reset", E.samePassword),
+  ], ["password", "password", "email", "email", "email", "email", "name", "name", "newPassword", "repeatPassword", "newPassword", "newPassword", "repeatPassword", "newPassword"]);
   const land = (q: string, hash = "") => copy.landingError(new URLSearchParams(q), hash);
   check("landingError", [
     land(""), land("error=link"), land("error=auth"), land("error=deactivated"),
@@ -183,15 +218,84 @@ const E = copy.AUTH_ERRORS;
     copy.safeNext(null), copy.safeNext(""), copy.safeNext("/feed"), copy.safeNext("/runs/abc?x=1"), copy.safeNext("//evil.example"),
     copy.safeNext("https://evil.example"), copy.safeNext("/\\evil.example"), copy.safeNext("feed"),
   ], ["/feed", "/feed", "/feed", "/runs/abc?x=1", "/feed", "/feed", "/feed", "/feed"]);
-  check("viewFromParam: signin unless invite", ["invite", "signin", "sent", null, "x"].map((v) => copy.viewFromParam(v)), ["invite", "signin", "signin", "signin", "signin"]);
+  // EM1 REPIN: U7's ?view=invite is gone (→ signin); ?view=forgot is the recovery email
+  check("viewFromParam: signin unless forgot (an old ?view=invite → signin)", ["forgot", "invite", "signin", "sent", null, "x"].map((v) => copy.viewFromParam(v)), ["forgot", "signin", "signin", "signin", "signin", "signin"]);
   check("looksLikeEmail", ["a@b.co", " daniel@clients.realstagram.ai ", "daniel", "a@b", "a b@c.de", ""].map((v) => copy.looksLikeEmail(v)), [true, true, false, false, false, false]);
-  const redirectOf = async (sp: Record<string, string>) => {
-    try { await SignupPage({ searchParams: Promise.resolve(sp) }); return "no redirect"; }
+  const redirectOf = () => {
+    try { SignupPage(); return "no redirect"; }
     catch (e) { const d = String((e as { digest?: string }).digest ?? e); return d.split(";")[2] ?? d; }
   };
-  check("/signup → /login?view=invite (an invite code kept)", [await redirectOf({}), await redirectOf({ invite: "AB-12" }), await redirectOf({ code: "X Y" })], [
-    "/login?view=invite", "/login?view=invite&invite=AB-12", "/login?view=invite&invite=X%20Y",
+  // EM1 REPIN: /signup → /login, an old invite link's code dropped (U7's invite view is gone)
+  check("/signup → /login (U7's invite view gone)", redirectOf(), "/login");
+
+  // EM1: the new rules
+  check("newPasswordLine: empty, short, the two differ, fine", [copy.newPasswordLine("", ""), copy.newPasswordLine("12345", "12345"), copy.newPasswordLine("secret1", "secret2"), copy.newPasswordLine("secret1", "secret1")],
+    [E.needPassword, E.shortPassword, E.mismatch, null]);
+  check("welcomeNameOf: folded; empty / over 40 → the line", [copy.welcomeNameOf("  Mia   K. "), copy.welcomeNameOf("  "), copy.welcomeNameOf("x".repeat(41)), copy.welcomeNameOf("x".repeat(40))],
+    [{ name: "Mia K." }, { line: E.needName }, { line: E.badName }, { name: "x".repeat(40) }]);
+  check("landingNextOf: invite → /welcome, recovery → /reset, anything else → the Feed", ["invite", "recovery", "magiclink", "signup", null].map((t) => copy.landingNextOf(t)), ["/welcome", "/reset", "/feed", "/feed", "/feed"]);
+  const HL = copy.hashLanding;
+  const tok = "#access_token=AT&expires_at=1&expires_in=3600&refresh_token=RT&token_type=bearer";
+  check("hashLanding: the tokens + next from the query (same-site only); none → by the link's type; an error / no tokens → /login?error=link", [
+    HL(`${tok}&type=invite`, "/welcome"), HL(`${tok}&type=invite`, null), HL(`${tok}&type=recovery`, ""), HL(`${tok}&type=magiclink`, "/feed"), HL(`${tok}&type=invite`, "//evil.example"),
+    HL("#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid", "/welcome"), HL("", "/welcome"), HL("#access_token=AT", "/feed"),
+  ], [
+    { tokens: { access_token: "AT", refresh_token: "RT" }, next: "/welcome" }, { tokens: { access_token: "AT", refresh_token: "RT" }, next: "/welcome" },
+    { tokens: { access_token: "AT", refresh_token: "RT" }, next: "/reset" }, { tokens: { access_token: "AT", refresh_token: "RT" }, next: "/feed" },
+    { tokens: { access_token: "AT", refresh_token: "RT" }, next: "/feed" },
+    { go: "/login?error=link" }, { go: "/login?error=link" }, { go: "/login?error=link" },
   ]);
+  check("strayLandingOf: a #fragment session on /login → /auth/confirm with it; an error fragment or none → null",
+    [copy.strayLandingOf(`${tok}&type=invite`), copy.strayLandingOf("#error=access_denied"), copy.strayLandingOf("")], [`/auth/confirm${tok}&type=invite`, null, null]);
+}
+
+// ── G · EM1: /welcome · /reset · /auth/confirm ───────────────────────────────────────────────────────────────────────
+{
+  const w = renderPw("welcome", { mode: "welcome", name: "Mia K." });
+  check("welcome: the strings, in order (the title names the brand)", leaves(w), ["Welcome to Realstagram", "Set a password to sign in with next time.", "Your name", "Password", "Repeat the password", "Save and continue", "Later"]);
+  check("welcome: the name prefilled; two new-password inputs; the login for the password manager (hidden, readOnly)", [
+    /<input type="text"[^>]*autoComplete="name"[^>]*name="name" value="Mia K\."\/>/.test(w), count(w, 'autoComplete="new-password"'),
+    /<input type="email" autoComplete="username" readOnly="" hidden="" name="username" value="mia@example.com"\/>/.test(w),
+  ], [true, 2, true]);
+  check("welcome: one form, one submit (Save and continue), Later a secondary button outside it", [count(w, "<form"), count(w, 'type="submit"'), /<\/form><button type="button" class="hl-auth-btn sec" data-auth-later="true">Later<\/button>/.test(w)], [1, 1, true]);
+  const wb = renderPw("welcome busy", { mode: "welcome", name: "Mia", busy: true });
+  check("welcome busy: Save dims, every input readOnly (+ the hidden login), Later aria-disabled", [/class="hl-auth-btn pri create busy"[^>]*aria-busy="true"/.test(wb), count(wb.toLowerCase(), "readonly"), /aria-disabled="true" data-auth-later/.test(wb)], [true, 4, true]);
+  const we = renderPw("welcome errors", { mode: "welcome", errors: { name: E.needName } });
+  check("welcome: the name's line under the name", text(we.match(/id="hl-auth-err-name"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? ""), E.needName);
+  const rm = renderPw("welcome mismatch", { mode: "welcome", name: "Mia", errors: { repeatPassword: E.mismatch } });
+  check("welcome: the two passwords differ → the line under Repeat", text(rm.match(/id="hl-auth-err-repeatPassword"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? ""), E.mismatch);
+  const r = renderPw("reset", { mode: "reset" });
+  check("reset: the strings, in order (the login named; no name field, no Later)", leaves(r), ["Set a new password", "For mia@example.com.", "New password", "Repeat the password", "Save the password"]);
+  check("reset: no name field, no Later; one submit", [/name="name"/.test(r), /data-auth-later/.test(r), count(r, 'type="submit"')], [false, false, 1]);
+  check("reset without a login: the plain sub", leaves(renderPw("reset no email", { mode: "reset", email: "" }))[1], "For this login.");
+  const c = renderToStaticMarkup(h(ConfirmView as never, {} as never));
+  RENDERS.push({ name: "confirm", html: c });
+  check("confirm: the title alone (no form, no button), the chrome", [leaves(c), count(c, "<form"), count(c, "<button"), count(c, 'class="hl-auth-mark"')], [["Signing you in", "One moment."], 0, 0, 2]);
+
+  const { readFileSync, existsSync } = await import("node:fs");
+  const ROOT = new URL("..", import.meta.url).pathname;
+  const src = (p: string) => readFileSync(ROOT + p, "utf8");
+  check("the pages: /welcome and /reset are signed-in pages outside the app shell (PasswordPage, a session or /login); /auth/confirm public (AuthConfirm)", [
+    /<PasswordPage mode="welcome" email=\{who\.email\} name=\{who\.name\} \/>/.test(src("src/app/welcome/page.tsx")) && /if \(!who\) redirect\("\/login"\);/.test(src("src/app/welcome/page.tsx")),
+    /<PasswordPage mode="reset" email=\{who\.email\} \/>/.test(src("src/app/reset/page.tsx")) && /if \(!who\) redirect\("\/login"\);/.test(src("src/app/reset/page.tsx")),
+    /<AuthConfirm \/>/.test(src("src/app/auth/confirm/page.tsx")),
+    existsSync(ROOT + "src/app/(app)/welcome") || existsSync(ROOT + "src/app/(app)/reset"),
+  ], [true, true, true, false]);
+  const pp = src("src/components/auth/PasswordPage.tsx");
+  check("PasswordPage: updateUser({ password, data: { display_name } }) on /welcome, ({ password }) on /reset; then the Feed",
+    /createClient\(\)\.auth\.updateUser\(displayName \? \{ password, data: \{ display_name: displayName \} \} : \{ password \}\)/.test(pp) && /router\.push\("\/feed"\);/.test(pp), true);
+  const ap = src("src/components/auth/AuthPage.tsx");
+  check("AuthPage: the recovery email through the browser client, redirectTo the callback → /reset; no /auth/invite, no create()",
+    /resetPasswordForEmail\(to, \{ redirectTo: `\$\{window\.location\.origin\}\/auth\/callback\?next=\/reset` \}\)/.test(ap) && !/fetch\("\/auth\/invite"|function create\(/.test(ap), true);
+  const cb = src("src/app/auth/callback/route.ts");
+  check("the callback: code / token_hash as before (a failure → /login?error=link); an error in the query → /login?error=link; neither → /auth/confirm?next= (the #fragment rides along)",
+    /if \(!error\) return NextResponse\.redirect\(`\$\{base\}\$\{next\}`\);\n    return NextResponse\.redirect\(`\$\{base\}\/login\?error=link`\);/.test(cb) &&
+      /if \(searchParams\.get\("error"\) \|\| searchParams\.get\("error_code"\)\) return NextResponse\.redirect\(`\$\{base\}\/login\?error=link`\);/.test(cb) &&
+      /return NextResponse\.redirect\(`\$\{base\}\/auth\/confirm\?next=\$\{encodeURIComponent\(next\)\}`\);/.test(cb), true);
+  const ac = src("src/components/auth/AuthConfirm.tsx");
+  check("AuthConfirm: hashLanding, the fragment out of the address bar BEFORE setSession, once per page",
+    /hashLanding\(window\.location\.hash/.test(ac) && ac.indexOf("history.replaceState") < ac.indexOf(".auth.setSession(") && /if \(ran\.current\) return;/.test(ac), true);
+  check("U7's /auth/invite route is gone", existsSync(ROOT + "src/app/auth/invite/route.ts"), false);
 }
 
 // ── F · every render ─────────────────────────────────────────────────────────────────────────────────────────────────

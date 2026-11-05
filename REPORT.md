@@ -96,8 +96,15 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   **TM1f (23:27Z, "how do i see my team on admin?")**: a person may sit on MANY accounts (`06-seats-on-many-accounts.sql` APPLIED — unique
   (account_id, member_user_id); `create_member` follows); the `admin` login is an owner seat of the team too (verified live: personal → the team → back). **`admin` and `daniel`
   are two separate accounts and two separate seats** (Daniel, 11-05: "admin and daniel are seperate accounts"; the admin seat first read
-  "Daniel (admin)" — corrected to "admin"). NEXT for Daniel: the agency's keys inside the team;
-  the three passwords handed over; the duplicate characters in `admin` (his call). NEXT for Daniel: Costs › Members as `admin` → add adam, andrei, rhein.
+  "Daniel (admin)" — corrected to "admin"). NEXT for Daniel: the agency's keys inside the team; the duplicate characters in `admin` (his call).
+  **EM1 — emails (Daniel, late 11-04: "lets do resend then … i wanna try resend" → "yes it works, please make the emails look nicer in theme")** —
+  IN FLIGHT (`docs/changes/2026-11-05-emails-em1.md`): Fable's config DONE 23:4x–23:58Z (ascensuslab.com verified in Resend, the DNS, a fresh
+  sending key into Supabase SMTP, the sender "Ascensus Lab" <noreply@ascensuslab.com>, five branded templates; a branded test link delivered to Daniel's
+  gmail 00:06Z — a template change takes ~8 min to reach the auth service); the slice BUILT and walked 19/19 (Invite by email in the Members box inside a team, /welcome, Forgot password + /reset, U7's stub gone,
+  removing a seat keeps the login); the templates on the token-hash callback (any device); `07-real-emails.sql` APPLIED 00:34Z — adam · andrei · rhein's
+  invented logins gone, the July gmail login folded into `daniel`, Daniel signs in as daniel.bartolic@gmail.com; Email Routing enabled (Daniel's two
+  clicks: the destination address + the admin@ → gmail rule). Pushed ~00:5xZ, see the LIVE line. NEXT for Daniel: invite adam, andrei, rhein by their
+  real emails from inside the team; the Email Routing clicks; the agency's keys inside the team. NEXT for Daniel: Costs › Members as `admin` → add adam, andrei, rhein.
   **LB2 — references land in the Library, "Used in", the themed scrollbars (2026-11-04 21:4xZ; `docs/changes/2026-11-04-library-references-lb2.md`;
   Daniel, testing LB1: "add a random picture to the reference on anything. That should actually go to the library … you can go to the video
   that this thing was used in … the scroll on the left tab looks like the default browser thing").** Every picture added as an input anywhere

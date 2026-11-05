@@ -58,7 +58,9 @@ its own app domain** (`storage.ascensuslab.com`); the rule then holds as is.
   parameter, default `clients.realstagram.ai`. Accounts are made by hand in the SQL editor; a copy names its domain on
   every call (`select create_client('alice', 'pw', 20, 'clients.ascensuslab.com')`) or edits the default in its own copy
   of phase-br before running it. No app code calls it.
-- The SMTP sender (Resend) and the auth settings (Site URL, redirect URLs, sign-ups off) in Supabase › Authentication.
+- The SMTP sender (Resend) and the auth settings (Site URL, redirect URLs, sign-ups off) in Supabase › Authentication. Production's
+  sender (EM1, 2026-11-05): **"Ascensus Lab" <noreply@ascensuslab.com>** over Resend's SMTP, the domain verified in Resend, the branded
+  templates set through the Management API — Supabase Auth sends every email; the app sends none (`docs/TEAM.md` "Emails (EM1)").
 - Vercel's domains, the R2 custom domain on the public bucket, Image Transformations on the zone (the thumbs'
   `/cdn-cgi/image/…`; off → `thumbFallback` loads the original), the storage Cache Rule and the nosniff Transform Rule
   (`docs/INSTANT.md`), the bucket's CORS for the browser's presigned PUTs.

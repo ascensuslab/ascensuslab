@@ -43,8 +43,10 @@
   more field, no migration.
 
 ## Hairline — not in R1 (parked, named — docs/HAIRLINE_PLAN.md §7, 2026-10-12; recorded by U8 2026-10-13)
-- **The invite store + the sign-up route** — accounts stay provisioned by hand; U7 built the Create account view only.
-- **Custom SMTP + the token-hash email template** for sign-in mail (Supabase Free sends few emails an hour).
+- **The invite store + the sign-up route** — replaced by EM1 (2026-11-05: invite by email from a team's Members box; U7's invite-code
+  view and `/auth/invite` removed — `docs/TEAM.md` "Emails (EM1)").
+- **Custom SMTP + the token-hash email template** — the SMTP ✅ EM1 (Resend, Fable's config); the token-hash RECOVERY template still
+  open (the PKCE recovery link works only in the browser that asked for it — `docs/TEAM.md` "Emails (EM1)" › Limits).
 - **The voice player** — ✅ VO1 (2026-11-01, `docs/changes/2026-11-01-agency-voices-vo1.md`): the agency's voices play on a
   character's page (one tile per voice for her agency names; the cards' "Voice" chip); the asset role (her own recording)
   still later. **VO2 — parked for the Seedance templates round** (the Seedance pane is locked until its templates are

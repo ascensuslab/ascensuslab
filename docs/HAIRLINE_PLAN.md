@@ -77,7 +77,7 @@ Day one: tag `stone-final`; branch `hairline`; D1 (the density patch out); E0; t
 Fable writes each slice's brief (the CHANGES section, the file list, the forbidden zones, the acceptance check) and reviews every diff; Opus 5.5 agents code; Sonnet for the sweeps (the old-route grep, the token rename, the shots). Every slice logs to `opus5-changes/2026-10-xx-hairline/<slice>/NOTES.md` + a patch. Commit and push only on Daniel's word; no paid generation by agents.
 
 ## 7 · Not in R1 (parked, named)
-The invite store + sign-up route (accounts stay provisioned by hand; U7 built the view) · custom SMTP + the token-hash email template · The voice player · Seedance / transcribe · the Vercel / Supabase Pro plans · the worker (R2) · WASM scripts · the subscription billing path · the step-by-step task flows the designer listed.
+The invite store + sign-up route (accounts stay provisioned by hand; U7 built the view — replaced by EM1, 2026-11-05: invite by email) · custom SMTP + the token-hash email template · The voice player · Seedance / transcribe · the Vercel / Supabase Pro plans · the worker (R2) · WASM scripts · the subscription billing path · the step-by-step task flows the designer listed.
 
 ## 8 · Scale (Daniel, 2026-10-12: "are we thinking a hundred users, a thousand?")
 **Scales as is:** stateless Vercel functions; Postgres with RLS and service-role writes; R2 with direct presigned uploads and free egress; paid generation on each user's own key (provider rate limits per user); posters once at settle; the agency feed is one sync for everyone.
