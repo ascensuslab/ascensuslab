@@ -54,4 +54,4 @@ first sign-in → `/welcome?sent=1` + "Choose your Ascensus Lab password", the f
 username, no team line); then the box seats the existing login (member, cap 5; "You're on Ascensus Lab", no password; the login untouched;
 the person still personal — the team is in their menu); 409 on a live seat; removed and added back as an owner; Remove on that owner
 seat only, not on the walker's own, not on the self row; "You cannot remove yourself."; the phone. Cleanup: seat, profile, login gone.
-
+**Pushed as 4c41e47 (08:24Z) → run 41994287350 green (Vercel; the worker skipped) → the /login etag flipped 08:27:04Z → LIVE:** prod-api-session-check 7/7; the walk 26/26 against the live site (08:29Z — the real emails through Resend to the blackhole; the test seat and login removed after).

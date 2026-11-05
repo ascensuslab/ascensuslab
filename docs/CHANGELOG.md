@@ -1,4 +1,5 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-11-05 08:3xZ — LIVE = 4c41e47 (EM3 + the TEAM tag; run 41994287350 green — Vercel; etag flipped 08:27:04Z; check 7/7; the walk 26/26 on the live site: the box's refusal, `npm run login:make` → the real login + first-password email, the first sign-in + "Choose your password", the seat from the box + "You're on Ascensus Lab", an owner seat removed; the test seat and login removed).
 ## 2026-11-05 08:2xZ — EM3: accounts are made internally; the team box seats EXISTING logins only; the TEAM tag in the account menu (BACKEND)
 _Daniel (~07:50Z): "ok can we instead make accounts internally for now and then we can only add team as team once they already exists … or it will
 only add if they accepts" → "lets just leave out accepting for now but we should add it later" (parked in `docs/TO_IMPLEMENT.md`); 08:0xZ: "just add
