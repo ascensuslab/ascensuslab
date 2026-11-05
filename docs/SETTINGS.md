@@ -12,6 +12,7 @@ browser without a session to `/login`); no tab lit (`dest.destOf` → none). The
 
 | group | box | anchor | who |
 |---|---|---|---|
+| **Your account** | Your account — the login email + the username (`settings/AccountBox.tsx`, LG1 §6) | `#account` | EVERYONE (the person's own, personal or team) |
 | **Keys** | Keys — Atlas Cloud · OpenRouter · RunPod (`costs/KeysBox.tsx`, `docs/PROVIDER_KEYS.md`) | `#keys` | everyone; a MEMBER reads only |
 | **Connectors** | the Claude connector (`costs/ConnectPanel.tsx` ConnectBox, `docs/MCP.md`) | `#connect` | everyone (each person's own token) |
 | | Trend Hub (`costs/HubConnectBox.tsx` + `useHubBox`, `docs/TRENDING.md`) | `#hub` | everyone (each person's own sign-in) |
@@ -21,11 +22,30 @@ browser without a session to `/login`); no tab lit (`dest.destOf` → none). The
   — `settings.css`), inside the `.co-page` scroller. **The phone** (below 700 px): the shell's pushed strip "Settings", Back → the Feed
   (`PhoneStrip.pushedOf`), the boxes on the `.cp-keys` frame inside the `.cp-page` scroller. Every box keeps its classes and `data-*`
   hooks; the page root carries `data-settings` (Costs' keeps `data-costs`).
-- **An anchor** (`/settings#keys`, `#connect`, `#hub`, `#members`) brings its box into view inside the page's own scroller — on load and
+- **An anchor** (`/settings#account`, `#keys`, `#connect`, `#hub`, `#members`) brings its box into view inside the page's own scroller — on load and
   on a hash change (each box's own effect; Keys' is `SettingsPage.KeysSection`).
 - **The old anchors** — `/credits#keys` · `#connect` · `#hub` · `#members` (a bookmark, an old doc, a Trend Hub sign-in sealed before
   the deploy coming back to `/credits?hub=…#hub`) — are sent on to `/settings` with the query and the anchor kept
   (`costsModel.settingsRedirectOf`, a `router.replace` from CostsNext); `/credits` itself stays Costs.
+
+## Your account (LG1 §6, 2026-11-05)
+Daniel: "the name should be the username that they assign it to them freely, so username can be changed in settings for your account
+too". The FIRST box, above Keys, for every signed-in person (`data-settings-account`; it is the PERSON's — a member seat sees their own,
+never the team's). `src/components/settings/AccountBox.tsx` (`useAccountBox` + the pure `AccountBoxView`), the words and the rule in
+`src/lib/accountProfile.ts`, the route `src/app/api/account/profile/route.ts`, the store `lib/loginLookup.ts` (`ownUsername`,
+`changeUsername`), the frame's rules in `settings.css` (the fields are Members' `.mb-field`).
+- **Email** — the login's address, read only (text, not a field).
+- **Username** — the name they sign in with (`/login` takes the name or the email — `docs/TEAM.md` "The logins"), prefilled from
+  `profiles.username` (EM3's `makeLogin` set it from the display name); under it "2–32 lower-case letters, digits, dots, dashes or
+  underscores — the name you sign in with"; **Save** (off while the field equals the username, case folded) → `PATCH /api/account/profile
+  { username }` → the toast **"Username saved"** and `router.refresh()` (the account menu's name is the username — the (app) layout's
+  seed). A refusal sits under the field in `--m-red`: "Enter a username." · "A username is 2–32 lower-case letters, digits, dots, dashes
+  or underscores." (400) · "That username is taken — pick another." (409 — another profile's, or another login's local part on the
+  client domain such as `admin`, so a name never shadows a synthetic login).
+- **The route** (`requireActiveUser`; `user.actorId` throughout): `GET` → `{ email, username }`; `PATCH` → `{ username }` (the same as
+  now → nothing written; the unique index's race → the 409), then `forgetSession`. A change takes effect at the next sign-in; the
+  current session is untouched.
+- **No "Display name":** `profiles` has no such column (a team seat's name is `account_members.display_name` — the owner's, in Members).
 
 ## Who sees what
 - **A MEMBER seat reads the keys** (`useTeam().role === "member"`): the three providers' keys as the owner sees them — the name,
@@ -53,7 +73,8 @@ path `/settings#hub` (`hubOauth.HUB_RETURN_DEFAULT`, the start link `?return=/se
 → `/login?next=/settings`. The spend's words ("This week", the Costs page's rules, "History and Costs keep them") stay on Costs.
 
 ## Proven offline
-`npm run team:golden` N (the Keys box and the key dialog per role, the page's boxes in order with their anchors in both layouts, Costs
+`npm run team:golden` O (LG1 §6 — the profile route through the fake session: 401, the actor's row, the rule, the 409s incl. a
+synthetic login's local part, the race, forgetSession; the box's render; the box FIRST in both layouts, ungated), N (the Keys box and the key dialog per role, the page's boxes in order with their anchors in both layouts, Costs
 without the boxes) and K (isMemberActor by role; an owner seat in a team through the keys route and the MCP); `shell:golden` (the
 menu's Settings row and Connect's href, `/settings` pushed on the phone, no tab lit); `hardening:golden` H (`/settings` behind the
 sign-in gate like `/credits`) and C (the OAuth start / callback → `/login?next=/settings`); `hub:golden` (the return path, the box on

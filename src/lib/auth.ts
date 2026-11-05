@@ -18,3 +18,17 @@ export function resolveLoginEmail(input: string): string {
   const v = input.trim();
   return v.includes("@") ? v : `${v.toLowerCase()}@${CLIENT_EMAIL_DOMAIN}`;
 }
+
+/** LG1 (2026-11-05 — docs/TEAM.md "The logins"; Daniel: "make it so i can login with daniel, adam can login with adam, rhein can
+ *  login just with rhein"): the address a typed login signs in as, resolved ON THE SERVER (POST /api/auth/sign-in and
+ *  /api/auth/forgot — lib/loginLookup.ts hands in the lookup). Input with @ → itself (trimmed, as typed); else the name,
+ *  trimmed and lower-cased, looked up as a profiles.username → that person's auth email (a gmail login whose username is
+ *  `andrei`); no such username (or not a username's shape) → `<name>@<client domain>` (the synthetic logins: admin, team,
+ *  agent, poctest). Pure: `lookup` (username → email | null) is the only reach outside; it may throw (the caller answers). */
+export async function resolveLoginEmailWith(login: string, lookup: (username: string) => Promise<string | null>): Promise<string> {
+  const v = login.trim();
+  if (v.includes("@")) return v;
+  const name = v.toLowerCase();
+  const found = USERNAME_RE.test(name) ? await lookup(name) : null;
+  return found ?? `${name}@${CLIENT_EMAIL_DOMAIN}`;
+}

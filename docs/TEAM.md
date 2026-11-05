@@ -157,8 +157,9 @@ role, today's spend, the cap, added on), **Add to the team** (EM1 → EM2 → EM
     answers `{ id, username }`; no output line of the script and no log line names it (the hardening golden checks both).
   - **What the person receives:** "Your Ascensus Lab login" (the login and the first password, Sign in); then — once added — "You're on
     Ascensus Lab".
-- **The first sign-in** (`AuthPage`, EM2 — unchanged): after `signInWithPassword`, `authCopy.firstSignInNext(user)` —
-  `user_metadata.first_password === true` → `/welcome?sent=1`, else the Feed. On the first: `resetPasswordForEmail(<the login>, {
+- **The first sign-in** (`AuthPage`, EM2 — unchanged in behaviour; LG1: the sign-in itself is the server's, `POST /api/auth/sign-in`,
+  which answers `first` = `authCopy.firstSignInNext(user)` on the server) — `user_metadata.first_password === true` →
+  `/welcome?sent=1`, else the Feed. On the first, from the browser: `resetPasswordForEmail(<the address the route answered>, {
   redirectTo: <origin>/auth/callback?next=/reset })` (Supabase sends the branded recovery email — THE "change your password" email) then
   `updateUser({ data: { first_password: false } })` so it fires once — both best effort (a failure never blocks the sign-in;
   `console.warn`). `/welcome?sent=1` says "We emailed <email> a link to choose your own password. You can also set it right here." (the
@@ -178,8 +179,38 @@ role, today's spend, the cap, added on), **Add to the team** (EM1 → EM2 → EM
   route calls it.
 - **The logins (TM1b):** the client e-mail domain is `ascensuslab.com` (Vercel + the worker env, `.env.local`); the stored e-mails moved
   with it (`supabase/team-2026-11/01-login-domain.sql`), `create_client`'s default followed (`02-…`), the junk `$wan_user` login went
-  (`03-…`), and `daniel`'s own account became an owner seat of the team with its content moved in (`04-daniel-into-the-team.sql`). A
-  person signs in on `/login` with the login (the part before @, or the full address) and their password.
+  (`03-…`), and `daniel`'s own account became an owner seat of the team with its content moved in (`04-daniel-into-the-team.sql`).
+- **Sign in with the name OR the email (LG1, 2026-11-05 — Daniel: "make it so i can login with daniel, adam can login with adam, rhein
+  can login just with rhein" → "same for andrei").** `/login`'s first field is **Login** ("you@example.com or your name"); the page only
+  checks it is not empty. The name is resolved **on the server** and only the sign-in itself learns the address
+  (`lib/auth.resolveLoginEmailWith` — pure — with `lib/loginLookup.ts`'s lookup): an input with "@" → itself, as typed; else the name,
+  trimmed and lower-cased, looked up in `profiles.username` (the service role) → that person's auth email (`auth.admin.getUserById`) —
+  `daniel`, `adam`, `rhein`, `andrei` are gmail logins; no such username (or an orphan profile) → `<name>@<client domain>` (the
+  synthetic logins: `admin`, `team`, `agent`, `poctest`). The old client-side `resolveLoginEmail` stays for its readers.
+  - **`POST /api/auth/sign-in { login, password }`** — PUBLIC (no session: `crossSite.isPublicApiPath`, the middleware lets it through
+    like the browser-navigation paths; a browser write, so the cross-site rule applies — a storage-origin POST is refused). The cookie
+    server client's `signInWithPassword` — the session cookies land on the answer (not httpOnly: the browser client reads them) →
+    `{ ok: true, email, first }` (`first` = EM2's flag; the address only after a correct password). **Any refused grant** (a wrong
+    password, a name nobody has, an unknown address, an unconfirmed login) → **401 "Wrong login or password."** — never "no such user",
+    never the address; a missing field → 400 in words ("Enter your email or name." · "Enter your password."); Supabase's rate limit →
+    429 "Too many tries. Wait a minute, then try again."; the auth service or the username lookup not reached → 503 "Could not reach the
+    server. Try again.". The audit line is Supabase's own; nothing logs the login, the address or the password.
+  - **`POST /api/auth/forgot { login }`** — PUBLIC, the same resolution → an anon server client's `resetPasswordForEmail(<address>, {
+    redirectTo: <APP_URL>/auth/callback?next=/reset })` (the templates carry `{{ .TokenHash }}` — the link works from any device) →
+    **200 `{ ok: true }` ALWAYS** (a name nobody has, an address with no login, a refusal of the service: the same neutral answer — the
+    page's "If that login has a mailbox, the email is on its way."); 400 for an empty login, 429 / 503 in words.
+  - Supabase now sees every password sign-in and Forgot from the app's server (Vercel's addresses), not the person's browser — its
+    per-IP limits count the app as one caller (the middleware's session refreshes already did).
+- **The username is the person's own (LG1 §6 — Daniel: "the name should be the username that they assign it to them freely, so username
+  can be changed in settings for your account too").** Settings › **Your account** (`/settings#account`, the first box — EVERY signed-in
+  person, in a personal account or a team alike; `docs/SETTINGS.md`): the login email (read only) and **Username** → `PATCH
+  /api/account/profile { username }` — trimmed and lower-cased; the rule (2–32 lower-case letters, digits, dots, dashes or underscores
+  — `team.ts MEMBER_USERNAME_RE`, profiles.username's CHECK) else 400 in words; another profile's → 409 "That username is taken — pick
+  another."; another LOGIN's local part on the client domain (`admin@ascensuslab.com` …: a name never shadows a synthetic login) → the
+  same 409; one's own login's local part is theirs. Always the PERSON's row (`user.actorId` — a member seat changes their own, never
+  the team's); the identity cache dropped (`forgetSession`) and the menu's name follows (`router.refresh()`). It takes effect at the
+  next sign-in; the current session is untouched. EM3's `makeLogin` sets the first one (the display name's slug). A team seat's name
+  (`account_members.display_name`) stays the owner's to set in Members; profiles has no display-name column, so the box has none.
 
 ## Emails (EM1, EM2, EM3 — 2026-11-05)
 Daniel, 2026-11-04 late: "would be nice if we can do it with supaabse completely to simplify evertyhing" → "ok so lets do resend then?
@@ -219,10 +250,10 @@ i wanna try resend" → "yes it works, please make the emails look nicer in them
      `/auth/callback` → **`/reset`**: New password + Repeat → `updateUser({ password })` → the Feed (their personal account).
   2. **Add to the team** (a login that exists — EM3: the box's only path; an unknown email → 404 in words, no email) → the app's "You're
      on <team>" → `/login` as always (the team is in the menu).
-  3. **Forgot your password?** (`/login`, under the password field → `/login?view=forgot`) → `resetPasswordForEmail(<the address, or
-     the login resolved as sign in does>, { redirectTo: <origin>/auth/callback?next=/reset })` from the browser → the neutral line "If
-     that login has a mailbox, the email is on its way." (a `name@ascensuslab.com` login has no mailbox — the line says nothing different)
-     → the link → `/auth/callback` → **`/reset`**.
+  3. **Forgot your password?** (`/login`, under the password field → `/login?view=forgot`) → LG1: `POST /api/auth/forgot { login }` →
+     the server resolves the login as sign in does and asks `resetPasswordForEmail(<address>, { redirectTo: <APP_URL>/auth/callback?next=/reset })`
+     → the neutral line "If that login has a mailbox, the email is on its way." (a `name@ascensuslab.com` login has no mailbox — the line
+     says nothing different) → the link → `/auth/callback` → **`/reset`**.
   4. **EM1's invite** (`inviteUserByEmail` → `/welcome`) and **sign-in link** (`signInWithOtp`) are gone from the app (EM2); `/welcome`,
      `/auth/callback` and `/auth/confirm` stay — an old link still lands. Magic link / confirmation / email change — templates exist;
      nothing in the app asks for them today.

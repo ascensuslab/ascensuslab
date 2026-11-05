@@ -17,6 +17,8 @@
 // Answer: 403 { error: "cross-site request refused" }.
 // TH2 (2026-11-01): two browser-navigation /api paths (isBrowserNavigationApiPath — the Trend Hub OAuth start and callback)
 // reach their route without a session; they are GETs, and stay under this rule for anything else.
+// LG1 (2026-11-05): two public /api paths (isPublicApiPath — the sign-in and the Forgot email) reach their route without a
+// session; they are POSTs from the login page and stay under this rule (a storage-origin POST to them is refused).
 //
 // LH1 (docs/BRAND.md "Switching in place"): a request on a LEGACY app host (LEGACY_APP_HOSTS, server env, a comma list —
 // 2026-10-30: www.realstagram.ai and realstagram.ai while that domain stays attached) is 308-redirected to the same path
@@ -55,6 +57,15 @@ export function isMachineApiPath(pathname: string): boolean {
  *  them. */
 export function isBrowserNavigationApiPath(pathname: string): boolean {
   return pathname === "/api/agency/oauth/start" || pathname === "/api/agency/oauth/callback";
+}
+
+/** LG1 (2026-11-05 — docs/TEAM.md "The logins"): the public /api paths — how a person WITHOUT a session gets one: POST
+ *  /api/auth/sign-in (a name or an email + the password; the server resolves the name, the session cookies land on its
+ *  answer) and POST /api/auth/forgot (the recovery email). Without a session the middleware lets them reach their route
+ *  (as the browser-navigation paths). They are NOT machine paths: the cross-site rule applies to them (a page on the storage
+ *  host must not sign a browser in as someone else — login CSRF), and a legacy host still redirects them. */
+export function isPublicApiPath(pathname: string): boolean {
+  return pathname === "/api/auth/sign-in" || pathname === "/api/auth/forgot";
 }
 
 /** the origins a write may come from: the production two, APP_URL's, and — off production — the request's own */

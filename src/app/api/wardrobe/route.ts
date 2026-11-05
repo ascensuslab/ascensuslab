@@ -20,6 +20,7 @@ import {
   readWardrobeSort,
   renameWardrobeFolder,
   createWardrobeFolder,
+  deleteWardrobeFolder,
   listWardrobeFolders,
   updateWardrobeItem,
   wardrobeDbError,
@@ -59,6 +60,11 @@ import { CHARACTER_NOT_FOUND, linkedList } from "@/lib/wardrobeLinks";
 //   DELETE { id }                                         → { ok: true } the row only — the R2 file stays
 //          (old batches and videos point at it); a character whose default outfit it was has none
 //          afterwards (characters.default_outfit_id … on delete set null)
+//   DELETE { folder }                                     → { ok: true, removed } LB4 (2026-11-05): an EMPTY folder — the
+//          wardrobe_folders rows for the path and every path under it (rows only; 0 = a folder that only existed as its
+//          pictures' paths). 400 {error:"That folder cannot be deleted."} for the top, a kind's top word (outfits ·
+//          backgrounds · props) or a character's folder ("character:<id>"); 409 {error:"The folder is not empty — move or
+//          remove its pictures first."} while a picture sits in it or under it — nothing changes (deleteWardrobeFolder)
 // Service role, always scoped by user_id (wardrobe_items has only a select-own RLS policy). The PATCH /
 // DELETE cores and the body readers live in src/lib/wardrobeServer.ts (2026-10-03 — the MCP manage tools
 // run the same code); this route keeps the HTTP answers.
@@ -211,6 +217,18 @@ export async function PATCH(req: NextRequest) {
   }
 }
 
+/** LB4: delete an EMPTY folder (deleteWardrobeFolder): its refusals in words — 400 not a folder / a fixed one, 409 not empty
+ *  (nothing changes) — else the rows that went. */
+async function deleteFolder(userId: string, raw: unknown) {
+  try {
+    const out = await deleteWardrobeFolder(createAdminClient(), userId, raw);
+    if ("error" in out) return NextResponse.json({ error: out.error }, { status: out.status });
+    return NextResponse.json({ ok: true, removed: out.removed });
+  } catch (e) {
+    return failed(e);
+  }
+}
+
 /** Rename (or move) a folder of one kind (renameWardrobeFolder): every picture in `from` or under it gets
  *  `to` in place of `from` at the start of its path. */
 async function renameFolder(userId: string, raw: unknown) {
@@ -230,6 +248,8 @@ export async function DELETE(req: NextRequest) {
   const { user, refusal } = await requireActiveUser();
   if (!user) return refusal;
   const body = await req.json().catch(() => null);
+  // LB4: { folder } — an EMPTY folder (the rows only); { id } — a picture
+  if (isObj(body) && body.folder !== undefined) return deleteFolder(user.id, body.folder);
   const id = readWardrobeId(isObj(body) ? body.id : undefined);
   if (!id) return NextResponse.json(NOT_FOUND, { status: 404 });
   try {

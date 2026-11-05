@@ -33,6 +33,21 @@
 //   I  (LB3, 2026-11-05) the Library's links route (POST /api/wardrobe/links): no session → 401 before the body is read; a
 //      write from another site (a foreign Origin, storage.*) refused, from the app taken; not a machine path; POST its only
 //      method, opened with requireActiveUser; the wardrobe GET (it carries the links now) still opens with it
+//   LG1 (2026-11-05 — sign in by name; docs/TEAM.md "The logins"): C — the two PUBLIC /api paths (crossSite.isPublicApiPath:
+//      POST /api/auth/sign-in, /api/auth/forgot) pass the middleware without a session and nothing else new does; the cross-site
+//      rule still refuses a storage-origin POST to them; a legacy host still redirects them. G — the routes' gates through fakes
+//      (lib/loginLookup.setLoginDeps — no network): 400 in words for a missing field, 401 "Wrong login or password." for ANY
+//      refused grant (a wrong password, a name nobody has, an unknown address — the same body, never "no such user", never the
+//      address), 429 / 503 in words, the address only after a correct password; Forgot's neutral 200 whoever it is; POST
+//      their only method; no log line names the login, the address or the password. E — the public routes are not session
+//      routes (they never call requireActiveUser).
+//   J  (LB4, 2026-11-05 — docs/LIBRARY.md "Deleting a folder") DELETE /api/wardrobe { folder }, beside { id }: no session → 401
+//      before the body is read; a delete from another site refused; opened with requireActiveUser. The route driven on an
+//      in-memory database (the real supabase-js client on a fake host, a fake session): 400 "That folder cannot be deleted." for
+//      the top / a kind's top / a character's folder, the folder words for a non-path; 409 "The folder is not empty — move or
+//      remove its pictures first." for a picture in it or under it — nothing written; an empty folder → its rows AND those under
+//      it removed (each by its exact path: a sibling with a longer name, another account's same-named folder and a "*" lookalike
+//      stay); a folder that is only a path → { removed: 0 }; { id } still removes a picture (another account's → 404)
 //   npx tsx scripts/hardening-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -268,9 +283,36 @@ const CS = await import("@/lib/crossSite");
     return /requireActiveUser\(\)/.test(t) && /refusal\.status === 401\) return to\("\/login\?next=\/settings"\)/.test(t) && /refusal\.status === 403\) return to\("\/login\?error=deactivated"\)/.test(t) &&
       /NextResponse\.redirect\(`\$\{base\(req\)\}\$\{path\}`, 302\)/.test(t) && !/if \(!user\) return refusal;/.test(t);
   };
+  // LG1 REPIN (2026-11-05): the middleware's line also asks isPublicApiPath (the sign-in + Forgot routes)
   ok("C TH2 start and the callback check the session themselves (requireActiveUser): none → 302 /login?next=/settings, never a JSON dead end; the middleware asks isBrowserNavigationApiPath",
     noSession("src/app/api/agency/oauth/start/route.ts") && noSession("src/app/api/agency/oauth/callback/route.ts") &&
-    /if \(!userId && !isPublic && !isBrowserNavigationApiPath\(pathname\)\)/.test(mw));
+    /if \(!userId && !isPublic && !isBrowserNavigationApiPath\(pathname\) && !isPublicApiPath\(pathname\)\)/.test(mw));
+
+  // LG1 (2026-11-05): the two public /api paths — the sign-in by name or email and the Forgot email
+  const PUB = ["/api/auth/sign-in", "/api/auth/forgot"];
+  ok("C LG1 isPublicApiPath: POST /api/auth/sign-in and /api/auth/forgot only (no neighbour); neither a machine path nor a browser-navigation path",
+    PUB.every((p) => CS.isPublicApiPath(p) && !CS.isMachineApiPath(p) && !CS.isBrowserNavigationApiPath(p)) &&
+    ["/api/auth", "/api/auth/", "/api/auth/sign-inx", "/api/auth/sign-in/x", "/api/auth/forgotx", "/api/auth/forgot/x", "/api/auth/sign-out", "/api/auth/callback", "/auth/sign-in", "/api/account/profile"].every((p) => !CS.isPublicApiPath(p)) &&
+    /import \{ allowedOrigins, crossSiteRefusal, isBrowserNavigationApiPath, isPublicApiPath, legacyHostRedirect \} from "@\/lib\/crossSite";/.test(mw));
+  ok("C LG1 the cross-site rule still covers them: a POST from storage.* (same SITE), a foreign Origin, \"null\", Sec-Fetch-Site same-site / cross-site → refused; from the app (Origin or same-origin) and with neither header → taken",
+    PUB.every((p) => ["https://storage.realstagram.ai", "https://evil.example", "null"].every((o) => r({ pathname: p, origin: o }) === CS.CROSS_SITE_REFUSED) &&
+      r({ pathname: p, secFetchSite: "same-site" }) === CS.CROSS_SITE_REFUSED && r({ pathname: p, secFetchSite: "cross-site" }) === CS.CROSS_SITE_REFUSED &&
+      r({ pathname: p, origin: "https://www.realstagram.ai" }) === null && r({ pathname: p, secFetchSite: "same-origin" }) === null && r({ pathname: p }) === null));
+  const sIn = await mwRun("POST", "https://www.realstagram.ai/api/auth/sign-in", { "sec-fetch-site": "same-origin", "content-type": "application/json" });
+  const fgt = await mwRun("POST", "https://www.realstagram.ai/api/auth/forgot", { origin: "https://www.realstagram.ai", "content-type": "application/json" });
+  const sInX = await mwRun("POST", "https://www.realstagram.ai/api/auth/sign-in", { origin: "https://storage.realstagram.ai", "content-type": "application/json" });
+  const others = [
+    await mwRun("POST", "https://www.realstagram.ai/api/auth/sign-out", { "sec-fetch-site": "same-origin" }),
+    await mwRun("POST", "https://www.realstagram.ai/api/auth/sign-in/x", { "sec-fetch-site": "same-origin" }),
+    await mwRun("GET", "https://www.realstagram.ai/api/auth"),
+    await mwRun("PATCH", "https://www.realstagram.ai/api/account/profile", { "sec-fetch-site": "same-origin" }),
+    await mwRun("GET", "https://www.realstagram.ai/api/account/profile"),
+  ];
+  ok("C LG1 the middleware with no session: the sign-in and Forgot reach their route; a storage-origin POST to the sign-in → 403; nothing else new passes (/api/auth/sign-out, …/sign-in/x, /api/auth, the profile route → 401 JSON)",
+    sIn.status === 200 && sIn.next === "1" && fgt.status === 200 && fgt.next === "1" && sInX.status === 403 && eq(JSON.parse(sInX.body), { error: "cross-site request refused" }) &&
+      others.every((o) => o.status === 401 && eq(JSON.parse(o.body), { error: "not signed in" })), { sIn, fgt, sInX, others });
+  ok("C LG1 a legacy host still redirects them (they are browser paths, not machine paths)",
+    lh("www.realstagram.ai", "/api/auth/sign-in") === "https://www.ascensuslab.com/api/auth/sign-in" && lh("realstagram.ai", "/api/auth/forgot") === "https://www.ascensuslab.com/api/auth/forgot");
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -368,7 +410,10 @@ section("E the session gate");
   };
   walk(join(ROOT, "src/app/api"));
   const MACHINE = /\/api\/(webhooks|cron|mcp)\/|\/api\/trending\/webhook\/|\/api\/workflows\//;
-  const session = routes.filter((p) => !MACHINE.test(p.slice(ROOT.length - 1)));
+  // LG1 REPIN (2026-11-05): the PUBLIC /api routes (crossSite.isPublicApiPath — the sign-in and Forgot: how a person without a
+  // session gets one) are not session routes; they never call requireActiveUser (checked in G)
+  const PUBLIC_API = /\/api\/auth\/(sign-in|forgot)\/route\.ts$/;
+  const session = routes.filter((p) => !MACHINE.test(p.slice(ROOT.length - 1)) && !PUBLIC_API.test(p));
   const stale = session.filter((p) => /await requireUser\(\)/.test(readFileSync(p, "utf8")));
   // the reviews routes open with their _lib's withUser, which opens with requireActiveUser (checked in the same list)
   const ungated = session.filter((p) => !/requireActiveUser\(\)/.test(readFileSync(p, "utf8")) && !/return withUser\(/.test(readFileSync(p, "utf8")));
@@ -428,6 +473,152 @@ section("G the members route (TM1, 2026-11-04 — docs/TEAM.md)");
   ok("G the switch route: POST its only method (GET … → Next's 405), opened with requireActiveUser before the body is read",
     eq(methods, ["POST"]) && /export async function POST\(req: NextRequest\) \{\n  const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;/.test(ss) &&
       ss.indexOf("requireActiveUser()") < ss.indexOf("req.json()"), methods);
+
+  // ── LG1 (2026-11-05): POST /api/auth/sign-in and /api/auth/forgot — public; the login resolved on the server ──
+  // fakes through lib/loginLookup.setLoginDeps (the service role's profiles + admin read, the cookie client's sign-in, the anon
+  // client's recovery email) — nothing reaches the network
+  const LL = await import("@/lib/loginLookup");
+  const { CLIENT_EMAIL_DOMAIN: D } = await import("@/lib/auth");
+  const { AUTH_ERRORS: AE } = await import("@/components/auth/authCopy");
+  const PEOPLE: Obj[] = [
+    { id: ME, username: "andrei" },
+    { id: THEM, username: "nina" },
+    { id: CHAR, username: "orphan" }, // a profile with no login behind it
+  ];
+  const EMAIL_OF: Record<string, string> = { [ME]: "andrei.k@gmail.example", [THEM]: "nina@gmail.example" };
+  const LOGINS: Record<string, { pw: string; meta?: Obj }> = {
+    "andrei.k@gmail.example": { pw: "right-one" },
+    "nina@gmail.example": { pw: "first-pw", meta: { first_password: true } },
+    [`admin@${D}`]: { pw: "admin-pw" },
+  };
+  let mode: "ok" | "limit" | "down" | "profiles-down" | "refuse" = "ok";
+  const seen: { signIn: string[]; reset: { email: string; redirectTo?: string }[]; profiles: number } = { signIn: [], reset: [], profiles: 0 };
+  const fakeAdmin = {
+    from: (t: string) => {
+      const filters: [string, unknown][] = [];
+      const api: Any = {
+        select: () => api,
+        eq: (k: string, v: unknown) => (filters.push([k, v]), api),
+        maybeSingle: async () => {
+          seen.profiles++;
+          if (mode === "profiles-down") return { data: null, error: { message: "connection refused" } };
+          const rows = t === "profiles" ? PEOPLE.filter((row) => filters.every(([k, v]) => row[k] === v)) : [];
+          return { data: rows[0] ?? null, error: null };
+        },
+      };
+      return api;
+    },
+    auth: {
+      admin: {
+        getUserById: async (id: string) =>
+          EMAIL_OF[id] ? { data: { user: { id, email: EMAIL_OF[id] } }, error: null } : { data: { user: null }, error: { status: 404, code: "user_not_found", message: "User not found" } },
+      },
+    },
+  } as unknown as SupabaseClient;
+  const fakeCookieAuth = {
+    signInWithPassword: async ({ email, password }: { email: string; password: string }) => {
+      seen.signIn.push(email);
+      if (mode === "limit") return { data: { user: null, session: null }, error: { name: "AuthApiError", status: 429, code: "over_request_rate_limit", message: "Request rate limit reached" } };
+      if (mode === "down") return { data: { user: null, session: null }, error: { name: "AuthRetryableFetchError", status: 0, message: "fetch failed" } };
+      const l = LOGINS[email];
+      if (!l || l.pw !== password) return { data: { user: null, session: null }, error: { name: "AuthApiError", status: 400, code: "invalid_credentials", message: "Invalid login credentials" } };
+      return { data: { user: { id: "u", email, user_metadata: l.meta ?? {} }, session: { access_token: "AT" } }, error: null };
+    },
+  };
+  const fakeAnonAuth = {
+    resetPasswordForEmail: async (email: string, opts?: { redirectTo?: string }) => {
+      seen.reset.push({ email, redirectTo: opts?.redirectTo });
+      if (mode === "limit") return { data: null, error: { name: "AuthApiError", status: 429, code: "over_email_send_rate_limit", message: "For security purposes, you can only request this after 42 seconds." } };
+      if (mode === "refuse") return { data: null, error: { name: "AuthApiError", status: 400, code: "email_address_invalid", message: "Email address is invalid" } };
+      return { data: {}, error: null };
+    },
+  };
+  LL.setLoginDeps({ admin: () => fakeAdmin, cookieAuth: async () => fakeCookieAuth as Any, anonAuth: () => fakeAnonAuth as Any });
+  const SI = await import("@/app/api/auth/sign-in/route");
+  const FG = await import("@/app/api/auth/forgot/route");
+  const call = async (R: { POST: (r: Any) => Promise<Response> }, path: string, body: unknown) => {
+    const res = await R.POST(new NextRequest(`http://localhost${path}`, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body), headers: { "content-type": "application/json" } }));
+    return { status: res.status, body: await res.text(), cache: res.headers.get("cache-control") };
+  };
+  const signIn = (b: unknown) => call(SI, "/api/auth/sign-in", b);
+  const forgot = (b: unknown) => call(FG, "/api/auth/forgot", b);
+  const j = (x: { body: string }) => JSON.parse(x.body);
+  const bad = [await signIn({}), await signIn({ login: "andrei" }), await signIn("not json"), await signIn({ login: "   ", password: "x" }), await signIn({ login: 7, password: "x" })];
+  ok("G LG1 sign-in: a missing login / password → 400 in the page's words (\"Enter your email or name.\" · \"Enter your password.\"), nothing asked of the service",
+    eq(bad.map((x) => [x.status, j(x).error]), [[400, AE.needEmail], [400, AE.needPassword], [400, AE.needEmail], [400, AE.needEmail], [400, AE.needEmail]]) && seen.signIn.length === 0 && seen.profiles === 0,
+    bad.map((x) => [x.status, x.body]));
+  const wrong = await signIn({ login: "andrei", password: "nope" });
+  const nobody = await signIn({ login: "nobody", password: "nope" });
+  const ghost = await signIn({ login: "ghost@gmail.example", password: "nope" });
+  const orphan = await signIn({ login: "orphan", password: "nope" });
+  ok("G LG1 sign-in: ANY refused grant → 401 { error: \"Wrong login or password.\" } — a wrong password, a name nobody has, an unknown address, an orphan profile: the SAME body, never the address, never \"no such user\"",
+    [wrong, nobody, ghost, orphan].every((x) => x.status === 401 && x.body === JSON.stringify({ error: "Wrong login or password." }) && x.cache === "no-store") &&
+      ![wrong, nobody, ghost, orphan].some((x) => /@|no such|not found|exist|unknown/i.test(x.body)) && AE.wrongPassword === "Wrong login or password.",
+    [wrong, nobody, ghost, orphan]);
+  ok("G LG1 sign-in: the service was asked with the RESOLVED address — a username → its person's auth email; a name nobody has / an orphan profile → <name>@<client domain>; an email as typed",
+    eq(seen.signIn, ["andrei.k@gmail.example", `nobody@${D}`, "ghost@gmail.example", `orphan@${D}`]), seen.signIn);
+  const okA = await signIn({ login: "  ANDREI ", password: "right-one" });
+  const okN = await signIn({ login: "nina", password: "first-pw" });
+  const okS = await signIn({ login: "admin", password: "admin-pw" });
+  const okE = await signIn({ login: "andrei.k@gmail.example", password: "right-one" });
+  ok("G LG1 sign-in: a correct password → 200 { ok: true, email, first } — the name case-folded and trimmed; `first` = the EM2 flag (first_password true); a synthetic login by its name; an email as is",
+    eq([okA, okN, okS, okE].map((x) => [x.status, j(x)]), [
+      [200, { ok: true, email: "andrei.k@gmail.example", first: false }], [200, { ok: true, email: "nina@gmail.example", first: true }],
+      [200, { ok: true, email: `admin@${D}`, first: false }], [200, { ok: true, email: "andrei.k@gmail.example", first: false }],
+    ]), [okA, okN, okS, okE].map((x) => x.body));
+  mode = "limit";
+  const lim = await signIn({ login: "andrei", password: "right-one" });
+  mode = "down";
+  const down = await signIn({ login: "andrei", password: "right-one" });
+  mode = "profiles-down";
+  const before = seen.signIn.length;
+  const pdown = await signIn({ login: "andrei", password: "right-one" });
+  mode = "ok";
+  ok("G LG1 sign-in: Supabase's rate limit → 429 \"Too many tries…\"; the service not reached → 503 \"Could not reach the server…\"; the username lookup failing → 503, the sign-in never asked",
+    lim.status === 429 && j(lim).error === AE.tooMany && down.status === 503 && j(down).error === AE.offline && pdown.status === 503 && j(pdown).error === AE.offline && seen.signIn.length === before,
+    { lim, down, pdown });
+  const fbad = [await forgot({}), await forgot({ login: "  " }), await forgot("nope")];
+  ok("G LG1 forgot: a missing login → 400 \"Enter your email or name.\", nothing asked", fbad.every((x) => x.status === 400 && j(x).error === AE.needEmail) && seen.reset.length === 0, fbad);
+  const fA = await forgot({ login: "Andrei" });
+  const fN = await forgot({ login: "nobody" });
+  const fE = await forgot({ login: "ghost@gmail.example" });
+  mode = "refuse";
+  const fR = await forgot({ login: "bad@address" });
+  mode = "ok";
+  const base = process.env.APP_URL?.replace(/\/$/, "") || "http://localhost";
+  ok("G LG1 forgot: the neutral 200 { ok: true } ALWAYS — a known name, a name nobody has, an unknown address, a refusal of the service: byte-for-byte the same answer",
+    [fA, fN, fE, fR].every((x) => x.status === 200 && x.body === JSON.stringify({ ok: true }) && x.cache === "no-store"), [fA, fN, fE, fR]);
+  ok("G LG1 forgot: the recovery email asked for the RESOLVED address, redirectTo <APP_URL>/auth/callback?next=/reset (the token-hash link — any device)",
+    eq(seen.reset, [
+      { email: "andrei.k@gmail.example", redirectTo: `${base}/auth/callback?next=/reset` }, { email: `nobody@${D}`, redirectTo: `${base}/auth/callback?next=/reset` },
+      { email: "ghost@gmail.example", redirectTo: `${base}/auth/callback?next=/reset` }, { email: "bad@address", redirectTo: `${base}/auth/callback?next=/reset` },
+    ]), seen.reset);
+  mode = "limit";
+  const fL = await forgot({ login: "andrei" });
+  mode = "profiles-down";
+  const fP = await forgot({ login: "andrei" });
+  mode = "ok";
+  ok("G LG1 forgot: Supabase's rate limit → 429 \"Too many tries…\"; the lookup failing → 503 in words", fL.status === 429 && j(fL).error === AE.tooMany && fP.status === 503 && j(fP).error === AE.offline, { fL, fP });
+  LL.setLoginDeps(null);
+  const siSrc = src("src/app/api/auth/sign-in/route.ts");
+  const fgSrc = src("src/app/api/auth/forgot/route.ts");
+  const llSrc = src("src/lib/loginLookup.ts");
+  const methodsOf = (m: Obj) => Object.entries(m).filter(([, v]) => typeof v === "function").map(([k]) => k);
+  ok("G LG1 the two routes: POST their only method; public (no requireActiveUser — no session is needed to get one); the sign-in through the COOKIE server client (the session cookies land on its answer), Forgot through an anon client that keeps nothing",
+    eq(methodsOf(SI as Obj), ["POST"]) && eq(methodsOf(FG as Obj), ["POST"]) && ![siSrc, fgSrc].some((t) => /requireActiveUser|requireUser/.test(t)) &&
+      /loginDeps\(\)\.cookieAuth\(\)/.test(siSrc) && /\.signInWithPassword\(\{ email, password \}\)/.test(siSrc) && /loginDeps\(\)\.anonAuth\(\)\.resetPasswordForEmail\(email, \{ redirectTo: `\$\{appUrl\}\/auth\/callback\?next=\/reset` \}\)/.test(fgSrc) &&
+      /cookieAuth: async \(\) => \(await createClient\(\)\)\.auth,/.test(llSrc) && /auth: \{ persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, flowType: "implicit" \}/.test(llSrc),
+    { si: methodsOf(SI as Obj), fg: methodsOf(FG as Obj) });
+  const logLeaks: string[] = [];
+  for (const [f, t] of [["sign-in", siSrc], ["forgot", fgSrc], ["loginLookup", llSrc]] as const) {
+    for (const m of t.matchAll(/console\.(?:log|info|warn|error|debug)\(([\s\S]*?)\);\n/g)) {
+      const interps = [...m[1].matchAll(/\$\{([^}]*)\}/g)].map((x) => x[1]).join(" ");
+      if (/password|\blogin\b|\bemail\b|\bbody\b|\bname\b/i.test(interps)) logLeaks.push(`${f}: ${m[0].trim().slice(0, 140)}`);
+    }
+  }
+  ok("G LG1 no log line in the two routes or lib/loginLookup names the login, the address or the password (only the service's own words)", logLeaks.length === 0 && /console\.error\(/.test(siSrc) && /console\.warn\(/.test(fgSrc), logLeaks);
+  ok("G LG1 the address leaves the sign-in route only in the 200 answer (after a correct password); the 401 / 429 / 503 answers carry the words alone",
+    (siSrc.match(/answer\(\{ error: AUTH_ERRORS\.(wrongPassword|tooMany|offline|needEmail|needPassword) \}, (401|429|503|400)\)/g) ?? []).length === 7 && (siSrc.match(/\bemail\b[^\n]*answer\(|answer\([^\n]*\bemail\b/g) ?? []).length === 0);
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -536,6 +727,162 @@ section("I the Library's links route (LB3, 2026-11-05 — docs/LIBRARY.md)");
   const getSrc = ws.slice(ws.indexOf("export async function GET"), ws.indexOf("export async function POST"));
   ok("I the wardrobe GET (it carries the links now — ?character=) still opens with requireActiveUser, before any parameter is read",
     /^export async function GET\(req: NextRequest\) \{\n  const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;\n/.test(getSrc) && getSrc.indexOf("requireActiveUser()") < getSrc.indexOf("searchParams"));
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+section("J the Library's folder delete (LB4, 2026-11-05 — docs/LIBRARY.md \"Deleting a folder\")");
+{
+  const AR = await import("@/lib/apiRoute");
+  const { NextRequest } = await import("next/server");
+  const WR = await import("@/app/api/wardrobe/route");
+  const W = await import("@/lib/wardrobe");
+  const rq = (body: unknown) => new NextRequest("http://localhost/api/wardrobe", { method: "DELETE", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
+
+  // no session: 401, the body never read
+  let bodyRead = false;
+  AR.setSessionDeps({ claims: async () => null, admin: () => ({}) as SupabaseClient });
+  const anon = rq({ folder: "trips" });
+  const realJson = anon.json.bind(anon);
+  anon.json = async () => {
+    bodyRead = true;
+    return realJson();
+  };
+  const st = (await WR.DELETE(anon)).status;
+  AR.setSessionDeps(null);
+  ok("J DELETE /api/wardrobe { folder } without a session → 401, the body never read", st === 401 && !bodyRead, { st, bodyRead });
+  const PROD = CS.allowedOrigins({ selfOrigin: "https://www.realstagram.ai", production: true, appUrl: null });
+  const x = (origin: string) => CS.crossSiteRefusal({ method: "DELETE", pathname: "/api/wardrobe", origin, secFetchSite: null, allowed: PROD });
+  ok("J a folder delete from another site (a foreign Origin, storage.*) → refused; from the app → taken; not a machine path",
+    x("https://evil.example") === CS.CROSS_SITE_REFUSED && x("https://storage.realstagram.ai") === CS.CROSS_SITE_REFUSED && x("https://www.realstagram.ai") === null && !CS.isMachineApiPath("/api/wardrobe"));
+  const ws = src("src/app/api/wardrobe/route.ts");
+  const del = ws.slice(ws.indexOf("export async function DELETE"));
+  ok("J the DELETE route: requireActiveUser first, then the body; { folder } → the folder core (deleteWardrobeFolder, the account's id), its refusals answered with their own status; { id } as before",
+    /^export async function DELETE\(req: NextRequest\) \{\n  const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;\n  const body = await req\.json\(\)/.test(del) &&
+      /if \(isObj\(body\) && body\.folder !== undefined\) return deleteFolder\(user\.id, body\.folder\);/.test(del) && /deleteWardrobeFolder\(createAdminClient\(\), userId, raw\)/.test(ws) &&
+      /NextResponse\.json\(\{ error: out\.error \}, \{ status: out\.status \}\)/.test(ws) && /readWardrobeId\(isObj\(body\) \? body\.id : undefined\)/.test(del));
+
+  // ── the in-memory database: the real service-role client (supabase-js) on a fake host; eq / like / limit / offset / order,
+  //    GET and DELETE (return=representation answers the rows removed); anything else throws ──
+  const SB = "https://golden-lb4.supabase.invalid";
+  const envBefore = { url: process.env.NEXT_PUBLIC_SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY };
+  process.env.NEXT_PUBLIC_SUPABASE_URL = SB;
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "golden-service-key";
+  const { createAdminClient } = await import("@/lib/supabase/server");
+  let tables: Record<string, Obj[]> = {};
+  const log: string[] = [];
+  const likeRe = (p: string) => {
+    let re = "";
+    for (let i = 0; i < p.length; i++) {
+      const c = p[i];
+      if (c === "\\" && i + 1 < p.length) re += p[++i].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      else if (c === "%" || c === "*") re += ".*"; // PostgREST reads "*" as "%" in a like pattern
+      else if (c === "_") re += ".";
+      else re += c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+    return new RegExp(`^${re}$`, "s");
+  };
+  const KEYS = new Set(["select", "order", "limit", "offset"]);
+  const hit = (row: Obj, params: [string, string][]) =>
+    params.every(([col, f]) => {
+      if (KEYS.has(col)) return true;
+      if (f.startsWith("eq.")) return String(row[col]) === f.slice(3);
+      if (f.startsWith("like.")) return likeRe(f.slice(5)).test(String(row[col]));
+      throw new Error(`golden db: the filter ${col}=${f} is not faked`);
+    });
+  const pick = (row: Obj, select: string | undefined) => (!select || select === "*" ? { ...row } : Object.fromEntries(select.split(",").map((c) => [c, row[c] ?? null])));
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (!raw.startsWith(`${SB}/rest/v1/`)) throw new Error(`golden: no network (${raw.slice(0, 80)})`);
+    const url = new URL(raw);
+    const table = url.pathname.replace(/^\/rest\/v1\//, "");
+    const method = (init?.method ?? "GET").toUpperCase();
+    const params = [...url.searchParams.entries()];
+    const sp = Object.fromEntries(params);
+    log.push(`${method} ${table} ${params.filter(([k]) => !KEYS.has(k)).map(([k, v]) => `${k}=${v}`).join("&")}`);
+    const t = (tables[table] ??= []);
+    const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    if (method === "GET") {
+      let rows = t.filter((r) => hit(r, params));
+      for (const o of (sp.order ?? "").split(",").filter(Boolean).reverse()) {
+        const [col, dir] = o.split(".");
+        rows = [...rows].sort((a, b) => (String(a[col]) < String(b[col]) ? -1 : String(a[col]) > String(b[col]) ? 1 : 0) * (dir === "desc" ? -1 : 1));
+      }
+      const from = Number(sp.offset ?? 0);
+      return json(200, rows.slice(from, sp.limit ? from + Number(sp.limit) : undefined).map((r) => pick(r, sp.select)));
+    }
+    if (method === "DELETE") {
+      const gone = t.filter((r) => hit(r, params));
+      tables[table] = t.filter((r) => !hit(r, params));
+      return /return=representation/.test(new Headers(init?.headers).get("prefer") ?? "") ? json(200, gone.map((r) => pick(r, sp.select))) : new Response(null, { status: 204 });
+    }
+    throw new Error(`golden db: ${method} is not faked`);
+  }) as typeof fetch;
+  AR.setSessionDeps({ claims: async () => ({ sub: ME }), admin: () => createAdminClient() });
+
+  const P1 = "a0000000-0000-4000-8000-000000000001";
+  const P2 = "a0000000-0000-4000-8000-000000000002";
+  const P3 = "a0000000-0000-4000-8000-000000000003";
+  const pic = (id: string, user: string, folder: string) => ({ id, user_id: user, kind: "outfit", folder, url: `${S}/wardrobe/${user}/outfit/${id.slice(-1)}.jpg`, name: null, width: 9, height: 16, sort: 0, created_at: "2026-11-05T10:00:00.000Z" });
+  const row = (user: string, path: string) => ({ user_id: user, path, made_by: "user", created_at: "2026-11-05T10:00:00.000Z" });
+  const fresh = () => {
+    tables = {
+      profiles: [{ id: ME, is_active: true, username: "me", account_id: ME }, { id: THEM, is_active: true, username: "them", account_id: THEM }],
+      wardrobe_items: [pic(P1, ME, "outfits/street"), pic(P2, ME, "clients/anna"), pic(P3, THEM, "trips"), pic("a0000000-0000-4000-8000-000000000004", ME, "aXb/c"), pic("a0000000-0000-4000-8000-000000000005", ME, "s*t/in")],
+      wardrobe_folders: [
+        row(ME, "trips"), row(ME, "trips/beach"), row(ME, "trips/beach/day 1"), row(ME, "tripsx"), row(ME, "clients"), row(ME, "a*b"), row(ME, "aXb/d"), row(ME, "s*t"), row(THEM, "trips"),
+      ],
+    };
+    log.length = 0;
+  };
+  const call = async (body: unknown) => {
+    const r = await WR.DELETE(rq(body));
+    return [r.status, await r.json().catch(() => null)] as [number, Any];
+  };
+  const paths = (user: string) => tables.wardrobe_folders.filter((r) => r.user_id === user).map((r) => r.path);
+
+  fresh();
+  const snapshot = JSON.stringify(tables);
+  const fixed = [];
+  for (const f of ["", "outfits", "backgrounds", "props", " props/ ", `character:${CHAR}`]) fixed.push(await call({ folder: f }));
+  const notPath = [await call({ folder: "a/../b" }), await call({ folder: 5 }), await call({ folder: null })];
+  ok("J 400 \"That folder cannot be deleted.\" for the top, a kind's top word (outfits · backgrounds · props, as typed) and a character's folder; the folder words for a non-path — the database never asked",
+    fixed.every(([s, b]) => s === 400 && b?.error === "That folder cannot be deleted." && b.error === W.FOLDER_FIXED) &&
+      notPath.every(([s, b]) => s === 400 && b?.error === W.WARDROBE_FOLDER_ERROR) && log.every((l) => l.startsWith("GET profiles")) && JSON.stringify(tables) === snapshot,
+    { fixed, notPath, log });
+  log.length = 0;
+  const full = [await call({ folder: "clients" }), await call({ folder: "clients/anna" }), await call({ folder: "outfits/street" })];
+  ok("J 409 \"The folder is not empty — move or remove its pictures first.\" for a picture under it (clients ← clients/anna) or in it — nothing written (no DELETE asked, the rows as they were)",
+    full.every(([s, b]) => s === 409 && b?.error === "The folder is not empty — move or remove its pictures first." && b.error === W.FOLDER_NOT_EMPTY) &&
+      !log.some((l) => l.startsWith("DELETE")) && JSON.stringify(tables) === snapshot, { full, log });
+  log.length = 0;
+  const trips = await call({ folder: "trips" });
+  ok("J an EMPTY folder → 200 { ok: true, removed: 3 }: its row and every row under it (trips, trips/beach, trips/beach/day 1); \"tripsx\" and ANOTHER account's \"trips\" (with its picture) stay; no picture touched",
+    trips[0] === 200 && eq(trips[1], { ok: true, removed: 3 }) && eq(paths(ME), ["tripsx", "clients", "a*b", "aXb/d", "s*t"]) && eq(paths(THEM), ["trips"]) && tables.wardrobe_items.length === 5,
+    { trips, mine: paths(ME), theirs: paths(THEM) });
+  ok("J the picture check is the account's (another account's picture in its own \"trips\" never blocks) and asks for one row each (in it · under it); the rows go each by its exact path",
+    log.includes(`GET wardrobe_items user_id=eq.${ME}&folder=eq.trips`) && log.includes(`GET wardrobe_items user_id=eq.${ME}&folder=like.trips/%`) &&
+      eq(log.filter((l) => l.startsWith("DELETE")), [`DELETE wardrobe_folders user_id=eq.${ME}&path=eq.trips`, `DELETE wardrobe_folders user_id=eq.${ME}&path=eq.trips/beach`, `DELETE wardrobe_folders user_id=eq.${ME}&path=eq.trips/beach/day 1`]),
+    log);
+  const star = await call({ folder: "a*b" });
+  const starFull = await call({ folder: "s*t" });
+  ok("J a \"*\" in a name (PostgREST's like wildcard — the matches compared exactly): \"a*b\" is empty though \"aXb/c\" holds a picture → its own row goes, the lookalike \"aXb/d\" row stays; \"s*t\" with a picture under it → 409",
+    star[0] === 200 && eq(star[1], { ok: true, removed: 1 }) && starFull[0] === 409 && eq(paths(ME), ["tripsx", "clients", "aXb/d", "s*t"]), { star, starFull, mine: paths(ME) });
+  const ghost = await call({ folder: "outfits/ghost" });
+  ok("J a folder with no row and no picture (one that only ever existed as its pictures' paths) → 200 { ok: true, removed: 0 }", ghost[0] === 200 && eq(ghost[1], { ok: true, removed: 0 }), ghost);
+  fresh();
+  const mine = await call({ id: P1 });
+  const theirs = await call({ id: P3 });
+  ok("J { id } as before: the account's picture → { ok: true } (its row gone); another account's → 404 \"wardrobe item not found\"",
+    mine[0] === 200 && eq(mine[1], { ok: true }) && !tables.wardrobe_items.some((r) => r.id === P1) && theirs[0] === 404 && theirs[1]?.error === "wardrobe item not found" && tables.wardrobe_items.some((r) => r.id === P3),
+    { mine, theirs });
+
+  AR.setSessionDeps(null);
+  globalThis.fetch = realFetch;
+  if (envBefore.url === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  else process.env.NEXT_PUBLIC_SUPABASE_URL = envBefore.url;
+  if (envBefore.key === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  else process.env.SUPABASE_SERVICE_ROLE_KEY = envBefore.key;
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════

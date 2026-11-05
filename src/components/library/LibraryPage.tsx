@@ -66,8 +66,8 @@ export type LibraryPageProps = {
   uses?: Readonly<Record<string, readonly WardrobeUse[]>>;
   /** LB3 (the golden): the detail's menu open at first */
   menu?: DetailMenu;
-  /** LB3 (the golden): Manage on at first with these pictures selected (and its Add to… open) */
-  start?: { manage?: boolean; sel?: readonly string[]; addOpen?: boolean };
+  /** LB3 (the golden): Manage on at first with these pictures selected (and its Add to… open); LB4: a folder row's menu open */
+  start?: { manage?: boolean; sel?: readonly string[]; addOpen?: boolean; folderMenu?: string };
   /** LB3 (the golden): the drop overlay shown, as while files are dragged over the page */
   dropping?: boolean;
 };

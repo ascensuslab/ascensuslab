@@ -26,6 +26,13 @@
 // (ONE link POST); the list is read once at the end. linkIds (POST /api/wardrobe/links) is returned for the page's detail.
 // CH1 (2026-11-05): the Character page's Library section (CharacterFolder.tsx) mounts this body too — `characterFolders` with
 // its `nav` fixed on her folder (no tree, no search drawn: the grid, the Upload tile, the file input), `emptyLinked` its line.
+// LB4 (2026-11-05 — opus5-changes/2026-11-05-delete-folder-lb4/BRIEF.md; docs/LIBRARY.md "Deleting a folder"; Daniel: "make sure
+// i can delete a folder in the library, only if its empty tho"): the page's tree (`characterFolders` — never the window: its
+// markup is pinned byte for byte) gives every folder row but Everything, Backgrounds / Misc (the kinds' tops) and the
+// characters' a quiet "…" at its right (FolderRowMenu): Delete folder — live only while no picture sits in it or under it
+// (canDeleteFolder), else off with its title; a click → the shell's confirm → DELETE /api/wardrobe { folder } → the Library
+// read again (the deleted folder open → Everything). The phone's folder buttons have no menu: while an EMPTY folder is open
+// the page's sub-header line carries a Delete folder button in place of the count ("0 pictures" — the empty line says it).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Dialog";
@@ -39,8 +46,11 @@ import { uploadFile } from "@/lib/uploadClient";
 import {
   LIBRARY_KEY,
   addWardrobeItem,
+  canDeleteFolder,
   createLibraryFolder,
+  deleteLibraryFolder,
   fetchLibrary,
+  isFixedFolder,
   kindOfFolder,
   librarySlug,
   linkWardrobeItems,
@@ -137,6 +147,14 @@ export const Ic = {
   chev: () => (
     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M6 9l6 6 6-6" />
+    </svg>
+  ),
+  /** LB4: a folder row's "…" (the page's tree; = the Character page's References "…") */
+  more: () => (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="12" r="1.8" />
+      <circle cx="12" cy="12" r="1.8" />
+      <circle cx="19" cy="12" r="1.8" />
     </svg>
   ),
   /** LB3: a character's folder (the page's tree) */
@@ -278,8 +296,8 @@ export type LibraryBodyOptions = {
   /** LB3 — the page: the characters' folders first, then Everything (pageTree), and the links' parts (see the header).
    *  Absent = the window's tree and parts, exactly as before. */
   characterFolders?: boolean;
-  /** LB3 (the golden): Manage on at first with these pictures selected, the Add to… menu open */
-  start?: { manage?: boolean; sel?: readonly string[]; addOpen?: boolean };
+  /** LB3 (the golden): Manage on at first with these pictures selected, the Add to… menu open; LB4: this folder row's menu open */
+  start?: { manage?: boolean; sel?: readonly string[]; addOpen?: boolean; folderMenu?: string };
   /** CH1: a character's empty folder's line (the Character page's section says its own); absent = LIB_COPY.nothingLinked */
   emptyLinked?: string;
 };
@@ -321,13 +339,15 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   const [busy, setBusy] = useState(false);
   // LB3: the character row a tile is dragged over (its path)
   const [over, setOver] = useState<string | null>(null);
+  // LB4: the folder row whose "…" menu is open (the page), and where it sits (fixed, at the "…"; absent = not measured)
+  const [folderMenu, setFolderMenu] = useState<{ path: string; at?: MenuAt } | null>(() => (o.start?.folderMenu ? { path: o.start.folderMenu } : null));
   const dragIds = useRef<string[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const uid = useRef(0);
-  const state = useRef({ renaming, moveOpen, addOpen, newFolder });
+  const state = useRef({ renaming, moveOpen, addOpen, newFolder, folderMenu: !!folderMenu });
   const esc = useRef({ onEscape: o.onEscape, grab: o.grabEsc });
   useEffect(() => {
-    state.current = { renaming, moveOpen, addOpen, newFolder };
+    state.current = { renaming, moveOpen, addOpen, newFolder, folderMenu: !!folderMenu };
     esc.current = { onEscape: o.onEscape, grab: o.grabEsc };
   });
 
@@ -357,7 +377,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
       if (e.key !== "Escape") return;
       if (document.querySelector(".rs-modal-ov")) return; // a confirm owns its Esc
       const s = state.current;
-      const own = !!s.renaming || s.moveOpen || s.addOpen || s.newFolder !== null;
+      const own = !!s.renaming || s.moveOpen || s.addOpen || s.folderMenu || s.newFolder !== null;
       if (own || esc.current.grab) {
         e.preventDefault();
         e.stopPropagation();
@@ -365,6 +385,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
       if (s.renaming) setRenaming(null);
       else if (s.moveOpen) setMoveOpen(false);
       else if (s.addOpen) setAddOpen(false);
+      else if (s.folderMenu) setFolderMenu(null);
       else if (s.newFolder !== null) setNewFolder(null);
       else if (esc.current.onEscape()) {
         e.preventDefault();
@@ -389,6 +410,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     }
     setMoveOpen(false);
     setAddOpen(false);
+    setFolderMenu(null);
   };
 
   const pick = (it: WardrobeItem | null) => {
@@ -602,6 +624,46 @@ export function useLibraryBody(o: LibraryBodyOptions) {
       toast({ title: "The folder could not be made", detail: errText(e) });
     }
   }
+
+  /** LB4: a folder row's "…" (the page): its menu opens at the "…" — under it, or over it near the window's foot — and a second
+   *  click closes it. */
+  const toggleFolderMenu = (path: string, el: HTMLElement) => {
+    if (folderMenu?.path === path) return setFolderMenu(null);
+    const r = el.getBoundingClientRect();
+    const right = Math.max(8, window.innerWidth - r.right);
+    setFolderMenu({ path, at: r.bottom + 60 <= window.innerHeight ? { top: r.bottom + 4, right } : { top: "auto", bottom: window.innerHeight - r.top + 4, right } });
+  };
+
+  /** LB4: delete an EMPTY folder after the shell's confirm — DELETE /api/wardrobe { folder } (its wardrobe_folders rows and
+   *  those under it; never a picture), then the Library read again; the open folder (or one under it) gone → Everything
+   *  opens. A refusal (400 / 409 — a picture landed in it meanwhile) toasts the route's words and reads the Library again. */
+  async function deleteFolderAt(f: { path: string; label: string }) {
+    setFolderMenu(null);
+    if (!data || !canDeleteFolder(f.path, items)) return;
+    const ok = await confirm({
+      title: LIB_COPY.deleteFolderTitle(f.label),
+      body: LIB_COPY.deleteFolderBody,
+      confirmLabel: LIB_COPY.deleteFolderOk,
+      cancelLabel: LIB_COPY.removeKeep,
+      danger: true,
+    });
+    if (!ok) return;
+    const wasOpen = !!folder && (folder === f.path || folder.startsWith(`${f.path}/`));
+    setBusy(true);
+    try {
+      await deleteLibraryFolder(f.path);
+      await changed();
+      if (wasOpen) openFolder(null);
+      toast({ kind: "ok", title: LIB_COPY.folderDeleted1(f.label) });
+    } catch (e) {
+      toast({ title: LIB_COPY.folderDeleteFailed, detail: errText(e) });
+      void refresh(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  // LB4, the phone page: the open folder is empty and may go (its buttons have no menu — the sub-header carries the button)
+  const phoneDelete = !!view && phone && !!data && !searching && !!folder && canDeleteFolder(folder, items);
 
   const onFiles = (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -845,7 +907,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   /** the desktop tree (Everything, the folders, New folder at the foot); `extra` = the frame's own class */
   const treeNav = (extra?: string) => (
     <nav className={cls("lib-tree", extra)} aria-label={LIB_COPY.folders}>
-      <div className="list">
+      <div className="list" onScroll={view ? () => setFolderMenu(null) : undefined}>
         {view ? (
           // LB3, the page: the characters' folders (a search there stays in her folder), then Everything and its children
           <>
@@ -854,9 +916,37 @@ export function useLibraryBody(o: LibraryBodyOptions) {
               <TreeRow key={f.path} f={f} on={folder === f.path} over={over === f.path} drop={dropOn(f)} onClick={() => openFolder(f.path)} />
             ))}
             <TreeRow f={null} on={!searching && folder === null} onClick={() => openFolder(null)} />
-            {view.folders.map((f) => (
-              <TreeRow key={f.path} f={f} on={!searching && folder === f.path} onClick={() => openFolder(f.path)} />
-            ))}
+            {view.folders.map((f) =>
+              isFixedFolder(f.path) ? (
+                <TreeRow key={f.path} f={f} on={!searching && folder === f.path} onClick={() => openFolder(f.path)} />
+              ) : (
+                // LB4: a folder that may be deleted (when empty) carries its "…" — Backgrounds / Misc and the characters do not
+                <div key={f.path} className={cls("lib-frw", folderMenu?.path === f.path && "open")}>
+                  <TreeRow f={f} on={!searching && folder === f.path} onClick={() => openFolder(f.path)} />
+                  <button
+                    type="button"
+                    className="lib-fmore"
+                    title={LIB_COPY.folderMenu}
+                    aria-label={`${LIB_COPY.folderMenu} ${f.label}`}
+                    aria-haspopup="menu"
+                    aria-expanded={folderMenu?.path === f.path}
+                    data-folder-menu={f.path}
+                    onClick={(e) => toggleFolderMenu(f.path, e.currentTarget)}
+                  >
+                    {Ic.more()}
+                  </button>
+                  {folderMenu?.path === f.path && (
+                    <FolderRowMenu
+                      empty={canDeleteFolder(f.path, items)}
+                      busy={busy}
+                      at={folderMenu.at}
+                      onDelete={() => void deleteFolderAt(f)}
+                      onClose={() => setFolderMenu(null)}
+                    />
+                  )}
+                </div>
+              ),
+            )}
           </>
         ) : (
           <>
@@ -923,9 +1013,15 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   const subLine = (hint: string | null) => (
     <>
       <span className="h">{heading}</span>
-      {data && <span className="c tnum">{LIB_COPY.count(shown.length)}</span>}
+      {data && !phoneDelete && <span className="c tnum">{LIB_COPY.count(shown.length)}</span>}
       <span className="sp" />
       {hint !== null && <span className="hint">{hint}</span>}
+      {phoneDelete && folder && (
+        // LB4: the phone page, an EMPTY folder open — in place of its "0 pictures" (the line under the grid says it)
+        <button type="button" className="lib-btn" disabled={busy} data-folder-delete="" onClick={() => void deleteFolderAt({ path: folder, label: pageFolderWords(folder, roster) })}>
+          {LIB_COPY.deleteFolder}
+        </button>
+      )}
     </>
   );
   const manageLabel = <span className="h tnum">{LIB_COPY.selectLabel(sel.size)}</span>;
@@ -1039,6 +1135,25 @@ export function CharacterMenu({
               </button>
             );
           })}
+      </div>
+    </>
+  );
+}
+
+/** LB4: where a folder row's menu sits — fixed at its "…" (under it; over it near the window's foot). */
+export type MenuAt = { top: number | "auto"; bottom?: number; right: number };
+
+/** LB4: a folder row's menu (the page's "…" — not drawn: the popup glass, the tree's 30 px rows, over a transparent scrim):
+ *  Delete folder, live only while the folder holds no picture (`empty` — canDeleteFolder), else off with its title. Fixed at
+ *  the "…" (`at`; the tree's list scrolls — a scroll closes it). There is no folder rename in the Library: one item. */
+export function FolderRowMenu({ empty, busy, at, onDelete, onClose }: { empty: boolean; busy: boolean; at?: MenuAt; onDelete: () => void; onClose: () => void }) {
+  return (
+    <>
+      <button type="button" className="lib-menu-scrim" aria-label={LIB_COPY.close} onClick={onClose} />
+      <div className="lib-menu hl-pop lib-fmenu" role="menu" aria-label={LIB_COPY.folderMenu} style={at}>
+        <button type="button" role="menuitem" className="row" disabled={!empty || busy} title={empty ? undefined : LIB_COPY.folderNotEmpty} data-folder-delete="" onClick={onDelete}>
+          <span className="n">{LIB_COPY.deleteFolder}</span>
+        </button>
       </div>
     </>
   );

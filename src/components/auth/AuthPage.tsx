@@ -3,14 +3,20 @@
 // The sign-in page (slice U7, 2026-10-12; Daniel 2026-10-13: email + password only — the sign-in link is gone from the
 // UI): the state and the auth calls behind AuthView. One page for both views; the view lives in the URL (`/login`,
 // `/login?view=forgot`; `/signup` redirects here).
-//   signin  "Sign in" → signInWithPassword → /feed (signed in lands on the Feed, Flow.dc.html). EM2 (2026-11-05): the FIRST
-//           sign-in with a first password (user_metadata.first_password — the Members box made the login and emailed it)
-//           → resetPasswordForEmail (Supabase sends the "choose your password" email) + the flag cleared (updateUser —
-//           both best effort, never blocking) → /welcome?sent=1 (firstSignInNext)
-//   forgot  EM1 (2026-11-05): "Forgot your password?" → resetPasswordForEmail (Supabase Auth sends the branded email over
-//           its SMTP — Fable's config) → the neutral line, whatever the address (a name@<client domain> login has
-//           no mailbox — the line says nothing different). The link opens /auth/callback?next=/reset (the PKCE code — this
-//           browser holds its verifier) → /reset.
+//   signin  "Sign in" → POST /api/auth/sign-in (LG1 — the server's signInWithPassword) → /feed (signed in lands on the Feed,
+//           Flow.dc.html). EM2 (2026-11-05): the FIRST sign-in with a first password (user_metadata.first_password — the
+//           login made internally and emailed; the route answers it as `first`) → resetPasswordForEmail from the browser
+//           (Supabase sends the "choose your password" email) + the flag cleared (updateUser — both best effort, never
+//           blocking) → /welcome?sent=1
+//   forgot  EM1 (2026-11-05): "Forgot your password?" → POST /api/auth/forgot (LG1 — the server's resetPasswordForEmail;
+//           Supabase Auth sends the branded email over its SMTP — Fable's config) → the neutral line, whatever the login (a
+//           name@<client domain> login has no mailbox — the line says nothing different). The link (the template's token
+//           hash) opens /auth/callback?next=/reset → /reset, from any device.
+// LG1 (2026-11-05 — docs/TEAM.md "The logins"; Daniel: "make it so i can login with daniel, adam can login with adam, rhein can
+// login just with rhein"): the field is the LOGIN — an email or a name — and the SERVER resolves a name: sign in posts
+// { login, password } to POST /api/auth/sign-in (the session cookies land on its answer; the browser client reads them — the
+// cookies are not httpOnly), Forgot posts { login } to POST /api/auth/forgot. The page only checks the field is not empty;
+// the routes' refusals come back as their words (401 → the wrong-login line, under the password).
 // U7's "Create your account" view (an invite code, POST /auth/invite) is gone (EM1): people join by an emailed invite
 // from a team's Members box. An emailed link opens /auth/callback (a `?code=` exchanged there; a #fragment session handed
 // to /auth/confirm); a failed or expired one comes back here as ?error=link and shows its line under Email.
@@ -18,11 +24,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { resolveLoginEmail, USERNAME_RE } from "@/lib/auth";
 import AuthView, { type AuthBusy } from "@/components/auth/AuthView";
 import {
-  AUTH_ERRORS, WELCOME_SENT, authErrorLine, errorField, firstSignInNext, landingError, looksLikeEmail, strayLandingOf, viewFromParam,
-  type AuthErrors, type AuthFailure, type AuthView as View,
+  AUTH_ERRORS, WELCOME_SENT, authErrorLine, errorField, landingError, strayLandingOf, viewFromParam,
+  type AuthErrors, type AuthFailure, type AuthView as View, type ForgotAnswer, type SignInAnswer,
 } from "@/components/auth/authCopy";
 import "@/components/auth/auth.css";
 
@@ -33,13 +38,29 @@ const asFailure = (e: unknown): AuthFailure =>
     ? { code: (e as { code?: string }).code ?? null, message: (e as { message?: string }).message ?? null, status: (e as { status?: number }).status ?? null }
     : { message: String(e) };
 
-/** The address a typed value signs in as: an email as typed, a bare username on the internal domain (lib/auth.ts —
- *  "one rule everywhere"); null = neither (the line asks for an email). */
-function addressOf(raw: string): string | null {
-  const v = raw.trim();
-  if (!v) return null;
-  if (v.includes("@")) return looksLikeEmail(v) ? v : null;
-  return USERNAME_RE.test(v.toLowerCase()) ? resolveLoginEmail(v) : null;
+/** LG1: a sign-in route's refusal, as the auth service's failures read (authErrorLine): its status, its words — a 401 is the
+ *  refused grant (the wrong-login line). */
+class RouteFailure extends Error {
+  constructor(readonly status: number, readonly code: string | null, message: string) {
+    super(message);
+    this.name = "RouteFailure";
+  }
+}
+
+/** LG1: one POST to a sign-in route (same-origin, JSON) → its answer; a refusal (or a non-JSON answer) throws RouteFailure */
+async function postAuth<T>(path: "/api/auth/sign-in" | "/api/auth/forgot", body: Record<string, string>): Promise<T> {
+  const res = await fetch(path, {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json().catch(() => null)) as (T & { error?: unknown }) | null;
+  if (!res.ok || !data) {
+    throw new RouteFailure(res.status, res.status === 401 ? "invalid_credentials" : null, typeof data?.error === "string" ? data.error : "");
+  }
+  return data;
 }
 
 export default function AuthPage() {
@@ -106,17 +127,19 @@ export default function AuthPage() {
   }
 
   function passwordSignIn() {
-    const to = addressOf(email);
-    if (!to) return setErrors({ email: email.trim() ? AUTH_ERRORS.badEmail : AUTH_ERRORS.needEmail });
+    const login = email.trim();
+    if (!login) return setErrors({ email: AUTH_ERRORS.needEmail });
     if (!password) return setErrors({ password: AUTH_ERRORS.needPassword });
     void run("password", async () => {
-      const supabase = createClient();
-      const { data, error } = await supabase.auth.signInWithPassword({ email: to, password });
-      if (error) throw error;
-      const next = firstSignInNext(data.user);
+      // LG1: the server resolves the login and signs in (the session cookies land on its answer); the address comes back
+      // only after a correct password, with the EM2 flag
+      const { email: to, first } = await postAuth<SignInAnswer>("/api/auth/sign-in", { login, password });
+      const next = first ? WELCOME_SENT : "/feed";
       if (next === WELCOME_SENT) {
         // EM2: the first sign-in with a first password — the "choose your password" email (Supabase's recovery template,
-        // → /auth/callback → /reset), then the flag off so it fires once. Best effort: neither blocks the sign-in.
+        // → /auth/callback → /reset), then the flag off so it fires once. Best effort: neither blocks the sign-in. The browser
+        // client's session is the cookie one the route set.
+        const supabase = createClient();
         await supabase.auth
           .resetPasswordForEmail(to, { redirectTo: `${window.location.origin}/auth/callback?next=/reset` })
           .then(({ error: e }) => e && console.warn(`first sign-in: the choose-your-password email was not sent: ${e.message}`))
@@ -131,14 +154,14 @@ export default function AuthPage() {
     });
   }
 
-  /** EM1: the recovery email — Supabase Auth sends it (or, for an address it does not know, says nothing: the same line) */
+  /** EM1: the recovery email — Supabase Auth sends it (or, for an address it does not know, says nothing: the same line).
+   *  LG1: through POST /api/auth/forgot (the server resolves the login; its answer is the same whoever it is) */
   function sendReset() {
-    const to = addressOf(email);
-    if (!to) return setErrors({ email: email.trim() ? AUTH_ERRORS.badEmail : AUTH_ERRORS.needEmail });
+    const login = email.trim();
+    if (!login) return setErrors({ email: AUTH_ERRORS.needEmail });
     setSent(false);
     void run("forgot", async () => {
-      const { error } = await createClient().auth.resetPasswordForEmail(to, { redirectTo: `${window.location.origin}/auth/callback?next=/reset` });
-      if (error) throw error;
+      await postAuth<ForgotAnswer>("/api/auth/forgot", { login });
       setSent(true);
     });
   }

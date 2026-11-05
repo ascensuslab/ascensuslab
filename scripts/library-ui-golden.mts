@@ -35,6 +35,12 @@
 //       (r) Manage's Add to… + Remove from <name>; (s) the drop overlay's words; (t) the phone page; (u) uploadPictures — the
 //       drop's and the tile's path (presign with the Library's scope → POST /api/wardrobe → ONE link POST in her folder;
 //       fetch stubbed); (v) the window's renders byte for byte as before LB3 (sha-256 of the three renders) and the wiring
+//   LB4 (2026-11-05 — opus5-changes/2026-11-05-delete-folder-lb4/BRIEF.md §4): (w) deleting an EMPTY folder — canDeleteFolder /
+//       isFixedFolder (Everything, a kind's top, a character's folder, not a path → never; a picture in it or under it → not
+//       now; an empty one → yes), the words; the page's tree: a "…" (data-folder-menu) on every deletable row — not Everything,
+//       Backgrounds / Misc or a character's — its menu's Delete folder live on an empty folder, off with its title on one
+//       holding pictures; the phone page's sub-header button on an empty open folder only; none of it in the pick window (its
+//       three renders stay byte for byte — (v)); deleteLibraryFolder → DELETE /api/wardrobe { folder } (fetch stubbed)
 //        npm run library:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -92,6 +98,7 @@ import {
 } from "@/components/library/libraryModel";
 import * as BodyMod from "@/components/library/LibraryBody";
 import { LINKS_NOT_SET_UP, kindOfFolder, librarySlug, linkWardrobeItems, topKindOf, type WardrobeFolderRow, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
+import { FOLDER_FIXED, FOLDER_NOT_EMPTY, LIBRARY_KEY, canDeleteFolder, deleteLibraryFolder, isFixedFolder } from "@/lib/wardrobe";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
@@ -756,6 +763,101 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   ]);
   delete (globalThis as unknown as { window?: unknown }).window;
   globalThis.fetch = real;
+}
+
+// (w) LB4: deleting an EMPTY folder
+{
+  // the fixtures: LB3's + an empty nested folder made with New folder (outfits/trips/beach — its parent exists only as its path)
+  const nested: WardrobeFolderRow = { path: "outfits/trips/beach", made_by: "user", created_at: "2026-11-05T12:00:00Z" };
+  const lb4 = { ...lb3, folders: [...rows, nested] };
+  const pg4 = (qs: string, props: Record<string, unknown> = {}) => page(qs, { preload: lb4, ...props });
+  const clients = [...lb3Items, item("clients/anna", "anna-coat"), item(" clients/bob ", "bob-coat")];
+  check("(w) isFixedFolder: Everything (null, \"\", only slashes), the kinds' tops, a character's folder, not a path → fixed; any other folder (a subfolder, a top folder of its own, the references, a top word in another case) → not", [
+    [null, undefined, "", " / ", "outfits", "backgrounds", "props", " props/ ", characterFolderOf(ELENA), "character:x", "a/../b"].map(isFixedFolder),
+    ["outfits/gym", "props/references", "backgrounds/rooms", "elena", "plan 3 picks", "Outfits", "isabelle"].map(isFixedFolder),
+  ], [[true, true, true, true, true, true, true, true, true, true, true], [false, false, false, false, false, false, false]]);
+  check("(w) canDeleteFolder: a kind's top / Everything / a character's folder → never (even empty); a picture in it or under it → no; an empty one → yes; the path alone (no items) judges only the path", [
+    ["outfits", "backgrounds", "props", null, "", characterFolderOf(ISABELLE)].map((p) => canDeleteFolder(p, [])),
+    ["outfits/street", "elena", "backgrounds/rooms", "clients", "clients/anna", "clients/bob"].map((p) => canDeleteFolder(p, clients)),
+    ["isabelle", "outfits/trips", "outfits/trips/beach", "clients/carl", "outfits/gy", "outfits/street2", "cli"].map((p) => canDeleteFolder(p, clients)),
+    [canDeleteFolder("outfits/street"), canDeleteFolder("outfits"), canDeleteFolder(" isabelle/ ", clients)],
+  ], [[false, false, false, false, false, false], [false, false, false, false, false, false], [true, true, true, true, true, true, true], [true, false, true]]);
+  check("(w) the words", [
+    LIB_COPY.folderMenu, LIB_COPY.deleteFolder, LIB_COPY.deleteFolderTitle("gym"), LIB_COPY.deleteFolderBody, LIB_COPY.folderNotEmpty, LIB_COPY.folderDeleted1("gym"),
+    LIB_COPY.folderFixed, LIB_COPY.folderFixed === FOLDER_FIXED, FOLDER_NOT_EMPTY, LIB_COPY.deleteFolderOk, LIB_COPY.removeKeep,
+  ], [
+    "Folder", "Delete folder", "Delete gym?", "The folder goes; it holds no pictures.", "Move or remove its pictures first.", "gym deleted",
+    "That folder cannot be deleted.", true, "The folder is not empty — move or remove its pictures first.", "Delete", "Keep",
+  ]);
+  const all4 = pg4("");
+  const nav4 = between(all4, '<nav class="lib-tree libp-tree" aria-label="Folders">', "</nav>");
+  check("(w) the page's tree: a \"…\" on every deletable row in tree order — not Everything, Backgrounds, Misc or a character's; each row in a wrapper, the row itself as before (the count of rows, their data-folder)", [
+    attrs(nav4, "data-folder-menu"), count(nav4, '<div class="lib-frw">'), count(nav4, 'class="lib-frow'), attrs(nav4, "data-folder").length,
+  ], [
+    ["outfits/dresses", "outfits/gym", "outfits/street", "outfits/trips", "outfits/trips/beach", "backgrounds/rooms", "aria", "elena", "isabelle", "plan 3 picks"], 10, 16, 16,
+  ]);
+  check("(w) the \"…\" control: after its row, quiet words for a screen reader (Folder isabelle), a menu, closed; no menu drawn yet", [
+    count(nav4, '<div class="lib-frw"><button type="button" class="lib-frow" style="padding-left:26px" data-folder="isabelle">'),
+    count(nav4, '<button type="button" class="lib-fmore" title="Folder" aria-label="Folder isabelle" aria-haspopup="menu" aria-expanded="false" data-folder-menu="isabelle"><svg'),
+    count(all4, "lib-fmenu"), count(all4, "data-folder-delete"),
+  ], [1, 1, 0, 0]);
+  const menuOf = (x: string) => between(x, '<div class="lib-menu hl-pop lib-fmenu" role="menu" aria-label="Folder">', "</div>");
+  const isa4 = pg4("", { start: { folderMenu: "isabelle" } });
+  check("(w) the menu on an EMPTY folder: one item, Delete folder, live (no title); the row's wrapper open, its \"…\" expanded, the scrim", [
+    menuOf(isa4), count(isa4, '<div class="lib-frw open">'), count(isa4, 'aria-expanded="true" data-folder-menu="isabelle"'), count(isa4, 'class="lib-menu-scrim"'),
+  ], ['<div class="lib-menu hl-pop lib-fmenu" role="menu" aria-label="Folder"><button type="button" role="menuitem" class="row" data-folder-delete=""><span class="n">Delete folder</span></button></div>', 1, 1, 1]);
+  check("(w) an empty nested folder and its parent (which exists only as that path) — both live", [
+    menuOf(pg4("", { start: { folderMenu: "outfits/trips" } })).includes('class="row" data-folder-delete=""'), menuOf(pg4("", { start: { folderMenu: "outfits/trips/beach" } })).includes('class="row" data-folder-delete=""'),
+  ], [true, true]);
+  const st4 = pg4("", { start: { folderMenu: "outfits/street" } });
+  check("(w) the menu on a folder holding pictures: Delete folder shown off, its title says why (Move or remove its pictures first.)", [
+    count(menuOf(st4), '<button type="button" role="menuitem" class="row" disabled="" title="Move or remove its pictures first." data-folder-delete=""><span class="n">Delete folder</span></button>'),
+    count(menuOf(pg4("", { start: { folderMenu: "elena" } })), 'disabled="" title="Move or remove its pictures first."'),
+  ], [1, 1]);
+  check("(w) the desktop page's sub-header keeps its count on an empty folder (the \"…\" is the desktop's way); the folder open lights its row", [
+    count(pg4("folder=isabelle"), '<span class="h">isabelle</span><span class="c tnum">0 pictures</span>'), count(pg4("folder=isabelle"), "data-folder-delete"),
+    count(pg4("folder=isabelle"), 'class="lib-frow on" style="padding-left:26px" aria-current="true" data-folder="isabelle"'),
+  ], [1, 0, 1]);
+  const subOf = (x: string) => between(x, '<div class="lib-sub libp-psubl">', "</div>");
+  check("(w) the phone: an EMPTY folder open → \"Delete folder\" in the sub-header, in place of \"0 pictures\" (before Upload · Manage); no \"…\" on the phone", [
+    /^<div class="lib-sub libp-psubl"><span class="h">isabelle<\/span><span class="sp"><\/span><button type="button" class="lib-btn" data-folder-delete="">Delete folder<\/button><button type="button" class="lib-btn">[\s\S]*?Upload<\/button><button type="button" class="lib-btn" aria-pressed="false">Manage<\/button><\/div>$/.test(subOf(pg4("folder=isabelle", { phone: true }))),
+    count(pg4("folder=outfits%2Ftrips", { phone: true }), 'data-folder-delete=""'), count(pg4("", { phone: true }), "data-folder-menu"),
+  ], [true, 1, 0]);
+  check("(w) the phone: none on a folder with pictures, Everything, Backgrounds (a kind's top, even empty), Misc, a character's folder, a search", [
+    ["folder=outfits%2Fstreet", "", "folder=backgrounds", "folder=props", folderQs(ISABELLE), "folder=isabelle&q=coat"].map((qs) => count(pg4(qs, { phone: true }), "data-folder-delete")),
+    count(pg4("folder=outfits%2Fstreet", { phone: true }), '<span class="c tnum">3 pictures</span>'),
+  ], [[0, 0, 0, 0, 0, 0], 1]);
+  const win4 = renderToStaticMarkup(h(Library, { folder: "isabelle", current: null, onClose: () => {}, preload: { items: lb3Items, folders: [...rows, nested], characters: chars } }));
+  const winPh4 = renderToStaticMarkup(h(Library, { folder: "isabelle", current: null, phone: true, onClose: () => {}, preload: { items: lb3Items, folders: [...rows, nested], characters: chars } }));
+  check("(w) the pick window has none of it — no \"…\", no menu, no Delete folder (desktop and phone, an empty folder open)", [
+    [win4, winPh4].map((x) => [count(x, "data-folder-menu"), count(x, "lib-frw"), count(x, "data-folder-delete"), count(x, "Delete folder")]),
+  ], [[[0, 0, 0, 0], [0, 0, 0, 0]]]);
+
+  // deleteLibraryFolder → DELETE /api/wardrobe { folder } (fetch stubbed; nothing leaves the machine)
+  const sent: { url: string; method: string; body: unknown }[] = [];
+  let answer: { status: number; body: unknown } = { status: 200, body: { ok: true, removed: 2 } };
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    sent.push({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null });
+    return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "Content-Type": "application/json" } });
+  }) as typeof fetch;
+  const removed = await deleteLibraryFolder("outfits/trips");
+  answer = { status: 409, body: { error: FOLDER_NOT_EMPTY } };
+  const refused = await deleteLibraryFolder("outfits/street").then(() => "", (e: Error) => e.message);
+  globalThis.fetch = real;
+  const wardrobeSrc = readFileSync(new URL("../src/lib/wardrobe.ts", import.meta.url), "utf8");
+  check("(w) deleteLibraryFolder: ONE DELETE /api/wardrobe { folder } each → the rows removed; a 409 → the route's words; through `write` (every \"wardrobe:\" list dropped — the Library's key among them, cache:golden (2) — the characters' kept: no picture changes)", [
+    sent, removed, refused, /export async function deleteLibraryFolder\(path: string\): Promise<number> \{\n\s*return \(await write<\{ ok: true; removed: number \}>\("DELETE", "\/api\/wardrobe", \{ folder: path \}, false\)\)\.removed;/.test(wardrobeSrc), LIBRARY_KEY.startsWith("wardrobe:"),
+  ], [
+    [{ url: "/api/wardrobe", method: "DELETE", body: { folder: "outfits/trips" } }, { url: "/api/wardrobe", method: "DELETE", body: { folder: "outfits/street" } }], 2, FOLDER_NOT_EMPTY, true, true,
+  ]);
+  const bodySrc = readFileSync(new URL("../src/components/library/LibraryBody.tsx", import.meta.url), "utf8");
+  check("(w) the wiring: the delete asks the shell's confirm first (its words), then the route, then the Library again; the deleted folder open → Everything", [
+    /const ok = await confirm\(\{\s*title: LIB_COPY\.deleteFolderTitle\(f\.label\),\s*body: LIB_COPY\.deleteFolderBody,\s*confirmLabel: LIB_COPY\.deleteFolderOk,/.test(bodySrc),
+    /await deleteLibraryFolder\(f\.path\);\s*await changed\(\);\s*if \(wasOpen\) openFolder\(null\);/.test(bodySrc),
+    /isFixedFolder\(f\.path\) \?/.test(bodySrc),
+  ], [true, true, true]);
 }
 
 // (v) the window — byte for byte as before LB3 (sha-256 of the three renders at 62f9cb7, the commit LB3 starts from), and the wiring

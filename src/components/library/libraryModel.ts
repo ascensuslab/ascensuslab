@@ -39,6 +39,10 @@
 // kind stays. On the page, Everything and a character folder upload into "outfits" (Everything is the clothing library; a
 // character's folder then links the new pictures to her) — the words read "to Everything" / "to Anna Lush" (pageFolderWords).
 // "Add to…" (a picture's detail, Manage) toggles the links (addToRow); "Remove from <name>" unlinks in her folder.
+// LB4 (2026-11-05 — opus5-changes/2026-11-05-delete-folder-lb4/BRIEF.md; docs/LIBRARY.md "Deleting a folder"; Daniel: "make sure
+// i can delete a folder in the library, only if its empty tho"): the words of the page's folder menu ("…" on a folder row) and
+// of the confirm; which folders may go is wardrobe.ts' canDeleteFolder (never Everything, a kind's top, a character's folder;
+// never one holding a picture).
 
 import {
   LIBRARY_TOP,
@@ -54,7 +58,7 @@ import {
 } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { savedOnDate } from "@/lib/team";
-import { LINKS_NOT_SET_UP, type WardrobeUse } from "@/lib/wardrobe";
+import { FOLDER_FIXED, LINKS_NOT_SET_UP, type WardrobeUse } from "@/lib/wardrobe";
 
 /** Every string of the Library (CHANGES §7 "Copy"; phone §4 "Copy"; U5's own where the spec draws none — flagged in
  *  NOTES: the confirm, the move menu, the new-folder field, the upload count). */
@@ -134,6 +138,20 @@ export const LIB_COPY = {
   /** "Add to…": the row of a character whose default outfit this is (in her folder without a link — not a toggle) */
   defaultHere: "Default outfit",
   defaultStays: (name: string) => `The default outfit of ${name} stays in the folder — Default for… changes it`,
+  // ── LB4: deleting an EMPTY folder (the page's "…" on a folder row; the phone's sub-header) ──
+  /** the "…" control's title and its menu's name */
+  folderMenu: "Folder",
+  deleteFolder: "Delete folder",
+  deleteFolderTitle: (name: string) => `Delete ${name}?`,
+  deleteFolderBody: "The folder goes; it holds no pictures.",
+  /** the confirm's button and its cancel (the Remove confirm's "Keep") */
+  deleteFolderOk: "Delete",
+  /** the menu item's title while the folder (or one under it) holds a picture */
+  folderNotEmpty: "Move or remove its pictures first.",
+  folderDeleted1: (name: string) => `${name} deleted`,
+  folderDeleteFailed: "The folder could not be deleted",
+  /** = wardrobe.ts FOLDER_FIXED (the route's 400) */
+  folderFixed: FOLDER_FIXED,
 } as const;
 
 /** LB1 (Daniel, 2026-11-04): the three kinds' top folders, in his words. Display only. */

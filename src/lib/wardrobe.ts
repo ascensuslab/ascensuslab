@@ -38,6 +38,13 @@
 // her linked pictures + her ★ default outfit (read live from characters.default_outfit_id, never copied into the table). The
 // paths and `kind` never change for it: a link is a row beside the picture.
 //
+// Deleting a folder (LB4, 2026-11-05 — docs/LIBRARY.md "Deleting a folder"; Daniel: "make sure i can delete a folder in the
+// library, only if its empty tho"): a folder is its pictures' paths ∪ its wardrobe_folders row, so one that holds pictures
+// goes when they leave it; an EMPTY one is kept by its row (made with New folder, or by the agent). canDeleteFolder says which
+// folders may go (never the top, a kind's top word or a character's virtual folder; never one with a picture in it or under
+// it); deleteLibraryFolder → DELETE /api/wardrobe { folder } removes the rows for the path and every path under it — never a
+// picture, never a file.
+//
 // The import from uploadClient.ts is a TYPE only (uploadClient imports addWardrobeItem from here at run time).
 
 import { apiCall, type ApiMethod } from "@/lib/apiCall";
@@ -219,6 +226,34 @@ export function nestedPath(from: string, into: string): string | null {
 export const followFolder = (path: string, from: string, to: string): string =>
   path === from || path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
 
+// ── LB4: deleting a folder (only an EMPTY one) ────────────────────────────────────────────────────────────────────
+
+/** = libraryModel.CHARACTER_FOLDER (the page's virtual folder of a character's links — that file imports this one). */
+const CHARACTER_FOLDER_WORD = "character:";
+/** LB4: DELETE /api/wardrobe { folder } refuses these words (400) for a folder that is never deleted. */
+export const FOLDER_FIXED = "That folder cannot be deleted.";
+/** LB4: DELETE /api/wardrobe { folder } refuses these words (409) while a picture sits in the folder or under it. */
+export const FOLDER_NOT_EMPTY = "The folder is not empty — move or remove its pictures first.";
+
+/** LB4: a folder that is never deleted — the top of the Library ("" / null: Everything), a kind's top word (LIBRARY_TOP:
+ *  outfits · backgrounds · props — the kinds' homes), a character's virtual folder ("character:<id>": a view of her links,
+ *  no path, no row) — and anything that is not a folder path at all. */
+export function isFixedFolder(path: string | null | undefined): boolean {
+  const p = normalizeFolder(path);
+  return !p || p.startsWith(CHARACTER_FOLDER_WORD) || (Object.values(LIBRARY_TOP) as string[]).includes(p);
+}
+
+/** LB4: the folder may be deleted — it is not fixed (isFixedFolder) and no picture among `items` (the Library's) sits in it
+ *  or under it. Without `items` the path alone is judged (the route counts the pictures itself, with the service role). */
+export function canDeleteFolder(path: string | null | undefined, items: readonly Pick<WardrobeItem, "folder">[] = []): boolean {
+  if (isFixedFolder(path)) return false;
+  const p = normalizeFolder(path) ?? "";
+  return !items.some((it) => {
+    const f = normalizeFolder(it.folder) ?? it.folder;
+    return f === p || f.startsWith(`${p}/`);
+  });
+}
+
 /** A folder's pictures after dragging `id` onto `targetId` (before it, or after it): the ids in
  *  their new order, or null when nothing moves (unknown ids, or dropped onto itself). */
 export function reorderedIds(ids: readonly string[], id: string, targetId: string, after: boolean): string[] | null {
@@ -354,6 +389,14 @@ export async function fetchLibrary(): Promise<LibraryData> {
 /** Make a folder that holds nothing yet (a wardrobe_folders row; an existing one is kept as it is). */
 export async function createLibraryFolder(path: string): Promise<WardrobeFolderRow> {
   return (await write<{ folder: WardrobeFolderRow }>("POST", "/api/wardrobe", { createFolder: { path } }, false)).folder;
+}
+
+/** LB4: delete an EMPTY folder — DELETE /api/wardrobe { folder }: its wardrobe_folders row and those of the folders under it
+ *  go (the route refuses a fixed folder — 400 FOLDER_FIXED — and one with a picture in it or under it — 409 FOLDER_NOT_EMPTY;
+ *  the error carries those words). → how many rows went (0: a folder that only ever existed as its pictures' paths). No
+ *  picture changes: the characters' list stays. */
+export async function deleteLibraryFolder(path: string): Promise<number> {
+  return (await write<{ ok: true; removed: number }>("DELETE", "/api/wardrobe", { folder: path }, false)).removed;
 }
 
 /** Remove a picture from the library (the row only — the R2 file stays: old batches and videos

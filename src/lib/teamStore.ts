@@ -260,8 +260,9 @@ export async function addMember(admin: SupabaseClient, ownerId: string, input: M
 // login that already exists).
 
 /** the auth user Supabase knows by this address (the admin API's listing — the auth schema is not served by PostgREST;
- *  the project holds tens of logins, one page) → its id, or null. Confirmed or not, a login is a login (EM3). */
-async function authUserByEmail(admin: SupabaseClient, email: string): Promise<string | null> {
+ *  the project holds tens of logins, one page) → its id, or null. Confirmed or not, a login is a login (EM3). LG1
+ *  (2026-11-05): exported — lib/loginLookup.changeUsername asks it whether a username would shadow a synthetic login. */
+export async function authUserByEmail(admin: SupabaseClient, email: string): Promise<string | null> {
   const want = email.toLowerCase();
   const perPage = 1000;
   for (let page = 1; page <= 20; page++) {

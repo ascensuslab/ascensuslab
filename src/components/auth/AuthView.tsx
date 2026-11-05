@@ -110,6 +110,8 @@ function Title({ title, sub }: { title: string; sub: string }) {
   );
 }
 
+/** sign in — LG1 (2026-11-05): the first field is the LOGIN (an email or a name — "Login", "you@example.com or your name";
+ *  the server resolves a name); `email` stays its prop and field name (the password manager's username) */
 function SignIn(p: AuthViewProps) {
   const locked = p.busy !== null;
   return (
@@ -134,8 +136,8 @@ function SignIn(p: AuthViewProps) {
   );
 }
 
-/** EM1: the recovery email — one field (an email, or a username: it resolves as sign in does), the neutral line once
- *  asked for, the way back to sign in */
+/** EM1: the recovery email — one field (LG1: the login — an email or a name; the server resolves it as sign in does), the
+ *  neutral line once asked for, the way back to sign in */
 function Forgot(p: AuthViewProps) {
   const locked = p.busy !== null;
   return (

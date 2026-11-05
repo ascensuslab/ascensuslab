@@ -7,3 +7,15 @@
 /* the end of the page breathes as Costs' does */
 .co-page.se-page{padding-bottom:40px}
 .cp-page.se-page{padding-bottom:28px}
+
+/* LG1 §6 (2026-11-05 — AccountBox.tsx): "Your account", the first box — the title row as the other boxes'; Email (read only)
+   over Username (the field, the rule under it, Save), one column. The fields are Members' (.mb-field, costs.css). */
+.co-account .cn-head{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+.co-account .cn-head .st-ch{font-size:15px;font-weight:600;color:var(--m-ink)}
+.ac-body{display:flex;flex-direction:column;align-items:flex-start;gap:10px;max-width:760px}
+.ac-form{display:flex;flex-direction:column;align-items:stretch;gap:10px;width:100%;max-width:320px}
+.ac-login .v{font-size:13px;color:var(--m-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-form .cn-row{padding-top:2px}
+.cp-page .ac-form{max-width:none}
+.cp-page .ac-login .v{font-size:15px}
+.cp-page .ac-form .cn-btn{height:40px}

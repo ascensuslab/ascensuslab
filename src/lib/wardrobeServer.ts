@@ -15,7 +15,8 @@
 // The WRITES (2026-10-03, extracted from /api/wardrobe so the MCP manage tools — src/lib/mcp/tools/manage.ts
 // — run the same code): nextWardrobeSort, the PATCH body readers (readWardrobeFolder / readWardrobeName /
 // readWardrobeSort / readRenameFolder), updateWardrobeItem, renameWardrobeFolder, deleteWardrobeItem. The
-// route's answers are unchanged; a DELETE removes the ROW only — the R2 file stays.
+// route's answers are unchanged; a DELETE removes the ROW only — the R2 file stays. LB4 (2026-11-05): deleteWardrobeFolder —
+// an EMPTY folder's wardrobe_folders rows (its own and those under it); a folder with a picture in it or under it is refused.
 //
 // LABELS (2026-10-03, supabase/phase-al-wardrobe-labels.sql; docs/MCP.md "Wardrobe labels"): every read returns
 // `labels` (the agent's JSON description, {} = unlabelled) and `tags` (flat lowercase) through toWardrobeItem
@@ -28,8 +29,11 @@ import { pictureProblem, probePicture, type PictureFacts } from "@/lib/picturePr
 import { DERIVED_MODEL, descriptionOfLabels } from "@/lib/wardrobeDescribe";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  FOLDER_FIXED,
+  FOLDER_NOT_EMPTY,
   WARDROBE_FOLDER_ERROR,
   WARDROBE_FOLDER_MAX,
+  canDeleteFolder,
   isWardrobeKind,
   normalizeFolder,
   topKindOf,
@@ -358,12 +362,70 @@ export async function deleteWardrobeItem(admin: SupabaseClient, userId: string, 
   return !!data?.length;
 }
 
+/** A LIKE pattern for every path under `path` ("outfits/gym" → "outfits/gym/%"), its own % _ \ escaped. PostgREST reads a "*"
+ *  in a like pattern as "%" too (it cannot be escaped): with one in the name the pattern matches MORE paths, never fewer. */
+const likeUnder = (path: string): string => `${path.replace(/[\\%_]/g, (c) => `\\${c}`)}/%`;
+
+/** LB4: does one of the account's pictures sit UNDER `path` (in a folder below it)? One row asked; a "*" in the name (likeUnder
+ *  over-matches there) → every match read and compared exactly. */
+async function picturesUnder(admin: SupabaseClient, userId: string, path: string): Promise<boolean> {
+  const star = path.includes("*");
+  const rows = await drain<unknown>(
+    (from, to) =>
+      admin
+        .from("wardrobe_items")
+        .select("folder")
+        .eq("user_id", userId)
+        .like("folder", likeUnder(path))
+        .order("id", { ascending: true })
+        .range(from, to),
+    star ? 1000 : 1,
+    star ? 50 : 1,
+  );
+  return rows.some((r) => isObj(r) && (normalizeFolder(r.folder) ?? String(r.folder)).startsWith(`${path}/`));
+}
+
+/** LB4 (2026-11-05 — docs/LIBRARY.md "Deleting a folder"; Daniel: "make sure i can delete a folder in the library, only if its
+ *  empty tho"): delete one of the user's folders — only an EMPTY one. `raw` = the body's `folder`. Refused in words, nothing
+ *  changed: not a folder path → 400 WARDROBE_FOLDER_ERROR; the top, a kind's top word, a character's virtual folder → 400
+ *  FOLDER_FIXED (canDeleteFolder); a picture in it or under it (wardrobe_items, the service role) → 409 FOLDER_NOT_EMPTY. Else
+ *  the wardrobe_folders rows for the path and for every path under it (all empty by that check) are deleted, each by its
+ *  exact path → { removed } (rows; 0 = a folder that only ever existed as its pictures' paths — it is in no tree any more).
+ *  Rows only: no picture, no file. */
+export async function deleteWardrobeFolder(
+  admin: SupabaseClient,
+  userId: string,
+  raw: unknown,
+): Promise<{ removed: number } | { error: string; status: 400 | 409 }> {
+  const path = normalizeFolder(raw);
+  if (path === null) return { error: WARDROBE_FOLDER_ERROR, status: 400 };
+  if (!canDeleteFolder(path)) return { error: FOLDER_FIXED, status: 400 };
+  const [inIt, under] = await Promise.all([
+    admin.from("wardrobe_items").select("id").eq("user_id", userId).eq("folder", path).limit(1),
+    picturesUnder(admin, userId, path),
+  ]);
+  if (inIt.error) throw wardrobeDbError(inIt.error);
+  if (inIt.data?.length || under) return { error: FOLDER_NOT_EMPTY, status: 409 };
+  // the rows by their exact paths (never a LIKE delete: a "*" in a name would reach other folders' rows)
+  const rows = (await listWardrobeFolders(admin, userId)).filter((r) => {
+    const p = normalizeFolder(r.path) ?? r.path;
+    return p === path || p.startsWith(`${path}/`);
+  });
+  let removed = 0;
+  for (const r of rows) {
+    const { data, error } = await admin.from("wardrobe_folders").delete().eq("user_id", userId).eq("path", r.path).select("path");
+    if (error) throw wardrobeDbError(error);
+    removed += data?.length ?? 0;
+  }
+  return { removed };
+}
+
 /** E3: a folder the AGENT puts a picture into (or moves one to) that did not exist — no picture in it or under it, no
  *  wardrobe_folders row — gets a row made_by 'agent' (the Library tree's sparkle). The three top words never get one; a
  *  folder that already exists is left as it is (never re-marked as the agent's). → true when a row was made. */
 export async function ensureAgentFolder(admin: SupabaseClient, userId: string, path: string): Promise<boolean> {
   if (!path || (["outfits", "backgrounds", "props"] as readonly string[]).includes(path)) return false;
-  const like = `${path.replace(/[\\%_]/g, (c) => `\\${c}`)}/%`;
+  const like = likeUnder(path);
   const [inIt, under, row] = await Promise.all([
     admin.from("wardrobe_items").select("id").eq("user_id", userId).eq("folder", path).limit(1),
     admin.from("wardrobe_items").select("id").eq("user_id", userId).like("folder", like).limit(1),

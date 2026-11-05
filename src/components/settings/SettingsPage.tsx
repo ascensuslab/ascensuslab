@@ -3,6 +3,8 @@
 // Settings `/settings` (ST1, 2026-11-05 — opus5-changes/2026-11-05-settings-st1/BRIEF.md; docs/SETTINGS.md). Daniel: "right now
 // everything is on costs, there should be like costs and setting please and settings is where everything else thats not
 // costs its, like keys, conenctors, team". The boxes that left Costs, moved, not rewritten, in this order, each with its anchor:
+//   Your account #account AccountBox — LG1 §6 (2026-11-05): the PERSON's login email + their username (the name they sign in
+//                         with — editable); EVERY signed-in person, personal or team alike
 //   Keys        #keys     KeysBox — the three providers' keys (a MEMBER seat reads them: no add / switch / rename / delete)
 //   Connectors  #connect  ConnectBox — the Claude connector (the account menu's Connect, the empty reviews board's Connect)
 //               #hub      HubConnectBox — Trend Hub (the CRM sign-in comes back to /settings?hub=<notice>#hub)
@@ -15,6 +17,7 @@
 
 import { useEffect, useRef } from "react";
 import KeysBox from "@/components/costs/KeysBox";
+import { AccountBox } from "@/components/settings/AccountBox";
 import { ConnectBox } from "@/components/costs/ConnectPanel";
 import { HubConnectBox, useHubBox, type HubBox } from "@/components/costs/HubConnectBox";
 import { MembersBox } from "@/components/costs/MembersBox";
@@ -55,6 +58,7 @@ function KeysSection({ className }: { className: string }) {
 export function SettingsBoxes({ phone, hub, owner }: { phone: boolean; hub: HubBox; owner: string | null }) {
   return phone ? (
     <>
+      <AccountBox className="co-keys cp-keys co-account" />
       <KeysSection className="co-keys cp-keys" />
       <ConnectBox className="co-keys cp-keys co-connect" />
       <HubConnectBox hub={hub} className="co-keys cp-keys co-hub" />
@@ -62,6 +66,7 @@ export function SettingsBoxes({ phone, hub, owner }: { phone: boolean; hub: HubB
     </>
   ) : (
     <>
+      <AccountBox />
       <KeysSection className="co-keys" />
       <ConnectBox />
       <HubConnectBox hub={hub} />

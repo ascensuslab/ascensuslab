@@ -139,6 +139,34 @@ clear on the library page, so the model directories come first, and under them i
   library), a subfolder → that path, Backgrounds → `backgrounds`, Misc → `props`, a character's folder → `outfits` and then ONE link
   POST for the new pictures. The list is read once at the end. The Upload button / tile still opens the file dialog.
 
+## Deleting a folder (LB4, 2026-11-05)
+Daniel, 2026-11-05: "how do i delete a folder?" → "ok make sure i can delete a folder in the library, only if its empty tho". Brief,
+notes: `opus5-changes/2026-11-05-delete-folder-lb4/`; the log `docs/changes/2026-11-05-delete-folder-lb4.md`.
+- **What counts as a folder**: the pictures' paths ∪ the `wardrobe_folders` rows (each with its ancestors). A folder that holds
+  pictures exists through their paths and goes by itself when the last one is moved or removed; an EMPTY folder exists only through
+  its row (made with New folder, or by the agent — the sparkle; or a row deeper down: `outfits/trips/beach` makes `outfits/trips`
+  appear). So deleting a folder = deleting its rows — never a picture, never a file. **Only an empty folder can be deleted**.
+- **Never deleted** (`isFixedFolder` in `src/lib/wardrobe.ts`): Everything (the top, `""`), the kinds' tops (`outfits` — it IS
+  Everything on the page —, Backgrounds `backgrounds`, Misc `props`: `LIBRARY_TOP`), a character's folder (`character:<id>` —
+  virtual, a view of her links). `canDeleteFolder(path, items)` = not fixed AND no picture in it or under it.
+- **The route**: `DELETE /api/wardrobe { folder: "<path>" }` (beside `{ id }`; session, the account's): 400 "That folder cannot be
+  deleted." for a fixed one (the folder words for a non-path); 409 "The folder is not empty — move or remove its pictures first."
+  while ANY picture of the account sits in it or under it — nothing changes; else the rows for the path and every path under it
+  are deleted, each by its exact path → `{ ok: true, removed: <rows> }` (0 = a folder that only ever existed as its pictures'
+  paths). The picture check is `wardrobe_items` on the service role (one row asked; a "*" in a name — PostgREST's LIKE wildcard —
+  reads every match and compares exactly). `deleteWardrobeFolder` in `src/lib/wardrobeServer.ts`; the client's
+  `deleteLibraryFolder(path)`. A picture moved in between the check and the delete keeps the folder alive through its path.
+- **On the page** (desktop): every folder row of the tree but Everything, Backgrounds / Misc and the characters' carries a quiet
+  **"…"** at its right (hover / focus; always on a touch screen; `data-folder-menu`) → a small menu on the popup glass with one item,
+  **Delete folder** (`data-folder-delete`; the Library has no folder rename): live only while the folder (and everything under
+  it) holds no picture, otherwise shown off with the title "Move or remove its pictures first." A click → the shell's confirm
+  ("Delete <name>?" · "The folder goes; it holds no pictures." · Delete / Keep) → the route → the Library read again, a toast
+  "<name> deleted"; the deleted folder (or one under it) open → Everything opens. A refusal toasts "The folder could not be
+  deleted" with the route's words.
+- **The phone**: the folder buttons have no menu, so while an EMPTY folder is open the sub-header reads `<name> · Delete folder ·
+  Upload · Manage` — the button in place of the count ("0 pictures"; the line under the grid says it); the same confirm.
+- **The pick window** (the Studio's pickers) gets none of it: its markup is pinned byte for byte (`library:ui-golden` (v)).
+
 ## Her folder on the Character page (CH1, 2026-11-05)
 Daniel, 2026-11-05: "the character wardrobe or library … needs to be visible on the character page … any items you can also add
 them through the character page … it should be exactly the same thing as in the library." Her page (`/characters/<id>`) has a
@@ -167,11 +195,14 @@ chips, no editor. The derived line follows the labels (AN1).
 ## Gates
 `npm run library:ui-golden` (the window through the body, the words, the page at desktop and phone, the detail's rows, the ★
 chip, Default for… → the PATCH; LB2: Used in, the scrollbar check; LB3: the page's tree, a character's folder, Add to… in the detail
-and in Manage, Remove from <name>, the drag, the drop overlay, uploadPictures, the window byte for byte) · `npm run
+and in Manage, Remove from <name>, the drag, the drop overlay, uploadPictures, the window byte for byte; LB4 (w): canDeleteFolder, the rows' "…" and its
+menu, the phone's button, none in the window, deleteLibraryFolder) · `npm run
 wardrobe:uses-golden` (LB2: the URL collector, recordRunUses, createRun's call, the uses route, the uploads/ rule and the dedupe,
 uploadFile's filing) · `npm run wardrobe:links-golden` (LB3: the body reader, the links route on a fake database — upsert / delete,
 the account check, a member, the 503 before the table — the GET's `characters` and `?character=`, the migration's shape) ·
-`npm run hardening:golden` (LB3: the links route behind requireActiveUser, a storage-origin POST refused) ·
+`npm run hardening:golden` (LB3: the links route behind requireActiveUser, a storage-origin POST refused; LB4 J: DELETE { folder } behind
+requireActiveUser, driven on an in-memory database — the 400 / 409 words, the rows for the path and under it removed, nothing with
+pictures) ·
 `npm run shell:golden` · `npm run models:page-golden` (the nine tabs) · `npm run characters:ui-golden` (CH1 (l): her folder on the
 Character page through the shared parts — the detail byte for byte the page's).
 

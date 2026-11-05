@@ -17,6 +17,11 @@
 //      (the sub names the address); the sign-in handler asks for the "choose your password" email + clears the flag on the
 //      first sign-in only (a source check)
 //   F  every render: no host name, no "$", no spinner / percentage
+//   L  LG1 (2026-11-05 — sign in by name): lib/auth resolveLoginEmailWith (an email as is; a username found → its email; not
+//      found → the client-domain fallback; case folded; trimmed; not a username's shape → the fallback, no lookup); the page's
+//      requests (the source: POST /api/auth/sign-in { login, password } and /api/auth/forgot { login } — same-origin JSON; no
+//      signInWithPassword in AuthPage, no client-side resolver; a 401 → the wrong-login line under the password); the words
+//      ("Login", "you@example.com or your name", "Wrong login or password.", "Enter your email or name.")
 //   npm run login:ui-golden        exit 0 = N/N OK; otherwise the failures, exit 1
 import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -86,13 +91,14 @@ const E = copy.AUTH_ERRORS;
 {
   const html = render("signin", { view: "signin" });
   // EM1 REPIN: U7's "Have an invite? · Create your account" switch is gone; "Forgot your password?" sits under Password
-  check("signin: the strings, in order", leaves(html), ["Sign in", "Invite only.", "Email", "Password", "Forgot your password?", "Sign in"]);
-  check("signin: placeholders", [...html.matchAll(/placeholder="([^"]+)"/g)].map((m) => m[1]), ["you@example.com", "Password"]);
+  // LG1 REPIN (2026-11-05): the first field is the LOGIN — "Login", "you@example.com or your name" (was "Email", "you@example.com")
+  check("signin: the strings, in order", leaves(html), ["Sign in", "Invite only.", "Login", "Password", "Forgot your password?", "Sign in"]);
+  check("signin: placeholders", [...html.matchAll(/placeholder="([^"]+)"/g)].map((m) => m[1]), ["you@example.com or your name", "Password"]);
   check("signin: one form, one submit, no link button, no divider", [count(html, "<form"), count(html, 'type="submit"'), /sign-in link|hl-auth-or/.test(html)], [1, 1, false]);
   check("signin: the form holds Email, Password, the forgot link, then Sign in", (() => {
     const forms = [...html.matchAll(/<form[^>]*>([\s\S]*?)<\/form>/g)].map((m) => text(m[1].replace(/<input[^>]*name="(\w+)"[^>]*>/g, "[$1]")));
     return forms;
-  })(), ["Email[email]Password[password]Forgot your password?Sign in"]);
+  })(), ["Login[email]Password[password]Forgot your password?Sign in"]); // LG1 REPIN: "Login"
   check("signin (EM1): the forgot link is a text button (type button, not a submit) inside the password field's block, after its input",
     /<div class="hl-auth-fw"><label class="hl-auth-f"><span class="l">Password<\/span><input[^>]*name="password"[^>]*\/><\/label><button type="button" class="hl-auth-lk" data-auth-forgot="true">Forgot your password\?<\/button><\/div>/.test(html), true);
   check("signin (EM1): no Create your account, no invite code, no switch line", [/Create your account|Have an invite|invite code/i.test(text(html)), html.includes("hl-auth-sw"), /name="code"/.test(html)], [false, false, false]);
@@ -107,7 +113,8 @@ const E = copy.AUTH_ERRORS;
 // ── C · forgot (EM1) ─────────────────────────────────────────────────────────────────────────────────────────────────
 {
   const html = render("forgot", { view: "forgot", email: "mia@example.com" });
-  check("forgot: the strings, in order", leaves(html), ["Forgot your password?", "We email you a link to set a new one.", "Email", "Send the link", "Remembered it?", "Sign in"]);
+  // LG1 REPIN: the field is the login ("Login"), as on sign in
+  check("forgot: the strings, in order", leaves(html), ["Forgot your password?", "We email you a link to set a new one.", "Login", "Send the link", "Remembered it?", "Sign in"]);
   check("forgot: one form, one Email field (the address typed on sign in kept), one submit, no password field",
     [count(html, "<form"), count(html, "<input"), /<input type="email"[^>]*name="email" value="mia@example.com"\/>/.test(html), count(html, 'type="submit"'), /type="password"/.test(html)], [1, 1, true, 1, false]);
   check("forgot: autocomplete username (a username resolves as sign in does)", /autocomplete="username"/i.test(html), true);
@@ -118,8 +125,9 @@ const E = copy.AUTH_ERRORS;
     const f = sent.match(/<form[^>]*>([\s\S]*?)<\/form>/)?.[1] ?? "";
     return f.indexOf('name="email"') < f.indexOf("data-auth-sent") && f.indexOf("data-auth-sent") < f.indexOf('type="submit"') && !sent.includes("hl-auth-err");
   })(), true);
+  // LG1 REPIN: emailLabel "Login", emailPlaceholder "you@example.com or your name" (were "Email", "you@example.com")
   check("forgot: the copy (EM1)", copy.AUTH_COPY.forgot, {
-    title: "Forgot your password?", sub: "We email you a link to set a new one.", emailLabel: "Email", emailPlaceholder: "you@example.com",
+    title: "Forgot your password?", sub: "We email you a link to set a new one.", emailLabel: "Login", emailPlaceholder: "you@example.com or your name",
     button: "Send the link", sent: "If that login has a mailbox, the email is on its way.", switchText: "Remembered it?", switchButton: "Sign in",
   });
   check("U7's invite-code words are gone (invite.*, the switch, inviteInvalid / emailTaken / needCode); \"Invite only.\" stays as the sub",
@@ -130,7 +138,8 @@ const E = copy.AUTH_ERRORS;
 // ── D · the error lines + busy ───────────────────────────────────────────────────────────────────────────────────────
 {
   const wrong = render("signin wrong password", { view: "signin", errors: { password: E.wrongPassword } });
-  check("wrong password: the line under Password, nothing else on it", text(wrong.match(/<p class="hl-auth-err" id="hl-auth-err-password"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? ""), "Wrong email or password.");
+  // LG1 REPIN: "Wrong login or password." (was "Wrong email or password.") — the field takes a name or an email
+  check("wrong password: the line under Password, nothing else on it", text(wrong.match(/<p class="hl-auth-err" id="hl-auth-err-password"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? ""), "Wrong login or password.");
   check("wrong password: the input aria-invalid + described-by", /<input(?=[^>]*name="password")(?=[^>]*aria-invalid="true")(?=[^>]*aria-describedby="hl-auth-err-password")[^>]*>/.test(wrong), true);
   check("wrong password: the line sits after its field, before the button", (() => {
     const f = wrong.match(/<form[^>]*>([\s\S]*?)<\/form>/)?.[1] ?? "";
@@ -150,12 +159,13 @@ const E = copy.AUTH_ERRORS;
   check("one error line per render, role alert", [wrong, only, exp, fbad, ftoo, short].map((x) => [count(x, 'class="hl-auth-err"'), count(x, 'role="alert"')]), Array(6).fill([1, 1]));
   // EM1 REPIN: inviteInvalid / emailTaken / needCode gone with U7's invite view; linkExpired no longer says "with your password"
   // (an invited person has none yet — a new link is the way back); four lines for /welcome and /reset
-  check("the error strings (the slice's wording, NOTES.md; 2026-10-13 without the link; EM1)", E, {
-    wrongPassword: "Wrong email or password.",
+  // LG1 REPIN: wrongPassword "Wrong login or password.", needEmail "Enter your email or name." (the login field takes either)
+  check("the error strings (the slice's wording, NOTES.md; 2026-10-13 without the link; EM1; LG1)", E, {
+    wrongPassword: "Wrong login or password.",
     inviteOnly: "Invite only.",
     linkExpired: "That link has expired or was already used. Sign in, or ask for a new link.",
     deactivated: "This account is deactivated — ask your admin to restore it.",
-    needEmail: "Enter your email.",
+    needEmail: "Enter your email or name.",
     badEmail: "Enter a valid email.",
     needPassword: "Enter your password.",
     shortPassword: "Use at least 6 characters.",
@@ -290,8 +300,12 @@ const E = copy.AUTH_ERRORS;
   check("PasswordPage: updateUser({ password, data: { display_name } }) on /welcome, ({ password }) on /reset; then the Feed",
     /createClient\(\)\.auth\.updateUser\(displayName \? \{ password, data: \{ display_name: displayName \} \} : \{ password \}\)/.test(pp) && /router\.push\("\/feed"\);/.test(pp), true);
   const ap = src("src/components/auth/AuthPage.tsx");
-  check("AuthPage: the recovery email through the browser client, redirectTo the callback → /reset; no /auth/invite, no create()",
-    /resetPasswordForEmail\(to, \{ redirectTo: `\$\{window\.location\.origin\}\/auth\/callback\?next=\/reset` \}\)/.test(ap) && !/fetch\("\/auth\/invite"|function create\(/.test(ap), true);
+  // LG1 REPIN (2026-11-05): Forgot posts { login } to POST /api/auth/forgot (the server resolves the login and asks Supabase);
+  // the browser's own resetPasswordForEmail stays only in the first sign-in's branch (EM2 — below)
+  const reset = ap.slice(ap.indexOf("function sendReset()"), ap.indexOf("return (", ap.indexOf("function sendReset()")));
+  check("AuthPage: Forgot posts { login } to /api/auth/forgot (no browser resetPasswordForEmail there), then the neutral line; no /auth/invite, no create()",
+    /await postAuth<ForgotAnswer>\("\/api\/auth\/forgot", \{ login \}\);\n      setSent\(true\);/.test(reset) && !/resetPasswordForEmail|createClient\(\)/.test(reset) &&
+      !/fetch\("\/auth\/invite"|function create\(/.test(ap), true);
   const cb = src("src/app/auth/callback/route.ts");
   check("the callback: code / token_hash as before (a failure → /login?error=link); an error in the query → /login?error=link; neither → /auth/confirm?next= (the #fragment rides along)",
     /if \(!error\) return NextResponse\.redirect\(`\$\{base\}\$\{next\}`\);\n    return NextResponse\.redirect\(`\$\{base\}\/login\?error=link`\);/.test(cb) &&
@@ -317,8 +331,10 @@ const E = copy.AUTH_ERRORS;
   check("PasswordPage passes sent through to the view", /sent = false \}: \{ mode: "welcome" \| "reset"; email: string; name\?: string; sent\?: boolean \}/.test(pp) && /sent=\{sent\}/.test(pp), true);
   const sign = ap.slice(ap.indexOf("function passwordSignIn()"), ap.indexOf("function sendReset()"));
   const firstBlock = sign.slice(sign.indexOf("if (next === WELCOME_SENT) {"), sign.indexOf("router.push(next);"));
-  check("AuthPage: after signInWithPassword, firstSignInNext(data.user); ONLY on the first sign-in: resetPasswordForEmail(to, → the callback → /reset) then updateUser({ data: { first_password: false } }) — each best effort (caught, console.warn); then router.push(next)", [
-    /const \{ data, error \} = await supabase\.auth\.signInWithPassword\(\{ email: to, password \}\);\n      if \(error\) throw error;\n      const next = firstSignInNext\(data\.user\);\n      if \(next === WELCOME_SENT\) \{/.test(sign),
+  // LG1 REPIN (2026-11-05): the sign-in is the server's (POST /api/auth/sign-in answers { ok, email, first } — `first` is
+  // firstSignInNext on the server); the EM2 branch as before, on the address the route answered
+  check("AuthPage: after POST /api/auth/sign-in, `first` (the route's firstSignInNext); ONLY on the first sign-in: resetPasswordForEmail(to, → the callback → /reset) then updateUser({ data: { first_password: false } }) — each best effort (caught, console.warn); then router.push(next)", [
+    /const \{ email: to, first \} = await postAuth<SignInAnswer>\("\/api\/auth\/sign-in", \{ login, password \}\);\n      const next = first \? WELCOME_SENT : "\/feed";\n      if \(next === WELCOME_SENT\) \{/.test(sign),
     /\.resetPasswordForEmail\(to, \{ redirectTo: `\$\{window\.location\.origin\}\/auth\/callback\?next=\/reset` \}\)/.test(firstBlock),
     /\.updateUser\(\{ data: \{ first_password: false \} \}\)/.test(firstBlock),
     firstBlock.indexOf(".resetPasswordForEmail(") < firstBlock.indexOf(".updateUser("),
@@ -326,6 +342,61 @@ const E = copy.AUTH_ERRORS;
     (sign.match(/resetPasswordForEmail\(/g) ?? []).length === 1 && (sign.match(/updateUser\(/g) ?? []).length === 1,
     sign.indexOf("router.push(next);") > sign.indexOf("if (next === WELCOME_SENT) {"),
   ], [true, true, true, true, true, true, true]);
+}
+
+// ── L · LG1 (2026-11-05): sign in by name — the server resolves; the page posts ─────────────────────────────────────────
+{
+  const AU = await import("@/lib/auth");
+  const D = AU.CLIENT_EMAIL_DOMAIN;
+  // the lookup: profiles.username → that person's auth email (lib/loginLookup.usernameEmail on the server) — a fake here
+  const PEOPLE: Record<string, string> = { daniel: "daniel.bartolic@gmail.example", andrei: "andrei.k@gmail.example", rhein: "rhein@gmail.example" };
+  const asked: string[] = [];
+  const lookup = async (name: string) => {
+    asked.push(name);
+    return PEOPLE[name] ?? null;
+  };
+  const R = (v: string) => AU.resolveLoginEmailWith(v, lookup);
+  const got = [await R("andrei"), await R("ANDREI"), await R("  rhein  "), await R("Mia@Example.com"), await R("  zoe@gmail.example "), await R("admin"), await R("Poctest")];
+  check("L resolveLoginEmailWith: a username found → its person's email (case folded, trimmed); an email as typed (trimmed, its case kept); not found → <name>@<client domain> (the synthetic logins)",
+    got, ["andrei.k@gmail.example", "andrei.k@gmail.example", "rhein@gmail.example", "Mia@Example.com", "zoe@gmail.example", `admin@${D}`, `poctest@${D}`]);
+  check("L the lookup is asked the folded name, never for an email", asked, ["andrei", "andrei", "rhein", "admin", "poctest"]);
+  asked.length = 0;
+  const odd = [await R("a b"), await R("x"), await R("Ünï"), await R("")];
+  check("L not a username's shape (a space, one letter, accents, empty) → the fallback, the lookup never asked", [odd, asked], [[`a b@${D}`, `x@${D}`, `ünï@${D}`, `@${D}`], []]);
+  check("L the old resolveLoginEmail stays for its readers (the brand golden)", [AU.resolveLoginEmail("Alice"), AU.resolveLoginEmail(" a@b.co ")], [`alice@${D}`, "a@b.co"]);
+
+  const { readFileSync } = await import("node:fs");
+  const ROOT = new URL("..", import.meta.url).pathname;
+  const ap = readFileSync(ROOT + "src/components/auth/AuthPage.tsx", "utf8");
+  const code = ap.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*\*[\s\S]*?\*\//g, "");
+  const sign = ap.slice(ap.indexOf("function passwordSignIn()"), ap.indexOf("function sendReset()"));
+  const post = ap.slice(ap.indexOf("async function postAuth<T>("), ap.indexOf("export default function AuthPage"));
+  check("L the page's requests: sign in → POST /api/auth/sign-in { login, password }, Forgot → POST /api/auth/forgot { login }; same-origin JSON (credentials, no-store)", [
+    /postAuth<SignInAnswer>\("\/api\/auth\/sign-in", \{ login, password \}\)/.test(sign),
+    /postAuth<ForgotAnswer>\("\/api\/auth\/forgot", \{ login \}\)/.test(ap),
+    /method: "POST",\n    credentials: "same-origin",\n    cache: "no-store",\n    headers: \{ "Content-Type": "application\/json" \},\n    body: JSON\.stringify\(body\),/.test(post),
+  ], [true, true, true]);
+  check("L AuthPage never signs in from the browser and resolves nothing itself: no signInWithPassword, no addressOf / resolveLoginEmail / USERNAME_RE / looksLikeEmail; the client checks only that the login is not empty",
+    [/signInWithPassword/.test(code), /addressOf|resolveLoginEmail|USERNAME_RE|looksLikeEmail|@\/lib\/auth"/.test(code),
+      (ap.match(/const login = email\.trim\(\);\n    if \(!login\) return setErrors\(\{ email: AUTH_ERRORS\.needEmail \}\);/g) ?? []).length, /AUTH_ERRORS\.badEmail/.test(code)],
+    [false, false, 2, false]);
+  check("L a route's refusal → RouteFailure (its status, its words; a 401 → code invalid_credentials) → authErrorLine",
+    /throw new RouteFailure\(res\.status, res\.status === 401 \? "invalid_credentials" : null, typeof data\?\.error === "string" \? data\.error : ""\);/.test(post) && /class RouteFailure extends Error/.test(ap), true);
+  const L = copy.authErrorLine;
+  const F = copy.errorField;
+  const wrong = L({ status: 401, code: "invalid_credentials", message: "Wrong login or password." });
+  check("L the routes' answers as lines: 401 → \"Wrong login or password.\" under Password; 429 → Too many tries; 503 / no answer → Could not reach the server; 400 → the route's words; a network failure → offline", [
+    wrong, F("password", wrong), L({ status: 429, code: null, message: E.tooMany }), L({ status: 503, code: null, message: E.offline }), L({ status: 500, code: null, message: "" }),
+    L({ status: 400, code: null, message: E.needEmail }), F("password", E.needEmail), L(new TypeError("Failed to fetch")), F("forgot", L({ status: 429, code: null, message: E.tooMany })),
+  ], ["Wrong login or password.", "password", E.tooMany, E.offline, E.offline, "Enter your email or name.", "email", E.offline, "email"]);
+  const nm = render("signin by name", { view: "signin", email: "andrei" });
+  check("L signin: a name typed stays in the Login field (type email + noValidate: the browser never refuses it), username autocomplete",
+    /<input type="email"[^>]*autoComplete="username"[^>]*name="email" value="andrei"\/>/.test(nm) && /<span class="l">Login<\/span>/.test(nm), true);
+  const fn = render("forgot by name", { view: "forgot", email: "andrei", sent: true });
+  check("L forgot: the Login field takes a name too; the neutral line as for an address", [/name="email" value="andrei"/.test(fn), text(fn.match(/data-auth-sent="true">([\s\S]*?)<\/p>/)?.[1] ?? "")],
+    [true, "If that login has a mailbox, the email is on its way."]);
+  check("L the answers' types live in authCopy (the routes and the page share them)", [/export type SignInAnswer = \{ ok: true; email: string; first: boolean \};/.test(readFileSync(ROOT + "src/components/auth/authCopy.ts", "utf8")),
+    /export type ForgotAnswer = \{ ok: true \};/.test(readFileSync(ROOT + "src/components/auth/authCopy.ts", "utf8"))], [true, true]);
 }
 
 // ── F · every render ─────────────────────────────────────────────────────────────────────────────────────────────────

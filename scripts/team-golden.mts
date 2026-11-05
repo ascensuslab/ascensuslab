@@ -55,6 +55,13 @@
 //      line) and for an owner seat; the key dialog's panel for a member (the line in place of the form) and an owner (→
 //      /settings#keys); SettingsPage's boxes in order with their anchors, both layouts; Costs keeps the spend only. K (ST1
 //      REPIN): isMemberActor is the seat's role alone — an owner seat in a team manages the team's keys (route + MCP)
+//   O  (LG1 §6, 2026-11-05 — Daniel: "the name should be the username that they assign it to them freely, so username can be
+//      changed in settings for your account too") Settings' "Your account": GET / PATCH /api/account/profile through the fake
+//      session — no session → 401 (the body never read); the ACTOR's row (a member seat changes their own, never the team's);
+//      the rule (trimmed, lower-cased; 400 in words); 409 when another profile holds it or another LOGIN is <name>@<client
+//      domain> (a synthetic login's local part); one's own login's local part taken; the same as now → nothing written; the
+//      unique index's race → 409; the identity forgotten (forgetSession); AccountBoxView (Email read only, Username prefilled,
+//      the rule, Save); SettingsPage mounts it FIRST in both layouts, for everyone (#account)
 //   npm run team:golden        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -760,6 +767,7 @@ section("I the actor-site gate");
   const LISTED = [
     "src/app/api/account/api-tokens/route.ts",
     "src/app/api/account/members/route.ts",
+    "src/app/api/account/profile/route.ts", // LG1 REPIN (2026-11-05): Settings' "Your account" — the PERSON's username
     "src/app/api/account/switch/route.ts", // TM1e REPIN: the switch writes the PERSON's profiles.account_id
     "src/app/api/agency/connection/route.ts",
     "src/app/api/agency/oauth/callback/route.ts",
@@ -1669,6 +1677,179 @@ section("N Settings — the keys, the connectors, the team (ST1, 2026-11-05)");
     eq([redirect("", "#keys"), redirect("", "#connect"), redirect("?hub=connected", "#hub"), redirect("", "#members"), redirect("", ""), redirect("?status=success", ""), redirect("", "#day")],
       ["/settings#keys", "/settings#connect", "/settings?hub=connected#hub", "/settings#members", null, null, null]) &&
       /const to = settingsRedirectOf\(window\.location\.search, window\.location\.hash\);\n    if \(to\) router\.replace\(to\);/.test(src("src/components/costs/CostsNext.tsx")));
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+section("O your account — the username (LG1 §6, 2026-11-05)");
+{
+  const PR = await import("@/app/api/account/profile/route");
+  const AP = await import("@/lib/accountProfile");
+  const { CLIENT_EMAIL_DOMAIN: D } = await import("@/lib/auth");
+  const { NextRequest } = await import("next/server");
+  const TEAM = "55555555-5555-4555-8555-555555555555";
+  const SHADOW = "66666666-6666-4666-8666-666666666666";
+  const C = AP.ACCOUNT_COPY;
+  const baseProfiles = (): Obj[] => [
+    { id: OWNER, is_active: true, username: "daniel", account_id: TEAM },
+    { id: MEMBER, is_active: true, username: "mia", account_id: TEAM },
+    { id: TEAM, is_active: true, username: null, account_id: TEAM },
+    { id: OTHER, is_active: true, username: "zoe", account_id: OTHER },
+    { id: ELSE, is_active: true, username: "ella.x", account_id: ELSE },
+  ];
+  const USERS = [
+    { id: MEMBER, email: "mia@gmail.example" }, { id: OWNER, email: "daniel@gmail.example" }, { id: OTHER, email: "zoe@gmail.example" },
+    { id: ELSE, email: `ella@${D}` }, { id: SHADOW, email: `admin@${D}` },
+  ];
+  /** the fake world: memDb + the auth admin's listing (+ an update failure) */
+  const world = (sub: string | null, opts: { updateError?: { code?: string; message: string } } = {}) => {
+    const m = memDb({
+      profiles: baseProfiles(),
+      account_members: [
+        { account_id: TEAM, member_user_id: OWNER, role: "owner", display_name: "Daniel", removed_at: null },
+        { account_id: TEAM, member_user_id: MEMBER, role: "member", display_name: "Mia K.", removed_at: null },
+      ],
+    });
+    let listed = 0;
+    const db = m.db as Any;
+    const admin = {
+      from: (t: string) => {
+        const api = db.from(t);
+        if (opts.updateError) {
+          const realUpdate = api.update;
+          api.update = (p: unknown) => (realUpdate(p), { eq: async () => ({ data: null, error: opts.updateError }) });
+        }
+        return api;
+      },
+      rpc: db.rpc,
+      auth: { admin: { listUsers: async () => (listed++, { data: { users: USERS }, error: null }) } },
+    } as unknown as SupabaseClient;
+    AR.setSessionDeps({ claims: async () => (sub ? { sub, email: USERS.find((u) => u.id === sub)?.email ?? null } : null), admin: () => admin });
+    return { log: m.log, listed: () => listed };
+  };
+  const writes = (log: Q[]) => log.filter((q) => q.op !== "select");
+  let bodyRead = false;
+  const patch = (body: unknown) => {
+    const rq = new NextRequest("http://localhost/api/account/profile", { method: "PATCH", body: typeof body === "string" ? body : JSON.stringify(body), headers: { "content-type": "application/json" } });
+    const real = rq.json.bind(rq);
+    rq.json = async () => ((bodyRead = true), real());
+    return PR.PATCH(rq);
+  };
+  const res = async (r: Response) => ({ status: r.status, body: await r.json() });
+
+  world(null);
+  const g0 = (await PR.GET()).status;
+  const p0 = (await patch({ username: "zed" })).status;
+  check("O GET / PATCH /api/account/profile without a session → 401 each; PATCH never reads the body", g0 === 401 && p0 === 401 && !bodyRead, { g0, p0, bodyRead });
+
+  let w = world(MEMBER);
+  const gm = await res(await PR.GET());
+  check("O GET as a MEMBER seat (acting for the team) → the PERSON's own login email + username, never the team's",
+    gm.status === 200 && eq(gm.body, { email: "mia@gmail.example", username: "mia" }) &&
+      w.log.some((q) => q.table === "profiles" && q.cols === "username" && eq(q.filters, [["eq", "id", MEMBER]])), gm);
+
+  w = world(MEMBER);
+  const bads = [await res(await patch({})), await res(await patch({ username: "" })), await res(await patch({ username: 5 })), await res(await patch("not json")),
+    await res(await patch({ username: "A b" })), await res(await patch({ username: "x" })), await res(await patch({ username: "z".repeat(33) })), await res(await patch({ username: "zoë" })), await res(await patch({ username: "a@b" }))];
+  check("O PATCH bad input → 400 in words (empty / not a string / no body → \"Enter a username.\"; not the rule's shape → the rule's words), nothing written",
+    eq(bads.map((b) => [b.status, b.body.error]), [
+      [400, C.needUsername], [400, C.needUsername], [400, C.needUsername], [400, C.needUsername],
+      [400, C.badUsername], [400, C.badUsername], [400, C.badUsername], [400, C.badUsername], [400, C.badUsername],
+    ]) && writes(w.log).length === 0 && C.badUsername === "A username is 2–32 lower-case letters, digits, dots, dashes or underscores.", bads);
+
+  w = world(MEMBER);
+  const okM = await res(await patch({ username: "  Mia.K " }));
+  const upd = writes(w.log);
+  check("O PATCH as a MEMBER seat: trimmed + lower-cased → 200 { username: \"mia.k\" }; ONE update of the PERSON's row (profiles.id = the actor — never the team's id)",
+    okM.status === 200 && eq(okM.body, { username: "mia.k" }) && upd.length === 1 && upd[0].table === "profiles" && upd[0].op === "update" &&
+      eq(upd[0].payload, { username: "mia.k" }) && eq(upd[0].filters, [["eq", "id", MEMBER]]), { okM, upd });
+  check("O the identity is forgotten after the change (forgetSession — the menu's name is the username): the next request reads the profile again",
+    await (async () => {
+      const n = w.log.length;
+      await AR.requireActiveUser();
+      return w.log.length > n && w.log[n].table === "profiles";
+    })());
+
+  w = world(MEMBER);
+  const taken = await res(await patch({ username: "Zoe" }));
+  check("O another profile holds it → 409 \"That username is taken — pick another.\", nothing written", taken.status === 409 && taken.body.error === "That username is taken — pick another." && writes(w.log).length === 0, taken);
+
+  w = world(MEMBER);
+  const shadow = await res(await patch({ username: "admin" }));
+  check(`O another LOGIN is <name>@<client domain> (admin@${D} — a synthetic login, no profile holds "admin") → 409 the same words, nothing written; the logins were read`,
+    shadow.status === 409 && shadow.body.error === C.taken && writes(w.log).length === 0 && w.listed() === 1, shadow);
+
+  w = world(ELSE);
+  const own = await res(await patch({ username: "ella" }));
+  check(`O one's OWN login's local part (ella@${D} is the person's own address) is theirs to take → 200`, own.status === 200 && eq(own.body, { username: "ella" }) && writes(w.log).length === 1, own);
+
+  w = world(MEMBER);
+  const same = await res(await patch({ username: "MIA" }));
+  check("O the same as now → 200 { username }, nothing written, the logins not read", same.status === 200 && eq(same.body, { username: "mia" }) && writes(w.log).length === 0 && w.listed() === 0, same);
+
+  w = world(MEMBER, { updateError: { code: "23505", message: "duplicate key value violates unique constraint" } });
+  const race = await res(await patch({ username: "mia2" }));
+  w = world(MEMBER, { updateError: { code: "XX000", message: "boom" } });
+  const boom = await res(await patch({ username: "mia3" }));
+  check("O a race on the unique index (23505) → 409 the same words; any other write failure → 500 in its words", race.status === 409 && race.body.error === C.taken && boom.status === 500 && /boom/.test(boom.body.error), { race, boom });
+  AR.setSessionDeps(null);
+
+  const ps = src("src/app/api/account/profile/route.ts");
+  const methods = Object.entries(PR).filter(([, v]) => typeof v === "function").map(([k]) => k).sort();
+  check("O the route: GET + PATCH, each opened with requireActiveUser (PATCH before the body is read); the PERSON (user.actorId) everywhere, never user.id; forgetSession after the write",
+    eq(methods, ["GET", "PATCH"]) && /export async function GET\(\) \{\n  const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;/.test(ps) &&
+      /export async function PATCH\(req: NextRequest\) \{\n  const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;/.test(ps) && ps.indexOf("requireActiveUser()", ps.indexOf("PATCH")) < ps.indexOf("req.json()") &&
+      /ownUsername\(sessionAdmin\(\), user\.actorId\)/.test(ps) && /changeUsername\(sessionAdmin\(\), user\.actorId, read\.ok\)/.test(ps) && /forgetSession\(user\.actorId\);/.test(ps) && !/\buser\.id\b/.test(ps.replace(/^\s*\/\/.*$/gm, "")), methods);
+  const ll = src("src/lib/loginLookup.ts");
+  check("O the store: unique across profiles, then the shadow check through the auth admin (teamStore.authUserByEmail on <name>@<client domain>), then ONE update by the person's id; 23505 → the 409",
+    /authUserByEmail\(admin, `\$\{username\}@\$\{clientDomain\.toLowerCase\(\)\}`\)/.test(ll) && /if \(shadow && shadow !== me\) throw new UsernameRefusal\(ACCOUNT_COPY\.taken\);/.test(ll) &&
+      /\.update\(\{ username \}\)\.eq\("id", personId\)/.test(ll) && /error\.code === "23505"\) throw new UsernameRefusal/.test(ll) && /^export async function authUserByEmail\(/m.test(src("src/lib/teamStore.ts")));
+
+  // the words + the rule
+  const wordsGot = [
+    AP.usernameOf(" Andrei "), AP.usernameOf("rhein.k-2_x"), AP.usernameOf(""), AP.usernameOf(null), AP.usernameOf("a"), AP.usernameOf("a".repeat(32)), AP.usernameOf("a".repeat(33)), AP.readUsernameInput([]),
+    C.title, C.email, C.username, C.rule, C.save, C.saved, C.taken, AP.ACCOUNT_ANCHOR,
+  ].map((x) => JSON.stringify(x));
+  const wordsWant = [
+    { ok: "andrei" }, { ok: "rhein.k-2_x" }, { error: C.needUsername }, { error: C.needUsername }, { error: C.badUsername }, { ok: "a".repeat(32) }, { error: C.badUsername }, { error: C.needUsername },
+    "Your account", "Email", "Username", "2–32 lower-case letters, digits, dots, dashes or underscores — the name you sign in with", "Save", "Username saved", "That username is taken — pick another.", "account",
+  ].map((x) => JSON.stringify(x));
+  check("O usernameOf: trimmed + lower-cased to the rule (team.ts MEMBER_USERNAME_RE); the words", eq(wordsGot, wordsWant), wordsGot);
+
+  // the box, pure on its state
+  type Comp = (p: Any) => ReactElement | null;
+  const ABm = (await import("@/components/settings/AccountBox")) as Any;
+  const View = pick<Comp>(ABm, "AccountBoxView");
+  const st = (over: Obj = {}): Any => ({ data: { email: "mia@gmail.example", username: "mia" }, error: null, value: "mia", busy: false, formError: null, setValue: () => {}, save: () => {}, ...over });
+  const html = (over: Obj = {}) => renderToStaticMarkup(h(View, { s: st(over) }));
+  const idle = html();
+  const txt = (x: string) => x.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|").replace(/&#x27;/g, "'");
+  check("O the box: \"Your account\" · Email (read only — text, no input) · Username (the field, prefilled) · the rule under it · Save (off while unchanged); no Display name, no password",
+    txt(idle) === "|Your account|Email|mia@gmail.example|Username|2–32 lower-case letters, digits, dots, dashes or underscores — the name you sign in with|Save|" &&
+      (idle.match(/<input/g) ?? []).length === 1 && /<input class="rs-input" type="text" placeholder="your name" maxLength="32" autoComplete="off" autoCapitalize="none" spellCheck="false" aria-describedby="ac-rule" data-account-username="true" name="username" value="mia"\/>/.test(idle) &&
+      /<span class="v" data-account-email="true">mia@gmail\.example<\/span>/.test(idle) && /<button type="submit" class="cn-btn pri" disabled="" data-account-save="true">Save<\/button>/.test(idle) &&
+      !/display|password/i.test(idle), idle);
+  const changed = html({ value: "Mia.K" });
+  const refused = html({ value: "zoe", formError: C.taken });
+  const busy = html({ value: "mia.k", busy: true });
+  const empty = html({ data: { email: "nina@gmail.example", username: null }, value: "" });
+  check("O the box: Save on once the field differs (case folded); a refusal in --m-red under the field (role alert, aria-invalid); busy → the field readOnly, Save off; no username yet → an empty field",
+    /<button type="submit" class="cn-btn pri" data-account-save="true">Save<\/button>/.test(changed) &&
+      /<span class="cn-dim mb-bad" role="alert" data-account-form-error="true">That username is taken — pick another\.<\/span>/.test(refused) && /aria-invalid="true"/.test(refused) &&
+      /readOnly=""/.test(busy) && /disabled="" data-account-save/.test(busy) && /name="username" value=""/.test(empty) && /disabled="" data-account-save/.test(empty) &&
+      /<button type="submit" class="cn-btn pri" disabled="" data-account-save="true">/.test(html({ value: " MIA " })), { changed: changed.slice(0, 300) });
+  const reading = [/data-account-loading="true">Loading…</.test(html({ data: null })), /<form/.test(html({ data: null })), /data-account-error="true">not signed in</.test(html({ data: null, error: "not signed in" }))];
+  check("O the box while reading / on a failed read: \"Loading…\" / the words, no form", eq(reading, [true, false, true]), reading);
+  const ab = src("src/components/settings/AccountBox.tsx");
+  check("O the box's save: PATCH /api/account/profile { username } → the toast \"Username saved\" + router.refresh() (the account menu's name); the section id #account, data-settings-account",
+    /apiCall<UsernameAnswer>\("PATCH", "\/api\/account\/profile", \{ username: read\.ok \}, "account"\)/.test(ab) && /toast\(\{ kind: "ok", title: ACCOUNT_COPY\.saved \}\);\n          \/\/[^\n]*\n          router\.refresh\(\);/.test(ab) &&
+      /apiCall<ProfileAnswer>\("GET", "\/api\/account\/profile", undefined, "account"\)/.test(ab) && /<section ref=\{ref\} id=\{ACCOUNT_ANCHOR\} className=\{className\} aria-label=\{ACCOUNT_COPY\.title\} data-settings-account>/.test(ab));
+  const sp = src("src/components/settings/SettingsPage.tsx");
+  const phoneHalf = sp.slice(sp.indexOf("return phone ?"), sp.indexOf(") : ("));
+  const deskHalf = sp.slice(sp.indexOf(") : ("), sp.indexOf("export default function SettingsPage"));
+  check("O SettingsPage: \"Your account\" FIRST (above Keys) in BOTH layouts, for everyone — no team / role gate around it",
+    /^return phone \? \(\n    <>\n      <AccountBox className="co-keys cp-keys co-account" \/>\n      <KeysSection className="co-keys cp-keys" \/>/.test(phoneHalf) &&
+      /^\) : \(\n    <>\n      <AccountBox \/>\n      <KeysSection className="co-keys" \/>/.test(deskHalf) && (sp.match(/<AccountBox/g) ?? []).length === 2 && !/&& <AccountBox/.test(sp),
+    { phone: phoneHalf.slice(0, 160), desk: deskHalf.slice(0, 120) });
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

@@ -1,4 +1,19 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-11-05 15:5xZ — LG1: sign in by name (`daniel` · `adam` · `rhein` · `andrei`), the username yours to change under Settings › Your account; LB4: delete an EMPTY Library folder (BACKEND)
+_Daniel (14:3xZ): "make it so i can login with daniel, adam can login with adam, rhein can login just with rhein" → "same for andrei" → "the name
+should be the username that they assign it to them freely, so username can be changed in settings for your account too"; (14:5xZ) "make sure i
+can delete a folder in the library, only if its empty tho". LG1: a bare name is resolved ON THE SERVER — `POST /api/auth/sign-in { login,
+password }` looks the name up as a `profiles.username`, else `<name>@<client domain>` (admin and the synthetic logins keep working), signs in with
+the cookie server client (the session lands on the answer) and hands the address back only after a correct password; any refused grant → 401
+"Wrong login or password."; `POST /api/auth/forgot { login }` always answers the neutral 200; the two paths are public in the middleware (the
+cross-site rule still applies); the login page posts to them ("Login · you@example.com or your name"); Settings › Your account (#account, every
+person): the email read-only and the Username to change (`PATCH /api/account/profile` — the rule in words, 409 "taken" for another profile's name
+or a synthetic login's). LB4: `DELETE /api/wardrobe { folder }` (400 for a top / a character folder, 409 while any picture is in it or under
+it), the tree row's "…" → Delete folder (disabled with the reason on a full one), the phone's sub-header button on an empty folder; the pick
+window untouched. tsc 0 · lint 0 · login:ui 82 (was 71) · hardening 121 (was 95) · team 230 (was 212) · library:ui 134 (was 120) · shell 149 ·
+92 tools · wan 7/7 · build clean · walks 18/19 (the name sign-in through the route with the first-sign-in email, a wrong password, by email,
+Forgot by name, the username box — the one miss the stale walk password of the `agent` account) and 13/13 (New folder → Delete folder, the
+disabled item, the route's 400/409, dark, 390). Logs: `docs/changes/2026-11-05-name-sign-in-lg1.md`, `docs/changes/2026-11-05-delete-folder-lb4.md`._
 ## 2026-11-05 15:0xZ — LIVE = 8a8e228 (LB3b — the Library tiles fit; run 42051496462 green — Vercel; etag flipped 15:08:15Z; check 7/7).
 ## 2026-11-05 14:2xZ — LB3b: Library tiles show the whole picture on a white frame (Daniel: "the image needs to be fully visible even if there's margins just fill the margins. White or something") — `object-fit: contain` + a white tile, everywhere the Library draws a tile (the page, a character's folder on her page, the Studio's pick window). library:ui 120 · workflows:library-ui 170 · characters:ui 117 · build clean.
 ## 2026-11-05 14:0xZ — LIVE = 2a76b5a (CH1; run 42041225399 green — Vercel; etag flipped 14:04:50Z; check 7/7; the walk 19/19 on the live site: the section with a real dropped upload linked to Anna Lush, Add from the Library, Remove from, a voice playing, the References in the lightbox on desktop and phone).

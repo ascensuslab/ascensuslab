@@ -10,6 +10,9 @@
 // EM2 (2026-11-05 — docs/TEAM.md "Emails (EM1, EM2)"): a person added by email gets their login + a FIRST password by email;
 // their first password sign-in (user_metadata.first_password) asks Supabase for the "choose your password" email and lands on
 // /welcome?sent=1 (firstSignInNext) — the sub says the email went; the password can be set right there too.
+// LG1 (2026-11-05 — docs/TEAM.md "The logins"; Daniel: "make it so i can login with daniel, adam can login with adam, rhein can
+// login just with rhein" → "same for andrei"): the field is the LOGIN — an email or a name; the SERVER resolves a name
+// (POST /api/auth/sign-in, /api/auth/forgot — lib/auth resolveLoginEmailWith); the page only checks the field is not empty.
 
 import { BRAND } from "@/lib/brand";
 
@@ -21,21 +24,23 @@ export const AUTH_COPY = {
   signin: {
     title: "Sign in",
     sub: "Invite only.",
-    emailLabel: "Email",
-    emailPlaceholder: "you@example.com",
+    /** LG1: an email or a name (the server resolves the name) */
+    emailLabel: "Login",
+    emailPlaceholder: "you@example.com or your name",
     passwordLabel: "Password",
     passwordPlaceholder: "Password",
     button: "Sign in",
     /** EM1: under the password field */
     forgot: "Forgot your password?",
   },
-  /** EM1: /login?view=forgot — resetPasswordForEmail, then the neutral line (a name@<client domain> login has no mailbox:
-   *  the line says nothing different) */
+  /** EM1: /login?view=forgot — the recovery email (LG1: POST /api/auth/forgot — the server resolves the login and asks
+   *  Supabase), then the neutral line (a name@<client domain> login has no mailbox: the line says nothing different) */
   forgot: {
     title: "Forgot your password?",
     sub: "We email you a link to set a new one.",
-    emailLabel: "Email",
-    emailPlaceholder: "you@example.com",
+    /** LG1: the login as on sign in (an email or a name — the server resolves it) */
+    emailLabel: "Login",
+    emailPlaceholder: "you@example.com or your name",
     button: "Send the link",
     sent: "If that login has a mailbox, the email is on its way.",
     switchText: "Remembered it?",
@@ -74,14 +79,16 @@ export const AUTH_COPY = {
 
 /** The one-line errors (u7 BRIEF §3: "in one line under the field in --m-red"). */
 export const AUTH_ERRORS = {
-  /** a password that does not match — the auth service does not say whether the email exists, so neither do we */
-  wrongPassword: "Wrong email or password.",
+  /** a password that does not match — the auth service does not say whether the login exists, so neither do we. LG1: "login"
+   *  (the field takes a name or an email); POST /api/auth/sign-in answers these words with 401 for ANY refused grant */
+  wrongPassword: "Wrong login or password.",
   /** an account the service will not make (sign-ups are off) */
   inviteOnly: "Invite only.",
   /** a landing from the callback (an emailed link that expired or was used) — EM1: a new link is the way back */
   linkExpired: "That link has expired or was already used. Sign in, or ask for a new link.",
   deactivated: "This account is deactivated — ask your admin to restore it.",
-  needEmail: "Enter your email.",
+  /** LG1: the login field is empty (an email or a name) */
+  needEmail: "Enter your email or name.",
   badEmail: "Enter a valid email.",
   needPassword: "Enter your password.",
   shortPassword: "Use at least 6 characters.",
@@ -162,8 +169,9 @@ export function safeNext(next: string | null | undefined): string {
   return next;
 }
 
-/** A plausible address (the service checks for real; this only catches the typo before a round trip). A bare
- *  username is allowed on the password path — usernames sign in as <name>@clients.realstagram.ai (lib/auth.ts). */
+/** A plausible address (the service checks for real; this only catches the typo before a round trip). LG1 (2026-11-05):
+ *  the login page no longer asks it — the field takes a name or an email and the server resolves it (lib/auth
+ *  resolveLoginEmailWith); kept for its readers. */
 export function looksLikeEmail(v: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 }
@@ -199,6 +207,14 @@ export const WELCOME_SENT = "/welcome?sent=1";
 export function firstSignInNext(user: { user_metadata?: Record<string, unknown> | null } | null | undefined): string {
   return user?.user_metadata?.first_password === true ? WELCOME_SENT : "/feed";
 }
+
+/** LG1: POST /api/auth/sign-in's answer once the password was right — the address the login resolved to (the page's EM2
+ *  branch asks for the "choose your password" email with it) and the EM2 flag (user_metadata.first_password === true — the
+ *  route reads it through firstSignInNext). A refusal answers { error } (400 · 401 · 429 · 503) and never the address. */
+export type SignInAnswer = { ok: true; email: string; first: boolean };
+/** LG1: POST /api/auth/forgot's answer — always the same once the login is not empty (a name nobody has, an address with no
+ *  login: the same neutral answer); a refusal answers { error } (400 · 429 · 503) */
+export type ForgotAnswer = { ok: true };
 
 /** EM1: /auth/confirm's decision on the address it opened with. The implicit flow (an invite, the Members box's sign-in
  *  link) puts the session in the #fragment, which the server never sees — /auth/callback sends the browser here and the
