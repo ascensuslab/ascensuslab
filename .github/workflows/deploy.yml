@@ -73,7 +73,7 @@ jobs:
           if ! CHANGED=$(git diff --name-only --no-renames "$BASE" "$GITHUB_SHA"); then
             echo "deploy=true" >> "$GITHUB_OUTPUT"; echo "Worker: deployed (the diff failed)" >> "$GITHUB_STEP_SUMMARY"; exit 0
           fi
-          HITS=$(printf '%s\n' "$CHANGED" | grep -E '^(src/lib/(workflows|wan|seedance|trending)/|src/lib/swap|src/trigger/|trigger\.config\.ts$|src/lib/r2\.ts$|src/lib/brand\.ts$|package-lock\.json$)' || true)
+          HITS=$(printf '%s\n' "$CHANGED" | grep -E '^(src/lib/storagePath\.ts|src/lib/(workflows|wan|seedance|trending)/|src/lib/swap|src/trigger/|trigger\.config\.ts$|src/lib/r2\.ts$|src/lib/brand\.ts$|package-lock\.json$)' || true)
           if [ -n "$HITS" ]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
             { echo "Worker: deployed — changed since ${BASE:0:7}:"; printf '%s\n' "$HITS" | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"

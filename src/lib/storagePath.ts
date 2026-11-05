@@ -66,6 +66,11 @@ export const OWN_STORAGE_ROOTS: ReadonlySet<string> = new Set(["uploads", "gener
 /** the agency feed's stored copies (trending/<network>/<item>/<n>.<ext>, trending/highlights/<handle>/<id>/<n>.<ext>):
  *  shared, read-only inputs every signed-in user may run on */
 export const SHARED_STORAGE_ROOT = "trending";
+/** One storage (OS1, 2026-11-01 — docs/TRENDING.md): the agency feed's media as the ascensuslab bucket holds it since the flip —
+ *  trends/media/<id>.<ext>, trends/profiles/<handle>/posts/<id>.<ext> … (≥ 3 segments). Found 2026-11-05 by the features session:
+ *  the rule below knew only `trending/…`, so every Trending reel's clip was refused as "not one of your files" by Prepare, the
+ *  measure node, trimServer and the llm node. Everyone's input, like `trending/…`. */
+export const SHARED_STORAGE_ROOT_2 = "trends";
 
 /** true when `url` is one of THIS user's files on our storage (<root>/<user id>/<…>, root ∈ OWN_STORAGE_ROOTS) or a
  *  shared trending copy (trending/<a>/<b>/<file>) — upscaleStart.ownStoragePathError's rule, parsed as above */
@@ -73,5 +78,6 @@ export function isOwnStorageFile(url: unknown, userId: string): boolean {
   const segs = storageKeySegments(url);
   if (!segs || segs.length < 3 || !userId) return false;
   if (segs[0] === SHARED_STORAGE_ROOT) return segs.length >= 4;
+  if (segs[0] === SHARED_STORAGE_ROOT_2) return segs.length >= 3; // trends/media/<id>.mp4 · trends/profiles/<handle>/posts/<id>.mp4
   return OWN_STORAGE_ROOTS.has(segs[0]) && segs[1].toLowerCase() === userId.toLowerCase();
 }

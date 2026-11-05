@@ -343,6 +343,8 @@ const SP = await import("@/lib/storagePath");
   ok("D isOwnStorageFile: own roots + the user, the shared trending copies (≥ 4 segments); nothing else",
     ["uploads", "generations", "characters", "wardrobe"].every((r) => SP.isOwnStorageFile(`${S}/${r}/${ME}/a/b.png`, ME)) &&
     SP.isOwnStorageFile(`${S}/trending/ig/123/0.mp4`, ME) && !SP.isOwnStorageFile(`${S}/trending/ig/0.mp4`, ME) &&
+    // One storage (2026-11-05): the feed's media under trends/… (≥ 3 segments) is everyone's input too; a bare trends/<file> is not
+    SP.isOwnStorageFile(`${S}/trends/media/abc.mp4`, ME) && SP.isOwnStorageFile(`${S}/trends/profiles/instagram_x/posts/D1.mp4`, ME) && !SP.isOwnStorageFile(`${S}/trends/0.mp4`, ME) &&
     !SP.isOwnStorageFile(`${S}/uploads/${THEM}/a.png`, ME) && !SP.isOwnStorageFile(`${S}/test-bench/${ME}/a.png`, ME) &&
     !SP.isOwnStorageFile(`${S}/exports/${ME}/a.zip`, ME));
   const { ownStoragePathError } = await import("@/lib/upscaleStart");

@@ -1,4 +1,5 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-11-05 16:1xZ — OS1b: the own-storage rule learns the `trends/…` root (a production regression since One storage — every Trending reel's clip was refused by Prepare, the measure node, trimServer and the llm node as "not one of your files"; found by the features session from Daniel's two 400s on Prepare all). `storagePath.isOwnStorageFile`: `trends/<…>` ≥ 3 segments is everyone's input like `trending/<…>` ≥ 4; the hardening golden pins it; the worker redeploys on a storagePath change (deploy.yml). hardening 121 · tsc 0 · build clean. (BACKEND)
 ## 2026-11-05 15:5xZ — LG1: sign in by name (`daniel` · `adam` · `rhein` · `andrei`), the username yours to change under Settings › Your account; LB4: delete an EMPTY Library folder (BACKEND)
 _Daniel (14:3xZ): "make it so i can login with daniel, adam can login with adam, rhein can login just with rhein" → "same for andrei" → "the name
 should be the username that they assign it to them freely, so username can be changed in settings for your account too"; (14:5xZ) "make sure i
