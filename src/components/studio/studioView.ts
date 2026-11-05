@@ -28,6 +28,10 @@ import {
 } from "@/components/studio/prepareView";
 
 // ── the words ────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** ST1 (2026-11-05): where "Connect it on Settings" / "Top up on Settings" go — Settings › Keys (the keys and the balance;
+ *  "/credits" before, when the keys were on Costs) */
+export const STUDIO_KEYS_HREF = "/settings#keys";
+
 export const STUDIO_COPY = {
   // §2 the mode row
   title: "Studio",
@@ -228,11 +232,11 @@ export const STUDIO_COPY = {
   runTip: "Run · ⌘⏎",
   overBalance: (balance: string, price: string) => `More than the ${balance} left on your key. This run needs ${price}.`,
   overBalancePhone: (balance: string) => `More than the ${balance} left on your key.`,
-  topUp: "Top up on Costs",
+  topUp: "Top up on Settings",
   noKey: (m: string) => `No key for ${m} yet. Runs are paid on your own key.`,
   /** PK1: another provider's key (the analysis, the prompt writer, the GPU) — "No OpenRouter key yet. …" */
   noProviderKey: (provider: string) => `No ${provider} key yet. Runs are paid on your own key.`,
-  connect: "Connect it on Costs",
+  connect: "Connect it on Settings",
   // §5 the stage
   stage: "Stage",
   stageSub: "The clip, until you run",
@@ -658,31 +662,31 @@ export function providerKeyRefusal(missing: readonly ProviderId[] | undefined): 
   const p = (missing ?? []).find((x) => x !== "atlas");
   if (!p) return null;
   const text = STUDIO_COPY.noProviderKey(PROVIDERS[p].name);
-  return { kind: "nokey", text, phone: text, action: STUDIO_COPY.connect, href: "/credits" };
+  return { kind: "nokey", text, phone: text, action: STUDIO_COPY.connect, href: STUDIO_KEYS_HREF };
 }
 
 /** round 11 (the handoff CHANGES §3.7, the brief's decision 13 — every Studio screen since the SR2 follow-up): a key the
  *  run needs is missing → the MODEL is named, never the provider: `No key for <model> yet. Runs are paid on your own key.` ·
- *  `Connect it on Costs` (Image's Qwen 2.1 and its edit models, Carousel's Nano Banana 2, Wan / Seedance); null = none
+ *  `Connect it on Settings` (Image's Qwen 2.1 and its edit models, Carousel's Nano Banana 2, Wan / Seedance); null = none
  *  missing */
 export function modelKeyRefusal(label: string, missing: readonly ProviderId[] | undefined): Refusal | null {
   if (!providerKeyRefusal(missing)) return null;
   const text = STUDIO_COPY.noKey(label);
-  return { kind: "nokey", text, phone: text, action: STUDIO_COPY.connect, href: "/credits" };
+  return { kind: "nokey", text, phone: text, action: STUDIO_COPY.connect, href: STUDIO_KEYS_HREF };
 }
 
-/** §4.5 "Refused": no key → Connect it on Costs; over the balance → Top up on Costs; else null. PK1: `missing` = the other
+/** §4.5 "Refused": no key → Connect it on Settings; over the balance → Top up on Settings (ST1: both → /settings#keys, the Keys box carries the balance); else null. PK1: `missing` = the other
  *  providers' keys the mode needs (missingProvidersOf) — refused the same way, the provider named. Round 11 (SR2 —
  *  CHANGES §3.7, the brief's decision 13: "no provider named — the model is named"): `modelNamed` → every missing key
  *  reads `No key for Wan 3.0 yet. Runs are paid on your own key.` (the Video modes; Carousel keeps the provider's name) */
 export function refusalOf(m: StudioModel, o: { hasKey: boolean; balance: { usd: number; text: string } | null; usd: number; missing?: readonly ProviderId[]; modelNamed?: boolean }): Refusal | null {
-  const noKey: Refusal = { kind: "nokey", text: STUDIO_COPY.noKey(m.label), phone: STUDIO_COPY.noKey(m.label), action: STUDIO_COPY.connect, href: "/credits" };
+  const noKey: Refusal = { kind: "nokey", text: STUDIO_COPY.noKey(m.label), phone: STUDIO_COPY.noKey(m.label), action: STUDIO_COPY.connect, href: STUDIO_KEYS_HREF };
   if (!o.hasKey) return noKey;
   const other = providerKeyRefusal(o.missing);
   if (other) return o.modelNamed ? modelKeyRefusal(m.label, o.missing) : other;
   const price = approxUsd(o.usd);
   if (o.balance && price && o.usd > o.balance.usd + 1e-9) {
-    return { kind: "balance", text: STUDIO_COPY.overBalance(o.balance.text, price), phone: STUDIO_COPY.overBalancePhone(o.balance.text), action: STUDIO_COPY.topUp, href: "/credits" };
+    return { kind: "balance", text: STUDIO_COPY.overBalance(o.balance.text, price), phone: STUDIO_COPY.overBalancePhone(o.balance.text), action: STUDIO_COPY.topUp, href: STUDIO_KEYS_HREF };
   }
   return null;
 }

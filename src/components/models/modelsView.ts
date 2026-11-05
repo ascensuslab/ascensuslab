@@ -31,7 +31,7 @@ export const WORDS = {
   noRuns: "No runs yet — the agent’s and yours will show here",
   runsSub: "this model · newest first",
   /** PV1 (2026-10-30): the key a media model runs on, named (runSheetView.noProviderKey's words for Atlas Cloud) */
-  noKey: "No Atlas Cloud key saved · add one in Costs › Keys",
+  noKey: "No Atlas Cloud key saved · add one in Settings › Keys",
   onKey: "on your key",
   failed: "failed · nothing charged",
   nothing: "nothing charged",

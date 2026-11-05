@@ -14,7 +14,7 @@
 // In flight = this user's rows (ANY origin: the Studio's count too) with status pending / processing,
 // created in the last 24 h (a ghost row never blocks forever; no Atlas or RunPod job lives that long) —
 // except carousel slides (mode "carousel", 2026-10-05, Fable): every slide row sharing one params.carousel.id
-// is ONE job, so a carousel of 8 slides takes one slot (the Claude connector box's Status count on Costs reads the same helper).
+// is ONE job, so a carousel of 8 slides takes one slot (the Claude connector box's Status count on Settings reads the same helper).
 // ATOMIC since Hairline E3 (2026-10-12, supabase/phase-aw-spend-guard.sql; docs/MCP.md "The atomic guard"): the
 // decision is ONE call of the database function claim_spend(user, token, usd, in-flight delta) — it locks the user +
 // the token row, recounts spent today / in flight with the SAME rules as below (guard_row_usd = rowSpendUsd, ported;
@@ -35,7 +35,7 @@
 // `llm` step's call cost on the app's key (a paid step keeps 0 there: its generations row, stamped like any other,
 // carries the money). readSpendRows adds this user's steps with via_token = this token, created since 00:00 UTC,
 // generation_id null, usd > 0 — read as rows holding only analysisUsd (the app's LLM money, like a Wan row's analysis),
-// so SpendRow, rowSpendUsd and sumSpend are unchanged and the connector box's per-token figure (Costs) includes them. A head count
+// so SpendRow, rowSpendUsd and sumSpend are unchanged and the connector box's per-token figure (Settings) includes them. A head count
 // first (most days no such step exists: one cheap read), the rows only when there are some. BEST-EFFORT, unlike the
 // generations read: a failed read there (the table before phase-ao is applied, a hiccup) counts 0 — the cents of an LLM
 // step never switch the agent off — and is logged once per process. countInFlight is unchanged: a workflow run is not a
@@ -103,7 +103,7 @@ export function sumSpend(rows: readonly SpendRow[]): number {
   return round6(rows.reduce((s, r) => s + rowSpendUsd(r), 0));
 }
 
-const PAUSED = "The agent is switched off (Costs › Claude connector › Safety) — nothing is started until it is on again. Nothing was sent.";
+const PAUSED = "The agent is switched off (Settings › Claude connector › Safety) — nothing is started until it is on again. Nothing was sent.";
 
 /** The words refusing a spend of `estUsd`, or null = allowed. Paused refuses; no cap allows; spending
  *  exactly up to the cap is allowed. */
@@ -225,7 +225,7 @@ export async function readWorkflowStepSpend(
   }
 }
 
-/** Spent today per token id (the Claude connector box's figure, Costs). */
+/** Spent today per token id (the Claude connector box's figure, Settings — ST1; Costs before). */
 export async function spendTodayByToken(db: SupabaseClient, userId: string, now = new Date()): Promise<Map<string, number>> {
   const by = new Map<string, number>();
   for (const r of await readSpendRows(db, userId, utcDayStart(now), null)) {

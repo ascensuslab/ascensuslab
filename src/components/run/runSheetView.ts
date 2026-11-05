@@ -14,7 +14,7 @@
 //     consecutive LLM steps on one model folded, never an id; a free step is not shown — FR, 2026-10-07, Daniel: "if it's
 //     free just don't display");
 //   the run column — blockedReasons (in the design's order: Add the clip · Pick a character · Fill in <labels> · the upload ·
-//     No key saved · add one in Costs › Keys), costView (the route's dry-run estimate → "≈ $0.86", "480p · 14 s × $0.0612 / s
+//     No key saved · add one in Settings › Keys), costView (the route's dry-run estimate → "≈ $0.86", "480p · 14 s × $0.0612 / s
 //     · your key", "+ Gemini 3.8 Flash ≈ $0.01 · app"; a list: "12 clips · 480p · auto length · your key"), runLabel,
 //     startedToast;
 //   the list staging — scopeLine ("every clip" · "for 3 selected clips" · "every clip · 1 clip has its own"), MIXED words,
@@ -38,9 +38,9 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 export const RS_WORDS = {
   pickCharacter: "Pick a character",
   uploading: "Uploading · Run once it’s up",
-  noKey: "No key saved · add one in Costs › Keys",
-  /** PK1: another provider's key missing — "No OpenRouter key saved · add one in Costs › Keys" */
-  noProviderKey: (p: ProviderId) => `No ${PROVIDERS[p].name} key saved · add one in Costs › Keys`,
+  noKey: "No key saved · add one in Settings › Keys",
+  /** PK1: another provider's key missing — "No OpenRouter key saved · add one in Settings › Keys" (ST1: Settings, was Costs) */
+  noProviderKey: (p: ProviderId) => `No ${PROVIDERS[p].name} key saved · add one in Settings › Keys`,
   presetLead: "Preset ·",
   presetNone: "none",
   openInEditor: "Open in editor",
@@ -465,7 +465,7 @@ export const addWord = (input: Pick<InputSpec, "key" | "label">): string => `Add
 
 /** Why Run cannot go, in the design's order (CHANGES.md "Blocked"): Add the clip (a required clip / photo) · Pick a
  *  character (a required character or people) · Fill in <labels> (the other required inputs, by label, in the form's
- *  order) · then the two this build adds (a clip to trim, an upload still going) · No key saved · add one in Costs ›
+ *  order) · then the two this build adds (a clip to trim, an upload still going) · No key saved · add one in Settings ›
  *  Keys · then the route's own words (the dry run's refusal). [] = Run goes. `listKey` = the input a staged list fills
  *  (its value comes from the items). */
 export function blockedReasons(s: {

@@ -1,4 +1,14 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-11-05 09:4xZ — ST1: Costs splits into Costs and Settings; members read the keys, owner seats manage them (BACKEND)
+_Daniel (08:5xZ): "i should not be able as a member add keys to team" · "there should be like costs and setting please and settings is where
+everything else thats not costs its, like keys, conenctors, team". `/settings` = Keys (#keys) · Connectors (the Claude connector #connect, Trend
+Hub #hub) · Team (#members, owners in a team); `/credits` = the spend only; an old `/credits#<anchor>` → `/settings#<anchor>`; the account menu
+rows Costs · Settings · Connect. `isMemberActor` = the seat's role alone (the old "any actor ≠ the account" rule refused even an owner seat in
+the team — the team could get no keys); a MEMBER seat reads the keys (the owner-only line, no add / switch / rename / delete; the dialog says
+the same), owner seats manage them. Every "add one in Costs › Keys" → "Settings › Keys" (the run sheet, Models, the Playground, the Studio, the
+MCP words); Trend Hub's return path → /settings#hub. `docs/SETTINGS.md` new; CREDITS, TEAM, PROVIDER_KEYS, MCP, TRENDING + paths. tsc 0 · lint 0 ·
+team 212 · shell 128 · hardening 91 · keys 108 · 92 tools · wan 7/7 · 75/76 goldens (carousel:golden cannot run in this clone) · build clean ·
+walks 11/11 as an owner and 11/11 as a member (1440 light + dark, 390; 0 console errors). Log: `docs/changes/2026-11-05-settings-st1.md`._
 ## 2026-11-05 08:4xZ — LIVE = 1c0a4b9 (TEAM — a team account is a team with one seat too; run 41995520090 green — Vercel; etag flipped 08:36:44Z; check 7/7; the walk as admin alone on the team 23/26 on the live site — the Members box shows with one seat, the login made, the emails, the seat; the 3 misses = Daniel switching admin to personal in his browser mid-walk, not the code). _Daniel removed Daniel's seat and "the whole team thing is gone", the TEAM tag gone after a switch — TM1's ≥ 2-people rule hid everything with one person left; `readTeamSeed` now counts acting in another (team) account as team mode._
 ## 2026-11-05 08:3xZ — LIVE = 4c41e47 (EM3 + the TEAM tag; run 41994287350 green — Vercel; etag flipped 08:27:04Z; check 7/7; the walk 26/26 on the live site: the box's refusal, `npm run login:make` → the real login + first-password email, the first sign-in + "Choose your password", the seat from the box + "You're on Ascensus Lab", an owner seat removed; the test seat and login removed).
 ## 2026-11-05 08:2xZ — EM3: accounts are made internally; the team box seats EXISTING logins only; the TEAM tag in the account menu (BACKEND)

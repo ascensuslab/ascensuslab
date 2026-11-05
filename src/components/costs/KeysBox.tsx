@@ -12,6 +12,12 @@
 // The figures are read once on mount, again on the section's ↻ and when a key appears that has no figure yet
 // (useKeyBalances — the popover shares the Atlas read). "—" while it loads, "balance unavailable" (title = why) when the
 // provider or the server could not say.
+// ST1 (2026-11-05 — Daniel: "i should not be able as a member add keys to team"; "settings is where everything else thats not
+// costs"): the box lives on Settings (`/settings#keys`, SettingsPage.tsx), no longer on Costs. A MEMBER seat
+// (useTeam().role === "member") reads the keys — name, ····last4, which one is active (the switch drawn off-limits), the
+// balance and its ↻ — but gets NO "+ Add key", NO switch, NO ✎ rename, NO ✕ delete: one line TEAM_COPY.keysOwnerOnly
+// ("Only the owner manages the account's keys.") under the title in their place, and no per-provider notes (they are the
+// owner's how-to). The server refuses a member's writes anyway (403 in the same words — /api/account/keys, the MCP's key tools).
 
 import { useEffect, useRef, useState } from "react";
 import { openProviderKeyDialog, useKeyMeta } from "@/components/shell/KeyMeta";
@@ -19,6 +25,8 @@ import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import { readProviderKeyStates, type KeyInfo, type KeyState } from "@/lib/providerKeys";
 import { PROVIDER_LIST, PROVIDERS, type ProviderId } from "@/lib/providers";
+import { TEAM_COPY } from "@/lib/team";
+import { useTeam } from "@/lib/useTeam";
 import {
   balanceText, balanceTitle, loadKeyBalances, usageText, usageTitle, useKeyBalances, type BalancesSnap,
 } from "@/lib/useKeyBalances";
@@ -52,18 +60,25 @@ const WORDS: Record<ProviderId, { empty: string; uses: string; made: string; sto
 
 export default function KeysBox() {
   const { states } = useKeyMeta();
+  // ST1: a member seat reads the keys; the owner seats (and a personal account's owner) manage them
+  const readOnly = useTeam().role === "member";
   if (!states) return null; // outside the app shell
   return (
-    <div className="st-cbox st-rates" data-costs-keys>
+    <div className="st-cbox st-rates" data-costs-keys data-keys-read-only={readOnly ? "true" : undefined}>
       <span className="st-ch">Keys</span>
+      {readOnly && (
+        <span className="note" data-keys-owner-only>
+          {TEAM_COPY.keysOwnerOnly}
+        </span>
+      )}
       {PROVIDER_LIST.map((p) => (
-        <KeySection key={p.id} provider={p.id} meta={states[p.id]} />
+        <KeySection key={p.id} provider={p.id} meta={states[p.id]} readOnly={readOnly} />
       ))}
     </div>
   );
 }
 
-function KeySection({ provider, meta }: { provider: ProviderId; meta: KeyState }) {
+function KeySection({ provider, meta, readOnly = false }: { provider: ProviderId; meta: KeyState; readOnly?: boolean }) {
   const { setStates } = useKeyMeta();
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -164,7 +179,8 @@ function KeySection({ provider, meta }: { provider: ProviderId; meta: KeyState }
         )}
       </div>
       {meta.keys.length === 0 ? (
-        <span className="st-cempty">{w.empty}</span>
+        // ST1: a member is not told to add one — the empty line's first half ("No OpenRouter key yet.")
+        <span className="st-cempty">{readOnly ? `${w.empty.split(" — ")[0]}.` : w.empty}</span>
       ) : (
         <div role="radiogroup" aria-label={`Active ${PROVIDERS[provider].name} key`} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {meta.keys.map((k) => (
@@ -175,17 +191,31 @@ function KeySection({ provider, meta }: { provider: ProviderId; meta: KeyState }
               data-key-active={k.active ? "true" : "false"}
               style={{ alignItems: "center", minWidth: 0 }}
             >
-              <button
-                type="button"
-                role="radio"
-                aria-checked={k.active}
-                aria-label={`Use ${k.name} for ${w.uses}`}
-                title={k.active ? `the active key — ${w.uses} use it` : "make this the active key"}
-                className={`st-toggle sm${k.active ? " on" : ""}`}
-                disabled={busy !== null}
-                data-key-activate
-                onClick={() => activate(k)}
-              />
+              {readOnly ? (
+                // ST1: a member sees which key is active — the switch drawn, off-limits (no data-key-activate, no click)
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={k.active}
+                  aria-label={k.active ? `${k.name} is the active key` : `${k.name} is not the active key`}
+                  title={k.active ? `the active key — ${w.uses} use it` : TEAM_COPY.keysOwnerOnly}
+                  className={`st-toggle sm${k.active ? " on" : ""}`}
+                  disabled
+                  data-key-active-mark
+                />
+              ) : (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={k.active}
+                  aria-label={`Use ${k.name} for ${w.uses}`}
+                  title={k.active ? `the active key — ${w.uses} use it` : "make this the active key"}
+                  className={`st-toggle sm${k.active ? " on" : ""}`}
+                  disabled={busy !== null}
+                  data-key-activate
+                  onClick={() => activate(k)}
+                />
+              )}
               {editing === k.id ? (
                 <input
                   className="rs-input"
@@ -219,7 +249,7 @@ function KeySection({ provider, meta }: { provider: ProviderId; meta: KeyState }
               {provider === "atlas" && <AtlasBalanceCell id={k.id} bal={bal as unknown as BalancesSnap} />}
               {provider === "openrouter" && <UsageCell id={k.id} bal={bal as unknown as BalancesSnap<UsageRow>} />}
               {provider === "runpod" && <EndpointCell k={k} />}
-              {editing !== k.id && (
+              {!readOnly && editing !== k.id && (
                 <button
                   type="button"
                   className="st-link"
@@ -232,27 +262,33 @@ function KeySection({ provider, meta }: { provider: ProviderId; meta: KeyState }
                   ✎
                 </button>
               )}
-              <button
-                type="button"
-                className="st-link"
-                data-key-delete
-                aria-label={`Delete ${k.name}`}
-                title="delete this key"
-                disabled={busy !== null}
-                onClick={() => void remove(k)}
-              >
-                ✕
-              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  className="st-link"
+                  data-key-delete
+                  aria-label={`Delete ${k.name}`}
+                  title="delete this key"
+                  disabled={busy !== null}
+                  onClick={() => void remove(k)}
+                >
+                  ✕
+                </button>
+              )}
             </div>
           ))}
         </div>
       )}
-      <div style={{ display: "flex" }}>
-        <button type="button" className="st-link" data-key-add onClick={() => openProviderKeyDialog(provider, { add: true, activate: false })}>
-          + Add key
-        </button>
-      </div>
-      <span className="note">{w.note}</span>
+      {!readOnly && (
+        <>
+          <div style={{ display: "flex" }}>
+            <button type="button" className="st-link" data-key-add onClick={() => openProviderKeyDialog(provider, { add: true, activate: false })}>
+              + Add key
+            </button>
+          </div>
+          <span className="note">{w.note}</span>
+        </>
+      )}
     </div>
   );
 }

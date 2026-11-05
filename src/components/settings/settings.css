@@ -1,0 +1,9 @@
+/* Settings (ST1, 2026-11-05 — SettingsPage.tsx): the page's frame only. The boxes keep costs.css's rules (.co-keys / .cp-keys
+   and the boxes' own); the scroller is Costs' .co-page (desktop) / .cp-page (phone). Loaded by the route
+   (src/app/(app)/settings/page.tsx) after costs.css. */
+
+/* the desktop: a hairline under the title row, as Costs' stats strip draws one (the first box only has its bottom one) */
+.co-page.se-page>.co-title+.co-keys{box-shadow:inset 0 1px 0 var(--m-edge),inset 0 -1px 0 var(--m-edge)}
+/* the end of the page breathes as Costs' does */
+.co-page.se-page{padding-bottom:40px}
+.cp-page.se-page{padding-bottom:28px}

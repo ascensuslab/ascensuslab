@@ -296,7 +296,7 @@ check("D video empty", blockedReasons({ inputs: VIDEO.inputs, values: vEmpty, ne
 check("D video empty, no key", blockedReasons({ inputs: VIDEO.inputs, values: vEmpty, needsKey: true, keySaved: false }), [
   "Add the clip",
   "Pick a character",
-  "No key saved · add one in Costs › Keys",
+  "No key saved · add one in Settings › Keys",
 ]);
 check("D key unknown = not blocked", blockedReasons({ inputs: VIDEO.inputs, values: { clip: "u", characters: [{ characterId: "c" }] }, needsKey: true, keySaved: null }), []);
 check("D image needs no key", blockedReasons({ inputs: IMAGE.inputs, values: {}, needsKey: needsKey(IMAGE.steps), keySaved: false }), ["Add the photo", "Pick a character"]);
@@ -312,7 +312,7 @@ check("D order + Fill in", blockedReasons({ inputs: custom, values: {}, needsKey
   "Pick a character",
   "Fill in Angle, Mood",
   "Uploading · Run once it’s up",
-  "No key saved · add one in Costs › Keys",
+  "No key saved · add one in Settings › Keys",
   "inputs.angle: too long",
 ]);
 check("D a list fills the clip", blockedReasons({ inputs: VIDEO.inputs, values: { characters: [{ characterId: "c" }] }, listKey: "clip", items: 12, needsKey: true, keySaved: true }), []);
@@ -320,7 +320,7 @@ check("D a trim", blockedReasons({ inputs: VIDEO.inputs, values: { clip: "u", ch
   "Trim the clip to 14 s",
 ]);
 check("D a clip the trim cannot cut", tooLongWord(byKey(UPSCALE, "source")), "Use a clip of up to 60 s");
-check("D words", [RS_WORDS.pickCharacter, RS_WORDS.noKey], ["Pick a character", "No key saved · add one in Costs › Keys"]);
+check("D words", [RS_WORDS.pickCharacter, RS_WORDS.noKey], ["Pick a character", "No key saved · add one in Settings › Keys"]);
 
 // ── E · the cost line (the route's dry-run estimates, as estimateRun words them) ──
 const step = (key: string, kind: string, usd: number, paidBy: string, text: string) => ({ key, kind, usd, paidBy, text });

@@ -788,8 +788,8 @@ const ENTRY2 = {
   check("G reads are readOnly; writes are not", ["list_keys", "key_balance"].every((n) => tools.find((t) => t.name === n).annotations?.readOnlyHint === true) &&
     ["add_key", "rename_key", "activate_key", "remove_key"].every((n) => !tools.find((t) => t.name === n).annotations?.readOnlyHint));
   const addT = tools.find((t) => t.name === "add_key");
-  check("G add_key: the key field says it is never shown again; the tool says it is checked first + Costs › Keys",
-    /NEVER shown/.test(addT.inputSchema.properties.key.description) && /It is checked first/.test(addT.description) && /Costs › Keys/.test(addT.description));
+  check("G add_key: the key field says it is never shown again; the tool says it is checked first + Settings › Keys",
+    /NEVER shown/.test(addT.inputSchema.properties.key.description) && /It is checked first/.test(addT.description) && /Settings › Keys/.test(addT.description));
   check("G activate_key: says exactly one is active and that the next generate bills it", /exactly one is active/.test(tools.find((t) => t.name === "activate_key").description));
   // 2026-10-06 (docs/MODELS.md §3 E — Daniel: "don't mention Atlas anywhere"): no title, description or input
   // description of the six names the provider (the refusal code is no_key)

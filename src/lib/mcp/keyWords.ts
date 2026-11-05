@@ -6,11 +6,11 @@
 import { providerOfNoKey, type ProviderId } from "@/lib/providers";
 
 export const NO_ATLAS_KEY_WORDS =
-  "no_key: this account has no active key, so nothing can be sent. The owner adds one under Costs › Keys.";
+  "no_key: this account has no active key, so nothing can be sent. The owner adds one under Settings › Keys.";
 export const NO_OPENROUTER_KEY_WORDS =
-  "no_openrouter_key: this account has no OpenRouter key, so the LLM call cannot run — nothing was sent. The owner adds one under Costs › Keys.";
+  "no_openrouter_key: this account has no OpenRouter key, so the LLM call cannot run — nothing was sent. The owner adds one under Settings › Keys.";
 export const NO_RUNPOD_KEY_WORDS =
-  "no_runpod_key: this account has no RunPod key with an endpoint id for this worker, so nothing can be sent. The owner adds one (and its endpoint id) under Costs › Keys.";
+  "no_runpod_key: this account has no RunPod key with an endpoint id for this worker, so nothing can be sent. The owner adds one (and its endpoint id) under Settings › Keys.";
 
 export const NO_KEY_WORDS_BY_PROVIDER: Readonly<Record<ProviderId, string>> = {
   atlas: NO_ATLAS_KEY_WORDS,

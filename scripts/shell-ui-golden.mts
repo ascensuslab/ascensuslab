@@ -11,7 +11,8 @@
 //      at 0, the field's strings (text, ⌘K, title, aria-label), the logo (title, → /feed, the Realstagram mark), the account
 //      button's letter + its ring only while open, the view-tools slot (empty → nothing inside; a node → rendered)
 //   C  MenuView: the identity (TM1: in team mode "<person> · <account>" + the role), "This week" + the spend → /credits, the key row (label, ····last4, the balance; no key →
-//      "not saved"), the theme seg (System · Light · Dark, the pref checked), Costs → /credits, Connect → /credits#connect (R2 moved the box to Costs),
+//      "not saved"), the theme seg (System · Light · Dark, the pref checked), Costs → /credits, Settings → /settings (ST1, 2026-11-05),
+//      Connect → /settings#connect (R2 moved the box to Costs; ST1 to Settings),
 //      Sign out; no host name in any menu or strip string
 //   D  Palette (A2 filled it, 2026-10-13 — CHANGES §2): the dialog label, the placeholder + the input's label, "esc", the
 //      footer; the groups in order with their labels, the first row selected, ids in mono, the 18 × 32 crop, a failed row
@@ -21,7 +22,7 @@
 //   E  the phone kit (U0 phone follow-up; design/handoff-phone-2026-10-12): the root strip (the switch slot — the page's
 //      node, else the route's default: Feed | Trending, Workflows | Models, a 17/600 title — the running link "2" with
 //      aria-label "2 running" → History filtered to Running, hidden at 0; Search + Account 44 × 44), the pushed strip
-//      (Back → the fallback, the title, a meta, a state word or the actions; /credits pushed by default), the TabBar
+//      (Back → the fallback, the title, a meta, a state word or the actions; /credits and /settings pushed by default), the TabBar
 //      (the five tabs — Feed · Workflows · Studio (the frame + play icon) · History · Characters —, Trending → Feed / Models
 //      → Workflows, none on a pushed screen, the reviews count on History only > 0), the
 //      ActionBar's label rules (count + ≈ price, never a zero), the Sheet (grabber, title, Done, the scrim's label),
@@ -112,8 +113,9 @@ const tabsOf = (html: string) =>
 
 // ── A · destOf ───────────────────────────────────────────────────────────────────────────────────────────────────────
 {
-  const routes = ["/feed", "/studio", "/studio?mode=carousel", "/workflows", "/workflows/abc", "/models", "/models?model=x", "/playground", "/characters", "/characters/57ca70db", "/trending", "/history", "/runs", "/runs/fde5da06", "/reviews", "/reviews/x", "/agent", "/agent/reviews/x", "/", "/bulk", "/bulk/b1", "/credits", "/feedback", "/studios", "/saved", "/saved?folder=x", "/savedx"];
-  check("destOf per route (ST1: /studio → Studio; the reviews and the old /agent links → History; SV1: /saved → Saved)", routes.map((r) => destOf(r)), ["feed", "studio", "studio", "workflows", "workflows", "playground", "playground", "playground", "characters", "characters", "trending", "history", "history", "history", "history", "history", "history", "history", null, null, null, null, null, null, "saved", "saved", null]);
+  const routes = ["/feed", "/studio", "/studio?mode=carousel", "/workflows", "/workflows/abc", "/models", "/models?model=x", "/playground", "/characters", "/characters/57ca70db", "/trending", "/history", "/runs", "/runs/fde5da06", "/reviews", "/reviews/x", "/agent", "/agent/reviews/x", "/", "/bulk", "/bulk/b1", "/credits", "/settings", "/settings#keys", "/feedback", "/studios", "/saved", "/saved?folder=x", "/savedx"];
+  // ST1 (2026-11-05 — Settings): /settings lights no tab, as Costs
+  check("destOf per route (ST1: /studio → Studio; the reviews and the old /agent links → History; SV1: /saved → Saved)", routes.map((r) => destOf(r)), ["feed", "studio", "studio", "workflows", "workflows", "playground", "playground", "playground", "characters", "characters", "trending", "history", "history", "history", "history", "history", "history", "history", null, null, null, null, null, null, null, null, "saved", "saved", null]);
   // LB1 (2026-11-04): the Library page lights its tab; a look-alike path does not
   check("destOf: /library, its folder + search URL → Library; /libraryx → none (LB1)", ["/library", "/library?folder=outfits%2Fstreet&q=red", "/library#x", "/libraryx"].map((r) => destOf(r)), ["library", "library", "library", null]);
 }
@@ -127,15 +129,15 @@ const tabsOf = (html: string) =>
   const base = { name: "daniel", running: 0 };
   // the lit tab per route, through destOf
   const perRoute: Record<string, string | null> = {};
-  for (const r of ["/feed", "/studio", "/workflows", "/models", "/characters", "/trending", "/saved", "/library", "/history", "/runs/x", "/reviews", "/agent", "/", "/bulk", "/credits"]) {
+  for (const r of ["/feed", "/studio", "/workflows", "/models", "/characters", "/trending", "/saved", "/library", "/history", "/runs/x", "/reviews", "/agent", "/", "/bulk", "/credits", "/settings"]) {
     const tabs = tabsOf(render(`strip ${r}`, StripView, { ...base, active: destOf(r) }));
     const lit = tabs.filter((t) => t[2]).map((t) => t[0] as string);
     perRoute[r] = lit.length === 1 ? lit[0] : lit.length === 0 ? null : lit.join("+");
   }
-  check("one tab lit per route (class on + aria-current), none on / · /bulk · /credits", perRoute, {
+  check("one tab lit per route (class on + aria-current), none on / · /bulk · /credits · /settings", perRoute, {
     // LT1 REPIN: "Trending Hub"; LB1: /library lights Library (a new route in the list)
     "/feed": "Feed", "/studio": "Studio", "/workflows": "Workflows", "/models": "Playground", "/characters": "Characters", "/trending": "Trending Hub", "/saved": "Saved", "/library": "Library", "/history": "History",
-    "/runs/x": "History", "/reviews": "History", "/agent": "History", "/": null, "/bulk": null, "/credits": null,
+    "/runs/x": "History", "/reviews": "History", "/agent": "History", "/": null, "/bulk": null, "/credits": null, "/settings": null,
   });
   const feed = render("strip feed", StripView, { ...base, active: "feed" });
   check("rendered tabs: labels + hrefs", tabsOf(feed).map((t) => [t[0], t[1]]), STRIP_TABS.map((t) => [t.label, t.href]));
@@ -177,8 +179,10 @@ const tabsOf = (html: string) =>
   check("menu: This week + the spend → /credits", /<a class="spend" href="\/credits"><span class="l">This week<\/span><b>\$98\.83<\/b><svg/.test(menu), true);
   check("menu: the key row (label, ····last4, the balance)", /<button type="button" class="key" data-acct-key="k1"><span class="l">Atlas key<\/span><span class="m">····f3a1<\/span><span class="hl-spacer"><\/span><b data-acct-key-balance="true" title="balance">\$16\.34<\/b><\/button>/.test(menu), true);
   check("menu: the theme seg, the pref checked", [...menu.matchAll(/<button type="button" role="radio" aria-checked="(true|false)"[^>]*>(\w+)<\/button>/g)].map((m) => [m[2], m[1]]), [["System", "false"], ["Light", "true"], ["Dark", "false"]]);
-  check("menu: the rows", [/<a href="\/credits">Costs<\/a>/.test(menu), /<a href="\/credits#connect">Connect<\/a>/.test(menu), /<button type="button" class="dim">Sign out<\/button>/.test(menu)], [true, true, true]);
-  check("menu: the strings in order", t, "Ddanieldaniel@clients.realstagram.aiThis week$98.83Atlas key····f3a1$16.34SystemLightDarkCostsConnectSign out");
+  // ST1 REPIN (2026-11-05 — Costs splits into Costs and Settings): the rows read Costs → /credits · Settings → /settings (new,
+  // data-menu-settings) · Connect → /settings#connect (the Claude connector box moved with Settings; was /credits#connect) · Sign out
+  check("menu: the rows", [/<div class="rows"><a href="\/credits">Costs<\/a><a data-menu-settings="true" href="\/settings">Settings<\/a><a href="\/settings#connect">Connect<\/a><button type="button" class="dim">Sign out<\/button><\/div>/.test(menu), count(menu, "/credits#connect"), count(menu, "data-menu-settings")], [true, 0, 1]);
+  check("menu: the strings in order", t, "Ddanieldaniel@clients.realstagram.aiThis week$98.83Atlas key····f3a1$16.34SystemLightDarkCostsSettingsConnectSign out");
   const nokey = render("menu no key", MenuView, { name: "daniel", email: null, spend: "$—", keyLast4: null, themePref: "system" });
   check("menu: no key → \"not saved\", no balance; no email line", [text(nokey).includes("Atlas keynot saved"), count(nokey, "data-acct-key-balance"), count(nokey, "daniel@")], [true, 0, 0]);
   const reading = render("menu reading", MenuView, { name: "daniel", email: null, spend: "$—", keyLast4: undefined, themePref: "dark" });
@@ -300,6 +304,8 @@ const GROUPS: Group[] = [
   // the pushed strip
   check("pushedOf: /credits is pushed (Costs → the Feed); the roots are not", [pushedOf("/credits"), pushedOf("/credits?x=1"), pushedOf("/feed"), pushedOf("/history")], [{ title: "Costs", back: "/feed" }, { title: "Costs", back: "/feed" }, null, null]);
   check("pushedOf: /library is pushed on the phone (Library → the Feed — the account menu opens it, as Costs; LB1)", [pushedOf("/library"), pushedOf("/library?folder=outfits"), pushedOf("/libraryx")], [{ title: "Library", back: "/feed" }, { title: "Library", back: "/feed" }, null]);
+  // ST1 (2026-11-05): Settings is a pushed screen too — the account menu opens it; Back → the Feed, as Costs
+  check("pushedOf: /settings is pushed on the phone (Settings → the Feed — the account menu opens it, as Costs; ST1)", [pushedOf("/settings"), pushedOf("/settings?hub=connected#hub"), pushedOf("/settingsx")], [{ title: "Settings", back: "/feed" }, { title: "Settings", back: "/feed" }, null]);
   const costs = render("pushed costs", PushedStripView, { title: "Costs", back: "/feed" });
   check("pushed strip: Back (the chevron) → the fallback, the title, nothing on the right", [
     /<header class="hl-pstrip pushed"><span class="hl-glass" aria-hidden="true"><\/span>/.test(costs),
@@ -366,7 +372,7 @@ const GROUPS: Group[] = [
   check("phone menu: the scrim, the popover, the same contents + Library first in the rows (LB1)", [
     /^<button type="button" class="hl-popm-scrim" aria-label="Close the menu"><\/button><section class="hl-popm hl-pop" aria-label="Account"><div class="hl-menu phone"/.test(pm),
     text(pm),
-  ], [true, "Ddanieldaniel@clients.realstagram.aiThis week$98.83Atlas key····f3a1$16.34SystemLightDarkLibraryCostsConnectSign out"]);
+  ], [true, "Ddanieldaniel@clients.realstagram.aiThis week$98.83Atlas key····f3a1$16.34SystemLightDarkLibraryCostsSettingsConnectSign out"]); // ST1 REPIN: + Settings
   // TM1e (2026-11-04 late): the same switch rows in the phone's popover (one markup — MenuBody); none for a solo person
   const pmP = render("phone menu personal + a team (TM1e)", MenuView, { phone: true, name: "daniel", email: "daniel@ascensuslab.com", spend: "$—", keyLast4: "f3a1", themePref: "light", switches: [{ to: TEAM_ID, label: "Ascensus Lab · team" }] });
   const pmT = render("phone menu in the team (TM1e)", MenuView, { phone: true, name: "daniel", email: "daniel@ascensuslab.com", spend: "$—", keyLast4: "f3a1", themePref: "light", team: { line: "Daniel · Ascensus Lab", role: "Owner" }, switches: [{ to: "personal", label: "Daniel · personal" }] });
@@ -376,7 +382,7 @@ const GROUPS: Group[] = [
     count(pm, "data-switch-to"),
   ], [true, true, 0]);
   check("phone menu: Library → /library, before Costs; none in the desktop menu (LB1)", [
-    /<div class="rows"><a href="\/library">Library<\/a><a href="\/credits">Costs<\/a>/.test(pm),
+    /<div class="rows"><a href="\/library">Library<\/a><a href="\/credits">Costs<\/a><a data-menu-settings="true" href="\/settings">Settings<\/a><a href="\/settings#connect">Connect<\/a>/.test(pm), // ST1 REPIN
     /href="\/library"/.test(render("menu desktop (LB1)", MenuView, { name: "daniel", email: null, spend: "$—", keyLast4: "f3a1", themePref: "light" })),
   ], [true, false]);
 

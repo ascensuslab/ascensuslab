@@ -42,7 +42,7 @@ export const RUNNING_HREF = "/history?status=running";
 
 const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
 
-/** The tab a path lights; null = none (`/` — it redirects to the Feed since U8 —, Costs `/credits`). Runs merged into History
+/** The tab a path lights; null = none (`/` — it redirects to the Feed since U8 —, Costs `/credits`, Settings `/settings`). Runs merged into History
  *  (Hairline README "History — Runs merged in"), so `/runs*` lights History; so do the agent's reviews (`/reviews*`, and
  *  the old `/agent*` links that redirect there — ST1). Exported for the goldens. */
 export function destOf(path: string): StripDest | null {

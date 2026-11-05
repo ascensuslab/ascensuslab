@@ -8,7 +8,7 @@
 //                                  else EXACTLY today's path (the app key's PATCH) — no 428 there
 //
 // The error mapping (one place): not connected / revoked → 428 { error, code: "no_hub_connection" } (HUB_NO_CONNECTION —
-// "Connect your CRM account on Costs to edit Trend Hub."); Trend Hub's 4xx (400 / 403 / 404 and the rest, 401 aside — that
+// "Connect your CRM account on Settings to edit Trend Hub."); Trend Hub's 4xx (400 / 403 / 404 and the rest, 401 aside — that
 // is the connection's) → the SAME status with the CRM's own { error } text (capped at 300, as setModelsDone does); its 5xx
 // → 502 in agency.ts's words; a timeout (15 s) → 504; unreachable → 502; not configured (no TRENDING_API_URL) → 503.
 // Nothing of a token ever appears in an answer, an error or a log line.

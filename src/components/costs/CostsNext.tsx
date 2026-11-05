@@ -4,25 +4,22 @@
 // no Top up). The title row "Costs" + the range ("2 – 8 October" / "October so far"), Week ∣ Month, Download CSV; three
 // stats split by hairlines (what the range cost — per provider, all on the user's keys (PK1); what is left on the Atlas key
 // + "About N more Wan videos at this week’s rate"; one Wan video — the words follow the real numbers, a stat with no data
-// is hidden, never "$0.00"); Keys (the old KeysBox — switch, rename, delete, add — its logic unchanged, on the Hairline
-// tokens); the Claude connector under it (R2, 2026-10-17: the Agent tab's Connect panel moved here — ConnectPanel.tsx;
-// /credits#connect scrolls to it); Trend Hub under it (TH2, 2026-11-01 — HubConnectBox.tsx: connect the CRM account so
-// Trending's edits reach Trend Hub as the person; /credits#hub scrolls to it); Members under it for the account's OWNER
-// (TM1, 2026-11-04 — MembersBox.tsx: add a person, set a daily cap, remove; /credits#members); By day (square bars, today in ink) with the
-// peak's run; By workflow / By character (rows link to Workflows / the character). Every figure comes from ONE read of
-// the completed generations since the earliest day either range needs (useCostLedger — the old Summary's query and money
-// rules: the key line = params.atlasUsd, an upscale's estimate when unstamped; the app line = rowUsd), the words from
-// costsModel.ts. The credits billing mode keeps its packs page
-// (dev-mode-only, unchanged below). The page scrolls inside the shell's panel.
+// is hidden, never "$0.00"); By day (square bars, today in ink) with the peak's run; By workflow / By character (rows link
+// to Workflows / the character). Every figure comes from ONE read of the completed generations since the earliest day
+// either range needs (useCostLedger — the old Summary's query and money rules: the key line = params.atlasUsd, an upscale's
+// estimate when unstamped; the app line = rowUsd), the words from costsModel.ts. The credits billing mode keeps its packs
+// page (dev-mode-only, unchanged below). The page scrolls inside the shell's panel.
+// ST1 (2026-11-05 — Daniel: "there should be like costs and setting please and settings is where everything else thats not
+// costs"): Costs keeps the spend only. The four boxes it carried — Keys (KeysBox), the Claude connector (ConnectBox, was
+// /credits#connect), Trend Hub (HubConnectBox + useHubBox, was /credits#hub) and Members (MembersBox, was /credits#members) —
+// moved to Settings (`/settings`, src/components/settings/SettingsPage.tsx), desktop and phone. The stats' "Left on your key"
+// still reads the Atlas balance here (useAtlasBalances). An old /credits#keys · #connect · #hub · #members link is sent on to
+// /settings (the query and the anchor kept — costsModel.settingsRedirectOf).
 
 import SidePanel from "@/components/ui/SidePanel";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import KeysBox from "@/components/costs/KeysBox";
-import { ConnectBox } from "@/components/costs/ConnectPanel";
-import { HubConnectBox, useHubBox, type HubBox } from "@/components/costs/HubConnectBox";
-import { MembersBox } from "@/components/costs/MembersBox";
-import { useTeam } from "@/lib/useTeam";
+import { useRouter } from "next/navigation";
 import SpendChip from "@/components/costs/SpendChip";
 import { Group } from "@/components/ui/Group";
 import { Hint } from "@/components/ui/fields";
@@ -41,7 +38,7 @@ import type { KeyState } from "@/lib/atlasKeys";
 import { BILLING_MODE } from "@/lib/pricing";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { barWorkflowOf, stillOf } from "@/components/history/historyModel";
-import { COSTS_COPY, costsCsv, costsView, ledgerSince, type CostRow, type CostsView, type Range } from "@/components/costs/costsModel";
+import { COSTS_COPY, costsCsv, costsView, ledgerSince, settingsRedirectOf, type CostRow, type CostsView, type Range } from "@/components/costs/costsModel";
 
 // ── the ledger: one read, every figure derives from it ──
 
@@ -182,13 +179,6 @@ function UsdCosts() {
   const [now] = useState(() => Date.now());
   const balance = activeBalance(meta, bal.byId as Readonly<Record<string, { ok: boolean; balance?: number }>>);
   const phone = useIsPhone();
-  // TH2: the Trend Hub box's state + the sign-in's notice, held here so the desktop / phone switch keeps them
-  const hub = useHubBox();
-  // TM1: the Members box — an OWNER only (a member never sees it; the route refuses them too). TM1c: the role is the seat's
-  // (its members row) — an owner seat sees the box like the account itself. TM1e: only IN A TEAM (team mode — in a personal
-  // account the person is the owner of themself and the box would show empty)
-  const team = useTeam();
-  const owner = team.mode && team.role === "owner" ? team.actor.id : null;
   const v = useMemo(() => (ledger ? costsView(ledger, range, now, balance, { barMax: phone ? 130 : 170 }) : null), [ledger, range, now, balance, phone]);
   const amb = useMemo(() => (ledger ?? []).find((r) => r.thumb)?.thumb ?? null, [ledger]);
   const [ambFixed, setAmbFixed] = useState<string | null>(null);
@@ -205,7 +195,7 @@ function UsdCosts() {
     setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
   };
 
-  if (phone) return <PhoneCosts v={v} range={range} setRange={setRange} csv={csv} ready={!!ledger} hub={hub} owner={owner} />;
+  if (phone) return <PhoneCosts v={v} range={range} setRange={setRange} csv={csv} ready={!!ledger} />;
   return (
     <div className="co-page" data-costs>
       <div className="co-title">
@@ -244,12 +234,6 @@ function UsdCosts() {
               ))}
             </div>
           )}
-          <div className="co-keys">
-            <KeysBox />
-          </div>
-          <ConnectBox />
-          <HubConnectBox hub={hub} />
-          {owner !== null && <MembersBox meId={owner} />}
           <div className="co-days">
             <div className="hd">
               <span className="t">{COSTS_COPY.byDay}</span>
@@ -321,9 +305,9 @@ function UsdCosts() {
 
 // ── the phone (design/handoff-phone-2026-10-12 CHANGES §4 "Costs", P-Costs.dc.html): a pushed screen (the shell's
 //    default for /credits: back · "Costs"; no tab lit); the range row (the label + a 36 px Range control), the figures
-//    stacked, Keys, By day (176 px, bars ≤ 130, gap 8), By workflow, By character (56 px rows, the bar under the name),
-//    Download CSV full width at the end. No Top up (D13). ──
-function PhoneCosts({ v, range, setRange, csv, ready, hub, owner }: { v: CostsView | null; range: Range; setRange: (r: Range) => void; csv: () => void; ready: boolean; hub: HubBox; owner: string | null }) {
+//    stacked, By day (176 px, bars ≤ 130, gap 8), By workflow, By character (56 px rows, the bar under the name),
+//    Download CSV full width at the end. No Top up (D13). ST1: Keys and the other boxes are on Settings. ──
+function PhoneCosts({ v, range, setRange, csv, ready }: { v: CostsView | null; range: Range; setRange: (r: Range) => void; csv: () => void; ready: boolean }) {
   return (
     <div className="cp-page" data-costs data-phone>
       <div className="cp-range">
@@ -353,12 +337,6 @@ function PhoneCosts({ v, range, setRange, csv, ready, hub, owner }: { v: CostsVi
               {s.sub && <span className="s">{s.sub}</span>}
             </div>
           ))}
-          <div className="co-keys cp-keys">
-            <KeysBox />
-          </div>
-          <ConnectBox className="co-keys cp-keys co-connect" />
-          <HubConnectBox hub={hub} className="co-keys cp-keys co-hub" />
-          {owner !== null && <MembersBox meId={owner} className="co-keys cp-keys co-members" />}
           <div className="cp-days">
             <div className="hd">
               <span className="t">{COSTS_COPY.byDay}</span>
@@ -636,5 +614,11 @@ function CreditsCosts({ pills }: { pills: ReactNode }) {
 }
 
 export default function CostsNext() {
+  // ST1: the boxes' old anchors on Costs land on Settings
+  const router = useRouter();
+  useEffect(() => {
+    const to = settingsRedirectOf(window.location.search, window.location.hash);
+    if (to) router.replace(to);
+  }, [router]);
   return BILLING_MODE === "usd" ? <UsdCosts /> : <CreditsCosts pills={null} />;
 }

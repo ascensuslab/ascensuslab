@@ -764,7 +764,7 @@ delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
     genAnswer = () => json(401, { error: "unauthorized" });
     const db = freshDb();
     const r = await startCarousel(admin(db), UID, { body: bodyOf() });
-    const words = 'The key "Test key" was refused (HTTP 401); nothing was generated. Check it under Costs › Keys.';
+    const words = 'The key "Test key" was refused (HTTP 401); nothing was generated. Check it under Settings › Keys.';
     ok("(8d) key refused: 502 with the key words", !r.ok && r.status === 502 && r.error === words && (r.generationIds?.length ?? 0) === 8, r);
     ok("(8d) key refused: at most the first 4 (in flight together) were sent; nothing after", gens.length <= 4 && gens.length >= 1, gens.length);
     ok("(8d) key refused: every slide failed with the words, none processing", gensOf(db).every((x) => x.status === "failed" && x.error === words && !x.provider_job_id));

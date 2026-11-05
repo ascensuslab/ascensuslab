@@ -1021,7 +1021,7 @@ const decoded = (dataUrl: string) => Buffer.from(dataUrl.slice(dataUrl.indexOf("
   reset();
   r = (await L.start(ctxFor(freshDb(true, false)), { user: "x" })) as Any;
   check("L PK1: no OpenRouter key on the account → 428 with NO_LLM_KEY's words, nothing sent",
-    !r.ok && r.status === 428 && r.error === NO_LLM_KEY && NO_LLM_KEY === "No OpenRouter key on this account — add one in Costs › Keys." && orCalls.length === 0, r);
+    !r.ok && r.status === 428 && r.error === NO_LLM_KEY && NO_LLM_KEY === "No OpenRouter key on this account — add one in Settings › Keys." && orCalls.length === 0, r);
   reset();
   const secret = process.env.ATLAS_KEY_SECRET;
   const dbS = freshDb(); // its rows encrypted while the secret is there
@@ -1198,7 +1198,7 @@ const norm = (ins: Any) => ({ ...ins, id: "<id>", r2_prefix: String(ins.r2_prefi
   const dc = freshDb(true, true, false);
   const noGpu = (await node("gpu").start(ctxFor(dc), w)) as Any;
   check("S gpu node (PK1): no RunPod key → 428, NO_GPU_KEY's words, nothing written, nothing sent",
-    !noGpu.ok && noGpu.status === 428 && noGpu.error === NO_GPU_KEY && NO_GPU_KEY === "No RunPod key on this account — add one in Costs › Keys." && dc.writes === 0 && runpodCalls.length === 0, noGpu);
+    !noGpu.ok && noGpu.status === 428 && noGpu.error === NO_GPU_KEY && NO_GPU_KEY === "No RunPod key on this account — add one in Settings › Keys." && dc.writes === 0 && runpodCalls.length === 0, noGpu);
   const de = freshDb(true, true, false);
   de.tables.provider_keys.push(keyRow(UID, RP_KEY_ID, RP_KEY, "runpod", {}));
   const noEp = (await node("gpu").start(ctxFor(de), w)) as Any;

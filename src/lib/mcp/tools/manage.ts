@@ -108,7 +108,7 @@ export const assetView = (a: CharacterAsset): Obj => ({
 
 // ── words ────────────────────────────────────────────────────────────────────────────────────────────
 export const PAUSED_DELETE =
-  "The agent is switched off (Costs › Claude connector › Safety) — nothing was deleted. The owner switches it on again there.";
+  "The agent is switched off (Settings › Claude connector › Safety) — nothing was deleted. The owner switches it on again there.";
 export const CONFIRM_WORDS =
   "confirm must be true — set it only after the owner asked for this deletion in the chat. Nothing was deleted.";
 const NO_CHARACTER = "No character with that id in your account (list_characters has the ids).";

@@ -21,7 +21,7 @@ export const HUB_OAUTH_COOKIE = "rs_hub_oauth";
 export const HUB_OAUTH_COOKIE_PATH = "/api/agency/oauth";
 export const HUB_OAUTH_TTL_S = 600;
 /** where a person lands after the dance when no (safe) return path was given */
-export const HUB_RETURN_DEFAULT = "/credits#hub";
+export const HUB_RETURN_DEFAULT = "/settings#hub"; // ST1 (2026-11-05): the box is on Settings (was /credits#hub)
 /** a token is refreshed FIRST when it has less than this left */
 export const HUB_REFRESH_MARGIN_MS = 60_000;
 const TIMEOUT_MS = 15_000;
@@ -93,7 +93,7 @@ export function readCallbackQuery(q: URLSearchParams, expect: { state: string; i
 }
 
 /** A same-origin PATH only: starts with one "/", no "//" or "/\" (a protocol-relative host), no whitespace or control
- *  character (browsers drop tabs / newlines — "/\t/evil" becomes "//evil"), ≤ 512 characters; else /credits#hub. */
+ *  character (browsers drop tabs / newlines — "/\t/evil" becomes "//evil"), ≤ 512 characters; else /settings#hub. */
 export function safeReturnTo(v: unknown): string {
   if (typeof v !== "string" || v.length === 0 || v.length > 512) return HUB_RETURN_DEFAULT;
   if (!v.startsWith("/") || v.startsWith("//") || v.startsWith("/\\")) return HUB_RETURN_DEFAULT;

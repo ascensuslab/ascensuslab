@@ -65,7 +65,7 @@ export const ATLAS_TOOL_NAMES = [
 
 // ── words ────────────────────────────────────────────────────────────────────────────────────────────
 export const ATLAS_PAUSED =
-  "The agent is switched off (Costs › Claude connector › Safety) — no key was changed. The owner switches it on again there.";
+  "The agent is switched off (Settings › Claude connector › Safety) — no key was changed. The owner switches it on again there.";
 export const ATLAS_CONFIRM_WORDS =
   "confirm must be true — set it only after the owner asked for this key to be removed in the chat. Nothing was removed.";
 const NOT_YOURS = "That key is not one of yours (list_keys has the ids).";
@@ -211,7 +211,7 @@ const keyId = z
 const keyName = z
   .string()
   .max(200, `A key name is at most ${ATLAS_KEY_NAME_MAX} characters.`)
-  .describe(`The key's name as the owner wants it shown (Costs › Keys, History's "Key:" line), 1–${ATLAS_KEY_NAME_MAX} characters, e.g. "Work key" or "October top-up".`);
+  .describe(`The key's name as the owner wants it shown (Settings › Keys, History's "Key:" line), 1–${ATLAS_KEY_NAME_MAX} characters, e.g. "Work key" or "October top-up".`);
 
 const providerArg = z
   .enum(["openrouter", "runpod"])
@@ -316,7 +316,7 @@ export async function listAtlasKeysTool(ctx: McpCtx, args: { balances?: boolean;
           },
         }
       : { week: null, week_note: "this week's spend could not be read" }),
-    ...(state.keys.length === 0 ? { note: "No API keys yet. add_key adds one (the owner pastes it in the chat, or in Costs › Keys)." } : {}),
+    ...(state.keys.length === 0 ? { note: "No API keys yet. add_key adds one (the owner pastes it in the chat, or in Settings › Keys)." } : {}),
   };
 }
 
@@ -333,7 +333,7 @@ async function listOtherKeys(ctx: McpCtx, p: Exclude<ProviderId, "atlas">, reads
     keys: state.keys.map((k) => ({ ...keyView(k), ...(withUsage ? (usage ? usageView(byId.get(k.id)) : { usage: null, usage_error: "could not be read" }) : {}) })),
     ...(state.deleted.length ? { removed_keys: state.deleted.map((d) => ({ id: d.id, name: d.name, last4: d.last4, deleted_at: d.deletedAt })) } : {}),
     ...(state.keys.length === 0
-      ? { note: `No ${p === "openrouter" ? "OpenRouter" : "RunPod"} keys yet. add_key with provider "${p}" adds one (the owner pastes it in the chat, or in Costs › Keys).` }
+      ? { note: `No ${p === "openrouter" ? "OpenRouter" : "RunPod"} keys yet. add_key with provider "${p}" adds one (the owner pastes it in the chat, or in Settings › Keys).` }
       : {}),
   };
 }
@@ -347,7 +347,7 @@ export async function atlasBalanceTool(ctx: McpCtx, args: { provider?: KeyProvid
     const a = state.active;
     throw new McpRefusal(
       a
-        ? `The active key ${keyText(a)} cannot be read on this server (stored under another secret) — the owner pastes it again in Costs › Keys.`
+        ? `The active key ${keyText(a)} cannot be read on this server (stored under another secret) — the owner pastes it again in Settings › Keys.`
         : WHAT[p].noActive,
     );
   }
@@ -534,7 +534,7 @@ export function registerAtlas(server: McpServer, ctx: McpCtx): void {
         "Add an API key the owner gave in the chat. It is checked first (a refused key is not stored — the answer says why); it is " +
         "stored encrypted and never shown again, only its last four. It becomes the active key when activate is true or the account has none " +
         "active; otherwise it is added inactive (activate_key switches later). The key passes through this chat — the owner can instead add " +
-        `it in Costs › Keys. ${WRITE_WORDS} Answers the stored key (id, name, last4, active) and which key the next generate bills.`,
+        `it in Settings › Keys. ${WRITE_WORDS} Answers the stored key (id, name, last4, active) and which key the next generate bills.`,
       inputSchema: ATLAS_SHAPES.add_key,
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },

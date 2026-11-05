@@ -4,10 +4,14 @@
 // dialog of Phase Z3 / 2026-09-26). An account holds several named keys PER PROVIDER, one active each: this panel shows
 // the provider's ACTIVE key (name + ····last4) and ADDS keys — a name (default "API key N") + the key, optionally made
 // the active one; a RunPod key also takes its endpoint id per worker (runpod.json: "Endpoint id · Qwen 2.1 swap").
-// Renaming, switching and deleting live in Costs › Keys (KeysBox). POST /api/account/keys { provider, … }; the full key
+// Renaming, switching and deleting live in Settings › Keys (KeysBox — ST1; Costs › Keys before). POST /api/account/keys { provider, … }; the full key
 // is sent exactly once (checked server-side with its provider, stored encrypted) and never displayed again — only its
 // last four characters come back. The words and the "Get a key →" address come from the registry (src/lib/providers.ts);
 // the Atlas words are the ones the dialog always had.
+// ST1 (2026-11-05 — Daniel, a member seat: "i should not be able as a member add keys to team"): the keys are managed on
+// Settings › Keys (`/settings#keys` — "Manage keys in Settings"); a MEMBER seat (useTeam().role === "member") gets the active
+// key's line and TEAM_COPY.keysOwnerOnly ("Only the owner manages the account's keys.") in place of the add form and its
+// button — the dialog opens from a 428, the run sheet, the Studio, the Playground and the account menu's key row.
 
 import { useState } from "react";
 import Link from "next/link";
@@ -15,7 +19,20 @@ import Button from "@/components/ui/Button";
 import { Check, Hint } from "@/components/ui/fields";
 import { readProviderKeyStates, type KeyState, type ProviderKeyStates } from "@/lib/providerKeys";
 import { PROVIDERS, type ProviderId } from "@/lib/providers";
+import { TEAM_COPY } from "@/lib/team";
+import { useTeam } from "@/lib/useTeam";
 import { RUNPOD_WORKERS } from "@/lib/workflows/runpodWorkerList";
+
+/** ST1: where the keys are managed (Settings › Keys) and the panel's words for it */
+export const KEYS_HREF = "/settings#keys";
+export const KEY_PANEL_COPY = {
+  manage: "Manage keys in Settings",
+  switchOrManage: (n: number) => `Switch or manage (${n} keys) in Settings`,
+  /** a member's link: the keys are theirs to read */
+  see: "See the keys in Settings",
+  /** a member, no active key for this provider */
+  none: "No key on this account yet.",
+} as const;
 
 /** What the shell's Atlas setter takes: the full KeyState, or the pre-2026-09-26 {set, last4} a
  *  blocked submit (428) still reports — `set: false` there = "the server has no active key". */
@@ -55,11 +72,11 @@ export default function ProviderKeyPanel({ provider, meta, onChange, adding = fa
   meta: KeyState | null;
   /** every provider's keys, as the route answered after a write */
   onChange: (s: ProviderKeyStates) => void;
-  /** open straight on the add form (Costs › Keys "+ Add key") */
+  /** open straight on the add form (Settings › Keys "+ Add key") */
   adding?: boolean;
-  /** the "Make it the active key" box's first state (the popover's Change: on; Costs' Add: off) */
+  /** the "Make it the active key" box's first state (the popover's Change: on; Settings' Add: off) */
   activateDefault?: boolean;
-  /** after a key was added (the dialog closes), or the Costs link was followed */
+  /** after a key was added (the dialog closes), or the Settings link was followed */
   onDone?: () => void;
 }) {
   const [form, setForm] = useState(adding);
@@ -69,6 +86,8 @@ export default function ProviderKeyPanel({ provider, meta, onChange, adding = fa
   const [activate, setActivate] = useState(activateDefault);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // ST1: a member seat reads the keys; only the owner seats add them (the route refuses a member's POST with the same words)
+  const member = useTeam().role === "member";
   if (meta === null) return null; // still loading — don't flash the form
 
   const p = PROVIDERS[provider];
@@ -112,8 +131,31 @@ export default function ProviderKeyPanel({ provider, meta, onChange, adding = fa
     }
   };
 
-  const showForm = !meta.active || form;
   const others = meta.keys.filter((k) => !k.active).length;
+  if (member) {
+    // ST1: the active key's line (or "none yet"), the one line, the way to the keys — no add form, no "Add a key"
+    return (
+      <>
+        <div className="rs-grouphead"><h4>{copy.title}</h4><span className="ln" /></div>
+        {meta.active ? (
+          <div className="rs-costline" data-atlas-key-active={meta.active.id} data-provider={provider}>
+            <span className="n rs-mono">{meta.active.name} ····{meta.active.last4}</span>
+            <span className="sp" />
+            <span className="v">active</span>
+          </div>
+        ) : (
+          <Hint>{KEY_PANEL_COPY.none}</Hint>
+        )}
+        <div className="rs-hint" data-keys-owner-only data-provider={provider}>{TEAM_COPY.keysOwnerOnly}</div>
+        <div style={{ display: "flex", gap: 8, marginTop: 6, alignItems: "center" }}>
+          <Link href={KEYS_HREF} className="st-link" onClick={() => onDone?.()} data-keys-settings>
+            {KEY_PANEL_COPY.see}
+          </Link>
+        </div>
+      </>
+    );
+  }
+  const showForm = !meta.active || form;
   const id = (s: string) => `${provider}-key-${s}`;
   return (
     <>
@@ -173,8 +215,8 @@ export default function ProviderKeyPanel({ provider, meta, onChange, adding = fa
           </div>
           <div style={{ display: "flex", gap: 8, marginTop: 6, alignItems: "center" }}>
             <Button size="sm" variant="ghost" onClick={() => setForm(true)} data-atlas-key-add>Add a key</Button>
-            <Link href="/credits" className="st-link" onClick={() => onDone?.()}>
-              {others > 0 ? `Switch or manage (${others + 1} keys) in Costs` : "Manage keys in Costs"}
+            <Link href={KEYS_HREF} className="st-link" onClick={() => onDone?.()} data-keys-settings>
+              {others > 0 ? KEY_PANEL_COPY.switchOrManage(others + 1) : KEY_PANEL_COPY.manage}
             </Link>
           </div>
           <Hint>{copy.active}</Hint>

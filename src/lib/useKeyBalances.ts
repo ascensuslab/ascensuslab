@@ -2,7 +2,7 @@
 
 // The provider keys' balances, shared (PK1, 2026-10-30 — docs/PROVIDER_KEYS.md; the Atlas-only useAtlasBalances of
 // 2026-09-26, per provider). One module-level snapshot PER PROVIDER read from GET /api/account/key-balances?provider=,
-// so every place shows the SAME fetch: Costs › Keys loads it on mount and on its ↻; the account popover only loads the
+// so every place shows the SAME fetch: Settings › Keys loads it on mount and on its ↻; the account popover only loads the
 // Atlas one when nothing (or nothing recent) is there. A concurrent second load joins the one in flight. Nothing is
 // stored beyond the page's life. Atlas: what each key can still spend; OpenRouter: what each key spent, its cap and
 // what is left under it ("$x left" / "$y used"); RunPod: no balance read (the snapshot stays empty).
@@ -76,7 +76,7 @@ export function useKeyBalances<P extends ProviderId>(p: P): BalancesSnap<Balance
   return useSyncExternalStore(subscribe, () => snaps[p], () => IDLE as BalancesSnap<BalanceOf[P]>);
 }
 
-// ── how a balance reads (Costs › Keys rows, the popover) ──
+// ── how a balance reads (Settings › Keys rows, the popover) ──
 
 type OkAtlas = Extract<BalanceOf["atlas"], { ok: true }>;
 type OkOpenrouter = Extract<BalanceOf["openrouter"], { ok: true }>;

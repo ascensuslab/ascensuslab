@@ -173,7 +173,7 @@ Names only — every value comes from the copy's own accounts; nothing of Realst
      decrypts every stored provider key), `CRON_SECRET`, `WORKFLOWS_TICK_SECRET`;
    - the GPU swap's webhook: `RUNPOD_WEBHOOK_TOKEN`;
    - NO provider key (PK1, 2026-10-30 — `docs/PROVIDER_KEYS.md`): Atlas Cloud, OpenRouter and RunPod (key + endpoint
-     id) are each user's own, saved in Costs › Keys — `OPENROUTER_API_KEY`, `RUNPOD_API_KEY`, `RUNPOD_SWAP_ENDPOINT`
+     id) are each user's own, saved in Settings › Keys — `OPENROUTER_API_KEY`, `RUNPOD_API_KEY`, `RUNPOD_SWAP_ENDPOINT`
      are read nowhere;
    - the worker: `WORKFLOWS_WORKER` (`trigger`), `TRIGGER_SECRET_KEY` (Vercel); `TRIGGER_PROJECT_REF` +
      the copy's `TRIGGER_ACCESS_TOKEN` (the shell that deploys);

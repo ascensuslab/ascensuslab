@@ -47,10 +47,12 @@ export const PHONE_COPY = {
 
 /** The routes that are pushed screens by default (the page need not say so): Costs, from the account menu, back to the
  *  Feed (P-Costs.dc.html); LB1 (2026-11-04): the Library, from the account menu too — the Feed · Trending Hub · Saved
- *  switch has no room for a fourth segment at 390 (opus5-changes/2026-11-04-library-tab/NOTES.md). */
+ *  switch has no room for a fourth segment at 390 (opus5-changes/2026-11-04-library-tab/NOTES.md); ST1 (2026-11-05):
+ *  Settings, from the account menu, back to the Feed as Costs. */
 export function pushedOf(path: string): PushedStripProps | null {
   const p = path.split("?")[0].split("#")[0];
   if (p === "/credits") return { title: "Costs", back: "/feed" };
+  if (p === "/settings") return { title: "Settings", back: "/feed" };
   if (p === "/library") return { title: "Library", back: "/feed" };
   return null;
 }

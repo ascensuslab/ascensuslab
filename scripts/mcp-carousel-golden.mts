@@ -371,7 +371,7 @@ for (const [name, args, words, withKey] of [
     JSON.stringify({ t: text(r), log }));
   await h.close();
 }
-check("C the no-key words are generate_video's", car.NO_KEY_WORDS === "no_key: this account has no active key, so nothing can be sent. The owner adds one under Costs › Keys.");
+check("C the no-key words are generate_video's", car.NO_KEY_WORDS === "no_key: this account has no active key, so nothing can be sent. The owner adds one under Settings › Keys.");
 {
   // PK1 (2026-10-30): the photo is read on the account's own OpenRouter key — none → refused before the guard
   const db = fixture(true, false);
@@ -395,7 +395,7 @@ check("C the no-key words are generate_video's", car.NO_KEY_WORDS === "no_key: t
 {
   const db = fixture();
   reset();
-  const paused = "The agent is switched off (Costs › Claude connector › Safety) — nothing is started until it is on again. Nothing was sent.";
+  const paused = "The agent is switched off (Settings › Claude connector › Safety) — nothing is started until it is on again. Nothing was sent.";
   const h = await harness(db, { slot: paused, spend: paused });
   const r = await h.call("generate_carousel", { ...GEN, styles: ["moment", "pro"], per_style: 3 });
   check("C a paused token → refused with the guard's words, nothing written", r.isError === true && text(r) === paused && !paidOrWrite() && db.writes.length === 0, text(r));
@@ -695,7 +695,7 @@ let bulkDb: FakeDb;
   db2.tables.bulk_batches.push({ id: "ba000000-0000-4000-8000-000000000002", user_id: UID, name: "x", total: 1, status: "running", created_at: "2026-10-05T12:00:00Z",
     params: { kind: "carousel", characterId: ELENA, characterName: "Elena", faceAssetId: F1, faceUrl: null, plan: { styles: ["now"], perStyle: 1 }, costPerItem: 0, photos: 1 } });
   db2.tables.bulk_items.push({ id: "1e000000-0000-4000-8000-000000000001", batch_id: "ba000000-0000-4000-8000-000000000002", user_id: UID, idx: 0, source_url: photos(1)[0], status: "captioned", error: null, generation_id: null, params: {} });
-  const paused = "The agent is switched off (Costs › Claude connector › Safety) — nothing is started until it is on again. Nothing was sent.";
+  const paused = "The agent is switched off (Settings › Claude connector › Safety) — nothing is started until it is on again. Nothing was sent.";
   reset();
   const hp = await harness(db2, { slot: paused, spend: paused });
   const rp = await hp.call("run_carousel_batch", { batch_id: "ba000000-0000-4000-8000-000000000002" });

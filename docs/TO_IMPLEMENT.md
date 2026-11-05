@@ -10,7 +10,7 @@
   (`PUT /api/trends`), tags (`tag`, the tag catalogue for admins), assign models (`assign`), followed profiles (add / delete / note /
   assignModels / watch / retry / scrapeHighlight), account types (create / rename / members / models / order / personal / follow /
   notes), model briefs (brief / star / typeNote / example / type / addOther / editOther). Each surface: optimistic at most, the
-  webhook the truth; the 428 → `useCopyData.toastHubRefusal` (the words with "Costs" → `/credits#hub`).
+  webhook the truth; the 428 → `useCopyData.toastHubRefusal` (the words with "Settings" → `/settings#hub` — ST1).
 - **The MCP as the person:** `mark_done` / `unmark_done` / `mark_trending` (the connector acting for its token's user) still write
   through the app key (today's path). Routing them through `hub.ts asPerson` when the token's user is connected is a small change in
   `src/lib/mcp/tools/trending.ts` (its own slice — the MCP golden pins those tools).

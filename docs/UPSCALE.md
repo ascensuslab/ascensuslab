@@ -46,7 +46,7 @@ the row; the cost line is `estUpscaleUsd` on the client). Order, refusing before
 | the video, downloaded + ffmpeg-probed | 400: `could not be fetched (HTTP 404)` · `more than 200.0 MB` · `must be an MP4, MOV or WebM video` · `no picture track` · `The video is 61.0 s. Upscale takes at most 60 s — trim it first.` |
 | insert (id taken = a replayed POST) | 409 `that upscale was already sent` |
 | the claim (two identical clicks racing both passed the pre-check) | the OLDER row goes on; the later one deletes its own row → 409 (same words) |
-| submit refused | the row **fails** → 502 + `generationId`; a 401/403: `The key "<name>" was refused (HTTP 401); nothing was generated. Check it under Costs › Keys.` (the words since 2026-10-06 — the provider is never named) |
+| submit refused | the row **fails** → 502 + `generationId`; a 401/403: `The key "<name>" was refused (HTTP 401); nothing was generated. Check it under Settings › Keys.` (the words since 2026-10-06 — the provider is never named) |
 | stamp fails twice | the prediction runs (billed): row left alone → 500 naming the prediction (the Wan rule) |
 
 ## The row

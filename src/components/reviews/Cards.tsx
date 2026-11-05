@@ -20,9 +20,9 @@ import { reviewShortId, type ReviewRow } from "@/lib/reviews/types";
 import type { ReviewNamesMap } from "@/lib/reviews/store";
 
 /** Where the board lives (R2, 2026-10-17: the Agent tab went; /agent redirects here), and where its empty state's Connect
- *  goes (the Claude connector box on Costs). */
+ *  goes (the Claude connector box on Settings — ST1). */
 export const REVIEWS_HREF = "/reviews";
-export const CONNECT_HREF = "/credits#connect";
+export const CONNECT_HREF = "/settings#connect";
 /** An opened review's URL (R2, 2026-10-17: /reviews/<id>; the old /agent/reviews/<id> redirects — next.config.ts). */
 export const reviewHref = (r: Pick<ReviewRow, "id">) => `/reviews/${r.id}`;
 export function namesOf(r: ReviewRow, names: ReviewNamesMap): ReviewNames & { avatar: string | null } {

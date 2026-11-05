@@ -250,7 +250,7 @@ export async function prepAudioForLlm(url: string, tmp: string): Promise<{ part:
 
 // ── words ─────────────────────────────────────────────────────────────────────────────────────────────────────
 /** PK1: the step's words when the account has no OpenRouter key (status 428) — the one place the node names it. */
-export const NO_LLM_KEY = "No OpenRouter key on this account — add one in Costs › Keys.";
+export const NO_LLM_KEY = "No OpenRouter key on this account — add one in Settings › Keys.";
 /** The transport's words with the LLM provider's name taken out (its host, its name); its "no key" code → NO_LLM_KEY. */
 export function llmWords(text: string): string {
   if (/\bno_openrouter_key\b/.test(text)) return NO_LLM_KEY;

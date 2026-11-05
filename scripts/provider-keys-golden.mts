@@ -220,7 +220,7 @@ const activeOf = (p: string, u = UID) => (db.tables.provider_keys as Row[]).filt
     seedance: ["atlas", "openrouter"], "image-edit": ["atlas", "openrouter"],
   }), per);
   check("A providerOfNoKey", eq([
-    "no_atlas_key", "no_openrouter_key", "no_runpod_key: add one in Costs › Keys", "Not sent — no_openrouter_key", "no_key: this account has no active key", "the no_key word inside", "no_groq_key", null, 428,
+    "no_atlas_key", "no_openrouter_key", "no_runpod_key: add one in Settings › Keys", "Not sent — no_openrouter_key", "no_key: this account has no active key", "the no_key word inside", "no_groq_key", null, 428,
   ].map(providers.providerOfNoKey), ["atlas", "openrouter", "runpod", "openrouter", "atlas", null, null, null, null]));
 }
 
@@ -488,7 +488,7 @@ let A1 = "", A2 = "", O1 = "", R1 = "", THEIRS = "";
   const one = P.noKeysText(["openrouter"]);
   const two = P.noKeysText(["runpod", "atlas"]);
   check("F4 noKeysText: one provider · several (registry order); [] → \"\"",
-    one === "No OpenRouter key on this account — add one in Costs › Keys." && two === "No Atlas Cloud or RunPod key on this account — add them in Costs › Keys." && P.noKeysText([]) === "", [one, two]);
+    one === "No OpenRouter key on this account — add one in Settings › Keys." && two === "No Atlas Cloud or RunPod key on this account — add them in Settings › Keys." && P.noKeysText([]) === "", [one, two]);
   check("F4 the engine's scrub keeps the no-key sentence and still takes the names out of everything else",
     clean(`${one} Nothing was run.`) === `${one} Nothing was run.` && clean(`${two} The Atlas Cloud call via OpenRouter on RunPod failed.`).startsWith(two) &&
     !/atlas|openrouter|runpod/i.test(clean(`${two} The Atlas Cloud call via OpenRouter on RunPod failed.`).replace(two, "")), clean(`${two} The Atlas Cloud call via OpenRouter on RunPod failed.`));
@@ -506,8 +506,8 @@ let A1 = "", A2 = "", O1 = "", R1 = "", THEIRS = "";
     eq(RS.missingKeysOf(BUILTINS.image.steps, states), []) && eq(RS.missingKeysOf(BUILTINS.image.steps, none3), ["openrouter", "runpod"]) &&
     eq(RS.missingKeysOf(BUILTINS.video.steps, none3, { analyze: false }), ["atlas"]) && eq(RS.missingKeysOf(BUILTINS.video.steps, null), []));
   const reasons = RS.blockedReasons({ inputs: [], values: {}, needsKey: true, keySaved: false, missingKeys: ["atlas", "openrouter", "runpod"] });
-  check("F5 blockedReasons: the media key's old words, then \"No OpenRouter key saved · add one in Costs › Keys\" / RunPod's",
-    eq(reasons, ["No key saved · add one in Costs › Keys", "No OpenRouter key saved · add one in Costs › Keys", "No RunPod key saved · add one in Costs › Keys"]), reasons);
+  check("F5 blockedReasons: the media key's old words, then \"No OpenRouter key saved · add one in Settings › Keys\" / RunPod's",
+    eq(reasons, ["No key saved · add one in Settings › Keys", "No OpenRouter key saved · add one in Settings › Keys", "No RunPod key saved · add one in Settings › Keys"]), reasons);
 }
 
 // ── G. PK1 D — RunPod on the user's own key + endpoint ─────────────────────────────────────────────────────────────

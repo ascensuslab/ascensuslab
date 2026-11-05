@@ -16,7 +16,7 @@ and the Model section are gone (the mode IS the model). The spec is the designer
 - The strip (round 11 §1.1): Feed · **Studio** · Playground · Characters · Trending · Saved · History · Workflows
   (Workflows moved last; the Agent tab is gone — R2; the reviews-waiting badge is on History, `/reviews*` and old
   `/agent*` links light History). Phone tab bar (unchanged): Feed · Workflows · **Studio** (a frame + play icon) ·
-  History · Characters. AccountMenu's Connect → `/credits#connect`.
+  History · Characters. AccountMenu's Connect → `/settings#connect` (ST1, 2026-11-05; `/credits#connect` before).
 - **The addresses (round 11, SR1):** `/studio` = the front door · `/studio/wan?reel={trending id}&for={character id}` ·
   `/studio/wan?reels={id,id,…}&for=&src=trending|saved` (the bulk — two or more reels; one reel = the single screen;
   `&open=3` = reel 3 opened on the single screen — SR4) · `/studio/seedance` ·
@@ -471,7 +471,7 @@ handoff CHANGES §3, §8 + `RULE-actions.md`; brief `opus5-changes/2026-10-31-st
   under their row (label edited in place, ×). The Extras section, the Props paragraph and the Model section are gone.
 - **After Prepare**: a change of her pictures' places adds `Her pictures changed since Prepare, so the @Image numbers moved.
   Prepare again, or edit the prompt.` (ink; `PreparedState.picsSig`), else the outfit's note. The refused block names the
-  model: `No key for Wan 3.0 yet. Runs are paid on your own key.` · `Connect it on Costs` (any key the run needs).
+  model: `No key for Wan 3.0 yet. Runs are paid on your own key.` · `Connect it on Settings` (any key the run needs; → `/settings#keys` — ST1, 2026-11-05: "Costs" / `/credits` before; "Top up on Settings" likewise).
 - **A clip over 14 s**: `The clip was trimmed to its first 14 s, as a copy. The original stays as it is.`; the stage reads
   `0:42 · uses 0:00–0:14`; Length `Auto · 14 s`. Prepare trims at the server; a Run without Prepare (Simple prompt, a typed
   prompt) trims first through `POST /api/video/trim` (a copy) — when the clip's length is known.
@@ -480,7 +480,7 @@ handoff CHANGES §3, §8 + `RULE-actions.md`; brief `opus5-changes/2026-10-31-st
   before round 11 moves once to `.seedance` (when that key is empty) and Wan opens empty.
 - **Every Studio screen (the SR2 follow-up)**: no "…" on a label (`Pick`, `Library`, Image's Clothing `Pick`, Carousel's
   `Pick`), Image's Revert a quiet button; a missing key names the model, never the provider (`modelKeyRefusal`): `No key
-  for Qwen 2.1 yet. …`, an edit model's name, Carousel's `No key for Nano Banana 2 yet. …` · `Connect it on Costs`.
+  for Qwen 2.1 yet. …`, an edit model's name, Carousel's `No key for Nano Banana 2 yet. …` · `Connect it on Settings`.
 - Gates: `studio:ui-golden` SR2 (+ D / F / G / H / N / O / V / X / OS / EX2 repinned); `wan:golden` 7/7.
 
 ## Wan 3.0 bulk (round 11, slice SR4, 2026-10-31)
@@ -567,8 +567,8 @@ round: Video's Model seg. Code: `src/lib/imageEdit/models.ts` (the three models'
     `1024 × 1024 · Medium · GPT Image 2 · quoted on your key ≈ $0.0288` (Run `≈ $0.03`); before the quote answers / without one
     the price list's default tier `… · $0.028 · estimated`; Grok adds what its schema says each picture sent costs, in words
     (`… $0.07 + 3 pictures × $0.01` — the quote is asked without the pictures: they come from her character step). The refusal
-    is Video's: no key → "No key for Nano Banana 2 yet. Runs are paid on your own key." + Connect it on Costs; over the balance →
-    Top up.
+    is Video's: no key → "No key for Nano Banana 2 yet. Runs are paid on your own key." + Connect it on Settings; over the balance →
+    Top up on Settings (ST1).
 - **Prepare** (≈ $0.01, the app's) on an edit model = `POST /api/studio/prepare { workflow: "builtin:image-edit", model,
   settings, photo, character_id, outfit_id, pictures, extras, task, id }` → ONE run of `builtin:image-edit` stopped after
   `final` (the writer's answer for THAT model — its sheet names the pictures its way); "Prepared with Nano Banana 2 · run 5e35 ·

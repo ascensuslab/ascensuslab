@@ -39,7 +39,7 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 
 /** upscaleStart's words for a key Atlas refused (401 / 403 on a submit or an upload). */
 export const keyRefusedWords = (name: string, status: number): string =>
-  `The key "${name}" was refused (HTTP ${status}); nothing was generated. Check it under Costs › Keys.`;
+  `The key "${name}" was refused (HTTP ${status}); nothing was generated. Check it under Settings › Keys.`;
 /** uploadMedia's error text for a refused key ("atlas uploadMedia 401: …") → its status, else null */
 export const uploadKeyStatus = (error: string): number | null => {
   const m = /uploadMedia (401|403)\b/.exec(error);

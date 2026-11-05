@@ -140,9 +140,9 @@ once (a Results review holding that run id). In trigger mode, and for a run that
 
 ## The UI (`src/components/reviews/`)
 `/reviews` = the board (`ReviewsBoard.tsx`: by state, newest first, Any kind / Any character; empty: "No reviews yet" +
-Connect → `/credits#connect`; the phone: a pushed screen, Back → History), `/reviews/[id]` = an opened review
+Connect → `/settings#connect` — ST1, 2026-11-05; the phone: a pushed screen, Back → History), `/reviews/[id]` = an opened review
 (`ReviewPage.tsx` + `templates.tsx`; Back / "Reviews" / Esc → `/reviews`). **R2 (2026-10-17, Daniel: "remove the agent tab
 completely"):** the Agent tab's Thread, its Thread | Reviews switch and the Connect button went; `/agent` → `/reviews` and
 `/agent/reviews/:id` → `/reviews/:id` redirect (next.config.ts); Connect is the "Claude connector" box on Costs
-(`src/components/costs/ConnectPanel.tsx`). Slice logs: `opus5-changes/2026-10-12-hairline/a1/NOTES.md` (every decision the
+(`src/components/costs/ConnectPanel.tsx`; on Settings since ST1, 2026-11-05). Slice logs: `opus5-changes/2026-10-12-hairline/a1/NOTES.md` (every decision the
 design left open), `opus5-changes/2026-10-17-agent-tab/NOTES.md` (R2).

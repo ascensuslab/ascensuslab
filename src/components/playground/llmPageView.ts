@@ -42,7 +42,7 @@ export const LLM_COPY = {
   /** a sound must already be on our storage (the app uploads pictures and clips; a clip's sound is taken too) */
   soundNotOwn: "a sound has to be on your storage — add a clip (its sound is used) or a link from your storage",
   /** the missing key (runSheetView.noProviderKey's words for OpenRouter) */
-  noKey: "No OpenRouter key saved · add one in Costs › Keys",
+  noKey: "No OpenRouter key saved · add one in Settings › Keys",
 } as const;
 
 /** Why Run cannot go, in the model page's order (modelsView.blockedReasons' words): Fill in <labels> · Uploading · No

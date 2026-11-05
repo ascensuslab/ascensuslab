@@ -20,6 +20,7 @@
 //                   DELETE { id } (soft: they fall back to their personal account — the login stays on; what they made in
 //                   the team stays, signed)
 // phase-by not applied → the words with the file's name, nothing to add.
+// ST1 (2026-11-05): the box moved to Settings (`/settings#members` — SettingsPage mounts it, the same owner-in-a-team gate).
 //   useMembersBox()   the state (GET once) + the writes — MembersBoxView is pure on it (the golden renders it)
 import { useCallback, useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import { apiCall } from "@/lib/apiCall";
@@ -32,7 +33,7 @@ import {
   type MemberView, type MembersAnswer, type TeamRole,
 } from "@/lib/team";
 
-/** /credits#members lands on the box */
+/** /settings#members lands on the box (ST1, 2026-11-05: the box moved from Costs to Settings) */
 export const MEMBERS_ANCHOR = "members";
 
 /** EM1: the Add form's fields as typed */
@@ -311,8 +312,8 @@ export function MembersBoxView({ s, meId, accountId = "" }: { s: MembersBoxState
   );
 }
 
-/** Costs' "Members" box (owners only — the page decides): the section (id "members"), brought into view at
- *  /credits#members inside the page's own scroller (as the Trend Hub box does). */
+/** Settings' "Members" box (owners only — the page decides: SettingsPage, ST1): the section (id "members"), brought into view
+ *  at /settings#members inside the page's own scroller (as the Trend Hub box does). */
 export function MembersBox({ meId, className = "co-keys co-members" }: { meId: string; className?: string }) {
   const s = useMembersBox();
   // EM2: the account's own id — its self row is never removable (the server refuses it too)

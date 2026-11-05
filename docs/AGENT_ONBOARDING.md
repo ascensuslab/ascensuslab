@@ -23,7 +23,7 @@ Read order before any change: `CLAUDE.md` (the contract) → `REPORT.md` "Curren
 | Supabase dashboard | Not required: the service role is the database. The dashboard (SQL editor, logs, backups, auth config, billing) = an organisation Owner invite on request. **Migrations**: idempotent SQL under `supabase/` with the review header, applied only by Fable on the first owner's "apply" (PITR off; a daily backup is confirmed first). You write the file and ask. | On request. |
 | Trigger.dev dashboard | Not required: the Action deploys the worker from `main`. Run logs / env = a member invite on request. | On request. |
 | Vercel | Not required: Hobby team, one seat; the Action deploys with a dedicated token. Env or domain changes → ask Fable. | — |
-| App account | A user account per owner (`create_client`); provider keys per user in Costs › Keys (AES-256-GCM, last 4 shown). | The first owner creates it. |
+| App account | A user account per owner (`create_client`); provider keys per user in Settings › Keys (AES-256-GCM, last 4 shown). | The first owner creates it. |
 
 ## 3. Deliverables now
 1. **Inventory of the agency-side system** (one page, no secrets) → commit as `docs/changes/<date>-agency-inventory.md`: the database

@@ -5,10 +5,10 @@ import {
   HUB_OAUTH_COOKIE, HUB_OAUTH_COOKIE_PATH, HUB_OAUTH_TTL_S, authorizeUrl, hubOrigin, noticePath, pkce, safeReturnTo,
 } from "@/lib/trending/hubOauth";
 
-// GET /api/agency/oauth/start?return=/credits%23hub — Costs' "Connect my CRM account" (TH2, 2026-11-01 — docs/TRENDING.md
+// GET /api/agency/oauth/start?return=/settings%23hub — Settings' "Connect my CRM account" (ST1; Costs' before) (TH2, 2026-11-01 — docs/TRENDING.md
 // "Trend Hub both ways (TH2)"): a plain link, a full navigation. A browser-navigation /api path (crossSite
 // .isBrowserNavigationApiPath): the middleware lets it through without a session and the session is checked HERE — none →
-// 302 /login?next=/credits, deactivated → /login?error=deactivated, not checkable → the return path with ?hub=failed (never a
+// 302 /login?next=/settings, deactivated → /login?error=deactivated, not checkable → the return path with ?hub=failed (never a
 // JSON dead end). A fresh PKCE verifier + state go into ONE httpOnly cookie (rs_hub_oauth, 10 minutes, SameSite=Lax,
 // Path=/api/agency/oauth, Secure in production), sealed with the key secret — bound to this user (the callback saves the
 // connection only for the user who started it); the person goes to the CRM's authorize page.
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
   };
   const { user, refusal } = await requireActiveUser();
   if (!user) {
-    if (refusal.status === 401) return to("/login?next=/credits");
+    if (refusal.status === 401) return to("/login?next=/settings");
     if (refusal.status === 403) return to("/login?error=deactivated");
     return to(noticePath(returnTo, "failed"));
   }

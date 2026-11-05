@@ -28,7 +28,8 @@
 //      variable); the route's answer type carries no password; the sending key is server-only. EM3 (2026-11-05): logins are
 //      made internally by scripts/make-login.mts — no console.* / process.stdout / process.stderr / io line in it mentions a
 //      password or a secret, and its code never holds one (makeLogin answers { id, username }); the route and the store keep
-//      the EM2 rule (the same check above, the store's new makeLogin included)
+//      the EM2 rule (the same check above, the store's new makeLogin included). ST1 (2026-11-05): /settings behind the sign-in
+//      gate like /credits; the Trend Hub start / callback send a browser without a session to /login?next=/settings
 //   npx tsx scripts/hardening-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -228,7 +229,8 @@ const CS = await import("@/lib/crossSite");
     /crossSiteRefusal\(\{/.test(mw) && /status: 403/.test(mw) && /supabase\.auth\.getClaims\(\)/.test(mw) && !/auth\.getUser\(\)/.test(mw) && mw.includes('"/api/:path*"') &&
     mw.indexOf("crossSiteRefusal(") < mw.indexOf("createServerClient("));
 
-  // TH2 (2026-11-01): the browser-navigation /api paths — the Trend Hub OAuth start (Costs' link) and callback (the CRM's way back)
+  // TH2 (2026-11-01): the browser-navigation /api paths — the Trend Hub OAuth start (Settings' link — ST1; Costs' before) and
+  // callback (the CRM's way back)
   ok("C TH2 isBrowserNavigationApiPath: the Trend Hub OAuth start + callback only (no neighbour), and neither is a machine path",
     CS.isBrowserNavigationApiPath("/api/agency/oauth/start") && CS.isBrowserNavigationApiPath("/api/agency/oauth/callback") &&
     ["/api/agency/oauth/startx", "/api/agency/oauth/start/x", "/api/agency/oauth/callbackx", "/api/agency/oauth/callback/x", "/api/agency/oauth", "/api/agency/oauth/disconnect", "/api/agency/connection", "/api/trending/hub"].every((p) => !CS.isBrowserNavigationApiPath(p)) &&
@@ -252,17 +254,18 @@ const CS = await import("@/lib/crossSite");
   const hubX = await mwRun("POST", "https://www.realstagram.ai/api/trending/hub", { origin: "https://evil.example", "content-type": "application/json" });
   const conn = await mwRun("GET", "https://www.realstagram.ai/api/agency/connection");
   const disc = await mwRun("POST", "https://www.realstagram.ai/api/agency/oauth/disconnect", { "sec-fetch-site": "same-origin" });
-  const startNav = await mwRun("GET", "https://www.realstagram.ai/api/agency/oauth/start?return=/credits%23hub", { "sec-fetch-site": "same-origin" });
+  const startNav = await mwRun("GET", "https://www.realstagram.ai/api/agency/oauth/start?return=/settings%23hub", { "sec-fetch-site": "same-origin" });
   ok("C TH2 the middleware with no session: start and the callback reach their route; /api/trending/hub cross-site POST → 403; an unlisted /api path (connection, disconnect) → 401 JSON",
     cbNav.status === 200 && cbNav.next === "1" && startNav.status === 200 && startNav.next === "1" && hubX.status === 403 && eq(JSON.parse(hubX.body), { error: "cross-site request refused" }) &&
     conn.status === 401 && eq(JSON.parse(conn.body), { error: "not signed in" }) && disc.status === 401 && eq(JSON.parse(disc.body), { error: "not signed in" }),
     { cbNav, startNav, hubX, conn, disc });
   const noSession = (p: string) => {
     const t = src(p);
-    return /requireActiveUser\(\)/.test(t) && /refusal\.status === 401\) return to\("\/login\?next=\/credits"\)/.test(t) && /refusal\.status === 403\) return to\("\/login\?error=deactivated"\)/.test(t) &&
+    // ST1 REPIN (2026-11-05): the Trend Hub box is on Settings — no session → /login?next=/settings (was /credits)
+    return /requireActiveUser\(\)/.test(t) && /refusal\.status === 401\) return to\("\/login\?next=\/settings"\)/.test(t) && /refusal\.status === 403\) return to\("\/login\?error=deactivated"\)/.test(t) &&
       /NextResponse\.redirect\(`\$\{base\(req\)\}\$\{path\}`, 302\)/.test(t) && !/if \(!user\) return refusal;/.test(t);
   };
-  ok("C TH2 start and the callback check the session themselves (requireActiveUser): none → 302 /login?next=/credits, never a JSON dead end; the middleware asks isBrowserNavigationApiPath",
+  ok("C TH2 start and the callback check the session themselves (requireActiveUser): none → 302 /login?next=/settings, never a JSON dead end; the middleware asks isBrowserNavigationApiPath",
     noSession("src/app/api/agency/oauth/start/route.ts") && noSession("src/app/api/agency/oauth/callback/route.ts") &&
     /if \(!userId && !isPublic && !isBrowserNavigationApiPath\(pathname\)\)/.test(mw));
 }
@@ -427,6 +430,7 @@ section("G the members route (TM1, 2026-11-04 — docs/TEAM.md)");
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 section("H the e-mail pages (EM1, 2026-11-05 — docs/TEAM.md \"Emails (EM1)\")");
 {
+  const { existsSync } = await import("node:fs");
   // the middleware run offline (no cookie = no session): the signed-in pages send a browser to /login; the link's landings
   // (they MAKE the session) go on
   process.env.NEXT_PUBLIC_SUPABASE_URL ??= "https://golden-project.supabase.co";
@@ -441,8 +445,12 @@ section("H the e-mail pages (EM1, 2026-11-05 — docs/TEAM.md \"Emails (EM1)\")"
   const [welcome, reset, confirm, callback, login] = [await nav("/welcome"), await nav("/reset"), await nav("/auth/confirm?next=/welcome"), await nav("/auth/callback?next=/welcome"), await nav("/login?view=forgot")];
   ok("H /welcome and /reset are behind the sign-in gate: no session → a redirect to /login (never served)",
     [welcome, reset].every((x) => (x.status === 307 || x.status === 302) && x.to === "/login" && x.next === null), { welcome, reset });
+  // ST1 (2026-11-05): Settings (the keys, the connectors, the team) is a signed-in page like Costs — no session → /login
+  const [settingsNav, settingsHash, creditsNav] = [await nav("/settings"), await nav("/settings?hub=connected"), await nav("/credits")];
+  ok("H ST1 /settings is behind the sign-in gate like /credits: no session → a redirect to /login (never served)",
+    [settingsNav, settingsHash, creditsNav].every((x) => (x.status === 307 || x.status === 302) && x.to === "/login" && x.next === null) &&
+      existsSync(join(ROOT, "src/app/(app)/settings/page.tsx")), { settingsNav, settingsHash, creditsNav });
   ok("H /auth/confirm, /auth/callback and /login?view=forgot are public (the link's landings make the session)", [confirm, callback, login].every((x) => x.status === 200 && x.next === "1"), { confirm, callback, login });
-  const { existsSync } = await import("node:fs");
   ok("H U7's /auth/invite route is gone (the invite is POST /api/account/members, owners inside a team)", !existsSync(join(ROOT, "src/app/auth/invite/route.ts")) && !existsSync(join(ROOT, "src/app/auth/invite")));
   ok("H the pages: /welcome and /reset outside the (app) group, each asks for the session itself (none → /login)",
     ["src/app/welcome/page.tsx", "src/app/reset/page.tsx"].every((p) => /const who = await sessionLogin\(\);\n  if \(!who\) redirect\("\/login"\);/.test(src(p))) && /getClaims\(\)/.test(src("src/components/auth/sessionLogin.ts")) &&

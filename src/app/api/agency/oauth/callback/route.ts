@@ -11,7 +11,7 @@ import {
 // GET /api/agency/oauth/callback?code&state&iss — the CRM sends the person back here (TH2, 2026-11-01 — the contract's FIXED
 // callback, https://www.ascensuslab.com/api/agency/oauth/callback; docs/TRENDING.md "Trend Hub both ways (TH2)"). A top-level
 // navigation: the middleware lets this ONE /api path through without a session (crossSite.isBrowserNavigationApiPath — a
-// JSON 401 is a dead end for a browser); the session is checked HERE: none → 302 /login?next=/credits, deactivated →
+// JSON 401 is a dead end for a browser); the session is checked HERE: none → 302 /login?next=/settings, deactivated →
 // /login?error=deactivated, not checkable → the return path with ?hub=failed.
 // Then: the cookie (rs_hub_oauth — sealed, ≤ 10 minutes, single use: cleared on every answer; started by THIS user) →
 // readCallbackQuery (state = the cookie's, iss = the CRM's origin, the CRM's own error: access_denied → ?hub=denied) → the
@@ -44,12 +44,12 @@ export async function GET(req: NextRequest) {
   };
   const { user, refusal } = await requireActiveUser();
   if (!user) {
-    if (refusal.status === 401) return to("/login?next=/credits");
+    if (refusal.status === 401) return to("/login?next=/settings");
     if (refusal.status === 403) return to("/login?error=deactivated");
-    return to(noticePath("/credits#hub", "failed"));
+    return to(noticePath("/settings#hub", "failed"));
   }
   const sealed = readSealed(req.cookies.get(HUB_OAUTH_COOKIE)?.value, Date.now());
-  const returnTo = sealed?.returnTo ?? "/credits#hub";
+  const returnTo = sealed?.returnTo ?? "/settings#hub"; // ST1: the box is on Settings
   const back = (notice: HubNotice, why?: string) => {
     if (why) console.info(`trend hub: ${user.actorId} sign-in → ${notice} (${why})`);
     return to(noticePath(returnTo, notice));

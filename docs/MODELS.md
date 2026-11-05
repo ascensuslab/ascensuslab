@@ -125,8 +125,8 @@ Every user- and agent-facing string: "on your Atlas key" → "on your key"; Cost
 the components, the (app) pages and the MCP tool files for the provider's name finds only imports, internal
 identifiers and the key link.
 **PK1 (2026-10-30 — `docs/PROVIDER_KEYS.md`, Daniel's decision 1 "names quiet"):** with a key per provider the names come
-back where the user needs them — Costs › Keys' sections (Atlas Cloud · OpenRouter · RunPod), the key dialog's title, the
-no-key words ("No OpenRouter key on this account — add one in Costs › Keys.", the run route's 428 `missing`, the MCP's
+back where the user needs them — Settings › Keys' sections (Atlas Cloud · OpenRouter · RunPod; Costs › Keys until ST1), the key dialog's title, the
+no-key words ("No OpenRouter key on this account — add one in Settings › Keys.", the run route's 428 `missing`, the MCP's
 `no_openrouter_key:` / `no_runpod_key:`) and Costs' per-provider split. The media key's MCP code stays `no_key`, the MCP key
 tools' `provider` argument never names it (absent = the media key), and the engine's other words keep the scrub.
 **PV1 (2026-10-30 — "Providers (PV1)" below; Daniel: "it needs to show if it's from OpenRouter or from Atlas … trackable and
@@ -135,7 +135,7 @@ catalog row carries `provider` (`src/lib/providers.ts` — `CatalogEntry.provide
 shape its `model.provider`, a Playground run its `params.provider`. The names appear in: the Playground's quiet badge
 (`.pg-prov` beside the price, "Served by OpenRouter" on hover) and its Provider filter, a model page's crumb chip, a run's
 details (History's step: "Gemini 3.8 Flash · OpenRouter", "Provider · Atlas Cloud"), the History lightbox's "Provider" row,
-the key words ("on your Atlas Cloud key", "No Atlas Cloud key saved · add one in Costs › Keys", Costs' "Left on your Atlas
+the key words ("on your Atlas Cloud key", "No Atlas Cloud key saved · add one in Settings › Keys", Costs' "Left on your Atlas
 Cloud key"), and the MCP's `provider` field / `list_models` enum. They do NOT appear on Feed cards, editor node headers,
 the step list's kinds, the catalog's own texts (names, descriptions, readmes — `scrubProvider` stays) nor the engine's and
 the agent's words (`clean` / `noProvider` stay — a node's estimate says "· your Atlas Cloud key", the routes answer "· your
@@ -480,7 +480,7 @@ react-dom/server on the saved schemas + the snapshot) is the gate. No change to 
   composed on the page in the designer's form ("1080P · Sound enabled · $0.143 / s × 5 s"; "× smart length (up to 30
   s)"; "× 412 chars"; "× 1 image") — not the server's `text`, which ends in "≈ $0.71"; a tier without a price → "per run"
   · "<tier> · priced when it runs"; then "on your key". Blocked (`blockedReasons`:475), the reasons replace the note in
-  the design's order — **Pick a model · Fill in <labels> · No key saved · add one in Costs › Keys** — plus two this build
+  the design's order — **Pick a model · Fill in <labels> · No key saved · add one in Settings › Keys** — plus two this build
   needs: "Listed only · it can’t run here" (an `unsupported` model, after Pick) and "Uploading · Run once it’s up" (an
   upload in flight, before the key). Each reason is a button: Pick → the search (the sheet on the phone), Fill in → the
   first missing field (scrolled to, focused; the fold opened when it is advanced), the key → the key dialog. Run at .45
@@ -488,7 +488,7 @@ react-dom/server on the saved schemas + the snapshot) is the gate. No change to 
 - **Run** — `POST /api/models/run {model, inputs, id: crypto.randomUUID()}`; the card goes in at the click ("sending",
   `params.run` as the row will carry it), the Realtime INSERT lands on it; 200 → "generating" (only while it is still
   sending); a refusal → the card goes + a toast "Not sent" with the server's words verbatim (a row that went in and
-  failed keeps its card); 428 → the key state cleared, the key dialog, a toast "No key saved · add one in Costs › Keys".
+  failed keeps its card); 428 → the key state cleared, the key dialog, a toast "No key saved · add one in Settings › Keys".
 - **Runs** (`ModelRuns.tsx`) — "Runs N · this model · newest first", 9:16 tiles (118 / 100 px min): sending / queued
   (a row without its job ref yet) / generating — the first input blurred (the prototype's blur) under the Studio's
   drifting tint (`GenTint`, its colours read off that input — a video's poster; the stone tones when unreadable), the

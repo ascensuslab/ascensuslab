@@ -90,6 +90,15 @@ export const COSTS_COPY = {
   range: "Range",
 } as const;
 
+/** ST1 (2026-11-05): the anchors of the boxes that moved from Costs to Settings — an old `/credits#<anchor>` link (a bookmark, a
+ *  doc, a Trend Hub sign-in sealed before the deploy coming back to `/credits?hub=…#hub`) is sent on to `/settings`, the query and
+ *  the anchor kept; any other Costs URL stays (null). */
+export const MOVED_TO_SETTINGS = ["keys", "connect", "hub", "members"] as const;
+export function settingsRedirectOf(search: string, hash: string): string | null {
+  const a = hash.replace(/^#/, "");
+  return (MOVED_TO_SETTINGS as readonly string[]).includes(a) ? `/settings${search}#${a}` : null;
+}
+
 export type Stat = { id: "total" | "key" | "wan"; label: string; value: string; sub: string | null; mask?: string | null };
 export type DayBar = { key: string; label: string; value: string | null; h: number; today: boolean };
 export type ShareRow = { key: string; name: string; href: string | null; thumb: string | null; value: string; pct: string; share: string };

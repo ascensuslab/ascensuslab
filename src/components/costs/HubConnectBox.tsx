@@ -1,14 +1,14 @@
 "use client";
 
 // Trend Hub (TH2, 2026-11-01 — opus5-changes/2026-11-01-trend-hub-two-way/BRIEF.md "UI"; docs/TRENDING.md "Trend Hub both
-// ways (TH2)"): a box on Costs (/credits) under the Claude connector, on the same .co-keys frame and in the connector's
-// tone; /credits#hub scrolls to it. Title "Trend Hub"; one line of state — Not connected / Connected since <date> · as the
+// ways (TH2)"): a box on Settings (/settings — ST1, 2026-11-05; on Costs before) under the Claude connector, on the same
+// .co-keys frame and in the connector's tone; /settings#hub scrolls to it. Title "Trend Hub"; one line of state — Not connected / Connected since <date> · as the
 // account you signed in with / The connection expired — connect again; "Connect my CRM account" (a plain link to
 // /api/agency/oauth/start — a full navigation to the CRM's sign-in and back) or "Disconnect" (POST
 // /api/agency/oauth/disconnect); under it the one sentence. After the sign-in the CRM sends the person back to
-// /credits?hub=connected | denied | failed#hub — one line in the box, and the query leaves the URL (history.replaceState).
-//   useHubBox()        the state (GET /api/agency/connection, once) + the notice + Disconnect — held by the page (CostsNext's
-//                      UsdCosts), so the desktop / phone switch never reads or loses them twice
+// /settings?hub=connected | denied | failed#hub — one line in the box, and the query leaves the URL (history.replaceState).
+//   useHubBox()        the state (GET /api/agency/connection, once) + the notice + Disconnect — held by the page
+//                      (SettingsPage — ST1), so the desktop / phone switch never reads or loses them twice
 //   HubConnectBoxView  pure on that (the golden renders it)
 //   HubConnectBox      the section (id "hub") + the scroll to it
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -16,10 +16,10 @@ import { apiCall } from "@/lib/apiCall";
 import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 
-/** the id the box carries: /credits#hub (the 428's "Costs" link, the sign-in's way back) lands on it */
+/** the id the box carries: /settings#hub (the 428's "Settings" link, the sign-in's way back) lands on it */
 export const HUB_ANCHOR = "hub";
-/** the Connect link: the sign-in starts here and comes back to the box */
-export const HUB_START = "/api/agency/oauth/start?return=/credits%23hub";
+/** the Connect link: the sign-in starts here and comes back to the box (ST1: on Settings) */
+export const HUB_START = "/api/agency/oauth/start?return=/settings%23hub";
 
 export const HUB_COPY = {
   title: "Trend Hub",
@@ -174,7 +174,7 @@ export function HubConnectBoxView({ st, notice, busy, onDisconnect }: { st: HubS
   );
 }
 
-/** Costs' "Trend Hub" box: the section (id "hub"); opened at /credits#hub it brings itself into view inside the page's
+/** Settings' "Trend Hub" box: the section (id "hub"); opened at /settings#hub it brings itself into view inside the page's
  *  own scroller (as the connector's box does — never the window). */
 export function HubConnectBox({ hub, className = "co-keys co-hub" }: { hub: HubBox; className?: string }) {
   const ref = useRef<HTMLElement | null>(null);

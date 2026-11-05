@@ -1,6 +1,6 @@
 # Realstagram over MCP — the cheat sheet (R1, 2026-10-15)
 
-One line per tool, 92 tools (SV1, 2026-10-19: + the eight Saved tools; AR5, 2026-10-24: + list_feed · feed_trash · feed_restore). Connect: Costs › Claude connector (`/credits#connect`; the account menu's Connect — the URL `https://www.realstagram.ai/api/mcp/<token>`).
+One line per tool, 92 tools (SV1, 2026-10-19: + the eight Saved tools; AR5, 2026-10-24: + list_feed · feed_trash · feed_restore). Connect: Settings › Claude connector (`/settings#connect` — ST1, 2026-11-05; the account menu's Connect — the URL `https://www.realstagram.ai/api/mcp/<token>`).
 The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs/WORKFLOWS.md (the engine).
 
 **The three things that matter**
@@ -92,7 +92,7 @@ The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs
 ## Money
 - `get_budget` — this token's cap, spent today, jobs in flight.
 - **Spend caps (H2, 2026-10-24) → RETIRED 2026-10-30 (PK1)** — every paid call runs on the owner's own keys (Atlas Cloud ·
-  OpenRouter · RunPod, Costs › Keys), so there is no app budget any more; a run whose provider has no key is refused
+  OpenRouter · RunPod, Settings › Keys), so there is no app budget any more; a run whose provider has no key is refused
   (`no_key` / `no_openrouter_key` / `no_runpod_key`, before the guard). LLM steps run any model of the catalog (Daniel,
   2026-10-25). `write_video_prompt`'s ≈ $0.01 (on the owner's OpenRouter key) is charged to the token's cap at its real cost.
 - `wan_price` — what a Wan video costs at a resolution and length.

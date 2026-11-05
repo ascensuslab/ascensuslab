@@ -16,7 +16,8 @@ Helpers: `providerOf`, `providerName`, `providerOfStepKind` (llm → openrouter 
 `providerOfEndpoint` (`generations.endpoint`), `providerOfKey` (`llm:…` → openrouter · `worker:…` → runpod · else atlas),
 `providersOf(steps)` (registry order, each once), `providersOfRun(steps, inputs, items)` (the steps that surely run: `when:
 false` or a false `$inputs.<key>` not counted; a `when` on a step's output counted), `providerOfNoKey(error)`,
-`noKeysText(missing)` ("No OpenRouter key on this account — add one in Costs › Keys.") + `NO_KEYS_TEXT_RE`. A new provider =
+`noKeysText(missing)` ("No OpenRouter key on this account — add one in Settings › Keys." — ST1, 2026-11-05; "Costs › Keys" before,
+still recognised in stored sentences) + `NO_KEYS_TEXT_RE`. A new provider =
 one entry + its id in the table's check + one catalog adapter + one node kind.
 
 ## Data (`supabase/phase-bs-provider-keys.sql` — applied on staging, then on production 2026-10-30)
@@ -82,10 +83,11 @@ one entry + its id in the table's check + one catalog adapter + one node kind.
 - `shell/KeyMeta.tsx`: `meta` (Atlas — the readers that gate on the media key), `states`, `setStates`,
   `openProviderKeyDialog(provider, { add, activate })` (`openAtlasKeyDialog` / `openAddAtlasKeyDialog` its Atlas calls).
   `ui/ProviderKeyPanel.tsx` (was AtlasKeyPanel): the words per provider, RunPod's "Endpoint id · Qwen 2.1 swap" field, the
-  registry's "Get a key →". Costs › Keys (`costs/KeysBox.tsx`): three sections — Atlas Cloud (balance) · OpenRouter ("$x
+  registry's "Get a key →". Settings › Keys (`costs/KeysBox.tsx` on `/settings#keys` — on Costs until ST1, `docs/SETTINGS.md`; a member
+  seat reads it only, the dialog shows a member "Only the owner manages the account's keys."): three sections — Atlas Cloud (balance) · OpenRouter ("$x
   left" under a cap, "$y used" without) · RunPod (the endpoint id). `lib/useKeyBalances.ts` (per provider; `useAtlasBalances`
   wrappers).
-- The Run popover blocks with "No OpenRouter key saved · add one in Costs › Keys" (`runSheetView.missingKeysOf`); the editor
+- The Run popover blocks with "No OpenRouter key saved · add one in Settings › Keys" (`runSheetView.missingKeysOf`); the editor
   opens the missing provider's dialog on a 428; the Studio's modes refuse per provider (`studioView.STUDIO_PROVIDERS` —
   Video / Carousel: media + LLM; Image: LLM + GPU, an edit model media + LLM).
 

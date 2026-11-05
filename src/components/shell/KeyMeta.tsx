@@ -9,7 +9,7 @@
 //   (app) layout reads the states on the server and hands them in as `initial` (no mount fetch); the provider re-reads
 //   GET /api/account/keys on window focus so a key added / switched in another tab is seen.
 // - openProviderKeyDialog(provider, { add, activate }) is a tiny event bus: anything — a blocked run whose reason is a
-//   missing key, the account menu's key row, Costs › Keys' "+ Add key" — can open that provider's key dialog, which the
+//   missing key, the account menu's key row, Settings › Keys' "+ Add key" — can open that provider's key dialog, which the
 //   provider always has mounted. openAtlasKeyDialog / openAddAtlasKeyDialog are its Atlas calls under the old names. A
 //   change there updates the shared states and fires the "rs-atlas-key" window event with the new Atlas KeyState (and
 //   "rs-provider-keys" with all of them).
@@ -56,7 +56,7 @@ export function openAtlasKeyDialog() {
   openProviderKeyDialog("atlas", { add: false, activate: true });
 }
 
-/** Open the Atlas dialog straight on the add form, the new key NOT made active by default (Costs › Keys "+ Add key",
+/** Open the Atlas dialog straight on the add form, the new key NOT made active by default (Settings › Keys "+ Add key",
  *  2026-09-26: the list's toggle is where switching happens). */
 export function openAddAtlasKeyDialog() {
   openProviderKeyDialog("atlas", { add: true, activate: false });

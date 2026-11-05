@@ -13,7 +13,7 @@ export type KeySummary = { id: string; name: string; last4: string };
  *  (runpod.json's id → the endpoint id); Atlas and OpenRouter keys carry nothing. */
 export type ProviderKeyExtra = { endpoints?: Record<string, string> };
 
-/** A live (undeleted) key, as Costs › Keys lists it. `extra` only when the key carries something (a RunPod key). */
+/** A live (undeleted) key, as Settings › Keys lists it. `extra` only when the key carries something (a RunPod key). */
 export type KeyInfo = KeySummary & { active: boolean; createdAt: string; extra?: ProviderKeyExtra };
 /** A soft-deleted key: name + last4 kept so old rows can still say which key made them. */
 export type DeletedKey = KeySummary & { deletedAt: string };
@@ -119,7 +119,7 @@ export function sameKeyState(a: KeyState, b: KeyState): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-// ── a key's remaining balance (Costs › Keys, 2026-09-26 — Daniel: "just convenient") ──
+// ── a key's remaining balance (Settings › Keys, 2026-09-26 — Daniel: "just convenient") ──
 // The balance route answers one row per live key (read on the server; a key never leaves it). Atlas: its
 // /public/v1/balance — money is USD there today; `currency` is kept so a non-USD answer is not mislabelled with a "$".
 // OpenRouter (PK1 C — Fable, 2026-10-30): its GET /api/v1/key, in its OWN shape (the Atlas rows keep their number):

@@ -153,9 +153,9 @@ export const TR_COPY = {
   noTypes: "No account types yet",
   nothingMatches: "Nothing matches",
   // TH2 (2026-11-01, docs/TRENDING.md "Trend Hub both ways (TH2)"): an edit sent to Trend Hub as the person without a live
-  // connection — the route's 428 { code: "no_hub_connection" }. The toast says the words; its action "Costs" opens the box.
+  // connection — the route's 428 { code: "no_hub_connection" }. The toast says the words; its action "Settings" opens the box (ST1; "Costs" before).
   hubConnect: HUB_NO_CONNECTION.error,
-  hubConnectAction: "Costs",
+  hubConnectAction: "Settings",
   hubConnectHref: HUB_NO_CONNECTION.href,
 } as const;
 

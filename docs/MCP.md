@@ -9,14 +9,15 @@ claude.ai (Settings › Connectors › Add custom connector), Claude Code (`clau
 VS Code (same command) — and then just talks: "do 5 for Elena from today's trending, Qwen reference first where the outfit
 matters, 480p". The agent reads Trending, his characters (every reference version), wardrobe and Misc, writes notes, lets
 the Gemini analysis write the Wan prompt, generates, waits, reports. **No rules live in the app** (Daniel: he keeps them
-where he chats, e.g. a CLAUDE.md). The in-app **Claude connector** box (on Costs, `/credits#connect`, since R2 2026-10-17 — the account menu's Connect lands
-on it; before, the Agent tab's Connect panel, and before Hairline A1 the `/agent` page) holds:
+where he chats, e.g. a CLAUDE.md). The in-app **Claude connector** box (on Settings, `/settings#connect`, since ST1 2026-11-05 — `docs/SETTINGS.md`; on Costs,
+`/credits#connect`, from R2 2026-10-17 — the account menu's Connect lands on it; before, the Agent tab's Connect panel, and before
+Hairline A1 the `/agent` page) holds:
 the URL (shown in full once; masked `…/api/mcp/rs_8f3k…q2Lw` + "New token" afterwards), the three connect cards, Safety
 (Agent on/off, Daily cap $, Jobs in flight), Status (created, last used, today's spend, in flight), Revoke.
 
 **R1 (2026-10-15) — the MCP is the agent.** The in-app chat agent was retired (docs/AGENT.md); the Agent tab was the reviews
 only (the thread of reviews, the board, Connect) — and R2 (2026-10-17) removed the tab: the reviews are at `/reviews`, Connect
-is the box on Costs. Three rules since, for every tool: (1) **facts, not opinion** — a
+is the box on Costs (on Settings since ST1, 2026-11-05). Three rules since, for every tool: (1) **facts, not opinion** — a
 description says what the tool does, what it takes and what it answers; the steering ("ONE reel only — never a chain of
 generate_video calls", "you are blocked — an unanswered paid question is not a yes", "tell the owner…", "copy only the
 picks", "reuse that vocabulary") went, every fact stayed (a timed-out call keeps running; the 14 s clip cap; the ids);
@@ -178,7 +179,7 @@ transport's own words (`src/lib/atlas.ts`, `src/lib/wanSettle.ts`) are slice B's
   (`WAN_USD_PER_SECOND["480p"]`); refused in words with no active key / an unreadable one.
 - **writes**: `add_key {key, name?, activate?}` (checked first — `validateAtlasKey`; refused with the check's words, nothing
   stored; answers the stored row shape + which key bills next; the description says the key passes through the chat and the owner
-  can add it in Costs › Keys instead), `rename_key {id, name}`, `activate_key {id}` (exactly one active; answers
+  can add it in Settings › Keys instead — ST1; Costs › Keys before), `rename_key {id, name}`, `activate_key {id}` (exactly one active; answers
   `previous` + "The next generate bills <name> ····last4."; the active key again = `already_active`, no write),
   `remove_key {id, confirm: true}` (soft, as the route: the key erased, name + last4 kept; the active key → the newest
   remaining becomes active, said in `warnings`; the ONLY key → none active and the warning says every generate is refused
@@ -220,7 +221,7 @@ reference is not sent when the face is hidden", slides ≈ 1–2 min each, out o
   `params.via` through the cores' `extraParams` (startCarousel had it; `retryCarouselSlide` gained `opts.extraParams`,
   merged at its claim; Bulk passes it through `submitCarouselItem`'s `start` boundary — no change to the bulk server). The
   in-flight limit counts **a carousel as ONE job** (2026-10-05, Fable: `guard.ts countInFlight` — every in-flight slide row
-  sharing one `params.carousel.id` counts once, `inFlightJobs`; the same helper feeds the connector box's Status count on Costs) until
+  sharing one `params.carousel.id` counts once, `inFlightJobs`; the same helper feeds the connector box's Status count on Settings) until
   its last slide settles. So with `max_in_flight 1` a second carousel waits for the first to settle; **a batch run needs
   `max_in_flight` ≥ the photos you want in parallel** (the app's Bulk runs 2 photos at a time).
 
@@ -738,7 +739,7 @@ Before phase-bq (`supabase/phase-bq-saved-pictures.sql`) is applied a picture is
 being set up — the migration is not applied yet" — and a whole post saves as before. Golden: `mcp:saved-golden` F.
 
 **Team accounts (TM1, 2026-11-04 — docs/TEAM.md).** A token is a PERSON's (`api_tokens.user_id` — each person connects their
-own, from their own Costs box); it acts for that person's ACCOUNT: `checkToken` reads the person's `profiles.account_id`
+own, from their own connector box — on Settings since ST1); it acts for that person's ACCOUNT: `checkToken` reads the person's `profiles.account_id`
 (an owner's = their own id) and the server's `ctx.userId` is the account (every read and write), `ctx.actorId` the person
 (`workflow_runs.started_by`, `generations.started_by` on run_model; the `via` stamp names the token, so the person). A
 removed member's token is refused as inactive; a member's paid tools meet their daily cap in the guard first (402 words,
@@ -756,6 +757,9 @@ key_balance stay). 92 tools, nothing renamed.
 - The standard SDK client waits 60 s per call; `generate_video` can take 30–90 s (analyze + upload). claude.ai's wait is unverified → Daniel's first real call.
 - (2026-10-12, Hairline) `/agent` is the Agent tab now (Thread | Reviews); the Connect page moved into its Connect button.
 - (2026-10-17, R2) The Agent tab is gone: `/agent` → `/reviews` (the board), Connect = the Claude connector box on Costs (`/credits#connect`).
+- (2026-11-05, ST1) Costs splits into Costs and Settings: the connector box is on Settings (`/settings#connect`); the switched-off
+  words say "Settings › Claude connector › Safety"; the no-key words and the key tools' descriptions say "Settings › Keys"; a MEMBER
+  seat's token is refused the key writes, an OWNER seat's (acting for a team) is not (`isMemberActor` = the seat's role).
 
 ## Daniel's first run (the paid gate)
-1. Costs › Claude connector (`/credits#connect`; was `/agent`) → Create connector URL → Copy. 2. `claude mcp add --transport http realstagram <url>` (or the claude.ai connector). 3. In a chat: "list my characters" → "show me 3 todo trending reels for Elena" → "generate the first one for Elena at 480p" → the row lands in Studio with `params.via` and is priced on his own key. Fable checks the row + `via` stamp in the DB.
+1. Settings › Claude connector (`/settings#connect`; was `/credits#connect`, before it `/agent`) → Create connector URL → Copy. 2. `claude mcp add --transport http realstagram <url>` (or the claude.ai connector). 3. In a chat: "list my characters" → "show me 3 todo trending reels for Elena" → "generate the first one for Elena at 480p" → the row lands in Studio with `params.via` and is priced on his own key. Fable checks the row + `via` stamp in the DB.

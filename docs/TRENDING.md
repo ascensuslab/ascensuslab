@@ -757,21 +757,23 @@ made it**, and comes back by the mirror (the `item.*` webhook within seconds, `/
 `opus5-changes/2026-11-01-trend-hub-two-way/`; one page: `docs/changes/2026-11-01-trend-hub-two-way-th2.md`; migration
 `supabase/phase-bw-agency-connections.sql`. No new env name, no MCP change (92 tools).
 - **The connection** (`src/lib/trending/hubOauth.ts`): OAuth 2.1, authorization code + PKCE S256, the PUBLIC client `ascensuslab`,
-  scope `trends`, resource `<CRM>/api/trends`; the CRM = `TRENDING_API_URL`'s origin. Costs › Trend Hub › "Connect my CRM account"
-  → `GET /api/agency/oauth/start?return=/credits%23hub` (session; none → 302 `/login?next=/credits`) → a fresh verifier + state sealed into ONE cookie `rs_hub_oauth`
+  scope `trends`, resource `<CRM>/api/trends`; the CRM = `TRENDING_API_URL`'s origin. Settings › Trend Hub › "Connect my CRM account"
+  (ST1, 2026-11-05 — on Costs before) → `GET /api/agency/oauth/start?return=/settings%23hub` (session; none → 302 `/login?next=/settings`) → a fresh verifier + state sealed into ONE cookie `rs_hub_oauth`
   (httpOnly, SameSite=Lax, Path=/api/agency/oauth, 10 minutes, Secure in production; `encryptKey` of `{ state, verifier, returnTo,
   at, uid }` — the callback saves only for the user who started) → the CRM's `/oauth/authorize` → its sign-in + consent → back to the FIXED callback
   `https://www.ascensuslab.com/api/agency/oauth/callback?code&state&iss` (`${BRAND.appUrl}/api/agency/oauth/callback`). The callback
-  checks the session (none → 302 `/login?next=/credits`), the cookie (single use — cleared on every answer), `state` = the cookie's,
+  checks the session (none → 302 `/login?next=/settings` — ST1; `/credits` before), the cookie (single use — cleared on every answer), `state` = the cookie's,
   `iss` = the CRM's origin, the CRM's own `error` (`access_denied` = no « Ascensus Lab » switch on the person's CRM account), then
   exchanges the code (`POST /api/mcp/oauth/token`, form) and saves the pair (a pair it cannot save is revoked at the CRM) →
-  `/credits?hub=connected | denied | failed#hub`.
+  `/settings?hub=connected | denied | failed#hub` (ST1, 2026-11-05: the box is on Settings; the default `returnTo` is
+  `/settings#hub` — a sign-in started on Costs before the deploy still comes back to its sealed `/credits?hub=…#hub`, which Costs sends on to
+  `/settings?hub=…#hub`: `costsModel.settingsRedirectOf`).
   `returnTo` is a same-origin PATH only (`safeReturnTo`). **The CRM refuses any other callback: the dance cannot be completed from a
   dev server** (a dev callback is Adam's to register).
-- **The middleware.** Start (Costs' link) and the callback (back from the CRM) are top-level GETs; without a session the
+- **The middleware.** Start (Settings' link — Costs' before ST1) and the callback (back from the CRM) are top-level GETs; without a session the
   middleware's JSON 401 would be a dead end, so they are the two "browser-navigation /api paths"
   (`crossSite.isBrowserNavigationApiPath`) that reach their route without a session — each route checks it itself (none → 302
-  `/login?next=/credits`). Neither is a machine path: the cross-site rule and the legacy-host redirect still apply.
+  `/login?next=/settings`). Neither is a machine path: the cross-site rule and the legacy-host redirect still apply.
 - **The tokens** (`src/lib/trending/hubConnections.ts`; table `agency_connections`, phase-bw — one row per user, RLS on, zero
   policies, service role only): both tokens encrypted with the key secret (`src/lib/secretBox.ts` — the provider keys' cipher, moved
   out of `providerKeyStore.ts` unchanged); never in the browser, a log line or an error. Connecting again OVERWRITES the row and revokes
@@ -792,7 +794,7 @@ made it**, and comes back by the mirror (the `item.*` webhook within seconds, `/
   of the contract §2 and exactly their actions (POST), PUT only on `/api/trends` (add by link: `{ links, team?, note? }`),
   `list: "track"` never, ≤ 16 KB, `ids` ≤ 200, `id` / `typeId` / `model` / `market` strings ≤ 200; an unknown field is not refused
   (the CRM validates) → else 400 "Not a Trend Hub call this app makes." The mapping (`src/lib/trending/hub.ts`): no live connection →
-  **428** `{ error: "Connect your CRM account on Costs to edit Trend Hub.", code: "no_hub_connection" }`; the CRM's 4xx → the same
+  **428** `{ error: "Connect your CRM account on Settings to edit Trend Hub.", code: "no_hub_connection" }` (ST1; "on Costs" before); the CRM's 4xx → the same
   status with its own words (≤ 300); its 5xx → 502, a timeout (15 s) → 504, unreachable → 502 (agency.ts's words); not configured →
   503. One audit line per call: `trend hub: <user id> <path> <action> → <status>`. No UI calls it yet — the new surfaces are TH3.
 - **Today's two edits as the person** (`POST /api/trending/mark` → `hub.ts markTrend`): with a live connection, Retire / Unretire →
@@ -804,18 +806,19 @@ made it**, and comes back by the mirror (the `item.*` webhook within seconds, `/
   write-through today's path makes (`stored.ts`), so the lightbox's re-read shows the change at once; the webhook's version (a new
   etag) overwrites it within seconds and the hourly mirror heals a lost one. The MCP's `mark_done` / `mark_trending` keep the app's
   path (a follow-up — `docs/TO_IMPLEMENT.md`).
-- **Costs** (`src/components/costs/HubConnectBox.tsx`, under the Claude connector; `/credits#hub`): "Trend Hub" · one line of state
+- **Settings** (`src/components/costs/HubConnectBox.tsx`, under the Claude connector; `/settings#hub` — ST1, 2026-11-05: on Costs,
+  `/credits#hub`, before; `docs/SETTINGS.md`): "Trend Hub" · one line of state
   (Not connected / Connected since <date> · as the account you signed in with / The connection expired — connect again) · "Connect my
   CRM account" (a plain link, a full navigation) or "Disconnect" · "Edits you make on Trending are sent to Trend Hub under your name.
   Only CRM accounts with the Ascensus Lab switch can connect." After the sign-in, one line: "Connected." / "Trend Hub said no: your CRM
   account has no Ascensus Lab access — ask Adam." / "The connection failed — try again." (the query leaves the URL). The 428 words for
   the edit surfaces: `trendingModel.ts` `TR_COPY.hubConnect` + `hubRefusalToast`, `useCopyData.ts` `toastHubRefusal` (the toast's
-  action "Costs" opens `/credits#hub`).
+  action "Settings" opens `/settings#hub`).
 - **Who can connect** (the CRM's per-member « Ascensus Lab » switch, Team › access): on by default for Adam and the Managers. Daniel's
   CRM account is a Specialist — Adam switches it on. Switched off later → the next call 401 → revoked → connect again. The CRM records
   the edit under the person's name where it keeps one (done by, note by …) and the webhook brings it here.
 - Golden: `npm run hub:golden` (the cipher, PKCE, the URL, the way back, the tokens' rules on a fake table, the mapping, the
-  allow-list, the mark route's choice, the Costs box, the words, the routes, the migration); `hardening:golden` (C, TH2: the
+  allow-list, the mark route's choice, the Settings box, the words, the routes, the migration); `hardening:golden` (C, TH2: the
   callback through the middleware).
 
 ## Open

@@ -51,6 +51,10 @@
 //      password, { id, username }; a login that exists → 409; the race → 409; a failed send → 502 + the undo in order
 //      (profile, login); no key → 503 first); scripts/make-login.mts imported (main with a fake io: the args, .env.local's
 //      first tokens, ONE line on stdout, a refusal on stderr, the libraries' log lines on stderr, never the password)
+//   N  (ST1, 2026-11-05) Settings: the Keys box for a member seat (the keys listed; no add / switch / rename / delete; the one
+//      line) and for an owner seat; the key dialog's panel for a member (the line in place of the form) and an owner (→
+//      /settings#keys); SettingsPage's boxes in order with their anchors, both layouts; Costs keeps the spend only. K (ST1
+//      REPIN): isMemberActor is the seat's role alone — an owner seat in a team manages the team's keys (route + MCP)
 //   npm run team:golden        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -565,10 +569,12 @@ section("F the Members box");
   check("F the role Owner → no Daily cap field (owners are never capped); the refusal's words under the form (role alert)",
     !/Daily cap/.test(asOwner.slice(asOwner.indexOf("<form"))) && /aria-checked="true" class="cn-btn" data-member-role-pick="owner"/.test(asOwner) &&
       /<span class="cn-dim mb-bad" role="alert" data-member-form-error="true">The email was not sent — nothing was changed\. Try again\.<\/span>/.test(asOwner), asOwner.slice(asOwner.indexOf("<form"), asOwner.indexOf("<form") + 900)); // EM2 REPIN: the words
-  const costs = src("src/components/costs/CostsNext.tsx");
-  // TM1e REPIN: the box mounts only IN A TEAM (team mode) — in a personal account the person is the owner of themself
-  check("F Costs mounts the box for an OWNER in a TEAM only — team mode + the role (TM1c, TM1e), desktop + phone, under Trend Hub", /const owner = team\.mode && team\.role === "owner" \? team\.actor\.id : null;/.test(costs) &&
-    (costs.match(/\{owner !== null && <MembersBox /g) ?? []).length === 2 && costs.indexOf("<HubConnectBox hub={hub} />") < costs.indexOf("{owner !== null && <MembersBox meId={owner} />}"));
+  // TM1e REPIN: the box mounts only IN A TEAM (team mode) — in a personal account the person is the owner of themself.
+  // ST1 REPIN (2026-11-05 — Costs splits into Costs and Settings): the gate moved, unchanged, from CostsNext to SettingsPage
+  const settingsSrc = src("src/components/settings/SettingsPage.tsx");
+  check("F Settings mounts the box for an OWNER in a TEAM only — team mode + the role (TM1c, TM1e), desktop + phone, under Trend Hub (ST1: moved from Costs)", /const owner = team\.mode && team\.role === "owner" \? team\.actor\.id : null;/.test(settingsSrc) &&
+    (settingsSrc.match(/\{owner !== null && <MembersBox /g) ?? []).length === 2 && settingsSrc.indexOf("<HubConnectBox hub={hub} />") < settingsSrc.indexOf("{owner !== null && <MembersBox meId={owner} />}") &&
+    !/MembersBox|useTeam/.test(src("src/components/costs/CostsNext.tsx").replace(/^\s*\/\/.*$/gm, "")));
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -679,8 +685,46 @@ section("K the keys are the owner's to manage (Fable, 2026-11-04)");
   const at = src("src/lib/mcp/tools/atlas.ts");
   check("K list_keys / key_balance stay readable: the member gate is in the writes' one guard (assertNotPaused) only",
     (at.match(/isMemberActor\(ctx\)/g) ?? []).length === 1 && /async function assertNotPaused\(ctx: McpCtx\): Promise<void> \{\n  if \(isMemberActor\(ctx\)\) throw new McpRefusal\(TEAM_COPY\.keysOwnerOnly\);/.test(at));
-  check("K isMemberActor: role member, or a person who is not the account; an owner / a golden ctx without a person → false",
-    T.isMemberActor({ role: "member" }) && T.isMemberActor({ actorId: MEMBER, userId: OWNER }) && !T.isMemberActor({ actorId: OWNER, userId: OWNER, role: "owner" }) && !T.isMemberActor({ userId: OWNER }) && !T.isMemberActor(null));
+  // ST1 REPIN (2026-11-05 — Fable: since TM1e the team is its own account nobody signs in as, so "a person who is not the
+  // account" made EVERY seat a member and even an owner seat could not add the team's keys): the seat's ROLE alone decides
+  check("K isMemberActor: the role alone — member → true; an OWNER SEAT acting in another account (a team) → false; an owner of self, a person with no role (the owner of their own account), null → false",
+    T.isMemberActor({ role: "member" }) && T.isMemberActor({ actorId: MEMBER, id: OWNER, role: "member" }) && !T.isMemberActor({ actorId: MEMBER, userId: OWNER, role: "owner" }) &&
+      !T.isMemberActor({ actorId: MEMBER, id: OWNER, role: "owner" }) && !T.isMemberActor({ actorId: MEMBER, userId: OWNER }) && !T.isMemberActor({ actorId: OWNER, userId: OWNER, role: "owner" }) &&
+      !T.isMemberActor({ userId: OWNER }) && !T.isMemberActor(null) && !T.isMemberActor(undefined));
+  {
+    // ST1: an OWNER SEAT in a team (the team account is its own id; the person is a seat with role owner) passes the keys'
+    // gate — the route and the MCP; a MEMBER seat of the same team is refused
+    const TEAM = "55555555-5555-4555-8555-555555555555";
+    const SEAT = "77777777-7777-4777-8777-777777777777";
+    const teamProfiles = [
+      { id: TEAM, is_active: true, username: "team", account_id: TEAM },
+      { id: SEAT, is_active: true, username: "daniel", account_id: TEAM },
+      { id: MEMBER, is_active: true, username: "mia", account_id: TEAM },
+    ];
+    const teamMembers = [
+      { account_id: TEAM, member_user_id: TEAM, role: "owner", display_name: "Ascensus Lab", removed_at: null },
+      { account_id: TEAM, member_user_id: SEAT, role: "owner", display_name: "Daniel", removed_at: null },
+      { account_id: TEAM, member_user_id: MEMBER, role: "member", display_name: "Mia K.", removed_at: null },
+    ];
+    const asSeat = (sub: string) => {
+      const m = memDb({ profiles: teamProfiles, account_members: teamMembers });
+      AR.setSessionDeps({ claims: async () => ({ sub }), admin: () => m.db });
+    };
+    asSeat(SEAT);
+    const seatPost = await ans(KR.POST(req("POST", { key: "sk-golden-1234" })));
+    const seatPatch = await ans(KR.PATCH(req("PATCH", { id: "k1", active: true })));
+    asSeat(MEMBER);
+    const memberPost = await ans(KR.POST(req("POST", { provider: "atlas", key: "sk-golden-1234" })));
+    AR.setSessionDeps(null);
+    check("K ST1: an OWNER SEAT in a team passes the keys' gate (POST / PATCH reach the route's own 400 — no provider); a MEMBER seat of that team → 403 in words",
+      seatPost.status === 400 && /which provider\?/.test(seatPost.body?.error ?? "") && seatPatch.status === 400 && seatPatch.body?.error !== T.TEAM_COPY.keysOwnerOnly &&
+        memberPost.status === 403 && memberPost.body?.error === T.TEAM_COPY.keysOwnerOnly, { seatPost, seatPatch, memberPost });
+    const seatCtx: Any = { ...memberCtx, userId: TEAM, actorId: SEAT, role: "owner" };
+    const before = budgetAsked;
+    const sw = await words(A.addAtlasKeyTool(seatCtx, { key: "sk-golden-1234" }));
+    check("K ST1: an OWNER SEAT's MCP token (acting for the team) passes the member gate — the next gate answers (the switched-off agent's words)",
+      sw === `McpRefusal: ${A.ATLAS_PAUSED}` && budgetAsked === before + 1, sw);
+  }
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -1546,6 +1590,85 @@ section("J the migration");
     /alter policy %I on public\.%I using \(auth\.uid\(\) = user_id\)/.test(rbBody) && /drop function if exists public\.create_member/.test(rbBody) && /drop function if exists public\.acting_account_id\(\);/.test(rbBody) &&
       !/drop table/i.test(rbBody) && !/drop column/i.test(rbBody) && norm(rbBody).includes("from public.api_tokens where id = p_token and user_id = p_user for update;") && (rbBody.match(/^begin;$/gm) ?? []).length === 1);
   check("J package.json: npm run team:golden", /"team:golden": "tsx scripts\/team-golden\.mts"/.test(src("package.json")));
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+section("N Settings — the keys, the connectors, the team (ST1, 2026-11-05)");
+{
+  // Daniel: "i should not be able as a member add keys to team" + "there should be like costs and setting please and settings is
+  // where everything else thats not costs its, like keys, conenctors, team"
+  type Comp = (p: Any) => ReactElement | null;
+  const UT = await import("@/lib/useTeam");
+  const TeamProvider = pick<Comp>(UT, "TeamProvider");
+  const KM = await import("@/components/shell/KeyMeta");
+  const KeyMetaProvider = pick<Comp>(KM, "KeyMetaProvider");
+  const KBm = (await import("@/components/costs/KeysBox")) as Any;
+  const KeysBox = (KBm.default?.default ?? KBm.default) as Comp;
+  const PKm = (await import("@/components/ui/ProviderKeyPanel")) as Any;
+  const Panel = (PKm.default?.default ?? PKm.default) as Comp;
+  const TEAM = "55555555-5555-4555-8555-555555555555";
+  const seedOf = (role: "owner" | "member"): Any => ({
+    mode: true, role, account: { id: TEAM, name: "Ascensus Lab" }, actor: { id: MEMBER, name: "Mia K." },
+    people: [{ id: MEMBER, name: "Mia K." }], workspaces: { personal: { id: MEMBER, name: "Mia K." }, teams: [{ id: TEAM, name: "Ascensus Lab", role }], current: TEAM },
+  });
+  const key = (id: string, name: string, last4: string, active: boolean, extra?: Any): Any => ({ id, name, last4, active, createdAt: "2026-11-01T00:00:00Z", ...(extra ? { extra } : {}) });
+  const stateOf = (keys: Any[]): Any => {
+    const a = keys.find((k) => k.active) ?? null;
+    return { active: a ? { id: a.id, name: a.name, last4: a.last4 } : null, keys, deleted: [], set: !!a, last4: a?.last4 ?? null };
+  };
+  const states: Any = {
+    atlas: stateOf([key("a1", "Main", "f3a1", true), key("a2", "Spare", "9b2c", false)]),
+    openrouter: stateOf([key("o1", "LLM", "7d4e", true)]),
+    runpod: stateOf([]),
+  };
+  const box = (role: "owner" | "member") => renderToStaticMarkup(h(TeamProvider, { team: seedOf(role) }, h(KeyMetaProvider, { initial: states }, h(KeysBox, {}))));
+  const mem = box("member");
+  const own = box("owner");
+  check("N the Keys box for a MEMBER seat: the keys listed as before (name, ····last4, which is active) — NO + Add key, NO switch, NO ✎ rename, NO ✕ delete; the one line \"Only the owner manages the account's keys.\" under the title",
+    (mem.match(/data-key-row="/g) ?? []).length === 3 && /data-key-name="true"[^>]*>Main</.test(mem) && /data-key-last4="true">····f3a1</.test(mem) && /data-key-active="true"/.test(mem) &&
+      !/data-key-add/.test(mem) && !/data-key-activate/.test(mem) && !/data-key-rename/.test(mem) && !/data-key-delete/.test(mem) && (mem.match(/data-key-active-mark/g) ?? []).length === 3 &&
+      /<span class="st-ch">Keys<\/span><span class="note" data-keys-owner-only="true">Only the owner manages the account&#x27;s keys\.<\/span>/.test(mem) && /data-keys-read-only="true"/.test(mem), mem.slice(0, 900));
+  check("N the member's switches are drawn, off-limits (disabled, aria-checked kept); the balances' ↻ stays (reading is everyone's); no how-to notes; an empty provider says \"No RunPod key yet.\" (not told to add one)",
+    (mem.match(/class="st-toggle sm on" disabled=""/g) ?? []).length === 2 && (mem.match(/data-key-balance-refresh/g) ?? []).length === 2 && !/New Wan videos use the active key/.test(mem) &&
+      /<span class="st-cempty">No RunPod key yet\.<\/span>/.test(mem) && /<span class="st-cempty">No RunPod key yet — the face swap needs one, with its endpoint id\.<\/span>/.test(own));
+  check("N the Keys box for an OWNER seat in the team: + Add key per provider, the switch, ✎, ✕; no owner-only line",
+    (own.match(/data-key-add="true"/g) ?? []).length === 3 && (own.match(/data-key-activate="true"/g) ?? []).length === 3 && (own.match(/data-key-rename="true"/g) ?? []).length === 3 &&
+      (own.match(/data-key-delete="true"/g) ?? []).length === 3 && !/data-keys-owner-only/.test(own) && !/data-key-active-mark/.test(own) && !/data-keys-read-only/.test(own));
+  // the key dialog's panel (KeyMeta opens it from a 428, "+ Add key", the run sheet, the Studio, the Playground, the menu's key row)
+  const panel = (role: "owner" | "member", provider: string, adding = false) =>
+    renderToStaticMarkup(h(TeamProvider, { team: seedOf(role) }, h(Panel, { provider, meta: states[provider], onChange: () => {}, adding })));
+  const pmA = panel("member", "atlas", true);
+  const pmR = panel("member", "runpod");
+  check("N the key dialog for a MEMBER: the active key's line + the one line in place of the add form (even opened on it); no Add a key, no field, no Save; the way to Settings › Keys",
+    /data-atlas-key-active="a1"/.test(pmA) && /Main ····f3a1/.test(pmA) && /data-keys-owner-only="true"[^>]*>Only the owner manages the account&#x27;s keys\.</.test(pmA) &&
+      !/data-atlas-key-value|data-atlas-key-save|data-atlas-key-add|data-atlas-key-name|type="password"/.test(pmA) && /href="\/settings#keys"[^>]*>See the keys in Settings</.test(pmA) &&
+      /No key on this account yet\./.test(pmR) && !/data-key-endpoint|type="password"/.test(pmR) && /data-keys-owner-only/.test(pmR), { pmA: pmA.slice(0, 600), pmR: pmR.slice(0, 400) });
+  const poA = panel("owner", "atlas");
+  const poR = panel("owner", "runpod");
+  check("N the key dialog for an OWNER: the active key + Add a key + \"Switch or manage (2 keys) in Settings\" → /settings#keys; no key → the add form (RunPod's endpoint field); no owner-only line",
+    /data-atlas-key-add="true"/.test(poA) && /href="\/settings#keys"[^>]*>Switch or manage \(2 keys\) in Settings</.test(poA) && !/data-keys-owner-only/.test(poA) &&
+      /data-atlas-key-value="true"/.test(poR) && /data-key-endpoint="qwen21-bfs"/.test(poR) && !/data-keys-owner-only/.test(poR) && !/\/credits/.test(poA + poR), { poA: poA.slice(0, 700) });
+  // the page: the four boxes in order, the anchors, the gate; Costs keeps the spend
+  const sp = src("src/components/settings/SettingsPage.tsx");
+  const order = (t: string, parts: string[]) => parts.every((p, i) => t.indexOf(p) >= 0 && (i === 0 || t.indexOf(p) > t.indexOf(parts[i - 1])));
+  const phoneHalf = sp.slice(sp.indexOf("return phone ?"), sp.indexOf(") : ("));
+  const deskHalf = sp.slice(sp.indexOf(") : ("), sp.indexOf("export default function SettingsPage"));
+  check("N SettingsPage: Keys (#keys) · the Claude connector (#connect) · Trend Hub (#hub) · Members (#members, owners in a team) — the same order on the desktop and the phone; the root carries data-settings",
+    order(phoneHalf, ['<KeysSection className="co-keys cp-keys" />', '<ConnectBox className="co-keys cp-keys co-connect" />', '<HubConnectBox hub={hub} className="co-keys cp-keys co-hub" />', '{owner !== null && <MembersBox meId={owner} className="co-keys cp-keys co-members" />}']) &&
+      order(deskHalf, ['<KeysSection className="co-keys" />', "<ConnectBox />", "<HubConnectBox hub={hub} />", "{owner !== null && <MembersBox meId={owner} />}"]) &&
+      /export const KEYS_ANCHOR = "keys";/.test(sp) && /<section ref=\{ref\} id=\{KEYS_ANCHOR\}/.test(sp) && /<div className="co-page se-page" data-settings>/.test(sp) && /<div className="cp-page se-page" data-settings data-phone>/.test(sp) &&
+      /<span className="t">\{SETTINGS_COPY\.title\}<\/span>/.test(sp) && pick<Any>(await import("@/components/settings/SettingsPage"), "SETTINGS_COPY").title === "Settings");
+  const page = src("src/app/(app)/settings/page.tsx");
+  const costsSrc = src("src/components/costs/CostsNext.tsx").replace(/^\s*\/\/.*$/gm, "");
+  check("N the route /settings mounts SettingsPage with costs.css + settings.css; Costs keeps the spend — none of the four boxes, data-costs on both roots",
+    /import SettingsPage from "@\/components\/settings\/SettingsPage";/.test(page) && /import "@\/components\/costs\/costs\.css";/.test(page) && /import "@\/components\/settings\/settings\.css";/.test(page) &&
+      !/KeysBox|ConnectBox|HubConnectBox|useHubBox|MembersBox/.test(costsSrc) && /<div className="co-page" data-costs>/.test(costsSrc) && /<div className="cp-page" data-costs data-phone>/.test(costsSrc));
+  const CM = await import("@/components/costs/costsModel");
+  const redirect = pick<(search: string, hash: string) => string | null>(CM, "settingsRedirectOf");
+  check("N an old Costs anchor lands on Settings (the query and the anchor kept — a Trend Hub sign-in sealed before the deploy too); Costs itself stays",
+    eq([redirect("", "#keys"), redirect("", "#connect"), redirect("?hub=connected", "#hub"), redirect("", "#members"), redirect("", ""), redirect("?status=success", ""), redirect("", "#day")],
+      ["/settings#keys", "/settings#connect", "/settings?hub=connected#hub", "/settings#members", null, null, null]) &&
+      /const to = settingsRedirectOf\(window\.location\.search, window\.location\.hash\);\n    if \(to\) router\.replace\(to\);/.test(src("src/components/costs/CostsNext.tsx")));
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

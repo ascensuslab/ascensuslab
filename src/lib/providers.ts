@@ -14,7 +14,7 @@ export type ProviderServes = "video" | "image" | "audio" | "llm" | "gpu";
 
 export type Provider = {
   id: ProviderId;
-  /** the name History, a run's details and Costs › Keys write */
+  /** the name History, a run's details and Settings › Keys write */
   name: string;
   /** the Playground's quiet badge */
   badge: string;
@@ -148,15 +148,16 @@ export function providersOfRun(
   return providersOf(steps.filter((s) => surelyRuns(s.when, runs)));
 }
 
-/** The words for missing keys (one provider or several): "No OpenRouter key on this account — add one in Costs › Keys." ·
- *  "No Atlas Cloud or OpenRouter key on this account — add them in Costs › Keys." The one sentence the engine's
- *  provider scrub keeps (NO_KEYS_TEXT_RE). */
+/** The words for missing keys (one provider or several): "No OpenRouter key on this account — add one in Settings › Keys." ·
+ *  "No Atlas Cloud or OpenRouter key on this account — add them in Settings › Keys." The one sentence the engine's
+ *  provider scrub keeps (NO_KEYS_TEXT_RE). ST1 (2026-11-05): "Settings › Keys" (the keys moved off Costs). */
 export function noKeysText(missing: readonly ProviderId[]): string {
   const names = PROVIDER_IDS.filter((p) => missing.includes(p)).map((p) => PROVIDERS[p].name);
   if (!names.length) return "";
-  return `No ${names.join(" or ")} key on this account — add ${names.length === 1 ? "one" : "them"} in Costs › Keys.`;
+  return `No ${names.join(" or ")} key on this account — add ${names.length === 1 ? "one" : "them"} in Settings › Keys.`;
 }
 
 const NAMES_ALT = PROVIDER_IDS.map((p) => PROVIDERS[p].name).join("|");
-/** noKeysText's sentences, anywhere in a text (the engine's provider scrub protects them). */
-export const NO_KEYS_TEXT_RE = new RegExp(`No (?:${NAMES_ALT})(?: or (?:${NAMES_ALT}))* key on this account — add (?:one|them) in Costs › Keys\\.`, "g");
+/** noKeysText's sentences, anywhere in a text (the engine's provider scrub protects them) — ST1: "Settings › Keys", and the
+ *  "Costs › Keys" of the sentences stored before it (a run's old step error read back keeps its provider's name too). */
+export const NO_KEYS_TEXT_RE = new RegExp(`No (?:${NAMES_ALT})(?: or (?:${NAMES_ALT}))* key on this account — add (?:one|them) in (?:Settings|Costs) › Keys\\.`, "g");

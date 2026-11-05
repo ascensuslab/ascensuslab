@@ -46,7 +46,7 @@ import { estSwapSeconds, estSwapUsd } from "@/lib/pricing";
 import { runShortId } from "@/lib/displayIds";
 import { clock } from "@/components/trending/copy/copyModel";
 import { progressLine, progressOf, readProgress, type SwapProgress } from "@/lib/progressView";
-import { approxUsd, modelKeyRefusal, rateText, runHref, stepLinesOf, STUDIO_COPY, type StepLine } from "@/components/studio/studioView";
+import { approxUsd, modelKeyRefusal, rateText, runHref, stepLinesOf, STUDIO_COPY, STUDIO_KEYS_HREF, type StepLine } from "@/components/studio/studioView";
 import type { ProviderId } from "@/lib/providers";
 import { assetsOf, herAssetOf, herPictureCount, pickOfAsset, prepCost, preparedOf, slotChoicesOf, type Picks, type Prepared, type PrepareAnswer, type RolePick, type SlotChoiceGroup, type ViewLike } from "@/components/studio/prepareView";
 import type { StudioPhoto } from "@/components/studio/carouselView";
@@ -589,15 +589,15 @@ export function editPriceOf(o: { m: EditModel; chosen: Record<string, string | n
   const tip = quoted ? (o.quote!.estimated ? STUDIO_COPY.estimatedTip : STUDIO_COPY.quotedTip) : IMAGE_COPY.runTipEdit;
   return { ...base, breakdown: o.hasPrompt ? line : line + STUDIO_COPY.needsPrompt, runPrice, quoted, tip };
 }
-/** the refusal under an edit model (it runs on the user's key): no key → Connect it on Costs; over the balance → Top up
+/** the refusal under an edit model (it runs on the user's key): no key → Connect it on Settings; over the balance → Top up
  *  (studioView.refusalOf's words) */
 export function editRefusalOf(label: string, o: { hasKey: boolean; balance: { usd: number; text: string } | null; usd: number; missing?: readonly ProviderId[] }): { kind: "nokey" | "balance"; text: string; action: string; href: string } | null {
-  if (!o.hasKey) return { kind: "nokey", text: STUDIO_COPY.noKey(label), action: STUDIO_COPY.connect, href: "/credits" };
+  if (!o.hasKey) return { kind: "nokey", text: STUDIO_COPY.noKey(label), action: STUDIO_COPY.connect, href: STUDIO_KEYS_HREF };
   // PK1: the prompt writer's key; round 11 (SR2 follow-up): the model is named, never the provider
   const other = modelKeyRefusal(label, o.missing);
   if (other) return { kind: other.kind, text: other.text, action: other.action, href: other.href };
   const price = approxUsd(o.usd);
-  if (o.balance && price && o.usd > o.balance.usd + 1e-9) return { kind: "balance", text: STUDIO_COPY.overBalance(o.balance.text, price), action: STUDIO_COPY.topUp, href: "/credits" };
+  if (o.balance && price && o.usd > o.balance.usd + 1e-9) return { kind: "balance", text: STUDIO_COPY.overBalance(o.balance.text, price), action: STUDIO_COPY.topUp, href: STUDIO_KEYS_HREF };
   return null;
 }
 

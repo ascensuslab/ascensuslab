@@ -251,7 +251,7 @@ function freshDb(o: { key?: boolean; faces?: boolean; llm?: boolean } = {}) {
   check("B belt: stamped > 45 min / unstamped > 15 min are not live (the settle fails them)",
     srv.liveCarouselOf([slide("a", "c", 1, "processing", 46), slide("b", "d", 1, "pending", 16, false)], now) === null &&
     srv.liveCarouselOf([slide("b", "d", 1, "pending", 14, false)], now)?.carouselId === "d");
-  const words = 'The key "Main" was refused (HTTP 401); nothing was generated. Check it under Costs › Keys.';
+  const words = 'The key "Main" was refused (HTTP 401); nothing was generated. Check it under Settings › Keys.';
   check("B allKeyRefused: every job failed with the key's words → the words; any other → null",
     srv.allKeyRefused([{ status: "failed", error: words }, { status: "failed", error: words }]) === words &&
     srv.allKeyRefused([{ status: "failed", error: words }, { status: "queued" }]) === null &&
@@ -323,7 +323,7 @@ let starts: StartIn[] = [];
 let behaviour: Behaviour = "ok";
 let startDelay = 0;
 const READ_FAIL = "Couldn't read the photo: the reader declined (safety).";
-const KEY_WORDS = 'The key "Test key" was refused (HTTP 401); nothing was generated. Check it under Costs › Keys.';
+const KEY_WORDS = 'The key "Test key" was refused (HTTP 401); nothing was generated. Check it under Settings › Keys.';
 /** what startCarousel writes: one row per slide (the contract's), then the answer */
 function stubStart(db: FakeDb): StartCarouselFn {
   return async (_admin, userId, input) => {

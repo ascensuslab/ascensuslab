@@ -35,10 +35,10 @@ anything ONLY TRENDING HUB is still there but any content no". Like Atlas Cloud'
   person, `teams` their live seats on other accounts (each named by that account's self row), `current` the account acted for;
   one more read beside the account's rows (+ the teams' names when not already read). A SEAT's role is its row's in the browser
   too (TM1c's browser half — the layout passes "member" for anyone acting for another account; an owner seat now reads Owner in
-  the menu and gets Costs › Members). Any failure → the individual seed, as before (in a team: still the personal row — the way
+  the menu and gets Settings › Members — Costs › Members until ST1). Any failure → the individual seed, as before (in a team: still the personal row — the way
   out).
-- **Costs › Members only in a team** (`team.mode && team.role === "owner"`): in a personal account the person is the owner of
-  themself and the box would be empty.
+- **Settings › Members only in a team** (`team.mode && team.role === "owner"`; on Costs until ST1, 2026-11-05 — `docs/SETTINGS.md`):
+  in a personal account the person is the owner of themself and the box would be empty.
 - **Accepted:** a person acting in a team whose team account is switched off (or whose seat is removed) is refused by
   `requireActiveUser` before the switch route runs — they cannot switch back to personal themselves; a REMOVED seat never gets
   there (EM1 follow-up: `removeMember` moves a person acting for the team back to their personal account), and for a team switched
@@ -49,13 +49,20 @@ anything ONLY TRENDING HUB is still there but any content no". Like Atlas Cloud'
   user, made by the owner, whose `profiles.account_id` is the owner's id (an owner's `account_id` is their own id).
 - **Roles:** Owner + Member (`account_members.role`). **TM1c (2026-11-04 evening): a seat's role is its members row's** — `requireActiveUser`,
   the MCP token and the browser's team seed read it, so an owner SEAT (Daniel's `daniel`, Adam's `adam` once flipped by SQL) is an owner
-  everywhere: the Members box, the keys' writes, no cap; the box cannot cap an owner seat (`ownerFixed`) — EM2 (2026-11-05): it can
+  everywhere: the Members box, the keys' writes (ST1, 2026-11-05: for real — see the keys below), no cap; the box cannot cap an owner seat (`ownerFixed`) — EM2 (2026-11-05): it can
   REMOVE one (not the account's self row, not your own), and Add to the team can seat an owner; a seat's role is otherwise changed by SQL
   on Daniel's word. An owner manages the members and the **keys** (Fable, 2026-11-04:
   `/api/account/keys`' POST / PATCH / DELETE answer a member 403 "Only the owner manages the account's keys."; the MCP's
   add_key / rename_key / activate_key / remove_key refuse a member's token in the same words; GET, the balances, list_keys
-  and key_balance stay readable — a member's runs bill the active key). Billing and settings by role: TM2 / TM3. Members do
-  everything else on the account's data.
+  and key_balance stay readable — a member's runs bill the active key). **ST1 (2026-11-05 — Daniel, a member seat: "i should
+  not be able as a member add keys to team"):** `team.ts isMemberActor(who)` = `who.role === "member"` — the SEAT's role alone
+  (before it, anyone acting in another account counted as a member: since TM1e the team is its own account nobody signs in as,
+  so even an owner seat could not add the team's keys); an owner seat in a team manages the team's keys, a person with no role is
+  the owner of their own account. **The Keys box for a member** (Settings › Keys, `/settings#keys`): the keys listed as the owner
+  sees them (name, `····last4`, which is active — the switch drawn, disabled — the balance and its ↻), NO "+ Add key", NO switch,
+  NO ✎ rename, NO ✕ delete; one line "Only the owner manages the account's keys." under the title; the key dialog
+  (`ProviderKeyPanel`) shows a member the active key + that line + "See the keys in Settings", never the add form
+  (`docs/SETTINGS.md`). Billing and settings by role: TM2 / TM3. Members do everything else on the account's data.
 - **One seat per person** (`account_members.member_user_id` is unique) — **TM1e: the switcher** moves the person between their
   personal account and that team ("Personal and team" above).
 - **Migration:** `supabase/phase-by-team-accounts.sql` — **APPLIED on production 2026-11-04 16:57Z** (rollback beside it — the table and the columns are kept). It adds
@@ -85,7 +92,7 @@ The browser: RLS lets a member read the account's rows; the layout seeds the acc
 the Realtime filters `user_id=eq.<account>`) and the team (`useTeam()`: mode, role, account, person, people).
 
 **Team mode** = the account has ≥ 2 live people (`team.ts teamMode`) — OR, since 2026-11-05, the person acts in another account, i.e. a TEAM account (`readTeamSeed`: a team with one seat is still a team — Daniel removed the only other seat and the Members box, the team line and the TEAM tag hid). Only then does anything team-shaped show: the account
-menu's "<person> · <account>" + the role; Saved's "Saved by X"; Costs › Members (TM1e). An individual account looks exactly as Since 2026-11-05 a small **TEAM** pill follows the line while the person acts in a team (`teamLineOf` → `tag`; Daniel: "Ascensus Lab [TEAM]").
+menu's "<person> · <account>" + the role; Saved's "Saved by X"; Settings › Members (TM1e; Costs › Members until ST1). An individual account looks exactly as Since 2026-11-05 a small **TEAM** pill follows the line while the person acts in a team (`teamLineOf` → `tag`; Daniel: "Ascensus Lab [TEAM]").
 before — plus, for a person who holds a seat on a team, the menu's switch row (TM1e).
 
 ## The cap
@@ -98,7 +105,8 @@ is checked only where a run is CREATED (a long batch started under it may pass i
 "Costs by person"); `/api/models/run` checks it with no estimate (only "used up" — the core prices the run after).
 
 ## The Members page
-Costs › **Members** (`/credits#members`, owners only — TM1e: and only in a team, never in a personal account): the list (name, login,
+Settings › **Members** (`/settings#members` — `/credits#members` until ST1, 2026-11-05; owners only — TM1e: and only in a team, never
+in a personal account): the list (name, login,
 role, today's spend, the cap, added on), **Add to the team** (EM1 → EM2 → EM3, 2026-11-05 — it seats a login that ALREADY exists),
 **Set cap** (a live member), **Remove** (EM2: every live seat, owner or member — not the account's own self row, not your own). Routes
 `GET / POST / PATCH / DELETE /api/account/members` (a member gets 403 in words). Logins are made INTERNALLY — "Making a login" below.
@@ -236,9 +244,10 @@ i wanna try resend" → "yes it works, please make the emails look nicer in them
 `Saved by | Daniel · 4 Nov`. A "Saved by" filter is TM2.
 
 ## The walk's two seats (Fable — the RLS cannot be tested offline)
-1. As the **owner**: Costs › Members shows "Owner" and (in a team) Add to the team (EM3); a test member made internally (cap $1); the account
+1. As the **owner**: Settings › Members shows "Owner" and (in a team) Add to the team (EM3); Settings › Keys has "+ Add key"; a test member made internally (cap $1); the account
    menu then reads the team line; Saved / Characters / History / Feed look as before.
 2. As the **member** (a fresh window): `/login` with the username; the account menu "<member> · <owner>" + Member; Characters
    lists the owner's characters; Saved shows the owner's folders, the opened item "Saved by <owner> · <day>"; save one →
-   the owner sees "Saved by <member>"; Costs has no Members box; `GET /api/account/members` → 403; a paid run over the cap
+   the owner sees "Saved by <member>"; Settings has no Members box and its Keys box reads only (no Add / switch / rename / delete, "Only
+   the owner manages the account's keys."); `GET /api/account/members` → 403; a paid run over the cap
    → 402 in words (the dry run still answers). Then the owner removes the member (their next request lands in their personal account; the team is gone from their menu).

@@ -619,11 +619,12 @@ check("K Run's label follows the state: Run → Running → Run again; the toolt
 
 // ── L ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 section("L the refused blocks");
-check("L over the balance → its words + Top up on Costs; no key → Connect it on Costs; enough → none", [
+// ST1 REPIN (2026-11-05): the keys and the balance moved to Settings › Keys — "Top up on Settings" / "Connect it on Settings" → /settings#keys (was Costs, /credits)
+check("L over the balance → its words + Top up on Settings; no key → Connect it on Settings; enough → none", [
   SV.refusalOf(WAN, { hasKey: true, balance: { usd: 0.41, text: "$0.41" }, usd: 0.8568 }), SV.refusalOf(SD, { hasKey: false, balance: null, usd: 4.5 }), SV.refusalOf(WAN, { hasKey: true, balance: { usd: 5, text: "$5.00" }, usd: 0.86 }),
 ], [
-  { kind: "balance", text: "More than the $0.41 left on your key. This run needs ≈ $0.86.", phone: "More than the $0.41 left on your key.", action: "Top up on Costs", href: "/credits" },
-  { kind: "nokey", text: "No key for Seedance 2.5 yet. Runs are paid on your own key.", phone: "No key for Seedance 2.5 yet. Runs are paid on your own key.", action: "Connect it on Costs", href: "/credits" },
+  { kind: "balance", text: "More than the $0.41 left on your key. This run needs ≈ $0.86.", phone: "More than the $0.41 left on your key.", action: "Top up on Settings", href: "/settings#keys" },
+  { kind: "nokey", text: "No key for Seedance 2.5 yet. Runs are paid on your own key.", phone: "No key for Seedance 2.5 yet. Runs are paid on your own key.", action: "Connect it on Settings", href: "/settings#keys" },
   null,
 ]);
 
@@ -2288,9 +2289,9 @@ section("SR2 Wan 3.0's inputs: her pictures open, the numbering, the payload, th
     { kind: "running", text: "Sent as it reads · run 7a1f · only Wan 3.0 Prime is paid; the prepared run is cancelled", href: `/history/${RUN2}` },
     "/workflows/builtin:video", "Video · Wan 3.0 Prime, in Workflows", [SV.WORKFLOW_NAMES.wan, SV.WORKFLOW_NAMES.seedance],
   ]);
-  check("SR2 the refused block names the model, never the provider (BRIEF decision 13): an LLM key missing → \"No key for Wan 3.0 Prime yet…\" · Connect it on Costs (Carousel keeps the provider's words)", [
+  check("SR2 the refused block names the model, never the provider (BRIEF decision 13): an LLM key missing → \"No key for Wan 3.0 Prime yet…\" · Connect it on Settings (Carousel keeps the provider's words)", [
     SV.refusalOf(WAN, { hasKey: true, balance: null, usd: 0.86, missing: ["openrouter"], modelNamed: true }), SV.refusalOf(WAN, { hasKey: true, balance: null, usd: 0.86, missing: ["openrouter"] })?.text,
-  ], [{ kind: "nokey", text: "No key for Wan 3.0 Prime yet. Runs are paid on your own key.", phone: "No key for Wan 3.0 Prime yet. Runs are paid on your own key.", action: "Connect it on Costs", href: "/credits" }, "No OpenRouter key yet. Runs are paid on your own key."]);
+  ], [{ kind: "nokey", text: "No key for Wan 3.0 Prime yet. Runs are paid on your own key.", phone: "No key for Wan 3.0 Prime yet. Runs are paid on your own key.", action: "Connect it on Settings", href: "/settings#keys" }, "No OpenRouter key yet. Runs are paid on your own key."]);
   // the clip over 14 s (CHANGES §3.2): trimmed as a copy, the stage's range, Length Auto · 14 s, ≈ $0.86
   const long = SV.clipLinesOf(WAN, clip(42));
   check("SR2 a clip over 14 s: the ink line \"…trimmed to its first 14 s, as a copy…\", the 2 px bar to 14 / 42, the stage's \"0:42 · uses 0:00–0:14\", Length Auto · 14 s, ≈ $0.86; 12 s: \"All 12 s go in…\" (mute)", [
@@ -2372,11 +2373,11 @@ section("SR2 Wan 3.0's inputs: her pictures open, the numbering, the payload, th
   {
     const IVf = await import("@/components/studio/imageView");
     const CVf = await import("@/components/studio/carouselView");
-    const nk = (label: string) => ({ kind: "nokey", text: `No key for ${label} yet. Runs are paid on your own key.`, phone: `No key for ${label} yet. Runs are paid on your own key.`, action: "Connect it on Costs", href: "/credits" });
+    const nk = (label: string) => ({ kind: "nokey", text: `No key for ${label} yet. Runs are paid on your own key.`, phone: `No key for ${label} yet. Runs are paid on your own key.`, action: "Connect it on Settings", href: "/settings#keys" });
     check("SR2 follow-up: a missing key names the model, never the provider — Image's Qwen 2.1 (the GPU key or the writer's), an edit model (Nano Banana 2), Carousel (Nano Banana 2); none missing → none", [
       SV.modelKeyRefusal("Qwen 2.1", ["runpod"]), SV.modelKeyRefusal("Qwen 2.1", ["openrouter"])?.text, IVf.editRefusalOf("Nano Banana 2", { hasKey: true, balance: null, usd: 0.03, missing: ["openrouter"] }),
       SV.refusalOf({ label: CVf.CAROUSEL_COPY.model } as never, { hasKey: true, balance: null, usd: 0.23, missing: ["openrouter"], modelNamed: true }), SV.modelKeyRefusal("Qwen 2.1", []),
-    ], [nk("Qwen 2.1"), nk("Qwen 2.1").text, { kind: "nokey", text: nk("Nano Banana 2").text, action: "Connect it on Costs", href: "/credits" }, nk("Nano Banana 2"), null]);
+    ], [nk("Qwen 2.1"), nk("Qwen 2.1").text, { kind: "nokey", text: nk("Nano Banana 2").text, action: "Connect it on Settings", href: "/settings#keys" }, nk("Nano Banana 2"), null]);
     check("SR2 follow-up: RULE-actions — no \"…\" on a Studio label (`Pick`, `Library`, Image's Clothing `Pick`, Carousel's `Pick`, the slot's +N words); the files call no provider-named refusal", [
       SV.STUDIO_COPY.pickClip, SV.STUDIO_COPY.library, SV.STUDIO_COPY.moreLabel(0), IVf.IMAGE_COPY.clothingModes.pick, CVf.CAROUSEL_COPY.pick,
       ["ImageMode.tsx", "CarouselMode.tsx", "imageView.ts", "carouselView.ts"].some((f) => /providerKeyRefusal\(/.test(readFileSync(`src/components/studio/${f}`, "utf8"))),

@@ -305,9 +305,12 @@ export function memberRefusalOf(message: string): { status: 400 | 403 | 409; err
   }
 }
 
-/** a MEMBER acting (the keys' writes refuse them): the role says member, or the person is not the account */
+/** a MEMBER acting (the keys' writes refuse them): the seat's ROLE alone (ST1, 2026-11-05 — TM1c's seat role: an owner seat in a
+ *  team is an owner and manages the team's keys; a person with no role is the owner of their own account). Before ST1 any person
+ *  acting in another account counted as a member — since TM1e the team is its own account nobody signs in as, so even an owner
+ *  seat could not add the team's keys. The extra fields stay accepted (the callers hand in the whole user / MCP ctx). */
 export const isMemberActor = (who: { role?: TeamRole | null; actorId?: string | null; id?: string; userId?: string } | null | undefined): boolean =>
-  !!who && (who.role === "member" || (!!who.actorId && who.actorId !== (who.id ?? who.userId)));
+  !!who && who.role === "member";
 
 /** TM1e: the account menu's switch rows — one per workspace OTHER than the current one: in personal, each team
  *  ("Ascensus Lab · team", `to` = the team's id); in a team, the person's own account ("Daniel · personal", `to` =

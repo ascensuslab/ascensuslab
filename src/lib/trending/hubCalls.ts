@@ -41,13 +41,13 @@ const ID_FIELDS = ["id", "typeId", "model", "market"] as const;
 /** the route's 400 */
 export const HUB_CALL_REFUSED = "Not a Trend Hub call this app makes.";
 
-/** The person has no live connection (none yet, or it was revoked / expired): 428 { error, code } — the UI turns "Costs"
- *  into the link to /credits#hub. */
+/** The person has no live connection (none yet, or it was revoked / expired): 428 { error, code } — the UI turns "Settings"
+ *  into the link to /settings#hub (ST1, 2026-11-05: the box moved from Costs to Settings). */
 export const HUB_NO_CONNECTION = {
   code: "no_hub_connection",
-  error: "Connect your CRM account on Costs to edit Trend Hub.",
-  /** the link the words' "Costs" points at (the box on Costs carries the id "hub") */
-  href: "/credits#hub",
+  error: "Connect your CRM account on Settings to edit Trend Hub.",
+  /** the link the words' "Settings" points at (the box on Settings carries the id "hub") */
+  href: "/settings#hub",
 } as const;
 
 type Obj = Record<string, unknown>;

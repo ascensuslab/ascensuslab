@@ -295,7 +295,7 @@ TIMED_OUT job or a handler `{error}` (those fail first, no HEAD); only files und
 
 | var | meaning |
 |---|---|
-| ~~`RUNPOD_API_KEY`~~ | RETIRED 2026-10-30 (PK1, `docs/PROVIDER_KEYS.md`): each user's own RunPod key, saved in Costs › Keys |
+| ~~`RUNPOD_API_KEY`~~ | RETIRED 2026-10-30 (PK1, `docs/PROVIDER_KEYS.md`): each user's own RunPod key, saved in Settings › Keys |
 | ~~`RUNPOD_SWAP_ENDPOINT`~~ | RETIRED 2026-10-30: the user's own endpoint id, saved with that key (`provider_keys.extra.endpoints["qwen21-bfs"]`) |
 | `RUNPOD_WEBHOOK_TOKEN` | the shared secret in the webhook URL; unset → no webhook (poll / reconcile settle) |
 | `ATLAS_WEBHOOK_BASE_URL` | (existing) the app's public https base; the RunPod webhook URL is built on it too |

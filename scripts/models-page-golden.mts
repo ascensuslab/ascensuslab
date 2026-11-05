@@ -204,7 +204,7 @@ const noop = () => {};
 
 // ── C · the run column ───────────────────────────────────────────────────────────────────────────────────────────────
 // PV1 (2026-10-30): the missing key named (whose key to add — runSheetView.noProviderKey's words for Atlas Cloud)
-const KEY_WORDS = "No Atlas Cloud key saved · add one in Costs › Keys";
+const KEY_WORDS = "No Atlas Cloud key saved · add one in Settings › Keys";
 {
   check("blocked: nothing picked, no key", view.blockedReasons({ picked: false, missing: [], keySaved: false }), ["Pick a model", KEY_WORDS]);
   check("blocked: the design's order", view.blockedReasons({ picked: true, missing: ["Prompt", "Images"], keySaved: false }), ["Fill in Prompt, Images", KEY_WORDS]);
@@ -967,7 +967,7 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
     [`≈ ${view.fmtCost(want)} a call · on your OpenRouter key`, true, "free · on your OpenRouter key"]);
   check("K5 llmBlockedReasons: Fill in · Uploading · No OpenRouter key saved (null = not known, not blocked)",
     [lv.llmBlockedReasons({ missing: ["User"], uploading: true, keySaved: false }), lv.llmBlockedReasons({ missing: [], keySaved: null })],
-    [["Fill in User", "Uploading · Run once it’s up", "No OpenRouter key saved · add one in Costs › Keys"], []]);
+    [["Fill in User", "Uploading · Run once it’s up", "No OpenRouter key saved · add one in Settings › Keys"], []]);
   // the one-step definition (oneStep.ts llmDefinition) and the form's inputs through the run's value check
   const def = one.llmDefinition(GEM, gemF);
   check("K5 llmDefinition: the model's name, every page field an input, one LLM step on the model (each field by reference), text + json out",
@@ -990,8 +990,8 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   check("K5 llmTryOf: a done run — text, the parsed JSON, the tokens, the step's cost, the finish; its run id; a picture it read as the preview",
     [t.key, t.kind, t.state, t.text, t.json, t.tokens, t.usd, t.finish, t.runId, t.preview, t.error], [RID, "text", "done", "{\"ok\":true}", { ok: true }, { in: 1210, out: 14 }, 0.0042, "stop", RID, `${S}/uploads/${USER}/a.jpg`, null]);
   const tr = lv.llmTryOf({ ...run, status: "running", finished_at: null }, null);
-  const tf = lv.llmTryOf({ ...run, status: "failed" }, { ...step, status: "failed", error: "No OpenRouter key on this account — add one in Costs › Keys.", outputs: null });
-  check("K5 llmTryOf: running (no text yet) · failed (the step's words)", [tr.state, tr.text, tf.state, tf.error], ["running", null, "failed", "No OpenRouter key on this account — add one in Costs › Keys."]);
+  const tf = lv.llmTryOf({ ...run, status: "failed" }, { ...step, status: "failed", error: "No OpenRouter key on this account — add one in Settings › Keys.", outputs: null });
+  check("K5 llmTryOf: running (no text yet) · failed (the step's words)", [tr.state, tr.text, tf.state, tf.error], ["running", null, "failed", "No OpenRouter key on this account — add one in Settings › Keys."]);
   check("K5 textFacts: callView's line (finish · tokens · cost); nothing before an answer", [lv.textFacts(step), lv.textFacts(null)], ["finish stop · 1210 → 14 tokens · $0.0042", ""]);
   check("K5 stageText: the parsed JSON pretty (mono), else the text as it came", [lv.stageText(t), lv.stageText({ text: "Hello\nthere", json: null })], [{ body: "{\n  \"ok\": true\n}", mono: true }, { body: "Hello\nthere", mono: false }]);
   const st = render("TextStage done", el(TextStage, { t, facts: lv.textFacts(step), copied: false, onCopy: noop }));
@@ -1219,7 +1219,7 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
       .replace(/<span class="pg-(?:prov|cprov)"[^>]*>[^<]*<\/span>/g, "<span>")
       .replace(/<(button|div|label|span)( [^>]*)? data-provider="[a-z]+"[^>]*>[\s\S]*?<\/\1>/g, "<x>")
       .replace(/ data-provider="[a-z]+"/g, "")
-      .replace(/No (?:Atlas Cloud|OpenRouter|RunPod) key saved · add one in Costs › Keys/g, "")
+      .replace(/No (?:Atlas Cloud|OpenRouter|RunPod) key saved · add one in Settings › Keys/g, "")
       // the engine's missing-key sentence (PK1 — providers.ts noKeysText), as a failed run's words show it
       .replace(NO_KEYS_TEXT_RE, "")
       // the key the run is paid on, named (the cost note — PV1: "your Atlas Cloud key"; "Atlas key" before)
@@ -1244,7 +1244,7 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   // missing key's words are the strings that may name one; the names themselves come from src/lib/providers.ts
   check("the strings never name a provider but as data (\"Atlas key\" is the key's name — Daniel 2026-10-07; PV1: the ids, the missing key's words)",
     [...code.matchAll(/["'`][^"'`\n]*(?:atlas|openrouter|runpod)[^"'`\n]*["'`]/gi)].map((m) => m[0]).filter((s) =>
-      !/^["'`]atlas:/.test(s) && !/Atlas (?:Cloud )?key/.test(s) && !/^["'`]@\//.test(s) && !/^["'`](?:atlas|openrouter|runpod)["'`]$/.test(s) && !/^["'`]No (?:Atlas Cloud|OpenRouter) key saved · add one in Costs › Keys["'`]$/.test(s) && !/^["'`]on your OpenRouter key["'`]$/.test(s) && !/src\/lib\/workflows\/runpod\.json/.test(s)), []);
+      !/^["'`]atlas:/.test(s) && !/Atlas (?:Cloud )?key/.test(s) && !/^["'`]@\//.test(s) && !/^["'`](?:atlas|openrouter|runpod)["'`]$/.test(s) && !/^["'`]No (?:Atlas Cloud|OpenRouter) key saved · add one in Settings › Keys["'`]$/.test(s) && !/^["'`]on your OpenRouter key["'`]$/.test(s) && !/src\/lib\/workflows\/runpod\.json/.test(s)), []);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

@@ -17,6 +17,9 @@
 // `data-switch-to` = the team's id / "personal"); none for a solo person. A click → POST /api/account/switch → on ok a full
 // reload to /feed (window.location.assign — the keys, the Realtime filters and the team are seeded again by the layout; never
 // re-seeded in place); a refusal → a toast in its words. Desktop and phone: the same markup (MenuBody).
+// ST1 (2026-11-05 — Costs splits into Costs and Settings, docs/SETTINGS.md): the rows read Costs (→ /credits, the spend) ·
+// Settings (→ /settings — the keys, the connectors, the team; `data-menu-settings`) · Connect (→ /settings#connect, the Claude
+// connector box moved with Settings) · Sign out; "This week" stays → /credits; the key row stays the dialog.
 
 import { useEffect, useRef, useState, type Ref } from "react";
 import Link from "next/link";
@@ -41,6 +44,8 @@ export const MENU_COPY = {
   keyLabel: "Atlas key",
   noKey: "not saved",
   costs: "Costs",
+  /** ST1: the keys, the connectors, the team */
+  settings: "Settings",
   library: "Library",
   buyCredits: "Buy credits",
   connect: "Connect",
@@ -169,7 +174,10 @@ function MenuBody({ name, email, team = null, switches = [], onSwitch, switching
         <Link href="/credits" onClick={onClose}>
           {usd ? MENU_COPY.costs : MENU_COPY.buyCredits}
         </Link>
-        <Link href="/credits#connect" onClick={onClose}>
+        <Link href="/settings" onClick={onClose} data-menu-settings>
+          {MENU_COPY.settings}
+        </Link>
+        <Link href="/settings#connect" onClick={onClose}>
           {MENU_COPY.connect}
         </Link>
         <button type="button" className="dim" onClick={onSignOut}>

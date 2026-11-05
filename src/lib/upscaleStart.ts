@@ -354,7 +354,7 @@ export async function startUpscaleJob(
     if (!sub.ok) {
       throw new Error(
         sub.httpStatus === 401 || sub.httpStatus === 403
-          ? `The key "${keyInfo.name}" was refused (HTTP ${sub.httpStatus}); nothing was generated. Check it under Costs › Keys.`
+          ? `The key "${keyInfo.name}" was refused (HTTP ${sub.httpStatus}); nothing was generated. Check it under Settings › Keys.`
           : sub.error,
       );
     }

@@ -3,6 +3,15 @@
 *Applied 2026-07-07 (the ×100 rescale). Everything here is DB-tunable from the Supabase dashboard —
 no deploy needed to change a number.*
 
+## Costs is the spend only (ST1, 2026-11-05)
+
+Daniel: "there should be like costs and setting please and settings is where everything else thats not costs". The Costs page
+(`/credits`, `src/components/costs/CostsNext.tsx`, desktop and phone) shows the SPEND only: the title + Week ∣ Month, the stats
+(what the range cost per provider, what is left on the Atlas key, one Wan video), By day, By workflow / By character, Download
+CSV (and the dev-only credits view). The boxes it carried moved, unchanged, to **Settings** (`/settings` — `docs/SETTINGS.md`):
+Keys (`/settings#keys`), the Claude connector (`/settings#connect`), Trend Hub (`/settings#hub`) and Members (`/settings#members`).
+The account menu: "This week" and Costs → `/credits`; Settings → `/settings`; Connect → `/settings#connect`.
+
 ## The anchor
 
 **1 credit ≈ $0.000264 of GPU cost.** Derivation: a worst-case generation runs 60s on a GPU billed at
@@ -27,7 +36,7 @@ Anthropic key since. The old rows stay in `outfit_picks` (not shown).
 **App spend — the LLM calls and the GPU swap, and their daily cap (Spend caps H2, 2026-10-24) — RETIRED 2026-10-30
 (PK1, `docs/PROVIDER_KEYS.md`).** Daniel: "make runpod/atlas/openrouter all be through private keys … any user can add
 their own keys" — with no app fallback. Every paid call now runs on the acting user's own key (Atlas Cloud · OpenRouter ·
-RunPod, saved in Costs › Keys), so the app spends nothing: H2's per-user daily cap on the app's keys
+RunPod, saved in Settings › Keys — Costs › Keys until ST1), so the app spends nothing: H2's per-user daily cap on the app's keys
 (`profiles.app_daily_cap_usd`, `src/lib/appSpend.ts`) has nothing left to count and its code is gone (the column and the
 phase-aw / phase-bo SQL objects stay, unused). Costs shows the week's money per provider ("$94.99 Atlas Cloud · $3.84
 OpenRouter · $1.20 RunPod"); the header chip says "on your keys".
@@ -78,7 +87,7 @@ Packs live in the `credit_packs` table — edit price/credits/active there.
 - **All writes are server-side** (service role); the browser only reads its own balance under RLS.
 - **The member cap (TM1, 2026-11-04 — docs/TEAM.md).** A team account's paid runs go on the account's own keys (the
   owner's — `provider_keys` stay the account's). The owner gives each MEMBER a daily cap in USD (`account_members.
-  daily_cap_usd`, default $25, 0 – 1,000; the Members box on Costs); owners are never capped. One helper decides
+  daily_cap_usd`, default $25, 0 – 1,000; the Members box on Settings, `/settings#members` — on Costs until ST1); owners are never capped. One helper decides
   (`src/lib/memberCap.ts`): today's (UTC) spend of what the person started — the account's `generations` rows of today
   with `started_by` = them, made by one of their MCP tokens, or made by a step of one of their runs (`workflow_runs.
   started_by`), each row once, by the guard's own money rules (`rowSpendUsd`), + those runs' LLM steps' own `usd` — against

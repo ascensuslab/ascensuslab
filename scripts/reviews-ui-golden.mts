@@ -14,10 +14,10 @@
 //   E  the decision moves as drawn: an item renders in the column of its mark; a cleared mark → back in the first
 //   F  the zero rule on the primary (the counts' labels), the phone's segments ("To mark 5 · Approved 10 · Rejected 1")
 //   P  R2 the board page /reviews: "Reviews" + the meta + the filters, the four columns, the cards → /reviews/<id>; no
-//      Thread, no switch, no Connect button; the empty board ("No reviews yet" + Connect → /credits#connect); the phone's
+//      Thread, no switch, no Connect button; the empty board ("No reviews yet" + Connect → /settings#connect — ST1); the phone's
 //      sections by state (no title row — the pushed strip carries it); the module exports no Thread / threadEntries
 //   V  R2 the opened review: Back, "Reviews" and Esc go to /reviews (no /agent left in the page's source)
-//   K  R2 the Claude connector box (Costs): the title + Connected / Off, the four sections (Connector URL · How to
+//   K  R2 the Claude connector box (Settings since ST1; Costs before): the title + Connected / Off, the four sections (Connector URL · How to
 //      connect · Safety · Status) as the panel had them, the masked URL + New token, the switch, the cap, Revoke; no
 //      token → Create connector URL; not set up → the words; the anchor id "connect"
 // (the A1 sections B / G — the thread's cards and the thread — and R1's R went with the Agent tab's Thread)
@@ -228,9 +228,10 @@ check("A ids set in mono in text (fde5, fde5/c-005, rv_3c1a; not 'cafe' / '2026'
     !/role="tablist"|ag-switch|ag-thread|data-connect|ag-status/.test(d) && !/\bThread\b/.test(t) && !/href="\/agent/.test(d));
   const empty = html(h(ReviewsView, { reviews: [], names, phone: false }));
   const link = empty.match(/<a [^>]*data-connect-link[^>]*>[\s\S]*?<\/a>/)?.[0] ?? "";
-  check("P the empty board: \"No reviews yet\" + the line + Connect → /credits#connect (the box on Costs); no filters",
+  // ST1 REPIN (2026-11-05): the Claude connector box moved to Settings — Connect → /settings#connect (was /credits#connect)
+  check("P the empty board: \"No reviews yet\" + the line + Connect → /settings#connect (the box on Settings); no filters",
     /<h2>No reviews yet<\/h2><p>Connect Claude, then ask in your chat\. What it wants you to look at lands here as a review\.<\/p>/.test(empty) &&
-    /href="\/credits#connect"/.test(link) && /<span class="lbl">Connect<\/span>/.test(link) && !/data-filter/.test(empty) && /0 reviews/.test(plain(empty)), empty.slice(0, 500));
+    /href="\/settings#connect"/.test(link) && /<span class="lbl">Connect<\/span>/.test(link) && !/data-filter/.test(empty) && /0 reviews/.test(plain(empty)), empty.slice(0, 500));
   check("P not read yet: the title row only (no board, no empty words); a failed read shows its words",
     !/ag-board|data-empty/.test(html(h(ReviewsView, { reviews: null, names, phone: false }))) &&
     /<p>Could not read the reviews<\/p>/.test(html(h(ReviewsView, { reviews: null, names, phone: false, error: "Could not read the reviews" }))));
@@ -249,13 +250,13 @@ check("A ids set in mono in text (fde5, fde5/c-005, rv_3c1a; not 'cafe' / '2026'
 {
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../src/components/reviews/ReviewPage.tsx", import.meta.url), "utf8");
-  check("V the URLs: REVIEWS_HREF /reviews, reviewHref → /reviews/<id>, CONNECT_HREF /credits#connect",
-    named<string>(CardsMod, "REVIEWS_HREF") === "/reviews" && named<(r: Any) => string>(CardsMod, "reviewHref")({ id: "abc" }) === "/reviews/abc" && named<string>(CardsMod, "CONNECT_HREF") === "/credits#connect");
+  check("V the URLs: REVIEWS_HREF /reviews, reviewHref → /reviews/<id>, CONNECT_HREF /settings#connect (ST1 REPIN)",
+    named<string>(CardsMod, "REVIEWS_HREF") === "/reviews" && named<(r: Any) => string>(CardsMod, "reviewHref")({ id: "abc" }) === "/reviews/abc" && named<string>(CardsMod, "CONNECT_HREF") === "/settings#connect");
   check("V the review page: Back, the \"Reviews\" crumb, \"No such review\" and Esc all go to REVIEWS_HREF; no /agent left; no ?from=thread",
     !/\/agent/.test(src.replace(/^\s*\/\/.*$/gm, "")) && !/from"?\)? === "thread"/.test(src) && /const backHref = REVIEWS_HREF;/.test(src) && (src.match(/href=\{REVIEWS_HREF\}/g) ?? []).length === 2 && /router\.push\(backHref\)/.test(src));
 }
 
-// ── K. R2: the Claude connector box on Costs ─────────────────────────────────────────────────────────────────────────
+// ── K. R2: the Claude connector box (on Settings since ST1, 2026-11-05) ─────────────────────────────────────────────────────────────────────
 {
   const tok = (over: Any = {}): Any => ({ id: "t1", name: "Claude", hint: "rs_ab12…wxyz", createdAt: "2026-10-02T10:00:00.000Z", lastUsedAt: null, dailyUsdCap: 5, maxInFlight: 3, paused: false, spentTodayUsd: 1.2, ...over });
   const box = (st: Any, notSetUp: string | null = null) => html(h(ConnectBoxView, { st, notSetUp, take: () => {} }));
@@ -278,7 +279,7 @@ check("A ids set in mono in text (fde5, fde5/c-005, rv_3c1a; not 'cafe' / '2026'
   check("K no token: no state word, \"No connector yet…\" + Create connector URL, the switch and the cap disabled",
     !/data-connect-word/.test(none) && /No connector yet\. Make one, then add it to Claude\./.test(plain(none)) && /data-agent-create="true">Create connector URL</.test(none) && /disabled="" data-agent-switch/.test(none));
   check("K not read yet: Loading…; not set up: the route's words", /Loading…/.test(plain(box(null))) && /data-agent-not-set-up="true">Run phase-ak first\.</.test(box({ tokens: [], inFlight: 0 }, "Run phase-ak first.")));
-  check("K the anchor: the box carries id \"connect\" (/credits#connect); ConnectBox + useConnection exported; no ConnectButton",
+  check("K the anchor: the box carries id \"connect\" (/settings#connect); ConnectBox + useConnection exported; no ConnectButton",
     named<string>(ConnMod, "CONNECT_ANCHOR") === "connect" && typeof named(ConnMod, "ConnectBox") === "function" && typeof named(ConnMod, "useConnection") === "function" && !("ConnectButton" in (ConnMod as Any)));
 }
 

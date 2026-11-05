@@ -21,8 +21,9 @@
 //   J  markTrend (POST /api/trending/mark): connected → done / undone / doneModel with the character's agency name (our mark
 //      written as today; the stored row written ahead of the webhook in store mode); not connected → today's path, no hub
 //      call; the connection gone meanwhile → today's path; Trend Hub's refusal → its words
-//   K  the Costs box (HubConnectBox.tsx): the three states, the three notices, desktop + phone, the Connect link, Disconnect,
-//      the sentence, not configured; readHubNotice; CostsNext mounts it under the Claude connector in both layouts
+//   K  the Settings box (HubConnectBox.tsx — ST1, 2026-11-05: on Costs before): the three states, the three notices, desktop +
+//      phone, the Connect link, Disconnect, the sentence, not configured; readHubNotice; SettingsPage mounts it under the
+//      Claude connector in both layouts (CostsNext no more)
 //   L  the 428 words (trendingModel.ts / useCopyData.ts) and the routes / the migration as written
 //   npm run hub:golden        exit 0 = all passed; otherwise the failures, exit 1
 
@@ -193,14 +194,15 @@ const leaks = (v: unknown): string[] => {
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 // E. the return path
 {
-  const D = "/credits#hub";
-  check("E a same-origin path is kept", O.safeReturnTo("/credits#hub") === "/credits#hub" && O.safeReturnTo("/trending?view=types") === "/trending?view=types");
+  // ST1 REPIN (2026-11-05): the box moved to Settings — the default return path is /settings#hub (was /credits#hub)
+  const D = "/settings#hub";
+  check("E a same-origin path is kept", O.safeReturnTo("/settings#hub") === "/settings#hub" && O.safeReturnTo("/credits#hub") === "/credits#hub" && O.safeReturnTo("/trending?view=types") === "/trending?view=types");
   const bad = ["//evil.example", "https://evil.example/x", "", "/\\evil.example", "/\t/evil.example", "/x\ny", "credits", "javascript:alert(1)", `/${"a".repeat(600)}`];
-  check("E //evil, https://…, /\\evil, a tab / newline, no leading /, javascript:, > 512 → the default /credits#hub", bad.every((b) => O.safeReturnTo(b) === D) && O.safeReturnTo(null) === D && O.safeReturnTo(42) === D,
+  check("E //evil, https://…, /\\evil, a tab / newline, no leading /, javascript:, > 512 → the default /settings#hub", bad.every((b) => O.safeReturnTo(b) === D) && O.safeReturnTo(null) === D && O.safeReturnTo(42) === D,
     bad.map((b) => O.safeReturnTo(b)));
   check("E noticePath: ?hub= goes before the #fragment, an existing query kept, an old hub= replaced",
-    O.noticePath("/credits#hub", "connected") === "/credits?hub=connected#hub" && O.noticePath("/x?a=1", "denied") === "/x?a=1&hub=denied" &&
-    O.noticePath("/credits?hub=failed#hub", "connected") === "/credits?hub=connected#hub" && O.noticePath("//evil", "failed") === "/credits?hub=failed#hub");
+    O.noticePath("/settings#hub", "connected") === "/settings?hub=connected#hub" && O.noticePath("/x?a=1", "denied") === "/x?a=1&hub=denied" &&
+    O.noticePath("/settings?hub=failed#hub", "connected") === "/settings?hub=connected#hub" && O.noticePath("//evil", "failed") === "/settings?hub=failed#hub");
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -408,7 +410,7 @@ const rotating: Route = (r) => {
     /invalid_grant/.test(row.last_error ?? "") && leaks(row.last_error).length === 0 && hubCalls().length === 0, { row: row.last_error });
   const viaRoute = await Hub.hubCall(admin, UID, { path: "/api/trends", method: "POST", body: { action: "done", id: "x" } }, { store: st, now, sleep, origin: ORIGIN, log: (l) => logs.push(l) });
   check("G … then hubCall answers 428 { error: the words, code: no_hub_connection } and calls nothing",
-    viaRoute.status === 428 && eq(viaRoute.data, { error: "Connect your CRM account on Costs to edit Trend Hub.", code: "no_hub_connection" }) && hubCalls().length === 0, viaRoute);
+    viaRoute.status === 428 && eq(viaRoute.data, { error: "Connect your CRM account on Settings to edit Trend Hub.", code: "no_hub_connection" }) && hubCalls().length === 0, viaRoute);
   // 400 / 401 on the token route with no error word → also revoked
   st.rows.set(UID, rowOf(tok("at", 7), tok("rt", 7), 1_000));
   crm = (r) => (r.url === `${ORIGIN}/api/mcp/oauth/token` ? json(401, {}) : json(200, {}));
@@ -694,7 +696,7 @@ const rotating: Route = (r) => {
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-// K. the Costs box
+// K. the Settings box (ST1, 2026-11-05 — on Costs before)
 const named = <T,>(m: unknown, k: string): T => {
   const o = m as Record<string, unknown>;
   return (o[k] ?? (o.default as Record<string, unknown> | undefined)?.[k]) as T;
@@ -711,10 +713,11 @@ const named = <T,>(m: unknown, k: string): T => {
   const hubOf = (st: Any, notice: Any = null) => ({ st, notice, busy: false, disconnect: () => {} });
   const LINE = "Edits you make on Trending are sent to Trend Hub under your name. Only CRM accounts with the Ascensus Lab switch can connect.";
   const none = html(h(Section, { hub: hubOf({ state: "none", configured: true }) }));
-  check("K the section: id \"hub\" (/credits#hub), the .co-keys frame, aria \"Trend Hub\", the title row",
+  check("K the section: id \"hub\" (/settings#hub), the .co-keys frame, aria \"Trend Hub\", the title row",
     /^<section id="hub" class="co-keys co-hub" aria-label="Trend Hub" data-hub-box="true">/.test(none) && /<div class="cn-head"><span class="st-ch">Trend Hub<\/span><\/div>/.test(none), none.slice(0, 300));
-  check("K Not connected: the state line + \"Connect my CRM account\" as a plain link to /api/agency/oauth/start?return=/credits%23hub + the sentence",
-    /data-hub-state="none">Not connected</.test(none) && /<a class="cn-btn pri" href="\/api\/agency\/oauth\/start\?return=\/credits%23hub" data-hub-connect="true">Connect my CRM account<\/a>/.test(none) &&
+  // ST1 REPIN: the sign-in comes back to Settings (return=/settings%23hub)
+  check("K Not connected: the state line + \"Connect my CRM account\" as a plain link to /api/agency/oauth/start?return=/settings%23hub + the sentence",
+    /data-hub-state="none">Not connected</.test(none) && /<a class="cn-btn pri" href="\/api\/agency\/oauth\/start\?return=\/settings%23hub" data-hub-connect="true">Connect my CRM account<\/a>/.test(none) &&
     plain(none).includes(LINE) && !/data-hub-disconnect/.test(none), plain(none));
   const on = html(h(Section, { hub: hubOf({ state: "connected", configured: true, connected_at: "2026-11-01T14:40:00Z", last_used_at: null }) }));
   check("K Connected: \"Connected since 1 November 2026 · as the account you signed in with\" + Disconnect (a button), no Connect",
@@ -738,10 +741,13 @@ const named = <T,>(m: unknown, k: string): T => {
   check("K readHubNotice: ?hub=connected | denied | failed read and taken off (the rest kept); an unknown value taken off, no notice",
     eq(readHubNotice("?hub=connected"), { notice: "connected", search: "" }) && eq(readHubNotice("?a=1&hub=denied"), { notice: "denied", search: "?a=1" }) &&
     eq(readHubNotice("?hub=evil"), { notice: null, search: "" }) && eq(readHubNotice("?a=1"), { notice: null, search: "?a=1" }) && COPY.notices.failed === "The connection failed — try again.");
+  // ST1 REPIN (2026-11-05): the box moved from CostsNext to SettingsPage (the same two layouts, one useHubBox() held by the page);
+  // Costs mounts it no more
+  const settings = src("src/components/settings/SettingsPage.tsx");
   const costs = src("src/components/costs/CostsNext.tsx");
-  check("K CostsNext: the box under the Claude connector in BOTH layouts, one useHubBox() held by the page",
-    /<ConnectBox \/>\s*\n\s*<HubConnectBox hub=\{hub\} \/>/.test(costs) && /<ConnectBox className="co-keys cp-keys co-connect" \/>\s*\n\s*<HubConnectBox hub=\{hub\} className="co-keys cp-keys co-hub" \/>/.test(costs) &&
-    (costs.match(/useHubBox\(\)/g) ?? []).length === 1);
+  check("K SettingsPage: the box under the Claude connector in BOTH layouts, one useHubBox() held by the page; CostsNext mounts no box",
+    /<ConnectBox \/>\s*\n\s*<HubConnectBox hub=\{hub\} \/>/.test(settings) && /<ConnectBox className="co-keys cp-keys co-connect" \/>\s*\n\s*<HubConnectBox hub=\{hub\} className="co-keys cp-keys co-hub" \/>/.test(settings) &&
+    (settings.match(/useHubBox\(\)/g) ?? []).length === 1 && !/<HubConnectBox|useHubBox\(\)|<ConnectBox/.test(costs));
   const css = src("src/components/costs/costs.css");
   check("K costs.css: the box's rules on the Hairline tokens (the refusal in --m-red), the link drawn as a button", /\.co-hub \.cn-head\{/.test(css) && /\.hub-note\.bad\{color:var\(--m-red\)\}/.test(css) && /a\.cn-btn\{display:inline-flex/.test(css));
 }
@@ -753,12 +759,13 @@ const named = <T,>(m: unknown, k: string): T => {
   const TR_COPY = named<Any>(TM, "TR_COPY");
   const hubRefusalToast = named<(e: unknown) => Any>(TM, "hubRefusalToast");
   const e428 = Object.assign(new Error(Calls.HUB_NO_CONNECTION.error), { status: 428, code: "no_hub_connection" });
-  check("L the 428 words: \"Connect your CRM account on Costs to edit Trend Hub.\" — the toast's action \"Costs\" → /credits#hub",
-    TR_COPY.hubConnect === "Connect your CRM account on Costs to edit Trend Hub." && eq(hubRefusalToast(e428), { title: TR_COPY.hubConnect, action: { label: "Costs", href: "/credits#hub" } }));
+  // ST1 REPIN (2026-11-05): the words and the toast's action point at Settings (the box moved there)
+  check("L the 428 words: \"Connect your CRM account on Settings to edit Trend Hub.\" — the toast's action \"Settings\" → /settings#hub",
+    TR_COPY.hubConnect === "Connect your CRM account on Settings to edit Trend Hub." && eq(hubRefusalToast(e428), { title: TR_COPY.hubConnect, action: { label: "Settings", href: "/settings#hub" } }));
   check("L another refusal (a 403, a 428 of another kind) → not this toast",
     hubRefusalToast(Object.assign(new Error("x"), { status: 403 })) === null && hubRefusalToast(Object.assign(new Error("x"), { status: 428, code: "no_atlas_key" })) === null && hubRefusalToast(null) === null);
   const ucd = src("src/components/trending/copy/useCopyData.ts");
-  check("L useCopyData: a refusal carries the route's `code`; toastHubRefusal toasts the words with the Costs link; markReel routes a failure through it",
+  check("L useCopyData: a refusal carries the route's `code`; toastHubRefusal toasts the words with the Settings link; markReel routes a failure through it",
     /\.\.\.\(typeof code === "string" \? \{ code \} : \{\}\)/.test(ucd) && /export function toastHubRefusal\(/.test(ucd) && /action: \{ label: t\.action\.label, run: \(\) => window\.location\.assign\(t\.action\.href\) \}/.test(ucd) && /toastHubRefusal\(e\);/.test(ucd));
   const start = src("src/app/api/agency/oauth/start/route.ts");
   const cb = src("src/app/api/agency/oauth/callback/route.ts");
@@ -767,8 +774,9 @@ const named = <T,>(m: unknown, k: string): T => {
     /requireActiveUser\(\)/.test(start) && /encryptKey\(JSON\.stringify\(\{ state: p\.state, verifier: p\.verifier, returnTo, at: Date\.now\(\), uid: user\.actorId \}\)\)/.test(start) &&
     /httpOnly: true,\s*secure: process\.env\.NODE_ENV === "production",\s*sameSite: "lax",\s*path: HUB_OAUTH_COOKIE_PATH,\s*maxAge: HUB_OAUTH_TTL_S/.test(start) &&
     O.HUB_OAUTH_COOKIE === "rs_hub_oauth" && O.HUB_OAUTH_COOKIE_PATH === "/api/agency/oauth" && O.HUB_OAUTH_TTL_S === 600);
-  check("L callback: no session → 302 /login?next=/credits; the cookie cleared on every answer (single use) and bound to the user who started; state + iss checked; the code exchanged; a pair that cannot be saved revoked; ?hub=<notice>",
-    /if \(refusal\.status === 401\) return to\("\/login\?next=\/credits"\)/.test(cb) && /maxAge: 0/.test(cb) && /if \(sealed\.uid !== user\.actorId\) return back\("failed"/.test(cb) &&
+  // ST1 REPIN: no session → /login?next=/settings (the box is on Settings); a sign-in without its cookie → /settings#hub
+  check("L callback: no session → 302 /login?next=/settings; the cookie cleared on every answer (single use) and bound to the user who started; state + iss checked; the code exchanged; a pair that cannot be saved revoked; ?hub=<notice>",
+    /if \(refusal\.status === 401\) return to\("\/login\?next=\/settings"\)/.test(cb) && /const returnTo = sealed\?\.returnTo \?\? "\/settings#hub";/.test(cb) && !/\/credits/.test(cb) && /maxAge: 0/.test(cb) && /if \(sealed\.uid !== user\.actorId\) return back\("failed"/.test(cb) &&
     /readCallbackQuery\(req\.nextUrl\.searchParams, \{ state: sealed\.state, iss: origin \}\)/.test(cb) &&
     /exchangeCode\(\{ origin, code: q\.code, verifier: sealed\.verifier \}\)/.test(cb) && /saveConnection\(/.test(cb) && /revokeToken\(\{ origin, token: tokens\.refresh/.test(cb) &&
     /NextResponse\.redirect\(`\$\{base\(req\)\}\$\{path\}`, 302\)/.test(cb));
