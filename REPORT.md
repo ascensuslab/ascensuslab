@@ -139,6 +139,11 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   switch; Daniel's CRM account is a Specialist). New edit surfaces (add by link, tags, assign, notes, account types, briefs) = **TH3**, with the features
   session, on top of the route. Open for Adam: does revoke cascade per person + client (a re-connect revokes nothing until answered). tsc 0 · lint 0 ·
   hub 104/104 · hardening 74/74 · keys 108/108 · trending:ui 275/275 · wan 7/7 · build clean · walk 15/15 (Costs 1440 light + dark, 390). Pushed dfa36e5.
+- **Features session — 2026-11-05: SR7 committed (Daniel: "commit", given in BACKEND; BACKEND committed and pushed it, the features
+  session's gates + BACKEND's build).** Bigger media: the bulk's rows 168 × 299 clips and 76 × 101 tiles (about two rows at 1440 × 900);
+  the Video stage's clip fills the stage's height (412 × 732 at 1440 × 900; the pair 300 × 533 there, more on a wider window; `data-below`
+  keeps the running line / the actions in view); the phone unchanged; CSS + one data attribute. Open for Daniel: the clip's right edge
+  12 px from the floating sound tool at 1440 × 900. `docs/changes/2026-11-05-wan-bulk-round-12.md` § SR7.
 - **Features session — 2026-11-05: SR5 + SR6 committed (Daniel: "commit").** Wan 3.0 Prime bulk, round 12 (the designer's 2026-11-01 handoff: the
   left pane = her pictures + the note + the settings only; tall rows with her version beside the original; `+ Outfit` / `+ Picture` per reel;
   `Pictures changed`; Back and ‹ › in the mode row; no engine change) + the Studio says less (no `Her page`, no names under tiles, no explainers,

@@ -1438,12 +1438,17 @@ section("X ST4 · Simple prompt, No picture, the sound, the widths");
   const two = render("done, two cards");
   state({});
   const one = render("clip only");
+  // SR7 REPIN (BRIEF-SR7 "The stage"): the pair's body is a SIZE container (was inline-size) with 14 under it too (was 0 —
+  // the pair fills the stage's height); the desktop pair's height = min(the body's height less what is under it, the width's
+  // 8/9) (was min(533.33px, 100vh − 360px, the width's)) — at 1440 the width still binds: 300 × 533; the 533.33 rule stays
+  // as the phone's pair (unchanged)
   check("X the panes: one card 360 · 540 · 540; two cards 360 · 440 · 640 (sum 1440); the pair 300 × 533, gap 12, 14 from the edges", [
     SV.PANE_WIDTHS, SV.PANE_WIDTHS.two.reduce((a, b) => a + b, 0), SV.PAIR_CARD.w * 2 + SV.PAIR_CARD.gap + SV.PAIR_CARD.pad * 2, Math.round((SV.PAIR_CARD.w * 16) / 9),
     /\.sv-panes\{[^}]*grid-template-columns:360px 540px minmax\(0,1fr\)/.test(cssX), /\.sv-panes\.two\{grid-template-columns:360px 440px minmax\(0,1fr\)\}/.test(cssX),
-    /\.sv-panes\.two \.sv-sbody\{padding:0 14px;container-type:inline-size\}/.test(cssX), /\.sv-cards\.two \.row\{gap:12px\}/.test(cssX), /\.sv-cards\.two \.sv-card\{height:min\(533\.33px,/.test(cssX),
+    /\.sv-panes\.two \.sv-sbody\{padding:0 14px 14px;container-type:size\}/.test(cssX), /\.sv-cards\.two \.row\{gap:12px\}/.test(cssX), /\.sv-cards\.two \.sv-card\{height:min\(533\.33px,/.test(cssX),
+    /\.sv-panes \.sv-cards\.two \.sv-card\{height:min\(100cqh,calc\(\(100cqw - 12px\) \* 8 \/ 9\)\)\}/.test(cssX),
     /class="sv-panes two" data-studio="video" data-panes="two"/.test(two), /class="sv-panes" data-studio="video" data-panes="one"/.test(one),
-  ], [{ one: [360, 540, 540], two: [360, 440, 640] }, 1440, 640, 533, true, true, true, true, true, true, true]);
+  ], [{ one: [360, 540, 540], two: [360, 440, 640] }, 1440, 640, 533, true, true, true, true, true, true, true, true]);
   const items = SV.stageLightboxItemsOf({ run: runX, clip: null, name: NAME });
   check("X a card clicked → the Panel lightbox: her version (the clip as its source → Side by side there) and the original; the cards open it", [
     items.map((x) => x.key), items[0].url, LBM.compareSourceOf(items[0] as never)?.url, items[1].url, count(two, 'class="sv-card open"'),
@@ -2857,7 +2862,7 @@ section("SR5 Wan 3.0 bulk, round 12: for all (left), the big rows and their Refe
     /placeholder="For every reel\. Optional"/.test(rS), [...rS.matchAll(/data-setting="(\w+)"/g)].map((m) => m[1]),
     /<span class="sv-hd" title="Length is each reel’s own, up to 14 s\. A longer reel is trimmed to its first 14 s, as a copy\.">Settings<\/span>/.test(rS) && !text(rS).includes(SV.BULK_COPY.settingsLine),
   ], [true, true, true, true, [false, false], true, ["resolution", "audio", "ratio", "seed"], true]);
-  check("SR5 §2.2 + §2.3 the right pane rendered (01): the select-all box left of `Reels`, no column header row; 7 rows of 16 · 112 · 112 · 1fr · auto — 7 originals (`Original`, the length, one used bar), 7 dashed slots; References: 21 of hers, 3 outfits, 4 `+ Outfit`, 7 `+ Picture`; ▶ none; Open › 7; × 7", [
+  check("SR5 §2.2 + §2.3 the right pane rendered (01): the select-all box left of `Reels`, no column header row; 7 rows of 16 · 168 · 168 · 1fr · auto (SR7; was 112) — 7 originals (`Original`, the length, one used bar), 7 dashed slots; References: 21 of hers, 3 outfits, 4 `+ Outfit`, 7 `+ Picture`; ▶ none; Open › 7; × 7", [
     /<div class="bk-hd"><button type="button" role="checkbox" aria-checked="false" aria-label="Select every reel" title="Select every reel" aria-disabled="true" class="bk-cb" data-tick-all="1"><\/button><span class="t">Reels<\/span><span class="c">7 in<\/span>/.test(rS), /bk-cols/.test(rS),
     count(rS, /role="listitem" class="bk-row/), count(rS, /class="bk-vid" title="The original · hover plays it with sound"/), count(rS, /<span class="chip">Original<\/span>/), count(rS, /class="bar"/), count(rS, /class="bk-slot" data-slot=/),
     count(rS, /class="bk-ref" title="@Image\d · [^"]+ · from the left, in every reel"/), count(rS, /class="bk-ref mine"/), count(rS, /data-add-outfit=/), count(rS, /data-add-picture=/), count(rS, /data-remove="outfit"/),
@@ -2911,7 +2916,8 @@ section("SR5 Wan 3.0 bulk, round 12: for all (left), the big rows and their Refe
   const css5 = readFileSync("src/components/studio/studio.css", "utf8");
   check("SR5 the retired: BulkBand.tsx gone; no `Use them for all`, `As for all`, `No outfit picture for this reel`, column headers in BULK_COPY; the bulk CSS without the band or the 80-high row", [
     files, /Use them for all|As for all|No outfit picture for this reel|colRefs|bulkBandOf|bulkUseForAll/.test(JSON.stringify(Object.keys(SV.BULK_COPY)) + Object.values(SV.BULK_COPY).map(String).join(" ") + Object.keys(SV).join(" ")),
-    /\.bk-band|\.bk-cols/.test(css5), /grid-template-columns:16px 112px 112px minmax\(0,1fr\) auto;column-gap:14px;align-items:start;padding:14px 16px/.test(css5),
+    // SR7 REPIN (BRIEF-SR7 "The bulk's rows"): the row 16 · 168 · 168 · 1fr · auto (was 16 · 112 · 112), the same gaps and padding
+    /\.bk-band|\.bk-cols/.test(css5), /grid-template-columns:16px 168px 168px minmax\(0,1fr\) auto;column-gap:14px;align-items:start;padding:14px 16px/.test(css5),
   ], [[], false, false, true]);
   void NOW;
 }
@@ -2975,6 +2981,42 @@ section("SR6 the Studio says less: the single Wan screen, Seedance, the bulk, a 
     /\.hp-page|\.hp-t \.lb|\.bk-ref \.lb|\.bk-add \.sub|\.bk-forall \.l\b|\.or-row \.tx \.m|\.gl \.q/.test(css6),
   ], [false, false, false]);
   state({});
+}
+
+// ── SR7 (2026-11-05): bigger media (opus5-changes/2026-11-05-wan-bulk-round-12/BRIEF-SR7-bigger-media.md; Daniel: "ok we can
+// make media bigger on the reels panel now" · "also in stage panel"). The bulk's rows: the original and her version 168 × 299
+// (was 112 × 199), the reference and add tiles 76 × 101 (was 60 × 80) — the chip, the length and the token chip their size;
+// the stage: the clip (and the pair) fills the stage's height — the body a size container, the line / the actions under the
+// pair kept out of its height (data-below). The phone: unchanged. The older checks it changed are marked "SR7 REPIN".
+section("SR7 bigger media: the bulk's rows (168 × 299, the tiles 76 × 101) and the stage (the clip fills its height)");
+{
+  const css7 = readFileSync("src/components/studio/studio.css", "utf8");
+  const rule = (sel: string) => new RegExp(`(^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\{([^}]*)\\}`).exec(css7)?.[2] ?? "";
+  const px = (body: string, prop: string) => Number(new RegExp(`(^|;)\\s*${prop}:([\\d.]+)px`).exec(body)?.[2] ?? NaN);
+  const vid = rule(".bk-vid"), slot = rule(".bk-slot"), pic = rule(".bk-ref .pic"), tile = rule(".bk-add .tile");
+  check("SR7 the bulk's rows (CSS): the original and her version (and her slot) 168 × 299 — 9:16; the reference and add tiles 76 × 101 — 3:4; the tiles' boxes 76 wide", [
+    [px(vid, "width"), px(vid, "height")], [px(slot, "width"), px(slot, "height")], Math.abs(px(vid, "width") / px(vid, "height") - 9 / 16) < 0.002,
+    [px(pic, "width"), px(pic, "height")], [px(tile, "width"), px(tile, "height")], Math.abs(px(pic, "width") / px(pic, "height") - 3 / 4) < 0.005,
+    px(rule(".bk-ref"), "width"), px(rule(".bk-add"), "width"),
+  ], [[168, 299], [168, 299], true, [76, 101], [76, 101], true, 76, 76]);
+  check("SR7 the chrome on a video: the gradient 51 and the used bar 3 (1.5×); the chip 18 high at 10.5 px, the length 11 px, the token chip 15 at 9.5 px and the × 18 — their size", [
+    px(rule(".bk-vid .grad"), "height"), px(rule(".bk-vid .bar"), "height"), px(rule(".bk-vid .bar span"), "height"),
+    [px(rule(".bk-vid .chip"), "height"), px(rule(".bk-vid .chip"), "font-size")], px(rule(".bk-vid .grad"), "font-size"), [px(rule(".bk-ref .tok"), "height"), px(rule(".bk-ref .tok"), "font-size")], px(rule(".bk-ref .x"), "width"),
+  ], [51, 3, 3, [18, 10.5], 11, [15, 9.5], 18]);
+  check("SR7 the phone's bulk unchanged: the 36 × 64 clip, the rows 80 high", [[px(rule(".bk-clip"), "width"), px(rule(".bk-clip"), "height")], /\.bk-prow\{min-height:80px;/.test(css7)], [[36, 64], true]);
+  check("SR7 the stage (CSS): the Video stage's body a size container, 16 under it; the clip min(its height, its width's 16/9) — no fixed 540 / 100vh; the pair less 30 (the running line) / 42 (the actions); the phone's cards keep height:auto", [
+    /\.sv-panes\[data-studio="video"\] \.sv-sbody\{padding:0 16px 16px;container-type:size\}/.test(css7),
+    /\.sv-card\{position:relative;height:min\(100cqh,calc\(100cqw \* 16 \/ 9\)\);aspect-ratio:9\/16;/.test(css7), /calc\(100vh - 362px\)|height:min\(540px/.test(css7),
+    /\.sv-panes \.sv-cards\.two\[data-below="line"\] \.sv-card\{height:min\(calc\(100cqh - 30px\),calc\(\(100cqw - 12px\) \* 8 \/ 9\)\)\}/.test(css7),
+    /\.sv-panes \.sv-cards\.two\[data-below="acts"\] \.sv-card\{height:min\(calc\(100cqh - 42px\),calc\(\(100cqw - 12px\) \* 8 \/ 9\)\)\}/.test(css7),
+    /\.sv\.phone \.sv-card\{flex:1;height:auto;min-width:0;box-shadow:none\}/.test(css7), /\.sv-sbody\{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:0 16px\}/.test(css7),
+  ], [true, true, false, true, true, true, true]);
+  // the renders of section M (the clip, running, done): what is under the cards is named on them (the CSS keeps its height out)
+  check("SR7 the stage rendered: the clip alone — no data-below; running — `line` and the leave line; done — `acts` and Open in History · Reuse · Download", [
+    /<div class="sv-cards">/.test(clipStage) && !/data-below=/.test(clipStage),
+    /<div class="sv-cards two" data-below="line"><div class="row">/.test(running) && /<span class="sv-under">You can leave the page/.test(running),
+    /<div class="sv-cards two" data-below="acts"><div class="row">/.test(done) && /<div class="sv-acts">/.test(done),
+  ], [true, true, true]);
 }
 
 // ── Q ───────────────────────────────────────────────────────────────────────────────────────────────────────────────

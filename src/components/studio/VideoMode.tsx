@@ -22,6 +22,10 @@
 // (Open the workflow stays); the stage `Stage` alone until a run, no `Her version lands next to it…`, the session strip
 // only once a run started here; the price line `480p · 10 s · on your key` (the arithmetic is its title; Run carries the
 // total). Her pictures / the outfit / the background lose their names (inputs/*). The phone: the same cuts.
+// SR7 (2026-11-05 — opus5-changes/2026-11-05-wan-bulk-round-12/BRIEF-SR7-bigger-media.md; Daniel: "also in stage panel"):
+// the clip (and, after a run, the original ∣ her version) fills the stage's height — under the `Stage` header to above the
+// session strip / the bottom edge, less the stage's padding and the line or the actions drawn under it (`data-below`) —
+// its width by 9:16, centred, never wider than the stage (the pair shares it with today's gap). The phone: unchanged.
 
 import Link from "next/link";
 import { BRAND } from "@/lib/brand";
@@ -1131,6 +1135,8 @@ function StageBody({ v, phone, onPick, onOpen }: { v: V; phone: boolean; onPick:
   const used = d.clip && over ? `${Math.round((cap.cap / d.clip.seconds) * 1000) / 10}%` : "100%";
   const origUrl = run?.clip?.url ?? d.clip?.url ?? null;
   const origPoster = run?.clip?.poster ?? d.clip?.poster ?? null;
+  // SR7: what is drawn under the cards — the CSS keeps its height out of theirs (the cards fill the rest of the stage)
+  const below = view.kind === "running" ? "line" : (view.kind === "done" || view.kind === "failed") && run ? "acts" : null;
   if (view.kind === "drop") {
     return (
       <div
@@ -1156,7 +1162,7 @@ function StageBody({ v, phone, onPick, onOpen }: { v: V; phone: boolean; onPick:
     );
   }
   return (
-    <div className={`sv-cards${two ? " two" : ""}`}>
+    <div className={`sv-cards${two ? " two" : ""}`} data-below={below ?? undefined}>
       <div className="row">
         {origUrl && (
           <HoverClip url={origUrl} poster={origPoster} className="sv-card" onOpen={() => onOpen("orig")}>
@@ -1198,8 +1204,8 @@ function StageBody({ v, phone, onPick, onOpen }: { v: V; phone: boolean; onPick:
           </div>
         )}
       </div>
-      {view.kind === "running" && <span className="sv-under">{phone ? STUDIO_COPY.phoneLeave : STUDIO_COPY.leaveLine}</span>}
-      {(view.kind === "done" || view.kind === "failed") && run && (
+      {below === "line" && <span className="sv-under">{phone ? STUDIO_COPY.phoneLeave : STUDIO_COPY.leaveLine}</span>}
+      {below === "acts" && run && (
         <div className={`sv-acts${phone ? " phone" : ""}`}>
           <Link href={`/history/${run.runId}`} className="sv-ol" data-open-history>
             {phone ? STUDIO_COPY.phoneHistory : STUDIO_COPY.openHistory}

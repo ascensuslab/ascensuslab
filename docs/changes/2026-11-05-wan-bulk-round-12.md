@@ -147,3 +147,59 @@ didn't answer within 15 s.` in four attempts over ~20 min while the bulk's copie
 feed, not SR6; the single Wan screen is the same VideoMode the reel opened from the bulk draws (walked above) and is pinned by
 the golden's SR6 renders. Shots `design/showcase/out/sr-round12/sr6-01…11, 17…20` (+ `sr6-12`, the feed's error), RESULT
 `sr6-RESULT.json`.
+
+## SR7 — bigger media in the bulk's rows and on the stage (one Opus agent, on top of SR5 + SR6)
+
+**Ask.** Daniel, right after "commit" of SR5 + SR6: "ok we can make media bigger on the reels panel now" · "also in stage
+panel". Brief: `opus5-changes/2026-11-05-wan-bulk-round-12/BRIEF-SR7-bigger-media.md` (the values are Fable's; every ratio
+and every token kept). CSS and one data attribute; no word, no model, no engine change.
+
+**What changed.** *The bulk's rows* (`studio.css` `.bk-` block): the original and her version (and her slot in every state)
+**168 × 299** (was 112 × 199; 9:16), the row `16px 168px 168px minmax(0,1fr) auto` with the same gaps — a row is 327 high,
+about two in view at 1440 × 900 (the list 648 high; it scrolls); on the video the gradient 51 high and the used bar 3 px
+(1.5×), the chip (18 high, 10.5 px) and the length (11 px) their size; the reference tiles and the dashed `+ Outfit` /
+`+ Picture` tiles **76 × 101** (was 60 × 80; 3:4), the token chip (15) and the × (18) their size. The phone's rows (the
+36 × 64 clip) unchanged. *The stage* (`VideoMode`'s StageBody + `studio.css`): the Video stage's body is the cards' size
+container (`.sv-panes[data-studio="video"] .sv-sbody{padding:0 16px 16px;container-type:size}`; the pair's `0 14px 14px`);
+the clip is `min(100cqh, 100cqw × 16/9)` high — from under `Stage` to 16 above the bottom edge (or above the session strip),
+9:16, centred, never wider than the stage: **412 × 732 at 1440 × 900** (was 302 × 538, a fixed `min(540px, 100vh − 362px)`).
+The pair: `min(100cqh − what is under it, (100cqw − 12) × 8/9)` — the cards carry `data-below="line"` (running: 12 + the
+leave line 18 = 30) or `"acts"` (done / failed: 12 + History · Reuse · Download 30 = 42), so the line or the actions stay
+in view and the group stays centred; at 1440 the width still binds — **300 × 533 each, as before** —, a wider window grows
+it (1920 × 1080: 409 × 727 with the strip). Running / done / failed cards and their chrome as before, at the new size.
+Seedance draws the same stage. The phone's Stage tab unchanged: its rules are not under `.sv-panes`; the old pair rule
+(`min(533.33px, 100vh − 360px, …)`) stays as the phone's.
+
+**Decisions beyond the brief.** (1) "The chips, the gradient and the used bar scale with it — the chip and the length stay
+their size": the gradient's height 34 → 51 and the used bar 2 → 3 px (1.5×, like the stage card's 3 px bar); the chip's
+box, its 6 px offset and the length's type unchanged. (2) The stage's padding: 16 under the clip (the stage's side
+padding), 0 above it (the 52 px header is the air); 14 under the pair (its side padding). (3) What is drawn under the pair
+is named on `.sv-cards` (`data-below`) and its height kept out of the cards' by explicit rules (30 / 42) — studio.css
+defines no custom property (the `Q` golden pins it), so no variable. (4) The single clip has nothing under it (the leave
+line and the actions only come with a run, which is always the pair). (5) No cap on a very tall window (the brief's "never
+upscaled past the stage's width" is the width bound).
+
+**Files.** `src/components/studio/{VideoMode.tsx (StageBody: `below`, `data-below`), bulk/BulkMode.tsx (comments only — the
+sizes), studio.css}`, `scripts/studio-ui-golden.mts`, `docs/STUDIO.md` (the widths; the bulk's rows), this section;
+untracked: the walk `design/showcase/sr-round12-walk.mjs` (SR7 checks, `sr7-` prefix).
+
+**Repins** (`studio:ui-golden`, each marked "SR7 REPIN"): X the panes (the pair's body `padding:0 14px 14px;container-type:size`,
+was `0 14px; inline-size`; + the desktop pair rule; the 533.33 rule kept as the phone's) · SR5 the retired (the row's grid
+`16px 168px 168px …`, was 112) — and the SR5 §2.2 + §2.3 check's name (`16 · 168 · 168`). New: section **SR7** (5 checks — the
+rows' CSS sizes and ratios, the chrome's sizes, the phone's bulk unchanged, the stage's CSS, the stage's renders' `data-below`).
+
+**Gates.** tsc 0 · lint 0 errors (27 old warnings) · `studio:ui-golden` 369/369 (was 364: 2 repinned, SR7 +5) · `wan:golden`
+7/7 + 7/7 upload orders + 24/24. No build (Fable's). Walk `design/showcase/sr-round12-walk.mjs` (CDP 9340, the running dev
+server on 3006; `STEPS='^(?!sr6-single)'` — the single hand-off steps need the agency feed and replace the bulk draft):
+**42/42**, 1440 light + dark and 390, 0 console errors; refused (never sent): the price's dry run and `POST /api/reconcile`;
+only `POST /api/studio/clip` went (4 free copies). SR7's checks: the rows 168 × 299, the tiles 76 × 101, the row 327, the
+list scrolls · a reel opened, light and dark: the clip 412 × 732 under `Stage`, 16 above the bottom, centred · the pair by
+its CSS (the panes' markup, unmounted): 300 × 533 at 1440 (with the line or the actions, with or without the strip), 409 ×
+727 / 497 × 884 at 1920 (height-bound) · a real pair (a done Seedance run of the account adopted on the Seedance draft's
+stage — GETs only), light and dark: 300 × 533 each, centred with the actions, the strip below · the phone's Stage tab as
+SR6's (163 × 336 ∣ 189 × 336 before a run; the pair 176 × 313). Shots `design/showcase/out/sr-round12/sr7-01…11, 17…24`,
+RESULT `sr7-RESULT.json`.
+
+**Open for Daniel.** At 1440 × 900 the clip's right edge sits 12 px from the floating sound tool (bottom right) — clear,
+but close. The pair at 1440 is bound by the stage's width (300 × 533, unchanged); it fills the height only on a wider
+window.

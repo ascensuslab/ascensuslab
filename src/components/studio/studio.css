@@ -216,9 +216,15 @@
 .sv-shd .t{flex:none;font-size:14px;font-weight:600}
 .sv-shd .s{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
 .sv-sbody{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:0 16px}
+/* SR7 (2026-11-05, Daniel: "also in stage panel"): the Video stage's body is the cards' size container — the clip (and, after
+   a run, the pair) fills its height, from under the `Stage` header to above the session strip / the bottom edge, less the
+   padding (16; the pair's 14) and what is drawn under the pair (data-below: the gap 12 + the running line 18 = 30, or + the
+   actions 30 = 42 — the single clip has nothing under it); the width by 9:16, centred, never wider than the stage. The
+   phone's Stage tab is not in it (unchanged). */
+.sv-panes[data-studio="video"] .sv-sbody{padding:0 16px 16px;container-type:size}
 .sv-cards{display:flex;flex-direction:column;align-items:center;gap:12px;width:100%;min-height:0}
 .sv-cards .row{display:flex;justify-content:center;gap:10px;max-width:100%}
-.sv-card{position:relative;height:min(540px,calc(100vh - 362px));aspect-ratio:9/16;flex:none;border-radius:2px;overflow:hidden;background:#000;box-shadow:var(--m-shadow)}
+.sv-card{position:relative;height:min(100cqh,calc(100cqw * 16 / 9));aspect-ratio:9/16;flex:none;border-radius:2px;overflow:hidden;background:#000;box-shadow:var(--m-shadow)}
 .sv-card img{width:100%;height:100%;object-fit:cover;display:block}
 .sv-card .tl{position:absolute;left:8px;top:7px;color:#fff;font-size:11px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 .sv-card .bl{position:absolute;left:8px;bottom:9px;color:#fff;font-size:11px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6);font-variant-numeric:tabular-nums}
@@ -491,11 +497,16 @@
 
 /* ST4 (2026-10-17): two cards on the stage (running / done / failed) → the panes 360 · 440 · 640 (Daniel: "the preview in
    the Side by side should be bigger"); the pair 300 × 533 each, gap 12, 14 from the pane's edges; below 1440 wide (or a
-   short window) the pair shrinks with the pane — the width from the container, the height from the window */
+   short window) the pair shrinks with the pane — the width and (SR7) the height from the stage's body, the container */
 .sv-panes.two{grid-template-columns:360px 440px minmax(0,1fr)}
-.sv-panes.two .sv-sbody{padding:0 14px;container-type:inline-size}
+.sv-panes.two .sv-sbody{padding:0 14px 14px;container-type:size}
 .sv-cards.two .row{gap:12px}
-.sv-cards.two .sv-card{height:min(533.33px,calc(100vh - 360px),calc((100cqw - 12px) * 8 / 9))}
+.sv-cards.two .sv-card{height:min(533.33px,calc(100vh - 360px),calc((100cqw - 12px) * 8 / 9))} /* SR7: now the phone's pair only (unchanged) */
+/* SR7: on the desktop stage the pair fills the stage's height too, less the line or the actions under it; at 1440 its width
+   still binds (300 × 533 each) — a wider window grows it */
+.sv-panes .sv-cards.two .sv-card{height:min(100cqh,calc((100cqw - 12px) * 8 / 9))}
+.sv-panes .sv-cards.two[data-below="line"] .sv-card{height:min(calc(100cqh - 30px),calc((100cqw - 12px) * 8 / 9))}
+.sv-panes .sv-cards.two[data-below="acts"] .sv-card{height:min(calc(100cqh - 42px),calc((100cqw - 12px) * 8 / 9))}
 .sv-card.open{cursor:zoom-in}
 /* the speaker: a toggle (aria-pressed), 28 × 28 in the card's corner */
 .sv-card .spk{appearance:none;position:absolute;right:4px;bottom:4px;width:28px;height:28px;padding:0;border:0;border-radius:5px;background:transparent;
@@ -864,7 +875,7 @@
 /* ── Wan 3.0 bulk (round 11, SR4 2026-10-31; round 12, SR5 2026-11-05 — wan-bulk-round-12 CHANGES §2, §3; Bulk2*.dc.html's
    values; bulk/*) ─────────────────────────────────────────────────────────────────────────────────────────────────────────
    Two panes under the mode row: FOR ALL THE REELS 360 (her pictures, the note, the settings — .sv-in) ∣ THE REELS (the
-   header with the select-all box, the status line, one tall row per reel — 16 · 112 · 112 · 1fr · auto: ☐ · the original ·
+   header with the select-all box, the status line, one tall row per reel — 16 · 168 · 168 · 1fr · auto (SR7; was 112): ☐ · the original ·
    her version · line 1 + References + the chips · the actions —, the footer). A reel opened from the bulk is the single
    screen; its way back and ‹ › are in the mode row (.sv-reelnav). Colours are the Hairline tokens; the spec's literals are
    the clips' and pictures' black / white backs and the overlays ON a picture (the chips, the gradient, the used bar, the ×) —
@@ -890,26 +901,27 @@
   display:flex;align-items:center;justify-content:center;cursor:pointer}
 .bk-cb.on{background:var(--m-btn);box-shadow:none}
 .bk-cb[aria-disabled="true"]{opacity:.3;cursor:default}
-/* §2.3 the rows: about three at 1440 × 900, the list scrolls */
+/* §2.3 the rows: about two and a half at 1440 × 900 (SR7 — the clips 1.5×; was about three), the list scrolls */
 .bk-rows{flex:1;min-height:0;overflow:auto}
-.bk-row{box-sizing:border-box;display:grid;grid-template-columns:16px 112px 112px minmax(0,1fr) auto;column-gap:14px;align-items:start;padding:14px 16px;
+.bk-row{box-sizing:border-box;display:grid;grid-template-columns:16px 168px 168px minmax(0,1fr) auto;column-gap:14px;align-items:start;padding:14px 16px;
   box-shadow:inset 0 -1px 0 var(--m-edge)}
 .bk-row:hover,.bk-row.on{background:var(--m-glass)}
 .bk-row>.bk-cb{margin-top:2px}
 .bk-row>.fade{display:block;min-width:0}
 .bk-row.out .fade{opacity:.45}
-/* the original and her version: 112 × 199, the same chrome */
-.bk-vid{position:relative;display:block;width:112px;height:199px;border-radius:4px;overflow:hidden;background:#000;box-shadow:var(--m-lift)}
+/* the original and her version: 168 × 299 (SR7, 2026-11-05 — Daniel: "we can make media bigger on the reels panel now"; was
+   112 × 199), the same chrome — the gradient 51 and the used bar 3 scale with it (1.5×), the chip and the length stay their size */
+.bk-vid{position:relative;display:block;width:168px;height:299px;border-radius:4px;overflow:hidden;background:#000;box-shadow:var(--m-lift)}
 .bk-vid video{width:100%;height:100%;object-fit:cover;display:block}
 .bk-vid.wait{background:var(--m-tile);box-shadow:none}
 .bk-vid .chip{position:absolute;left:6px;top:6px;height:18px;padding:0 6px;border-radius:3px;background:rgba(0,0,0,.55);color:#fff;font-size:10.5px;font-weight:600;
   display:flex;align-items:center;pointer-events:none}
-.bk-vid .grad{position:absolute;left:0;right:0;bottom:0;height:34px;padding:0 7px 5px;box-sizing:border-box;background:linear-gradient(transparent,rgba(0,0,0,.55));
+.bk-vid .grad{position:absolute;left:0;right:0;bottom:0;height:51px;padding:0 7px 5px;box-sizing:border-box;background:linear-gradient(transparent,rgba(0,0,0,.55));
   color:#fff;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;display:flex;align-items:flex-end;gap:5px;pointer-events:none}
 .bk-vid .grad svg{margin-bottom:2px}
-.bk-vid .bar{position:absolute;left:0;right:0;bottom:0;height:2px;background:rgba(255,255,255,.35);pointer-events:none}
-.bk-vid .bar span{display:block;height:2px;background:#fff}
-.bk-slot{width:112px;height:199px;box-sizing:border-box;border-radius:4px;border:1px dashed var(--m-edge-2);background:var(--m-glass);display:flex;flex-direction:column;
+.bk-vid .bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.35);pointer-events:none}
+.bk-vid .bar span{display:block;height:3px;background:#fff}
+.bk-slot{width:168px;height:299px;box-sizing:border-box;border-radius:4px;border:1px dashed var(--m-edge-2);background:var(--m-glass);display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:5px;padding:0 10px;text-align:center}
 .bk-slot .sv-spin{width:12px;height:12px}
 .bk-slot .t1{font-size:12px;font-weight:600;color:var(--m-mute)}
@@ -940,8 +952,9 @@
 .bk-det .gl{font-size:11px;font-weight:600;color:var(--m-mute);white-space:nowrap}
 .bk-det .tiles{display:flex;flex-wrap:wrap;gap:6px}
 .bk-det .gdv{width:1px;flex:none;align-self:stretch;margin-top:18px;background:var(--m-edge-2)}
-.bk-ref{width:60px;display:flex;flex-direction:column;gap:3px}
-.bk-ref .pic{position:relative;display:block;width:60px;height:80px;border-radius:4px;overflow:hidden;background:#000;box-shadow:var(--m-lift)}
+/* the reference tiles 76 × 101 (SR7; was 60 × 80 — 3:4 kept), the add tiles the same; the token chip and the × stay their size */
+.bk-ref{width:76px;display:flex;flex-direction:column;gap:3px}
+.bk-ref .pic{position:relative;display:block;width:76px;height:101px;border-radius:4px;overflow:hidden;background:#000;box-shadow:var(--m-lift)}
 .bk-ref .pic img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;display:block}
 .bk-ref.mine .pic{background:#fff;box-shadow:inset 0 0 0 1px var(--m-edge),var(--m-lift)}
 .bk-ref.mine .pic img{object-fit:contain;object-position:50% 50%}
@@ -950,8 +963,8 @@
 .bk-ref .x{appearance:none;position:absolute;right:3px;top:3px;width:18px;height:18px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;
   display:flex;align-items:center;justify-content:center;cursor:pointer}
 .bk-ref .x:hover{background:rgba(0,0,0,.78)}
-.bk-add{appearance:none;width:60px;padding:0;border:0;background:transparent;display:flex;flex-direction:column;gap:3px;text-align:left;cursor:pointer}
-.bk-add .tile{width:60px;height:80px;box-sizing:border-box;border-radius:4px;border:1px dashed var(--m-faint);display:flex;flex-direction:column;align-items:center;
+.bk-add{appearance:none;width:76px;padding:0;border:0;background:transparent;display:flex;flex-direction:column;gap:3px;text-align:left;cursor:pointer}
+.bk-add .tile{width:76px;height:101px;box-sizing:border-box;border-radius:4px;border:1px dashed var(--m-faint);display:flex;flex-direction:column;align-items:center;
   justify-content:center;gap:4px;color:var(--m-mute);font-size:11px;font-weight:600}
 .bk-add:hover .tile{background:var(--m-glass-2);color:var(--m-ink)}
 .bk-det .outl{font-size:12px;color:var(--m-faint)}

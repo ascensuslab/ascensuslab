@@ -10,10 +10,10 @@
 //   (inputs/HerPictures), the Note (`For every reel. Optional`), the Settings (2 × 2). No Outfit, Background or Props (F1:
 //   each reel's own).
 //   Right: THE REELS — the header (☐ select all · `Reels` · `6 in · 1 left out` · Simple prompts · Prepare all ≈ $0.07), the
-//   status line + `Open the workflow`, one tall row per reel (16 · 112 · 112 · 1fr · auto: ☐ · the original 112 × 199 that
+//   status line + `Open the workflow`, one tall row per reel (16 · 168 · 168 · 1fr · auto: ☐ · the original 168 × 299 that
 //   plays on hover · her version's slot · line 1 (# · @handle · `0:11 · ≈ $0.67` · its status), References (`Her pictures ·
 //   for all` ∣ `This reel · only here` with its outfit, its other pictures, `+ Outfit`, `+ Picture`, ×), the yellow chips ·
-//   ▶ `Open ›` × / `Put back`), the list scrolls (about three rows at 1440 × 900); the footer (round 11's).
+//   ▶ `Open ›` × / `Put back`), the list scrolls (about two and a half rows at 1440 × 900 — SR7); the footer (round 11's).
 //   A REEL OPENED (`?open=3`): the single Wan screen (VideoMode) for that reel — no band (F5: the way back and ‹ › are in
 //   the mode row, StudioPage); `Only this reel` on her pictures and the note it has of its own; its Outfit / Background /
 //   Props rows ARE its own pictures (F6).
@@ -26,6 +26,10 @@
 // (the Settings header's title); set up, the status line says nothing (Open the workflow stays); the rows' groups read `For
 // all` ∣ `This reel` (the old words their titles), no name under a reference tile (its title), `+ Outfit` / `+ Picture` with
 // no word under them; the footer `4 reels · 43 s · on your key`. The phone: the same cuts.
+// SR7 (2026-11-05 — opus5-changes/2026-11-05-wan-bulk-round-12/BRIEF-SR7-bigger-media.md; Daniel: "ok we can make media
+// bigger on the reels panel now"): the original and her version 168 × 299 (was 112 × 199; the row 16 · 168 · 168 · 1fr ·
+// auto, about two and a half rows at 1440 × 900), the reference and add tiles 76 × 101 (was 60 × 80) — studio.css's .bk-
+// block; the markup and the model unchanged. The phone: unchanged.
 
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -312,7 +316,7 @@ function ClipTile({ r, className }: { r: BulkRowView; className: string }) {
   if (!r.clip) return <span className={`${className} wait`} aria-hidden />;
   return <HoverClip url={r.clip.url} poster={r.clip.poster ?? posterUrlOf(r.clip.url)} className={className} />;
 }
-/** the chrome on a 112 × 199 video (§2.3): the chip top left, the 34 high gradient with ▶ and the length, the 2 px used bar */
+/** the chrome on a 168 × 299 video (§2.3; SR7): the chip top left, the 51 high gradient with ▶ and the length, the 3 px used bar */
 function Chrome({ chip, len, used = null }: { chip: string; len: string; used?: number | null }) {
   return (
     <>
@@ -331,7 +335,7 @@ function Chrome({ chip, len, used = null }: { chip: string; len: string; used?: 
     </>
   );
 }
-/** the original (§2.3 item 2): 112 × 199, plays on hover with sound */
+/** the original (§2.3 item 2): 168 × 299 (SR7), plays on hover with sound */
 function Original({ r, sound }: { r: BulkRowView; sound: boolean }) {
   if (!r.clip) return <span className="bk-vid wait" aria-hidden />;
   return (
@@ -366,7 +370,7 @@ function HerSlot({ r, sound }: { r: BulkRowView; sound: boolean }) {
     </span>
   );
 }
-/** a 60 × 80 tile (§2.3 References): her picture (cover, 50 % 20 %) or this reel's (white, contain) — the token chip, its
+/** a 76 × 101 tile (§2.3 References; SR7): her picture (cover, 50 % 20 %) or this reel's (white, contain) — the token chip, its
  *  × (this reel's, while it can change); SR6: no name under it (its title and alt) */
 function RefTile({ t, mine, onRemove }: { t: BulkTile; mine: boolean; onRemove: ((key: string) => void) | null }) {
   return (
@@ -384,7 +388,7 @@ function RefTile({ t, mine, onRemove }: { t: BulkTile; mine: boolean; onRemove: 
     </span>
   );
 }
-/** `+ Outfit` / `+ Picture` (§2.3): a 60 × 80 dashed tile and its word (SR6: no line under it — the title says the rest) */
+/** `+ Outfit` / `+ Picture` (§2.3): a 76 × 101 dashed tile (SR7) and its word (SR6: no line under it — the title says the rest) */
 function AddTile({ word, tip, onClick, data }: { word: string; tip: string; onClick: () => void; data: Record<string, string | number> }) {
   return (
     <button type="button" className="bk-add" title={tip} onClick={onClick} {...data}>
