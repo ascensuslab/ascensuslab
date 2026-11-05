@@ -1,5 +1,6 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
 
+## 2026-11-05 00:48Z — LIVE = 2031a01 (EM1; run 41943418876 green — Vercel; etag flipped 00:45:21Z; check 7/7; the walk 19/19 on the live site: the invite from the box, the real email through Resend, /welcome → the password → the team as a member, forgot → /reset → the new password; the test seat and login removed). Docs only.
 ## 2026-11-05 00:4xZ — EM1: emails through Supabase + Resend — Invite by email, /welcome, Forgot password + /reset; real emails for the seats (BACKEND)
 _Daniel (late 11-04): "lets do resend then … i wanna try resend" → "yes it works, please make the emails look nicer in theme" → "i would rather have
 all team members, expect the main admin to be connectd to real gmail/emails" → "go". Supabase Auth sends every email over Resend's SMTP; the app
