@@ -4,7 +4,8 @@
 // root screen" / "on a pushed screen"; P-Feed.dc.html is the reference, P-Costs / P-Run the pushed ones). Below 700 px
 // only (hairline.css hides them above, and the desktop strip below).
 // - Root: 52 px (+ the top safe area), z 20, padding 0 4px 0 14px, the glass on a child span. Logo 22 (→ Feed) · 10 px ·
-//   the tab's switch or title (useStripSwitch; else the route's default below) · spacer · the running link (ring 14 +
+//   the page's switch or title (useStripSwitch; else the page's own name — rootTitleOf below; NV1 retired the Feed · Trending
+//   Hub · Saved and Workflows · Models switches: the bar's groups reach those pages) · spacer · the running link (ring 14 +
 //   the count, 13 --m-mute, 44 tall, aria-label "{n} running" → History filtered to Running) · Search 44 × 44 (magnifier
 //   19) · Account 44 × 44 (a 28 × 28 visual, 12/700; the ring while open). VT2 (2026-10-25 — round 11 CHANGES §4): the
 //   same on every tab root — the page's tool buttons left it (Filter, Feed's Select, History's view glyph, Characters'
@@ -17,10 +18,9 @@ import type { ReactNode } from "react";
 import { BrandMark } from "@/components/shell/BrandMark";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import Segmented from "@/components/shell/Segmented";
 import { initialOf } from "@/components/shell/KeyMeta";
 import { SearchIcon } from "@/components/shell/Palette";
-import { RUNNING_HREF, STRIP_COPY, type StripDest } from "@/components/shell/dest";
+import { RUNNING_HREF, STRIP_COPY, STRIP_TABS, type StripDest } from "@/components/shell/dest";
 
 export type PushedStripProps = {
   title: string;
@@ -46,48 +46,22 @@ export const PHONE_COPY = {
 } as const;
 
 /** The routes that are pushed screens by default (the page need not say so): Costs, from the account menu, back to the
- *  Feed (P-Costs.dc.html); LB1 (2026-11-04): the Library, from the account menu too — the Feed · Trending Hub · Saved
- *  switch has no room for a fourth segment at 390 (opus5-changes/2026-11-04-library-tab/NOTES.md); ST1 (2026-11-05):
- *  Settings, from the account menu, back to the Feed as Costs. */
+ *  Feed (P-Costs.dc.html); ST1 (2026-11-05): Settings, from the account menu, back to the Feed as Costs. LB1 (2026-11-04)
+ *  pushed the Library too (the account menu opened it — the Feed switch had no room for a fourth segment at 390); NV1
+ *  (2026-11-05): the Library is a tab root under the bar's Media tab, as Saved (the account menu's Library row stays). */
 export function pushedOf(path: string): PushedStripProps | null {
   const p = path.split("?")[0].split("#")[0];
   if (p === "/credits") return { title: "Costs", back: "/feed" };
   if (p === "/settings") return { title: "Settings", back: "/feed" };
-  if (p === "/library") return { title: "Library", back: "/feed" };
   return null;
 }
 
-/** The root strip's default switch / title for a tab (a page's useStripSwitch replaces it): Trending sits beside the
- *  Feed, Models beside Workflows (the phone README "Where the desktop tabs went"); the others are a 17/600 title.
- *  SV1 (2026-10-19): Saved is the Feed switch's third segment (Feed · Trending · Saved), as Trending is its second. */
+/** The root strip's default title (a page's useStripSwitch replaces it): the page's own name, 17/600 — "Feed", "Studio",
+ *  "Library", "Trending Hub" (STRIP_TABS' labels); none off the tabs. NV1 (2026-11-05): until then the Feed, Trending Hub and
+ *  Saved shared a Feed · Trending Hub · Saved switch (SV1) and Workflows / Models a Workflows · Models one (the phone README
+ *  "Where the desktop tabs went"); the bar's Create and Media sheets reach those pages now. */
 export function rootTitleOf(dest: StripDest | null): ReactNode {
-  if (dest === "feed" || dest === "trending" || dest === "saved") {
-    return (
-      <Segmented
-        label="Feed, Trending Hub or Saved"
-        value={dest}
-        items={[
-          { key: "feed", label: "Feed", href: "/feed" },
-          { key: "trending", label: "Trending Hub", href: "/trending" },
-          { key: "saved", label: "Saved", href: "/saved" },
-        ]}
-      />
-    );
-  }
-  if (dest === "workflows" || dest === "playground") {
-    return (
-      <Segmented
-        label="Workflows or Models"
-        value={dest}
-        items={[
-          { key: "workflows", label: "Workflows", href: "/workflows" },
-          { key: "playground", label: "Models", href: "/models" },
-        ]}
-      />
-    );
-  }
-  // ST1 (2026-10-17): the Studio's default title (its page puts the Video ∣ Carousel switch here — round 10 CHANGES §9)
-  const title = dest === "studio" ? "Studio" : dest === "history" ? "History" : dest === "characters" ? "Characters" : null;
+  const title = dest ? STRIP_TABS.find((t) => t.dest === dest)?.label : undefined;
   return title ? <span className="hl-ptitle">{title}</span> : null;
 }
 

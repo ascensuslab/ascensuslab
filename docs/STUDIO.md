@@ -13,10 +13,12 @@ and the Model section are gone (the mode IS the model). The spec is the designer
 **The model's name (WL1, 2026-11-04 — `docs/changes/2026-11-04-wan-prime-label-wl1.md`):** the Video tile, the mode's title and every Studio line say **Wan 3.0 Prime** — the model the Video mode has run since 2026-10-07 (`alibaba/wan-3.0-prime/reference-to-video`, unchanged); the path `/studio/wan`, the `wan` keys and the draft keys unchanged.
 
 ## Where it sits
-- The strip (round 11 §1.1): Feed · **Studio** · Playground · Characters · Trending · Saved · History · Workflows
-  (Workflows moved last; the Agent tab is gone — R2; the reviews-waiting badge is on History, `/reviews*` and old
-  `/agent*` links light History). Phone tab bar (unchanged): Feed · Workflows · **Studio** (a frame + play icon) ·
-  History · Characters. AccountMenu's Connect → `/settings#connect` (ST1, 2026-11-05; `/credits#connect` before).
+- The strip (NV1, 2026-11-05 — the contract at the top of `src/components/shell/dest.ts`): four top tabs with marks — Feed ·
+  **Create** (**Studio** · Playground · Workflows) · Media (Characters · Saved · Library · History) · Trending Hub; on the
+  Studio the Create tab reads "Create · Studio" (lit) and its menu opens on hover / click (round 11 §1.1's flat Feed · Studio
+  · Playground · … · Workflows before it; the Agent tab gone — R2). Phone tab bar: Feed · Create · Media · Trending Hub — a
+  tap on Create opens a sheet with Studio · Playground · Workflows (the Studio lights Create; was Feed · Workflows ·
+  **Studio** · History · Characters). AccountMenu's Connect → `/settings#connect` (ST1, 2026-11-05; `/credits#connect` before).
 - **The addresses (round 11, SR1):** `/studio` = the front door · `/studio/wan?reel={trending id}&for={character id}` ·
   `/studio/wan?reels={id,id,…}&for=&src=trending|saved` (the bulk — two or more reels; one reel = the single screen;
   `&open=3` = reel 3 opened on the single screen — SR4) · `/studio/seedance` ·

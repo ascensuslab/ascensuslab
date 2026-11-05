@@ -85,14 +85,16 @@ function Frame({ account, children }: { account: { name: string; email: string |
   // a pushed screen lights no tab — unless it says it keeps its tab (round 11: a Studio mode under the door, `tab: true`)
   const pushedProps = slots.pushed ?? pushedOf(pathname);
   const pushed = !!pushedProps && !pushedProps.tab;
-  // A1: the reviews waiting for the user (live) — History's count since ST1 (the Agent tab is gone; /reviews lights History)
+  // A1: the reviews waiting for the user (live) — History's count since ST1 (the Agent tab is gone; /reviews lights History);
+  // NV1: shown on the Media tab (the strip and the phone bar) and on History's item
   const waiting = useReviewsWaiting();
   return (
     <div className="st-app" data-tabbar={slots.tabBarHidden ? "off" : undefined}>
       <Ambient />
       <Strip pathname={pathname} name={account.name} email={account.email} reviewsWaiting={waiting} />
       <main className="st-panel">{children}</main>
-      {!slots.tabBarHidden && <TabBar active={phoneTabOf(destOf(pathname), pushed)} reviewsWaiting={waiting} />}
+      {/* NV1: the page (`current`) ticks its row in the Create / Media sheets */}
+      {!slots.tabBarHidden && <TabBar active={phoneTabOf(destOf(pathname), pushed)} current={destOf(pathname)} reviewsWaiting={waiting} />}
       {/* VT2: the page's floating view control (useViewTools — bottom-right, z 25; hidden under the layers, hairline.css) */}
       <ViewToolsLayer />
       {/* the run hand-off (every opener asks through useRunSheet → the editor's Run popover / a model's Playground page;

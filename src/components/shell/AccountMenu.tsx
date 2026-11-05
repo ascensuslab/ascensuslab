@@ -5,8 +5,9 @@
 // the popup glass. Identity · This week › (→ Costs) · the active key + its balance (→ the key dialog, as the old
 // popover's "Change" did) · a hairline · System · Light · Dark · Costs · Connect (→ the Costs page's
 // Claude connector box, /credits#connect — R2 moved it there; ST1 owns the shell, 2026-10-17) · Sign out.
-// LB1 (2026-11-04): the phone's popover leads its rows with Library (→ /library) — the phone strip's Feed switch has no room
-// for it at 390; the desktop has the strip's tab.
+// LB1 (2026-11-04): the phone's popover leads its rows with Library (→ /library) — then the phone's one way there (the strip's
+// Feed switch had no room for it at 390). NV1 (2026-11-05): the phone bar's Media tab reaches it too (the Library is a tab root
+// under Media now); the row stays. The desktop reaches it from the strip's Media menu.
 // Click outside and Esc close it (the design leaves both open — CHANGES §1 "Open / not drawn"; the brief closes them).
 // Mounted only while open, so the spend and balance reads stay off every strip render.
 // TM1 (2026-11-04 — docs/TEAM.md): in TEAM MODE (useTeam().mode — ≥ 2 people on the account) the identity reads

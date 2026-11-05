@@ -2,10 +2,11 @@
 
 // The phone kit's slots (U0 phone follow-up, 2026-10-12 — design/handoff-phone-2026-10-12/README.md "The phone
 // system"): what a page puts into the shell's phone frame below 700 px.
-// - useStripSwitch(node): the root strip's switch or title (the Feed "Feed | Trending", Workflows "Workflows | Models",
-//   the Agent tab "Thread | Reviews 8"); without one the strip shows the route's default (rootTitleOf in PhoneStrip).
+// - useStripSwitch(node): the root strip's switch or title (a page's own Segmented of links, or a 17/600 title); without
+//   one the strip shows the page's own name (rootTitleOf in PhoneStrip). NV1 (2026-11-05): the shell's defaults are names
+//   only — the Feed · Trending Hub · Saved and Workflows · Models switches are retired (the bar's Create / Media sheets).
 // - usePushedStrip(props): the screen is a pushed one — the strip becomes back · title · actions (PushedStrip).
-//   A few routes are pushed by default (pushedOf in PhoneStrip: /credits).
+//   A few routes are pushed by default (pushedOf in PhoneStrip: /credits, /settings).
 // - useHideTabBar(): a task screen with its own bottom bar (an opened review, the editor, one model) hides the tab bar
 //   while it is mounted.
 // Each setter lives in its own context, so a page that fills a slot never re-renders from it (no loop when it passes a

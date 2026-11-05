@@ -118,8 +118,9 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   - `dbSaved.items` / `ownRows` read their chunks of 100 at once (≤ 10 in flight), not one after the other.
 
 ## The Saved tab — `/saved?folder=<id>&type=&character=&sort=&q=`
-- The strip: Feed · Studio · Workflows · Playground · Characters · Trending · **Saved** · History. The phone: the Feed
-  switch becomes Feed · Trending · Saved; the tab bar lights Feed.
+- The strip (NV1, 2026-11-05): **Saved** is an item of the Media tab (Characters · Saved · Library · History) — the tab
+  reads "Media · Saved" while it is open. The phone: a row of the bar's Media sheet; the bar lights Media, the root strip's
+  title reads "Saved" (SV1 had it in the strip after Trending and in the phone's Feed · Trending · Saved switch, retired).
 - Desktop: header row 1 `Saved / Anna / walking reels` · `{n} reels in {m} folders` (the set bar at the right); row 2 Type
   (All ∣ Reels ∣ Carousels) · Character · Sort · search · Include subfolders (a folder open; remembered per browser) · the
   count (VT2, 2026-10-25: Sound and Select left the row — the app's one volume in the floating control; the hover box). Left the 260 px pane (the Library window's tree look): All saved, the folders (chevrons,

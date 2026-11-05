@@ -105,6 +105,18 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
 .hl-strip a.hl-tab{display:flex;align-items:center;gap:6px;padding:0 12px;font-size:13px;font-weight:500;color:var(--m-mute);white-space:nowrap}
 .hl-strip a.hl-tab.on{color:var(--m-ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--m-ink)}
 .hl-badge{font-size:11px;font-weight:600;color:var(--m-mute);font-variant-numeric:tabular-nums}
+/* NV1 (2026-11-05 — dest.ts's contract): the four top tabs, a 16 px mark before the word (gap 6 — the tab's), --m-mute →
+   --m-ink when lit; a group tab (Create, Media) opens its menu under it — absolute in the tab's wrapper (no layout shift),
+   at top 46 as the account menu, on the same popup glass (.hl-pop), z above the page; items 32 tall, the current one lit */
+.hl-strip a.hl-tab .mk{flex:none;color:var(--m-mute)}
+.hl-strip a.hl-tab.on .mk,.hl-strip a.hl-tab.open .mk,.hl-strip a.hl-tab.open{color:var(--m-ink)}
+.hl-gwrap{position:relative;display:flex;align-items:stretch}
+.hl-gmenu{position:absolute;left:0;top:46px;z-index:50;min-width:184px;box-sizing:border-box;padding:6px;border-radius:8px;
+  display:flex;flex-direction:column;gap:2px;color:var(--m-ink);font-size:13px}
+.hl-strip .hl-gmenu a{height:32px;padding:0 10px;border-radius:5px;display:flex;align-items:center;gap:6px;color:var(--m-mute);
+  font-weight:500;white-space:nowrap;text-decoration:none}
+.hl-strip .hl-gmenu a:hover,.hl-strip .hl-gmenu a:focus-visible{background:var(--m-glass-2);color:var(--m-ink)}
+.hl-strip .hl-gmenu a.on{background:var(--m-sel);color:var(--m-ink);font-weight:600}
 .hl-spacer{flex:1}
 /* VT2 (round 11 §1): logo · tabs · spacer · [running] · search · account on every page — the box's left edge = the viewport
    − 352 (x 1088 at 1440); narrow desktop (open point 1): the box shrinks to 200 before the tabs touch it */
@@ -120,7 +132,7 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
 .hl-me.open{box-shadow:0 0 0 3px var(--m-sel)}
 .hl-field:focus-visible,.hl-me:focus-visible,.hl-strip a:focus-visible,.hl-menu button:focus-visible,.hl-menu a:focus-visible,
 .hl-pstrip a:focus-visible,.hl-pstrip button:focus-visible,.hl-tabbar a:focus-visible,.hl-segc>*:focus-visible,
-.hl-sheet button:focus-visible,.hl-abar button:focus-visible,.hl-psearch button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+.hl-sheet button:focus-visible,.hl-sheet a:focus-visible,.hl-abar button:focus-visible,.hl-psearch button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
 
 /* the popup glass (CHANGES §1 "Popup glass": one recipe for the menu, the Search box, every popup) */
 .hl-pop{background:var(--m-panel);-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
@@ -270,6 +282,15 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
 .hl-sheet .done{appearance:none;height:44px;padding:0 4px;border:0;background:transparent;font:inherit;font-size:15px;font-weight:600;
   color:var(--m-ink);cursor:pointer}
 .hl-sheet .body{display:flex;flex-direction:column;gap:16px;min-height:0}
+/* NV1: a group's sheet from the phone bar (Create, Media) — its pages as 48 px rows, the current one 600 + ticked (History's
+   filter rows' recipe), History's count before the tick */
+.hl-grows{display:flex;flex-direction:column;margin:0 -8px}
+.hl-grows a{min-height:48px;padding:0 8px;border-radius:6px;display:flex;align-items:center;gap:10px;font-size:15px;
+  color:var(--m-ink);text-decoration:none}
+.hl-grows a.on{font-weight:600}
+.hl-grows .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hl-grows .c{font-size:13px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.hl-grows .k{width:16px;display:flex;justify-content:flex-end}
 
 /* the popover menu (README "Popover menu"; the account popover: right 8, top 50) */
 .hl-popm-scrim{appearance:none;position:fixed;inset:0;z-index:30;border:0;padding:0;margin:0;background:transparent;cursor:default}
@@ -352,8 +373,9 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
     display:flex;align-items:center;justify-content:center}
   .hl-pme.open{box-shadow:0 0 0 3px var(--m-sel)}
 
-  /* the tab bar (README "Tab bar"): 64 px with 8 px bottom padding + the safe area */
-  .hl-tabbar{display:grid;position:fixed;left:0;right:0;bottom:0;z-index:20;grid-template-columns:repeat(5,minmax(0,1fr));
+  /* the tab bar (README "Tab bar"): 64 px with 8 px bottom padding + the safe area; NV1: four columns (Feed · Create · Media ·
+     Trending Hub) */
+  .hl-tabbar{display:grid;position:fixed;left:0;right:0;bottom:0;z-index:20;grid-template-columns:repeat(4,minmax(0,1fr));
     height:calc(64px + env(safe-area-inset-bottom));padding-bottom:calc(8px + env(safe-area-inset-bottom));box-sizing:border-box;
     font-family:var(--font-ui)}
   .hl-tabbar a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;color:var(--m-mute);

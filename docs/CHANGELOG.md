@@ -1,4 +1,15 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-11-05 13:1xZ — NV1: the strip's tabs grouped — Feed · Create · Media · Trending Hub, with marks; the phone bar follows (BACKEND)
+_Daniel (~11:4xZ): "we have a lot of tabs on the top right now … group them together … library, saved, characters … are like media, and even history
+… generation would be like studio, playground, and workflows. And then trending hub is its own hub. And maybe add icons … you hover, and then they
+display under them" → "go". Four top tabs, each with a 16 px hairline mark: Feed and Trending Hub plain; Create (Studio · Playground · Workflows) and
+Media (Characters · Saved · Library · History) group tabs that read their current page ("Media · Library") and stay lit; a hover opens the menu
+(120 ms, leaves close after 200 ms), click / Enter / Space toggle, ↑↓ Home End move, Escape / outside / a navigation close; the reviews count rides on
+Media. The phone bar = the same four (22 px marks); Create / Media open a sheet of their pages (the current ticked); the root strip reads the page's
+name (the Feed · Trending Hub · Saved and Workflows · Models switches retired, the Playground's too); /library is a tab root now (Media), no pushed
+screen. `STRIP_GROUPS` / `groupOf` / `groupTitleOf` in `dest.ts`; `STRIP_TABS` and `destOf` unchanged. tsc 0 · lint 0 · shell 149 (was 128) ·
+models:page 321 · studio:ui 343 · brand 52 · 92 tools · wan 7/7 · build clean · walk 16/16 (hover, click, keys, 1024, the phone bar + sheet; 0
+console errors). Log: `docs/changes/2026-11-05-nav-groups-nv1.md`._
 ## 2026-11-05 11:2xZ — `team-2026-11/10-remove-isabelle.sql` APPLIED 11:21:09Z (Daniel: "yes delete her"): the 2026-09-25 stub character Isabelle (1 picture, 1 video) deleted — the team holds 5 characters; the file in storage untouched. SQL + docs only.
 ## 2026-11-05 11:2xZ — the team holds everything admin had: `team-2026-11/09-admin-everything-into-the-team.sql` APPLIED 11:18:03Z (Daniel: "make the team account have the same data as the admin for everyone, even the feed" → "remove duplicate characters … even the keys" → "apply"): generations 4 002, runs 942 / steps 6 709, workflows 48, the 4 keys, reviews, templates, bulk / carousel legacy, copy jobs, 93 marks moved; the two 2026-09-25 copies (Aria, Elena/Valentine) deleted — 6 characters; admin keeps its tokens, agent threads and spend claims. The logins rhein · andrei · adam made 11:04Z by `npm run login:make` (the emails delivered); daniel's gmail already was one. SQL + docs only.
 ## 2026-11-05 10:0xZ — LIVE = 95e3619 (ST1; run 42005903813 green — Vercel + the Trigger worker; etag flipped 09:56:03Z; check 7/7; the walks on the live site 11/11 as the owner seat and 11/11 as the member seat — /settings in order, a member's read-only keys, Costs the spend only, the old anchor redirect, the menu rows, 390). The team still holds no key: Daniel adds the agency's keys under Settings › Keys as admin.

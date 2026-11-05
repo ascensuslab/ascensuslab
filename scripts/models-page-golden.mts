@@ -360,7 +360,9 @@ const sending = runJob(7, { status: "submitting", startedAt: NOW - 1000 });
   check("strip: the nine tabs, Playground third (round 10 CHANGES §1: the Studio next to Feed, the Agent gone; SV1: Saved after Trending; round 11: Workflows last; LT1: the tab reads Trending Hub; LB1: Library after Saved)", labels, ["Feed", "Studio", "Playground", "Characters", "Trending Hub", "Saved", "Library", "History", "Workflows"]);
   check("strip: Playground → /playground (U4)", STRIP_TABS.find((t) => t.dest === "playground")?.href, "/playground");
   check("shell: /playground, /playground/<id> and the old /models light Playground", [destOf("/playground"), destOf("/playground/alibaba/wan-3.0-prime/text-to-video"), destOf("/models"), destOf("/history"), destOf("/")], ["playground", "playground", "playground", "history", null]);
-  check("phone tab bar: no Playground tab (Models is the Workflows | Models switch)", TAB_BAR.some((t) => t.href === "/models" || t.href === "/playground"), false);
+  // NV1 (2026-11-05): the phone bar = Feed · Create · Media · Trending Hub — the Playground is a row of the Create sheet (the
+  // Workflows | Models switch it was in is retired); the check's verdict unchanged
+  check("phone tab bar: no Playground tab (NV1: it is a row of the Create sheet — the Workflows | Models switch retired)", TAB_BAR.some((t) => t.href === "/models" || t.href === "/playground"), false);
   // History's Reuse on a run → /playground?run=<generationId> → /playground/<model>?run=<id> (the page fills the form)
   const RID = "5d0f5c2a-aaaa-4bbb-8ccc-dddd00000009";
   check("runHref: the URL History's Reuse builds", view.runHref(RID), `/playground?run=${RID}`);

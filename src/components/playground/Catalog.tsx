@@ -43,8 +43,6 @@
 import Link from "next/link";
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import VideoStill from "@/components/ui/VideoStill";
-import Segmented from "@/components/shell/Segmented";
-import { useStripSwitch } from "@/components/shell/phoneSlots";
 import { VT_ICON, ViewToolsView, VtButton, VtDivider, useViewTools } from "@/components/shell/ViewTools";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -594,20 +592,7 @@ export default function Catalog() {
   }, []);
 
   const flip = <T,>(list: readonly T[], t: T): T[] => (list.includes(t) ? list.filter((x) => x !== t) : [...list, t]);
-  const stripSwitch = useMemo(
-    () => (
-      <Segmented
-        label="Workflows or Models"
-        value="playground"
-        items={[
-          { key: "workflows", label: "Workflows", href: "/workflows" },
-          { key: "playground", label: "Models", href: "/playground" },
-        ]}
-      />
-    ),
-    [],
-  );
-  useStripSwitch(stripSwitch);
+  // NV1 (2026-11-05): no strip switch — the phone's root strip reads "Playground" (the bar's Create sheet holds Workflows)
   // VT3: the view tools float in the corner (the desktop; the phone's catalogue has none)
   useViewTools(
     phone ? null : <CatalogTools layout={prefs.layout} z={prefs.z} onLayout={(layout) => save({ ...prefs, layout })} onZ={(z) => save({ ...prefs, z: clampZ(z) })} />,

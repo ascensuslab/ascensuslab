@@ -3,18 +3,48 @@
 // ST1 (2026-10-17 — round 10 CHANGES §1, Daniel's pick "next to Feed"): the Studio sits second; the Agent tab is gone —
 // its reviews live at /reviews (slice R2), which lights History, and old /agent links do too.
 // SV1 (2026-10-19, docs/SAVED.md): Saved — the user's own folders of agency reels — sits between Trending and History.
-// Studio round 11 (SR1, 2026-10-31 — CHANGES §1.1, Daniel): Workflows moved from third to last. The phone TAB_BAR is
-// separate (TabBar.tsx) and unchanged (the handoff's open point 11.4).
+// Studio round 11 (SR1, 2026-10-31 — CHANGES §1.1, Daniel): Workflows moved from third to last.
 // LB1 (2026-11-04, Daniel: "we need library for clothing / background / misc items"): Library — the wardrobe as a page —
-// right after Saved. The phone reaches it from the account menu (the Feed switch has no room for a fourth segment at 390).
+// right after Saved.
+//
+// NV1 (2026-11-05 — Daniel: "we have a lot of tabs on the top right now … group them together … library, saved, characters
+// … are like media, and even history could go there … generation would be like studio, playground, and workflows. And then
+// trending hub is its own hub. And maybe add icons for those … you hover, and then they display under them"). THE CONTRACT:
+// - STRIP_GROUPS = the strip's four TOP tabs, in order: **Feed** (a plain tab → /feed) · **Create** (a group: Studio ·
+//   Playground · Workflows) · **Media** (a group: Characters · Saved · Library · History) · **Trending Hub** (a plain tab →
+//   /trending). A group's items ARE the STRIP_TABS entries (STRIP_TABS stays the flat list of the nine pages — the palette
+//   and the goldens read it; destOf is unchanged).
+// - groupOf(dest) = the top tab that holds the page ("feed" · "create" · "media" · "trending"; null = none — `/`, Costs,
+//   Settings). groupTitleOf(dest) = what that top tab reads on the page: "Media · Library" inside a group, the plain label
+//   for Feed / Trending Hub ("" for none). GROUP_SEP is the " · " between the two.
+// - Each top tab carries a `mark`: one hairline glyph, a stroke path in the phone bar's 24-unit box (no fill; currentColor,
+//   round caps) — 16 px / stroke 1.6 before the word on the desktop strip, 22 px / 1.7 over the label in the phone bar. The
+//   group menus' and the sheets' items carry none.
+// - The desktop (Strip.tsx): a plain tab is a link (`a.hl-tab`, `data-tab=<dest>`); a group tab is `a.hl-tab.hl-group`
+//   (`data-group=<key>`, aria-haspopup="menu", aria-expanded) reading groupTitleOf inside the group, the group's label
+//   outside; lit (`.on`, the inset underline, aria-current) while the page is one of its items. A mouse hover opens its menu
+//   (`.hl-gmenu`, role="menu") after GROUP_HOVER.open ms and a leave closes it after GROUP_HOVER.close ms (the pointer
+//   travels into it); a click / Enter / Space toggles it (the keyboard and touch path), ↓ opens it on the first item, ↑ / ↓ /
+//   Home / End move inside, Escape, a click outside, focus leaving and a navigation close it. Its items are links
+//   (role="menuitem", `data-tab=<dest>`, aria-current + lit on the current page). History's count (the reviews waiting)
+//   sits on the Media tab and on the History item.
+// - The phone (TabBar.tsx): the bar = the same four (Feed · Create · Media · Trending Hub); phoneTabOf(dest) = groupOf(dest)
+//   (none on a pushed screen); a tap on Create or Media opens a bottom sheet with the group's pages (the current one ticked;
+//   a tap navigates and closes); History's count rides on the Media label. The root strip's title is the page's own name
+//   (rootTitleOf — the old Feed · Trending Hub · Saved and Workflows · Models switches are retired). The Library is a tab
+//   root under Media (it was a pushed screen from the account menu in LB1; the menu's Library row stays).
 
 import { BRAND } from "@/lib/brand";
 
 export type StripDest = "feed" | "studio" | "workflows" | "playground" | "characters" | "trending" | "saved" | "library" | "history";
 
-/** The tabs, in the strip's order (round 11 CHANGES §1.1: Feed · Studio · Playground · Characters · Trending · Saved ·
- *  History · Workflows — Workflows last; round 10 had it third; SV1 added Saved after Trending; LB1 Library after Saved). */
-export const STRIP_TABS: { dest: StripDest; label: string; href: string }[] = [
+/** One page of the strip (a plain tab's page, or an item of a group). */
+export type StripTab = { dest: StripDest; label: string; href: string };
+
+/** The pages, flat, in their old strip order (round 11 CHANGES §1.1: Feed · Studio · Playground · Characters · Trending ·
+ *  Saved · History · Workflows — Workflows last; SV1 added Saved after Trending; LB1 Library after Saved). NV1: the strip
+ *  draws STRIP_GROUPS; this list stays the pages' one source (their labels and hrefs) — the palette and the goldens read it. */
+export const STRIP_TABS: StripTab[] = [
   { dest: "feed", label: "Feed", href: "/feed" },
   { dest: "studio", label: "Studio", href: "/studio" },
   { dest: "playground", label: "Playground", href: "/playground" }, // U4 (2026-10-12): /models redirects here
@@ -25,6 +55,63 @@ export const STRIP_TABS: { dest: StripDest; label: string; href: string }[] = [
   { dest: "history", label: "History", href: "/history" },
   { dest: "workflows", label: "Workflows", href: "/workflows" }, // round 11: last
 ];
+
+const tab = (dest: StripDest): StripTab => STRIP_TABS.find((t) => t.dest === dest)!;
+
+/** NV1: a top tab's key — the two plain tabs are named after their page, the groups after what they hold. */
+export type StripGroupKey = "feed" | "create" | "media" | "trending";
+
+/** NV1: a top tab — a plain one (`href`, its one page) or a group (`items`, its pages in the menu's order). */
+export type StripTop = {
+  key: StripGroupKey;
+  label: string;
+  /** the pages it lights (a plain tab's own; a group's = its items') */
+  dests: StripDest[];
+  /** the hairline glyph — a stroke path in a 24-unit box (no fill), as TabBar's icons */
+  mark: string;
+} & ({ href: string; items?: undefined } | { items: StripTab[]; href?: undefined });
+
+/** NV1 marks (24-unit box; stroked, never filled). */
+export const STRIP_MARKS = {
+  /** the grid — the phone bar's Feed icon since U0 */
+  feed: "M4 4h7v9H4z M13 4h7v5h-7z M13 11h7v9h-7z M4 15h7v5H4z",
+  /** a sparkle and a small plus */
+  create: "M11 5.5Q12 12 18.5 13Q12 14 11 20.5Q10 14 3.5 13Q10 12 11 5.5z M18.5 3.5v4 M16.5 5.5h4",
+  /** a picture (a hill line in its frame) over a second one behind it */
+  media: "M3.5 8.5h13v11h-13z M7.5 8.5v-3h13v11h-4 M3.5 17l4-4 3.5 3.5 2-2 3.5 3.5",
+  /** a rising line with its arrowhead */
+  trending: "M3.5 17.5l5.5-5.5 4 4 7.5-7.5 M15 8.5h5.5V14",
+} as const;
+
+const groupOfItems = (items: StripTab[]) => ({ items, dests: items.map((t) => t.dest) });
+
+/** NV1: the strip's four top tabs, in order — Feed · Create · Media · Trending Hub (Daniel, 2026-11-05). */
+export const STRIP_GROUPS: StripTop[] = [
+  { key: "feed", label: tab("feed").label, href: tab("feed").href, dests: ["feed"], mark: STRIP_MARKS.feed },
+  { key: "create", label: "Create", ...groupOfItems([tab("studio"), tab("playground"), tab("workflows")]), mark: STRIP_MARKS.create },
+  { key: "media", label: "Media", ...groupOfItems([tab("characters"), tab("saved"), tab("library"), tab("history")]), mark: STRIP_MARKS.media },
+  { key: "trending", label: tab("trending").label, href: tab("trending").href, dests: ["trending"], mark: STRIP_MARKS.trending },
+];
+
+/** NV1: between a group's name and its current page ("Media · Library"). */
+export const GROUP_SEP = " · ";
+
+/** NV1: a group's menu on the desktop — a mouse hover opens it after `open` ms; a leave closes it after `close` ms. */
+export const GROUP_HOVER = { open: 120, close: 200 } as const;
+
+/** NV1: the top tab that holds a page (null = none: `/`, Costs, Settings). */
+export function groupOf(dest: StripDest | null): StripGroupKey | null {
+  if (!dest) return null;
+  return STRIP_GROUPS.find((g) => g.dests.includes(dest))?.key ?? null;
+}
+
+/** NV1: what the top tab reads on a page — "Media · Library" inside a group, the plain label for Feed / Trending Hub, "" for
+ *  none. */
+export function groupTitleOf(dest: StripDest | null): string {
+  const g = STRIP_GROUPS.find((x) => !!dest && x.dests.includes(dest));
+  if (!g || !dest) return "";
+  return g.items ? `${g.label}${GROUP_SEP}${tab(dest).label}` : g.label;
+}
 
 /** The strip's strings (CHANGES §1 "Copy (strip)"; the field's accessible name from Main's inline copy). */
 export const STRIP_COPY = {
