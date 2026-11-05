@@ -139,6 +139,20 @@ clear on the library page, so the model directories come first, and under them i
   library), a subfolder → that path, Backgrounds → `backgrounds`, Misc → `props`, a character's folder → `outfits` and then ONE link
   POST for the new pictures. The list is read once at the end. The Upload button / tile still opens the file dialog.
 
+## Her folder on the Character page (CH1, 2026-11-05)
+Daniel, 2026-11-05: "the character wardrobe or library … needs to be visible on the character page … any items you can also add
+them through the character page … it should be exactly the same thing as in the library." Her page (`/characters/<id>`) has a
+**Library** section after References: her folder (`character:<id>` — her linked pictures + her ★ default) drawn by the Library's
+own parts, not a copy — `src/components/library/CharacterFolder.tsx` mounts `useLibraryData`, `useLibraryBody` (`characterFolders`,
+its `nav` fixed on her folder; no tree, search or Manage drawn) and the page's detail, which moved as it was from `LibraryPage.tsx`
+to `LibraryDetail.tsx` (`useLibraryDetail` + `DetailPanel`; the page mounts the same — its markup unchanged, `library:ui-golden`
+120/120 untouched). A tile opens the detail as a right panel inside the section (the phone: the tall sheet), with "Remove from
+<name>"; the Upload tile opens the file dialog; the whole SECTION is a drop zone for files ("Drop to upload to <name>" → `outfits`
++ the link — the page's path); **Add from the Library** opens the pick window (`openLibrary` — it picks one picture, so one at a
+time, opening in Clothing) and links the choice to her (ONE `POST /api/wardrobe/links`), then reads the Library again; **Open in
+the Library** → `/library?folder=character:<id>`. Its empty line: "Nothing linked yet — drop pictures here or add from the
+Library." (`useLibraryBody`'s `emptyLinked`; the page keeps "… add from Everything."). Gate: `npm run characters:ui-golden` (l).
+
 ## The window — the pick
 `openLibrary(...)` (`openLibrary.tsx` → `Library.tsx`) stays the one way to PICK a picture for a row or a node: the context
 line "Picking an outfit for …", the None tile, one click picks and closes, Esc, the scrim. Its body is the page's:
@@ -158,7 +172,8 @@ wardrobe:uses-golden` (LB2: the URL collector, recordRunUses, createRun's call, 
 uploadFile's filing) · `npm run wardrobe:links-golden` (LB3: the body reader, the links route on a fake database — upsert / delete,
 the account check, a member, the 503 before the table — the GET's `characters` and `?character=`, the migration's shape) ·
 `npm run hardening:golden` (LB3: the links route behind requireActiveUser, a storage-origin POST refused) ·
-`npm run shell:golden` · `npm run models:page-golden` (the nine tabs).
+`npm run shell:golden` · `npm run models:page-golden` (the nine tabs) · `npm run characters:ui-golden` (CH1 (l): her folder on the
+Character page through the shared parts — the detail byte for byte the page's).
 
 ## The scrollbars (LB2)
 The tree and the detail scroll with the app's hairline bar (`src/app/hairline.css`: 6 px, no track). An element rule with

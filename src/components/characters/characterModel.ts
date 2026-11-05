@@ -4,6 +4,8 @@
 // Characters.tsx / CharacterPage.tsx draw it; scripts/characters-ui-golden.mts pins it.
 // VO1 (2026-11-01 — opus5-changes/2026-11-01-agency-voices/BRIEF.md): the voice chip reads the agency's voices for her
 // agency names (src/lib/trending/agencyVoices.ts voicesForNames); the voice section's line when she has some.
+// CH1 (2026-11-05 — opus5-changes/2026-11-05-character-library-voices-ch1/BRIEF.md): the Library section's words and its
+// link (libraryHref), the voice tile's words, the reference tile's "…".
 
 import { CHARACTER_ROLES, EXTRA_ROLE, FOR_USE_ANY, forUseOf, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { voicesForNames, type AgencyVoice } from "@/lib/trending/agencyVoices";
@@ -68,6 +70,21 @@ export const CH_COPY = {
   voiceAdd: "Add a voice: one clean recording, 10 to 30 seconds",
   /** VO1: the section's line when the agency has voices for her names (no provider named, no "AI") */
   voiceFrom: "Voice from the agency — the sample, as the agent and the video workflows will use it",
+  // CH1 (2026-11-05): a voice tile's player (VoiceTile.tsx) — the play button, the two actions, a sample the browser may not play
+  voicePlay: "Play",
+  voicePause: "Pause",
+  voiceDownload: "Download",
+  voiceOpen: "Open",
+  voiceNoSample: "No sample from the agency",
+  // CH1 (2026-11-05): the Library section — her folder in the Library (CharacterFolder.tsx), after References
+  library: "Library",
+  librarySub: "Her folder in the Library — the clothing and references linked to her",
+  libraryOpen: "Open in the Library",
+  libraryAdd: "Add from the Library",
+  libraryEmpty: "Nothing linked yet — drop pictures here or add from the Library.",
+  libraryDrop: (name: string) => `Drop to upload to ${name}`,
+  // CH1 §1b (2026-11-05): a reference tile's "…" (its menu — the lightbox now opens on a click on the picture)
+  refMore: "Options",
   madeWith: (name: string) => `Made with ${name}`,
   openInFeed: "Open in the Feed",
   /** MP1: the sentinel's word while an older page is read (History's word, ACT_COPY.loadingOlder) */
@@ -211,6 +228,10 @@ export const withName = (names: readonly string[], add: string): string[] =>
   names.some((n) => n.toLowerCase() === add.trim().toLowerCase()) ? [...names] : [...names, add.trim()];
 /** …after removing one (case aside). */
 export const withoutName = (names: readonly string[], drop: string): string[] => names.filter((n) => n.toLowerCase() !== drop.toLowerCase());
+
+// ── CH1: the Library section ──
+/** Her folder on the Library page: /library?folder=character:<id> (LB3's virtual folder). */
+export const libraryHref = (id: string): string => `/library?folder=character:${encodeURIComponent(id)}`;
 
 // ── Made with (README §6 "the same grid as the Feed … row heights [110, 140, 180, 230, 290]") ──
 export const CH_ROW_H = [110, 140, 180, 230, 290] as const;

@@ -1,0 +1,245 @@
+"use client";
+
+// One agency voice on the Character page (CH1, 2026-11-05 — opus5-changes/2026-11-05-character-library-voices-ch1/BRIEF.md
+// §2; Daniel: "the voices make it look better … instead make it like a … visual indicator of the voice, not just like the
+// basic play button … an option to download and or like open in new … a visual representation of the voice, so it looks
+// nice. Just a UI change, really"). Replaces VO1's native <audio controls>:
+//   - the head: the voice's name, and at its right the two small actions (.ch-vact) — Download (<a download>: our storage's
+//     file is fetched and saved as a file — downloadUrl, the lightbox's; the agency's host sends no CORS headers, so its
+//     file opens in a new tab instead — the brief: accept) and Open (a new tab); the note under it, as before
+//   - the player: ◯▶ (28 px, the hairline ring; Play / Pause) · the waveform — 48 bars (2 px, 1 px apart, rounded, 28 px
+//     box, --m-mute; the played part --m-ink) · the time "0:03 / 0:07" (tabular). A click on the bars seeks (before the
+//     sample is loaded it plays from there); ← → seek a second, Home / End the ends (the bars are a slider).
+//   - the bars: the sample's own peaks once decoded (fetch → OfflineAudioContext.decodeAudioData → voiceWave.peaksOf — on
+//     the first hover or play, once per sample per page), only for a sample our storage serves (canDecodeSample: CORS); else,
+//     and until then, the voice's seeded pattern (voiceWave.seededBars — the same for the same voice, never flat).
+//   - ONE <audio preload="none"> per tile (no controls; the sample loads on the first play), at the app's one volume
+//     (followVolume — the floating control's sound); one voice plays at a time (playing another pauses the first).
+//   - a sample the browser may not play (isPlayableSample false): the name + the note, the seeded bars, the play button off
+//     with the title "No sample from the agency", no actions.
+// Phone: the same tile; the bars fill the width (space-between).
+
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { downloadUrl } from "@/lib/download";
+import { isOwnStorageUrl } from "@/lib/media";
+import { isPlayableSample, type AgencyVoice } from "@/lib/trending/agencyVoices";
+import { followVolume } from "@/lib/ui/volume";
+import { VOICE_BARS, barHeights, canDecodeSample, peaksOf, seededBars, voiceClock } from "@/lib/voiceWave";
+import { CH_COPY } from "./characterModel";
+
+// one voice at a time: the sample playing now (any tile on the page)
+let playingNow: HTMLAudioElement | null = null;
+
+// a sample's peaks, decoded once per page (null = it could not be read: the seeded bars stay)
+const decoded = new Map<string, Promise<number[] | null>>();
+function decodeOnce(url: string): Promise<number[] | null> {
+  let p = decoded.get(url);
+  if (!p) {
+    p = (async () => {
+      try {
+        const w = window as unknown as { OfflineAudioContext?: typeof OfflineAudioContext; webkitOfflineAudioContext?: typeof OfflineAudioContext };
+        const Ctx = w.OfflineAudioContext ?? w.webkitOfflineAudioContext;
+        if (!Ctx) return null;
+        // a fresh copy (the lightbox's download rule: an edge MISS carries the CORS headers)
+        const res = await fetch(`${url}${url.includes("?") ? "&" : "?"}cors=${Date.now()}`, { mode: "cors", credentials: "omit", cache: "reload" });
+        if (!res.ok) return null;
+        const audio = await new Ctx(1, 1, 44100).decodeAudioData(await res.arrayBuffer());
+        const peaks = peaksOf(
+          Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i)),
+          VOICE_BARS,
+        );
+        return peaks.some((v) => v > 0) ? peaks : null;
+      } catch {
+        return null;
+      }
+    })();
+    decoded.set(url, p);
+  }
+  return p;
+}
+
+const PLAY = "M8 5.5v13l10.5-6.5z";
+const PAUSE = "M7.5 5.5h3v13h-3z M13.5 5.5h3v13h-3z";
+const DOWN = "M12 4v11 M7 10l5 5 5-5 M5 20h14";
+const EXT = "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6";
+const Glyph = ({ d, size, fill = false }: { d: string; size: number; fill?: boolean }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke={fill ? "none" : "currentColor"} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
+
+export default function VoiceTile({ voice }: { voice: AgencyVoice; phone?: boolean }) {
+  const src = isPlayableSample(voice.sample_url) ? voice.sample_url : null;
+  const seededPattern = useMemo(() => seededBars(voice.voice_id, VOICE_BARS), [voice.voice_id]);
+  const [peaks, setPeaks] = useState<number[] | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [t, setT] = useState(0);
+  const [dur, setDur] = useState(0);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const seekTo = useRef<number | null>(null);
+  const asked = useRef(false);
+  const bars = barHeights(peaks ?? seededPattern);
+
+  // the app's one volume (VT2) — followed while mounted
+  const setRef = useCallback((a: HTMLAudioElement | null) => {
+    audio.current = a;
+    if (a) return followVolume(a as unknown as HTMLVideoElement);
+  }, []);
+
+  /** the sample's own peaks: asked once (the first hover or play), only where the browser may read the file */
+  const wave = () => {
+    if (asked.current || !src || !canDecodeSample(src)) return;
+    asked.current = true;
+    void decodeOnce(src).then((p) => {
+      if (p) setPeaks(p);
+    });
+  };
+
+  // the played part follows the sample smoothly while it plays
+  useEffect(() => {
+    if (!playing) return;
+    let raf = 0;
+    const tick = () => {
+      if (audio.current) setT(audio.current.currentTime);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [playing]);
+  // leaving the page: the one-at-a-time slot is let go
+  useEffect(() => {
+    const el = audio.current;
+    return () => {
+      if (el && playingNow === el) playingNow = null;
+    };
+  }, []);
+
+  const play = (a: HTMLAudioElement) => {
+    wave();
+    void a.play().catch(() => {});
+  };
+  const toggle = () => {
+    const a = audio.current;
+    if (!a) return;
+    if (a.paused) play(a);
+    else a.pause();
+  };
+  /** a point of the sample (0…1): loaded → the time moves there (playing or not); not loaded yet → it plays from there */
+  const seekFraction = (f: number) => {
+    const a = audio.current;
+    if (!a) return;
+    const x = Math.max(0, Math.min(1, f));
+    if (Number.isFinite(a.duration) && a.duration > 0) {
+      a.currentTime = x * a.duration;
+      setT(a.currentTime);
+    } else {
+      seekTo.current = x;
+      play(a);
+    }
+  };
+  const onBars = (e: MouseEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    if (r.width > 0) seekFraction((e.clientX - r.left) / r.width);
+  };
+  const onKeys = (e: KeyboardEvent<HTMLDivElement>) => {
+    const a = audio.current;
+    if (!a) return;
+    const d = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : 0;
+    const at = (s: number) => (d ? seekFraction(s / d) : undefined);
+    if (e.key === "ArrowRight") at(a.currentTime + 1);
+    else if (e.key === "ArrowLeft") at(a.currentTime - 1);
+    else if (e.key === "Home") at(0);
+    else if (e.key === "End") at(d);
+    else if (e.key === " " || e.key === "Enter") toggle();
+    else return;
+    e.preventDefault();
+  };
+  const onDownload = (e: MouseEvent<HTMLAnchorElement>) => {
+    // our storage: the file itself, saved (CORS); the agency's host: the link's own way (a new tab — the brief: accept)
+    if (!src || !isOwnStorageUrl(src)) return;
+    e.preventDefault();
+    void downloadUrl(src);
+  };
+
+  const frac = dur > 0 ? Math.min(1, t / dur) : 0;
+  const words = !src ? CH_COPY.voiceNoSample : playing ? CH_COPY.voicePause : CH_COPY.voicePlay;
+  return (
+    <div className="ch-voicetile" data-voice={voice.voice_id} data-wave={peaks ? "peaks" : "seed"} onPointerEnter={src ? wave : undefined}>
+      <div className="vh">
+        <span className="vn">{voice.voice_name}</span>
+        {src && (
+          <span className="ch-vact">
+            <a className="b" href={src} download target="_blank" rel="noopener noreferrer" title={CH_COPY.voiceDownload} aria-label={CH_COPY.voiceDownload} data-voice-download="" onClick={onDownload}>
+              <Glyph d={DOWN} size={14} />
+            </a>
+            <a className="b" href={src} target="_blank" rel="noopener noreferrer" title={CH_COPY.voiceOpen} aria-label={CH_COPY.voiceOpen} data-voice-open="">
+              <Glyph d={EXT} size={14} />
+            </a>
+          </span>
+        )}
+      </div>
+      {voice.note && <span className="vs">{voice.note}</span>}
+      <div className="vp">
+        <button type="button" className="pl" title={words} aria-label={words} disabled={!src} data-voice-play="" onClick={toggle}>
+          <Glyph d={playing ? PAUSE : PLAY} size={12} fill />
+        </button>
+        <div
+          className="bars"
+          role={src ? "slider" : undefined}
+          tabIndex={src ? 0 : undefined}
+          aria-label={src ? voice.voice_name : undefined}
+          aria-valuemin={src ? 0 : undefined}
+          aria-valuemax={src ? Math.round(dur) : undefined}
+          aria-valuenow={src ? Math.round(t) : undefined}
+          aria-valuetext={src ? voiceClock(t, dur) : undefined}
+          aria-hidden={src ? undefined : true}
+          data-bars={bars.length}
+          onClick={src ? onBars : undefined}
+          onKeyDown={src ? onKeys : undefined}
+        >
+          {bars.map((h, i) => (
+            <i key={i} className={frac > 0 && (i + 0.5) / bars.length <= frac ? "on" : undefined} style={{ height: h }} />
+          ))}
+        </div>
+        <span className="tm tnum">{voiceClock(t, dur)}</span>
+      </div>
+      {src && (
+        <audio
+          ref={setRef}
+          preload="none"
+          src={src}
+          onPlay={(e) => {
+            const a = e.currentTarget;
+            if (playingNow && playingNow !== a) playingNow.pause();
+            playingNow = a;
+            setPlaying(true);
+          }}
+          onPause={(e) => {
+            const a = e.currentTarget;
+            setPlaying(false);
+            setT(a.currentTime);
+            if (playingNow === a) playingNow = null;
+          }}
+          onEnded={(e) => {
+            e.currentTarget.currentTime = 0;
+            setT(0);
+          }}
+          onLoadedMetadata={(e) => {
+            const a = e.currentTarget;
+            if (Number.isFinite(a.duration)) setDur(a.duration);
+            if (seekTo.current !== null && Number.isFinite(a.duration)) {
+              a.currentTime = seekTo.current * a.duration;
+              seekTo.current = null;
+            }
+          }}
+          onDurationChange={(e) => {
+            if (Number.isFinite(e.currentTarget.duration)) setDur(e.currentTarget.duration);
+          }}
+          onTimeUpdate={(e) => {
+            if (!playing) setT(e.currentTarget.currentTime);
+          }}
+        />
+      )}
+    </div>
+  );
+}

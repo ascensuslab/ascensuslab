@@ -29,6 +29,17 @@
 //       a failure never kept; one read an hour; callers share a read out; the bearer only in the header), the route, the
 //       hook, the voice section rendered (one / two voices: names, note, <audio> only for an allowed host; none: D7's
 //       empty tile), the CSS, the words (no provider named), no /speak
+//   (l) CH1 (2026-11-05 — opus5-changes/2026-11-05-character-library-voices-ch1/BRIEF.md §4): the Library section (the
+//       head, "Open in the Library"'s href, "Add from the Library", the empty line; her folder — two linked pictures + her ★
+//       default — drawn through the Library's own parts (CharacterFolder → useLibraryBody + LibraryDetail): the tiles, the
+//       Upload tile, the detail's "Remove from Anna Lush" byte for byte the Library page's; the drop words; the phone; the
+//       wiring — the pick window → ONE link POST, the drop → the Library's upload; the sections' order); the voice tiles
+//       (VoiceTile: 48 bars, the seeded pattern stable for an id and different between ids, ◯▶, Download / Open's hrefs, no
+//       <audio controls>, the disabled state); the pure helpers (voiceWave: peaksOf, seededBars, barHeights, voiceClock,
+//       canDecodeSample) pinned; §1b the References lightbox (refLightboxItems: the group's originals as the set; a tile's
+//       picture → the lightbox's open key; the "…" menu control on the desktop; the phone's tiles tappable)
+//   REPINS (CH1, each named where it stands): (f) the phone's tiles are buttons now (0 → 4); (k) the voice tile's <audio> has
+//       no controls (the native player went); (k) the CSS: the tile's <audio> is not drawn (display:none)
 //        npm run characters:ui-golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
@@ -61,6 +72,14 @@ import type { GenRow } from "@/lib/jobs";
 import { storageBase } from "@/lib/brand";
 import { AGENCY_VOICES_TTL_MS, agencyVoices, forgetAgencyVoices, isPlayableSample, readVoices, voicesForNames, type AgencyVoice } from "@/lib/trending/agencyVoices";
 import { TrendingSourceError } from "@/lib/trending/errors";
+import * as ReferencesNs from "@/components/characters/References";
+import LightboxMod from "@/components/lightbox/Lightbox";
+import * as LibraryPageMod from "@/components/library/LibraryPage";
+import { characterPictures, type LibCharacter } from "@/components/library/libraryModel";
+import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
+import { VOICE_BARS, VOICE_BAR_H, VOICE_BAR_MIN, barHeights, canDecodeSample, peaksOf, seededBars, voiceClock } from "@/lib/voiceWave";
+import type { WardrobeItem } from "@/lib/wardrobe";
 
 const comp = <T,>(m: T): T => (typeof m === "function" ? m : (m as unknown as { default: T }).default);
 const AgencyNames = comp(AgencyNamesMod);
@@ -275,7 +294,11 @@ check("(f) the heading + sub", [count(rd, ">References<"), count(rd, ">Each one 
 check("(f) the groups (EX1: + Extras)", [count(rd, ">Face<"), count(rd, ">Body<"), count(rd, ">Expression sheet<"), count(rd, ">Extras<"), count(rd, ">Solo sheet<"), count(rd, ">Full sheet<")], [1, 1, 1, 1, 0, 0]);
 check("(f) the tags in order", [...rd.matchAll(/<span class="tag">([^<]*)<\/span>/g)].map((m) => m[1]), ["Main · every model", "For Nano Banana 2", "Main · Wan 3.0", "For Qwen 2.1"]);
 check("(f) the add tiles (the empty sheet group is the big one)", [count(rd, "Add a face<"), count(rd, "Add a full-length body shot<"), count(rd, 'class="ch-addref big" title="Add an expression sheet"')], [1, 1, 1]);
-check("(f) desktop tiles are buttons (the menu); the phone's are not", [count(rd, '<button type="button" class="pic"'), count(refs(true), '<button type="button" class="pic"')], [4, 0]);
+// CH1 §1b REPIN (2026-11-05): a tile's picture opens the lightbox — a button on the phone too (was [4, 0]: the phone's tiles were
+// not tappable); the menu moved to the tile's "…" (desktop only, as the menu was)
+check("(f) every tile's picture is a button (CH1 §1b: it opens the lightbox — desktop 4, the phone 4); the menu's \"…\" on the desktop's tiles only", [
+  count(rd, '<button type="button" class="pic"'), count(refs(true), '<button type="button" class="pic"'), count(rd, 'data-ref-menu=""'), count(refs(true), 'data-ref-menu=""'),
+], [4, 4, 4, 0]);
 
 // (h) EX1 (2026-10-25 — was AR1's two sheet sections): the Extras group — any number of her other pictures, a label each
 // (required; shown and edited in place under the tile), no ★ (no "Main", all at the version size), the label asked
@@ -546,10 +569,12 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   // the voice section rendered
   const vs = (voices: readonly AgencyVoice[], phone = false) => renderToStaticMarkup(h(VoiceSection, { voices, phone }));
   const one = vs(voicesForNames(VOICES, elena.agency_names));
-  check("(k) one voice: the line \"Voice from the agency…\", one tile with the name + the note, ONE native player (controls, preload none, the sample), no empty tile", [
+  // CH1 REPIN (2026-11-05): the tile's <audio> carries no controls (the waveform and ◯▶ play it — VoiceTile); was
+  // `<audio controls="" preload="none" src=…>` = 1
+  check("(k) one voice: the line \"Voice from the agency…\", one tile with the name + the note, ONE <audio> (CH1: no controls — preload none, the sample), no empty tile", [
     count(one, `<span class="s">${CH_COPY.voiceFrom}</span>`), count(one, 'class="ch-voicetile"'), count(one, '<span class="vn">Valentine v2</span>'), count(one, `<span class="vs">${LISTING.voices[2].note}</span>`),
-    count(one, "<audio"), count(one, `<audio controls="" preload="none" src="${SAMPLE("vValentine02")}"`), count(one, 'class="ch-voiceadd"'), count(one, CH_COPY.voiceSub),
-  ], [1, 1, 1, 1, 1, 1, 0, 0]);
+    count(one, "<audio"), count(one, `<audio preload="none" src="${SAMPLE("vValentine02")}"`), count(one, 'class="ch-voiceadd"'), count(one, CH_COPY.voiceSub), count(one, "controls"),
+  ], [1, 1, 1, 1, 1, 1, 0, 0, 0]);
   const off = { ...ANNA_STORIES, voice_id: "vOff", voice_name: "Anna Off", note: null, sample_url: "https://evil.example/off.mp3" };
   const two = vs([...voicesForNames(VOICES, ["Anna"]), off]);
   check("(k) several voices: a tile each in the listing's order, the note only where given, a player only for a sample on an allowed host (the agency's) — the other host's tile has none", [
@@ -564,10 +589,204 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   check("(k) the words: the section's line with voices", CH_COPY.voiceFrom, "Voice from the agency — the sample, as the agent and the video workflows will use it");
   const css = readFileSync("src/components/characters/characters.css", "utf8");
   const phoneCss = css.slice(css.indexOf("/* ── the phone (phone CHANGES §6) ── */"), css.indexOf("/* EX1 (2026-10-25)"));
-  check("(k) the CSS: the tiles side by side within 780 (two of 386 + 8), the player full width; the phone stacks them", [
-    css.includes(".ch-voicetiles{max-width:780px;display:flex;flex-wrap:wrap;gap:8px}"), /\.ch-voicetile\{width:386px;/.test(css), css.includes(".ch-voicetile audio{display:block;width:100%;"),
+  // CH1 REPIN (2026-11-05): the tile's <audio> is not drawn (was `.ch-voicetile audio{display:block;width:100%;…}` — the native player)
+  check("(k) the CSS: the tiles side by side within 780 (two of 386 + 8), the <audio> not drawn (CH1: the waveform is the player); the phone stacks them", [
+    css.includes(".ch-voicetiles{max-width:780px;display:flex;flex-wrap:wrap;gap:8px}"), /\.ch-voicetile\{width:386px;/.test(css), css.includes(".ch-voicetile audio{display:none}"),
     phoneCss.includes(".ch-voicetiles{flex-direction:column;flex-wrap:nowrap;max-width:none}") && phoneCss.includes(".ch-voicetile{width:auto;"),
   ], [true, true, true, true]);
+}
+
+// (l) CH1 (2026-11-05): the Library section, the voice tiles, the References lightbox
+{
+  const named = <T,>(m: unknown, k: string): T => {
+    const o = m as Record<string, unknown>;
+    return (o[k] ?? (o.default as Record<string, unknown> | undefined)?.[k]) as T;
+  };
+  const LibrarySection = named<typeof CharacterPageMod.LibrarySection>(CharacterPageMod, "LibrarySection");
+  const refLightboxItems = named<typeof ReferencesNs.refLightboxItems>(ReferencesNs, "refLightboxItems");
+  const Lightbox = comp(LightboxMod);
+  const LibraryPage = comp((LibraryPageMod as unknown as { default: unknown }).default ?? LibraryPageMod) as unknown as (p: unknown) => null;
+  const between = (x: string, a: string, b: string) => {
+    const i = x.indexOf(a);
+    if (i < 0) return "";
+    const j = x.indexOf(b, i + a.length);
+    return j < 0 ? x.slice(i) : x.slice(i, j);
+  };
+  const attrs = (x: string, name: string) => [...x.matchAll(new RegExp(`${name}="([^"]*)"`, "g"))].map((m) => m[1]);
+
+  // ── the words ──
+  check("(l) CH1 the words (CH_COPY): the section's, the voice tile's, the reference tile's \"…\"", [
+    CH_COPY.library, CH_COPY.librarySub, CH_COPY.libraryOpen, CH_COPY.libraryAdd, CH_COPY.libraryEmpty, CH_COPY.libraryDrop("Anna Lush"),
+    CH_COPY.voicePlay, CH_COPY.voicePause, CH_COPY.voiceDownload, CH_COPY.voiceOpen, CH_COPY.voiceNoSample, CH_COPY.refMore,
+  ], [
+    "Library", "Her folder in the Library — the clothing and references linked to her", "Open in the Library", "Add from the Library",
+    "Nothing linked yet — drop pictures here or add from the Library.", "Drop to upload to Anna Lush", "Play", "Pause", "Download", "Open", "No sample from the agency", "Options",
+  ]);
+
+  // ── the Library section: Anna Lush's folder = two linked pictures + her ★ default outfit (read live — not a link) ──
+  const ANNA = "a0a0a0a0-0000-4000-8000-0000000000a1";
+  const ARIA_ID = "a0a0a0a0-0000-4000-8000-0000000000a2";
+  let k = 0;
+  const pic = (folder: string, name: string, kind: WardrobeItem["kind"], over: Partial<WardrobeItem> = {}): WardrobeItem => ({
+    id: `00000000-0000-4000-8000-${String(++k).padStart(12, "0")}`, user_id: "u", kind, folder,
+    url: `https://storage.realstagram.ai/wardrobe/u/${kind}/${name}.jpg`, name: `${name}.jpg`, width: 900, height: 1600, sort: k, created_at: `2026-11-0${k}T10:00:00Z`, ...over,
+  });
+  const zip = pic("outfits/street", "red-zip-set", "outfit", {
+    characters: [ANNA], tags: ["red", "hoodie"], labels: { category: "full outfit", garments: ["red cropped zip hoodie", "black biker shorts"], colors: ["red", "black"] },
+    description: "red cropped zip hoodie, black biker shorts · sporty street",
+  });
+  const room = pic("backgrounds/rooms", "white-room", "background", { characters: [ANNA, ARIA_ID] });
+  const tee = pic("outfits/gym", "black-crop-tee", "outfit"); // her ★ default (default_outfit_id), no link row
+  const dress = pic("outfits/dresses", "black-slip-dress", "outfit", { characters: [ARIA_ID] });
+  const libItems = [zip, room, tee, dress];
+  const roster: LibCharacter[] = [{ id: ANNA, name: "Anna Lush", default_outfit_id: tee.id }, { id: ARIA_ID, name: "Aria", default_outfit_id: null }];
+  const preload = { items: libItems, folders: [], characters: roster.map((r) => r.name), roster };
+  const anna = { id: ANNA, name: "Anna Lush" };
+  const sec = (props: Record<string, unknown> = {}) => renderToStaticMarkup(h(LibrarySection as never, { c: anna, phone: false, preload, ...props } as never));
+  const d = sec();
+  const tiles = (x: string) => attrs(between(x, '<div class="lib-grid">', 'title="Upload to this folder"'), "data-id");
+  check("(l) CH1 the section: .ch-sec.ch-lib (a drop zone, her id), the head — \"Library\" + its line, \"Add from the Library\" (data-ch-library-add), \"Open in the Library\" → /library?folder=character:<id>", [
+    count(d, '<section class="ch-sec ch-lib chl" data-testid="character-library" data-ch-library="' + ANNA + '">'),
+    count(d, '<span class="t">Library</span>'), count(d, `<span class="s">${CH_COPY.librarySub}</span>`),
+    /<button type="button" class="ch-libadd" data-ch-library-add="">[\s\S]*?Add from the Library<\/button>/.test(d),
+    /<a class="ch-feedlink" data-ch-library-open="" href="([^"]*)">Open in the Library<\/a>/.exec(d)?.[1],
+  ], [1, 1, 1, true, `/library?folder=character:${ANNA}`]);
+  check("(l) CH1 her folder through the Library's parts: the grid = her two linked pictures + her ★ default (the Library's order — characterPictures), the ★ chip, the Upload tile last \"to Anna Lush\", the file input; the Library's root class and grid (libp-root · libp-scroll), no tree, no search, no Manage", [
+    tiles(d), characterPictures(libItems, roster[0]).map((x) => x.id), count(d, '<span class="star">★ Anna Lush</span>'), count(d, ">to Anna Lush<"),
+    d.indexOf('title="Upload to this folder"') > d.lastIndexOf('class="lib-tile"'), count(d, 'type="file" accept="image/*" multiple=""'),
+    count(d, '<div class="libp-root"><div class="chl-body"><div class="libp-scroll chl-grid"><div class="lib-gridwrap" data-testid="library-grid">'),
+    count(d, "lib-tree"), count(d, 'placeholder="Search the library"'), count(d, ">Manage<"), count(d, "chl-detail"), count(d, "chl-drop"),
+  ], [[room.id, tee.id, zip.id], [room.id, tee.id, zip.id], 1, 1, true, 1, 1, 0, 0, 0, 0, 0]);
+  const emptyRoster: LibCharacter[] = [...roster, { id: "a0a0a0a0-0000-4000-8000-0000000000a3", name: "Katzu", default_outfit_id: null }];
+  const empty = renderToStaticMarkup(h(LibrarySection as never, { c: { id: emptyRoster[2].id, name: "Katzu" }, phone: false, preload: { ...preload, roster: emptyRoster } } as never));
+  check("(l) CH1 an empty folder: \"Nothing linked yet — drop pictures here or add from the Library.\" (not the Library page's line), the Upload tile alone \"to Katzu\"", [
+    count(empty, `<div class="lib-empty">${CH_COPY.libraryEmpty}</div>`), count(empty, "add from Everything"), tiles(empty).length, count(empty, ">to Katzu<"),
+  ], [1, 0, 0, 1]);
+  const open = sec({ open: zip.id });
+  const openDef = sec({ open: tee.id });
+  check("(l) CH1 a tile → the Library's detail in the section's right panel (chl-detail; the head = its name — the derived line, displayNameOf — · ×): the picture, Name, Folder in the page's words (\"street\"), the labels as rows, the tags; Open original (the file, a new tab); in her folder \"Remove from Anna Lush\" (live: linked) and no Remove; the tile ringed", [
+    count(open, `<aside class="chl-detail" aria-label="Picture"><div class="hd"><span class="t" title="${zip.description}">${zip.description}</span>`),
+    count(open, `data-detail="${zip.id}"`), attrs(between(open, 'data-detail="', '<p class="note">'), "data-row"), count(open, '<span class="l">Folder</span><span class="v">street</span>'),
+    count(open, `<a class="lib-act" href="${zip.url}" target="_blank" rel="noopener noreferrer">Open original</a>`),
+    count(open, '<button type="button" class="lib-act" style="opacity:1" data-unlink="">Remove from Anna Lush</button>'), count(open, ">Remove<"),
+    count(open, 'class="chl-body detail"'), count(open, `class="lib-tile cur" title="red-zip-set" data-id="${zip.id}"`),
+  ], [1, 1, ["name", "folder", "category", "garments", "colors", "tags"], 1, 1, 1, 0, 1, 1]);
+  check("(l) CH1 her ★ default's detail: \"Remove from Anna Lush\" off (no link to remove — the title says Default for… changes it)", count(openDef, 'disabled="" title="The default outfit of Anna Lush stays in the folder — Default for… changes it" data-unlink="">Remove from Anna Lush</button>'), 1);
+  // the same detail as the Library page's (LibraryDetail.tsx — reused, not rewritten): her folder on /library, the same picture
+  const router = { push: () => {}, replace: () => {}, refresh: () => {}, prefetch: () => {}, back: () => {}, forward: () => {} } as unknown as AppRouterInstance;
+  const libPage = renderToStaticMarkup(
+    h(AppRouterContext.Provider, { value: router }, h(SearchParamsContext.Provider, { value: new URLSearchParams(`folder=character:${ANNA}`) }, h(LibraryPage as never, { preload, open: zip.id } as never))),
+  );
+  const dbody = (x: string) => between(x, '<div class="libp-dbody" data-detail=', "</aside>");
+  check("(l) CH1 the section's detail is the Library page's, byte for byte (her folder on /library, the same picture open) — and its grid's tiles too", [
+    dbody(open).length > 500, dbody(open) === dbody(libPage), tiles(sec()).join() === tiles(renderToStaticMarkup(h(AppRouterContext.Provider, { value: router }, h(SearchParamsContext.Provider, { value: new URLSearchParams(`folder=character:${ANNA}`) }, h(LibraryPage as never, { preload } as never))))).join(),
+  ], [true, true, true]);
+  check("(l) CH1 the drop overlay: \"Drop to upload to Anna Lush\" over the section (takes no pointer); none while nothing is dragged", [
+    /<div class="chl-drop" data-drop="" aria-hidden="true"><span class="w">Drop to upload to Anna Lush<\/span><\/div>/.test(sec({ dropping: true })), count(sec({ dropping: true }), 'class="ch-sec ch-lib chl dropping"'), count(d, "Drop to upload"),
+  ], [true, 1, 0]);
+  const ph = sec({ phone: true, open: zip.id });
+  check("(l) CH1 the phone: the head stacked, the add row under it (Add from the Library · Open in the Library), the Library's phone root (3-across grid rules), the detail in the sheet (on document.body — nothing in the section)", [
+    count(ph, '<div class="ch-libaddrow"><button type="button" class="ch-libadd" data-ch-library-add="">'), ph.indexOf("ch-libaddrow") > ph.indexOf('<span class="s">'), count(ph, "data-ch-library-open"),
+    count(ph, '<div class="libp-root phone">'), tiles(ph).length, count(ph, "chl-detail"), count(ph, `data-detail="${zip.id}"`),
+  ], [1, true, 1, 1, 3, 0, 0]);
+  const css = readFileSync("src/components/characters/characters.css", "utf8");
+  const phoneCss = css.slice(css.indexOf("/* ── the phone (phone CHANGES §6) ── */"), css.indexOf("/* EX1 (2026-10-25)"));
+  check("(l) CH1 the CSS: the section a positioned drop zone, the overlay takes no pointer (-webkit- first), the detail panel 360 sticky, the Library's grid padding taken back; the phone full bleed with the add row", [
+    css.includes(".ch-lib{position:relative}"), /\.chl-drop\{[^}]*pointer-events:none[^}]*-webkit-backdrop-filter:blur\(6px\);backdrop-filter:blur\(6px\)/.test(css),
+    /\.chl-detail\{position:sticky;top:60px;z-index:5;width:360px;/.test(css), css.includes(".ch-lib .libp-scroll .lib-gridwrap{padding:0}"),
+    phoneCss.includes(".ch-sec.ch-lib{padding:16px 0 18px;gap:10px}") && phoneCss.includes(".ch-libaddrow{display:flex;"),
+  ], [true, true, true, true, true]);
+  const folderSrc = readFileSync("src/components/library/CharacterFolder.tsx", "utf8");
+  const pageSrc = readFileSync("src/components/characters/CharacterPage.tsx", "utf8");
+  const libSrc = readFileSync("src/components/library/LibraryPage.tsx", "utf8");
+  check("(l) CH1 the wiring: the Library's own parts (useLibraryData · useLibraryBody with characterFolders and her folder fixed · useLibraryDetail — the Library page mounts the same detail); Add from the Library = the pick window (one picture) → ONE link POST → the Library read again; a drop → body.addFiles (files only)", [
+    /useLibraryData\(preload\)/.test(folderSrc), /characterFolders: true,/.test(folderSrc) && /folder = characterFolderOf\(character\.id\)/.test(folderSrc), /useLibraryDetail\(/.test(folderSrc) && /useLibraryDetail\(/.test(libSrc),
+    /openLibrary\(\{/.test(folderSrc) && /none: false,/.test(folderSrc), /lib\.patchLinks\(await linkWardrobeItems\(\[it\.id\], c\.id, true\)\);\s*await lib\.refresh\(true\);/.test(folderSrc),
+    /\.includes\("Files"\)/.test(folderSrc) && /void body\.addFiles\(files\)/.test(folderSrc), /window\.addEventListener\("drop"/.test(folderSrc),
+  ], [true, true, true, true, true, true, false]);
+  const order = ["<References", "<LibrarySection", "<VoiceSection", "<MadeWith"].map((x) => pageSrc.indexOf(x));
+  check("(l) CH1 the sections' order on the page: References · Library · Voice · Made with", [order.every((x) => x > 0), order.every((x, i) => i === 0 || x > order[i - 1])], [true, true]);
+
+  // ── the voice tiles (VoiceTile) ──
+  const vs = (voices: readonly AgencyVoice[], phone = false) => renderToStaticMarkup(h(VoiceSection, { voices, phone }));
+  const heights = (x: string) => [...between(x, '<div class="bars"', "</div>").matchAll(/<i(?: class="on")? style="height:(\d+)px"><\/i>/g)].map((m) => Number(m[1]));
+  const [anV, stV] = voicesForNames(VOICES, ["Anna"]);
+  const an = vs([anV]);
+  const an2 = vs([anV]);
+  const st2 = vs([stV]);
+  check("(l) CH1 a voice tile: 48 bars (data-bars, 48 <i>), drawn from the voice's seeded pattern (barHeights(seededBars(id)) — 3…28 px) until a sample is decoded (data-wave=\"seed\"); stable for an id across renders, another id another pattern", [
+    count(an, 'data-bars="48"'), heights(an).length, JSON.stringify(heights(an)) === JSON.stringify(barHeights(seededBars("vAnnaLush01"))), count(an, 'data-wave="seed"'),
+    an === an2, JSON.stringify(heights(an)) !== JSON.stringify(heights(st2)), Math.min(...heights(an)) >= VOICE_BAR_MIN, Math.max(...heights(an)), count(an, 'class="on"'),
+  ], [1, 48, true, 1, true, true, true, VOICE_BAR_H, 0]);
+  check("(l) CH1 the player: ◯▶ (data-voice-play, \"Play\", on), the bars a slider, the time \"0:00 / –:––\" (nothing loaded — preload none); ONE <audio preload=\"none\"> with the sample and NO controls", [
+    /<button type="button" class="pl" title="Play" aria-label="Play" data-voice-play="">/.test(an), count(an, 'role="slider"'), count(an, '<span class="tm tnum">0:00 / –:––</span>'),
+    count(an, `<audio preload="none" src="${SAMPLE("vAnnaLush01")}"></audio>`), count(an, "controls"), count(an, "<audio"),
+  ], [true, 1, 1, 1, 0, 1]);
+  check("(l) CH1 the two actions (.ch-vact): Download (<a download> on the sample, a new tab when the host refuses the download) and Open (the sample, a new tab)", [
+    /<a class="b" href="([^"]+)" download="" target="_blank" rel="noopener noreferrer" title="Download" aria-label="Download" data-voice-download="">/.exec(an)?.[1],
+    /<a class="b" href="([^"]+)" target="_blank" rel="noopener noreferrer" title="Open" aria-label="Open" data-voice-open="">/.exec(an)?.[1], count(an, '<span class="ch-vact">'),
+  ], [SAMPLE("vAnnaLush01"), SAMPLE("vAnnaLush01"), 1]);
+  const offV = { ...ANNA_STORIES, voice_id: "vOff", voice_name: "Anna Off", note: null, sample_url: "https://evil.example/off.mp3" };
+  const off = vs([offV]);
+  check("(l) CH1 a sample the browser may not play: the name, the seeded bars (its own), ◯▶ off with \"No sample from the agency\", no actions, no <audio>, the other host nowhere", [
+    count(off, '<span class="vn">Anna Off</span>'), JSON.stringify(heights(off)) === JSON.stringify(barHeights(seededBars("vOff"))), count(off, 'aria-hidden="true" data-bars="48"'),
+    /<button type="button" class="pl" title="No sample from the agency" aria-label="No sample from the agency" disabled="" data-voice-play="">/.test(off), count(off, "ch-vact"), count(off, "<audio"), count(off, "evil.example"),
+  ], [1, true, 1, true, 0, 0, 0]);
+  check("(l) CH1 the phone: the same tile (the bars fill the width — CSS)", [vs([anV], true) === an, phoneCss.includes(".ch-voicetile .bars{flex:1;min-width:0;justify-content:space-between;gap:0}")], [true, true]);
+  check("(l) CH1 the CSS: 2 px bars 1 px apart, rounded, a 28 px box, --m-mute and the played part --m-ink; ◯▶ 28 with the hairline ring", [
+    css.includes(".ch-voicetile .bars{height:28px;flex:none;display:flex;align-items:center;gap:1px;"), css.includes(".ch-voicetile .bars i{display:block;width:2px;flex:none;border-radius:1px;background:var(--m-mute)}"),
+    css.includes(".ch-voicetile .bars i.on{background:var(--m-ink)}"), /\.ch-voicetile \.pl\{width:28px;height:28px;[^}]*border-radius:50%;[^}]*box-shadow:inset 0 0 0 1px var\(--m-edge-2\)/.test(css),
+  ], [true, true, true, true]);
+  const tileSrc = readFileSync("src/components/characters/VoiceTile.tsx", "utf8");
+  check("(l) CH1 the tile's wiring: the peaks decoded once (fetch → OfflineAudioContext.decodeAudioData → peaksOf), only where the browser may read the file (canDecodeSample); one voice at a time; the app's one volume", [
+    /decodeAudioData\(/.test(tileSrc) && /peaksOf\(/.test(tileSrc) && /const decoded = new Map/.test(tileSrc), /!canDecodeSample\(src\)/.test(tileSrc),
+    /if \(playingNow && playingNow !== a\) playingNow\.pause\(\);/.test(tileSrc), /followVolume\(/.test(tileSrc), /<audio[^>]*controls/.test(tileSrc.replace(/^\s*\/\/.*$/gm, "")),
+  ], [true, true, true, true, false]);
+
+  // ── voiceWave: the pure helpers ──
+  const ramp = Array.from({ length: 96 }, (_, i) => (i % 2 ? -1 : 1) * (Math.floor(i / 2) + 1) / 48);
+  check("(l) CH1 peaksOf: 48 RMS buckets, the loudest = 1 (3 decimals); every channel counts; silence / nothing → zeros; fewer samples than bars → each bar reads its sample", [
+    peaksOf(ramp, 48).slice(0, 4), peaksOf(ramp, 48)[47], peaksOf(ramp).length, peaksOf([Float32Array.from([0.5, 0.5]), Float32Array.from([0, 0])], 2), peaksOf([0, 0, 0, 0], 2), peaksOf(new Float32Array(0), 3), peaksOf([1, 0.5], 4),
+  ], [[0.021, 0.042, 0.063, 0.083], 1, VOICE_BARS, [1, 1], [0, 0], [0, 0, 0], [1, 1, 0.5, 0.5]]);
+  const ids = ["vAnnaLush01", "vAnnaStories", "vElena01", "vValentine02", "x", ""];
+  const sb = ids.map((id) => seededBars(id, 48));
+  check("(l) CH1 seededBars: 48 values, stable for an id, different between ids, never flat (0.15 … 1 each); the first bars pinned", [
+    sb.map((b) => b.length), ids.every((id, i) => JSON.stringify(seededBars(id, 48)) === JSON.stringify(sb[i])), new Set(sb.map((b) => JSON.stringify(b))).size,
+    sb.map((b) => [Math.min(...b), Math.max(...b)]), seededBars("vAnnaLush01").slice(0, 6), seededBars("vAnnaLush01", 8).length,
+  ], [[48, 48, 48, 48, 48, 48], true, 6, ids.map(() => [0.15, 1]), [0.23, 0.15, 0.293, 0.249, 0.505, 0.489], 8]);
+  check("(l) CH1 barHeights (0…1 → 3…28 px, clamped) · voiceClock · canDecodeSample (our storage — CORS; the agency's host never fetched)", [
+    barHeights([0, 0.5, 1, 2, -1, NaN]), voiceClock(3.4, 7.9), voiceClock(65, 125), voiceClock(0, NaN), voiceClock(0, 0),
+    canDecodeSample(`${storageBase()}/voiceovers/samples/v.mp3`), canDecodeSample(SAMPLE("vAnnaLush01")), canDecodeSample(null),
+  ], [[3, 16, 28, 28, 3, 3], "0:03 / 0:07", "1:05 / 2:05", "0:00 / –:––", "0:00 / –:––", true, false, false]);
+
+  // ── §1b: the References lightbox ──
+  const face = refLightboxItems(elena, "face", names);
+  check("(l) CH1 §1b refLightboxItems: the group's pictures in the tiles' order (the main first) — the ORIGINAL files, the asset's id (key, Copy id), \"Elena/Valentine · Face\", the tile's tag under it, 3:4, Info, Open original ↗ (the file)", [
+    face.map((x) => x.key), face.map((x) => x.url), face.map((x) => x.id), face[0].name, face.map((x) => x.sub), face[0].ratio, face[0].video,
+    face[0].info.map((r) => `${r.label}: ${r.value}`), face[0].link, face[0].file, face[0].sources, face[0].thumb === face[0].url,
+  ], [
+    refTiles(elena, "face", names).map((t) => t.asset.id), refTiles(elena, "face", names).map((t) => t.asset.url), ["Face · Main · every model", "Face · For Nano Banana 2"],
+    "Elena/Valentine · Face", ["Main · every model", "For Nano Banana 2"], "3:4", false,
+    ["Kind: Face", "Use: Main · every model", "Size: 900 × 1200", `File: ${refTiles(elena, "face", names)[0].asset.name}`], { href: refTiles(elena, "face", names)[0].asset.url, external: true }, { type: "JPG", bytes: null }, [], true,
+  ]);
+  {
+    const withExtras: CharacterWithAssets = { ...elena, assets: { ...elena.assets, extra: [asset("extra", { label: "Tattoo", sort: 0, width: null, height: null })] } };
+    const ex = refLightboxItems(withExtras, "extra", names);
+    check("(l) CH1 §1b an extra: \"Elena/Valentine · Extras\", its label in the line and Info; no size known → no Size row, the shape not said", [ex[0].name, ex[0].sub, ex[0].info.map((r) => r.label), ex[0].ratio, refLightboxItems(elena, "expressions", names)], [
+      "Elena/Valentine · Extras", "Tattoo · Every model", ["Kind", "Label", "Use", "File"], "", [],
+    ]);
+  }
+  const lbHtml = renderToStaticMarkup(h(Lightbox, { items: face, openKey: face[1].key, onOpen: noop }));
+  check("(l) CH1 §1b the lightbox on a reference: the ORIGINAL full size (the stage's <img>, never a thumb), \"Elena/Valentine · Face · 3:4 · 2 / 2\", the arrows and the strip (the group the set), Download original, Open original ↗ (the file), Copy id", [
+    count(lbHtml, `<img src="${face[1].url}" alt="" class="lb-img" draggable="false"/>`), count(lbHtml, "Elena/Valentine · Face · 3:4 · 2 / 2"), count(lbHtml, 'class="lb-arrow"'), count(lbHtml, 'class="lb-th'),
+    count(lbHtml, ">Download original<"), count(lbHtml, `<a class="row" href="${face[1].url}" target="_blank" rel="noopener noreferrer">`), count(lbHtml, ">Copy id<"), count(lbHtml, ">Made from<"),
+  ], [1, 1, 2, 2, 1, 1, 1, 0]);
+  const refSrc = readFileSync("src/components/characters/References.tsx", "utf8");
+  check("(l) CH1 §1b the wiring: a tile's picture (desktop and phone — data-ref-open) → the lightbox's open key = that picture, the set = its group (refLightboxItems(c, lb.role, names)); the Lightbox on document.body (Portal); ← → stay in the group; the menu on the \"…\" (data-ref-menu, aria-expanded)", [
+    /onClick=\{\(\) => openPicture\(role, t\.asset\.id\)\}/.test(refSrc), /setLb\(\{ role, key \}\)/.test(refSrc), /refLightboxItems\(c, lb\.role, names\)/.test(refSrc),
+    /<Portal>\s*<Lightbox items=\{lbItems\} openKey=\{lb\?\.key \?\? null\}/.test(refSrc), count(rd, 'data-ref-open=""'), count(refs(true), 'data-ref-open=""'),
+    count(rd, 'class="ch-rmore" title="Options" aria-label="Options" aria-haspopup="menu" aria-expanded="false" data-ref-menu=""'),
+  ], [true, true, true, true, 4, 4, 4]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

@@ -1,4 +1,16 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-11-05 14:0xZ — CH1: the Character page — her Library folder as a section (add there too), the voices as waveforms, the References in the lightbox (BACKEND)
+_Daniel (~13:0xZ, spoken): "the character wardrobe or library … needs to be visible on the character page … any items you can also add them through
+the character page … exactly the same thing as in the library … the voices … a visual representation of the voice … an option to download and or
+like open in new" → "all the references on the character, when you click on them, they should show in full … in Lightbox". The Library section
+between References and Voice = her folder, the Library's own parts mounted (the grid, the detail — Remove from <name>, Open original …), the section
+a drop zone ("Drop to upload to <name>" → `outfits` + the link), "Add from the Library" (the pick window, one picture at a time), "Open in the
+Library"; the voices: 48 bars (the sample's peaks when our storage serves it; a pattern seeded from the voice id when the agency host blocks the
+decode — it sends no CORS), ◯▶ play / pause, a click seeks, the clock, Download · Open, one voice at a time, no native controls; a References tile
+opens the app's lightbox with the group as the set (← →), the tile's menu on a "…" control (desktop), the phone's tiles tappable. tsc 0 · lint 0 ·
+characters:ui 117 (was 91) · library:ui 120 · shell 149 · hardening 95 · 92 tools · wan 7/7 · build clean · walk 19/19 (the section, a drop upload
+linked to her, Remove from, Add from the Library, play / pause, the lightbox with ← → and Escape, dark, the phone; 0 console errors). Log:
+`docs/changes/2026-11-05-character-library-voices-ch1.md`._
 ## 2026-11-05 13:1xZ — LIVE = 2c54a41 (NV1c — the marks: square-plus and signal; run 42033222816 green — Vercel; etag flipped 13:11:16Z; check 7/7).
 ## 2026-11-05 13:0xZ — NV1c: the strip's marks are Daniel's picks — Create = Lucide `square-plus` ("i like the + in a square"; the sparkle "looks very AI"), Trending Hub = Lucide `signal` ("the last network one"); Feed `layout-grid` and Media `image` stay. shell 149 · build clean.
 ## 2026-11-05 12:5xZ — LIVE = 091e4c3 (LB3 + NV1b; run 42029894998 green — Vercel; etag flipped 12:48:21Z; check 7/7; the walk 20/20 on the live site: the tree, the links three ways, Remove from, a real dropped upload through the live presign and R2 then linked, dark, the phone).

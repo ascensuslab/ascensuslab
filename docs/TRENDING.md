@@ -743,7 +743,8 @@ The agency CRM's model voices (cloned per model; they never leave its account) �
   the agency's failures → 502 / 504 as `agency-names`. Nothing on the server fetches a sample (display only: the browser plays it).
 - **The Characters page:** `useAgencyVoices()` — one GET per page mount; a failure = no voices (no toast). A character's Voice
   section shows one tile per matching voice (`voice_name`, the `note` when given, a native `<audio controls preload="none">`
-  only for a sample on an allowed host) under "Voice from the agency — the sample, as the agent and the video workflows will
+  only for a sample on an allowed host — since CH1, 2026-11-05, a waveform player instead: `docs/CHARACTERS_BULK_WAN.md` "The
+  Character page (CH1)") under "Voice from the agency — the sample, as the agent and the video workflows will
   use it"; no match → D7's empty "Add a voice" tile, unchanged. The cards' chip: "Voice" (one) / "Voice · 2" (several) /
   "No voice". The phone stacks the tiles.
 - **Parked — VO2** (the Seedance templates round; `docs/TO_IMPLEMENT.md`): "Her voice" (the sample into Seedance's `@Audio 1`

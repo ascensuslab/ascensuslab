@@ -17,11 +17,23 @@
 //   pictures, each with a LABEL (required: asked before the file goes up — a card with the picture and its label field;
 //   edited in place under its tile, never emptied), no ★ (no "Main", no "Make it the main one"), all at the version
 //   size, in sort order; its line under the group's name.
+//   CH1 §1b (2026-11-05 — opus5-changes/2026-11-05-character-library-voices-ch1/BRIEF.md; Daniel: "all the references on the
+//   character, when you click on them, they should show in full. So they should be displayed in full in Lightbox, just like
+//   everything else"): a click on a tile's picture opens it in the app's lightbox (lightbox/Lightbox.tsx — the one the Feed,
+//   Saved and Made with mount; on document.body through Portal), the ORIGINAL file full size, the group's pictures the set
+//   (← → move between them, the strip under them; refLightboxItems below), Details · Download original · Open original ↗ ·
+//   Copy id (the picture's id). The tile's menu is unchanged and moved to a "…" on the tile's corner (desktop: shown on hover,
+//   on focus and while open; a refresh in progress turns it off); the phone's tiles are tappable now and open the same
+//   lightbox (its full-screen layer) — the menu stays desktop-only there, as before.
 
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { ratioWords } from "@/components/feed/feedItems";
+import Lightbox from "@/components/lightbox/Lightbox";
+import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { EXTRA_ROLE, FOR_USE_ANY, forUseOf, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { CH_COPY, refTiles, type UseNames } from "./characterModel";
+import Portal from "./Portal";
 
 export type UseOption = { tag: string; name: string };
 export type PendingPic = { uid: number; role: CharacterRole; preview: string };
@@ -49,6 +61,55 @@ const Tick = () => (
   </svg>
 );
 
+const fileNameOf = (url: string): string => {
+  try {
+    return decodeURIComponent(url.split("#")[0].split("?")[0].split("/").pop() ?? "");
+  } catch {
+    return url.split("/").pop() ?? "";
+  }
+};
+
+/** CH1 §1b — a reference group as the lightbox's set (refTiles' order: the main first): each picture's ORIGINAL (`url`,
+ *  never a thumb), its shape, the asset's id (the top bar's mono id and Copy id — what the agent's tools address), the line
+ *  "Anna · Face" with the tile's tag under it ("Main · every model"), Info (Kind · Label for an extra · Use · Size · File),
+ *  Download original (the file) and Open original ↗ (the file in a new tab); no Made from (nothing compares). */
+export function refLightboxItems(c: Pick<CharacterWithAssets, "name" | "assets">, role: CharacterRole, names: UseNames): LbItem[] {
+  const group = CH_COPY.groups.find(([r]) => r === role)?.[1] ?? role;
+  return refTiles(c, role, names).map((t) => {
+    const a = t.asset;
+    const w = a.width ?? 0;
+    const h = a.height ?? 0;
+    const sized = w > 0 && h > 0;
+    const ar = sized ? w / h : 3 / 4;
+    const file = fileNameOf(a.url);
+    const ext = (file.split(".").pop() ?? "").toUpperCase();
+    const label = a.label?.trim() ?? "";
+    return {
+      key: a.id,
+      url: a.url,
+      video: false,
+      ar,
+      ratio: sized ? ratioWords(ar) : "",
+      // the lightbox's title bar shows `id` (a generation's id elsewhere): a reference reads "Face · Main · every model", not a uuid
+      id: role === EXTRA_ROLE && label ? `${group} · ${label}` : `${group} · ${t.tag}`,
+      name: `${c.name} · ${group}`,
+      sub: role === EXTRA_ROLE && label ? `${label} · ${t.tag}` : t.tag,
+      seconds: 0,
+      sources: [],
+      info: [
+        { label: "Kind", value: group },
+        ...(role === EXTRA_ROLE && label ? [{ label: CH_COPY.extraLabel, value: label }] : []),
+        { label: "Use", value: t.tag },
+        ...(sized ? [{ label: "Size", value: `${w} × ${h}` }] : []),
+        ...(file ? [{ label: "File", value: file }] : []),
+      ],
+      file: { type: ext && ext.length <= 5 ? ext : "PNG", bytes: null },
+      link: { href: a.url, external: true },
+      thumb: a.url,
+    };
+  });
+}
+
 export type ReferencesProps = {
   c: CharacterWithAssets;
   names: UseNames;
@@ -70,6 +131,13 @@ export type ReferencesProps = {
 export default function References({ c, names, uses, pending, working, phone = false, onAddFiles, onMakeMain, onSetUse, onSetLabel, onRemove, labelling = [], onLabelAdd, onLabelCancel }: ReferencesProps) {
   const [over, setOver] = useState<CharacterRole | null>(null);
   const [menu, setMenu] = useState<string | null>(null); // the asset whose menu is open
+  // CH1 §1b: the lightbox — the group whose pictures are the set, the open one (null = closed)
+  const [lb, setLb] = useState<{ role: CharacterRole; key: string } | null>(null);
+  const lbItems = useMemo(() => (lb ? refLightboxItems(c, lb.role, names) : []), [lb, c, names]);
+  const openPicture = (role: CharacterRole, key: string) => {
+    setMenu(null);
+    setLb({ role, key });
+  };
 
   const fileDrag = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
   const drop = (role: CharacterRole) => ({
@@ -113,22 +181,29 @@ export default function References({ c, names, uses, pending, working, phone = f
               <div className="tiles">
                 {tiles.map((t) => (
                   <div key={t.asset.id} className={t.main ? "ch-ref main" : "ch-ref"} data-asset={t.asset.id}>
-                    {phone ? (
-                      <span className="pic">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={thumbUrl(t.asset.url, 400)} alt={t.asset.label ?? t.asset.name ?? label} onError={thumbFallback} />
-                      </span>
-                    ) : (
+                    {/* CH1 §1b: the picture opens full size in the lightbox (desktop and phone) */}
+                    <button type="button" className="pic" title={t.asset.label ?? t.asset.name ?? label} data-ref-open="" onClick={() => openPicture(role, t.asset.id)}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={thumbUrl(t.asset.url, 400)} alt={t.asset.label ?? t.asset.name ?? label} onError={thumbFallback} />
+                    </button>
+                    {!phone && (
+                      // the tile's menu (make it the main one, what it is for, its name, remove) on its "…"
                       <button
                         type="button"
-                        className="pic"
-                        title={t.asset.label ?? t.asset.name ?? label}
+                        className="ch-rmore"
+                        title={CH_COPY.refMore}
+                        aria-label={CH_COPY.refMore}
+                        aria-haspopup="menu"
                         aria-expanded={menu === t.asset.id}
                         disabled={working.has(t.asset.id)}
+                        data-ref-menu=""
                         onClick={() => setMenu((m) => (m === t.asset.id ? null : t.asset.id))}
                       >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={thumbUrl(t.asset.url, 400)} alt={t.asset.label ?? t.asset.name ?? label} onError={thumbFallback} />
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <circle cx="5" cy="12" r="1.8" />
+                          <circle cx="12" cy="12" r="1.8" />
+                          <circle cx="19" cy="12" r="1.8" />
+                        </svg>
                       </button>
                     )}
                     {extra && <ExtraLabel a={t.asset} phone={phone} busy={working.has(t.asset.id)} onSave={(l) => onSetLabel(t.asset, l)} />}
@@ -190,6 +265,9 @@ export default function References({ c, names, uses, pending, working, phone = f
           );
         })}
       </div>
+      <Portal>
+        <Lightbox items={lbItems} openKey={lb?.key ?? null} onOpen={(key) => setLb((x) => (key && x ? { ...x, key } : null))} />
+      </Portal>
     </section>
   );
 }

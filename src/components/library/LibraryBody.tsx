@@ -24,6 +24,8 @@
 // so the page's file overlay stays away); an upload — the tile's or a drop's (uploadPictures; the page's drop zone calls
 // addFiles) — into Everything / her folder lands in "outfits", and in her folder the new pictures are then linked to her
 // (ONE link POST); the list is read once at the end. linkIds (POST /api/wardrobe/links) is returned for the page's detail.
+// CH1 (2026-11-05): the Character page's Library section (CharacterFolder.tsx) mounts this body too — `characterFolders` with
+// its `nav` fixed on her folder (no tree, no search drawn: the grid, the Upload tile, the file input), `emptyLinked` its line.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Dialog";
@@ -278,6 +280,8 @@ export type LibraryBodyOptions = {
   characterFolders?: boolean;
   /** LB3 (the golden): Manage on at first with these pictures selected, the Add to… menu open */
   start?: { manage?: boolean; sel?: readonly string[]; addOpen?: boolean };
+  /** CH1: a character's empty folder's line (the Character page's section says its own); absent = LIB_COPY.nothingLinked */
+  emptyLinked?: string;
 };
 
 export function useLibraryBody(o: LibraryBodyOptions) {
@@ -743,7 +747,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
         {uploadTile}
       </div>
       {data && empty && !pendingChar && (
-        <div className="lib-empty">{searching ? LIB_COPY.emptySearch : charFolder ? LIB_COPY.nothingLinked : LIB_COPY.emptyFolder}</div>
+        <div className="lib-empty">{searching ? LIB_COPY.emptySearch : charFolder ? (o.emptyLinked ?? LIB_COPY.nothingLinked) : LIB_COPY.emptyFolder}</div>
       )}
     </div>
   );

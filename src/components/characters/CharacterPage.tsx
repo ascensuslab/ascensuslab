@@ -33,6 +33,17 @@
 // section (VoiceSection below) shows the agency's voices for her agency names — one tile per voice (its name, its note,
 // the sample's native player, only for a sample on the agency's media host or our storage) under "Voice from the agency…";
 // none (or the listing not read) → D7's empty tile, untouched. No upload, no "Say this…" (VO2, parked).
+// CH1 (2026-11-05 — opus5-changes/2026-11-05-character-library-voices-ch1/BRIEF.md; Daniel: "the character wardrobe or library
+// … needs to be visible on the character page … any items you can also add them through the character page … it should be
+// exactly the same thing as in the library … the voices make it look better … a visual representation of the voice"):
+//   - the Library section (LibrarySection below), right after References and before Voice: "Library" + its line, "Add from
+//     the Library" (the pick window → the picture linked to her) and "Open in the Library" (/library?folder=character:<id>)
+//     in its head (the phone: the two under the head); the body = the Library's own character folder, mounted
+//     (src/components/library/CharacterFolder.tsx — the grid, the detail, the Upload tile; the section a drop zone for files);
+//   - each voice is a VoiceTile (VoiceTile.tsx): the waveform (48 bars from the sample's peaks, or the voice's seeded pattern),
+//     ◯▶, the time, Download · Open — no native player;
+//   - §1b (Daniel: "all the references on the character, when you click on them, they should show in full … in Lightbox"):
+//     References.tsx opens a picture in the app's lightbox (the group's pictures the set); its menu moved to a "…" on the tile.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -62,14 +73,17 @@ import { parallel } from "@/lib/parallel";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploadFile } from "@/lib/uploadClient";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { isPlayableSample, voicesForNames, type AgencyVoice } from "@/lib/trending/agencyVoices";
+import { voicesForNames, type AgencyVoice } from "@/lib/trending/agencyVoices";
 import AgencyNames from "./AgencyNames";
 import CharacterSettings from "./CharacterSettings";
 import MadeWith from "./MadeWith";
 import References, { type LabelPending, type PendingPic, type UseOption } from "./References";
-import { CH_COPY, oneMeta, shortCharacterId, tagsOf, withName, withoutName, type UseNames } from "./characterModel";
+import { CH_COPY, libraryHref, oneMeta, shortCharacterId, tagsOf, withName, withoutName, type UseNames } from "./characterModel";
 import { errText, imageSize, isMigrationError } from "./characterUi";
 import { useAgencyVoices } from "./useAgencyVoices";
+import VoiceTile from "./VoiceTile";
+import CharacterFolder from "@/components/library/CharacterFolder";
+import type { LibraryPreload } from "@/components/library/LibraryBody";
 import { useCharacterStats, useMadeWith } from "./useCharacterData";
 
 type Load = "loading" | "ok" | "missing" | "notfound" | "error";
@@ -564,6 +578,8 @@ export default function CharacterPage({ id }: { id: string }) {
         onLabelCancel={cancelLabelled}
       />
 
+      <LibrarySection c={c} phone={phone} onChange={() => void reload(true)} />
+
       <VoiceSection voices={myVoices} phone={phone} />
 
       <MadeWith c={c} characters={all ?? []} jobs={made.jobs} count={st ? st.videos : null} shape={shape} size={size} phone={phone} more={made} />
@@ -571,9 +587,73 @@ export default function CharacterPage({ id }: { id: string }) {
   );
 }
 
+/** CH1 — the Library section: her folder in the Library (CharacterFolder — the Library's own grid, detail and upload), the
+ *  head's "Add from the Library" and "Open in the Library"; the section is a drop zone for files. `preload` / `open` /
+ *  `dropping`: the golden's. */
+export function LibrarySection({ c, phone, onChange, preload, open, dropping }: {
+  c: Pick<CharacterWithAssets, "id" | "name">;
+  phone: boolean;
+  onChange?: () => void;
+  preload?: LibraryPreload;
+  open?: string;
+  dropping?: boolean;
+}) {
+  const head = (add: () => void, adding: boolean) => {
+    const addBtn = (
+      <button type="button" className="ch-libadd" disabled={adding} data-ch-library-add="" onClick={add}>
+        <svg width={phone ? 14 : 12} height={phone ? 14 : 12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <path d="M12 5v14 M5 12h14" />
+        </svg>
+        {CH_COPY.libraryAdd}
+      </button>
+    );
+    const openLink = (
+      <Link href={libraryHref(c.id)} className="ch-feedlink" data-ch-library-open="">
+        {CH_COPY.libraryOpen}
+      </Link>
+    );
+    return (
+      <>
+        <div className="ch-sech">
+          <span className="t">{CH_COPY.library}</span>
+          <span className="s">{CH_COPY.librarySub}</span>
+          {!phone && (
+            <>
+              <span className="sp" />
+              {addBtn}
+              {openLink}
+            </>
+          )}
+        </div>
+        {phone && (
+          <div className="ch-libaddrow">
+            {addBtn}
+            <span className="sp" />
+            {openLink}
+          </div>
+        )}
+      </>
+    );
+  };
+  return (
+    <CharacterFolder
+      character={{ id: c.id, name: c.name }}
+      phone={phone}
+      className="ch-sec ch-lib"
+      head={head}
+      words={{ empty: CH_COPY.libraryEmpty, drop: CH_COPY.libraryDrop }}
+      onChange={onChange}
+      preload={preload}
+      open={open}
+      dropping={dropping}
+    />
+  );
+}
+
 /** The Voice section. VO1 (2026-11-01): with the agency's voices for her names, one tile per voice — the name, its note
- *  (when the agency gave one), the sample's native player (`preload="none"`: nothing loads until it is played; only for a
- *  sample on the agency's media host or our storage — else the tile has no player) — under "Voice from the agency…".
+ *  (when the agency gave one) — under "Voice from the agency…". CH1 (2026-11-05): each tile a VoiceTile — the waveform,
+ *  ◯▶ and the time, Download · Open (no native player; one <audio preload="none"> per tile — nothing loads until it is
+ *  played; only for a sample on the agency's media host or our storage — else the bars and a play button that is off).
  *  Without: D7's empty tile (the asset role and the upload come later). */
 export function VoiceSection({ voices, phone }: { voices: readonly AgencyVoice[]; phone: boolean }) {
   return (
@@ -585,11 +665,7 @@ export function VoiceSection({ voices, phone }: { voices: readonly AgencyVoice[]
       {voices.length ? (
         <div className="ch-voicetiles">
           {voices.map((v) => (
-            <div key={`${v.model}|${v.voice_id}`} className="ch-voicetile" data-voice={v.voice_id}>
-              <span className="vn">{v.voice_name}</span>
-              {v.note && <span className="vs">{v.note}</span>}
-              {isPlayableSample(v.sample_url) && <audio controls preload="none" src={v.sample_url} aria-label={v.voice_name} />}
-            </div>
+            <VoiceTile key={`${v.model}|${v.voice_id}`} voice={v} phone={phone} />
           ))}
         </div>
       ) : (

@@ -479,6 +479,19 @@ character. Full spec: the approved plan `/Users/daniel/.claude/plans/joyful-nibb
   ★ default outfit), then Everything; a link is a `wardrobe_character_items` row beside the picture (`supabase/phase-ca-library-
   character-links.sql`; `POST /api/wardrobe/links`; `GET /api/wardrobe` items carry `characters`) — no path, `kind` or
   `default_outfit_id` changes. See `docs/LIBRARY.md` "The tree, the characters' folders and the links (LB3)".
+- **The Character page (CH1, 2026-11-05)** — `/characters/[id]` reads, top to bottom: the header · **References** (Face · Body ·
+  Expression sheet · Extras; since CH1 a click on a picture opens it full size in the app's lightbox — the group's pictures the
+  set, ← →, Download original · Open original; the tile's menu moved to a "…" on its corner, desktop only; the phone's tiles
+  open the lightbox too) · **Library** (NEW — her folder in the Library: her LINKED pictures + her ★ default outfit, drawn by the
+  Library's own parts — `src/components/library/CharacterFolder.tsx` mounts `useLibraryData` · `useLibraryBody` with her folder
+  fixed · the page's detail `LibraryDetail.tsx`: the grid with the ★ chip and the Upload tile, a picture's detail as a right
+  panel (the phone: the sheet) with "Remove from <name>"; the head: **Add from the Library** — the pick window, one picture a
+  pick, linked to her with ONE `POST /api/wardrobe/links` — and **Open in the Library** → `/library?folder=character:<id>`; the
+  section is a drop zone for files: "Drop to upload to <name>" → the Library's upload into `outfits`, then linked to her; empty:
+  "Nothing linked yet — drop pictures here or add from the Library.") · **Voice** (VO1's agency voices; since CH1 each a
+  `VoiceTile`: the name + note, Download · Open, ◯▶ and a 48-bar waveform — the sample's own peaks when our storage serves it
+  (decoded once in the browser), else a pattern seeded from the voice's id; the time; one voice plays at a time, at the app's
+  one volume; no native player) · **Made with**. See `docs/LIBRARY.md` "Her folder on the Character page (CH1)".
 
 ## Props + editable prompt (2026-09-25d)
 Any reference picture (a car, a handbag, a place) can join a Wan 3.0 job with a short label, and
