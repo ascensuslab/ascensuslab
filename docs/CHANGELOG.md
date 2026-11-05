@@ -1,4 +1,5 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-11-05 19:1xZ — `team-2026-11/11-july-generations.sql` APPLIED (Daniel: "idk delete those generations"): the 20 July-2026 generations of the deleted gmail login (display-only in daniel's personal account since OF1 — their paths carry an id recorded nowhere) deleted, rows only; the files stay. SQL + docs only.
 ## 2026-11-05 19:0xZ — LIVE = bfad511 (OF1 — the owner-id allowlist, phase-cb APPLIED 18:49:33Z; + 2649c6b SR5 + SR6 from the features session; run 42087989317 green — Vercel + the worker; check 7/7; the live Prepare on Anna Lush in the team with a Trending reel: 200, measure · character · llm done, paused before the model step — the moved content works again).
 ## 2026-11-05 18:4xZ — OF1: the own-file rule learns an account's FORMER owner ids — content moved between accounts works again inside the team (BACKEND)
 _Daniel's runs in the team failed at the character step ("misc: reference 1 must be one of your own files…") and the prompt step ("Part 5 …"):
