@@ -1,4 +1,5 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-11-05 12:5xZ — LIVE = 091e4c3 (LB3 + NV1b; run 42029894998 green — Vercel; etag flipped 12:48:21Z; check 7/7; the walk 20/20 on the live site: the tree, the links three ways, Remove from, a real dropped upload through the live presign and R2 then linked, dark, the phone).
 ## 2026-11-05 12:5xZ — LB3: the Library reorganised — the characters' folders first, then Everything; character links; drag-and-drop upload (+ NV1b: Lucide icons; the phone grid fix) (BACKEND)
 _Daniel (~11:3xZ, spoken): "put everything in one folder … all clothing … under everything there's specific like loaned, random, lingerie … most
 importantly, we have character linked clothing … by default there's a clothing directory that is linked to character, and then you can add from

@@ -62,4 +62,4 @@ Files); a 640×800 PNG dropped on the page in her folder: the overlay "Drop to u
 `outfits` (kind outfit, a storage URL), then the link to her; the count +1; the row removed after (the file stays in storage — three walk files,
 `wardrobe/<team>/outfit/…-walk-drop`). 1440 dark. The phone (390): the character buttons first (the Characters page's order), then Everything;
 her folder; the grid full width after the fix.
-
+**Pushed as 091e4c3 (12:45Z) → run 42029894998 green (Vercel) → the /login etag flipped 12:48:21Z → LIVE:** prod-api-session-check 7/7; the walk against the live site 20/20, 0 console errors (12:53Z — the dropped picture went through the live presign and R2, was linked to Anna Lush, and its row removed after).
