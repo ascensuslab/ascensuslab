@@ -5,16 +5,18 @@
 // useTeam().role is owner — TM1c: an owner SEAT too); /credits#members scrolls to it. Daniel's decisions: one login per person;
 // Owner + Member; a per-member daily cap on the team's keys. TM1d (2026-11-04 evening, Daniel: "i still see the add a member thing,
 // that shouldnt be a thing, why is there a password too? adding members shoudl only be possible internally for now"): no Add
-// form, no password anywhere. EM1 (2026-11-05): INVITE BY EMAIL — Supabase Auth sends the email; no password here either.
+// form, no password anywhere. EM1 (2026-11-05): add by email. EM2 (2026-11-05): "Add a member" — the SERVER makes the login
+// and emails the person their login + a first password (no password field here either; the box never sees one).
 //   the list        each person: name · username · Owner / Member · today's spend · the cap (members) · added on —
 //                   removed ones last, dimmed
-//   Invite by email Email · Name · Role (Owner / Member) · Daily cap (members) → POST /api/account/members { email,
-//                   display_name, role, daily_cap_usd? } → a toast: "<name> invited — the email is on its way" (a new
-//                   address) or "<name> added — a sign-in link is on its way" (a login that exists); refusals in words
-//                   under the form (a bad field, already on the team, too many invites)
-//   Set cap         an inline amount + Save → PATCH { id, daily_cap_usd }
-//   Remove          a confirm, then DELETE { id } (soft: they fall back to their personal account — the login stays on;
-//                   what they made in the team stays, signed)
+//   Add a member    Email · Name · Role (Owner / Member) · Daily cap (members) → POST /api/account/members { email,
+//                   display_name, role, daily_cap_usd? } → a toast: "<name> added — their login and first password are on
+//                   their way" (a new address) or "<name> added — the email is on its way" (a login that exists); refusals
+//                   in words under the form (a bad field, already on the team, email not set up / not sent)
+//   Set cap         a live MEMBER: an inline amount + Save → PATCH { id, daily_cap_usd }
+//   Remove          EM2: every live seat, owner or member, except the account's self row and your own — a confirm, then
+//                   DELETE { id } (soft: they fall back to their personal account — the login stays on; what they made in
+//                   the team stays, signed)
 // phase-by not applied → the words with the file's name, nothing to add.
 //   useMembersBox()   the state (GET once) + the writes — MembersBoxView is pure on it (the golden renders it)
 import { useCallback, useEffect, useRef, useState, type InputHTMLAttributes } from "react";
@@ -22,6 +24,7 @@ import { apiCall } from "@/lib/apiCall";
 import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import { fmtUsd } from "@/lib/pricing";
+import { useTeam } from "@/lib/useTeam";
 import {
   MEMBER_CAP_DEFAULT_USD, MEMBER_NAME_MAX, INVITE_EMAIL_MAX, TEAM_COPY, TEAM_ROLES, readCapValue, readInviteInput, roleWord,
   type MemberView, type MembersAnswer, type TeamRole,
@@ -30,11 +33,11 @@ import {
 /** /credits#members lands on the box */
 export const MEMBERS_ANCHOR = "members";
 
-/** EM1: the Invite form's fields as typed */
+/** EM1: the Add form's fields as typed */
 export type InviteForm = { email: string; display_name: string; role: TeamRole; daily_cap_usd: string };
 export const EMPTY_INVITE: InviteForm = { email: "", display_name: "", role: "member", daily_cap_usd: String(MEMBER_CAP_DEFAULT_USD) };
-/** POST's answer */
-type InviteAnswer = MembersAnswer & { invited?: "new" | "existing" };
+/** POST's answer (EM2: MemberAddedAnswer — which path the add took) */
+type InviteAnswer = MembersAnswer & { added?: "new" | "existing" };
 
 /** "4 November 2026" */
 const dateOf = (iso: string): string => {
@@ -47,7 +50,7 @@ export type MembersBoxState = {
   data: MembersAnswer | null;
   error: string | null;
   busy: boolean;
-  /** EM1: the Invite form, open (null = closed) */
+  /** EM1: the Add form, open (null = closed) */
   form: InviteForm | null;
   formError: string | null;
   /** the member whose cap is being set + the amount typed */
@@ -90,7 +93,7 @@ export function useMembersBox(): MembersBoxState & MembersBoxActions {
       return a;
     } catch (e) {
       const words = e instanceof Error ? e.message : String(e);
-      // the invite's refusal sits under its form (the field, already on the team, too many invites); the rest toast
+      // the add's refusal sits under its form (the field, already on the team, email not set up / not sent); the rest toast
       if (method === "POST") setFormError(words);
       else toast({ title: TEAM_COPY.couldNot, detail: words });
       return null;
@@ -127,7 +130,7 @@ export function useMembersBox(): MembersBoxState & MembersBoxActions {
         if (!a) return;
         setFormState(null);
         setFormError(null);
-        toast({ kind: "ok", title: a.invited === "existing" ? TEAM_COPY.invitedExisting1(displayName) : TEAM_COPY.invited1(displayName) });
+        toast({ kind: "ok", title: a.added === "existing" ? TEAM_COPY.invitedExisting1(displayName) : TEAM_COPY.invited1(displayName) });
       })();
     },
     editCap: (id, value) => setCapEdit({ id, value }),
@@ -153,8 +156,9 @@ export function useMembersBox(): MembersBoxState & MembersBoxActions {
   };
 }
 
-/** The box's contents, pure on the state (desktop and phone alike — the page's CSS sizes them). */
-export function MembersBoxView({ s, meId }: { s: MembersBoxState & MembersBoxActions; meId: string }) {
+/** The box's contents, pure on the state (desktop and phone alike — the page's CSS sizes them). `meId` = the signed-in
+ *  person (useTeam().actor), `accountId` = the account (its own self row — never listed in a team, never removable). */
+export function MembersBoxView({ s, meId, accountId = "" }: { s: MembersBoxState & MembersBoxActions; meId: string; accountId?: string }) {
   const data = s.data;
   const notSetUp = data?.notSetUp ?? null;
   const form = s.form;
@@ -187,6 +191,9 @@ export function MembersBoxView({ s, meId }: { s: MembersBoxState & MembersBoxAct
           <div className="mb-list" role="list">
             {data.members.map((m) => {
               const editing = s.capEdit?.id === m.id;
+              // a live member's cap; EM2: Remove on every live seat, owner or member — not the account's own row, not yours
+              const canCap = m.role === "member" && !m.removedAt;
+              const canRemove = !m.removedAt && m.id !== meId && m.id !== accountId;
               return (
                 <div key={m.id} className={`mb-row${m.removedAt ? " gone" : ""}`} role="listitem" data-member={m.id} data-role={m.role}>
                   <div className="who">
@@ -200,7 +207,7 @@ export function MembersBoxView({ s, meId }: { s: MembersBoxState & MembersBoxAct
                     {m.role === "member" && m.dailyCapUsd !== null ? TEAM_COPY.capOf(fmtUsd(m.dailyCapUsd)) : m.role === "owner" ? TEAM_COPY.noCap : ""}
                   </span>
                   <span className="added">{TEAM_COPY.addedOn(dateOf(m.addedAt))}</span>
-                  {m.role === "member" && !m.removedAt && (
+                  {(canCap || canRemove) && (
                     <span className="acts">
                       {editing ? (
                         <>
@@ -225,12 +232,16 @@ export function MembersBoxView({ s, meId }: { s: MembersBoxState & MembersBoxAct
                         </>
                       ) : (
                         <>
-                          <button type="button" className="cn-btn" disabled={s.busy} onClick={() => s.editCap(m.id, String(m.dailyCapUsd ?? MEMBER_CAP_DEFAULT_USD))} data-member-set-cap>
-                            {TEAM_COPY.setCap}
-                          </button>
-                          <button type="button" className="cn-btn mb-rm" disabled={s.busy} onClick={() => s.remove(m)} data-member-remove>
-                            {TEAM_COPY.remove}
-                          </button>
+                          {canCap && (
+                            <button type="button" className="cn-btn" disabled={s.busy} onClick={() => s.editCap(m.id, String(m.dailyCapUsd ?? MEMBER_CAP_DEFAULT_USD))} data-member-set-cap>
+                              {TEAM_COPY.setCap}
+                            </button>
+                          )}
+                          {canRemove && (
+                            <button type="button" className="cn-btn mb-rm" disabled={s.busy} onClick={() => s.remove(m)} data-member-remove>
+                              {TEAM_COPY.remove}
+                            </button>
+                          )}
                         </>
                       )}
                     </span>
@@ -301,6 +312,8 @@ export function MembersBoxView({ s, meId }: { s: MembersBoxState & MembersBoxAct
  *  /credits#members inside the page's own scroller (as the Trend Hub box does). */
 export function MembersBox({ meId, className = "co-keys co-members" }: { meId: string; className?: string }) {
   const s = useMembersBox();
+  // EM2: the account's own id — its self row is never removable (the server refuses it too)
+  const accountId = useTeam().account.id;
   const ref = useRef<HTMLElement | null>(null);
   const ready = s.data !== null;
   useEffect(() => {
@@ -317,7 +330,7 @@ export function MembersBox({ meId, className = "co-keys co-members" }: { meId: s
   }, [ready]);
   return (
     <section ref={ref} id={MEMBERS_ANCHOR} className={className} aria-label={TEAM_COPY.boxTitle} data-members-box>
-      <MembersBoxView s={s} meId={meId} />
+      <MembersBoxView s={s} meId={meId} accountId={accountId} />
     </section>
   );
 }

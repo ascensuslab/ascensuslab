@@ -15,10 +15,11 @@
 //      there; saveItems through the real dbSaved; groupSaves carries saved_by on a SaveRef only when it was read; readPeople
 //   E  "Saved by" never on a tile (Daniel, 2026-11-04); once opened: the lightbox's meta line "<folder> · Saved by Daniel ·
 //      4 Nov" (savedMetaOf — the line as before outside team mode) and SavedInRows' row (desktop + phone)
-//   F  the Members box (MembersBoxView): the list, the role words, the cap, the not-set-up words; EM1: the Invite button and
-//      form (Email · Name · Role · Daily cap for a member), no password field anywhere
+//   F  the Members box (MembersBoxView): the list, the role words, the cap, the not-set-up words; EM1: the Add button and
+//      form (Email · Name · Role · Daily cap for a member), no password field anywhere; EM2: Remove on every live seat, owner
+//      or member, but the account's self row and your own; Set cap on a live member only; the EM2 words
 //   G  the members route: no session → 401; a member → 403 in words on GET / POST / PATCH / DELETE; an owner's bad input → 400;
-//      EM1: an invite from a personal account → 403
+//      EM1: an add from a personal account → 403; EM2: POST calls addByEmail; no "password" anywhere in the route
 //   H  the account menu: "<person> · <account>" + the role in team mode; an individual account as before
 //   I  the actor-site gate: `user.actorId` appears in exactly the files NOTES.md lists (the per-person tables + the actor
 //      resolution); the stamps go through team.ts actorOf
@@ -31,14 +32,18 @@
 //      switch rows (switchRowsOf); POST /api/account/switch through the fake session: personal → the own id written, a team
 //      the person is on → its id, idempotent, a foreign id / a removed seat → 403 in words and nothing written, the team's
 //      account off → 403, a bad body → 400, before phase-by → 503, the answer's shape, the identity forgotten (forgetSession)
-//   M  (EM1, 2026-11-05) invite by email — POST /api/account/members through the fake session + a fake auth admin + a fake
-//      anon client (teamStore.setInviteAnon): a new address → inviteUserByEmail with the name + redirectTo (/welcome), the
-//      seat, the profile (a free username, the team as its account); an existing login → the sign-in link (shouldCreateUser
-//      false, → the Feed) + the seat, nothing created, the profile untouched; a live seat → 409; a removed seat back (the
-//      login never touched); a pending invite sent again; Supabase says "exists" after the listing → the existing path; a
-//      personal account / a member → 403; bad input → 400 in words; the email rate limit → 429, nothing written;
-//      readInviteInput, usernameCandidates; no mail key anywhere in src. EM1 follow-up: Remove never switches a login off — a
-//      person acting for the team falls back to their personal account (profiles.account_id = their id), forgetSession
+//   M  (EM1 → EM2, 2026-11-05) add by email — POST /api/account/members through the fake session + a fake auth admin
+//      (listUsers · createUser · updateUserById · deleteUser) + a fake mail transport (mail.setMailDeps: a key + a fetch —
+//      every request recorded, nothing leaves): a new address → createUser (email_confirm, a FIRST password matching
+//      FIRST_PASSWORD_RE, user_metadata { display_name, first_password: true }), the seat, the profile, ONE email (the login
+//      AND the password in its html and text) — the answer and the logs never carry the password; an existing confirmed login
+//      → the seat + ONE "you're on <team>" email, no password, nothing created; an unconfirmed one → updateUserById; a live
+//      seat → 409; no sending key → 503, nothing read or written; a failed send → 502 and the undo in order (the seat, the
+//      profile, the login — or the seat put back as it was); a personal account / a member → 403; bad input → 400 in words;
+//      firstPassword(); the two templates (escaped, the words, the look); mail.ts (the request, MailError, the sender); the
+//      mail service named in src/lib/mail.ts ONLY. Remove: an owner seat goes too (EM2); the route refuses the self row and
+//      your own seat; a removal never switches a login off — a person acting for the team falls back to their personal
+//      account (profiles.account_id = their id), forgetSession
 //   npm run team:golden        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -129,6 +134,7 @@ function memDb(tables: Tables, opts: { fail?: (q: Q) => { code?: string; message
         upsert: (p: unknown) => ((q.op = "upsert"), (q.payload = p), api),
         insert: (p: unknown) => ((q.op = "insert"), (q.payload = p), api),
         update: (p: unknown) => ((q.op = "update"), (q.payload = p), api),
+        delete: () => ((q.op = "delete"), api),
         single: () => Promise.resolve(q.op === "select" ? { data: run().data?.[0] ?? null, error: run().error } : { data: { id: "new", ...(q.payload as Obj) }, error: null }),
         maybeSingle: () => {
           const r = run();
@@ -484,30 +490,58 @@ section("F the Members box");
   const html = renderToStaticMarkup(h(View, { s: { ...base, data }, meId: OWNER }));
   check("F the list: one row per person, the owner first with \"(you)\" and \"no cap\", a member's today and cap, a removed one says so",
     (html.match(/data-member="/g) ?? []).length === 3 && /Daniel<\/b><span class="me">\(you\)<\/span>/.test(html) && /no cap/.test(html) && /\$3\.94 today/.test(html) && /\$25\.00 a day/.test(html) && />removed</.test(html), html.slice(0, 900));
-  check("F Set cap / Remove for a live MEMBER only (not the owner, not a removed one)", (html.match(/data-member-set-cap/g) ?? []).length === 1 && (html.match(/data-member-remove/g) ?? []).length === 1);
-  // TM1d (2026-11-04): no Add in the product — no password field, ever. EM1 REPIN (2026-11-05): the box INVITES by email —
-  // closed, one "Invite by email" button and no form
-  check("F closed: the \"Invite by email\" button, no form, no password field anywhere in the box, no Add",
-    (html.match(/data-member-invite=/g) ?? []).length === 1 && />Invite by email</.test(html) && !/data-member-form/.test(html) && !/type="password"/.test(html) && !/data-member-add/.test(html) && !/data-member-create/.test(html));
+  // EM2 REPIN (2026-11-05): Set cap for a live MEMBER; Remove on every live seat but your own (and the account's self row)
+  check("F Set cap for a live MEMBER only; Remove on the live seats but your own (here: the member — you are the owner, the other is removed)", (html.match(/data-member-set-cap/g) ?? []).length === 1 && (html.match(/data-member-remove/g) ?? []).length === 1 &&
+    /data-member="22222222-2222-4222-8222-222222222222"[\s\S]*data-member-remove/.test(html));
+  {
+    // EM2 (Daniel removes his `daniel` owner seat to add the gmail again): an OWNER seat other than yours is removable; the
+    // account's self row never (it is never listed in a team — shown here to prove the rule), your own never
+    const ACC = "66666666-6666-4666-8666-666666666666";
+    const ADAM = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const seats = {
+      defaultCapUsd: 25,
+      members: [
+        { id: ACC, name: "Ascensus Lab", username: "team", role: "owner", dailyCapUsd: null, spentTodayUsd: 0, addedAt: "2026-11-04T00:00:00Z", removedAt: null },
+        { id: OWNER, name: "Daniel", username: "daniel", role: "owner", dailyCapUsd: null, spentTodayUsd: 0, addedAt: "2026-11-04T01:00:00Z", removedAt: null },
+        { id: ADAM, name: "Adam", username: "adam", role: "owner", dailyCapUsd: null, spentTodayUsd: 0, addedAt: "2026-11-04T01:30:00Z", removedAt: null },
+        { id: MEMBER, name: "Mia K.", username: "mia", role: "member", dailyCapUsd: 25, spentTodayUsd: 0, addedAt: "2026-11-04T02:00:00Z", removedAt: null },
+        { id: OTHER, name: "Old", username: "old", role: "member", dailyCapUsd: 10, spentTodayUsd: 0, addedAt: "2026-11-01T02:00:00Z", removedAt: "2026-11-03T02:00:00Z" },
+      ],
+    };
+    const t = renderToStaticMarkup(h(View, { s: { ...base, data: seats }, meId: OWNER, accountId: ACC }));
+    const rowOf = (id: string) => {
+      const i = t.indexOf(`data-member="${id}"`);
+      const j = t.indexOf(`data-member="`, i + 1);
+      return i < 0 ? "" : t.slice(i, j < 0 ? undefined : j);
+    };
+    const removable = seats.members.filter((m) => /data-member-remove/.test(rowOf(m.id))).map((m) => m.name);
+    const cappable = seats.members.filter((m) => /data-member-set-cap/.test(rowOf(m.id))).map((m) => m.name);
+    check("F EM2: Remove on every live seat, owner or member — Adam (an owner seat) and Mia; NOT the account's self row, NOT you (Daniel), NOT a removed one; Set cap on Mia only",
+      eq(removable, ["Adam", "Mia K."]) && eq(cappable, ["Mia K."]), { removable, cappable });
+  }
+  // TM1d (2026-11-04): no Add in the product — no password field, ever. EM1 REPIN (2026-11-05): the box adds by email —
+  // closed, one button and no form. EM2 REPIN: the button reads "Add a member"
+  check("F closed: the \"Add a member\" button, no form, no password field anywhere in the box",
+    (html.match(/data-member-invite=/g) ?? []).length === 1 && />Add a member</.test(html) && !/data-member-form/.test(html) && !/type="password"/.test(html) && !/data-member-add/.test(html) && !/data-member-create/.test(html));
   // EM1 REPIN: the intro loses "Members are added internally for now."
   check("F the intro no longer says members are added internally (EM1)", !html.includes("added internally") && html.includes("Each person signs in with their own login"));
   const nsu = renderToStaticMarkup(h(View, { s: { ...base, data: { members: [], defaultCapUsd: 25, notSetUp: T.TEAM_COPY.notSetUp } }, meId: OWNER }));
   check("F phase-by not applied → the words name the file; nothing to add, nobody to invite", nsu.includes("supabase/phase-by-team-accounts.sql") && !/data-member-add/.test(nsu) && !/data-member-invite/.test(nsu));
-  // EM1: the form open — Email · Name · Role (Owner / Member) · Daily cap (a member), the hint, Send invite / Cancel
+  // EM1: the form open — Email · Name · Role (Owner / Member) · Daily cap (a member), the hint, Add / Cancel (EM2 REPIN: the words)
   const MB2 = await import("@/components/costs/MembersBox");
   const empty = pick<Obj>(MB2, "EMPTY_INVITE");
   const open = renderToStaticMarkup(h(View, { s: { ...base, data, form: { ...empty, email: "nina@example.com", display_name: "Nina" } }, meId: OWNER }));
   const formHtml = open.slice(open.indexOf("<form"), open.indexOf("</form>"));
-  check("F the Invite form: Email (type email), Name, Role (two radios: Owner, Member — Member picked), Daily cap $25, the hint, Send invite + Cancel; no password; the button gone while open",
-    /aria-label="Invite someone to the team"/.test(open) && /<span class="l">Email<\/span><input class="rs-input" type="email"[^>]*value="nina@example\.com"/.test(formHtml) && /<span class="l">Name<\/span><input class="rs-input" type="text"[^>]*value="Nina"/.test(formHtml) &&
+  check("F the Add form: Email (type email), Name, Role (two radios: Owner, Member — Member picked), Daily cap $25, the hint, Add + Cancel; no password field; the button gone while open",
+    /aria-label="Add someone to the team"/.test(open) && /<span class="mb-ftitle">Add someone to the team<\/span>/.test(open) && /<span class="l">Email<\/span><input class="rs-input" type="email"[^>]*value="nina@example\.com"/.test(formHtml) && /<span class="l">Name<\/span><input class="rs-input" type="text"[^>]*value="Nina"/.test(formHtml) &&
       /role="radiogroup"/.test(formHtml) && /role="radio" aria-checked="false" class="cn-btn" data-member-role-pick="owner">Owner</.test(formHtml) && /role="radio" aria-checked="true" class="cn-btn" data-member-role-pick="member">Member</.test(formHtml) &&
-      /<span class="l">Daily cap \(USD\)<\/span><input[^>]*value="25"/.test(formHtml) && formHtml.includes(T.TEAM_COPY.inviteHint) && /type="submit" class="cn-btn pri" data-member-invite-send="true">Send invite</.test(formHtml) &&
+      /<span class="l">Daily cap \(USD\)<\/span><input[^>]*value="25"/.test(formHtml) && formHtml.includes(T.TEAM_COPY.inviteHint) && /type="submit" class="cn-btn pri" data-member-invite-send="true">Add</.test(formHtml) &&
       !/type="password"/.test(open) && !/data-member-invite=/.test(open), formHtml.slice(0, 1200));
   check("F the field order: Email · Name · Role · Daily cap", ["Email", "Name", "Role", "Daily cap"].map((l) => formHtml.indexOf(`<span class="l"${l === "Role" ? ' id="mb-role-l"' : ""}>${l}`)).every((i, k, a) => i > 0 && (k === 0 || i > a[k - 1])));
-  const asOwner = renderToStaticMarkup(h(View, { s: { ...base, data, form: { ...empty, role: "owner" }, formError: T.TEAM_COPY.tooManyInvites }, meId: OWNER }));
+  const asOwner = renderToStaticMarkup(h(View, { s: { ...base, data, form: { ...empty, role: "owner" }, formError: T.TEAM_COPY.mailFailed }, meId: OWNER }));
   check("F the role Owner → no Daily cap field (owners are never capped); the refusal's words under the form (role alert)",
     !/Daily cap/.test(asOwner.slice(asOwner.indexOf("<form"))) && /aria-checked="true" class="cn-btn" data-member-role-pick="owner"/.test(asOwner) &&
-      /<span class="cn-dim mb-bad" role="alert" data-member-form-error="true">Too many invites in the last hour — try later\.<\/span>/.test(asOwner), asOwner.slice(asOwner.indexOf("<form"), asOwner.indexOf("<form") + 900));
+      /<span class="cn-dim mb-bad" role="alert" data-member-form-error="true">The email was not sent — nothing was changed\. Try again\.<\/span>/.test(asOwner), asOwner.slice(asOwner.indexOf("<form"), asOwner.indexOf("<form") + 900)); // EM2 REPIN: the words
   const costs = src("src/components/costs/CostsNext.tsx");
   // TM1e REPIN: the box mounts only IN A TEAM (team mode) — in a personal account the person is the owner of themself
   check("F Costs mounts the box for an OWNER in a TEAM only — team mode + the role (TM1c, TM1e), desktop + phone, under Trend Hub", /const owner = team\.mode && team\.role === "owner" \? team\.actor\.id : null;/.test(costs) &&
@@ -542,8 +576,8 @@ section("G the members route");
     refused.every((x) => x.status === 403 && x.body?.error === T.TEAM_COPY.notOwner), refused);
   as(OWNER);
   const bad = await ans(R.POST(req("POST", { email: "nina@example.com", display_name: "Nina", role: "member" })));
-  // EM1 REPIN (2026-11-05): POST is the invite now — the owner here acts for HIMSELF (a personal account) → 403 in words
-  check("G the owner in a PERSONAL account: an invite → 403 \"Invite from inside a team.\" (a personal account invites nobody)", bad.status === 403 && bad.body.error === T.TEAM_COPY.inviteFromTeam, bad);
+  // EM1 REPIN (2026-11-05): POST adds by email — the owner here acts for HIMSELF (a personal account) → 403 in words (EM2: the words)
+  check("G the owner in a PERSONAL account: an add → 403 \"Add members from inside a team.\" (a personal account adds nobody)", bad.status === 403 && bad.body.error === T.TEAM_COPY.inviteFromTeam && T.TEAM_COPY.inviteFromTeam === "Add members from inside a team.", bad);
   as(OWNER);
   const badCap = await ans(R.PATCH(req("PATCH", { id: MEMBER, daily_cap_usd: "lots" })));
   check("G the owner: a bad cap → 400 in words", badCap.status === 400 && badCap.body.error === T.TEAM_COPY.badCap, badCap);
@@ -552,11 +586,12 @@ section("G the members route");
   check("G the owner cannot remove themself (400)", self.status === 400 && self.body.error === T.TEAM_COPY.ownerFixed, self);
   AR.setSessionDeps(null);
   const rs = src("src/app/api/account/members/route.ts");
-  // EM1 REPIN: the route invites (inviteMember — Supabase sends the email); it still never adds a login with a password
+  // EM1 REPIN: the route adds by email. EM2 REPIN (2026-11-05): teamStore.addByEmail (the app emails the login + a first
+  // password itself) — the route never holds one: no "password" anywhere in the file
   const post = rs.slice(rs.indexOf("export async function POST"), rs.indexOf("export async function PATCH"));
-  check("G POST: the owner gate, then the personal refusal, then readInviteInput (400), then inviteMember; addMember not imported; no password anywhere in the file",
+  check("G POST: the owner gate, then the personal refusal, then readInviteInput (400), then addByEmail; addMember not imported; no password anywhere in the file",
     /const o = await owner\(\);\n  if \(o\.refused\) return o\.refused;\n[^\n]*\n  if \(o\.accountId === o\.actorId\) return answer\(\{ error: TEAM_COPY\.inviteFromTeam \}, 403\);\n  const read = readInviteInput\(await readBody\(req\)\);\n  if \("error" in read\) return answer\(\{ error: read\.error \}, 400\);/.test(post) &&
-      /await inviteMember\(admin, inviteAnon\(\), o\.accountId, read\.ok, appUrl, o\.actorId\);/.test(post) && !/addMember/.test(rs) && !/password/.test(rs), post.slice(0, 600));
+      /await addByEmail\(admin, o\.accountId, read\.ok, appUrl, o\.actorId\);/.test(post) && !/addMember/.test(rs) && !/password/i.test(rs) && !/inviteMember|inviteAnon/.test(rs), post.slice(0, 600));
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -846,15 +881,20 @@ section("L personal / team (TM1e, 2026-11-04 late)");
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-section("M invite by email (EM1, 2026-11-05)");
+section("M add by email (EM1 → EM2, 2026-11-05)");
 {
-  const TS = await import("@/lib/teamStore");
+  const ML = await import("@/lib/mail");
+  const MT = await import("@/lib/mailTemplates");
+  const FP = await import("@/lib/firstPassword");
+  const { BRAND } = await import("@/lib/brand");
   const { NextRequest } = await import("next/server");
   const R = await import("@/app/api/account/members/route");
   const TEAM = "55555555-5555-4555-8555-555555555555";
   const NEW = "77777777-7777-4777-8777-777777777777";
   const PEND = "88888888-8888-4888-8888-888888888888";
   const GONE = "99999999-9999-4999-8999-999999999999";
+  const ADAM = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const KEY = "re_golden_not_a_key";
   const seat = (account: string, id: string, role: string, name: string, removed: string | null = null): Obj =>
     ({ account_id: account, member_user_id: id, role, display_name: name, daily_cap_usd: 25, added_at: "2026-11-04T22:45:00Z", removed_at: removed });
   const tables = (): Tables => ({
@@ -862,6 +902,7 @@ section("M invite by email (EM1, 2026-11-05)");
       { id: OWNER, is_active: true, username: "daniel", account_id: TEAM },
       { id: TEAM, is_active: true, username: "team", account_id: TEAM },
       { id: MEMBER, is_active: true, username: "mia", account_id: TEAM },
+      { id: ADAM, is_active: true, username: "adam", account_id: TEAM },
       { id: ELSE, is_active: true, username: "else", account_id: ELSE },
       // removed earlier (EM1 follow-up: a removal moved them back to their own account; the login stayed on)
       { id: GONE, is_active: true, username: "gone", account_id: GONE },
@@ -870,7 +911,7 @@ section("M invite by email (EM1, 2026-11-05)");
       { id: "x1", username: "nina.novak" },
     ],
     account_members: [
-      seat(TEAM, TEAM, "owner", "Ascensus Lab"), seat(TEAM, OWNER, "owner", "Daniel"), seat(TEAM, MEMBER, "member", "Mia K."),
+      seat(TEAM, TEAM, "owner", "Ascensus Lab"), seat(TEAM, OWNER, "owner", "Daniel"), seat(TEAM, ADAM, "owner", "Adam"), seat(TEAM, MEMBER, "member", "Mia K."),
       seat(TEAM, GONE, "member", "Gone", "2026-11-04T23:00:00Z"), seat(TEAM, PEND, "member", "Pia"), seat(ELSE, ELSE, "owner", "Else"),
     ],
   });
@@ -882,10 +923,15 @@ section("M invite by email (EM1, 2026-11-05)");
     { id: PEND, email: "pia@example.com", email_confirmed_at: null, invited_at: "2026-11-05T00:10:00Z" },
   ];
   type Call = { fn: string; args: unknown[]; writesBefore?: number };
-  // the fake: memDb + auth.admin (listUsers · inviteUserByEmail) + the anon client (signInWithOtp), every call recorded
-  const world = (o: { sub?: string | null; users?: Obj[][]; invite?: { error?: Obj; id?: string }; otp?: { error?: Obj } } = {}) => {
+  type Sent = { url: string; method?: string; headers: Record<string, string>; body: Obj; signal: unknown };
+  type MailFake = { key?: string | null; status?: number; message?: string; throws?: string };
+  // the fake: memDb + auth.admin (listUsers · createUser · updateUserById · deleteUser) + the mail transport (mail.setMailDeps:
+  // a key + a fetch that records the request and answers as Resend would) — every call recorded, nothing leaves
+  const world = (o: { sub?: string | null; users?: Obj[][]; create?: { error?: Obj; id?: string }; update?: { error?: Obj }; mail?: MailFake } = {}) => {
     const m = memDb(tables());
     const calls: Call[] = [];
+    const sent: Sent[] = [];
+    const nWrites = () => m.log.filter((q) => q.op !== "select").length;
     let listing = 0;
     (m.db as Any).auth = {
       admin: {
@@ -894,108 +940,198 @@ section("M invite by email (EM1, 2026-11-05)");
           const page = o.users ? (o.users[Math.min(listing++, o.users.length - 1)] ?? []) : USERS;
           return { data: { users: page }, error: null };
         },
-        inviteUserByEmail: async (...args: unknown[]) => {
-          calls.push({ fn: "inviteUserByEmail", args });
-          if (o.invite?.error) return { data: { user: null }, error: o.invite.error };
-          return { data: { user: { id: o.invite?.id ?? NEW } }, error: null };
+        createUser: async (attrs: unknown) => {
+          calls.push({ fn: "createUser", args: [attrs], writesBefore: nWrites() });
+          return o.create?.error ? { data: { user: null }, error: o.create.error } : { data: { user: { id: o.create?.id ?? NEW } }, error: null };
+        },
+        updateUserById: async (id: unknown, attrs: unknown) => {
+          calls.push({ fn: "updateUserById", args: [id, attrs], writesBefore: nWrites() });
+          return o.update?.error ? { data: { user: null }, error: o.update.error } : { data: { user: { id } }, error: null };
+        },
+        deleteUser: async (id: unknown) => {
+          calls.push({ fn: "deleteUser", args: [id], writesBefore: nWrites() });
+          return { data: { user: null }, error: null };
         },
       },
     };
-    TS.setInviteAnon(() => ({
-      auth: {
-        signInWithOtp: (async (...args: unknown[]) => {
-          calls.push({ fn: "signInWithOtp", args, writesBefore: m.log.filter((q) => q.op !== "select").length });
-          return o.otp?.error ? { data: { user: null, session: null }, error: o.otp.error } : { data: { user: null, session: null }, error: null };
-        }) as Any,
-      },
-    }));
+    ML.setMailDeps({
+      key: o.mail && "key" in o.mail ? (o.mail.key ?? null) : KEY,
+      fetch: (async (url: unknown, init?: RequestInit) => {
+        calls.push({ fn: "mail", args: [String(url)], writesBefore: nWrites() });
+        sent.push({ url: String(url), method: init?.method, headers: { ...(init?.headers as Record<string, string>) }, body: JSON.parse(String(init?.body ?? "null")) as Obj, signal: init?.signal });
+        if (o.mail?.throws) throw new TypeError(o.mail.throws);
+        const status = o.mail?.status ?? 200;
+        const answer = status < 300 ? { id: `em_${sent.length}` } : { statusCode: status, name: "validation_error", message: o.mail?.message ?? "nope" };
+        return new Response(JSON.stringify(answer), { status, headers: { "content-type": "application/json" } });
+      }) as typeof fetch,
+    });
     const sub = o.sub === undefined ? OWNER : o.sub;
     AR.setSessionDeps({ claims: async () => (sub ? { sub, email: "x@ascensuslab.com" } : null), admin: () => m.db });
-    return { m, calls };
+    return { m, calls, sent };
   };
   const writes = (mm: { log: Q[] }) => mm.log.filter((q) => q.op !== "select").map((q) => ({ table: q.table, op: q.op, payload: q.payload, where: q.filters }));
-  const post = async (body: unknown) => {
-    const r = await R.POST(new NextRequest("http://localhost/api/account/members", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } }));
-    return { status: r.status, body: (await r.json().catch(() => null)) as Any };
+  /** a call with the server's log lines caught (console.info / warn / error) */
+  const caught = async <T,>(fn: () => Promise<T>): Promise<{ out: T; logs: string[] }> => {
+    const lines: string[] = [];
+    const keep = { info: console.info, warn: console.warn, error: console.error };
+    console.info = console.warn = console.error = (...a: unknown[]) => void lines.push(a.map(String).join(" "));
+    try {
+      return { out: await fn(), logs: lines };
+    } finally {
+      Object.assign(console, keep);
+    }
   };
+  const call = async (method: "POST" | "DELETE" | "PATCH", body: unknown) => {
+    const { out, logs } = await caught(async () => {
+      const req = new NextRequest("http://localhost/api/account/members", { method, body: JSON.stringify(body), headers: { "content-type": "application/json" } });
+      const res = method === "POST" ? await R.POST(req) : method === "DELETE" ? await R.DELETE(req) : await R.PATCH(req);
+      return { status: res.status, body: (await res.json().catch(() => null)) as Any };
+    });
+    return { ...out, logs };
+  };
+  const post = (body: unknown) => call("POST", body);
   const appUrlWas = process.env.APP_URL;
   process.env.APP_URL = "https://www.ascensuslab.com/";
   const strip = (w: ReturnType<typeof writes>) => w.map((x) => (x.payload && typeof x.payload === "object" && "added_at" in (x.payload as Obj) ? { ...x, payload: { ...(x.payload as Obj), added_at: typeof (x.payload as Obj).added_at === "string" ? "<now>" : (x.payload as Obj).added_at } } : x));
+  const pwOf = (c: Call | undefined, i: number) => String(((c?.args[i] as Obj | undefined) ?? {}).password ?? "");
+  const PW_LIKE = /\b[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}\b/;
 
   // ── a NEW address ──
   let w = world();
   let r = await post({ email: "  Nina.Novak@Example.com ", display_name: " Nina   Novak ", role: "member", daily_cap_usd: "10" });
-  check("M a NEW address → 200 { invited: \"new\", members, defaultCapUsd } (the list as GET)", r.status === 200 && r.body?.invited === "new" && Array.isArray(r.body?.members) && r.body?.defaultCapUsd === 25, r);
-  const inv = w.calls.filter((c) => c.fn === "inviteUserByEmail");
-  check("M … inviteUserByEmail ONCE: the address trimmed + lower-cased, data.display_name = the folded name, redirectTo = APP_URL's callback → /welcome; no sign-in link",
-    inv.length === 1 && eq(inv[0].args, ["nina.novak@example.com", { data: { display_name: "Nina Novak" }, redirectTo: "https://www.ascensuslab.com/auth/callback?next=/welcome" }]) && !w.calls.some((c) => c.fn === "signInWithOtp"), w.calls);
-  check("M … the writes: the seat (upsert on account_id,member_user_id — the team, the person, member, the name, the cap, added_by the inviter, live) then the profile (the team as its account, credits 0, the first FREE username — \"nina.novak\" is taken → \"nina.novak2\"; is_active never written)",
+  const made = w.calls.filter((c) => c.fn === "createUser");
+  const pw = pwOf(made[0], 0);
+  check("M a NEW address → 200 { added: \"new\", members, defaultCapUsd } (the list as GET) — no password in the answer",
+    r.status === 200 && r.body?.added === "new" && !("invited" in (r.body ?? {})) && Array.isArray(r.body?.members) && r.body?.defaultCapUsd === 25 && !!pw && !JSON.stringify(r.body).includes(pw) && !/password/i.test(JSON.stringify(r.body)), r);
+  check("M … createUser ONCE, before any write: the address trimmed + lower-cased, a FIRST password (FIRST_PASSWORD_RE), email_confirm true, user_metadata { display_name: the folded name, first_password: true }; no updateUserById, no deleteUser",
+    made.length === 1 && FP.FIRST_PASSWORD_RE.test(pw) && made[0].writesBefore === 0 &&
+      eq({ ...(made[0].args[0] as Obj), password: "<pw>" }, { email: "nina.novak@example.com", password: "<pw>", email_confirm: true, user_metadata: { display_name: "Nina Novak", first_password: true } }) &&
+      !w.calls.some((c) => c.fn === "updateUserById" || c.fn === "deleteUser"), w.calls);
+  check("M … the writes: the seat (upsert on account_id,member_user_id — the team, the person, member, the name, the cap, added_by the one adding, live) then the profile (the team as its account, credits 0, the first FREE username — \"nina.novak\" is taken → \"nina.novak2\"; is_active never written)",
     eq(strip(writes(w.m)), [
       { table: "account_members", op: "upsert", payload: { account_id: TEAM, member_user_id: NEW, role: "member", display_name: "Nina Novak", daily_cap_usd: 10, added_by: OWNER, added_at: "<now>", removed_at: null }, where: [] },
-      // EM1 follow-up REPIN: no is_active in the profile's write (a new login is on by default; a switched-off one stays off)
       { table: "profiles", op: "update", payload: { account_id: TEAM, credits: 0, username: "nina.novak2" }, where: [["eq", "id", NEW]] },
     ]), strip(writes(w.m)));
+  const m0 = w.sent[0];
+  check("M … then ONE email, after the seat and the profile: POST https://api.resend.com/emails, Bearer <the key>, JSON, a timeout signal; { from, to: [the login], subject \"Your <brand> login\", html, text }",
+    w.sent.length === 1 && w.calls.find((c) => c.fn === "mail")?.writesBefore === 2 && m0.url === "https://api.resend.com/emails" && m0.method === "POST" &&
+      m0.headers.Authorization === `Bearer ${KEY}` && m0.headers["Content-Type"] === "application/json" && m0.signal instanceof AbortSignal &&
+      eq(Object.keys(m0.body), ["from", "to", "subject", "html", "text"]) && eq(m0.body.to, ["nina.novak@example.com"]) && m0.body.from === ML.mailFrom() && m0.body.subject === `Your ${BRAND.name} login`,
+    w.sent.map((x) => ({ ...x, body: { ...x.body, html: "<html>", text: "<text>" } })));
+  const html0 = String(m0?.body.html ?? "");
+  const text0 = String(m0?.body.text ?? "");
+  check("M … the email carries the login AND that first password — in the html and in the text (each on its own line there); the button → APP_URL/login",
+    html0.includes("nina.novak@example.com") && html0.includes(pw) && text0.split("\n").includes("Login: nina.novak@example.com") && text0.split("\n").includes(`First password: ${pw}`) &&
+      html0.includes('href="https://www.ascensuslab.com/login"') && text0.includes("Sign in: https://www.ascensuslab.com/login"), text0);
+  check("M … no log line carries the password: the route's \"added … (new)\" and mail's \"<subject> → <to> (<id>)\"",
+    !r.logs.some((l) => l.includes(pw)) && r.logs.includes(`mail: Your ${BRAND.name} login → nina.novak@example.com (em_1)`) && r.logs.includes(`members: ${OWNER} added ${NEW} to ${TEAM} (new)`), r.logs);
   w = world();
   r = await post({ email: "olga@example.com", display_name: "Olga", role: "owner", daily_cap_usd: "lots" });
-  check("M an OWNER invite: the cap is not read (a bad one ignored), the column's default written; the username the name's slug",
+  check("M an OWNER add: the cap is not read (a bad one ignored), the column's default written; the username the name's slug",
     r.status === 200 && (writes(w.m)[0]?.payload as Obj)?.role === "owner" && (writes(w.m)[0]?.payload as Obj)?.daily_cap_usd === 25 && (writes(w.m)[1]?.payload as Obj)?.username === "olga", strip(writes(w.m)));
   w = world();
   r = await post({ email: "lea@example.com", display_name: "Léa Müller" });
   check("M no role, no cap → a member at $25; accents dropped from the username (\"lea.muller\")",
     r.status === 200 && eq([(writes(w.m)[0]?.payload as Obj)?.role, (writes(w.m)[0]?.payload as Obj)?.daily_cap_usd, (writes(w.m)[1]?.payload as Obj)?.username], ["member", 25, "lea.muller"]), strip(writes(w.m)));
+  w = world();
+  const pws: string[] = [];
+  for (const e of ["p1@example.com", "p2@example.com"]) {
+    await post({ email: e, display_name: "P" });
+  }
+  for (const c of w.calls.filter((x) => x.fn === "createUser")) pws.push(pwOf(c, 0));
+  check("M each add draws its own first password", pws.length === 2 && pws[0] !== pws[1] && pws.every((p) => FP.FIRST_PASSWORD_RE.test(p)), pws.length);
 
-  // ── an EXISTING login ──
+  // ── a login that EXISTS ──
   w = world();
   r = await post({ email: "Else@Gmail.com", display_name: "Else E.", role: "member" });
-  check("M an EXISTING login (any account — a gmail one) → 200 { invited: \"existing\" }", r.status === 200 && r.body?.invited === "existing" && Array.isArray(r.body?.members), r);
-  const otp = w.calls.filter((c) => c.fn === "signInWithOtp");
-  check("M … the sign-in link: signInWithOtp from the ANON client, shouldCreateUser false, → the callback → the Feed; inviteUserByEmail never called (nothing created)",
-    otp.length === 1 && eq(otp[0].args, [{ email: "else@gmail.com", options: { shouldCreateUser: false, emailRedirectTo: "https://www.ascensuslab.com/auth/callback?next=/feed" } }]) && !w.calls.some((c) => c.fn === "inviteUserByEmail"), w.calls);
-  check("M … the link is sent BEFORE the seat is written (a refused link writes nothing)", otp[0]?.writesBefore === 0, otp[0]);
+  check("M an EXISTING confirmed login (any account — a gmail one) → 200 { added: \"existing\" }", r.status === 200 && r.body?.added === "existing" && Array.isArray(r.body?.members), r);
+  check("M … the login is never touched: no createUser, no updateUserById, no deleteUser", !w.calls.some((c) => ["createUser", "updateUserById", "deleteUser"].includes(c.fn)), w.calls.map((c) => c.fn));
   check("M … ONE write: the seat; the person's profile untouched (they switch to the team in the menu)",
     eq(strip(writes(w.m)), [{ table: "account_members", op: "upsert", payload: { account_id: TEAM, member_user_id: ELSE, role: "member", display_name: "Else E.", daily_cap_usd: 25, added_by: OWNER, added_at: "<now>", removed_at: null }, where: [] }]), strip(writes(w.m)));
+  const t0 = w.sent[0]?.body ?? {};
+  check("M … then ONE email (after the seat): \"You're on Ascensus Lab\" (the team's self row), the login, Sign in → /login, the Forgot link; NO password in it",
+    w.sent.length === 1 && w.calls.find((c) => c.fn === "mail")?.writesBefore === 1 && eq(t0.to, ["else@gmail.com"]) && t0.subject === "You're on Ascensus Lab" &&
+      String(t0.html).includes("Ascensus Lab") && String(t0.html).includes("else@gmail.com") && String(t0.html).includes('href="https://www.ascensuslab.com/login"') &&
+      String(t0.text).includes("Forgot your password? https://www.ascensuslab.com/login?view=forgot") && !/First password/.test(String(t0.html) + String(t0.text)) && !PW_LIKE.test(String(t0.html) + String(t0.text)),
+    { subject: t0.subject, text: t0.text });
   w = world();
   r = await post({ email: "mia@ascensuslab.com", display_name: "Mia", role: "member" });
   check("M a login with a LIVE seat on the team → 409 \"That person is already on the team.\", nothing written, nothing sent",
     r.status === 409 && r.body?.error === T.TEAM_COPY.alreadyOnTeam && writes(w.m).length === 0 && !w.calls.some((c) => c.fn !== "listUsers"), { r, calls: w.calls });
   w = world();
   r = await post({ email: "daniel@ascensuslab.com", display_name: "Daniel", role: "member" });
-  check("M inviting yourself (an owner seat) → 409 too — an owner seat is never turned into a member here", r.status === 409 && writes(w.m).length === 0, r);
+  check("M adding yourself (an owner seat) → 409 too — an owner seat is never turned into a member here", r.status === 409 && writes(w.m).length === 0 && w.sent.length === 0, r);
   w = world();
   r = await post({ email: "gone@gmail.com", display_name: "Gone Again", role: "member", daily_cap_usd: 5 });
-  // EM1 follow-up REPIN: the comeback writes the seat ONLY — no is_active write (a removal never switched the login off)
-  check("M a REMOVED seat comes back: the link, then ONE write — the seat upserted live (removed_at null); the login never touched",
-    r.status === 200 && r.body?.invited === "existing" && eq(strip(writes(w.m)), [
+  check("M a REMOVED seat comes back (Daniel's daniel → the gmail again): ONE write — the seat upserted live (removed_at null) — then the team email; the login never touched",
+    r.status === 200 && r.body?.added === "existing" && w.sent.length === 1 && !w.calls.some((c) => ["createUser", "updateUserById", "deleteUser"].includes(c.fn)) && eq(strip(writes(w.m)), [
       { table: "account_members", op: "upsert", payload: { account_id: TEAM, member_user_id: GONE, role: "member", display_name: "Gone Again", daily_cap_usd: 5, added_by: OWNER, added_at: "<now>", removed_at: null }, where: [] },
     ]), strip(writes(w.m)));
-  w = world({ invite: { id: PEND } });
+  w = world();
   r = await post({ email: "pia@example.com", display_name: "Pia P.", role: "member" });
-  check("M an invite never accepted (the login unconfirmed) → the invite again (Supabase re-sends it), the seat re-written, the profile's name KEPT → \"new\"",
-    r.status === 200 && r.body?.invited === "new" && w.calls.filter((c) => c.fn === "inviteUserByEmail").length === 1 && !w.calls.some((c) => c.fn === "signInWithOtp") &&
-      eq(strip(writes(w.m)).map((x) => [x.table, x.op]), [["account_members", "upsert"], ["profiles", "update"]]) && eq(writes(w.m)[1].payload, { account_id: TEAM, credits: 0 }), { r, w: strip(writes(w.m)) }); // EM1 follow-up REPIN: no is_active
-  w = world({ users: [[], [{ id: ELSE, email: "else@gmail.com", email_confirmed_at: "2026-11-01T00:00:00Z" }]], invite: { error: { status: 422, code: "email_exists", message: "A user with this email address has already been registered" } } });
+  const upd = w.calls.filter((c) => c.fn === "updateUserById");
+  const pw2 = pwOf(upd[0], 1);
+  check("M a login never confirmed (an EM1 invite never finished) → as new: updateUserById(id, { a FIRST password, email_confirm true, user_metadata { display_name, first_password: true } }), no createUser; the seat, the profile (its name KEPT), ONE email with that password → \"new\"",
+    r.status === 200 && r.body?.added === "new" && upd.length === 1 && upd[0].args[0] === PEND && FP.FIRST_PASSWORD_RE.test(pw2) &&
+      eq({ ...(upd[0].args[1] as Obj), password: "<pw>" }, { password: "<pw>", email_confirm: true, user_metadata: { display_name: "Pia P.", first_password: true } }) &&
+      !w.calls.some((c) => c.fn === "createUser" || c.fn === "deleteUser") &&
+      eq(strip(writes(w.m)).map((x) => [x.table, x.op]), [["account_members", "upsert"], ["profiles", "update"]]) && eq(writes(w.m)[1].payload, { account_id: TEAM, credits: 0 }) &&
+      w.sent.length === 1 && String(w.sent[0].body.html).includes(pw2) && !JSON.stringify(r.body).includes(pw2) && !r.logs.some((l) => l.includes(pw2)), { r, calls: w.calls.map((c) => c.fn), w: strip(writes(w.m)) });
+  w = world({ users: [[], [{ id: ELSE, email: "else@gmail.com", email_confirmed_at: "2026-11-01T00:00:00Z" }]], create: { error: { status: 422, code: "email_exists", message: "A user with this email address has already been registered" } } });
   r = await post({ email: "else@gmail.com", display_name: "Else", role: "member" });
-  check("M Supabase says the address exists after the listing said none (a race) → listed again → the existing path (the link + the seat)",
-    r.status === 200 && r.body?.invited === "existing" && w.calls.filter((c) => c.fn === "listUsers").length === 2 && w.calls.filter((c) => c.fn === "signInWithOtp").length === 1 &&
-      eq(writes(w.m).map((x) => x.table), ["account_members"]), { r, calls: w.calls.map((c) => c.fn) });
+  check("M Supabase says the address exists after the listing said none (a race) → listed again → the existing path (the seat + the team email)",
+    r.status === 200 && r.body?.added === "existing" && w.calls.filter((c) => c.fn === "listUsers").length === 2 && w.calls.filter((c) => c.fn === "createUser").length === 1 &&
+      w.sent.length === 1 && eq(writes(w.m).map((x) => x.table), ["account_members"]), { r, calls: w.calls.map((c) => c.fn) });
+
+  // ── no sending key · a failed send ──
+  w = world({ mail: { key: null } });
+  r = await post({ email: "nina@example.com", display_name: "Nina", role: "member" });
+  check("M no sending key (mailReady false) → 503 \"Email is not set up on this server.\" FIRST: nothing listed, written or sent; the log names the env",
+    r.status === 503 && r.body?.error === T.TEAM_COPY.mailNotSetUp && T.TEAM_COPY.mailNotSetUp === "Email is not set up on this server." && w.calls.length === 0 && writes(w.m).length === 0 &&
+      r.logs.includes("mail: RESEND_API_KEY missing"), { r, calls: w.calls });
+  w = world({ mail: { status: 422, message: "Invalid `to` field." } });
+  r = await post({ email: "nina@example.com", display_name: "Nina", role: "member" });
+  const pw3 = pwOf(w.calls.find((c) => c.fn === "createUser"), 0);
+  const del = w.calls.filter((c) => c.fn === "deleteUser");
+  check("M a NEW address whose email fails (Resend 422) → 502 \"The email was not sent — nothing was changed. Try again.\"; undone IN ORDER: the seat deleted, the profile deleted, then the login (deleteUser)",
+    r.status === 502 && r.body?.error === T.TEAM_COPY.mailFailed && T.TEAM_COPY.mailFailed === "The email was not sent — nothing was changed. Try again." &&
+      eq(writes(w.m).map((x) => [x.table, x.op, x.where]), [
+        ["account_members", "upsert", []], ["profiles", "update", [["eq", "id", NEW]]],
+        ["account_members", "delete", [["eq", "account_id", TEAM], ["eq", "member_user_id", NEW]]], ["profiles", "delete", [["eq", "id", NEW]]],
+      ]) && del.length === 1 && del[0].args[0] === NEW && del[0].writesBefore === 4, { r, w: writes(w.m).map((x) => [x.table, x.op]), calls: w.calls.map((c) => c.fn) });
+  check("M … the failure's log: the status and Resend's words — never the key, never the password, never the body",
+    r.logs.some((l) => l === "mail: Your " + BRAND.name + " login → nina@example.com not sent: 422 Invalid `to` field.") && !r.logs.some((l) => l.includes(KEY) || (!!pw3 && l.includes(pw3)) || l.includes("<html") || l.includes("<!doctype")) &&
+      !JSON.stringify(r.body).includes(pw3), r.logs);
+  w = world({ mail: { throws: "fetch failed" } });
+  r = await post({ email: "else@gmail.com", display_name: "Else", role: "member" });
+  check("M an EXISTING login whose email fails (the network) → 502, the seat it had none of deleted again; the login never touched",
+    r.status === 502 && r.body?.error === T.TEAM_COPY.mailFailed && eq(writes(w.m).map((x) => [x.table, x.op]), [["account_members", "upsert"], ["account_members", "delete"]]) &&
+      eq(writes(w.m)[1].where, [["eq", "account_id", TEAM], ["eq", "member_user_id", ELSE]]) && !w.calls.some((c) => ["createUser", "updateUserById", "deleteUser"].includes(c.fn)), { r, w: writes(w.m) });
+  w = world({ mail: { status: 500, message: "Internal server error" } });
+  r = await post({ email: "gone@gmail.com", display_name: "Gone Again", role: "member" });
+  const back = writes(w.m)[1];
+  check("M a REMOVED seat whose email fails → 502, the seat put back as it was (removed, its old name and date) — nothing changed",
+    r.status === 502 && eq(writes(w.m).map((x) => [x.table, x.op]), [["account_members", "upsert"], ["account_members", "update"]]) &&
+      (back?.payload as Obj)?.removed_at === "2026-11-04T23:00:00Z" && (back?.payload as Obj)?.display_name === "Gone" && (back?.payload as Obj)?.added_at === "2026-11-04T22:45:00Z" &&
+      eq(back?.where, [["eq", "account_id", TEAM], ["eq", "member_user_id", GONE]]), { r, w: writes(w.m) });
+  w = world({ mail: { status: 429, message: "Too many requests" } });
+  r = await post({ email: "pia@example.com", display_name: "Pia P.", role: "member" });
+  check("M an UNCONFIRMED login whose email fails → 502, its seat put back (live, \"Pia\"), the login NOT deleted (it was theirs)",
+    r.status === 502 && w.calls.filter((c) => c.fn === "updateUserById").length === 1 && !w.calls.some((c) => c.fn === "deleteUser") &&
+      eq(writes(w.m).map((x) => [x.table, x.op]), [["account_members", "upsert"], ["profiles", "update"], ["account_members", "update"]]) &&
+      (writes(w.m)[2]?.payload as Obj)?.removed_at === null && (writes(w.m)[2]?.payload as Obj)?.display_name === "Pia", { r, w: writes(w.m) });
 
   // ── refusals ──
-  w = world({ invite: { error: { status: 429, code: "over_email_send_rate_limit", message: "email rate limit exceeded" } } });
+  w = world({ create: { error: { status: 400, code: "email_address_invalid", message: "Email address is invalid" } } });
   r = await post({ email: "nina@example.com", display_name: "Nina", role: "member" });
-  check("M Supabase's email rate limit on the invite → 429 \"Too many invites in the last hour — try later.\", nothing written", r.status === 429 && r.body?.error === T.TEAM_COPY.tooManyInvites && writes(w.m).length === 0, r);
-  w = world({ otp: { error: { status: 429, code: "over_email_send_rate_limit", message: "For security purposes, you can only request this after 42 seconds." } } });
-  r = await post({ email: "else@gmail.com", display_name: "Else", role: "member" });
-  check("M … and on the sign-in link → 429 in the same words, the seat NOT written", r.status === 429 && r.body?.error === T.TEAM_COPY.tooManyInvites && writes(w.m).length === 0, r);
-  w = world({ invite: { error: { status: 400, code: "email_address_invalid", message: "Email address is invalid" } } });
-  r = await post({ email: "nina@example.com", display_name: "Nina", role: "member" });
-  check("M an address Supabase refuses → 400 badEmail, nothing written", r.status === 400 && r.body?.error === T.TEAM_COPY.badEmail && writes(w.m).length === 0, r);
+  check("M an address Supabase refuses → 400 badEmail, nothing written, nothing sent", r.status === 400 && r.body?.error === T.TEAM_COPY.badEmail && writes(w.m).length === 0 && w.sent.length === 0, r);
   // the person acting for themself: their own profile (account_id = their id) — the fake auth kept to show nothing reaches it
   w = world({ sub: OWNER });
   const personal = memDb({ profiles: [{ id: OWNER, is_active: true, username: "daniel", account_id: OWNER }], account_members: [seat(OWNER, OWNER, "owner", "Daniel")] });
   (personal.db as Any).auth = (w.m.db as Any).auth;
   AR.setSessionDeps({ claims: async () => ({ sub: OWNER }), admin: () => personal.db });
   r = await post({ email: "nina@example.com", display_name: "Nina", role: "member" });
-  check("M a PERSONAL account (the person acts for themself) → 403 \"Invite from inside a team.\", nothing listed, sent or written",
+  check("M a PERSONAL account (the person acts for themself) → 403 \"Add members from inside a team.\", nothing listed, sent or written",
     r.status === 403 && r.body?.error === T.TEAM_COPY.inviteFromTeam && w.calls.length === 0 && writes(personal).length === 0, { r, calls: w.calls });
   w = world({ sub: MEMBER });
   r = await post({ email: "nina@example.com", display_name: "Nina", role: "member" });
@@ -1016,36 +1152,65 @@ section("M invite by email (EM1, 2026-11-05)");
   check("M no session → 401", (await post({ email: "nina@example.com", display_name: "Nina" })).status === 401 && w.calls.length === 0);
 
   // ── Remove (EM1 follow-up, Fable 2026-11-05): a removal NEVER switches the login off — since TM1f a person has a personal
-  //    account beside the team; a person acting for the team falls back to it; their remembered identity is dropped ──
+  //    account beside the team; a person acting for the team falls back to it; their remembered identity is dropped.
+  //    EM2: an OWNER seat goes too; the route refuses the account's self row and your own seat ──
   {
     const m = memDb(tables());
     let who = MEMBER;
     AR.setSessionDeps({ claims: async () => ({ sub: who, email: "x@ascensuslab.com" }), admin: () => m.db });
     await AR.requireActiveUser(); // Mia's identity remembered on this instance (ACTIVE_TTL_MS)
     who = OWNER;
-    const del = await R.DELETE(new NextRequest("http://localhost/api/account/members", { method: "DELETE", body: JSON.stringify({ id: MEMBER }), headers: { "content-type": "application/json" } }));
-    const body = (await del.json().catch(() => null)) as Any;
+    const dl = await R.DELETE(new NextRequest("http://localhost/api/account/members", { method: "DELETE", body: JSON.stringify({ id: MEMBER }), headers: { "content-type": "application/json" } }));
+    const body = (await dl.json().catch(() => null)) as Any;
     const w2 = writes(m);
-    check("M Remove: 200 { members, defaultCapUsd }; TWO writes — the seat's removed_at (a live member's row), then profiles.account_id = the person's OWN id, only where they act for this team; NO is_active anywhere (the login stays on)",
-      del.status === 200 && Array.isArray(body?.members) && body?.defaultCapUsd === 25 && w2.length === 2 &&
+    // EM2 REPIN: no role filter on the removal (an owner seat goes too)
+    check("M Remove: 200 { members, defaultCapUsd }; TWO writes — the seat's removed_at (a live seat's row, any role), then profiles.account_id = the person's OWN id, only where they act for this team; NO is_active anywhere (the login stays on)",
+      dl.status === 200 && Array.isArray(body?.members) && body?.defaultCapUsd === 25 && w2.length === 2 &&
         w2[0].table === "account_members" && w2[0].op === "update" && Object.keys(w2[0].payload as Obj).join() === "removed_at" &&
-        eq(w2[0].where, [["eq", "account_id", TEAM], ["eq", "member_user_id", MEMBER], ["eq", "role", "member"], ["is", "removed_at", null]]) &&
+        eq(w2[0].where, [["eq", "account_id", TEAM], ["eq", "member_user_id", MEMBER], ["is", "removed_at", null]]) &&
         eq(w2[1], { table: "profiles", op: "update", payload: { account_id: MEMBER }, where: [["eq", "id", MEMBER], ["eq", "account_id", TEAM]] }) &&
-        !JSON.stringify(w2).includes("is_active"), { status: del.status, w2 });
+        !JSON.stringify(w2).includes("is_active"), { status: dl.status, w2 });
     const before = m.log.length;
     who = MEMBER;
     await AR.requireActiveUser();
     check("M … the removed person's remembered identity is dropped (forgetSession, as the switch): their next request reads the profile again — on this instance they land in personal at once",
       m.log.slice(before).some((q) => q.table === "profiles" && q.op === "select"), m.log.slice(before).map((q) => q.table));
     AR.forgetSession(MEMBER);
+    AR.forgetSession(OWNER);
+  }
+  {
+    const m = memDb(tables());
+    AR.setSessionDeps({ claims: async () => ({ sub: OWNER, email: "x@ascensuslab.com" }), admin: () => m.db });
+    const del2 = async (body: Obj) => {
+      const res = await R.DELETE(new NextRequest("http://localhost/api/account/members", { method: "DELETE", body: JSON.stringify(body), headers: { "content-type": "application/json" } }));
+      return { status: res.status, body: (await res.json().catch(() => null)) as Any };
+    };
+    const TS = await import("@/lib/teamStore");
+    const adam = await del2({ id: ADAM });
+    const wa = writes(m);
+    check("M EM2: an OWNER seat (Adam's) is removed by another owner — the same two writes (removed_at; profiles.account_id = their own id where they act for the team)",
+      adam.status === 200 && wa.length === 2 && eq(wa[0].where, [["eq", "account_id", TEAM], ["eq", "member_user_id", ADAM], ["is", "removed_at", null]]) &&
+        eq(wa[1], { table: "profiles", op: "update", payload: { account_id: ADAM }, where: [["eq", "id", ADAM], ["eq", "account_id", TEAM]] }), { adam, wa });
+    const n = writes(m).length;
+    const selfRow = await del2({ id: TEAM });
+    const mine = await del2({ id: OWNER });
+    // the cap stays a member's: setMemberCap on an owner seat (the store — PATCH's own admin client is the real one)
+    const m2 = memDb(tables());
+    const capOwner = await TS.setMemberCap(m2.db, TEAM, ADAM, 5).then(() => null, (e: unknown) => e);
+    check("M EM2: the route refuses the account's self row (400 ownerFixed) and your OWN seat (400 \"You cannot remove yourself.\"), nothing written; an owner seat's cap is still not set (ownerFixed)",
+      selfRow.status === 400 && selfRow.body?.error === T.TEAM_COPY.ownerFixed && mine.status === 400 && mine.body?.error === T.TEAM_COPY.notYourself && T.TEAM_COPY.notYourself === "You cannot remove yourself." &&
+        writes(m).length === n && capOwner instanceof TS.TeamRefusal && (capOwner as Error).message === T.TEAM_COPY.ownerFixed && writes(m2).length === 0, { selfRow, mine, capOwner: String(capOwner) });
+    AR.forgetSession(OWNER);
     const ts2 = src("src/lib/teamStore.ts");
     const rs2 = src("src/app/api/account/members/route.ts");
-    check("M no team write switches a login off or on: teamStore never writes profiles.is_active; DELETE calls forgetSession(id) right after removeMember",
-      !/update\(\{[^}]*is_active/.test(ts2) && !/is_active: (true|false)/.test(ts2) && /await removeMember\(admin, o\.accountId, id\);\n[^\n]*\n    forgetSession\(id\);/.test(rs2));
+    check("M no team write switches a login off or on: teamStore never writes profiles.is_active; DELETE refuses the self row then your own seat, then calls forgetSession(id) right after removeMember",
+      !/update\(\{[^}]*is_active/.test(ts2) && !/is_active: (true|false)/.test(ts2) && /await removeMember\(admin, o\.accountId, id\);\n[^\n]*\n    forgetSession\(id\);/.test(rs2) &&
+        /if \(id === o\.accountId\) return answer\(\{ error: TEAM_COPY\.ownerFixed \}, 400\);\n[^\n]*\n  if \(id === o\.actorId\) return answer\(\{ error: TEAM_COPY\.notYourself \}, 400\);/.test(rs2) &&
+        /export async function removeMember[\s\S]*?await liveSeat\(admin, accountId, id\);[\s\S]*?\.is\("removed_at", null\);/.test(ts2) && !/removeMember[\s\S]{0,400}\.eq\("role", "member"\)/.test(ts2));
     check("M the Remove confirm says they fall back to their personal account (not \"can no longer sign in\")",
       T.TEAM_COPY.removeBody === "They fall back to their personal account. What they made in the team stays, signed with their name.");
   }
-  TS.setInviteAnon(null);
+  ML.setMailDeps(null);
   AR.setSessionDeps(null);
   if (appUrlWas === undefined) delete process.env.APP_URL;
   else process.env.APP_URL = appUrlWas;
@@ -1062,14 +1227,104 @@ section("M invite by email (EM1, 2026-11-05)");
       eq(T.usernameCandidates("李", "li.wei@gmail.com", "ascensuslab.com")[0], "li.wei") && T.usernameCandidates("x".repeat(40), "a@b.co", "ascensuslab.com")[8] === `${"x".repeat(31)}9` &&
       T.usernameCandidates("x".repeat(40), "a@b.co", "ascensuslab.com").length === 9 && eq(T.usernameCandidates("李", "李@b.co", "ascensuslab.com"), []) &&
       T.usernameCandidates("Ab", "a@b.co", "x.com").every((u) => T.MEMBER_USERNAME_RE.test(u)));
-  check("M the words (the brief's)", T.TEAM_COPY.invite === "Invite by email" && T.TEAM_COPY.email === "Email" && T.TEAM_COPY.role === "Role" && T.TEAM_COPY.inviteSend === "Send invite" &&
-    T.TEAM_COPY.invited1("Nina") === "Nina invited — the email is on its way" && T.TEAM_COPY.invitedExisting1("Else") === "Else added — a sign-in link is on its way" &&
-    T.TEAM_COPY.inviteFromTeam === "Invite from inside a team." && T.TEAM_COPY.tooManyInvites === "Too many invites in the last hour — try later." && !("addInternal" in T.TEAM_COPY));
+  // EM2 REPIN (2026-11-05): the words of the add (the brief's), tooManyInvites gone (nothing reads it)
+  check("M the words (EM2's brief)", T.TEAM_COPY.invite === "Add a member" && T.TEAM_COPY.inviteTitle === "Add someone to the team" && T.TEAM_COPY.email === "Email" && T.TEAM_COPY.role === "Role" && T.TEAM_COPY.inviteSend === "Add" &&
+    T.TEAM_COPY.inviteHint === "They get an email with their login and a first password; on their first sign-in we send them a link to choose their own. Someone who already has a login is told they are on the team." &&
+    T.TEAM_COPY.invited1("Nina") === "Nina added — their login and first password are on their way" && T.TEAM_COPY.invitedExisting1("Else") === "Else added — the email is on its way" &&
+    T.TEAM_COPY.inviteFromTeam === "Add members from inside a team." && !("tooManyInvites" in T.TEAM_COPY) && !("addInternal" in T.TEAM_COPY));
   const ts = src("src/lib/teamStore.ts");
-  check("M the store: addMember kept as is (the internal path); the anon client's flow IMPLICIT (createAnonClient) — the link's #fragment goes through /auth/callback → /auth/confirm",
+  check("M the store: addMember kept as is (the internal path); EM1's invite plumbing gone — no inviteUserByEmail, no signInWithOtp, no anon client (createAnonClient deleted from supabase/server.ts: nothing imports it)",
     /export async function addMember\(admin: SupabaseClient, ownerId: string, input: MemberInput, emailDomain: string\): Promise<string> \{\n  const \{ data, error \} = await admin\.rpc\("create_member", \{/.test(ts) &&
-      /export const inviteAnon = \(\): OtpClient => \(anonDeps \? anonDeps\(\) : createAnonClient\(\)\);/.test(ts) && /flowType: "implicit"/.test(src("src/lib/supabase/server.ts")));
-  // the app sends no mail itself: no mail key, no mail API, no mail package anywhere in src (Supabase Auth sends every email)
+      !/inviteMember|setInviteAnon|inviteAnon|OtpClient|signInWithOtp|inviteUserByEmail|createAnonClient/.test(ts) && !/createAnonClient/.test(src("src/lib/supabase/server.ts")) &&
+      /export async function addByEmail\(\n  admin: SupabaseClient,\n  accountId: string,\n  input: InviteInput,\n  appUrl: string,\n  by: string = accountId,\n\): Promise<\{ id: string; added: "new" \| "existing" \}> \{\n  if \(!mailReady\(\)\) throw new TeamRefusal\(TEAM_COPY\.mailNotSetUp, 503\);/.test(ts));
+
+  // firstPassword()
+  const draws = Array.from({ length: 200 }, () => FP.firstPassword());
+  check("M firstPassword(): 200 draws — each \"xxxx-xxxx-xxxx\" (14 characters, FIRST_PASSWORD_RE), all distinct, never i l o 0 1, every character of the alphabet seen; crypto.randomInt",
+    draws.every((d) => d.length === 14 && FP.FIRST_PASSWORD_RE.test(d)) && new Set(draws).size === 200 && !draws.some((d) => /[ilo01]/.test(d)) &&
+      new Set(draws.join("").replace(/-/g, "")).size === 31 && FP.FIRST_PASSWORD_ALPHABET === "abcdefghjkmnpqrstuvwxyz23456789" &&
+      !FP.FIRST_PASSWORD_RE.test("abcd-efgh-ijkl") && !FP.FIRST_PASSWORD_RE.test("abcdefghjkmn") && !FP.FIRST_PASSWORD_RE.test("ABCD-EFGH-JKMN") &&
+      /import \{ randomInt \} from "node:crypto";/.test(src("src/lib/firstPassword.ts")) && !/Math\.random/.test(src("src/lib/firstPassword.ts")), draws.slice(0, 3));
+
+  // the templates (pure)
+  const brand = { name: "Ascensus Lab", appUrl: "https://www.ascensuslab.com" };
+  const a = MT.accessEmail({ brand, name: "<b>x & y", email: "nina@example.com", password: "abcd-efgh-jkmn", loginUrl: "https://www.ascensuslab.com/login" });
+  check("M accessEmail: subject \"Your Ascensus Lab login\"; title \"You have access\"; \"Hi <name>, Ascensus Lab is ready for you. Sign in with:\"; Login + First password (monospace 15 px, letter-spaced, selectable); Sign in → the login page; the small line",
+    a.subject === "Your Ascensus Lab login" && a.html.includes(">You have access</h1>") && a.html.includes("Hi &lt;b&gt;x &amp; y, Ascensus Lab is ready for you. Sign in with:") &&
+      /<b[^>]*>Login<\/b><\/td><td style="[^"]*font-family:ui-monospace[^"]*font-size:15px[^"]*letter-spacing:0\.06em[^"]*user-select:all[^"]*">nina@example\.com<\/td>/.test(a.html) &&
+      /<b[^>]*>First password<\/b><\/td><td style="[^"]*font-size:15px[^"]*">abcd-efgh-jkmn<\/td>/.test(a.html) &&
+      /<a href="https:\/\/www\.ascensuslab\.com\/login" style="[^"]*background:#1b1917[^"]*">Sign in<\/a>/.test(a.html) && a.html.includes("After your first sign-in we email you a link to choose your own password."), a.html.slice(0, 600));
+  check("M accessEmail: every value escaped — a name \"<b>x\" comes out as text, never a tag", !a.html.includes("<b>x") && a.html.includes("&lt;b&gt;x &amp; y"));
+  check("M the look (the Supabase templates'): the warm ground, the 480 px card, the icon from the app's host, the letterspaced wordmark, the footer link",
+    a.html.includes("background:#f3efeb") && a.html.includes("max-width:480px") && a.html.includes('<img src="https://www.ascensuslab.com/brand/app-icon.png" width="40" height="40"') &&
+      /letter-spacing:0\.22em;text-transform:uppercase;color:#7a746e;margin-bottom:22px">Ascensus Lab</.test(a.html) && /Ascensus Lab &middot; <a href="https:\/\/www\.ascensuslab\.com" [^>]*>www\.ascensuslab\.com<\/a>/.test(a.html) &&
+      a.html.includes("color:#4a4540") && a.html.includes("color:#1b1917"));
+  check("M accessEmail text: the same in plain text — the login and the password on their own lines",
+    eq(a.text.split("\n").slice(0, 9), ["You have access", "", "Hi <b>x & y, Ascensus Lab is ready for you. Sign in with:", "", "Login: nina@example.com", "First password: abcd-efgh-jkmn", "", "Sign in: https://www.ascensuslab.com/login", ""]) &&
+      a.text.includes("After your first sign-in we email you a link to choose your own password."), a.text);
+  const te = MT.teamEmail({ brand, name: "Else", email: "else@gmail.com", teamName: "<i>Crew", loginUrl: "https://www.ascensuslab.com/login", forgotUrl: "https://www.ascensuslab.com/login?view=forgot" });
+  check("M teamEmail: subject \"You're on <team>\"; title \"You're on the team\"; the team (escaped), the login, \"the team is in your account menu\", Sign in, the Forgot link (plain); no password",
+    te.subject === "You're on <i>Crew" && te.html.includes(">You&#39;re on the team</h1>") && te.html.includes("&lt;i&gt;Crew") && !te.html.includes("<i>Crew") && te.html.includes("else@gmail.com") &&
+      te.html.includes("the team is in your account menu") && /<a href="https:\/\/www\.ascensuslab\.com\/login" [^>]*>Sign in<\/a>/.test(te.html) &&
+      te.html.includes('Forgot your password? <a href="https://www.ascensuslab.com/login?view=forgot"') && !/First password/.test(te.html + te.text) &&
+      te.text.includes("Hi Else, you were added to <i>Crew on Ascensus Lab. Sign in with your login else@gmail.com and your password — the team is in your account menu.") &&
+      te.text.includes("Forgot your password? https://www.ascensuslab.com/login?view=forgot"), te.text);
+  check("M a subject is one line (a team name with a newline cannot add a header)",
+    MT.teamEmail({ brand, name: "x", email: "e@x.co", teamName: "A\nBcc: x@y.z", loginUrl: "u", forgotUrl: "f" }).subject === "You're on A Bcc: x@y.z");
+
+  // mail.ts itself (a fake transport; the key a stand-in)
+  {
+    const fake = (status: number, answer: Obj | null, throws?: Error): typeof fetch => (async () => {
+      if (throws) throw throws;
+      return new Response(answer ? JSON.stringify(answer) : "", { status, headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    const apex = new URL(BRAND.appUrl).hostname.replace(/^www\./, "");
+    const fromWas = process.env.MAIL_FROM;
+    let fromDefault = "";
+    let fromSet = "";
+    const ready: boolean[] = [];
+    let e422: unknown = null;
+    let eNet: unknown = null;
+    let eNoKey: unknown = null;
+    let ok: { id: string } | null = null;
+    const { logs } = await caught(async () => {
+      try {
+        delete process.env.MAIL_FROM;
+        fromDefault = ML.mailFrom();
+        process.env.MAIL_FROM = "Lab <lab@example.com>";
+        fromSet = ML.mailFrom();
+        delete process.env.MAIL_FROM;
+        for (const key of [null, "  ", KEY]) {
+          ML.setMailDeps({ key, fetch: fake(200, { id: "x" }) });
+          ready.push(ML.mailReady());
+        }
+        ML.setMailDeps({ key: KEY, fetch: fake(200, { id: "em_ok" }) });
+        ok = await ML.sendMail({ to: "a@b.co", subject: "S", html: "<p>SECRET-HTML</p>", text: "SECRET-TEXT" });
+        ML.setMailDeps({ key: KEY, fetch: fake(422, { statusCode: 422, name: "validation_error", message: "Invalid `to` field." }) });
+        await ML.sendMail({ to: "a@b.co", subject: "S", html: "<p>SECRET-HTML</p>", text: "SECRET-TEXT" }).catch((e: unknown) => (e422 = e));
+        ML.setMailDeps({ key: KEY, fetch: fake(200, null, new TypeError("fetch failed")) });
+        await ML.sendMail({ to: "a@b.co", subject: "S", html: "h", text: "t" }).catch((e: unknown) => (eNet = e));
+        ML.setMailDeps({ key: null, fetch: fake(200, null, new Error("fetched")) });
+        await ML.sendMail({ to: "a@b.co", subject: "S", html: "h", text: "t" }).catch((e: unknown) => (eNoKey = e));
+      } finally {
+        if (fromWas === undefined) delete process.env.MAIL_FROM;
+        else process.env.MAIL_FROM = fromWas;
+        ML.setMailDeps(null);
+      }
+    });
+    check("M mail: the sender — MAIL_FROM when set, else <brand name> <noreply@<the app's apex>> (the name bare, www. dropped)",
+      fromDefault === `${BRAND.name} <noreply@${apex}>` && !fromDefault.includes("@www.") && fromSet === "Lab <lab@example.com>", { fromDefault, fromSet });
+    check("M mail: mailReady — no key / a blank key → false (the log names the env: \"mail: RESEND_API_KEY missing\"), a key → true",
+      eq(ready, [false, false, true]) && logs.filter((l) => l === "mail: RESEND_API_KEY missing").length === 2, { ready, logs });
+    check("M mail: a 2xx → Resend's id, logged \"mail: <subject> → <to> (<id>)\"", eq(ok, { id: "em_ok" }) && logs.includes("mail: S → a@b.co (em_ok)"), { ok, logs });
+    check("M mail: a 422 → MailError(422, Resend's own message); neither the error nor any log line carries the key or what we sent",
+      e422 instanceof ML.MailError && (e422 as Any).status === 422 && (e422 as Error).message === "Invalid `to` field." && logs.includes("mail: S → a@b.co not sent: 422 Invalid `to` field.") &&
+        !logs.some((l) => l.includes(KEY) || l.includes("SECRET")) && !String((e422 as Error)?.message).includes(KEY), { e422: String(e422), logs });
+    check("M mail: a network error → MailError status 0; no key → MailError, nothing fetched", eNet instanceof ML.MailError && (eNet as Any).status === 0 && (eNet as Error).message === "fetch failed" &&
+      eNoKey instanceof ML.MailError && (eNoKey as Any).status === 0 && (eNoKey as Error).message !== "fetched", { eNet: String(eNet), eNoKey: String(eNoKey) });
+  }
+
+  // the mail service is named in ONE file: src/lib/mail.ts (its key, its API); no mail package
   const all: string[] = [];
   const walkM = (dir: string) => {
     for (const n of readdirSync(dir)) {
@@ -1079,8 +1334,12 @@ section("M invite by email (EM1, 2026-11-05)");
     }
   };
   walkM(join(ROOT, "src"));
-  const mailers = all.filter((pth) => /RESEND_API_KEY|api\.resend\.com|from "resend"|nodemailer|smtp\.resend\.com/.test(readFileSync(pth, "utf8"))).map((pth) => pth.slice(ROOT.length));
-  check("M no mail key, no mail API, no mail package anywhere in src (Supabase Auth sends every email)", mailers.length === 0 && !/"resend"|"nodemailer"/.test(src("package.json")), mailers);
+  // EM2 REPIN (2026-11-05): EM1's "no mail key anywhere in src" → the app sends two emails itself, from src/lib/mail.ts ONLY
+  const named = all.filter((pth) => /\bResend\b|RESEND_API_KEY|api\.resend\.com|smtp\.resend\.com|from "resend"|nodemailer/.test(readFileSync(pth, "utf8"))).map((pth) => pth.slice(ROOT.length));
+  const ml = src("src/lib/mail.ts");
+  check("M the mail service is named in src/lib/mail.ts ONLY (Resend, RESEND_API_KEY, its API); never a NEXT_PUBLIC_ key; no mail package in package.json; one fetch, no SDK",
+    eq(named, ["src/lib/mail.ts"]) && !all.some((pth) => /NEXT_PUBLIC_RESEND|NEXT_PUBLIC_MAIL/.test(readFileSync(pth, "utf8"))) && !/"resend"|"nodemailer"/.test(src("package.json")) &&
+      /process\.env\.RESEND_API_KEY/.test(ml) && /"https:\/\/api\.resend\.com\/emails"/.test(ml) && /AbortSignal\.timeout\(TIMEOUT_MS\)/.test(ml) && /const TIMEOUT_MS = 10_000;/.test(ml), named);
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════

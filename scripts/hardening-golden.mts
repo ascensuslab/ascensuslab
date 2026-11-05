@@ -23,7 +23,9 @@
 //      first, POST its only method. EM1 (2026-11-05): the members POST (the invite by email) still opens with
 //      requireActiveUser + the owner gate, a personal account refused before the body is read; /welcome and /reset behind the
 //      sign-in gate (the middleware run offline: no session → /login), /auth/confirm and /auth/callback public; U7's
-//      /auth/invite route gone
+//      /auth/invite route gone. EM2 (2026-11-05): the members POST (add by email — the app emails a FIRST password) keeps its
+//      gates; no console line in the route, the store or lib/mail.ts interpolates a password (or the first password's
+//      variable); the route's answer type carries no password; the sending key is server-only
 //   npx tsx scripts/hardening-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -397,9 +399,10 @@ section("G the members route (TM1, 2026-11-04 — docs/TEAM.md)");
    
     (rs.match(/const o = await owner\(\);/g) ?? []).length === 4);
   const postSrc = rs.slice(rs.indexOf("export async function POST"), rs.indexOf("export async function PATCH"));
-  ok("G EM1 POST (the invite by email) opens with the owner gate (requireActiveUser inside owner()) before the body is read; a personal account is refused before anything else",
+  // EM2 REPIN (2026-11-05): the store call is addByEmail (the app emails the login + a first password itself)
+  ok("G EM1/EM2 POST (add by email) opens with the owner gate (requireActiveUser inside owner()) before the body is read; a personal account is refused before anything else; then addByEmail",
     /^export async function POST\(req: NextRequest\) \{\n  const o = await owner\(\);\n  if \(o\.refused\) return o\.refused;\n/.test(postSrc) && postSrc.indexOf("TEAM_COPY.inviteFromTeam") > 0 &&
-      postSrc.indexOf("TEAM_COPY.inviteFromTeam") < postSrc.indexOf("readBody(req)") && postSrc.indexOf("readBody(req)") < postSrc.indexOf("inviteMember("), postSrc.slice(0, 400));
+      postSrc.indexOf("TEAM_COPY.inviteFromTeam") < postSrc.indexOf("readBody(req)") && postSrc.indexOf("readBody(req)") < postSrc.indexOf("addByEmail(") && !/inviteMember\(/.test(postSrc), postSrc.slice(0, 400));
 
   // TM1e (2026-11-04 late — personal / team): POST /api/account/switch writes the person's profiles.account_id
   AR.setSessionDeps({ claims: async () => null, admin: () => ({}) as SupabaseClient });
@@ -441,6 +444,36 @@ section("H the e-mail pages (EM1, 2026-11-05 — docs/TEAM.md \"Emails (EM1)\")"
   ok("H the pages: /welcome and /reset outside the (app) group, each asks for the session itself (none → /login)",
     ["src/app/welcome/page.tsx", "src/app/reset/page.tsx"].every((p) => /const who = await sessionLogin\(\);\n  if \(!who\) redirect\("\/login"\);/.test(src(p))) && /getClaims\(\)/.test(src("src/components/auth/sessionLogin.ts")) &&
       !existsSync(join(ROOT, "src/app/(app)/welcome")) && !existsSync(join(ROOT, "src/app/(app)/reset")));
+  // EM2 (2026-11-05): /welcome?sent=1 is the same gated page (the query read after the session check)
+  const wsrc = src("src/app/welcome/page.tsx");
+  ok("H EM2: /welcome?sent=1 is the same signed-in page — the session asked first, `sent` read after it",
+    (await nav("/welcome?sent=1")).to === "/login" && wsrc.indexOf("const who = await sessionLogin();") < wsrc.indexOf("searchParams).sent"), wsrc.slice(0, 200));
+
+  // EM2: the first password never reaches a log line or an answer. Every console.* call in the route, the store and the mail
+  // module: no interpolation names a password (nor the store's `secret` — the first password's variable), no html / text body
+  const LOGGERS = ["src/app/api/account/members/route.ts", "src/lib/teamStore.ts", "src/lib/mail.ts"];
+  const leaks: string[] = [];
+  for (const f of LOGGERS) {
+    const text = src(f);
+    for (const m of text.matchAll(/console\.(?:log|info|warn|error|debug)\(([\s\S]*?)\);\n/g)) {
+      const interps = [...m[1].matchAll(/\$\{([^}]*)\}/g)].map((x) => x[1]).join(" ");
+      if (/password|secret|\bhtml\b|\btext\b|\bmail\.html|\bkey\b/i.test(interps)) leaks.push(`${f}: ${m[0].trim().slice(0, 140)}`);
+    }
+  }
+  ok("H EM2: no console.* line in the members route, teamStore or lib/mail.ts interpolates a password, the first password's variable, a mail body or the key", leaks.length === 0 &&
+    LOGGERS.every((f) => /console\.(info|error)\(/.test(src(f))), leaks);
+  const teamTs = src("src/lib/team.ts");
+  const answerType = teamTs.slice(teamTs.indexOf("export type MemberAddedAnswer"), teamTs.indexOf(";", teamTs.indexOf("export type MemberAddedAnswer")) + 1);
+  const membersType = teamTs.slice(teamTs.indexOf("export type MembersAnswer"), teamTs.indexOf("};", teamTs.indexOf("export type MembersAnswer")) + 2);
+  const memberView = teamTs.slice(teamTs.indexOf("export type MemberView"), teamTs.indexOf("};", teamTs.indexOf("export type MemberView")) + 2);
+  const rsrc = src("src/app/api/account/members/route.ts");
+  ok("H EM2: the members POST answers MemberAddedAnswer (MembersAnswer + added) — no password field in any of the three types; the route never names a password",
+    /export type MemberAddedAnswer = MembersAnswer & \{ added: "new" \| "existing" \};/.test(answerType) && ![answerType, membersType, memberView].some((t) => /password/i.test(t.replace(/\/\*\*[\s\S]*?\*\//g, ""))) &&
+      /satisfies MemberAddedAnswer\);/.test(rsrc) && !/password/i.test(rsrc), { answerType, membersType: membersType.slice(0, 120) });
+  const mailSrc = src("src/lib/mail.ts");
+  ok("H EM2: the sending key is read in lib/mail.ts only, as a server env (never NEXT_PUBLIC_), and only into the Authorization header",
+    (mailSrc.match(/process\.env\.RESEND_API_KEY/g) ?? []).length === 1 && !/NEXT_PUBLIC_RESEND/.test(mailSrc) && /Authorization: `Bearer \$\{key\}`/.test(mailSrc) &&
+      !/MailError\([^)]*(\$\{key\}|,\s*key\b)/.test(mailSrc) && (mailSrc.match(/\$\{key\}/g) ?? []).length === 1);
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════

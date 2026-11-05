@@ -11,9 +11,10 @@
 //   saverName(…)        "Saved by X" on the Saved page: the saver's name in team mode, else null; shown only once the
 //                       item is opened (savedMetaOf — the lightbox's meta line; saverRowOf — the Saved rows), never on a tile
 //   readMemberInput     the internal "Add a member" input (create_member's rules — teamStore.addMember; no form uses it since TM1d)
-//   readInviteInput     EM1 (2026-11-05): the Members box's "Invite by email" form, checked — email · name · role · cap
-//   usernameCandidates  EM1: the profile name an invited person gets (a client-domain address → its local part; else the
-//                       name's slug), then numbered fallbacks for profiles.username's unique rule
+//   readInviteInput     EM1 (2026-11-05): the Members box's add-by-email form, checked — email · name · role · cap (EM2: the
+//                       form is "Add a member" — the person gets their login + a first password by email)
+//   usernameCandidates  EM1: the profile name a person added by email gets (a client-domain address → its local part; else
+//                       the name's slug), then numbered fallbacks for profiles.username's unique rule
 //   switchRowsOf(seed)  TM1e (2026-11-04 late — personal / team): the account menu's rows, one per OTHER workspace the person
 //                       can act for ("Ascensus Lab · team" in personal, "Daniel · personal" in the team) — none for a solo person
 import { CLIENT_EMAIL_DOMAIN } from "@/lib/auth";
@@ -98,6 +99,11 @@ export type MembersAnswer = {
   notSetUp?: string;
 };
 
+/** EM2: POST /api/account/members' answer — which path the add took ("new": a login made, the login + first password
+ *  emailed; "existing": a login that signs in already got the seat, "you're on the team" emailed) + the list as GET.
+ *  It never carries the first password (only the email does). */
+export type MemberAddedAnswer = MembersAnswer & { added: "new" | "existing" };
+
 // ── the rules (create_member's, checked first in the app for the words) ────────────────────────────────────────────
 export const MEMBER_USERNAME_RE = /^[a-z0-9._-]{2,32}$/;
 export const MEMBER_PASSWORD_MIN = 6;
@@ -146,18 +152,25 @@ export const TEAM_COPY = {
   usernameTaken: "That login is taken — pick another.",
   notMember: "That person is not a member of this account.",
   ownerFixed: "The owner is not capped and cannot be removed.",
-  // EM1 (2026-11-05): invite by email — Supabase Auth sends the email (over Resend's SMTP); the app sends nothing itself
-  invite: "Invite by email",
-  inviteTitle: "Invite someone to the team",
-  inviteHint: "A new address gets an email to set a password. Someone who already has a login gets a sign-in link and finds the team in their account menu.",
+  // EM1 (2026-11-05): add by email. EM2 (2026-11-05 — Daniel: "we make the account internally with their email and then they
+  // recieve an email that they have access with a premade password"): the app emails the login + a first password itself
+  // (lib/mail.ts); a login that signs in already is told they are on the team
+  invite: "Add a member",
+  inviteTitle: "Add someone to the team",
+  inviteHint: "They get an email with their login and a first password; on their first sign-in we send them a link to choose their own. Someone who already has a login is told they are on the team.",
   email: "Email",
   role: "Role",
-  inviteSend: "Send invite",
-  invited1: (name: string) => `${name} invited — the email is on its way`,
-  invitedExisting1: (name: string) => `${name} added — a sign-in link is on its way`,
-  /** POST from a personal account (the person acts for themself) — a personal account invites nobody */
-  inviteFromTeam: "Invite from inside a team.",
-  tooManyInvites: "Too many invites in the last hour — try later.",
+  inviteSend: "Add",
+  invited1: (name: string) => `${name} added — their login and first password are on their way`,
+  invitedExisting1: (name: string) => `${name} added — the email is on its way`,
+  /** POST from a personal account (the person acts for themself) — a personal account adds nobody */
+  inviteFromTeam: "Add members from inside a team.",
+  /** EM2: the server has no sending key (lib/mail.ts mailReady) — answered BEFORE anything is written (503) */
+  mailNotSetUp: "Email is not set up on this server.",
+  /** EM2: the email did not go — what the add wrote is undone (502) */
+  mailFailed: "The email was not sent — nothing was changed. Try again.",
+  /** EM2: DELETE of the signed-in person's own seat */
+  notYourself: "You cannot remove yourself.",
   badEmail: "Enter a valid email address.",
   badRole: "The role is Owner or Member.",
   alreadyOnTeam: "That person is already on the team.",
@@ -200,14 +213,14 @@ export function readMemberInput(v: unknown): { ok: MemberInput } | { error: stri
   return { ok: { displayName, username, password, dailyCapUsd: cap } };
 }
 
-// ── EM1 (2026-11-05): invite by email ───────────────────────────────────────────────────────────────────────────────
+// ── EM1 (2026-11-05): add by email (EM2: the login + a first password, emailed by the app) ─────────────────────────────
 /** a plausible address (Supabase Auth checks for real); 254 characters at most */
 export const INVITE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const INVITE_EMAIL_MAX = 254;
 
-/** what the Invite form sends, read and checked: POST /api/account/members { email, display_name, role, daily_cap_usd? } */
+/** what the Add form sends, read and checked: POST /api/account/members { email, display_name, role, daily_cap_usd? } */
 export type InviteInput = { email: string; displayName: string; role: TeamRole; dailyCapUsd: number };
-/** The Invite form's input → the values, or the refusal's words. The email trimmed and lower-cased; the name folded
+/** The Add form's input → the values, or the refusal's words. The email trimmed and lower-cased; the name folded
  *  (1–40); the role Owner or Member (none given → Member); the cap for a member (none given → the default $25) — an
  *  owner is never capped (the column's default is written). */
 export function readInviteInput(v: unknown): { ok: InviteInput } | { error: string } {
@@ -240,7 +253,7 @@ export function usernameSlug(text: string): string {
   return MEMBER_USERNAME_RE.test(s) ? s : "";
 }
 
-/** EM1: the names an invited person's profile may take, best first — an address on the client domain signs in by its
+/** EM1: the names the profile of a person added by email may take, best first — an address on the client domain signs in by its
  *  local part (lib/auth resolveLoginEmail), so that one; else the display name's slug, else the address's local part's;
  *  then the same with 2 … 9 (profiles.username is unique). [] = none (the profile keeps no name; the menu shows the email). */
 export function usernameCandidates(displayName: string, email: string, clientDomain: string = CLIENT_EMAIL_DOMAIN): string[] {

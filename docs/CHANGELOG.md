@@ -1,4 +1,17 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-11-05 02:4xZ — EM2: the first password — Add a member makes the login, emails login + first password, the first sign-in sends "choose your password" (BACKEND)
+_Daniel (~01:50Z): "we make the account internally with their email and then they recieve an email that they have access with a premade password and
+their login email ofc and then once they login for the first time they will recieve email to change their password." The rule change: Supabase Auth
+keeps the token emails (recovery, magic link, confirmation, email change); the app sends two of its own through Resend's HTTP API from `src/lib/mail.ts`
+with a sending-only `RESEND_API_KEY` (Vercel + `.env.local`, Fable's) — "Your Ascensus Lab login" (the login + a `xxxx-xxxx-xxxx` first password,
+`lib/firstPassword.ts`) and "You're on <team>" (an existing login: the seat, no password, never touched). `POST /api/account/members` → `teamStore.addByEmail`:
+no key → 503 before anything is written; a failed send → 502 "nothing was changed" (the login, profile and seat undone); a live seat → 409. The first
+sign-in with a first password (`user_metadata.first_password`) asks Supabase for the recovery email — reworded "Choose your password" — clears the
+flag and lands on `/welcome?sent=1` (set it right there, or Later). Owner seats can be removed (not the self row, not your own — "You cannot remove
+yourself."). The words: "Add a member" · "Add someone to the team" · "Add". `docs/TEAM.md` "The Members page" + "Emails (EM1, EM2)", BRAND, SETUP,
+`.env.local.example`. tsc 0 · lint 0 · team 182 · hardening 89 · login:ui 71 · shell 126 · 92 tools · wan 7/7 · build clean · walk 32/32 (the real emails
+to Resend's blackhole read back by API; the first password signs in; the change-password email; the existing path; an owner seat removed; the phone;
+0 console errors). Log: `docs/changes/2026-11-05-first-password-em2.md`._
 
 ## 2026-11-05 00:48Z — LIVE = 2031a01 (EM1; run 41943418876 green — Vercel; etag flipped 00:45:21Z; check 7/7; the walk 19/19 on the live site: the invite from the box, the real email through Resend, /welcome → the password → the team as a member, forgot → /reset → the new password; the test seat and login removed). Docs only.
 ## 2026-11-05 00:4xZ — EM1: emails through Supabase + Resend — Invite by email, /welcome, Forgot password + /reset; real emails for the seats (BACKEND)

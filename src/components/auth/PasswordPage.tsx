@@ -6,6 +6,8 @@
 //   welcome  an invited person: their name (the invite's, editable) + a password → updateUser({ password, data:
 //            { display_name } }) → the Feed. "Later" → the Feed (the password can be set any time through "Forgot your
 //            password?" on /login). The team already knows them by the name the owner typed (the seat, written at invite).
+//            EM2: /welcome?sent=1 — the first sign-in with a first password; the "choose your password" email went
+//            (`sent`: the sub names the address); setting it right here works the same.
 //   reset    the recovery link's session: a new password → updateUser({ password }) → the Feed.
 
 import { useRef, useState } from "react";
@@ -20,7 +22,7 @@ const asFailure = (e: unknown): AuthFailure =>
     ? { code: (e as { code?: string }).code ?? null, message: (e as { message?: string }).message ?? null, status: (e as { status?: number }).status ?? null }
     : { message: String(e) };
 
-export default function PasswordPage({ mode, email, name: initialName = "" }: { mode: "welcome" | "reset"; email: string; name?: string }) {
+export default function PasswordPage({ mode, email, name: initialName = "", sent = false }: { mode: "welcome" | "reset"; email: string; name?: string; sent?: boolean }) {
   const router = useRouter();
   const [name, setName] = useState(initialName);
   const [password, setPassword] = useState("");
@@ -65,6 +67,7 @@ export default function PasswordPage({ mode, email, name: initialName = "" }: { 
     <PasswordView
       mode={mode}
       email={email}
+      sent={sent}
       name={name}
       password={password}
       repeat={repeat}

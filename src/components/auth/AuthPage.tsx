@@ -3,9 +3,12 @@
 // The sign-in page (slice U7, 2026-10-12; Daniel 2026-10-13: email + password only — the sign-in link is gone from the
 // UI): the state and the auth calls behind AuthView. One page for both views; the view lives in the URL (`/login`,
 // `/login?view=forgot`; `/signup` redirects here).
-//   signin  "Sign in" → signInWithPassword → /feed (signed in lands on the Feed, Flow.dc.html)
+//   signin  "Sign in" → signInWithPassword → /feed (signed in lands on the Feed, Flow.dc.html). EM2 (2026-11-05): the FIRST
+//           sign-in with a first password (user_metadata.first_password — the Members box made the login and emailed it)
+//           → resetPasswordForEmail (Supabase sends the "choose your password" email) + the flag cleared (updateUser —
+//           both best effort, never blocking) → /welcome?sent=1 (firstSignInNext)
 //   forgot  EM1 (2026-11-05): "Forgot your password?" → resetPasswordForEmail (Supabase Auth sends the branded email over
-//           Resend's SMTP; the app sends none) → the neutral line, whatever the address (a name@<client domain> login has
+//           its SMTP — Fable's config) → the neutral line, whatever the address (a name@<client domain> login has
 //           no mailbox — the line says nothing different). The link opens /auth/callback?next=/reset (the PKCE code — this
 //           browser holds its verifier) → /reset.
 // U7's "Create your account" view (an invite code, POST /auth/invite) is gone (EM1): people join by an emailed invite
@@ -18,7 +21,7 @@ import { createClient } from "@/lib/supabase/client";
 import { resolveLoginEmail, USERNAME_RE } from "@/lib/auth";
 import AuthView, { type AuthBusy } from "@/components/auth/AuthView";
 import {
-  AUTH_ERRORS, authErrorLine, errorField, landingError, looksLikeEmail, strayLandingOf, viewFromParam,
+  AUTH_ERRORS, WELCOME_SENT, authErrorLine, errorField, firstSignInNext, landingError, looksLikeEmail, strayLandingOf, viewFromParam,
   type AuthErrors, type AuthFailure, type AuthView as View,
 } from "@/components/auth/authCopy";
 import "@/components/auth/auth.css";
@@ -107,9 +110,23 @@ export default function AuthPage() {
     if (!to) return setErrors({ email: email.trim() ? AUTH_ERRORS.badEmail : AUTH_ERRORS.needEmail });
     if (!password) return setErrors({ password: AUTH_ERRORS.needPassword });
     void run("password", async () => {
-      const { error } = await createClient().auth.signInWithPassword({ email: to, password });
+      const supabase = createClient();
+      const { data, error } = await supabase.auth.signInWithPassword({ email: to, password });
       if (error) throw error;
-      router.push("/feed");
+      const next = firstSignInNext(data.user);
+      if (next === WELCOME_SENT) {
+        // EM2: the first sign-in with a first password — the "choose your password" email (Supabase's recovery template,
+        // → /auth/callback → /reset), then the flag off so it fires once. Best effort: neither blocks the sign-in.
+        await supabase.auth
+          .resetPasswordForEmail(to, { redirectTo: `${window.location.origin}/auth/callback?next=/reset` })
+          .then(({ error: e }) => e && console.warn(`first sign-in: the choose-your-password email was not sent: ${e.message}`))
+          .catch((e: unknown) => console.warn(`first sign-in: the choose-your-password email was not sent: ${e instanceof Error ? e.message : String(e)}`));
+        await supabase.auth
+          .updateUser({ data: { first_password: false } })
+          .then(({ error: e }) => e && console.warn(`first sign-in: the first-sign-in flag was not cleared: ${e.message}`))
+          .catch((e: unknown) => console.warn(`first sign-in: the first-sign-in flag was not cleared: ${e instanceof Error ? e.message : String(e)}`));
+      }
+      router.push(next);
       router.refresh();
     });
   }

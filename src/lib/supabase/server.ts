@@ -36,15 +36,3 @@ export function createAdminClient() {
     { auth: { persistSession: false, autoRefreshToken: false } },
   );
 }
-
-// EM1 (2026-11-05): a bare anon client — no cookies, no session — for the server's own auth calls (the Members box's
-// sign-in link for a person who already has a login: signInWithOtp). The IMPLICIT flow on purpose: the emailed link
-// then carries the session in its #fragment (/auth/callback → /auth/confirm reads it); a PKCE link would need a code
-// verifier only this one server call ever held. Supabase Auth sends the email; the app sends none.
-export function createAnonClient() {
-  return createSupabaseClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, flowType: "implicit" } },
-  );
-}

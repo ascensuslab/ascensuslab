@@ -3,7 +3,8 @@
 // (src/components/auth/auth.css, ≤ 700 px). Pure: every value and handler comes in as a prop (AuthPage / PasswordPage /
 // AuthConfirm hold the state and talk to the auth service), so the login golden renders each to a string.
 //   AuthView      /login: signin (+ EM1's "Forgot your password?" under the password field) · forgot (the recovery email)
-//   PasswordView  EM1: /welcome (an invited person: their name + a password, or Later) · /reset (a new password)
+//   PasswordView  EM1: /welcome (an invited person: their name + a password, or Later; EM2 `sent` — the first sign-in with a
+//                 first password: the sub says the "choose your password" email went) · /reset (a new password)
 //   ConfirmView   EM1: /auth/confirm (the moment an emailed link's session is set)
 // U7's "Create your account" view (an invite code) is gone (EM1 — people join by an emailed invite).
 //
@@ -193,6 +194,8 @@ export interface PasswordViewProps {
   mode: "welcome" | "reset";
   /** the signed-in login (the password manager's username; /reset names it) */
   email: string;
+  /** EM2 /welcome?sent=1: the "choose your password" email was sent to `email` (the sub says so) */
+  sent?: boolean;
   /** /welcome: the name, prefilled from the invite */
   name: string;
   password: string;
@@ -214,7 +217,7 @@ export function PasswordView(p: PasswordViewProps) {
   const locked = p.busy;
   return (
     <AuthFrame view={p.mode}>
-      <Title title={welcome ? W.title : R.title} sub={welcome ? W.sub : p.email ? R.subFor(p.email) : R.sub} />
+      <Title title={welcome ? W.title : R.title} sub={welcome ? (p.sent && p.email ? W.sentSub(p.email) : W.sub) : p.email ? R.subFor(p.email) : R.sub} />
       <form className="hl-auth-form" method="post" noValidate onSubmit={submit(p.onSave)}>
         {/* the login, for the password manager to save the new password under (never shown) */}
         <input type="email" name="username" autoComplete="username" value={p.email} readOnly hidden />

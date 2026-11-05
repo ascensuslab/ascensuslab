@@ -3,10 +3,13 @@
 // strings, the error lines and the small pure rules of the flow. Spec: design/handoff-agent-2026-10-12/CHANGES.md §3 + the
 // phone package's CHANGES §4 "Sign in", less the link. The error lines are the slice's wording (u7 NOTES.md; "Invite only."
 // verbatim from the brief). No React here: the login golden reads it as is.
-// EM1 (2026-11-05 — docs/TEAM.md "Emails (EM1)"): Supabase Auth sends every email (over Resend's SMTP); U7's invite-code
+// EM1 (2026-11-05 — docs/TEAM.md "Emails (EM1, EM2)"): Supabase Auth sends the token emails (over SMTP, Fable's config); U7's invite-code
 // view ("Create your account") is gone — people join by an emailed invite from a team's Members box, land on /welcome to set
 // a password; /login has "Forgot your password?" (the recovery email → /reset). /auth/confirm takes an emailed link whose
 // session rides in the #fragment (an invite, the Members box's sign-in link — the implicit flow).
+// EM2 (2026-11-05 — docs/TEAM.md "Emails (EM1, EM2)"): a person added by email gets their login + a FIRST password by email;
+// their first password sign-in (user_metadata.first_password) asks Supabase for the "choose your password" email and lands on
+// /welcome?sent=1 (firstSignInNext) — the sub says the email went; the password can be set right there too.
 
 import { BRAND } from "@/lib/brand";
 
@@ -38,10 +41,12 @@ export const AUTH_COPY = {
     switchText: "Remembered it?",
     switchButton: "Sign in",
   },
-  /** EM1: /welcome — an invited person, signed in by the invite's link: the name (the invite's) and a password */
+  /** EM1: /welcome — an invited person, signed in by the invite's link: the name (the invite's) and a password. EM2: the
+   *  first sign-in with a first password lands here as /welcome?sent=1 — the sub says the email went (sentSub) */
   welcome: {
     title: `Welcome to ${BRAND.name}`,
     sub: "Set a password to sign in with next time.",
+    sentSub: (email: string) => `We emailed ${email} a link to choose your own password. You can also set it right here.`,
     nameLabel: "Your name",
     namePlaceholder: "Your name",
     passwordLabel: "Password",
@@ -185,6 +190,14 @@ export function landingNextOf(type: string | null | undefined): string {
   if (type === "invite") return "/welcome";
   if (type === "recovery") return "/reset";
   return "/feed";
+}
+
+/** EM2: where a password sign-in lands — the FIRST sign-in with a first password (the login the Members box made:
+ *  user_metadata.first_password === true, exactly) → /welcome?sent=1 (AuthPage asks for the "choose your password" email
+ *  first and clears the flag); anything else → the Feed */
+export const WELCOME_SENT = "/welcome?sent=1";
+export function firstSignInNext(user: { user_metadata?: Record<string, unknown> | null } | null | undefined): string {
+  return user?.user_metadata?.first_password === true ? WELCOME_SENT : "/feed";
 }
 
 /** EM1: /auth/confirm's decision on the address it opened with. The implicit flow (an invite, the Members box's sign-in

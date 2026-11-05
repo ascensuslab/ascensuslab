@@ -49,8 +49,9 @@ anything ONLY TRENDING HUB is still there but any content no". Like Atlas Cloud'
   user, made by the owner, whose `profiles.account_id` is the owner's id (an owner's `account_id` is their own id).
 - **Roles:** Owner + Member (`account_members.role`). **TM1c (2026-11-04 evening): a seat's role is its members row's** — `requireActiveUser`,
   the MCP token and the browser's team seed read it, so an owner SEAT (Daniel's `daniel`, Adam's `adam` once flipped by SQL) is an owner
-  everywhere: the Members box, the keys' writes, no cap; the box itself still makes members only and cannot cap or remove an owner seat
-  (`ownerFixed`) — an owner seat's role is set or taken by SQL on Daniel's word. An owner manages the members and the **keys** (Fable, 2026-11-04:
+  everywhere: the Members box, the keys' writes, no cap; the box cannot cap an owner seat (`ownerFixed`) — EM2 (2026-11-05): it can
+  REMOVE one (not the account's self row, not your own), and Add a member can make an owner; a seat's role is otherwise changed by SQL
+  on Daniel's word. An owner manages the members and the **keys** (Fable, 2026-11-04:
   `/api/account/keys`' POST / PATCH / DELETE answer a member 403 "Only the owner manages the account's keys."; the MCP's
   add_key / rename_key / activate_key / remove_key refuse a member's token in the same words; GET, the balances, list_keys
   and key_balance stay readable — a member's runs bill the active key). Billing and settings by role: TM2 / TM3. Members do
@@ -98,73 +99,118 @@ is checked only where a run is CREATED (a long batch started under it may pass i
 
 ## The Members page
 Costs › **Members** (`/credits#members`, owners only — TM1e: and only in a team, never in a personal account): the list (name, login,
-role, today's spend, the cap, added on), **Invite by email** (EM1, 2026-11-05), **Set cap**, **Remove** (soft: `removed_at`; they fall
-back to their personal account; what they made in the team stays, signed — EM1 follow-up, 2026-11-05: since TM1f a person has a
-personal account beside the team, so a removal NEVER switches off the login: `profiles.is_active` is not touched; a person acting for
-the team gets `profiles.account_id` = their own id and the route drops their remembered identity, `forgetSession`, as the switch does —
-another server instance may answer the team for up to 10 s, where `requireActiveUser` refuses the removed seat anyway; the confirm
-says "They fall back to their personal account. What they made in the team stays, signed with their name."). Routes `GET / POST / PATCH / DELETE /api/account/members` (a member gets 403 in words).
-- **Invite by email (EM1).** An owner inside a team opens the form: **Email · Name · Role (Owner / Member) · Daily cap** (members;
-  default $25 — an owner is never capped) → `POST /api/account/members { email, display_name, role, daily_cap_usd? }` →
-  `teamStore.inviteMember` (the service role; every email sent by Supabase Auth — "Emails (EM1)" below):
-  - **a new address** → `auth.admin.inviteUserByEmail(email, { data: { display_name }, redirectTo: <APP_URL>/auth/callback?next=/welcome })`
-    — the branded invite goes out and the auth user exists at once, so the **seat is written at invite time** (`account_members`:
-    the team, the person, the role, the name, the cap, `added_by` = the inviter) and the profile finished (`profiles.username` = the
-    first free of the name's slug, `<slug>2` … — an address on the client domain takes its local part, so `zoe@ascensuslab.com` signs
-    in as `zoe`; `account_id` = the team: they land in it on first sign-in). Answer `{ invited: "new", members, defaultCapUsd }`; the toast
-    "Nina invited — the email is on its way". The person opens the email → `/welcome` (set a password, or Later).
-  - **an invite never accepted** (the login exists, unconfirmed) → the same call: Supabase sends the invite again; the seat re-written,
-    a name already on the profile kept → `"new"`.
-  - **a login that already signs in** (any account — a gmail login, a `name@ascensuslab.com` one) → nothing is created: a **sign-in link**
-    first (`signInWithOtp` from a server anon client, `shouldCreateUser: false`, → `/auth/callback?next=/feed` — the branded "Sign in"
-    email is the notice, accepted for v1), then the **seat** (an upsert on `(account_id, member_user_id)` — a removed seat comes back;
-    the login is never touched, a removal never switched it off). Their profile is not touched — they find "Ascensus Lab · team" in their account menu. `{ invited: "existing" }`; the toast
-    "Else added — a sign-in link is on its way".
-  - **refusals, nothing written:** a personal account (the person acting for themself) → 403 "Invite from inside a team."; a member →
-    403; a bad email / name / role / cap → 400 in words; a person with a live seat on the team (yourself included — an owner seat is
-    never turned into a member here) → 409 "That person is already on the team."; Supabase's email rate limit (30 an hour, project-wide)
-    → 429 "Too many invites in the last hour — try later.". The words sit under the form.
+role, today's spend, the cap, added on), **Add a member** (EM1 → EM2, 2026-11-05), **Set cap** (a live member), **Remove** (EM2: every
+live seat, owner or member — not the account's own self row, not your own). Routes `GET / POST / PATCH / DELETE /api/account/members`
+(a member gets 403 in words).
+- **Add a member (EM2 — Daniel, 2026-11-05: "we make the account internally with their email and then they recieve an email that they
+  have access with a premade password and their login email ofc and then once they login for the first time they will recieve email to
+  change their password").** An owner inside a team opens the form: **Email · Name · Role (Owner / Member) · Daily cap** (members;
+  default $25 — an owner is never capped) — the hint "They get an email with their login and a first password; on their first sign-in
+  we send them a link to choose their own. Someone who already has a login is told they are on the team." → **Add** → `POST
+  /api/account/members { email, display_name, role, daily_cap_usd? }` → `teamStore.addByEmail` (the service role; the app sends the
+  email itself — "Emails (EM1, EM2)" below):
+  - **first:** no sending key on the server (`mailReady()` false) → **503 "Email is not set up on this server."** before anything is
+    read or written (the server log names the env: `mail: RESEND_API_KEY missing`).
+  - **a new address** → a **first password** (`lib/firstPassword.ts`: 12 characters from `abcdefghjkmnpqrstuvwxyz23456789` — no i l o 0 1,
+    it is read from an email and typed — by `crypto.randomInt`, written `xxxx-xxxx-xxxx`) → `auth.admin.createUser({ email, password,
+    email_confirm: true, user_metadata: { display_name, first_password: true } })` → the **seat** (`account_members`: the team, the
+    person, the role, the name, the cap, `added_by` = the one adding) → the **profile** finished (`profiles.username` = the first free
+    of the name's slug, `<slug>2` … — an address on the client domain takes its local part, so `zoe@ascensuslab.com` signs in as `zoe`;
+    `account_id` = the team: they land in it on first sign-in; credits 0) → the email **"Your Ascensus Lab login"** (their login + the
+    first password + Sign in → `<APP_URL>/login`). Answer `{ added: "new", members, defaultCapUsd }`; the toast "Nina added — their
+    login and first password are on their way".
+  - **a login that exists but never confirmed** (an EM1 invite never finished) → treated as new: `updateUserById(id, { password,
+    email_confirm: true, user_metadata: { display_name, first_password: true } })` in place of `createUser`; the rest the same → `"new"`.
+  - **a login that already signs in** (any account — a gmail login, a `name@ascensuslab.com` one) → a live seat on this team (yourself
+    included — an owner seat is never turned into a member here) → **409 "That person is already on the team."**, nothing written or
+    sent; else the **seat** (an upsert on `(account_id, member_user_id)` — a removed seat comes back) → the email **"You're on Ascensus
+    Lab"** (the team's name from its self row; their login, "your password", Sign in, the Forgot link `<APP_URL>/login?view=forgot`).
+    Their password, metadata and profile are **never touched** — they find "Ascensus Lab · team" in their account menu. `{ added:
+    "existing" }`; the toast "Else added — the email is on its way".
+  - **the email not sent** (Resend refuses, the network, the 10 s timeout) → **502 "The email was not sent — nothing was changed. Try
+    again."** and the add is undone, best effort, each failure logged and never thrown: a NEW login → the seat deleted, the profile
+    deleted, the login deleted (`deleteUser`), in that order; an unconfirmed or existing login → the seat put back as it was (deleted
+    when there was none; a removed one restored to its removed row) — the login stays (it was theirs). Any other failure after the
+    `createUser` undoes the same way (then the plain 500).
+  - **refusals, nothing written:** a personal account (the person acting for themself) → 403 "Add members from inside a team."; a member
+    → 403; a bad email / name / role / cap → 400 in words; an address the auth service refuses → 400 "Enter a valid email address.". The
+    words sit under the form.
+  - **The first password lives in `addByEmail` and the email only** — never in the answer (`MemberAddedAnswer` has no such field), never
+    in a log line (the hardening golden reads every `console.*` in the route, the store and `lib/mail.ts`), never in the box (no password
+    field anywhere).
+- **The first sign-in** (`AuthPage`): after `signInWithPassword`, `authCopy.firstSignInNext(user)` — `user_metadata.first_password ===
+  true` → `/welcome?sent=1`, else the Feed. On the first: `resetPasswordForEmail(<the login>, { redirectTo: <origin>/auth/callback?next=/reset
+  })` (Supabase sends the branded recovery email — THE "change your password" email) then `updateUser({ data: { first_password: false }
+  })` so it fires once — both best effort (a failure never blocks the sign-in; `console.warn`). `/welcome?sent=1` says "We emailed
+  <email> a link to choose your own password. You can also set it right here." (the name prefilled, Password + Repeat, or Later → the
+  Feed); `/welcome` without `sent` is as before.
+- **Remove (EM2: owner seats too — Daniel removes his `daniel` owner seat to add the gmail again).** Soft: `removed_at`; they fall back to
+  their personal account; what they made in the team stays, signed. `removeMember` takes ANY live seat (no role filter); the route's
+  DELETE refuses the account's own self row (400 "The owner is not capped and cannot be removed.") and the signed-in person's own seat
+  (400 "You cannot remove yourself." — another owner removes you); the box shows Remove on every live seat but those two. EM1 follow-up
+  (2026-11-05): since TM1f a person has a personal account beside the team, so a removal NEVER switches off the login
+  (`profiles.is_active` is not touched); a person acting for the team gets `profiles.account_id` = their own id and the route drops their
+  remembered identity, `forgetSession`, as the switch does — another server instance may answer the team for up to 10 s, where
+  `requireActiveUser` refuses the removed seat anyway; the confirm says "They fall back to their personal account. What they made in the
+  team stays, signed with their name.". **Set cap** stays a member's (an owner seat → 400 `ownerFixed`).
 - **The internal path stays:** `create_member(owner, login, password, name, cap, 'ascensuslab.com')` by SQL on Daniel's word (TM1d — the
   password generated inside Postgres, handed over in a 600 file, never in chat or the product); `teamStore.addMember` unchanged, no
-  route calls it. No password exists anywhere in the Members box or its route.
+  route calls it.
 - **The logins (TM1b):** the client e-mail domain is `ascensuslab.com` (Vercel + the worker env, `.env.local`); the stored e-mails moved
   with it (`supabase/team-2026-11/01-login-domain.sql`), `create_client`'s default followed (`02-…`), the junk `$wan_user` login went
   (`03-…`), and `daniel`'s own account became an owner seat of the team with its content moved in (`04-daniel-into-the-team.sql`). A
   person signs in on `/login` with the login (the part before @, or the full address) and their password.
 
-## Emails (EM1, 2026-11-05)
+## Emails (EM1, EM2 — 2026-11-05)
 Daniel, 2026-11-04 late: "would be nice if we can do it with supaabse completely to simplify evertyhing" → "ok so lets do resend then?
-i wanna try resend" → "yes it works, please make the emails look nicer in theme". **The rule: Supabase Auth sends every email; the app
-never sends mail and holds no mail key** (no Resend key in the code or the env — the team golden checks src for one).
+i wanna try resend" → "yes it works, please make the emails look nicer in theme" (EM1); 2026-11-05 ~01:50Z: the first-password flow
+(EM2, above). **THE RULE (Fable's decision, EM2):**
+- **Supabase Auth sends the TOKEN emails** — recovery, magic link, confirmation, email change — its templates, over Resend's SMTP
+  (Fable's config, below).
+- **The app sends exactly TWO emails of its own**, through Resend's HTTP API (`POST https://api.resend.com/emails`, one `fetch`, no mail
+  package), from ONE module, **`src/lib/mail.ts`** — the only file in src that names Resend (the team golden checks): **"Your Ascensus
+  Lab login"** (a new login + its first password — `mailTemplates.accessEmail`) and **"You're on <team>"** (a login that already signs
+  in got a seat — `mailTemplates.teamEmail`). The key: **`RESEND_API_KEY`**, a sending-only Resend key, **server env only** (never
+  `NEXT_PUBLIC_`; Fable sets it on Vercel + `.env.local`); the sender: **`MAIL_FROM`** when set, else `<brand name>
+  <noreply@<the app's apex>>` (a dev server's apex is `localhost` — set `MAIL_FROM` there) = "Ascensus Lab" <noreply@ascensuslab.com> (the same as Supabase's). No key → Add a member answers 503
+  "Email is not set up on this server." (the staging copy — `SETUP.md` §6). `sendMail` → Resend's id; a non-2xx / the network / the
+  10 s timeout → `MailError` (the status and Resend's own words — never the key, never the body). The logs: `mail: <subject> → <to>
+  (<id>)`, or `… not sent: <status> <words>`.
+- **The look** (`src/lib/mailTemplates.ts`, pure — the golden renders it): the Supabase templates' — the app icon, the letterspaced
+  wordmark, a title, one or two sentences, a near-black button, the footer (`Ascensus Lab · www.ascensuslab.com`); inline styles; a
+  480 px card on the warm ground `#f3efeb`; text `#1b1917` / `#4a4540` / `#7a746e`. The access email adds a two-row block — **Login**
+  and **First password** in monospace, 15 px, letter-spaced, selectable. Every value HTML-escaped; a `text` part beside the html (the
+  login and the password on their own lines); a subject is one line.
+- **The walk's way to see one** (no inbox needed): the route's log line carries Resend's id → `GET https://api.resend.com/emails/{id}`
+  with the full-access key (Fable's `.env.fable`) shows the html, the text, the status ("delivered"). Fable walks with Resend's test
+  address `delivered@resend.dev`.
 - **The pipe (Fable's config, 2026-11-04 23:4x–23:58Z, by API):** Supabase Auth's custom SMTP = Resend (`smtp.resend.com`, port 465, user
   `resend`, the password a sending-only Resend key); the sender **"Ascensus Lab" <noreply@ascensuslab.com>**; the domain `ascensuslab.com`
   verified in Resend (DKIM, the `send` MX + SPF, in the Cloudflare zone); the five templates (invite · recovery · magic link ·
-  confirmation · email change) one branded HTML set through the Management API, all on `{{ .ConfirmationURL }}`. Log:
-  `docs/changes/2026-11-05-emails-em1.md`.
-- **The four flows:**
-  1. **Invite** (the Members box, a new address) → `inviteUserByEmail` → the link → `/auth/callback?next=/welcome` → `/auth/confirm` →
-     **`/welcome`**: "Welcome to Ascensus Lab" · Your name (the invite's, editable — kept in the login's `user_metadata`; the team
-     shows the name the owner typed) · Password + Repeat (≥ 6) → `updateUser({ password, data: { display_name } })` → the Feed;
-     **Later** → the Feed (a password can be set any time through Forgot).
-  2. **Sign-in link** (the Members box, a login that exists) → `signInWithOtp` → `/auth/callback?next=/feed` → `/auth/confirm` → the Feed.
+  confirmation · email change) one branded HTML set through the Management API, on `{{ .TokenHash }}` → `/auth/callback`. Log:
+  `docs/changes/2026-11-05-emails-em1.md`. EM2: the recovery template is the first sign-in's "choose your password" email too — Fable
+  rewords it to "Choose your password" so it reads well for both uses.
+- **The flows:**
+  1. **Add a member** (a new address) → the app's "Your Ascensus Lab login" → `/login` with the login + the first password → the first
+     sign-in → Supabase's recovery email + **`/welcome?sent=1`** (set it there, or Later) → the recovery link → `/auth/callback` →
+     **`/reset`**: New password + Repeat → `updateUser({ password })` → the Feed.
+  2. **Add a member** (a login that already signs in) → the app's "You're on <team>" → `/login` as always (the team is in the menu).
   3. **Forgot your password?** (`/login`, under the password field → `/login?view=forgot`) → `resetPasswordForEmail(<the address, or
      the login resolved as sign in does>, { redirectTo: <origin>/auth/callback?next=/reset })` from the browser → the neutral line "If
      that login has a mailbox, the email is on its way." (a `name@ascensuslab.com` login has no mailbox — the line says nothing different)
-     → the link → `/auth/callback` (the PKCE code exchanged) → **`/reset`**: New password + Repeat → `updateUser({ password })` → the Feed.
-  4. **Magic link / confirmation / email change** — templates exist; nothing in the app asks for them today.
-- **How a link lands.** `{{ .ConfirmationURL }}` is Supabase's verify URL; it redirects to the `redirectTo` with the session. A request
-  made from the BROWSER (the recovery) is PKCE: `?code=`, exchanged by `/auth/callback` with the verifier this browser holds. The
-  invite (an admin call) and the sign-in link (a server call) are the IMPLICIT flow: the session rides in the `#fragment`, which no
-  server sees — `/auth/callback` (no code, no token_hash, no error) redirects to `/auth/confirm?next=…`, the browser keeps the fragment
-  across the redirect, and `/auth/confirm` sets the session (`setSession` — the PKCE browser client ignores an implicit fragment by
-  itself), clears the address bar and goes on. A fragment that reaches `/login` (Supabase fell back to the Site URL) is handed to
-  `/auth/confirm` too. An expired / used link → `/login?error=link` ("That link has expired or was already used. Sign in, or ask for a
-  new link."). `/welcome` and `/reset` are signed-in pages (the middleware sends anyone without a session to `/login`), outside the app
-  shell like `/login`; `/auth/*` is public.
-- **Limits.** Supabase's email rate limit (30 an hour, project-wide; 60 s per address) — the invite answers 429 in words, Forgot its "Too
-  many tries" line. The recovery link must be opened in the browser that asked for it (PKCE); another device → `/login?error=link`
-  (a `{{ .TokenHash }}` recovery template — `/auth/callback?token_hash=…&type=recovery&next=/reset`, which the callback already takes —
-  would lift that; a template change, Fable's). The redirect allow-list has `https://www.ascensuslab.com/**`.
+     → the link → `/auth/callback` → **`/reset`**.
+  4. **EM1's invite** (`inviteUserByEmail` → `/welcome`) and **sign-in link** (`signInWithOtp`) are gone from the app (EM2); `/welcome`,
+     `/auth/callback` and `/auth/confirm` stay — an old link still lands. Magic link / confirmation / email change — templates exist;
+     nothing in the app asks for them today.
+- **How a link lands.** A token-hash link → `/auth/callback?token_hash=…&type=…&next=…` (verifyOtp on the server — any device). A request
+  made from the BROWSER with the PKCE code (`?code=`) is exchanged by `/auth/callback`. An implicit-flow `#fragment` (an old EM1 link) →
+  `/auth/callback` redirects to `/auth/confirm?next=…`, the browser keeps the fragment, `/auth/confirm` sets the session. A fragment that
+  reaches `/login` is handed to `/auth/confirm` too. An expired / used link → `/login?error=link` ("That link has expired or was already
+  used. Sign in, or ask for a new link."). `/welcome` and `/reset` are signed-in pages (the middleware sends anyone without a session to
+  `/login`), outside the app shell like `/login`; `/auth/*` is public.
+- **Limits.** Supabase's email rate limit (30 an hour, project-wide; 60 s per address) bounds the token emails — Forgot shows its "Too many
+  tries" line; the first sign-in's recovery email is best effort (a refusal is a `console.warn`, the person can use Forgot). Resend's
+  own limits answer as a failed send (502, undone). The redirect allow-list has `https://www.ascensuslab.com/**`.
 - **U7's invite code is gone:** `/auth/invite` (a stub that refused every code) and `/login`'s "Create your account" view are deleted;
   `/signup` redirects to `/login`.
 
@@ -174,7 +220,7 @@ never sends mail and holds no mail key** (no Resend key in the code or the env �
 `Saved by | Daniel · 4 Nov`. A "Saved by" filter is TM2.
 
 ## The walk's two seats (Fable — the RLS cannot be tested offline)
-1. As the **owner**: Costs › Members shows "Owner" and (in a team) Invite by email; a test member made internally (cap $1); the account
+1. As the **owner**: Costs › Members shows "Owner" and (in a team) Add a member (EM2); a test member made internally (cap $1); the account
    menu then reads the team line; Saved / Characters / History / Feed look as before.
 2. As the **member** (a fresh window): `/login` with the username; the account menu "<member> · <owner>" + Member; Characters
    lists the owner's characters; Saved shows the owner's folders, the opened item "Saved by <owner> · <day>"; save one →

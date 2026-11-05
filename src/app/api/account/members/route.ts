@@ -2,25 +2,29 @@ import { NextRequest, NextResponse } from "next/server";
 import { failed, forgetSession, requireActiveUser, sessionAdmin } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { memberSpendToday } from "@/lib/memberCap";
-import { MEMBER_CAP_DEFAULT_USD, TEAM_COPY, readCapValue, readInviteInput, type MembersAnswer, type MemberView } from "@/lib/team";
-import { TeamNotSetUp, TeamRefusal, inviteAnon, inviteMember, listMembers, removeMember, setMemberCap } from "@/lib/teamStore";
+import { MEMBER_CAP_DEFAULT_USD, TEAM_COPY, readCapValue, readInviteInput, type MemberAddedAnswer, type MembersAnswer, type MemberView } from "@/lib/team";
+import { TeamNotSetUp, TeamRefusal, addByEmail, listMembers, removeMember, setMemberCap } from "@/lib/teamStore";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // The account's members (TM1, 2026-11-04 — docs/TEAM.md "The Members page"; the Members box on Costs, /credits#members).
 // OWNER ONLY: a member gets 403 { error: "Only the account's owner manages its members." }. Session auth (requireActiveUser —
-// `user.id` is the account, `user.actorId` the signed-in person, `user.role` theirs). EM1 (2026-11-05): POST is the INVITE by
-// email — Supabase Auth sends the email (over Resend's SMTP, Fable's config); the route sends no mail itself.
+// `user.id` is the account, `user.actorId` the signed-in person, `user.role` theirs). EM1 / EM2 (2026-11-05): POST ADDS by
+// email — the app emails the person itself (teamStore.addByEmail → lib/mail.ts; docs/TEAM.md "Emails (EM1, EM2)").
 //   GET                                                    → { members, defaultCapUsd } (members: MemberView — today's spend
 //                                                            per person, memberSpendToday; a figure that cannot be read = 0)
-//   POST   { email, display_name, role, daily_cap_usd? }   → { invited: "new" | "existing", members, defaultCapUsd }
+//   POST   { email, display_name, role, daily_cap_usd? }   → { added: "new" | "existing", members, defaultCapUsd }
 //            only INSIDE A TEAM (the person acting for another account): a personal account → 403 inviteFromTeam;
-//            a new address → inviteUserByEmail + the seat + the profile (the link lands on /welcome); a login that exists →
-//            the seat + a sign-in link (signInWithOtp) — teamStore.inviteMember; 400 in words for a bad email / name /
-//            role / cap; already on the team → 409; Supabase's email rate limit → 429 tooManyInvites
+//            400 in words for a bad email / name / role / cap; then teamStore.addByEmail: no sending key → 503 mailNotSetUp
+//            (nothing written); a new address → a login + the seat + the profile + the access email (mailTemplates
+//            accessEmail); a login that signs in already → the seat + the "you're on the team" email; already on the team →
+//            409; the email not sent → 502 mailFailed (the writes undone). No credential in the answer or the logs (only
+//            the email carries it — MemberAddedAnswer).
 //   PATCH  { id, daily_cap_usd }                           → { members, defaultCapUsd }            (not a member → 404)
 //   DELETE { id }                                          → { members, defaultCapUsd }            (soft: removed_at; they
 //                                                            fall back to their personal account — the login is never
-//                                                            switched off; what they made in the team stays, signed)
+//                                                            switched off; what they made in the team stays, signed).
+//                                                            EM2: any live seat, owner or member — not the account's self
+//                                                            row (400 ownerFixed), not your own (400 notYourself)
 // phase-by not applied → GET 200 { members: [], notSetUp } (the box shows the words); the writes 503 with the same words.
 
 export const dynamic = "force-dynamic";
@@ -41,7 +45,7 @@ function refusal(err: unknown): NextResponse {
 }
 
 /** the gate: a session, and an OWNER of the account — the account itself or an owner seat (TM1c; a member → 403 in words).
- *  `actorId` = the signed-in person (EM1: the inviter; = accountId in a personal account) */
+ *  `actorId` = the signed-in person (EM1: the one adding; = accountId in a personal account) */
 async function owner(): Promise<{ accountId: string; actorId: string; refused: null } | { accountId: null; actorId: null; refused: NextResponse }> {
   const { user, refusal } = await requireActiveUser();
   if (!user) return { accountId: null, actorId: null, refused: refusal };
@@ -81,18 +85,18 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const o = await owner();
   if (o.refused) return o.refused;
-  // EM1: a personal account (the person acting for themself) invites nobody — the team is its own account (TM1e)
+  // EM1: a personal account (the person acting for themself) adds nobody — the team is its own account (TM1e)
   if (o.accountId === o.actorId) return answer({ error: TEAM_COPY.inviteFromTeam }, 403);
   const read = readInviteInput(await readBody(req));
   if ("error" in read) return answer({ error: read.error }, 400);
-  // where the emailed links land: APP_URL in production (the request origin can be the internal deployment URL), else
+  // where the email's buttons land: APP_URL in production (the request origin can be the internal deployment URL), else
   // the request's own origin (as /auth/callback does)
   const appUrl = process.env.APP_URL?.replace(/\/$/, "") || new URL(req.url).origin;
   try {
     const admin = sessionAdmin();
-    const done = await inviteMember(admin, inviteAnon(), o.accountId, read.ok, appUrl, o.actorId);
-    console.info(`members: ${o.actorId} invited ${done.id} to ${o.accountId} (${done.invited})`);
-    return answer({ invited: done.invited, ...(await state(admin, o.accountId)) });
+    const done = await addByEmail(admin, o.accountId, read.ok, appUrl, o.actorId);
+    console.info(`members: ${o.actorId} added ${done.id} to ${o.accountId} (${done.added})`);
+    return answer({ added: done.added, ...(await state(admin, o.accountId)) } satisfies MemberAddedAnswer);
   } catch (err) {
     return refusal(err);
   }
@@ -122,6 +126,8 @@ export async function DELETE(req: NextRequest) {
   const id = typeof body.id === "string" && UUID_RE.test(body.id) ? body.id.toLowerCase() : "";
   if (!id) return answer({ error: "which member? (id)" }, 400);
   if (id === o.accountId) return answer({ error: TEAM_COPY.ownerFixed }, 400);
+  // EM2: any other seat goes, owner or member — but never your own (another owner removes you)
+  if (id === o.actorId) return answer({ error: TEAM_COPY.notYourself }, 400);
   try {
     const admin = sessionAdmin();
     await removeMember(admin, o.accountId, id);

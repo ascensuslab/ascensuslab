@@ -12,7 +12,10 @@
 //      #hash); safeNext; viewFromParam (forgot; U7's invite → signin); /signup → /login (an old invite code dropped);
 //      EM1: newPasswordLine, welcomeNameOf, landingNextOf, hashLanding, strayLandingOf
 //   G  EM1 /welcome (the name prefilled, Password + Repeat, Save and continue, Later) · /reset (New password + Repeat, the
-//      login named) · /auth/confirm (the title alone); the pages' sources (signed-in pages, the callback's fragment hand-off)
+//      login named) · /auth/confirm (the title alone); the pages' sources (signed-in pages, the callback's fragment hand-off).
+//      EM2 (2026-11-05): firstSignInNext (first_password === true → /welcome?sent=1, else the Feed); /welcome with `sent`
+//      (the sub names the address); the sign-in handler asks for the "choose your password" email + clears the flag on the
+//      first sign-in only (a source check)
 //   F  every render: no host name, no "$", no spinner / percentage
 //   npm run login:ui-golden        exit 0 = N/N OK; otherwise the failures, exit 1
 import { createElement as h, type ReactElement } from "react";
@@ -276,7 +279,9 @@ const E = copy.AUTH_ERRORS;
   const ROOT = new URL("..", import.meta.url).pathname;
   const src = (p: string) => readFileSync(ROOT + p, "utf8");
   check("the pages: /welcome and /reset are signed-in pages outside the app shell (PasswordPage, a session or /login); /auth/confirm public (AuthConfirm)", [
-    /<PasswordPage mode="welcome" email=\{who\.email\} name=\{who\.name\} \/>/.test(src("src/app/welcome/page.tsx")) && /if \(!who\) redirect\("\/login"\);/.test(src("src/app/welcome/page.tsx")),
+    // EM2 REPIN (2026-11-05): + sent (/welcome?sent=1 — the first sign-in with a first password)
+    /<PasswordPage mode="welcome" email=\{who\.email\} name=\{who\.name\} sent=\{sent\} \/>/.test(src("src/app/welcome/page.tsx")) && /if \(!who\) redirect\("\/login"\);/.test(src("src/app/welcome/page.tsx")) &&
+      /const sent = \(await searchParams\)\.sent === "1";/.test(src("src/app/welcome/page.tsx")),
     /<PasswordPage mode="reset" email=\{who\.email\} \/>/.test(src("src/app/reset/page.tsx")) && /if \(!who\) redirect\("\/login"\);/.test(src("src/app/reset/page.tsx")),
     /<AuthConfirm \/>/.test(src("src/app/auth/confirm/page.tsx")),
     existsSync(ROOT + "src/app/(app)/welcome") || existsSync(ROOT + "src/app/(app)/reset"),
@@ -296,6 +301,31 @@ const E = copy.AUTH_ERRORS;
   check("AuthConfirm: hashLanding, the fragment out of the address bar BEFORE setSession, once per page",
     /hashLanding\(window\.location\.hash/.test(ac) && ac.indexOf("history.replaceState") < ac.indexOf(".auth.setSession(") && /if \(ran\.current\) return;/.test(ac), true);
   check("U7's /auth/invite route is gone", existsSync(ROOT + "src/app/auth/invite/route.ts"), false);
+
+  // ── EM2 (2026-11-05): the first sign-in with a first password ──
+  const FS = copy.firstSignInNext;
+  check("firstSignInNext: user_metadata.first_password === true → /welcome?sent=1; false / missing / a string / no user → the Feed", [
+    FS({ user_metadata: { first_password: true } }), FS({ user_metadata: { first_password: false } }), FS({ user_metadata: {} }), FS({ user_metadata: { first_password: "true" } }),
+    FS({ user_metadata: null }), FS({}), FS(null), FS(undefined),
+  ], ["/welcome?sent=1", "/feed", "/feed", "/feed", "/feed", "/feed", "/feed", "/feed"]);
+  check("the WELCOME_SENT constant", copy.WELCOME_SENT, "/welcome?sent=1");
+  const ws = renderPw("welcome sent", { mode: "welcome", name: "Nina", sent: true, email: "nina@example.com" });
+  check("welcome sent: the sub names the address — \"We emailed <email> a link to choose your own password. You can also set it right here.\"; the title, the name, the fields, Later as before",
+    leaves(ws), ["Welcome to Realstagram", "We emailed nina@example.com a link to choose your own password. You can also set it right here.", "Your name", "Password", "Repeat the password", "Save and continue", "Later"]);
+  check("welcome sent: the words (authCopy.welcome.sentSub)", copy.AUTH_COPY.welcome.sentSub("a@b.co"), "We emailed a@b.co a link to choose your own password. You can also set it right here.");
+  check("welcome without sent (the old links): the sub as before", leaves(renderPw("welcome not sent", { mode: "welcome", name: "Nina", sent: false }))[1], "Set a password to sign in with next time.");
+  check("PasswordPage passes sent through to the view", /sent = false \}: \{ mode: "welcome" \| "reset"; email: string; name\?: string; sent\?: boolean \}/.test(pp) && /sent=\{sent\}/.test(pp), true);
+  const sign = ap.slice(ap.indexOf("function passwordSignIn()"), ap.indexOf("function sendReset()"));
+  const firstBlock = sign.slice(sign.indexOf("if (next === WELCOME_SENT) {"), sign.indexOf("router.push(next);"));
+  check("AuthPage: after signInWithPassword, firstSignInNext(data.user); ONLY on the first sign-in: resetPasswordForEmail(to, → the callback → /reset) then updateUser({ data: { first_password: false } }) — each best effort (caught, console.warn); then router.push(next)", [
+    /const \{ data, error \} = await supabase\.auth\.signInWithPassword\(\{ email: to, password \}\);\n      if \(error\) throw error;\n      const next = firstSignInNext\(data\.user\);\n      if \(next === WELCOME_SENT\) \{/.test(sign),
+    /\.resetPasswordForEmail\(to, \{ redirectTo: `\$\{window\.location\.origin\}\/auth\/callback\?next=\/reset` \}\)/.test(firstBlock),
+    /\.updateUser\(\{ data: \{ first_password: false \} \}\)/.test(firstBlock),
+    firstBlock.indexOf(".resetPasswordForEmail(") < firstBlock.indexOf(".updateUser("),
+    (firstBlock.match(/\.catch\(/g) ?? []).length === 2 && (firstBlock.match(/console\.warn\(/g) ?? []).length >= 2 && !/throw/.test(firstBlock),
+    (sign.match(/resetPasswordForEmail\(/g) ?? []).length === 1 && (sign.match(/updateUser\(/g) ?? []).length === 1,
+    sign.indexOf("router.push(next);") > sign.indexOf("if (next === WELCOME_SENT) {"),
+  ], [true, true, true, true, true, true, true]);
 }
 
 // ── F · every render ─────────────────────────────────────────────────────────────────────────────────────────────────
