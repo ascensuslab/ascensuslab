@@ -156,7 +156,11 @@ export async function readTeamSeed(admin: SupabaseClient, accountId: string, act
     const role: TeamRole = actor.id !== accountId && me ? roleOf(me.role) : actor.role;
     const person = { id: actor.id, name: me?.display_name ?? actor.name };
     const workspaces: TeamWorkspaces = { personal: person, teams, current: accountId };
-    return { mode: teamMode(people), role, account, actor: person, people, workspaces };
+    // team mode: ≥ 2 live people (TM1's rule) — OR the person acts in ANOTHER account, i.e. a team account (TM1e: the team is its own
+    // account; 2026-11-05 Daniel removed the only other seat and "the whole team thing is gone" — the Members box, the team line
+    // and the switch rows hid with one person left; a team account is a team with one seat too)
+    const mode = teamMode(people) || actor.id !== accountId;
+    return { mode, role, account, actor: person, people, workspaces };
   } catch (e) {
     if (!(e instanceof TeamNotSetUp)) console.error(`(app) layout: the team was not read (as an individual account): ${e instanceof Error ? e.message : String(e)}`);
     return individualSeed(accountId, actor);

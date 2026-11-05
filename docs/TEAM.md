@@ -84,7 +84,7 @@ there). `requireActor()` answers the same in the team's words. Only these use th
 The browser: RLS lets a member read the account's rows; the layout seeds the account (`AppShell` → `useUser.accountIdOf`,
 the Realtime filters `user_id=eq.<account>`) and the team (`useTeam()`: mode, role, account, person, people).
 
-**Team mode** = the account has ≥ 2 live people (`team.ts teamMode`). Only then does anything team-shaped show: the account
+**Team mode** = the account has ≥ 2 live people (`team.ts teamMode`) — OR, since 2026-11-05, the person acts in another account, i.e. a TEAM account (`readTeamSeed`: a team with one seat is still a team — Daniel removed the only other seat and the Members box, the team line and the TEAM tag hid). Only then does anything team-shaped show: the account
 menu's "<person> · <account>" + the role; Saved's "Saved by X"; Costs › Members (TM1e). An individual account looks exactly as Since 2026-11-05 a small **TEAM** pill follows the line while the person acts in a team (`teamLineOf` → `tag`; Daniel: "Ascensus Lab [TEAM]").
 before — plus, for a person who holds a seat on a team, the menu's switch row (TM1e).
 

@@ -6,7 +6,8 @@
 // The model: the ACCOUNT = the owner's user id (every row's user_id); a person = an auth user whose profiles.account_id is
 // the account (an owner's is their own id). The signed-in person is the ACTOR: the per-person tables (api_tokens,
 // agency_connections) and the actor columns (saved_by, started_by, …) are theirs; everything else is the account's.
-//   teamMode(people)    the one rule: ≥ 2 live people → "Saved by X" and the menu's "<person> · <account>" show
+//   teamMode(people)    the one rule: ≥ 2 live people → "Saved by X" and the menu's "<person> · <account>" show (2026-11-05:
+//                       readTeamSeed also counts acting in ANOTHER account — a team account — as team mode, one seat or many)
 //   actorOf(who)        the id the actor columns are written with — null before phase-by (the columns are not there)
 //   saverName(…)        "Saved by X" on the Saved page: the saver's name in team mode, else null; shown only once the
 //                       item is opened (savedMetaOf — the lightbox's meta line; saverRowOf — the Saved rows), never on a tile
