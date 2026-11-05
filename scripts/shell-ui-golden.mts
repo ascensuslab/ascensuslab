@@ -192,10 +192,10 @@ const itemsOf = (html: string) =>
   check("NV1 the marks: one per top tab, first in the link, 16 px / 1.6 / round, no fill — the grid, the sparkle, the picture stack, the rising line", marks, [
     ["Feed", STRIP_MARKS.feed], ["Create", STRIP_MARKS.create], ["Media", STRIP_MARKS.media], ["Trending Hub", STRIP_MARKS.trending],
   ]);
-  check("NV1 the marks are hairline paths (no fill, no circle / rect / image); Lucide's shapes since 2026-11-05 (Daniel: \"simpler icons\") — Feed = layout-grid, Create = sparkles, Media = image, Trending Hub = trending-up", [
+  check("NV1 the marks are hairline paths (no fill, no circle / rect / image); Lucide's shapes since 2026-11-05 (Daniel's picks) — Feed = layout-grid, Create = square-plus, Media = image, Trending Hub = signal", [
     count(feed, 'class="mk"'), /<svg class="mk"[^>]*fill="(?!none)/.test(feed), /<svg class="mk"[^>]*>(?:(?!<\/svg>)[\s\S])*<(circle|rect|image)/.test(feed),
-    STRIP_MARKS.feed.startsWith("M4 3h5a1 1 0 0 1 1 1v5"), STRIP_MARKS.create.startsWith("M9.937 15.5A2 2 0 0 0 8.5 14.063"), STRIP_MARKS.media.startsWith("M5 3h14a2 2 0 0 1 2 2v14"), STRIP_MARKS.trending,
-  ], [4, false, false, true, true, true, "M22 7l-8.5 8.5-5-5L2 17 M16 7h6v6"]);
+    STRIP_MARKS.feed.startsWith("M4 3h5a1 1 0 0 1 1 1v5"), STRIP_MARKS.create, STRIP_MARKS.media.startsWith("M5 3h14a2 2 0 0 1 2 2v14"), STRIP_MARKS.trending,
+  ], [4, false, false, true, "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M8 12h8 M12 8v8", true, "M2 20h.01 M7 20v-4 M12 20v-8 M17 20V8 M22 4v16"]);
   // the open menu
   const mOpen = render("strip media menu", StripView, { ...base, active: "library", group: "media" });
   check("NV1 the open menu: under the Media tab (inside its wrapper), role menu + its label + id, the tab expanded + .open + aria-controls; one menu", [

@@ -78,12 +78,12 @@ export const STRIP_MARKS = {
   // and lines); our stroke 1.6 instead of Lucide's 2.
   /** lucide `layout-grid` — four rounded squares */
   feed: "M4 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M15 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M15 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z M4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z",
-  /** lucide `sparkles` — the four-point star with two small ones */
-  create: "M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z M20 3v4 M22 5h-4 M4 17v2 M5 18H3",
+  /** lucide `square-plus` — a plus in a rounded square (Daniel, 2026-11-05: the sparkle "looks very AI"; "i like the + in a square") */
+  create: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M8 12h8 M12 8v8",
   /** lucide `image` — a frame, a sun, a hill */
   media: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M9 7a2 2 0 1 1 0 4a2 2 0 1 1 0-4z M21 15l-3.086-3.086a2 2 0 0 0-2.828 0L6 21",
-  /** lucide `trending-up` */
-  trending: "M22 7l-8.5 8.5-5-5L2 17 M16 7h6v6",
+  /** lucide `signal` — the rising bars (Daniel's pick, 2026-11-05: "the last network one") */
+  trending: "M2 20h.01 M7 20v-4 M12 20v-8 M17 20V8 M22 4v16",
 } as const;
 
 const groupOfItems = (items: StripTab[]) => ({ items, dests: items.map((t) => t.dest) });
