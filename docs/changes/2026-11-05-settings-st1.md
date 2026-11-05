@@ -59,4 +59,4 @@ delete, and no Members box; `/credits` is the spend only ("By day · Nothing spe
 connector, no Trend Hub, no Members); `/credits#hub` loaded fresh → `/settings#hub`; the account menu: Costs → /credits, Settings →
 /settings, Connect → /settings#connect, the TEAM pill; the phone (390): the pushed "Settings" strip with the boxes, Costs without them.
 `carousel:golden` could not run in this clone before or after (an untracked samples folder is missing) — its one word repinned blind.
-
+**Pushed as 95e3619 (09:51Z) → run 42005903813 green (Vercel + the worker) → the /login etag flipped 09:56:03Z → LIVE:** prod-api-session-check 7/7; the walks against the live site 11/11 as admin (owner) and 11/11 as daniel (member), 0 console errors (10:0xZ).

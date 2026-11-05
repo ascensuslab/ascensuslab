@@ -1,4 +1,5 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-11-05 10:0xZ — LIVE = 95e3619 (ST1; run 42005903813 green — Vercel + the Trigger worker; etag flipped 09:56:03Z; check 7/7; the walks on the live site 11/11 as the owner seat and 11/11 as the member seat — /settings in order, a member's read-only keys, Costs the spend only, the old anchor redirect, the menu rows, 390). The team still holds no key: Daniel adds the agency's keys under Settings › Keys as admin.
 ## 2026-11-05 09:4xZ — ST1: Costs splits into Costs and Settings; members read the keys, owner seats manage them (BACKEND)
 _Daniel (08:5xZ): "i should not be able as a member add keys to team" · "there should be like costs and setting please and settings is where
 everything else thats not costs its, like keys, conenctors, team". `/settings` = Keys (#keys) · Connectors (the Claude connector #connect, Trend
