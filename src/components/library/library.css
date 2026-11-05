@@ -64,7 +64,11 @@
 .lib-tile{width:100%;padding:0;border:0;background:transparent;display:flex;flex-direction:column;gap:6px;text-align:left;cursor:pointer}
 .lib-tile .pic{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;aspect-ratio:9/16;border-radius:2px;
   overflow:hidden;background:var(--m-tile)}
-.lib-tile .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.lib-tile .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+/* the whole picture in the frame, the margins filled white (Daniel, 2026-11-05: "the image needs to be fully visible even if there's margins
+   just fill the margins. White or something") — the tiles were cropped to the frame (cover) until then; the same tile everywhere the
+   Library draws it (the page, a character's folder on her page, the Studio's pick window) */
+.lib-tile .pic{background:#fff}
 .lib-tile:hover .pic{box-shadow:0 0 0 2px var(--m-edge-2)}
 .lib-tile.cur .pic,.lib-tile.cur:hover .pic{box-shadow:0 0 0 2px var(--m-ink)}
 .lib-tile .cap{font-size:11.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
