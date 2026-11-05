@@ -1,4 +1,5 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-11-05 15:0xZ — LIVE = 8a8e228 (LB3b — the Library tiles fit; run 42051496462 green — Vercel; etag flipped 15:08:15Z; check 7/7).
 ## 2026-11-05 14:2xZ — LB3b: Library tiles show the whole picture on a white frame (Daniel: "the image needs to be fully visible even if there's margins just fill the margins. White or something") — `object-fit: contain` + a white tile, everywhere the Library draws a tile (the page, a character's folder on her page, the Studio's pick window). library:ui 120 · workflows:library-ui 170 · characters:ui 117 · build clean.
 ## 2026-11-05 14:0xZ — LIVE = 2a76b5a (CH1; run 42041225399 green — Vercel; etag flipped 14:04:50Z; check 7/7; the walk 19/19 on the live site: the section with a real dropped upload linked to Anna Lush, Add from the Library, Remove from, a voice playing, the References in the lightbox on desktop and phone).
 ## 2026-11-05 14:0xZ — CH1: the Character page — her Library folder as a section (add there too), the voices as waveforms, the References in the lightbox (BACKEND)
