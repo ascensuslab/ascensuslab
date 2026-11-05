@@ -7,6 +7,8 @@
 // wears what the woman in the clip wears, or what the note says — the Wan template's null-outfit wording is untouched).
 // Before a character: "Her ★ default outfit · It comes with her when you pick her." A plain props contract: the single
 // Wan screen and the bulk (SR4) both draw it.
+// SR6 (2026-11-05 — BRIEF-SR6-less-text.md): no name and no `★ her default` beside the picture (they are its title); the
+// empty states keep their one word (`No outfit picture`, `Her ★ default outfit`), their explaining line is its title.
 
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
@@ -17,7 +19,7 @@ export type OutfitRowProps = {
   hasCharacter: boolean;
   /** the outfit worn: her ★ default or a Library pick; null = no outfit picture */
   outfit: { url: string; name: string } | null;
-  /** the outfit worn is her ★ default ("★ her default" under its name) */
+  /** the outfit worn is her ★ default (SR6: "★ her default" in the picture's title, after its name) */
   isDefault: boolean;
   /** its @Image token now (the grid's numbering), shown on the header's right */
   token: string | null;
@@ -53,14 +55,11 @@ export default function OutfitRow({ hasCharacter, outfit, isDefault, token, onLi
       <div className="or-row">
         {outfit ? (
           <>
-            <span className="or-pic on">
+            <span className="or-pic on" title={`${outfit.name} · ${isDefault ? CS_COPY.defaultLine : STUDIO_COPY.outfitByHandLine}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={thumbUrl(outfit.url, 200)} alt={outfit.name} onError={thumbFallback} />
             </span>
-            <span className="tx">
-              <span className="h">{outfit.name}</span>
-              <span className="m">{isDefault ? CS_COPY.defaultLine : STUDIO_COPY.outfitByHandLine}</span>
-            </span>
+            <span className="sp" aria-hidden />
             <button type="button" className="sv-ol q" onClick={onLibrary} data-open-library>
               {STUDIO_COPY.library}
             </button>
@@ -71,9 +70,8 @@ export default function OutfitRow({ hasCharacter, outfit, isDefault, token, onLi
         ) : (
           <>
             <span className="or-pic" aria-hidden />
-            <span className="tx">
+            <span className="tx" title={hasCharacter ? STUDIO_COPY.outfitNoPictureLine : STUDIO_COPY.outfitBeforeLine}>
               <span className="h">{hasCharacter ? STUDIO_COPY.outfitNoPicture : STUDIO_COPY.outfitBefore}</span>
-              <span className="m">{hasCharacter ? STUDIO_COPY.outfitNoPictureLine : STUDIO_COPY.outfitBeforeLine}</span>
             </span>
             <button type="button" className="sv-ol q" disabled={!hasCharacter} onClick={onLibrary} data-open-library>
               {STUDIO_COPY.library}

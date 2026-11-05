@@ -1,4 +1,19 @@
 # Realstagram — changelog (release notes moved out of REPORT.md on 2026-09-26)
+## 2026-11-05 17:5xZ — SR5 + SR6: Wan 3.0 Prime bulk, round 12 (the designer's handoff of 2026-11-01) + the Studio says less (features session)
+_Daniel (14:5xZ): "go on round12"; (16:4xZ, testing on localhost) "remove her page … there's a lot of unnecessary text … it should be intuitive what
+goes where"; (17:4xZ) "commit". SR5: the left pane is only what goes to every reel (her pictures, the note, the settings — Outfit, Background and
+Props leave it; her ★ default outfit never applies in a bulk); each reel one tall row — the original 112 × 199 playing on hover, her version's
+slot beside it, her pictures ∣ this reel's own pictures as 60 × 80 tiles with their @ tokens, `+ Outfit` / `+ Picture` → the Library, × ; a reel
+whose pictures change after its prompt was written reads `Pictures changed` (no tick, no ▶, Run all waits) until Prepare all / Simple prompts
+write it again; a reel opened has no band — the mode row carries `‹ Wan 3.0 Prime bulk` (the table's scroll kept) · `Reel 3 of 7` · the source
+line · `Changes here are for this reel only` · ‹ › (left-out reels skipped), no Start over; `Use them for all` retired; no engine change (the
+batch already sent each reel's own outfit, background and props per item). SR6: `Her page` gone everywhere; no names under picture tiles (→
+title / aria-label); no `3 of 16 in`, no `From Trending · Instagram · 0:10`, no `Prepare writes it from the clip…`, no stage / slot explainers,
+the price lines without the arithmetic (`480p · 10 s · on your key`); the bulk's band line, set-up hint, tile names and `none yet` / `any
+other` gone, the groups `For all` ∣ `This reel`. tsc 0 · lint 0 errors · wan 7/7 · studio:ui 364/364 (was 343) · hardening 121 · build clean ·
+walks 27/27 (SR5) and 35/37 (SR6; the 2 misses = the agency feed timing out on one clip copy) at 1440 light + dark and 390, 0 console errors.
+Log: `docs/changes/2026-11-05-wan-bulk-round-12.md`. Found on the way (BACKEND fixed, OS1b): every Trending reel's clip was refused by Prepare
+since One storage._
 ## 2026-11-05 17:3xZ — LIVE = bc1ea7d (OS1b + LG1 + LB4; run 42072946763 green — Vercel + the worker; check 7/7; the walks on the live site 18/19 and 13/13). KNOWN, in work: the team's moved pictures (admin's id in their paths) are refused by the character and llm nodes' own-file checks — the owner-id-set fix follows.
 ## 2026-11-05 16:1xZ — OS1b: the own-storage rule learns the `trends/…` root (a production regression since One storage — every Trending reel's clip was refused by Prepare, the measure node, trimServer and the llm node as "not one of your files"; found by the features session from Daniel's two 400s on Prepare all). `storagePath.isOwnStorageFile`: `trends/<…>` ≥ 3 segments is everyone's input like `trending/<…>` ≥ 4; the hardening golden pins it; the worker redeploys on a storagePath change (deploy.yml). hardening 121 · tsc 0 · build clean. (BACKEND)
 ## 2026-11-05 15:5xZ — LG1: sign in by name (`daniel` · `adam` · `rhein` · `andrei`), the username yours to change under Settings › Your account; LB4: delete an EMPTY Library folder (BACKEND)

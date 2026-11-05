@@ -1,40 +1,47 @@
 "use client";
 
-// Wan 3.0 bulk (round 11, slice SR4, 2026-10-31 — design/2026-10-31-saturday-studio-brief/handoff/studio-round-11 CHANGES
-// §5, §6, §7, §8; Wan-Bulk.dc.html / Bulk-Prepared / Bulk-Running / Bulk-Done / Wan-Queue.dc.html are the values;
-// opus5-changes/2026-10-31-studio-round-11/BRIEF.md decisions 4, 9–13). Daniel picked option A, the table.
-//   Left, 360: FOR ALL THE REELS — the band `For all 7 reels`, then the single screen's own inputs (inputs/HerPictures,
-//   inputs/OutfitRow, inputs/BackgroundPropsRows `Each clip’s own`), the Note (`For every reel. Optional`), the Settings
-//   (2 × 2: Resolution · Sound · Ratio · Seed) and the length line. They are the bulk's shared inputs (useStudio: the
-//   draft is the bulk's shared view; every change goes back into it — a reel's own values stay its own).
-//   Right: THE REELS — the header (`Reels` · `6 in · 1 left out` · Simple prompts · Prepare all ≈ $0.07), the status line
-//   (six variants + `Open the workflow`), the table (18 16 36 160 1fr 190 124 128: ☐ · # · the clip · @handle + `0:11 · ≈
-//   $0.67` · References in @ order · Only this reel · Status · ▶ Open › ×), the footer (the price line · Run 2 ticked ·
-//   Run all 6 / Run the other 4 / Running / Download 6).
-//   A REEL OPENED (`?open=3`): the single Wan screen (VideoMode) for that reel with the band (BulkBand) and `Only this reel`
-//   on the inputs it has of its own; its Prepare / Run are that reel's.
-//   The phone (decision 11 — not drawn): tabs `Inputs ∣ Reels`; a row = the clip · the handle and the price · the status ·
-//   Open ›; the 72 px action bar (Prepare all · Simple · Run all / Download).
+// Wan 3.0 bulk (round 11, slice SR4, 2026-10-31; round 12, slice SR5, 2026-11-05 — design/2026-10-31-saturday-studio-brief/
+// handoff/wan-bulk-round-12 CHANGES §1–§3, Bulk2.dc.html / Bulk2-Prepared / Bulk2-Running / Bulk2-Done / Bulk2-Reel are the
+// values; round 11's CHANGES §5.3, §5.5, §5.7, §5.8, §7, §8 and RULE-actions stand where round 12 is silent;
+// opus5-changes/2026-11-05-wan-bulk-round-12/BRIEF.md F1–F11). Daniel (2026-11-01): "we're basically never going to be using
+// same outfit, same background, same prop for all of them"; "I should be able to actually see what's happening in the reel";
+// "I should be able to add references from this big right side".
+//   Left, 360: FOR ALL THE REELS — only what goes to every reel: the band `For all 7 reels`, her pictures
+//   (inputs/HerPictures), the Note (`For every reel. Optional`), the Settings (2 × 2). No Outfit, Background or Props (F1:
+//   each reel's own).
+//   Right: THE REELS — the header (☐ select all · `Reels` · `6 in · 1 left out` · Simple prompts · Prepare all ≈ $0.07), the
+//   status line + `Open the workflow`, one tall row per reel (16 · 112 · 112 · 1fr · auto: ☐ · the original 112 × 199 that
+//   plays on hover · her version's slot · line 1 (# · @handle · `0:11 · ≈ $0.67` · its status), References (`Her pictures ·
+//   for all` ∣ `This reel · only here` with its outfit, its other pictures, `+ Outfit`, `+ Picture`, ×), the yellow chips ·
+//   ▶ `Open ›` × / `Put back`), the list scrolls (about three rows at 1440 × 900); the footer (round 11's).
+//   A REEL OPENED (`?open=3`): the single Wan screen (VideoMode) for that reel — no band (F5: the way back and ‹ › are in
+//   the mode row, StudioPage); `Only this reel` on her pictures and the note it has of its own; its Outfit / Background /
+//   Props rows ARE its own pictures (F6).
+//   The phone (round 11 decision 11; F9 — not drawn): tabs `Inputs ∣ Reels`; a row = the clip · the handle and the price ·
+//   the status (her version's still) · Open ›; `+ Outfit` / `+ Picture` are on the reel's own screen; the 72 px action bar.
 // The words and the states are studioView's bulkViewOf (pure, golden-pinned); the calls are useStudio's bulk actions. Never
 // a "$0", never "free" on the page (Simple prompts' tooltip is the designer's).
+// SR6 (2026-11-05 — opus5-changes/2026-11-05-wan-bulk-round-12/BRIEF-SR6-less-text.md; Daniel: "it should be intuitive what
+// goes where"): the band `For all 4 reels` alone; no `Her page`, no line under her grid, no length line under the settings
+// (the Settings header's title); set up, the status line says nothing (Open the workflow stays); the rows' groups read `For
+// all` ∣ `This reel` (the old words their titles), no name under a reference tile (its title), `+ Outfit` / `+ Picture` with
+// no word under them; the footer `4 reels · 43 s · on your key`. The phone: the same cuts.
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { characterAvatar } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { posterUrlOf } from "@/lib/poster";
+import { audibleOf, useAppVolume } from "@/lib/ui/volume";
 import { useAmbient } from "@/components/shell/Ambient";
 import Sheet from "@/components/shell/Sheet";
 import { useDownloadSet } from "@/components/feed/useDownloadSet";
 import {
-  BULK_COPY, FALLBACK_RATE, MAX_PROPS, STUDIO_COPY, STUDIO_MODELS, WORKFLOW_NAMES, bulkNumberingOf, bulkOwnFlagsOf, bulkOpenHref, bulkViewOf, settingsRows, workflowHref,
-  type BulkDraft, type BulkRowView, type BulkView, type SettingRow,
+  BULK_COPY, FALLBACK_RATE, STUDIO_COPY, STUDIO_MODELS, WORKFLOW_NAMES, bulkNumberingOf, bulkOwnFlagsOf, bulkOpenHref, bulkViewOf, settingsRows, workflowHref,
+  type BulkDraft, type BulkRowView, type BulkTile, type BulkView, type SettingRow,
 } from "@/components/studio/studioView";
 import HerPictures from "@/components/studio/inputs/HerPictures";
-import OutfitRow from "@/components/studio/inputs/OutfitRow";
-import BackgroundPropsRows from "@/components/studio/inputs/BackgroundPropsRows";
 import VideoMode, { HoverClip, Popover, useAnchor, useRate } from "@/components/studio/VideoMode";
-import BulkBand from "@/components/studio/bulk/BulkBand";
 import * as St from "@/components/studio/useStudio";
 
 const WAN = STUDIO_MODELS[0];
@@ -60,9 +67,14 @@ const Play = ({ size = 10 }: { size?: number }) => (
     <path d="M7 4.5v15l12-7.5z" />
   </svg>
 );
-const X = () => (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+const X = ({ size = 12, w = 2.2 }: { size?: number; w?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" aria-hidden>
     <path d="M6 6l12 12 M18 6L6 18" />
+  </svg>
+);
+const Plus = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+    <path d="M12 5v14 M5 12h14" />
   </svg>
 );
 const Down = () => (
@@ -81,16 +93,15 @@ const Spin = ({ on = false }: { on?: boolean }) => <span className={`sv-spin${on
 function useBulkView(bulk: BulkDraft) {
   const s = St.useStudioStore();
   const c = St.characterOf(bulk.shared.characterId);
-  const def = St.defaultOutfitOf(c);
   const res = bulk.shared.settings.resolution;
-  // the Studio prices by the run route's dry run (nothing run — QP1), FALLBACK_RATE until it answers (CHANGES §7)
+  // the Studio prices by the run route's dry run (nothing run — QP1), FALLBACK_RATE until it answers (round 11 §7)
   const { rate } = useRate(WAN, res, c?.id ?? null);
   const rateOf = useCallback((r: string) => (r === res && rate !== null ? rate : (FALLBACK_RATE.wan[r] ?? 0)), [res, rate]);
-  const view = bulkViewOf(bulk, { c, def, rate: rateOf, now: s.now });
-  return { s, c, def, view };
+  const view = bulkViewOf(bulk, { c, rate: rateOf, now: s.now });
+  return { s, c, view };
 }
 
-// ── the left pane (§5.2) ─────────────────────────────────────────────────────────────────────────────────────────────
+// ── the left pane (§2.1): only what goes to every reel ────────────────────────────────────────────────────────────────
 function CharacterMenu({ onDone }: { onDone: () => void }) {
   const s = St.useStudioStore();
   const list = s.characters ?? [];
@@ -165,7 +176,7 @@ function CharacterButton({ phone }: { phone: boolean }) {
     </>
   );
 }
-/** §5.2 Settings: a 2-column grid (label 66): Resolution · Sound · Ratio · Seed — the length is each reel's own */
+/** Settings: a 2-column grid (label 66): Resolution · Sound · Ratio · Seed — the length is each reel's own */
 function BulkSetting({ row, phone }: { row: SettingRow; phone: boolean }) {
   const st = St.useStudioStore().draft.settings.wan;
   const onSel = (val: string) => {
@@ -201,8 +212,7 @@ function ForAllPane({ bulk, view, phone }: { bulk: BulkDraft; view: BulkView; ph
   const s = St.useStudioStore();
   const d = s.draft;
   const c = St.characterOf(d.characterId);
-  const n = bulkNumberingOf(bulk, null, c, St.defaultOutfitOf(c));
-  const now = St.outfitNow(d);
+  const n = bulkNumberingOf(bulk, null, c);
   const herPicks = St.herPicksOf(d);
   const rows = settingsRows(WAN, d.settings.wan, null, null);
   const settings = SETTING_ORDER.map((k) => rows.find((r) => r.key === k)!).filter(Boolean);
@@ -210,7 +220,6 @@ function ForAllPane({ bulk, view, phone }: { bulk: BulkDraft; view: BulkView; ph
     <>
       <section className="bk-forall" data-for-all={view.inCount}>
         <span className="t">{view.forAll}</span>
-        <span className="l">{BULK_COPY.forAllLine}</span>
       </section>
       <section className="sv-sec" data-section="character">
         {phone ? (
@@ -221,21 +230,18 @@ function ForAllPane({ bulk, view, phone }: { bulk: BulkDraft; view: BulkView; ph
             <CharacterButton phone={false} />
           </div>
         )}
-        <HerPictures character={c} ticked={herPicks.ticked} added={herPicks.added} tokens={n.tokens} onToggle={St.toggleHerPicture} addLibrary={St.herPictureFromLibrary} upload={St.herPictureUpload} />
+        <HerPictures
+          character={c}
+          ticked={herPicks.ticked}
+          added={herPicks.added}
+          tokens={n.tokens}
+          onToggle={St.toggleHerPicture}
+          addLibrary={St.herPictureFromLibrary}
+          upload={St.herPictureUpload}
+          noFaceLine={BULK_COPY.herNoFace}
+          addTip={BULK_COPY.addHerTip}
+        />
       </section>
-      <OutfitRow hasCharacter={!!c} outfit={now.outfit} isDefault={now.isDefault} token={n.outfit} onLibrary={St.openOutfits} onNone={St.outfitNone} />
-      <BackgroundPropsRows
-        background={d.background}
-        backgroundToken={n.background}
-        props={d.props}
-        propTokens={n.props}
-        room={MAX_PROPS - n.extras.length - d.props.length}
-        onBackground={St.pickBackground}
-        onProps={St.propFromLibrary}
-        onPropLabel={St.setPropLabel}
-        onPropRemove={St.removeProp}
-        clipsLabel={BULK_COPY.bgEach}
-      />
       <section className="sv-sec" data-section="note">
         <label htmlFor={`bk-note${phone ? "-p" : ""}`} className="sv-hd l">
           {STUDIO_COPY.note}
@@ -243,27 +249,29 @@ function ForAllPane({ bulk, view, phone }: { bulk: BulkDraft; view: BulkView; ph
         <input id={`bk-note${phone ? "-p" : ""}`} className="sv-input" type="text" value={d.note} maxLength={1000} placeholder={BULK_COPY.notePlaceholder} onChange={(e) => St.setNote(e.target.value)} data-note />
       </section>
       <section className="sv-sec last bk-settings" data-section="settings">
-        <span className="sv-hd">{STUDIO_COPY.settings}</span>
+        <span className="sv-hd" title={BULK_COPY.settingsLine}>
+          {STUDIO_COPY.settings}
+        </span>
         <div className="grid">
           {settings.map((r) => (
             <BulkSetting key={r.key} row={r} phone={phone} />
           ))}
         </div>
-        <span className="sv-line">{BULK_COPY.settingsLine}</span>
       </section>
     </>
   );
 }
 
-// ── the right pane (§5.3–§5.5) ───────────────────────────────────────────────────────────────────────────────────────
+// ── the right pane (§2.2–§2.5) ───────────────────────────────────────────────────────────────────────────────────────
 function Checkbox({ checked, label, disabled, onClick, data }: { checked: "true" | "false" | "mixed"; label: string; disabled: boolean; onClick: () => void; data?: Record<string, string | number> }) {
   return (
-    <button type="button" role="checkbox" aria-checked={checked} aria-label={label} aria-disabled={disabled} className={`bk-cb${checked !== "false" ? " on" : ""}`} onClick={() => !disabled && onClick()} {...data}>
+    <button type="button" role="checkbox" aria-checked={checked} aria-label={label} title={label} aria-disabled={disabled} className={`bk-cb${checked !== "false" ? " on" : ""}`} onClick={() => !disabled && onClick()} {...data}>
       {checked === "true" && <Tick size={10} w={3.6} />}
       {checked === "mixed" && <Dash />}
     </button>
   );
 }
+/** the phone's status cell (round 11's): the status over its sub line, her version's still once finished */
 function StatusCell({ r }: { r: BulkRowView }) {
   return (
     <span className={`bk-st ${r.tone}${r.strong ? " b" : ""}`} title={r.title ?? undefined} data-state={r.state}>
@@ -287,48 +295,173 @@ function StatusCell({ r }: { r: BulkRowView }) {
     </span>
   );
 }
+/** line 1's status (§2.3): a 1 × 12 divider, then `Not prepared` · `Preparing…` · ✓ `Prepared run 5e41` · ✓ `Written Simple
+ *  prompt` · `Running 1:12` · `Finished run 7a14` (600) · `Left out` — and, not drawn, `Pictures changed` (F4) */
+function StatusInline({ r }: { r: BulkRowView }) {
+  return (
+    <span className={`bk-sti ${r.tone}${r.strong ? " b" : ""}`} title={r.title ?? undefined} data-state={r.state}>
+      {r.spin && <Spin />}
+      {r.check && <Tick />}
+      <span className="w">{r.status}</span>
+      {r.sub && <span className="s">{r.sub}</span>}
+    </span>
+  );
+}
+/** the phone's 36 × 64 clip (round 11's) */
 function ClipTile({ r, className }: { r: BulkRowView; className: string }) {
   if (!r.clip) return <span className={`${className} wait`} aria-hidden />;
   return <HoverClip url={r.clip.url} poster={r.clip.poster ?? posterUrlOf(r.clip.url)} className={className} />;
 }
-function Row({ r, openHref }: { r: BulkRowView; openHref: string }) {
+/** the chrome on a 112 × 199 video (§2.3): the chip top left, the 34 high gradient with ▶ and the length, the 2 px used bar */
+function Chrome({ chip, len, used = null }: { chip: string; len: string; used?: number | null }) {
+  return (
+    <>
+      <span className="chip">{chip}</span>
+      {len && (
+        <span className="grad">
+          <Play size={9} />
+          {len}
+        </span>
+      )}
+      {used !== null && (
+        <span className="bar" aria-hidden>
+          <span style={{ width: `${used}%` }} />
+        </span>
+      )}
+    </>
+  );
+}
+/** the original (§2.3 item 2): 112 × 199, plays on hover with sound */
+function Original({ r, sound }: { r: BulkRowView; sound: boolean }) {
+  if (!r.clip) return <span className="bk-vid wait" aria-hidden />;
+  return (
+    <HoverClip url={r.clip.url} poster={r.clip.poster ?? posterUrlOf(r.clip.url)} className="bk-vid" title={BULK_COPY.originalTip(sound)}>
+      <Chrome chip={BULK_COPY.original} len={r.clipLen} used={r.trim ? r.usedPct : null} />
+    </HoverClip>
+  );
+}
+/** her version's slot (§2.3 item 3, F7): the dashed slot's two lines (a spinner while it prepares or runs), her video in the
+ *  original's chrome once it is read, the stub until then */
+function HerSlot({ r, sound }: { r: BulkRowView; sound: boolean }) {
+  const s = r.slot;
+  if (s.kind === "video" && s.video)
+    return (
+      <HoverClip url={s.video} poster={s.poster} className="bk-vid her" title={BULK_COPY.herVersionTip(sound)}>
+        <Chrome chip={BULK_COPY.herVersion} len={r.used} />
+      </HoverClip>
+    );
+  if (s.kind === "stub")
+    return (
+      <span className="bk-slot stub" title={BULK_COPY.herVersion} data-slot="stub">
+        <Play size={16} />
+        <span className="t1">{s.t1}</span>
+        <span className="t2">{r.used}</span>
+      </span>
+    );
+  return (
+    <span className="bk-slot" data-slot={r.state}>
+      {s.spin && <Spin />}
+      <span className="t1">{s.t1}</span>
+      {s.t2 && <span className="t2">{s.t2}</span>}
+    </span>
+  );
+}
+/** a 60 × 80 tile (§2.3 References): her picture (cover, 50 % 20 %) or this reel's (white, contain) — the token chip, its
+ *  × (this reel's, while it can change); SR6: no name under it (its title and alt) */
+function RefTile({ t, mine, onRemove }: { t: BulkTile; mine: boolean; onRemove: ((key: string) => void) | null }) {
+  return (
+    <span className={`bk-ref${mine ? " mine" : ""}`} title={t.title} data-ref={t.key}>
+      <span className="pic">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={thumbUrl(t.url, 200)} alt={t.title} onError={thumbFallback} draggable={false} />
+        <span className="tok">{t.tok}</span>
+        {onRemove && t.remove && (
+          <button type="button" className="x" aria-label={t.remove.label} title={t.remove.label} onClick={() => onRemove(t.remove!.key)} data-remove={t.remove.key}>
+            <X size={8} w={3.2} />
+          </button>
+        )}
+      </span>
+    </span>
+  );
+}
+/** `+ Outfit` / `+ Picture` (§2.3): a 60 × 80 dashed tile and its word (SR6: no line under it — the title says the rest) */
+function AddTile({ word, tip, onClick, data }: { word: string; tip: string; onClick: () => void; data: Record<string, string | number> }) {
+  return (
+    <button type="button" className="bk-add" title={tip} onClick={onClick} {...data}>
+      <span className="tile">
+        <Plus />
+        {word}
+      </span>
+    </button>
+  );
+}
+function Row({ r, openHref, sound, onOpen }: { r: BulkRowView; openHref: string; sound: boolean; onOpen: () => void }) {
   return (
     <div role="listitem" className={`bk-row${r.ticked ? " on" : ""}${r.out ? " out" : ""}`} data-reel={r.n} data-state={r.state}>
       <Checkbox checked={r.ticked ? "true" : "false"} label={BULK_COPY.selectOne(r.n)} disabled={!r.canTick} onClick={() => St.bulkTick(r.i)} data={{ "data-tick": r.n }} />
-      <span className="n">{r.n}</span>
-      <ClipTile r={r} className="bk-clip" />
-      <span className="reel">
-        <span className="h">{r.handle || BULK_COPY.status.loading}</span>
-        {r.len && <span className="m">{r.len}</span>}
-        {r.trim && <span className="tr">{BULK_COPY.trimmed}</span>}
+      <span className="fade">
+        <Original r={r} sound={sound} />
       </span>
-      <span className="refs">
-        {r.refs.map((f) => (
-          <span key={f.key} className={`ref${f.contain ? " fit" : ""}`} title={f.title}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={thumbUrl(f.url, 200)} alt={f.title} onError={thumbFallback} draggable={false} />
+      <span className="fade">
+        <HerSlot r={r} sound={sound} />
+      </span>
+      <span className="bk-det">
+        <span className="l1 fade">
+          <span className="n">{r.n}</span>
+          <span className="h">{r.handle || BULK_COPY.status.loading}</span>
+          {r.len && <span className="m">{r.len}</span>}
+          {r.trim && <span className="tr">{BULK_COPY.trimmed}</span>}
+          <span className="dv" aria-hidden />
+          <StatusInline r={r} />
+        </span>
+        {r.out ? (
+          <span className="outl">{BULK_COPY.outLine}</span>
+        ) : (
+          <span className="refs">
+            <span className="grp" data-group="hers">
+              <span className="gl" title={`${BULK_COPY.hers} ${BULK_COPY.forAllMark}`}>
+                {BULK_COPY.forAllGroup}
+              </span>
+              <span className="tiles">
+                {r.hers.map((t) => (
+                  <RefTile key={t.key} t={t} mine={false} onRemove={null} />
+                ))}
+              </span>
+            </span>
+            <span className="gdv" aria-hidden />
+            <span className="grp" data-group="mine">
+              <span className="gl" title={`${BULK_COPY.mine} ${BULK_COPY.onlyHere}`}>
+                {BULK_COPY.mine}
+              </span>
+              <span className="tiles">
+                {/* the outfit's place comes first (§2.3: `+ Outfit` while it has none), then its other pictures — Fable glue, 2026-11-05 */}
+                {r.askOutfit && <AddTile word={BULK_COPY.addOutfit} tip={BULK_COPY.addOutfitTip} onClick={() => St.bulkOutfitFromLibrary(r.i)} data={{ "data-add-outfit": r.n }} />}
+                {r.mine.map((t) => (
+                  <RefTile key={t.key} t={t} mine onRemove={r.editable ? (key) => St.bulkRemovePicture(r.i, key) : null} />
+                ))}
+                {r.askPicture && <AddTile word={BULK_COPY.addPicture} tip={BULK_COPY.addPictureTip} onClick={() => St.bulkPictureFromLibrary(r.i)} data={{ "data-add-picture": r.n }} />}
+              </span>
+            </span>
           </span>
-        ))}
-        {r.noOutfitSlot && <span className="ref none" title={BULK_COPY.noOutfitSlot} />}
-        {r.out && <span className="nib">{BULK_COPY.notInBulk}</span>}
-      </span>
-      <span className="own">
-        {r.tags.map((t) => (
-          <span key={t} className="tag" title={t}>
-            <span>{t}</span>
+        )}
+        {r.tags.length > 0 && (
+          <span className="own">
+            {r.tags.map((t) => (
+              <span key={t} className="tag" title={t}>
+                <span>{t}</span>
+              </span>
+            ))}
           </span>
-        ))}
-        {!r.tags.length && !r.out && <span className="all">{BULK_COPY.asAll}</span>}
+        )}
       </span>
-      <StatusCell r={r} />
       <span className="acts">
         {r.canRun && (
           <button type="button" className="bk-play" aria-label={r.runTitle} title={r.runTitle} onClick={() => void St.bulkRunOne(r.i)} data-run-one={r.n}>
-            <Play size={9} />
+            <Play size={10} />
           </button>
         )}
         {!r.out && (
-          <Link href={openHref} className="bk-open" title={BULK_COPY.openTip} data-open-reel={r.n}>
+          <Link href={openHref} className="bk-open" title={BULK_COPY.openTip} onClick={onOpen} data-open-reel={r.n}>
             {BULK_COPY.open}
             <Chev size={12} d="M9 6l6 6-6 6" w={2.2} />
           </Link>
@@ -339,7 +472,7 @@ function Row({ r, openHref }: { r: BulkRowView; openHref: string }) {
           </button>
         )}
         {r.out && (
-          <button type="button" className="sv-ol q" onClick={() => St.bulkSetOut(r.i, false)} data-put-back={r.n}>
+          <button type="button" className="bk-back" onClick={() => St.bulkSetOut(r.i, false)} data-put-back={r.n}>
             {BULK_COPY.putBack}
           </button>
         )}
@@ -347,9 +480,9 @@ function Row({ r, openHref }: { r: BulkRowView; openHref: string }) {
     </div>
   );
 }
-/** the phone's row (decision 11): the clip · the handle and the price · the status · Open › (the references and the reel's
- *  own changes are behind Open) */
-function PhoneRow({ r, openHref }: { r: BulkRowView; openHref: string }) {
+/** the phone's row (round 11 decision 11; F9): the clip · the handle and the price · the status · Open › (the references,
+ *  `+ Outfit` and `+ Picture` are on the reel's own screen) */
+function PhoneRow({ r, openHref, onOpen }: { r: BulkRowView; openHref: string; onOpen: () => void }) {
   return (
     <div role="listitem" className={`bk-prow${r.out ? " out" : ""}`} data-reel={r.n} data-state={r.state}>
       <ClipTile r={r} className="bk-clip" />
@@ -363,7 +496,7 @@ function PhoneRow({ r, openHref }: { r: BulkRowView; openHref: string }) {
           {BULK_COPY.putBack}
         </button>
       ) : (
-        <Link href={openHref} className="bk-open" title={BULK_COPY.openTip} data-open-reel={r.n}>
+        <Link href={openHref} className="bk-open" title={BULK_COPY.openTip} onClick={onOpen} data-open-reel={r.n}>
           {BULK_COPY.open}
           <Chev size={14} d="M9 6l6 6-6 6" w={2.2} />
         </Link>
@@ -412,13 +545,30 @@ function useDownload() {
   return { busy: dl.busy, onDownload };
 }
 
-/** the table screen (§5) */
+/** F5: the list's scroll, kept while a reel is open (module state — the same bulk, the same layout) and put back when the
+ *  table mounts again */
+let LIST_AT: { key: string; top: number } | null = null;
+function useKeptScroll(key: string) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && LIST_AT?.key === key) el.scrollTop = LIST_AT.top;
+  }, [key]);
+  const keep = useCallback(() => {
+    if (ref.current) LIST_AT = { key, top: ref.current.scrollTop };
+  }, [key]);
+  return { ref, keep };
+}
+
+/** the table screen (§2) */
 function BulkTable({ bulk, phone, path, search }: { bulk: BulkDraft; phone: boolean; path: string; search: string }) {
   const { view } = useBulkView(bulk);
   St.useTicker(view.rows.some((r) => r.state === "running"));
   const first = bulk.reels.find((r) => r.clip)?.clip ?? null;
   useAmbient(first ? (first.poster ?? posterUrlOf(first.url)) : null);
   const dl = useDownload();
+  const sound = audibleOf(useAppVolume());
+  const { ref: listRef, keep: keepScroll } = useKeptScroll(`${bulk.handoff}#${phone ? "phone" : "desk"}`);
   // the phone opens on the reels — on the inputs while her character is still to pick (the picker is there)
   const [pane, setPane] = useState<"inputs" | "reels">(() => (bulk.shared.characterId ? "reels" : "inputs"));
   // ⌘⏎ runs them all (Run all's tooltip)
@@ -445,7 +595,8 @@ function BulkTable({ bulk, phone, path, search }: { bulk: BulkDraft; phone: bool
     <div className={`bk-status${phone ? " phone" : ""}`} data-bulk-status={view.status.kind}>
       {view.status.spin && <Spin />}
       {view.status.check && <Tick />}
-      <span className="w">{view.status.text}</span>
+      {/* SR6: set up, nothing to say yet — the line keeps Open the workflow */}
+      <span className="w">{view.status.kind === "setup" ? null : view.status.text}</span>
       <Link href={workflowHref(WAN)} className="ul" title={STUDIO_COPY.workflowTip(WORKFLOW_NAMES.wan)} data-open-workflow>
         {STUDIO_COPY.openWorkflow}
       </Link>
@@ -463,7 +614,7 @@ function BulkTable({ bulk, phone, path, search }: { bulk: BulkDraft; phone: bool
             ))}
           </div>
         </div>
-        <div className="sv-pmain" data-pane-body={pane}>
+        <div className="sv-pmain" data-pane-body={pane} ref={pane === "reels" ? listRef : undefined} onScroll={pane === "reels" ? keepScroll : undefined}>
           {pane === "inputs" ? (
             <ForAllPane bulk={bulk} view={view} phone />
           ) : (
@@ -475,7 +626,7 @@ function BulkTable({ bulk, phone, path, search }: { bulk: BulkDraft; phone: bool
               {status}
               <div role="list" className="bk-prows">
                 {view.rows.map((r) => (
-                  <PhoneRow key={r.id} r={r} openHref={openHref(r.i)} />
+                  <PhoneRow key={r.id} r={r} openHref={openHref(r.i)} onOpen={keepScroll} />
                 ))}
               </div>
               <span className="bk-pprice">{view.footer.price}</span>
@@ -502,6 +653,8 @@ function BulkTable({ bulk, phone, path, search }: { bulk: BulkDraft; phone: bool
       </aside>
       <main className="bk-main" aria-label="The reels">
         <div className="bk-hd">
+          {/* §2.2: the select-all checkbox, left of `Reels` (the column header row is gone) */}
+          <Checkbox checked={view.all.checked} label={BULK_COPY.selectAll} disabled={view.all.disabled} onClick={() => St.bulkTickAll(view.all.checked === "true" ? [] : tickable)} data={{ "data-tick-all": 1 }} />
           <span className="t">{BULK_COPY.reels}</span>
           <span className="c">{view.count}</span>
           <span className="sp" />
@@ -509,18 +662,9 @@ function BulkTable({ bulk, phone, path, search }: { bulk: BulkDraft; phone: bool
           <PrepareAll view={view} />
         </div>
         {status}
-        <div className="bk-cols">
-          <Checkbox checked={view.all.checked} label={BULK_COPY.selectAll} disabled={view.all.disabled} onClick={() => St.bulkTickAll(view.all.checked === "true" ? [] : tickable)} data={{ "data-tick-all": 1 }} />
-          <span />
-          <span className="span2">{BULK_COPY.colReel}</span>
-          <span>{BULK_COPY.colRefs}</span>
-          <span>{BULK_COPY.colOwn}</span>
-          <span>{BULK_COPY.colStatus}</span>
-          <span />
-        </div>
-        <div role="list" className="bk-rows">
+        <div role="list" className="bk-rows" ref={listRef} onScroll={keepScroll}>
           {view.rows.map((r) => (
-            <Row key={r.id} r={r} openHref={openHref(r.i)} />
+            <Row key={r.id} r={r} openHref={openHref(r.i)} sound={sound} onOpen={keepScroll} />
           ))}
         </div>
         <div className="bk-foot">
@@ -539,20 +683,14 @@ function BulkTable({ bulk, phone, path, search }: { bulk: BulkDraft; phone: bool
   );
 }
 
-/** the bulk on the Wan screen: the table, or the reel opened (`?open=`) on the single screen with the band */
+/** the bulk on the Wan screen: the table, or the reel opened (`?open=`) on the single screen (its way back and ‹ › are in
+ *  the mode row — StudioPage) */
 export default function BulkMode({ phone, path, search }: { phone: boolean; path: string; search: string }) {
   const s = St.useStudioStore();
   const bulk = s.bulk;
   if (!bulk) return null;
   if (s.view !== null && bulk.reels[s.view]) {
-    return (
-      <VideoMode
-        key="bulk-reel"
-        phone={phone}
-        model="wan"
-        bulk={{ band: <BulkBand bulk={bulk} view={s.view} path={path} search={search} />, own: bulkOwnFlagsOf(bulk, s.view), tag: BULK_COPY.onlyThisReel }}
-      />
-    );
+    return <VideoMode key="bulk-reel" phone={phone} model="wan" bulk={{ own: bulkOwnFlagsOf(bulk, s.view), tag: BULK_COPY.onlyThisReel }} />;
   }
   return <BulkTable bulk={bulk} phone={phone} path={path} search={search} />;
 }

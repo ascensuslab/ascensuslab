@@ -16,6 +16,12 @@
 // row. The prompt pane's words are §3.7's (the status block's second line `Open the run · Open the workflow`, the typed
 // line, "Her pictures changed since Prepare…", the red chip "No picture in this place now", the refused block naming the
 // model); RULE-actions: Revert / Library are quiet buttons, `Her page ↗`, no "…".
+// SR6 (2026-11-05 — opus5-changes/2026-11-05-wan-bulk-round-12/BRIEF-SR6-less-text.md; Daniel: "there's a lot of text … it
+// should be intuitive what goes where"): the clip shows its tile, its @handle and only the over-the-cap line (no `From
+// Trending · …`, no `All 10 s go in…`); the prompt's header no character count; the status block no `Prepare writes it…`
+// (Open the workflow stays); the stage `Stage` alone until a run, no `Her version lands next to it…`, the session strip
+// only once a run started here; the price line `480p · 10 s · on your key` (the arithmetic is its title; Run carries the
+// total). Her pictures / the outfit / the background lose their names (inputs/*). The phone: the same cuts.
 
 import Link from "next/link";
 import { BRAND } from "@/lib/brand";
@@ -239,6 +245,9 @@ function useVideo(model: StudioKey) {
   const missing = missingProvidersOf(states, STUDIO_PROVIDERS.video); // PK1: Prepare's analysis runs on the LLM key
   const hasPrompt = !!d.prompt.trim();
   const price = priceOf(m, { clipSeconds: d.clip ? d.clip.seconds : null, settings: st, rate, hasPrompt, quote });
+  // SR6: the footer's line without the arithmetic — priceOf's words (pinned by the quote golden) become its title
+  const priceLine = d.clip ? STUDIO_COPY.priceShort(st.resolution, price.seconds, !!price.quoted) + (hasPrompt ? "" : STUDIO_COPY.needsPrompt) : price.breakdown;
+  const priceTitle = d.clip ? [price.breakdown, price.tip].filter(Boolean).join("\n") : undefined;
   // round 11 (BRIEF decision 13): the model is named, never the provider — "No key for Wan 3.0 yet. …"
   const refusal = d.clip ? refusalOf(m, { hasKey, balance, usd: price.usd, missing, modelNamed: true }) : null;
   const run = d.runId ? (s.session.find((r) => r.runId === d.runId) ?? null) : null;
@@ -283,7 +292,7 @@ function useVideo(model: StudioKey) {
   // EX2: her extras toggled on take their tokens (Wan: the first props; Seedance: after the outfit)
   const toks = slotTokensOf(m, { body: !!d.picks.body, expressions: !!d.picks.expressions, outfit: !!outfit.url, background: m.key === "wan" && !!d.background, props: m.key === "wan" ? d.props.length : 0, extras: d.herExtras.length });
   const canSimple = m.key === "wan" && !!c && !noFace && !!wanPicks?.face && !preparing && !running;
-  return { s, d, m, c, st, price, refusal, run, running, outfit, edited, status, preparing, canPrepare, canRun, toks, canSimple, n, herPicks, noFace };
+  return { s, d, m, c, st, price, priceLine, priceTitle, refusal, run, running, outfit, edited, status, preparing, canPrepare, canRun, toks, canSimple, n, herPicks, noFace };
 }
 type V = ReturnType<typeof useVideo>;
 
@@ -330,8 +339,9 @@ function ClipSection({ v, phone, onPick }: { v: V; phone: boolean; onPick: (anch
           </HoverClip>
           <div className="meta">
             <span className="h">{lines.handle}</span>
-            <span className="m">{lines.meta}</span>
-            {lines.trim && <span className={`tr${lines.trimInk ? " ink" : ""}`}>{lines.trim}</span>}
+            {/* SR6: no `From Trending · Instagram · 0:10` (the mode row's source line), no `All 10 s go in…` — only the line
+                over the cap (a state the price depends on) */}
+            {lines.trimInk && <span className="tr ink">{lines.trim}</span>}
             {phone && (
               <button type="button" className="sv-ol sv-change" onClick={() => onPick(null)} data-change-clip>
                 {STUDIO_COPY.change}
@@ -697,9 +707,10 @@ function NoteSection({ v, phone, tag = null }: { v: V; phone: boolean; tag?: str
   );
 }
 
-/** round 11 (SR4 — CHANGES §6): a reel opened from the bulk — the band at the top of the inputs (bulk/BulkBand) and the
- *  inputs it has of its own (each carries `Only this reel`, §3.6) */
-export type VideoBulkProps = { band: ReactNode; own: Partial<Record<"pics" | "outfit" | "background" | "props" | "note", boolean>>; tag: string };
+/** a reel opened from the bulk (round 11 SR4; round 12 SR5 — wan-bulk-round-12 CHANGES §3, BRIEF F6): no band (the way back
+ *  and ‹ › are in the mode row); `Only this reel` on her pictures and the note when it has its own; the Outfit, Background
+ *  and Props rows ARE the reel's own pictures (no tag, never her ★ default — the outfit it was given, or none) */
+export type VideoBulkProps = { own: Partial<Record<"pics" | "note", boolean>>; tag: string };
 function InputsPane({ v, phone, onPickClip, bulk = null }: { v: V; phone: boolean; onPickClip: (anchor: HTMLElement | null) => void; bulk?: VideoBulkProps | null }) {
   const { d, n } = v;
   const wan = v.m.key === "wan";
@@ -708,7 +719,6 @@ function InputsPane({ v, phone, onPickClip, bulk = null }: { v: V; phone: boolea
   const own = (k: keyof VideoBulkProps["own"]) => (bulk?.own[k] ? bulk.tag : null);
   return (
     <>
-      {bulk?.band}
       <ClipSection v={v} phone={phone} onPick={onPickClip} />
       <section className="sv-sec" data-section="character">
         {phone ? (
@@ -739,7 +749,7 @@ function InputsPane({ v, phone, onPickClip, bulk = null }: { v: V; phone: boolea
           </>
         )}
       </section>
-      <OutfitRow hasCharacter={!!v.c} outfit={now.outfit} isDefault={now.isDefault} token={wan ? (n?.outfit ?? null) : v.toks.outfit} onLibrary={St.openOutfits} onNone={St.outfitNone} tag={own("outfit")} />
+      <OutfitRow hasCharacter={!!v.c} outfit={now.outfit} isDefault={bulk ? false : now.isDefault} token={wan ? (n?.outfit ?? null) : v.toks.outfit} onLibrary={St.openOutfits} onNone={St.outfitNone} />
       {!wan && <ExtrasSection v={v} phone={phone} />}
       {wan && (
         <BackgroundPropsRows
@@ -752,8 +762,6 @@ function InputsPane({ v, phone, onPickClip, bulk = null }: { v: V; phone: boolea
           onProps={St.propFromLibrary}
           onPropLabel={St.setPropLabel}
           onPropRemove={St.removeProp}
-          backgroundTag={own("background")}
-          propsTag={own("props")}
         />
       )}
       <NoteSection v={v} phone={phone} tag={own("note")} />
@@ -838,7 +846,8 @@ function StatusBlock({ v, phone = false }: { v: V; phone?: boolean }) {
       )}
       {st.kind === "before" && !v.s.opening && !v.s.openError && (
         <div className="l1">
-          <span className="sp">{st.text}</span>
+          {/* SR6: with a clip, no `Prepare writes it from the clip, or type your own.` — Open the workflow alone */}
+          <span className="sp">{v.d.clip ? null : st.text}</span>
           <WorkflowLink v={v} />
         </div>
       )}
@@ -1078,7 +1087,6 @@ function PromptPane({ v }: { v: V }) {
     <>
       <div className="sv-phd">
         <span className="t">{STUDIO_COPY.prompt}</span>
-        {v.d.prompt && <span className="c">{STUDIO_COPY.chars(v.d.prompt.length)}</span>}
         <span className="sp" />
         <SimpleButton v={v} />
         <PrepareButton v={v} />
@@ -1101,7 +1109,7 @@ function PromptPane({ v }: { v: V }) {
             </Link>
           </div>
         ) : (
-          <span className="sv-price" title={v.price.tip} data-quoted={v.price.quoted ? "" : undefined}>{v.price.breakdown}</span>
+          <span className="sv-price" title={v.priceTitle} data-quoted={v.price.quoted ? "" : undefined}>{v.priceLine}</span>
         )}
         <RunButton v={v} />
       </div>
@@ -1181,7 +1189,8 @@ function StageBody({ v, phone, onPick, onOpen }: { v: V; phone: boolean; onPick:
             <Speaker on={heard} />
           </HoverClip>
         )}
-        {view.kind === "clip" && phone && <div className="sv-card wait">{STUDIO_COPY.phoneWait}</div>}
+        {/* SR6: the phone's dashed card says nothing — its words are its title and aria-label */}
+        {view.kind === "clip" && phone && <div className="sv-card wait" role="img" aria-label={STUDIO_COPY.phoneWait} title={STUDIO_COPY.phoneWait} />}
         {view.kind === "failed" && (
           <div className="sv-card fail">
             <span className="tl">{run?.characterName}</span>
@@ -1189,7 +1198,6 @@ function StageBody({ v, phone, onPick, onOpen }: { v: V; phone: boolean; onPick:
           </div>
         )}
       </div>
-      {view.kind === "clip" && !phone && <span className="sv-under">{STUDIO_COPY.waitLine}</span>}
       {view.kind === "running" && <span className="sv-under">{phone ? STUDIO_COPY.phoneLeave : STUDIO_COPY.leaveLine}</span>}
       {(view.kind === "done" || view.kind === "failed") && run && (
         <div className={`sv-acts${phone ? " phone" : ""}`}>
@@ -1213,6 +1221,8 @@ function StageBody({ v, phone, onPick, onOpen }: { v: V; phone: boolean; onPick:
 
 function SessionStrip({ v, phone }: { v: V; phone: boolean }) {
   const ses = sessionOf(v.s.session, v.d.runId);
+  // SR6: no `This session · 0 runs` / `Your runs from this visit line up here.` — the strip comes with the first run
+  if (!ses.tiles.length) return null;
   return (
     <div className={`sv-session${phone ? " phone" : ""}`} data-session>
       <div className="hd">
@@ -1235,7 +1245,6 @@ function SessionStrip({ v, phone }: { v: V; phone: boolean }) {
             {t.running && <Spin on />}
           </button>
         ))}
-        {!ses.tiles.length && <span className="e">{STUDIO_COPY.sessionEmpty}</span>}
       </div>
     </div>
   );
@@ -1329,7 +1338,7 @@ export default function VideoMode({ phone, model = "wan", bulk = null }: { phone
                 {settingsRows(v.m, v.st, v.d.clip ? sentSecondsOf(v.m, v.d.clip.seconds, "auto") || null : null, v.d.prepared?.model === v.m.key ? v.d.prepared.settings : null).map((r) => (
                   <SettingControl key={r.key} row={r} v={v} phone />
                 ))}
-                <span className="pr" title={v.price.tip} data-quoted={v.price.quoted ? "" : undefined}>{v.price.breakdown}</span>
+                <span className="pr" title={v.priceTitle} data-quoted={v.price.quoted ? "" : undefined}>{v.priceLine}</span>
               </div>
             </>
           )}
@@ -1378,7 +1387,8 @@ export default function VideoMode({ phone, model = "wan", bulk = null }: { phone
           {stage.kind !== "drop" && (
             <>
               <span className="t">{stage.title}</span>
-              <span className="s">{stage.sub}</span>
+              {/* SR6: `Stage` alone until a run (no `The clip, until you run`); a run's line stays */}
+              {stage.kind !== "clip" && <span className="s">{stage.sub}</span>}
             </>
           )}
           {stage.kind === "drop" && <span className="t">{STUDIO_COPY.stage}</span>}

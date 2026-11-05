@@ -139,6 +139,11 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   switch; Daniel's CRM account is a Specialist). New edit surfaces (add by link, tags, assign, notes, account types, briefs) = **TH3**, with the features
   session, on top of the route. Open for Adam: does revoke cascade per person + client (a re-connect revokes nothing until answered). tsc 0 · lint 0 ·
   hub 104/104 · hardening 74/74 · keys 108/108 · trending:ui 275/275 · wan 7/7 · build clean · walk 15/15 (Costs 1440 light + dark, 390). Pushed dfa36e5.
+- **Features session — 2026-11-05: SR5 + SR6 committed (Daniel: "commit").** Wan 3.0 Prime bulk, round 12 (the designer's 2026-11-01 handoff: the
+  left pane = her pictures + the note + the settings only; tall rows with her version beside the original; `+ Outfit` / `+ Picture` per reel;
+  `Pictures changed`; Back and ‹ › in the mode row; no engine change) + the Studio says less (no `Her page`, no names under tiles, no explainers,
+  short price lines — Daniel's rule for every UI slice from now on). `docs/changes/2026-11-05-wan-bulk-round-12.md`. Open for Daniel: a stale
+  reel's own screen (no `Pictures changed` line there), the first-use lines left in place, one real bulk on his key (none has ever run).
 - **In flight (Fable / features session `ascensus-02`): the Studio redesign (round 11).** Daniel 2026-10-31: "Studio needs to be completely
   redesigned" → the designer brief + folder `design/2026-10-31-saturday-studio-brief/` (untracked) → the designer's round 11 handoff landed the
   same evening (`handoff/studio-round-11/`, the spec) → the code program `opus5-changes/2026-10-31-studio-round-11/BRIEF.md` (untracked), four

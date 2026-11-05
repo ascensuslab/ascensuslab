@@ -7,6 +7,9 @@
 // token and a ×, its label under it, edited in place, red when Wan would refuse it — ST3's props; the paragraph is gone).
 // The 6 are shared with her extras (the grid's): `room` = what is left. Wan only. A plain props contract (the bulk, SR4,
 // passes `clipsLabel` "Each clip’s own").
+// SR6 (2026-11-05 — BRIEF-SR6-less-text.md): a picked background shows its picture and its token — its name is the
+// picture's title (drawn only when it has no picture); `The clip’s` stays (a state), the props' label inputs stay (Wan reads
+// them), `None · up to 6` / `2 of 6` stay (a count one acts on).
 
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { STUDIO_COPY, propLabelValid, type Prop } from "@/components/studio/studioView";
@@ -38,12 +41,13 @@ export default function BackgroundPropsRows({ background, backgroundToken, props
       <div className="bp-row" data-section="background">
         <span className="l">{STUDIO_COPY.background}</span>
         {background ? (
-          <span className="v" data-bg-picked>
-            {background.url && (
+          <span className="v" title={background.name} data-bg-picked>
+            {background.url ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={thumbUrl(background.url, 200)} alt="" onError={thumbFallback} />
+              <img src={thumbUrl(background.url, 200)} alt={background.name} onError={thumbFallback} />
+            ) : (
+              <span className="n">{background.name}</span>
             )}
-            <span className="n">{background.name}</span>
             {backgroundToken && <span className="tok">{backgroundToken}</span>}
           </span>
         ) : (

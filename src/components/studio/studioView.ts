@@ -9,6 +9,10 @@
 //   - the stage (§5) and the session strip; the phone's tabs (§9)
 //   - what Run sends (§4.5 + the brief §2): ONE workflow run — `promptOverride` = the prompt as on the page, `analyze:
 //     false` (Wan; Seedance skips every LLM step on an override), the character entry, the note as `extra`, the settings
+// SR6 (2026-11-05 — opus5-changes/2026-11-05-wan-bulk-round-12/BRIEF-SR6-less-text.md; Daniel: "there's a lot of text …
+// it should be intuitive what goes where"): the Video screens (Wan single, the bulk, a reel opened; Seedance) say less — a
+// word that NAMES what a picture shows or EXPLAINS a control is no longer drawn (kept here, marked "SR6", most of them now
+// a title / aria-label); states, prices, actions, the inputs the model reads and the counts one acts on stay.
 
 import { EXTRA_ROLE, extraLabelOf, type CharacterAsset, type CharacterRole, type CharacterWithAssets, type JobRole } from "@/lib/characters";
 import { runShortId } from "@/lib/displayIds";
@@ -48,12 +52,15 @@ export const STUDIO_COPY = {
   /** round 11 (RULE-actions: no "…" in labels — every Studio screen): `Pick ▾` */
   pickClip: "Pick",
   hoverPlays: "Hover plays it with sound",
+  /** SR6: not drawn (the clip section — the mode row's source line says where it came from; the length is on the tile) */
   metaTrending: (network: string, len: string) => `From Trending · ${network} · ${len}`,
+  /** SR6: not drawn (as metaTrending) */
   metaHistory: (len: string) => `From History · ${len}`,
   /** not drawn */
   metaUpload: (len: string) => `Uploaded · ${len}`,
   // round 11 (SR2 — handoff studio-round-11 CHANGES §3.2): "its first 14 s, as a copy"
   trimmed: (cap: number) => `The clip was trimmed to its first ${cap} s, as a copy. The original stays as it is.`,
+  /** SR6: not drawn (only the over-the-cap line is — a state the price depends on) */
   allIn: (s: number, model: string, cap: number) => `All ${s} s go in. ${model} takes up to ${cap} s.`,
   noClip: "No clip yet",
   noClipLine: "Trending · Saved · Library · History · Upload. Wan 3.0 Prime takes up to 14 s.",
@@ -96,6 +103,7 @@ export const STUDIO_COPY = {
     seedance: "Each goes in as its own @Image after the outfit, named by its label.",
   } as Record<StudioKey, string>,
   extrasNone: "None of hers yet: a sheet, an angle, a tattoo — add them on her page.",
+  /** Seedance's Extras line only (SR6: `Her page ↗` left Wan's grid — HerPictures — and the bulk) */
   herPage: "Her page",
   herExtraOn: (label: string, tok: string) => `${label} · goes in as ${tok} · click to leave it out`,
   herExtraOff: (label: string) => `${label} · click to send it`,
@@ -108,7 +116,11 @@ export const STUDIO_COPY = {
   background: "Background",
   // round 11 (SR2 — CHANGES §3.3–§3.5, §8): her pictures as one grid of ticks, the outfit as one row, Background and Props
   // as two rows; `Library` / `Her page ↗` per RULE-actions (no "…", no underline)
+  /** SR6: not drawn (the header reads herHd — the ticks show the count); herNumberingOf's `count` keeps it */
   herPictures: (on: number, all: number) => `Her pictures · ${on} of ${all} in`,
+  /** SR6: the grid's header, no count */
+  herHd: "Her pictures",
+  /** SR6: not drawn (the line under the grid — only the red no-face line stays) */
   herLine: "Her ★ defaults are in. Check or uncheck any; pictures past the face, body and expressions ride along as extras.",
   herNoFace: "Wan 3.0 Prime needs one picture of her face. Check one to prepare or run.",
   herNoCharacter: "Her pictures show here once you pick her, with her ★ defaults already in. Take out or add any.",
@@ -123,10 +135,13 @@ export const STUDIO_COPY = {
   orUpload: "or Upload",
   addTileTip: "Add a picture for this run · Library · Upload",
   outfitNoPicture: "No outfit picture",
+  /** SR6: not drawn — the title of `No outfit picture` */
   outfitNoPictureLine: "She wears what the woman in the clip wears, or what the note says.",
   outfitBefore: "Her ★ default outfit",
+  /** SR6: not drawn — the title of `Her ★ default outfit` */
   outfitBeforeLine: "It comes with her when you pick her.",
-  /** not drawn: the second line under an outfit picked in the Library (the Copy sheet's words, CS_COPY.byHandLine) */
+  /** not drawn: the second line under an outfit picked in the Library (the Copy sheet's words, CS_COPY.byHandLine); SR6: the
+   *  picture's title after its name (her ★ default's: CS_COPY.defaultLine) — the name is no longer drawn either */
   outfitByHandLine: "Chosen by hand in the Library.",
   bgClips: "The clip’s",
   /** "None · up to 6" (CHANGES §3.5); fewer when her extras take some of the 6 (not drawn) */
@@ -161,6 +176,7 @@ export const STUDIO_COPY = {
   upload: "Upload",
   // §4.1 the header
   prompt: "Prompt",
+  /** the Image mode's prompt header; SR6: no longer drawn on the Video screens */
   chars: (n: number) => `${n.toLocaleString("en-US")} characters`,
   prepare: "Prepare",
   prepareAgain: "Prepare again",
@@ -174,6 +190,7 @@ export const STUDIO_COPY = {
   /** the phone's action bar (Prepare and Run beside it): the short word; its label stays "Simple prompt" */
   simplePhone: "Simple",
   // §4.2 the status block
+  /** SR6: not drawn (the status block keeps `Open the workflow`; with no clip beforeNoClip still says pick one) */
   before: "Prepare writes it from the clip, or type your own.",
   beforeNoClip: "Pick a clip first. Prepare writes the prompt from it, or type your own.",
   preparing: (m: string) => `Preparing with ${m}…`,
@@ -216,11 +233,17 @@ export const STUDIO_COPY = {
   random: "random",
   onlyRatio: "9:16 · its only ratio",
   // §4.5 the price and Run
+  /** SR6: the price line's title (hover) — the line itself is priceShort; the Run button carries the total */
   breakdown: (res: string, s: number, rate: string) => `${res} · ${s} s × ${rate} · on your key`,
   // QP1 (2026-10-21): the dry run's model step was QUOTED on the user's key — Wan (exact): the rate × the seconds and the
   // quote's total; Seedance (the provider estimates it): the total first, then the seconds
+  /** SR6: the title, as breakdown */
   quotedBreakdown: (res: string, s: number, rate: string, total: string) => `${res} · ${rate} /s × ${s} s · quoted on your key ${total}`,
+  /** SR6: the title, as breakdown */
   quotedEstimate: (res: string, s: number, total: string) => `${res} · quoted on your key ${total} · ${s} s`,
+  /** SR6 (BRIEF-SR6 "The footer"): the price line without the arithmetic — "480p · 10 s · on your key" (Run carries ≈ $0.61);
+   *  a quoted price keeps its word ("… · quoted on your key") */
+  priceShort: (res: string, s: number, quoted: boolean) => `${res} · ${s} s · ${quoted ? "quoted on your key" : "on your key"}`,
   quotedTip: "Quoted on your key — the price your key pays.",
   fromClipTip: "Quoted on your key, estimated from the clip — part of the price is only known once it runs.",
   estimatedTip: "Quoted on your key — an estimate: the final charge comes from the run.",
@@ -239,6 +262,7 @@ export const STUDIO_COPY = {
   connect: "Connect it on Settings",
   // §5 the stage
   stage: "Stage",
+  /** SR6: not drawn (the stage's header reads `Stage` alone until a run) */
   stageSub: "The clip, until you run",
   sideBySide: "Side by side",
   runningSub: (run: string, m: string) => `run ${run} · ${m}`,
@@ -251,6 +275,7 @@ export const STUDIO_COPY = {
   hoverPlaysMuted: "Hover plays it, muted",
   openFull: "Open it full size",
   uses: (len: string, cap: number) => `${len} · uses 0:00–${clock(cap)}`,
+  /** SR6: not drawn */
   waitLine: "Her version lands next to it when you run.",
   runningCard: (m: string) => `${m} · running`,
   runningTime: (elapsed: string) => `${elapsed} · usually 2–3 min`,
@@ -263,8 +288,10 @@ export const STUDIO_COPY = {
   dropLine: "or bring one in. It plays here, and her version lands next to it after Run.",
   /** round 11 (CHANGES §3.8): + the mode's cap ("Wan 3.0 takes up to 14 s."; Seedance 2.5's 30 s — not drawn) */
   dropLineOf: (model: string, cap: number) => `or bring one in. It plays here, and her version lands next to it after Run. ${model} takes up to ${cap} s.`,
+  /** SR6: the Video screens draw the strip (this head, its tiles) only once a run started here */
   session: (n: number, running: number) => `This session · ${n} ${n === 1 ? "run" : "runs"}${running > 0 ? ` · ${running} running` : ""}`,
   allHistory: "All in History",
+  /** the Image / Carousel strip's empty line; SR6: not drawn on the Video screens */
   sessionEmpty: "Your runs from this visit line up here.",
   // §8 Do manually
   doManually: "Do manually in the Studio",
@@ -277,6 +304,7 @@ export const STUDIO_COPY = {
   panes: { inputs: "Inputs", prompt: "Prompt", stage: "Stage" },
   phoneHistory: "History",
   phoneLeave: "You can leave: it lands in Feed and History too.",
+  /** SR6: not drawn — the phone's empty dashed card keeps it as its title and aria-label */
   phoneWait: "Her version lands here when you run.",
 } as const;
 
@@ -1529,21 +1557,30 @@ export function phoneTabsOf(active: PhonePane, stageNews: boolean): { key: Phone
   return PHONE_PANES.map((k) => ({ key: k, label: STUDIO_COPY.panes[k], on: k === active, dot: k === "stage" && stageNews && active !== "stage" }));
 }
 
-// ── the bulk (round 11, slice SR4, 2026-10-31 — handoff studio-round-11 CHANGES §5–§7, Wan-Bulk.dc.html, Wan-Queue.dc.html;
-// opus5-changes/2026-10-31-studio-round-11/BRIEF.md decisions 4, 9–13) ───────────────────────────────────────────────────
-// The Wan 3.0 draft is a single OR a bulk (`kind: "bulk"`, the same `.video` key — decision 4). The bulk = the shared
-// inputs (the left pane: the single screen's inputs) + one row per reel: its clip, its own changes (`own` — set on the
-// single screen opened for that reel; a key absent = as for all), its prompt, its paused prepared run, its run. Pure:
-// useStudio composes it with the store, bulk/BulkMode.tsx draws it, scripts/studio-ui-golden.mts section SR4 pins it.
-// Strings: the handoff's, verbatim; the ones it does not draw are marked "not drawn" (listed in the program log).
+// ── the bulk (round 11, slice SR4, 2026-10-31 — handoff studio-round-11 CHANGES §5–§7; round 12, slice SR5, 2026-11-05 —
+// handoff wan-bulk-round-12 CHANGES §1–§3, Bulk2*.dc.html; opus5-changes/2026-11-05-wan-bulk-round-12/BRIEF.md F1–F11) ──────
+// The Wan 3.0 draft is a single OR a bulk (`kind: "bulk"`, the same `.video` key). The bulk = the shared inputs (the left
+// pane: her pictures, the note, the settings — round 12 F1: NEVER an outfit, a background or props; her ★ default outfit
+// does not apply) + one row per reel: its clip, its OWN changes (`own` — its outfit, background and props live only here;
+// her pictures, the note and the settings when changed on its screen; a key absent = as for all), its prompt, its paused
+// prepared run, its run, and `stale` (F4: its pictures changed after its prompt was written). Pure: useStudio composes it
+// with the store, bulk/BulkMode.tsx draws it, scripts/studio-ui-golden.mts sections SR4 + SR5 pin it. Strings: the
+// handoffs', verbatim; the ones they do not draw are marked "not drawn" (listed in docs/changes/2026-11-05-wan-bulk-round-12.md).
 export const BULK_COPY = {
-  // §5.2 the left pane
+  // round 12 §2.1 the left pane: for all the reels
   forAll: (n: number) => `For all ${n} ${n === 1 ? "reel" : "reels"}`,
-  forAllLine: "What you set here goes to every reel. Open a reel to change it for that one only.",
-  bgEach: "Each clip’s own",
+  /** SR6: not drawn (the band reads `For all n reels` alone) */
+  forAllLine: "Her pictures, the note and the settings go to every reel. Outfits and other pictures are added per reel, on the right.",
+  /** SR6: not drawn (the line under the grid) */
+  herLine: "Ticked ones go to every reel, in this order. Her ★ defaults start ticked.",
+  herNoFace: "Wan 3.0 Prime needs one picture of her face.",
+  /** SR6: not drawn (`Her page` is gone) */
+  herPageTip: "Open her page",
+  addHerTip: "Add a picture of her · Library or Upload",
   notePlaceholder: "For every reel. Optional",
+  /** SR6: not drawn — the title of the Settings header */
   settingsLine: "Length is each reel’s own, up to 14 s. A longer reel is trimmed to its first 14 s, as a copy.",
-  // §5.3 the header and the status line
+  // §2.2 the header and the status line (round 11 §5.3 otherwise)
   reels: "Reels",
   countIn: (n: number, out: number, alone: number) => `${n} in${out ? ` · ${out} left out` : ""}${alone ? ` · ${alone} run on their own` : ""}`,
   simple: "Simple prompts",
@@ -1551,7 +1588,8 @@ export const BULK_COPY = {
   prepareAll: "Prepare all",
   prepareAllAgain: "Prepare all again",
   prepTip: "Gemini 3.8 Flash watches each clip and writes its prompt · ≈ $0.01 a reel · every run pauses before Wan 3.0 Prime",
-  setup: "Prepare all writes each reel’s prompt from its own clip. Open a reel to read or edit its prompt before you run.",
+  /** SR6: not drawn (set up, the status line says nothing yet — `Open the workflow` stays); bulkViewOf keeps the words */
+  setup: (outfits: number, n: number) => `Add each reel’s outfit and pictures on its row · ${outfits} of ${n} have an outfit. Prepare all writes each prompt from its own clip.`,
   preparing: (n: number) => `Preparing ${n} with Wan 3.0 Prime… each run pauses before the paid step`,
   prepared: (n: number, cost: string | null, edited: number) =>
     `Prepared ${n} with Wan 3.0 Prime${cost ? ` · ${cost}` : ""}${edited ? ` · ${edited} ${edited === 1 ? "prompt" : "prompts"} edited by hand` : ""} · run them all, the ticked ones, or one with its ▶`,
@@ -1559,31 +1597,48 @@ export const BULK_COPY = {
   running: (done: number, running: number) => `Sent as they read · ${done} finished, ${running} running · each lands in Feed and History too`,
   /** not drawn: `, 1 failed` after the count */
   finished: (done: number, usd: string, failed: number) => `${done} finished${failed ? `, ${failed} failed` : ""} · ${usd} on your key · each is in History`,
-  // §5.4 the rows
-  colReel: "Reel",
-  colRefs: "References",
-  colOwn: "Only this reel",
-  colStatus: "Status",
+  // §2.3 the rows
   selectAll: "Select every reel",
   selectOne: (n: number) => `Select reel ${n}`,
   len: (len: string, price: string | null) => (price ? `${len} · ${price}` : len),
-  lenOut: (len: string) => `${len} · left out`,
-  trimmed: "Trimmed to its first 14 s",
-  refTitle: (tok: string, what: string) => `${tok} · ${what}`,
-  noOutfitSlot: "No outfit picture for this reel",
-  notInBulk: "Not in this bulk",
+  trimmed: "· trimmed to its first 14 s",
+  original: "Original",
+  originalTip: (sound: boolean) => (sound ? "The original · hover plays it with sound" : "The original · hover plays it, muted"),
+  herVersion: "Her version",
+  herVersionTip: (sound: boolean) => (sound ? "Her version · hover plays it with sound" : "Her version · hover plays it, muted"),
+  /** her version's slot, by state (§2.3's table); `about 3 min` is not drawn as a word of its own */
+  slot: { lands: "lands here after Run", preparing: "Preparing", writing: "writing its prompt", ready: "ready to run", running: "Running", about: (elapsed: string) => `${elapsed} · about 3 min`, out: "Left out" },
+  /** SR6: the groups' labels are `For all` ∣ `This reel`; `Her pictures · for all` / `This reel · only here` are their titles */
+  forAllGroup: "For all",
+  hers: "Her pictures",
+  forAllMark: "· for all",
+  mine: "This reel",
+  onlyHere: "· only here",
+  herTileTip: (tok: string, label: string) => `${tok} · ${label} · from the left, in every reel`,
+  ownTileTip: (tok: string, what: string) => `${tok} · ${what} · this reel only`,
+  outfitTile: "Outfit",
+  backgroundTile: "Background",
+  takeOutfit: (n: number) => `Take the outfit off reel ${n}`,
+  /** not drawn: the × on a background / a prop of the reel's own */
+  takeBackground: (n: number) => `Take the background off reel ${n}`,
+  takePicture: (label: string, n: number) => `Take ${label} off reel ${n}`,
+  addOutfit: "Outfit",
+  /** SR6: not drawn (the add tile reads `+ Outfit` alone) */
+  addOutfitSub: "none yet",
+  addOutfitTip: "An outfit for this reel · Library or Upload",
+  addPicture: "Picture",
+  /** SR6: not drawn (the add tile reads `+ Picture` alone) */
+  addPictureSub: "any other",
+  addPictureTip: "A prop, a background, any picture for this reel · Library or Upload",
+  /** not drawn: the Library's context line for `+ Picture` ("Picking for Picture") */
+  pictureFor: "Picture",
+  outLine: "Left out of this bulk. Nothing is prepared or run for it.",
   tagNote: (note: string) => `Note: ${note}`,
   tagPrompt: "Prompt edited",
-  tagNoOutfit: "No outfit picture",
-  /** not drawn: the other inputs a reel can have of its own */
+  /** not drawn: the other inputs a reel can have of its own on its screen (the pictures show the rest) */
   tagNoNote: "No note",
   tagPics: "Her pictures",
-  tagOutfit: (name: string) => `Outfit: ${name}`,
-  tagBackground: (name: string) => `Background: ${name}`,
-  tagProps: (labels: string) => (labels ? `Props: ${labels}` : "No props"),
   tagSettings: (what: string) => `Settings: ${what}`,
-  tagMore: (n: number) => `+${n} more`,
-  asAll: "As for all",
   status: {
     waiting: "Not prepared",
     preparing: "Preparing…",
@@ -1592,26 +1647,29 @@ export const BULK_COPY = {
     running: "Running",
     done: "Finished",
     out: "Left out",
-    /** BRIEF decision 11 (not drawn): a run that failed — --m-red, its title the error's first line; ▶ runs it again */
+    /** round 11 BRIEF decision 11 (not drawn): a run that failed — --m-red, its title the error's first line; ▶ runs it again */
     failed: "Failed",
     /** not drawn: the reel's copy is on its way / could not be made (its title says why) */
     loading: "Copying the clip…",
     noclip: "No clip",
+    /** round 12 F4 (not drawn): its pictures changed after its prompt was written — ink, no check */
+    stale: "Pictures changed",
   },
+  staleTip: "Its pictures changed since the prompt was written. Prepare all, or Simple prompts, writes it again.",
   subRun: (run: string) => `run ${run}`,
   subSimple: "Simple prompt",
   /** not drawn: a prompt typed by hand on the reel's screen (no Prepare, no script) */
   subHand: "By hand",
-  subDone: (len: string, run: string) => `${len} · run ${run}`,
-  herVersion: "Her version",
   runOne: (price: string | null) => `Run just this reel${price ? ` · ${price}` : ""}`,
   open: "Open",
-  openTip: "Open this reel: its whole prompt, its pictures, change it for this one only",
+  openTip: "Open this reel: its whole prompt and its pictures, changed for this one only",
   leave: "Leave this reel out",
   putBack: "Put back",
-  // §5.5 the footer
-  priceLine: (n: number, s: number, rate: string) => `${n} ${n === 1 ? "reel" : "reels"} · ${s} s × ${rate} · on your key · 8 run at once`,
-  priceLinePaid: (n: number, s: number, rate: string) => `${n} ${n === 1 ? "reel" : "reels"} · ${s} s × ${rate} · paid on your key`,
+  // round 11 §5.5 the footer
+  /** SR6: no arithmetic (`× $0.0612` and `· 8 run at once` went — Run all carries the total) */
+  priceLine: (n: number, s: number) => `${n} ${n === 1 ? "reel" : "reels"} · ${s} s · on your key`,
+  /** SR6: as priceLine, after a run */
+  priceLinePaid: (n: number, s: number) => `${n} ${n === 1 ? "reel" : "reels"} · ${s} s · paid on your key`,
   runTicked: (n: number) => `Run ${n} ticked`,
   runTickedTip: "Runs only the reels you ticked",
   runAll: (n: number) => `Run all ${n}`,
@@ -1620,29 +1678,26 @@ export const BULK_COPY = {
   download: (n: number) => `Download ${n}`,
   runAllTip: "Runs every reel with its prompt exactly as written · ⌘⏎",
   downloadTip: "Her versions, as they were made",
-  // §6 a reel opened from the bulk: the band
-  allReels: (n: number) => `All ${n} reels`,
+  // round 12 §3 a reel opened from the bulk: the mode row (`‹ Wan 3.0 Prime bulk` · `Reel 3 of 7` · ‹ ›)
+  back: (mode: string) => `${mode} bulk`,
+  /** not drawn as a pattern: the count is the bulk's */
+  backTip: (n: number) => `Back to the bulk, all ${n} ${n === 1 ? "reel" : "reels"}`,
   reelOf: (i: number, n: number) => `Reel ${i} of ${n}`,
-  before: "The reel before",
-  next: "The next reel",
-  tile: (i: number, handle: string, len: string, out: boolean, own: boolean) =>
-    [`Reel ${i}`, handle, len].filter(Boolean).join(" · ") + `${out ? " · left out" : ""}${own ? " · has its own changes" : ""}`,
-  changesHere: "Changes here are for this reel only.",
-  applyToAll: (n: number) => `Use them for all ${n}`,
+  changesHere: "Changes here are for this reel only",
   onlyThisReel: "Only this reel",
-  // §1.3 / §5.1 / §6 the mode row's source line
+  // §1 / round 11 §5.1 / round 12 §3 the mode row's source line
   source: (n: number, src: string | null, forName: string | null) => `${n} ${n === 1 ? "reel" : "reels"}${src ? ` from ${src}` : ""}${forName ? ` · for ${forName}` : ""}`,
-  sourceReel: (i: number, n: number, handle: string, len: string, forName: string | null) =>
-    [`Bulk · reel ${i} of ${n}`, handle, len, forName ? `for ${forName}` : ""].filter(Boolean).join(" · "),
+  sourceReel: (handle: string, len: string, forName: string | null) => [handle, len, forName ? `for ${forName}` : ""].filter(Boolean).join(" · "),
   srcNames: { trending: "Trending", saved: "Saved" } as Record<ReelsSource, string>,
-  // BRIEF decision 11 (not drawn): the phone's two tabs
+  // round 11 BRIEF decision 11 (not drawn): the phone's two tabs
   tabs: { inputs: "Inputs", reels: "Reels" },
   tabsLabel: "Bulk panes",
   /** not drawn: the batch run's note (History shows it; the single Prepare's is "Prepared in the Studio") */
   runNote: (n: number) => `Bulk in the Studio · ${n} ${n === 1 ? "reel" : "reels"}`,
 } as const;
 
-/** the outfit as the bulk keeps it (useStudio's VideoDraft["outfit"]): null mode = her ★ default (the default rule) */
+/** the outfit as the bulk keeps it (useStudio's VideoDraft["outfit"]). Round 12 (F1): "pick" + `byHand` = the reel's outfit;
+ *  anything else = no outfit picture (her ★ default never applies in a bulk) */
 export type BulkOutfit = { mode: "pick" | "none" | null; byHand: OutfitLike | null };
 /** the inputs every reel shares (the left pane) — and, per reel, the same shape with its own changes over them */
 export type BulkInputs = {
@@ -1651,13 +1706,17 @@ export type BulkInputs = {
   picks: Picks;
   pics: HerPicks | null;
   herExtras: HerExtra[];
+  /** round 12 (F1): always no outfit in the shared inputs — a reel's own */
   outfit: BulkOutfit;
   note: string;
+  /** round 12 (F1): always none in the shared inputs — a reel's own */
   props: Prop[];
+  /** round 12 (F1): always none in the shared inputs — a reel's own */
   background: Background | null;
   settings: Settings;
 };
-/** the inputs a reel has of its own ("Only this reel"); a key absent = as for all */
+/** the inputs a reel has of its own; a key absent = as for all (round 12: the outfit, background and props are only ever
+ *  here) */
 export type BulkOwn = Partial<Pick<BulkInputs, "pics" | "outfit" | "note" | "props" | "background" | "settings">>;
 export const BULK_OWN_KEYS = ["pics", "outfit", "note", "props", "background", "settings"] as const;
 export type BulkOwnKey = (typeof BULK_OWN_KEYS)[number];
@@ -1687,6 +1746,9 @@ export type BulkReel = {
   prepared: PreparedState | null;
   prep: PrepPhase;
   run: BulkRun | null;
+  /** round 12 (F4): its pictures changed after its prompt was written (the prompt kept; Prepare all / Simple prompts / its
+   *  screen write it again) */
+  stale?: boolean;
 };
 export type BulkDraft = {
   v: 1;
@@ -1699,7 +1761,7 @@ export type BulkDraft = {
   reels: BulkReel[];
   savedAt?: number;
 };
-export type BulkReelState = "out" | "loading" | "noclip" | "waiting" | "unprepared" | "preparing" | "prepared" | "typed" | "running" | "done" | "failed";
+export type BulkReelState = "out" | "loading" | "noclip" | "waiting" | "unprepared" | "preparing" | "prepared" | "typed" | "stale" | "running" | "done" | "failed";
 
 const WAN_MODEL = (): StudioModel => studioModelOf("wan") ?? STUDIO_MODELS[0];
 /** Run ticked / Run all: ONE batch, this many at once (the Copy sheet's — the engine's WORKFLOW_LIMITS.maxConcurrency;
@@ -1707,11 +1769,14 @@ const WAN_MODEL = (): StudioModel => studioModelOf("wan") ?? STUDIO_MODELS[0];
 export const BULK_CONCURRENCY = 8;
 /** the address's key: the reels in order and For (the source is a word, not a different bulk) */
 export const bulkHandoffOf = (ids: readonly string[], forId: string | null | undefined): string => `bulk:${ids.join(",")}|${forId ?? ""}`;
+const NO_OUTFIT: BulkOutfit = { mode: "none", byHand: null };
+/** round 12 (F1): the shared inputs as a bulk keeps them — no outfit, no background, no props (they are each reel's own) */
+export const bulkSharedOf = (x: BulkInputs): BulkInputs => ({ ...x, outfit: { ...NO_OUTFIT }, background: null, props: [] });
 /** the address → a fresh bulk: the reels in order, nothing loaded, nothing prepared, her ★ defaults (filled once she is read) */
 export function newBulkOf(ids: readonly string[], forId: string | null, src: ReelsSource | null): BulkDraft {
   return {
     v: 1, kind: "bulk", model: "wan", src, handoff: bulkHandoffOf(ids, forId),
-    shared: { characterId: forId, picks: {}, pics: null, herExtras: [], outfit: { mode: null, byHand: null }, note: "", props: [], background: null, settings: { ...DEFAULT_SETTINGS.wan } },
+    shared: { characterId: forId, picks: {}, pics: null, herExtras: [], outfit: { ...NO_OUTFIT }, note: "", props: [], background: null, settings: { ...DEFAULT_SETTINGS.wan } },
     reels: ids.map((id) => ({ id, clip: null, clipError: null, out: false, ticked: false, own: {}, prompt: "", simple: false, prepared: null, prep: { state: "idle" }, run: null })),
   };
 }
@@ -1722,55 +1787,63 @@ export function bulkEffectiveOf(b: BulkDraft, i: number | null): BulkInputs {
 }
 const picsOfInputs = (c: CharacterWithAssets | null, x: BulkInputs): HerPicks => x.pics ?? herPicksFromSlots(c, x.picks, x.herExtras);
 const picsKey = (p: HerPicks): string => JSON.stringify([p.ticked, p.added.map((a) => a.url)]);
-/** the outfit worn (the default rule — copyModel.outfitNowOf): her ★ default, a Library pick, or none */
-export const bulkOutfitOf = (o: BulkOutfit, def: OutfitLike | null): OutfitLike | null => outfitNowOf(o.mode, o.byHand, def).outfit;
+/** the outfit a reel wears (round 12, F1): the one it was given on its row / its screen, else none — never her ★ default */
+export const bulkOutfitOf = (o: BulkOutfit): OutfitLike | null => (o.mode === "pick" && o.byHand?.url ? o.byHand : null);
 const propsKey = (ps: readonly Prop[]): string => JSON.stringify(ps.map((p) => [p.url, p.label]));
 const settingsKey = (s: Settings): string => JSON.stringify([s.resolution, String(s.duration), s.ratio, s.audio, s.seed.trim()]);
 /** what of `eff` differs from the shared inputs (the reel's own changes): her pictures, the outfit worn, the note, the
  *  props, the background, the settings. Equal again = as for all (the key goes). */
-export function bulkOwnOf(shared: BulkInputs, eff: BulkInputs, c: CharacterWithAssets | null, def: OutfitLike | null): BulkOwn {
+export function bulkOwnOf(shared: BulkInputs, eff: BulkInputs, c: CharacterWithAssets | null): BulkOwn {
   const own: BulkOwn = {};
   if (picsKey(picsOfInputs(c, eff)) !== picsKey(picsOfInputs(c, shared))) own.pics = picsOfInputs(c, eff);
-  if ((bulkOutfitOf(eff.outfit, def)?.url ?? null) !== (bulkOutfitOf(shared.outfit, def)?.url ?? null)) own.outfit = eff.outfit;
+  if ((bulkOutfitOf(eff.outfit)?.url ?? null) !== (bulkOutfitOf(shared.outfit)?.url ?? null)) own.outfit = eff.outfit;
   if (eff.note !== shared.note) own.note = eff.note;
   if (propsKey(eff.props) !== propsKey(shared.props)) own.props = eff.props;
   if ((eff.background?.id ?? null) !== (shared.background?.id ?? null)) own.background = eff.background;
   if (settingsKey(eff.settings) !== settingsKey(shared.settings)) own.settings = eff.settings;
   return own;
 }
-/** the shared inputs changed (the left pane, her switched, Use them for all): each reel keeps its own values for the keys
- *  it had of its own (equal to the new shared = gone); her pictures and outfit of their own go when she is switched */
-export function bulkRediffOf(b: BulkDraft, shared: BulkInputs, c: CharacterWithAssets | null, def: OutfitLike | null, drop: readonly BulkOwnKey[] = []): BulkDraft {
+/** the shared inputs changed (the left pane, her switched): kept empty of an outfit, a background and props (F1); each reel
+ *  keeps its own values for the keys it had of its own (equal to the new shared = gone). Her switched: the reels' own
+ *  pictures of HER go; their outfits, backgrounds and props stay (Library pictures, not hers — round 12) */
+export function bulkRediffOf(b: BulkDraft, next: BulkInputs, c: CharacterWithAssets | null): BulkDraft {
+  const shared = bulkSharedOf(next);
   const switched = shared.characterId !== b.shared.characterId;
   const reels = b.reels.map((r, i) => {
-    const keys = (Object.keys(r.own) as BulkOwnKey[]).filter((k) => !drop.includes(k) && !(switched && (k === "pics" || k === "outfit")));
+    const keys = (Object.keys(r.own) as BulkOwnKey[]).filter((k) => !(switched && k === "pics"));
     if (!keys.length) return Object.keys(r.own).length ? { ...r, own: {} } : r;
     const prev = bulkEffectiveOf(b, i);
-    const next = bulkOwnOf(shared, { ...shared, ...Object.fromEntries(keys.map((k) => [k, prev[k]])) } as BulkInputs, c, def);
-    return { ...r, own: Object.fromEntries(keys.filter((k) => k in next).map((k) => [k, next[k]])) as BulkOwn };
+    const own = bulkOwnOf(shared, { ...shared, ...Object.fromEntries(keys.map((k) => [k, prev[k]])) } as BulkInputs, c);
+    return { ...r, own: Object.fromEntries(keys.filter((k) => k in own).map((k) => [k, own[k]])) as BulkOwn };
   });
   return { ...b, shared, reels };
 }
-/** §6 `Use them for all 7`: this reel's own changes become the shared inputs — every reel takes them (theirs for those
- *  keys go), this one is as for all again */
-export function bulkUseForAllOf(b: BulkDraft, i: number, c: CharacterWithAssets | null, def: OutfitLike | null): BulkDraft {
-  const own = b.reels[i]?.own ?? {};
-  const keys = Object.keys(own) as BulkOwnKey[];
-  if (!keys.length) return b;
-  return bulkRediffOf(b, { ...b.shared, ...own } as BulkInputs, c, def, keys);
+/** a bulk saved before round 12, read now (F1): the shared outfit, background and props dropped; each reel's own kept —
+ *  an own "no outfit" / no background / no props is as for all now (the key goes) */
+export function bulkRound12Of(b: BulkDraft): BulkDraft {
+  const reels = b.reels.map((r) => {
+    const own: BulkOwn = { ...r.own };
+    if (own.outfit !== undefined && !bulkOutfitOf(own.outfit)) delete own.outfit;
+    if (own.background !== undefined && !own.background) delete own.background;
+    if (own.props !== undefined && !own.props.length) delete own.props;
+    return Object.keys(own).length === Object.keys(r.own).length ? r : { ...r, own };
+  });
+  return { ...b, shared: bulkSharedOf(b.shared), reels };
 }
-/** the numbering and the payload of a reel's pictures (the shared ones, or its own — studioView.herNumberingOf) */
-export function bulkNumberingOf(b: BulkDraft, i: number | null, c: CharacterWithAssets | null, def: OutfitLike | null): HerNumbering {
+/** the numbering and the payload of a reel's pictures (the shared ones, or its own — studioView.herNumberingOf: her places,
+ *  the outfit, the background, her extras, the props — F2: the job's order) */
+export function bulkNumberingOf(b: BulkDraft, i: number | null, c: CharacterWithAssets | null): HerNumbering {
   const eff = bulkEffectiveOf(b, i);
-  return herNumberingOf(c, picsOfInputs(c, eff), { outfit: !!bulkOutfitOf(eff.outfit, def)?.url, background: !!eff.background, props: eff.props.length });
+  return herNumberingOf(c, picsOfInputs(c, eff), { outfit: !!bulkOutfitOf(eff.outfit), background: !!eff.background, props: eff.props.length });
 }
-/** a reel's state (the status column's) */
+/** a reel's state (line 1's status) */
 export function bulkStateOf(r: BulkReel): BulkReelState {
   if (r.out) return "out";
   if (r.run) return r.run.status;
   if (!r.clip) return r.clipError ? "noclip" : "loading";
   if (r.prep.state === "preparing") return "preparing";
   if (r.prep.state === "failed") return "unprepared";
+  if (r.stale && r.prompt.trim()) return "stale";
   if (r.prepared && !r.prepared.cancelled) return "prepared";
   if (r.prompt.trim()) return "typed";
   return "waiting";
@@ -1782,67 +1855,115 @@ export function bulkSecondsOf(b: BulkDraft, i: number): number {
 }
 const firstLine = (s: string | null | undefined): string => (s ?? "").split(/\r?\n/)[0].trim();
 const baseLabel = (t: HerTile): string => t.label.replace(/ ★$/, "");
-export type BulkRef = { key: string; url: string; title: string; contain: boolean };
-/** §5.4 References: the pictures this reel sends, in its @ order (the places, the outfit, the background, the extras, the
- *  props), each titled `@Image1 · Face` */
-export function bulkRefsOf(b: BulkDraft, i: number, c: CharacterWithAssets | null, def: OutfitLike | null): BulkRef[] {
+
+// ── round 12 (F4): a reel's pictures changed after its prompt was written ─────────────────────────────────────────────
+/** what a reel's prompt names, by picture: her ticked pictures in their places, its outfit, its background, its props */
+export function bulkPicsSigOf(b: BulkDraft, i: number, c: CharacterWithAssets | null): string {
   const eff = bulkEffectiveOf(b, i);
-  const n = bulkNumberingOf(b, i, c, def);
-  const out: BulkRef[] = [];
-  const pic = (t: HerTile | null) => t && n.tokens[t.key] && out.push({ key: t.key, url: t.url, title: BULK_COPY.refTitle(n.tokens[t.key], baseLabel(t)), contain: false });
-  pic(n.face);
-  pic(n.body);
-  pic(n.expressions);
-  const o = bulkOutfitOf(eff.outfit, def);
-  if (o?.url && n.outfit) out.push({ key: `outfit:${o.url}`, url: o.url, title: BULK_COPY.refTitle(n.outfit, `${STUDIO_COPY.outfit} · ${o.name}`), contain: true });
-  if (eff.background && n.background) out.push({ key: `bg:${eff.background.url}`, url: eff.background.url, title: BULK_COPY.refTitle(n.background, `${STUDIO_COPY.background} · ${eff.background.name}`), contain: false });
-  for (const t of n.extras) pic(t);
-  n.props.forEach((tok, k) => eff.props[k] && out.push({ key: `prop:${k}:${eff.props[k].url}`, url: eff.props[k].url, title: BULK_COPY.refTitle(tok, eff.props[k].label || STUDIO_COPY.props), contain: false }));
-  return out;
+  const n = bulkNumberingOf(b, i, c);
+  return JSON.stringify([n.on.map((t) => [t.key, n.tokens[t.key] ?? ""]), bulkOutfitOf(eff.outfit)?.url ?? null, eff.background?.url ?? null, eff.props.map((p) => p.url)]);
+}
+const STALE_FROM: ReadonlySet<BulkReelState> = new Set(["prepared", "typed", "failed"]);
+/** one change to the bulk (prev → next), settled: a reel whose prompt was written again (Prepare, Simple prompts, its screen
+ *  — by hand too), or that runs, is not stale any more; a reel prepared or written (or failed) whose pictures changed goes
+ *  stale — its paused prepared run is cancelled (`cancel`), `prepared` → null, `simple` → false, a failed run's word goes,
+ *  unticked; its prompt is KEPT. A reel with no prompt yet just stays Not prepared. Same object back when nothing moved. */
+export function bulkStaleOf(prev: BulkDraft, next: BulkDraft, c: CharacterWithAssets | null): { bulk: BulkDraft; cancel: string[] } {
+  if (prev === next || prev.handoff !== next.handoff) return { bulk: next, cancel: [] };
+  const cancel: string[] = [];
+  let moved = false;
+  const reels = next.reels.map((r, i) => {
+    const p = prev.reels[i];
+    if (!p || p.id !== r.id) return r;
+    if (r.stale) {
+      const written = r.prep.state === "preparing" || (!!r.prepared && !r.prepared.cancelled) || r.simple || r.prompt !== p.prompt || !r.prompt.trim() || r.run?.status === "running" || r.run?.status === "done";
+      if (!written) return r;
+      moved = true;
+      return { ...r, stale: false };
+    }
+    if (!STALE_FROM.has(bulkStateOf(p)) || !STALE_FROM.has(bulkStateOf(r)) || !r.prompt.trim() || r.prompt !== p.prompt) return r;
+    if (bulkPicsSigOf(prev, i, c) === bulkPicsSigOf(next, i, c)) return r;
+    if (r.prepared && !r.prepared.cancelled) cancel.push(r.prepared.runId);
+    moved = true;
+    return { ...r, stale: true, prepared: null, simple: false, ticked: false, run: r.run?.status === "failed" ? null : r.run };
+  });
+  return moved ? { bulk: { ...next, reels }, cancel } : { bulk: next, cancel };
+}
+
+// ── round 12 §2.3 the rows ──────────────────────────────────────────────────────────────────────────────────────────────
+/** a 60 × 80 tile in a row's References: `@Image1` · its name under it · its title; `remove` = the × (this reel's only) */
+export type BulkTile = { key: string; url: string; tok: string; label: string; title: string; remove: { key: string; label: string } | null };
+/** References (§2.3): `Her pictures · for all` (her ticked pictures in their places, then her extras — read-only here) and
+ *  `This reel · only here` (its outfit, its background, its props — each with ×); the tokens as the job numbers them (F2) */
+export function bulkRefGroupsOf(b: BulkDraft, i: number, c: CharacterWithAssets | null): { hers: BulkTile[]; mine: BulkTile[]; room: number; outfit: boolean } {
+  const r = b.reels[i];
+  const eff = bulkEffectiveOf(b, i);
+  const n = bulkNumberingOf(b, i, c);
+  const ownPics = r?.own.pics !== undefined;
+  const hers: BulkTile[] = [];
+  for (const t of [n.face, n.body, n.expressions, ...n.extras]) {
+    const tok = t ? n.tokens[t.key] : undefined;
+    if (!t || !tok) continue;
+    const label = baseLabel(t);
+    hers.push({ key: t.key, url: t.url, tok, label, title: ownPics ? BULK_COPY.ownTileTip(tok, label) : BULK_COPY.herTileTip(tok, label), remove: null });
+  }
+  const reel = i + 1;
+  const mine: BulkTile[] = [];
+  const o = bulkOutfitOf(eff.outfit);
+  if (o && n.outfit) mine.push({ key: "outfit", url: o.url, tok: n.outfit, label: BULK_COPY.outfitTile, title: BULK_COPY.ownTileTip(n.outfit, `${BULK_COPY.outfitTile} · ${o.name}`), remove: { key: "outfit", label: BULK_COPY.takeOutfit(reel) } });
+  if (eff.background && n.background)
+    mine.push({ key: "bg", url: eff.background.url, tok: n.background, label: BULK_COPY.backgroundTile, title: BULK_COPY.ownTileTip(n.background, `${BULK_COPY.backgroundTile} · ${eff.background.name}`), remove: { key: "bg", label: BULK_COPY.takeBackground(reel) } });
+  eff.props.forEach((p, k) => {
+    const tok = n.props[k];
+    const label = p.label.trim() || p.name || BULK_COPY.addPicture;
+    if (tok) mine.push({ key: `prop:${k}`, url: p.url, tok, label, title: BULK_COPY.ownTileTip(tok, label), remove: { key: `prop:${k}`, label: BULK_COPY.takePicture(label, reel) } });
+  });
+  return { hers, mine, room: Math.max(0, MAX_PROPS - n.extras.length - eff.props.length), outfit: !!o };
 }
 const settingWords = (s: Settings, shared: Settings): string =>
   (["resolution", "duration", "ratio", "audio", "seed"] as const)
     .filter((k) => String(s[k]).trim() !== String(shared[k]).trim())
     .map((k) => (k === "duration" ? (s.duration === "auto" ? STUDIO_COPY.auto(null) : STUDIO_COPY.seconds(s.duration)) : k === "audio" ? `${STUDIO_COPY.set.audio} ${s.audio ? STUDIO_COPY.on : STUDIO_COPY.off}` : k === "seed" ? `${STUDIO_COPY.set.seed} ${s.seed.trim() || STUDIO_COPY.random}` : String(s[k])))
     .join(" · ");
-/** §5.4 Only this reel: the yellow tags (the note, the outfit, the prompt edited by hand — and, not drawn, the other inputs
- *  of its own); none = `As for all`. At most 3 (the row is 80 high): the third says how many more. */
-export function bulkTagsOf(b: BulkDraft, i: number, def: OutfitLike | null): string[] {
+/** §2.3 Only this reel: the yellow chips — its own note, the prompt edited by hand (and, not drawn, her pictures or the
+ *  settings changed on its screen). Its outfit and other pictures are not chips: the row's tiles show them (round 12). */
+export function bulkTagsOf(b: BulkDraft, i: number): string[] {
   const r = b.reels[i];
   if (!r || r.out) return [];
   const own = r.own;
   const tags: string[] = [];
   if (own.note !== undefined) tags.push(own.note.trim() ? BULK_COPY.tagNote(own.note.trim()) : BULK_COPY.tagNoNote);
-  if (own.outfit !== undefined) {
-    const o = bulkOutfitOf(own.outfit, def);
-    tags.push(o ? BULK_COPY.tagOutfit(o.name) : BULK_COPY.tagNoOutfit);
-  }
   if (own.pics !== undefined) tags.push(BULK_COPY.tagPics);
-  if (own.background !== undefined) tags.push(BULK_COPY.tagBackground(own.background?.name ?? STUDIO_COPY.bgClips));
-  if (own.props !== undefined) tags.push(BULK_COPY.tagProps(own.props.map((p) => p.label.trim()).filter(Boolean).join(", ")));
   if (own.settings !== undefined) tags.push(BULK_COPY.tagSettings(settingWords(own.settings, b.shared.settings)));
   const st = bulkStateOf(r);
   if (r.prepared && r.prompt !== r.prepared.text && st !== "waiting" && st !== "preparing") tags.push(BULK_COPY.tagPrompt);
-  return tags.length > 3 ? [tags[0], tags[1], BULK_COPY.tagMore(tags.length - 2)] : tags;
+  return tags;
 }
-/** the reel has its own changes (the band's yellow dot): an input of its own, or its prompt edited by hand */
-export const bulkHasOwnOf = (b: BulkDraft, i: number): boolean => {
-  const r = b.reels[i];
-  return !!r && (Object.keys(r.own).length > 0 || (!!r.prepared && r.prompt !== r.prepared.text));
-};
 const handleOf = (c: StudioClip | null): string => (c?.handle ? (c.handle.startsWith("@") ? c.handle : `@${c.handle}`) : "");
+/** her version's 112 × 199 slot (§2.3's table): a dashed slot with two lines (a spinner while preparing / running), her
+ *  video (finished, read), or the stub (finished, not read yet) */
+export type BulkSlot = { kind: "dash" | "video" | "stub"; spin: boolean; t1: string; t2: string; video: string | null; poster: string | null };
 export type BulkRowView = {
   i: number; n: number; id: string; clip: StudioClip | null;
   handle: string; len: string; trim: boolean; out: boolean;
-  refs: BulkRef[]; noOutfitSlot: boolean; tags: string[];
+  /** the original's gradient: its whole length; the 2 px bar's used part (14 / length, over 14 s) */
+  clipLen: string; usedPct: number;
+  /** the seconds that go in, as a clock (her version's) */
+  used: string;
+  hers: BulkTile[]; mine: BulkTile[];
+  /** `+ Outfit` (no outfit yet) · `+ Picture` (room left) — never while it prepares, runs or has run (F3) */
+  askOutfit: boolean; askPicture: boolean; editable: boolean; outfit: boolean;
+  tags: string[];
   state: BulkReelState; status: string; sub: string; title: string | null; tone: "mute" | "ink" | "faint" | "red"; strong: boolean; spin: boolean; check: boolean;
-  /** Finished: her version's still (null = the stub tile) */
+  slot: BulkSlot;
+  /** the phone's status cell (round 11's): her version's still once finished (null = the stub tile) */
   her: { thumb: string | null } | null;
-  ticked: boolean; canTick: boolean; canRun: boolean; runTitle: string; canLeave: boolean; own: boolean; noFace: boolean;
+  ticked: boolean; canTick: boolean; canRun: boolean; runTitle: string; canLeave: boolean; noFace: boolean;
   seconds: number; usd: number; price: string | null;
 };
-/** one row (§5.4): the reel, its references, its own changes, its status, its actions; `rate(resolution)` = $ per second */
-export function bulkRowOf(b: BulkDraft, i: number, o: { c: CharacterWithAssets | null; def: OutfitLike | null; rate: (resolution: string) => number; now: number }): BulkRowView {
+/** one row (§2.3): the original ∣ her version ∣ line 1 (the reel, its price, its status) · References · Only this reel ∣
+ *  ▶ Open › ×; `rate(resolution)` = $ per second */
+export function bulkRowOf(b: BulkDraft, i: number, o: { c: CharacterWithAssets | null; rate: (resolution: string) => number; now: number }): BulkRowView {
   const r = b.reels[i];
   const st = bulkStateOf(r);
   const eff = bulkEffectiveOf(b, i);
@@ -1851,10 +1972,11 @@ export function bulkRowOf(b: BulkDraft, i: number, o: { c: CharacterWithAssets |
   const price = approxUsd(usd);
   const len = r.clip ? clock(r.clip.seconds) : "";
   const out = st === "out";
-  const n = bulkNumberingOf(b, i, o.c, o.def);
+  const n = bulkNumberingOf(b, i, o.c);
   const noFace = !!o.c && n.noFace;
   const run = r.run;
   const short = run?.runId ? runShortId(run.runId) : "";
+  const elapsed = run ? clock((o.now - run.startedAt) / 1000) : "";
   const words: Record<BulkReelState, { status: string; sub: string; title: string | null; tone: BulkRowView["tone"]; strong?: boolean; spin?: boolean; check?: boolean }> = {
     out: { status: BULK_COPY.status.out, sub: "", title: null, tone: "faint" },
     loading: { status: BULK_COPY.status.loading, sub: "", title: null, tone: "mute", spin: true },
@@ -1864,19 +1986,34 @@ export function bulkRowOf(b: BulkDraft, i: number, o: { c: CharacterWithAssets |
     preparing: { status: BULK_COPY.status.preparing, sub: "", title: null, tone: "mute", spin: true },
     prepared: { status: BULK_COPY.status.prepared, sub: r.prepared ? BULK_COPY.subRun(runShortId(r.prepared.runId)) : "", title: null, tone: "ink", check: true },
     typed: { status: BULK_COPY.status.typed, sub: r.simple ? BULK_COPY.subSimple : BULK_COPY.subHand, title: null, tone: "ink", check: true },
-    running: { status: BULK_COPY.status.running, sub: run ? clock((o.now - run.startedAt) / 1000) : "", title: null, tone: "ink", spin: true },
-    done: { status: BULK_COPY.status.done, sub: short ? BULK_COPY.subDone(clock(seconds), short) : clock(seconds), title: null, tone: "ink", strong: true },
+    stale: { status: BULK_COPY.status.stale, sub: "", title: BULK_COPY.staleTip, tone: "ink" },
+    running: { status: BULK_COPY.status.running, sub: elapsed, title: null, tone: "ink", spin: true },
+    done: { status: BULK_COPY.status.done, sub: short ? BULK_COPY.subRun(short) : "", title: null, tone: "ink", strong: true },
     failed: { status: BULK_COPY.status.failed, sub: "", title: firstLine(run?.error) || null, tone: "red" },
   };
   const w = words[st];
   const canTick = (st === "prepared" || st === "typed") && !noFace;
   const canRun = (canTick || (st === "failed" && !!r.prompt.trim() && !noFace)) && !!r.clip;
+  const editable = !out && st !== "preparing" && st !== "running" && st !== "done";
+  const g = out ? { hers: [], mine: [], room: 0, outfit: false } : bulkRefGroupsOf(b, i, o.c);
+  const S = BULK_COPY.slot;
+  const dash = (t1: string, t2: string, spin = false): BulkSlot => ({ kind: "dash", spin, t1, t2, video: null, poster: null });
+  const slot: BulkSlot =
+    st === "out" ? dash(S.out, "")
+    : st === "preparing" ? dash(S.preparing, S.writing, true)
+    : st === "prepared" || st === "typed" ? dash(BULK_COPY.herVersion, S.ready)
+    : st === "running" ? dash(S.running, S.about(elapsed || clock(0)), true)
+    : st === "done" ? (run?.video ? { kind: "video", spin: false, t1: BULK_COPY.herVersion, t2: "", video: run.video, poster: posterUrlOf(run.video) ?? null } : { kind: "stub", spin: false, t1: BULK_COPY.herVersion, t2: "", video: null, poster: null })
+    : dash(BULK_COPY.herVersion, S.lands);
   return {
-    i, n: i + 1, id: r.id, clip: r.clip, handle: handleOf(r.clip), len: out ? BULK_COPY.lenOut(len) : BULK_COPY.len(len, price), trim: !out && !!r.clip && isOverCap(WAN_MODEL(), r.clip.seconds),
-    out, refs: out ? [] : bulkRefsOf(b, i, o.c, o.def), noOutfitSlot: !out && r.own.outfit !== undefined && !bulkOutfitOf(r.own.outfit, o.def), tags: bulkTagsOf(b, i, o.def),
+    i, n: i + 1, id: r.id, clip: r.clip, handle: handleOf(r.clip), len: out ? len : BULK_COPY.len(len, price), trim: !out && !!r.clip && isOverCap(WAN_MODEL(), r.clip.seconds), out,
+    clipLen: len, usedPct: r.clip && isOverCap(WAN_MODEL(), r.clip.seconds) ? Math.round((WAN_MODEL().cap / r.clip.seconds) * 1000) / 10 : 100, used: clock(seconds),
+    hers: g.hers, mine: g.mine, askOutfit: editable && !g.outfit, askPicture: editable && g.room > 0, editable, outfit: g.outfit,
+    tags: bulkTagsOf(b, i),
     state: st, status: w.status, sub: w.sub, title: w.title, tone: w.tone, strong: !!w.strong, spin: !!w.spin, check: !!w.check,
+    slot,
     her: st === "done" ? { thumb: run?.video ? (posterUrlOf(run.video) ?? null) : null } : null,
-    ticked: r.ticked && canTick, canTick, canRun, runTitle: BULK_COPY.runOne(price), canLeave: !out && st !== "running" && st !== "done" && st !== "preparing", own: bulkHasOwnOf(b, i), noFace,
+    ticked: r.ticked && canTick, canTick, canRun, runTitle: BULK_COPY.runOne(price), canLeave: !out && st !== "running" && st !== "done" && st !== "preparing", noFace,
     seconds, usd, price,
   };
 }
@@ -1897,9 +2034,9 @@ export type BulkView = {
   inCount: number;
   busy: boolean;
 };
-/** the whole bulk screen's words and states (§5.2–§5.5); `rate(resolution)` = the dry run's $ per second at that
- *  resolution (FALLBACK_RATE until it answers) */
-export function bulkViewOf(b: BulkDraft, o: { c: CharacterWithAssets | null; def: OutfitLike | null; rate: (resolution: string) => number; now: number }): BulkView {
+/** the whole bulk screen's words and states (§2.1–§2.5); `rate(resolution)` = the dry run's $ per second at that resolution
+ *  (FALLBACK_RATE until it answers) */
+export function bulkViewOf(b: BulkDraft, o: { c: CharacterWithAssets | null; rate: (resolution: string) => number; now: number }): BulkView {
   const rows = b.reels.map((_, i) => bulkRowOf(b, i, o));
   const inRows = rows.filter((r) => !r.out);
   const of = (s: BulkReelState) => inRows.filter((r) => r.state === s);
@@ -1910,9 +2047,9 @@ export function bulkViewOf(b: BulkDraft, o: { c: CharacterWithAssets | null; def
   const prepared = of("prepared");
   const typed = of("typed").length;
   const busy = preparing > 0 || running > 0;
-  const noFace = !!o.c && bulkNumberingOf(b, null, o.c, o.def).noFace;
+  const noFace = !!o.c && bulkNumberingOf(b, null, o.c).noFace;
   const loading = of("loading").length > 0;
-  const toPrepare = inRows.filter((r) => ["waiting", "unprepared", "prepared", "typed"].includes(r.state));
+  const toPrepare = inRows.filter((r) => ["waiting", "unprepared", "prepared", "typed", "stale"].includes(r.state));
   const prepDisabled = busy || loading || !o.c || noFace || !toPrepare.length;
   const ranAll = inRows.length > 0 && inRows.every((r) => r.state === "done" || r.state === "failed");
   const alone = inRows.filter((r) => b.reels[r.i].run?.alone).length;
@@ -1928,15 +2065,15 @@ export function bulkViewOf(b: BulkDraft, o: { c: CharacterWithAssets | null; def
     const edited = prepared.filter((r) => b.reels[r.i].prompt !== b.reels[r.i].prepared?.text).length;
     status = { kind: "prepared", text: BULK_COPY.prepared(prepared.length, cost > 0 ? `$${cost.toFixed(3)}` : null, edited), spin: false, check: true };
   } else if (typed) status = { kind: "typed", text: BULK_COPY.typed(typed), spin: false, check: true };
-  else status = { kind: "setup", text: BULK_COPY.setup, spin: false, check: false };
+  else status = { kind: "setup", text: BULK_COPY.setup(inRows.filter((r) => r.outfit).length, inRows.length), spin: false, check: false };
   const tickable = rows.filter((r) => r.canTick);
   const ticked = rows.filter((r) => r.ticked);
   const seconds = inRows.reduce((a, r) => a + r.seconds, 0);
-  const rateWords = rateText(o.rate(b.shared.settings.resolution), false);
   const toRun = inRows.filter((r) => !b.reels[r.i].run);
   const ready = (r: BulkRowView) => (r.state === "prepared" || r.state === "typed") && !r.noFace && !!r.clip;
   const sum = (rs: readonly BulkRowView[]) => approxUsd(rs.reduce((a, r) => a + r.usd, 0));
   const anyRan = inRows.some((r) => !!b.reels[r.i].run);
+  // §2.5: running with no outfit is allowed — nothing here asks for one; a reel whose pictures changed (stale) waits
   const main: BulkView["footer"]["main"] = running
     ? { kind: "running", label: BULK_COPY.runningBtn, price: null, disabled: true, title: BULK_COPY.runAllTip, idx: [] }
     : toRun.length
@@ -1945,14 +2082,14 @@ export function bulkViewOf(b: BulkDraft, o: { c: CharacterWithAssets | null; def
   return {
     forAll: BULK_COPY.forAll(inRows.length),
     count: BULK_COPY.countIn(inRows.length, rows.length - inRows.length, alone),
-    // §7 `≈ $0.01 × reels in` — the reels it would prepare now (all in while it is off: running, finished); never a $0
+    // round 11 §7 `≈ $0.01 × reels in` — the reels it would prepare now (all in while it is off: running, finished); never a $0
     prep: { label: prepared.length ? BULK_COPY.prepareAllAgain : BULK_COPY.prepareAll, price: (toPrepare.length || inRows.length) ? `≈ $${((toPrepare.length || inRows.length) * 0.01).toFixed(2)}` : "", disabled: prepDisabled, again: prepared.length > 0 },
     simpleDisabled: prepDisabled,
     status,
     rows,
     all: { checked: tickable.length && ticked.length === tickable.length ? "true" : ticked.length ? "mixed" : "false", disabled: !tickable.length || busy },
     footer: {
-      price: ranAll && done.length ? BULK_COPY.priceLinePaid(inRows.length, seconds, rateWords) : BULK_COPY.priceLine(inRows.length, seconds, rateWords),
+      price: ranAll && done.length ? BULK_COPY.priceLinePaid(inRows.length, seconds) : BULK_COPY.priceLine(inRows.length, seconds),
       ticked: ticked.length && !busy ? { n: ticked.length, label: BULK_COPY.runTicked(ticked.length), price: sum(ticked), disabled: noFace, idx: ticked.map((r) => r.i) } : null,
       main,
     },
@@ -1960,43 +2097,41 @@ export function bulkViewOf(b: BulkDraft, o: { c: CharacterWithAssets | null; def
     busy,
   };
 }
-/** the mode row's source line (§5.1: `7 reels from Trending · for Elena/Valentine`; §6: `Bulk · reel 3 of 7 · @lena.moves ·
- *  0:12 · for Elena/Valentine`) */
+/** the mode row's source line (§1: `7 reels from Trending · for Elena/Valentine`; round 12 §3, a reel opened: `@lena.moves ·
+ *  0:12 · for Elena/Valentine` — `Reel 3 of 7` is the h1 now) */
 export function bulkSourceLineOf(b: BulkDraft, view: number | null, forName: string | null): string {
   const r = view === null ? null : b.reels[view];
   if (!r) return BULK_COPY.source(b.reels.length, b.src ? BULK_COPY.srcNames[b.src] : null, forName);
-  return BULK_COPY.sourceReel(view! + 1, b.reels.length, handleOf(r.clip), r.clip ? clock(r.clip.seconds) : "", forName);
+  return BULK_COPY.sourceReel(handleOf(r.clip), r.clip ? clock(r.clip.seconds) : "", forName);
 }
-export type BulkBandTile = { i: number; title: string; poster: string | null; url: string | null; on: boolean; out: boolean; own: boolean };
-/** §6 the band at the top of the opened reel's inputs: `‹ All 7 reels` · `Reel 3 of 7` · ‹ › · the tiles (the open one
- *  ringed, a left-out one faded, the yellow dot for its own changes) · `Use them for all 7` */
-export function bulkBandOf(b: BulkDraft, view: number): { back: string; count: string; tiles: BulkBandTile[]; prev: number; next: number; applyToAll: string; canApplyToAll: boolean } {
+/** round 12 §3 (F5): a reel opened — the mode row's `Reel 3 of 7`, the back link's title, and ‹ › — the reel before / after
+ *  it that is in (left-out reels skipped; round the end, as the drawing does); null = no other reel in */
+export function bulkReelNavOf(b: BulkDraft, view: number): { title: string; backTip: string; prev: { i: number; label: string } | null; next: { i: number; label: string } | null } {
   const n = b.reels.length;
-  return {
-    back: BULK_COPY.allReels(n),
-    count: BULK_COPY.reelOf(view + 1, n),
-    tiles: b.reels.map((r, i) => ({
-      i, title: BULK_COPY.tile(i + 1, handleOf(r.clip), r.clip ? clock(r.clip.seconds) : "", r.out, bulkHasOwnOf(b, i)),
-      poster: r.clip ? (r.clip.poster ?? posterUrlOf(r.clip.url)) : null, url: r.clip?.url ?? null, on: i === view, out: r.out, own: bulkHasOwnOf(b, i),
-    })),
-    prev: (view + n - 1) % n,
-    next: (view + 1) % n,
-    applyToAll: BULK_COPY.applyToAll(n),
-    canApplyToAll: Object.keys(b.reels[view]?.own ?? {}).length > 0,
+  const step = (d: 1 | -1) => {
+    for (let k = 1; k < n; k++) {
+      const i = (view + d * k + n * k) % n;
+      if (!b.reels[i]?.out) return { i, label: BULK_COPY.reelOf(i + 1, n) };
+    }
+    return null;
   };
+  return { title: BULK_COPY.reelOf(view + 1, n), backTip: BULK_COPY.backTip(n), prev: step(-1), next: step(1) };
 }
-/** the opened reel's inputs that carry `Only this reel` (§3.6, §6) */
-export function bulkOwnFlagsOf(b: BulkDraft, view: number): Record<"pics" | "outfit" | "background" | "props" | "note", boolean> {
+/** the opened reel's inputs that carry `Only this reel` (round 11 §3.6; round 12 F6: her pictures and the note only — the
+ *  outfit, background and props on its screen are always this reel's) */
+export function bulkOwnFlagsOf(b: BulkDraft, view: number): Record<"pics" | "note", boolean> {
   const own = b.reels[view]?.own ?? {};
-  return { pics: own.pics !== undefined, outfit: own.outfit !== undefined, background: own.background !== undefined, props: own.props !== undefined, note: own.note !== undefined };
+  return { pics: own.pics !== undefined, note: own.note !== undefined };
 }
-/** what one reel's Run sends (runBodyOf's source — the single Run's, the reel's own inputs over the shared ones; `clip` =
- *  the copy that goes: the prepared run's trimmed one, else the reel's, trimmed first when over 14 s) */
-export function bulkRunSourceOf(b: BulkDraft, i: number, o: { c: CharacterWithAssets; def: OutfitLike | null; clip: string }): RunInputsSource {
+/** what one reel's Run sends (runBodyOf's source — the single Run's, the reel's own inputs over the shared ones: its own
+ *  outfit, background and props; `clip` = the copy that goes: the prepared run's trimmed one, else the reel's, trimmed
+ *  first when over 14 s) */
+export function bulkRunSourceOf(b: BulkDraft, i: number, o: { c: CharacterWithAssets; clip: string }): RunInputsSource {
   const r = b.reels[i];
   const eff = bulkEffectiveOf(b, i);
-  const n = bulkNumberingOf(b, i, o.c, o.def);
-  const worn = outfitNowOf(eff.outfit.mode, eff.outfit.byHand, o.def);
+  const n = bulkNumberingOf(b, i, o.c);
+  const o2 = bulkOutfitOf(eff.outfit);
+  const worn = outfitNowOf(o2 ? "pick" : "none", o2, null);
   return {
     model: WAN_MODEL(), clip: o.clip, characterId: o.c.id, picks: picksOfNumbering(n), outfit: { mode: worn.mode, id: worn.outfit?.id ?? null, url: worn.outfit?.url ?? null },
     note: eff.note, prompt: r.prompt, settings: eff.settings, voice: null, props: eff.props, background: eff.background,
@@ -2004,10 +2139,10 @@ export function bulkRunSourceOf(b: BulkDraft, i: number, o: { c: CharacterWithAs
   };
 }
 /** Simple prompts: the script's prompt for one reel (its own pictures, outfit, background and note) */
-export function bulkSimplePromptOf(b: BulkDraft, i: number, o: { c: CharacterWithAssets; def: OutfitLike | null }): string | null {
+export function bulkSimplePromptOf(b: BulkDraft, i: number, o: { c: CharacterWithAssets }): string | null {
   const eff = bulkEffectiveOf(b, i);
-  const n = bulkNumberingOf(b, i, o.c, o.def);
-  return simplePromptOf({ model: WAN_MODEL(), name: o.c.name, gender: o.c.gender, picks: picksOfNumbering(n), outfit: !!bulkOutfitOf(eff.outfit, o.def)?.url, background: !!eff.background, note: eff.note });
+  const n = bulkNumberingOf(b, i, o.c);
+  return simplePromptOf({ model: WAN_MODEL(), name: o.c.name, gender: o.c.gender, picks: picksOfNumbering(n), outfit: !!bulkOutfitOf(eff.outfit), background: !!eff.background, note: eff.note });
 }
 /** the address with the reel opened (`?open=3`) or the table again (null) — the other params kept */
 export function bulkOpenHref(path: string, search: string, view: number | null): string {

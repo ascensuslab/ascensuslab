@@ -54,29 +54,33 @@ and the Model section are gone (the mode IS the model). The spec is the designer
 - `StudioPage.tsx` one mode's screen (`app/(app)/studio/[mode]/page.tsx` hands it the path): the mode row (round 11 §1.3 —
   `‹ Studio` → the door, titled `Back to the Studio’s front door` · a divider · the mode's name as the h1 · the bulk's
   `Bulk` tag · the source line: where the clip / the photo came from, else the mode's line — Wan and Seedance `Copy a reel.
-  She does what the woman in the clip does.`, Image `Put her in a photo.`, Carousel `Her version of a post.` · Start over),
+  She does what the woman in the clip does.`, Image `Put her in a photo.`, Carousel `Her version of a post.` · Start over;
+  a reel opened from the bulk: `‹ Wan 3.0 Prime bulk` · `Reel 3 of 7` · its source line · ‹ ›, no Start over — SR5, below),
   then `<VideoMode model="wan"|"seedance"/>`, `<ImageMode/>` or `<CarouselMode/>`. Seedance begins its store as
   `<user>|seedance` (useStudio's `keyOf` maps it to the `.seedance` key) and mounts VideoMode only once the store holds
   that draft, so the two Video drafts never mix. Phone: no
   mode row — a pushed strip (Back → the door, the mode's name, Start over on its right) that keeps the Studio tab lit.
 - `VideoMode.tsx` three flush panes (inputs 360 ∣ the prompt 540 ∣ the stage), the ambient = the clip's still.
   - **Inputs** (round 11, SR2 — "Wan 3.0's inputs" below): the clip (54 × 96, plays on hover with sound, the 2 px "goes
-    in" bar, the trim line; Change ▾ / Pick ▾ → the clip picker: Trending (not made yet for her) · Library (clips: none
+    in" bar, its @handle, the trim line only over the cap — SR6; Change ▾ / Pick ▾ → the clip picker: Trending (not made yet for her) · Library (clips: none
     today) · History · Upload); the character (a menu); **Wan 3.0**: her pictures as ONE grid of ticks
     (`inputs/HerPictures.tsx`), the outfit as one row (`inputs/OutfitRow.tsx`), Background and Props as two rows
     (`inputs/BackgroundPropsRows.tsx`), the Note; **Seedance 2.5** (as before round 11): a thumb row per slot (Face · Body ·
     Expressions; the selected ringed, ★ badge, `+N` → the slot menu: her pictures, Library, Upload), the Voice row (≤ 3
     MB, a data: URI), the same outfit row, its Extras toggles, the Note (→ `extra`). No Model switch: the mode is the model
     (`VideoMode`'s `model`, from the route).
-  - **The prompt pane**: Prepare ≈ $0.01 / ≈ $0.05 (outline); the status block (before + `Open the workflow` / preparing
+  - **The prompt pane**: Prepare ≈ $0.01 / ≈ $0.05 (outline; SR6: no character count in the header); the status block
+    (before: `Open the workflow` alone — with no clip `Pick a clip first. …` before it / preparing
     with the named steps / prepared "Prepared with Wan 3.0 · run 5e35 · $0.0051" + Edited · Revert (a quiet button) + the
     notes, then the second line `Open the run · Open the workflow` / typed by Simple prompt / failed / running);
     the prompt (`PromptEditor.tsx`: a contenteditable drawn from the plain text — section headings styled, @tokens as
     chips with the 14 px thumb of the picture NOW in the slot, edits marked `--m-mark` against the prepared text; copy /
-    paste plain text); the settings (Wan five, Seedance three); the price line and Run (black, ⌘⏎); the refused blocks.
-  - **The stage**: the original 9:16 (the 3 px bar), her version beside it while running (blurred, the elapsed time) and
-    when done (both play with sound; Open in History · Reuse · Download); no clip = the drop target; the session strip
-    (runs started here this visit, newest first; a tile → that run on the stage).
+    paste plain text); the settings (Wan five, Seedance three); the price line (SR6: `480p · 10 s · on your key` — the
+    arithmetic is its title) and Run (black, ⌘⏎, the total); the refused blocks.
+  - **The stage**: `Stage` alone until a run (SR6); the original 9:16 (the 3 px bar), her version beside it while running
+    (blurred, the elapsed time) and when done (both play with sound; Open in History · Reuse · Download); no clip = the drop
+    target; the session strip once a run started here (runs started this visit, newest first; a tile → that run on the
+    stage — SR6: nothing before the first).
   - **Phone**: Inputs ∣ Prompt ∣ Stage tabs (a dot on Stage while a result is new / running); the 72 px action bar above
     the tab bar (Prepare outline + Run black; refused in Prepare's place); pickers as sheets; Run moves you to Stage.
 - `useStudio.ts` the module store + the calls; `studioView.ts` / `prepareView.ts` the pure rules and every string.
@@ -345,7 +349,9 @@ the Gemini stuff, all the preparing stuff. For Qwen and Wan for now, maybe Seeda
 The price line reads the dry run's model step QUOTED on the user's key (docs/MODELS.md "Quoted prices (QP1)"): Wan `720p ·
 $0.126 /s × 10 s · quoted on your key $1.26` (Run `$1.26`), Seedance `720p · quoted on your key ≈ $1.27 · 7 s` (the tooltip
 "estimated from the clip" when the quote is partial), the Carousel `8 slides × $0.028 · Nano Banana 2 · quoted on your key`;
-FALLBACK_RATE and the old words stay for the first paint and when no quote answers.
+FALLBACK_RATE and the old words stay for the first paint and when no quote answers. SR6 (2026-11-05): on the Video screens
+these words are the price line's title; the line drawn is `720p · 10 s · quoted on your key` (`… · on your key` unquoted) —
+Run carries the total.
 
 ## References (AR1, 2026-10-24 — the picker below is SUPERSEDED by "Positions + her extras (EX1)")
 Daniel: "they are engraved in there. Instead I want them easily accessible to the character references for that character …
@@ -453,8 +459,10 @@ handoff CHANGES §3, §8 + `RULE-actions.md`; brief `opus5-changes/2026-10-31-st
 `picksOfNumbering`, `picsSigOf`, `wanGridTokenThumbsOf` — pure), `useStudio.ts` (`pics`, `toggleHerPicture`,
 `wanNumberingOf`), `inputs/*` (plain props, the bulk reuses them), `VideoMode.tsx`.
 - **Her pictures are open.** One grid of ALL her pictures in her page's order (faces, body, expressions — each ★ first — then
-  her extras), each a `role="checkbox"` tile (the tick, ★, its `@Image` token while ticked, `Face ★` / `Selfie · extra` under
-  it), then the add tile (`Library` · `or Upload`: a picture for this run, an extra). Her ★ defaults start ticked (the
+  her extras), each a `role="checkbox"` tile (the tick, ★, its `@Image` token while ticked; SR6: no label under it — `Face ★` /
+  `Selfie · extra` and the picture's name are its title, the label and the token its aria-label), then the add tile
+  (`Library` · `or Upload`: a picture for this run, an extra). The header reads `Her pictures` (SR6: no count, no `Her page
+  ↗`); under the grid only the red no-face line. Her ★ defaults start ticked (the
   slots' old rule: tagged for the model → for videos → ★); switching her ticks the new one's. The draft keeps the ticks
   (`pics`); `null` = read from the slots + her extras (a draft from before round 11, Reuse, Open in the Studio).
 - **The numbering** (the job's order, unchanged): the first ticked face → `@Image1`, the first body → the next, the first
@@ -467,10 +475,11 @@ handoff CHANGES §3, §8 + `RULE-actions.md`; brief `opus5-changes/2026-10-31-st
   extra rides, in the same order, as the first `props` by URL with its label — the job and its numbers are identical, no
   engine change. Prepare sends the same pictures. No face ticked → the red line; Prepare, Simple prompt and Run wait.
 - **The outfit is one row**: her ★ default (or the Library's pick) · `Library` · × (`No outfit picture` — she wears what the
-  woman in the clip wears, or what the note says). Round 10's Own clothes and None (both `outfitId: null`) are one state,
+  woman in the clip wears, or what the note says; SR6: the picture's name and `★ her default` are its title, the empty
+  state's line the title of `No outfit picture`). Round 10's Own clothes and None (both `outfitId: null`) are one state,
   `none`; `own` reads as `none` on load, Reuse and Open in the Studio. The Copy sheet keeps its three modes.
-- **Background · Props**: two rows with `Library` (the Library's None puts the clip's background back); the props' tiles
-  under their row (label edited in place, ×). The Extras section, the Props paragraph and the Model section are gone.
+- **Background · Props**: two rows with `Library` (the Library's None puts the clip's background back; SR6: a picked one's
+  name is its picture's title); the props' tiles under their row (label edited in place, ×). The Extras section, the Props paragraph and the Model section are gone.
 - **After Prepare**: a change of her pictures' places adds `Her pictures changed since Prepare, so the @Image numbers moved.
   Prepare again, or edit the prompt.` (ink; `PreparedState.picsSig`), else the outfit's note. The refused block names the
   model: `No key for Wan 3.0 yet. Runs are paid on your own key.` · `Connect it on Settings` (any key the run needs; → `/settings#keys` — ST1, 2026-11-05: "Costs" / `/credits` before; "Top up on Settings" likewise).
@@ -485,56 +494,92 @@ handoff CHANGES §3, §8 + `RULE-actions.md`; brief `opus5-changes/2026-10-31-st
   for Qwen 2.1 yet. …`, an edit model's name, Carousel's `No key for Nano Banana 2 yet. …` · `Connect it on Settings`.
 - Gates: `studio:ui-golden` SR2 (+ D / F / G / H / N / O / V / X / OS / EX2 repinned); `wan:golden` 7/7.
 
-## Wan 3.0 bulk (round 11, slice SR4, 2026-10-31)
-Daniel: "an option to just run a couple… a specific one"; the table (option A), the references not the prompt, the price
-small. Spec: the round 11 handoff CHANGES §5–§7 (`Wan-Bulk`, `Bulk-*`, `Wan-Queue.dc.html`); brief
-`opus5-changes/2026-10-31-studio-round-11/BRIEF.md` "SR4" (decisions 4, 9–13). Code: `studioView.ts` (BULK_COPY and every
-rule — `bulkViewOf`, `bulkRowOf`, `bulkRefsOf`, `bulkTagsOf`, `bulkOwnOf` / `bulkRediffOf` / `bulkUseForAllOf`,
-`bulkRunSourceOf`, `bulkBandOf`, `bulkSourceLineOf` — pure), `useStudio.ts` (the bulk branch of the draft, the actions,
-the poll), `bulk/BulkMode.tsx` (the table, the phone, the mount), `bulk/BulkBand.tsx`, `bulk/bulkReads.ts`; the door's row
-in `door/doorView.ts`.
-- **The draft** (decision 4): `/studio/wan?reels=<two or more>&for=&src=` → `{ kind: "bulk", shared, reels, src, handoff }`
-  in the Wan key (the same reels + For keep it; `?reel=` / `?from=` replace it, and it replaces a single — the old one's
-  paused prepared runs cancelled). `shared` = the single screen's inputs (her pictures, outfit, note, props, background,
-  settings); each reel = its clip (our copy, `POST /api/studio/clip`, 3 at once), left out, ticked, its **own** changes
-  (any of those inputs — absent = as for all), its prompt, its paused prepared run, its run. The page always draws ONE
-  draft: the shared inputs (the table's left pane) or a reel's own over them (its single screen, `?open=3`); every change
-  goes back into the bulk — the left pane's into the shared inputs (each reel keeps what it had of its own; equal again =
-  as for all), a reel's screen into its own. Her switched anywhere = every reel's (their own pictures and outfit go).
-- **The table** (§5.2–§5.5, values and strings verbatim): left — `For all 6 reels` (the reels in) + the grid, the outfit
-  row, `Each clip’s own`, the note `For every reel. Optional`, Settings 2 × 2 (Resolution · Sound · Ratio · Seed), the
-  length line; right — `Reels` `6 in · 1 left out · 2 run on their own`, Simple prompts · `Prepare all ≈ $0.07` /
-  `Prepare all again ≈ $0.06`, the status line (six variants) + `Open the workflow`, the rows (☐ only on a reel that can
-  run · # · the 36 × 64 clip that plays on hover · `@handle` + `0:11 · ≈ $0.67` (+ `Trimmed to its first 14 s`) · its
-  References in @ order, 30 × 40 with `--m-lift`, titled `@Image1 · Face` (the outfit white `contain`; the background and
-  the props too), the dashed yellow slot when its own outfit is none · `Only this reel` tags or `As for all` · the status
-  · ▶ `Open ›` ×/`Put back`), the footer (`6 reels · 71 s × $0.0612 · on your key · 8 run at once` · `▶ Run 2 ticked ≈
-  $1.29` outlined · `▶ Run all 6 ≈ $4.35` black → `Run the other 4` → `Running` → `Download 6`).
-- **Prices** (§7): a row = min(length, 14) s (or its own Length) × the rate (the run route's dry run, FALLBACK_RATE until
-  it answers); every total = the sum of its rows; Prepare all = ≈ $0.01 × the reels it would prepare. No $0, no "free".
-- **Actions** (§5.7, decision 9): Prepare all = one Studio Prepare per reel in (`POST /api/studio/prepare`, marked at once,
-  sent 3 at a time, followed by `GET ?run=`; ≈ $0.01 each, the app's; each a paused run until it runs / Start over /
-  Prepare all again; a bulk reel keeps its settings). Simple prompts = `simplePromptOf` per reel. ▶ (and Run on a reel's
-  screen) = today's single Run for that reel (`runBodyOf` with its own inputs; a failed reel runs again this way). Run
-  ticked / Run all / Run the other = ONE `builtin:video` batch — `items` = each reel's full inputs (clip, characters[0],
-  props, backgroundId, `extra`, `promptOverride`, `analyze: false`, its settings; declared inputs merged over `inputs` by
-  the engine), `concurrency: 8`, `characterId`, note `Bulk in the Studio · n reels`; the clip = Prepare's trimmed copy,
-  else trimmed first on the server (`/api/video/trim`) when over 14 s. Then each paused prepared run that went is DELETEd.
-  Statuses: the batch's view every 3 s (its `children` in item order: ids, statuses, costs) and the ▶ runs' views; her
-  version = the generation the run made (`bulk/bulkReads.ts`, under RLS). `Download n` = those rows through the set
-  bars' download (`feed/useDownloadSet` — one file directly, else zips of the originals). Run all waits until every reel to
-  run has a prompt, while a face is missing and while any prepares. No `trending_copies` row (decision 10).
-- **A reel opened** (§6): VideoMode for that reel with the band (`‹ All 7 reels` · `Reel 3 of 7` · ‹ › · the tiles — ink
-  ring, .35 left out, the `#ffcc00` dot for its own changes · `Changes here are for this reel only.` · `Use them for all 7`,
-  a quiet button: its own changes become every reel's); `Only this reel` on the inputs it has of its own (her pictures,
-  the outfit, background, props, the note); the mode row `Bulk · reel 3 of 7 · @lena.moves · 0:12 · for Elena/Valentine`.
-- **Phone** (decision 11, not drawn): tabs `Inputs ∣ Reels`; a row = the clip · the handle and the price · the status ·
-  `Open ›`; the 72 px action bar (Prepare all · Simple · Run all / Download); a reel opens on the single screen's phone.
-- **Undrawn states**: `Failed` (`--m-red`, its title the error's first line, ▶ again); a Prepare that failed `Not
-  prepared` in red; a clip not brought in `No clip` (red, its words in the title — leave it out to run the rest).
-- Gates: `studio:ui-golden` SR4 (28 checks: the address, the draft, the numbering per reel, own changes, the four drawn
-  states' words and totals, the status column, Simple prompts, no face, what the runs send — every key a declared input,
-  the band, the source lines, the door's row, the store, the renders desktop / phone / a reel opened, the mode row).
+## Wan 3.0 bulk (round 11, slice SR4, 2026-10-31; round 12, slice SR5, 2026-11-05)
+Daniel: "an option to just run a couple… a specific one" (SR4: the table, option A); round 12 (2026-11-01): "we're basically
+never going to be using same outfit, same background, same prop for all of them" · "I should be able to actually see what's
+happening in the reel" · "I should be able to add references from this big right side" · "just make it go back in the
+navigation". Spec: the round 12 handoff (`design/2026-10-31-saturday-studio-brief/handoff/wan-bulk-round-12/` CHANGES §1–§3,
+`Bulk2*.dc.html`) over round 11's CHANGES §5.3, §5.5, §5.7, §5.8, §7, §8; briefs `opus5-changes/2026-10-31-studio-round-11/
+BRIEF.md` "SR4" and `opus5-changes/2026-11-05-wan-bulk-round-12/BRIEF.md` (F1–F11). Code: `studioView.ts` (BULK_COPY and
+every rule — `bulkViewOf`, `bulkRowOf`, `bulkRefGroupsOf`, `bulkTagsOf`, `bulkOwnOf` / `bulkRediffOf` / `bulkSharedOf` /
+`bulkRound12Of`, `bulkStaleOf`, `bulkRunSourceOf`, `bulkReelNavOf`, `bulkSourceLineOf` — pure), `useStudio.ts` (the bulk
+branch of the draft, the actions, the poll), `bulk/BulkMode.tsx` (the table, the phone, the mount), `bulk/bulkReads.ts`,
+`StudioPage.tsx` (the mode row of a reel opened); the door's row in `door/doorView.ts`.
+- **The draft:** `/studio/wan?reels=<two or more>&for=&src=` → `{ kind: "bulk", shared, reels, src, handoff }` in the Wan key
+  (the same reels + For keep it; `?reel=` / `?from=` replace it, and it replaces a single — the old one's paused prepared
+  runs cancelled). `shared` = what goes to every reel: her pictures, the note, the settings — **never an outfit, a
+  background or props** (F1: `bulkSharedOf` keeps them empty; her ★ default outfit never applies in a bulk). Each reel = its
+  clip (our copy, `POST /api/studio/clip`, 3 at once), left out, ticked, its **own** — its outfit, background and props live
+  only here; her pictures, the note, the settings when changed on its screen (absent = as for all) —, its prompt, its paused
+  prepared run, its run, `stale`. The page draws ONE draft: the shared inputs (the left pane) or a reel's own over them (its
+  single screen, `?open=3`); every change goes back into the bulk. Her switched = every reel's (their own pictures of her
+  go; their outfits stay). A bulk saved before round 12 loses its shared outfit / background / props on load
+  (`bulkRound12Of`; an own "no outfit" is as for all now).
+- **The left** (§2.1; SR6): `For all 6 reels` (the reels in) alone; her grid (the add tile `Library` / `or Upload`; red `Wan
+  3.0 Prime needs one picture of her face.`); the note `For every reel. Optional`; Settings 2 × 2 (the length line is the
+  header's title).
+- **The right** (§2.2–§2.3): the header ☐ (select every reel) · `Reels` `6 in · 1 left out · 2 run on their own` · Simple
+  prompts · `Prepare all ≈ $0.07`; the status line (set up: nothing — SR6; the others round 11's) + `Open the workflow`; one row per reel
+  (`16 · 112 · 112 · 1fr · auto`, about three at 1440 × 900, the list scrolls): ☐ (a reel that can run now) · **the original**
+  112 × 199 (`Original`, ▶ + its length, the 2 px used bar over 14 s; plays on hover with sound) · **her version** (the slot:
+  `lands here after Run` · spinner `Preparing` / `writing its prompt` · `ready to run` · spinner `Running` / `1:12 · about 3
+  min` · her video in the same chrome once finished · `Left out`) · line 1 (`1 @lena.moves 0:11 · ≈ $0.67` + `· trimmed to
+  its first 14 s` | the status: `Not prepared` · `Preparing…` · ✓ `Prepared run 5e41` · ✓ `Written Simple prompt` · `Running
+  1:12` · `Finished run 7a14` · `Left out` · `Pictures changed`) · References: `For all` (her ticked pictures, 60 × 80,
+  read-only) ∣ `This reel` (its outfit — white, `contain` —, its background, its props, each with ×; `+ Outfit` while it has
+  none, `+ Picture` while the 6 have room; none of them while it prepares, runs or has run; SR6: a tile carries its token
+  only — its name is its title —, the groups' old words `Her pictures · for all` / `This reel · only here` their titles); the
+  tokens as the job numbers them (F2: her places, the outfit, the background, her extras, the props) · the yellow chips (its
+  own note, `Prompt edited`; not drawn: `Her pictures`, `Settings: …`) · ▶ `Open ›` × / `Put back`. A left-out row (.45):
+  `Left out of this bulk. Nothing is prepared or run for it.` The footer is round 11's without the arithmetic (SR6: `4 reels ·
+  43 s · on your key`, after a run `… · paid on your key`); running with no outfit is allowed.
+- **A reel's own pictures** (§2.4, F3): `+ Outfit` → the Library on its outfits for her (None = no outfit); `+ Picture` → the
+  Library over everything (a background while it has none, anything else a prop by URL, labelled with its name); × takes
+  one off. They patch THAT reel through its view, as its own screen does — the row and the screen are the same list.
+- **Pictures changed** (F4): a reel prepared or written (or failed) whose outfit / background / props — or her pictures on
+  the left — change goes `stale`: its paused prepared run cancelled, `prepared` → null, its prompt kept; it reads `Pictures
+  changed` (its title says why), cannot be ticked, has no ▶, and Run all waits while any reel is stale. Prepare all, Simple
+  prompts, or its own screen (Prepare, Simple prompt, an edit by hand, Run there) write it again.
+- **Prices** (round 11 §7): a row = min(length, 14) s (or its own Length) × the rate (the run route's dry run, FALLBACK_RATE
+  until it answers); every total = the sum of its rows; Prepare all = ≈ $0.01 × the reels it would prepare. No $0, no "free".
+- **Actions** (round 11 §5.7): Prepare all = one Studio Prepare per reel in (`POST /api/studio/prepare`, 3 at a time, each a
+  paused run). Simple prompts = `simplePromptOf` per reel. ▶ (and Run on a reel's screen) = today's single Run for that reel.
+  Run ticked / Run all / Run the other = ONE `builtin:video` batch — `items` = each reel's full inputs (clip, characters[0]
+  with ITS outfit, its props, its backgroundId, `extra`, `promptOverride`, `analyze: false`, its settings), `concurrency: 8`,
+  note `Bulk in the Studio · n reels`; then each paused prepared run that went is DELETEd. Statuses from the batch's view
+  every 3 s; her version = the generation the run made (`bulk/bulkReads.ts`); `Download n` through the set bars' zip of the
+  originals. No `trending_copies` row.
+- **A reel opened** (§3, F5–F6): the single Wan screen for that reel; no band. The mode row: `‹ Wan 3.0 Prime bulk` (titled
+  `Back to the bulk, all 7 reels`; the table comes back at its scroll) · `Reel 3 of 7` (the h1) · `@lena.moves · 0:12 · for
+  Elena/Valentine` · `Changes here are for this reel only` · ‹ › (30 × 30, labelled `Reel 2 of 7` / `Reel 4 of 7`, left-out
+  reels skipped, round the ends; replace) — no Start over. Its Outfit / Background / Props rows ARE its own pictures (the
+  outfit it was given, or `No outfit picture` — never `★ her default`, no tag); `Only this reel` only on her pictures and the
+  note it has of its own. Phone: the pushed strip — Back → the bulk, `Reel 3 of 7`, ‹ › as its actions.
+- **Phone** (not drawn): tabs `Inputs ∣ Reels`; a row = the clip · the handle and the price · the status (her version's
+  still) · `Open ›` (the references and `+ Outfit` / `+ Picture` are on the reel's own screen); the 72 px action bar.
+- **Undrawn states**: `Failed` (`--m-red`, its title the error's first line, ▶ again); a Prepare that failed `Not prepared`
+  in red; a clip not brought in `No clip` (red, its words in the title — leave it out to run the rest); `Pictures changed`.
+- Gates: `studio:ui-golden` SR4 (20 checks, round 12's fixtures) + SR5 (21: the empty shared inputs, a v1 bulk read, the
+  References and their tokens, the + tiles and ×, her version's slot, the original's chrome, Pictures changed, the row's ×,
+  the mode row of a reel opened, the renders desktop / phone / a reel opened, the retired parts); the walk
+  `design/showcase/sr-round12-walk.mjs`.
+
+## What the Studio says (SR6, 2026-11-05)
+Daniel (testing round 12): "remove her page … there's a lot of text … her pictures, 3 of 5, from trending, Instagram … titles
+of images … why do we need to show this … it should be intuitive what goes where." The rule for the Video screens (Wan single,
+the bulk, a reel opened; Seedance draws the same VideoMode): a word that NAMES what a picture already shows, or EXPLAINS what
+a control does, is not drawn — it is the element's title (hover) and, where it helps, its aria-label. A state, a price, an
+action, an input the model reads (a prop's label) and a count one acts on (`None · up to 6`, `2 of 6`) stay. Gone: `Her page`
+(Wan's grid and the bulk; Seedance's Extras line keeps its link), her grid's count and the names under its tiles and the line
+under it (the red no-face line stays), the outfit's / background's names beside their pictures, the clip's `From Trending ·
+Instagram · 0:10` and `All 10 s go in. …` (the over-14 s line stays), the prompt's character count and `Prepare writes it from
+the clip, or type your own.`, the stage's `The clip, until you run` / `Her version lands next to it when you run.` and the empty
+session strip, the price lines' arithmetic; in the bulk the band's explanation, the length line, the set-up status line, the
+names under the reference tiles, `none yet` / `any other`, `· 8 run at once`. The strings stay in `STUDIO_COPY` / `BULK_COPY`,
+marked "SR6". Left as they are (first-use or not in the list): `No clip yet` / the drop target's line, `Pick a clip first. …`,
+`Her pictures show here once you pick her…`, a left-out row's line, the typed line, her version's `lands here after Run`.
+Gates: `studio:ui-golden` SR6 (8 checks) + the repins marked "SR6 REPIN"; the walk `design/showcase/sr-round12-walk.mjs`
+(steps `sr6-less-text`, `sr6-reel-dark`, `sr6-reel-390`, `sr6-single`, `sr6-single-390`; shots `out/sr-round12/sr6-*`).
 
 ## Models (AR2, 2026-10-24)
 Daniel: "we should have Nano Banana, we should have Grok image, we should have ChatGPT image. All of them should be

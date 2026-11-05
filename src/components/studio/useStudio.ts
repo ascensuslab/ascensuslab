@@ -38,7 +38,7 @@ import {
   DEFAULT_SETTINGS, MAX_PROPS, STUDIO_COPY, isOverCap, simplePromptOf, outfitSigOf, prepStepsOf, propLabelOf, readStudioParams, runBodyOf, sentSecondsOf, settingsFromPrepared, toggledVideoExtras, withProp,
   herExtrasOfNumbering, herNumberingOf, herPicksFromSlots, picksOfNumbering, picsSigOf, toggledHerPicks, withAddedPic,
   type AddedPic, type Background, type HerNumbering, type HerPicks, type OutfitChoice, type PrepPhase, type PreparedState, type Prop, type Settings, type StageRun, type StudioClip,
-  BULK_CONCURRENCY, BULK_COPY, bulkEffectiveOf, bulkHandoffOf, bulkNumberingOf, bulkOwnOf, bulkRediffOf, bulkRunSourceOf, bulkSecondsOf, bulkSimplePromptOf, bulkStateOf, bulkUseForAllOf, newBulkOf,
+  BULK_CONCURRENCY, BULK_COPY, bulkEffectiveOf, bulkHandoffOf, bulkNumberingOf, bulkOutfitOf, bulkOwnOf, bulkRediffOf, bulkRound12Of, bulkRunSourceOf, bulkSecondsOf, bulkSimplePromptOf, bulkStaleOf, bulkStateOf, newBulkOf,
   type BulkDraft, type BulkInputs, type BulkReel, type BulkRun, type ReelsSource,
 } from "@/components/studio/studioView";
 import { fetchRunOutputs } from "@/components/studio/bulk/bulkReads";
@@ -136,8 +136,12 @@ function set(f: (s: Store) => Store): void {
 function setDraft(f: (d: VideoDraft) => VideoDraft): void {
   S = { ...S, draft: f(S.draft) };
   // round 11 (SR4): in a bulk the draft is a view of it — the change goes back into the bulk (the shared inputs, or the
-  // opened reel's own)
-  if (S.bulk) S = { ...S, bulk: absorb(S.bulk, S.view, S.draft) };
+  // opened reel's own); round 12 (F4): a reel whose pictures it changed goes stale (the view re-read when one did)
+  if (S.bulk) {
+    const next = absorb(S.bulk, S.view, S.draft);
+    const bulk = withStale(S.bulk, next);
+    S = bulk === next ? { ...S, bulk } : withStage({ ...S, bulk, draft: viewDraftOf(bulk, S.view) });
+  }
   save();
   emit();
 }
@@ -199,7 +203,8 @@ function loadAny(user: string): { draft: VideoDraft | null; bulk: BulkDraft | nu
   }
   return { draft: load(user), bulk: null };
 }
-/** a stored bulk, read defensively (a reel without an id goes; the transient parts as they were saved) */
+/** a stored bulk, read defensively (a reel without an id goes; the transient parts as they were saved). Round 12 (F1):
+ *  one saved before it loses its shared outfit, background and props (each reel's own are kept — bulkRound12Of) */
 function bulkFromStored(v: unknown): BulkDraft | null {
   if (!isObj(v) || !Array.isArray(v.reels) || !isObj(v.shared) || typeof v.handoff !== "string") return null;
   const sh = v.shared as Partial<BulkInputs>;
@@ -212,17 +217,18 @@ function bulkFromStored(v: unknown): BulkDraft | null {
       id: r.id, clip: isObj(x.clip) && typeof x.clip.url === "string" ? x.clip : null, clipError: typeof x.clipError === "string" ? x.clipError : null, out: x.out === true, ticked: x.ticked === true,
       own: isObj(x.own) ? (x.own as BulkReel["own"]) : {}, prompt: typeof x.prompt === "string" ? x.prompt : "", simple: x.simple === true, prepared: isObj(x.prepared) ? (x.prepared as PreparedState) : null,
       prep: isObj(x.prep) && typeof x.prep.state === "string" ? (x.prep as PrepPhase) : { state: "idle" }, run: isObj(x.run) && typeof x.run.status === "string" ? (x.run as BulkRun) : null,
+      ...(x.stale === true ? { stale: true } : {}),
     }];
   });
   if (!reels.length) return null;
-  return {
+  return bulkRound12Of({
     ...base, handoff: v.handoff, reels, ...(typeof v.savedAt === "number" ? { savedAt: v.savedAt } : {}),
     shared: {
       ...base.shared, picks: isObj(sh.picks) ? (sh.picks as Picks) : {}, pics, herExtras: Array.isArray(sh.herExtras) ? sh.herExtras : [],
       outfit: { mode: studioOutfitModeOf(sh.outfit?.mode), byHand: sh.outfit?.byHand ?? null }, note: typeof sh.note === "string" ? sh.note : "",
       props: Array.isArray(sh.props) ? sh.props.slice(0, MAX_PROPS) : [], background: sh.background ?? null, settings: { ...base.shared.settings, ...(isObj(sh.settings) ? sh.settings : {}) },
     },
-  };
+  });
 }
 function load(user: string): VideoDraft | null {
   try {
@@ -251,7 +257,10 @@ function load(user: string): VideoDraft | null {
 // or the opened reel's own over them (its single screen — VideoMode, unchanged). Every change to the view goes back into
 // the bulk (absorb): the left pane's into the shared inputs (each reel keeps what it had of its own), a reel's into its
 // own changes (equal to the shared = as for all), its prompt, its preparation. The bulk's own actions (the clips, Prepare
-// all, Simple prompts, the runs, the poll) write the reels by index (patchReel).
+// all, Simple prompts, the runs, the poll) write the reels by index (patchReel). Round 12 (SR5, 2026-11-05 — BRIEF F1–F4):
+// the shared inputs never hold an outfit, a background or props (studioView.bulkSharedOf); a reel's row adds its own
+// (+ Outfit, + Picture, × — bulkOutfitFromLibrary …), through its view as its screen does; every change is settled by
+// studioView.bulkStaleOf (a reel whose pictures changed after its prompt was written goes stale — withStale).
 const WAN = (): StudioModel => studioModelOf("wan") ?? STUDIO_MODELS[0];
 /** the draft the page shows for the bulk's view: the shared inputs (`view` null) or reel `view`'s */
 function viewDraftOf(b: BulkDraft, view: number | null): VideoDraft {
@@ -273,15 +282,21 @@ const inputsOfDraft = (d: VideoDraft): BulkInputs => ({
  *  preparation; her switched on a reel's screen is the bulk's (she is every reel's) */
 function absorb(b: BulkDraft, view: number | null, d: VideoDraft): BulkDraft {
   const c = characterOf(d.characterId);
-  const def = defaultOutfitOf(c);
-  if (view === null) return bulkRediffOf(b, inputsOfDraft(d), c, def);
+  if (view === null) return bulkRediffOf(b, inputsOfDraft(d), c);
   let bb = b;
-  if (d.characterId !== b.shared.characterId) bb = bulkRediffOf(b, { ...b.shared, characterId: d.characterId, picks: d.picks, pics: null, herExtras: [], outfit: { mode: null, byHand: null } }, c, def);
+  if (d.characterId !== b.shared.characterId) bb = bulkRediffOf(b, { ...b.shared, characterId: d.characterId, picks: d.picks, pics: null, herExtras: [] }, c);
   const r = bb.reels[view];
   if (!r) return bb;
   const reels = bb.reels.slice();
-  reels[view] = { ...r, own: bulkOwnOf(bb.shared, inputsOfDraft(d), c, def), prompt: d.prompt, simple: !!d.simple, prepared: d.prepared, prep: d.prep, ...(d.clip ? { clip: d.clip } : {}) };
+  reels[view] = { ...r, own: bulkOwnOf(bb.shared, inputsOfDraft(d), c), prompt: d.prompt, simple: !!d.simple, prepared: d.prepared, prep: d.prep, ...(d.clip ? { clip: d.clip } : {}) };
   return { ...bb, reels };
+}
+/** round 12 (F4): one change to the bulk settled — the reels whose pictures it changed after their prompts were written go
+ *  stale and their paused prepared runs are cancelled (nothing of them was ever paid); a prompt written again clears it */
+function withStale(prev: BulkDraft, next: BulkDraft): BulkDraft {
+  const r = bulkStaleOf(prev, next, characterOf(next.shared.characterId));
+  for (const id of r.cancel) cancelQuietly(id);
+  return r.bulk;
 }
 /** the opened reel's run on the stage (VideoMode reads the session): its run as a StageRun, kept in step with the bulk */
 function stageOfReel(b: BulkDraft, i: number, prev: StageRun | undefined): StageRun | null {
@@ -306,7 +321,7 @@ function withStage(s: Store): Store {
 /** the bulk changed by its own actions: the view re-read from it, saved, drawn */
 function patchBulk(f: (b: BulkDraft) => BulkDraft): void {
   if (!S.bulk) return;
-  const bulk = f(S.bulk);
+  const bulk = withStale(S.bulk, f(S.bulk));
   S = withStage({ ...S, bulk, draft: viewDraftOf(bulk, S.view) });
   save();
   emit();
@@ -316,8 +331,9 @@ const patchReel = (i: number, f: (r: BulkReel) => BulkReel): void => patchBulk((
 function patchReelDraft(i: number, f: (d: VideoDraft) => VideoDraft): void {
   if (!S.bulk || !S.bulk.reels[i]) return;
   const d = f(viewDraftOf(S.bulk, i));
-  const bulk = absorb(S.bulk, i, d);
-  S = withStage({ ...S, bulk, draft: S.view === i ? d : viewDraftOf(bulk, S.view) });
+  const next = absorb(S.bulk, i, d);
+  const bulk = withStale(S.bulk, next);
+  S = withStage({ ...S, bulk, draft: S.view === i && bulk === next ? d : viewDraftOf(bulk, S.view) });
   save();
   emit();
 }
@@ -398,7 +414,7 @@ function fillPicks(): void {
   if (S.bulk) {
     const c = characterOf(S.bulk.shared.characterId);
     if (!c || Object.keys(S.bulk.shared.picks).length) return;
-    patchBulk((b) => bulkRediffOf(b, { ...b.shared, picks: defaultPicks(c, WAN().model) }, c, defaultOutfitOf(c)));
+    patchBulk((b) => bulkRediffOf(b, { ...b.shared, picks: defaultPicks(c, WAN().model) }, c));
     return;
   }
   const d = S.draft;
@@ -524,8 +540,9 @@ async function openFrom(id: string, why: string): Promise<void> {
 export function chooseCharacter(id: string): void {
   const c = characterOf(id);
   const m = studioModelOf(S.draft.model) ?? STUDIO_MODELS[0];
-  // round 11: switching her ticks the new one's ★ defaults (the grid reads them from the slots until a tile is clicked)
-  setDraft((x) => ({ ...x, characterId: id, picks: c ? defaultPicks(c, m.model) : {}, pics: null, outfit: { mode: null, byHand: null }, herExtras: [] }));
+  // round 11: switching her ticks the new one's ★ defaults (the grid reads them from the slots until a tile is clicked);
+  // round 12 (a bulk): the outfit is a reel's own Library picture, not hers — it stays
+  setDraft((x) => ({ ...x, characterId: id, picks: c ? defaultPicks(c, m.model) : {}, pics: null, outfit: S.bulk ? x.outfit : { mode: null, byHand: null }, herExtras: [] }));
   set((s) => ({ ...s, askCharacter: false }));
 }
 // ── round 11 (SR2): her pictures as one grid of ticks (Wan) ────────────────────────────────────────────────────────
@@ -539,12 +556,18 @@ export function wanNumberingOf(d: VideoDraft): HerNumbering {
   return herNumberingOf(characterOf(d.characterId), herPicksOf(d), { outfit: !!outfitChoiceOf(d).url, background: !!d.background, props: d.props.length });
 }
 const notAdded = () => toast({ kind: "err", title: "Not added", detail: STUDIO_COPY.refsFull });
+/** the props her extras share the 6 with: the draft's — round 12, a bulk's left pane: the most any reel in has of its own */
+const propsBesideOf = (d: VideoDraft): number => {
+  const b = S.bulk;
+  if (!b || S.view !== null) return d.props.length;
+  return b.reels.reduce((m, r, i) => (r.out ? m : Math.max(m, bulkEffectiveOf(b, i).props.length)), 0);
+};
 /** a tile clicked: out, or in while the extras and the props fit in 6 (else the toast says why) */
 export function toggleHerPicture(key: string): void {
   const d = S.draft;
   const c = characterOf(d.characterId);
   if (!c) return;
-  const r = toggledHerPicks(c, herPicksOf(d), key, d.props.length);
+  const r = toggledHerPicks(c, herPicksOf(d), key, propsBesideOf(d));
   if (r.refused) return notAdded();
   setDraft((x) => ({ ...x, pics: r.pics }));
 }
@@ -552,7 +575,7 @@ function addHerPicture(p: AddedPic): void {
   const d = S.draft;
   const c = characterOf(d.characterId);
   if (!c) return;
-  const r = withAddedPic(c, herPicksOf(d), p, d.props.length);
+  const r = withAddedPic(c, herPicksOf(d), p, propsBesideOf(d));
   if (r.refused) return notAdded();
   setDraft((x) => ({ ...x, pics: r.pics }));
 }
@@ -1125,8 +1148,8 @@ async function bringBulkClips(): Promise<void> {
     }
   });
 }
-/** a reel that can be prepared / written now (not run, not running, not preparing, its clip in) */
-const PREPARABLE = new Set(["waiting", "unprepared", "prepared", "typed"]);
+/** a reel that can be prepared / written now (not run, not running, not preparing, its clip in; round 12: or stale) */
+const PREPARABLE = new Set(["waiting", "unprepared", "prepared", "typed", "stale"]);
 const busyBulk = (b: BulkDraft): boolean => b.reels.some((r) => !r.out && (bulkStateOf(r) === "preparing" || bulkStateOf(r) === "running"));
 /** one reel's Prepare (its own inputs over the shared ones): marked now, its call returned (null = nothing to send) */
 function prepareReel(i: number, steps: boolean): (() => Promise<void>) | null {
@@ -1144,7 +1167,7 @@ function prepareReel(i: number, steps: boolean): (() => Promise<void>) | null {
 export function bulkPrepareAll(): void {
   const b = S.bulk;
   const c = characterOf(b?.shared.characterId ?? null);
-  if (!b || !c || busyBulk(b) || bulkNumberingOf(b, null, c, defaultOutfitOf(c)).noFace) return;
+  if (!b || !c || busyBulk(b) || bulkNumberingOf(b, null, c).noFace) return;
   const sends = b.reels.map((r, i) => (PREPARABLE.has(bulkStateOf(r)) ? prepareReel(i, false) : null)).filter((f): f is () => Promise<void> => !!f);
   void inLanes(sends, 3, (f) => f());
 }
@@ -1153,15 +1176,14 @@ export function bulkSimplePrompts(): void {
   const b = S.bulk;
   const c = characterOf(b?.shared.characterId ?? null);
   if (!b || !c || busyBulk(b)) return;
-  const def = defaultOutfitOf(c);
   patchBulk((x) => ({
     ...x,
     reels: x.reels.map((r, i) => {
-      if (!PREPARABLE.has(bulkStateOf(r)) || bulkNumberingOf(x, i, c, def).noFace) return r;
-      const text = bulkSimplePromptOf(x, i, { c, def });
+      if (!PREPARABLE.has(bulkStateOf(r)) || bulkNumberingOf(x, i, c).noFace) return r;
+      const text = bulkSimplePromptOf(x, i, { c });
       if (!text) return r;
       if (r.prepared && !r.prepared.cancelled) cancelQuietly(r.prepared.runId);
-      return { ...r, prompt: text, prepared: null, prep: { state: "idle" }, simple: true };
+      return { ...r, prompt: text, prepared: null, prep: { state: "idle" }, simple: true, stale: false };
     }),
   }));
 }
@@ -1170,12 +1192,71 @@ export const bulkTick = (i: number): void => patchReel(i, (r) => ({ ...r, ticked
 export const bulkTickAll = (idx: readonly number[]): void => patchBulk((b) => ({ ...b, reels: b.reels.map((r, i) => ({ ...r, ticked: idx.includes(i) })) }));
 /** × Leave this reel out / Put back (its paused prepared run is kept until it runs, Start over or Prepare all again) */
 export const bulkSetOut = (i: number, out: boolean): void => patchReel(i, (r) => ({ ...r, out, ticked: false }));
-/** §6 `Use them for all 7`: the opened reel's own changes become every reel's */
-export function bulkUseForAll(): void {
-  const v = S.view;
-  if (!S.bulk || v === null) return;
+// ── round 12 (SR5 — CHANGES §2.3, §2.4; BRIEF F3): a reel's own pictures, on its row ─────────────────────────────────
+// `+ Outfit` / `+ Picture` / × patch THAT reel (never the view on screen): through its view, as its own screen does
+// (patchReelDraft → absorb — its own over the shared — then bulkStaleOf). The Library sheet is the single screen's; Upload
+// is the sheet's own. Hidden (and refused here) while the reel prepares, runs or has run, and on a left-out reel.
+const EDITABLE_OFF = new Set(["out", "preparing", "running", "done"]);
+/** the reel the Library was opened for, found again when it answers (the same bulk; by its id) */
+function reelAt(at: { handoff: string; id: string; i: number }): number {
+  const b = S.bulk;
+  if (!b || b.handoff !== at.handoff) return -1;
+  const i = b.reels[at.i]?.id === at.id ? at.i : b.reels.findIndex((r) => r.id === at.id);
+  return i >= 0 && !EDITABLE_OFF.has(bulkStateOf(b.reels[i])) ? i : -1;
+}
+function editableAt(i: number): { handoff: string; id: string; i: number } | null {
+  const r = S.bulk?.reels[i];
+  return S.bulk && r && !EDITABLE_OFF.has(bulkStateOf(r)) ? { handoff: S.bulk.handoff, id: r.id, i } : null;
+}
+const patchReelAt = (at: { handoff: string; id: string; i: number }, f: (d: VideoDraft) => VideoDraft): void => {
+  const i = reelAt(at);
+  if (i >= 0) patchReelDraft(i, f);
+};
+/** `+ Outfit` → the Library on its outfits, for her: the pick is this reel's outfit; None = no outfit picture */
+export function bulkOutfitFromLibrary(i: number): void {
+  const at = editableAt(i);
+  if (!at || !S.bulk) return;
   const c = characterOf(S.bulk.shared.characterId);
-  patchBulk((b) => bulkUseForAllOf(b, v, c, defaultOutfitOf(c)));
+  openLibrary({
+    for: c?.name ?? STUDIO_COPY.outfit,
+    folder: "outfits",
+    current: bulkOutfitOf(bulkEffectiveOf(S.bulk, i).outfit)?.id ?? null,
+    onPick: (item) => patchReelAt(at, (d) => ({ ...d, outfit: item ? { mode: "pick", byHand: { id: item.id, url: item.url, name: displayNameOf(item) } } : { mode: "none", byHand: null } })),
+  });
+}
+/** `+ Picture` → the Library over everything: a background (while the reel has none) is its background; anything else a
+ *  prop by URL, labelled with its name (in the room the 6 leave — her extras and its props) */
+export function bulkPictureFromLibrary(i: number): void {
+  const at = editableAt(i);
+  if (!at) return;
+  openLibrary({
+    for: BULK_COPY.pictureFor,
+    current: null,
+    none: false,
+    onPick: (item) => {
+      if (!item) return;
+      const name = displayNameOf(item);
+      patchReelAt(at, (d) =>
+        item.kind === "background" && !d.background
+          ? { ...d, background: { id: item.id, url: item.url, name } }
+          : { ...d, props: withProp(d.props, { url: item.url, label: propLabelOf(name), name }, extrasCountOf(d)) },
+      );
+    },
+  });
+}
+/** × on its outfit: no outfit picture for this reel */
+export function bulkRemoveOutfit(i: number): void {
+  const at = editableAt(i);
+  if (at) patchReelAt(at, (d) => ({ ...d, outfit: { mode: "none", byHand: null } }));
+}
+/** × on one of its other pictures (`bg`, `prop:<k>` — studioView.bulkRefGroupsOf's keys) */
+export function bulkRemovePicture(i: number, key: string): void {
+  const at = editableAt(i);
+  if (!at) return;
+  if (key === "outfit") return bulkRemoveOutfit(i);
+  if (key === "bg") return patchReelAt(at, (d) => ({ ...d, background: null }));
+  const k = /^prop:(\d+)$/.exec(key);
+  if (k) patchReelAt(at, (d) => ({ ...d, props: d.props.filter((_, j) => j !== Number(k[1])) }));
 }
 /** the clip a reel's run sends: the trimmed copy its preparation measured, else its clip — trimmed first on the server
  *  when over 14 s (/api/video/trim, a copy; Measure refuses a longer clip) */
@@ -1204,19 +1285,19 @@ export async function bulkRunOne(i: number): Promise<void> {
   const c = characterOf(b?.shared.characterId ?? null);
   if (!b || !r || !c || r.out || !r.clip || !r.prompt.trim()) return;
   const st = bulkStateOf(r);
-  if (st !== "prepared" && st !== "typed" && st !== "failed") return;
-  const def = defaultOutfitOf(c);
-  if (bulkNumberingOf(b, i, c, def).noFace) return;
+  // round 12 (F4): a stale reel is never run from the table (▶ hidden); on its own screen its prompt is read as it goes
+  if (st !== "prepared" && st !== "typed" && st !== "failed" && !(st === "stale" && S.view === i)) return;
+  if (bulkNumberingOf(b, i, c).noFace) return;
   const id = uuid();
   patchReel(i, (x) => ({ ...x, ticked: false, run: runningRun({ runId: id, batchId: null, item: null, alone: true }) }));
   try {
     const clip = await reelClipFor(r);
     const cur = S.bulk;
     if (!cur || cur.handoff !== b.handoff) return;
-    const { ref, body } = runBodyOf(bulkRunSourceOf(cur, i, { c, def, clip }), id);
+    const { ref, body } = runBodyOf(bulkRunSourceOf(cur, i, { c, clip }), id);
     await runWorkflow(ref, body);
   } catch (e) {
-    if (S.bulk?.handoff === b.handoff) patchReel(i, (x) => (x.run?.runId === id ? { ...x, run: r.run } : x));
+    if (S.bulk?.handoff === b.handoff) patchReel(i, (x) => (x.run?.runId === id ? { ...x, run: r.run, ...(r.stale ? { stale: true } : {}) } : x));
     set((s) => ({ ...s, session: s.session.filter((x) => x.runId !== id) }));
     toast({ kind: "err", title: "Not sent", detail: e instanceof Error ? e.message : String(e) });
     return;
@@ -1233,12 +1314,11 @@ export async function bulkRunBatch(idx: readonly number[], alone: boolean): Prom
   const b = S.bulk;
   const c = characterOf(b?.shared.characterId ?? null);
   if (!b || !c) return;
-  const def = defaultOutfitOf(c);
   const go = idx.filter((i) => {
     const r = b.reels[i];
     if (!r || r.out || !r.clip || r.run) return false;
     const st = bulkStateOf(r);
-    return (st === "prepared" || st === "typed") && !bulkNumberingOf(b, i, c, def).noFace;
+    return (st === "prepared" || st === "typed") && !bulkNumberingOf(b, i, c).noFace;
   });
   if (!go.length) return;
   const batch = uuid();
@@ -1247,7 +1327,7 @@ export async function bulkRunBatch(idx: readonly number[], alone: boolean): Prom
     const clips = await inLanes(go, 3, (i) => reelClipFor(b.reels[i]));
     const cur = S.bulk;
     if (!cur || cur.handoff !== b.handoff) return;
-    const items = go.map((i, k) => runBodyOf(bulkRunSourceOf(cur, i, { c, def, clip: clips[k] }), batch).body.inputs);
+    const items = go.map((i, k) => runBodyOf(bulkRunSourceOf(cur, i, { c, clip: clips[k] }), batch).body.inputs);
     await runWorkflow(WAN().workflow, { items, concurrency: BULK_CONCURRENCY, characterId: c.id, note: BULK_COPY.runNote(go.length), id: batch });
   } catch (e) {
     if (S.bulk?.handoff === b.handoff) patchBulk((x) => ({ ...x, reels: x.reels.map((r) => (r.run?.batchId === batch ? { ...r, run: null } : r)) }));
