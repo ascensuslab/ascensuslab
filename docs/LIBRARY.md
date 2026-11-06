@@ -242,7 +242,10 @@ to… / Default for… / ★ / Manage parts above (they stay as history).
     Remove / Remove from), its menu above it; the tab bar hides. Tag as, Rename and Add to… keep the mode; Move to and a drop leave it
     (the set went somewhere).
   - **The drag**: a selected tile dragged onto any of her folder rows carries the whole selection (one link POST at the row's path);
-    the drop leaves the mode and toasts "2 pictures added to Anna Lush · Clean".
+    the drop leaves the mode and toasts "2 pictures added to Anna Lush · Clean". LB6b: a drag that carries more than one picture shows
+    a small stack under the cursor — the dragged tile's thumbnail in front, up to two more of the selection behind it, the count of the
+    whole selection on a badge (`libraryModel.dragStackOf` → `LibraryBody.dragGhostOf` → `setDragImage`); one picture keeps the
+    browser's own ghost.
   - Manage is gone from the page and her section (the button, the sub-header's `{n} selected` line, the phone's bottom bar).
   `trending.css` styles the bar; her character page loads it with the section (the page does not import it).
 

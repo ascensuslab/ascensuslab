@@ -63,6 +63,9 @@
 // column and its readers outside the Library stay, dormant). addToRow has no `locked` row any more (every row is a toggle). Add to… is
 // the phone's only (the desktop drags onto her rows). The page's Select mode (Trending's, VT2): selectSetOf / selectAllOf — the set
 // bar's counts; the hover box's and the verbs' words (tooltips: the full words with the count).
+// LB6b (2026-11-06 — opus5-changes/2026-11-06-library-drag-ghost-lb6b/BRIEF.md; Daniel: "when the select is open and multiple items are
+// selected it should indicate that you're holding multiple items with the drag and drop"): dragStackOf — the drag image's thumbnails
+// and count.
 
 import {
   LIBRARY_TOP,
@@ -82,6 +85,7 @@ import {
   type WardrobeKind,
 } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
+import { thumbUrl } from "@/lib/thumb";
 import { savedOnDate } from "@/lib/team";
 import { FOLDER_FIXED, LINKS_NOT_SET_UP, PATHS_NOT_SET_UP, type WardrobeUse } from "@/lib/wardrobe";
 
@@ -572,6 +576,25 @@ export function selectSetOf(selected: ReadonlySet<string>, shown: readonly Pick<
 }
 /** Select all: the view's pictures join the set (the hidden ones stay picked — Trending's selectAllOf). */
 export const selectAllOf = (selected: ReadonlySet<string>, shown: readonly Pick<WardrobeItem, "id">[]): Set<string> => new Set([...selected, ...shown.map((it) => it.id)]);
+
+// ── LB6b: the drag image of a drag that carries more than one picture (LibraryBody dragGhostOf draws it) ────────────────────
+
+/** What the stack under the cursor shows: `thumbs` — up to three of the dragged pictures' thumbnails (the tiles' own
+ *  thumbUrl(url, 200): the grid has them loaded), the dragged tile's (`frontId`) first, then the selection's in its order (the
+ *  order picked) — ids the Library does not hold are skipped; `count` — the whole selection the drag carries (7 even though
+ *  three thumbnails show). One picture → the browser's own ghost (the caller asks only when it carries more). */
+export type DragStack = { thumbs: string[]; count: number };
+export function dragStackOf(ids: readonly string[], items: readonly Pick<WardrobeItem, "id" | "url">[], frontId: string): DragStack {
+  const carried = [...new Set(ids)];
+  const order = carried.includes(frontId) ? [frontId, ...carried.filter((x) => x !== frontId)] : carried;
+  const thumbs: string[] = [];
+  for (const id of order) {
+    const it = items.find((x) => x.id === id);
+    if (it) thumbs.push(thumbUrl(it.url, 200));
+    if (thumbs.length === 3) break;
+  }
+  return { thumbs, count: carried.length };
+}
 
 // ── LB2: "Used in" ────────────────────────────────────────────────────────────────────────────────────────────────────
 

@@ -69,6 +69,10 @@
 //       (E) the bar's menus; (F) the phone's mode (the summary, the bar, Add to…); (G) the model (selectSetOf · selectAllOf · the
 //       words); (H) the wiring (the hold on the phone only, the drop / Move to / Esc leave the mode, the frames used, the window
 //       without `select`).
+//   LB6b (2026-11-06 — opus5-changes/2026-11-06-library-drag-ghost-lb6b/BRIEF.md): NEW (I) the drag image of a drag carrying more than
+//       one picture — dragStackOf (1 / 3 / 7 pictures: the front first, ≤ 3 thumbnails = the tiles' own thumbUrl(url, 200), the count of
+//       the whole selection), the wiring (only past one picture; setDragImage(ghost, 48, 85); removed on the next frame) and library.css'
+//       .lib-drag-ghost (off-screen, never display:none). Nothing else repinned. The DOM builder (dragGhostOf) is the harness's.
 //        npm run library:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -84,6 +88,7 @@ import {
   characterFolderOf,
   characterIdOf,
   characterPictures,
+  dragStackOf,
   folderChoices,
   folderLabel,
   folderPathLabels,
@@ -146,6 +151,8 @@ import {
   type WardrobeUse,
 } from "@/lib/wardrobe";
 import { soloSeed, type TeamSeed } from "@/lib/team";
+import { thumbUrl } from "@/lib/thumb";
+import { BRAND } from "@/lib/brand";
 import { TeamProvider } from "@/lib/useTeam";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -1127,6 +1134,47 @@ const actsOf = (x: string) => [...between(x, '<div class="acts">', '</div></div>
     /@media \(hover:hover\)\{\.libp-root \.lib-tile:hover \.box\.hov\{opacity:1\}\}/.test(css), /@media \(hover:none\)\{\.libp-root \.lib-tile \.box\.hov\{display:none\}\}/.test(css),
     /\.libp-root\.phone \.lib-tile \.box\{left:6px;top:6px;width:24px;height:24px;border-radius:5px\}/.test(css), /\.lib-tile \.star\{/.test(css),
   ], [true, true, true, true, true, true, false]);
+}
+
+// (I) NEW (LB6b) — the drag image of a drag carrying MORE than one picture: a small stack (the dragged tile's thumbnail in front, two more
+// of the selection behind) and the count of the whole selection; one picture keeps the browser's own ghost
+{
+  const t = (x: WardrobeItem) => thumbUrl(x.url, 200);
+  const P = PICTURES.map(byId);
+  check("(I) dragStackOf — one picture: its thumbnail, count 1 (the caller asks only past one: the browser's own ghost)", dragStackOf([P[0].id], all, P[0].id), { thumbs: [t(P[0])], count: 1 });
+  check("(I) dragStackOf — 3 picked, the middle one dragged: it in front, then the others in the selection's order; count 3", dragStackOf([P[0].id, P[1].id, P[2].id], all, P[1].id), {
+    thumbs: [t(P[1]), t(P[0]), t(P[2])], count: 3,
+  });
+  check("(I) dragStackOf — 7 picked, the fifth dragged: three thumbnails (it, then the first two others), the count of the whole selection (7)", dragStackOf(P.slice(0, 7).map((x) => x.id), all, P[4].id), {
+    thumbs: [t(P[4]), t(P[0]), t(P[1])], count: 7,
+  });
+  check("(I) dragStackOf — an id the Library does not hold is skipped (still carried: counted), a repeated id counted once", dragStackOf([P[0].id, "00000000-0000-4000-8000-0000000000ff", P[0].id, P[2].id], all, P[2].id), {
+    thumbs: [t(P[2]), t(P[0])], count: 3,
+  });
+  const own = { id: "own", url: `${BRAND.storageUrl}/wardrobe/u/outfit/a.jpg` };
+  check("(I) the thumbnails are the tiles' own: thumbUrl(url, 200) on the storage host (the 200 variant), the same src the page's tiles draw", [
+    dragStackOf([own.id, P[0].id], [own, ...all], own.id).thumbs[0], count(pg, `src="${t(P[0])}"`) === 1, count(pg, `src="${t(P[3])}"`) === 1,
+  ], [`${BRAND.storageUrl}/cdn-cgi/image/width=200,quality=78,format=auto/wardrobe/u/outfit/a.jpg`, true, true]);
+  const bodySrc = readFileSync(new URL("../src/components/library/LibraryBody.tsx", import.meta.url), "utf8");
+  const ghostSrc = bodySrc.split("export function dragGhostOf")[1]?.split("\n}\n")[0] ?? "";
+  const dragSrc = bodySrc.split("const dragTile = ")[1]?.split("\n  };\n")[0] ?? "";
+  check("(I) the wiring: the drag still carries the selection (LB6); past one picture the ghost is built, appended, handed to setDragImage(ghost, 48, 85) and removed on the next frame; no state", [
+    /const ids = selecting && sel\.has\(id\) \? \[\.\.\.sel\] : \[id\];/.test(dragSrc),
+    /if \(ids\.length > 1\) \{\s*const ghost = dragGhostOf\(dragStackOf\(ids, items, id\)\);\s*document\.body\.appendChild\(ghost\);\s*e\.dataTransfer\.setDragImage\(ghost, 48, 85\);\s*requestAnimationFrame\(\(\) => ghost\.remove\(\)\);\s*\}/.test(dragSrc),
+    /\bset[A-Z]\w*\(/.test(dragSrc.replace(/setData|setDragImage/g, "")), /use(State|Effect|Ref)\b/.test(ghostSrc),
+  ], [true, true, false, false]);
+  check("(I) the builder: the ghost .lib-drag-ghost (aria-hidden), one .t per thumbnail (--i its place, back to front) with the picture, the .n badge = the count", [
+    /ghost\.className = "lib-drag-ghost";/.test(ghostSrc), /ghost\.setAttribute\("aria-hidden", "true"\);/.test(ghostSrc), /for \(let i = stack\.thumbs\.length - 1; i >= 0; i--\)/.test(ghostSrc),
+    /t\.className = "t";\s*t\.style\.setProperty\("--i", String\(i\)\);/.test(ghostSrc), /img\.src = stack\.thumbs\[i\];/.test(ghostSrc), /n\.className = "n";\s*n\.textContent = stack\.count\.toLocaleString\("en-US"\);/.test(ghostSrc),
+  ], [true, true, true, true, true, true]);
+  const css = cssOf("src/components/library/library.css");
+  const ghostCss = css.slice(css.indexOf(".lib-drag-ghost{"));
+  check("(I) library.css: off-screen and painted (fixed at top:-1000px, never display:none); 96 × 171 thumbs (9:16 — the desktop tiles' shape), radius 6, the hairline edge + the tiles' lift, 6 px right / up a place; the badge 20 px round, 11/600 tabular, ink on --m-solid", [
+    /\.lib-drag-ghost\{position:fixed;left:0;top:-1000px;width:128px;height:211px;pointer-events:none;/.test(css), /display:\s*none|visibility:\s*hidden|opacity:\s*0/.test(ghostCss),
+    /\.lib-drag-ghost \.t\{position:absolute;left:calc\(8px \+ var\(--i\) \* 6px\);top:calc\(22px - var\(--i\) \* 6px\);width:96px;height:171px;box-sizing:border-box;border-radius:6px;overflow:hidden;background:#fff;\s*box-shadow:0 0 0 1px var\(--m-edge-2\),var\(--m-lift\)\}/.test(css),
+    /\.lib-drag-ghost \.t img\{display:block;width:100%;height:100%;object-fit:contain\}/.test(css),
+    /\.lib-drag-ghost \.n\{[^}]*min-width:20px;height:20px;[^}]*border-radius:10px;[^}]*background:var\(--m-solid\);color:var\(--m-ink\);[^}]*font-size:11px;font-weight:600;[^}]*font-variant-numeric:tabular-nums/.test(css),
+  ], [true, false, true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

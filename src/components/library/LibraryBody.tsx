@@ -52,6 +52,10 @@
 // the bar's Done leave it. The set bar itself is LibrarySelect.tsx (the frames draw it); the body hands it the set, the live rule and
 // the verbs (Rename · Tag as / Move to · Add to… — the phone's only — · Remove / Remove from <name>). A selected tile dragged onto one
 // of her rows carries the whole selection; the drop leaves the mode. Move to and Remove from leave it too (the set left the view).
+// LB6b (2026-11-06 — opus5-changes/2026-11-06-library-drag-ghost-lb6b/BRIEF.md; docs/LIBRARY.md "Cuts and Select (LB6)"): a drag that
+// carries MORE than one picture shows a small stack under the cursor (dragGhostOf over libraryModel.dragStackOf — the dragged tile's
+// thumbnail in front, two more of the selection behind, the count of the whole selection on a badge) through setDragImage; one picture
+// keeps the browser's own ghost. The ghost is plain DOM built on dragstart and removed on the next frame — no state, no re-render.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Dialog";
@@ -90,6 +94,7 @@ import {
   LIB_COPY,
   addToRow,
   characterIdOf,
+  dragStackOf,
   folderChoices,
   headingOf,
   isCurrent,
@@ -111,6 +116,7 @@ import {
   uploadTargetOf,
   viewPictures,
   viewWords,
+  type DragStack,
   type FolderChoice,
   type LibCharacter,
   type LibFolder,
@@ -193,6 +199,34 @@ export const Ic = {
 /** LB3: what a tile dragged onto a character's row carries (the picture ids, one a line). Never "Files": the page's file
  *  overlay reacts to files only. */
 export const LIB_DRAG_TYPE = "text/x-wardrobe-items";
+
+/** LB6b: the drag image of a drag carrying more than one picture — library.css .lib-drag-ghost: the thumbnails stacked (`--i` = a
+ *  thumb's place, 0 = the front; appended back to front so the front paints on top; `--k` = the top one's place, where the badge
+ *  sits) and the count of the whole selection on the badge. The caller appends it to the body (off-screen, painted — the browser
+ *  snapshots it in setDragImage's wake) and removes it on the next frame. */
+export function dragGhostOf(stack: DragStack): HTMLDivElement {
+  const ghost = document.createElement("div");
+  ghost.className = "lib-drag-ghost";
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.style.setProperty("--k", String(Math.max(0, stack.thumbs.length - 1)));
+  for (let i = stack.thumbs.length - 1; i >= 0; i--) {
+    const t = document.createElement("div");
+    t.className = "t";
+    t.style.setProperty("--i", String(i));
+    const img = document.createElement("img");
+    img.alt = "";
+    img.decoding = "sync";
+    img.draggable = false;
+    img.src = stack.thumbs[i];
+    t.appendChild(img);
+    ghost.appendChild(t);
+  }
+  const n = document.createElement("span");
+  n.className = "n";
+  n.textContent = stack.count.toLocaleString("en-US");
+  ghost.appendChild(n);
+  return ghost;
+}
 
 /** LB3: one picture of an upload — the file and its object URL (the tile's preview; its size is read from it). */
 export type UploadEntry = { file: File; preview: string };
@@ -597,6 +631,13 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     dragIds.current = ids;
     e.dataTransfer.setData(LIB_DRAG_TYPE, ids.join("\n"));
     e.dataTransfer.effectAllowed = "copy";
+    // LB6b: more than one picture → the stack under the cursor (the grab point near its centre); one keeps the browser's own ghost
+    if (ids.length > 1) {
+      const ghost = dragGhostOf(dragStackOf(ids, items, id));
+      document.body.appendChild(ghost);
+      e.dataTransfer.setDragImage(ghost, 48, 85);
+      requestAnimationFrame(() => ghost.remove());
+    }
   };
   const dragTiles = page && !phone;
   /** LB3: a character's folder row as a drop target for dragged tiles (a hover state while one is over it); LB5: any of hers */

@@ -44,3 +44,21 @@ harness (`opus5-changes/2026-11-06-library-cuts-lb6/scratch/harness/` — the pa
 headless Chrome over CDP) passed 40/40 with 0 console errors at 1440 light + dark and 390 (`design/showcase/out/lb6/harness-*.png`).
 
 **Migration?** No.
+
+**LB6b — the drag ghost shows the whole selection** (2026-11-06, after LB6 went live at 1c8cae8; Fable's brief
+`opus5-changes/2026-11-06-library-drag-ghost-lb6b/BRIEF.md`; one Opus agent). Daniel: "when the select is open and multiple items are
+selected it should indicate that you're holding multiple items with the drag and drop, like the mouse that's holding the items should
+show multiple items, not just one." A drag that carries MORE than one picture now hands the browser a custom drag image: a small stack —
+the dragged tile's thumbnail in front, up to two more of the selection behind it (6 px right and 6 px up a place), 96 × 171 (9:16 — the desktop tiles' shape; the brief said 3:4, Fable corrected it), radius 6, the
+hairline edge and the tiles' lift — with the count of the whole selection on a 20 px badge over its top-right corner (7 even though three
+thumbnails show). `libraryModel.dragStackOf(ids, items, frontId)` decides it (≤ 3 URLs — the tiles' own `thumbUrl(url, 200)`, the front
+first — and the count); `LibraryBody.dragGhostOf` builds the element on dragstart, off-screen but painted, `setDragImage(ghost, 48, 85)`,
+removed on the next frame — no state, no re-render; `library.css` `.lib-drag-ghost` (the tokens; the badge is ink on `--m-solid`, not
+`--m-glass-3`: a drag image is a bitmap with no backdrop, and dark's 22 % glass would leave white ink on a white picture). One picture keeps
+the browser's own ghost; the drop, the toast, the mode, the phone and the pick window are unchanged. Golden: `library:ui` NEW (I) — 8 checks
+(dragStackOf at 1 / 3 / 7 pictures + a stale id, the tiles' URLs, the wiring, the builder, the CSS), nothing repinned. Gates (agent): tsc 0 ·
+lint 0 errors (27 old warnings) · library:ui 162/162 (was 154) · characters:ui 126/126 · wan 7/7. The proof: LB6's offline harness (a copy,
+`opus5-changes/2026-11-06-library-drag-ghost-lb6b/scratch/harness/`; `setDragImage` monkey-patched in the page) — 3 picked → 3 thumbnails +
+the badge 3, 7 picked → 3 + 7, one picture (outside the mode, one picked, an unpicked tile in the mode) → not called, the element gone after
+a frame, a trusted Chrome drag (CDP drag interception) the same; LB6's 40 checks still green — 56/56, 0 console errors; the ghost at 1440
+light + dark in `design/showcase/out/lb6b/`. No SQL, no paid call.
