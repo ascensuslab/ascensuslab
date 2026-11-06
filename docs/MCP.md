@@ -77,12 +77,16 @@ these, and in characters make sure we can edit everything." `src/lib/mcp/tools/m
   `wardrobe_move {ids ≤ 100, folder}` (each in its own tab, last there in the order given), `wardrobe_delete {ids, confirm: true}`
   (answers the characters that lost their default outfit).
 - **characters**: `character_create {name, gender, notes?, extra?, settings?}`, `character_update {id, name?, gender?, notes?,
-  extra?, settings? (replaces the whole object), default_outfit_id?, avatar_url?}`, `character_delete {id, confirm: true}`,
+  extra?, settings? (replaces the whole object), default_outfit_id?, avatar_url?, lora?}`, `character_delete {id, confirm: true}`,
   `character_asset_add {character_id, role: face|body|expressions|extra, url, name?, make_default?, for_use?, label?}` (EX1, 2026-10-25: an
   `extra` = any other picture of hers — `label` required, never the ★; "the extras migration is not applied yet" before phase-bp) (records a picture already on
   storage — uploads nothing; presign_upload or a url the agent has), `character_asset_update {id, is_default?: true, sort?, for_use?, label?}` (E2),
   `character_asset_delete {id, confirm: true}` (a removed ★ passes to the next by sort = `promoted`; the last face → `has_face`
   false + a warning).
+  K2 (2026-11-06, phase-cf): `character_update.lora {name, strength? 0–2 = 1, trigger? = the LoRA's own} | null` — her Krea 2 LoRA by
+  name, one of the worker image's baked set (`src/lib/krea2Loras.ts`: anna_lush · katzu · aria · elena; any other → "That LoRA is not
+  in the image."), null clears it; an OWNER's token only (a member's → "Only an owner sets a character's LoRA."); `list_characters`
+  shows `lora` (null = Krea 2 is not offered for her).
 - **Same cores as the routes**: the PATCH / DELETE logic of `/api/wardrobe`, `/api/characters`, `/api/characters/assets` was
   EXTRACTED into `wardrobeServer.ts` (`updateWardrobeItem`, `readRenameFolder` + `renameWardrobeFolder`, `deleteWardrobeItem`,
   `nextWardrobeSort`, the body readers) and `charactersServer.ts` (`readCharacterFields`, `createCharacter`, `updateCharacter`,

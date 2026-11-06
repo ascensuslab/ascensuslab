@@ -13,7 +13,7 @@ import {
 } from "@/lib/charactersServer";
 import { isOwnStorageUrl } from "@/lib/media";
 import { isUnderStoragePrefix } from "@/lib/storagePath";
-import { actorOf } from "@/lib/team";
+import { TEAM_COPY, actorOf, isMemberActor } from "@/lib/team";
 
 // Characters (docs/CHARACTERS_BULK_WAN.md §4 + "Wardrobe (2026-09-25b)") — a name, a gender,
 // default notes / extra instruction / video settings, a default outfit (a wardrobe item) and
@@ -21,7 +21,7 @@ import { actorOf } from "@/lib/team";
 //   GET                                               → { characters: CharacterWithAssets[] } (own, newest
 //                                                        first; each with its default_outfit embedded)
 //   POST   { name, gender, notes?, extra?, settings? } → { character }
-//   PATCH  { id, name?, gender?, notes?, extra?, settings?, default_outfit_id?, avatar_url?, agency_names? } → { character }
+//   PATCH  { id, name?, gender?, notes?, extra?, settings?, default_outfit_id?, avatar_url?, agency_names?, lora? } → { character }
 //          (agency_names, U5 / phase-aq: the whole list; a name another of the user's characters carries → 400
 //          "<name> is on <character>: remove it there first.")
 //          (updated_at = now(); default_outfit_id: one of the user's wardrobe OUTFITS, null clears it;
@@ -39,6 +39,10 @@ import { actorOf } from "@/lib/team";
 // characters.default_outfit_id). The cores (readCharacterFields, createCharacter, updateCharacter,
 // deleteCharacter) live in src/lib/charactersServer.ts (2026-10-03 — the MCP manage tools run the same
 // code); this route keeps the HTTP answers and the thumbnail's character-folder rule.
+// K2 (2026-11-06, phase-cf — src/lib/krea2Loras.ts): PATCH { lora: { name, strength?, trigger? } | null } — her Krea 2 LoRA by
+// name (one of the image's baked set; "That LoRA is not in the image." → 400), null clears it; OWNERS ONLY (the keys' rule): a
+// MEMBER sending `lora` → 403 { error: "Only an owner sets a character's LoRA." } before anything is read or written. 500
+// {error:"run supabase/phase-cf-character-lora.sql"} for a `lora` write while the columns are missing (the reads work without).
 
 const NOT_FOUND = { error: "character not found" };
 const NOT_HERS = "The thumbnail must be uploaded for this character first (its file belongs under the character's folder).";
@@ -78,6 +82,8 @@ export async function PATCH(req: NextRequest) {
   if (!user) return refusal;
   const body = await req.json().catch(() => null);
   if (!isObj(body)) return bad("The request has no character.");
+  // K2: her LoRA is an owner's to set (the keys' rule — team.ts isMemberActor); nothing else in the body is read for a member's `lora`
+  if (body.lora !== undefined && isMemberActor(user)) return NextResponse.json({ error: TEAM_COPY.loraOwnerOnly }, { status: 403 });
   const id = readUuid(body.id);
   if (!id) return NextResponse.json(NOT_FOUND, { status: 404 });
   const fields = readCharacterFields(body, false);

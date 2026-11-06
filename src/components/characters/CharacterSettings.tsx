@@ -16,6 +16,11 @@
 // LB6 (2026-11-06 — opus5-changes/2026-11-06-library-cuts-lb6/BRIEF.md; Daniel: "I don't know what Default is. We need to remove the
 // default … function"): the Default outfit row (the Library pick, its clear, the PATCH of default_outfit_id) is gone, nothing in its
 // place; the column and its readers outside this sheet (the Studio, the routes, the MCP) stay — dormant (docs/TO_IMPLEMENT.md).
+// K2 (2026-11-06 — opus5-changes/2026-11-06-krea2/k2-lora/BRIEF.md; Daniel: "only the character LoRAs that are available"): ONE row
+// "LoRA" under Gender — her Krea 2 LoRA by name (src/lib/krea2Loras.ts — the worker image's baked set): a select over None + the
+// names (saves on change; a new pick takes that LoRA's own trigger), then — once one is picked — a small strength (placeholder 1)
+// and a small trigger word (placeholder = the LoRA's) that save on blur. A refusal toasts (the page's idiom). No explainer line
+// (SR6). OWNERS only (the keys' rule — useTeam().role): a member sees the row read-only when one is set, nothing when none.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -30,7 +35,10 @@ import {
   type CharacterWithAssets,
 } from "@/lib/characters";
 import { BODY_DEFAULTS, BODY_SIZE_MODES, BODY_SWITCHES, BODY_WORDS_UI, bodySizesOf, type BodyLook } from "@/lib/bodyLook";
+import { KREA2_LORAS, KREA2_LORA_WORDS, krea2LoraOf } from "@/lib/krea2Loras";
+import { TEAM_COPY } from "@/lib/team";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { useTeam } from "@/lib/useTeam";
 import { uploadFile } from "@/lib/uploadClient";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
 import { WAN_SCALES, type WanGender, type WanRatio, type WanResolution } from "@/lib/wan/types";
@@ -45,6 +53,11 @@ export const SET_COPY = {
   thumbnailHint: "Shown on cards and in the bar. Not a reference — Wan never sees it.",
   thumbnailClear: "Back to the face picture",
   gender: "Gender",
+  lora: "LoRA",
+  loraNone: "None",
+  loraStrength: "LoRA strength",
+  loraTrigger: "trigger word",
+  loraRefused: "The LoRA could not be saved",
   defaults: (pos: string) => `Defaults for ${pos} videos`,
   notes: "Notes",
   notesSub: "read by Gemini",
@@ -102,13 +115,18 @@ export default function CharacterSettings({ c, onSaved, onClose }: {
   const chain = useRef<Promise<void>>(Promise.resolve());
   const [save, setSave] = useState<{ saving: number; error: string | null; at: string | null }>({ saving: 0, error: null, at: null });
   const [avatarUp, setAvatarUp] = useState<string | null>(null);
+  // K2: her LoRA's strength / trigger while typed (null = the stored value shown); an owner only edits the row
+  const [strengthDraft, setStrengthDraft] = useState<string | null>(null);
+  const [triggerDraft, setTriggerDraft] = useState<string | null>(null);
+  const member = useTeam().role === "member";
   const panel = useRef<HTMLDivElement>(null);
   const putDraft = (d: Defaults | null) => {
     draftRef.current = d;
     setDraftState(d);
   };
 
-  async function patch(p: CharacterPatch): Promise<boolean> {
+  /** `refusedTitle` (K2's LoRA row): a refusal toasts under that title (the page's idiom) instead of sitting in the save line */
+  async function patch(p: CharacterPatch, refusedTitle?: string): Promise<boolean> {
     const cur = cRef.current;
     setSave((s) => ({ ...s, saving: s.saving + 1 }));
     try {
@@ -117,7 +135,8 @@ export default function CharacterSettings({ c, onSaved, onClose }: {
       return true;
     } catch (e) {
       const error = errText(e);
-      setSave((s) => ({ ...s, saving: s.saving - 1, error }));
+      setSave((s) => ({ ...s, saving: s.saving - 1, error: refusedTitle ? s.error : error }));
+      if (refusedTitle) toast({ title: refusedTitle, detail: error });
       return false;
     }
   }
@@ -191,6 +210,38 @@ export default function CharacterSettings({ c, onSaved, onClose }: {
     await patch({ name });
   }
 
+  // K2: her LoRA — a pick saves at once (its own trigger; the strength kept), None clears all three; strength / trigger on blur
+  async function pickLora(name: string) {
+    const cur = cRef.current;
+    if (name === (cur.lora_name ?? "")) return;
+    setStrengthDraft(null);
+    setTriggerDraft(null);
+    await patch({ lora: name ? { name, strength: cur.lora_strength } : null }, SET_COPY.loraRefused);
+  }
+  async function saveStrength() {
+    if (strengthDraft === null) return;
+    const t = strengthDraft.trim().replace(",", ".");
+    setStrengthDraft(null);
+    const cur = cRef.current;
+    if (!cur.lora_name) return;
+    const strength = t ? Number(t) : null;
+    if (strength !== null && !Number.isFinite(strength)) {
+      toast({ title: SET_COPY.loraRefused, detail: KREA2_LORA_WORDS.badStrength });
+      return;
+    }
+    if ((strength ?? 1) === (cur.lora_strength ?? 1)) return; // unchanged (blank = 1)
+    await patch({ lora: { name: cur.lora_name, strength, trigger: cur.lora_trigger } }, SET_COPY.loraRefused);
+  }
+  async function saveTrigger() {
+    if (triggerDraft === null) return;
+    const t = triggerDraft.trim();
+    setTriggerDraft(null);
+    const cur = cRef.current;
+    const own = krea2LoraOf(cur.lora_name)?.trigger ?? "";
+    if (!cur.lora_name || (t || own) === (cur.lora_trigger || own)) return; // unchanged (blank = the LoRA's own)
+    await patch({ lora: { name: cur.lora_name, strength: cur.lora_strength, trigger: t || null } }, SET_COPY.loraRefused);
+  }
+
   async function setAvatarFile(files: File[]) {
     const file = files.find((f) => f.type.startsWith("image/"));
     if (!file || avatarUp) return;
@@ -236,6 +287,10 @@ export default function CharacterSettings({ c, onSaved, onClose }: {
   const pictureOnly = body.sizes === "picture only";
   const avatar = characterAvatar(c);
   const p = pron(c.gender);
+  // K2: her LoRA as stored (a name the image no longer has is still shown, as its id)
+  const lora = krea2LoraOf(c.lora_name);
+  const loraName = c.lora_name ?? "";
+  const showLora = !member || !!c.lora_name;
   const saveLine =
     save.saving > 0 ? SET_COPY.saving : save.error ? save.error : SET_COPY.saved(hhmm(save.at ?? c.updated_at));
 
@@ -295,6 +350,53 @@ export default function CharacterSettings({ c, onSaved, onClose }: {
           <span className="l">{SET_COPY.gender}</span>
           <GenderSeg value={c.gender} onChange={(gender) => void patch({ gender })} />
         </div>
+
+        {showLora && (
+          <label className="fld" data-testid="character-lora" data-lora={loraName || "none"} title={member ? TEAM_COPY.loraOwnerOnly : undefined}>
+            <span className="l">{SET_COPY.lora}</span>
+            <span className="lora">
+              <select className="ch-field sel" aria-label="LoRA" value={loraName} disabled={member} onChange={(e) => void pickLora(e.target.value)}>
+                <option value="">{SET_COPY.loraNone}</option>
+                {KREA2_LORAS.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+                {c.lora_name && !lora && <option value={c.lora_name}>{c.lora_name}</option>}
+              </select>
+              {c.lora_name && (
+                <>
+                  <input
+                    className="ch-field str tnum"
+                    aria-label={SET_COPY.loraStrength}
+                    inputMode="decimal"
+                    placeholder="1"
+                    value={strengthDraft ?? (c.lora_strength === null ? "" : String(c.lora_strength))}
+                    disabled={member}
+                    onChange={(e) => setStrengthDraft(e.target.value)}
+                    onBlur={() => void saveStrength()}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                    }}
+                  />
+                  <input
+                    className="ch-field trg"
+                    aria-label={SET_COPY.loraTrigger}
+                    placeholder={lora?.trigger ?? ""}
+                    value={triggerDraft ?? c.lora_trigger ?? ""}
+                    maxLength={200}
+                    disabled={member}
+                    onChange={(e) => setTriggerDraft(e.target.value)}
+                    onBlur={() => void saveTrigger()}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                    }}
+                  />
+                </>
+              )}
+            </span>
+          </label>
+        )}
 
         <div className="fld">
           <span className="l">{SET_COPY.defaults(p.pos)}</span>

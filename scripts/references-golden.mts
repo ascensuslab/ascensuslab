@@ -41,7 +41,7 @@ const asset = (n: number, role: CharacterAsset["role"], isDefault: boolean, sort
 });
 const elena = (assets: CharacterAsset[]): CharacterWithAssets => ({
   id: ELENA, user_id: U, name: "Elena", gender: "woman", template_id: null, notes: "", extra: "", settings: {}, default_outfit_id: null,
-  avatar_url: null, created_at: "2026-09-01T00:00:00Z", updated_at: "2026-09-01T00:00:00Z", default_outfit: null,
+  avatar_url: null, lora_name: null, lora_strength: null, lora_trigger: null, created_at: "2026-09-01T00:00:00Z", updated_at: "2026-09-01T00:00:00Z", default_outfit: null,
   assets: {
     face: assets.filter((a) => a.role === "face"),
     body: assets.filter((a) => a.role === "body"),

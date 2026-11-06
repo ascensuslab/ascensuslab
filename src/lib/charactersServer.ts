@@ -32,6 +32,14 @@
 // daniel · 5 Nov", team mode only). Before supabase/phase-cd-character-assets-added-by.sql runs: the reads go again without the
 // column (no `added_by` on the assets — the avatar idiom, phase-af) and the insert goes again without the stamp, once, with a
 // server warning — nothing is refused. Every other asset read keeps ASSET_COLS (nothing else shows it).
+// K2 (2026-11-06, phase-cf — opus5-changes/2026-11-06-krea2/PLAN.md decisions 7–8): her Krea 2 LoRA BY NAME — three nullable columns
+// lora_name (one of the worker image's baked set, src/lib/krea2Loras.ts) · lora_strength (0–2, null = 1) · lora_trigger (null = the
+// LoRA's own). The two character reads ask for them through withLora (the withAddedBy shape): before
+// supabase/phase-cf-character-lora.sql runs, a 42703 / PGRST204 naming lora_* → the same read again WITHOUT them — the avatar and
+// the agency names KEPT (the completeness review's hole: hanging them on the avatar tier would drop every thumbnail app-wide); the
+// avatarMissing tier stays under it. readCharacterFields reads `lora` on a PATCH only (krea2Loras.readLora — a name not in the image
+// is refused in words); updateCharacter writes the three columns. Owners only: the PATCH route and the MCP's character_update refuse
+// a MEMBER sending `lora` (TEAM_COPY.loraOwnerOnly — the keys' rule).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -54,6 +62,7 @@ import {
   type CharacterWithAssets,
 } from "@/lib/characters";
 import { checkBodyLook, readBodyLook, type BodyLook } from "@/lib/bodyLook";
+import { readLora, type LoraColumns } from "@/lib/krea2Loras";
 import { isOwnStorageUrl } from "@/lib/media";
 import { isUnderStoragePrefix } from "@/lib/storagePath";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
@@ -70,6 +79,7 @@ const AVATAR_MIGRATION = "run supabase/phase-af-character-avatar.sql";
 const ASSET_USE_MIGRATION = "run supabase/phase-ar-asset-for-use.sql";
 const AGENCY_MIGRATION = "run supabase/phase-aq-character-agency-names.sql";
 const ADDED_BY_MIGRATION = "run supabase/phase-cd-character-assets-added-by.sql";
+export const LORA_MIGRATION = "run supabase/phase-cf-character-lora.sql";
 /** relation missing (Postgres / PostgREST), column missing (Postgres / PostgREST) */
 const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
 export const isMissingRelation = (code: string | null | undefined): boolean => MISSING.has(code ?? "");
@@ -85,6 +95,9 @@ const ASSET_USE_PART = /for_use|\blabel\b/;
  *  character_assets.added_by does not exist" · 'column "added_by" of relation "character_assets"…' · PostgREST "Could not find the
  *  'added_by' column of 'character_assets'…"); LB3's wardrobe_character_items.added_by is not this */
 const ADDED_BY_PART = /character_assets.{0,40}added_by|added_by.{0,40}character_assets/;
+/** what phase-cf adds (K2): characters.lora_name / lora_strength / lora_trigger (Postgres "column characters.lora_name does not
+ *  exist" · PostgREST "Could not find the 'lora_name' column of 'characters'…") */
+const LORA_PART = /\blora_(name|strength|trigger)\b/;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A character or asset id as the routes take it: a UUID (lowercased, as Postgres stores it), else null. */
@@ -96,6 +109,9 @@ export const CHARACTER_COLS =
 /** …with the display thumbnail (phase-af) and the agency names (phase-aq, U5); the reads fall back to CHARACTER_COLS
  *  without them. */
 const CHARACTER_COLS_AVATAR = `${CHARACTER_COLS}, avatar_url, agency_names`;
+/** K2 (phase-cf): her Krea 2 LoRA — the two character reads only (withLora); before phase-cf they go again without them */
+export const LORA_COLS = "lora_name, lora_strength, lora_trigger";
+const CHARACTER_COLS_LORA = `${CHARACTER_COLS_AVATAR}, ${LORA_COLS}`;
 export const ASSET_COLS = "id, character_id, role, url, name, width, height, is_default, sort, created_at, for_use, label";
 /** WD1 (phase-cd): + who added it — the character reads and the add's answer only (her references' lightbox) */
 export const ASSET_COLS_BY = `${ASSET_COLS}, added_by`;
@@ -111,6 +127,7 @@ export function charactersDbError(error: {
   if (!isMissingRelation(error.code)) return new CharactersDbError(error.message);
   const said = `${error.message} ${error.details ?? ""} ${error.hint ?? ""}`;
   if (ADDED_BY_PART.test(said)) return new CharactersDbError(ADDED_BY_MIGRATION);
+  if (LORA_PART.test(said)) return new CharactersDbError(LORA_MIGRATION);
   if (AVATAR_PART.test(said)) return new CharactersDbError(AVATAR_MIGRATION);
   if (AGENCY_PART.test(said)) return new CharactersDbError(AGENCY_MIGRATION);
   if (ASSET_USE_PART.test(said)) return new CharactersDbError(ASSET_USE_MIGRATION);
@@ -132,6 +149,18 @@ async function withAddedBy<T>(read: (cols: string) => Promise<T>): Promise<T> {
   }
 }
 let addedByWarned = false;
+/** K2: characters.lora_* (phase-cf) is not there yet */
+const loraMissing = (e: unknown): boolean => e instanceof CharactersDbError && e.message === LORA_MIGRATION;
+/** K2: a read of characters with her LoRA (CHARACTER_COLS_LORA); before phase-cf, the same read with CHARACTER_COLS_AVATAR —
+ *  the thumbnail and the agency names kept (the avatarMissing tier stays the caller's, under this one) */
+async function withLora<T>(read: (cols: string) => Promise<T>): Promise<T> {
+  try {
+    return await read(CHARACTER_COLS_LORA);
+  } catch (e) {
+    if (!loraMissing(e)) throw e;
+    return read(CHARACTER_COLS_AVATAR); // before phase-cf: no LoRA (lora_name null — Krea 2 not offered)
+  }
+}
 
 /** characters/{userId}/{characterId} — refs/ and videos/ live under it (and the wardrobe/ and
  *  backgrounds/ files of characters made before the wardrobe library). */
@@ -165,14 +194,24 @@ export async function readBodyLooks(admin: SupabaseClient, userId: string, ids: 
   return out;
 }
 
+/** numeric as PostgREST answers it (a JSON number; a string only from a hand-made row) → a number, else null */
+const numOrNull = (v: unknown): number | null => {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : null;
+};
+
 /** A characters row → the Character type (settings always an object, default_outfit_id and
- *  avatar_url a string or null — a row read without the avatar column has none). */
+ *  avatar_url a string or null — a row read without the avatar column has none; K2: the three lora_* a value or null — a row
+ *  read without them, before phase-cf, has none). */
 export function toCharacter(row: Record<string, unknown>): Character {
   return {
     ...(row as unknown as Character),
     settings: readSettings(row.settings),
     default_outfit_id: typeof row.default_outfit_id === "string" ? row.default_outfit_id : null,
     avatar_url: typeof row.avatar_url === "string" && row.avatar_url ? row.avatar_url : null,
+    lora_name: typeof row.lora_name === "string" && row.lora_name ? row.lora_name : null,
+    lora_strength: numOrNull(row.lora_strength),
+    lora_trigger: typeof row.lora_trigger === "string" && row.lora_trigger ? row.lora_trigger : null,
     // phase-aq (U5): absent = the column was not read (the fallback) — the callers then know no names
     ...(Array.isArray(row.agency_names)
       ? { agency_names: row.agency_names.filter((n): n is string => typeof n === "string") }
@@ -276,7 +315,7 @@ export async function getCharacterForUser(
   };
   let data: Record<string, unknown> | null;
   try {
-    data = await read(CHARACTER_COLS_AVATAR);
+    data = await withLora(read); // K2: her LoRA; before phase-cf the read again without it (the thumbnail kept)
   } catch (e) {
     if (!avatarMissing(e)) throw e;
     data = await read(CHARACTER_COLS); // before phase-af: no thumbnail
@@ -336,7 +375,7 @@ export async function listCharactersForUser(admin: SupabaseClient, userId: strin
     );
   let rows: Record<string, unknown>[];
   try {
-    rows = await readAll(CHARACTER_COLS_AVATAR);
+    rows = await withLora(readAll); // K2: their LoRAs; before phase-cf the read again without them (thumbnails + agency names kept)
   } catch (e) {
     if (!avatarMissing(e)) throw e;
     rows = await readAll(CHARACTER_COLS); // before phase-af: no thumbnails
@@ -371,12 +410,20 @@ export const NOT_AN_OUTFIT = "That outfit is not in your wardrobe.";
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
-export type CharacterFields = { name?: string; gender?: WanGender; notes?: string; extra?: string; settings?: CharacterSettings };
+/** `lora` (K2): her three LoRA columns to write (readLora — all null = cleared); updateCharacter spreads them, never the key */
+export type CharacterFields = { name?: string; gender?: WanGender; notes?: string; extra?: string; settings?: CharacterSettings; lora?: LoraColumns };
 
 /** The body's character fields, checked; creating requires a name. Absent = unchanged (PATCH) or
- *  the column default (POST); a null notes / extra clears it; settings replaces the whole object. */
+ *  the column default (POST); a null notes / extra clears it; settings replaces the whole object. K2: `lora` ({ name, strength?,
+ *  trigger? } | null — krea2Loras.readLora: a name not in the image → "That LoRA is not in the image.") on a PATCH only — a create
+ *  never carries one (her LoRA is set on her page, by an owner; the caller refuses a member). */
 export function readCharacterFields(body: Obj, creating: boolean): CharacterFields | { error: string } {
   const out: CharacterFields = {};
+  if (!creating && body.lora !== undefined) {
+    const lora = readLora(body.lora);
+    if ("error" in lora) return { error: lora.error };
+    out.lora = lora.lora;
+  }
   if (body.name !== undefined || creating) {
     const name = typeof body.name === "string" ? body.name.trim() : "";
     if (!name || name.length > CHARACTER_NAME_MAX) return { error: `The name must be 1 to ${CHARACTER_NAME_MAX} characters.` };
@@ -471,9 +518,11 @@ export async function updateCharacter(
     const stored = readSettings((cur as { settings?: unknown } | null)?.settings).body;
     if (stored) write = { ...fields, settings: { ...fields.settings, body: stored } };
   }
+  // K2: her LoRA's three columns (phase-cf; before it the write is refused for the column → LORA_MIGRATION, a 500 in words)
+  const { lora, ...plain } = write;
   const { data, error } = await admin
     .from("characters")
-    .update({ ...write, ...outfit, ...avatar, ...agency, updated_at: new Date().toISOString() })
+    .update({ ...plain, ...(lora ?? {}), ...outfit, ...avatar, ...agency, updated_at: new Date().toISOString() })
     .eq("id", id)
     .eq("user_id", userId)
     .select("id")

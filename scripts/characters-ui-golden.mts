@@ -138,6 +138,9 @@ const character = (id: string, name: string, assets: CharacterAsset[], agency: s
     default_outfit_id: null,
     avatar_url: null,
     agency_names: agency,
+    lora_name: null, // K2 (phase-cf): no LoRA
+    lora_strength: null,
+    lora_trigger: null,
     created_at: "2026-09-25T10:00:00Z",
     updated_at: "2026-10-12T10:00:00Z",
     assets: grouped,
@@ -844,9 +847,11 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   const withOutfit = { ...elena, default_outfit_id: "00000000-0000-4000-8000-0000000000aa", default_outfit: { id: "00000000-0000-4000-8000-0000000000aa", user_id: "u", kind: "outfit", folder: "outfits", url: "https://storage.realstagram.ai/wardrobe/u/outfit/x.jpg", name: "x.jpg", width: 900, height: 1600, sort: 1, created_at: "2026-11-01T10:00:00Z" } };
   const set = renderToStaticMarkup(h(AppRouterContext.Provider, { value: router }, h(Settings as never, { c: withOutfit, onSaved: () => {}, onClose: () => {} } as never)));
   const labels = [...set.matchAll(/<span class="l">([^<]+)<\/span>/g)].map((m) => m[1]);
-  check("(m) LB6 the settings sheet: Name · Thumbnail · Gender · Defaults for … (no Default outfit row between Gender and the defaults, even for a character that still has one); no Library pick, no \"No default outfit\", no data-testid=\"default-outfit\"", [
-    count(set, 'data-testid="character-settings"'), labels.slice(0, 4), count(set, "Default outfit"), count(set, "default-outfit"), count(set, "Change in the Library"), count(set, "No default outfit"), count(set, 'class="opick"'),
-  ], [1, ["Name", "Thumbnail", "Gender", "Defaults for her videos"], 0, 0, 0, 0, 0]);
+  // K2 REPIN (2026-11-06): the owner's sheet carries the LoRA row under Gender (labels 0–4, was 0–3: Name · Thumbnail · Gender ·
+  // Defaults for …) — still no Default outfit row anywhere
+  check("(m) LB6 the settings sheet: Name · Thumbnail · Gender · LoRA (K2) · Defaults for … (no Default outfit row between Gender and the defaults, even for a character that still has one); no Library pick, no \"No default outfit\", no data-testid=\"default-outfit\"", [
+    count(set, 'data-testid="character-settings"'), labels.slice(0, 5), count(set, "Default outfit"), count(set, "default-outfit"), count(set, "Change in the Library"), count(set, "No default outfit"), count(set, 'class="opick"'),
+  ], [1, ["Name", "Thumbnail", "Gender", "LoRA", "Defaults for her videos"], 0, 0, 0, 0, 0]);
   check("(m) LB6 SET_COPY: the outfit words are gone (outfit · outfitNone · outfitHint · outfitChange · outfitClear); the rest stay", [Object.keys(SET).filter((k) => /^outfit/.test(k)), "gender" in SET, "defaults" in SET], [[], true, true]);
 }
 
@@ -883,6 +888,81 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     /<div class="tr-count sel" data-sel-summary="true"><span class="l" data-sel-line="true">1 selected<\/span><button type="button" class="all" aria-disabled="false" data-select-all="true">Select all 2<\/button>/.test(phOn),
     count(phOn, "chl-strip"), count(phOn, "data-sel-bar"),
   ], [true, 0, 0]);
+}
+
+// (o) K2 NEW (2026-11-06 — opus5-changes/2026-11-06-krea2/k2-lora/BRIEF.md) — her Krea 2 LoRA by name: the baked list (krea2Loras.ts), the
+//     body reader's refusals in words, the server's mapping (toCharacter) and field reader (readCharacterFields: a PATCH only), and the
+//     ONE row under Gender in the settings sheet — an owner edits it (a select over None + the four names; strength + trigger once one is
+//     picked; no explainer line), a member sees it read-only when one is set and nothing when none
+{
+  const L = await import("@/lib/krea2Loras");
+  const T = await import("@/lib/team");
+  const CS = await import("@/lib/charactersServer");
+  const { TeamProvider } = await import("@/lib/useTeam");
+  check("(o) K2 the baked list: anna_lush · katzu · aria · elena (files under krea/, the triggers, the names) — the ids in order, isKrea2LoraId exact, krea2LoraOf",
+    [L.KREA2_LORA_IDS, L.KREA2_LORAS.map((l) => [l.file, l.trigger, l.name]), L.isKrea2LoraId("katzu"), L.isKrea2LoraId("Katzu"), L.isKrea2LoraId("hina_aoki"), L.krea2LoraOf("elena")?.trigger ?? null, L.krea2LoraOf(null)],
+    [["anna_lush", "katzu", "aria", "elena"], [["krea/anna_lush.safetensors", "anna lush", "Anna Lush"], ["krea/katzu.safetensors", "ariaof", "Katzu"], ["krea/aria.safetensors", "ariaof", "Aria"], ["krea/elena.safetensors", "elena valentine", "elena/valentine"]], true, false, false, "elena valentine", null]);
+  const W = L.KREA2_LORA_WORDS;
+  check("(o) K2 readLora: absent = unchanged · null clears all three · a name alone takes strength 1 and the LoRA's own trigger · a given strength / trigger kept (trimmed; blank = the LoRA's)", [
+    L.readLora(undefined), L.readLora(null), L.readLora({ name: "anna_lush" }), L.readLora({ name: "katzu", strength: 0.75, trigger: "  ariaof girl " }), L.readLora({ name: "aria", strength: null, trigger: "" }), L.readLora({ name: "elena", strength: 0 }),
+  ], [{}, { lora: { lora_name: null, lora_strength: null, lora_trigger: null } }, { lora: { lora_name: "anna_lush", lora_strength: 1, lora_trigger: "anna lush" } },
+    { lora: { lora_name: "katzu", lora_strength: 0.75, lora_trigger: "ariaof girl" } }, { lora: { lora_name: "aria", lora_strength: 1, lora_trigger: "ariaof" } }, { lora: { lora_name: "elena", lora_strength: 0, lora_trigger: "elena valentine" } }]);
+  check("(o) K2 readLora's refusals in words: a name not in the image (any case, a link, none) → \"That LoRA is not in the image.\"; strength outside 0–2 or not a number; a trigger over 200 or on two lines; not an object", [
+    L.readLora({ name: "hina_aoki" }), L.readLora({ name: "Anna_Lush" }), L.readLora({ name: "https://huggingface.co/x/y/resolve/main/a.safetensors" }), L.readLora({}),
+    L.readLora({ name: "katzu", strength: 2.5 }), L.readLora({ name: "katzu", strength: -0.1 }), L.readLora({ name: "katzu", strength: "1" }), L.readLora({ name: "katzu", strength: Number.NaN }),
+    L.readLora({ name: "katzu", trigger: "x".repeat(201) }), L.readLora({ name: "katzu", trigger: "two\nlines" }), L.readLora({ name: "katzu", trigger: 7 }), L.readLora("anna_lush"), L.readLora(["anna_lush"]),
+  ], [{ error: W.unknown }, { error: W.unknown }, { error: W.unknown }, { error: W.unknown }, { error: W.badStrength }, { error: W.badStrength }, { error: W.badStrength }, { error: W.badStrength },
+    { error: W.badTrigger }, { error: W.badTrigger }, { error: W.badTrigger }, { error: W.badShape }, { error: W.badShape }]);
+  check("(o) K2 the words: \"That LoRA is not in the image.\" · \"Only an owner sets a character's LoRA.\" (TEAM_COPY — the keys' rule, beside keysOwnerOnly)",
+    [W.unknown, T.TEAM_COPY.loraOwnerOnly, W.badStrength, W.badTrigger], ["That LoRA is not in the image.", "Only an owner sets a character's LoRA.", "The LoRA's strength is a number from 0 to 2.", "The trigger word is 1 to 200 characters on one line."]);
+  check("(o) K2 readCharacterFields: a PATCH's lora → the three columns (an unknown name refused in its words); a create never carries one", [
+    CS.readCharacterFields({ lora: { name: "anna_lush" } }, false), CS.readCharacterFields({ lora: null, notes: "x" }, false), CS.readCharacterFields({ lora: { name: "nope" } }, false),
+    CS.readCharacterFields({ name: "New", gender: "woman", lora: { name: "anna_lush" } }, true), CS.readCharacterFields({ notes: "x" }, false),
+  ], [{ lora: { lora_name: "anna_lush", lora_strength: 1, lora_trigger: "anna lush" } }, { lora: { lora_name: null, lora_strength: null, lora_trigger: null }, notes: "x" }, { error: "That LoRA is not in the image." },
+    { name: "New", gender: "woman" }, { notes: "x" }]);
+  const base = { id: "c9", user_id: "u", name: "Anna Lush", gender: "woman", template_id: null, notes: "", extra: "", settings: {}, default_outfit_id: null, created_at: "x", updated_at: "x" };
+  const loraOf = (c: { lora_name: unknown; lora_strength: unknown; lora_trigger: unknown }) => [c.lora_name, c.lora_strength, c.lora_trigger];
+  check("(o) K2 toCharacter: the three columns as read (numeric as a number; a string figure → its number) — a row read without them (before phase-cf) → null each, the thumbnail + agency names kept", [
+    loraOf(CS.toCharacter({ ...base, avatar_url: "a", agency_names: ["X"], lora_name: "anna_lush", lora_strength: 0.8, lora_trigger: "anna lush" })),
+    loraOf(CS.toCharacter({ ...base, lora_name: "katzu", lora_strength: "1.5", lora_trigger: "" })),
+    loraOf(CS.toCharacter({ ...base, avatar_url: "a", agency_names: ["X"] })), [CS.toCharacter({ ...base, avatar_url: "a", agency_names: ["X"] }).avatar_url, CS.toCharacter({ ...base, avatar_url: "a", agency_names: ["X"] }).agency_names],
+  ], [["anna_lush", 0.8, "anna lush"], ["katzu", 1.5, null], [null, null, null], ["a", ["X"]]]);
+
+  const SetMod = await import("@/components/characters/CharacterSettings");
+  const Settings = comp((SetMod as unknown as { default: unknown }).default) as unknown as (p: unknown) => null;
+  const SET = ((SetMod as unknown as { SET_COPY?: Record<string, unknown> }).SET_COPY ?? (SetMod as unknown as { default: { SET_COPY: Record<string, unknown> } }).default.SET_COPY) as Record<string, unknown>;
+  const router = { push: () => {}, replace: () => {}, refresh: () => {}, prefetch: () => {}, back: () => {}, forward: () => {} } as unknown as AppRouterInstance;
+  const seed = (role: "owner" | "member") => ({ ...T.soloSeed("u", "Daniel"), mode: true, role, people: [{ id: "u", name: "Daniel" }, { id: "m", name: "mia" }] });
+  const draw = (c: CharacterWithAssets, role: "owner" | "member" | null = null) => {
+    const sheet = h(Settings as never, { c, onSaved: () => {}, onClose: () => {} } as never);
+    return renderToStaticMarkup(h(AppRouterContext.Provider, { value: router }, role ? h(TeamProvider, { team: seed(role), children: sheet }) : sheet));
+  };
+  const rowOf = (html: string) => { const i = html.indexOf('data-testid="character-lora"'); return i < 0 ? "" : html.slice(html.lastIndexOf("<label", i), html.indexOf("</label>", i) + 8); };
+  const labelsOf = (html: string) => [...html.matchAll(/<span class="l">([^<]+)<\/span>/g)].map((m) => m[1]);
+  const anna: CharacterWithAssets = { ...elena, name: "Anna Lush", lora_name: "anna_lush", lora_strength: 1, lora_trigger: "anna lush" };
+  const none = draw(elena);
+  const nr = rowOf(none);
+  check("(o) K2 an OWNER (outside the shell = the individual seed), no LoRA: ONE label.fld row \"LoRA\" right under Gender — a select None + Anna Lush · Katzu · Aria · elena/valentine (None picked), no strength / trigger yet, nothing disabled, no explainer line",
+    [count(none, 'data-testid="character-lora"'), labelsOf(none).slice(2, 4), /^<label class="fld" data-testid="character-lora" data-lora="none">/.test(nr),
+      [...nr.matchAll(/<option value="([^"]*)"( selected="")?>([^<]+)<\/option>/g)].map((m) => `${m[1]}=${m[3]}${m[2] ? "*" : ""}`), count(nr, "<input"), count(nr, "disabled"), count(nr, 'class="hint"'), count(nr, "title=")],
+    [1, ["Gender", "LoRA"], true, ["=None*", "anna_lush=Anna Lush", "katzu=Katzu", "aria=Aria", "elena=elena/valentine"], 0, 0, 0, 0]);
+  const set = rowOf(draw(anna, "owner"));
+  check("(o) K2 an OWNER seat, Anna's LoRA set: the select on Anna Lush, then the strength (placeholder 1, value 1) and the trigger (placeholder = the LoRA's, value hers) — editable",
+    [/<option value="anna_lush" selected="">Anna Lush<\/option>/.test(set), /<input class="ch-field str tnum" aria-label="LoRA strength" inputMode="decimal" placeholder="1" value="1"\/>/.test(set),
+      /<input class="ch-field trg" aria-label="trigger word" placeholder="anna lush" maxLength="200" value="anna lush"\/>/.test(set), count(set, "disabled"), /data-lora="([^"]+)"/.exec(set)?.[1] ?? null],
+    [true, true, true, 0, "anna_lush"]);
+  const mNone = draw(elena, "member");
+  const mSet = rowOf(draw({ ...anna, lora_strength: 0.8, lora_trigger: "anna lush, film" }, "member"));
+  check("(o) K2 a MEMBER: no LoRA → no row at all (the labels as before K2); one set → the row read-only (the select and both fields disabled, the owner-only words on hover — no line)",
+    [count(mNone, 'data-testid="character-lora"'), labelsOf(mNone).slice(0, 4), count(mSet, "disabled"), /title="Only an owner sets a character&#x27;s LoRA\."/.test(mSet), /value="0\.8"/.test(mSet), /value="anna lush, film"/.test(mSet), count(mSet, 'class="hint"')],
+    [0, ["Name", "Thumbnail", "Gender", "Defaults for her videos"], 3, true, true, true, 0]);
+  check("(o) K2 SET_COPY: the row's words (LoRA · None · the two fields' names · the toast's title)", [SET.lora, SET.loraNone, SET.loraStrength, SET.loraTrigger, SET.loraRefused],
+    ["LoRA", "None", "LoRA strength", "trigger word", "The LoRA could not be saved"]);
+  const setSrc = readFileSync("src/components/characters/CharacterSettings.tsx", "utf8");
+  check("(o) K2 the writes: a pick → PATCH { lora: { name, strength } } (None → lora null) at once; strength / trigger on blur; a refusal toasts (the page's idiom) — patch(…, SET_COPY.loraRefused)",
+    [/await patch\(\{ lora: name \? \{ name, strength: cur\.lora_strength \} : null \}, SET_COPY\.loraRefused\);/.test(setSrc), /onBlur=\{\(\) => void saveStrength\(\)\}/.test(setSrc), /onBlur=\{\(\) => void saveTrigger\(\)\}/.test(setSrc),
+      /if \(refusedTitle\) toast\(\{ title: refusedTitle, detail: error \}\);/.test(setSrc), /const member = useTeam\(\)\.role === "member";/.test(setSrc)],
+    [true, true, true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

@@ -29,6 +29,7 @@ import { z } from "zod";
 import { BRAND, ownModelPrefix, ownModelRest } from "@/lib/brand";
 import { CHARACTER_ROLES, JOB_ROLES, defaultAsset, forUseOf, type CharacterWithAssets } from "@/lib/characters";
 import { listCharactersForUser, readUuid } from "@/lib/charactersServer";
+import { KREA2_LORA_STRENGTH_DEFAULT, krea2LoraOf } from "@/lib/krea2Loras";
 import { reconcileUserGenerations } from "@/lib/generations";
 import { readCarouselParams } from "@/lib/carousel/types";
 import { readRunParams, type RunParams } from "@/lib/models/types";
@@ -175,6 +176,10 @@ export function characterView(c: CharacterWithAssets): Obj {
     extra: c.extra ?? "",
     settings: c.settings ?? {},
     avatar_url: c.avatar_url,
+    // K2 (phase-cf): her Krea 2 LoRA by name (null = none — Krea 2 is not offered for her); strength / trigger as a run uses them
+    lora: c.lora_name
+      ? { name: c.lora_name, strength: c.lora_strength ?? KREA2_LORA_STRENGTH_DEFAULT, trigger: c.lora_trigger ?? krea2LoraOf(c.lora_name)?.trigger ?? null }
+      : null,
     updated_at: c.updated_at,
   };
 }
@@ -621,7 +626,7 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
         "To use another picture, pass its id in `ref_assets` ({face?, body?, expressions?}) to write_video_prompt / generate_video / generate_image: " +
         "each slot is a position that takes ANY picture of hers (her \"Full sheet\" extra as the face). generate_image's character_extras sends her extras by id, " +
         "with their labels (only when named, never by default). " +
-        "notes / extra = what a job's blank notes / extra fall back to.",
+        "notes / extra = what a job's blank notes / extra fall back to. `lora` = her Krea 2 LoRA {name, strength, trigger}; null = Krea 2 is not offered for her.",
       inputSchema: READ_SHAPES.list_characters,
       annotations: { readOnlyHint: true },
     },

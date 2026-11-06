@@ -32,6 +32,12 @@
 //      them); before phase-by (no actor columns) nothing is stamped; before phase-cd (the fake refuses the column) the insert
 //      goes again without the stamp — the picture added, ONE warning naming the file — and the character reads go again
 //      without it (list_characters answers); after it the reads carry added_by
+//   K2 (2026-11-06 — opus5-changes/2026-11-06-krea2/k2-lora/BRIEF.md): character_update's `lora` ({ name, strength?, trigger? } | null) —
+//      described; an owner's token sets the three columns by name (the defaults: strength 1, the LoRA's own trigger), clears them with
+//      null, a name not in the image refused in its words, nothing written; a MEMBER's token refused in TEAM_COPY.loraOwnerOnly's words
+//      (null too), its other edits still go; list_characters / the answer show `lora`. Before phase-cf (the fake refuses the lora_*
+//      columns): the character reads go again WITHOUT them — the thumbnail and the agency names KEPT (the completeness review's hole) —
+//      and a lora write answers "run supabase/phase-cf-character-lora.sql"; charactersDbError's words for the two PostgREST spellings
 //   npx tsx scripts/mcp-manage-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
 globalThis.fetch = (async (input: unknown) => {
@@ -78,6 +84,10 @@ class FakeDb {
   /** WD1: character_assets columns the database does not have yet (phase-cd's added_by before it runs): a select naming one
    *  answers 42703, an insert carrying one PGRST204 — Postgres' / PostgREST's words */
   missingCols: string[] = [];
+  /** K2: characters columns the database does not have yet (phase-cf's lora_* before it runs) — the same two refusals */
+  missingCharacterCols: string[] = [];
+  /** K2: every characters select's column list, in order (the fallback's second read) */
+  characterSelects: string[] = [];
   writes = 0;
   from(table: string) {
     return new FakeQuery(this, table);
@@ -171,6 +181,12 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
   }
   private run(): { data: unknown; error: unknown } {
     const t = (this.db.tables[this.table] ??= []);
+    if (this.table === "characters" && this.op === "select" && this.cols) this.db.characterSelects.push(this.cols);
+    if (this.table === "characters" && this.db.missingCharacterCols.length) {
+      const named = this.db.missingCharacterCols.find((c) => (this.op === "insert" || this.op === "update" ? c in this.payload : new RegExp(`\\b${c}\\b`).test(this.cols)));
+      if (named && (this.op === "insert" || this.op === "update")) return { data: null, error: { code: "PGRST204", message: `Could not find the '${named}' column of 'characters' in the schema cache` } };
+      if (named) return { data: null, error: { code: "42703", message: `column characters.${named} does not exist` } };
+    }
     if (this.table === "character_assets" && this.db.missingCols.length) {
       const named = this.db.missingCols.find((c) => (this.op === "insert" ? c in this.payload : new RegExp(`\\b${c}\\b`).test(this.cols)));
       if (named && this.op === "insert") return { data: null, error: { code: "PGRST204", message: `Could not find the '${named}' column of 'character_assets' in the schema cache` } };
@@ -1062,6 +1078,92 @@ check("E McpRefusal is the refusal class the tools throw", new McpRefusal("x") i
   await h1.close();
   const src = (await import("node:fs")).readFileSync("src/app/api/characters/assets/route.ts", "utf8");
   check("WD1 the assets route's POST stamps the signed-in person (team.ts actorOf)", /addedBy: actorOf\(user\),/.test(src) && /import \{ actorOf \} from "@\/lib\/team";/.test(src));
+}
+
+// ── K2. her Krea 2 LoRA by name: owners only ────────────────────────────────────────────────────────────────────────
+{
+  const L = await import("@/lib/krea2Loras");
+  const T = await import("@/lib/team");
+  const h0 = await harness(fixture());
+  const tool = ((await h0.client.listTools()).tools as Any[]).find((t) => t.name === "character_update");
+  const lp = tool?.inputSchema?.properties?.lora;
+  const inner = (lp?.anyOf ?? [lp]).find((x: Any) => x?.type === "object") ?? lp;
+  check("K2 character_update: `lora` optional + nullable, described; its name / strength / trigger described (the ids named); the tool's words name the Krea 2 LoRA and owners",
+    !!lp && !tool.inputSchema.required?.includes("lora") && typeof lp.description === "string" && /Krea 2 LoRA/.test(lp.description) &&
+      ["name", "strength", "trigger"].every((k) => typeof inner?.properties?.[k]?.description === "string") && L.KREA2_LORA_IDS.every((id) => inner.properties.name.description.includes(id)) &&
+      /Krea 2 LoRA \(an owner's token only\)/.test(tool.description), { lp, d: tool?.description });
+  await h0.close();
+
+  const db = fixture();
+  db.tables.characters[0].avatar_url = `${S}/characters/${UID}/${ARIA}/refs/thumb.jpg`;
+  db.tables.characters[0].agency_names = ["Aria O"];
+  const h = await harness(db, false, true);
+  const row = () => db.tables.characters.find((c) => c.id === ARIA)!;
+  const cols = () => [row().lora_name ?? null, row().lora_strength ?? null, row().lora_trigger ?? null];
+  const set1 = await h.call("character_update", { id: ARIA, lora: { name: "anna_lush" } });
+  check("K2 owner: lora { name } → the three columns (strength 1, the LoRA's own trigger); the answer's `lora` shows them",
+    !set1.isError && JSON.stringify(cols()) === JSON.stringify(["anna_lush", 1, "anna lush"]) && JSON.stringify(sc(set1).character?.lora) === JSON.stringify({ name: "anna_lush", strength: 1, trigger: "anna lush" }), [text(set1), cols()]);
+  const set2 = await h.call("character_update", { id: ARIA, lora: { name: "katzu", strength: 0.7, trigger: "ariaof, film" } });
+  check("K2 owner: a given strength / trigger kept", !set2.isError && JSON.stringify(cols()) === JSON.stringify(["katzu", 0.7, "ariaof, film"]), [text(set2), cols()]);
+  const w0 = db.writes;
+  const bad = await h.call("character_update", { id: ARIA, lora: { name: "hina_aoki" } });
+  const bad2 = await h.call("character_update", { id: ARIA, lora: { name: "katzu", strength: 3 } });
+  const bad3 = await h.call("character_update", { id: ARIA, lora: { name: "https://huggingface.co/a/b/resolve/main/x.safetensors" } });
+  check("K2 owner: a name not in the image → \"Not changed: That LoRA is not in the image.\" (a link too); a strength over 2 refused; nothing written",
+    bad.isError === true && text(bad) === "Not changed: That LoRA is not in the image." && bad2.isError === true && bad3.isError === true && text(bad3) === "Not changed: That LoRA is not in the image." &&
+      db.writes === w0 && JSON.stringify(cols()) === JSON.stringify(["katzu", 0.7, "ariaof, film"]), [text(bad), text(bad2), text(bad3)]);
+  const listed = await h.call("list_characters", {});
+  const aria = (sc(listed).characters as Obj[] | undefined)?.find((c) => c.id === ARIA);
+  check("K2 list_characters shows her `lora` { name, strength, trigger }", JSON.stringify(aria?.lora) === JSON.stringify({ name: "katzu", strength: 0.7, trigger: "ariaof, film" }), aria?.lora);
+  const clr = await h.call("character_update", { id: ARIA, lora: null });
+  check("K2 owner: lora null clears all three; the answer's `lora` null", !clr.isError && JSON.stringify(cols()) === JSON.stringify([null, null, null]) && sc(clr).character?.lora === null, [text(clr), cols()]);
+  await h.close();
+
+  // a MEMBER's token: refused in the owner words before anything is read; the other edits still go
+  const dbm = fixture();
+  const hm = await harness(dbm, false, false, { role: "member", actorId: "33333333-3333-4333-8333-333333333333" });
+  const wm = dbm.writes;
+  const sel0 = dbm.characterSelects.length;
+  const m1 = await hm.call("character_update", { id: ARIA, lora: { name: "anna_lush" } });
+  const m2 = await hm.call("character_update", { id: ARIA, lora: null, notes: "x" });
+  check("K2 a MEMBER's token sending lora (a name or null) → \"Only an owner sets a character's LoRA.\" — nothing read, nothing written",
+    m1.isError === true && text(m1) === T.TEAM_COPY.loraOwnerOnly && m2.isError === true && text(m2) === "Only an owner sets a character's LoRA." && dbm.writes === wm && dbm.characterSelects.length === sel0 &&
+      !("lora_name" in dbm.tables.characters[0]), [text(m1), text(m2)]);
+  const m3 = await hm.call("character_update", { id: ARIA, notes: "member notes" });
+  check("K2 a MEMBER's other edits still go (no lora → the old rule: any seat edits a character)", !m3.isError && sc(m3).character?.notes === "member notes", text(m3));
+  await hm.close();
+
+  // before phase-cf: the reads go again without the lora_* columns — the thumbnail and the agency names KEPT; a lora write in words
+  const dbf = fixture();
+  dbf.missingCharacterCols = ["lora_name", "lora_strength", "lora_trigger"];
+  dbf.tables.characters[0].avatar_url = `${S}/characters/${UID}/${ARIA}/refs/thumb.jpg`;
+  dbf.tables.characters[0].agency_names = ["Aria O"];
+  const errs: string[] = [];
+  const origErr = console.error;
+  console.error = (...a: unknown[]) => void errs.push(a.map(String).join(" "));
+  const hf = await harness(dbf, false, true);
+  const lf = await hf.call("list_characters", {});
+  const one = await charactersServer.getCharacterForUser(dbf as Any, UID, ARIA);
+  const all = await charactersServer.listCharactersForUser(dbf as Any, UID);
+  const a0 = (sc(lf).characters as Obj[] | undefined)?.find((c) => c.id === ARIA);
+  const both = dbf.characterSelects.filter((c) => /avatar_url/.test(c));
+  check("K2 before phase-cf: list_characters answers; her thumbnail + agency names KEPT, lora null (getCharacterForUser + listCharactersForUser); each read asked WITH lora_* and again with the avatar columns (never the base columns)",
+    !lf.isError && a0?.avatar_url === dbf.tables.characters[0].avatar_url && a0?.lora === null && one?.avatar_url === dbf.tables.characters[0].avatar_url && JSON.stringify(one?.agency_names) === JSON.stringify(["Aria O"]) &&
+      one?.lora_name === null && all.find((c) => c.id === ARIA)?.avatar_url === dbf.tables.characters[0].avatar_url && JSON.stringify(all.find((c) => c.id === ARIA)?.agency_names) === JSON.stringify(["Aria O"]) &&
+      both.length >= 6 && both.every((c, i) => (i % 2 === 0 ? /lora_name, lora_strength, lora_trigger$/.test(c) : /avatar_url, agency_names$/.test(c))), { a0, both });
+  const wf = dbf.writes;
+  const lw = await hf.call("character_update", { id: ARIA, lora: { name: "aria" } });
+  const nw = await hf.call("character_update", { id: ARIA, notes: "still fine" });
+  check("K2 before phase-cf: a lora write → refused naming supabase/phase-cf-character-lora.sql, nothing written; an edit without lora goes on as before",
+    lw.isError === true && text(lw) === "run supabase/phase-cf-character-lora.sql" && !nw.isError && sc(nw).character?.notes === "still fine" && dbf.writes === wf + 1, [text(lw), text(nw)]);
+  console.error = origErr;
+  await hf.close();
+  const E = (code: string, message: string) => charactersServer.charactersDbError({ code, message }).message;
+  check("K2 charactersDbError: Postgres' and PostgREST's words for a lora_* column → the phase-cf words; avatar_url / agency_names / added_by keep theirs", [
+    E("42703", "column characters.lora_name does not exist"), E("PGRST204", "Could not find the 'lora_trigger' column of 'characters' in the schema cache"), E("42703", "column characters.lora_strength does not exist"),
+    E("42703", "column characters.avatar_url does not exist"), E("42703", "column characters.agency_names does not exist"), E("42703", "column character_assets.added_by does not exist"),
+  ].join(" | ") === ["run supabase/phase-cf-character-lora.sql", "run supabase/phase-cf-character-lora.sql", "run supabase/phase-cf-character-lora.sql", "run supabase/phase-af-character-avatar.sql",
+    "run supabase/phase-aq-character-agency-names.sql", "run supabase/phase-cd-character-assets-added-by.sql"].join(" | "));
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);
