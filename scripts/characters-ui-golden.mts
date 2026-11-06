@@ -892,8 +892,10 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
 
 // (o) K2 NEW (2026-11-06 — opus5-changes/2026-11-06-krea2/k2-lora/BRIEF.md) — her Krea 2 LoRA by name: the baked list (krea2Loras.ts), the
 //     body reader's refusals in words, the server's mapping (toCharacter) and field reader (readCharacterFields: a PATCH only), and the
-//     ONE row under Gender in the settings sheet — an owner edits it (a select over None + the four names; strength + trigger once one is
-//     picked; no explainer line), a member sees it read-only when one is set and nothing when none
+//     ONE row under Gender in the settings sheet — every seat edits it (a select over None + the four names; strength + trigger once one
+//     is picked; no explainer line). REPIN (Fable's review, 2026-11-06 — any active seat sets her LoRA, like her name; Daniel's own seat
+//     in the team is a member): the words check (no TEAM_COPY.loraOwnerOnly any more), the member check (the same editable row — was
+//     no row / read-only), the wiring check (no useTeam role, no disabling — was the member flag)
 {
   const L = await import("@/lib/krea2Loras");
   const T = await import("@/lib/team");
@@ -913,8 +915,9 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     L.readLora({ name: "katzu", trigger: "x".repeat(201) }), L.readLora({ name: "katzu", trigger: "two\nlines" }), L.readLora({ name: "katzu", trigger: 7 }), L.readLora("anna_lush"), L.readLora(["anna_lush"]),
   ], [{ error: W.unknown }, { error: W.unknown }, { error: W.unknown }, { error: W.unknown }, { error: W.badStrength }, { error: W.badStrength }, { error: W.badStrength }, { error: W.badStrength },
     { error: W.badTrigger }, { error: W.badTrigger }, { error: W.badTrigger }, { error: W.badShape }, { error: W.badShape }]);
-  check("(o) K2 the words: \"That LoRA is not in the image.\" · \"Only an owner sets a character's LoRA.\" (TEAM_COPY — the keys' rule, beside keysOwnerOnly)",
-    [W.unknown, T.TEAM_COPY.loraOwnerOnly, W.badStrength, W.badTrigger], ["That LoRA is not in the image.", "Only an owner sets a character's LoRA.", "The LoRA's strength is a number from 0 to 2.", "The trigger word is 1 to 200 characters on one line."]);
+  // REPIN (any seat): the owner-only words are gone from TEAM_COPY (was: TEAM_COPY.loraOwnerOnly "Only an owner sets a character's LoRA.")
+  check("(o) K2 the words: \"That LoRA is not in the image.\" · the strength / trigger words; no owner-only words (any seat sets her LoRA)",
+    [W.unknown, "loraOwnerOnly" in T.TEAM_COPY, W.badStrength, W.badTrigger], ["That LoRA is not in the image.", false, "The LoRA's strength is a number from 0 to 2.", "The trigger word is 1 to 200 characters on one line."]);
   check("(o) K2 readCharacterFields: a PATCH's lora → the three columns (an unknown name refused in its words); a create never carries one", [
     CS.readCharacterFields({ lora: { name: "anna_lush" } }, false), CS.readCharacterFields({ lora: null, notes: "x" }, false), CS.readCharacterFields({ lora: { name: "nope" } }, false),
     CS.readCharacterFields({ name: "New", gender: "woman", lora: { name: "anna_lush" } }, true), CS.readCharacterFields({ notes: "x" }, false),
@@ -953,16 +956,18 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     [true, true, true, 0, "anna_lush"]);
   const mNone = draw(elena, "member");
   const mSet = rowOf(draw({ ...anna, lora_strength: 0.8, lora_trigger: "anna lush, film" }, "member"));
-  check("(o) K2 a MEMBER: no LoRA → no row at all (the labels as before K2); one set → the row read-only (the select and both fields disabled, the owner-only words on hover — no line)",
-    [count(mNone, 'data-testid="character-lora"'), labelsOf(mNone).slice(0, 4), count(mSet, "disabled"), /title="Only an owner sets a character&#x27;s LoRA\."/.test(mSet), /value="0\.8"/.test(mSet), /value="anna lush, film"/.test(mSet), count(mSet, 'class="hint"')],
-    [0, ["Name", "Thumbnail", "Gender", "Defaults for her videos"], 3, true, true, true, 0]);
+  // REPIN (any seat): a member's sheet = an owner's (was: no row when none, the row disabled ×3 with the owner words as its title when set)
+  check("(o) K2 a MEMBER seat (Daniel's own in the team): the same editable row — no LoRA → the row under Gender (None picked, no fields); one set → the select and both fields enabled, no title, no line; the markup = an owner's",
+    [count(mNone, 'data-testid="character-lora"'), labelsOf(mNone).slice(0, 5), rowOf(mNone) === nr, count(mSet, "disabled"), count(mSet, "title="), /value="0\.8"/.test(mSet), /value="anna lush, film"/.test(mSet), count(mSet, 'class="hint"'),
+      rowOf(draw(anna, "member")) === set],
+    [1, ["Name", "Thumbnail", "Gender", "LoRA", "Defaults for her videos"], true, 0, 0, true, true, 0, true]);
   check("(o) K2 SET_COPY: the row's words (LoRA · None · the two fields' names · the toast's title)", [SET.lora, SET.loraNone, SET.loraStrength, SET.loraTrigger, SET.loraRefused],
     ["LoRA", "None", "LoRA strength", "trigger word", "The LoRA could not be saved"]);
   const setSrc = readFileSync("src/components/characters/CharacterSettings.tsx", "utf8");
   check("(o) K2 the writes: a pick → PATCH { lora: { name, strength } } (None → lora null) at once; strength / trigger on blur; a refusal toasts (the page's idiom) — patch(…, SET_COPY.loraRefused)",
     [/await patch\(\{ lora: name \? \{ name, strength: cur\.lora_strength \} : null \}, SET_COPY\.loraRefused\);/.test(setSrc), /onBlur=\{\(\) => void saveStrength\(\)\}/.test(setSrc), /onBlur=\{\(\) => void saveTrigger\(\)\}/.test(setSrc),
-      /if \(refusedTitle\) toast\(\{ title: refusedTitle, detail: error \}\);/.test(setSrc), /const member = useTeam\(\)\.role === "member";/.test(setSrc)],
-    [true, true, true, true, true]);
+      /if \(refusedTitle\) toast\(\{ title: refusedTitle, detail: error \}\);/.test(setSrc), /useTeam|disabled=\{member\}|loraOwnerOnly/.test(setSrc)],
+    [true, true, true, true, false]); // REPIN (any seat): no role read, no disabling (was: the member flag from useTeam().role)
 }
 
 console.log(`${pass}/${pass + fail} OK`);

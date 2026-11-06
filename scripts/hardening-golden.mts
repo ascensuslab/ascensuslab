@@ -55,11 +55,11 @@
 //      its 503; J — a character's folder ("character:<id>/clean/<name>") goes to its own rule (deleteCharacterFolder — the route
 //      dispatches by isCharacterPath): another account's character → 404 and nothing deleted; her own folder is refused while a
 //      link of hers sits in it (the links golden drives that part)
-//   K  (K2, 2026-11-06 — opus5-changes/2026-11-06-krea2/k2-lora/BRIEF.md) her Krea 2 LoRA is an OWNER's to set (the keys' rule): PATCH
-//      /api/characters driven on a fake session — a MEMBER sending `lora` (a name or null) → 403 "Only an owner sets a character's
-//      LoRA." before the characters table is read or written (and before the body's other fields are checked); an owner's name not in
-//      the image → 400 "That LoRA is not in the image.", a strength over 2 → 400 in words — both before any write; the route's source:
-//      the gate right after the body is parsed, before readCharacterFields; the MCP's character_update the same gate before its reads
+//   K  (K2, 2026-11-06 — opus5-changes/2026-11-06-krea2/k2-lora/BRIEF.md) her Krea 2 LoRA by name on PATCH /api/characters, driven on a
+//      fake session: ANY active seat (REPIN, Fable's review 2026-11-06 — a character edit like her name; Daniel's own seat in the team
+//      is a member; was: a member → 403 in owner-only words). A member's and an owner's name not in the image → 400 "That LoRA is not in
+//      the image.", a strength over 2 / a bare string → 400 in words — before any write (the characters table never asked); the route's
+//      and the MCP's character_update source carry no member gate on `lora` (the keys' routes keep theirs)
 //   npx tsx scripts/hardening-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -951,7 +951,7 @@ section("J the Library's folder delete (LB4, 2026-11-05 — docs/LIBRARY.md \"De
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-section("K her Krea 2 LoRA is an owner's to set (K2, 2026-11-06)");
+section("K her Krea 2 LoRA by name — any seat, refused only in words (K2, 2026-11-06)");
 {
   const AR = await import("@/lib/apiRoute");
   const { NextRequest } = await import("next/server");
@@ -985,13 +985,16 @@ section("K her Krea 2 LoRA is an owner's to set (K2, 2026-11-06)");
     const r = await CR.PATCH(new NextRequest("http://localhost/api/characters", { method: "PATCH", body: JSON.stringify(body), headers: { "content-type": "application/json" } }));
     return { status: r.status, body: (await r.json().catch(() => null)) as Any };
   };
+  // REPIN (any seat): a MEMBER's lora reaches the field reader like an owner's — refused only in words, never 403 (was: 403 "Only an
+  // owner sets a character's LoRA." for a name, null, or beside a bad field)
   as(MEMBER);
   asked.length = 0;
-  const m1 = await patch({ id: CHAR, lora: { name: "anna_lush" } });
-  const m2 = await patch({ id: CHAR, lora: null });
-  const m3 = await patch({ id: CHAR, lora: { name: "not-in-the-image" }, settings: "not an object" });
-  ok("K a MEMBER's PATCH /api/characters with `lora` (a name, null, or beside a bad field) → 403 \"Only an owner sets a character's LoRA.\" — the characters table never asked",
-    [m1, m2, m3].every((x) => x.status === 403 && x.body?.error === "Only an owner sets a character's LoRA.") && !asked.some((t) => /^character/.test(t)), { m1, m2, m3, asked });
+  const m1 = await patch({ id: CHAR, lora: { name: "hina_aoki" } });
+  const m2 = await patch({ id: CHAR, lora: { name: "anna_lush", strength: 2.5 } });
+  const m3 = await patch({ id: CHAR, lora: { name: "anna_lush" }, settings: "not an object" });
+  ok("K a MEMBER's PATCH /api/characters with `lora`: no 403 — an unknown name → 400 \"That LoRA is not in the image.\", a strength over 2 → 400 in words, a bad field beside a good lora → that field's 400; the characters table never asked",
+    m1.status === 400 && m1.body?.error === "That LoRA is not in the image." && m2.status === 400 && m2.body?.error === "The LoRA's strength is a number from 0 to 2." &&
+      m3.status === 400 && m3.body?.error === "The settings must be an object." && !asked.some((t) => /^character/.test(t)), { m1, m2, m3, asked });
   as(OWNER);
   asked.length = 0;
   const o1 = await patch({ id: CHAR, lora: { name: "hina_aoki" } });
@@ -1003,13 +1006,13 @@ section("K her Krea 2 LoRA is an owner's to set (K2, 2026-11-06)");
   AR.setSessionDeps(null);
   const rs = src("src/app/api/characters/route.ts");
   const pt = rs.slice(rs.indexOf("export async function PATCH"), rs.indexOf("export async function DELETE"));
-  ok("K the route: requireActiveUser, the body, then the owner gate on `lora` (isMemberActor — the keys' rule, TEAM_COPY.loraOwnerOnly) BEFORE readCharacterFields and any database client",
-    /if \(body\.lora !== undefined && isMemberActor\(user\)\) return NextResponse\.json\(\{ error: TEAM_COPY\.loraOwnerOnly \}, \{ status: 403 \}\);/.test(pt) &&
-      pt.indexOf("requireActiveUser()") < pt.indexOf("isMemberActor(user)") && pt.indexOf("isMemberActor(user)") < pt.indexOf("readCharacterFields(") && pt.indexOf("isMemberActor(user)") < pt.indexOf("createAdminClient()"));
+  // REPIN (any seat): no member gate on `lora` (was: the isMemberActor gate before readCharacterFields)
+  ok("K the route: no member gate on `lora` (no isMemberActor / loraOwnerOnly in the file); requireActiveUser, then the body, then readCharacterFields (where lora is checked) before any database client",
+    !/isMemberActor|loraOwnerOnly/.test(rs) && pt.indexOf("requireActiveUser()") < pt.indexOf("readCharacterFields(") && pt.indexOf("readCharacterFields(") < pt.indexOf("createAdminClient()"));
   const mg = src("src/lib/mcp/tools/manage.ts");
   const cu = mg.slice(mg.indexOf('answer("character_update"'), mg.indexOf('"character_delete",'));
-  ok("K the MCP's character_update: the same gate (a member's token → McpRefusal(TEAM_COPY.loraOwnerOnly)) before readCharacterFields / updateCharacter",
-    /if \(rest\.lora !== undefined && isMemberActor\(ctx\)\) throw new McpRefusal\(TEAM_COPY\.loraOwnerOnly\);/.test(cu) && cu.indexOf("isMemberActor(ctx)") < cu.indexOf("readCharacterFields(") && cu.indexOf("isMemberActor(ctx)") < cu.indexOf("updateCharacter("));
+  ok("K the MCP's character_update: no member gate on `lora` (no isMemberActor / loraOwnerOnly) — lora goes through readCharacterFields like every field",
+    !/isMemberActor|loraOwnerOnly/.test(cu) && !/loraOwnerOnly/.test(mg) && cu.indexOf("readCharacterFields(") < cu.indexOf("updateCharacter("));
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════

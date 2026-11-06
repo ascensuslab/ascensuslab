@@ -42,7 +42,8 @@ export const KREA2_LORA_WORDS = {
   badStrength: `The LoRA's strength is a number from ${KREA2_LORA_STRENGTH_MIN} to ${KREA2_LORA_STRENGTH_MAX}.`,
   badTrigger: `The trigger word is 1 to ${KREA2_LORA_TRIGGER_MAX} characters on one line.`,
 } as const;
-// (a MEMBER sending `lora` is refused in the team's words: TEAM_COPY.loraOwnerOnly — the keys' rule, src/lib/team.ts)
+// Who may set it: any active seat — an ordinary character edit, like her name (Fable, 2026-11-06: the LoRAs are baked and picked by
+// name, so the keys' owners-only reason does not apply; Daniel's own seat in the team is a member).
 
 /** her LoRA as stored: the three columns (all null = none) */
 export type LoraColumns = { lora_name: string | null; lora_strength: number | null; lora_trigger: string | null };

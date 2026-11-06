@@ -20,7 +20,7 @@
 // "LoRA" under Gender — her Krea 2 LoRA by name (src/lib/krea2Loras.ts — the worker image's baked set): a select over None + the
 // names (saves on change; a new pick takes that LoRA's own trigger), then — once one is picked — a small strength (placeholder 1)
 // and a small trigger word (placeholder = the LoRA's) that save on blur. A refusal toasts (the page's idiom). No explainer line
-// (SR6). OWNERS only (the keys' rule — useTeam().role): a member sees the row read-only when one is set, nothing when none.
+// (SR6). Every seat edits it, owner or member (Fable, 2026-11-06 — an ordinary character edit, like her name).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -36,9 +36,7 @@ import {
 } from "@/lib/characters";
 import { BODY_DEFAULTS, BODY_SIZE_MODES, BODY_SWITCHES, BODY_WORDS_UI, bodySizesOf, type BodyLook } from "@/lib/bodyLook";
 import { KREA2_LORAS, KREA2_LORA_WORDS, krea2LoraOf } from "@/lib/krea2Loras";
-import { TEAM_COPY } from "@/lib/team";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { useTeam } from "@/lib/useTeam";
 import { uploadFile } from "@/lib/uploadClient";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
 import { WAN_SCALES, type WanGender, type WanRatio, type WanResolution } from "@/lib/wan/types";
@@ -115,10 +113,9 @@ export default function CharacterSettings({ c, onSaved, onClose }: {
   const chain = useRef<Promise<void>>(Promise.resolve());
   const [save, setSave] = useState<{ saving: number; error: string | null; at: string | null }>({ saving: 0, error: null, at: null });
   const [avatarUp, setAvatarUp] = useState<string | null>(null);
-  // K2: her LoRA's strength / trigger while typed (null = the stored value shown); an owner only edits the row
+  // K2: her LoRA's strength / trigger while typed (null = the stored value shown)
   const [strengthDraft, setStrengthDraft] = useState<string | null>(null);
   const [triggerDraft, setTriggerDraft] = useState<string | null>(null);
-  const member = useTeam().role === "member";
   const panel = useRef<HTMLDivElement>(null);
   const putDraft = (d: Defaults | null) => {
     draftRef.current = d;
@@ -290,7 +287,6 @@ export default function CharacterSettings({ c, onSaved, onClose }: {
   // K2: her LoRA as stored (a name the image no longer has is still shown, as its id)
   const lora = krea2LoraOf(c.lora_name);
   const loraName = c.lora_name ?? "";
-  const showLora = !member || !!c.lora_name;
   const saveLine =
     save.saving > 0 ? SET_COPY.saving : save.error ? save.error : SET_COPY.saved(hhmm(save.at ?? c.updated_at));
 
@@ -351,52 +347,48 @@ export default function CharacterSettings({ c, onSaved, onClose }: {
           <GenderSeg value={c.gender} onChange={(gender) => void patch({ gender })} />
         </div>
 
-        {showLora && (
-          <label className="fld" data-testid="character-lora" data-lora={loraName || "none"} title={member ? TEAM_COPY.loraOwnerOnly : undefined}>
-            <span className="l">{SET_COPY.lora}</span>
-            <span className="lora">
-              <select className="ch-field sel" aria-label="LoRA" value={loraName} disabled={member} onChange={(e) => void pickLora(e.target.value)}>
-                <option value="">{SET_COPY.loraNone}</option>
-                {KREA2_LORAS.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-                {c.lora_name && !lora && <option value={c.lora_name}>{c.lora_name}</option>}
-              </select>
-              {c.lora_name && (
-                <>
-                  <input
-                    className="ch-field str tnum"
-                    aria-label={SET_COPY.loraStrength}
-                    inputMode="decimal"
-                    placeholder="1"
-                    value={strengthDraft ?? (c.lora_strength === null ? "" : String(c.lora_strength))}
-                    disabled={member}
-                    onChange={(e) => setStrengthDraft(e.target.value)}
-                    onBlur={() => void saveStrength()}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") e.currentTarget.blur();
-                    }}
-                  />
-                  <input
-                    className="ch-field trg"
-                    aria-label={SET_COPY.loraTrigger}
-                    placeholder={lora?.trigger ?? ""}
-                    value={triggerDraft ?? c.lora_trigger ?? ""}
-                    maxLength={200}
-                    disabled={member}
-                    onChange={(e) => setTriggerDraft(e.target.value)}
-                    onBlur={() => void saveTrigger()}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") e.currentTarget.blur();
-                    }}
-                  />
-                </>
-              )}
-            </span>
-          </label>
-        )}
+        <label className="fld" data-testid="character-lora" data-lora={loraName || "none"}>
+          <span className="l">{SET_COPY.lora}</span>
+          <span className="lora">
+            <select className="ch-field sel" aria-label="LoRA" value={loraName} onChange={(e) => void pickLora(e.target.value)}>
+              <option value="">{SET_COPY.loraNone}</option>
+              {KREA2_LORAS.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+              {c.lora_name && !lora && <option value={c.lora_name}>{c.lora_name}</option>}
+            </select>
+            {c.lora_name && (
+              <>
+                <input
+                  className="ch-field str tnum"
+                  aria-label={SET_COPY.loraStrength}
+                  inputMode="decimal"
+                  placeholder="1"
+                  value={strengthDraft ?? (c.lora_strength === null ? "" : String(c.lora_strength))}
+                  onChange={(e) => setStrengthDraft(e.target.value)}
+                  onBlur={() => void saveStrength()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                  }}
+                />
+                <input
+                  className="ch-field trg"
+                  aria-label={SET_COPY.loraTrigger}
+                  placeholder={lora?.trigger ?? ""}
+                  value={triggerDraft ?? c.lora_trigger ?? ""}
+                  maxLength={200}
+                  onChange={(e) => setTriggerDraft(e.target.value)}
+                  onBlur={() => void saveTrigger()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                  }}
+                />
+              </>
+            )}
+          </span>
+        </label>
 
         <div className="fld">
           <span className="l">{SET_COPY.defaults(p.pos)}</span>

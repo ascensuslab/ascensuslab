@@ -84,7 +84,7 @@ export type Character = {
   agency_names?: string[];
   /** K2 (2026-11-06, phase-cf — src/lib/krea2Loras.ts): her identity LoRA for the Krea 2 worker, BY NAME — one of the image's
    *  baked set (KREA2_LORA_IDS); null = none (Krea 2 is not available for her), also when the columns are not read (before
-   *  supabase/phase-cf-character-lora.sql — the reads go again without them). Set by an owner only (TEAM_COPY.loraOwnerOnly). */
+   *  supabase/phase-cf-character-lora.sql — the reads go again without them). Any seat sets it, like her name. */
   lora_name: string | null;
   /** her LoRA's strength_model, 0–2; null = 1 */
   lora_strength: number | null;
@@ -307,7 +307,7 @@ export type NewCharacter = {
  *  `default_outfit_id` must be one of the user's wardrobe OUTFITS (null clears it);
  *  `avatar_url` must be our R2 URL under the character's folder — upload it with the refs scope —
  *  (null clears it; needs supabase/phase-af-character-avatar.sql). K2: `lora` — her Krea 2 LoRA by name (one of KREA2_LORA_IDS;
- *  strength 0–2, absent = 1; trigger 1–200, absent = the LoRA's own), null clears all three; an OWNER only (a member → 403). */
+ *  strength 0–2, absent = 1; trigger 1–200, absent = the LoRA's own), null clears all three; any seat, like the other fields. */
 export type CharacterPatch = Partial<
   Pick<Character, "name" | "gender" | "notes" | "extra" | "settings" | "default_outfit_id" | "avatar_url" | "agency_names">
 > & { lora?: CharacterLoraPatch | null };

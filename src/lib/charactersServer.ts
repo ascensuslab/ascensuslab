@@ -38,8 +38,7 @@
 // supabase/phase-cf-character-lora.sql runs, a 42703 / PGRST204 naming lora_* → the same read again WITHOUT them — the avatar and
 // the agency names KEPT (the completeness review's hole: hanging them on the avatar tier would drop every thumbnail app-wide); the
 // avatarMissing tier stays under it. readCharacterFields reads `lora` on a PATCH only (krea2Loras.readLora — a name not in the image
-// is refused in words); updateCharacter writes the three columns. Owners only: the PATCH route and the MCP's character_update refuse
-// a MEMBER sending `lora` (TEAM_COPY.loraOwnerOnly — the keys' rule).
+// is refused in words); updateCharacter writes the three columns. Any active seat sets it (an ordinary character edit, like her name).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -416,7 +415,7 @@ export type CharacterFields = { name?: string; gender?: WanGender; notes?: strin
 /** The body's character fields, checked; creating requires a name. Absent = unchanged (PATCH) or
  *  the column default (POST); a null notes / extra clears it; settings replaces the whole object. K2: `lora` ({ name, strength?,
  *  trigger? } | null — krea2Loras.readLora: a name not in the image → "That LoRA is not in the image.") on a PATCH only — a create
- *  never carries one (her LoRA is set on her page, by an owner; the caller refuses a member). */
+ *  never carries one (her LoRA is set on her page, or by the MCP's character_update). */
 export function readCharacterFields(body: Obj, creating: boolean): CharacterFields | { error: string } {
   const out: CharacterFields = {};
   if (!creating && body.lora !== undefined) {

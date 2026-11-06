@@ -36,7 +36,7 @@
 //
 // HER KREA 2 LORA (K2, 2026-11-06 — src/lib/krea2Loras.ts, phase-cf): character_update takes `lora` ({ name, strength?, trigger? } |
 // null) — a name from the worker image's baked set (KREA2_LORA_IDS; any other → "That LoRA is not in the image."), null clears it;
-// OWNERS ONLY, the keys' rule: a member's token sending `lora` is refused in TEAM_COPY.loraOwnerOnly's words before anything is read.
+// any token, owner's or member's — an ordinary character edit, as the route's.
 
 import { LABEL_SHAPE_WORDS } from "@/lib/wardrobeDescribe";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -61,7 +61,7 @@ import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import { isUserFile } from "@/lib/mcp/wanJobBuild";
 import { ownerSetOf } from "@/lib/storageOwners";
 import { KREA2_LORA_IDS, KREA2_LORA_STRENGTH_MAX, KREA2_LORA_STRENGTH_MIN, KREA2_LORA_TRIGGER_MAX } from "@/lib/krea2Loras";
-import { TEAM_COPY, actorOf, isMemberActor } from "@/lib/team";
+import { actorOf } from "@/lib/team";
 import { knownForUse } from "@/lib/workflows/nodes/character";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
 import type { WanRatio, WanResolution } from "@/lib/wan/types";
@@ -303,7 +303,7 @@ export const MANAGE_SHAPES = {
       })
       .nullable()
       .optional()
-      .describe("Her Krea 2 LoRA (only a character with one gets Krea 2); null clears it. An owner's token only."),
+      .describe("Her Krea 2 LoRA (only a character with one gets Krea 2); null clears it."),
   },
   character_delete: {
     id: uuid("id").describe("The character to delete (an `id` from list_characters)."),
@@ -543,7 +543,7 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
       title: "Edit a character",
       description:
         "Change a character's name, gender, default notes, extra instruction, video settings (replaced as a whole), default outfit, display " +
-        "thumbnail or Krea 2 LoRA (an owner's token only). Only the fields you give change. Its pictures have their own tools (character_asset_*). Free. Answers the character as " +
+        "thumbnail or Krea 2 LoRA. Only the fields you give change. Its pictures have their own tools (character_asset_*). Free. Answers the character as " +
         "list_characters shows it.",
       inputSchema: MANAGE_SHAPES.character_update,
       annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -551,8 +551,6 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
     async (args) =>
       answer("character_update", async () => {
         const { id, default_outfit_id, avatar_url, ...rest } = args;
-        // K2: her LoRA is an owner's to set (the keys' rule) — a member's token is refused before anything is read
-        if (rest.lora !== undefined && isMemberActor(ctx)) throw new McpRefusal(TEAM_COPY.loraOwnerOnly);
         const body: Obj = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
         if (!Object.keys(body).length && default_outfit_id === undefined && avatar_url === undefined) {
           throw new McpRefusal("Nothing to change: give at least one field.");

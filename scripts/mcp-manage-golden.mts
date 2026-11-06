@@ -33,9 +33,10 @@
 //      goes again without the stamp — the picture added, ONE warning naming the file — and the character reads go again
 //      without it (list_characters answers); after it the reads carry added_by
 //   K2 (2026-11-06 — opus5-changes/2026-11-06-krea2/k2-lora/BRIEF.md): character_update's `lora` ({ name, strength?, trigger? } | null) —
-//      described; an owner's token sets the three columns by name (the defaults: strength 1, the LoRA's own trigger), clears them with
-//      null, a name not in the image refused in its words, nothing written; a MEMBER's token refused in TEAM_COPY.loraOwnerOnly's words
-//      (null too), its other edits still go; list_characters / the answer show `lora`. Before phase-cf (the fake refuses the lora_*
+//      described; a token sets the three columns by name (the defaults: strength 1, the LoRA's own trigger), clears them with null, a
+//      name not in the image refused in its words, nothing written; a MEMBER's token sets and clears it the same (REPIN, Fable's review
+//      2026-11-06: any seat sets her LoRA, like her name — was refused in owner-only words); list_characters / the answer show `lora`.
+//      Before phase-cf (the fake refuses the lora_*
 //      columns): the character reads go again WITHOUT them — the thumbnail and the agency names KEPT (the completeness review's hole) —
 //      and a lora write answers "run supabase/phase-cf-character-lora.sql"; charactersDbError's words for the two PostgREST spellings
 //   npx tsx scripts/mcp-manage-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
@@ -1080,7 +1081,7 @@ check("E McpRefusal is the refusal class the tools throw", new McpRefusal("x") i
   check("WD1 the assets route's POST stamps the signed-in person (team.ts actorOf)", /addedBy: actorOf\(user\),/.test(src) && /import \{ actorOf \} from "@\/lib\/team";/.test(src));
 }
 
-// ── K2. her Krea 2 LoRA by name: owners only ────────────────────────────────────────────────────────────────────────
+// ── K2. her Krea 2 LoRA by name: any seat ───────────────────────────────────────────────────────────────────────────
 {
   const L = await import("@/lib/krea2Loras");
   const T = await import("@/lib/team");
@@ -1088,10 +1089,11 @@ check("E McpRefusal is the refusal class the tools throw", new McpRefusal("x") i
   const tool = ((await h0.client.listTools()).tools as Any[]).find((t) => t.name === "character_update");
   const lp = tool?.inputSchema?.properties?.lora;
   const inner = (lp?.anyOf ?? [lp]).find((x: Any) => x?.type === "object") ?? lp;
-  check("K2 character_update: `lora` optional + nullable, described; its name / strength / trigger described (the ids named); the tool's words name the Krea 2 LoRA and owners",
+  // REPIN (any seat): the tool's words name the Krea 2 LoRA and no owner rule (was: "Krea 2 LoRA (an owner's token only)")
+  check("K2 character_update: `lora` optional + nullable, described; its name / strength / trigger described (the ids named); the tool's words name the Krea 2 LoRA, no owner rule",
     !!lp && !tool.inputSchema.required?.includes("lora") && typeof lp.description === "string" && /Krea 2 LoRA/.test(lp.description) &&
       ["name", "strength", "trigger"].every((k) => typeof inner?.properties?.[k]?.description === "string") && L.KREA2_LORA_IDS.every((id) => inner.properties.name.description.includes(id)) &&
-      /Krea 2 LoRA \(an owner's token only\)/.test(tool.description), { lp, d: tool?.description });
+      /thumbnail or Krea 2 LoRA\. Only the fields you give change\./.test(tool.description) && !/owner/i.test(`${tool.description} ${lp.description}`), { lp, d: tool?.description });
   await h0.close();
 
   const db = fixture();
@@ -1119,18 +1121,19 @@ check("E McpRefusal is the refusal class the tools throw", new McpRefusal("x") i
   check("K2 owner: lora null clears all three; the answer's `lora` null", !clr.isError && JSON.stringify(cols()) === JSON.stringify([null, null, null]) && sc(clr).character?.lora === null, [text(clr), cols()]);
   await h.close();
 
-  // a MEMBER's token: refused in the owner words before anything is read; the other edits still go
+  // a MEMBER's token (Daniel's own seat in the team is one): sets and clears her LoRA like any edit. REPIN (any seat — was: refused in
+  // TEAM_COPY.loraOwnerOnly's words, nothing read or written); the owner words are gone from TEAM_COPY
   const dbm = fixture();
   const hm = await harness(dbm, false, false, { role: "member", actorId: "33333333-3333-4333-8333-333333333333" });
-  const wm = dbm.writes;
-  const sel0 = dbm.characterSelects.length;
+  const mrow = () => dbm.tables.characters.find((c) => c.id === ARIA)!;
   const m1 = await hm.call("character_update", { id: ARIA, lora: { name: "anna_lush" } });
+  const m1cols = [mrow().lora_name, mrow().lora_strength, mrow().lora_trigger];
   const m2 = await hm.call("character_update", { id: ARIA, lora: null, notes: "x" });
-  check("K2 a MEMBER's token sending lora (a name or null) → \"Only an owner sets a character's LoRA.\" — nothing read, nothing written",
-    m1.isError === true && text(m1) === T.TEAM_COPY.loraOwnerOnly && m2.isError === true && text(m2) === "Only an owner sets a character's LoRA." && dbm.writes === wm && dbm.characterSelects.length === sel0 &&
-      !("lora_name" in dbm.tables.characters[0]), [text(m1), text(m2)]);
-  const m3 = await hm.call("character_update", { id: ARIA, notes: "member notes" });
-  check("K2 a MEMBER's other edits still go (no lora → the old rule: any seat edits a character)", !m3.isError && sc(m3).character?.notes === "member notes", text(m3));
+  check("K2 a MEMBER's token sets her LoRA (anna_lush · 1 · \"anna lush\") and clears it with null beside another field — no owner rule (TEAM_COPY carries no loraOwnerOnly)",
+    !m1.isError && JSON.stringify(m1cols) === JSON.stringify(["anna_lush", 1, "anna lush"]) && JSON.stringify(sc(m1).character?.lora) === JSON.stringify({ name: "anna_lush", strength: 1, trigger: "anna lush" }) &&
+      !m2.isError && mrow().lora_name === null && mrow().notes === "x" && sc(m2).character?.lora === null && !("loraOwnerOnly" in T.TEAM_COPY), [text(m1), text(m2), m1cols]);
+  const m3 = await hm.call("character_update", { id: ARIA, lora: { name: "hina_aoki" } });
+  check("K2 a MEMBER's unknown name → the same words as anyone's (\"Not changed: That LoRA is not in the image.\")", m3.isError === true && text(m3) === "Not changed: That LoRA is not in the image.", text(m3));
   await hm.close();
 
   // before phase-cf: the reads go again without the lora_* columns — the thumbnail and the agency names KEPT; a lora write in words

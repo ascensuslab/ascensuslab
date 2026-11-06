@@ -85,8 +85,8 @@ these, and in characters make sure we can edit everything." `src/lib/mcp/tools/m
   false + a warning).
   K2 (2026-11-06, phase-cf): `character_update.lora {name, strength? 0–2 = 1, trigger? = the LoRA's own} | null` — her Krea 2 LoRA by
   name, one of the worker image's baked set (`src/lib/krea2Loras.ts`: anna_lush · katzu · aria · elena; any other → "That LoRA is not
-  in the image."), null clears it; an OWNER's token only (a member's → "Only an owner sets a character's LoRA."); `list_characters`
-  shows `lora` (null = Krea 2 is not offered for her).
+  in the image."), null clears it; any token (an ordinary character edit, like the name); `list_characters` shows `lora` (null =
+  Krea 2 is not offered for her).
 - **Same cores as the routes**: the PATCH / DELETE logic of `/api/wardrobe`, `/api/characters`, `/api/characters/assets` was
   EXTRACTED into `wardrobeServer.ts` (`updateWardrobeItem`, `readRenameFolder` + `renameWardrobeFolder`, `deleteWardrobeItem`,
   `nextWardrobeSort`, the body readers) and `charactersServer.ts` (`readCharacterFields`, `createCharacter`, `updateCharacter`,

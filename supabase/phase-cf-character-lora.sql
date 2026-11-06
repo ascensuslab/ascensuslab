@@ -15,8 +15,8 @@
 --                   not offered for her — the Studio lists it only then, the builder refuses in words otherwise)
 --   lora_strength = the LoRA's strength_model, 0–2; null = 1
 --   lora_trigger  = the trigger word her Krea 2 prompts start with, 1–200; null = the LoRA's own
--- Set on her page (Characters › her › … › LoRA) and by the MCP's character_update — OWNERS only (the keys' rule; a member is refused
--- in words). Seeded for the four characters the team has files for by supabase/team-2026-11/13-krea2-loras.sql (run AFTER this).
+-- Set on her page (Characters › her › … › LoRA) and by the MCP's character_update — by any active seat, like her name (an ordinary
+-- character edit). Seeded for the four characters the team has files for by supabase/team-2026-11/13-krea2-loras.sql (run AFTER this).
 -- No grants (select on characters is granted to authenticated; writes are the service role's); RLS inherited (phase-by's "own
 -- characters read"). No index (read with the row, never searched). The c717f79 fingerprint is untouched (additive columns after it).
 
@@ -43,7 +43,7 @@ begin
 end $$;
 
 comment on column public.characters.lora_name is
-  'phase-cf (K2, 2026-11-06): her identity LoRA for the Krea 2 worker, one of the image''s baked set (src/lib/krea2Loras.ts) — by name, never a link; null = Krea 2 is not available for her. Set by an owner only.';
+  'phase-cf (K2, 2026-11-06): her identity LoRA for the Krea 2 worker, one of the image''s baked set (src/lib/krea2Loras.ts) — by name, never a link; null = Krea 2 is not available for her.';
 comment on column public.characters.lora_strength is
   'phase-cf (K2): her LoRA''s strength_model, 0–2; null = 1.';
 comment on column public.characters.lora_trigger is

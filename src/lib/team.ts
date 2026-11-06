@@ -122,10 +122,6 @@ export const TEAM_COPY = {
   notOwner: "Only the account's owner manages its members.",
   /** the keys' writes (Fable, 2026-11-04 — the keys are the OWNER's to manage; a member reads them) */
   keysOwnerOnly: "Only the owner manages the account's keys.",
-  /** K2 (2026-11-06): a character's Krea 2 LoRA (characters.lora_*) is set by an owner only — the keys' rule (PATCH /api/characters
-   *  answers a member sending `lora` 403 with these words; the MCP's character_update refuses it the same; her page shows a member
-   *  the row read-only) */
-  loraOwnerOnly: "Only an owner sets a character's LoRA.",
   notSetUp: `Team accounts are not set up yet — run ${TEAM_MIGRATION_FILE} first.`,
   intro: "Each person signs in with their own login and works on this account's characters, saves and runs. Paid runs use this account's keys, up to each member's daily cap.",
   owner: "Owner",
