@@ -25,11 +25,17 @@
 //   Copy id (the picture's id). The tile's menu is unchanged and moved to a "…" on the tile's corner (desktop: shown on hover,
 //   on focus and while open; a refresh in progress turns it off); the phone's tiles are tappable now and open the same
 //   lightbox (its full-screen layer) — the menu stays desktop-only there, as before.
+//   WD1 (2026-11-06 — docs/TEAM.md "Who did it"; Daniel: "if somebody adds an image … if you click on it on the lightbox … it
+//   should show who added that image"): in TEAM MODE the lightbox's last Info row is "Added by | daniel · 5 Nov" (the asset's
+//   added_by — phase-cd — and its created_at; withAddedBy + team.ts whoRowOf; the phone's details sheet draws it as a line).
+//   Nothing on a tile, its tag or the group's header; an individual account's lightbox is exactly as before.
 
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { ratioWords } from "@/components/feed/feedItems";
 import Lightbox from "@/components/lightbox/Lightbox";
-import type { LbItem } from "@/components/lightbox/lightboxModel";
+import { withWhoRow, type LbItem } from "@/components/lightbox/lightboxModel";
+import { TEAM_COPY, peopleNames, whoRowOf } from "@/lib/team";
+import { useTeam } from "@/lib/useTeam";
 import { EXTRA_ROLE, FOR_USE_ANY, forUseOf, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { CH_COPY, refTiles, type UseNames } from "./characterModel";
@@ -110,6 +116,17 @@ export function refLightboxItems(c: Pick<CharacterWithAssets, "name" | "assets">
   });
 }
 
+/** WD1: the group's lightbox items with who added each picture as its last Info row — "Added by | daniel · 5 Nov"
+ *  (`addedByOf`: team.ts whoRowOf over the asset's added_by and created_at; null — an individual account, nothing recorded —
+ *  leaves the item as it is) */
+export function withAddedBy(items: readonly LbItem[], c: Pick<CharacterWithAssets, "assets">, addedByOf: (a: CharacterAsset) => string | null): LbItem[] {
+  const byId = new Map(Object.values(c.assets).flat().map((a) => [a.id, a]));
+  return items.map((x) => {
+    const a = byId.get(x.key);
+    return a ? withWhoRow(x, TEAM_COPY.addedBy, addedByOf(a)) : x;
+  });
+}
+
 export type ReferencesProps = {
   c: CharacterWithAssets;
   names: UseNames;
@@ -133,7 +150,13 @@ export default function References({ c, names, uses, pending, working, phone = f
   const [menu, setMenu] = useState<string | null>(null); // the asset whose menu is open
   // CH1 §1b: the lightbox — the group whose pictures are the set, the open one (null = closed)
   const [lb, setLb] = useState<{ role: CharacterRole; key: string } | null>(null);
-  const lbItems = useMemo(() => (lb ? refLightboxItems(c, lb.role, names) : []), [lb, c, names]);
+  // WD1: who added each picture — team mode only (the people the seed names)
+  const team = useTeam();
+  const people = useMemo(() => peopleNames(team.people), [team.people]);
+  const lbItems = useMemo(
+    () => (lb ? withAddedBy(refLightboxItems(c, lb.role, names), c, (a) => whoRowOf(team.mode, a.added_by, people, a.created_at)) : []),
+    [lb, c, names, team.mode, people],
+  );
   const openPicture = (role: CharacterRole, key: string) => {
     setMenu(null);
     setLb({ role, key });

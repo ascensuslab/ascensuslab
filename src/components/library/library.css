@@ -278,3 +278,52 @@
 .lib-menu.lib-fmenu{position:fixed;width:200px}
 .lib-fmenu .row:disabled{cursor:default;opacity:.45}
 .lib-fmenu .row:disabled:hover{background:transparent}
+
+/* ── LB5 (2026-11-06): the flat Library — the kind chips over Pictures (All · Clothing · Backgrounds · Misc; the open one lit — the
+   phone: the second row of folder buttons), the detail's kind chip (the Tags row's first word; a click opens Tag as), Add to… /
+   Move to listing her folders ("Anna Lush · Clean · gym girl"), the New folder field under one of her folders, her character
+   page's folder strip (All · her Clean folders, each with LB4's "…" · New folder). No new colours, no new fonts. ── */
+.lib-chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 12px}
+.lib-chip{height:26px;flex:none;box-sizing:border-box;padding:0 10px;border:0;border-radius:13px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:12px;font-weight:500;color:var(--m-mute);white-space:nowrap;cursor:pointer}
+.lib-chip:hover:not(:disabled){background:var(--m-glass-2);color:var(--m-ink)}
+.lib-chip.on,.lib-chip.on:hover:not(:disabled){background:var(--m-btn);color:var(--m-on-btn);box-shadow:none;font-weight:600}
+.lib-chip.add{box-shadow:none;outline:1px dashed var(--m-edge-2);outline-offset:-1px}
+.lib-chip.field{cursor:text;background:var(--m-glass-2);color:var(--m-ink)}
+.lib-chip.field input{width:130px;min-width:0;border:0;outline:0;padding:0;background:transparent;font:inherit;font-size:12px;color:var(--m-ink)}
+.lib-chip:disabled{cursor:default;opacity:.45}
+.libp-root.phone .lib-chips{padding:0 0 10px}
+/* the detail's kind chip and its menu (Tag as) */
+.libp-dbody .kv[data-row="tags"] .v{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.libp-dbody .libp-kwrap{display:inline-flex}
+.libp-kind{height:22px;flex:none;padding:0 8px;border:0;border-radius:11px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  display:inline-flex;align-items:center;gap:4px;font:inherit;font-size:12px;font-weight:600;color:var(--m-ink);cursor:pointer}
+.libp-kind:hover:not(:disabled){background:var(--m-glass-3)}
+.libp-kind:disabled{cursor:default;opacity:.45}
+.libp-dbody.ph .libp-kind{height:30px;padding:0 12px;border-radius:15px;font-size:14px}
+.lib-menu.libp-amenu{width:300px}
+/* the detail's Add to… / Move to menus (300 wide) hang from the actions row, not from their button — inside the 360 panel */
+.libp-dbody .acts{position:relative}
+.libp-dbody .wrap.aw{position:static}
+.libp-dbody .acts .lib-menu.libp-amenu{max-width:100%}
+.lib-menu.libp-kmenu{width:200px}
+.libp-dbody.ph .lib-menu.libp-amenu,.libp-dbody.ph .lib-menu.libp-kmenu{width:auto}
+/* the phone's second row of buttons (her folders, or the kind chips) — the window's under row 1; the page's at the top of the scroller */
+.lib-fbtns.lib-fbtns2{padding-top:10px}
+.libp-root.phone .lib-fbtns.libp-psub2{padding:10px 16px 2px;box-shadow:none}
+/* the New folder field under one of her folders (the tree; the phone: under the sub-header) */
+.lib-tree .lib-newf.field{margin-top:1px}
+.lib-newf.field.ph{margin:2px 16px 10px;height:40px}
+.lib-newf.field.ph input{font-size:16px}
+.libp-root.phone .libp-psubl .lib-btn[data-folder-new]{gap:5px}
+/* her character page's folder strip (CharacterFolder.tsx) */
+.chl-strip{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 0 12px}
+.chl-chipw{position:relative;display:inline-flex;align-items:center}
+.chl-chipw>.lib-chip{padding-right:28px}
+.chl-chipw>.lib-fmore.chl-more{right:4px;top:3px;opacity:.6}
+.chl-chipw:hover>.chl-more,.chl-chipw:focus-within>.chl-more,.chl-chipw.open>.chl-more{opacity:1}
+.chl-chipw>.lib-chip.on+.chl-more{color:var(--m-on-btn);background:transparent}
+.libp-root.phone .chl-strip{padding:0 14px 10px}
+.libp-root.phone .chl-strip .lib-chip{height:32px;padding:0 12px;border-radius:16px;font-size:13.5px}
+.libp-root.phone .chl-chipw>.lib-chip{padding-right:32px}
+.libp-root.phone .chl-chipw>.lib-fmore.chl-more{top:6px}

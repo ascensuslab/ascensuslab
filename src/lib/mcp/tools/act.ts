@@ -60,6 +60,7 @@ import { LABELS_INPUT, TAGS_INPUT } from "@/lib/mcp/tools/manage";
 import { noteInput } from "@/lib/mcp/tools/notes";
 import { noteParams } from "@/lib/jobNotes";
 import { ownerSetOf } from "@/lib/storageOwners";
+import { actorOf } from "@/lib/team";
 import {
   WARDROBE_COLS, checkLibraryPicture, ensureAgentFolder, readWardrobeLabels, toWardrobeItem, wardrobeDbError, writeWardrobeLabels,
 } from "@/lib/wardrobeServer";
@@ -675,7 +676,7 @@ const MAX_ITEM_NAME = 200;
  *  /api/wardrobe POST's insert (sort = last in its folder), but its URL rule is the server's own-file rule
  *  (Daniel, 2026-10-02: a generated picture is kept as is) instead of "under wardrobe/<user>/". */
 export async function saveToWardrobe(
-  ctx: Pick<McpCtx, "admin" | "userId" | "ownerIds">,
+  ctx: Pick<McpCtx, "admin" | "userId" | "ownerIds" | "actorId" | "actorColumns">,
   args: { url: string; kind: WardrobeKind; folder?: string; name?: string; labels?: Record<string, unknown>; tags?: string[] },
 ): Promise<Obj> {
   const url = args.url.trim();
@@ -741,6 +742,8 @@ export async function saveToWardrobe(
       height: pic.height,
       sort,
       made_by: "agent", // E3 (phase-ap): the agent put it in
+      // WD1 (2026-11-06, Fable glue): uploaded_by = the token's person (team.ts actorOf — nothing before phase-by)
+      ...(actorOf(ctx) ? { uploaded_by: actorOf(ctx) } : {}),
       // AN1 (2026-10-29): an outfit saved WITH labels gets its derived line in the same insert (free, no model call)
       ...(fresh && !("error" in fresh) ? { labels: fresh.labels, tags: fresh.tags, labelled_at: new Date().toISOString(), ...derivedColumnsOf(kind, fresh.labels, new Date().toISOString()) } : {}),
     })

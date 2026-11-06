@@ -1,5 +1,11 @@
 # To Implement — parked features (designs ready, build on Daniel's go)
 
+## Parked 2026-11-06 — the event log's outcome (WD1, `docs/TEAM.md` "Who did it (WD1)")
+- **The app's rows record the ATTEMPT, not the outcome** (`account_events.status` null for source `app`): the routes share no wrapper
+  that sees the answer, so the session gate notes a write before its handler runs. A shared route wrapper (or a status written back by
+  the handlers that matter — the run, the Library, the keys, the members) would add the outcome and the body's ids; the MCP's rows
+  already carry 200 / 400 / 500. Also open: `save_to_wardrobe` (act.ts) stamps no `uploaded_by` yet.
+
 ## Parked 2026-11-05 — the team seat's accept step (EM3, `docs/TEAM.md` "The Members page")
 - **An accept step for a team seat** (pending invites + a page) — Daniel 2026-11-05: "or it will only add if they accepts". EM3 seats
   a login that already exists at once ("You're on <team>"); logins are made internally (`npm run login:make`).
@@ -442,3 +448,5 @@ this budget". Then the floors can go (or stay harmless).
 `src/lib/trending/copies.ts withCopies` still reads its 100-id chunks sequentially: 2 reads per Saved page of 60, ≈ 17 when a filter or a sort
 loads the whole set. A `Promise.all` with a bound of 10 (as `store.ts items()` does since LT1) takes it to one round trip. Also: the Studio's
 source tabs still say "Trending" (a tuple of keys the Studio matches) — a display map would show "Trending Hub" (the features session's file).
+
+- **The MCP's folder arguments → tags (LB5 follow-up, 2026-11-06 — `docs/LIBRARY.md` "Flat (LB5)").** The Library page no longer shows path folders, but `wardrobe_rename_folder`, `wardrobe_move { folder }` and `save_to_wardrobe { folder }` still write paths (now invisible structure); make them set the kind (and, later, her folders) instead — the MCP is WD1's lane today.

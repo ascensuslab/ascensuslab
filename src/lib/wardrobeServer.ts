@@ -24,6 +24,13 @@
 // merge both MCP tools run first). listWardrobeForUser's optional filters: tags (ALL) / anyTags / category /
 // quality / labelFolder / season in SQL (tags @> / &&, labels @> {…} — the GIN indexes); color / setting /
 // unlabelled in memory (a substring of any element: "blue" finds "dark blue").
+//
+// LB5 (2026-11-06 — docs/LIBRARY.md "Flat (LB5)"): a character's folders ("character:<id>/…") are never a PICTURE's folder and
+// never a folder the MCP renames — readWardrobeFolder refuses one as a picture's folder, readRenameFolder refuses one with
+// FOLDER_FIXED, deleteWardrobeFolder leaves them to wardrobeLinks.deleteCharacterFolder (the route sends them there), and
+// listWardrobeFolders hides their wardrobe_folders rows unless asked (`{ characters: true }` — the Library's GET): the MCP's
+// list_wardrobe never sees them. readUploaders: who put each picture in (uploaded_by) for the Library's "Added by" line — its own
+// read, tolerant of the column missing (before phase-by: none), so no other reader of WARDROBE_COLS ever depends on it.
 
 import { pictureProblem, probePicture, type PictureFacts } from "@/lib/picturePreflight";
 import { DERIVED_MODEL, descriptionOfLabels } from "@/lib/wardrobeDescribe";
@@ -34,6 +41,7 @@ import {
   WARDROBE_FOLDER_ERROR,
   WARDROBE_FOLDER_MAX,
   canDeleteFolder,
+  isCharacterPath,
   isWardrobeKind,
   normalizeFolder,
   topKindOf,
@@ -238,12 +246,13 @@ const TOO_LONG = `That would make a folder path longer than ${WARDROBE_FOLDER_MA
 const MAX_NAME = 200;
 const MAX_SORT = 2_147_483_647; // int
 
-/** A folder field: absent → undefined; null / "" → the top; else the stored form — or invalid. */
+/** A folder field: absent → undefined; null / "" → the top; else the stored form — or invalid. LB5: a character's folder
+ *  ("character:…") is never a picture's folder (her folders are her links' paths) → invalid. */
 export function readWardrobeFolder(v: unknown): { ok: true; folder?: string } | { ok: false } {
   if (v === undefined) return { ok: true };
   if (v === null) return { ok: true, folder: "" };
   const f = normalizeFolder(v);
-  return f === null ? { ok: false } : { ok: true, folder: f };
+  return f === null || isCharacterPath(f) ? { ok: false } : { ok: true, folder: f };
 }
 
 /** A name field: absent → undefined; null → cleared; text → trimmed, ≤ 200 ("" clears). */
@@ -321,6 +330,8 @@ export function readRenameFolder(raw: unknown): RenameFolder | { error: string }
   const to = normalizeFolder(raw.to);
   if (to === null) return { error: WARDROBE_FOLDER_ERROR };
   if (!to) return { error: NO_TO };
+  // LB5: a character's folders are her links' paths, never renamed as a picture folder
+  if (isCharacterPath(from) || isCharacterPath(to)) return { error: FOLDER_FIXED };
   if (to !== from && to.startsWith(`${from}/`)) return { error: INSIDE };
   return { kind, from, to };
 }
@@ -399,7 +410,8 @@ export async function deleteWardrobeFolder(
 ): Promise<{ removed: number } | { error: string; status: 400 | 409 }> {
   const path = normalizeFolder(raw);
   if (path === null) return { error: WARDROBE_FOLDER_ERROR, status: 400 };
-  if (!canDeleteFolder(path)) return { error: FOLDER_FIXED, status: 400 };
+  // LB5: a character's folder is wardrobeLinks.deleteCharacterFolder's (the route sends it there) — never deleted here
+  if (!canDeleteFolder(path) || isCharacterPath(path)) return { error: FOLDER_FIXED, status: 400 };
   const [inIt, under] = await Promise.all([
     admin.from("wardrobe_items").select("id").eq("user_id", userId).eq("folder", path).limit(1),
     picturesUnder(admin, userId, path),
@@ -478,8 +490,10 @@ export async function referencePictureSize(
 }
 
 // ── the Library's folders (phase-ap, 2026-10-12 — Hairline U5) ───────────────────────────────────────────
-/** The user's folders that exist without pictures (wardrobe_folders), in path order. */
-export async function listWardrobeFolders(admin: SupabaseClient, userId: string): Promise<WardrobeFolderRow[]> {
+/** The user's folders that exist without pictures (wardrobe_folders), in path order. LB5: a character's folders' rows
+ *  ("character:<id>/clean/<name>" …) only with `{ characters: true }` (the Library's GET) — every other reader (the MCP's
+ *  list_wardrobe, a folder delete) sees the picture folders alone, as before. */
+export async function listWardrobeFolders(admin: SupabaseClient, userId: string, opts: { characters?: boolean } = {}): Promise<WardrobeFolderRow[]> {
   const rows = await drain<unknown>((from, to) =>
     admin
       .from("wardrobe_folders")
@@ -488,11 +502,38 @@ export async function listWardrobeFolders(admin: SupabaseClient, userId: string)
       .order("path", { ascending: true })
       .range(from, to),
   );
-  return rows.filter(isObj).map((r) => ({
-    path: String(r.path),
-    made_by: r.made_by === "agent" ? "agent" : "user",
-    created_at: String(r.created_at),
-  }));
+  return rows
+    .filter(isObj)
+    .map((r) => ({
+      path: String(r.path),
+      made_by: (r.made_by === "agent" ? "agent" : "user") as WardrobeFolderRow["made_by"],
+      created_at: String(r.created_at),
+    }))
+    .filter((r) => opts.characters || !isCharacterPath(r.path));
+}
+
+/** LB5: who put each of the account's pictures in the Library — item id → uploaded_by (the person; null = not known), paged.
+ *  Its OWN read (never part of WARDROBE_COLS): the column missing (phase-by not applied — Postgres 42703 / PostgREST PGRST204)
+ *  → an empty map; any other error throws (the route answers 500). */
+export async function readUploaders(admin: SupabaseClient, userId: string): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  for (let page = 0; page < 50; page++) {
+    const from = page * 1000;
+    const { data, error } = await admin
+      .from("wardrobe_items")
+      .select("id, uploaded_by")
+      .eq("user_id", userId)
+      .order("id", { ascending: true })
+      .range(from, from + 999);
+    if (error) {
+      if ((error.code === "42703" || error.code === "PGRST204") && /uploaded_by/.test(error.message ?? "")) return new Map();
+      throw wardrobeDbError(error);
+    }
+    const rows = (data ?? []) as Obj[];
+    for (const r of rows) if (typeof r.id === "string") out.set(r.id, typeof r.uploaded_by === "string" ? r.uploaded_by : null);
+    if (rows.length < 1000) break;
+  }
+  return out;
 }
 
 /** Make a folder for the user (a path already in its stored form, not ""): kept as it is when it exists. */

@@ -19,3 +19,18 @@
 .cp-page .ac-form{max-width:none}
 .cp-page .ac-login .v{font-size:15px}
 .cp-page .ac-form .cn-btn{height:40px}
+
+/* WD1 part 7 (2026-11-06 — ActivityBox.tsx): Activity, the last box — the title row as the other boxes'; one quiet line per event
+   (the person · the day and time · the words), 13 px, the separators and the time in --m-mute, an action without words in mono,
+   "· failed" mute; Load more under the list. No counts, no ids drawn. */
+.co-activity .cn-head{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+.co-activity .cn-head .st-ch{font-size:15px;font-weight:600;color:var(--m-ink)}
+.av-body{display:flex;flex-direction:column;align-items:flex-start;gap:10px;max-width:760px;min-width:0}
+.av-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;min-width:0;width:100%}
+.av-row{font-size:13px;line-height:1.45;color:var(--m-ink);overflow-wrap:anywhere}
+.av-row .sep,.av-row .at,.av-row .via,.av-row .bad{color:var(--m-mute)}
+.av-row .at{font-variant-numeric:tabular-nums}
+.av-row .raw{font-family:var(--font-mono, ui-monospace, monospace);font-size:12px}
+.cp-page .av-row{font-size:14px}
+.cp-page .av-body .cn-btn{height:40px}
+

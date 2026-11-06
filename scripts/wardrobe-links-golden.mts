@@ -17,6 +17,21 @@
 //   D  the wiring: the route (POST only, requireActiveUser before the body), the server module (no next/*), the migration
 //      (the review header, idempotent, RLS on with no policy, the key, the index, the cascades) and its rollback, the
 //      package.json line; nothing reached the network
+//   LB5 (2026-11-06 — opus5-changes/2026-11-06-library-flat-lb5/BRIEF.md F2; docs/LIBRARY.md "Flat (LB5)") — the links carry a PATH.
+//      REPINS (named where they stand): A the good body carries path "raw"; B the upsert is ON CONFLICT UPDATE (merge-duplicates —
+//      a link MOVES) with the path in each row, the answers carry `paths`; C the one read asks for the path; D the route's 503 also
+//      answers PathsNotSetUp. NEW:
+//   E  the path on the fake database: a link at "clean/gym girl", then moved to "raw" (ONE row, its path and added_by follow);
+//      ?character=&path= deep (clean = Clean and under it; her ★ default without a link at clean; a bad path → 400); the path
+//      column missing (phase-cc not applied): the GET reads every link "raw" (200), a "raw" link is written as LB3 did, any other
+//      path → 503 in phase-cc's words and NOTHING written
+//   F  her folders' rows: POST { createFolder } "character:<id>/clean/<name>" (the account's character — another's → 404; Raw /
+//      Clean themselves or another root → 400); DELETE { folder } — 409 while a link of hers sits at it or under it, else its rows
+//      and those under it go (another character's same-named folder, her other folders and the picture folders stay); her row /
+//      Raw / Clean → 400; the GET's folders carry her rows, the MCP's listing (listWardrobeFolders' default) never sees them;
+//      readRenameFolder / readWardrobeFolder refuse a "character:" path; ?library=1 carries `uploaded_by` (the column missing → null)
+//   G  the files: phase-cc (the review header, NOT APPLIED, idempotent add column … default 'raw', the check, the update grant) and
+//      its rollback; team-2026-11/12-library-flat.sql (the header, the three steps in order, the references kept, her rows kept)
 //                                                                     npm run wardrobe:links-golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -51,12 +66,15 @@ type Req = { method: string; table: string; params: Record<string, string>; pref
 const pg = {
   tables: {} as Record<string, Obj[]>,
   missing: new Set<string>(),
+  /** LB5: columns that are not there ("table.column") — a select naming one → 42703, a write carrying one → PGRST204 */
+  missingCols: new Set<string>(),
   /** the next request to this table answers this error (500) */
   failNext: null as { table: string; code: string; message: string } | null,
   log: [] as Req[],
   reset(tables: Record<string, Obj[]>) {
     this.tables = JSON.parse(JSON.stringify(tables));
     this.missing = new Set();
+    this.missingCols = new Set();
     this.failNext = null;
     this.log = [];
   },
@@ -90,6 +108,9 @@ function matches(row: Obj, params: Record<string, string>): boolean {
       if (String(v) !== f.slice(3)) return false;
     } else if (f.startsWith("in.")) {
       if (!parseIn(f.slice(3)).includes(String(v))) return false;
+    } else if (f.startsWith("like.")) {
+      const re = new RegExp(`^${f.slice(5).replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/[%*]/g, ".*").replace(/_/g, ".")}$`, "s");
+      if (!re.test(String(v))) return false;
     } else throw new Error(`golden PostgREST: the filter ${col}=${f} is not faked`);
   }
   return true;
@@ -109,6 +130,16 @@ function postgrest(url: URL, init: RequestInit | undefined): Response {
     pg.failNext = null;
     return json(500, { code, message, details: null, hint: null });
   }
+  for (const c of params.select?.split(",") ?? []) {
+    if (pg.missingCols.has(`${table}.${c}`)) return json(400, { code: "42703", message: `column ${table}.${c} does not exist`, details: null, hint: null });
+  }
+  if (method === "POST" && body !== undefined) {
+    for (const r of (Array.isArray(body) ? body : [body]) as Obj[]) {
+      for (const c of Object.keys(r)) {
+        if (pg.missingCols.has(`${table}.${c}`)) return json(400, { code: "PGRST204", message: `Could not find the '${c}' column of '${table}' in the schema cache`, details: null, hint: null });
+      }
+    }
+  }
   const t = (pg.tables[table] ??= []);
   if (method === "GET") {
     let rows = t.filter((r) => matches(r, params));
@@ -125,12 +156,20 @@ function postgrest(url: URL, init: RequestInit | undefined): Response {
     const rows = (Array.isArray(body) ? body : [body]) as Obj[];
     const keys = (params.on_conflict ?? "id").split(",");
     const ignore = prefer.includes("resolution=ignore-duplicates");
+    const merge = prefer.includes("resolution=merge-duplicates");
     const key = (r: Obj) => keys.map((k) => String(r[k])).join("/");
     const have = new Set(t.map(key));
     for (const r0 of rows) {
       const r: Obj = { ...r0, added_at: r0.added_at ?? `2026-11-05T12:00:${String(t.length).padStart(2, "0")}.000Z` };
+      if (table === "wardrobe_character_items" && !pg.missingCols.has("wardrobe_character_items.path") && r.path === undefined) r.path = "raw"; // the column's default
       if (have.has(key(r))) {
         if (ignore) continue;
+        // LB5: on conflict update — the row's columns given are written (added_at stays: it is not in the payload)
+        if (merge) {
+          const old = t.find((x) => key(x) === key(r))!;
+          Object.assign(old, r0);
+          continue;
+        }
         return json(409, { code: "23505", message: "duplicate key value violates unique constraint", details: null, hint: null });
       }
       have.add(key(r));
@@ -139,8 +178,9 @@ function postgrest(url: URL, init: RequestInit | undefined): Response {
     return json(201, undefined);
   }
   if (method === "DELETE") {
+    const gone = t.filter((r) => matches(r, params));
     pg.tables[table] = t.filter((r) => !matches(r, params));
-    return new Response(null, { status: 204 });
+    return prefer.includes("return=representation") ? json(200, gone.map((r) => project(r, params.select))) : new Response(null, { status: 204 });
   }
   throw new Error(`golden PostgREST: ${method} is not faked`);
 }
@@ -217,7 +257,12 @@ section("A readLinkBody");
     [400, "The request has no pictures."], [400, "The request has no pictures."], [400, "item_ids must list 1 to 500 picture ids."], [400, "item_ids must list 1 to 500 picture ids."],
     [400, "item_ids must list 1 to 500 picture ids."], [400, "on must be true (link) or false (unlink)."], [404, "wardrobe item not found"], [404, "character not found"],
   ]);
-  check("A a good body: the ids lowercased and each once, the character lowercased, on kept", err(r({ item_ids: [I1.toUpperCase(), I1, I2], character_id: ANNA.toUpperCase(), on: true })), { itemIds: [I1, I2], characterId: ANNA, on: true });
+  // LB5 REPIN: the write carries its path ("raw" when the body gives none)
+  check("A a good body: the ids lowercased and each once, the character lowercased, on kept, the path raw by default", err(r({ item_ids: [I1.toUpperCase(), I1, I2], character_id: ANNA.toUpperCase(), on: true })), { itemIds: [I1, I2], characterId: ANNA, on: true, path: "raw" });
+  check("A LB5 the path: stored form (\"clean//gym girl \" → \"clean/gym girl\"), null → raw; not raw / clean then names → 400 in words", [
+    (err(r({ item_ids: [I1], character_id: ANNA, on: true, path: " clean//gym girl " })) as { path?: string }).path, (err(r({ item_ids: [I1], character_id: ANNA, on: true, path: null })) as { path?: string }).path,
+    err(r({ item_ids: [I1], character_id: ANNA, on: true, path: "misc" })), err(r({ item_ids: [I1], character_id: ANNA, on: true, path: "clean/../raw" })), err(r({ item_ids: [I1], character_id: ANNA, on: true, path: 3 })),
+  ], ["clean/gym girl", "raw", [400, L.LINK_BAD_PATH], [400, L.LINK_BAD_PATH], [400, L.LINK_BAD_PATH]]);
   check("A the missing-table words: 42P01, PGRST205, Postgres' sentence; another error is not", [
     L.isMissingLinksTable({ code: "42P01", message: "x" }), L.isMissingLinksTable({ code: "PGRST205", message: "x" }),
     L.isMissingLinksTable({ code: null, message: 'relation "public.wardrobe_character_items" does not exist' }), L.isMissingLinksTable({ code: "XX000", message: "boom" }), L.isMissingLinksTable(null),
@@ -233,13 +278,15 @@ section("B POST /api/wardrobe/links");
   as(OWNER);
   pg.log = [];
   const on = await post({ item_ids: [I1, I2], character_id: ANNA, on: true });
-  check("B on: 200 — each asked picture's links after the write", on, { status: 200, body: { items: [{ id: I1, characters: [ANNA] }, { id: I2, characters: [ANNA] }] } });
+  // LB5 REPIN: the answer carries each link's path
+  check("B on: 200 — each asked picture's links after the write (+ LB5's paths: raw, the default)", on, { status: 200, body: { items: [{ id: I1, characters: [ANNA], paths: { [ANNA]: "raw" } }, { id: I2, characters: [ANNA], paths: { [ANNA]: "raw" } }] } });
   const ups = writes();
-  check("B on: ONE upsert — the rows { item_id, character_id, user_id = the account, added_by = the person }, on_conflict item_id,character_id, ignore-duplicates", ups.map((r) => ({
-    m: r.method, on: r.params.on_conflict, ignore: r.prefer.includes("resolution=ignore-duplicates"), body: r.body,
-  })), [{ m: "POST", on: "item_id,character_id", ignore: true, body: [
-    { item_id: I1, character_id: ANNA, user_id: OWNER, added_by: OWNER },
-    { item_id: I2, character_id: ANNA, user_id: OWNER, added_by: OWNER },
+  // LB5 REPIN: on conflict UPDATE (merge-duplicates — a link already there moves to the path), the path in each row
+  check("B on: ONE upsert — the rows { item_id, character_id, user_id = the account, added_by = the person, path }, on_conflict item_id,character_id, merge-duplicates (LB5: a link MOVES)", ups.map((r) => ({
+    m: r.method, on: r.params.on_conflict, merge: r.prefer.includes("resolution=merge-duplicates"), ignore: r.prefer.includes("resolution=ignore-duplicates"), body: r.body,
+  })), [{ m: "POST", on: "item_id,character_id", merge: true, ignore: false, body: [
+    { item_id: I1, character_id: ANNA, user_id: OWNER, added_by: OWNER, path: "raw" },
+    { item_id: I2, character_id: ANNA, user_id: OWNER, added_by: OWNER, path: "raw" },
   ] }]);
   check("B on: the character and the pictures checked as the account's (characters by id + user_id; wardrobe_items user_id + id in (…))", [
     pg.log.find((r) => r.table === "characters")?.params, pg.log.find((r) => r.table === "wardrobe_items")?.params,
@@ -248,7 +295,7 @@ section("B POST /api/wardrobe/links");
   await post({ item_ids: [I1], character_id: ARIA, on: true });
   check("B the same link again → no second row; another character → its own row", linkRows(), ["01>anna", "01>aria", "02>anna"]);
   const again = await post({ item_ids: [I1], character_id: ARIA, on: true });
-  check("B the answer lists every character the picture is linked to, in the order linked", again.body, { items: [{ id: I1, characters: [ANNA, ARIA] }] });
+  check("B the answer lists every character the picture is linked to, in the order linked (LB5: with each one's path)", again.body, { items: [{ id: I1, characters: [ANNA, ARIA], paths: { [ANNA]: "raw", [ARIA]: "raw" } }] });
   pg.log = [];
   const off = await post({ item_ids: [I1, I3], character_id: ANNA, on: false });
   const dels = writes();
@@ -256,7 +303,7 @@ section("B POST /api/wardrobe/links");
     dels.map((r) => ({ m: r.method, ...r.params })), off, linkRows(),
   ], [
     [{ m: "DELETE", user_id: `eq.${OWNER}`, character_id: `eq.${ANNA}`, item_id: `in.(${I1},${I3})` }],
-    { status: 200, body: { items: [{ id: I1, characters: [ARIA] }, { id: I3, characters: [] }] } },
+    { status: 200, body: { items: [{ id: I1, characters: [ARIA], paths: { [ARIA]: "raw" } }, { id: I3, characters: [], paths: {} }] } },
     ["01>aria", "02>anna"],
   ]);
   pg.log = [];
@@ -276,7 +323,7 @@ section("B POST /api/wardrobe/links");
   as(MEMBER);
   pg.log = [];
   const byMember = await post({ item_ids: [I3], character_id: ARIA, on: true });
-  check("B a member links: 200, user_id = the account, added_by = the member", [byMember.status, writes()[0]?.body], [200, [{ item_id: I3, character_id: ARIA, user_id: OWNER, added_by: MEMBER }]]);
+  check("B a member links: 200, user_id = the account, added_by = the member", [byMember.status, writes()[0]?.body], [200, [{ item_id: I3, character_id: ARIA, user_id: OWNER, added_by: MEMBER, path: "raw" }]]);
   as(OTHER);
   check("B the other account: our character → 404, our picture with its own character → 404", [
     (await post({ item_ids: [I1], character_id: ANNA, on: true })).status, (await post({ item_ids: [I1], character_id: THEIRS, on: true })).status,
@@ -317,8 +364,9 @@ section("C GET /api/wardrobe — the items' links, a character's folder");
     200, [["02", [ARIA]], ["01", [ANNA, ARIA]], ["03", []]], ["outfits/empty"],
   ]);
   const reads = pg.log.filter((r) => r.table === "wardrobe_character_items");
-  check("C ONE read of the account's links: user_id = the account, in the order linked, a page of 1 000", reads.map((r) => ({ m: r.method, ...r.params })), [
-    { m: "GET", select: "item_id,character_id", user_id: `eq.${OWNER}`, order: "added_at.asc,item_id.asc,character_id.asc", offset: "0", limit: "1000" },
+  // LB5 REPIN: the read asks for the path too
+  check("C ONE read of the account's links: user_id = the account, in the order linked, a page of 1 000 (LB5: + the path)", reads.map((r) => ({ m: r.method, ...r.params })), [
+    { m: "GET", select: "item_id,character_id,path", user_id: `eq.${OWNER}`, order: "added_at.asc,item_id.asc,character_id.asc", offset: "0", limit: "1000" },
   ]);
   check("C ?kind=outfit too (the Studio's list keeps its items, plus the field)", ch((await get("?kind=outfit")).body), [["01", [ANNA, ARIA]], ["03", []]]);
   const anna = await get(`?library=1&character=${ANNA}`);
@@ -353,7 +401,7 @@ section("D the wiring");
   check("D the route: POST only, requireActiveUser first (before the body is read), the account's id + the person (actorOf — TM1's actor-column writer), the 503 for LinksNotSetUp", [
     [...route.matchAll(/^export (?:async function|const) (\w+)/gm)].map((m) => m[1]),
     /export async function POST\(req: NextRequest\) \{\n  const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;\n/.test(route) && route.indexOf("requireActiveUser()") < route.indexOf("req.json()"),
-    /writeCharacterLinks\(createAdminClient\(\), user\.id, actorOf\(user\), read\.ok\)/.test(route), /e instanceof LinksNotSetUp\) return NextResponse\.json\(\{ error: e\.message \}, \{ status: 503 \}\)/.test(route),
+    /writeCharacterLinks\(createAdminClient\(\), user\.id, actorOf\(user\), read\.ok\)/.test(route), /e instanceof LinksNotSetUp \|\| e instanceof PathsNotSetUp\) return NextResponse\.json\(\{ error: e\.message \}, \{ status: 503 \}\)/.test(route), // LB5 REPIN: + PathsNotSetUp
   ], [["POST"], true, true, true]);
   const mod = src("src/lib/wardrobeLinks.ts");
   check("D wardrobeLinks.ts: no next/*, no \"server-only\"; the wardrobe route reads it (linkedList)", [/from "next\//.test(mod), /import "server-only"/.test(mod), /linkedList\(admin, user\.id, /.test(src("src/app/api/wardrobe/route.ts"))], [false, false, true]);
@@ -369,6 +417,151 @@ section("D the wiring");
   check("D the rollback beside it: drops the table only (if exists), the pictures untouched", [/drop table if exists public\.wardrobe_character_items;/.test(rb), /wardrobe_items/.test(rb.replace(/^--.*$/gm, ""))], [true, false]);
   check("D package.json: npm run wardrobe:links-golden", JSON.parse(src("package.json")).scripts["wardrobe:links-golden"], "tsx scripts/wardrobe-links-golden.mts");
   check("D nothing reached the network", blocked, []);
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+section("E LB5 — the links' paths on the fake database");
+{
+  const W = await import("@/lib/wardrobe");
+  pg.reset(fixture());
+  as(OWNER);
+  const at = await post({ item_ids: [I1], character_id: ANNA, on: true, path: "clean/gym girl" });
+  const row = () => (pg.tables.wardrobe_character_items ?? []).filter((r) => r.item_id === I1 && r.character_id === ANNA).map((r) => [r.path, r.added_by]);
+  check("E a link at clean/gym girl: 200, the row's path, the answer's paths", [at, row()], [{ status: 200, body: { items: [{ id: I1, characters: [ANNA], paths: { [ANNA]: "clean/gym girl" } }] } }, [["clean/gym girl", OWNER]]]);
+  as(MEMBER);
+  const moved = await post({ item_ids: [I1], character_id: ANNA, on: true, path: "raw" });
+  check("E the same picture to her Raw → it MOVES: still ONE row (the key), its path raw, added_by = who moved it", [moved.body, row(), (pg.tables.wardrobe_character_items ?? []).length], [
+    { items: [{ id: I1, characters: [ANNA], paths: { [ANNA]: "raw" } }] }, [["raw", MEMBER]], 1,
+  ]);
+  as(OWNER);
+  await post({ item_ids: [I2], character_id: ANNA, on: true, path: "clean" });
+  await post({ item_ids: [I1], character_id: ARIA, on: true, path: "clean/street" });
+  const ch = (b: Any) => (b?.items ?? []).map((it: Any) => [String(it.id).slice(-2), it.paths]);
+  check("E ?library=1: every item carries `paths` (character id → path) beside `characters`", ch((await get("?library=1")).body), [["02", { [ANNA]: "clean" }], ["01", { [ANNA]: "raw", [ARIA]: "clean/street" }], ["03", {}]]);
+  check("E ?character=&path= — deep: clean = Clean and under it + her ★ default without a link (I3); raw = her Raw; Aria's clean/street; no path → every one of hers (LB3); a bad path → 400 in words", [
+    (await get(`?library=1&character=${ANNA}&path=clean`)).body.items.map((x: Any) => String(x.id).slice(-2)), (await get(`?character=${ANNA}&path=raw`)).body.items.map((x: Any) => String(x.id).slice(-2)),
+    (await get(`?character=${ARIA}&path=clean`)).body.items.map((x: Any) => String(x.id).slice(-2)), (await get(`?character=${ANNA}`)).body.items.map((x: Any) => String(x.id).slice(-2)),
+    await get(`?character=${ANNA}&path=misc`),
+  ], [["02", "03"], ["01"], ["01"], ["02", "01", "03"], { status: 400, body: { error: L.LINK_BAD_PATH } }]);
+
+  // phase-cc not applied: the path column missing
+  pg.reset(fixture([
+    { item_id: I1, character_id: ANNA, user_id: OWNER, added_by: OWNER, added_at: "2026-11-05T10:00:00.000Z" },
+  ]));
+  pg.missingCols.add("wardrobe_character_items.path");
+  pg.log = [];
+  const before = await get("?library=1");
+  const reads = pg.log.filter((r) => r.table === "wardrobe_character_items").map((r) => r.params.select);
+  check("E before phase-cc: the GET reads every link \"raw\" (200) — the path asked once, refused (42703), read again without it", [before.status, ch(before.body), reads], [200, [["02", {}], ["01", { [ANNA]: "raw" }], ["03", {}]], ["item_id,character_id,path", "item_id,character_id"]]);
+  pg.log = [];
+  const rawOk = await post({ item_ids: [I2], character_id: ANNA, on: true });
+  check("E before phase-cc: a \"raw\" link is written as LB3 wrote it (the path tried, refused PGRST204, sent again without it — ignore-duplicates); the answer reads raw", [
+    rawOk, writes().map((r) => [Array.isArray(r.body) ? Object.keys((r.body as Obj[])[0]).join(",") : "", r.prefer.includes("ignore-duplicates")]),
+  ], [{ status: 200, body: { items: [{ id: I2, characters: [ANNA], paths: { [ANNA]: "raw" } }] } }, [["item_id,character_id,user_id,added_by,path", false], ["item_id,character_id,user_id,added_by", true]]]);
+  const snap = JSON.stringify(pg.tables.wardrobe_character_items);
+  const cleanNo = await post({ item_ids: [I3], character_id: ANNA, on: true, path: "clean" });
+  check("E before phase-cc: a link to any other folder of hers → 503 in phase-cc's words, NOTHING written", [cleanNo, JSON.stringify(pg.tables.wardrobe_character_items) === snap, W.PATHS_NOT_SET_UP], [
+    { status: 503, body: { error: "Character folders are not set up yet — run supabase/phase-cc-character-link-paths.sql first." } }, true,
+    "Character folders are not set up yet — run supabase/phase-cc-character-link-paths.sql first.",
+  ]);
+  check("E isMissingPathColumn: 42703 / PGRST204 naming the path; another column or code is not", [
+    L.isMissingPathColumn({ code: "42703", message: "column wardrobe_character_items.path does not exist" }), L.isMissingPathColumn({ code: "PGRST204", message: "Could not find the 'path' column" }),
+    L.isMissingPathColumn({ code: "42703", message: "column x.added_by does not exist" }), L.isMissingPathColumn({ code: "XX000", message: "path" }), L.isMissingPathColumn(null),
+  ], [true, true, false, false, false]);
+  AR.setSessionDeps(null);
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+section("F LB5 — her folders' rows (create / delete), the listing, the guards");
+{
+  const W = await import("@/lib/wardrobe");
+  const WS = await import("@/lib/wardrobeServer");
+  const createF = (path: unknown) => ans(wardrobeRoute.POST(new NextRequest("http://localhost/api/wardrobe", { method: "POST", body: JSON.stringify({ createFolder: { path } }), headers: { "content-type": "application/json" } })));
+  const deleteF = (folder: unknown) => ans(wardrobeRoute.DELETE(new NextRequest("http://localhost/api/wardrobe", { method: "DELETE", body: JSON.stringify({ folder }), headers: { "content-type": "application/json" } })));
+  const herRows = () => (pg.tables.wardrobe_folders ?? []).map((r) => String(r.path).replace(ANNA, "anna").replace(ARIA, "aria")).sort();
+  pg.reset(fixture([
+    { item_id: I1, character_id: ANNA, user_id: OWNER, added_by: OWNER, added_at: "2026-11-05T10:00:00.000Z", path: "clean/gym girl/2" },
+    { item_id: I2, character_id: ARIA, user_id: OWNER, added_by: OWNER, added_at: "2026-11-05T10:00:01.000Z", path: "clean/lounge" },
+  ]));
+  as(MEMBER);
+  const made = await createF(`character:${ANNA.toUpperCase()}/clean/ gym girl `);
+  check("F POST { createFolder } under her Clean (any member): 200 — the row character:<id lowercased>/clean/gym girl, made_by user", [made.status, made.body?.folder?.path, made.body?.folder?.made_by, herRows()], [
+    200, `character:${ANNA}/clean/gym girl`, "user", ["character:anna/clean/gym girl", "outfits/empty"],
+  ]);
+  check("F refused: another account's character → 404; her row / Raw / Clean themselves, another root, no id → 400 in words; nothing written", [
+    await createF(`character:${THEIRS}/clean/x`), (await createF(`character:${ANNA}`)).body, (await createF(`character:${ANNA}/raw`)).body, (await createF(`character:${ANNA}/misc/x`)).body, (await createF("character:/clean/x")).status, herRows(),
+  ], [
+    { status: 404, body: { error: "character not found" } }, { error: L.CHARACTER_FOLDER_BAD }, { error: L.CHARACTER_FOLDER_BAD }, { error: L.CHARACTER_FOLDER_BAD }, 400, ["character:anna/clean/gym girl", "outfits/empty"],
+  ]);
+  await createF(`character:${ANNA}/clean/gym girl/2`);
+  await createF(`character:${ANNA}/clean/lounge`);
+  await createF(`character:${ARIA}/clean/gym girl`);
+  await createF(`character:${ANNA}/raw/trip`);
+  const lib = await get("?library=1");
+  check("F the Library's GET carries her folders' rows; the MCP's listing (listWardrobeFolders' default) never sees a character: row", [
+    lib.body.folders.map((f: Any) => String(f.path).replace(ANNA, "anna").replace(ARIA, "aria")), (await WS.listWardrobeFolders(createAdminClient(), OWNER)).map((f) => f.path),
+  ], [["character:anna/clean/gym girl", "character:anna/clean/gym girl/2", "character:anna/clean/lounge", "character:anna/raw/trip", "character:aria/clean/gym girl", "outfits/empty"], ["outfits/empty"]]);
+  const full = await deleteF(`character:${ANNA}/clean/gym girl`);
+  check("F DELETE her folder while a link of hers sits UNDER it (clean/gym girl/2) → 409 in words, nothing removed", [full, herRows().length], [{ status: 409, body: { error: W.FOLDER_NOT_EMPTY } }, 6]);
+  check("F her row / Raw / Clean → 400 \"That folder cannot be deleted.\"; another account's character → 404", [
+    (await deleteF(`character:${ANNA}`)).body, (await deleteF(`character:${ANNA}/clean`)).body, (await deleteF(`character:${ANNA}/raw`)).status, (await deleteF(`character:${THEIRS}/clean/x`)).status,
+  ], [{ error: W.FOLDER_FIXED }, { error: W.FOLDER_FIXED }, 400, 404]);
+  const lounge = await deleteF(`character:${ANNA}/clean/lounge`);
+  check("F her EMPTY clean/lounge (Aria's link at clean/lounge is not hers) → 200 { removed: 1 }; Aria's rows, Anna's others and the picture folders stay", [lounge, herRows()], [
+    { status: 200, body: { ok: true, removed: 1 } }, ["character:anna/clean/gym girl", "character:anna/clean/gym girl/2", "character:anna/raw/trip", "character:aria/clean/gym girl", "outfits/empty"],
+  ]);
+  // the link moved out → the folder and the one under it go together, each by its exact path
+  pg.tables.wardrobe_character_items = pg.tables.wardrobe_character_items.map((r) => (r.item_id === I1 ? { ...r, path: "raw" } : r));
+  pg.log = [];
+  const gym = await deleteF(`character:${ANNA}/clean/gym girl`);
+  check("F emptied → 200 { removed: 2 }: clean/gym girl AND clean/gym girl/2 (each by its exact path); Aria's same-named folder stays", [
+    gym, herRows(), pg.log.filter((r) => r.method === "DELETE").map((r) => String(r.params.path).replace(ANNA, "anna")),
+  ], [{ status: 200, body: { ok: true, removed: 2 } }, ["character:anna/raw/trip", "character:aria/clean/gym girl", "outfits/empty"], [`eq.character:anna/clean/gym girl`, `eq.character:anna/clean/gym girl/2`]]);
+  pg.missingCols.add("wardrobe_character_items.path");
+  check("F before phase-cc: no link sits under a folder (all raw) → an empty folder of hers goes", [await deleteF(`character:${ANNA}/raw/trip`)], [{ status: 200, body: { ok: true, removed: 1 } }]);
+  pg.missingCols.clear();
+  check("F the picture folders' rule refuses her paths: readWardrobeFolder (a picture's folder) · readRenameFolder (FOLDER_FIXED's words) · deleteWardrobeFolder; a picture folder as before", [
+    WS.readWardrobeFolder(`character:${ANNA}/clean`), WS.readWardrobeFolder("outfits/gym"), WS.readRenameFolder({ kind: "outfit", from: `character:${ANNA}/clean/x`, to: "y" }),
+    WS.readRenameFolder({ kind: "outfit", from: "gym", to: `character:${ANNA}/clean` }), await WS.deleteWardrobeFolder(createAdminClient(), OWNER, `character:${ANNA}/clean/x`),
+  ], [{ ok: false }, { ok: true, folder: "outfits/gym" }, { error: W.FOLDER_FIXED }, { error: W.FOLDER_FIXED }, { error: W.FOLDER_FIXED, status: 400 }]);
+  // ?library=1 carries uploaded_by (the person) — the column missing → null for every one
+  pg.reset(fixture());
+  pg.tables.wardrobe_items = pg.tables.wardrobe_items.map((r) => (r.id === I1 ? { ...r, uploaded_by: MEMBER } : r));
+  const up = await get("?library=1");
+  pg.missingCols.add("wardrobe_items.uploaded_by");
+  const upNone = await get("?library=1");
+  check("F ?library=1 carries uploaded_by (I1 the member's; the rest null); the column missing → every one null, still 200; ?kind= (the Studio's lists) never asks", [
+    up.body.items.map((x: Any) => [String(x.id).slice(-2), x.uploaded_by]), [upNone.status, upNone.body.items.every((x: Any) => x.uploaded_by === null)], "uploaded_by" in ((await get("?kind=outfit")).body.items[0] ?? {}),
+  ], [[["02", null], ["01", MEMBER], ["03", null]], [200, true], false]);
+  AR.setSessionDeps(null);
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+section("G LB5 — the migration and the data SQL");
+{
+  const sql = src("supabase/phase-cc-character-link-paths.sql");
+  check("G phase-cc: the review header, NOT APPLIED yet, idempotent add column (text, not null, default 'raw'), the check (= normalizeLinkPath's rule) added only once, the update grant (the move), begin / commit", [
+    sql.startsWith("-- FOR DANIEL TO REVIEW AND RUN — phase-cc"), /NOT APPLIED YET/.test(sql),
+    /alter table public\.wardrobe_character_items add column if not exists path text not null default 'raw';/.test(sql),
+    /if not exists \(\s*select 1 from pg_constraint\s*where conname = 'wardrobe_character_items_path_check'/.test(sql), sql.includes("check (path ~ '^(raw|clean)(/[^/]+)*$')"),
+    /grant update on public\.wardrobe_character_items to service_role;/.test(sql), /^begin;$/m.test(sql) && /^commit;$/m.test(sql), /drop|delete from/i.test(sql.replace(/^--.*$/gm, "")),
+  ], [true, true, true, true, true, true, true, false]);
+  const rb = src("supabase/phase-cc-character-link-paths-rollback.sql");
+  check("G the rollback beside it: the check and the column dropped (if exists), the links and the pictures untouched", [
+    /drop constraint if exists wardrobe_character_items_path_check;/.test(rb), /drop column if exists path;/.test(rb), /wardrobe_items|drop table/.test(rb.replace(/^--.*$/gm, "")),
+  ], [true, true, false]);
+  const data = src("supabase/team-2026-11/12-library-flat.sql");
+  const code = data.replace(/^--.*$/gm, "");
+  const i1 = code.indexOf("insert into public.wardrobe_character_items");
+  const i2 = code.indexOf("update public.wardrobe_items");
+  const i3 = code.indexOf("delete from public.wardrobe_folders");
+  check("G 12-library-flat.sql: the header, NOT APPLIED; the three steps in order (the raw links from the character-named folders → flatten → the picture folders' rows); on conflict do nothing; Daniel's person as added_by; the references kept; her rows kept; the notices; no file, no picture deleted", [
+    data.startsWith("-- FOR DANIEL TO REVIEW AND RUN"), /NOT APPLIED YET/.test(data), i1 > 0 && i1 < i2 && i2 < i3,
+    (code.match(/on conflict \(item_id, character_id\) do nothing/g) ?? []).length, code.includes("'9834611f-1c9d-4374-b6cb-e2c761cec2c4'"),
+    code.includes("'outfits/elena and valentine' then 'b990f6fe-fa50-4ce7-a401-861e0102e6e4'") && code.includes("'props/anna' then 'bb767d08-7ecf-48e6-995b-06ff2ac7f056'"),
+    code.includes("and w.folder <> 'props/references'"), code.includes("delete from public.wardrobe_folders where path not like 'character:%';"),
+    (code.match(/raise notice/g) ?? []).length, /delete from public\.wardrobe_items|delete from public\.characters|storage\./.test(code), /^begin;$/m.test(code) && /^commit;$/m.test(code),
+  ], [true, true, true, 2, true, true, true, true, 3, false, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

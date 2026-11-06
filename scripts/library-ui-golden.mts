@@ -41,6 +41,21 @@
 //       Backgrounds / Misc or a character's — its menu's Delete folder live on an empty folder, off with its title on one
 //       holding pictures; the phone page's sub-header button on an empty open folder only; none of it in the pick window (its
 //       three renders stay byte for byte — (v)); deleteLibraryFolder → DELETE /api/wardrobe { folder } (fetch stubbed)
+//   LB5 (2026-11-06 — opus5-changes/2026-11-06-library-flat-lb5/BRIEF.md; docs/LIBRARY.md "Flat (LB5)"): the Library goes FLAT —
+//       ONE tree for the page AND the window (libraryTree: "Characters" over each character — her row (her Clean), Raw (+ her raw
+//       folders), Clean (+ her style folders) — then Pictures); Pictures = every picture with the kind chips All · Clothing ·
+//       Backgrounds · Misc (&kind=); no Everything, no path folders, no New folder at the foot. REPINS, each named where it stands:
+//       (a) the tree (libraryTree's new shape); (b) the views (pageTree / folderPictures / headingOf / uploadFolderOf / newFolderPath /
+//       openFolderOf / phoneFolderParts retired → kindPictures, viewPictures, headingOf(view), uploadTargetOf, newCharacterFolderPath,
+//       openViewOf, phoneSubParts); (c) the empty line of a character's folder ("Nothing here yet."); (e) (g) the window's renders
+//       (its tree is the page's now, the chips over Pictures); (f) the tree's labels and the captions; (h) (i) the page (the meta
+//       "N pictures", the crumb "Library / Pictures", the detail's Where row, the Tags row's kind chip, no Move to in Pictures);
+//       (j) the URL (&kind=); (o)–(t) LB3's model and renders → her folders and their paths; (u) uploadPictures' link POST carries
+//       the path; (w) LB4's "…" — Delete folder on a folder under her Raw / Clean, New folder on Raw / Clean, none on Pictures;
+//       (v) the window's sha-256 (the tree changed — F5). NEW: (x) the links' paths on the client (normalizeLinkPath,
+//       readCharacterFolder, linkPathOf, canDeleteFolder for her folders, linkWardrobeItems' path); (y) "Added by" (team mode only,
+//       a seeded team seed — saverName + saverRowOf); (z) Tag as (Manage) and the detail's kind chip → PATCH /api/wardrobe
+//       { id, folder: the kind's top } (fetch stubbed).
 //        npm run library:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -49,56 +64,78 @@ import * as PageMod from "@/components/library/LibraryPage";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import {
+  KIND_CHIPS,
   LIB_COPY,
   TOP_FOLDER_WORDS,
-  canBeDefault,
-  defaultPatchOf,
-  defaultsByItem,
-  folderLabel,
-  folderPathLabels,
-  labelRowsOf,
-  librarySearch,
-  readLibraryUrl,
-  starChip,
-  tagsLine,
-  topFolderWord,
-  type LibCharacter,
-  folderPictures,
-  headingOf,
-  isCurrent,
-  libraryTree,
-  manageLive,
-  newFolderPath,
-  openFolderOf,
-  phoneFolderParts,
-  searchPictures,
-  uploadCaptionOf,
-  uploadFolderOf,
-  usedInHref,
-  usedInLine,
-} from "@/components/library/libraryModel";
-import {
-  CHARACTER_FOLDER,
   addToRow,
+  canBeDefault,
   characterFolderOf,
   characterIdOf,
   characterPictures,
+  defaultPatchOf,
+  defaultsByItem,
+  folderChoices,
+  folderLabel,
+  folderPathLabels,
+  headingOf,
+  herFolders,
   inCharacterFolder,
+  isCurrent,
   isLinked,
-  pageFolderWords,
-  pageHeadingOf,
+  kindPictures,
+  kindWord,
+  labelRowsOf,
+  libraryTree,
+  librarySearch,
+  linkPathWords,
+  manageLive,
+  newCharacterFolderPath,
+  openCharacterOf,
+  openViewOf,
   pageManageLive,
-  pageMoveTree,
-  pageNewFolderPath,
   pagePathLabels,
-  pagePhoneParts,
-  pageTree,
-  pageUploadCaptionOf,
-  pageUploadFolderOf,
+  phoneSubParts,
+  readLibraryUrl,
+  searchPictures,
+  starChip,
+  tagsLine,
+  toRetag,
+  topFolderWord,
+  uploadCaptionOf,
+  uploadTargetOf,
+  usedInHref,
+  usedInLine,
+  viewPictures,
+  viewWords,
+  whereOf,
+  CHARACTER_FOLDER,
+  type LibCharacter,
 } from "@/components/library/libraryModel";
 import * as BodyMod from "@/components/library/LibraryBody";
-import { LINKS_NOT_SET_UP, kindOfFolder, librarySlug, linkWardrobeItems, topKindOf, type WardrobeFolderRow, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
-import { FOLDER_FIXED, FOLDER_NOT_EMPTY, LIBRARY_KEY, canDeleteFolder, deleteLibraryFolder, isFixedFolder } from "@/lib/wardrobe";
+import {
+  FOLDER_FIXED,
+  FOLDER_NOT_EMPTY,
+  LIBRARY_KEY,
+  LINKS_NOT_SET_UP,
+  PATHS_NOT_SET_UP,
+  canDeleteFolder,
+  deleteLibraryFolder,
+  isFixedFolder,
+  isCharacterPath,
+  kindOfFolder,
+  librarySlug,
+  linkPathOf,
+  linkWardrobeItems,
+  moveWardrobeItem,
+  normalizeLinkPath,
+  readCharacterFolder,
+  topKindOf,
+  type WardrobeFolderRow,
+  type WardrobeItem,
+  type WardrobeUse,
+} from "@/lib/wardrobe";
+import { soloSeed, type TeamSeed } from "@/lib/team";
+import { TeamProvider } from "@/lib/useTeam";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
@@ -117,7 +154,14 @@ function check(name: string, got: unknown, want: unknown) {
   }
 }
 const count = (html: string, needle: string) => html.split(needle).length - 1;
+const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;/g, "'");
+const between = (html: string, open: string, close: string) => {
+  const i = html.indexOf(open);
+  return i < 0 ? "" : html.slice(i, html.indexOf(close, i) + close.length);
+};
+const attrs = (html: string, name: string) => [...html.matchAll(new RegExp(`${name}="([^"]*)"`, "g"))].map((m) => m[1]);
 
+// ── the fixtures ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 let n = 0;
 const item = (folder: string, name: string, kind: WardrobeItem["kind"] = "outfit"): WardrobeItem => ({
   id: `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
@@ -131,247 +175,253 @@ const item = (folder: string, name: string, kind: WardrobeItem["kind"] = "outfit
   sort: n,
   created_at: `2026-10-0${(n % 9) + 1}T10:00:00Z`,
 });
+// the paths are DATA (the old folders stay on the rows — the page ignores their depth)
 const items: WardrobeItem[] = [
-  item("elena", "grey-cropped-hoodie-set"),
-  item("elena", "white-hoodie-black-shorts"),
-  item("aria", "red-tee-light-barrel-jeans"),
-  item("outfits/street", "red-cropped-zip-hoodie"),
-  item("outfits/street", "grey-oversized-hoodie"),
-  item("outfits/gym", "black-crop-tee-biker"),
-  item("outfits/dresses", "black-slip-dress"),
-  item("backgrounds/rooms", "white-room", "background"),
-  item("plan 3 picks", "navy-boat-neck-tee"),
+  item("elena", "grey-cropped-hoodie-set"), // [0]
+  item("elena", "white-hoodie-black-shorts"), // [1]
+  item("aria", "red-tee-light-barrel-jeans"), // [2] Aria's ★ default (no link)
+  item("outfits/street", "red-cropped-zip-hoodie"), // [3] Elena · clean/gym girl, Aria · raw
+  item("outfits/street", "grey-oversized-hoodie"), // [4]
+  item("outfits/gym", "black-crop-tee-biker"), // [5]
+  item("outfits/dresses", "black-slip-dress"), // [6]
+  item("backgrounds/rooms", "white-room", "background"), // [7] Elena · raw
+  item("plan 3 picks", "navy-boat-neck-tee"), // [8]
+  item("props/references", "car-ref", "misc"), // [9] a reference (LB2) — on the page simply a Misc picture
 ];
-const rows: WardrobeFolderRow[] = [
-  { path: "plan 3 picks", made_by: "agent", created_at: "2026-10-12T09:00:00Z" },
-  { path: "isabelle", made_by: "user", created_at: "2026-10-12T09:00:00Z" },
-];
-const chars = ["Elena/Valentine", "Isabelle", "Aria"];
-
-// (a) the tree
-const tree = libraryTree(items, rows, chars);
-check("(a) the tree's order", tree.map((f) => f.path), [
-  "elena",
-  "isabelle",
-  "aria",
-  "outfits",
-  "outfits/dresses",
-  "outfits/gym",
-  "outfits/street",
-  "backgrounds",
-  "backgrounds/rooms",
-  "props",
-  "plan 3 picks",
-]);
-check("(a) depth + names", tree.map((f) => `${f.name}:${f.depth}`).slice(3, 7), ["outfits:0", "dresses:1", "gym:1", "street:1"]);
-check("(a) the sparkle on the agent's folder only", tree.filter((f) => f.agent).map((f) => f.path), ["plan 3 picks"]);
-check("(a) counts (deep): outfits 4, street 2, props 0, isabelle 0", ["outfits", "outfits/street", "props", "isabelle"].map((p) => tree.find((f) => f.path === p)?.count), [4, 2, 0, 0]);
-check("(a) no characters: the kinds first", libraryTree(items, [], []).map((f) => f.path).slice(0, 4), ["outfits", "outfits/dresses", "outfits/gym", "outfits/street"]);
-check("(a) an empty Library still has the three kinds", libraryTree([], [], []).map((f) => f.path), ["outfits", "backgrounds", "props"]);
-
-// (b) pictures, search, headings
-check("(b) outfits = its subfolders' pictures, tree order", folderPictures(items, "outfits").map(librarySlug), [
-  "black-slip-dress",
-  "black-crop-tee-biker",
-  "red-cropped-zip-hoodie",
-  "grey-oversized-hoodie",
-]);
-check("(b) Everything = the whole Library", folderPictures(items, null).length, items.length);
-// LB1 (Fable, 2026-11-04 — Daniel's rule: the tags are searched) REPIN (the rule's name; the values hold): every word in the name / tags / line
-check("(b) search: every word, case aside, in the name, the tags or the derived line — across the Library", (searchPictures(items, "  HOODIE ") ?? []).map(librarySlug), [
-  "grey-cropped-hoodie-set",
-  "white-hoodie-black-shorts",
-  "red-cropped-zip-hoodie",
-  "grey-oversized-hoodie",
-]);
-// LB1 REPIN (the rule's name; the value holds): the folder is still not searched
-check("(b) search: the folder name alone does not match (not a name, a tag or the line)", (searchPictures(items, "street") ?? []).length, 0);
-check("(b) search: empty → none", searchPictures(items, "  "), null);
-check("(b) headings", [headingOf("elena", ""), headingOf("outfits/street", ""), headingOf(null, ""), headingOf("elena", " hoodie ")], [
-  "elena",
-  "street",
-  "Everything",
-  "Results for “hoodie”",
-]);
-// LB1 (2026-11-04) REPIN: the caption names the folder as shown — Everything uploads "to Clothing" (was "to outfits")
-check("(b) upload folder + caption", [uploadFolderOf("elena"), uploadCaptionOf("elena"), uploadFolderOf(null), uploadCaptionOf(null), uploadCaptionOf("outfits/gym")], [
-  "elena",
-  "to elena",
-  "outfits",
-  "to Clothing",
-  "to gym",
-]);
-// LB1 (2026-11-04) REPIN: the faint parent part reads the top word — "Clothing/" (was "outfits/")
-check("(b) the phone's folder label", [phoneFolderParts("outfits/street"), phoneFolderParts("elena")], [
-  { parent: "Clothing/", leaf: "street" },
-  { parent: "", leaf: "elena" },
-]);
-check("(b) opens in: asked → current's folder → outfits", [
-  openFolderOf(tree, items, "aria", null),
-  openFolderOf(tree, items, undefined, items[5].id),
-  openFolderOf(tree, items, "nope", undefined),
-], ["aria", "outfits/gym", "outfits"]);
-check("(b) current by id or url", [isCurrent(items[0], items[0].id), isCurrent(items[0], items[0].url), isCurrent(items[0], null)], [true, true, false]);
-check("(b) manage: Rename at exactly 1, Move / Remove at ≥ 1", [manageLive(0), manageLive(1), manageLive(2)], [
-  { rename: false, move: false, remove: false },
-  { rename: true, move: true, remove: true },
-  { rename: false, move: true, remove: true },
-]);
-check("(b) a new folder inside the open one", [newFolderPath("outfits", " beach "), newFolderPath(null, "trips"), newFolderPath("x", "  "), newFolderPath("x", "a/../b")], [
-  "outfits/beach",
-  "trips",
-  null,
-  null,
-]);
-
-// (c) strings
-check("(c) the None tile", [LIB_COPY.noneTitle, LIB_COPY.noneLines, LIB_COPY.noneCaption], ["None · keeps own clothes", ["Keeps", "own clothes"], "None"]);
-check("(c) counts", [LIB_COPY.count(1), LIB_COPY.count(15)], ["1 picture", "15 pictures"]);
-check("(c) the manage label", [LIB_COPY.selectLabel(0), LIB_COPY.selectLabel(2)], ["Select pictures", "2 selected"]);
-check("(c) empty lines", [LIB_COPY.emptySearch, LIB_COPY.emptyFolder], ["Nothing matches. Try another word.", "Nothing in this folder yet."]);
-check("(c) the header + hint words", [LIB_COPY.title, LIB_COPY.search, LIB_COPY.upload, LIB_COPY.manage, LIB_COPY.done, LIB_COPY.closeTip, LIB_COPY.hint, LIB_COPY.hintPhone], [
-  "Library",
-  "Search the library",
-  "Upload",
-  "Manage",
-  "Done",
-  "Close (esc)",
-  "Click to pick",
-  "Tap to pick",
-]);
-check("(c) the remove confirm says the file stays", [LIB_COPY.removeTitle(1, "black-slip-dress"), LIB_COPY.removeTitle(3, ""), LIB_COPY.removeBody(1).includes("The file stays in storage")], [
-  "Remove black-slip-dress?",
-  "Remove 3 pictures?",
-  true,
-]);
-
-// (d) kinds ↔ folders
-check("(d) kindOfFolder", ["outfits/gym", "backgrounds", "props/cars", "elena", ""].map(kindOfFolder), ["outfit", "background", "misc", "outfit", "outfit"]);
-check("(d) topKindOf (a move outside the three keeps the kind)", ["props/x", "plan 3 picks"].map(topKindOf), ["misc", null]);
-check("(d) the slug", [librarySlug({ name: "grey-cropped-hoodie-set.jpg" }), librarySlug({ name: "x.PNG" }), librarySlug({ name: null })], ["grey-cropped-hoodie-set", "x", "picture"]);
-
-// (e) the window
-const html = renderToStaticMarkup(
-  h(Library, { for: "Sidewalk", folder: "elena", current: items[0].id, onClose: () => {}, preload: { items, folders: rows, characters: chars } }),
-);
-check("(e) the dialog + title + context", [count(html, 'role="dialog" aria-label="Library"'), count(html, ">Library<"), count(html, 'Picking an outfit for <span class="who">Sidewalk</span>')], [1, 1, 1]);
-check("(e) the header controls", [count(html, 'placeholder="Search the library"'), count(html, ">Upload<"), count(html, ">Manage<"), count(html, 'title="Close (esc)"')], [1, 2, 1, 1]);
-check("(e) the tree: Everything + 11 folders, elena selected, street at 26 px", [
-  count(html, 'class="lib-frow'),
-  count(html, 'class="lib-frow on"'),
-  count(html, 'style="padding-left:26px" data-folder="outfits/street"'),
-  count(html, 'aria-label="Made by the agent"'),
-  count(html, ">New folder<"),
-], [12, 1, 1, 1, 1]);
-check("(e) the sub-header", [count(html, '<span class="h">elena</span>'), count(html, ">2 pictures<"), count(html, ">Click to pick<")], [1, 1, 1]);
-check("(e) None first (not ringed: a picture is current), the two tiles, Upload last", [
-  html.indexOf("None · keeps own clothes") < html.indexOf("grey-cropped-hoodie-set"),
-  count(html, 'class="lib-tile none"'),
-  count(html, 'class="lib-tile cur"'),
-  count(html, 'title="Upload to this folder"'),
-  count(html, ">to elena<"),
-  html.lastIndexOf("Upload to this folder") > html.lastIndexOf("white-hoodie-black-shorts"),
-], [true, 1, 1, 1, 1, true]);
-check("(e) the current pick ticked, its caption in ink", [count(html, 'class="badge"'), count(html, '<span class="cap ink">grey-cropped-hoodie-set</span>')], [1, 1]);
-const none = renderToStaticMarkup(h(Library, { folder: "props", current: null, onClose: () => {}, preload: { items, folders: rows, characters: chars } }));
-check("(e) current null → None ringed; an empty folder's line; no context line", [
-  count(none, 'class="lib-tile none cur"'),
-  count(none, "Nothing in this folder yet."),
-  count(none, "Picking an outfit for"),
-], [1, 1, 0]);
-
-// ── LB1 (2026-11-04): the Library tab ───────────────────────────────────────────────────────────────────────────────
-const PageComp = comp((PageMod as unknown as { default: unknown }).default ?? PageMod) as unknown as (p: unknown) => null;
-const named = <T,>(m: unknown, k: string): T => {
-  const o = m as Record<string, unknown>;
-  return (o[k] ?? (o.default as Record<string, unknown> | undefined)?.[k]) as T;
-};
-const writeDefaultFor = named<(c: LibCharacter, itemId: string) => Promise<LibCharacter>>(PageMod, "writeDefaultFor");
-const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;/g, "'");
-
-// (f) the three words
-check("(f) topFolderWord: the three kinds in Daniel's words, every other folder its own name (case kept)", [
-  topFolderWord("outfits"), topFolderWord("backgrounds"), topFolderWord("props"), topFolderWord("elena"), topFolderWord("plan 3 picks"), topFolderWord("Outfits"), topFolderWord(""),
-], ["Clothing", "Backgrounds", "Misc", "elena", "plan 3 picks", "Outfits", ""]);
-check("(f) the one map (kind → word)", TOP_FOLDER_WORDS, { outfit: "Clothing", background: "Backgrounds", misc: "Misc" });
-check("(f) folderLabel: a top folder's word, a subfolder's leaf", ["outfits", "outfits/street", "props", "props/cars", "elena", "backgrounds/rooms"].map(folderLabel), ["Clothing", "street", "Misc", "cars", "elena", "rooms"]);
-check("(f) folderPathLabels: the top word first", [folderPathLabels("outfits/street"), folderPathLabels("props"), folderPathLabels("elena/valentine"), folderPathLabels("")], [["Clothing", "street"], ["Misc"], ["elena", "valentine"], []]);
-check("(f) the tree's labels (paths and names unchanged)", tree.map((f) => f.label), ["elena", "isabelle", "aria", "Clothing", "dresses", "gym", "street", "Backgrounds", "rooms", "Misc", "plan 3 picks"]);
-check("(f) headings + captions read the words", [headingOf("outfits", ""), headingOf("backgrounds", ""), headingOf("props", ""), headingOf("outfits/gym", ""), uploadCaptionOf("props"), uploadCaptionOf("backgrounds/rooms"), phoneFolderParts("props").leaf, phoneFolderParts("backgrounds/rooms").parent], [
-  "Clothing", "Backgrounds", "Misc", "gym", "to Misc", "to rooms", "Misc", "Backgrounds/",
-]);
-check("(f) display only: the kinds and the paths stay", [kindOfFolder("outfits/street"), kindOfFolder("props"), tree.map((f) => f.path).includes("outfits"), tree.map((f) => f.path).includes("Clothing")], ["outfit", "misc", true, false]);
-
-// (g) the window, through LibraryBody
-check("(g) the window's tree says Clothing · Backgrounds · Misc (not the paths' words), data-folder keeps the path", [
-  count(html, '<span class="n">Clothing</span>'), count(html, '<span class="n">Backgrounds</span>'), count(html, '<span class="n">Misc</span>'),
-  count(html, '<span class="n">outfits</span>') + count(html, '<span class="n">props</span>'), count(html, 'data-folder="outfits"'),
-], [1, 1, 1, 0, 1]);
-check("(g) the window has no ★ chip and no page parts", [count(html, 'class="star"'), count(html, "libp-"), count(none, 'class="star"')], [0, 0, 0]);
-const winPhone = renderToStaticMarkup(h(Library, { for: "Sidewalk", folder: "outfits", current: null, phone: true, onClose: () => {}, preload: { items, folders: rows, characters: chars } }));
-check("(g) the window's phone sheet: the scrim button, the grabber, the folder buttons (Clothing/street faint parent), Tap to pick, the bar, None ringed", [
-  count(winPhone, '<div class="lib-root phone" data-testid="library">'), count(winPhone, 'class="lib-scrim" aria-label="Close the Library"'), count(winPhone, 'class="lib-grab"'),
-  count(winPhone, '<button type="button" class="lib-fbtn'), count(winPhone, '<span class="par">Clothing/</span>street'), count(winPhone, ">Tap to pick<"),
-  count(winPhone, 'class="lib-bar"'), count(winPhone, 'class="lib-tile none cur"'), count(winPhone, '<span class="h">Clothing</span>'), count(winPhone, 'class="lib-tree"'),
-], [1, 1, 1, 12, 1, 1, 1, 1, 1, 0]);
-
-// (h) the page — the fixtures: a labelled outfit (the agent's labels + tags + the derived line), a character's default
 const OUTFIT = "00000000-0000-4000-8000-0000000000aa";
+const DANIEL_P = "d0000000-0000-4000-8000-0000000000d1";
 const labelled: WardrobeItem = {
   id: OUTFIT, user_id: "u", kind: "outfit", folder: "outfits/street",
   url: "https://storage.realstagram.ai/wardrobe/u/outfit/red-zip-set.jpg", name: "red-zip-set.jpg", width: 900, height: 1600, sort: 99, created_at: "2026-10-20T10:00:00Z",
   labels: { name: "red-zip-set", category: "full outfit", folder: "streetwear", garments: ["red cropped zip hoodie", "black biker shorts"], footwear: "white sneakers", colors: ["red", "black"], vibe: "sporty street", settings: ["street day", "gym"], quality: "good", set: "full set", accessories: [], notes: "  " },
   tags: ["red", "hoodie", "street"],
   description: "red cropped zip hoodie, black biker shorts · sporty street · street day, gym",
+  uploaded_by: DANIEL_P,
 };
-const pageItems = [...items, labelled];
 const ELENA = "11111111-1111-4111-8111-111111111111";
+const ISABELLE = "33333333-3333-4333-8333-333333333333";
 const ARIA = "22222222-2222-4222-8222-222222222222";
 const roster: LibCharacter[] = [
   { id: ELENA, name: "Elena/Valentine", default_outfit_id: OUTFIT },
-  { id: "33333333-3333-4333-8333-333333333333", name: "Isabelle", default_outfit_id: null },
+  { id: ISABELLE, name: "Isabelle", default_outfit_id: null },
   { id: ARIA, name: "Aria", default_outfit_id: items[2].id },
 ];
-const pagePreload = { items: pageItems, folders: rows, characters: roster.map((c) => c.name), roster };
+const linksOf: Record<string, Record<string, string>> = { [items[3].id]: { [ELENA]: "clean/gym girl", [ARIA]: "raw" }, [items[7].id]: { [ELENA]: "raw" } };
+const all: WardrobeItem[] = [...items, labelled].map((it) => ({ ...it, characters: Object.keys(linksOf[it.id] ?? {}), paths: { ...(linksOf[it.id] ?? {}) } }));
+const byId = (id: string) => all.find((x) => x.id === id)!;
+const rows: WardrobeFolderRow[] = [
+  // picture folders' rows (team-2026-11/12 deletes them — the page never draws them)
+  { path: "plan 3 picks", made_by: "agent", created_at: "2026-10-12T09:00:00Z" },
+  { path: "isabelle", made_by: "user", created_at: "2026-10-12T09:00:00Z" },
+  // her empty folders
+  { path: `character:${ELENA}/raw/trip`, made_by: "user", created_at: "2026-11-06T09:00:00Z" },
+  { path: `character:${ISABELLE}/clean/street`, made_by: "user", created_at: "2026-11-06T09:00:00Z" },
+];
+const E = characterFolderOf(ELENA);
+const I = characterFolderOf(ISABELLE);
+const A = characterFolderOf(ARIA);
+const ids = (xs: readonly WardrobeItem[]) => xs.map((x) => x.id);
+const slugs = (xs: readonly WardrobeItem[]) => xs.map(librarySlug);
+const PICTURES = [items[2], items[7], items[0], items[1], items[6], items[5], items[3], items[4], labelled, items[8], items[9]].map((x) => x.id);
+
+// (a) LB5 REPIN — the ONE tree (the page's and the window's): the characters (her row · Raw · her raw folders · Clean · her style
+//     folders), then Pictures. Was: Everything first, the character-named PATH folders, the kinds' folders, the rest (LB1–LB4).
+const tree = libraryTree(all, rows, roster);
+check("(a) the tree: per character her row (depth 0), Raw (1) + her raw folders (2), Clean (1) + her style folders (2); then Pictures", [
+  tree.characters.map((f) => `${f.path.replace(ELENA, "E").replace(ISABELLE, "I").replace(ARIA, "A")}|${f.label}|${f.depth}|${f.role}|${f.count}`),
+  [tree.pictures.path, tree.pictures.label, tree.pictures.depth, tree.pictures.role, tree.pictures.count],
+], [
+  [
+    "character:E|Elena/Valentine|0|her|2", "character:E/raw|Raw|1|raw|1", "character:E/raw/trip|trip|2|sub|0", "character:E/clean|Clean|1|clean|2", "character:E/clean/gym girl|gym girl|2|sub|1",
+    "character:I|Isabelle|0|her|0", "character:I/raw|Raw|1|raw|0", "character:I/clean|Clean|1|clean|0", "character:I/clean/street|street|2|sub|0",
+    "character:A|Aria|0|her|1", "character:A/raw|Raw|1|raw|1", "character:A/clean|Clean|1|clean|1",
+  ],
+  ["", "Pictures", 0, "pictures", 11],
+]);
+check("(a) the rows carry her id and the link path they show (her row → \"clean\"); Pictures none; no path folder anywhere (no outfits / elena / plan 3 picks row)", [
+  tree.characters.filter((f) => f.character === ELENA).map((f) => f.link), tree.pictures.character ?? null,
+  [...tree.characters, tree.pictures].some((f) => ["outfits", "outfits/street", "elena", "plan 3 picks", "isabelle", "backgrounds", "props"].includes(f.path)),
+], [["clean", "raw", "raw/trip", "clean", "clean/gym girl"], null, false]);
+check("(a) no characters (a name-only roster — no ids) → Pictures alone; an empty Library: her Raw and Clean always, Pictures 0", [
+  libraryTree(all, rows, [{ id: "", name: "Nameonly", default_outfit_id: null }]).characters.length,
+  libraryTree([], [], [roster[1]]).characters.map((f) => f.label), libraryTree([], [], []).pictures.count,
+], [0, ["Isabelle", "Raw", "Clean"], 0]);
+check("(a) a deeper folder of hers keeps its nesting (clean/gym/2 → depth 3) and its parent appears; another character's rows never leak", [
+  libraryTree([{ ...all[0], characters: [ELENA], paths: { [ELENA]: "clean/gym/2" } }], [], [roster[0]]).characters.map((f) => `${f.label}:${f.depth}`),
+  herFolders(all, rows, roster[1]),
+], [["Elena/Valentine:0", "Raw:1", "Clean:1", "gym:2", "2:3"], ["raw", "clean", "clean/street"]]);
+
+// (b) LB5 REPIN — the views (Pictures with a chip, her folders), the search inside a view, the words, where an upload lands
+check("(b) Pictures (All) = every picture, the Library's order (folder, then sort — the paths still order it); the chips filter by kind", [
+  ids(kindPictures(all, null)), slugs(kindPictures(all, "background")), slugs(kindPictures(all, "misc")), kindPictures(all, "outfit").length,
+], [PICTURES, ["white-room"], ["car-ref"], 9]);
+check("(b) her folders (deep): her row / Clean = Clean and every folder under it (her ★ default without a link is in her Clean); Raw; a style folder; Aria's", [
+  slugs(viewPictures(all, { folder: E, kind: null }, roster)), slugs(viewPictures(all, { folder: `${E}/clean/gym girl`, kind: null }, roster)), slugs(viewPictures(all, { folder: `${E}/raw`, kind: null }, roster)),
+  slugs(viewPictures(all, { folder: `${A}/clean`, kind: null }, roster)), slugs(viewPictures(all, { folder: `${A}/raw`, kind: null }, roster)), viewPictures(all, { folder: I, kind: null }, roster).length,
+], [["red-cropped-zip-hoodie", "red-zip-set"], ["red-cropped-zip-hoodie"], ["white-room"], ["red-tee-light-barrel-jeans"], ["red-cropped-zip-hoodie"], 0]);
+check("(b) the search works INSIDE the view (a chip, her folder): every word, case aside, in the name / tags / line; empty → none", [
+  slugs(searchPictures(kindPictures(all, "outfit"), "  HOODIE ") ?? []), slugs(searchPictures(viewPictures(all, { folder: E, kind: null }, roster), "hoodie") ?? []),
+  (searchPictures(kindPictures(all, "background"), "hoodie") ?? []).length, searchPictures(all, "  "), (searchPictures(all, "street") ?? []).map(librarySlug),
+], [["grey-cropped-hoodie-set", "white-hoodie-black-shorts", "red-cropped-zip-hoodie", "grey-oversized-hoodie", "red-zip-set"], ["red-cropped-zip-hoodie", "red-zip-set"], 0, null, ["red-zip-set"]]);
+check("(b) the heading: the open row's own words (her name on her row, Raw / Clean / the folder, Pictures); a search → Results for", [
+  headingOf({ folder: null, kind: null }, "", roster), headingOf({ folder: null, kind: "outfit" }, "", roster), headingOf({ folder: E, kind: null }, "", roster), headingOf({ folder: `${E}/raw`, kind: null }, "", roster),
+  headingOf({ folder: `${E}/clean/gym girl`, kind: null }, "", roster), headingOf({ folder: E, kind: null }, " red ", roster), headingOf({ folder: characterFolderOf("zzz"), kind: null }, "", roster),
+], ["Pictures", "Pictures", "Elena/Valentine", "Raw", "gym girl", "Results for “red”", "Pictures"]);
+check("(b) the view's words (the drop, the Upload caption): Pictures / the chip's word / her path in full", [
+  viewWords({ folder: null, kind: null }, roster), viewWords({ folder: null, kind: "background" }, roster), viewWords({ folder: E, kind: null }, roster), viewWords({ folder: `${E}/clean/gym girl`, kind: null }, roster),
+  viewWords({ folder: `${A}/raw`, kind: null }, roster), uploadCaptionOf({ folder: null, kind: "misc" }, roster), uploadCaptionOf({ folder: `${E}/clean`, kind: null }, roster),
+], ["Pictures", "Backgrounds", "Elena/Valentine", "Elena/Valentine / Clean / gym girl", "Aria / Raw", "to Misc", "to Elena/Valentine / Clean"]);
+check("(b) where an upload lands: Pictures → the chip's kind's top (All → outfits); her folder → outfits + ONE link at its path (her row → clean)", [
+  uploadTargetOf({ folder: null, kind: null }), uploadTargetOf({ folder: null, kind: "background" }), uploadTargetOf({ folder: null, kind: "misc" }), uploadTargetOf({ folder: E, kind: null }),
+  uploadTargetOf({ folder: `${E}/raw/trip`, kind: null }), kindOfFolder(uploadTargetOf({ folder: null, kind: "background" }).folder),
+], [
+  { folder: "outfits", characterId: null, path: null }, { folder: "backgrounds", characterId: null, path: null }, { folder: "props", characterId: null, path: null },
+  { folder: "outfits", characterId: ELENA, path: "clean" }, { folder: "outfits", characterId: ELENA, path: "raw/trip" }, "background",
+]);
+check("(b) the window opens (F5): outfits → Pictures · Clothing, backgrounds → Backgrounds, props → Misc, one of her folders → it, any other path / none → Pictures · All", [
+  openViewOf("outfits"), openViewOf("backgrounds"), openViewOf("props"), openViewOf(`${E}/raw`), openViewOf("outfits/street"), openViewOf(undefined), openViewOf("props/references"),
+], [{ folder: null, kind: "outfit" }, { folder: null, kind: "background" }, { folder: null, kind: "misc" }, { folder: `${E}/raw`, kind: null }, { folder: null, kind: null }, { folder: null, kind: null }, { folder: null, kind: null }]);
+check("(b) current by id or url; manage: Rename at exactly 1, Tag as / Move to / Remove at ≥ 1", [
+  [isCurrent(items[0], items[0].id), isCurrent(items[0], items[0].url), isCurrent(items[0], null)], [manageLive(0), manageLive(1), manageLive(2)],
+], [[true, true, false], [{ rename: false, move: false, remove: false }, { rename: true, move: true, remove: true }, { rename: false, move: true, remove: true }]]);
+check("(b) a new folder of hers: under Raw / Clean / a folder of hers (her row → Clean); not a name, \"..\", or not one of hers → none", [
+  newCharacterFolderPath(`${E}/clean`, " gym girl "), newCharacterFolderPath(E, "lounge"), newCharacterFolderPath(`${E}/raw`, "trip 2"), newCharacterFolderPath(`${E}/clean/gym girl`, "2"),
+  newCharacterFolderPath(`${E}/clean`, "  "), newCharacterFolderPath(`${E}/clean`, "a/../b"), newCharacterFolderPath("outfits", "x"), newCharacterFolderPath("", "x"),
+], [`${E}/clean/gym girl`, `${E}/clean/lounge`, `${E}/raw/trip 2`, `${E}/clean/gym girl/2`, null, null, null, null]);
+check("(b) the phone's second row: her folders with the parent faint (Raw/ · trip), Raw / Clean alone", [phoneSubParts({ link: "raw/trip" }), phoneSubParts({ link: "clean" }), phoneSubParts({ link: "clean/gym/2" })], [
+  { parent: "Raw/", leaf: "trip" }, { parent: "", leaf: "Clean" }, { parent: "Clean/gym/", leaf: "2" },
+]);
+
+// (c) strings
+check("(c) the None tile", [LIB_COPY.noneTitle, LIB_COPY.noneLines, LIB_COPY.noneCaption], ["None · keeps own clothes", ["Keeps", "own clothes"], "None"]);
+check("(c) counts", [LIB_COPY.count(1), LIB_COPY.count(15), LIB_COPY.count(1240)], ["1 picture", "15 pictures", "1,240 pictures"]);
+check("(c) the manage label", [LIB_COPY.selectLabel(0), LIB_COPY.selectLabel(2)], ["Select pictures", "2 selected"]);
+// LB5 REPIN: a character's empty folder reads "Nothing here yet." (was "Nothing linked yet — add from Everything." — Everything is gone)
+check("(c) empty lines", [LIB_COPY.emptySearch, LIB_COPY.emptyFolder, LIB_COPY.nothingLinked], ["Nothing matches. Try another word.", "Nothing in this folder yet.", "Nothing here yet."]);
+check("(c) the header + hint words", [LIB_COPY.title, LIB_COPY.search, LIB_COPY.upload, LIB_COPY.manage, LIB_COPY.done, LIB_COPY.closeTip, LIB_COPY.hint, LIB_COPY.hintPhone], [
+  "Library", "Search the library", "Upload", "Manage", "Done", "Close (esc)", "Click to pick", "Tap to pick",
+]);
+check("(c) the remove confirm says the file stays", [LIB_COPY.removeTitle(1, "black-slip-dress"), LIB_COPY.removeTitle(3, ""), LIB_COPY.removeBody(1).includes("The file stays in storage")], [
+  "Remove black-slip-dress?", "Remove 3 pictures?", true,
+]);
+check("(c) LB5's words: Pictures · Raw · Clean · All · Tag as · Added by · the kinds' row; the 503's words name phase-cc", [
+  LIB_COPY.pictures, LIB_COPY.raw, LIB_COPY.clean, LIB_COPY.all, LIB_COPY.tagAs, LIB_COPY.addedBy, LIB_COPY.kinds, LIB_COPY.pathsNotSetUp, LIB_COPY.pathsNotSetUp === PATHS_NOT_SET_UP,
+  KIND_CHIPS.map(kindWord), LIB_COPY.meta(1), LIB_COPY.meta(545),
+], [
+  "Pictures", "Raw", "Clean", "All", "Tag as", "Added by", "Kinds", "Character folders are not set up yet — run supabase/phase-cc-character-link-paths.sql first.", true,
+  ["All", "Clothing", "Backgrounds", "Misc"], "1 picture", "545 pictures",
+]);
+
+// (d) kinds ↔ folders (wardrobe.ts — unchanged: the paths are data)
+check("(d) kindOfFolder", ["outfits/gym", "backgrounds", "props/cars", "elena", ""].map(kindOfFolder), ["outfit", "background", "misc", "outfit", "outfit"]);
+check("(d) topKindOf (a move outside the three keeps the kind)", ["props/x", "plan 3 picks"].map(topKindOf), ["misc", null]);
+check("(d) the slug", [librarySlug({ name: "grey-cropped-hoodie-set.jpg" }), librarySlug({ name: "x.PNG" }), librarySlug({ name: null })], ["grey-cropped-hoodie-set", "x", "picture"]);
+
+// (e) LB5 REPIN — the window (desktop): its tree is the page's now (F5) — "Characters" over her rows, Pictures last, no "…", no
+//     New folder; `folder: "outfits"` opens Pictures with the Clothing chip lit. The header, None, the tiles, the tick: as before.
+const winPreload = { items: all, folders: rows, characters: roster.map((c) => c.name), roster };
+const html = renderToStaticMarkup(h(Library, { for: "Sidewalk", folder: "outfits", current: items[0].id, onClose: () => {}, preload: winPreload }));
+check("(e) the dialog + title + context", [count(html, 'role="dialog" aria-label="Library"'), count(html, ">Library<"), count(html, 'Picking an outfit for <span class="who">Sidewalk</span>')], [1, 1, 1]);
+check("(e) the header controls", [count(html, 'placeholder="Search the library"'), count(html, ">Upload<"), count(html, ">Manage<"), count(html, 'title="Close (esc)"')], [1, 2, 1, 1]);
+const winNav = between(html, '<nav class="lib-tree" aria-label="Folders">', "</nav>");
+check("(e) the tree: \"Characters\" + the 12 rows of her folders + Pictures (lit — the chip is Clothing), her style folder at 44 px; no \"…\", no New folder, no path folder", [
+  count(winNav, 'class="lib-frow'), count(winNav, '<span class="lib-tgrp">Characters</span>'), count(winNav, 'class="lib-frow on" style="padding-left:8px" aria-current="true" data-folder=""'),
+  count(winNav, `style="padding-left:44px" data-folder="${E}/clean/gym girl"`), count(html, "data-folder-menu"), count(html, ">New folder<"), count(winNav, 'data-folder="outfits'),
+], [13, 1, 1, 1, 0, 0, 0]);
+check("(e) the kind chips over the grid: All · Clothing (lit) · Backgrounds · Misc; the sub-header Pictures · 9 pictures · Click to pick", [
+  [...between(html, '<div class="lib-chips" role="group" aria-label="Kinds">', "</div>").matchAll(/<button type="button" class="lib-chip( on)?" aria-pressed="(true|false)" data-kind="([a-z]*)">([^<]+)<\/button>/g)].map((m) => `${m[1] ? "*" : ""}${m[4]}:${m[3]}`),
+  count(html, '<span class="h">Pictures</span>'), count(html, ">9 pictures<"), count(html, ">Click to pick<"),
+], [["All:", "*Clothing:outfit", "Backgrounds:background", "Misc:misc"], 1, 1, 1]);
+check("(e) None first (not ringed: a picture is current), the nine clothing tiles, Upload last \"to Clothing\"", [
+  html.indexOf("None · keeps own clothes") < html.indexOf("grey-cropped-hoodie-set"), count(html, 'class="lib-tile none"'), count(html, 'class="lib-tile cur"'), count(html, 'class="lib-tile" ') + count(html, 'class="lib-tile cur"'),
+  count(html, 'title="Upload to this folder"'), count(html, ">to Clothing<"), html.lastIndexOf("Upload to this folder") > html.lastIndexOf("navy-boat-neck-tee"),
+], [true, 1, 1, 9, 1, 1, true]);
+check("(e) the current pick ticked, its caption in ink", [count(html, 'class="badge"'), count(html, '<span class="cap ink">grey-cropped-hoodie-set</span>')], [1, 1]);
+const none = renderToStaticMarkup(h(Library, { folder: `${I}/clean/street`, current: null, onClose: () => {}, preload: winPreload }));
+check("(e) current null → None ringed; one of her empty folders open (her rows are pickable here too): its row lit, \"Nothing here yet.\"; no context line, no chips", [
+  count(none, 'class="lib-tile none cur"'), count(none, `class="lib-frow on" style="padding-left:44px" aria-current="true" data-folder="${I}/clean/street"`), count(none, "Nothing here yet."),
+  count(none, "Picking an outfit for"), count(none, "lib-chips"),
+], [1, 1, 1, 0, 0]);
+
+// (f) the three words (topFolderWord — the kinds' tags now)
+check("(f) topFolderWord: the three kinds in Daniel's words, every other folder its own name (case kept)", [
+  topFolderWord("outfits"), topFolderWord("backgrounds"), topFolderWord("props"), topFolderWord("elena"), topFolderWord("plan 3 picks"), topFolderWord("Outfits"), topFolderWord(""),
+], ["Clothing", "Backgrounds", "Misc", "elena", "plan 3 picks", "Outfits", ""]);
+check("(f) the one map (kind → word)", TOP_FOLDER_WORDS, { outfit: "Clothing", background: "Backgrounds", misc: "Misc" });
+check("(f) folderLabel / folderPathLabels (still the words of a path)", [["outfits", "outfits/street", "props", "props/cars"].map(folderLabel), folderPathLabels("outfits/street"), folderPathLabels("")], [["Clothing", "street", "Misc", "cars"], ["Clothing", "street"], []]);
+// LB5 REPIN: the tree's labels are her folders' (was the path folders' — "elena", "Clothing", "street", "Backgrounds", …)
+check("(f) the tree's labels and the chips' words", [tree.characters.slice(0, 5).map((f) => f.label), KIND_CHIPS.map(kindWord)], [["Elena/Valentine", "Raw", "trip", "Clean", "gym girl"], ["All", "Clothing", "Backgrounds", "Misc"]]);
+check("(f) display only: the kinds and the paths stay", [kindOfFolder("outfits/street"), kindOfFolder("props"), byId(items[3].id).folder, byId(items[9].id).folder], ["outfit", "misc", "outfits/street", "props/references"]);
+
+// (g) LB5 REPIN — the window's phone sheet: row 1 = the characters + Pictures, row 2 = the kind chips (Pictures open)
+check("(g) the window has no ★ chip and no page parts", [count(html, 'class="star"'), count(html, "libp-"), count(none, 'class="star"'), count(html, 'draggable="true"')], [0, 0, 0, 0]);
+const winPhone = renderToStaticMarkup(h(Library, { for: "Sidewalk", folder: "backgrounds", current: null, phone: true, onClose: () => {}, preload: winPreload }));
+const btnsOf = (x: string, open: string) =>
+  [...between(x, open, "</nav>").matchAll(/<button type="button" class="lib-fbtn( on)?" aria-pressed="(?:true|false)"(?: data-kind="[a-z]*")?>([\s\S]*?)<\/button>/g)].map((m) => {
+    const k = /<span class="k tnum">(\d+)<\/span>/.exec(m[2])?.[1] ?? "";
+    return `${m[1] ? "*" : ""}${text(m[2].replace(/<span class="k tnum">\d+<\/span>/, ""))}${k ? `:${k}` : ""}`;
+  });
+check("(g) the window's phone sheet: the scrim button, the grabber, row 1 (the characters with her Clean's count, Pictures lit), row 2 the chips (Backgrounds lit), Tap to pick, the bar, None ringed, no tree", [
+  count(winPhone, '<div class="lib-root phone" data-testid="library">'), count(winPhone, 'class="lib-scrim" aria-label="Close the Library"'), count(winPhone, 'class="lib-grab"'),
+  btnsOf(winPhone, '<nav class="lib-fbtns" aria-label="Folders">'), btnsOf(winPhone, '<nav class="lib-fbtns lib-fbtns2" aria-label="Kinds">'),
+  count(winPhone, ">Tap to pick<"), count(winPhone, 'class="lib-bar"'), count(winPhone, 'class="lib-tile none cur"'), count(winPhone, 'class="lib-tree"'), count(winPhone, ">1 picture<"),
+], [1, 1, 1, ["Elena/Valentine:2", "Isabelle", "Aria:1", "*Pictures:11"], ["All", "Clothing", "*Backgrounds", "Misc"], 1, 1, 1, 0, 1]);
+
+// (h) LB5 REPIN — the page at desktop
+const pagePreload = { items: all, folders: rows, characters: roster.map((c) => c.name), roster };
 const pushed: string[] = [];
 const router = { push: (u: string) => pushed.push(u), replace: () => {}, refresh: () => {}, prefetch: () => {}, back: () => {}, forward: () => {} } as unknown as AppRouterInstance;
-const page = (qs: string, props: Record<string, unknown> = {}) =>
-  renderToStaticMarkup(h(AppRouterContext.Provider, { value: router }, h(SearchParamsContext.Provider, { value: new URLSearchParams(qs) }, h(PageComp as never, { preload: pagePreload, ...props } as never))));
-const all = page("");
-check("(h) the page: its root, the header — Library · the meta · search · Upload · Manage", [
-  count(all, 'class="libp-root" data-testid="library-page"'), count(all, '<button type="button" class="t">Library</button>'), count(all, '<span class="tr-meta">10 pictures in 11 folders</span>'),
-  count(all, 'placeholder="Search the library"'), count(all, ">Upload<"), count(all, ">Manage<"), count(all, 'role="dialog"'), count(all, ">Close (esc)<") + count(all, 'title="Close (esc)"'),
-], [1, 1, 1, 1, 2, 1, 0, 0]);
-// LB3 (2026-11-05) REPIN: the page's tree is pageTree — the 3 characters' folders first, then Everything and its 10 children
-// (Clothing's 3 subfolders hoisted, no "Clothing" row: "outfits" IS Everything) — 14 rows (was 12: Everything + 11 folders);
-// Clothing · Backgrounds · Misc → 0 · 1 · 1 (was 1 · 1 · 1). The window keeps its 12 (e) and its words (g).
-check("(h) the page's tree: the window's rows in Saved's pane — 3 characters + Everything + 10 folders, no Clothing row, Backgrounds · Misc, New folder; Everything open (no ?folder)", [
-  count(all, '<nav class="lib-tree libp-tree" aria-label="Folders">'), count(all, 'class="lib-frow'), count(all, 'class="lib-frow on" style="padding-left:8px" aria-current="true" data-folder=""'),
-  ["Clothing", "Backgrounds", "Misc"].map((w) => count(all, `<span class="n">${w}</span>`)), count(all, ">New folder<"), count(all, '<span class="h">Everything</span>'), count(all, ">10 pictures<"),
-], [1, 14, 1, [0, 1, 1], 1, 1, 1]);
-// LB3 REPIN: Everything uploads "to Everything" (was "to Clothing") — Everything is the clothing library (it lands in outfits)
-check("(h) the page's grid: no None tile, no pick hint, the Upload tile (Everything → to Everything)", [count(all, 'class="lib-tile none'), count(all, "Click to pick"), count(all, ">to Everything<"), count(all, '<div class="tr-scroll libp-scroll"><div class="lib-gridwrap" data-testid="library-grid">')], [0, 0, 1, 1]);
+const PageComp = comp((PageMod as unknown as { default: unknown }).default ?? PageMod) as unknown as (p: unknown) => null;
+const named = <T,>(m: unknown, k: string): T => {
+  const o = m as Record<string, unknown>;
+  return (o[k] ?? (o.default as Record<string, unknown> | undefined)?.[k]) as T;
+};
+const writeDefaultFor = named<(c: LibCharacter, itemId: string) => Promise<LibCharacter>>(PageMod, "writeDefaultFor");
+const TEAM: TeamSeed = { ...soloSeed(DANIEL_P, "Daniel"), mode: true, people: [{ id: DANIEL_P, name: "Daniel" }, { id: "e0000000-0000-4000-8000-0000000000e2", name: "Adam" }] };
+const page = (qs: string, props: Record<string, unknown> = {}, team?: TeamSeed) => {
+  const el = h(AppRouterContext.Provider, { value: router }, h(SearchParamsContext.Provider, { value: new URLSearchParams(qs) }, h(PageComp as never, { preload: pagePreload, ...props } as never)));
+  return renderToStaticMarkup(team ? h(TeamProvider, { team, children: el }) : el);
+};
+const qsOf = (folder: string, more = "") => `folder=${encodeURIComponent(folder)}${more}`;
+const pg = page("");
+check("(h) the page: its root, the header — Library / Pictures · \"11 pictures\" (the meta has no folder count) · search · Upload · Manage", [
+  count(pg, 'class="libp-root" data-testid="library-page"'), /<button type="button" class="t">Library<\/button><span class="c"><span class="sl">\/<\/span><span class="h">Pictures<\/span><\/span><\/nav>/.test(pg),
+  count(pg, '<span class="tr-meta">11 pictures</span>'), count(pg, 'placeholder="Search the library"'), count(pg, ">Upload<"), count(pg, ">Manage<"), count(pg, 'role="dialog"'),
+], [1, true, 1, 1, 2, 1, 0]);
+const nav = between(pg, '<nav class="lib-tree libp-tree" aria-label="Folders">', "</nav>");
+check("(h) the page's tree: the 12 rows of her folders + Pictures (lit) — no Everything, no path folder, no New folder at the foot", [
+  attrs(nav, "data-folder").map((p) => p.replace(ELENA, "E").replace(ISABELLE, "I").replace(ARIA, "A")), count(nav, 'class="lib-frow on" style="padding-left:8px" aria-current="true" data-folder=""'),
+  count(pg, "Everything"), count(pg, ">New folder<"),
+], [
+  ["character:E", "character:E/raw", "character:E/raw/trip", "character:E/clean", "character:E/clean/gym girl", "character:I", "character:I/raw", "character:I/clean", "character:I/clean/street", "character:A", "character:A/raw", "character:A/clean", ""],
+  1, 0, 0,
+]);
+check("(h) Pictures: the kind chips (All lit), no None tile, no pick hint, the sub-header Pictures · 11 pictures, the Upload tile \"to Pictures\"", [
+  count(pg, '<button type="button" class="lib-chip on" aria-pressed="true" data-kind="">All</button>'), count(pg, 'class="lib-tile none'), count(pg, "Click to pick"),
+  count(pg, '<span class="h">Pictures</span><span class="c tnum">11 pictures</span>'), count(pg, ">to Pictures<"),
+  count(pg, '<div class="tr-scroll libp-scroll"><div class="lib-gridwrap" data-testid="library-grid"><div class="lib-chips" role="group" aria-label="Kinds">'),
+], [1, 0, 0, 1, 1, 1]);
 check("(h) the ★ chip on a character's default (Elena wears the labelled outfit, Aria hers), none elsewhere", [
-  count(all, 'class="star"'), all.includes('<span class="star">★ Elena/Valentine</span>'), all.includes('<span class="star">★ Aria</span>'),
+  count(pg, 'class="star"'), pg.includes('<span class="star">★ Elena/Valentine</span>'), pg.includes('<span class="star">★ Aria</span>'),
 ], [2, true, true]);
-const street = page("folder=outfits%2Fstreet");
-// LB3 REPIN: the crumb reads the page's words — Library / street (was Library / Clothing / street): street sits under Everything
-check("(h) ?folder=outfits/street: the crumb Library / street (Library goes up), the heading, the count, the row lit", [
-  /<button type="button" class="t up">Library<\/button><span class="c"><span class="sl">\/<\/span><span class="h">street<\/span><\/span><\/nav>/.test(street),
-  count(street, '<span class="h">street</span><span class="c tnum">3 pictures</span>'), count(street, 'class="lib-frow on" style="padding-left:26px" aria-current="true" data-folder="outfits/street"'),
-], [true, 1, 1]);
-check("(h) ?folder=<unknown> → Everything; ?q= → the results heading", [count(page("folder=nope"), '<span class="h">Everything</span>'), count(page("q=hoodie"), "Results for “hoodie”")], [1, 1]);
-const det = page("folder=outfits%2Fstreet", { open: OUTFIT });
+const gridIds = (x: string) => attrs(between(x, '<div class="lib-grid">', 'title="Upload to this folder"'), "data-id");
+const bgc = page("kind=background");
+check("(h) ?kind=background: the chip lit, the grid = the one background, \"to Backgrounds\"; an old ?folder=outfits link → Pictures · Clothing; ?folder=<a path folder> → Pictures · All", [
+  count(bgc, 'class="lib-chip on" aria-pressed="true" data-kind="background"'), gridIds(bgc), count(bgc, ">to Backgrounds<"),
+  count(page("folder=outfits"), 'class="lib-chip on" aria-pressed="true" data-kind="outfit"'), gridIds(page("folder=outfits%2Fstreet")).length,
+], [1, [items[7].id], 1, 1, 11]);
+check("(h) ?q= → the results heading (inside the chip: a background search finds no hoodie)", [count(page("q=hoodie"), "Results for “hoodie”"), gridIds(page("q=hoodie&kind=background")).length, count(page("q=hoodie&kind=background"), "Nothing matches.")], [1, 0, 1]);
+const det = page("", { open: OUTFIT });
 check("(h) the detail: the right panel, the grid narrows (root .detail), the open tile ringed without a tick", [
   count(det, 'class="libp-root detail"'), count(det, '<aside class="libp-detail" aria-label="Picture">'), count(det, `class="lib-tile cur" title="red-zip-set" data-id="${OUTFIT}"`), count(det, 'class="badge"'),
 ], [1, 1, 1, 0]);
-const rowsOf = (x: string) => [...x.matchAll(/<div class="kv" data-row="([a-z]+)"><span class="l">([^<]+)<\/span><span class="v">([^<]*)<\/span><\/div>/g)].map((m) => [m[1], m[2], m[3]]);
-check("(h) the detail's title + rows: Name · Folder (the words) · the labels in order, only the present ones (no empty accessories / notes) · Tags · Default for", [
+const rowsOf = (x: string) => [...x.matchAll(/<div class="kv" data-row="([a-z]+)"><span class="l">([^<]+)<\/span><span class="v">([\s\S]*?)<\/span><\/div>(?=<div class="kv"|<\/div>)/g)].map((m) => [m[1], m[2], text(m[3])]);
+check("(h) the detail's title + rows: Name · Where (Pictures) · the labels in order, only the present ones · Tags (the kind chip first, then the agent's tags) · Default for; no Added by outside team mode", [
   count(det, '<span class="t" title="red cropped zip hoodie, black biker shorts · sporty street…">red cropped zip hoodie, black biker shorts · sporty street…</span>'),
   rowsOf(det),
 ], [1, [
   ["name", "Name", "red-zip-set"],
-  ["folder", "Folder", "street"], // LB3 REPIN: the page's words (was "Clothing / street")
+  ["where", "Where", "Pictures"], // LB5 REPIN: the Where row (was Folder · "street")
   ["description", "Description", "red cropped zip hoodie, black biker shorts · sporty street · street day, gym"],
   ["category", "Category", "full outfit"],
   ["garments", "Garments", "red cropped zip hoodie, black biker shorts"],
@@ -381,36 +431,40 @@ check("(h) the detail's title + rows: Name · Folder (the words) · the labels i
   ["settings", "Settings", "street day, gym"],
   ["set", "Set", "full set"],
   ["quality", "Quality", "good"],
-  ["tags", "Tags", "red, hoodie, street"],
+  ["tags", "Tags", "Clothingred, hoodie, street"], // LB5 REPIN: the kind chip (Clothing) leads the row
   ["default", "Default for", "Elena/Valentine"],
 ]]);
-check("(h) the detail's actions: read-only labels note, Default for… (an outfit, the characters there), Open original (the URL, a new tab), Rename · Move to · Remove", [
-  count(det, LIB_COPY.labelsNote.replace("’", "’")), count(det, ">Default for…<"), count(det, `href="${labelled.url}" target="_blank" rel="noopener noreferrer">Open original<`),
-  [">Rename<", ">Move to<", ">Remove<"].map((w) => count(det, w)), count(det, "libp-rename"),
-], [1, 1, 1, [1, 1, 1], 0]);
+check("(h) the detail's actions in Pictures: the labels note, Default for… (an outfit), Add to…, Open original (the URL, a new tab), Rename · Remove — no Move to (LB5: the kind chip says where it belongs)", [
+  count(det, LIB_COPY.labelsNote), count(det, ">Default for…<"), count(det, 'data-add-to="">Add to…'), count(det, `href="${labelled.url}" target="_blank" rel="noopener noreferrer">Open original<`),
+  [">Rename<", ">Remove<", ">Move to<"].map((w) => count(det, w)), count(det, "libp-rename"),
+], [1, 1, 1, 1, [1, 1, 0], 0]);
 const bg = page("", { open: items[7].id });
-check("(h) a background's detail: no Default for… (only an outfit can be one), no labels → the agent's line", [count(bg, ">Default for…<"), count(bg, LIB_COPY.noLabels), rowsOf(bg).map((r) => r[0])], [0, 1, ["name", "folder"]]);
+check("(h) a background's detail: no Default for…, no labels → the agent's line; its kind chip reads Backgrounds", [count(bg, ">Default for…<"), count(bg, LIB_COPY.noLabels), rowsOf(bg).map((r) => r[0]), count(bg, 'data-kind-chip="background">Backgrounds')], [0, 1, ["name", "where", "tags"], 1]);
 check("(h) a stale ?open (a removed picture) draws no panel", count(page("", { open: "00000000-0000-4000-8000-0000000000ff" }), "libp-detail"), 0);
 
-// (i) the page at the phone
-// LB3 REPIN: ?folder=outfits has no row in the page's tree ("outfits" IS Everything) → Everything lit, 10 (was Clothing, 5)
-const ph = page("folder=outfits", { phone: true });
-check("(i) the phone page: the second bar's folder buttons (?folder=outfits → Everything lit), the search row, the sub-header with Upload + Manage, the 3-across grid's root, no tree, no header bands", [
-  count(ph, 'class="libp-root phone" data-testid="library-page"'), count(ph, '<div class="tr-sub libp-psub"><nav class="lib-fbtns" aria-label="Folders">'),
-  /<button type="button" class="lib-fbtn on" aria-pressed="true">[\s\S]*?<span class="n">Everything<\/span><span class="k tnum">10<\/span><\/button>/.test(ph),
-  count(ph, '<div class="lib-searchrow"><label class="lib-search">'), /<div class="lib-sub libp-psubl"><span class="h">Everything<\/span><span class="c tnum">10 pictures<\/span><span class="sp"><\/span><button type="button" class="lib-btn">[\s\S]*?Upload<\/button><button type="button" class="lib-btn" aria-pressed="false">Manage<\/button><\/div>/.test(ph),
-  count(ph, 'class="lib-tree'), count(ph, "tr-heads"), count(ph, 'class="lib-bar'),
-], [1, 1, true, 1, true, 0, 0, 0]);
+// (i) LB5 REPIN — the page at the phone: row 1 in the bar (the characters, Pictures), row 2 at the top of the scroller (the chips)
+const ph = page("", { phone: true });
+check("(i) the phone page: row 1 (the characters + Pictures lit), row 2 the chips (All lit), the search row, the sub-header with Upload + Manage, the 3-across grid's root, no tree, no header bands", [
+  count(ph, 'class="libp-root phone" data-testid="library-page"'), btnsOf(ph, '<div class="tr-sub libp-psub"><nav class="lib-fbtns" aria-label="Folders">'),
+  btnsOf(ph, '<nav class="lib-fbtns lib-fbtns2 libp-psub2" aria-label="Kinds">'), count(ph, '<div class="tr-scroll libp-scroll"><nav class="lib-fbtns lib-fbtns2 libp-psub2"'),
+  /<div class="lib-sub libp-psubl"><span class="h">Pictures<\/span><span class="c tnum">11 pictures<\/span><span class="sp"><\/span><button type="button" class="lib-btn">[\s\S]*?Upload<\/button><button type="button" class="lib-btn" aria-pressed="false">Manage<\/button><\/div>/.test(ph),
+  count(ph, 'class="lib-tree'), count(ph, "tr-heads"), count(ph, 'class="lib-bar'), count(ph, "lib-chips"),
+], [1, ["Elena/Valentine:2", "Isabelle", "Aria:1", "*Pictures:11"], ["*All", "Clothing", "Backgrounds", "Misc"], 1, true, 0, 0, 0, 0]);
 const phDet = page("", { phone: true, open: OUTFIT });
 check("(i) the phone detail: a tall sheet titled with the outfit's name, the same rows (phone sizes), Done closes", [
   count(phDet, '<section class="hl-sheet tall" aria-label="red cropped zip hoodie, black biker shorts · sporty street…">'), count(phDet, 'class="libp-dbody ph"'), rowsOf(phDet).length, count(phDet, ">Done<"), count(phDet, "libp-detail"),
 ], [1, 1, 13, 1, 0]);
 
 // (j) the model's page helpers
-check("(j) the URL: read (a path normalized, an invalid one → Everything, q ≤ 120) and written (defaults left out)", [
-  readLibraryUrl(new URLSearchParams("folder=%20outfits//street%20&q=red")), readLibraryUrl(new URLSearchParams("folder=a/../b")), readLibraryUrl(null), readLibraryUrl(new URLSearchParams(`q=${"x".repeat(200)}`)).q.length,
-  librarySearch({ folder: "plan 3 picks", q: " red " }), librarySearch({ folder: null, q: "  " }),
-], [{ folder: "outfits/street", q: "red" }, { folder: null, q: "" }, { folder: null, q: "" }, 120, "folder=plan+3+picks&q=red", ""]);
+// LB5 REPIN: the URL carries &kind= (the chip) and ?folder= is one of her folders only (an old path → Pictures, a kind's top → its chip)
+check("(j) the URL: read (her folder normalized; a kind's top → its chip; any other path → Pictures; a bad kind → All; q ≤ 120) and written (Pictures, All and no search left out)", [
+  readLibraryUrl(new URLSearchParams(`folder=${encodeURIComponent(` ${E}//clean `)}&q=red`)), readLibraryUrl(new URLSearchParams("folder=outfits&kind=misc")), readLibraryUrl(new URLSearchParams("folder=a/../b")),
+  readLibraryUrl(new URLSearchParams("kind=background")), readLibraryUrl(new URLSearchParams("kind=shoes")), readLibraryUrl(null), readLibraryUrl(new URLSearchParams(`q=${"x".repeat(200)}`)).q.length,
+  librarySearch({ folder: `${E}/clean/gym girl`, kind: null, q: " red " }), librarySearch({ folder: null, kind: "background", q: "" }), librarySearch({ folder: null, kind: null, q: "  " }),
+], [
+  { folder: `${E}/clean`, kind: null, q: "red" }, { folder: null, kind: "misc", q: "" }, { folder: null, kind: null, q: "" }, { folder: null, kind: "background", q: "" }, { folder: null, kind: null, q: "" },
+  { folder: null, kind: null, q: "" }, 120, `folder=${encodeURIComponent(`${E}/clean/gym girl`).replace(/%20/g, "+")}&q=red`, "kind=background", "",
+]);
 check("(j) labelRowsOf: the shape's fields in order, lists joined, empty / non-text / unknown keys left out; not an object → none", [
   labelRowsOf({ notes: "keep  the zip  open", category: "top", garments: ["white tee", "", 3], season: "summer", extra: "x", coverage: 7 }).map((r) => `${r.label}: ${r.value}`),
   labelRowsOf([]), labelRowsOf(null), labelRowsOf("x"),
@@ -425,9 +479,9 @@ check("(j) Default for…: a toggle — another picture sets it, the same one cl
 const SetMod = await import("@/components/characters/CharacterSettings");
 const SET_COPY = named<{ outfitClear: string }>(SetMod, "SET_COPY");
 check("(j) the clear words are the character page's (SET_COPY.outfitClear); the page's words", [
-  LIB_COPY.defaultClear === SET_COPY.outfitClear, LIB_COPY.meta(1, 1), LIB_COPY.meta(1240, 3), LIB_COPY.defaultSet("Elena"), LIB_COPY.defaultCleared("Elena"), LIB_COPY.defaultFor, LIB_COPY.openOriginal,
-], [true, "1 picture in 1 folder", "1,240 pictures in 3 folders", "Default outfit for Elena", "Elena · No default outfit", "Default for…", "Open original"]);
-check("(j) the page's strings carry no host name", /atlas|openrouter|runpod/i.test(text(all + det + ph + phDet)), false);
+  LIB_COPY.defaultClear === SET_COPY.outfitClear, LIB_COPY.defaultSet("Elena"), LIB_COPY.defaultCleared("Elena"), LIB_COPY.defaultFor, LIB_COPY.openOriginal,
+], [true, "Default outfit for Elena", "Elena · No default outfit", "Default for…", "Open original"]);
+check("(j) the page's strings carry no host name", /atlas|openrouter|runpod/i.test(text(pg + det + ph + phDet)), false);
 
 // (l) the search finds a tag, the derived line (past the 60 a display name keeps), every word somewhere; an unrelated word nothing
 {
@@ -435,12 +489,11 @@ check("(j) the page's strings carry no host name", /atlas|openrouter|runpod/i.te
     ...items[0], id: "00000000-0000-4000-8000-0000000000bb", folder: "outfits/knits", name: "pic-001.jpg",
     tags: ["seersucker", "Autumn"], labels: {}, description: "cream cable knit sweater, wide-leg trousers, brown loafers · cozy autumn · city weekend",
   };
-  const pool = [...items, knit];
-  const ids = (q: string) => (searchPictures(pool, q) ?? []).map((it) => it.id);
+  const pool = [...all, knit];
+  const found = (q: string) => (searchPictures(pool, q) ?? []).map((it) => it.id);
   check("(l) search: a tag only (any case) · the line only (a word past the display name's 60) · two words from two fields · an unrelated word · the file name still", [
-    ids("seersucker"), ids("SEERSUCKER"), ids("weekend"), ids("cable knit"), ids("seersucker loafers"), ids("tuxedo"), ids("seersucker tuxedo"), ids("pic-001"),
+    found("seersucker"), found("SEERSUCKER"), found("weekend"), found("cable knit"), found("seersucker loafers"), found("tuxedo"), found("seersucker tuxedo"), found("pic-001"),
   ], [[knit.id], [knit.id], [knit.id], [knit.id], [knit.id], [], [], [knit.id]]);
-  // the page's ?q= runs through useLibraryBody — the window's body — so both search the same way
   const viaUrl = renderToStaticMarkup(h(AppRouterContext.Provider, { value: router }, h(SearchParamsContext.Provider, { value: new URLSearchParams("q=seersucker") }, h(PageComp as never, { preload: { ...pagePreload, items: pool } } as never))));
   check("(l) search through the body (?q=seersucker): the results heading, the one tag match, nothing else", [count(viaUrl, "Results for “seersucker”"), count(viaUrl, `data-id="${knit.id}"`), count(viaUrl, 'class="lib-tile"'), count(viaUrl, ">1 picture<")], [1, 1, 1, 1]);
 }
@@ -461,9 +514,9 @@ check("(j) the page's strings carry no host name", /atlas|openrouter|runpod/i.te
     [R1, "succeeded", `/history/${R1}`, "Video · 30 Oct"],
   ]);
   check("(m) the block sits between the rows (+ the labels note) and the actions", /<p class="note">[^<]*<\/p><div class="libp-uses" data-uses="2">.*?<\/div><div class="acts">/.test(used), true);
-  const none = page("", { open: OUTFIT, uses: { [OUTFIT]: [] } });
+  const noUse = page("", { open: OUTFIT, uses: { [OUTFIT]: [] } });
   check("(m) no use → \"Not used in a run yet\" in the mute words, no list", [
-    count(none, '<div class="libp-uses" data-uses="0"><span class="l">Used in</span><span class="none">Not used in a run yet</span></div>'), count(none, "<ul>"),
+    count(noUse, '<div class="libp-uses" data-uses="0"><span class="l">Used in</span><span class="none">Not used in a run yet</span></div>'), count(noUse, "<ul>"),
   ], [1, 0]);
   check("(m) while the uses load (not read yet) → nothing drawn, no spinner", [count(page("", { open: OUTFIT }), "libp-uses"), count(page("", { open: OUTFIT }), "Not used")], [0, 0]);
   const phUsed = page("", { phone: true, open: OUTFIT, uses: { [OUTFIT]: two } });
@@ -475,225 +528,304 @@ check("(j) the page's strings carry no host name", /atlas|openrouter|runpod/i.te
 
 // (n) LB2: the themed scrollbars — an element with `scrollbar-width:thin` gets Chrome's own bar (≥ 121 ignores its
 // ::-webkit-scrollbar rules); the hairline bar (hairline.css) needs none
-{
-  const css = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
-  check("(n) no scrollbar-width:thin in library.css and saved.css", ["src/components/library/library.css", "src/components/saved/saved.css"].map((p) => /scrollbar-width\s*:\s*thin/.test(css(p))), [false, false]);
-  check("(n) the hairline rules stay where they are (hairline.css: 6 px, the Firefox fallback)", [/html ::-webkit-scrollbar\{width:6px;height:6px\}/.test(css("src/app/hairline.css")), /@supports not selector\(::-webkit-scrollbar\)\{html \*\{scrollbar-width:thin;/.test(css("src/app/hairline.css"))], [true, true]);
-}
+const cssOf = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+check("(n) no scrollbar-width:thin in library.css and saved.css", ["src/components/library/library.css", "src/components/saved/saved.css"].map((p) => /scrollbar-width\s*:\s*thin/.test(cssOf(p))), [false, false]);
+check("(n) the hairline rules stay where they are (hairline.css: 6 px, the Firefox fallback)", [/html ::-webkit-scrollbar\{width:6px;height:6px\}/.test(cssOf("src/app/hairline.css")), /@supports not selector\(::-webkit-scrollbar\)\{html \*\{scrollbar-width:thin;/.test(cssOf("src/app/hairline.css"))], [true, true]);
 
 // (k) Default for… → PATCH /api/characters {default_outfit_id, id} (fetch stubbed; nothing leaves the machine)
-const calls: { url: string; method: string; body: unknown }[] = [];
-const realFetch = globalThis.fetch;
-globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-  const body = init?.body ? JSON.parse(String(init.body)) : null;
-  calls.push({ url, method: init?.method ?? "GET", body });
-  const c = { id: body?.id, name: "Isabelle", default_outfit_id: body?.default_outfit_id ?? null };
-  return new Response(JSON.stringify({ character: c }), { status: 200, headers: { "Content-Type": "application/json" } });
-}) as typeof fetch;
-const set = await writeDefaultFor(roster[1], OUTFIT);
-const cleared = await writeDefaultFor({ ...roster[1], default_outfit_id: OUTFIT }, OUTFIT);
-globalThis.fetch = realFetch;
-check("(k) Default for… sets: one PATCH to /api/characters with the character's id and the picture; the answer becomes the roster's row", [calls[0], set], [
-  { url: "/api/characters", method: "PATCH", body: { default_outfit_id: OUTFIT, id: roster[1].id } },
-  { id: roster[1].id, name: "Isabelle", default_outfit_id: OUTFIT },
-]);
-check("(k) …and the same character again clears it (default_outfit_id null)", [calls.length, calls[1].body, cleared.default_outfit_id], [2, { default_outfit_id: null, id: roster[1].id }, null]);
+{
+  const calls: { url: string; method: string; body: unknown }[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const body = init?.body ? JSON.parse(String(init.body)) : null;
+    calls.push({ url, method: init?.method ?? "GET", body });
+    const c = { id: body?.id, name: "Isabelle", default_outfit_id: body?.default_outfit_id ?? null };
+    return new Response(JSON.stringify({ character: c }), { status: 200, headers: { "Content-Type": "application/json" } });
+  }) as typeof fetch;
+  const set = await writeDefaultFor(roster[1], OUTFIT);
+  const cleared = await writeDefaultFor({ ...roster[1], default_outfit_id: OUTFIT }, OUTFIT);
+  globalThis.fetch = realFetch;
+  check("(k) Default for… sets: one PATCH to /api/characters with the character's id and the picture; the answer becomes the roster's row", [calls[0], set], [
+    { url: "/api/characters", method: "PATCH", body: { default_outfit_id: OUTFIT, id: roster[1].id } },
+    { id: roster[1].id, name: "Isabelle", default_outfit_id: OUTFIT },
+  ]);
+  check("(k) …and the same character again clears it (default_outfit_id null)", [calls.length, calls[1].body, cleared.default_outfit_id], [2, { default_outfit_id: null, id: roster[1].id }, null]);
+}
 
-// ── LB3 (2026-11-05): the characters' folders first, then Everything; the links; drag-and-drop upload ──────────────────
-// the fixtures: Elena is linked to the street hoodie and the white room (+ her ★ default, the labelled outfit — no link row);
-// Aria to the street hoodie (+ her ★ default, items[2]); Isabelle to nothing
-const ISABELLE = roster[1].id;
-const linksOf: Record<string, string[]> = { [items[3].id]: [ELENA, ARIA], [items[7].id]: [ELENA] };
-const lb3Items: WardrobeItem[] = pageItems.map((it) => ({ ...it, characters: linksOf[it.id] ?? [] }));
-const lb3 = { ...pagePreload, items: lb3Items };
-const pg3 = (qs: string, props: Record<string, unknown> = {}) => page(qs, { preload: lb3, ...props });
-const folderQs = (id: string, more = "") => `folder=${encodeURIComponent(characterFolderOf(id))}${more}`;
-const between = (html: string, open: string, close: string) => {
-  const i = html.indexOf(open);
-  return i < 0 ? "" : html.slice(i, html.indexOf(close, i) + close.length);
-};
-const attrs = (html: string, name: string) => [...html.matchAll(new RegExp(`${name}="([^"]*)"`, "g"))].map((m) => m[1]);
+// ── LB3 → LB5: the characters' folders (her Raw · Clean · her folders), the links' paths, the drop ─────────────────────────────
+// LB5 REPIN (v): the window's renders from this tree — desktop (Pictures · Clothing), None + Isabelle's empty style folder, the phone sheet (Backgrounds)
+const WINDOW_SHAS: [number, string][] = [
+  [12313, "ea01d7298fba7f7f7d6390e55fd47b7bf304d7ac3863886639a3394bd4edf052"],
+  [7953, "df4568f5fc023016183012b21241e2bc36bbabc19a6e70f346a32af40cb27ae7"],
+  [5396, "b707cd819da0917bbbb346b27494c996d23ef35acaa1dd5e81927e479c5896d4"],
+];
 const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
-// (o) the model
+// (o) LB5 REPIN of LB3's model — a picture's place in her folders is its link's PATH (her ★ default without a link: her Clean)
 {
-  const t = pageTree(lb3Items, rows, roster);
-  check("(o) pageTree: the characters first, in their order — her folder's path, her name, depth 0, her pictures' count (linked + her ★ default)", t.characters.map((f) => [f.path, f.label, f.depth, f.count, f.character]), [
-    [`character:${ELENA}`, "Elena/Valentine", 0, 3, ELENA],
-    [`character:${ISABELLE}`, "Isabelle", 0, 0, ISABELLE],
-    [`character:${ARIA}`, "Aria", 0, 2, ARIA],
-  ]);
-  check("(o) pageTree: Everything's children — Clothing's folders hoisted (no \"outfits\" row, depth 1), Backgrounds + Misc (always there) one level down with their subfolders, then the rest by name; the paths kept, the sparkle kept", [
-    t.folders.map((f) => f.path), t.folders.map((f) => f.label), t.folders.map((f) => f.depth), t.folders.filter((f) => f.agent).map((f) => f.path),
+  const hoodie = byId(items[3].id);
+  const room = byId(items[7].id);
+  const lab = byId(OUTFIT);
+  check("(o) linkPathOf: the link's path; linked without a path read → raw; her ★ default without a link → clean; else none", [
+    linkPathOf(hoodie, roster[0]), linkPathOf(hoodie, roster[2]), linkPathOf(room, roster[0]), linkPathOf(lab, roster[0]), linkPathOf(lab, roster[1]),
+    linkPathOf({ id: "x", characters: [ELENA] }, roster[0]), linkPathOf(hoodie, { id: "" }),
+  ], ["clean/gym girl", "raw", "raw", "clean", null, "raw", null]);
+  check("(o) isLinked (a row) vs inCharacterFolder (deep at a path — her row's Clean holds the style folders; Raw never holds her default)", [
+    isLinked(hoodie, roster[0]), isLinked(lab, roster[0]), inCharacterFolder(hoodie, roster[0], "clean"), inCharacterFolder(hoodie, roster[0], "clean/gym girl"), inCharacterFolder(hoodie, roster[0], "raw"),
+    inCharacterFolder(lab, roster[0], "clean"), inCharacterFolder(lab, roster[0], "raw"), inCharacterFolder(lab, roster[0]), inCharacterFolder(hoodie, roster[1]),
+  ], [true, false, true, true, false, true, false, true, false]);
+  check("(o) characterPictures: her Clean by default (deep), or any folder of hers", [
+    slugs(characterPictures(all, roster[0])), slugs(characterPictures(all, roster[0], "raw")), slugs(characterPictures(all, roster[2], "clean")), characterPictures(all, roster[1]).length,
+  ], [["red-cropped-zip-hoodie", "red-zip-set"], ["white-room"], ["red-tee-light-barrel-jeans"], 0]);
+  check("(o) the folder's id: character:<id>[/…] ↔ the id; anything else none; the word", [
+    characterFolderOf("abc"), characterFolderOf("abc", "clean/x"), characterIdOf("character:abc"), characterIdOf("character:abc/raw"), characterIdOf("character:"), characterIdOf("outfits"), characterIdOf(null), CHARACTER_FOLDER,
+  ], ["character:abc", "character:abc/clean/x", "abc", "abc", null, null, null, "character:"]);
+  check("(o) the path words (the crumb, the drop): her name, then Raw / Clean and the names; Pictures for Pictures or an unknown character", [
+    pagePathLabels(E, roster), pagePathLabels(`${E}/clean/gym girl`, roster), pagePathLabels(`${A}/raw`, roster), pagePathLabels(null, roster), pagePathLabels(characterFolderOf("zzz"), roster), linkPathWords("raw/trip"),
+  ], [["Elena/Valentine"], ["Elena/Valentine", "Clean", "gym girl"], ["Aria", "Raw"], ["Pictures"], ["Pictures"], ["Raw", "trip"]]);
+  check("(o) openCharacterOf: her, the path the view shows, her row or not; Pictures / unknown → none", [
+    (() => { const o = openCharacterOf(E, roster); return o && [o.c.id, o.at, o.root]; })(), (() => { const o = openCharacterOf(`${E}/raw/trip`, roster); return o && [o.c.id, o.at, o.root]; })(),
+    openCharacterOf(null, roster), openCharacterOf(characterFolderOf("zzz"), roster),
+  ], [[ELENA, "clean", true], [ELENA, "raw/trip", false], null, null]);
+  check("(o) whereOf (the detail's Where): Pictures outside her folders; in hers where it sits in HER folders (not the open one's words)", [
+    whereOf(hoodie, null, roster), whereOf(hoodie, E, roster), whereOf(hoodie, `${A}/clean`, roster), whereOf(lab, `${E}/raw`, roster), whereOf(byId(items[0].id), E, roster),
+  ], ["Pictures", "Elena/Valentine / Clean / gym girl", "Aria / Raw", "Elena/Valentine / Clean", "Pictures"]);
+  const choices = folderChoices(all, rows, roster);
+  check("(o) folderChoices (Add to…): each character's Clean (+ her style folders) then Raw (+ hers), \"Name · Clean · gym girl\"; her character page: her Clean ones only", [
+    choices.map((c) => c.label), folderChoices(all, rows, roster, { character: ELENA, root: "clean" }).map((c) => c.path),
+  ], [[
+    "Elena/Valentine · Clean", "Elena/Valentine · Clean · gym girl", "Elena/Valentine · Raw", "Elena/Valentine · Raw · trip",
+    "Isabelle · Clean", "Isabelle · Clean · street", "Isabelle · Raw", "Aria · Clean", "Aria · Raw",
+  ], ["clean", "clean/gym girl"]]);
+  check("(o) addToRow at a path: the folder it sits in → ticked (a choice unlinks); another folder of hers → a link there (it MOVES); her ★ default (no link) → Clean ticked, locked; a mixed selection → link them all; nothing asked → no tick", [
+    addToRow([hoodie], roster[0], "clean/gym girl"), addToRow([hoodie], roster[0], "clean"), addToRow([hoodie], roster[0], "raw"), addToRow([lab], roster[0], "clean"), addToRow([lab], roster[0], "raw"),
+    addToRow([hoodie, room], roster[0], "raw"), addToRow([room], roster[0], "raw"), addToRow([], roster[0], "clean"),
   ], [
-    ["outfits/dresses", "outfits/gym", "outfits/street", "backgrounds", "backgrounds/rooms", "props", "aria", "elena", "isabelle", "plan 3 picks"],
-    ["dresses", "gym", "street", "Backgrounds", "rooms", "Misc", "aria", "elena", "isabelle", "plan 3 picks"],
-    [1, 1, 1, 1, 2, 1, 1, 1, 1, 1],
-    ["plan 3 picks"],
-  ]);
-  check("(o) pageTree: a deeper Clothing folder keeps its nesting (outfits/agent/upscaled → agent 1 · upscaled 2); a character without an id (the window's name-only roster) has no folder; an empty Library still has Backgrounds and Misc", [
-    pageTree([item("outfits/agent/upscaled", "up-1")], [], []).folders.map((f) => `${f.label}:${f.depth}`),
-    pageTree(lb3Items, rows, [{ id: "", name: "Nameonly", default_outfit_id: null }]).characters.length,
-    pageTree([], [], []).folders.map((f) => f.path),
-  ], [["agent:1", "upscaled:2", "Backgrounds:1", "Misc:1"], 0, ["backgrounds", "props"]]);
-  check("(o) the window's tree is not the page's: libraryTree unchanged (the kinds' word rows, the character-named folders first)", libraryTree(lb3Items, rows, chars).map((f) => f.label), ["elena", "isabelle", "aria", "Clothing", "dresses", "gym", "street", "Backgrounds", "rooms", "Misc", "plan 3 picks"]);
-  check("(o) a character's folder = her linked pictures + her ★ default (always counted), in the Library's order; Isabelle none", [
-    characterPictures(lb3Items, roster[0]).map(librarySlug), characterPictures(lb3Items, roster[2]).map(librarySlug), characterPictures(lb3Items, roster[1]).length,
-  ], [["white-room", "red-cropped-zip-hoodie", "red-zip-set"], ["red-tee-light-barrel-jeans", "red-cropped-zip-hoodie"], 0]);
-  const hoodie = lb3Items[3];
-  const labelledLb3 = lb3Items.find((x) => x.id === OUTFIT)!;
-  check("(o) isLinked (a row) vs inCharacterFolder (a row or her default); no `characters` read → not linked", [
-    isLinked(hoodie, roster[0]), inCharacterFolder(hoodie, roster[0]), isLinked(labelledLb3, roster[0]), inCharacterFolder(labelledLb3, roster[0]), inCharacterFolder(labelledLb3, roster[1]), isLinked(items[3], roster[0]), isLinked(hoodie, { id: "" }),
-  ], [true, true, false, true, false, false, false]);
-  check("(o) the folder's id in the URL: character:<id> ↔ the id; anything else none", [
-    characterFolderOf("abc"), characterIdOf("character:abc"), characterIdOf("character:"), characterIdOf("outfits"), characterIdOf(null), CHARACTER_FOLDER,
-  ], ["character:abc", "abc", null, null, null, "character:"]);
-  const E = characterFolderOf(ELENA);
-  check("(o) the page's path words (the crumb, the detail's Folder row): Clothing's folders under Everything, Backgrounds / Misc by their word, her name", [
-    pagePathLabels("outfits/street"), pagePathLabels("outfits"), pagePathLabels("outfits/agent/upscaled"), pagePathLabels("backgrounds/rooms"), pagePathLabels("props"), pagePathLabels("plan 3 picks"),
-    pagePathLabels(E, roster), pagePathLabels(characterFolderOf("zzz"), roster),
-  ], [["street"], [], ["agent", "upscaled"], ["Backgrounds", "rooms"], ["Misc"], ["plan 3 picks"], ["Elena/Valentine"], []]);
-  check("(o) the open folder's words + heading: Everything (none, \"outfits\"), a folder's name, her name (unknown → Everything); a search → Results for", [
-    [null, "outfits", "outfits/gym", "backgrounds", "props/references", E, characterFolderOf("zzz")].map((f) => pageFolderWords(f, roster)), pageHeadingOf(E, "", roster), pageHeadingOf(E, " red ", roster),
-  ], [["Everything", "Everything", "gym", "Backgrounds", "references", "Elena/Valentine", "Everything"], "Elena/Valentine", "Results for “red”"]);
-  const where = [null, E, "outfits/gym", "backgrounds", "props"];
-  check("(o) where a page upload lands (Everything / her folder → outfits, kind outfit; a folder → itself, Backgrounds → background, Misc → misc) and its caption", [
-    where.map((f) => pageUploadFolderOf(f)), where.map((f) => kindOfFolder(pageUploadFolderOf(f))), where.map((f) => pageUploadCaptionOf(f, roster)),
-  ], [["outfits", "outfits", "outfits/gym", "backgrounds", "props"], ["outfit", "outfit", "outfit", "background", "misc"], ["to Everything", "to Elena/Valentine", "to gym", "to Backgrounds", "to Misc"]]);
-  check("(o) a page New folder: Everything / her folder → under outfits (it shows under Everything); a folder → inside it", [
-    pageNewFolderPath(null, " beach "), pageNewFolderPath(E, "trips"), pageNewFolderPath("backgrounds", "rooms 2"), pageNewFolderPath(null, " "),
-  ], ["outfits/beach", "outfits/trips", "backgrounds/rooms 2", null]);
-  check("(o) the page's phone button parts: the faint parent in the page's words", [pagePhoneParts("outfits/agent/upscaled"), pagePhoneParts("outfits/street"), pagePhoneParts("backgrounds/rooms"), pagePhoneParts("props")], [
-    { parent: "agent/", leaf: "upscaled" }, { parent: "", leaf: "street" }, { parent: "Backgrounds/", leaf: "rooms" }, { parent: "", leaf: "Misc" },
-  ]);
-  check("(o) the page's Move to: Everything (= outfits, the clothing library's top) first, then Everything's children one level in", pageMoveTree(t, lb3Items).map((f) => `${f.path}|${f.label}|${f.depth}`).slice(0, 5), [
-    "outfits|Everything|0", "outfits/dresses|dresses|1", "outfits/gym|gym|1", "outfits/street|street|1", "backgrounds|Backgrounds|1",
-  ]);
-  check("(o) addToRow: linked → ticked, a toggle (unlink); her default only → ticked, locked (no link to remove); not in → link; a mixed selection → link them all; all in (one by default) → unlink; nothing asked → no tick", [
-    addToRow([hoodie], roster[0]), addToRow([labelledLb3], roster[0]), addToRow([hoodie], roster[1]), addToRow([hoodie, lb3Items[0]], roster[0]), addToRow([hoodie, labelledLb3], roster[0]), addToRow([], roster[0]),
-  ], [
-    { on: true, locked: false, link: false }, { on: true, locked: true, link: false }, { on: false, locked: false, link: true }, { on: false, locked: false, link: true }, { on: true, locked: false, link: false }, { on: false, locked: false, link: true },
+    { on: true, locked: false, link: false }, { on: false, locked: false, link: true }, { on: false, locked: false, link: true }, { on: true, locked: true, link: false }, { on: false, locked: false, link: true },
+    { on: false, locked: false, link: true }, { on: true, locked: false, link: false }, { on: false, locked: false, link: true },
   ]);
   check("(o) pageManageLive: Add to… with ≥ 1; Remove from <name> in her folder with ≥ 1 LINKED picture (her default alone has no link)", [
-    pageManageLive([], null), pageManageLive([hoodie], roster[0]), pageManageLive([labelledLb3], roster[0]), pageManageLive([hoodie], null),
+    pageManageLive([], null), pageManageLive([hoodie], roster[0]), pageManageLive([lab], roster[0]), pageManageLive([hoodie], null),
   ], [{ addTo: false, unlink: false }, { addTo: true, unlink: true }, { addTo: true, unlink: false }, { addTo: true, unlink: false }]);
-  check("(o) the LB3 strings", [
-    LIB_COPY.everything, LIB_COPY.characters, LIB_COPY.addTo, LIB_COPY.removeFrom("Anna Lush"), LIB_COPY.nothingLinked, LIB_COPY.dropTo("Everything"), LIB_COPY.picturesOnly,
-    LIB_COPY.linksNotSetUp, LIB_COPY.linksNotSetUp === LINKS_NOT_SET_UP, LIB_COPY.linkedTo(1, "Aria"), LIB_COPY.linkedTo(3, "Aria"), LIB_COPY.unlinkedFrom(1, "Aria"), LIB_COPY.unlinkedFrom(2, "Aria"),
+  check("(o) the LB3 strings that stay", [
+    LIB_COPY.characters, LIB_COPY.addTo, LIB_COPY.removeFrom("Anna Lush"), LIB_COPY.dropTo("Pictures"), LIB_COPY.picturesOnly, LIB_COPY.linksNotSetUp === LINKS_NOT_SET_UP,
+    LIB_COPY.linkedTo(1, "Aria · Clean"), LIB_COPY.linkedTo(3, "Aria"), LIB_COPY.unlinkedFrom(1, "Aria"), LIB_COPY.unlinkedFrom(2, "Aria"), LIB_COPY.defaultStays("Aria"),
   ], [
-    "Everything", "Characters", "Add to…", "Remove from Anna Lush", "Nothing linked yet — add from Everything.", "Drop to upload to Everything", "Pictures only.",
-    "Character folders are not set up yet — run supabase/phase-ca-library-character-links.sql first.", true, "Added to Aria", "3 pictures added to Aria", "Removed from Aria", "2 pictures removed from Aria",
+    "Characters", "Add to…", "Remove from Anna Lush", "Drop to upload to Pictures", "Pictures only.", true,
+    "Added to Aria · Clean", "3 pictures added to Aria", "Removed from Aria", "2 pictures removed from Aria", "The default outfit of Aria stays in her Clean — Default for… changes it",
   ]);
 }
 
-// (p) the page's tree, a character's folder, the drag
+// (p) LB5 REPIN — her folders on the page: the rows, a folder open, the drag targets
 {
-  const all3 = pg3("");
-  const nav3 = between(all3, '<nav class="lib-tree libp-tree" aria-label="Folders">', "</nav>");
-  const indent = (p: string) => new RegExp(`style="padding-left:(\\d+)px"(?: aria-current="true")? data-folder="${esc(p)}"`).exec(nav3)?.[1];
-  check("(p) the tree: \"Characters\" over her rows, the characters in their order, Everything, then the hoisted folders, Backgrounds, Misc, the rest; the indent (8 · 8 · 26 · 26 · 44)", [
-    attrs(nav3, "data-folder"), count(nav3, '<span class="lib-tgrp">Characters</span>'), nav3.indexOf("lib-tgrp") < nav3.indexOf(`data-folder="character:${ELENA}"`),
-    [`character:${ELENA}`, "", "outfits/street", "backgrounds", "backgrounds/rooms"].map(indent),
-  ], [
-    [`character:${ELENA}`, `character:${ISABELLE}`, `character:${ARIA}`, "", "outfits/dresses", "outfits/gym", "outfits/street", "backgrounds", "backgrounds/rooms", "props", "aria", "elena", "isabelle", "plan 3 picks"],
-    1, true, ["8", "8", "26", "26", "44"],
-  ]);
-  check("(p) the header is unchanged: \"10 pictures in 11 folders\" (the real folders), the search, Upload, Manage", [count(all3, '<span class="tr-meta">10 pictures in 11 folders</span>'), count(all3, 'placeholder="Search the library"'), count(all3, ">Manage<")], [1, 1, 1]);
-  const ef = pg3(folderQs(ELENA));
-  const gridIds = (x: string) => attrs(between(x, '<div class="lib-grid">', 'title="Upload to this folder"'), "data-id");
-  check("(p) ?folder=character:<Elena>: her row lit, the crumb Library / Elena/Valentine, the heading + count, her grid = the linked two + her ★ default, the Upload tile \"to Elena/Valentine\"", [
-    count(ef, `class="lib-frow on" style="padding-left:8px" aria-current="true" data-folder="character:${ELENA}"`),
+  const navOf = (x: string) => between(x, '<nav class="lib-tree libp-tree" aria-label="Folders">', "</nav>");
+  const indent = (x: string, p: string) => new RegExp(`style="padding-left:(\\d+)px"(?: aria-current="true")? data-folder="${esc(p)}"`).exec(navOf(x))?.[1];
+  check("(p) the indent: her row 8 · Raw 26 · her raw folder 44 · Clean 26 · her style folder 44 · Pictures 8; \"Characters\" over the rows, a gap before Pictures (CSS)", [
+    [E, `${E}/raw`, `${E}/raw/trip`, `${E}/clean`, `${E}/clean/gym girl`, ""].map((p) => indent(pg, p)), navOf(pg).indexOf("lib-tgrp") < navOf(pg).indexOf(`data-folder="${E}"`),
+    /\.lib-tgrp ~ \.lib-frow\[data-folder=""\]\{margin-top:10px\}/.test(cssOf("src/components/library/library.css")),
+  ], [["8", "26", "44", "26", "44", "8"], true, true]);
+  const ef = page(qsOf(E));
+  check("(p) her row open (?folder=character:<Elena>): her row lit, the crumb Library / Elena/Valentine (Library goes up), the heading + count, her Clean (the style folder's picture + her ★ default), \"to Elena/Valentine\", no chips", [
+    count(ef, `class="lib-frow on" style="padding-left:8px" aria-current="true" data-folder="${E}"`),
     /<button type="button" class="t up">Library<\/button><span class="c"><span class="sl">\/<\/span><span class="h">Elena\/Valentine<\/span><\/span><\/nav>/.test(ef),
-    count(ef, '<span class="h">Elena/Valentine</span><span class="c tnum">3 pictures</span>'), gridIds(ef),
-    count(ef, '<span class="star">★ Elena/Valentine</span>'), count(ef, ">to Elena/Valentine<"),
-  ], [1, true, 1, [lb3Items[7].id, lb3Items[3].id, OUTFIT], 1, 1]);
-  const isa = pg3(folderQs(ISABELLE));
-  check("(p) an empty character's folder: \"Nothing linked yet — add from Everything.\" (not the empty-folder line), the Upload tile there", [count(isa, "Nothing linked yet — add from Everything."), count(isa, "Nothing in this folder yet."), gridIds(isa).length, count(isa, ">to Isabelle<")], [1, 0, 0, 1]);
-  const efq = pg3(folderQs(ELENA, "&q=hoodie"));
-  check("(p) a search in her folder searches within it (the street hoodie + the labelled outfit — not elena's own hoodies), her row stays lit, the crumb keeps her name", [
-    gridIds(efq), count(efq, "Results for “hoodie”"), count(efq, `class="lib-frow on" style="padding-left:8px" aria-current="true" data-folder="character:${ELENA}"`),
-    /<span class="h">Elena\/Valentine<\/span><\/span><\/nav>/.test(efq),
-  ], [[lb3Items[3].id, OUTFIT], 1, 1, true]);
-  check("(p) an unknown character's folder (the characters read) → Everything; ?folder=outfits → Everything (\"outfits\" IS Everything)", [count(pg3(folderQs("99999999-9999-4999-8999-999999999999")), '<span class="h">Everything</span>'), count(pg3("folder=outfits"), '<span class="h">Everything</span>')], [1, 1]);
-  const win3 = renderToStaticMarkup(h(Library, { folder: "outfits", current: null, onClose: () => {}, preload: { items: lb3Items, folders: rows, characters: chars } }));
-  check("(p) the desktop page's tiles drag (draggable, one per picture); the window's never; the phone page's never", [count(all3, 'draggable="true"'), gridIds(all3).length, count(win3, 'draggable="true"'), count(pg3("", { phone: true }), 'draggable="true"')], [10, 10, 0, 0]);
+    count(ef, '<span class="h">Elena/Valentine</span><span class="c tnum">2 pictures</span>'), gridIds(ef), count(ef, '<span class="star">★ Elena/Valentine</span>'), count(ef, ">to Elena/Valentine<"), count(ef, "lib-chips"),
+  ], [1, true, 1, [items[3].id, OUTFIT], 1, 1, 0]);
+  const egg = page(qsOf(`${E}/clean/gym girl`));
+  check("(p) a style folder open: its row lit, the crumb Library / Elena/Valentine / Clean / gym girl (the last in ink), the heading gym girl, its one picture, \"to Elena/Valentine / Clean / gym girl\"", [
+    count(egg, `class="lib-frow on" style="padding-left:44px" aria-current="true" data-folder="${E}/clean/gym girl"`),
+    /<span class="c"><span class="sl">\/<\/span><span class="p">Elena\/Valentine<\/span><\/span><span class="c"><span class="sl">\/<\/span><span class="p">Clean<\/span><\/span><span class="c"><span class="sl">\/<\/span><span class="h">gym girl<\/span><\/span><\/nav>/.test(egg),
+    count(egg, '<span class="h">gym girl</span><span class="c tnum">1 picture</span>'), gridIds(egg), count(egg, ">to Elena/Valentine / Clean / gym girl<"),
+  ], [1, true, 1, [items[3].id], 1]);
+  const raw = page(qsOf(`${E}/raw`));
+  check("(p) her Raw: the room (linked raw), NOT her ★ default (Daniel: raw is never her default's place)", [gridIds(raw), count(raw, '<span class="h">Raw</span><span class="c tnum">1 picture</span>')], [[items[7].id], 1]);
+  const isa = page(qsOf(`${I}/clean/street`));
+  check("(p) an empty folder of hers: \"Nothing here yet.\" (not the empty-folder line), the Upload tile there", [count(isa, "Nothing here yet."), count(isa, "Nothing in this folder yet."), gridIds(isa).length, count(isa, ">to Isabelle / Clean / street<")], [1, 0, 0, 1]);
+  const efq = page(qsOf(E, "&q=hoodie"));
+  check("(p) a search in her folder searches within it, her row stays lit, the crumb keeps her name", [
+    gridIds(efq), count(efq, "Results for “hoodie”"), count(efq, `class="lib-frow on" style="padding-left:8px" aria-current="true" data-folder="${E}"`), /<span class="h">Elena\/Valentine<\/span><\/span><\/nav>/.test(efq),
+  ], [[items[3].id, OUTFIT], 1, 1, true]);
+  check("(p) an unknown character's folder (the characters read) → Pictures; a folder of hers that does not exist → Pictures", [
+    count(page(qsOf(characterFolderOf("99999999-9999-4999-8999-999999999999"))), '<span class="h">Pictures</span><span class="c tnum">11 pictures</span>'), count(page(qsOf(`${E}/clean/nope`)), '<span class="h">Pictures</span><span class="c tnum">11 pictures</span>'),
+  ], [1, 1]);
+  check("(p) the desktop page's tiles drag (one per picture); the window's never; the phone page's never", [count(pg, 'draggable="true"'), gridIds(pg).length, count(html, 'draggable="true"'), count(ph, 'draggable="true"')], [11, 11, 0, 0]);
+  const bodySrc = readFileSync(new URL("../src/components/library/LibraryBody.tsx", import.meta.url), "utf8");
+  check("(p) the drop target: ANY of her folder rows (dropOn by f.character — her row, Raw, Clean, a folder of hers) links / moves the dragged pictures to ITS path (her row → clean); \"text/x-wardrobe-items\", never Files", [
+    /void linkIds\(raw \? raw\.split\("\\n"\)\.filter\(Boolean\) : dragIds\.current, c, true, f\.link \?\? "clean"\);/.test(bodySrc), /const c = f\.character \? roster\.find\(\(x\) => x\.id === f\.character\) : undefined;/.test(bodySrc),
+    BodyMod.LIB_DRAG_TYPE, BodyMod.LIB_DRAG_TYPE.includes("Files"),
+  ], [true, true, "text/x-wardrobe-items", false]);
 }
 
-// (q) the detail's Add to… and Remove from <name>
+// (q) LB5 REPIN — the detail: Where, the kind chip (Tag as), Add to… (every character's folders), Move to (her folders), Remove from
 {
-  const menuRows = (x: string) =>
-    [...between(x, '<div class="lib-menu hl-pop libp-amenu', "</div>").matchAll(/<button type="button" role="menuitemcheckbox" aria-checked="(true|false)" class="row( on)?"( disabled="")?(?: title="[^"]*")? data-character="([^"]+)">([\s\S]*?)<\/button>/g)]
-      .map((m) => [m[4], m[1] === "true", !!m[3], text(m[5])]);
-  const hoodieOpen = pg3(folderQs(ELENA), { open: lb3Items[3].id, menu: "add" });
-  check("(q) the detail's Add to…: the characters in their order, a tick on the folders it is in (Elena, Aria), each a toggle", [count(hoodieOpen, 'aria-expanded="true" data-add-to="">Add to…'), menuRows(hoodieOpen)], [1, [
-    [ELENA, true, false, "Elena/Valentine"], [ISABELLE, false, false, "Isabelle"], [ARIA, true, false, "Aria"],
+  const menuRows = (x: string, label: string) =>
+    [...between(x, `role="menu" aria-label="${label}">`, "</div>").matchAll(/<button type="button" role="menuitemcheckbox" aria-checked="(true|false)" class="row( on)?"( disabled="")? title="[^"]*" data-character="([^"]+)" data-path="([^"]+)">([\s\S]*?)<\/button>/g)]
+      .map((m) => `${m[1] === "true" ? "*" : ""}${m[3] ? "!" : ""}${m[4] === ELENA ? "E" : m[4] === ISABELLE ? "I" : "A"}:${m[5]}|${text(m[6])}`);
+  const hoodieAdd = page(qsOf(E), { open: items[3].id, menu: "add" });
+  check("(q) the detail's Add to…: every character's folders, a tick on the one it sits in for each (Elena · gym girl, Aria · Raw) — another row moves it there, the ticked one unlinks", [
+    count(hoodieAdd, 'aria-expanded="true" data-add-to="">Add to…'), menuRows(hoodieAdd, "Add to…"),
+  ], [1, [
+    "E:clean|Elena/Valentine · Clean", "*E:clean/gym girl|Elena/Valentine · Clean · gym girl", "E:raw|Elena/Valentine · Raw", "E:raw/trip|Elena/Valentine · Raw · trip",
+    "I:clean|Isabelle · Clean", "I:clean/street|Isabelle · Clean · street", "I:raw|Isabelle · Raw", "A:clean|Aria · Clean", "*A:raw|Aria · Raw",
   ]]);
-  check("(q) in her folder: \"Remove from Elena/Valentine\" (live: it is linked) in place of Remove; Default for… stays; the menu has the detail's look", [
-    count(hoodieOpen, '<button type="button" class="lib-act" style="opacity:1" data-unlink="">Remove from Elena/Valentine</button>'), count(hoodieOpen, ">Remove<"), count(hoodieOpen, ">Default for…<"), count(hoodieOpen, "libp-amenu libp-dmenu"),
-  ], [1, 0, 1, 1]);
-  const defOpen = pg3(folderQs(ELENA), { open: OUTFIT, menu: "add" });
-  check("(q) her ★ default (no link row): her row ticked but locked — \"Default outfit\", not a toggle; Remove from <name> off (nothing to unlink, the title says why)", [
-    menuRows(defOpen)[0], count(defOpen, 'disabled="" title="The default outfit of Elena/Valentine stays in the folder — Default for… changes it" data-unlink="">Remove from Elena/Valentine</button>'),
-  ], [[ELENA, true, true, "Elena/ValentineDefault outfit"], 1]);
-  const evOpen = pg3("", { open: lb3Items[3].id });
-  check("(q) outside her folder: Remove (the row) as before, no Remove from; Add to… on a background too (any picture links)", [
-    count(evOpen, ">Remove<"), count(evOpen, "Remove from"), count(pg3("", { open: lb3Items[7].id }), 'data-add-to="">Add to…'), count(pg3("", { open: lb3Items[7].id }), ">Default for…<"),
-  ], [1, 0, 1, 0]);
+  const defAdd = page(qsOf(E), { open: OUTFIT, menu: "add" });
+  check("(q) her ★ default (no link): Elena · Clean ticked but locked (\"Default outfit\" — not a toggle); Remove from <name> off, its title says why", [
+    menuRows(defAdd, "Add to…")[0], count(defAdd, '<span class="x">Default outfit</span>'),
+    count(defAdd, 'disabled="" title="The default outfit of Elena/Valentine stays in her Clean — Default for… changes it" data-unlink="">Remove from Elena/Valentine</button>'),
+  ], ["*!E:clean|Elena/Valentine · CleanDefault outfit", 1, 1]);
+  const hoodieOpen = page(qsOf(E), { open: items[3].id });
+  check("(q) in her folder: the Where row her path, Move to (her folders), \"Remove from Elena/Valentine\" (live: linked) in place of Remove; Default for… stays", [
+    rowsOf(hoodieOpen).find((r) => r[0] === "where"), count(hoodieOpen, 'data-move-to="">Move to'), count(hoodieOpen, '<button type="button" class="lib-act" style="opacity:1" data-unlink="">Remove from Elena/Valentine</button>'),
+    count(hoodieOpen, ">Remove<"), count(hoodieOpen, ">Default for…<"),
+  ], [["where", "Where", "Elena/Valentine / Clean / gym girl"], 1, 1, 0, 1]);
+  const moveOpen = page(qsOf(E), { open: items[3].id, menu: "move" });
+  check("(q) the detail's Move to in her folder: HER folders only, short words (Clean · gym girl), the tick on where it sits", [menuRows(moveOpen, "Move to")], [[
+    "E:clean|Clean", "*E:clean/gym girl|Clean · gym girl", "E:raw|Raw", "E:raw/trip|Raw · trip",
+  ]]);
+  const kindOpen = page("", { open: items[3].id, menu: "kind" });
+  check("(q) the Tags row's kind chip: its word first (Clothing), a click opens Tag as — the three kinds, the picture's ticked", [
+    count(kindOpen, `aria-label="Tag as: Clothing" aria-expanded="true" data-kind-chip="outfit">Clothing`),
+    [...between(kindOpen, 'role="menu" aria-label="Tag as">', "</div>").matchAll(/role="menuitemradio" aria-checked="(true|false)" class="row( on)?" data-kind="([a-z]+)">[\s\S]*?<span class="n">([^<]+)<\/span>/g)].map((m) => `${m[1] === "true" ? "*" : ""}${m[3]}:${m[4]}`),
+  ], [1, ["*outfit:Clothing", "background:Backgrounds", "misc:Misc"]]);
+  const evOpen = page("", { open: items[3].id });
+  check("(q) in Pictures: Remove (the row) as before, no Remove from, no Move to; Add to… on a background too (any picture links); a Misc reference reads Misc", [
+    count(evOpen, ">Remove<"), count(evOpen, "Remove from"), count(evOpen, ">Move to<"), count(page("", { open: items[7].id }), 'data-add-to="">Add to…'), count(page("", { open: items[9].id }), 'data-kind-chip="misc">Misc'),
+  ], [1, 0, 0, 1, 1]);
   check("(q) the phone sheet draws the same Add to… (inline) and Remove from <name>", [
-    menuRows(pg3(folderQs(ELENA), { phone: true, open: lb3Items[3].id, menu: "add" })).length, count(pg3(folderQs(ELENA), { phone: true, open: lb3Items[3].id }), ">Remove from Elena/Valentine<"),
-  ], [3, 1]);
+    menuRows(page(qsOf(E), { phone: true, open: items[3].id, menu: "add" }), "Add to…").length, count(page(qsOf(E), { phone: true, open: items[3].id }), ">Remove from Elena/Valentine<"),
+  ], [9, 1]);
 }
 
-// (r) Manage's Add to… and Remove from <name>
+// (y) NEW — "Added by <name> · 5 Nov" (team mode only — team.ts saverName + saverRowOf over uploaded_by; none → no line)
 {
-  const two = [lb3Items[3].id, lb3Items[7].id];
-  const m = pg3(folderQs(ELENA), { start: { manage: true, sel: two, addOpen: true } });
-  const h2 = between(m, '<div class="tr-h2 libp-h2">', '<nav class="lib-tree');
-  check("(r) Manage in her folder: 2 selected · Rename (off at 2) · Move to · Add to… (open) · Remove from Elena/Valentine (live) — no Remove", [
-    count(h2, ">2 selected<"), /<button type="button" class="lib-act" style="opacity:0.35" disabled="">Rename<\/button>/.test(h2), count(h2, ">Move to<"),
-    count(h2, 'aria-expanded="true" data-add-to="">Add to…'), count(h2, '<span class="lw">Remove from Elena/Valentine</span>'), count(h2, ">Remove<"),
-  ], [1, true, 1, 1, 1, 0]);
-  check("(r) Manage's Add to… menu: ticked where every selected picture is in her folder (Elena), not for Aria (the room is not hers), Isabelle", [...between(m, '<div class="lib-menu hl-pop libp-amenu"', "</div>").matchAll(/aria-checked="(true|false)"[^>]*data-character="([^"]+)"/g)].map((x) => [x[2], x[1]]), [
-    [ELENA, "true"], [ISABELLE, "false"], [ARIA, "false"],
-  ]);
-  const ev = pg3("", { start: { manage: true, sel: [lb3Items[0].id] } });
-  check("(r) Manage on Everything: Add to… (closed) beside Rename · Move to · Remove; nothing selected → Add to… off", [
-    count(ev, 'aria-expanded="false" data-add-to="">Add to…'), count(ev, ">Remove<"), count(ev, "Remove from"), count(pg3("", { start: { manage: true } }), 'style="opacity:0.35" disabled="" aria-expanded="false" data-add-to=""'),
-  ], [1, 1, 0, 1]);
-  const phm = pg3(folderQs(ELENA), { phone: true, start: { manage: true, sel: two } });
-  check("(r) the phone's Manage bar: Rename · Move to · Add to… · Remove from <name> (ellipsized) · Done", [count(phm, '<div class="lib-bar libp-bar">'), count(between(phm, '<div class="lib-bar libp-bar">', ">Done<"), 'class="lib-act'), count(phm, '<span class="lw">Remove from Elena/Valentine</span>')], [1, 4, 1]);
+  const tdet = page("", { open: OUTFIT }, TEAM);
+  check("(y) in team mode: one line \"Added by | Daniel · 20 Oct\" after Where (the person's name from the seed's people, the day the picture came in)", [
+    rowsOf(tdet).slice(0, 3).map((r) => r.slice(0, 3)), count(tdet, '<div class="kv" data-row="added"><span class="l">Added by</span><span class="v">Daniel · 20 Oct</span></div>'),
+  ], [[["name", "Name", "red-zip-set"], ["where", "Where", "Pictures"], ["added", "Added by", "Daniel · 20 Oct"]], 1]);
+  check("(y) no line: an individual account (not team mode), a picture with no uploaded_by (the rows from before TM1), a person not among the people", [
+    count(page("", { open: OUTFIT }, soloSeed(DANIEL_P, "Daniel")), 'data-row="added"'), count(page("", { open: items[3].id }, TEAM), 'data-row="added"'),
+    count(page("", { open: OUTFIT }, { ...TEAM, people: TEAM.people.slice(1) }), 'data-row="added"'),
+  ], [0, 0, 0]);
+  check("(y) the phone sheet draws it too; the word lives in LIB_COPY (team.ts not edited — its two helpers read)", [
+    count(page("", { phone: true, open: OUTFIT }, TEAM), ">Added by<"), LIB_COPY.addedBy, /import \{ saverName, saverRowOf \} from "@\/lib\/team";/.test(readFileSync(new URL("../src/components/library/LibraryDetail.tsx", import.meta.url), "utf8")),
+  ], [1, "Added by", true]);
 }
 
-// (s) the drop overlay
+// (r) LB5 REPIN — Manage: Tag as (Pictures) / Move to (her folders) · Add to… · Remove / Remove from <name>
 {
-  const ov = (qs: string, extra: Record<string, unknown> = {}) => /<div class="libp-drop" data-drop="" aria-hidden="true"><span class="w">([^<]+)<\/span><\/div>/.exec(pg3(qs, { dropping: true, ...extra }))?.[1] ?? null;
-  check("(s) the drop overlay: \"Drop to upload to <folder>\" in the open folder's words — Everything, her name, a subfolder, Backgrounds, Misc; the phone too; none while nothing is dragged", [
-    ov(""), ov(folderQs(ELENA)), ov("folder=outfits%2Fstreet"), ov("folder=backgrounds"), ov("folder=props"), ov("", { phone: true }), count(pg3(""), "libp-drop"),
-  ], ["Drop to upload to Everything", "Drop to upload to Elena/Valentine", "Drop to upload to street", "Drop to upload to Backgrounds", "Drop to upload to Misc", "Drop to upload to Everything", 0]);
-  const css = readFileSync(new URL("../src/components/library/library.css", import.meta.url), "utf8");
+  const two = [items[3].id, items[7].id];
+  const h2Of = (x: string) => between(x, '<div class="tr-h2 libp-h2">', '<nav class="lib-tree');
+  const m = page(qsOf(`${E}/raw`), { start: { manage: true, sel: [items[7].id], menu: "add" } });
+  check("(r) Manage in her Raw: 1 selected · Rename · Move to (her folders) · Add to… (open) · Remove from Elena/Valentine (live) — no Remove, no Tag as", [
+    count(h2Of(m), ">1 selected<"), count(h2Of(m), 'data-move-to="">Move to'), count(h2Of(m), 'aria-expanded="true" data-add-to="">Add to…'),
+    count(h2Of(m), '<span class="lw">Remove from Elena/Valentine</span>'), count(h2Of(m), ">Remove<"), count(h2Of(m), "Tag as"),
+  ], [1, 1, 1, 1, 0, 0]);
+  const mm = page(qsOf(E), { start: { manage: true, sel: two, menu: "move" } });
+  check("(r) Manage's Move to in her folder: her folders (short words) — ticked only where EVERY selected picture sits (none here: the hoodie is in gym girl, the room in Raw)", [
+    [...between(mm, 'role="menu" aria-label="Move to">', "</div>").matchAll(/aria-checked="(true|false)"[^>]*data-path="([^"]+)"/g)].map((x) => `${x[1] === "true" ? "*" : ""}${x[2]}`),
+  ], [["clean", "clean/gym girl", "raw", "raw/trip"]]);
+  const ev = page("", { start: { manage: true, sel: [items[0].id, items[1].id], menu: "tag" } });
+  check("(r) Manage in Pictures: Rename (off at 2) · Tag as (open — Clothing ticked: both are clothing) · Add to… · Remove; no Move to, no Remove from", [
+    /<button type="button" class="lib-act" style="opacity:0.35" disabled="">Rename<\/button>/.test(h2Of(ev)), count(h2Of(ev), 'aria-expanded="true" data-tag-as="">Tag as'),
+    [...between(ev, 'role="menu" aria-label="Tag as">', "</div>").matchAll(/aria-checked="(true|false)"[^>]*data-kind="([a-z]+)"/g)].map((x) => `${x[1] === "true" ? "*" : ""}${x[2]}`),
+    count(h2Of(ev), 'data-add-to="">Add to…'), count(h2Of(ev), ">Remove<"), count(h2Of(ev), ">Move to<"), count(h2Of(ev), "Remove from"),
+  ], [true, 1, ["*outfit", "background", "misc"], 1, 1, 0, 0]);
+  check("(r) a mixed selection's Tag as has no tick; nothing selected → Tag as and Add to… off", [
+    [...between(page("", { start: { manage: true, sel: [items[0].id, items[7].id], menu: "tag" } }), 'aria-label="Tag as">', "</div>").matchAll(/aria-checked="true"/g)].length,
+    count(page("", { start: { manage: true } }), 'style="opacity:0.35" disabled="" aria-expanded="false" data-tag-as=""'), count(page("", { start: { manage: true } }), 'style="opacity:0.35" disabled="" aria-expanded="false" data-add-to=""'),
+  ], [0, 1, 1]);
+  const phm = page(qsOf(E), { phone: true, start: { manage: true, sel: two } });
+  check("(r) the phone's Manage bar in her folder: Rename · Move to · Add to… · Remove from <name> (ellipsized) · Done", [
+    count(phm, '<div class="lib-bar libp-bar">'), count(between(phm, '<div class="lib-bar libp-bar">', ">Done<"), 'class="lib-act'), count(phm, '<span class="lw">Remove from Elena/Valentine</span>'),
+  ], [1, 4, 1]);
+  check("(r) toRetag: only the pictures whose kind differs are PATCHed (Tag as Clothing on two outfits + a room → the room)", [toRetag([byId(items[0].id), byId(items[1].id), byId(items[7].id)], "outfit"), toRetag([byId(items[7].id)], "background")], [[items[7].id], []]);
+}
+
+// (s) the drop overlay — LB5 REPIN: the open view's words in full
+{
+  const ov = (qs: string, extra: Record<string, unknown> = {}) => /<div class="libp-drop" data-drop="" aria-hidden="true"><span class="w">([^<]+)<\/span><\/div>/.exec(page(qs, { dropping: true, ...extra }))?.[1] ?? null;
+  check("(s) the drop overlay: \"Drop to upload to <view>\" — Pictures, the chip's kind, her name (her row), her folder's whole path; the phone too; none while nothing is dragged", [
+    ov(""), ov("kind=background"), ov(qsOf(E)), ov(qsOf(`${E}/clean/gym girl`)), ov(qsOf(`${A}/raw`)), ov("", { phone: true }), count(pg, "libp-drop"),
+  ], ["Drop to upload to Pictures", "Drop to upload to Backgrounds", "Drop to upload to Elena/Valentine", "Drop to upload to Elena/Valentine / Clean / gym girl", "Drop to upload to Aria / Raw", "Drop to upload to Pictures", 0]);
+  const css = cssOf("src/components/library/library.css");
   check("(s) the overlay takes no pointer (the drop lands beneath, the window listeners take it); -webkit-backdrop-filter before backdrop-filter", [
     /\.libp-drop\{[^}]*pointer-events:none/.test(css), /\.libp-drop\{[^}]*-webkit-backdrop-filter:blur\(6px\);backdrop-filter:blur\(6px\)/.test(css),
   ], [true, true]);
   const pageSrc = readFileSync(new URL("../src/components/library/LibraryPage.tsx", import.meta.url), "utf8");
   check("(s) the drop zone: window listeners for files only (\"Files\" in the drag's types — a dragged tile never has it), the drop runs the Upload tile's path (body.addFiles)", [
-    /\.includes\("Files"\)/.test(pageSrc), ["dragenter", "dragover", "dragleave", "drop"].every((ev) => pageSrc.includes(`window.addEventListener("${ev}"`) && pageSrc.includes(`window.removeEventListener("${ev}"`)),
-    /addFiles\.current\(files\)/.test(pageSrc), BodyMod.LIB_DRAG_TYPE, BodyMod.LIB_DRAG_TYPE.includes("Files"),
-  ], [true, true, true, "text/x-wardrobe-items", false]);
+    /\.includes\("Files"\)/.test(pageSrc), ["dragenter", "dragover", "dragleave", "drop"].every((evn) => pageSrc.includes(`window.addEventListener("${evn}"`) && pageSrc.includes(`window.removeEventListener("${evn}"`)),
+    /addFiles\.current\(files\)/.test(pageSrc),
+  ], [true, true, true]);
 }
 
-// (t) the phone page
+// (t) LB5 REPIN — the phone page: row 1 the characters + Pictures; a character open → row 2 her folders (the open one lit — her row =
+//     Clean); New folder (her Raw / Clean) / Delete folder (an empty folder of hers) in the sub-header, in place of the count
 {
-  const btns = (x: string) =>
-    [...between(x, '<nav class="lib-fbtns"', "</nav>").matchAll(/<button type="button" class="lib-fbtn( on)?" aria-pressed="(?:true|false)">([\s\S]*?)<\/button>/g)].map((m) => {
-      const k = /<span class="k tnum">(\d+)<\/span>/.exec(m[2])?.[1] ?? "";
-      return `${m[1] ? "*" : ""}${text(m[2].replace(/<span class="k tnum">\d+<\/span>/, ""))}${k ? `:${k}` : ""}`;
-    });
-  check("(t) the phone's folder buttons: the characters first (their counts; an empty one without), then Everything (lit), then Everything's children in the page's words", btns(pg3("", { phone: true })), [
-    "Elena/Valentine:3", "Isabelle", "Aria:2", "*Everything:10", "dresses:1", "gym:1", "street:3", "Backgrounds:1", "Backgrounds/rooms:1", "Misc", "aria:1", "elena:2", "isabelle", "plan 3 picks:1",
+  const phe = page(qsOf(E), { phone: true });
+  const row2 = (x: string) => btnsOf(x, '<nav class="lib-fbtns lib-fbtns2 libp-psub2"');
+  check("(t) her row on the phone: her button lit (row 1), row 2 Raw · Raw/trip · Clean (lit) · Clean/gym girl with their counts", [
+    btnsOf(phe, '<nav class="lib-fbtns" aria-label="Folders">'), row2(phe),
+  ], [["*Elena/Valentine:2", "Isabelle", "Aria:1", "Pictures:11"], ["Raw:1", "Raw/trip", "*Clean:2", "Clean/gym girl:1"]]);
+  const subOf = (x: string) => between(x, '<div class="lib-sub libp-psubl">', "</div>");
+  check("(t) her Clean / Raw on the phone: \"New folder\" in place of the count (before Upload · Manage); a style folder with pictures: the count; an EMPTY one: Delete folder", [
+    /^<div class="lib-sub libp-psubl"><span class="h">Elena\/Valentine<\/span><span class="sp"><\/span><button type="button" class="lib-btn" data-folder-new="">[\s\S]*?New folder<\/button><button type="button" class="lib-btn">[\s\S]*?Upload<\/button><button type="button" class="lib-btn" aria-pressed="false">Manage<\/button><\/div>$/.test(subOf(phe)),
+    count(page(qsOf(`${E}/raw`), { phone: true }), 'data-folder-new=""'), count(subOf(page(qsOf(`${E}/clean/gym girl`), { phone: true })), '<span class="c tnum">1 picture</span>'),
+    /<span class="h">trip<\/span><span class="sp"><\/span><button type="button" class="lib-btn" data-folder-delete="">Delete folder<\/button>/.test(subOf(page(qsOf(`${E}/raw/trip`), { phone: true }))),
+  ], [true, 1, 1, true]);
+  check("(t) the phone: no New folder / Delete folder in Pictures or while searching; no \"…\" on the phone", [
+    ["", "kind=misc", qsOf(E, "&q=x"), qsOf(`${E}/raw/trip`, "&q=x")].map((qs) => count(page(qs, { phone: true }), "data-folder-new") + count(page(qs, { phone: true }), "data-folder-delete")), count(ph, "data-folder-menu"),
+  ], [[0, 0, 0, 0], 0]);
+  const phNew = page(qsOf(`${E}/clean`), { phone: true, start: { newFolder: `${E}/clean` } });
+  check("(t) the phone's New folder field under the sub-header (Folder name)", [count(phNew, `<label class="lib-newf field ph" style="margin-left:0" data-new-folder="${E}/clean">`), count(phNew, 'placeholder="Folder name"')], [1, 1]);
+}
+
+// (x) NEW — the links' paths on the client (wardrobe.ts): the path rule (= phase-cc's check), her folder paths, which may go
+{
+  check("(x) normalizeLinkPath: raw | clean, then names (trimmed, \"//\" collapsed); anything else none — = ^(raw|clean)(/[^/]+)*$", [
+    ["raw", "clean", " clean//gym girl/ ", "raw/trip 3", "Clean", "cleaner", "clean/../x", "", "outfits", 5].map(normalizeLinkPath),
+    ["raw", "clean", "clean/gym girl", "raw/trip 3"].every((p) => /^(raw|clean)(\/[^/]+)*$/.test(normalizeLinkPath(p) ?? "")),
+  ], [["raw", "clean", "clean/gym girl", "raw/trip 3", null, null, null, null, null, null], true]);
+  check("(x) readCharacterFolder: her row (→ clean, root), Raw, Clean, a folder of hers; not hers / a bad root / no id → none; isCharacterPath", [
+    readCharacterFolder(E), readCharacterFolder(`${E}/raw`), readCharacterFolder(` ${E}/clean/gym girl/ `), readCharacterFolder(`${E}/misc`), readCharacterFolder("character:"), readCharacterFolder("outfits/gym"),
+    [E, `${E}/x`, "character:", "outfits", null].map(isCharacterPath),
+  ], [
+    { id: ELENA, path: "clean", root: true }, { id: ELENA, path: "raw", root: false }, { id: ELENA, path: "clean/gym girl", root: false }, null, null, null, [true, true, true, false, false],
   ]);
-  const phe = pg3(folderQs(ELENA), { phone: true });
-  check("(t) her folder on the phone: her button lit, the sub-header \"Elena/Valentine · 3 pictures\", her three tiles", [btns(phe)[0], count(phe, '<span class="h">Elena/Valentine</span><span class="c tnum">3 pictures</span>'), count(phe, 'class="lib-tile" ')], ["*Elena/Valentine:3", 1, 3]);
+  check("(x) isFixedFolder: her row, Raw, Clean (and a \"character:\" path that is not hers) fixed; a folder under Raw / Clean not; the kinds' tops / Pictures fixed as before", [
+    [E, `${E}/raw`, `${E}/clean`, `${E}/other`, "character:", `${E}/clean/gym girl`, `${E}/raw/trip`, "outfits", "", null, "outfits/gym"].map(isFixedFolder),
+  ], [[true, true, true, true, true, false, false, true, true, true, false]]);
+  check("(x) canDeleteFolder for her folders: empty (no LINK of hers at it or under it — her ★ default never counts: it is in her Clean root) → yes; a link in it or under it → no; another character's link never blocks", [
+    canDeleteFolder(`${E}/raw/trip`, all), canDeleteFolder(`${E}/clean/gym girl`, all), canDeleteFolder(`${A}/clean/x`, all), canDeleteFolder(`${I}/clean/street`, all),
+    canDeleteFolder(`${E}/clean/gym`, [{ folder: "outfits", paths: { [ELENA]: "clean/gym/2" } }]), canDeleteFolder(`${E}/clean/gym`, [{ folder: "outfits", paths: { [ARIA]: "clean/gym" } }]),
+    canDeleteFolder(`${E}/clean`, []), canDeleteFolder("outfits/street", all), canDeleteFolder("isabelle", all),
+  ], [true, false, true, true, false, true, false, false, true]);
+  const sent: { url: string; method: string; body: unknown }[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const body = init?.body ? JSON.parse(String(init.body)) : null;
+    sent.push({ url, method: init?.method ?? "GET", body });
+    if (url === "/api/wardrobe/links") return new Response(JSON.stringify({ items: body.item_ids.map((id: string) => ({ id, characters: [body.character_id], paths: { [body.character_id]: body.path ?? "raw" } })) }), { status: 200, headers: { "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({ item: { ...byId(items[7].id), folder: body.folder, kind: "outfit" } }), { status: 200, headers: { "Content-Type": "application/json" } });
+  }) as typeof fetch;
+  const moved = await linkWardrobeItems(["i1"], ELENA, true, "clean/gym girl");
+  await linkWardrobeItems(["i1"], ELENA, false, "clean");
+  await linkWardrobeItems(["i2"], ELENA, true);
+  const tagged = await moveWardrobeItem(items[7].id, { folder: "outfits" });
+  globalThis.fetch = real;
+  check("(x) linkWardrobeItems: the path rides along on a link (absent → the route's raw); never on an unlink; the answer's paths", [sent.slice(0, 3).map((c) => c.body), moved], [
+    [{ item_ids: ["i1"], character_id: ELENA, on: true, path: "clean/gym girl" }, { item_ids: ["i1"], character_id: ELENA, on: false }, { item_ids: ["i2"], character_id: ELENA, on: true }],
+    [{ id: "i1", characters: [ELENA], paths: { [ELENA]: "clean/gym girl" } }],
+  ]);
+  // (z) NEW — Tag as / the kind chip → PATCH /api/wardrobe { id, folder: LIBRARY_TOP[kind] } (the route's updateWardrobeItem: the kind follows)
+  check("(z) Tag as Clothing on a room → ONE PATCH /api/wardrobe { folder: \"outfits\", id } (the kind follows the folder on the server)", [sent[3], tagged.folder], [
+    { url: "/api/wardrobe", method: "PATCH", body: { folder: "outfits", id: items[7].id } }, "outfits",
+  ]);
+  const bodySrc = readFileSync(new URL("../src/components/library/LibraryBody.tsx", import.meta.url), "utf8");
+  const srvSrc = readFileSync(new URL("../src/lib/wardrobeServer.ts", import.meta.url), "utf8");
+  check("(z) the wiring: tagIds PATCHes only the pictures whose kind differs, into the kind's top folder; the server's update makes the kind follow a top folder (topKindOf)", [
+    /await moveIds\(toRetag\(items\.filter\(\(x\) => pick\.includes\(x\.id\)\), kind\), LIBRARY_TOP\[kind\]\);/.test(bodySrc), /const k = topKindOf\(change\.folder\);\s*if \(k && k !== item\.kind\) patch\.kind = k;/.test(srvSrc),
+  ], [true, true]);
 }
 
 // (u) uploadPictures — the Upload tile's and a drop's path (fetch and the browser's Image stubbed; nothing leaves the machine)
@@ -716,8 +848,8 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
     if (url.startsWith("https://r2.golden.invalid/")) return new Response(null, { status: 200 });
     if (url === "/api/wardrobe") return ok({ item: { id: `n${++nextId}`, user_id: "u", kind: body?.kind, folder: body?.folder, url: body?.url, name: body?.name, width: body?.width, height: body?.height, sort: 0, created_at: "2026-11-05T12:00:00Z" } });
     if (url === "/api/wardrobe/links") {
-      if (linkStatus !== 200) return ok({ error: LINKS_NOT_SET_UP }, linkStatus);
-      return ok({ items: (body?.item_ids as string[]).map((id) => ({ id, characters: [body?.character_id] })) });
+      if (linkStatus !== 200) return ok({ error: PATHS_NOT_SET_UP }, linkStatus);
+      return ok({ items: (body?.item_ids as string[]).map((id) => ({ id, characters: [body?.character_id], paths: { [String(body?.character_id)]: body?.path ?? "raw" } })) });
     }
     throw new Error(`golden: no network (${url})`);
   }) as typeof fetch;
@@ -733,146 +865,103 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   (globalThis as unknown as { window?: unknown }).window = { Image: FakeImage };
   const pic = (name: string) => ({ file: new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], name, { type: "image/jpeg" }), preview: `blob:${name}` });
   const seen: string[] = [];
-  const herDrop = await BodyMod.uploadPictures([pic("a.jpg"), pic("b.jpg")], { folder: "outfits", characterId: ELENA }, (e) => seen.push(e.file.name));
+  // LB5 REPIN: the drop into one of her folders carries ITS path on the ONE link POST (uploadTargetOf)
+  const into = uploadTargetOf({ folder: `${E}/clean/gym girl`, kind: null });
+  const herDrop = await BodyMod.uploadPictures([pic("a.jpg"), pic("b.jpg")], into, (e) => seen.push(e.file.name));
   const kinds = net.map((c) => `${c.method} ${c.url.startsWith("https://r2.golden.invalid/") ? "R2" : c.url}`);
-  check("(u) a drop in her folder: per picture presign (the Library's outfit scope) · PUT · POST /api/wardrobe (kind outfit, folder outfits, its name and size); then ONE link POST for the two, last", [
+  check("(u) a drop in her style folder: per picture presign (the Library's outfit scope) · PUT · POST /api/wardrobe (kind outfit, folder outfits, its name and size); then ONE link POST for the two AT the folder's path, last", [
     kinds.filter((k) => k === "POST /api/upload/presign").length, kinds.filter((k) => k === "PUT R2").length, net.filter((c) => c.url === "/api/upload/presign").map((c) => c.body?.scope),
     net.filter((c) => c.url === "/api/wardrobe").map((c) => [c.body?.kind, c.body?.folder, c.body?.name, c.body?.width, c.body?.height]),
     net.filter((c) => c.url === "/api/wardrobe/links").map((c) => c.body), kinds[kinds.length - 1],
-  ], [2, 2, [{ kind: "wardrobe" }, { kind: "wardrobe" }], [["outfit", "outfits", "a.jpg", 1080, 1920], ["outfit", "outfits", "b.jpg", 1080, 1920]], [{ item_ids: ["n1", "n2"], character_id: ELENA, on: true }], "POST /api/wardrobe/links"]);
+  ], [2, 2, [{ kind: "wardrobe" }, { kind: "wardrobe" }], [["outfit", "outfits", "a.jpg", 1080, 1920], ["outfit", "outfits", "b.jpg", 1080, 1920]], [{ item_ids: ["n1", "n2"], character_id: ELENA, on: true, path: "clean/gym girl" }], "POST /api/wardrobe/links"]);
   check("(u) …the answer: the two added (the batch's order), nothing failed, linked; each picture reported once (the tile's count)", [herDrop.added.map((x) => x.id), herDrop.failed, herDrop.linkError, seen.sort()], [["n1", "n2"], [], null, ["a.jpg", "b.jpg"]]);
   net.length = 0;
-  const bgDrop = await BodyMod.uploadPictures([pic("room.jpg")], { folder: "backgrounds", characterId: null });
-  const miscDrop = await BodyMod.uploadPictures([pic("car.jpg")], { folder: "props", characterId: null });
-  check("(u) Backgrounds / Misc: the background / misc scope and kind, no link POST", [
-    net.filter((c) => c.url === "/api/upload/presign").map((c) => (c.body?.scope as { kind?: string } | undefined)?.kind), net.filter((c) => c.url === "/api/wardrobe").map((c) => c.body?.kind),
-    net.some((c) => c.url === "/api/wardrobe/links"), [bgDrop.added.length, miscDrop.added.length],
-  ], [["backgrounds", "misc"], ["background", "misc"], false, [1, 1]]);
+  const bgDrop = await BodyMod.uploadPictures([pic("room.jpg")], uploadTargetOf({ folder: null, kind: "background" }));
+  const miscDrop = await BodyMod.uploadPictures([pic("car.jpg")], uploadTargetOf({ folder: null, kind: "misc" }));
+  const allDrop = await BodyMod.uploadPictures([pic("tee.jpg")], uploadTargetOf({ folder: null, kind: null }));
+  check("(u) Pictures with a chip: the background / misc scope and kind, All → outfit; no link POST", [
+    net.filter((c) => c.url === "/api/upload/presign").map((c) => (c.body?.scope as { kind?: string } | undefined)?.kind), net.filter((c) => c.url === "/api/wardrobe").map((c) => [c.body?.kind, c.body?.folder]),
+    net.some((c) => c.url === "/api/wardrobe/links"), [bgDrop.added.length, miscDrop.added.length, allDrop.added.length],
+  ], [["backgrounds", "misc", "wardrobe"], [["background", "backgrounds"], ["misc", "props"], ["outfit", "outfits"]], false, [1, 1, 1]]);
   net.length = 0;
   linkStatus = 503;
   presignFail = "big.jpg";
-  const partial = await BodyMod.uploadPictures([pic("ok.jpg"), pic("big.jpg")], { folder: "outfits", characterId: ARIA });
-  check("(u) a picture that fails is reported in words, the others go on; the link POST carries the added ones only; a 503 (the table missing) → the link's error in its words, the pictures stay added", [
-    partial.added.length, partial.failed, net.filter((c) => c.url === "/api/wardrobe/links").map((c) => (c.body?.item_ids as string[]).length), partial.linkError,
-  ], [1, ["big.jpg: The file is too large."], [1], LINKS_NOT_SET_UP]);
-  net.length = 0;
-  linkStatus = 200;
-  const links = await linkWardrobeItems(["i1", "i2"], ARIA, false);
-  check("(u) linkWardrobeItems → POST /api/wardrobe/links { item_ids, character_id, on } and the answer's links", [net.map((c) => [c.method, c.url, c.body]), links], [
-    [["POST", "/api/wardrobe/links", { item_ids: ["i1", "i2"], character_id: ARIA, on: false }]], [{ id: "i1", characters: [ARIA] }, { id: "i2", characters: [ARIA] }],
-  ]);
+  const partial = await BodyMod.uploadPictures([pic("ok.jpg"), pic("big.jpg")], uploadTargetOf({ folder: `${A}/clean`, kind: null }));
+  check("(u) a picture that fails is reported in words, the others go on; the link POST carries the added ones only; a 503 (phase-cc not applied) → the link's error in its words, the pictures stay added", [
+    partial.added.length, partial.failed, net.filter((c) => c.url === "/api/wardrobe/links").map((c) => [(c.body?.item_ids as string[]).length, c.body?.path]), partial.linkError,
+  ], [1, ["big.jpg: The file is too large."], [[1, "clean"]], PATHS_NOT_SET_UP]);
   delete (globalThis as unknown as { window?: unknown }).window;
   globalThis.fetch = real;
 }
 
-// (w) LB4: deleting an EMPTY folder
+// (w) LB4 → LB5 REPIN: deleting an EMPTY folder — now one of HER folders (a folder under her Raw / Clean); New folder on Raw / Clean
 {
-  // the fixtures: LB3's + an empty nested folder made with New folder (outfits/trips/beach — its parent exists only as its path)
-  const nested: WardrobeFolderRow = { path: "outfits/trips/beach", made_by: "user", created_at: "2026-11-05T12:00:00Z" };
-  const lb4 = { ...lb3, folders: [...rows, nested] };
-  const pg4 = (qs: string, props: Record<string, unknown> = {}) => page(qs, { preload: lb4, ...props });
-  const clients = [...lb3Items, item("clients/anna", "anna-coat"), item(" clients/bob ", "bob-coat")];
-  check("(w) isFixedFolder: Everything (null, \"\", only slashes), the kinds' tops, a character's folder, not a path → fixed; any other folder (a subfolder, a top folder of its own, the references, a top word in another case) → not", [
-    [null, undefined, "", " / ", "outfits", "backgrounds", "props", " props/ ", characterFolderOf(ELENA), "character:x", "a/../b"].map(isFixedFolder),
-    ["outfits/gym", "props/references", "backgrounds/rooms", "elena", "plan 3 picks", "Outfits", "isabelle"].map(isFixedFolder),
-  ], [[true, true, true, true, true, true, true, true, true, true, true], [false, false, false, false, false, false, false]]);
-  check("(w) canDeleteFolder: a kind's top / Everything / a character's folder → never (even empty); a picture in it or under it → no; an empty one → yes; the path alone (no items) judges only the path", [
-    ["outfits", "backgrounds", "props", null, "", characterFolderOf(ISABELLE)].map((p) => canDeleteFolder(p, [])),
-    ["outfits/street", "elena", "backgrounds/rooms", "clients", "clients/anna", "clients/bob"].map((p) => canDeleteFolder(p, clients)),
-    ["isabelle", "outfits/trips", "outfits/trips/beach", "clients/carl", "outfits/gy", "outfits/street2", "cli"].map((p) => canDeleteFolder(p, clients)),
-    [canDeleteFolder("outfits/street"), canDeleteFolder("outfits"), canDeleteFolder(" isabelle/ ", clients)],
-  ], [[false, false, false, false, false, false], [false, false, false, false, false, false], [true, true, true, true, true, true, true], [true, false, true]]);
+  const navOf = (x: string) => between(x, '<nav class="lib-tree libp-tree" aria-label="Folders">', "</nav>");
   check("(w) the words", [
-    LIB_COPY.folderMenu, LIB_COPY.deleteFolder, LIB_COPY.deleteFolderTitle("gym"), LIB_COPY.deleteFolderBody, LIB_COPY.folderNotEmpty, LIB_COPY.folderDeleted1("gym"),
-    LIB_COPY.folderFixed, LIB_COPY.folderFixed === FOLDER_FIXED, FOLDER_NOT_EMPTY, LIB_COPY.deleteFolderOk, LIB_COPY.removeKeep,
+    LIB_COPY.folderMenu, LIB_COPY.deleteFolder, LIB_COPY.deleteFolderTitle("gym girl"), LIB_COPY.deleteFolderBody, LIB_COPY.folderNotEmpty, LIB_COPY.folderDeleted1("gym girl"),
+    LIB_COPY.folderFixed, LIB_COPY.folderFixed === FOLDER_FIXED, FOLDER_NOT_EMPTY, LIB_COPY.deleteFolderOk, LIB_COPY.removeKeep, LIB_COPY.newFolder, LIB_COPY.newFolderField,
   ], [
-    "Folder", "Delete folder", "Delete gym?", "The folder goes; it holds no pictures.", "Move or remove its pictures first.", "gym deleted",
-    "That folder cannot be deleted.", true, "The folder is not empty — move or remove its pictures first.", "Delete", "Keep",
+    "Folder", "Delete folder", "Delete gym girl?", "The folder goes; it holds no pictures.", "Move or remove its pictures first.", "gym girl deleted",
+    "That folder cannot be deleted.", true, "The folder is not empty — move or remove its pictures first.", "Delete", "Keep", "New folder", "Folder name",
   ]);
-  const all4 = pg4("");
-  const nav4 = between(all4, '<nav class="lib-tree libp-tree" aria-label="Folders">', "</nav>");
-  check("(w) the page's tree: a \"…\" on every deletable row in tree order — not Everything, Backgrounds, Misc or a character's; each row in a wrapper, the row itself as before (the count of rows, their data-folder)", [
-    attrs(nav4, "data-folder-menu"), count(nav4, '<div class="lib-frw">'), count(nav4, 'class="lib-frow'), attrs(nav4, "data-folder").length,
-  ], [
-    ["outfits/dresses", "outfits/gym", "outfits/street", "outfits/trips", "outfits/trips/beach", "backgrounds/rooms", "aria", "elena", "isabelle", "plan 3 picks"], 10, 16, 16,
-  ]);
-  check("(w) the \"…\" control: after its row, quiet words for a screen reader (Folder isabelle), a menu, closed; no menu drawn yet", [
-    count(nav4, '<div class="lib-frw"><button type="button" class="lib-frow" style="padding-left:26px" data-folder="isabelle">'),
-    count(nav4, '<button type="button" class="lib-fmore" title="Folder" aria-label="Folder isabelle" aria-haspopup="menu" aria-expanded="false" data-folder-menu="isabelle"><svg'),
-    count(all4, "lib-fmenu"), count(all4, "data-folder-delete"),
-  ], [1, 1, 0, 0]);
+  check("(w) the page's tree: a \"…\" on her Raw, Clean and every folder under them — not on her row, not on Pictures; each in a wrapper, the rows themselves as before", [
+    attrs(navOf(pg), "data-folder-menu").map((p) => p.replace(ELENA, "E").replace(ISABELLE, "I").replace(ARIA, "A")), count(navOf(pg), '<div class="lib-frw">'), count(navOf(pg), 'class="lib-frow'),
+  ], [["character:E/raw", "character:E/raw/trip", "character:E/clean", "character:E/clean/gym girl", "character:I/raw", "character:I/clean", "character:I/clean/street", "character:A/raw", "character:A/clean"], 9, 13]);
   const menuOf = (x: string) => between(x, '<div class="lib-menu hl-pop lib-fmenu" role="menu" aria-label="Folder">', "</div>");
-  const isa4 = pg4("", { start: { folderMenu: "isabelle" } });
-  check("(w) the menu on an EMPTY folder: one item, Delete folder, live (no title); the row's wrapper open, its \"…\" expanded, the scrim", [
-    menuOf(isa4), count(isa4, '<div class="lib-frw open">'), count(isa4, 'aria-expanded="true" data-folder-menu="isabelle"'), count(isa4, 'class="lib-menu-scrim"'),
-  ], ['<div class="lib-menu hl-pop lib-fmenu" role="menu" aria-label="Folder"><button type="button" role="menuitem" class="row" data-folder-delete=""><span class="n">Delete folder</span></button></div>', 1, 1, 1]);
-  check("(w) an empty nested folder and its parent (which exists only as that path) — both live", [
-    menuOf(pg4("", { start: { folderMenu: "outfits/trips" } })).includes('class="row" data-folder-delete=""'), menuOf(pg4("", { start: { folderMenu: "outfits/trips/beach" } })).includes('class="row" data-folder-delete=""'),
-  ], [true, true]);
-  const st4 = pg4("", { start: { folderMenu: "outfits/street" } });
-  check("(w) the menu on a folder holding pictures: Delete folder shown off, its title says why (Move or remove its pictures first.)", [
-    count(menuOf(st4), '<button type="button" role="menuitem" class="row" disabled="" title="Move or remove its pictures first." data-folder-delete=""><span class="n">Delete folder</span></button>'),
-    count(menuOf(pg4("", { start: { folderMenu: "elena" } })), 'disabled="" title="Move or remove its pictures first."'),
-  ], [1, 1]);
-  check("(w) the desktop page's sub-header keeps its count on an empty folder (the \"…\" is the desktop's way); the folder open lights its row", [
-    count(pg4("folder=isabelle"), '<span class="h">isabelle</span><span class="c tnum">0 pictures</span>'), count(pg4("folder=isabelle"), "data-folder-delete"),
-    count(pg4("folder=isabelle"), 'class="lib-frow on" style="padding-left:26px" aria-current="true" data-folder="isabelle"'),
-  ], [1, 0, 1]);
-  const subOf = (x: string) => between(x, '<div class="lib-sub libp-psubl">', "</div>");
-  check("(w) the phone: an EMPTY folder open → \"Delete folder\" in the sub-header, in place of \"0 pictures\" (before Upload · Manage); no \"…\" on the phone", [
-    /^<div class="lib-sub libp-psubl"><span class="h">isabelle<\/span><span class="sp"><\/span><button type="button" class="lib-btn" data-folder-delete="">Delete folder<\/button><button type="button" class="lib-btn">[\s\S]*?Upload<\/button><button type="button" class="lib-btn" aria-pressed="false">Manage<\/button><\/div>$/.test(subOf(pg4("folder=isabelle", { phone: true }))),
-    count(pg4("folder=outfits%2Ftrips", { phone: true }), 'data-folder-delete=""'), count(pg4("", { phone: true }), "data-folder-menu"),
-  ], [true, 1, 0]);
-  check("(w) the phone: none on a folder with pictures, Everything, Backgrounds (a kind's top, even empty), Misc, a character's folder, a search", [
-    ["folder=outfits%2Fstreet", "", "folder=backgrounds", "folder=props", folderQs(ISABELLE), "folder=isabelle&q=coat"].map((qs) => count(pg4(qs, { phone: true }), "data-folder-delete")),
-    count(pg4("folder=outfits%2Fstreet", { phone: true }), '<span class="c tnum">3 pictures</span>'),
-  ], [[0, 0, 0, 0, 0, 0], 1]);
-  const win4 = renderToStaticMarkup(h(Library, { folder: "isabelle", current: null, onClose: () => {}, preload: { items: lb3Items, folders: [...rows, nested], characters: chars } }));
-  const winPh4 = renderToStaticMarkup(h(Library, { folder: "isabelle", current: null, phone: true, onClose: () => {}, preload: { items: lb3Items, folders: [...rows, nested], characters: chars } }));
-  check("(w) the pick window has none of it — no \"…\", no menu, no Delete folder (desktop and phone, an empty folder open)", [
-    [win4, winPh4].map((x) => [count(x, "data-folder-menu"), count(x, "lib-frw"), count(x, "data-folder-delete"), count(x, "Delete folder")]),
-  ], [[[0, 0, 0, 0], [0, 0, 0, 0]]]);
+  check("(w) her Raw / Clean's menu: one item, New folder (data-folder-new) — they are never deleted", [menuOf(page("", { start: { folderMenu: `${E}/clean` } })), menuOf(page("", { start: { folderMenu: `${A}/raw` } })).includes("Delete folder")], [
+    '<div class="lib-menu hl-pop lib-fmenu" role="menu" aria-label="Folder"><button type="button" role="menuitem" class="row" data-folder-new=""><span class="n">New folder</span></button></div>', false,
+  ]);
+  check("(w) an EMPTY folder of hers: Delete folder live (no title); one holding a picture of hers: shown off, its title says why", [
+    menuOf(page("", { start: { folderMenu: `${E}/raw/trip` } })),
+    count(menuOf(page("", { start: { folderMenu: `${E}/clean/gym girl` } })), '<button type="button" role="menuitem" class="row" disabled="" title="Move or remove its pictures first." data-folder-delete=""><span class="n">Delete folder</span></button>'),
+  ], ['<div class="lib-menu hl-pop lib-fmenu" role="menu" aria-label="Folder"><button type="button" role="menuitem" class="row" data-folder-delete=""><span class="n">Delete folder</span></button></div>', 1]);
+  const nf = page("", { start: { newFolder: `${E}/clean` } });
+  check("(w) New folder → the inline field right under the row, one level in (Folder name)", [
+    /data-folder-menu="character:11111111-1111-4111-8111-111111111111\/clean"><svg[\s\S]*?<\/svg><\/button><\/div><div><label class="lib-newf field" style="margin-left:36px" data-new-folder="character:11111111-1111-4111-8111-111111111111\/clean">/.test(navOf(nf)),
+    count(nf, 'placeholder="Folder name"'),
+  ], [true, 1]);
+  const win4 = renderToStaticMarkup(h(Library, { folder: `${E}/raw/trip`, current: null, onClose: () => {}, preload: winPreload }));
+  const winPh4 = renderToStaticMarkup(h(Library, { folder: `${E}/raw/trip`, current: null, phone: true, onClose: () => {}, preload: winPreload }));
+  check("(w) the pick window has none of it — no \"…\", no menu, no New folder / Delete folder (desktop and phone, an empty folder of hers open)", [
+    [win4, winPh4].map((x) => [count(x, "data-folder-menu"), count(x, "lib-frw"), count(x, "data-folder-delete"), count(x, "data-folder-new"), count(x, "Delete folder")]),
+  ], [[[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]]);
 
   // deleteLibraryFolder → DELETE /api/wardrobe { folder } (fetch stubbed; nothing leaves the machine)
   const sent: { url: string; method: string; body: unknown }[] = [];
-  let answer: { status: number; body: unknown } = { status: 200, body: { ok: true, removed: 2 } };
+  let answer: { status: number; body: unknown } = { status: 200, body: { ok: true, removed: 1 } };
   const real = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     sent.push({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null });
     return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "Content-Type": "application/json" } });
   }) as typeof fetch;
-  const removed = await deleteLibraryFolder("outfits/trips");
+  const removed = await deleteLibraryFolder(`${E}/raw/trip`);
   answer = { status: 409, body: { error: FOLDER_NOT_EMPTY } };
-  const refused = await deleteLibraryFolder("outfits/street").then(() => "", (e: Error) => e.message);
+  const refused = await deleteLibraryFolder(`${E}/clean/gym girl`).then(() => "", (e: Error) => e.message);
   globalThis.fetch = real;
   const wardrobeSrc = readFileSync(new URL("../src/lib/wardrobe.ts", import.meta.url), "utf8");
-  check("(w) deleteLibraryFolder: ONE DELETE /api/wardrobe { folder } each → the rows removed; a 409 → the route's words; through `write` (every \"wardrobe:\" list dropped — the Library's key among them, cache:golden (2) — the characters' kept: no picture changes)", [
+  check("(w) deleteLibraryFolder: ONE DELETE /api/wardrobe { folder } each → the rows removed; a 409 → the route's words; through `write` (every \"wardrobe:\" list dropped — the characters' kept)", [
     sent, removed, refused, /export async function deleteLibraryFolder\(path: string\): Promise<number> \{\n\s*return \(await write<\{ ok: true; removed: number \}>\("DELETE", "\/api\/wardrobe", \{ folder: path \}, false\)\)\.removed;/.test(wardrobeSrc), LIBRARY_KEY.startsWith("wardrobe:"),
   ], [
-    [{ url: "/api/wardrobe", method: "DELETE", body: { folder: "outfits/trips" } }, { url: "/api/wardrobe", method: "DELETE", body: { folder: "outfits/street" } }], 2, FOLDER_NOT_EMPTY, true, true,
+    [{ url: "/api/wardrobe", method: "DELETE", body: { folder: `${E}/raw/trip` } }, { url: "/api/wardrobe", method: "DELETE", body: { folder: `${E}/clean/gym girl` } }], 1, FOLDER_NOT_EMPTY, true, true,
   ]);
   const bodySrc = readFileSync(new URL("../src/components/library/LibraryBody.tsx", import.meta.url), "utf8");
-  check("(w) the wiring: the delete asks the shell's confirm first (its words), then the route, then the Library again; the deleted folder open → Everything", [
+  check("(w) the wiring: the delete asks the shell's confirm first (its words), then the route, then the Library again; the deleted folder open → its parent; New folder → createLibraryFolder(character:<id>/…/<name>) then the folder opened", [
     /const ok = await confirm\(\{\s*title: LIB_COPY\.deleteFolderTitle\(f\.label\),\s*body: LIB_COPY\.deleteFolderBody,\s*confirmLabel: LIB_COPY\.deleteFolderOk,/.test(bodySrc),
-    /await deleteLibraryFolder\(f\.path\);\s*await changed\(\);\s*if \(wasOpen\) openFolder\(null\);/.test(bodySrc),
-    /isFixedFolder\(f\.path\) \?/.test(bodySrc),
+    /await deleteLibraryFolder\(f\.path\);\s*await changed\(\);\s*if \(wasOpen\) openFolder\(f\.path\.slice\(0, f\.path\.lastIndexOf\("\/"\)\) \|\| null\);/.test(bodySrc),
+    /const path = newCharacterFolderPath\(parent, name\);[\s\S]*?await createLibraryFolder\(path\);\s*await changed\(\);\s*if \(openIt\) openFolder\(path\);/.test(bodySrc),
   ], [true, true, true]);
 }
 
-// (v) the window — byte for byte as before LB3 (sha-256 of the three renders at 62f9cb7, the commit LB3 starts from), and the wiring
+// (v) the window — LB5 REPIN of LB3's byte-pin: its tree is the page's now (F5 — the characters' folders, Pictures, the chips), so the
+//     three renders' sha-256 are pinned anew (from this LB5 tree; were 8076 / 7146 / 8773 bytes at 62f9cb7); and the wiring
 {
   const sha = (x: string) => createHash("sha256").update(x).digest("hex");
-  check("(v) the window's renders unchanged by LB3 (the Studio's pickers open it): desktop, None + an empty folder, the phone sheet", [
-    [html.length, sha(html)], [none.length, sha(none)], [winPhone.length, sha(winPhone)],
-  ], [
-    [8076, "f1474124b59655ab244753ce9a53ac2c7eb785dd956738a2f6543f5d6ba558ce"],
-    [7146, "6bebca1496b761eb274f32a8f7b25806340e587649d6e5f56b2059235ebfbf15"],
-    [8773, "44edd0f5480d05ea940cc047354526c1a83d50508ab91ed93b3acf882b644782"],
-  ]);
+  const shas = [[html.length, sha(html)], [none.length, sha(none)], [winPhone.length, sha(winPhone)]];
+  check("(v) the window's three renders (the Studio's pickers open it): desktop with the Clothing chip, None + an empty folder of hers, the phone sheet with Backgrounds", shas, WINDOW_SHAS);
   const winSrc = readFileSync(new URL("../src/components/library/Library.tsx", import.meta.url), "utf8");
   const pageSrc = readFileSync(new URL("../src/components/library/LibraryPage.tsx", import.meta.url), "utf8");
-  check("(v) the page asks for the characters' folders, the window does not", [/characterFolders: true,/.test(pageSrc), /characterFolders/.test(winSrc)], [true, false]);
+  check("(v) the page asks for its own parts (`page: true`), the window does not; no `characterFolders` option left (only the history in the comments)", [/page: true,/.test(pageSrc), /page: true/.test(winSrc), /characterFolders: true/.test(pageSrc + winSrc)], [true, false, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

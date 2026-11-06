@@ -40,6 +40,12 @@
 // CH1 (2026-11-05 — opus5-changes/2026-11-05-character-library-voices-ch1/BRIEF.md §1): a picture's detail (its state, its
 // menus, Used in, the body) moved to LibraryDetail.tsx as it was — the Character page's Library section (CharacterFolder.tsx)
 // draws the same one; this page's markup and behaviour are unchanged.
+// LB5 (2026-11-06 — opus5-changes/2026-11-06-library-flat-lb5/BRIEF.md; docs/LIBRARY.md "Flat (LB5)"): the body draws the ONE tree
+// (`page` — the characters, each with Raw · Clean · her folders, then Pictures; no Everything, no New folder at the foot). The URL
+// gains &kind= (the Pictures chip — rewritten in place like the search); the header's meta is the Library's pictures ("545
+// pictures" — no folder count); the crumb reads "Library / Pictures", "Library / Anna Lush / Clean / gym girl". The phone: the
+// folder buttons are the top level (the characters, Pictures) and a second row under them (her Raw · Clean · her folders, or the
+// kind chips) at the top of the scroller; New folder / Delete folder in the sub-header for her folders.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -50,7 +56,7 @@ import type { WardrobeItem, WardrobeUse } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { Ic, cls, useLibraryBody, useLibraryData, type LibraryNav, type LibraryPreload } from "./LibraryBody";
 import { DetailPanel, useLibraryDetail, type DetailMenu } from "./LibraryDetail";
-import { LIB_COPY, librarySearch, pagePathLabels, readLibraryUrl } from "./libraryModel";
+import { LIB_COPY, librarySearch, pagePathLabels, readLibraryUrl, type LibraryUrl } from "./libraryModel";
 
 /** "Default for…" (PATCH /api/characters default_outfit_id) — LibraryDetail.tsx since CH1; named here as before. */
 export { writeDefaultFor } from "./LibraryDetail";
@@ -85,13 +91,19 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   const [qDraft, setQDraft] = useState<{ folder: string | null; v: string } | null>(null);
   const q = qDraft && qDraft.folder === url.folder ? qDraft.v : url.q;
   const to = (s: string) => `${pathname}${s ? `?${s}` : ""}`;
+  // LB5: the Pictures chip, kept for the view it was chosen in (the chip rewrites the URL in place, as the search does)
+  const [kindDraft, setKindDraft] = useState<{ folder: string | null; v: LibraryUrl["kind"] } | null>(null);
+  const kind = kindDraft && kindDraft.folder === url.folder ? kindDraft.v : url.kind;
   const nav: LibraryNav = {
     folder: url.folder,
+    kind,
     q,
     go: (next) => {
       const folder = next.folder !== undefined ? next.folder : url.folder;
-      const u = { folder, q: next.q !== undefined ? next.q : q };
+      const k = next.kind !== undefined ? next.kind : folder !== url.folder ? null : kind;
+      const u = { folder, kind: k, q: next.q !== undefined ? next.q : q };
       if (next.q !== undefined) setQDraft({ folder, v: next.q });
+      if (next.kind !== undefined || folder !== url.folder) setKindDraft({ folder, v: k });
       if (folder !== url.folder) router.push(to(librarySearch(u)), { scroll: false });
       else window.history.replaceState(null, "", to(librarySearch(u)));
     },
@@ -115,12 +127,12 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     grabEsc: false,
     // a move, a rename or a removal can change a character's default (a removal clears it): read the characters again
     onChange: () => lib.readRoster(),
-    // LB3: the characters' folders first, then Everything; the links' parts
-    characterFolders: true,
+    // LB5: the page's own parts (the drag onto her folders, the rows' "…", Add to… in Manage, the phone's folder buttons)
+    page: true,
     start,
   });
-  const { data, items, tree, folder, searching, manage, browse, charFolder } = body;
-  const { searchField, grid, moveMenu, actions, fileInput, treeNav, folderButtons, subLine, manageLabel } = body.parts;
+  const { data, items, folder, manage, browse } = body;
+  const { searchField, grid, moveMenu, actions, fileInput, treeNav, folderButtons, subButtons, subLine, manageLabel, phoneNewField } = body.parts;
   useHideTabBar(phone && manage);
 
   const openItem = detail.openId ? (items.find((x) => x.id === detail.openId) ?? null) : null;
@@ -187,6 +199,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
       <div className={cls("libp-root phone", manage && "manage")} data-testid="library-page">
         <div className="tr-sub libp-psub">{folderButtons()}</div>
         <div className="tr-scroll libp-scroll">
+          {subButtons("libp-psub2")}
           <div className="lib-searchrow">{searchField}</div>
           <div className="lib-sub libp-psubl">
             {manage ? (
@@ -204,6 +217,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
               </>
             )}
           </div>
+          {phoneNewField}
           {grid}
         </div>
         {manage && (
@@ -227,10 +241,10 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     );
   }
 
-  // LB3: the page's words ("Library / street", "Library / Backgrounds / rooms", "Library / Anna Lush"); a search in her folder
-  // keeps her name
-  const crumb = searching && !charFolder ? [] : pagePathLabels(folder ?? "", lib.roster);
-  const up = crumb.length > 0;
+  // LB5: the view's words ("Library / Pictures", "Library / Anna Lush / Clean / gym girl"); a search keeps them (it searches
+  // inside the view); "Library" goes up to Pictures
+  const crumb = pagePathLabels(folder, lib.roster);
+  const up = folder !== null;
   return (
     <div className={cls("libp-root", openItem && "detail")} data-testid="library-page">
       <div className="tr-heads libp-heads">
@@ -246,7 +260,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
               </span>
             ))}
           </nav>
-          <span className="tr-meta">{data ? LIB_COPY.meta(items.length, tree.length) : ""}</span>
+          <span className="tr-meta">{data ? LIB_COPY.meta(items.length) : ""}</span>
           <span className="sp" />
           {searchField}
           <button type="button" className="lib-btn" onClick={browse}>

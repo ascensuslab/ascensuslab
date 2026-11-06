@@ -22,6 +22,11 @@
 //      owner's trashed ids; the List / Board / Strips / phone rows draw it after the result words; none → no chip
 //   LT (slice LT1, 2026-11-04) the runs list without `items`: a batch is its item COUNT (phase-bx's computed field
 //      `item_count(workflow_runs)` — null = a single run); the hook selects `item_count`, never the array
+//   WD (slice WD1, 2026-11-06 — docs/TEAM.md "Who did it") who started a run, once an output is opened: runFromWorkflow carries
+//      the run's started_by, runFromBar a bar row's own (a carousel's slides: the first that has one) — the key absent when
+//      none; lbItemsOf(r, by) → the LAST Info row "By | daniel · 5 Nov" (who: true), every other row untouched; no `by` / null
+//      → the items byte for byte as before; never in a row's cells or on a tile (the views render no person); the hook
+//      reads started_by beside RUN_COLS / BAR_COLS (the 42703 fallback; RUN_COLS itself unchanged); HistoryPage's whoRowOf
 //   npm run history:ui-golden        (exit 0 = N/N OK)
 process.env.TZ = "UTC"; // the day sections and "21:40" are the viewer's local time: pinned for the golden
 import { createElement as h, type ReactElement } from "react";
@@ -438,6 +443,39 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   check("LT1 the hook selects the computed field item_count (never the items array) and reads it as a number", [
     cols.includes("item_count"), cols.includes("items"), hook.includes('itemCount: typeof r.item_count === "number" ? r.item_count : null,'), /runs\.filter\(\(r\) => r\.itemCount !== null\)/.test(hook),
   ], [true, false, true, true]);
+}
+
+// ── WD1 (2026-11-06): who started it — the lightbox's "By" row (team mode: HistoryPage's whoRowOf) ─────────────────────
+{
+  const { readFileSync } = await import("node:fs");
+  const { whoRowOf } = await import("@/lib/team");
+  const DAN = "9834611f-1c9d-4374-b6cb-e2c761cec2c4";
+  const ADAM = "aaaa1111-0000-4000-8000-000000000001";
+  const PEOPLE = { [DAN]: "daniel", [ADAM]: "adam" }; // a seeded team: two live people
+  const runBy = runFromWorkflow(wf({ id: "aaaa0000-7777-4000-8000-00000000000a", startedBy: DAN, created_at: "2026-11-05T10:00:00Z", started_at: "2026-11-05T10:00:01Z" }), [], [gen("aaaa0000-7777-4000-8000-00000000000a", 1)], IDX);
+  const slides = runFromBar([{ ...barWan, id: "aaaa0000-7777-4000-8000-00000000000b", started_by: null, created_at: "2026-11-05T11:00:00Z" }, { ...barWan, id: "aaaa0000-7777-4000-8000-00000000000c", started_by: ADAM, created_at: "2026-11-05T11:00:05Z" }], barMoney, IDX);
+  check("WD1 the runs carry who started them: a workflow run's started_by, a bar run's first row that has one; none recorded → no key at all (the old shapes)", [
+    runBy.startedBy, slides.startedBy, "startedBy" in fde5, "startedBy" in bar, "startedBy" in runFromBar([{ ...barWan, started_by: null }], barMoney, IDX),
+  ], [DAN, ADAM, false, false, false]);
+  const by = whoRowOf(true, runBy.startedBy, PEOPLE, runBy.at);
+  const items = lbItemsOf(runBy, by);
+  const plain = lbItemsOf(runBy);
+  check("WD1 lbItemsOf(r, by): the LAST Info row \"By | daniel · 5 Nov\" (who: true) on every output, the rows before it untouched; no by / null / an individual account → the items as before", [
+    items[0].info.at(-1), items.map((x) => x.info.slice(0, -1)), plain.map((x) => x.info), JSON.stringify(lbItemsOf(runBy, null)) === JSON.stringify(plain),
+    JSON.stringify(lbItemsOf(runBy, whoRowOf(false, runBy.startedBy, PEOPLE, runBy.at))) === JSON.stringify(plain), JSON.stringify(lbItemsOf(fde5)) === JSON.stringify(lbItemsOf(fde5, whoRowOf(true, fde5.startedBy, PEOPLE, fde5.at))),
+    lbItemsOf(slides, whoRowOf(true, slides.startedBy, PEOPLE, slides.at))[0].info.at(-1),
+  ], [{ label: "By", value: "daniel · 5 Nov", who: true }, plain.map((x) => x.info), plain.map((x) => x.info), true, true, true, { label: "By", value: "adam · 5 Nov", who: true }]);
+  const a: Views.ViewActions = { expanded: new Set([runBy.id, slides.id]), copied: null, onToggle: () => {}, onCopy: () => {}, onDownload: () => {}, onOpenTile: () => {} };
+  const secs = sectionsOf([runBy, slides], NOW);
+  const list = renderToStaticMarkup(withRouter(h(Views.PhoneHistoryList, { sections: secs, a })));
+  check("WD1 never in a row or on a tile: the views carry no person (neither the id nor a name)", [list.includes(DAN), list.includes(ADAM), /\bBy\b/.test(txt(list))], [false, false, false]);
+  const hook = readFileSync("src/components/history/useHistoryRuns.ts", "utf8");
+  const page = readFileSync("src/components/history/HistoryPage.tsx", "utf8");
+  check("WD1 the hook reads started_by beside the columns (RUN_COLS itself unchanged), a 42703 for it → the same read without, for the page's life; the page's By is whoRowOf(team.mode, …)", [
+    /const RUN_COLS_BY = `\$\{RUN_COLS\}, started_by`;/.test(hook), /const BAR_COLS_BY = `\$\{BAR_COLS\}, started_by`;/.test(hook), /const RUN_COLS =\s*"[^"]*"/.exec(hook)?.[0].includes("started_by"),
+    /if \(error && byCol && missingColumn\(error, "started_by"\)\) \{\s*byCol = false;/.test(hook), /if \(res\.error && byCol && missingColumn\(res\.error, "started_by"\)\) \{\s*byCol = false;/.test(hook),
+    /startedBy: r\.started_by/.test(hook), /const lbBy = lbRun \? whoRowOf\(team\.mode, lbRun\.startedBy, people, lbRun\.at\) : null;/.test(page), /lbItemsOf\(lbRun, lbBy\)/.test(page),
+  ], [true, true, false, true, true, true, true, true]);
 }
 
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);

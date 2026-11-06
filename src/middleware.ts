@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { BRAND } from "@/lib/brand";
 import { allowedOrigins, crossSiteRefusal, isBrowserNavigationApiPath, isPublicApiPath, legacyHostRedirect } from "@/lib/crossSite";
+import { OP_HEADER } from "@/lib/accountEvents";
 
 // Refreshes the Supabase session cookie on every request and gates the app:
 // unauthenticated page loads redirect to /login; API routes answer 401 JSON.
@@ -37,6 +38,16 @@ export async function middleware(request: NextRequest) {
     }),
   });
   if (refused) return NextResponse.json({ error: refused }, { status: 403 });
+
+  // WD1 (2026-11-06 — src/lib/accountEvents.ts): the request's method + path for the account's event log — the session gate
+  // (apiRoute.requireUser) reads it once the person is known and notes a write; never a body. Set for every /api path, dropped
+  // for every other: a value a client sent never reaches the gate.
+  try {
+    if (pathname.startsWith("/api/")) request.headers.set(OP_HEADER, `${request.method} ${pathname}${request.nextUrl.search}`);
+    else request.headers.delete(OP_HEADER);
+  } catch {
+    // headers that cannot be changed: nothing is noted for this request (it is never refused for it)
+  }
 
   let response = NextResponse.next({ request });
 

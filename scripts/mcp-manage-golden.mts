@@ -27,6 +27,11 @@
 //      (≈ minutes of 480p); rename / activate / remove refusals (foreign, unknown, no confirm, a running job); the
 //      only-key / active-key rules; a paused token (writes refused, reads answer); NO answer and NO log line ever
 //      carries a key value or a ciphertext
+//   WD1 (2026-11-06 — docs/TEAM.md "Who did it"): character_asset_add stamps character_assets.added_by and character_create
+//      characters.created_by with the token's person (the account stays user_id; the MCP's views unchanged — no added_by in
+//      them); before phase-by (no actor columns) nothing is stamped; before phase-cd (the fake refuses the column) the insert
+//      goes again without the stamp — the picture added, ONE warning naming the file — and the character reads go again
+//      without it (list_characters answers); after it the reads carry added_by
 //   npx tsx scripts/mcp-manage-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
 globalThis.fetch = (async (input: unknown) => {
@@ -41,6 +46,7 @@ const read = await import("@/lib/mcp/tools/read");
 const act = await import("@/lib/mcp/tools/act");
 const wardrobeLib = await import("@/lib/wardrobe");
 const wardrobeServer = await import("@/lib/wardrobeServer");
+const charactersServer = await import("@/lib/charactersServer"); // WD1: the character reads' added_by
 // E3: the picture pre-flight reads the file's header — a stand-in for the whole golden (the network is blocked); a URL
 // with "tiny" in it is 200 px wide, one ending .gif a GIF
 const { setPictureProbe } = await import("@/lib/picturePreflight");
@@ -69,6 +75,9 @@ class FakeDb {
   tables: Record<string, Row[]> = { characters: [], character_assets: [], wardrobe_items: [], generations: [] };
   /** AR1 / EX1: the role check before phase-bp (null = every role passes — the migration applied) */
   roleCheck: string[] | null = null;
+  /** WD1: character_assets columns the database does not have yet (phase-cd's added_by before it runs): a select naming one
+   *  answers 42703, an insert carrying one PGRST204 — Postgres' / PostgREST's words */
+  missingCols: string[] = [];
   writes = 0;
   from(table: string) {
     return new FakeQuery(this, table);
@@ -98,7 +107,8 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
   private from0 = 0;
   constructor(private db: FakeDb, private table: string) {}
   private countOnly = false;
-  select(_cols?: string, o?: { count?: string; head?: boolean }) { if (o?.count) this.countOnly = true; return this; }
+  private cols = "";
+  select(cols?: string, o?: { count?: string; head?: boolean }) { this.cols = cols ?? ""; if (o?.count) this.countOnly = true; return this; }
   returns() { return this; }
   neq(c: string, v: unknown) { this.filters.push((r) => r[c] !== v); return this; }
   gte(c: string, v: unknown) { this.filters.push((r) => String(r[c] ?? "") >= String(v)); return this; }
@@ -161,6 +171,11 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
   }
   private run(): { data: unknown; error: unknown } {
     const t = (this.db.tables[this.table] ??= []);
+    if (this.table === "character_assets" && this.db.missingCols.length) {
+      const named = this.db.missingCols.find((c) => (this.op === "insert" ? c in this.payload : new RegExp(`\\b${c}\\b`).test(this.cols)));
+      if (named && this.op === "insert") return { data: null, error: { code: "PGRST204", message: `Could not find the '${named}' column of 'character_assets' in the schema cache` } };
+      if (named) return { data: null, error: { code: "42703", message: `column character_assets.${named} does not exist` } };
+    }
     if (this.op === "insert") {
       const row: Row = { id: `e0000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`, created_at: new Date(Date.UTC(2026, 9, 3, 12, 0, seq)).toISOString(), ...this.payload };
       if (this.table === "characters") Object.assign(row, { template_id: null, notes: row.notes ?? "", extra: row.extra ?? "", settings: row.settings ?? {}, default_outfit_id: row.default_outfit_id ?? null, avatar_url: null, updated_at: row.created_at, gender: row.gender ?? "woman", ...this.payload });
@@ -996,6 +1011,57 @@ check("E McpRefusal is the refusal class the tools throw", new McpRefusal("x") i
   check("OF1 character_asset_add / character_update: WITHOUT the set the same pictures are refused",
     no.isError === true && /own pictures on our storage/.test(text(no)) && no2.isError === true && /own pictures on our storage/.test(text(no2)), `${text(no)} | ${text(no2)}`);
   await h0.close();
+}
+
+// ── WD1. who did it: the adds carry the token's person ──────────────────────────────────────────────────────────────
+{
+  const PERSON = "33333333-3333-4333-8333-333333333333"; // a member seat acting for UID's account (the token's person)
+  const pic = `${S}/wardrobe/${UID}/misc/m2.png`;
+  const db = fixture();
+  const h = await harness(db, false, true, { actorId: PERSON, actorColumns: true });
+  const add = await h.call("character_asset_add", { character_id: ARIA, role: "face", url: pic });
+  const row = db.tables.character_assets.find((a) => a.id === sc(add).asset?.id);
+  check("WD1 character_asset_add: the row carries added_by = the token's person, user_id = the account", !add.isError && row?.added_by === PERSON && row?.user_id === UID, row);
+  check("WD1 the MCP's asset view is unchanged (no added_by in its shape)", !add.isError && !("added_by" in (sc(add).asset ?? {})) && !JSON.stringify(sc(add)).includes(PERSON), sc(add));
+  const made = await h.call("character_create", { name: "Wd One", gender: "woman" });
+  const crow = db.tables.characters.find((c) => c.id === sc(made).character?.id);
+  check("WD1 character_create: characters.created_by = the token's person (the route's rule)", !made.isError && crow?.created_by === PERSON && crow?.user_id === UID, crow);
+  const one = await charactersServer.getCharacterForUser(db as Any, UID, ARIA);
+  check("WD1 the character read carries each asset's added_by (the new one: the person; the older ones: none recorded)",
+    one?.assets.face.find((a) => a.id === row?.id)?.added_by === PERSON && one?.assets.face.filter((a) => a.id !== row?.id).every((a) => (a.added_by ?? null) === null), one?.assets.face.map((a) => [a.id, a.added_by]));
+  await h.close();
+  // before phase-by (no actor columns): nothing stamped
+  const db0 = fixture();
+  const h0 = await harness(db0, false, false, { actorId: PERSON, actorColumns: false });
+  const a0 = await h0.call("character_asset_add", { character_id: ARIA, role: "face", url: pic });
+  const m0 = await h0.call("character_create", { name: "Wd Two", gender: "woman" });
+  const r0 = db0.tables.character_assets.find((a) => a.id === sc(a0).asset?.id);
+  const c0 = db0.tables.characters.find((c) => c.id === sc(m0).character?.id);
+  check("WD1 before phase-by (actorColumns false): no added_by / created_by key is written", !!r0 && !("added_by" in r0) && !!c0 && !("created_by" in c0), [r0, c0]);
+  await h0.close();
+  // before phase-cd: the column refused → the insert again without it (once, one warning), the reads again without it
+  const db1 = fixture();
+  db1.missingCols = ["added_by"];
+  const warns: string[] = [];
+  const origWarn = console.warn;
+  console.warn = (...a: unknown[]) => void warns.push(a.map(String).join(" "));
+  const h1 = await harness(db1, false, true, { actorId: PERSON, actorColumns: true });
+  const n1 = db1.tables.character_assets.length;
+  const a1 = await h1.call("character_asset_add", { character_id: ARIA, role: "face", url: pic });
+  const a2 = await h1.call("character_asset_add", { character_id: ARIA, role: "body", url: pic });
+  const r1 = db1.tables.character_assets.find((a) => a.id === sc(a1).asset?.id);
+  check("WD1 before phase-cd: the insert refused for added_by goes again without it — both pictures added, no added_by, ONE warning naming the file",
+    !a1.isError && !a2.isError && !!r1 && !("added_by" in r1) && db1.tables.character_assets.length === n1 + 2 &&
+      warns.filter((w) => w.includes("supabase/phase-cd-character-assets-added-by.sql")).length === 1, { a1: text(a1), warns });
+  const list = await h1.call("list_characters", {});
+  const one1 = await charactersServer.getCharacterForUser(db1 as Any, UID, ARIA);
+  const all1 = await charactersServer.listCharactersForUser(db1 as Any, UID);
+  check("WD1 before phase-cd: the character reads go again without the column — list_characters answers, the assets carry no added_by",
+    !list.isError && !!one1 && one1.assets.face.length >= 1 && one1.assets.face.every((a) => !("added_by" in a)) && all1.length >= 1 && all1.every((c) => Object.values(c.assets).flat().every((a) => !("added_by" in a))), text(list).slice(0, 200));
+  console.warn = origWarn;
+  await h1.close();
+  const src = (await import("node:fs")).readFileSync("src/app/api/characters/assets/route.ts", "utf8");
+  check("WD1 the assets route's POST stamps the signed-in person (team.ts actorOf)", /addedBy: actorOf\(user\),/.test(src) && /import \{ actorOf \} from "@\/lib\/team";/.test(src));
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

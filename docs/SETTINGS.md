@@ -17,12 +17,13 @@ browser without a session to `/login`); no tab lit (`dest.destOf` → none). The
 | **Connectors** | the Claude connector (`costs/ConnectPanel.tsx` ConnectBox, `docs/MCP.md`) | `#connect` | everyone (each person's own token) |
 | | Trend Hub (`costs/HubConnectBox.tsx` + `useHubBox`, `docs/TRENDING.md`) | `#hub` | everyone (each person's own sign-in) |
 | **Team** | Members (`costs/MembersBox.tsx`, `docs/TEAM.md`) | `#members` | an OWNER seat inside a team only (`team.mode && team.role === "owner"`) |
+| **Activity** | Activity — the account's event log (`settings/ActivityBox.tsx`, WD1) | `#activity` | EVERYONE of the account (owner and member alike, personal or team) |
 
 - **The desktop:** the title row "Settings" (Costs' `.co-title`) over the boxes on Costs' `.co-keys` frame (a hairline under the title
   — `settings.css`), inside the `.co-page` scroller. **The phone** (below 700 px): the shell's pushed strip "Settings", Back → the Feed
   (`PhoneStrip.pushedOf`), the boxes on the `.cp-keys` frame inside the `.cp-page` scroller. Every box keeps its classes and `data-*`
   hooks; the page root carries `data-settings` (Costs' keeps `data-costs`).
-- **An anchor** (`/settings#account`, `#keys`, `#connect`, `#hub`, `#members`) brings its box into view inside the page's own scroller — on load and
+- **An anchor** (`/settings#account`, `#keys`, `#connect`, `#hub`, `#members`, `#activity`) brings its box into view inside the page's own scroller — on load and
   on a hash change (each box's own effect; Keys' is `SettingsPage.KeysSection`).
 - **The old anchors** — `/credits#keys` · `#connect` · `#hub` · `#members` (a bookmark, an old doc, a Trend Hub sign-in sealed before
   the deploy coming back to `/credits?hub=…#hub`) — are sent on to `/settings` with the query and the anchor kept
@@ -46,6 +47,25 @@ never the team's). `src/components/settings/AccountBox.tsx` (`useAccountBox` + t
   now → nothing written; the unique index's race → the 409), then `forgetSession`. A change takes effect at the next sign-in; the
   current session is untouched.
 - **No "Display name":** `profiles` has no such column (a team seat's name is `account_members.display_name` — the owner's, in Members).
+
+## Activity (WD1, 2026-11-06)
+Daniel: "we dont have to make any visual changes to most of the changes but we just need a log on everything in the settings visible
+to all". The LAST box (`#activity`, `data-settings-activity`), for EVERY person of the account — no role gate (a member sees it like an
+owner), in a personal account too. `src/components/settings/ActivityBox.tsx` (`useActivity` + the pure `ActivityBoxView`), the words in
+`src/lib/activityWords.ts` (pure), the route `src/app/api/account/events/route.ts`, the log `src/lib/accountEvents.ts` (`docs/TEAM.md`
+"Who did it (WD1)" — what is and is not recorded), the frame's rules in `settings.css`.
+- **The title Activity**, then one quiet line per event, newest first: **`daniel · 5 Nov 14:02 · Added a picture to the Library`** —
+  the person (the account's people's name; an id nobody names → "someone") · the day and time on the viewer's own calendar (24 h) ·
+  the action IN WORDS (`APP_WORDS` for the app's `"<METHOD> <path>"`, `MCP_WORDS` for a tool — every gated write route and every
+  logged tool has words, pinned by the team golden); a connector's tool call adds **`· connector`**; a failed one (status ≥ 400 — the
+  MCP's; the app's rows are attempts, status null) **`· failed`** in `--m-mute`; an action without words shows **as stored, in mono**
+  (never hidden). No target ids, no counts, no explainer. **Load more** at the foot (the next 50 — `before` = the last id shown;
+  only after a full page); empty → **"Nothing yet."**; "Loading…" while it reads; a failed read → its words in `--m-red`. Read on
+  open and on Load more (no Realtime). The phone: the same box in Settings' flow (14 px lines, a 40 px Load more).
+- **The route** `GET /api/account/events?before=<id>&limit=<1…100, default 50>` (`requireActiveUser`; the ACCOUNT's rows — `user.id`;
+  read with the service role) → `{ events: [{ id, at, actor: { id, name } | null, source, action, targetIds, status }] }` — the names
+  from `teamStore.readPeople` (account_members' display names, removed seats too; the account's self row for the owner). The table
+  missing (before `supabase/phase-ce-account-events.sql`) → `{ events: [] }` — the box reads "Nothing yet.".
 
 ## Who sees what
 - **A MEMBER seat reads the keys** (`useTeam().role === "member"`): the three providers' keys as the owner sees them — the name,
@@ -73,7 +93,8 @@ path `/settings#hub` (`hubOauth.HUB_RETURN_DEFAULT`, the start link `?return=/se
 → `/login?next=/settings`. The spend's words ("This week", the Costs page's rules, "History and Costs keep them") stay on Costs.
 
 ## Proven offline
-`npm run team:golden` O (LG1 §6 — the profile route through the fake session: 401, the actor's row, the rule, the 409s incl. a
+`npm run team:golden` X (WD1 — the log's two choke points, the route, the words, the box, Activity last in both layouts, phase-ce),
+O (LG1 §6 — the profile route through the fake session: 401, the actor's row, the rule, the 409s incl. a
 synthetic login's local part, the race, forgetSession; the box's render; the box FIRST in both layouts, ungated), N (the Keys box and the key dialog per role, the page's boxes in order with their anchors in both layouts, Costs
 without the boxes) and K (isMemberActor by role; an owner seat in a team through the keys route and the MCP); `shell:golden` (the
 menu's Settings row and Connect's href, `/settings` pushed on the phone, no tab lit); `hardening:golden` H (`/settings` behind the

@@ -17,16 +17,24 @@
 // a time), opened in Clothing (the window's own folder rule; Everything is one click in its tree), the picture chosen →
 // POST /api/wardrobe/links { on: true } → the Library read again (the section refreshes) and a toast ("Added to Anna Lush").
 // Esc closes the detail's layers as on the Library page — not while the pick window or a lightbox owns the keys.
+// LB5 (2026-11-06 — opus5-changes/2026-11-06-library-flat-lb5/BRIEF.md F4; docs/LIBRARY.md "Flat (LB5)"; Daniel: "raw is completely
+// raw and never displayed in characters … when you go to Media › Characters and click on Anna, and there's like a library, you can
+// choose those folders only under clean. Any member can add or delete folders from the clean"): the section shows her CLEAN only —
+// above the grid a folder strip: All (= her Clean and every folder under it) · each of her Clean folders (a "…" → Delete folder,
+// empty only — LB4's menu) · New folder (+, an inline field → a wardrobe_folders row "character:<id>/clean/<name>"; any member).
+// The grid = the chosen one. Raw is never drawn or reachable here: the body's `scope` keeps the detail's Add to… / Move to on
+// her Clean folders (Raw is the Library page's). Drop / Upload / Add from the Library → the chosen folder (All → "clean"). The
+// empty line: "Nothing here yet." (LIB_COPY.nothingLinked — the frame's `words.empty` is no longer read).
 
-import { useMemo, useState, type DragEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import Portal from "@/components/characters/Portal";
 import Sheet from "@/components/shell/Sheet";
 import { toast } from "@/components/ui/feedback";
-import { LIBRARY_TOP, linkWardrobeItems, type WardrobeItem } from "@/lib/wardrobe";
+import { LIBRARY_TOP, linkWardrobeItems, readCharacterFolder, type WardrobeItem } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
-import { cls, errText, useLibraryBody, useLibraryData, type LibraryNav, type LibraryPreload } from "./LibraryBody";
+import { FolderRowMenu, Ic, cls, errText, useLibraryBody, useLibraryData, type LibraryNav, type LibraryPreload } from "./LibraryBody";
 import { DetailPanel, useLibraryDetail } from "./LibraryDetail";
-import { LIB_COPY, characterFolderOf, type LibCharacter } from "./libraryModel";
+import { LIB_COPY, characterFolderOf, linkPathWords, type LibCharacter } from "./libraryModel";
 import { openLibrary } from "./openLibrary";
 
 /** the layers that own Esc over the section (the pick window, a lightbox) */
@@ -40,8 +48,8 @@ export type CharacterFolderProps = {
   className?: string;
   /** the section's head; `add` = "Add from the Library" (the pick window → linked to her), `adding` while that link is written */
   head: (add: () => void, adding: boolean) => ReactNode;
-  /** the frame's words: her empty folder's line, the drop overlay's */
-  words: { empty: string; drop: (name: string) => string };
+  /** the frame's words: the drop overlay's (LB5: `empty` is no longer read — the line is LIB_COPY.nothingLinked, "Nothing here yet.") */
+  words: { empty?: string; drop: (name: string) => string };
   /** after Default for… changed a character's default outfit here (the page reads its character again) */
   onChange?: () => void;
   /** the data to start from instead of the first read (scripts/characters-ui-golden.mts) */
@@ -50,15 +58,33 @@ export type CharacterFolderProps = {
   open?: string;
   /** the drop overlay shown, as while files are dragged over the section (the golden) */
   dropping?: boolean;
+  /** LB5 (the golden): the folder of her Clean chosen at first ("clean" = All; "clean/gym girl") */
+  sub?: string;
 };
 
 const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
 
-export default function CharacterFolder({ character, phone, className, head, words, onChange, preload, open, dropping: forceDropping }: CharacterFolderProps) {
+export default function CharacterFolder({ character, phone, className, head, words, onChange, preload, open, dropping: forceDropping, sub: firstSub }: CharacterFolderProps) {
   const lib = useLibraryData(preload);
   const detail = useLibraryDetail({ lib, phone, open, onDefault: () => onChange?.() });
-  const folder = characterFolderOf(character.id);
-  const nav = useMemo<LibraryNav>(() => ({ folder, q: "", go: () => {} }), [folder]);
+  // LB5: the chosen folder of her Clean — "clean" (All: her Clean and every folder under it) or "clean/<name>"
+  const [sub, setSub] = useState(firstSub && firstSub.startsWith("clean") ? firstSub : "clean");
+  const folder = sub === "clean" ? characterFolderOf(character.id) : characterFolderOf(character.id, sub);
+  const nav = useMemo<LibraryNav>(
+    () => ({
+      folder,
+      kind: null,
+      q: "",
+      // the body opens a folder after New folder / Delete folder: one of her Clean folders stays here, anything else → All
+      go: (next) => {
+        if (next.folder === undefined) return;
+        const f = readCharacterFolder(next.folder);
+        setSub(f && f.id === character.id && !f.root && f.path.startsWith("clean") ? f.path : "clean");
+      },
+    }),
+    [folder, character.id],
+  );
+  const scope = useMemo(() => ({ character: character.id, root: "clean" as const }), [character.id]);
   const body = useLibraryBody({
     lib,
     phone,
@@ -71,21 +97,23 @@ export default function CharacterFolder({ character, phone, className, head, wor
     onEscape: () => (document.querySelector(KEYS_OWNED) ? false : detail.onEscape()),
     grabEsc: false,
     onChange: () => lib.readRoster(),
-    characterFolders: true,
-    emptyLinked: words.empty,
+    // LB5: the detail's Add to… / Move to — her Clean folders only (Raw is never reachable here)
+    scope,
   });
   const { items, charFolder } = body;
   const { grid, fileInput } = body.parts;
   const openItem = detail.openId ? (items.find((x) => x.id === detail.openId) ?? null) : null;
+  // her Clean folders (the strip's chips), in the tree's order
+  const cleanFolders = body.tree.characters.filter((f) => f.character === character.id && f.role === "sub" && (f.link ?? "").startsWith("clean/"));
 
-  // ── (b) Add from the Library: one picture a pick, linked to her ──
+  // ── (b) Add from the Library: one picture a pick, linked to her — in the chosen folder ──
   const [adding, setAdding] = useState(false);
   async function linkPicked(c: LibCharacter, it: WardrobeItem) {
     setAdding(true);
     try {
-      lib.patchLinks(await linkWardrobeItems([it.id], c.id, true));
+      lib.patchLinks(await linkWardrobeItems([it.id], c.id, true, sub));
       await lib.refresh(true);
-      toast({ kind: "ok", title: LIB_COPY.linkedTo(1, c.name) });
+      toast({ kind: "ok", title: LIB_COPY.linkedTo(1, [c.name, ...linkPathWords(sub)].join(" · ")) });
     } catch (e) {
       toast({ title: LIB_COPY.linkFailed, detail: errText(e) });
     } finally {
@@ -106,6 +134,77 @@ export default function CharacterFolder({ character, phone, className, head, wor
       onChange: () => void lib.refresh(true),
     });
   };
+
+  // ── LB5: the folder strip — All · her Clean folders (each with its "…") · New folder ──
+  const [draft, setDraftState] = useState<string | null>(null);
+  // the draft, synchronously: Enter saves and the blur that follows (the field unmounting) must not save it again
+  const draftNow = useRef<string | null>(null);
+  const setDraft = (v: string | null) => {
+    draftNow.current = v;
+    setDraftState(v);
+  };
+  const saveDraft = () => {
+    const d = draftNow.current;
+    setDraft(null);
+    if (d && d.trim()) void body.makeFolder(characterFolderOf(character.id, "clean"), d);
+  };
+  const strip = charFolder ? (
+    <div className="chl-strip" role="group" aria-label={LIB_COPY.folders}>
+      <button type="button" className={cls("lib-chip", sub === "clean" && "on")} aria-pressed={sub === "clean"} data-sub="clean" onClick={() => setSub("clean")}>
+        {LIB_COPY.all}
+      </button>
+      {cleanFolders.map((f) => {
+        const on = sub === f.link;
+        const menuOpen = body.folderMenu?.path === f.path;
+        return (
+          <span key={f.path} className={cls("chl-chipw", menuOpen && "open")}>
+            <button type="button" className={cls("lib-chip", on && "on")} aria-pressed={on} data-sub={f.link} onClick={() => setSub(f.link ?? "clean")}>
+              {(f.link ?? "").slice("clean/".length)}
+            </button>
+            <button
+              type="button"
+              className="lib-fmore chl-more"
+              title={LIB_COPY.folderMenu}
+              aria-label={`${LIB_COPY.folderMenu} ${f.label}`}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              data-folder-menu={f.path}
+              onClick={(e) => body.toggleFolderMenu(f.path, e.currentTarget)}
+            >
+              {Ic.more()}
+            </button>
+            {menuOpen && (
+              <FolderRowMenu empty={body.canDelete(f.path)} busy={body.busy} at={body.folderMenu?.at} onDelete={() => void body.deleteFolderAt(f)} onClose={body.closeFolderMenu} />
+            )}
+          </span>
+        );
+      })}
+      {draft === null ? (
+        <button type="button" className="lib-chip add" disabled={body.busy} data-folder-new="" onClick={() => setDraft("")}>
+          {Ic.plus(11)}
+          {LIB_COPY.newFolder}
+        </button>
+      ) : (
+        <label className="lib-chip field">
+          <input
+            autoFocus
+            aria-label={LIB_COPY.newFolderField}
+            placeholder={LIB_COPY.newFolderField}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") saveDraft();
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                setDraft(null);
+              }
+            }}
+            onBlur={saveDraft}
+          />
+        </label>
+      )}
+    </div>
+  ) : null;
 
   // ── (a) the section is a drop zone for files ──
   const [dropping, setDropping] = useState(!!forceDropping);
@@ -142,6 +241,7 @@ export default function CharacterFolder({ character, phone, className, head, wor
       {charFolder && (
         // the Library page's root class (display: contents) — its grid, tiles, detail and phone rules, unchanged
         <div className={cls("libp-root", phone && "phone")}>
+          {strip}
           <div className={cls("chl-body", !phone && openItem && "detail")}>
             <div className="libp-scroll chl-grid">{grid}</div>
             {!phone && openItem && (
@@ -155,7 +255,7 @@ export default function CharacterFolder({ character, phone, className, head, wor
       )}
       {dropping && charFolder && (
         <div className="chl-drop" data-drop="" aria-hidden="true">
-          <span className="w">{words.drop(charFolder.name)}</span>
+          <span className="w">{words.drop(body.uploadWords)}</span>
         </div>
       )}
       {phone && openItem && (

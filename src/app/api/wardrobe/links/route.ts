@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { actorOf } from "@/lib/team";
-import { LinksNotSetUp, readLinkBody, writeCharacterLinks } from "@/lib/wardrobeLinks";
+import { LinksNotSetUp, PathsNotSetUp, readLinkBody, writeCharacterLinks } from "@/lib/wardrobeLinks";
 
 // The Library's character folders (LB3, 2026-11-05 — docs/LIBRARY.md "The tree, the characters' folders and the links (LB3)"):
 // link pictures to one of the account's characters, or unlink them. The pictures never change (no path, no kind): a link is a
@@ -16,6 +16,11 @@ import { LinksNotSetUp, readLinkBody, writeCharacterLinks } from "@/lib/wardrobe
 // 401 not signed in · 400 a body that is not one (in words) · 404 {error:"character not found"} / {error:"wardrobe item not
 // found"} for an id that is not the account's (nothing is written) · 503 {error:"Character folders are not set up yet — run
 // supabase/phase-ca-library-character-links.sql first."} while the table is missing · 500 with words on a database error.
+// LB5 (2026-11-06 — docs/LIBRARY.md "Flat (LB5)"): `path` (optional) = the folder of hers — "raw" (absent), "clean", "clean/gym
+// girl" …; on → the link upserted AT that path (a link already there MOVES: on conflict update); the answer's items carry
+// `paths` (character id → path). 400 {error:"path must be raw or clean, …"} for a path that is not one · 503 {error:"Character
+// folders are not set up yet — run supabase/phase-cc-character-link-paths.sql first."} for a path other than "raw" while the
+// column is missing (a "raw" link is written as before).
 
 export async function POST(req: NextRequest) {
   const { user, refusal } = await requireActiveUser();
@@ -27,7 +32,7 @@ export async function POST(req: NextRequest) {
     if ("notFound" in out) return NextResponse.json({ error: out.notFound }, { status: 404 });
     return NextResponse.json({ items: out.items });
   } catch (e) {
-    if (e instanceof LinksNotSetUp) return NextResponse.json({ error: e.message }, { status: 503 });
+    if (e instanceof LinksNotSetUp || e instanceof PathsNotSetUp) return NextResponse.json({ error: e.message }, { status: 503 });
     return failed(e);
   }
 }

@@ -15,7 +15,7 @@ derived one-line description (`src/lib/wardrobeDescribe.ts`). No migration, no n
 `PATCH /api/characters` (`default_outfit_id`) do everything.
 
 ## The three kinds, in Daniel's words
-(LB3 changed how the PAGE draws them — "The tree, the characters' folders and the links (LB3)" below; the pick window is as
+(LB5, 2026-11-06: the kinds are TAGS now — the chips over Pictures and the detail's kind chip; "Flat (LB5)" below. LB3 changed how the PAGE draws them — "The tree, the characters' folders and the links (LB3)" below; the pick window is as
 written here.) The kinds are the three top folders. They read **Clothing** (`outfits/…`), **Backgrounds** (`backgrounds/…`) and **Misc**
 (`props/…`) — display only: the paths, `kind`, `LIBRARY_TOP` and the R2 prefixes keep their words. One map,
 `topFolderWord` in `src/components/library/libraryModel.ts`, used by the page and the window alike (the tree, the headings,
@@ -25,11 +25,13 @@ its own name ("elena", "plan 3 picks").
 ## The page — `/library`
 `src/app/(app)/library/page.tsx` → `src/components/library/LibraryPage.tsx`. A strip tab right after Saved. Saved's shape:
 - **Header** — `Library` (+ ` / Clothing / street` while a folder is open; `Library` then goes up) · `{n} pictures in {m}
-  folders` · the search · Upload · Manage / Done; row 2 is the window's sub-header (the heading · the count; managing:
+  folders` (LB5: `{n} pictures` — no folder count; the crumb `Library / Pictures`, `Library / Anna Lush / Clean / gym girl`) · the search · Upload · Manage / Done; row 2 is the window's sub-header (the heading · the count; managing:
   `{n} selected` · Rename · Move to · Remove).
-- **Left**: the window's tree (Everything, the folders, New folder) in Saved's 260 pane. **Right**: the window's grid, as
+- **Left**: the window's tree (Everything, the folders, New folder — LB5: the ONE tree, the characters' folders then Pictures; no New
+  folder at the foot) in Saved's 260 pane. **Right**: the window's grid, as
   many columns as fit; no None tile; the Upload tile last; **★ {name}** on a picture that is a character's default outfit.
-- **The URL**: `?folder=<path>&q=` (a folder pushes, the search rewrites in place — Saved's way).
+- **The URL**: `?folder=<path>&q=` (a folder pushes, the search rewrites in place — Saved's way). LB5: `?folder=<a character's folder>&kind=<outfit|background|misc>&q=`
+  (the chip rewrites in place like the search; an old `?folder=outfits` opens Pictures with the Clothing chip, any other path Pictures · All).
 - **The search** (the page's and the window's — one function, `searchPictures`): every word of the query, case aside,
   somewhere in a picture's name (its slug and its display name), its **tags** or its derived line — Daniel's rule
   (2026-10-03): the tags live in one place in the app, the search box. The folder's name alone does not match.
@@ -127,6 +129,75 @@ clear on the library page, so the model directories come first, and under them i
   The ★ chip and Default for… are as before. Each write toasts ("Added to Aria", "2 pictures removed from Aria"); a failure toasts
   "The character folder could not be changed" with the route's words.
 
+## Flat (LB5, 2026-11-06)
+Daniel, 2026-11-06: "remove all the folders. So everything folder that should be removed completely … it should just be one folder …
+everything that we already have is under that folder. And it's just added under tags … when you click on it, I should be able to see the
+tags" · "the characters. They should have folder for raw and clean … raw images is just something you add, and clean is then the images
+that we clean up … delete all the folders that we already have" · "raw is completely raw and never displayed in characters … under clean
+we have then these personalities … different styles … Any member can add or delete folders from the clean. Also, you can add folders to
+the raw, but raw is never displayed on characters" · "if you click on it on the lightbox it should show who added that image". Brief,
+notes: `opus5-changes/2026-11-06-library-flat-lb5/`; the log `docs/changes/2026-11-06-library-flat-lb5.md`. This section supersedes the
+tree parts of LB1 / LB3 / LB4 above (they stay as history); the data underneath is unchanged.
+- **ONE tree — the page's AND the window's** (`libraryModel.libraryTree`): a small "Characters" label, then each character in the
+  characters' order — **her row** (`character:<id>`, a view of her Clean), **Raw** (`character:<id>/raw`) and her raw folders
+  (`…/raw/<name>`), **Clean** (`character:<id>/clean`) and her style folders (`…/clean/<name>`) — then **Pictures** (`""`, the whole
+  Library, flat). 18 px a level, no collapse, the pane scrolls. No Everything, no Clothing / Backgrounds / Misc rows, no path
+  subfolders, no New folder at the foot. **Paths stay data**: `folder`, `kind`, `LIBRARY_TOP`, the R2 prefixes, the MCP's folder
+  arguments and `LIBRARY_REFERENCES` keep their words; the app ignores a path's depth (a reference is simply a Misc picture).
+- **Pictures** opens flat; over its grid one quiet chip row — the KINDS as tags: **All · Clothing · Backgrounds · Misc** (`kind`
+  outfit / background / misc; `topFolderWord`'s words). A chip filters the grid; the search (unchanged — name, tags, the derived line)
+  works INSIDE the open view (a chip, her folder). The phone: the chips are the second row of buttons.
+- **The kind is a settable tag**: the detail's **Tags** row starts with the kind word as a chip → **Tag as** (the three) → `PATCH
+  /api/wardrobe { id, folder: LIBRARY_TOP[kind] }` (`updateWardrobeItem`: the kind follows a top folder); then the agent's tags as words,
+  read-only. Manage's Move to is **Tag as** in Pictures (one PATCH per picture whose kind differs — `toRetag`). No Move to in the
+  detail in Pictures.
+- **Her folders = the links' paths.** `wardrobe_character_items.path` (`supabase/phase-cc-character-link-paths.sql`, rollback beside
+  it; `not null default 'raw'`, the check `^(raw|clean)(/[^/]+)*$`, the update grant): **raw** (what is added — the default; every
+  link of before reads raw), **clean** (what her character page shows) or a folder under either. The key stays (item, character): a
+  picture sits in ONE of her folders. Her ★ default outfit without a link counts in her **Clean** (never Raw). A view is DEEP (her
+  Clean = Clean and every folder under it).
+  - `GET /api/wardrobe`: items keep `characters: string[]` and gain **`paths: Record<characterId, path>`**; `&character=<id>&path=<p>` →
+    her folder at that path and under it (a bad path → 400); without `path` LB3's answer (every link of hers + her default).
+    `?library=1` also answers `uploaded_by` (a separate, tolerant read — never part of `WARDROBE_COLS`) and her folders' rows.
+  - `POST /api/wardrobe/links { item_ids, character_id, on, path? }`: on → upserted AT the path ("raw" when absent) — a link already
+    there MOVES (on conflict update: path, user_id, added_by = who put it there; added_at stays); off → deleted; the answer's items carry
+    `paths`. **Before phase-cc** (the column missing — 42703 / PGRST204): every link reads raw, a raw link is written as LB3 did, any
+    other path → **503 "Character folders are not set up yet — run supabase/phase-cc-character-link-paths.sql first."** (`PATHS_NOT_SET_UP`).
+  - **Her empty folders** are `wardrobe_folders` rows `character:<id>/raw|clean/<name>` (no new table): `POST /api/wardrobe { createFolder:
+    { path } }` with such a path — the character must be the account's (404 "character not found"; Raw / Clean themselves or another
+    root → 400); `DELETE /api/wardrobe { folder }` — her row, Raw and Clean are fixed (400 FOLDER_FIXED); a folder under them goes while
+    NO link of hers sits at it or under it (409 FOLDER_NOT_EMPTY otherwise), its rows and those under it, each by its exact path
+    (`wardrobeLinks.ts createCharacterFolder / deleteCharacterFolder`). Any member (no role gate). `listWardrobeFolders` hides these rows
+    unless asked (the Library's GET asks) — the MCP's `list_wardrobe` never sees them; `readRenameFolder` refuses a `character:` path
+    with FOLDER_FIXED, `readWardrobeFolder` refuses one as a picture's folder.
+- **On the page**: her row opens her Clean. A Raw / Clean row's quiet "…" → **New folder** (an inline field under it → the row above);
+  a folder under them "…" → **Delete folder** (empty only — LB4's menu and confirm). **Add to…** (the detail, Manage) lists every
+  character's folders flat — "Anna Lush · Clean", "Anna Lush · Clean · gym girl", "Anna Lush · Raw" … (Clean's first) — a tick on the one
+  the picture sits in; another MOVES it there, the ticked one unlinks; her ★ default's Clean row is shown, not a toggle. **Drag** a tile (or
+  the selection) onto ANY of her folder rows → linked / moved there. In her folder: **Move to** (the detail and Manage) lists HER folders
+  (one POST); **Remove from <name>** unlinks. The detail's **Where** row: "Pictures", or where the picture sits in hers ("Anna Lush /
+  Clean / gym girl"). Drop / Upload: Pictures → the chip's kind's top ("outfits" for All), her folder → "outfits" + ONE link POST at its
+  path; the overlay "Drop to upload to Anna Lush / Clean / gym girl". The empty line of her folder: "Nothing here yet."
+- **Added by** (the detail, team mode only): one row "Added by | Daniel · 5 Nov" from `uploaded_by` through `team.ts saverName` +
+  `saverRowOf` (the seed's live people; none / an individual account / a name not among them → no row; the rows from before TM1 have
+  none). The links' `added_by` is not shown.
+- **The phone** (≤ 700): row 1 = the characters (her Clean's count) and Pictures; a character open → row 2 at the top of the scroller =
+  her Raw · her raw folders · Clean · her style folders (the open one lit; her row = Clean); Pictures open → row 2 = the chips. The
+  sub-header: **New folder** on her Raw / Clean, **Delete folder** on an EMPTY folder of hers, each in place of the count.
+- **The window** (`openLibrary`): the same tree and chips; `folder: "outfits"` → Pictures · Clothing, `"backgrounds"` → Backgrounds,
+  `"props"` → Misc, one of her folders → it, any other path → Pictures · All. Her folders are pickable; the None tile, the context line,
+  one click picks, Esc and the scrim as before. The "…" menus, the drag and Add to… stay the page's. `library:ui-golden` (v) pins its
+  three renders anew (the tree changed).
+- **Her character page** (CH1's section, `CharacterFolder.tsx`) shows her **Clean only**: a folder strip over the grid — **All** (her Clean,
+  deep) · each Clean folder (LB4's "…" → Delete folder, empty only) · **New folder** (+, an inline field; any member) — the grid = the
+  chosen one. Raw is never drawn or reachable there (the body's `scope`: the detail's Add to… / Move to list her Clean folders only).
+  Drop / Upload / Add from the Library → the chosen folder (All → clean). Open in the Library → `/library?folder=character:<id>`.
+- **The data** — `supabase/team-2026-11/12-library-flat.sql` (Daniel: "delete all the folders that we already have"; applied by Fable on
+  "apply"): (1) the character-named pictures become RAW links (the 13 in `outfits/elena and valentine` → elena/valentine, the 2 in
+  `props/anna` → Anna Lush; added_by Daniel; on conflict do nothing — written with the path when phase-cc is there, else without it: the
+  same meaning), (2) every picture into its kind's top folder (`props/references` kept), (3) the picture folders' `wardrobe_folders` rows
+  deleted (her rows stay). Rows only — never a file, never a picture.
+
 ## Drag-and-drop upload (LB3)
 "There should be an easy way to upload images … it should be like drag and drop … the whole thing should just be a big drag and drop."
 - The WHOLE page is a drop zone for files: window listeners while `/library` is open (desktop and phone), reacting only to a drag
@@ -204,7 +275,11 @@ the account check, a member, the 503 before the table — the GET's `characters`
 requireActiveUser, driven on an in-memory database — the 400 / 409 words, the rows for the path and under it removed, nothing with
 pictures) ·
 `npm run shell:golden` · `npm run models:page-golden` (the nine tabs) · `npm run characters:ui-golden` (CH1 (l): her folder on the
-Character page through the shared parts — the detail byte for byte the page's).
+Character page through the shared parts — the detail byte for byte the page's; LB5: her Clean only, the strip, never Raw).
+LB5: `library:ui-golden` — the one tree, the views and chips, the window's renders re-pinned, her folders' rows and menus, the detail's
+Where / kind chip / Added by (a seeded team seed), Tag as → the PATCH, the links' paths on the client; `wardrobe:links-golden` E–G — the
+path on a fake database (the move, the 503 before phase-cc, `?character=&path=`), her folders' rows (create / delete rules), the
+migration and the data SQL; `hardening:golden` I / J — the 503 for PathsNotSetUp, a character folder's delete dispatched to its own rule.
 
 ## The scrollbars (LB2)
 The tree and the detail scroll with the app's hairline bar (`src/app/hairline.css`: 6 px, no track). An element rule with

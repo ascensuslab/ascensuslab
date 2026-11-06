@@ -24,6 +24,10 @@
 // LT1 (2026-10-25 — opus5-changes/2026-10-25-lut-toggle/BRIEF.md): a finished swap picture carries its RAW decode (`raw`:
 // the Job's rawImages[k] — jobs.ts rawSwapImages, paired 1:1 with the graded images, else none) and its LbItem carries it
 // with the LUT strength (`raw` / `lut`): the lightbox's "Raw" toggle. Everything else: raw null, the LbItem unchanged.
+// WD1 (2026-11-06 — docs/TEAM.md "Who did it"; Daniel: "it shouldn't be visible immediately, but if you click on it on the
+// lightbox … it should show who added that image"): in TEAM MODE an opened output's last Info row is "By | daniel · 5 Nov" —
+// starterOf (the run's started_by, else the row's own) + team.ts whoRowOf, handed to lightboxItemsOf as `byOf`. Never on a
+// tile, in a section's title or its facts; an individual account's items are exactly as before.
 
 import { isSwapJob, isUpscaleRow, isVideoJob, type Job } from "@/lib/jobs";
 import { readRunParams, isModelRunRow } from "@/lib/models/types";
@@ -34,7 +38,8 @@ import { fmtUsdFlat, fmtUsdTiny } from "@/lib/pricing";
 import { outputDisplayId, runShortId, type DisplayRun } from "@/lib/displayIds";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
 import { posterUrlOf } from "@/lib/poster";
-import type { LbItem, LbRow, LbSource } from "@/components/lightbox/lightboxModel";
+import { withWhoRow, type LbItem, type LbRow, type LbSource } from "@/components/lightbox/lightboxModel";
+import { TEAM_COPY } from "@/lib/team";
 import { studioTargetOf } from "@/components/studio/fromRow";
 import { imageEditNameOf, isImageEditRef } from "@/lib/imageEdit/models";
 import { queuedKeyOf, queuedViewOf, rowRunKeyOf, type QueuedCard, type QueuedView } from "@/components/feed/queuedRuns";
@@ -102,7 +107,17 @@ export const fmtClock = (seconds: number): string => {
 };
 
 // ── the runs the Feed read (workflow_runs: the batch a child belongs to, the workflow's id / slug / name) ──
-export type FeedRunInfo = { parent: string | null; workflowId: string | null; slug: string | null; name: string };
+export type FeedRunInfo = {
+  parent: string | null;
+  workflowId: string | null;
+  slug: string | null;
+  name: string;
+  /** WD1 (2026-11-06): the person who started it (workflow_runs.started_by — phase-by; null = not recorded: before 2026-11-04;
+   *  absent = read before WD1 or without the column) */
+  startedBy?: string | null;
+  /** WD1: when it was started (workflow_runs.created_at) — the By row's day */
+  at?: string | null;
+};
 export type FeedRuns = ReadonlyMap<string, FeedRunInfo>;
 /** child run → its batch (groupRuns' `parents`) */
 export function parentsOf(runs: FeedRuns): RunParents {
@@ -612,11 +627,27 @@ export function lbFactsOf(it: FeedItem, runItems: readonly FeedItem[]): string {
   return `${d} · ${it.name}`;
 }
 
-/** The lightbox's items for the page's walk, each with its facts line (the runs read off `all`, the whole feed). */
-export function lightboxItemsOf(walk: readonly FeedItem[], all: readonly FeedItem[]): LbItem[] {
+/** WD1 (2026-11-06 — docs/TEAM.md "Who did it"): who started an output, and when — the run that made its row (the row's own
+ *  run: a batch child's, else the group's run: the batch), else the row itself (generations.started_by — `rows`, the Feed's
+ *  team-mode read of the rows no run stands for: a Studio carousel's slides, a Playground model run); null = not recorded
+ *  (a run from before 2026-11-04, an MCP direct job). A workflow STEP's generation carries none — its run stands for it. */
+export function starterOf(it: Pick<FeedItem, "job" | "run">, runs: FeedRuns, rows?: ReadonlyMap<string, string>): { by: string; at: string | null } | null {
+  const own = feedRunOf(it.job)?.runId;
+  for (const id of [own, it.run?.id]) {
+    const r = id ? runs.get(id) : undefined;
+    if (r?.startedBy) return { by: r.startedBy, at: r.at ?? null };
+  }
+  const by = it.job.dbId ? rows?.get(it.job.dbId) : undefined;
+  return by ? { by, at: Number.isFinite(it.job.startedAt) && it.job.startedAt > 0 ? new Date(it.job.startedAt).toISOString() : null } : null;
+}
+
+/** The lightbox's items for the page's walk, each with its facts line (the runs read off `all`, the whole feed). WD1: `byOf`
+ *  = the output's "By" value ("daniel · 5 Nov" — team mode only; FeedNext's starterOf + team.ts whoRowOf), its last Info row;
+ *  absent or null = no row (an individual account: the items exactly as before). */
+export function lightboxItemsOf(walk: readonly FeedItem[], all: readonly FeedItem[], byOf?: (it: FeedItem) => string | null): LbItem[] {
   const byRun = new Map<string, FeedItem[]>();
   for (const it of all) if (it.run && it.run.outputs > 1) byRun.set(it.run.id, [...(byRun.get(it.run.id) ?? []), it]);
-  return walk.map((it) => ({ ...lightboxItemOf(it), facts: lbFactsOf(it, (it.run && byRun.get(it.run.id)) || [it]) }));
+  return walk.map((it) => withWhoRow({ ...lightboxItemOf(it), facts: lbFactsOf(it, (it.run && byRun.get(it.run.id)) || [it]) }, TEAM_COPY.by, byOf?.(it)));
 }
 
 /** The lightbox's item for a finished output. */

@@ -26,6 +26,12 @@
 // EX1 (2026-10-25, phase-bp): the four kinds face · body · expressions · extra. An extra REQUIRES a label and never holds
 // a ★ (the writers refuse both: EXTRA_NEEDS_LABEL / EXTRA_NO_DEFAULT); every read goes through readAssetRow (a row still
 // carrying an AR1 sheet role reads as an extra), and extrasApplied is the no-write probe of the role check.
+// WD1 (2026-11-06, phase-cd — docs/TEAM.md "Who did it"): a reference carries who added it (`added_by`, the person — team.ts
+// actorOf at the caller: the assets route's signed-in person, the MCP's token's person). addCharacterAsset stamps it; the two
+// character reads (getCharacterForUser, listCharactersForUser) read it (ASSET_COLS_BY) for her references' lightbox ("Added by |
+// daniel · 5 Nov", team mode only). Before supabase/phase-cd-character-assets-added-by.sql runs: the reads go again without the
+// column (no `added_by` on the assets — the avatar idiom, phase-af) and the insert goes again without the stamp, once, with a
+// server warning — nothing is refused. Every other asset read keeps ASSET_COLS (nothing else shows it).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -63,6 +69,7 @@ export const CHARACTERS_MIGRATION = "run supabase/phase-ab-characters.sql";
 const AVATAR_MIGRATION = "run supabase/phase-af-character-avatar.sql";
 const ASSET_USE_MIGRATION = "run supabase/phase-ar-asset-for-use.sql";
 const AGENCY_MIGRATION = "run supabase/phase-aq-character-agency-names.sql";
+const ADDED_BY_MIGRATION = "run supabase/phase-cd-character-assets-added-by.sql";
 /** relation missing (Postgres / PostgREST), column missing (Postgres / PostgREST) */
 const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
 export const isMissingRelation = (code: string | null | undefined): boolean => MISSING.has(code ?? "");
@@ -74,6 +81,10 @@ const AVATAR_PART = /avatar_url/;
 const AGENCY_PART = /agency_names/;
 /** what phase-ar adds */
 const ASSET_USE_PART = /for_use|\blabel\b/;
+/** what phase-cd adds (WD1): character_assets.added_by — the error names the table and the column (Postgres "column
+ *  character_assets.added_by does not exist" · 'column "added_by" of relation "character_assets"…' · PostgREST "Could not find the
+ *  'added_by' column of 'character_assets'…"); LB3's wardrobe_character_items.added_by is not this */
+const ADDED_BY_PART = /character_assets.{0,40}added_by|added_by.{0,40}character_assets/;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A character or asset id as the routes take it: a UUID (lowercased, as Postgres stores it), else null. */
@@ -86,6 +97,8 @@ export const CHARACTER_COLS =
  *  without them. */
 const CHARACTER_COLS_AVATAR = `${CHARACTER_COLS}, avatar_url, agency_names`;
 export const ASSET_COLS = "id, character_id, role, url, name, width, height, is_default, sort, created_at, for_use, label";
+/** WD1 (phase-cd): + who added it — the character reads and the add's answer only (her references' lightbox) */
+export const ASSET_COLS_BY = `${ASSET_COLS}, added_by`;
 
 /** A database error the routes answer with a 500 (its message is what the user sees). */
 export class CharactersDbError extends Error {}
@@ -97,6 +110,7 @@ export function charactersDbError(error: {
 }): CharactersDbError {
   if (!isMissingRelation(error.code)) return new CharactersDbError(error.message);
   const said = `${error.message} ${error.details ?? ""} ${error.hint ?? ""}`;
+  if (ADDED_BY_PART.test(said)) return new CharactersDbError(ADDED_BY_MIGRATION);
   if (AVATAR_PART.test(said)) return new CharactersDbError(AVATAR_MIGRATION);
   if (AGENCY_PART.test(said)) return new CharactersDbError(AGENCY_MIGRATION);
   if (ASSET_USE_PART.test(said)) return new CharactersDbError(ASSET_USE_MIGRATION);
@@ -106,6 +120,18 @@ export function charactersDbError(error: {
  *  back to the base columns. */
 const avatarMissing = (e: unknown): boolean =>
   e instanceof CharactersDbError && (e.message === AVATAR_MIGRATION || e.message === AGENCY_MIGRATION);
+/** WD1: character_assets.added_by (phase-cd) is not there yet — the reads go again without it */
+const addedByMissing = (e: unknown): boolean => e instanceof CharactersDbError && e.message === ADDED_BY_MIGRATION;
+/** WD1: a read of assets with who added them (ASSET_COLS_BY); before phase-cd, the same read without it */
+async function withAddedBy<T>(read: (cols: string) => Promise<T>): Promise<T> {
+  try {
+    return await read(ASSET_COLS_BY);
+  } catch (e) {
+    if (!addedByMissing(e)) throw e;
+    return read(ASSET_COLS); // before phase-cd: no added_by (no "Added by" shown)
+  }
+}
+let addedByWarned = false;
 
 /** characters/{userId}/{characterId} — refs/ and videos/ live under it (and the wardrobe/ and
  *  backgrounds/ files of characters made before the wardrobe library). */
@@ -230,15 +256,17 @@ export async function getCharacterForUser(
   // errors surface in the same order as before, and it is simply dropped when the character is not
   // the user's.
   const assetsRead = handled(
-    drain<CharacterAsset>((from, to) =>
-      admin
-        .from("character_assets")
-        .select(ASSET_COLS)
-        .eq("character_id", cid)
-        .eq("user_id", userId)
-        .order("sort", { ascending: true })
-        .order("created_at", { ascending: true })
-        .range(from, to),
+    withAddedBy((cols) =>
+      drain<CharacterAsset>((from, to) =>
+        admin
+          .from("character_assets")
+          .select(cols)
+          .eq("character_id", cid)
+          .eq("user_id", userId)
+          .order("sort", { ascending: true })
+          .order("created_at", { ascending: true })
+          .range(from, to) as unknown as Page<CharacterAsset>,
+      ),
     ),
   );
   const read = async (cols: string) => {
@@ -285,14 +313,16 @@ export async function listCharactersForUser(admin: SupabaseClient, userId: strin
   // characters read instead of after it (2026-09-26). Awaited after the characters, so the errors
   // surface in the same order as before; with no characters its result is dropped, as before.
   const assetsRead = handled(
-    drain<CharacterAsset>((from, to) =>
-      admin
-        .from("character_assets")
-        .select(ASSET_COLS)
-        .eq("user_id", userId)
-        .order("sort", { ascending: true })
-        .order("created_at", { ascending: true })
-        .range(from, to),
+    withAddedBy((cols) =>
+      drain<CharacterAsset>((from, to) =>
+        admin
+          .from("character_assets")
+          .select(cols)
+          .eq("user_id", userId)
+          .order("sort", { ascending: true })
+          .order("created_at", { ascending: true })
+          .range(from, to) as unknown as Page<CharacterAsset>,
+      ),
     ),
   );
   const readAll = (cols: string) =>
@@ -550,6 +580,9 @@ export async function addCharacterAsset(
     /** E2: already read (readAssetUse); absent = 'any' / none */
     forUse?: string;
     label?: string | null;
+    /** WD1 (phase-cd): the person who adds it → character_assets.added_by (team.ts actorOf at the caller); absent / null = not
+     *  written */
+    addedBy?: string | null;
   },
   urlError: (url: unknown) => string | null = characterFolderUrlError(userId, input.characterId),
 ): Promise<{ ok: true; asset: CharacterAsset } | Refused> {
@@ -573,16 +606,30 @@ export async function addCharacterAsset(
   const list = (others ?? []) as { id: string; is_default: boolean; sort: number }[];
   const hasDefault = list.some((a) => a.is_default);
   const sort = list.length ? Math.max(...list.map((a) => Number(a.sort) || 0)) + 1 : 0;
-  const insert = (isDefault: boolean) =>
+  // WD1: who adds it (phase-cd) — the stamp and its column in the answer; refused for the column (not applied yet) → the same
+  // insert again without it, once (nothing was written by the refused one)
+  let stamp = typeof input.addedBy === "string" && input.addedBy ? input.addedBy : null;
+  const insertOnce = (isDefault: boolean) =>
     admin
       .from("character_assets")
       .insert({
         character_id: characterId, user_id: userId, role, url, name, width, height, is_default: isDefault, sort,
         ...(input.forUse !== undefined ? { for_use: input.forUse } : {}),
         ...(input.label !== undefined ? { label: input.label } : {}),
+        ...(stamp ? { added_by: stamp } : {}),
       })
-      .select(ASSET_COLS)
+      .select(stamp ? ASSET_COLS_BY : ASSET_COLS)
       .single();
+  const insert = async (isDefault: boolean) => {
+    const res = await insertOnce(isDefault);
+    if (!stamp || !res.error || !isMissingRelation(res.error.code) || !ADDED_BY_PART.test(`${res.error.message} ${res.error.details ?? ""} ${res.error.hint ?? ""}`)) return res;
+    if (!addedByWarned) {
+      addedByWarned = true;
+      console.warn(`characters: character_assets.added_by is missing — ${ADDED_BY_MIGRATION} (the picture is added without who added it)`);
+    }
+    stamp = null;
+    return insertOnce(isDefault);
+  };
 
   // the first asset of a role, or makeDefault, becomes the default — the old one unset first (EX1: never an extra)
   let isDefault = !extra && (makeDefault || !hasDefault);

@@ -33,6 +33,16 @@
 // (canDeleteFolder), else off with its title; a click → the shell's confirm → DELETE /api/wardrobe { folder } → the Library
 // read again (the deleted folder open → Everything). The phone's folder buttons have no menu: while an EMPTY folder is open
 // the page's sub-header line carries a Delete folder button in place of the count ("0 pictures" — the empty line says it).
+// LB5 (2026-11-06 — opus5-changes/2026-11-06-library-flat-lb5/BRIEF.md; docs/LIBRARY.md "Flat (LB5)"): ONE tree for every frame
+// (libraryModel.libraryTree — the window draws it too): "Characters" over each character (her row = her Clean · Raw · her raw
+// folders · Clean · her style folders), then Pictures — the whole Library flat, the kind chips All · Clothing · Backgrounds · Misc
+// over its grid (the phone: in the second row of buttons). `characterFolders` is gone; `page` (the Library page) adds what only it
+// does: the tiles drag onto ANY of her folder rows (linked / moved there), her Raw / Clean rows' "…" → New folder (an inline
+// field under the row), a folder under them "…" → Delete folder (empty only), Add to… in Manage, the phone's New folder / Delete
+// folder buttons. Manage: Rename · Tag as (Pictures — one PATCH per picture whose kind differs) or Move to (her folder: HER
+// folders, one link POST) · Add to… (the page) · Remove / Remove from <name>. `scope` (her character page): the menus list her
+// Clean folders only. An upload lands where the open view says (uploadTargetOf: Pictures → the chip's kind; her folder →
+// "outfits" + ONE link POST at its path).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Dialog";
@@ -45,52 +55,54 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploadFile } from "@/lib/uploadClient";
 import {
   LIBRARY_KEY,
+  LIBRARY_TOP,
+  WARDROBE_KINDS,
   addWardrobeItem,
   canDeleteFolder,
   createLibraryFolder,
   deleteLibraryFolder,
   fetchLibrary,
-  isFixedFolder,
   kindOfFolder,
   librarySlug,
   linkWardrobeItems,
   moveWardrobeItem,
   normalizeFolder,
+  readCharacterFolder,
   removeWardrobeItem,
   wardrobeScope,
   type WardrobeFolderRow,
   type WardrobeItem,
   type WardrobeItemLinks,
+  type WardrobeKind,
 } from "@/lib/wardrobe";
 import {
+  KIND_CHIPS,
   LIB_COPY,
   addToRow,
   characterIdOf,
-  characterPictures,
-  folderLabel,
-  folderPictures,
+  folderChoices,
   headingOf,
   isCurrent,
   isLinked,
+  kindWord,
   libraryTree,
+  linkPathWords,
   manageLive,
-  newFolderPath,
-  openFolderOf,
-  pageFolderWords,
-  pageHeadingOf,
+  newCharacterFolderPath,
+  openCharacterOf,
+  openViewOf,
   pageManageLive,
-  pageMoveTree,
-  pageNewFolderPath,
-  pagePhoneParts,
-  pageTree,
-  pageUploadCaptionOf,
-  pageUploadFolderOf,
-  phoneFolderParts,
+  phoneSubParts,
   searchPictures,
+  toRetag,
   uploadCaptionOf,
-  uploadFolderOf,
+  uploadTargetOf,
+  viewPictures,
+  viewWords,
+  type FolderChoice,
   type LibCharacter,
   type LibFolder,
+  type LibView,
 } from "./libraryModel";
 
 export const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(" ");
@@ -174,11 +186,12 @@ export const LIB_DRAG_TYPE = "text/x-wardrobe-items";
 export type UploadEntry = { file: File; preview: string };
 /** LB3: the upload's work, the Upload tile's and a drop's alike: each picture's size (read from its preview), the presign
  *  upload with the Library's scope for the folder's kind, POST /api/wardrobe (last in `folder`) — three at a time; then, for
- *  a character's folder (`characterId`), ONE link POST for the pictures added. Never throws: → the pictures added (in the
- *  batch's order), the failures in words ("name: why"), the link's error (null = linked, or nothing to link). */
+ *  a character's folder (`characterId`), ONE link POST for the pictures added (LB5: at `path` — her Raw, Clean or a folder of
+ *  hers; absent = the route's default, "raw"). Never throws: → the pictures added (in the batch's order), the failures in words
+ *  ("name: why"), the link's error (null = linked, or nothing to link). */
 export async function uploadPictures<E extends UploadEntry>(
   batch: readonly E[],
-  into: { folder: string; characterId: string | null },
+  into: { folder: string; characterId: string | null; path?: string | null },
   onEach?: (e: E) => void,
 ): Promise<{ added: WardrobeItem[]; failed: string[]; linkError: string | null }> {
   const kind = kindOfFolder(into.folder);
@@ -203,6 +216,7 @@ export async function uploadPictures<E extends UploadEntry>(
         added.map((it) => it.id),
         into.characterId,
         true,
+        into.path ?? undefined,
       );
     } catch (err) {
       linkError = errText(err);
@@ -211,17 +225,17 @@ export async function uploadPictures<E extends UploadEntry>(
   return { added, failed, linkError };
 }
 
-/** The data a golden starts from instead of the first read (the window's `characters` are names; the page's golden also
- *  gives `roster` — the characters with their default outfits). */
+/** The data a golden starts from instead of the first read (the window's `characters` are names; the goldens also give
+ *  `roster` — the characters with their ids and default outfits: the tree's character rows need the ids). */
 export type LibraryPreload = { items: WardrobeItem[]; folders: WardrobeFolderRow[]; characters: string[]; roster?: LibCharacter[] };
 
 const rosterOf = (cs: readonly CharacterWithAssets[]): LibCharacter[] =>
   cs.map((c) => ({ id: c.id, name: c.name, default_outfit_id: c.default_outfit_id ?? null }));
 
-/** The Library's data: every picture + the folders that exist without pictures, read once and again after a change; the
- *  characters (their names order the tree; the page also reads their default outfits — LB1). LB3: `rosterReady` (the
- *  characters read once — a character's folder in the URL waits for it), `patchLinks` (a link write's answer → the
- *  pictures' `characters`, no read again). */
+/** The Library's data: every picture + the folders that exist without pictures (LB5: her folders' rows among them), read once and
+ *  again after a change; the characters (their order orders the tree; the page also reads their default outfits — LB1). LB3:
+ *  `rosterReady` (the characters read once — a character's folder in the URL waits for it), `patchLinks` (a link write's answer →
+ *  the pictures' `characters` and LB5's `paths`, no read again). */
 export function useLibraryData(preload?: LibraryPreload) {
   const [data, setData] = useState<{ items: WardrobeItem[]; folders: WardrobeFolderRow[] } | null>(
     preload ? { items: preload.items, folders: preload.folders } : null,
@@ -250,10 +264,20 @@ export function useLibraryData(preload?: LibraryPreload) {
       .catch(() => {})
       .finally(() => setRosterReady(true));
   }, []);
-  /** LB3: a link write's answer → those pictures' `characters` (the list is not read again) */
+  /** LB3: a link write's answer → those pictures' `characters` (LB5: and `paths`) — the list is not read again */
   const patchLinks = useCallback((links: readonly WardrobeItemLinks[]) => {
-    const next = new Map(links.map((l) => [l.id, l.characters]));
-    setData((d) => (d ? { ...d, items: d.items.map((it) => (next.has(it.id) ? { ...it, characters: [...(next.get(it.id) ?? [])] } : it)) } : d));
+    const next = new Map(links.map((l) => [l.id, l]));
+    setData((d) =>
+      d
+        ? {
+            ...d,
+            items: d.items.map((it) => {
+              const l = next.get(it.id);
+              return l ? { ...it, characters: [...l.characters], paths: { ...(l.paths ?? Object.fromEntries(l.characters.map((c) => [c, it.paths?.[c] ?? "raw"]))) } } : it;
+            }),
+          }
+        : d,
+    );
   }, []);
   useEffect(() => {
     queueMicrotask(() => void refresh());
@@ -264,16 +288,26 @@ export function useLibraryData(preload?: LibraryPreload) {
 
 type Up = { total: number; done: number; previews: { uid: number; url: string }[] };
 
-/** The page's folder and search, kept in its URL: `go` writes the parts given (a folder pushes; the search alone rewrites). */
-export type LibraryNav = { folder: string | null; q: string; go: (next: { folder?: string | null; q?: string }) => void };
+/** The page's view and search, kept in its URL: `go` writes the parts given (a folder pushes; the chip or the search alone
+ *  rewrites). LB5: `kind` = the Pictures chip (null = All). */
+export type LibraryNav = {
+  folder: string | null;
+  kind?: WardrobeKind | null;
+  q: string;
+  go: (next: { folder?: string | null; kind?: WardrobeKind | null; q?: string }) => void;
+};
 
 export type LibraryData = ReturnType<typeof useLibraryData>;
+
+/** LB5: the menus of Manage's sub-header (one open at a time): Tag as (Pictures), Move to (her folder: her folders), Add to… (the
+ *  page: every character's folders). */
+export type BodyMenu = "tag" | "move" | "add" | null;
 
 export type LibraryBodyOptions = {
   phone: boolean;
   /** the data (useLibraryData — the frame reads it first: the page's ★ chips need the characters) */
   lib: LibraryData;
-  /** the window: the folder to open in (absent or unknown → the current pick's folder, else "outfits") */
+  /** the window: the folder to open in (openViewOf: "outfits" → Pictures · Clothing, … ; absent → Pictures · All) */
   want?: string;
   /** the ringed picture: an item's id or URL; null = None is the current pick; absent = nothing */
   current?: string | null;
@@ -281,60 +315,52 @@ export type LibraryBodyOptions = {
   none: boolean;
   /** a click on a picture (or None — null) outside Manage: the window picks and closes, the page opens the detail */
   onTile: (it: WardrobeItem | null) => void;
-  /** Esc after the body's own layers (a rename, the Move-to menu, a new-folder field): true = it closed something */
+  /** Esc after the body's own layers (a rename, a menu, a new-folder field): true = it closed something */
   onEscape: () => boolean;
   /** take every Esc (the window: the page under it never sees one); false = only one that closed something */
   grabEsc: boolean;
   /** after the Library changed here (an upload, a move, a rename, a removal, a new folder) */
   onChange?: () => void;
-  /** the page: the folder and the search from its URL (absent = the window's own state) */
+  /** the page: the view and the search from its URL (absent = the window's own state) */
   nav?: LibraryNav;
   /** the page: a tile's chip ("★ Elena"), null = none */
   chipOf?: (it: WardrobeItem) => string | null;
   /** the current pick's tick (default true; the page rings its open picture without one) */
   tick?: boolean;
-  /** LB3 — the page: the characters' folders first, then Everything (pageTree), and the links' parts (see the header).
-   *  Absent = the window's tree and parts, exactly as before. */
-  characterFolders?: boolean;
-  /** LB3 (the golden): Manage on at first with these pictures selected, the Add to… menu open; LB4: this folder row's menu open */
-  start?: { manage?: boolean; sel?: readonly string[]; addOpen?: boolean; folderMenu?: string };
+  /** LB5 — the Library page's own parts (see the header). Absent = the window's (and her character page's section). */
+  page?: boolean;
+  /** LB5 — her character page: the folder menus (Move to, Add to…) list her Clean folders only (Raw is never reachable there) */
+  scope?: { character: string; root: "clean" };
+  /** the goldens: Manage on at first with these pictures selected and a menu open (LB3's addOpen = the Add to… menu); LB4: this
+   *  folder row's "…" menu open; LB5: the New folder field open under this folder of hers */
+  start?: { manage?: boolean; sel?: readonly string[]; addOpen?: boolean; menu?: BodyMenu; folderMenu?: string; newFolder?: string };
   /** CH1: a character's empty folder's line (the Character page's section says its own); absent = LIB_COPY.nothingLinked */
   emptyLinked?: string;
 };
 
 export function useLibraryBody(o: LibraryBodyOptions) {
-  const { phone, lib, want, current, none, nav, chipOf, tick = true } = o;
-  const { data, chars, refresh, roster, rosterReady } = lib;
+  const { phone, lib, want, current, none, nav, chipOf, tick = true, page = false, scope } = o;
+  const { data, refresh, roster, rosterReady } = lib;
   const items = useMemo(() => data?.items ?? [], [data]);
-  const tree = useMemo(() => libraryTree(items, data?.folders ?? [], chars), [items, data, chars]);
-  // LB3: the page's tree (null = the window's)
-  const view = useMemo(() => (o.characterFolders ? pageTree(items, data?.folders ?? [], roster) : null), [o.characterFolders, items, data, roster]);
-  const known = (p: string): boolean =>
-    view
-      ? view.folders.some((f) => f.path === p) || view.characters.some((f) => f.path === p) || (!rosterReady && characterIdOf(p) !== null)
-      : tree.some((f) => f.path === p);
-  // the open folder: null = Everything; undefined = not chosen yet (the first read decides — openFolderOf). The page's comes
-  // from its URL: a folder the tree does not have (once read) is Everything.
-  const [chosen, setChosen] = useState<string | null | undefined>(undefined);
+  const rows = useMemo(() => data?.folders ?? [], [data]);
+  // LB5: ONE tree (the page's and the window's)
+  const tree = useMemo(() => libraryTree(items, rows, roster), [items, rows, roster]);
+  const known = (p: string): boolean => tree.characters.some((f) => f.path === p) || (!rosterReady && characterIdOf(p) !== null);
+  // the window's own view (undefined = not chosen yet: `want` decides); the page's comes from its URL. A character's folder the
+  // tree does not have (once read) is Pictures.
+  const [chosen, setChosen] = useState<LibView | undefined>(undefined);
   const [qState, setQState] = useState("");
-  const folder = nav
-    ? nav.folder !== null && data && !known(nav.folder)
-      ? null
-      : nav.folder
-    : chosen === undefined
-      ? data
-        ? openFolderOf(tree, items, want, current)
-        : null
-      : chosen;
+  const asked: LibView = nav ? { folder: nav.folder, kind: nav.kind ?? null } : (chosen ?? openViewOf(want));
+  const view: LibView = asked.folder !== null && data && !known(asked.folder) ? { folder: null, kind: asked.kind } : asked;
+  const folder = view.folder;
   const q = nav ? nav.q : qState;
   const setQ = (v: string) => (nav ? nav.go({ q: v }) : setQState(v));
   const [manage, setManage] = useState(!!o.start?.manage);
   const [sel, setSel] = useState<ReadonlySet<string>>(() => new Set(o.start?.sel ?? []));
   const [renaming, setRenaming] = useState<{ id: string; draft: string } | null>(null);
-  const [moveOpen, setMoveOpen] = useState(false);
-  // LB3: Manage's Add to… menu (the page)
-  const [addOpen, setAddOpen] = useState(!!o.start?.addOpen);
-  const [newFolder, setNewFolder] = useState<string | null>(null);
+  const [menu, setMenu] = useState<BodyMenu>(o.start?.menu ?? (o.start?.addOpen ? "add" : null));
+  // LB5: the New folder field, under one of her folders (its path) — the draft typed
+  const [newFolder, setNewFolder] = useState<{ parent: string; draft: string } | null>(() => (o.start?.newFolder ? { parent: o.start.newFolder, draft: "" } : null));
   const [up, setUp] = useState<Up | null>(null);
   const [busy, setBusy] = useState(false);
   // LB3: the character row a tile is dragged over (its path)
@@ -342,51 +368,61 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   // LB4: the folder row whose "…" menu is open (the page), and where it sits (fixed, at the "…"; absent = not measured)
   const [folderMenu, setFolderMenu] = useState<{ path: string; at?: MenuAt } | null>(() => (o.start?.folderMenu ? { path: o.start.folderMenu } : null));
   const dragIds = useRef<string[]>([]);
+  // LB5: the New folder field's draft, synchronously — Enter saves, and the blur that follows (the field unmounting) must not save
+  // it again
+  const newFolderNow = useRef<{ parent: string; draft: string } | null>(o.start?.newFolder ? { parent: o.start.newFolder, draft: "" } : null);
   const fileRef = useRef<HTMLInputElement>(null);
   const uid = useRef(0);
-  const state = useRef({ renaming, moveOpen, addOpen, newFolder, folderMenu: !!folderMenu });
+  const state = useRef({ renaming, menu, newFolder, folderMenu: !!folderMenu });
   const esc = useRef({ onEscape: o.onEscape, grab: o.grabEsc });
   useEffect(() => {
-    state.current = { renaming, moveOpen, addOpen, newFolder, folderMenu: !!folderMenu };
+    state.current = { renaming, menu, newFolder, folderMenu: !!folderMenu };
     esc.current = { onEscape: o.onEscape, grab: o.grabEsc };
   });
 
   const searching = q.trim().length > 0;
-  // LB3: the open character's folder (the page), and one in the URL whose character is not read yet
-  const charFolder = view ? (roster.find((c) => !!c.id && characterIdOf(folder) === c.id) ?? null) : null;
-  const pendingChar = !!view && !charFolder && characterIdOf(folder) !== null;
+  // the open character's folder (her, the link path it shows), and one in the URL whose character is not read yet
+  const open = openCharacterOf(folder, roster);
+  const charFolder = open?.c ?? null;
+  const pendingChar = !open && characterIdOf(folder) !== null;
   const shown = useMemo(() => {
-    if (charFolder) {
-      const mine = characterPictures(items, charFolder);
-      return searchPictures(mine, q) ?? mine; // a search in her folder searches within it
-    }
     if (pendingChar) return [];
-    return searchPictures(items, q) ?? folderPictures(items, folder);
-  }, [items, q, folder, charFolder, pendingChar]);
-  const heading = view ? pageHeadingOf(folder, q, roster) : headingOf(folder, q);
+    const base = viewPictures(items, view, roster);
+    return searchPictures(base, q) ?? base; // the search works inside the open view (a chip, her folder)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, q, view.folder, view.kind, roster, pendingChar]);
+  const heading = headingOf(view, q, roster);
   const live = manageLive(sel.size);
   const selItems = items.filter((x) => sel.has(x.id));
   const pageLive = pageManageLive(selItems, charFolder);
   const showNone = none && !manage && !searching;
   const empty = shown.length === 0;
+  /** Add to…'s folders (every character's — her character page: her Clean ones) and Move to's (the open character's own) */
+  const choices = useMemo(() => folderChoices(items, rows, roster, scope), [items, rows, roster, scope]);
+  const herChoices = useMemo(() => {
+    const c = openCharacterOf(folder, roster)?.c;
+    return c ? folderChoices(items, rows, [c], scope) : [];
+  }, [items, rows, roster, folder, scope]);
 
-  // Esc (capture: the page under the window never sees it): a rename, the Move-to menu, a new-folder field first, then the
-  // frame's own (the window closes; the page closes its detail)
+  // Esc (capture: the page under the window never sees it): a rename, a menu, a new-folder field first, then the frame's own
+  // (the window closes; the page closes its detail)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (document.querySelector(".rs-modal-ov")) return; // a confirm owns its Esc
       const s = state.current;
-      const own = !!s.renaming || s.moveOpen || s.addOpen || s.folderMenu || s.newFolder !== null;
+      const own = !!s.renaming || !!s.menu || s.folderMenu || s.newFolder !== null;
       if (own || esc.current.grab) {
         e.preventDefault();
         e.stopPropagation();
       }
       if (s.renaming) setRenaming(null);
-      else if (s.moveOpen) setMoveOpen(false);
-      else if (s.addOpen) setAddOpen(false);
+      else if (s.menu) setMenu(null);
       else if (s.folderMenu) setFolderMenu(null);
-      else if (s.newFolder !== null) setNewFolder(null);
+      else if (s.newFolder !== null) {
+        newFolderNow.current = null;
+        setNewFolder(null);
+      }
       else if (esc.current.onEscape()) {
         e.preventDefault();
         e.stopPropagation();
@@ -402,15 +438,20 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   };
 
   const openFolder = (path: string | null) => {
-    // CHANGES §7 "Behaviour": opening a folder clears the search
-    if (nav) nav.go({ folder: path, q: "" });
+    // CHANGES §7 "Behaviour": opening a folder clears the search (LB5: Pictures opens with All)
+    if (nav) nav.go({ folder: path, kind: null, q: "" });
     else {
-      setChosen(path);
+      setChosen({ folder: path, kind: null });
       setQState("");
     }
-    setMoveOpen(false);
-    setAddOpen(false);
+    setMenu(null);
     setFolderMenu(null);
+  };
+  /** LB5: a kind chip over Pictures — rewrites in place (the search stays) */
+  const setKind = (kind: WardrobeKind | null) => {
+    if (nav) nav.go({ kind });
+    else setChosen({ folder: null, kind });
+    setMenu(null);
   };
 
   const pick = (it: WardrobeItem | null) => {
@@ -430,38 +471,28 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     setManage((m) => !m);
     setSel(new Set()); // Manage and Done both clear the selection
     setRenaming(null);
-    setMoveOpen(false);
-    setAddOpen(false);
+    setMenu(null);
   };
 
-  // ── writes (the old wardrobe finder's logic, kept) ──
-  /** Upload pictures into the open folder (the Upload tile, the file dialog; LB3: the page's drop zone too) — pictures only
-   *  (the rest skipped, one toast); LB3, the page: Everything / a character's folder → "outfits", in her folder then linked
-   *  to her (uploadPictures). The list is read once at the end. */
+  // ── writes ──
+  /** Upload pictures where the open view says (the Upload tile, the file dialog; LB3: a drop too) — pictures only (the rest
+   *  skipped, one toast); LB5: Pictures → the chip's kind's top ("outfits" for All), her folder → "outfits" + ONE link POST at
+   *  its path (uploadTargetOf). The list is read once at the end. */
   async function addFiles(files: File[]) {
     const pics = files.filter((f) => f.type.startsWith("image/"));
     if (pics.length < files.length) toast({ title: LIB_COPY.picturesOnly, detail: `${files.length - pics.length} skipped` });
     if (!pics.length) return;
-    const into = view ? pageUploadFolderOf(folder) : uploadFolderOf(folder);
-    const linkTo = charFolder;
-    if (nav) {
-      // the new pictures land in the folder: show it (the page: one URL write). LB3: the page's Everything and a
-      // character's folder show them where they are — only the search is cleared
-      const toInto = !view && folder === null;
-      if (searching || toInto) nav.go({ ...(toInto ? { folder: into } : {}), ...(searching ? { q: "" } : {}) });
-    } else {
-      if (searching) setQState(""); // the new pictures land in the folder: show it
-      if (chosen === undefined || chosen === null) setChosen(into);
-    }
+    const into = uploadTargetOf(view);
+    // the new pictures land in the open view: only the search is cleared (the window keeps its view)
+    if (searching) setQ("");
+    if (!nav && chosen === undefined) setChosen(view);
     const batch = pics.map((file) => ({ file, uid: ++uid.current, preview: URL.createObjectURL(file) }));
     setUp((u) => ({
       total: (u?.total ?? 0) + batch.length,
       done: u?.done ?? 0,
       previews: [...(u?.previews ?? []), ...batch.map((b) => ({ uid: b.uid, url: b.preview }))],
     }));
-    const out = await uploadPictures(batch, { folder: into, characterId: linkTo?.id ?? null }, ({ uid: id }) =>
-      setUp((u) => (u ? { ...u, done: u.done + 1, previews: u.previews.filter((p) => p.uid !== id) } : u)),
-    );
+    const out = await uploadPictures(batch, into, ({ uid: id }) => setUp((u) => (u ? { ...u, done: u.done + 1, previews: u.previews.filter((p) => p.uid !== id) } : u)));
     await changed();
     setUp((u) => (u && u.done >= u.total ? null : u));
     for (const b of batch) URL.revokeObjectURL(b.preview);
@@ -469,10 +500,11 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     if (out.linkError) toast({ title: LIB_COPY.linkFailed, detail: out.linkError });
   }
 
-  /** LB3: link (`on`) or unlink pictures and a character — POST /api/wardrobe/links; the answer patches the pictures' links
-   *  (no read again). Unlinking sends only the pictures linked to her (a default outfit alone has no link). → the ids
-   *  written, or null (nothing to write, or the write failed — a toast in words: the 503's "not set up yet" among them). */
-  async function linkIds(pick: readonly string[], c: LibCharacter, on: boolean): Promise<string[] | null> {
+  /** LB3: link (`on`) or unlink pictures and a character — POST /api/wardrobe/links; the answer patches the pictures' links (no
+   *  read again). LB5: `path` = the folder of hers (a link elsewhere of hers MOVES there; absent = her Raw — the route's default).
+   *  Unlinking sends only the pictures linked to her (a default outfit alone has no link). → the ids written, or null (nothing to
+   *  write, or the write failed — a toast in words: the 503s' "not set up yet" among them). */
+  async function linkIds(pick: readonly string[], c: LibCharacter, on: boolean, path?: string): Promise<string[] | null> {
     const ids = [...new Set(pick)].filter((id) => {
       const it = items.find((x) => x.id === id);
       return !!it && (on || isLinked(it, c));
@@ -480,8 +512,9 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     if (!ids.length || !c.id) return null;
     setBusy(true);
     try {
-      lib.patchLinks(await linkWardrobeItems(ids, c.id, on));
-      toast({ kind: "ok", title: on ? LIB_COPY.linkedTo(ids.length, c.name) : LIB_COPY.unlinkedFrom(ids.length, c.name) });
+      lib.patchLinks(await linkWardrobeItems(ids, c.id, on, path));
+      const where = on && path ? [c.name, ...linkPathWords(path)].join(" · ") : c.name;
+      toast({ kind: "ok", title: on ? LIB_COPY.linkedTo(ids.length, where) : LIB_COPY.unlinkedFrom(ids.length, c.name) });
       return ids;
     } catch (e) {
       toast({ title: LIB_COPY.linkFailed, detail: errText(e) });
@@ -491,26 +524,37 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     }
   }
 
-  /** LB3: Manage's "Remove from <name>" in her folder — the selection's links to her go (the pictures stay in Everything). */
+  /** LB3: Manage's "Remove from <name>" in her folder — the selection's links to her go (the pictures stay in Pictures). */
   async function unlinkSel() {
     if (!charFolder) return;
     const gone = await linkIds([...sel], charFolder, false);
     if (gone) setSel((s) => new Set([...s].filter((x) => !gone.includes(x))));
   }
 
-  /** LB3: a tile's drag (the page, desktop): the picture — or the whole selection when it is part of it — onto a character's
-   *  row links them to her. */
+  /** LB5 — Add to… / Move to: a folder of hers chosen for these pictures (addToRow: the ticked one unlinks, another one links them
+   *  all there — a link elsewhere of hers moves). */
+  function chooseFolder(pick: readonly string[], ch: FolderChoice) {
+    const c = roster.find((x) => x.id === ch.character);
+    if (!c) return;
+    const its = items.filter((x) => pick.includes(x.id));
+    const r = addToRow(its, c, ch.path);
+    if (r.locked) return;
+    void linkIds(pick, c, r.link, ch.path);
+  }
+
+  /** LB3: a tile's drag (the page, desktop): the picture — or the whole selection when it is part of it — onto one of her folder
+   *  rows links them there (LB5: or moves them there). */
   const dragTile = (id: string, e: DragEvent<HTMLElement>) => {
     const ids = manage && sel.has(id) ? [...sel] : [id];
     dragIds.current = ids;
     e.dataTransfer.setData(LIB_DRAG_TYPE, ids.join("\n"));
     e.dataTransfer.effectAllowed = "copy";
   };
-  const dragTiles = !!view && !phone;
-  /** LB3: a character's row as a drop target for dragged tiles (a hover state while one is over it) */
+  const dragTiles = page && !phone;
+  /** LB3: a character's folder row as a drop target for dragged tiles (a hover state while one is over it); LB5: any of hers */
   const dropOn = (f: LibFolder): TreeRowDrop | undefined => {
     const c = f.character ? roster.find((x) => x.id === f.character) : undefined;
-    if (!c || phone) return undefined;
+    if (!c || !dragTiles) return undefined;
     const ours = (e: DragEvent) => Array.from(e.dataTransfer.types).includes(LIB_DRAG_TYPE);
     return {
       onDragOver: (e) => {
@@ -525,7 +569,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
         e.preventDefault();
         setOver(null);
         const raw = e.dataTransfer.getData(LIB_DRAG_TYPE);
-        void linkIds(raw ? raw.split("\n").filter(Boolean) : dragIds.current, c, true);
+        void linkIds(raw ? raw.split("\n").filter(Boolean) : dragIds.current, c, true, f.link ?? "clean");
       },
     };
   };
@@ -553,7 +597,8 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     await renameItem(r.id, r.draft);
   }
 
-  /** Move pictures into a folder (ONE folder per picture: Move to moves it); the ones already there are left alone. */
+  /** Move pictures into a folder path (a row update each); the ones already there are left alone. LB5: the page uses it for
+   *  Tag as (tagIds) — a kind's top folder; the kind follows (updateWardrobeItem). */
   async function moveIds(pick: readonly string[], path: string) {
     const ids = pick.filter((id) => {
       const it = items.find((x) => x.id === id);
@@ -564,19 +609,20 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     const failed: string[] = [];
     await parallel(ids, 3, async (id) => {
       try {
-        await moveWardrobeItem(id, { folder: path }); // ONE folder per picture: Move to moves it
+        await moveWardrobeItem(id, { folder: path }); // ONE folder per picture
       } catch (e) {
         failed.push(errText(e));
       }
     });
     await changed();
     setBusy(false);
-    if (failed.length) toast({ title: "Some pictures could not be moved", detail: failed[0] });
+    if (failed.length) toast({ title: LIB_COPY.tagFailed, detail: failed[0] });
   }
 
-  async function moveTo(path: string) {
-    setMoveOpen(false);
-    await moveIds([...sel], path);
+  /** LB5 — Tag as: the pictures whose kind is not `kind` → PATCH { folder: LIBRARY_TOP[kind] } each (the kind follows the folder) */
+  async function tagIds(pick: readonly string[], kind: WardrobeKind) {
+    setMenu(null);
+    await moveIds(toRetag(items.filter((x) => pick.includes(x.id)), kind), LIBRARY_TOP[kind]);
   }
 
   /** Remove pictures from the Library after the confirm (the rows only: the files stay in storage) → the ids removed. */
@@ -610,20 +656,38 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     return gone;
   }
 
-  async function saveNewFolder() {
-    const draft = newFolder;
-    setNewFolder(null);
-    if (draft === null) return;
-    const path = view ? pageNewFolderPath(folder, draft) : newFolderPath(folder, draft);
-    if (!path) return;
+  /** LB5: make a folder of hers under `parent` (her Raw / Clean, or a folder of hers) — a wardrobe_folders row
+   *  "character:<id>/clean/<name>" — then the Library read again and the new folder opened (`openIt`). → its path, or null. */
+  async function makeFolder(parent: string, name: string, openIt = true): Promise<string | null> {
+    const path = newCharacterFolderPath(parent, name);
+    if (!path) return null;
+    setBusy(true);
     try {
       await createLibraryFolder(path);
       await changed();
-      openFolder(path);
+      if (openIt) openFolder(path);
+      return path;
     } catch (e) {
-      toast({ title: "The folder could not be made", detail: errText(e) });
+      toast({ title: LIB_COPY.folderMakeFailed, detail: errText(e) });
+      return null;
+    } finally {
+      setBusy(false);
     }
   }
+  const setNewFolderDraft = (v: { parent: string; draft: string } | null) => {
+    newFolderNow.current = v;
+    setNewFolder(v);
+  };
+  async function saveNewFolder() {
+    const nf = newFolderNow.current;
+    setNewFolderDraft(null);
+    if (nf && nf.draft.trim()) await makeFolder(nf.parent, nf.draft);
+  }
+  /** LB5: the New folder field under one of her folders (the page's "…" → New folder; the phone's button) */
+  const startNewFolder = (parent: string) => {
+    setFolderMenu(null);
+    setNewFolderDraft({ parent, draft: "" });
+  };
 
   /** LB4: a folder row's "…" (the page): its menu opens at the "…" — under it, or over it near the window's foot — and a second
    *  click closes it. */
@@ -634,9 +698,10 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     setFolderMenu({ path, at: r.bottom + 60 <= window.innerHeight ? { top: r.bottom + 4, right } : { top: "auto", bottom: window.innerHeight - r.top + 4, right } });
   };
 
-  /** LB4: delete an EMPTY folder after the shell's confirm — DELETE /api/wardrobe { folder } (its wardrobe_folders rows and
-   *  those under it; never a picture), then the Library read again; the open folder (or one under it) gone → Everything
-   *  opens. A refusal (400 / 409 — a picture landed in it meanwhile) toasts the route's words and reads the Library again. */
+  /** LB4: delete an EMPTY folder after the shell's confirm — DELETE /api/wardrobe { folder } (LB5: a folder of hers — its
+   *  wardrobe_folders rows and those under it; never a picture, never a link), then the Library read again; the open folder (or
+   *  one under it) gone → its parent opens (her Raw / Clean). A refusal (400 / 409 — a picture landed in it meanwhile) toasts the
+   *  route's words and reads the Library again. */
   async function deleteFolderAt(f: { path: string; label: string }) {
     setFolderMenu(null);
     if (!data || !canDeleteFolder(f.path, items)) return;
@@ -653,7 +718,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     try {
       await deleteLibraryFolder(f.path);
       await changed();
-      if (wasOpen) openFolder(null);
+      if (wasOpen) openFolder(f.path.slice(0, f.path.lastIndexOf("/")) || null);
       toast({ kind: "ok", title: LIB_COPY.folderDeleted1(f.label) });
     } catch (e) {
       toast({ title: LIB_COPY.folderDeleteFailed, detail: errText(e) });
@@ -662,8 +727,12 @@ export function useLibraryBody(o: LibraryBodyOptions) {
       setBusy(false);
     }
   }
-  // LB4, the phone page: the open folder is empty and may go (its buttons have no menu — the sub-header carries the button)
-  const phoneDelete = !!view && phone && !!data && !searching && !!folder && canDeleteFolder(folder, items);
+  const canDelete = (path: string) => !!data && canDeleteFolder(path, items);
+  // LB4 / LB5, the phone page (its buttons have no menu — the sub-header carries the button): an EMPTY folder of hers open →
+  // Delete folder; her Raw / Clean open (her row = her Clean) → New folder
+  const openRow = folder ? tree.characters.find((f) => f.path === folder) : undefined;
+  const phoneDelete = page && phone && !searching && !!openRow && openRow.role === "sub" && canDelete(openRow.path);
+  const phoneNew = page && phone && !searching && !!openRow && openRow.role !== "sub";
 
   const onFiles = (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -795,13 +864,33 @@ export function useLibraryBody(o: LibraryBodyOptions) {
           {Ic.plus(20, 1.8)}
           <span className="w">{up ? LIB_COPY.uploading(up.done, up.total) : LIB_COPY.upload}</span>
         </span>
-        <span className="cap faint">{view ? pageUploadCaptionOf(folder, roster) : uploadCaptionOf(folder)}</span>
+        <span className="cap faint">{uploadCaptionOf(view, roster)}</span>
       </button>
     </div>
   );
 
+  /** LB5: the kind chips over Pictures — All · Clothing · Backgrounds · Misc (the open one lit); `phone` = the second row's buttons */
+  const kindChips = (asButtons: boolean) =>
+    KIND_CHIPS.map((k) => {
+      const on = view.kind === k;
+      return asButtons ? (
+        <button key={k ?? "all"} type="button" className={cls("lib-fbtn", on && "on")} aria-pressed={on} data-kind={k ?? ""} onClick={() => setKind(k)}>
+          <span className="n">{kindWord(k)}</span>
+        </button>
+      ) : (
+        <button key={k ?? "all"} type="button" className={cls("lib-chip", on && "on")} aria-pressed={on} data-kind={k ?? ""} onClick={() => setKind(k)}>
+          {kindWord(k)}
+        </button>
+      );
+    });
+
   const grid = (
     <div className="lib-gridwrap" data-testid="library-grid">
+      {!phone && folder === null && (
+        <div className="lib-chips" role="group" aria-label={LIB_COPY.kinds}>
+          {kindChips(false)}
+        </div>
+      )}
       <div className="lib-grid">
         {noneTile}
         {tiles}
@@ -814,21 +903,54 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     </div>
   );
 
-  // LB3: the page's Move to lists Everything (= "outfits") and its children; Manage's Add to… shares the menu's place
-  const moveTree = view ? pageMoveTree(view, items) : tree;
-  const moveMenu = moveOpen ? (
-    <FolderMenu tree={moveTree} onPick={(path) => void moveTo(path)} onClose={() => setMoveOpen(false)} />
-  ) : addOpen && view ? (
-    <CharacterMenu
-      roster={roster}
-      rowOf={(c) => addToRow(selItems, c)}
-      onPick={(c, link) => {
-        setAddOpen(false);
-        void linkIds([...sel], c, link);
-      }}
-      onClose={() => setAddOpen(false)}
-    />
-  ) : null;
+  // the sub-header's menus (one at a time): Tag as (Pictures), Move to (her folders), Add to… (every character's folders)
+  const selKind = selItems.length && selItems.every((it) => it.kind === selItems[0].kind) ? selItems[0].kind : null;
+  const moveMenu =
+    menu === "tag" ? (
+      <KindMenu current={selKind} onPick={(k) => void tagIds([...sel], k)} onClose={() => setMenu(null)} />
+    ) : menu === "move" && charFolder ? (
+      <ChoiceMenu
+        label={LIB_COPY.moveTo}
+        choices={herChoices}
+        short
+        rowOf={(ch) => addToRow(selItems, charFolder, ch.path)}
+        onPick={(ch) => {
+          setMenu(null);
+          const r = addToRow(selItems, charFolder, ch.path);
+          if (!r.on) void linkIds([...sel], charFolder, true, ch.path); // Move to never unlinks
+        }}
+        onClose={() => setMenu(null)}
+      />
+    ) : menu === "add" && page ? (
+      <ChoiceMenu
+        label={LIB_COPY.addTo}
+        choices={choices}
+        rowOf={(ch) => {
+          const c = roster.find((x) => x.id === ch.character);
+          return c ? addToRow(selItems, c, ch.path) : { on: false, locked: false, link: true };
+        }}
+        onPick={(ch) => {
+          setMenu(null);
+          chooseFolder([...sel], ch);
+        }}
+        onClose={() => setMenu(null)}
+      />
+    ) : null;
+
+  const menuButton = (which: Exclude<BodyMenu, null>, label: string, liveNow: boolean, attr: Record<string, string> = {}) => (
+    <button
+      type="button"
+      className="lib-act move"
+      style={{ opacity: liveNow && !busy ? 1 : 0.35 }}
+      disabled={!liveNow || busy}
+      aria-expanded={menu === which}
+      {...attr}
+      onClick={() => setMenu((m) => (m === which ? null : which))}
+    >
+      {label}
+      {Ic.chev()}
+    </button>
+  );
 
   const actions = (
     <>
@@ -845,37 +967,8 @@ export function useLibraryBody(o: LibraryBodyOptions) {
       >
         {LIB_COPY.rename}
       </button>
-      <button
-        type="button"
-        className="lib-act move"
-        style={{ opacity: live.move && !busy ? 1 : 0.35 }}
-        disabled={!live.move || busy}
-        aria-expanded={moveOpen}
-        onClick={() => {
-          setAddOpen(false);
-          setMoveOpen((o) => !o);
-        }}
-      >
-        {LIB_COPY.moveTo}
-        {Ic.chev()}
-      </button>
-      {view && (
-        <button
-          type="button"
-          className="lib-act move"
-          style={{ opacity: pageLive.addTo && !busy ? 1 : 0.35 }}
-          disabled={!pageLive.addTo || busy}
-          aria-expanded={addOpen}
-          data-add-to=""
-          onClick={() => {
-            setMoveOpen(false);
-            setAddOpen((o) => !o);
-          }}
-        >
-          {LIB_COPY.addTo}
-          {Ic.chev()}
-        </button>
-      )}
+      {charFolder ? menuButton("move", LIB_COPY.moveTo, live.move, { "data-move-to": "" }) : menuButton("tag", LIB_COPY.tagAs, live.move, { "data-tag-as": "" })}
+      {page && menuButton("add", LIB_COPY.addTo, pageLive.addTo, { "data-add-to": "" })}
       {charFolder ? (
         // LB3: in her folder a link is removed, never the picture
         <button
@@ -904,140 +997,161 @@ export function useLibraryBody(o: LibraryBodyOptions) {
 
   const fileInput = <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={onFiles} />;
 
-  /** the desktop tree (Everything, the folders, New folder at the foot); `extra` = the frame's own class */
+  /** LB5: the New folder field under one of her folders (Enter makes it, Esc / an empty blur drops it) */
+  const newFolderField = (depth: number, extra?: string) =>
+    newFolder ? (
+      <label className={cls("lib-newf field", extra)} style={{ marginLeft: depth * 18 }} data-new-folder={newFolder.parent}>
+        {Ic.plus()}
+        <input
+          autoFocus
+          aria-label={LIB_COPY.newFolderField}
+          placeholder={LIB_COPY.newFolderField}
+          value={newFolder.draft}
+          onChange={(e) => setNewFolderDraft({ parent: newFolder.parent, draft: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") void saveNewFolder();
+          }}
+          onBlur={() => void saveNewFolder()}
+        />
+      </label>
+    ) : null;
+
+  /** one of her folder rows in the tree: the page's carries a quiet "…" (Raw / Clean → New folder; a folder under them → Delete
+   *  folder, live only while empty); her own row has none (fixed) */
+  const charRow = (f: LibFolder) => {
+    const lit = folder === f.path;
+    const row = <TreeRow key={f.path} f={f} on={lit} over={over === f.path} drop={dropOn(f)} onClick={() => openFolder(f.path)} />;
+    const field = newFolder?.parent === f.path ? newFolderField(f.depth + 1) : null;
+    if (!page || f.role === "her") return field ? [row, <div key={`${f.path}+new`}>{field}</div>] : [row];
+    const isSub = f.role === "sub";
+    return [
+      <div key={f.path} className={cls("lib-frw", folderMenu?.path === f.path && "open")}>
+        <TreeRow f={f} on={lit} over={over === f.path} drop={dropOn(f)} onClick={() => openFolder(f.path)} />
+        <button
+          type="button"
+          className="lib-fmore"
+          title={LIB_COPY.folderMenu}
+          aria-label={`${LIB_COPY.folderMenu} ${f.label}`}
+          aria-haspopup="menu"
+          aria-expanded={folderMenu?.path === f.path}
+          data-folder-menu={f.path}
+          onClick={(e) => toggleFolderMenu(f.path, e.currentTarget)}
+        >
+          {Ic.more()}
+        </button>
+        {folderMenu?.path === f.path && (
+          <FolderRowMenu
+            empty={isSub ? canDelete(f.path) : false}
+            busy={busy}
+            at={folderMenu.at}
+            onDelete={isSub ? () => void deleteFolderAt(f) : undefined}
+            onNew={isSub ? undefined : () => startNewFolder(f.path)}
+            onClose={() => setFolderMenu(null)}
+          />
+        )}
+      </div>,
+      ...(field ? [<div key={`${f.path}+new`}>{field}</div>] : []),
+    ];
+  };
+
+  /** the desktop tree (LB5: the characters' folders under "Characters", then Pictures); `extra` = the frame's own class */
   const treeNav = (extra?: string) => (
     <nav className={cls("lib-tree", extra)} aria-label={LIB_COPY.folders}>
-      <div className="list" onScroll={view ? () => setFolderMenu(null) : undefined}>
-        {view ? (
-          // LB3, the page: the characters' folders (a search there stays in her folder), then Everything and its children
-          <>
-            {view.characters.length > 0 && <span className="lib-tgrp">{LIB_COPY.characters}</span>}
-            {view.characters.map((f) => (
-              <TreeRow key={f.path} f={f} on={folder === f.path} over={over === f.path} drop={dropOn(f)} onClick={() => openFolder(f.path)} />
-            ))}
-            <TreeRow f={null} on={!searching && folder === null} onClick={() => openFolder(null)} />
-            {view.folders.map((f) =>
-              isFixedFolder(f.path) ? (
-                <TreeRow key={f.path} f={f} on={!searching && folder === f.path} onClick={() => openFolder(f.path)} />
-              ) : (
-                // LB4: a folder that may be deleted (when empty) carries its "…" — Backgrounds / Misc and the characters do not
-                <div key={f.path} className={cls("lib-frw", folderMenu?.path === f.path && "open")}>
-                  <TreeRow f={f} on={!searching && folder === f.path} onClick={() => openFolder(f.path)} />
-                  <button
-                    type="button"
-                    className="lib-fmore"
-                    title={LIB_COPY.folderMenu}
-                    aria-label={`${LIB_COPY.folderMenu} ${f.label}`}
-                    aria-haspopup="menu"
-                    aria-expanded={folderMenu?.path === f.path}
-                    data-folder-menu={f.path}
-                    onClick={(e) => toggleFolderMenu(f.path, e.currentTarget)}
-                  >
-                    {Ic.more()}
-                  </button>
-                  {folderMenu?.path === f.path && (
-                    <FolderRowMenu
-                      empty={canDeleteFolder(f.path, items)}
-                      busy={busy}
-                      at={folderMenu.at}
-                      onDelete={() => void deleteFolderAt(f)}
-                      onClose={() => setFolderMenu(null)}
-                    />
-                  )}
-                </div>
-              ),
-            )}
-          </>
-        ) : (
-          <>
-            <TreeRow f={null} on={!searching && folder === null} onClick={() => openFolder(null)} />
-            {tree.map((f) => (
-              <TreeRow key={f.path} f={f} on={!searching && folder === f.path} onClick={() => openFolder(f.path)} />
-            ))}
-          </>
-        )}
+      <div className="list" onScroll={page ? () => setFolderMenu(null) : undefined}>
+        {tree.characters.length > 0 && <span className="lib-tgrp">{LIB_COPY.characters}</span>}
+        {tree.characters.flatMap(charRow)}
+        <TreeRow f={tree.pictures} on={folder === null} onClick={() => openFolder(null)} />
       </div>
-      {newFolder === null ? (
-        <button type="button" className="lib-newf" onClick={() => setNewFolder("")}>
-          {Ic.plus()}
-          {LIB_COPY.newFolder}
-        </button>
-      ) : (
-        <label className="lib-newf field">
-          {Ic.plus()}
-          <input
-            autoFocus
-            aria-label={LIB_COPY.newFolderField}
-            placeholder={LIB_COPY.newFolderField}
-            value={newFolder}
-            onChange={(e) => setNewFolder(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void saveNewFolder();
-            }}
-            onBlur={() => void saveNewFolder()}
-          />
-        </label>
-      )}
     </nav>
   );
 
-  /** the phone's sideways folder buttons with counts; `extra` = the frame's own class */
+  /** the phone's sideways buttons, row 1 (LB5): the characters (her Clean's count; lit while any folder of hers is open), then
+   *  Pictures; `extra` = the frame's own class */
   const folderButtons = (extra?: string) => (
     <nav className={cls("lib-fbtns", extra)} aria-label={LIB_COPY.folders}>
-      {view?.characters.map((f) => (
-        <FolderButton key={f.path} label={f.label} icon={Ic.person()} count={f.count} on={folder === f.path} onClick={() => openFolder(f.path)} />
-      ))}
-      <FolderButton label={LIB_COPY.everything} icon={Ic.all()} count={items.length} on={!searching && folder === null} onClick={() => openFolder(null)} />
-      {(view ? view.folders : tree).map((f) => {
-        const parts = view ? pagePhoneParts(f.path) : phoneFolderParts(f.path);
-        return (
-          <FolderButton
-            key={f.path}
-            label={
-              <>
-                {parts.parent && <span className="par">{parts.parent}</span>}
-                {parts.leaf}
-              </>
-            }
-            icon={f.agent ? Ic.agent() : Ic.folder()}
-            count={f.count}
-            on={!searching && folder === f.path}
-            onClick={() => openFolder(f.path)}
-          />
-        );
-      })}
+      {tree.characters
+        .filter((f) => f.role === "her")
+        .map((f) => (
+          <FolderButton key={f.path} label={f.label} icon={Ic.person()} count={f.count} on={!!f.character && characterIdOf(folder) === f.character} onClick={() => openFolder(f.path)} />
+        ))}
+      <FolderButton label={LIB_COPY.pictures} icon={Ic.all()} count={items.length} on={folder === null} onClick={() => openFolder(null)} />
     </nav>
   );
 
-  /** the sub-header's line outside Manage: the heading · the count · spacer · the hint (null = none) */
+  /** the phone's row 2 (LB5): a character open → her folders (Raw · her raw folders · Clean · her style folders — the open one
+   *  lit; her row = her Clean); Pictures open → the kind chips */
+  const subButtons = (extra?: string) => {
+    const her = open ? tree.characters.filter((f) => f.character === open.c.id && f.role !== "her") : [];
+    const lit = open ? open.at : null;
+    return (
+      <nav className={cls("lib-fbtns lib-fbtns2", extra)} aria-label={open ? open.c.name : LIB_COPY.kinds}>
+        {open
+          ? her.map((f) => {
+              const parts = phoneSubParts(f);
+              return (
+                <FolderButton
+                  key={f.path}
+                  label={
+                    <>
+                      {parts.parent && <span className="par">{parts.parent}</span>}
+                      {parts.leaf}
+                    </>
+                  }
+                  icon={Ic.folder()}
+                  count={f.count}
+                  on={lit === f.link}
+                  onClick={() => openFolder(f.path)}
+                />
+              );
+            })
+          : kindChips(true)}
+      </nav>
+    );
+  };
+
+  /** the sub-header's line outside Manage: the heading · the count · spacer · the hint (null = none); LB4 / LB5 — the phone
+   *  page: Delete folder (an empty folder of hers) or New folder (her Raw / Clean) in place of the count */
   const subLine = (hint: string | null) => (
     <>
       <span className="h">{heading}</span>
-      {data && !phoneDelete && <span className="c tnum">{LIB_COPY.count(shown.length)}</span>}
+      {data && !phoneDelete && !phoneNew && <span className="c tnum">{LIB_COPY.count(shown.length)}</span>}
       <span className="sp" />
       {hint !== null && <span className="hint">{hint}</span>}
-      {phoneDelete && folder && (
-        // LB4: the phone page, an EMPTY folder open — in place of its "0 pictures" (the line under the grid says it)
-        <button type="button" className="lib-btn" disabled={busy} data-folder-delete="" onClick={() => void deleteFolderAt({ path: folder, label: pageFolderWords(folder, roster) })}>
+      {phoneDelete && openRow && (
+        <button type="button" className="lib-btn" disabled={busy} data-folder-delete="" onClick={() => void deleteFolderAt({ path: openRow.path, label: openRow.label })}>
           {LIB_COPY.deleteFolder}
+        </button>
+      )}
+      {phoneNew && openRow && (
+        <button type="button" className="lib-btn" disabled={busy} data-folder-new="" onClick={() => startNewFolder(openRow.role === "her" ? `${openRow.path}/clean` : openRow.path)}>
+          {Ic.plus(12)}
+          {LIB_COPY.newFolder}
         </button>
       )}
     </>
   );
+  /** the phone's New folder field (LB5 — under the sub-header while it is open) */
+  const phoneNewField = phone && newFolder ? newFolderField(0, "ph") : null;
   const manageLabel = <span className="h tnum">{LIB_COPY.selectLabel(sel.size)}</span>;
 
   return {
     data,
     items,
+    rows,
+    /** LB5: the one tree */
     tree,
-    /** LB3: the page's tree (null = the window's) and its Move to list */
     view,
-    moveTree,
     folder,
-    /** LB3: the open character's folder (the page), else null */
+    kind: view.kind,
+    /** the open character's folder (her), else null; `open` adds the link path the view shows */
     charFolder,
-    /** LB3: where an upload / a drop lands, in the page's words ("Everything", "Anna Lush", "gym") */
-    uploadWords: view ? pageFolderWords(folder, roster) : folderLabel(uploadFolderOf(folder)),
+    open,
+    /** LB5: Add to…'s folders (every character's; her character page: her Clean ones) and Move to's (the open character's) */
+    choices,
+    herChoices,
+    scope,
+    /** where an upload / a drop lands, in the view's words ("Pictures", "Backgrounds", "Anna Lush / Clean / gym girl") */
+    uploadWords: viewWords(view, roster),
     q,
     searching,
     shown,
@@ -1047,36 +1161,46 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     busy,
     toggleManage,
     openFolder,
+    setKind,
     browse,
     addFiles,
     renameItem,
     moveIds,
+    tagIds,
     removeIds,
     linkIds,
-    parts: { searchField, grid, moveMenu, actions, fileInput, treeNav, folderButtons, subLine, manageLabel },
+    chooseFolder,
+    makeFolder,
+    startNewFolder,
+    deleteFolderAt,
+    canDelete,
+    toggleFolderMenu,
+    folderMenu,
+    closeFolderMenu: () => setFolderMenu(null),
+    parts: { searchField, grid, moveMenu, actions, fileInput, treeNav, folderButtons, subButtons, subLine, manageLabel, phoneNewField, newFolderField },
   };
 }
 
 export type LibraryBody = ReturnType<typeof useLibraryBody>;
 
-/** LB3: a tree row as a drop target (a character's row on the page — dragged tiles link to her) */
+/** LB3: a tree row as a drop target (one of her folder rows on the page — dragged tiles link to her there) */
 export type TreeRowDrop = { onDragOver: (e: DragEvent) => void; onDragLeave: () => void; onDrop: (e: DragEvent) => void };
 
-export function TreeRow({ f, on, over = false, drop, onClick }: { f: LibFolder | null; on: boolean; over?: boolean; drop?: TreeRowDrop; onClick: () => void }) {
+export function TreeRow({ f, on, over = false, drop, onClick }: { f: LibFolder; on: boolean; over?: boolean; drop?: TreeRowDrop; onClick: () => void }) {
   return (
     <button
       type="button"
       className={cls("lib-frow", on && "on", over && "over")}
-      style={{ paddingLeft: 8 + (f?.depth ?? 0) * 18 }}
+      style={{ paddingLeft: 8 + f.depth * 18 }}
       aria-current={on ? "true" : undefined}
-      data-folder={f?.path ?? ""}
+      data-folder={f.path}
       onClick={onClick}
       onDragOver={drop?.onDragOver}
       onDragLeave={drop?.onDragLeave}
       onDrop={drop?.onDrop}
     >
-      {f === null ? Ic.all() : f.character ? Ic.person() : f.agent ? Ic.agent() : Ic.folder()}
-      <span className="n">{f === null ? LIB_COPY.everything : f.label}</span>
+      {f.role === "pictures" ? Ic.all() : f.role === "her" ? Ic.person() : f.agent ? Ic.agent() : Ic.folder()}
+      <span className="n">{f.label}</span>
     </button>
   );
 }
@@ -1091,50 +1215,74 @@ export function FolderButton({ label, icon, count, on, onClick }: { label: React
   );
 }
 
-/** LB3 — "Add to…": the characters on the popup glass (the "Default for…" idiom), a tick on the ones the pictures are in
- *  (addToRow); a choice writes the row's `link` (link / unlink). A row whose pictures are all there only as her default
- *  outfit is shown, not a toggle ("Default outfit"). `className` = the frame's (the detail's libp-dmenu look). */
-export function CharacterMenu({
-  roster,
+/** LB5 — "Add to…" / Move to: her folders (or every character's) on the popup glass (the "Default for…" idiom), a tick on the
+ *  one the pictures are in (addToRow); a row whose pictures are all there only as her default outfit is shown, not a toggle
+ *  ("Default outfit"). `short` = one character's folders: the row reads "Clean · gym girl" (her name left out). `className` =
+ *  the frame's (the detail's libp-dmenu look). */
+export function ChoiceMenu({
+  label,
+  choices,
   rowOf,
   onPick,
   onClose,
   className,
+  short = false,
 }: {
-  roster: readonly LibCharacter[];
-  rowOf: (c: LibCharacter) => { on: boolean; locked: boolean; link: boolean };
-  onPick: (c: LibCharacter, link: boolean) => void;
+  label: string;
+  choices: readonly FolderChoice[];
+  rowOf: (ch: FolderChoice) => { on: boolean; locked: boolean; link: boolean };
+  onPick: (ch: FolderChoice) => void;
   onClose: () => void;
   className?: string;
+  short?: boolean;
 }) {
   return (
     <>
       <button type="button" className="lib-menu-scrim" aria-label={LIB_COPY.close} onClick={onClose} />
-      <div className={cls("lib-menu hl-pop libp-amenu", className)} role="menu" aria-label={LIB_COPY.addTo}>
-        {roster
-          .filter((c) => !!c.id)
-          .map((c) => {
-            const r = rowOf(c);
-            return (
-              <button
-                key={c.id}
-                type="button"
-                role="menuitemcheckbox"
-                aria-checked={r.on}
-                className={cls("row", r.on && "on")}
-                disabled={r.locked}
-                title={r.locked ? LIB_COPY.defaultStays(c.name) : undefined}
-                data-character={c.id}
-                onClick={() => onPick(c, r.link)}
-              >
-                <span className="st" aria-hidden="true">
-                  {r.on ? Ic.tick(10) : null}
-                </span>
-                <span className="n">{c.name}</span>
-                {r.locked && <span className="x">{LIB_COPY.defaultHere}</span>}
-              </button>
-            );
-          })}
+      <div className={cls("lib-menu hl-pop libp-amenu", className)} role="menu" aria-label={label}>
+        {choices.map((ch) => {
+          const r = rowOf(ch);
+          return (
+            <button
+              key={`${ch.character}|${ch.path}`}
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={r.on}
+              className={cls("row", r.on && "on")}
+              disabled={r.locked}
+              title={r.locked ? LIB_COPY.defaultStays(ch.name) : ch.label}
+              data-character={ch.character}
+              data-path={ch.path}
+              onClick={() => onPick(ch)}
+            >
+              <span className="st" aria-hidden="true">
+                {r.on ? Ic.tick(10) : null}
+              </span>
+              <span className="n">{short ? linkPathWords(ch.path).join(" · ") : ch.label}</span>
+              {r.locked && <span className="x">{LIB_COPY.defaultHere}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+/** LB5 — Tag as: the three kinds (Clothing · Backgrounds · Misc), a tick on `current` (the picture's kind; the selection's when
+ *  they share one). `className` = the frame's. */
+export function KindMenu({ current, onPick, onClose, className }: { current: WardrobeKind | null; onPick: (k: WardrobeKind) => void; onClose: () => void; className?: string }) {
+  return (
+    <>
+      <button type="button" className="lib-menu-scrim" aria-label={LIB_COPY.close} onClick={onClose} />
+      <div className={cls("lib-menu hl-pop libp-amenu libp-kmenu", className)} role="menu" aria-label={LIB_COPY.tagAs}>
+        {WARDROBE_KINDS.map((k) => (
+          <button key={k} type="button" role="menuitemradio" aria-checked={current === k} className={cls("row", current === k && "on")} data-kind={k} onClick={() => onPick(k)}>
+            <span className="st" aria-hidden="true">
+              {current === k ? Ic.tick(10) : null}
+            </span>
+            <span className="n">{kindWord(k)}</span>
+          </button>
+        ))}
       </div>
     </>
   );
@@ -1144,34 +1292,28 @@ export function CharacterMenu({
 export type MenuAt = { top: number | "auto"; bottom?: number; right: number };
 
 /** LB4: a folder row's menu (the page's "…" — not drawn: the popup glass, the tree's 30 px rows, over a transparent scrim):
- *  Delete folder, live only while the folder holds no picture (`empty` — canDeleteFolder), else off with its title. Fixed at
- *  the "…" (`at`; the tree's list scrolls — a scroll closes it). There is no folder rename in the Library: one item. */
-export function FolderRowMenu({ empty, busy, at, onDelete, onClose }: { empty: boolean; busy: boolean; at?: MenuAt; onDelete: () => void; onClose: () => void }) {
+ *  Delete folder, live only while the folder holds no picture (`empty` — canDeleteFolder), else off with its title. LB5: her Raw /
+ *  Clean rows' menu has New folder instead (`onNew`; a folder under them keeps Delete folder — `onDelete`). Fixed at the "…"
+ *  (`at`; the tree's list scrolls — a scroll closes it). There is no folder rename in the Library. */
+export function FolderRowMenu({ empty, busy, at, onDelete, onNew, onClose }: { empty: boolean; busy: boolean; at?: MenuAt; onDelete?: () => void; onNew?: () => void; onClose: () => void }) {
   return (
     <>
       <button type="button" className="lib-menu-scrim" aria-label={LIB_COPY.close} onClick={onClose} />
       <div className="lib-menu hl-pop lib-fmenu" role="menu" aria-label={LIB_COPY.folderMenu} style={at}>
-        <button type="button" role="menuitem" className="row" disabled={!empty || busy} title={empty ? undefined : LIB_COPY.folderNotEmpty} data-folder-delete="" onClick={onDelete}>
-          <span className="n">{LIB_COPY.deleteFolder}</span>
-        </button>
+        {onNew && (
+          <button type="button" role="menuitem" className="row" disabled={busy} data-folder-new="" onClick={onNew}>
+            <span className="n">{LIB_COPY.newFolder}</span>
+          </button>
+        )}
+        {onDelete && (
+          <button type="button" role="menuitem" className="row" disabled={!empty || busy} title={empty ? undefined : LIB_COPY.folderNotEmpty} data-folder-delete="" onClick={onDelete}>
+            <span className="n">{LIB_COPY.deleteFolder}</span>
+          </button>
+        )}
       </div>
     </>
   );
 }
 
-/** The Move to menu (not drawn: the popup glass, 30 px rows like the tree, 18 px a level) over a transparent scrim. */
-export function FolderMenu({ tree, onPick, onClose, label = LIB_COPY.moveTo }: { tree: readonly LibFolder[]; onPick: (path: string) => void; onClose: () => void; label?: string }) {
-  return (
-    <>
-      <button type="button" className="lib-menu-scrim" aria-label={LIB_COPY.close} onClick={onClose} />
-      <div className="lib-menu hl-pop" role="menu" aria-label={label}>
-        {tree.map((f) => (
-          <button key={f.path} type="button" role="menuitem" className="row" style={{ paddingLeft: 8 + f.depth * 18 }} onClick={() => onPick(f.path)}>
-            {f.agent ? Ic.agent() : Ic.folder()}
-            <span className="n">{f.label}</span>
-          </button>
-        ))}
-      </div>
-    </>
-  );
-}
+/** LB5: a character's folder (from the tree's path) → { id, path } — the frames' small helper (her row → her Clean). */
+export const herFolderOf = (path: string | null | undefined) => readCharacterFolder(path);

@@ -81,7 +81,7 @@ there). `requireActor()` answers the same in the team's words. Only these use th
   `saved_items.saved_by`, `saved_folders.created_by` (the routes and the MCP's saved tools), `workflow_runs.started_by`
   (every app and MCP run), `generations.started_by` (`/api/models/run`, the MCP's run_model), `source_marks.marked_by` (the
   mark route and the MCP's mark_done), `trending_copies.queued_by`, `wardrobe_items.uploaded_by`, `characters.created_by`.
-  Nothing reads them yet but Saved. **Accepted for TM1 (TM3 completes "who did it"):** the generations a workflow STEP makes
+  Saved reads `saved_by`; since WD1 the Feed's and History's lightbox read `started_by` (below). **Accepted for TM1 (TM3 completes "who did it"):** the generations a workflow STEP makes
   and the MCP's other direct jobs (generate_video, swap, upscale, carousels) carry no `started_by` — their run carries it,
   and an MCP row names its token (`params.via.token`, a person's); the cap counts them through both.
 - Provider keys stay the ACCOUNT's (`user.id`). Storage keys use the account's id (`characters/<account>/…`).
@@ -106,11 +106,62 @@ there). `requireActor()` answers the same in the team's words. Only these use th
 - In-process callers that hand the run route a bare `{ id }` (the Studio's Prepare, a Trending copy run, a review's queue):
   the route asks the session who the person is (`apiRoute.currentActor`).
 
+**Who did it (WD1, 2026-11-06 — `docs/changes/2026-11-06-who-did-it-wd1.md`; Daniel: "if somebody adds an image, it needs to be
+recorded somewhere who added that image. Obviously, it shouldn't be visible immediately, but if you click on it on the lightbox
+… it should show who added that image").** In TEAM MODE only, and only once the item is OPENED, its lightbox's last Info row
+names the person and the day (`team.ts whoRowOf` = `saverName` + `saverRowOf`; the desktop rail's row is marked `data-who`, the
+phone's details sheet draws it as a line under the facts). Never on a tile, a row, a section's title or a header; an individual
+account sees exactly what it saw before. Where:
+- **The Feed's lightbox** (`/feed`): **By | daniel · 5 Nov** — who started the run that made the output (`workflow_runs.started_by`
+  + its `created_at`: the row's own run, a batch child's batch); a row no run stands for (a Studio carousel's slides —
+  `/api/models/run`, a Playground model run) → its own `generations.started_by` (FeedNext's team-mode read
+  `useFeedRowStarters`, only the rows that carry one). `feedItems.starterOf` + `lightboxItemsOf(walk, all, byOf)`.
+- **History's lightbox** (`/history`): **By | daniel · 5 Nov** — the run's `started_by` (an old bar row's own);
+  `useHistoryRuns` reads it beside `RUN_COLS` / `BAR_COLS`, `historyModel.lbItemsOf(r, by)`. The run view
+  `/history/<run>/<item>` does not show it yet (its read is `components/runs/useRunData.ts`).
+- **Her references' lightbox** (`/characters/<id>`): **Added by | daniel · 5 Nov** — `character_assets.added_by` (phase-cd,
+  `supabase/phase-cd-character-assets-added-by.sql`: a nullable uuid, no foreign key) + the picture's `created_at`. Stamped by
+  the one insert of a reference, `charactersServer.addCharacterAsset`, with `actorOf(...)` — the character page's upload
+  (`POST /api/characters/assets`, the signed-in person) and the MCP's `character_asset_add` (the token's person); the MCP's
+  `character_create` stamps `characters.created_by` like the route since WD1. A make-main, a use / label change, a remove write
+  no actor (not adds). Before phase-cd is applied the reads go again without the column and the insert goes again without the
+  stamp (once, one server warning) — nothing is refused, no row is shown.
+- **The tolerance:** every new read of an actor column asks again without it on a 42703 / PGRST204 naming it (`team.ts
+  missingColumn`), for the page's life.
+- **Still no actor:** the generations a workflow STEP makes (TM1's gap — their RUN's `started_by` stands for them; the worker is
+  untouched), the MCP's direct jobs (generate_video, swap, upscale, carousels — `params.via.token` names the token), every row
+  before 2026-11-04 (phase-by), every reference before phase-cd, a person whose seat was removed (the browser's seed names
+  only the live people, so their work shows no row). **The MCP's `save_to_wardrobe`** (`src/lib/mcp/tools/act.ts` —
+  `saveToWardrobe`) does NOT stamp `wardrobe_items.uploaded_by` yet (the Library's upload route does) — open, a two-line
+  change in act.ts. `wardrobe_update` / `wardrobe_move` write no actor (a move is not an add).
+- **The event log — every write, who, what, when (WD1 part 6; Daniel: "this should be for anything really — like when someone
+  generates content or marks content done").** `public.account_events` (`supabase/phase-ce-account-events.sql`: id · account_id ·
+  actor_id · at · source app / mcp / worker · action · target_ids uuid[] · status; RLS on, no policy — the service role writes and
+  reads). **Ids only: never a body, a URL, a name, a prompt or a key** (`src/lib/accountEvents.ts`). Two choke points, never per
+  route or per tool:
+  - **the app** — `apiRoute.requireUser`, the gate every session route opens with (requireActiveUser, requireActor, the workflow
+    and review handlers). The routes share no wrapper that sees the request and the answer, so the gate notes a write once the
+    person is known: the middleware hands it the request's method + path (`OP_HEADER`, set for every `/api` path, a client's own
+    value dropped); POST / PATCH / PUT / DELETE → ONE row per request — the ACCOUNT, the PERSON, `"<METHOD> <path>"` with every id
+    as `:id` (a uuid, a workflow's slug, a Trending handle — `routeActionOf`), the path's and the query's ids (the gate never reads a
+    body), **status NULL: these are the ATTEMPTS, the outcome is not recorded** (the gate runs before the handler). GET / HEAD /
+    OPTIONS, the machine paths (webhooks, cron, the tick, the MCP — no session), `currentActor` and the polls / previews in
+    `NOT_LOGGED` (the reconcile poll, a run's advance nudges, an estimate, a validate, a presign) write nothing.
+  - **the MCP** — `mcp/server.ts buildServer` → `logToolCalls` wraps `registerTool` once, before every group: each tool that does
+    not declare itself read-only (`annotations.readOnlyHint` — the groups mix reads and writes, so the annotation decides) logs one
+    row per call — the token's account and person, the tool's name, the uuid-shaped values of its arguments, 200 · 400 (a refusal /
+    an error answer) · 500 (it threw); `reconcile` and `presign_upload` are left out. The answer is the tool's own, untouched.
+  - **Fire-and-forget:** the insert runs after the response (`next/server after()`); outside a request (a script, a golden) nothing
+    is written; the table missing → ONE `console.warn` per process, any other failure → one too; a request never fails for it.
+  - **Not recorded:** reads; the worker's own writes (a run's steps, the settles — the run's START is, from the run route /
+    `run_workflow`); the webhooks and crons; anything before phase-ce. **Read** by `GET /api/account/events` → **Settings ›
+    Activity** (WD1 part 7, `docs/SETTINGS.md` "Activity (WD1)") — every person of the account, owner or member.
+
 The browser: RLS lets a member read the account's rows; the layout seeds the account (`AppShell` → `useUser.accountIdOf`,
 the Realtime filters `user_id=eq.<account>`) and the team (`useTeam()`: mode, role, account, person, people).
 
 **Team mode** = the account has ≥ 2 live people (`team.ts teamMode`) — OR, since 2026-11-05, the person acts in another account, i.e. a TEAM account (`readTeamSeed`: a team with one seat is still a team — Daniel removed the only other seat and the Members box, the team line and the TEAM tag hid). Only then does anything team-shaped show: the account
-menu's "<person> · <account>" + the role; Saved's "Saved by X"; Settings › Members (TM1e; Costs › Members until ST1). An individual account looks exactly as Since 2026-11-05 a small **TEAM** pill follows the line while the person acts in a team (`teamLineOf` → `tag`; Daniel: "Ascensus Lab [TEAM]").
+menu's "<person> · <account>" + the role; Saved's "Saved by X"; the opened item's "By" / "Added by" (WD1 — above); Settings › Members (TM1e; Costs › Members until ST1). An individual account looks exactly as Since 2026-11-05 a small **TEAM** pill follows the line while the person acts in a team (`teamLineOf` → `tag`; Daniel: "Ascensus Lab [TEAM]").
 before — plus, for a person who holds a seat on a team, the menu's switch row (TM1e).
 
 ## The cap

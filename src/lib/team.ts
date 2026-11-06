@@ -17,6 +17,9 @@
 //                       teamStore.makeLogin through `npm run login:make` — docs/TEAM.md "Making a login")
 //   usernameCandidates  EM1: the profile name a new login gets (EM3: teamStore.makeLogin — a client-domain address → its local
 //                       part; else the name's slug), then numbered fallbacks for profiles.username's unique rule
+//   whoRowOf(…)         WD1 (2026-11-06): any actor column as an opened item's Info value ("daniel · 5 Nov") — the Feed's and
+//                       History's "By", her references' "Added by"; team mode only, never on a tile (docs/TEAM.md "Who did it")
+//   missingColumn(e, c) WD1: a read / write refused because column `c` is not there yet (its migration not applied)
 //   switchRowsOf(seed)  TM1e (2026-11-04 late — personal / team): the account menu's rows, one per OTHER workspace the person
 //                       can act for ("Ascensus Lab · team" in personal, "Daniel · personal" in the team) — none for a solo person
 import { CLIENT_EMAIL_DOMAIN } from "@/lib/auth";
@@ -185,6 +188,12 @@ export const TEAM_COPY = {
   /** "Saved by Daniel · 4 Nov" (the name and the date as saverRowOf makes them) */
   savedBy: (nameAndDate: string) => `Saved by ${nameAndDate}`,
   savedByRow: "Saved by",
+  // WD1 (2026-11-06 — Daniel: "if you click on it on the lightbox, for example, it should show who added that image"): the
+  // opened item's Info row, team mode only (whoRowOf) — never on a tile, a row or a header
+  /** the Feed's and History's lightbox: who started the run that made the output — "By | daniel · 5 Nov" */
+  by: "By",
+  /** her references' lightbox (the character page): who added the picture — "Added by | daniel · 5 Nov" */
+  addedBy: "Added by",
   // TM1e (2026-11-04 late): personal / team — the account menu's switch rows and POST /api/account/switch's words
   personalWord: "personal",
   teamWord: "team",
@@ -366,4 +375,22 @@ export function savedMetaOf(sub: string | null | undefined, name: string | null,
   const by = saverRowOf(name, savedAt);
   const line = by ? TEAM_COPY.savedBy(by) : null;
   return [sub || null, line].filter((x): x is string => !!x).join(" · ") || null;
+}
+
+/** WD1 (2026-11-06 — docs/TEAM.md "Who did it"): an actor column (workflow_runs.started_by, generations.started_by,
+ *  character_assets.added_by, …) as an OPENED item's Info value — "daniel · 5 Nov" (saverName + saverRowOf: the person's name,
+ *  the day it was done); null = no row: an individual account, nothing recorded (the rows before 2026-11-04, a workflow
+ *  step's generation — its run stands for it), or a person the seed does not name (a removed seat). Never on a tile. */
+export function whoRowOf(mode: boolean, actorId: string | null | undefined, people: Readonly<Record<string, string>>, at: string | null | undefined): string | null {
+  return saverRowOf(saverName(mode, actorId, people), at);
+}
+
+/** WD1: a seed's people as saverName / whoRowOf read them (id → name) */
+export const peopleNames = (people: readonly TeamPerson[]): Record<string, string> => Object.fromEntries(people.map((p) => [p.id, p.name]));
+
+/** WD1: the database refused a read or a write because the column is not there (the migration that adds it is not applied):
+ *  Postgres 42703 / PostgREST PGRST204, the message naming it. The caller asks again without it, once. */
+export function missingColumn(error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null } | null | undefined, column: string): boolean {
+  if (!error || (error.code !== "42703" && error.code !== "PGRST204")) return false;
+  return `${error.message ?? ""} ${error.details ?? ""} ${error.hint ?? ""}`.includes(column);
 }

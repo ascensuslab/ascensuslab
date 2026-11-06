@@ -51,6 +51,10 @@
 //      remove its pictures first." for a picture in it or under it — nothing written; an empty folder → its rows AND those under
 //      it removed (each by its exact path: a sibling with a longer name, another account's same-named folder and a "*" lookalike
 //      stay); a folder that is only a path → { removed: 0 }; { id } still removes a picture (another account's → 404)
+//   LB5 (2026-11-06 — docs/LIBRARY.md "Flat (LB5)"): I — the links route also answers PathsNotSetUp (a path before phase-cc) with
+//      its 503; J — a character's folder ("character:<id>/clean/<name>") goes to its own rule (deleteCharacterFolder — the route
+//      dispatches by isCharacterPath): another account's character → 404 and nothing deleted; her own folder is refused while a
+//      link of hers sits in it (the links golden drives that part)
 //   npx tsx scripts/hardening-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -769,6 +773,9 @@ section("I the Library's links route (LB3, 2026-11-05 — docs/LIBRARY.md)");
   const getSrc = ws.slice(ws.indexOf("export async function GET"), ws.indexOf("export async function POST"));
   ok("I the wardrobe GET (it carries the links now — ?character=) still opens with requireActiveUser, before any parameter is read",
     /^export async function GET\(req: NextRequest\) \{\n  const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;\n/.test(getSrc) && getSrc.indexOf("requireActiveUser()") < getSrc.indexOf("searchParams"));
+  ok("I LB5: the links route answers a path written before phase-cc (PathsNotSetUp) with its 503, beside LinksNotSetUp; the folder create for a character path checks her (createCharacterFolder) after requireActiveUser",
+    /e instanceof LinksNotSetUp \|\| e instanceof PathsNotSetUp\) return NextResponse\.json\(\{ error: e\.message \}, \{ status: 503 \}\)/.test(ls) &&
+      /if \(isCharacterPath\(path\)\) \{[\s\S]*?createCharacterFolder\(createAdminClient\(\), user\.id, path\)/.test(ws) && ws.indexOf("createCharacterFolder(createAdminClient()") > ws.indexOf("export async function POST"));
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -913,6 +920,16 @@ section("J the Library's folder delete (LB4, 2026-11-05 — docs/LIBRARY.md \"De
     star[0] === 200 && eq(star[1], { ok: true, removed: 1 }) && starFull[0] === 409 && eq(paths(ME), ["tripsx", "clients", "aXb/d", "s*t"]), { star, starFull, mine: paths(ME) });
   const ghost = await call({ folder: "outfits/ghost" });
   ok("J a folder with no row and no picture (one that only ever existed as its pictures' paths) → 200 { ok: true, removed: 0 }", ghost[0] === 200 && eq(ghost[1], { ok: true, removed: 0 }), ghost);
+  // LB5: a character's folder → deleteCharacterFolder (the account's character only)
+  fresh();
+  tables.characters = [];
+  tables.wardrobe_folders.push(row(ME, `character:${CHAR}/clean/gym`));
+  const before = JSON.stringify(tables.wardrobe_folders);
+  const notHers = await call({ folder: `character:${CHAR}/clean/gym` });
+  ok("J LB5 a character's folder of a character that is not the account's → 404 \"character not found\", no row deleted; the route dispatches it to deleteCharacterFolder (isCharacterPath)",
+    notHers[0] === 404 && notHers[1]?.error === "character not found" && JSON.stringify(tables.wardrobe_folders) === before && !log.some((l) => l.startsWith("DELETE")) &&
+      /isCharacterPath\(raw\) \? await deleteCharacterFolder\(createAdminClient\(\), userId, raw\) : await deleteWardrobeFolder\(createAdminClient\(\), userId, raw\)/.test(ws),
+    { notHers, log });
   fresh();
   const mine = await call({ id: P1 });
   const theirs = await call({ id: P3 });

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { headers } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { OP_HEADER, appEventOf, recordEvent } from "@/lib/accountEvents";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { OWNER_IDS_UNREAD, ownerIdsOf } from "@/lib/storageOwners";
 import type { TeamRole } from "@/lib/team";
@@ -43,6 +45,14 @@ import type { TeamRole } from "@/lib/team";
 // content was moved into it: public.account_file_owners) — what every READ-side own-file check takes (a moved file keeps
 // its former account's id in its key). One read beside the identity's, remembered with it (ACTIVE_TTL_MS); unread → 503
 // OWNER_IDS_UNREAD (fails closed). The write prefixes of new files stay `user.id`.
+// WD1 part 6 (2026-11-06 — src/lib/accountEvents.ts, supabase/phase-ce-account-events.sql; docs/TEAM.md "Who did it"): the
+// app's ONE choke point of the event log. The routes share no wrapper that sees the request and the answer, so requireUser —
+// which every session route opens with (requireActiveUser, requireActor, the workflow and review handlers) — notes the
+// request once the person is known: a write (POST / PATCH / PUT / DELETE, read from the middleware's OP_HEADER — the method +
+// the path; the gate never reads a body) → one account_events row (the account, the person, "<METHOD> <path>" with ids as
+// :id, the path's and the query's ids) written after the response. Status NULL: the gate runs before the handler — the rows
+// are the ATTEMPTS, the outcome is not recorded. Once per request (a request that opens the gate twice is noted once);
+// currentActor never notes; a GET never does; a logging failure never fails the request.
 
 /** The signed-in user as the routes use it. TM1: `id` is the ACCOUNT (the data owner); the person is `actorId`. */
 export type SessionUser = {
@@ -92,7 +102,12 @@ const TEAM_RECHECK_MS = 60_000;
 
 /** The session's claims and the service-role client — injectable (scripts/team-golden.mts drives requireActor with a fake
  *  session and fake profiles; null = the real cookie session and createAdminClient). */
-export type SessionDeps = { claims: () => Promise<{ sub?: unknown; email?: unknown } | null | undefined>; admin: () => SupabaseClient };
+export type SessionDeps = {
+  claims: () => Promise<{ sub?: unknown; email?: unknown } | null | undefined>;
+  admin: () => SupabaseClient;
+  /** WD1: the request's op ("POST /api/wardrobe?…" — the middleware's OP_HEADER); absent = none (nothing is noted) */
+  op?: () => string | null;
+};
 let sessionDeps: SessionDeps | null = null;
 /** The golden: a fake session + database (null = the real ones). Forgets every remembered answer. */
 export function setSessionDeps(d: SessionDeps | null): void {
@@ -198,6 +213,21 @@ async function sessionPerson(): Promise<{ sub: string; email: string | null } | 
   return null;
 }
 
+/** WD1: the request's op for the event log — the middleware's OP_HEADER, ONCE per request (the headers object of a request is
+ *  one: a second gate in the same request answers null); outside a request scope → null. The golden's deps.op stands in. */
+const notedRequests = new WeakSet<object>();
+async function requestOp(): Promise<string | null> {
+  if (sessionDeps) return sessionDeps.op ? sessionDeps.op() : null;
+  try {
+    const h = await headers();
+    if (notedRequests.has(h)) return null;
+    notedRequests.add(h);
+    return h.get(OP_HEADER);
+  } catch {
+    return null; // no request scope
+  }
+}
+
 /** The signed-in, ACTIVE user from the session cookie, or null when there is no session. Throws SessionRefusal
  *  (403 deactivated / no profile, 503 not checkable) — see the header; routes use requireActiveUser(). TM1: `id` = the
  *  ACCOUNT the person acts for; `actorId` = the person. */
@@ -212,6 +242,8 @@ export async function requireUser(): Promise<SessionUser | null> {
   }
   if (!person) return null;
   const who = await assertActive(person.sub);
+  // WD1: a write is noted in the account's event log (after the response; never fails the request)
+  recordEvent(adminOf, appEventOf(await requestOp(), who.accountId, person.sub));
   return { id: who.accountId, email: person.email, actorId: person.sub, actorName: who.name, role: who.role, actorColumns: who.actorColumns, ownerIds: who.ownerIds };
 }
 

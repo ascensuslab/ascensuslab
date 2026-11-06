@@ -101,6 +101,10 @@ export type CharacterAsset = {
   for_use?: string;
   /** E2 (phase-ar): a short name the user or the agent gives the picture (≤ 80), e.g. "28 Sep sheet"; null = none */
   label?: string | null;
+  /** WD1 (2026-11-06, phase-cd): the PERSON who added it (the signed-in person / the MCP token's — team.ts actorOf); null = not
+   *  recorded (added before WD1); absent = not read (the column missing, or a read that does not carry it). Shown only in her
+   *  reference's lightbox, in team mode ("Added by | daniel · 5 Nov"). */
+  added_by?: string | null;
 };
 /** every role key present, each list sorted by sort (then created_at); `default_outfit` = the
  *  wardrobe item default_outfit_id names (the server embeds it; null = none) */

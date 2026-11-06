@@ -6,6 +6,7 @@ import { isOwnStorageUrl } from "@/lib/media";
 import { checkLibraryPicture } from "@/lib/wardrobeServer";
 import { AssetRefusal, addCharacterAsset, characterFolderUrlError, deleteCharacterAsset, readAssetUse, readUuid, updateCharacterAsset } from "@/lib/charactersServer";
 import { knownForUse } from "@/lib/workflows/nodes/character";
+import { actorOf } from "@/lib/team";
 
 // A character's pictures (docs/CHARACTERS_BULK_WAN.md §4 + "Wardrobe (2026-09-25b)" + "Roles"): its references —
 // kind face / body / expressions / extra (CHARACTER_ROLES — EX1, 2026-10-25: an extra = any other picture of hers, with
@@ -30,6 +31,9 @@ import { knownForUse } from "@/lib/workflows/nodes/character";
 // The cores (addCharacterAsset, updateCharacterAsset, deleteCharacterAsset) live in
 // src/lib/charactersServer.ts (2026-10-03 — the MCP manage tools run the same code); this route keeps
 // the body checks and the HTTP answers.
+// WD1 (2026-11-06, phase-cd — docs/TEAM.md "Who did it"): POST stamps character_assets.added_by = the signed-in person (team.ts
+// actorOf — the account stays user.id); the answer's asset carries `added_by` once phase-cd is applied (before it: added
+// without, nothing refused). PATCH / DELETE write no actor (a make-main, a use, a remove are not adds).
 
 const NO_CHARACTER = { error: "character not found" };
 const NO_ASSET = { error: "asset not found" };
@@ -75,9 +79,11 @@ export async function POST(req: NextRequest) {
   try {
     // not the user's character → 404 whatever the url says; then the file must be in its folder
     // OF1: the folder rule over the account's owner-id set (a moved character's existing pictures keep their former id)
+    // WD1: who adds it (phase-cd) — the signed-in person (team.ts actorOf; null before phase-by: not stamped)
     const out = await addCharacterAsset(createAdminClient(), user.id, {
       characterId, role, url: body.url, name, width: pic.width, height: pic.height, makeDefault,
       ...(use.label !== undefined ? { label: use.label } : {}),
+      addedBy: actorOf(user),
     }, characterFolderUrlError(user.ownerIds, characterId));
     if (!out.ok) return out.status === 404 ? NextResponse.json(NO_CHARACTER, { status: 404 }) : bad(out.error);
     return NextResponse.json({ asset: out.asset });

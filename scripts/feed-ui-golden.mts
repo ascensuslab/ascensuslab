@@ -104,6 +104,14 @@
 //       its items differ, the others not; names / run / queued by their entries; the job by identity, else its fields),
 //       FeedGrid React.memo (shallow); the markup unchanged by the memo; FeedNext's handlers stable (useCallback over a
 //       ref of the items)
+//   (wd) WD1 (2026-11-06 — opus5-changes/2026-11-06-who-did-it-wd1/BRIEF.md; docs/TEAM.md "Who did it"): who started an output,
+//       shown once it is opened — starterOf (the row's own run, a batch child's batch, else the row's own started_by from the
+//       team-mode read; a run read before WD1 or with none → nothing); lightboxItemsOf's `byOf` → the LAST Info row
+//       "By | daniel · 5 Nov" (who: true) in team mode (a seeded team seed's people, team.ts whoRowOf), the rows before it
+//       untouched; an individual account / a person the seed does not name / no byOf → the items byte for byte as before;
+//       the markup: the desktop's rail row (data-who), the phone details sheet's line under the facts ("By daniel · 5 Nov"),
+//       none outside team mode; the tiles never carry it; FeedNext's wiring (the runs read's started_by + created_at with the
+//       42703 fallback, the stored entries before WD1 read again, the team-mode-only rows read, byOf only in team mode)
 //                                                                         npm run feed:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -128,10 +136,13 @@ import {
   ratioWords,
   rawOf,
   sectionsOf,
+  starterOf,
   tileFlex,
+  type FeedItem,
   type FeedRuns,
   type FeedStatus,
 } from "@/components/feed/feedItems";
+import { TEAM_COPY, whoRowOf } from "@/lib/team";
 import LightboxMod from "@/components/lightbox/Lightbox";
 import PhoneLightboxMod from "@/components/lightbox/PhoneLightbox";
 import ComparePairMod from "@/components/lightbox/ComparePair";
@@ -1832,6 +1843,75 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const RUNP = "c0ffee00-0000-4000-8000-000000000001";
   const playRun = row("c0ffee00-1111-4000-8000-000000000001", 50, { ...stamp(RUNP, "run"), run: { model: "alibaba/wan-3.0-prime/reference-to-video", name: "Wan", kind: "video", task: "reference-to-video", endpoint: "generateVideo", resultPath: "prediction", inputs: {}, estimate: { usd: 0.3, row: "", unit: "", units: 1, estimated: true, text: "" }, note: null, characterId: null, vertical: [] } }, { mode: "model", model: "alibaba/wan-3.0-prime/reference-to-video", kind: "video", characterId: null });
   check("PV1 a stamped Playground model run without a character stays out of the Feed's set (galleryOf); with one it is a feed run", [galleryOf([playRun]).length, galleryOf([{ ...playRun, characterId: "c1" }]).length], [0, 1]);
+}
+
+// ── (wd) WD1 (2026-11-06): who started it — the lightbox's "By" row, team mode only ─────────────────────────────────
+{
+  const DAN = "9834611f-1c9d-4374-b6cb-e2c761cec2c4";
+  const ADAM = "aaaa1111-0000-4000-8000-000000000001";
+  const GONE = "dddd0000-0000-4000-8000-000000000009"; // a removed seat: the seed does not name them
+  const PEOPLE: Record<string, string> = { [DAN]: "daniel", [ADAM]: "adam" }; // a seeded team: two live people
+  const RUNS_T: FeedRuns = new Map([
+    [RUN_ID, { parent: null, workflowId: "11112222-0000-4000-8000-000000000000", slug: "wan-one-call", name: "Wan 3.0 · one call", startedBy: DAN, at: "2026-11-05T10:00:00.000Z" }],
+  ]);
+  const all = feedItemsOf(JOBS, RUNS_T, []);
+  const done = all.filter((x) => x.status === "done");
+  const ROWS = new Map([[wide.dbId!, ADAM]]); // the run-less bar row's own generations.started_by (the team-mode read)
+  const team = (it: FeedItem) => {
+    const s = starterOf(it, RUNS_T, ROWS);
+    return s ? whoRowOf(true, s.by, PEOPLE, s.at) : null;
+  };
+  const solo = (it: FeedItem) => {
+    const s = starterOf(it, RUNS_T, ROWS);
+    return s ? whoRowOf(false, s.by, PEOPLE, s.at) : null;
+  };
+  // starterOf: the row's own run · a batch child's batch · the row's own · none
+  const kidRuns: FeedRuns = new Map([
+    [CHILD(1), { parent: BATCH, workflowId: null, slug: null, name: "", startedBy: null, at: "2026-11-05T09:00:00.000Z" }],
+    [BATCH, { parent: null, workflowId: "wf", slug: null, name: "Bulk", startedBy: ADAM, at: "2026-11-04T23:30:00.000Z" }],
+  ]);
+  const kid = feedItemsOf([row("0c41d111-0000-4000-8000-000000000001", 40, stamp(CHILD(1), "video", 0))], kidRuns, [])[0];
+  check("(wd) starterOf: the row's own run (its started_by + created_at); a batch child with none → its batch's; a run-less row → its own (the rows read); nothing recorded → null", [
+    starterOf(all[0], RUNS_T, ROWS), starterOf(kid, kidRuns), starterOf(all.find((x) => x.id === "a7f0")!, RUNS_T, ROWS), starterOf(all.find((x) => x.id === "a7f0")!, RUNS_T, new Map()) === null,
+    starterOf(all.find((x) => x.id === "5f13")!, RUNS_T, ROWS) === null, starterOf(all[0], RUNS, ROWS) === null,
+  ], [{ by: DAN, at: "2026-11-05T10:00:00.000Z" }, { by: ADAM, at: "2026-11-04T23:30:00.000Z" }, { by: ADAM, at: new Date(at(8, 18)).toISOString() }, true, true, true]);
+  const before = lightboxItemsOf(done, all);
+  const withBy = lightboxItemsOf(done, all, team);
+  check("(wd) team mode: the LAST Info row is \"By | daniel · 5 Nov\" (who: true) on the run's outputs, \"By | adam · 8 Oct\" on the run-less row (its own day), none where nothing is recorded (the swap's own run, the old row); every other row untouched", [
+    withBy[0].info.at(-1), withBy[1].info.at(-1), withBy.find((x) => x.id === "a7f0")?.info.at(-1), withBy.find((x) => x.id === "5f13")?.info.some((r) => r.label === TEAM_COPY.by),
+    withBy.map((x) => x.info.filter((r) => !r.who)), before.map((x) => x.info), withBy.map((x) => x.info.filter((r) => r.who).length),
+  ], [
+    { label: "By", value: "daniel · 5 Nov", who: true }, { label: "By", value: "daniel · 5 Nov", who: true }, { label: "By", value: "adam · 8 Oct", who: true }, false,
+    before.map((x) => x.info), before.map((x) => x.info), [1, 1, 1, 0, 0, 0],
+  ]);
+  const gone = lightboxItemsOf(done, all, (it) => whoRowOf(true, starterOf(it, new Map([[RUN_ID, { ...RUNS_T.get(RUN_ID)!, startedBy: GONE }]]))?.by, PEOPLE, null));
+  check("(wd) an individual account (mode off), a person the seed does not name, no byOf → the items exactly as before (byte for byte)", [
+    JSON.stringify(lightboxItemsOf(done, all, solo)) === JSON.stringify(before), JSON.stringify(gone) === JSON.stringify(before), JSON.stringify(lightboxItemsOf(done, all)) === JSON.stringify(before),
+  ], [true, true, true]);
+  // the markup: the desktop rail's last row; the phone sheet's line; none outside team mode
+  const lbT = renderToStaticMarkup(h(Lightbox, { items: withBy, openKey: withBy[0].key, onOpen: () => {} }));
+  const lbS = renderToStaticMarkup(h(Lightbox, { items: before, openKey: before[0].key, onOpen: () => {} }));
+  check("(wd) the desktop: one Info row marked data-who — \"By\" · \"daniel · 5 Nov\" — after File; outside team mode none — the markup otherwise identical", [
+    count(lbT, 'class="kv" data-who=""'), /<div class="kv" data-who=""><span class="l">By<\/span><span class="v" title="daniel · 5 Nov">daniel · 5 Nov<\/span><\/div>/.test(lbT),
+    lbT.indexOf("data-who") > lbT.indexOf(">File<"), count(lbS, "data-who"), text(lbS).includes("daniel"), lbT.replace('<div class="kv" data-who=""><span class="l">By</span><span class="v" title="daniel · 5 Nov">daniel · 5 Nov</span></div>', "") === lbS,
+  ], [1, true, true, 0, false, true]);
+  const pT = renderToStaticMarkup(h(PhoneLightbox, { items: withBy, index: 0, onOpen: () => {}, infoOpen: true }));
+  const pS = renderToStaticMarkup(h(PhoneLightbox, { items: before, index: 0, onOpen: () => {}, infoOpen: true }));
+  const pClosed = renderToStaticMarkup(h(PhoneLightbox, { items: withBy, index: 0, onOpen: () => {} }));
+  check("(wd) the phone: the details sheet's line under the facts \"By daniel · 5 Nov\" (13 --m-mute, the facts' class); none outside team mode; nothing before the sheet opens", [
+    count(pT, '<span class="b" data-who="">By daniel · 5 Nov</span>'), pT.indexOf("data-who") > pT.indexOf("spent · run c1e4"), count(pS, "data-who"), count(pClosed, "data-who"), text(pClosed).includes("daniel"),
+  ], [1, true, 0, 0, false]);
+  // never on a tile: the grid has no person (the tiles take no byOf at all)
+  const grid = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(all, "run", NOW), shape: "rows", size: 2 }));
+  check("(wd) never on a tile, a section's title or its facts: the grid names nobody", [text(grid).includes("daniel"), text(grid).includes("adam"), /\bBy\b/.test(text(grid))], [false, false, false]);
+  // FeedNext's wiring
+  const next = readFileSync("src/components/feed/FeedNext.tsx", "utf8");
+  check("(wd) FeedNext: the runs read takes started_by + created_at (42703 → read again without, for the page's life); a stored entry without startedBy is read again; the rows read is team mode only and asks only rows that carry one; byOf only in team mode", [
+    /const RUN_COLS_BY = `\$\{RUN_COLS_BASE\}, started_by, created_at`;/.test(next), /if \(error && runsByCol && missingColumn\(error, "started_by"\)\) \{\s*runsByCol = false;/.test(next),
+    /typeof o\.name === "string" && "startedBy" in o;/.test(next), /const rowsBy = useFeedRowStarters\(jobs, team\.mode\);/.test(next),
+    /\.from\("generations"\)\.select\("id, started_by"\)\.in\("id", [^)]*\)\)\.not\("started_by", "is", null\)/.test(next),
+    /lightboxItemsOf\([^\n]*, all, team\.mode \? byOf : undefined\)/.test(next), /return s \? whoRowOf\(team\.mode, s\.by, people, s\.at\) : null;/.test(next),
+  ], [true, true, true, true, true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

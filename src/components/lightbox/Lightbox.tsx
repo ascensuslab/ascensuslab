@@ -62,6 +62,8 @@
 //     (photo=trending:<id>#<n>); the Saved tab's In: · Move to… · Remove act on the item's id (`<id>#<n>` for a picture
 //     saved by itself).
 //   - Phone (below 700 px): PhoneLightbox.tsx — the phone package's full-screen layer with the details sheet.
+//   - WD1 (2026-11-06 — docs/TEAM.md "Who did it"): an item's who-did-it row (LbRow.who: "By | daniel · 5 Nov" on an output,
+//     "Added by | …" on her reference — team mode only, the page adds it) is its last Info row, marked data-who.
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { audibleOf, followVolume, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
@@ -571,7 +573,7 @@ export default function Lightbox({
           )}
           <span className="lab">{trend ? LB_COPY.reel : LB_COPY.info}</span>
           {(trend ? making.rows : view.info).map((r) => (
-            <div className="kv" key={r.label}>
+            <div className="kv" key={r.label} {...(r.who ? { "data-who": "" } : {})}>
               <span className="l">{r.label}</span>
               <span className="v" title={r.value}>
                 {r.value}

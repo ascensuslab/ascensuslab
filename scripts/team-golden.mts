@@ -69,6 +69,27 @@
 //      user.ownerIds = the ACCOUNT's allowlist (a team's owner and its member seat alike; a personal account its own id
 //      alone — the seats are never read for it), unread → 503 in words, the table missing → [account]; remembered with the
 //      identity and forgotten with it (forgetSession); currentActor carries it
+//   W  (WD1, 2026-11-06 — docs/TEAM.md "Who did it"; opus5-changes/2026-11-06-who-did-it-wd1/BRIEF.md) who did it, shown once
+//      the item is opened: team.ts whoRowOf (team mode only; an individual account, a person the seed does not name, nothing
+//      recorded → null), peopleNames, missingColumn (42703 / PGRST204 naming the column), the words By / Added by; her
+//      references' lightbox with a SEEDED team seed (withAddedBy: the LAST Info row "Added by | daniel · 5 Nov" on the picture
+//      that carries one, the items as before in an individual account) and the phone sheet's line; References' markup outside
+//      the lightbox identical in a team and alone (nothing on a tile); the wiring (the literal refLightboxItems call the
+//      characters golden reads, whoRowOf over added_by + created_at, the server's ASSET_COLS_BY reads and the stamp's retry,
+//      the route's and the MCP's actorOf); phase-cd's file (the header, idempotent, no foreign key, one transaction) + rollback
+//   X  (WD1 parts 6 + 7, 2026-11-06 — the account's event log + Settings › Activity) accountEvents' pure rules (routeActionOf:
+//      ids, slugs and a Trending handle never stored; targetIdsOf ≤ 16, lower-cased, two levels; appEventOf: writes only, the
+//      polls / previews left out, status null; mcpEventOf); the APP choke point through the fake session (requireActiveUser with
+//      an op: a POST → ONE row — the ACCOUNT, the PERSON, the action, the ids, status null; a GET / no op / a NOT_LOGGED path →
+//      none; a member's row is the account's; no query text reaches a row); the writer (the table missing → ONE warning per
+//      process; a throwing client never throws); the middleware hands the gate the op and drops a forged one; the MCP choke
+//      point (logToolCalls on a real McpServer over InMemoryTransport: a write tool → one row with 200, a refusal → 400, a throw
+//      → 500, a read-only tool → none, the answers byte-identical to an unwrapped server; buildServer wraps before every group);
+//      GET /api/account/events (no session → 401; a member reads the ACCOUNT's rows, newest first, `before` / `limit`, the
+//      names from the account's people, an unknown id → name null, the table missing → []; behind requireActiveUser);
+//      activityWords (the brief's phrases, a tool's "· connector", "· failed", an unknown action as stored); ActivityBoxView
+//      (loading · "Nothing yet." · the lines · the raw action in mono · Load more only with a next page; no ids drawn);
+//      SettingsPage mounts Activity LAST in both layouts with no gate; phase-ce's file (header, idempotent, RLS on, no policy)
 //   npm run team:golden        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -138,6 +159,7 @@ function memDb(tables: Tables, opts: { fail?: (q: Q) => { code?: string; message
             if (op === "gte") return String(x) >= String(v);
             if (op === "gt") return Number(x) > Number(v);
             if (op === "is") return (x ?? null) === v;
+            if (op === "lt") return Number(x) < Number(v); // WD1: the events' `before`
             return true;
           });
         }
@@ -152,6 +174,7 @@ function memDb(tables: Tables, opts: { fail?: (q: Q) => { code?: string; message
         gte: (k: string, v: unknown) => (q.filters.push(["gte", k, v]), api),
         gt: (k: string, v: unknown) => (q.filters.push(["gt", k, v]), api),
         is: (k: string, v: unknown) => (q.filters.push(["is", k, v]), api),
+        lt: (k: string, v: unknown) => (q.filters.push(["lt", k, v]), api),
         not: () => api,
         order: () => api,
         range: (a: number, b: number) => ((q.range = [a, b]), api),
@@ -1972,6 +1995,332 @@ section("P the own-file rule's owner-id set (OF1, 2026-11-05 — src/lib/storage
   check("P the wiring: apiRoute reads the set through storageOwners.ownerIdsOf and answers 503 OWNER_IDS_UNREAD; storageOwners imports only a type (the worker bundles it — never teamStore)",
     /ownerIds: await ownerIdsOf\(adminOf\(\), account\)/.test(ar) && /throw new SessionRefusal\(503, OWNER_IDS_UNREAD\)/.test(ar) &&
       (so.match(/^import /gm) ?? []).length === 1 && /^import type \{ SupabaseClient \} from "@supabase\/supabase-js";$/m.test(so) && !/teamStore/.test(so.replace(/^\/\/.*$/gm, "")));
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+section("W who did it (WD1, 2026-11-06)");
+{
+  const T = await import("@/lib/team");
+  const DAN = "9834611f-1c9d-4374-b6cb-e2c761cec2c4";
+  const GONE = "dddd0000-0000-4000-8000-000000000009"; // a removed seat: the seed names only the live people
+  const PEOPLE = T.peopleNames([{ id: OWNER, name: "Adam" }, { id: DAN, name: "daniel" }]);
+  check("W the words: By (an output's run) · Added by (her reference)", T.TEAM_COPY.by === "By" && T.TEAM_COPY.addedBy === "Added by");
+  check("W peopleNames: the seed's people → id → name", eq(PEOPLE, { [OWNER]: "Adam", [DAN]: "daniel" }), PEOPLE);
+  check("W whoRowOf: team mode → \"daniel · 5 Nov\" (the day it was done; no date → the name alone); an individual account, a person the seed does not name, nothing recorded → null",
+    T.whoRowOf(true, DAN, PEOPLE, "2026-11-05T10:00:00Z") === "daniel · 5 Nov" && T.whoRowOf(true, DAN, PEOPLE, null) === "daniel" && T.whoRowOf(false, DAN, PEOPLE, "2026-11-05T10:00:00Z") === null &&
+      T.whoRowOf(true, GONE, PEOPLE, "2026-11-05T10:00:00Z") === null && T.whoRowOf(true, null, PEOPLE, "2026-11-05T10:00:00Z") === null && T.whoRowOf(true, undefined, PEOPLE, null) === null);
+  check("W missingColumn: 42703 / PGRST204 naming the column → true; another column, another code, no error → false",
+    T.missingColumn({ code: "42703", message: "column workflow_runs.started_by does not exist" }, "started_by") &&
+      T.missingColumn({ code: "PGRST204", message: "Could not find the 'started_by' column of 'generations' in the schema cache" }, "started_by") &&
+      !T.missingColumn({ code: "42703", message: "column workflow_runs.item_count does not exist" }, "started_by") && !T.missingColumn({ code: "23505", message: "started_by" }, "started_by") &&
+      !T.missingColumn(null, "started_by") && !T.missingColumn(undefined, "started_by"));
+
+  // her references' lightbox — a seeded team seed
+  const RefsMod = await import("@/components/characters/References");
+  const refLightboxItems = pick<(c: Any, role: string, names: Any) => Any[]>(RefsMod, "refLightboxItems");
+  const withAddedBy = pick<(items: Any[], c: Any, by: (a: Any) => string | null) => Any[]>(RefsMod, "withAddedBy");
+  const References = pick<(p: Any) => ReactElement>(RefsMod, "default");
+  const asset = (id: string, over: Obj = {}) => ({ id, character_id: "c1", role: "face", url: `https://storage.realstagram.ai/characters/u/c1/refs/${id}.jpg`, name: `${id}.jpg`, width: 900, height: 1200, is_default: false, sort: 0, created_at: "2026-11-05T09:00:00Z", for_use: "any", label: null, ...over });
+  const c = { id: "c1", user_id: "u", name: "Anna", gender: "woman", template_id: null, notes: "", extra: "", settings: {}, default_outfit_id: null, avatar_url: null, created_at: "2026-09-25T10:00:00Z", updated_at: "2026-11-05T10:00:00Z",
+    assets: { face: [asset("f1", { is_default: true, added_by: DAN }), asset("f2", { sort: 1, added_by: null }), asset("f3", { sort: 2 })], body: [], expressions: [], extra: [] }, default_outfit: null };
+  const items = refLightboxItems(c, "face", {});
+  const team = withAddedBy(items, c, (a) => T.whoRowOf(true, a.added_by, PEOPLE, a.created_at));
+  const solo = withAddedBy(items, c, (a) => T.whoRowOf(false, a.added_by, PEOPLE, a.created_at));
+  check("W her references' lightbox in team mode: the picture that carries added_by → its LAST Info row \"Added by | daniel · 5 Nov\" (who); none recorded (null / not read) → none; the rows before it untouched",
+    eq(team[0].info.at(-1), { label: "Added by", value: "daniel · 5 Nov", who: true }) && !team[1].info.some((r: Any) => r.who) && !team[2].info.some((r: Any) => r.who) &&
+      eq(team[0].info.slice(0, -1), items[0].info), team.map((x: Any) => x.info.at(-1)));
+  check("W … an individual account → the items exactly as before", JSON.stringify(solo) === JSON.stringify(items));
+  const PL = await import("@/components/lightbox/PhoneLightbox");
+  const Phone = pick<(p: Any) => ReactElement>(PL, "default");
+  const sheet = renderToStaticMarkup(h(Phone, { items: team, index: 0, onOpen: () => {}, infoOpen: true }));
+  const sheetSolo = renderToStaticMarkup(h(Phone, { items: solo, index: 0, onOpen: () => {}, infoOpen: true }));
+  check("W the phone: the details sheet's line \"Added by daniel · 5 Nov\" under the name; none alone", sheet.includes('<span class="b" data-who="">Added by daniel · 5 Nov</span>') && !sheetSolo.includes("data-who"));
+  const UT = await import("@/lib/useTeam");
+  const Provider = pick<(p: Any) => ReactElement>(UT, "TeamProvider");
+  const seed = { ...T.soloSeed(OWNER, "Adam"), mode: true, people: [{ id: OWNER, name: "Adam" }, { id: DAN, name: "daniel" }] };
+  const props = { c, names: {}, uses: [], pending: [], working: new Set<string>(), onAddFiles: () => {}, onMakeMain: () => {}, onSetUse: () => {}, onSetLabel: () => {}, onRemove: () => {} };
+  const inTeam = renderToStaticMarkup(h(Provider, { team: seed }, h(References, props)));
+  const alone = renderToStaticMarkup(h(References, props));
+  const inTeamPhone = renderToStaticMarkup(h(Provider, { team: seed }, h(References, { ...props, phone: true })));
+  check("W References' markup in a team = alone (desktop + phone): nothing on a tile, its tag or the group's header — no name, no Added by",
+    inTeam === alone && !/daniel|Added by/.test(inTeam) && !/daniel|Added by/.test(inTeamPhone), inTeam.length - alone.length);
+  const refSrc = src("src/components/characters/References.tsx");
+  check("W References' wiring: the characters golden's literal refLightboxItems(c, lb.role, names) kept, wrapped by withAddedBy over whoRowOf(team.mode, a.added_by, people, a.created_at); useTeam() decides",
+    /withAddedBy\(refLightboxItems\(c, lb\.role, names\), c, \(a\) => whoRowOf\(team\.mode, a\.added_by, people, a\.created_at\)\)/.test(refSrc) && /const team = useTeam\(\);/.test(refSrc));
+  const cs = src("src/lib/charactersServer.ts");
+  check("W the server: the two character reads ask ASSET_COLS_BY (42703 for it → ASSET_COLS, phase-af's idiom); the add stamps added_by and answers with it; refused for the column → the same insert without, once, one warning",
+    /export const ASSET_COLS_BY = `\$\{ASSET_COLS\}, added_by`;/.test(cs) && (cs.match(/withAddedBy\(\(cols\) =>/g) ?? []).length === 2 &&
+      /\.\.\.\(stamp \? \{ added_by: stamp \} : \{\}\),/.test(cs) && /\.select\(stamp \? ASSET_COLS_BY : ASSET_COLS\)/.test(cs) && /stamp = null;\s*return insertOnce\(isDefault\);/.test(cs) &&
+      /if \(ADDED_BY_PART\.test\(said\)\) return new CharactersDbError\(ADDED_BY_MIGRATION\);/.test(cs));
+  check("W the stamps go through actorOf: the assets route (the signed-in person), the MCP's character_asset_add and character_create (the token's person)",
+    /addedBy: actorOf\(user\),/.test(src("src/app/api/characters/assets/route.ts")) && /addedBy: actorOf\(ctx\),/.test(src("src/lib/mcp/tools/manage.ts")) &&
+      /createCharacter\(ctx\.admin, ctx\.userId, fields, actorOf\(ctx\)\)/.test(src("src/lib/mcp/tools/manage.ts")));
+  const sql = src("supabase/phase-cd-character-assets-added-by.sql");
+  const back = src("supabase/phase-cd-character-assets-added-by-rollback.sql");
+  const body = sql.replace(/^--.*$/gm, "");
+  check("W phase-cd: \"FOR DANIEL TO REVIEW AND RUN\" first, NOT APPLIED, one transaction, add column if not exists added_by uuid (nullable, NO foreign key, no index), the schema cache reloaded",
+    sql.startsWith("-- FOR DANIEL TO REVIEW AND RUN") && /NOT APPLIED YET/.test(sql) && (body.match(/\bbegin;/g) ?? []).length === 1 && (body.match(/\bcommit;/g) ?? []).length === 1 &&
+      /alter table public\.character_assets add column if not exists added_by uuid;/.test(body) && !/references|not null|create index/i.test(body) && /notify pgrst, 'reload schema';/.test(body));
+  check("W phase-cd's rollback: drop column if exists added_by, one transaction, says what is lost", /alter table public\.character_assets drop column if exists added_by;/.test(back) && /ONLY to undo phase-cd/.test(back) && /begin;[\s\S]*commit;/.test(back));
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)");
+{
+  const EV = await import("@/lib/accountEvents");
+  const AW = await import("@/lib/activityWords");
+  const CID = "c0000000-0000-4000-8000-0000000000c1";
+  const U2 = "AAAA0000-0000-4000-8000-0000000000A2";
+  check("X routeActionOf: \"<METHOD> <path>\" with every id as :id — a uuid, a workflow's slug or builtin ref, a Trending handle (:handle); a route's own words kept",
+    eq([
+      EV.routeActionOf("post", "/api/wardrobe/links"), EV.routeActionOf("DELETE", `/api/workflows/runs/${CID}`), EV.routeActionOf("POST", "/api/workflows/builtin:video/run"),
+      EV.routeActionOf("POST", "/api/workflows/wan-one-call/run"), EV.routeActionOf("POST", "/api/workflows/presets"), EV.routeActionOf("POST", "/api/workflows/run-definition"),
+      EV.routeActionOf("POST", `/api/workflows/runs/${CID}/continue`), EV.routeActionOf("GET", "/api/trending/profiles/anna.lush/posts"), EV.routeActionOf("POST", "/api/export/zip"),
+      EV.routeActionOf("POST", `/api/reviews/${CID}/send`), EV.routeActionOf("PATCH", "/api/characters?x=1"),
+    ], [
+      "POST /api/wardrobe/links", "DELETE /api/workflows/runs/:id", "POST /api/workflows/:id/run", "POST /api/workflows/:id/run", "POST /api/workflows/presets", "POST /api/workflows/run-definition",
+      "POST /api/workflows/runs/:id/continue", "GET /api/trending/profiles/:handle/posts", "POST /api/export/zip", "POST /api/reviews/:id/send", "PATCH /api/characters",
+    ]));
+  const many = Array.from({ length: 20 }, (_, i) => `c0000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+  check("X targetIdsOf: the uuid-shaped values only (in strings, arrays, objects two levels deep), lower-cased, each once, at most 16 — never a name",
+    eq(EV.targetIdsOf(`/api/x/${U2}`, [CID, CID, "Anna"], { a: { b: U2 }, deep: { a: { b: { c: "c0000000-0000-4000-8000-0000000000ff" } } } }), [U2.toLowerCase(), CID]) && EV.targetIdsOf(many).length === 16 && eq(EV.targetIdsOf("Anna Lush", 7, null), []));
+  const row = EV.appEventOf(`POST /api/characters/assets?characterId=${CID}&name=Anna`, OWNER, MEMBER);
+  check("X appEventOf: a write → { the account, the person, source app, the action, the path's + the query's ids, status null } — no query text; a GET / HEAD / a poll / a non-/api path / no op → none",
+    eq(row, { account_id: OWNER, actor_id: MEMBER, source: "app", action: "POST /api/characters/assets", target_ids: [CID], status: null }) && !JSON.stringify(row).includes("Anna") &&
+      EV.appEventOf("GET /api/wardrobe", OWNER, MEMBER) === null && EV.appEventOf("HEAD /api/wardrobe", OWNER, MEMBER) === null && EV.appEventOf("OPTIONS /api/wardrobe", OWNER, MEMBER) === null &&
+      ["/api/reconcile", "/api/workflows/advance", "/api/models/estimate", "/api/workflows/validate", "/api/upload/presign"].every((p) => EV.appEventOf(`POST ${p}`, OWNER, MEMBER) === null) &&
+      EV.appEventOf("POST /feed", OWNER, MEMBER) === null && EV.appEventOf(null, OWNER, MEMBER) === null && EV.appEventOf("not an op", OWNER, MEMBER) === null, row);
+  check("X mcpEventOf: the tool's name, the args' ids, the status; reconcile / presign_upload → none",
+    eq(EV.mcpEventOf("generate_video", OWNER, MEMBER, { character_id: CID, prompt: "Anna walks" }, 200), { account_id: OWNER, actor_id: MEMBER, source: "mcp", action: "generate_video", target_ids: [CID], status: 200 }) &&
+      EV.mcpEventOf("reconcile", OWNER, MEMBER, {}, 200) === null && EV.mcpEventOf("presign_upload", OWNER, MEMBER, {}, 200) === null);
+
+  // the APP choke point: requireActiveUser through the fake session, an op, a sink
+  const sink: Obj[] = [];
+  const runs: Promise<void>[] = [];
+  EV.setEventDeps({ write: (r) => void sink.push(r as unknown as Obj), schedule: (w) => void runs.push(w()) });
+  const tables = () => ({
+    profiles: [{ id: OWNER, is_active: true, username: "daniel", account_id: OWNER }, { id: MEMBER, is_active: true, username: "mia", account_id: OWNER }],
+    account_members: [{ account_id: OWNER, member_user_id: OWNER, role: "owner", display_name: "Daniel", removed_at: null, added_at: "2026-11-04T00:00:00Z" }, { account_id: OWNER, member_user_id: MEMBER, role: "member", display_name: "Mia K.", removed_at: null, added_at: "2026-11-04T01:00:00Z" }],
+  });
+  const session = (sub: string, op: string | null, t: Tables = tables(), opts: Parameters<typeof memDb>[1] = {}) => {
+    const m = memDb(t, opts);
+    AR.setSessionDeps({ claims: async () => ({ sub, email: `${sub.slice(0, 4)}@clients.example.com` }), admin: () => m.db, op: () => op });
+    return m;
+  };
+  session(MEMBER, `POST /api/characters/assets?characterId=${CID}&name=Anna`);
+  const u1 = await AR.requireActiveUser();
+  await Promise.all(runs);
+  check("X the gate: a member's POST → ONE row — the ACCOUNT (the owner's id), the PERSON, \"POST /api/characters/assets\", the query's id, status null (the attempt); the user answered as before",
+    !!u1.user && u1.user.id === OWNER && sink.length === 1 && eq(sink[0], { account_id: OWNER, actor_id: MEMBER, source: "app", action: "POST /api/characters/assets", target_ids: [CID], status: null }) && !JSON.stringify(sink).includes("Anna"), sink);
+  sink.length = 0;
+  for (const op of ["GET /api/wardrobe", null, "POST /api/reconcile", "OPTIONS /api/wardrobe"]) {
+    session(OWNER, op);
+    await AR.requireActiveUser();
+  }
+  await Promise.all(runs);
+  check("X the gate: a GET, no op (a page), a poll (POST /api/reconcile), OPTIONS → no row", sink.length === 0, sink);
+  session(OWNER, "DELETE /api/wardrobe");
+  await AR.requireActor();
+  session(OWNER, "POST /api/workflows/wan-one-call/run");
+  await AR.requireUser();
+  await Promise.all(runs);
+  check("X requireActor and requireUser go through the same gate (the workflow / review handlers): one row each", sink.length === 2 && sink[0].action === "DELETE /api/wardrobe" && sink[1].action === "POST /api/workflows/:id/run" && sink.every((r) => r.actor_id === OWNER && r.account_id === OWNER), sink);
+  sink.length = 0;
+  session(OWNER, "POST /api/wardrobe");
+  await AR.currentActor();
+  await Promise.all(runs);
+  check("X currentActor (an in-process caller's fallback) never notes", sink.length === 0, sink);
+  const ar = src("src/lib/apiRoute.ts");
+  check("X the gate's wiring: requireUser notes the request once the person is known (recordEvent(adminOf, appEventOf(await requestOp(), who.accountId, person.sub))) — one per request (a WeakSet over the request's headers); the op from the middleware's header",
+    /recordEvent\(adminOf, appEventOf\(await requestOp\(\), who\.accountId, person\.sub\)\);/.test(ar) && /if \(notedRequests\.has\(h\)\) return null;/.test(ar) && /return h\.get\(OP_HEADER\);/.test(ar) &&
+      (ar.match(/recordEvent\(/g) ?? []).length === 1);
+  // the writer: the table missing → one warning; a throwing client → never throws
+  EV.setEventDeps(null);
+  const warns: string[] = [];
+  const ow = console.warn;
+  console.warn = (...a: unknown[]) => void warns.push(a.map(String).join(" "));
+  const missingDb = { from: () => ({ insert: async () => ({ error: { code: "42P01", message: 'relation "public.account_events" does not exist' } }) }) } as unknown as SupabaseClient;
+  const throwingDb = { from: () => { throw new Error("boom"); } } as unknown as SupabaseClient;
+  await EV.writeEvent(missingDb, EV.mcpEventOf("generate_video", OWNER, OWNER, {}, 200)!);
+  await EV.writeEvent(missingDb, EV.mcpEventOf("generate_video", OWNER, OWNER, {}, 200)!);
+  let threw = false;
+  try {
+    await EV.writeEvent(throwingDb, EV.mcpEventOf("generate_video", OWNER, OWNER, {}, 200)!);
+  } catch {
+    threw = true;
+  }
+  EV.recordEvent(() => missingDb, EV.mcpEventOf("generate_video", OWNER, OWNER, {}, 200)); // outside a request scope: nothing runs, nothing throws
+  console.warn = ow;
+  check("X the writer: the table missing → ONE warning per process naming phase-ce; a throwing client never throws (one warning); outside a request nothing is scheduled",
+    warns.filter((w) => w.includes("supabase/phase-ce-account-events.sql")).length === 1 && warns.length === 2 && !threw, warns);
+  // the middleware hands the gate the op; a forged one never passes
+  const { NextRequest } = await import("next/server");
+  process.env.NEXT_PUBLIC_SUPABASE_URL ??= "https://golden-project.supabase.co"; // the middleware's client (no cookie = no session; fetch blocked)
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??= "golden-anon-key";
+  const { middleware } = await import("@/middleware");
+  const viaMw = async (url: string, method: string, headers: Record<string, string>) => {
+    const res = await middleware(new NextRequest(url, { method, headers }));
+    return { status: res.status, op: res.headers.get(`x-middleware-request-${EV.OP_HEADER}`), list: res.headers.get("x-middleware-override-headers") ?? "" };
+  };
+  const signIn = await viaMw("http://localhost:3005/api/auth/sign-in?next=%2Ffeed", "POST", { origin: "http://localhost:3005", [EV.OP_HEADER]: "DELETE /api/forged" });
+  const page = await viaMw("http://localhost:3005/login", "GET", { [EV.OP_HEADER]: "DELETE /api/forged" });
+  check("X the middleware: an /api request carries \"<METHOD> <path>?<query>\" in OP_HEADER (a client's own value replaced); any other path carries none",
+    signIn.op === "POST /api/auth/sign-in?next=%2Ffeed" && page.op === null && !page.list.split(",").includes(EV.OP_HEADER), { signIn, page });
+
+  // the MCP choke point: logToolCalls on a real server
+  const { McpServer } = await import("@modelcontextprotocol/sdk/server/mcp.js");
+  const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+  const { InMemoryTransport } = await import("@modelcontextprotocol/sdk/inMemory.js");
+  const { z } = await import("zod");
+  const SV = await import("@/lib/mcp/server");
+  EV.setEventDeps({ write: (r) => void sink.push(r as unknown as Obj), schedule: (w) => void runs.push(w()) });
+  sink.length = 0;
+  const serve = async (wrap: boolean) => {
+    const server = new McpServer({ name: "golden", version: "0" });
+    if (wrap) SV.logToolCalls(server, { userId: OWNER, actorId: MEMBER, admin: {} as SupabaseClient });
+    server.registerTool("list_things", { description: "a read", inputSchema: { id: z.string() }, annotations: { readOnlyHint: true } }, async ({ id }) => ({ content: [{ type: "text", text: `read ${id}` }] }));
+    server.registerTool("make_thing", { description: "a write", inputSchema: { character_id: z.string(), name: z.string() }, annotations: { destructiveHint: false } }, async ({ character_id }) => ({ content: [{ type: "text", text: `made for ${character_id}` }], structuredContent: { ok: true } }));
+    server.registerTool("refuse_thing", { description: "a refusal", inputSchema: { id: z.string() } }, async () => ({ content: [{ type: "text", text: "Not done: no." }], isError: true }));
+    server.registerTool("boom_thing", { description: "a throw" }, async () => {
+      throw new Error("boom");
+    });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await server.connect(a);
+    const client = new Client({ name: "golden-client", version: "0" });
+    await client.connect(b);
+    const out = [
+      await client.callTool({ name: "list_things", arguments: { id: CID } }),
+      await client.callTool({ name: "make_thing", arguments: { character_id: CID, name: "Anna" } }),
+      await client.callTool({ name: "refuse_thing", arguments: { id: CID } }),
+      await client.callTool({ name: "boom_thing", arguments: {} }),
+    ];
+    await client.close();
+    await server.close();
+    return out;
+  };
+  const wrapped = await serve(true);
+  await Promise.all(runs);
+  const plain = await serve(false);
+  check("X the MCP dispatcher: a write tool → ONE row (mcp, the tool's name, the token's account + person, the args' ids — no name, 200); a refusal → 400; a throw → 500; a read-only tool → none",
+    eq(sink, [
+      { account_id: OWNER, actor_id: MEMBER, source: "mcp", action: "make_thing", target_ids: [CID], status: 200 },
+      { account_id: OWNER, actor_id: MEMBER, source: "mcp", action: "refuse_thing", target_ids: [CID], status: 400 },
+      { account_id: OWNER, actor_id: MEMBER, source: "mcp", action: "boom_thing", target_ids: [], status: 500 },
+    ]), sink);
+  check("X … the answers byte-identical to an unwrapped server (the read, the write, the refusal, the throw)", JSON.stringify(wrapped) === JSON.stringify(plain), { wrapped, plain });
+  const svSrc = src("src/lib/mcp/server.ts");
+  check("X buildServer wraps registerTool once, BEFORE every group registers (the annotation decides, never the group)",
+    /logToolCalls\(server, ctx\);\n  registerBudget\(server, ctx\);/.test(svSrc) && (svSrc.match(/logToolCalls\(server, ctx\)/g) ?? []).length === 1 && /config\?\.annotations\?\.readOnlyHint === true/.test(svSrc));
+  EV.setEventDeps(null);
+
+  // GET /api/account/events
+  const R = await import("@/app/api/account/events/route");
+  const evRows = (): Obj[] => [
+    { id: 7, account_id: OWNER, actor_id: MEMBER, at: "2026-11-05T14:07:00Z", source: "mcp", action: "character_delete", target_ids: [CID], status: 400 },
+    { id: 6, account_id: OWNER, actor_id: "dddd0000-0000-4000-8000-000000000009", at: "2026-11-05T14:05:00Z", source: "mcp", action: "generate_video", target_ids: [], status: 200 },
+    { id: 5, account_id: ELSE, actor_id: ELSE, at: "2026-11-05T14:04:00Z", source: "app", action: "POST /api/wardrobe", target_ids: [], status: null },
+    { id: 4, account_id: OWNER, actor_id: OWNER, at: "2026-11-05T14:02:00Z", source: "app", action: "POST /api/wardrobe", target_ids: [], status: null },
+    { id: 3, account_id: OWNER, actor_id: null, at: "2026-11-05T14:01:00Z", source: "app", action: "POST /api/brand-new", target_ids: [], status: null },
+  ];
+  const get = async (qs = "") => {
+    const res = await R.GET(new NextRequest(`http://localhost:3005/api/account/events${qs}`));
+    return { status: res.status, body: (await res.json()) as Any };
+  };
+  AR.setSessionDeps({ claims: async () => null, admin: () => memDb({}).db });
+  const anon = await get();
+  const m = session(MEMBER, null, { ...tables(), account_events: evRows() });
+  const all = await get();
+  const page2 = await get("?before=6&limit=2");
+  check("X GET /api/account/events: no session → 401; a MEMBER reads the ACCOUNT's rows (not another account's), newest first, the names from the account's people (the owner's self row, the seat's), an unknown id → name null, no actor → null; ids as targetIds",
+    anon.status === 401 && all.status === 200 && eq(all.body.events.map((e: Any) => e.id), [7, 6, 4, 3]) &&
+      eq(all.body.events[0], { id: 7, at: "2026-11-05T14:07:00Z", actor: { id: MEMBER, name: "Mia K." }, source: "mcp", action: "character_delete", targetIds: [CID], status: 400 }) &&
+      eq(all.body.events[1].actor, { id: "dddd0000-0000-4000-8000-000000000009", name: null }) && eq(all.body.events[2].actor, { id: OWNER, name: "Daniel" }) && all.body.events[3].actor === null &&
+      m.log.some((q) => q.table === "account_events" && q.filters.some(([op, k, v]) => op === "eq" && k === "account_id" && v === OWNER)), all.body);
+  check("X … `before` (the ids below it) and `limit` (1 … 100, default 50)", page2.status === 200 && eq(page2.body.events.map((e: Any) => e.id), [4, 3]) &&
+    eq(EV.readEventsQuery(new URLSearchParams("before=12&limit=500")), { before: 12, limit: 100 }) && eq(EV.readEventsQuery(new URLSearchParams("before=x&limit=0")), { before: null, limit: 50 }), page2.body);
+  session(MEMBER, null, tables(), { fail: (q) => (q.table === "account_events" ? { code: "42P01", message: 'relation "public.account_events" does not exist' } : null) });
+  const none = await get();
+  check("X … the table missing → { events: [] }", none.status === 200 && eq(none.body, { events: [] }), none.body);
+  const rs = src("src/app/api/account/events/route.ts");
+  check("X the route is behind requireActiveUser (no role gate — every person of the account), exports GET only, reads with the session's service role",
+    /const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;/.test(rs) && !/export async function (POST|PATCH|PUT|DELETE)/.test(rs) && /readEvents\(admin, user\.id,/.test(rs) && !/role/.test(rs.replace(/^\/\/.*$/gm, "")));
+  AR.setSessionDeps(null);
+
+  // the words
+  const local = (hh: number, mm: number) => new Date(2026, 10, 5, hh, mm).toISOString(); // the viewer's own clock: any TZ reads 14:02
+  const line = (over: Partial<Any>) => AW.activityText(AW.activityLineOf({ id: 1, at: local(14, 2), actor: { id: OWNER, name: "daniel" }, source: "app", action: "POST /api/wardrobe", targetIds: [CID], status: null, ...over }));
+  check("X activityWords: the brief's phrases — the Library, a character's folder, Prepare, a run, a model, Saved / Unsaved, Marked done, a character, a key, a member; a tool's \"· connector\"; \"· failed\" (≥ 400); an unknown action as stored; no id",
+    eq([
+      line({}), line({ action: "DELETE /api/wardrobe" }), line({ action: "POST /api/wardrobe/links" }), line({ action: "POST /api/studio/prepare" }), line({ action: "POST /api/workflows/:id/run" }),
+      line({ action: "POST /api/models/run" }), line({ action: "POST /api/saved/items" }), line({ action: "DELETE /api/saved/items" }), line({ action: "POST /api/trending/mark" }),
+      line({ action: "POST /api/characters" }), line({ action: "PATCH /api/characters" }), line({ action: "POST /api/account/keys" }), line({ action: "POST /api/account/members" }),
+      line({ source: "mcp", action: "generate_video", status: 200 }), line({ source: "mcp", action: "save_to_wardrobe", status: 200 }), line({ source: "mcp", action: "character_delete", status: 400 }),
+      line({ action: "POST /api/brand-new" }), line({ actor: null }), line({ actor: { id: ELSE, name: null } }),
+    ], [
+      "daniel · 5 Nov 14:02 · Added a picture to the Library", "daniel · 5 Nov 14:02 · Removed from the Library", "daniel · 5 Nov 14:02 · Changed a character's folder", "daniel · 5 Nov 14:02 · Prepared a run",
+      "daniel · 5 Nov 14:02 · Started a run", "daniel · 5 Nov 14:02 · Ran a model", "daniel · 5 Nov 14:02 · Saved", "daniel · 5 Nov 14:02 · Unsaved", "daniel · 5 Nov 14:02 · Marked done",
+      "daniel · 5 Nov 14:02 · Made a character", "daniel · 5 Nov 14:02 · Changed a character", "daniel · 5 Nov 14:02 · Added a key", "daniel · 5 Nov 14:02 · Added a member",
+      "daniel · 5 Nov 14:02 · Generated a video · connector", "daniel · 5 Nov 14:02 · Added a picture to the Library · connector", "daniel · 5 Nov 14:02 · Deleted a character · connector · failed",
+      "daniel · 5 Nov 14:02 · POST /api/brand-new", "someone · 5 Nov 14:02 · Added a picture to the Library", "someone · 5 Nov 14:02 · Added a picture to the Library",
+    ]) && !line({}).includes(CID));
+  const built = SV.buildServer({ userId: OWNER, tokenId: "t", tokenName: "n", admin: {} as SupabaseClient, guard: {} } as never) as unknown as { _registeredTools: Record<string, { annotations?: { readOnlyHint?: boolean } }> };
+  const loggedTools = Object.entries(built._registeredTools).filter(([n, t]) => !t.annotations?.readOnlyHint && !EV.MCP_NOT_LOGGED.includes(n)).map(([n]) => n).sort();
+  check("X every MCP tool the log records has words — exactly the 92 tools minus the read-only ones and reconcile / presign_upload (55)",
+    Object.keys(built._registeredTools).length === 92 && loggedTools.length === 55 && eq(loggedTools, Object.keys(AW.MCP_WORDS).sort()), { missing: loggedTools.filter((n) => !AW.MCP_WORDS[n]), extra: Object.keys(AW.MCP_WORDS).filter((n) => !loggedTools.includes(n)) });
+  // every gated write route the app has gets words (the route files read: their mutating exports, [id] / [handle] as ids)
+  const routeFiles: string[] = [];
+  const walkR = (dir: string) => {
+    for (const n of readdirSync(dir)) {
+      const p = join(dir, n);
+      if (statSync(p).isDirectory()) walkR(p);
+      else if (n === "route.ts") routeFiles.push(p);
+    }
+  };
+  walkR(join(ROOT, "src/app/api"));
+  const machine = (p: string) => /^\/api\/(webhooks|cron|mcp|auth)(\/|$)/.test(p) || p === "/api/trending/webhook" || p === "/api/workflows/tick";
+  const writes = routeFiles.flatMap((f) => {
+    const path = f.slice(join(ROOT, "src/app").length).replace(/\/route\.ts$/, "").replace(/\[[^\]]+\]/g, CID);
+    const methods = [...readFileSync(f, "utf8").matchAll(/export (?:async function|const) (POST|PATCH|PUT|DELETE)\b/g)].map((m) => m[1]);
+    return machine(path) || EV.NOT_LOGGED.includes(path) ? [] : methods.map((m) => EV.routeActionOf(m, path));
+  });
+  const wordless = writes.filter((a) => !AW.APP_WORDS[a]);
+  check(`X every gated write route has words (${writes.length} route actions; none shown as a raw action)`, writes.length >= 50 && wordless.length === 0, wordless);
+  check("X nextBefore: a full page → the last id; a short one → none", AW.nextBefore([{ id: 9 } as Any, { id: 4 } as Any], 2, 2) === 4 && AW.nextBefore([{ id: 9 } as Any], 1, 2) === null && AW.nextBefore([], 0) === null);
+
+  // the box
+  const AB = await import("@/components/settings/ActivityBox");
+  const View = pick<(p: Any) => ReactElement>(AB, "ActivityBoxView");
+  const st = (over: Obj) => ({ events: null, before: null, error: null, busy: false, more: () => {}, ...over });
+  const evs = [
+    { id: 7, at: local(14, 7), actor: { id: MEMBER, name: "mia" }, source: "mcp", action: "character_delete", targetIds: [CID], status: 400 },
+    { id: 4, at: local(14, 2), actor: { id: OWNER, name: "daniel" }, source: "app", action: "POST /api/wardrobe", targetIds: [CID], status: null },
+    { id: 3, at: local(14, 1), actor: null, source: "app", action: "POST /api/brand-new", targetIds: [], status: null },
+  ];
+  const loading = renderToStaticMarkup(h(View, { s: st({}) }));
+  const empty = renderToStaticMarkup(h(View, { s: st({ events: [] }) }));
+  const list = renderToStaticMarkup(h(View, { s: st({ events: evs, before: 3 }) }));
+  const last = renderToStaticMarkup(h(View, { s: st({ events: evs, before: null }) }));
+  const txt = (s: string) => s.replace(/<[^>]+>/g, "");
+  check("X ActivityBoxView: the title Activity; Loading… while reading; \"Nothing yet.\" when empty; one line per event in words (the raw action in mono), \"· connector\", \"· failed\"; Load more only with a next page; no target id drawn",
+    /<span class="st-ch">Activity<\/span>/.test(loading) && /data-activity-loading="true">Loading…</.test(loading) && /data-activity-empty="true">Nothing yet\.</.test(empty) && !/data-event=/.test(empty) &&
+      (list.match(/<li class="av-row" data-event="/g) ?? []).length === 3 && txt(list).includes("mia · 5 Nov 14:07 · Deleted a character · connector · failed") &&
+      txt(list).includes("daniel · 5 Nov 14:02 · Added a picture to the Library") && /<code class="what raw">POST \/api\/brand-new<\/code>/.test(list) && txt(list).includes("someone · 5 Nov 14:01") &&
+      /data-activity-more="true">Load more</.test(list) && !/data-activity-more/.test(last) && !list.includes(CID) && !/\d+ events?/.test(txt(list)), txt(list));
+  const sp = src("src/components/settings/SettingsPage.tsx");
+  const phoneHalf = sp.slice(sp.indexOf("return phone ?"), sp.indexOf(") : ("));
+  const deskHalf = sp.slice(sp.indexOf(") : ("), sp.indexOf("export default function SettingsPage"));
+  check("X SettingsPage: Activity LAST in BOTH layouts (after Members), for everyone — no team / role gate around it; the box's section #activity",
+    /<MembersBox meId=\{owner\} className="co-keys cp-keys co-members" \/>\}\n      <ActivityBox className="co-keys cp-keys co-activity" \/>\n    <\/>/.test(phoneHalf) &&
+      /<MembersBox meId=\{owner\} \/>\}\n      <ActivityBox \/>\n    <\/>/.test(deskHalf) && (sp.match(/<ActivityBox/g) ?? []).length === 2 && !/&& <ActivityBox/.test(sp) &&
+      /<section ref=\{ref\} id=\{ACTIVITY_ANCHOR\} className=\{className\} aria-label=\{ACTIVITY_COPY\.title\} data-settings-activity>/.test(src("src/components/settings/ActivityBox.tsx")) && AW.ACTIVITY_ANCHOR === "activity");
+  const sql = src("supabase/phase-ce-account-events.sql");
+  const body = sql.replace(/^--.*$/gm, "");
+  check("X phase-ce: \"FOR DANIEL TO REVIEW AND RUN\" first, NOT APPLIED, one transaction, the table as the brief (identity id, account_id not null, actor_id, at default now(), the source check, action, target_ids uuid[] default '{}', status) + the (account_id, at desc) index, RLS on, NO policy; the rollback drops it",
+    sql.startsWith("-- FOR DANIEL TO REVIEW AND RUN") && /NOT APPLIED YET/.test(sql) && (body.match(/\bbegin;/g) ?? []).length === 1 && (body.match(/\bcommit;/g) ?? []).length === 1 &&
+      /create table if not exists public\.account_events \(/.test(body) && /id\s+bigint generated always as identity primary key/.test(body) && /account_id\s+uuid not null,/.test(body) &&
+      /source\s+text not null check \(source in \('app', 'mcp', 'worker'\)\)/.test(body) && /target_ids\s+uuid\[\] not null default '\{\}'/.test(body) &&
+      /create index if not exists account_events_account_at_idx on public\.account_events \(account_id, at desc, id desc\);/.test(body) &&
+      /enable row level security/.test(body) && !/create policy/i.test(body) && /drop table if exists public\.account_events;/.test(src("supabase/phase-ce-account-events-rollback.sql")));
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

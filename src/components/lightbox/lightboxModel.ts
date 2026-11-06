@@ -37,6 +37,9 @@ export type LbRow = {
   value: string;
   /** the phone shows this glyph (a 24 px stroke path) in place of the value — Trending's Platform row (phone CHANGES §6) */
   glyph?: string;
+  /** WD1 (2026-11-06): a who-did-it row ("By" / "Added by" — team mode only, team.ts whoRowOf): the desktop draws it with the
+   *  Info rows (the last one), the phone's details sheet as a line under the facts ("By daniel · 5 Nov") */
+  who?: true;
 };
 
 export type LbItem = {
@@ -104,6 +107,14 @@ export type LbCaption = {
 
 /** a page's own Download original (U6: Trending copies the agency's file to our storage first) */
 export type LbDownload = (item: LbItem) => Promise<void> | void;
+
+/** WD1: an item's who-did-it rows (LbRow.who) — the phone sheet's lines; none outside team mode */
+export const whoRowsOf = (item: Pick<LbItem, "info">): LbRow[] => item.info.filter((r) => r.who);
+
+/** WD1: the item with one who-did-it row last in its Info ("By | daniel · 5 Nov"); null / "" = the item as it is */
+export function withWhoRow<T extends Pick<LbItem, "info">>(item: T, label: string, value: string | null | undefined): T {
+  return value ? { ...item, info: [...item.info, { label, value, who: true as const }] } : item;
+}
 
 /** Every string the lightbox shows (SharpLightbox.dc.html, verbatim). */
 export const LB_COPY = {

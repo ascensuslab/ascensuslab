@@ -78,7 +78,8 @@ export const CH_COPY = {
   voiceNoSample: "No sample from the agency",
   // CH1 (2026-11-05): the Library section — her folder in the Library (CharacterFolder.tsx), after References
   library: "Library",
-  librarySub: "Her folder in the Library — the clothing and references linked to her",
+  /** LB5 (2026-11-06, Fable glue): the section shows her CLEAN folders only — the sub names the folder, nothing more (SR6) */
+  librarySub: "Clean",
   libraryOpen: "Open in the Library",
   libraryAdd: "Add from the Library",
   libraryEmpty: "Nothing linked yet — drop pictures here or add from the Library.",

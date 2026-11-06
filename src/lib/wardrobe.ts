@@ -45,6 +45,16 @@
 // it); deleteLibraryFolder → DELETE /api/wardrobe { folder } removes the rows for the path and every path under it — never a
 // picture, never a file.
 //
+// Flat (LB5, 2026-11-06 — docs/LIBRARY.md "Flat (LB5)"; Daniel: "remove all the folders … it should just be one folder … it's just
+// tagged like it already is right now … the characters. They should have folder for raw and clean … under clean we have then these
+// personalities … different styles"): the Library page and the window draw ONE flat tree — the characters (each with Raw · Clean ·
+// her own folders) and Pictures (every picture, the KIND as a settable tag: Clothing · Backgrounds · Misc). The paths stay DATA
+// (`folder`, `kind`, LIBRARY_TOP, the R2 prefixes, the MCP's folder arguments): the app ignores a path's depth. A character link
+// carries a PATH (`raw`, `clean`, `clean/<name>` … — supabase/phase-cc-character-link-paths.sql; WardrobeItem.paths): one of
+// her folders per picture (the key stays (item, character)). Her folders that hold nothing yet are wardrobe_folders rows with
+// the path `character:<id>/raw|clean/<name>` (readCharacterFolder reads such a path). Raw is "what you add" (never on her
+// character page); Clean is what her page shows.
+//
 // The import from uploadClient.ts is a TYPE only (uploadClient imports addWardrobeItem from here at run time).
 
 import { apiCall, type ApiMethod } from "@/lib/apiCall";
@@ -92,6 +102,12 @@ export type WardrobeItem = {
    *  /api/wardrobe answers them — [] = none (also before phase-ca is applied); absent = not read (an item from another
    *  reader: the MCP, a pick). A character's ★ default outfit is in her folder without a link (not listed here). */
   characters?: string[];
+  /** LB5 (2026-11-06): the FOLDER of hers each link sits in — character id → its path ("raw", "clean", "clean/gym girl"), as GET
+   *  /api/wardrobe answers them (every link "raw" before phase-cc is applied); absent = not read. The keys are `characters`. */
+  paths?: Record<string, string>;
+  /** LB5: who put the picture in the Library (wardrobe_items.uploaded_by — TM1's actor column: the PERSON's id), as the Library's
+   *  GET answers it; null / absent = not known (the rows from before TM1, another reader). The detail's "Added by" line. */
+  uploaded_by?: string | null;
 };
 
 /** phase-ap: who made a folder / put a picture in */
@@ -228,26 +244,84 @@ export const followFolder = (path: string, from: string, to: string): string =>
 
 // ── LB4: deleting a folder (only an EMPTY one) ────────────────────────────────────────────────────────────────────
 
-/** = libraryModel.CHARACTER_FOLDER (the page's virtual folder of a character's links — that file imports this one). */
-const CHARACTER_FOLDER_WORD = "character:";
+/** A character's folders in the Library's tree and URL start with this word: "character:<id>" (her row — a view of her Clean),
+ *  "character:<id>/raw" · "…/raw/<name>" · "character:<id>/clean" · "…/clean/<name>" (LB5). libraryModel re-exports it. */
+export const CHARACTER_FOLDER = "character:";
+const CHARACTER_FOLDER_WORD = CHARACTER_FOLDER;
+
+/** LB5: the two roots of a character's folders — Raw (what is added; never on her character page) and Clean (what her page shows). */
+export type CharacterLinkRoot = "raw" | "clean";
+export const LINK_ROOTS: readonly CharacterLinkRoot[] = ["raw", "clean"];
+/** LB5: where a link sits when no path is given (Daniel: "raw images is just something you add") — every link of before phase-cc. */
+export const LINK_DEFAULT_PATH: CharacterLinkRoot = "raw";
+/** LB5: a link's path in its stored form — "raw" | "clean" | "raw/<name>[/…]" | "clean/<name>[/…]" (normalizeFolder's names: no
+ *  "..", no control character, no empty name, ≤ 200), else null. = the phase-cc check `^(raw|clean)(/[^/]+)*$`. */
+export function normalizeLinkPath(raw: unknown): string | null {
+  const p = normalizeFolder(raw);
+  if (!p) return null;
+  const root = p.split("/")[0];
+  return root === "raw" || root === "clean" ? p : null;
+}
+/** LB5: "clean/gym girl" → "clean" · "raw" → "raw". */
+export const linkRootOf = (path: string): CharacterLinkRoot => (path.split("/")[0] === "clean" ? "clean" : "raw");
+/** LB5: `path` is `at` or a folder under it ("clean/gym" is in "clean"; "cleaner" is not). */
+export const isLinkPathIn = (path: string, at: string): boolean => path === at || path.startsWith(`${at}/`);
+
+/** LB5: a character's folder path → her id, the link path it shows (her row "character:<id>" → "clean": a view of her Clean) and
+ *  whether it is her row; null for anything else (not "character:", an empty id, a root other than raw / clean, a bad name). */
+export function readCharacterFolder(folder: string | null | undefined): { id: string; path: string; root: boolean } | null {
+  const f = normalizeFolder(folder);
+  if (!f || !f.startsWith(CHARACTER_FOLDER)) return null;
+  const rest = f.slice(CHARACTER_FOLDER.length);
+  const i = rest.indexOf("/");
+  const id = i < 0 ? rest : rest.slice(0, i);
+  if (!id) return null;
+  if (i < 0) return { id, path: "clean", root: true };
+  const path = normalizeLinkPath(rest.slice(i + 1));
+  return path ? { id, path, root: false } : null;
+}
+/** LB5: her folder's path in the tree and the URL — no link path = her row ("character:<id>", her Clean); "raw" →
+ *  "character:<id>/raw"; "clean/gym" → "character:<id>/clean/gym". */
+export const characterFolderPath = (id: string, path?: string): string => (path ? `${CHARACTER_FOLDER}${id}/${path}` : `${CHARACTER_FOLDER}${id}`);
+/** LB5: the folder path is one of a character's ("character:…", valid or not) — never a picture's folder. */
+export const isCharacterPath = (path: string | null | undefined): boolean => typeof path === "string" && path.trim().replace(/^\/+/, "").startsWith(CHARACTER_FOLDER);
+/** LB5: the link path a picture has in one character's folders: its link's (`paths`; linked without a path read → "raw"), else
+ *  "clean" when it is her ★ default outfit without a link (Daniel's rule: the default shows in her Clean, never in Raw), else null. */
+export function linkPathOf(it: Pick<WardrobeItem, "id" | "characters" | "paths">, c: { id: string; default_outfit_id?: string | null }): string | null {
+  if (!c.id) return null;
+  const p = it.paths?.[c.id];
+  if (p) return p;
+  if ((it.characters ?? []).includes(c.id)) return LINK_DEFAULT_PATH;
+  return c.default_outfit_id && it.id === c.default_outfit_id ? "clean" : null;
+}
 /** LB4: DELETE /api/wardrobe { folder } refuses these words (400) for a folder that is never deleted. */
 export const FOLDER_FIXED = "That folder cannot be deleted.";
 /** LB4: DELETE /api/wardrobe { folder } refuses these words (409) while a picture sits in the folder or under it. */
 export const FOLDER_NOT_EMPTY = "The folder is not empty — move or remove its pictures first.";
 
-/** LB4: a folder that is never deleted — the top of the Library ("" / null: Everything), a kind's top word (LIBRARY_TOP:
- *  outfits · backgrounds · props — the kinds' homes), a character's virtual folder ("character:<id>": a view of her links,
- *  no path, no row) — and anything that is not a folder path at all. */
+/** LB4: a folder that is never deleted — the top of the Library ("" / null: Pictures), a kind's top word (LIBRARY_TOP:
+ *  outfits · backgrounds · props — the kinds' homes), a character's own row and her Raw / Clean ("character:<id>",
+ *  "character:<id>/raw", "character:<id>/clean" — LB5) — and anything that is not a folder path at all (a "character:" path
+ *  that is not one of hers among them). LB5: a folder UNDER her Raw / Clean ("character:<id>/clean/gym girl") is not fixed. */
 export function isFixedFolder(path: string | null | undefined): boolean {
   const p = normalizeFolder(path);
-  return !p || p.startsWith(CHARACTER_FOLDER_WORD) || (Object.values(LIBRARY_TOP) as string[]).includes(p);
+  if (!p) return true;
+  if (p.startsWith(CHARACTER_FOLDER_WORD)) {
+    const c = readCharacterFolder(p);
+    return !c || c.root || !c.path.includes("/");
+  }
+  return (Object.values(LIBRARY_TOP) as string[]).includes(p);
 }
 
 /** LB4: the folder may be deleted — it is not fixed (isFixedFolder) and no picture among `items` (the Library's) sits in it
- *  or under it. Without `items` the path alone is judged (the route counts the pictures itself, with the service role). */
-export function canDeleteFolder(path: string | null | undefined, items: readonly Pick<WardrobeItem, "folder">[] = []): boolean {
+ *  or under it. Without `items` the path alone is judged (the route counts the pictures itself, with the service role).
+ *  LB5: a folder of a character's ("character:<id>/clean/gym") holds the pictures whose LINK to her sits at that path or under
+ *  it (`paths` — never a ★ default without a link: that one is in her Clean root). */
+export function canDeleteFolder(path: string | null | undefined, items: readonly Pick<WardrobeItem, "folder" | "paths">[] = []): boolean {
   if (isFixedFolder(path)) return false;
   const p = normalizeFolder(path) ?? "";
+  const c = readCharacterFolder(p);
+  if (c) return !items.some((it) => !!it.paths?.[c.id] && isLinkPathIn(it.paths[c.id], c.path));
   return !items.some((it) => {
     const f = normalizeFolder(it.folder) ?? it.folder;
     return f === p || f.startsWith(`${p}/`);
@@ -413,15 +487,22 @@ export const CHARACTER_LINKS_MIGRATION = "supabase/phase-ca-library-character-li
 export const LINKS_NOT_SET_UP = `Character folders are not set up yet — run ${CHARACTER_LINKS_MIGRATION} first.`;
 /** LB3: at most this many pictures in one link write. */
 export const LINK_IDS_MAX = 500;
-/** LB3: one picture's links after a write (POST /api/wardrobe/links answers one per picture asked). */
-export type WardrobeItemLinks = { id: string; characters: string[] };
+/** LB5: the migration the links' paths need (her Raw / Clean / style folders) — a write to any path but "raw" answers 503 with
+ *  PATHS_NOT_SET_UP until it runs. */
+export const CHARACTER_PATHS_MIGRATION = "supabase/phase-cc-character-link-paths.sql";
+/** LB5: the words of POST /api/wardrobe/links with a path other than "raw" while the column is missing (503). */
+export const PATHS_NOT_SET_UP = `Character folders are not set up yet — run ${CHARACTER_PATHS_MIGRATION} first.`;
+/** LB3: one picture's links after a write (POST /api/wardrobe/links answers one per picture asked); LB5: + each link's path. */
+export type WardrobeItemLinks = { id: string; characters: string[]; paths?: Record<string, string> };
 
 /** LB3: link (`on` true) or unlink (false) pictures and one of the account's characters — POST /api/wardrobe/links
- *  { item_ids, character_id, on } → every asked picture's links as they stand after the write. The pictures themselves
- *  never change (no path, no kind); a character's default outfit stays in her folder whatever its link. Drops the cached
+ *  { item_ids, character_id, on, path? } → every asked picture's links as they stand after the write. The pictures themselves
+ *  never change (no path, no kind); a character's default outfit stays in her folder whatever its link. LB5: `path` = the
+ *  folder of hers ("raw" when absent; "clean", "clean/gym girl" …) — a link already there MOVES to it. Drops the cached
  *  wardrobe lists (their `characters` changed); the characters' list stays. */
-export async function linkWardrobeItems(itemIds: readonly string[], characterId: string, on: boolean): Promise<WardrobeItemLinks[]> {
-  return (await write<{ items?: WardrobeItemLinks[] }>("POST", "/api/wardrobe/links", { item_ids: [...itemIds], character_id: characterId, on }, false)).items ?? [];
+export async function linkWardrobeItems(itemIds: readonly string[], characterId: string, on: boolean, path?: string): Promise<WardrobeItemLinks[]> {
+  const body = { item_ids: [...itemIds], character_id: characterId, on, ...(on && path ? { path } : {}) };
+  return (await write<{ items?: WardrobeItemLinks[] }>("POST", "/api/wardrobe/links", body, false)).items ?? [];
 }
 
 /** LB2: one run a picture was used in (GET /api/wardrobe/uses): the run's id, when it was made, its name as History shows

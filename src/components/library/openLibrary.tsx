@@ -7,7 +7,8 @@
 // function that closes it.
 //   openLibrary({ for: "Sidewalk", folder: "outfits", current: outfit?.id ?? null, onPick: (item) => … })
 //   - for: the row / node's label for the context line ("Picking an outfit for Sidewalk"; "the Character node")
-//   - folder: the folder to open in · current: the picked item's id or URL, null = None (keeps own clothes)
+//   - folder: the folder to open in (LB5: "outfits" / "backgrounds" / "props" → Pictures with that kind's chip; one of a character's
+//     folders → it; any other path → Pictures · All) · current: the picked item's id or URL, null = None (keeps own clothes)
 //   - onPick(item | null): null = None; the Library closes itself after a pick · onClose / onChange: optional
 
 import { createRoot, type Root } from "react-dom/client";

@@ -10,15 +10,24 @@
 // Rename · Move to · Remove — in a character's folder "Remove from <name>" in place of Remove (a link is removed, never the
 // picture). DetailPanel is the desktop panel's frame (its 46 px head: the name · ×) — the page's `libp-detail` (fixed, the
 // right 360) and the section's `chl-detail` (in the section's flow). The phone frames it in the shell's tall Sheet.
+// LB5 (2026-11-06 — docs/LIBRARY.md "Flat (LB5)"): the Folder row is the WHERE row ("Pictures"; in her folder where the picture sits
+// in hers — "Anna Lush / Clean / gym girl"); the Tags row starts with the KIND as a chip (Clothing · Backgrounds · Misc — a click
+// opens the three: PATCH folder = the kind's top, the kind follows), then the agent's tags as words; ONE new line "Added by
+// <name> · 5 Nov" (team mode only — useTeam().mode; team.ts saverName + saverRowOf over uploaded_by; none → no line). Add to…
+// lists every character's folders ("Anna Lush · Clean · gym girl" — the tick on the one it is in; another MOVES it, the ticked one
+// unlinks); in her folder Move to lists HER folders; in Pictures there is no Move to (the kind chip says where it belongs). Her
+// character page (`body.scope`): her Clean folders only.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { toast } from "@/components/ui/feedback";
 import { updateCharacter } from "@/lib/characters";
+import { saverName, saverRowOf } from "@/lib/team";
+import { useTeam } from "@/lib/useTeam";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { fetchWardrobeUses, librarySlug, normalizeFolder, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
+import { fetchWardrobeUses, librarySlug, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
-import { CharacterMenu, FolderMenu, Ic, cls, errText, type LibraryBody, type LibraryData } from "./LibraryBody";
+import { ChoiceMenu, Ic, KindMenu, cls, errText, type LibraryBody, type LibraryData } from "./LibraryBody";
 import {
   LIB_COPY,
   addToRow,
@@ -26,12 +35,13 @@ import {
   defaultPatchOf,
   defaultsByItem,
   isLinked,
+  kindWord,
   labelRowsOf,
-  pagePathLabels,
   starChip,
   tagsLine,
   usedInHref,
   usedInLine,
+  whereOf,
   type LibCharacter,
 } from "./libraryModel";
 
@@ -43,7 +53,8 @@ export async function writeDefaultFor(c: LibCharacter, itemId: string): Promise<
   return { id: out.id, name: out.name, default_outfit_id: out.default_outfit_id ?? null };
 }
 
-export type DetailMenu = "move" | "default" | "add" | null;
+/** LB5: + "kind" — the Tags row's kind chip (Tag as) */
+export type DetailMenu = "move" | "default" | "add" | "kind" | null;
 
 export type LibraryDetailOptions = {
   /** the Library's data (useLibraryData — the frame reads it first) */
@@ -96,6 +107,9 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
   const openUses: readonly WardrobeUse[] | null = openId ? (givenUses?.[openId] ?? (usesRead?.id === openId ? usesRead.list : null)) : null;
 
   const defaults = useMemo(() => defaultsByItem(lib.roster), [lib.roster]);
+  // LB5: who added a picture — team mode only (the seed's live people; a name not among them → no line)
+  const team = useTeam();
+  const people = useMemo(() => Object.fromEntries(team.people.map((p) => [p.id, p.name])), [team.people]);
 
   /** a tile's click (outside Manage): its detail opens */
   const open = (it: WardrobeItem | null) => {
@@ -143,21 +157,45 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
       if (gone.includes(x.id)) closeDetail();
     }
 
-    /** LB3 — Add to…: the picture's link to the character toggled (POST /api/wardrobe/links) */
-    function chooseAddTo(c: LibCharacter, x: WardrobeItem, link: boolean) {
-      setMenu(null);
-      void body.linkIds([x.id], c, link);
-    }
-
     const slug = librarySlug(it);
     const title = displayNameOf(it);
     const line = (it.description ?? "").trim();
     const rows = labelRowsOf(it.labels);
     const tags = tagsLine(it.tags);
     const wearers = defaults.get(it.id) ?? [];
-    // LB3: the page's words — Clothing's folders under Everything ("street"), Backgrounds / Misc by their word
-    const where = pagePathLabels(normalizeFolder(it.folder) ?? it.folder).join(" / ") || LIB_COPY.everything;
-    const linkable = lib.roster.some((c) => !!c.id);
+    // LB5: Pictures, or where it sits in the open character's folders
+    const where = whereOf(it, body.folder, lib.roster);
+    const addedBy = saverRowOf(saverName(team.mode, it.uploaded_by, people), it.created_at);
+    const linkable = body.choices.length > 0;
+    /** the kind chip (the Tags row's first word): the three kinds → PATCH folder = the kind's top (the kind follows) */
+    const kindChip = (
+      <span className="wrap libp-kwrap">
+        <button
+          type="button"
+          className="libp-kind"
+          title={LIB_COPY.tagAs}
+          aria-label={`${LIB_COPY.tagAs}: ${kindWord(it.kind)}`}
+          aria-expanded={menu === "kind"}
+          disabled={busy}
+          data-kind-chip={it.kind}
+          onClick={() => setMenu((m) => (m === "kind" ? null : "kind"))}
+        >
+          {kindWord(it.kind)}
+          {Ic.chev()}
+        </button>
+        {menu === "kind" && (
+          <KindMenu
+            current={it.kind}
+            className="libp-dmenu"
+            onPick={(k) => {
+              setMenu(null);
+              void body.tagIds([it.id], k);
+            }}
+            onClose={() => setMenu(null)}
+          />
+        )}
+      </span>
+    );
     const ar = it.width && it.height ? `${it.width} / ${it.height}` : undefined;
     const kv = (key: string, label: string, value: ReactNode) => (
       <div className="kv" key={key} data-row={key}>
@@ -219,10 +257,18 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
               slug
             ),
           )}
-          {kv("folder", LIB_COPY.folder, where)}
+          {kv("where", LIB_COPY.where, where)}
+          {addedBy && kv("added", LIB_COPY.addedBy, addedBy)}
           {line && line !== title && kv("description", LIB_COPY.description, line)}
           {rows.map((r) => kv(r.key, r.label, r.value))}
-          {tags && kv("tags", LIB_COPY.tags, tags)}
+          {kv(
+            "tags",
+            LIB_COPY.tags,
+            <>
+              {kindChip}
+              {tags && <span className="tw">{tags}</span>}
+            </>,
+          )}
           {wearers.length > 0 && kv("default", LIB_COPY.defaultOf, wearers.join(", "))}
         </div>
         <p className="note">{rows.length || tags ? LIB_COPY.labelsNote : LIB_COPY.noLabels}</p>
@@ -255,7 +301,8 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
             </div>
           )}
           {linkable && (
-            <div className="wrap">
+            // LB5: the wide folder menu anchors at the actions row (`aw`), not at the button — it stays inside the panel
+            <div className="wrap aw">
               <button
                 type="button"
                 className="lib-act move"
@@ -269,7 +316,21 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
                 {Ic.chev()}
               </button>
               {menu === "add" && (
-                <CharacterMenu roster={lib.roster} rowOf={(c) => addToRow([it], c)} onPick={(c, link) => chooseAddTo(c, it, link)} onClose={() => setMenu(null)} className="libp-dmenu" />
+                <ChoiceMenu
+                  label={LIB_COPY.addTo}
+                  choices={body.choices}
+                  short={!!body.scope}
+                  rowOf={(ch) => {
+                    const c = lib.roster.find((x) => x.id === ch.character);
+                    return c ? addToRow([it], c, ch.path) : { on: false, locked: false, link: true };
+                  }}
+                  onPick={(ch) => {
+                    setMenu(null);
+                    body.chooseFolder([it.id], ch);
+                  }}
+                  onClose={() => setMenu(null)}
+                  className="libp-dmenu"
+                />
               )}
             </div>
           )}
@@ -281,29 +342,37 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
           <button type="button" className="lib-act" style={{ opacity: busy ? 0.35 : 1 }} disabled={busy} onClick={() => setRename(slug)}>
             {LIB_COPY.rename}
           </button>
-          <div className="wrap">
-            <button
-              type="button"
-              className="lib-act move"
-              style={{ opacity: busy ? 0.35 : 1 }}
-              disabled={busy}
-              aria-expanded={menu === "move"}
-              onClick={() => setMenu((m) => (m === "move" ? null : "move"))}
-            >
-              {LIB_COPY.moveTo}
-              {Ic.chev()}
-            </button>
-            {menu === "move" && (
-              <FolderMenu
-                tree={body.moveTree}
-                onPick={(path) => {
-                  setMenu(null);
-                  void body.moveIds([it.id], path);
-                }}
-                onClose={() => setMenu(null)}
-              />
-            )}
-          </div>
+          {charFolder && (
+            // LB5: in her folder, Move to lists HER folders (her character page: her Clean ones); Pictures has none (the kind chip)
+            <div className="wrap aw">
+              <button
+                type="button"
+                className="lib-act move"
+                style={{ opacity: busy ? 0.35 : 1 }}
+                disabled={busy}
+                aria-expanded={menu === "move"}
+                data-move-to=""
+                onClick={() => setMenu((m) => (m === "move" ? null : "move"))}
+              >
+                {LIB_COPY.moveTo}
+                {Ic.chev()}
+              </button>
+              {menu === "move" && (
+                <ChoiceMenu
+                  label={LIB_COPY.moveTo}
+                  choices={body.herChoices}
+                  short
+                  rowOf={(ch) => addToRow([it], charFolder, ch.path)}
+                  onPick={(ch) => {
+                    setMenu(null);
+                    if (!addToRow([it], charFolder, ch.path).on) void body.linkIds([it.id], charFolder, true, ch.path);
+                  }}
+                  onClose={() => setMenu(null)}
+                  className="libp-dmenu"
+                />
+              )}
+            </div>
+          )}
           {charFolder ? (
             // LB3: in her folder a link is removed, never the picture (her default outfit alone has no link to remove)
             <button

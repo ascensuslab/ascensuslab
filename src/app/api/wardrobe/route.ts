@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { isOwnStorageUrl } from "@/lib/media";
 import { isUnderStoragePrefix } from "@/lib/storagePath";
-import { WARDROBE_FOLDER_ERROR, isWardrobeKind, normalizeFolder } from "@/lib/wardrobe";
+import { WARDROBE_FOLDER_ERROR, isCharacterPath, isWardrobeKind, normalizeFolder, normalizeLinkPath } from "@/lib/wardrobe";
 import { actorOf } from "@/lib/team";
 import {
   WARDROBE_BAD_KIND,
@@ -24,9 +24,9 @@ import {
   listWardrobeFolders,
   updateWardrobeItem,
   wardrobeDbError,
-  wardrobePrefix, checkLibraryPicture, findWardrobeItemByUrl, referencePictureSize, toWardrobeItem } from "@/lib/wardrobeServer";
+  wardrobePrefix, checkLibraryPicture, findWardrobeItemByUrl, readUploaders, referencePictureSize, toWardrobeItem } from "@/lib/wardrobeServer";
 import { mediaFamilyOf, typeOfExt } from "@/lib/mediaTypes";
-import { CHARACTER_NOT_FOUND, linkedList } from "@/lib/wardrobeLinks";
+import { CHARACTER_NOT_FOUND, LINK_BAD_PATH, createCharacterFolder, deleteCharacterFolder, linkedList } from "@/lib/wardrobeLinks";
 
 // The wardrobe library (2026-09-25b; docs/CHARACTERS_BULK_WAN.md "Wardrobe (2026-09-25b)" + "Misc
 // (2026-09-30)"): the account-wide outfits, backgrounds and misc references, in folders. The file
@@ -42,8 +42,15 @@ import { CHARACTER_NOT_FOUND, linkedList } from "@/lib/wardrobeLinks";
 //          applied). `&character=<id>` (either form) → that character's folder only: her linked pictures + her ★ default
 //          outfit; a character that is not the account's → 404 {error:"character not found"}. Links are written by
 //          POST /api/wardrobe/links.
+//          LB5 (2026-11-06 — docs/LIBRARY.md "Flat (LB5)"): the items carry `paths` too (character id → the folder of hers the
+//          link sits in: "raw", "clean", "clean/gym girl"); `&character=<id>&path=<p>` → her folder at that path and under it
+//          ("clean" = Clean and every folder under it; her ★ default without a link counts at "clean"); a path that is not one
+//          → 400. ?library=1: the items carry `uploaded_by` (the person — "Added by"; null = not known) and the folders include
+//          her folders' rows ("character:<id>/raw|clean/<name>").
 //   POST   { createFolder: { path } }                     → { folder }  a folder that holds nothing yet
 //                                                                       (wardrobe_folders; kept when it exists)
+//          LB5: a character's folder "character:<id>/raw|clean/<name>" (her Raw / Clean and one or more names) — the character
+//          must be the account's (404 "character not found"); Raw / Clean themselves, or another "character:" path → 400
 //   POST   { kind, folder?, url, name?, width?, height? } → { item }   last in its folder (sort = max + 1);
 //          url must be ours (isOwnStorageUrl) AND under ${R2_PUBLIC}/wardrobe/{user}/ — or (LB2, 2026-11-04)
 //          under ${R2_PUBLIC}/uploads/{user}/: a picture added as an input anywhere (uploadClient files it into
@@ -65,6 +72,8 @@ import { CHARACTER_NOT_FOUND, linkedList } from "@/lib/wardrobeLinks";
 //          pictures' paths). 400 {error:"That folder cannot be deleted."} for the top, a kind's top word (outfits ·
 //          backgrounds · props) or a character's folder ("character:<id>"); 409 {error:"The folder is not empty — move or
 //          remove its pictures first."} while a picture sits in it or under it — nothing changes (deleteWardrobeFolder)
+//          LB5: a character's folder ("character:<id>/clean/<name>") → deleteCharacterFolder: 409 while a LINK of hers sits at
+//          that path or under it; her row, Raw and Clean → 400 "That folder cannot be deleted."; another account's → 404
 // Service role, always scoped by user_id (wardrobe_items has only a select-own RLS policy). The PATCH /
 // DELETE cores and the body readers live in src/lib/wardrobeServer.ts (2026-10-03 — the MCP manage tools
 // run the same code); this route keeps the HTTP answers.
@@ -95,16 +104,23 @@ function readPx(v: unknown): number | null | undefined {
 export async function GET(req: NextRequest) {
   const { user, refusal } = await requireActiveUser();
   if (!user) return refusal;
-  // LB3: ?character=<id> → that character's folder (absent = every picture)
+  // LB3: ?character=<id> → that character's folder (absent = every picture); LB5: &path=<p> → her folder at that path
   const character = req.nextUrl.searchParams.get("character");
+  const rawPath = req.nextUrl.searchParams.get("path");
+  const path = rawPath === null ? undefined : normalizeLinkPath(rawPath);
+  if (path === null) return bad(LINK_BAD_PATH);
   const noCharacter = () => NextResponse.json({ error: CHARACTER_NOT_FOUND }, { status: 404 });
   if (req.nextUrl.searchParams.get("library") === "1") {
     try {
       const admin = createAdminClient();
-      const [all, folders] = await Promise.all([listWardrobeForUser(admin, user.id), listWardrobeFolders(admin, user.id)]);
-      const items = await linkedList(admin, user.id, all, character);
+      const [all, folders, uploaders] = await Promise.all([
+        listWardrobeForUser(admin, user.id),
+        listWardrobeFolders(admin, user.id, { characters: true }),
+        readUploaders(admin, user.id),
+      ]);
+      const items = await linkedList(admin, user.id, all, character, path);
       if (!items) return noCharacter();
-      return NextResponse.json({ items, folders });
+      return NextResponse.json({ items: items.map((it) => ({ ...it, uploaded_by: uploaders.get(it.id) ?? null })), folders });
     } catch (e) {
       return failed(e);
     }
@@ -113,7 +129,7 @@ export async function GET(req: NextRequest) {
   if (kind !== undefined && !isWardrobeKind(kind)) return bad(WARDROBE_BAD_KIND);
   try {
     const admin = createAdminClient();
-    const items = await linkedList(admin, user.id, await listWardrobeForUser(admin, user.id, kind), character);
+    const items = await linkedList(admin, user.id, await listWardrobeForUser(admin, user.id, kind), character, path);
     if (!items) return noCharacter();
     return NextResponse.json({ items });
   } catch (e) {
@@ -130,6 +146,17 @@ export async function POST(req: NextRequest) {
     const path = normalizeFolder(isObj(body.createFolder) ? body.createFolder.path : undefined);
     if (path === null) return bad(WARDROBE_FOLDER_ERROR);
     if (!path) return bad("The folder needs a name.");
+    // LB5: a character's folder (under her Raw / Clean) — her character must be the account's
+    if (isCharacterPath(path)) {
+      try {
+        const out = await createCharacterFolder(createAdminClient(), user.id, path);
+        if ("notFound" in out) return NextResponse.json({ error: out.notFound }, { status: 404 });
+        if ("error" in out) return bad(out.error);
+        return NextResponse.json({ folder: out.folder });
+      } catch (e) {
+        return failed(e);
+      }
+    }
     try {
       return NextResponse.json({ folder: await createWardrobeFolder(createAdminClient(), user.id, path) });
     } catch (e) {
@@ -223,7 +250,8 @@ export async function PATCH(req: NextRequest) {
  *  (nothing changes) — else the rows that went. */
 async function deleteFolder(userId: string, raw: unknown) {
   try {
-    const out = await deleteWardrobeFolder(createAdminClient(), userId, raw);
+    // LB5: a character's folder → its own rule (no LINK of hers in it or under it)
+    const out = typeof raw === "string" && isCharacterPath(raw) ? await deleteCharacterFolder(createAdminClient(), userId, raw) : await deleteWardrobeFolder(createAdminClient(), userId, raw);
     if ("error" in out) return NextResponse.json({ error: out.error }, { status: out.status });
     return NextResponse.json({ ok: true, removed: out.removed });
   } catch (e) {

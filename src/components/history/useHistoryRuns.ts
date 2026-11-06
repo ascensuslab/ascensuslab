@@ -15,9 +15,14 @@
 // AR5 (2026-10-24): History keeps every row the owner moved to Trash; a run holding one wears "in Trash" (historyModel
 // withTrashed / trashChipOf). The owner's trashed ids are one small read through GET /api/saved/trash?ids=1
 // (generations_trash_idx); before phase-bk it answers none — nothing is marked.
+// WD1 (2026-11-06 — docs/TEAM.md "Who did it"): the runs and the old bar rows are read with who started them (started_by —
+// phase-by; RUN_COLS_BY / BAR_COLS_BY); a database without the column answers 42703 and the read goes again without it (and
+// stays without it for the page's life). HistoryPage turns it into the lightbox's last Info row "By | daniel · 5 Nov" in team
+// mode (team.ts whoRowOf) — never on a row, a tile or a header.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { missingColumn } from "@/lib/team";
 import { pageAll } from "@/lib/pageAll";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
@@ -53,12 +58,18 @@ const POLL_MS = 10_000;
 // whole array (961 KB of the list's 1 002 KB for 60 runs) of which only the length was read
 const RUN_COLS =
   "id, status, workflow_id, workflow_slug, name:definition->>name, item_count, error, cost, characterId:inputs->>characterId, model:inputs->>model, characters:inputs->characters, params, created_at, started_at";
+/** WD1: + who started it (phase-by) — RUN_COLS itself stays the one literal the goldens read */
+const RUN_COLS_BY = `${RUN_COLS}, started_by`;
 const KID_COLS = "id, parent_run_id, item_index, status, error";
 // PV1: + endpoint (the provider that served the row — the lightbox's "Provider")
 const WF_GEN_COLS =
   "id, status, image_urls, error, created_at, endpoint, run_id:params->workflow->>runId, w:params->width, h:params->height, kind:params->run->>kind, ratio:params->run->inputs->>ratio";
 // OS1: + prompt, character_id (Open in the Studio reads a swap row's prompt and her id); PV1: + endpoint
 const BAR_COLS = "id, status, mode, model, prompt, params, image_urls, error, created_at, character_id, endpoint";
+/** WD1: + who started it (generations.started_by — phase-by; a Studio carousel's slides, a Playground run carry it) */
+const BAR_COLS_BY = `${BAR_COLS}, started_by`;
+/** WD1: false once the database answered that started_by is not there (the page's life) */
+let byCol = true;
 const BATCH_GEN_COLS =
   "id, batch_id, status, image_urls, error, created_at, mode, w:params->width, h:params->height, swapOutputs:params->swapOutputs, swapBatch:params->swap->batch";
 
@@ -87,7 +98,12 @@ const barMoney = (g: BarGen): number => {
 };
 
 async function readWorkflowRuns(sb: Supabase, limit: number): Promise<{ runs: WfRunLite[]; kids: KidLite[]; gens: WfGenLite[]; more: boolean }> {
-  const { data, error } = await sb.from("workflow_runs").select(RUN_COLS).is("parent_run_id", null).order("created_at", { ascending: false }).range(0, limit - 1);
+  const read = (cols: string) => sb.from("workflow_runs").select(cols).is("parent_run_id", null).order("created_at", { ascending: false }).range(0, limit - 1);
+  let { data, error } = await read(byCol ? RUN_COLS_BY : RUN_COLS);
+  if (error && byCol && missingColumn(error, "started_by")) {
+    byCol = false; // WD1: no started_by on this database — the runs as before
+    ({ data, error } = await read(RUN_COLS));
+  }
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as unknown as Obj[];
   const runs: WfRunLite[] = rows.map((r) => ({
@@ -102,6 +118,7 @@ async function readWorkflowRuns(sb: Supabase, limit: number): Promise<{ runs: Wf
     characterId: runCharacterId(r),
     created_at: String(r.created_at),
     started_at: (r.started_at as string | null) ?? null,
+    ...(typeof r.started_by === "string" && r.started_by ? { startedBy: r.started_by } : {}),
   }));
   const batchIds = runs.filter((r) => r.itemCount !== null).map((r) => r.id);
   const kids: KidLite[] = [];
@@ -122,8 +139,12 @@ async function readWorkflowRuns(sb: Supabase, limit: number): Promise<{ runs: Wf
 
 async function readBarRows(sb: Supabase, limit: number): Promise<{ rows: BarGen[]; more: boolean }> {
   // the rows a workflow made belong to their run; a Bulk batch's to the batch
-  const base = () => sb.from("generations").select(BAR_COLS).is("archived_at", null).is("batch_id", null);
+  const base = () => sb.from("generations").select(byCol ? BAR_COLS_BY : BAR_COLS).is("archived_at", null).is("batch_id", null);
   let res = await base().is("params->workflow", null).order("created_at", { ascending: false }).range(0, limit - 1);
+  if (res.error && byCol && missingColumn(res.error, "started_by")) {
+    byCol = false; // WD1: no started_by on this database — the rows as before
+    res = await base().is("params->workflow", null).order("created_at", { ascending: false }).range(0, limit - 1);
+  }
   if (res.error) res = await base().order("created_at", { ascending: false }).range(0, limit - 1); // a PostgREST that refuses the JSON path
   if (res.error) throw new Error(res.error.message);
   const all = (res.data ?? []) as unknown as BarGen[];

@@ -9,6 +9,8 @@
 //   Connectors  #connect  ConnectBox — the Claude connector (the account menu's Connect, the empty reviews board's Connect)
 //               #hub      HubConnectBox — Trend Hub (the CRM sign-in comes back to /settings?hub=<notice>#hub)
 //   Team        #members  MembersBox — an OWNER seat inside a TEAM only (team mode + the role — the gate Costs had)
+//   Activity    #activity ActivityBox — WD1 (2026-11-06): the account's event log, one quiet line per event; EVERYONE of the
+//                         account (owner and member alike — no gate), personal or team
 // The desktop: the title row "Settings" (Costs' .co-title) over the boxes on Costs' .co-keys frame, in the .co-page scroller
 // (the boxes bring themselves into view inside it at their anchor). The phone (below 700 px): the shell's pushed strip
 // ("Settings", back → the Feed — PhoneStrip.pushedOf) over the boxes on the .cp-keys frame, in the .cp-page scroller. Every
@@ -18,6 +20,7 @@
 import { useEffect, useRef } from "react";
 import KeysBox from "@/components/costs/KeysBox";
 import { AccountBox } from "@/components/settings/AccountBox";
+import { ActivityBox } from "@/components/settings/ActivityBox";
 import { ConnectBox } from "@/components/costs/ConnectPanel";
 import { HubConnectBox, useHubBox, type HubBox } from "@/components/costs/HubConnectBox";
 import { MembersBox } from "@/components/costs/MembersBox";
@@ -63,6 +66,7 @@ export function SettingsBoxes({ phone, hub, owner }: { phone: boolean; hub: HubB
       <ConnectBox className="co-keys cp-keys co-connect" />
       <HubConnectBox hub={hub} className="co-keys cp-keys co-hub" />
       {owner !== null && <MembersBox meId={owner} className="co-keys cp-keys co-members" />}
+      <ActivityBox className="co-keys cp-keys co-activity" />
     </>
   ) : (
     <>
@@ -71,6 +75,7 @@ export function SettingsBoxes({ phone, hub, owner }: { phone: boolean; hub: HubB
       <ConnectBox />
       <HubConnectBox hub={hub} />
       {owner !== null && <MembersBox meId={owner} />}
+      <ActivityBox />
     </>
   );
 }

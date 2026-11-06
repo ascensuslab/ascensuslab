@@ -12,10 +12,14 @@
 //     "a zero price is never displayed";
 //   - a free step never appears (History lists runs and outputs, never steps);
 //   - counts only, no spinners, no percentages in words; ids in mono, numbers tabular (the views).
+// WD1 (2026-11-06 — docs/TEAM.md "Who did it"): a run carries who started it (`startedBy` — the workflow run's started_by, an
+// old bar row's own; absent = not recorded); lbItemsOf(r, by) adds it as the lightbox's last Info row "By | daniel · 5 Nov"
+// (HistoryPage: team.ts whoRowOf — team mode only). Never in a row's cells, on a tile or in a header.
 
 import { outputDisplayId, runShortId } from "@/lib/displayIds";
 import { exportNames } from "@/lib/zip";
-import type { LbItem } from "@/components/lightbox/lightboxModel";
+import { withWhoRow, type LbItem } from "@/components/lightbox/lightboxModel";
+import { TEAM_COPY } from "@/lib/team";
 import { studioTargetOf, studioTargetOfRun, type StudioTarget } from "@/components/studio/fromRow";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
 import { workflowRunName } from "@/lib/imageEdit/models";
@@ -84,6 +88,9 @@ export type HistRun = {
   studio?: { href: string; hint: string } | null;
   /** AR5: how many of its rows the owner moved to Trash (out of the Feed; History keeps them — the "in Trash" chip) */
   trashed?: number;
+  /** WD1: who started it (the person's id — workflow_runs.started_by, an old bar row's generations.started_by); absent = not
+   *  recorded (before 2026-11-04, an MCP direct job, an old Bulk batch) — shown only in the lightbox, in team mode */
+  startedBy?: string;
 };
 
 // ── words ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -431,6 +438,8 @@ export type WfRunLite = {
   model?: string | null;
   created_at: string;
   started_at: string | null;
+  /** WD1: workflow_runs.started_by (phase-by); absent = not recorded / not read */
+  startedBy?: string;
 };
 /** a batch's child */
 export type KidLite = { id: string; parent_run_id: string; item_index: number | null; status: string; error: string | null };
@@ -555,6 +564,7 @@ export function runFromWorkflow(r: WfRunLite, kids: readonly KidLite[], gens: re
     tilesComplete: true,
     runHref: base,
     studio: done > 0 ? hrefOnly(studioTargetOfRun({ id: r.id, slug: r.workflow_slug, batch })) : null,
+    ...(r.startedBy ? { startedBy: r.startedBy } : {}),
   };
 }
 const hrefOnly = (t: StudioTarget | null): { href: string; hint: string } | null => (t ? { href: t.href, hint: t.hint } : null);
@@ -575,6 +585,9 @@ export type BarGen = {
   character_id?: string | null;
   /** PV1: generations.endpoint — the provider that served it */
   endpoint?: string | null;
+  /** WD1: generations.started_by (phase-by — /api/models/run: a Studio carousel's slides, a Playground run); absent / null =
+   *  not recorded */
+  started_by?: string | null;
 };
 /** the system workflow an old bar row was the hand-made twin of (the four Studio bars = the four system workflows) */
 export function barWorkflowOf(g: Pick<BarGen, "mode" | "model" | "params">): { name: string; ref: string | null } {
@@ -650,6 +663,7 @@ export function runFromBar(rows: readonly BarGen[], money: BarMoney, idx: Charac
   const cid = str(p.characterId) || str(run.characterId) || str(car.characterId) || str(swap.characterId) || null;
   const cname = str(ch0.name) || str(run.characterName) || str(car.characterName) || str(swap.characterName) || null;
   const failedSingle = n === 1 && fails.length === 1;
+  const startedBy = sorted.find((g) => typeof g.started_by === "string" && g.started_by)?.started_by;
   return {
     source: "bar",
     id: lead.id,
@@ -670,6 +684,7 @@ export function runFromBar(rows: readonly BarGen[], money: BarMoney, idx: Charac
     runHref: null,
     // a finished bar row the Studio maps (the carousel's slides: its first row — they share the photo, the plan, her face)
     studio: outs.length ? hrefOnly(studioTargetOf({ id: lead.id, mode: lead.mode, model: lead.model, prompt: lead.prompt ?? null, params: lead.params, character_id: lead.character_id ?? null })) : null,
+    ...(startedBy ? { startedBy } : {}),
   };
 }
 
@@ -801,8 +816,9 @@ export function lbFacts(r: HistRun): string {
 }
 /** a run's finished outputs as the lightbox's items (the page's order): the id, the workflow, the shape, Info (Run ·
  *  Date · Output · Length · File — the Feed's rows; no Cost: a per-output price is not known here, and a zero is never
- *  shown), Open workflow */
-export function lbItemsOf(r: HistRun): LbItem[] {
+ *  shown), Open workflow. WD1: `by` = who started the run ("daniel · 5 Nov" — HistoryPage's whoRowOf, team mode only) → the
+ *  last Info row "By"; absent / null = none (the items exactly as before). */
+export function lbItemsOf(r: HistRun, by?: string | null): LbItem[] {
   return r.tiles
     .filter((t) => t.state === "done" && !!t.url)
     .map((t) => {
@@ -833,7 +849,8 @@ export function lbItemsOf(r: HistRun): LbItem[] {
         facts: lbFacts(r),
         thumb: url,
       };
-    });
+    })
+    .map((x) => withWhoRow(x, TEAM_COPY.by, by));
 }
 
 // ── the phone (design/handoff-phone-2026-10-12 CHANGES §4 "History") ──────────────────────────────────────────────

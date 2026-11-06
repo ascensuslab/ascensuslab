@@ -81,6 +81,12 @@
 // workflow_runs (RLS select-own; ≤ 100 ids a read): its batch (parent_run_id), its workflow's id / slug and name (the
 // run's definition) — then the batches the children named; kept for the page's life and in sessionStorage (a run's
 // batch and definition never change), so a batch paints as one group and its name from the snapshot on.
+// WD1 (2026-11-06 — docs/TEAM.md "Who did it"): the runs read also takes who started the run and when (started_by,
+// created_at — a database without the column answers 42703: read again without it, never asked for again this page; a stored
+// entry from before WD1 has no `startedBy` key and is read again). In TEAM MODE the finished rows no run stands for (a Studio
+// carousel's slides, a Playground model run) are read once more for their own started_by (useFeedRowStarters — only the rows
+// that carry one come back). The lightbox's last Info row is then "By | daniel · 5 Nov" (feedItems starterOf + team.ts
+// whoRowOf); an individual account reads nothing more and its lightbox is exactly as before. Never on a tile.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
@@ -103,7 +109,9 @@ import {
   selectAllRows,
   selectableItem,
   setRow,
+  starterOf,
   toggleRow,
+  type FeedItem,
   type FeedOrder,
   type FeedRunInfo,
   type FeedRuns,
@@ -133,6 +141,8 @@ import { ACT_COPY } from "@/components/history/HistoryViews";
 import { thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
 import type { Job } from "@/lib/jobs";
+import { missingColumn, peopleNames, whoRowOf } from "@/lib/team";
+import { useTeam } from "@/lib/useTeam";
 
 // ── the runs read (see the header) ──
 const RUNS_KEY = "rs.feed.runs";
@@ -155,9 +165,10 @@ const listen = (cb: () => void) => {
     listeners.delete(cb);
   };
 };
+// WD1: an entry stored before WD1 (no `startedBy` key) is not seeded — the read asks for it again, with who started it
 const isInfo = (v: unknown): v is FeedRunInfo => {
   const o = v as Partial<FeedRunInfo> | null;
-  return !!o && typeof o === "object" && typeof o.name === "string";
+  return !!o && typeof o === "object" && typeof o.name === "string" && "startedBy" in o;
 };
 function seed(): void {
   if (seeded) return;
@@ -183,7 +194,12 @@ function keep(): void {
     // storage refused: kept for the page's life only
   }
 }
-type RunRow = { id: string; parent_run_id: string | null; workflow_id: string | null; workflow_slug: string | null; name: string | null };
+type RunRow = { id: string; parent_run_id: string | null; workflow_id: string | null; workflow_slug: string | null; name: string | null; started_by?: string | null; created_at?: string | null };
+const RUN_COLS_BASE = "id, parent_run_id, workflow_id, workflow_slug, name:definition->>name";
+/** WD1: + who started it and when (phase-by's started_by) */
+const RUN_COLS_BY = `${RUN_COLS_BASE}, started_by, created_at`;
+/** WD1: false once the database answered that started_by is not there (the page's life) */
+let runsByCol = true;
 async function readRuns(ids: string[]): Promise<void> {
   let todo = ids.filter((id) => !asked.has(id));
   // two rounds at most: the rows' runs, then the batches their children named
@@ -192,13 +208,20 @@ async function readRuns(ids: string[]): Promise<void> {
     const next: string[] = [];
     try {
       for (let i = 0; i < todo.length; i += RUNS_READ_MAX) {
-        const { data } = await createClient()
-          .from("workflow_runs")
-          .select("id, parent_run_id, workflow_id, workflow_slug, name:definition->>name")
-          .in("id", todo.slice(i, i + RUNS_READ_MAX));
-        for (const r of (data ?? []) as RunRow[]) {
+        const part = todo.slice(i, i + RUNS_READ_MAX);
+        const read = (cols: string) => createClient().from("workflow_runs").select(cols).in("id", part);
+        let { data, error } = await read(runsByCol ? RUN_COLS_BY : RUN_COLS_BASE);
+        if (error && runsByCol && missingColumn(error, "started_by")) {
+          runsByCol = false; // WD1: no started_by on this database — the runs as before
+          ({ data, error } = await read(RUN_COLS_BASE));
+        }
+        for (const r of (data ?? []) as unknown as RunRow[]) {
           const parent = r.parent_run_id ? r.parent_run_id.toLowerCase() : null;
-          known.set(r.id.toLowerCase(), { parent, workflowId: r.workflow_id, slug: r.workflow_slug, name: typeof r.name === "string" ? r.name : "" });
+          known.set(r.id.toLowerCase(), {
+            parent, workflowId: r.workflow_id, slug: r.workflow_slug, name: typeof r.name === "string" ? r.name : "",
+            startedBy: typeof r.started_by === "string" && r.started_by ? r.started_by : null,
+            at: typeof r.created_at === "string" ? r.created_at : null,
+          });
           if (parent && !asked.has(parent)) next.push(parent);
         }
       }
@@ -220,6 +243,50 @@ export function useFeedRuns(jobs: readonly Job[]): FeedRuns {
     if (want) void readRuns(want.split(","));
   }, [want]);
   return current;
+}
+
+// ── WD1: who started the rows no run stands for (generations.started_by) — TEAM MODE only, each row asked once ──
+const rowStarters = new Map<string, string>();
+const rowsAsked = new Set<string>();
+/** false once the database answered that generations.started_by is not there (the page's life) */
+let rowsByCol = true;
+/** → whether anyone new was found */
+async function readRowStarters(ids: readonly string[]): Promise<boolean> {
+  const todo = ids.filter((id) => !rowsAsked.has(id));
+  if (!todo.length || !rowsByCol) return false;
+  todo.forEach((id) => rowsAsked.add(id));
+  let found = false;
+  try {
+    for (let i = 0; i < todo.length; i += RUNS_READ_MAX) {
+      const { data, error } = await createClient().from("generations").select("id, started_by").in("id", todo.slice(i, i + RUNS_READ_MAX)).not("started_by", "is", null);
+      if (error) {
+        if (missingColumn(error, "started_by")) rowsByCol = false;
+        break;
+      }
+      for (const r of (data ?? []) as { id: string; started_by: string | null }[]) {
+        if (typeof r.started_by === "string" && r.started_by) {
+          rowStarters.set(r.id, r.started_by);
+          found = true;
+        }
+      }
+    }
+  } catch {
+    // a failed read: those rows show no By row
+  }
+  return found;
+}
+
+/** WD1: the finished rows with no workflow run (feedRunOf null) → who started them, read once each — `on` = team mode (an
+ *  individual account reads nothing). Only the rows that carry a started_by come back. */
+export function useFeedRowStarters(jobs: readonly Job[], on: boolean): ReadonlyMap<string, string> {
+  const [snap, setSnap] = useState<ReadonlyMap<string, string>>(() => new Map(rowStarters));
+  const want = on
+    ? [...new Set(jobs.filter((j) => j.status === "done" && !!j.dbId && !feedRunOf(j) && !rowsAsked.has(j.dbId)).map((j) => j.dbId as string))].sort().join(",")
+    : "";
+  useEffect(() => {
+    if (want) void readRowStarters(want.split(",")).then((found) => found && setSnap(new Map(rowStarters)));
+  }, [want]);
+  return snap;
 }
 
 // ── the view, per screen (README "Interactions": "The current choice should persist per screen") ──
@@ -301,6 +368,17 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const queued = useMemo(() => shownQueued(store.queued, jobs), [store.queued, jobs]);
   const queuedParents = useMemo(() => queuedParentsOf(store.queued), [store.queued]);
   const runs = useFeedRuns(jobs);
+  // WD1: who started each output — team mode only (the people the seed names; the rows no run stands for read once)
+  const team = useTeam();
+  const people = useMemo(() => peopleNames(team.people), [team.people]);
+  const rowsBy = useFeedRowStarters(jobs, team.mode);
+  const byOf = useCallback(
+    (it: FeedItem) => {
+      const s = starterOf(it, runs, rowsBy);
+      return s ? whoRowOf(team.mode, s.by, people, s.at) : null;
+    },
+    [runs, rowsBy, team.mode, people],
+  );
   const characters = store.characters;
   const phone = useIsPhone();
   const [now] = useState(() => Date.now());
@@ -319,7 +397,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const shown = useMemo(() => filterItems(all, pickedNames, statuses), [all, pickedNames, statuses]);
   const sections = useMemo(() => sectionsOf(shown, order, now), [shown, order, now]);
   // the lightbox walks the page: its order and filters, the finished outputs only
-  const walk = useMemo(() => lightboxItemsOf(sections.flatMap((s) => s.items).filter((it) => it.status === "done" && it.url), all), [sections, all]);
+  const walk = useMemo(() => lightboxItemsOf(sections.flatMap((s) => s.items).filter((it) => it.status === "done" && it.url), all, team.mode ? byOf : undefined), [sections, all, team.mode, byOf]);
   const filterChars = useMemo(() => filterCharactersOf(all, characters), [all, characters]);
   // LG1: the latest items for the tiles' stable handlers (see the header) — set before the browser paints
   const allRef = useRef(all);

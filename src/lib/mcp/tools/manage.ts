@@ -28,6 +28,11 @@
 // video · image · a model id — checked against the catalog with knownForUse: an id or a family such as
 // alibaba/wan-3.0-prime, or a GPU worker id) and `label` (a short name, ≤ 80); assetView shows both. The rule a job
 // follows (pickAsset, src/lib/characters.ts) is stated in FOR_USE_RULE, the one sentence every tool that mentions it uses.
+//
+// WHO DID IT (WD1, 2026-11-06 — docs/TEAM.md "Who did it"): character_asset_add stamps character_assets.added_by and
+// character_create characters.created_by with the token's person (team.ts actorOf(ctx) — null before phase-by: nothing
+// written), as the session routes do. The edits (wardrobe_update / _move / _rename_folder, character_update, character_asset_
+// update) write no actor: a change is not an add. (save_to_wardrobe — the wardrobe's add — lives in act.ts.)
 
 import { LABEL_SHAPE_WORDS } from "@/lib/wardrobeDescribe";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -51,6 +56,7 @@ import { answer, characterView } from "@/lib/mcp/tools/read";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import { isUserFile } from "@/lib/mcp/wanJobBuild";
 import { ownerSetOf } from "@/lib/storageOwners";
+import { actorOf } from "@/lib/team";
 import { knownForUse } from "@/lib/workflows/nodes/character";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
 import type { WanRatio, WanResolution } from "@/lib/wan/types";
@@ -501,7 +507,8 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
       answer("character_create", async () => {
         const fields = readCharacterFields({ ...args }, true);
         if ("error" in fields) throw new McpRefusal(`Not created: ${fields.error}`);
-        return { character: characterView(await createCharacter(ctx.admin, ctx.userId, fields)) };
+        // WD1: created_by = the token's person (team.ts actorOf — null before phase-by: not written), as the route's
+        return { character: characterView(await createCharacter(ctx.admin, ctx.userId, fields, actorOf(ctx))) };
       }),
   );
 
@@ -606,6 +613,7 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
             height: pic.height,
             makeDefault: args.make_default === true,
             ...use,
+            addedBy: actorOf(ctx), // WD1 (phase-cd): who added it = the token's person (null before phase-by: not written)
           },
           (url) => ownPictureError(url, ownerSetOf(ctx), "url"),
         );

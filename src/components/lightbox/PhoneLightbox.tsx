@@ -40,6 +40,8 @@
 //   after Download original, a pointer to the output's ROW; the Saved tab's In: · Move to… · Remove under it.
 //   PI1 (2026-10-28): on a trending post's slide (the item's `post`) the sheet's Save to… opens the picker sheet with This
 //   picture · Whole post; its Do manually opens the Studio on that picture.
+//   WD1 (2026-11-06 — docs/TEAM.md "Who did it"): the feed variant's sheet draws an item's who-did-it rows (LbRow.who — "By" on
+//   an output, "Added by" on her reference; team mode only) as lines under the facts: "By daniel · 5 Nov".
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -50,7 +52,7 @@ import ComparePair from "@/components/lightbox/ComparePair";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
-import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, fileMetaOf, lbShownOf, type LbDownload, type LbItem, type LbPick, type LbVariant } from "@/components/lightbox/lightboxModel";
+import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, fileMetaOf, lbShownOf, whoRowsOf, type LbDownload, type LbItem, type LbPick, type LbVariant } from "@/components/lightbox/lightboxModel";
 import { CopyButton, MakingCaption, MakingFor, MakingSheet, type Making } from "@/components/trending/copy/TrendingMaking";
 import { DoManuallyPhone, SlidersGlyph, manualTargetOf } from "@/components/trending/copy/DoManually";
 import { OPEN_COPY } from "@/components/studio/fromRow";
@@ -400,6 +402,12 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           <div className="hd">
             <span className="a">{item.name}</span>
             {item.facts && <span className="b">{item.facts}</span>}
+            {/* WD1: who did it — a line under the facts ("By daniel · 5 Nov"), team mode only (the desktop's last Info row) */}
+            {whoRowsOf(item).map((r) => (
+              <span className="b" key={`who:${r.label}`} data-who="">
+                {`${r.label} ${r.value}`}
+              </span>
+            ))}
           </div>
           <button type="button" className="dl" onClick={download}>
             <Svg size={16} d={I_DOWN} sw={2} />

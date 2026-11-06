@@ -17,6 +17,8 @@
 // glyph and its divider left the title row (and the phone's strip) — the floating control (ViewTools.tsx) carries the one
 // cycling List / Board / Strips glyph (open point 3: kept) · | · the sound (the app's one volume); the content keeps 68 px
 // (72 on the phone) at its foot, clear of it.
+// WD1 (2026-11-06 — docs/TEAM.md "Who did it"): in team mode the lightbox's last Info row says who started the run ("By |
+// daniel · 5 Nov" — the run's started_by, an old bar row's own; whoRowOf); nothing else on the page changes.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -24,6 +26,8 @@ import Lightbox from "@/components/lightbox/Lightbox";
 import Sheet from "@/components/shell/Sheet";
 import { CycleTool, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { peopleNames, whoRowOf } from "@/lib/team";
+import { useTeam } from "@/lib/useTeam";
 import { toast } from "@/components/ui/feedback";
 import { useAmbient } from "@/components/shell/Ambient";
 import { downloadUrl } from "@/lib/download";
@@ -274,7 +278,11 @@ export default function HistoryPage() {
     }
   }
   const lbRun = lb ? all.find((r) => r.id === lb.run) ?? null : null;
-  const lbItems = useMemo(() => (lbRun ? lbItemsOf(lbRun) : []), [lbRun]);
+  // WD1: who started it — the lightbox's last Info row "By | daniel · 5 Nov", team mode only (never on a row or a tile)
+  const team = useTeam();
+  const people = useMemo(() => peopleNames(team.people), [team.people]);
+  const lbBy = lbRun ? whoRowOf(team.mode, lbRun.startedBy, people, lbRun.at) : null;
+  const lbItems = useMemo(() => (lbRun ? lbItemsOf(lbRun, lbBy) : []), [lbRun, lbBy]);
   const onOpenTile = useCallback((r: HistRun, t: HistTile) => setLb({ run: r.id, id: t.key }), []);
 
   const a: ViewActions = { expanded, copied, onToggle, onCopy, onDownload: (r) => void onDownload(r), onOpenTile };

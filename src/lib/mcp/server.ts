@@ -14,6 +14,11 @@
 // saved (SV1, 2026-10-19, docs/SAVED.md: the owner's Saved folders — list_saved_folders · list_saved · save_items · unsave_items ·
 // move_saved · create_saved_folder · rename_saved_folder · delete_saved_folder) — 89.
 // + the Feed's Trash in the saved group (AR5, 2026-10-24, docs/SAVED.md "Trash (AR5)": list_feed · feed_trash · feed_restore) — 92.
+// WD1 part 6 (2026-11-06 — src/lib/accountEvents.ts; docs/TEAM.md "Who did it"): the MCP's ONE choke point of the account's event
+// log — logToolCalls wraps registerTool before the groups register: every tool that does not declare itself read-only
+// (annotations.readOnlyHint) logs one row per call (the token's account and person, the tool's name, the uuid-shaped values
+// of its arguments, 200 / 400 a refusal / 500 it threw), after the answer; the answer is the tool's own, untouched. The
+// groups mix reads and writes, so the annotation decides, never the group.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { BRAND } from "@/lib/brand";
 import { registerBudget } from "@/lib/mcp/tools/budget";
@@ -31,6 +36,7 @@ import { registerReviews } from "@/lib/mcp/tools/reviews";
 import { registerExport } from "@/lib/mcp/tools/export";
 import { registerSaved } from "@/lib/mcp/tools/saved";
 import { MCP_INSTRUCTIONS, type McpCtx } from "@/lib/mcp/types";
+import { mcpEventOf, recordEvent } from "@/lib/accountEvents";
 
 /** the server's name a client shows (BR1: the brand's slug — Realstagram: "realstagram") */
 export const MCP_SERVER_NAME = BRAND.slug;
@@ -44,6 +50,7 @@ export function buildServer(ctx: McpCtx): McpServer {
     { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
     { instructions: MCP_INSTRUCTIONS },
   );
+  logToolCalls(server, ctx);
   registerBudget(server, ctx);
   registerRead(server, ctx);
   registerTrending(server, ctx);
@@ -60,3 +67,30 @@ export function buildServer(ctx: McpCtx): McpServer {
   registerSaved(server, ctx); // SV1: the Saved folders
   return server;
 }
+
+type ToolCb = (...args: unknown[]) => unknown;
+type Register = (name: string, config: { inputSchema?: unknown; annotations?: { readOnlyHint?: unknown } } & Record<string, unknown>, cb: ToolCb) => unknown;
+/** WD1: the event log's MCP choke point (see the header) — wraps `server.registerTool` once, so every tool registered after it
+ *  that is not read-only by its annotations notes its calls. A tool with an input schema gets (args, extra): the ids come from
+ *  `args` alone (never `extra`); the answer is returned as the tool gave it. */
+export function logToolCalls(server: McpServer, ctx: Pick<McpCtx, "userId" | "actorId" | "admin">): void {
+  const target = server as unknown as { registerTool: Register };
+  const register = target.registerTool.bind(server) as Register;
+  target.registerTool = (name, config, cb) => {
+    if (config?.annotations?.readOnlyHint === true || typeof cb !== "function") return register(name, config, cb);
+    const note = (args: unknown, status: number) => recordEvent(() => ctx.admin, mcpEventOf(name, ctx.userId, ctx.actorId ?? null, args, status));
+    const hasInput = config?.inputSchema !== undefined;
+    const wrapped: ToolCb = async (...args) => {
+      try {
+        const res = await cb(...args);
+        note(hasInput ? args[0] : undefined, (res as { isError?: unknown } | null)?.isError === true ? 400 : 200);
+        return res;
+      } catch (err) {
+        note(hasInput ? args[0] : undefined, 500);
+        throw err;
+      }
+    };
+    return register(name, config, wrapped);
+  };
+}
+

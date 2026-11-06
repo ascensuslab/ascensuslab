@@ -24,6 +24,11 @@
 // same parts. This file is the window's frame only: the modal / the phone sheet, the context line, the None tile,
 // pick-and-close, Esc, the scrim — the markup as before (scripts/library-ui-golden.mts). The top folders read Clothing ·
 // Backgrounds · Misc (libraryModel.topFolderWord — display only).
+// LB5 (2026-11-06 — docs/LIBRARY.md "Flat (LB5)"): the window draws the page's ONE tree (the characters — her row, Raw, Clean, her
+// folders — then Pictures; no New folder at the foot) and the kind chips over Pictures (the phone: a second row of buttons);
+// `folder` opens Pictures with a chip ("outfits" → Clothing, "backgrounds" → Backgrounds, "props" → Misc; any other path → All)
+// or one of her folders. The None tile, the context line, one click picks, Esc and the scrim are as before. Her folders are
+// pickable here too; the rows' "…", the drag and Add to… stay the page's.
 
 import { useIsPhone } from "@/lib/useIsPhone";
 import type { WardrobeItem } from "@/lib/wardrobe";
@@ -33,7 +38,7 @@ import { LIB_COPY } from "./libraryModel";
 export type LibraryProps = {
   /** the row / node being picked for — the context line "Picking an outfit for {for}" (absent = no context line) */
   for?: string;
-  /** the folder to open in (absent or unknown → the current pick's folder, else "outfits") */
+  /** the folder to open in (LB5: a kind's top word → Pictures with that chip; a character's folder → that folder; else Pictures · All) */
   folder?: string;
   /** the current pick: an item's id or URL (ringed + ticked); null = None is the current pick; absent = nothing */
   current?: string | null;
@@ -74,7 +79,7 @@ export default function Library({ for: forWhat, folder: want, current, none = tr
     grabEsc: true,
   });
   const { manage, toggleManage, browse } = body;
-  const { searchField, grid, moveMenu, actions, fileInput, treeNav, folderButtons, subLine, manageLabel } = body.parts;
+  const { searchField, grid, moveMenu, actions, fileInput, treeNav, folderButtons, subButtons, subLine, manageLabel } = body.parts;
 
   // ── parts ──
   const contextLine = forWhat ? (
@@ -102,6 +107,7 @@ export default function Library({ for: forWhat, folder: want, current, none = tr
           </div>
           <div className="lib-searchrow">{searchField}</div>
           {folderButtons()}
+          {subButtons()}
           <div className="lib-sub">{manage ? manageLabel : subLine(LIB_COPY.hintPhone)}</div>
           {grid}
           <div className="lib-bar">

@@ -44,21 +44,40 @@
 // of the confirm; which folders may go is wardrobe.ts' canDeleteFolder (never Everything, a kind's top, a character's folder;
 // never one holding a picture).
 
+// LB5 (2026-11-06 — opus5-changes/2026-11-06-library-flat-lb5/BRIEF.md; docs/LIBRARY.md "Flat (LB5)"; Daniel: "remove all the folders.
+// So everything folder that should be removed completely … it should just be one folder … everything that we already have is under
+// that folder. And it's just added under tags … the characters. They should have folder for raw and clean … raw is completely raw and
+// never displayed in characters … under clean we have then these personalities … different styles"): ONE tree, the page's AND the
+// window's (libraryTree; pageTree and the window's own tree are gone): "Characters" over each character — her row (a view of her
+// Clean), Raw (+ her raw folders), Clean (+ her style folders) —, then Pictures: the whole Library FLAT, the KIND as a tag (the chips
+// All · Clothing · Backgrounds · Misc — topFolderWord's words; the URL's &kind=). No Everything, no path folders, no New folder at
+// the foot: a path is data (the Studio's pickers, the agent's tools, the R2 prefixes read it), the app ignores its depth. A picture's
+// place in her folders is its link's path (WardrobeItem.paths — wardrobe.ts linkPathOf: her ★ default without a link is in her
+// Clean); Add to… lists every folder of every character ("Anna Lush · Clean · gym girl") — a tick on the one it is in (choosing
+// another MOVES it, the ticked one unlinks); Tag as (Manage) / the detail's kind chip set the kind (PATCH folder = LIBRARY_TOP[kind]).
+
 import {
   LIBRARY_TOP,
   WARDROBE_KINDS,
+  characterFolderPath,
   folderLeaf,
-  folderTree,
+  isLinkPathIn,
+  isWardrobeKind,
   itemsIn,
   librarySlug,
+  linkPathOf,
+  linkRootOf,
   normalizeFolder,
+  readCharacterFolder,
   type WardrobeFolderRow,
   type WardrobeItem,
   type WardrobeKind,
 } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { savedOnDate } from "@/lib/team";
-import { FOLDER_FIXED, LINKS_NOT_SET_UP, type WardrobeUse } from "@/lib/wardrobe";
+import { FOLDER_FIXED, LINKS_NOT_SET_UP, PATHS_NOT_SET_UP, type WardrobeUse } from "@/lib/wardrobe";
+
+export { CHARACTER_FOLDER } from "@/lib/wardrobe";
 
 /** Every string of the Library (CHANGES §7 "Copy"; phone §4 "Copy"; U5's own where the spec draws none — flagged in
  *  NOTES: the confirm, the move menu, the new-folder field, the upload count). */
@@ -73,12 +92,11 @@ export const LIB_COPY = {
   closeTip: "Close (esc)",
   closeScrim: "Close the Library",
   folders: "Folders",
-  everything: "Everything",
   agentFolder: "Made by the agent",
   newFolder: "New folder",
   newFolderField: "Folder name",
   results: (q: string) => `Results for “${q}”`,
-  count: (n: number) => (n === 1 ? "1 picture" : `${n} pictures`),
+  count: (n: number) => (n === 1 ? "1 picture" : `${n.toLocaleString("en-US")} pictures`),
   hint: "Click to pick",
   hintPhone: "Tap to pick",
   selectLabel: (n: number) => (n === 0 ? "Select pictures" : `${n} selected`),
@@ -101,8 +119,8 @@ export const LIB_COPY = {
   removeOk: "Remove",
   removeKeep: "Keep",
   // ── LB1: the page and a picture's detail ──
-  /** the page's header meta (Saved's "{n} reels in {m} folders") */
-  meta: (n: number, folders: number) => `${n === 1 ? "1 picture" : `${n.toLocaleString("en-US")} pictures`} in ${folders.toLocaleString("en-US")} ${folders === 1 ? "folder" : "folders"}`,
+  /** the page's header meta — LB5: the Library's pictures, no folder count ("545 pictures") */
+  meta: (n: number) => (n === 1 ? "1 picture" : `${n.toLocaleString("en-US")} pictures`),
   where: "Where",
   picture: "Picture",
   name: "Name",
@@ -124,20 +142,21 @@ export const LIB_COPY = {
   usedIn: "Used in",
   notUsed: "Not used in a run yet",
   // ── LB3: the characters' folders, the links, the drop ──
-  /** the small group label over the character rows of the page's tree */
+  /** the small group label over the character rows of the tree */
   characters: "Characters",
   addTo: "Add to…",
   removeFrom: (name: string) => `Remove from ${name}`,
-  nothingLinked: "Nothing linked yet — add from Everything.",
+  /** a character's empty folder (LB5: "Nothing here yet." — the page and her character page alike) */
+  nothingLinked: "Nothing here yet.",
   dropTo: (folder: string) => `Drop to upload to ${folder}`,
   picturesOnly: "Pictures only.",
   linksNotSetUp: LINKS_NOT_SET_UP,
   linkedTo: (n: number, name: string) => (n === 1 ? `Added to ${name}` : `${n} pictures added to ${name}`),
   unlinkedFrom: (n: number, name: string) => (n === 1 ? `Removed from ${name}` : `${n} pictures removed from ${name}`),
   linkFailed: "The character folder could not be changed",
-  /** "Add to…": the row of a character whose default outfit this is (in her folder without a link — not a toggle) */
+  /** "Add to…": the row of a character whose default outfit this is (in her Clean without a link — not a toggle) */
   defaultHere: "Default outfit",
-  defaultStays: (name: string) => `The default outfit of ${name} stays in the folder — Default for… changes it`,
+  defaultStays: (name: string) => `The default outfit of ${name} stays in her Clean — Default for… changes it`,
   // ── LB4: deleting an EMPTY folder (the page's "…" on a folder row; the phone's sub-header) ──
   /** the "…" control's title and its menu's name */
   folderMenu: "Folder",
@@ -152,9 +171,27 @@ export const LIB_COPY = {
   folderDeleteFailed: "The folder could not be deleted",
   /** = wardrobe.ts FOLDER_FIXED (the route's 400) */
   folderFixed: FOLDER_FIXED,
+  // ── LB5: the flat Library — Pictures + the kinds as tags; her Raw / Clean / style folders; who added a picture ──
+  pictures: "Pictures",
+  raw: "Raw",
+  clean: "Clean",
+  /** the kind chips' first one (every kind) */
+  all: "All",
+  /** Manage's kind menu (Pictures) and the detail's kind chip's name */
+  tagAs: "Tag as",
+  /** the detail's line (team mode): "Added by | Daniel · 5 Nov" */
+  addedBy: "Added by",
+  /** a folder made: the toast */
+  folderMade: (name: string) => `${name} made`,
+  folderMakeFailed: "The folder could not be made",
+  tagFailed: "The tag could not be changed",
+  pathsNotSetUp: PATHS_NOT_SET_UP,
+  /** the kind chips' row (aria-label) */
+  kinds: "Kinds",
 } as const;
 
-/** LB1 (Daniel, 2026-11-04): the three kinds' top folders, in his words. Display only. */
+/** LB1 (Daniel, 2026-11-04): the three kinds' top folders, in his words. Display only. LB5: the kinds' tags' words (the chips, the
+ *  detail's kind chip, Tag as). */
 export const TOP_FOLDER_WORDS: Readonly<Record<WardrobeKind, string>> = { outfit: "Clothing", background: "Backgrounds", misc: "Misc" };
 
 /** A top folder's name as shown: "outfits" → "Clothing", "backgrounds" → "Backgrounds", "props" → "Misc"; any other folder
@@ -174,71 +211,120 @@ export function folderPathLabels(path: string): string[] {
   return [topFolderWord(top), ...rest];
 }
 
+/** One row of the tree (LB5): Pictures, or one of a character's folders. */
 export type LibFolder = {
+  /** "" = Pictures; "character:<id>" her row; "character:<id>/raw", "…/clean", "…/clean/gym girl" */
   path: string;
-  /** the leaf ("street" for outfits/street) */
+  /** the leaf ("gym girl"; her name on her row; "Raw" / "Clean") */
   name: string;
-  /** LB1: the name as shown (folderLabel: "outfits" → "Clothing"; a subfolder its leaf) */
+  /** the name as shown */
   label: string;
   depth: number;
   /** the agent made it (the sparkle) */
   agent: boolean;
-  /** its pictures and its subfolders' */
+  /** the pictures it shows (deep: her row and Clean = Clean and every folder under it) */
   count: number;
-  /** LB3 — the page's tree: a character's folder ("character:<id>"): her id */
+  /** a character's folder: her id */
   character?: string;
+  /** LB5: what the row is — Pictures · her row (a view of her Clean) · Raw · Clean · a folder under Raw / Clean */
+  role: "pictures" | "her" | "raw" | "clean" | "sub";
+  /** LB5, a character's folder: the link path it shows ("clean" on her row) */
+  link?: string;
 };
 
-/** A character's folder name: its name in lower case, and the part before a "/" ("Elena/Valentine" → "elena/valentine"
- *  and "elena"). */
-function characterKeys(names: readonly string[]): string[] {
-  const out: string[] = [];
-  for (const n of names) {
-    const low = n.trim().toLowerCase();
-    if (!low) continue;
-    out.push(low, low.split("/")[0].trim());
+const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+const byName = (a: string, b: string): number => collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
+/** tree order for link paths: Raw (and its folders) before Clean, then name by name, a folder right before its subfolders */
+function compareLinkPaths(a: string, b: string): number {
+  const pa = a.split("/");
+  const pb = b.split("/");
+  const ra = pa[0] === "raw" ? 0 : 1;
+  const rb = pb[0] === "raw" ? 0 : 1;
+  if (ra !== rb) return ra - rb;
+  for (let i = 1; i < Math.min(pa.length, pb.length); i++) {
+    const c = byName(pa[i], pb[i]);
+    if (c) return c;
   }
-  return out;
+  return pa.length - pb.length;
 }
 
-const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+/** The characters as the page reads them (/api/characters): the name and the default outfit (wardrobe_items.id). */
+export type LibCharacter = { id: string; name: string; default_outfit_id: string | null };
 
-/** The folder tree in the Library's order (see the header). `characters` = the user's character names in their order. */
-export function libraryTree(
-  items: readonly Pick<WardrobeItem, "folder">[],
-  rows: readonly Pick<WardrobeFolderRow, "path" | "made_by">[],
-  characters: readonly string[] = [],
-): LibFolder[] {
-  const kinds = WARDROBE_KINDS.map((k) => LIBRARY_TOP[k]);
-  const tree = folderTree(items, [...rows.map((r) => r.path), ...kinds]);
-  const agent = new Set(rows.filter((r) => r.made_by === "agent").map((r) => normalizeFolder(r.path) ?? r.path));
-  const keys = characterKeys(characters);
-  const tops = [...new Set(tree.map((p) => p.split("/")[0]))];
-  const rank = (top: string): [number, number] => {
-    const c = keys.indexOf(top.toLowerCase());
-    if (c >= 0) return [0, Math.floor(c / 2)];
-    const k = kinds.indexOf(top);
-    if (k >= 0) return [1, k];
-    return [2, 0];
+/** "character:<id>" (her row) or "character:<id>/<path>" (LB5: one of her folders). */
+export const characterFolderOf = (id: string, path?: string): string => characterFolderPath(id, path);
+/** Any character folder path ("character:<id>", "character:<id>/clean/gym") → her id; anything else → null. */
+export function characterIdOf(folder: string | null | undefined): string | null {
+  return readCharacterFolder(folder)?.id ?? null;
+}
+
+/** The picture is LINKED to her (a wardrobe_character_items row — WardrobeItem.characters). */
+export const isLinked = (it: Pick<WardrobeItem, "characters">, c: Pick<LibCharacter, "id">): boolean => !!c.id && (it.characters ?? []).includes(c.id);
+/** The picture is in her folder `at` (LB5: deep — "clean" = Clean and every folder under it; absent = any folder of hers): its
+ *  link's path, or "clean" for her ★ default outfit without a link. */
+export const inCharacterFolder = (it: Pick<WardrobeItem, "id" | "characters" | "paths">, c: Pick<LibCharacter, "id" | "default_outfit_id">, at?: string): boolean => {
+  const p = linkPathOf(it, c);
+  return p !== null && (at === undefined || isLinkPathIn(p, at));
+};
+
+/** A character's folder `at` (default her Clean — her row's view): the pictures there (deep), in the Library's order. */
+export function characterPictures<T extends WardrobeItem>(items: readonly T[], c: Pick<LibCharacter, "id" | "default_outfit_id">, at = "clean"): T[] {
+  return itemsIn(items, "", true).filter((it) => inCharacterFolder(it, c, at));
+}
+
+/** Her folders' link paths in tree order — Raw, her raw folders, Clean, her style folders: her links' paths ∪ her
+ *  wardrobe_folders rows ("character:<id>/…"), each with its ancestors; Raw and Clean always. */
+export function herFolders(items: readonly Pick<WardrobeItem, "id" | "characters" | "paths">[], rows: readonly Pick<WardrobeFolderRow, "path">[], c: Pick<LibCharacter, "id" | "default_outfit_id">): string[] {
+  const out = new Set<string>(["raw", "clean"]);
+  const add = (p: string) => {
+    const parts = p.split("/");
+    for (let k = 1; k <= parts.length; k++) out.add(parts.slice(0, k).join("/"));
   };
-  tops.sort((a, b) => {
-    const [ga, ia] = rank(a);
-    const [gb, ib] = rank(b);
-    return ga - gb || ia - ib || collator.compare(a, b);
-  });
-  const deepCount = (path: string) => itemsIn(items as WardrobeItem[], path, true).length;
-  const out: LibFolder[] = [];
-  for (const top of tops) {
-    for (const path of tree.filter((p) => p === top || p.startsWith(`${top}/`))) {
-      out.push({ path, name: folderLeaf(path), label: folderLabel(path), depth: path.split("/").length - 1, agent: agent.has(path), count: deepCount(path) });
+  for (const it of items) {
+    const p = linkPathOf(it, c);
+    if (p) add(p);
+  }
+  for (const r of rows) {
+    const f = readCharacterFolder(r.path);
+    if (f && !f.root && f.id === c.id) add(f.path);
+  }
+  return [...out].sort(compareLinkPaths);
+}
+
+/** The tree (LB5 — the page's and the window's): the characters in their order (a character without an id is left out) —
+ *  her row (depth 0, her Clean's count), Raw (1), her raw folders (2…), Clean (1), her style folders (2…) —, then Pictures (the
+ *  whole Library). 18 px a level, no collapse. */
+export type LibTree = { characters: LibFolder[]; pictures: LibFolder };
+export function libraryTree(items: readonly WardrobeItem[], rows: readonly Pick<WardrobeFolderRow, "path" | "made_by">[], roster: readonly LibCharacter[]): LibTree {
+  const characters: LibFolder[] = [];
+  const agent = new Set(rows.filter((r) => r.made_by === "agent").map((r) => normalizeFolder(r.path) ?? r.path));
+  for (const c of roster) {
+    if (!c.id) continue;
+    const count = (at: string) => characterPictures(items, c, at).length;
+    characters.push({ path: characterFolderOf(c.id), name: c.name, label: c.name, depth: 0, agent: false, count: count("clean"), character: c.id, role: "her", link: "clean" });
+    for (const p of herFolders(items, rows, c)) {
+      const sub = p.includes("/");
+      const role: LibFolder["role"] = sub ? "sub" : p === "raw" ? "raw" : "clean";
+      const label = sub ? folderLeaf(p) : p === "raw" ? LIB_COPY.raw : LIB_COPY.clean;
+      const path = characterFolderOf(c.id, p);
+      characters.push({ path, name: label, label, depth: p.split("/").length, agent: agent.has(path), count: count(p), character: c.id, role, link: p });
     }
   }
-  return out;
+  return { characters, pictures: { path: "", name: LIB_COPY.pictures, label: LIB_COPY.pictures, depth: 0, agent: false, count: items.length, role: "pictures" } };
 }
 
-/** A folder's pictures (its own, then its subfolders', in tree order); null = Everything (the whole Library). */
-export function folderPictures<T extends WardrobeItem>(items: readonly T[], folder: string | null): T[] {
-  return itemsIn(items, folder ?? "", true);
+/** What is open: a folder of a character's ("character:…") or Pictures (null) with its kind chip (null = All). */
+export type LibView = { folder: string | null; kind: WardrobeKind | null };
+
+/** The kind chips over Pictures, in order: All (null) · Clothing · Backgrounds · Misc. */
+export const KIND_CHIPS: readonly (WardrobeKind | null)[] = [null, ...WARDROBE_KINDS];
+/** A chip's word: All, or the kind's (topFolderWord's). */
+export const kindWord = (k: WardrobeKind | null): string => (k ? TOP_FOLDER_WORDS[k] : LIB_COPY.all);
+
+/** Pictures with a chip: every picture of that kind (null = every picture), in the Library's order. */
+export function kindPictures<T extends WardrobeItem>(items: readonly T[], kind: WardrobeKind | null): T[] {
+  const all = itemsIn(items, "", true);
+  return kind ? all.filter((it) => it.kind === kind) : all;
 }
 
 /** What the search looks through for one picture, lower case, one field a line (a word never spans two): its slug, its
@@ -247,90 +333,59 @@ export function searchTextOf(it: Pick<WardrobeItem, "name" | "tags" | "descripti
   return [librarySlug(it), displayNameOf(it), ...(it.tags ?? []), it.description ?? ""].join("\n").toLowerCase();
 }
 
-/** The search (see the header): every word of the query, case aside, somewhere in searchTextOf, across the whole Library.
- *  "" (or only spaces) → null (no search). */
+/** The search (see the header): every word of the query, case aside, somewhere in searchTextOf, among `items` (LB5: the open
+ *  view's — a chip, her folder; the order kept). "" (or only spaces) → null (no search). */
 export function searchPictures<T extends WardrobeItem>(items: readonly T[], q: string): T[] | null {
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return null;
-  return itemsIn(items, "", true).filter((it) => {
+  return items.filter((it) => {
     const text = searchTextOf(it);
     return words.every((w) => text.includes(w));
   });
-}
-
-/** The sub-header's heading: the folder's name as shown (folderLabel — LB1), "Everything", or Results for “q”. */
-export function headingOf(folder: string | null, q: string): string {
-  const t = q.trim();
-  if (t) return LIB_COPY.results(t);
-  return folder ? folderLabel(folder) : LIB_COPY.everything;
-}
-
-/** The folder an upload lands in: the open folder; Everything or a search → "outfits" (a pick is an outfit by
- *  default). */
-export const uploadFolderOf = (folder: string | null): string => folder || LIBRARY_TOP.outfit;
-
-/** The Upload tile's caption: "to elena" — while searching or on Everything, the folder it really goes to ("to Clothing":
- *  the name as shown — LB1). */
-export const uploadCaptionOf = (folder: string | null): string => LIB_COPY.uploadTo(folderLabel(uploadFolderOf(folder)));
-
-/** The phone's folder button label: a subfolder reads "Clothing/street" with the parent part faint (phone §4; the top
- *  word through topFolderWord — LB1). */
-export function phoneFolderParts(path: string): { parent: string; leaf: string } {
-  const i = path.lastIndexOf("/");
-  return i < 0 ? { parent: "", leaf: topFolderWord(path) } : { parent: `${folderPathLabels(path.slice(0, i)).join("/")}/`, leaf: path.slice(i + 1) };
 }
 
 /** The current pick: an item whose id or URL is `current`. */
 export const isCurrent = (it: Pick<WardrobeItem, "id" | "url">, current: string | null | undefined): boolean =>
   !!current && (it.id === current || it.url === current);
 
-/** Where the Library opens: the folder asked for (when it exists in the tree), else the current pick's folder, else
- *  "outfits" (else the first folder). */
-export function openFolderOf(
-  tree: readonly LibFolder[],
-  items: readonly WardrobeItem[],
-  want: string | undefined,
-  current: string | null | undefined,
-): string | null {
-  const has = (p: string) => tree.some((f) => f.path === p);
-  const w = want !== undefined ? normalizeFolder(want) : null;
-  if (w && has(w)) return w;
-  const cur = items.find((it) => isCurrent(it, current));
-  const cf = cur ? normalizeFolder(cur.folder) : null;
-  if (cf && has(cf)) return cf;
-  return has(LIBRARY_TOP.outfit) ? LIBRARY_TOP.outfit : (tree[0]?.path ?? null);
-}
-
-/** Rename is live with exactly one selected; Move to and Remove with one or more (CHANGES §7 "Sub-header, managing"). */
+/** Rename is live with exactly one selected; Move to / Tag as and Remove with one or more (CHANGES §7 "Sub-header, managing"). */
 export const manageLive = (n: number): { rename: boolean; move: boolean; remove: boolean } => ({ rename: n === 1, move: n >= 1, remove: n >= 1 });
 
-/** The new folder's path: inside the open folder (Everything → the top). null = not a valid name. */
-export function newFolderPath(open: string | null, name: string): string | null {
-  const leaf = name.trim();
-  if (!leaf) return null;
-  return normalizeFolder(open ? `${open}/${leaf}` : leaf) || null;
+/** The window's opening view (F5): `openLibrary({ folder })` — "outfits" → Pictures · Clothing, "backgrounds" → Backgrounds,
+ *  "props" → Misc; a character's folder → that folder; any other path (or none) → Pictures · All. */
+export function openViewOf(want: string | null | undefined): LibView {
+  const w = normalizeFolder(want ?? "") ?? "";
+  if (readCharacterFolder(w)) return { folder: w, kind: null };
+  for (const k of WARDROBE_KINDS) if (LIBRARY_TOP[k] === w) return { folder: null, kind: k };
+  return { folder: null, kind: null };
 }
 
 // ── LB1: the page ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The page's URL: /library?folder=<path>&q= (Saved's way — a folder pushes, the search rewrites in place). */
-export type LibraryUrl = { folder: string | null; q: string };
-/** The URL → the page's state: the folder in its stored form (normalizeFolder; an invalid one → Everything), the query
- *  (≤ 120). No params (or none at all) → Everything, no search. */
+/** The page's URL: /library?folder=<a character's folder>&kind=<outfit|background|misc>&q= (Saved's way — a folder pushes, the chip
+ *  and the search rewrite in place). */
+export type LibraryUrl = { folder: string | null; kind: WardrobeKind | null; q: string };
+/** The URL → the page's state: a character's folder in its stored form (anything else → Pictures — LB5: a kind's top word, an old
+ *  link's "?folder=outfits", opens Pictures with that chip), the kind (not one → All), the query (≤ 120). */
 export function readLibraryUrl(sp: URLSearchParams | null | undefined): LibraryUrl {
   const raw = sp?.get("folder");
-  return { folder: raw ? normalizeFolder(raw) || null : null, q: (sp?.get("q") ?? "").slice(0, 120) };
+  const k = sp?.get("kind");
+  const kind = isWardrobeKind(k) ? k : null;
+  const q = (sp?.get("q") ?? "").slice(0, 120);
+  const v = openViewOf(raw ?? "");
+  return { folder: v.folder, kind: v.folder ? null : (kind ?? v.kind), q };
 }
-/** The page's query string (Everything and no search left out). */
+/** The page's query string (Pictures, All and no search left out). */
 export function librarySearch(u: LibraryUrl): string {
   const sp = new URLSearchParams();
   if (u.folder) sp.set("folder", u.folder);
+  if (!u.folder && u.kind) sp.set("kind", u.kind);
   if (u.q.trim()) sp.set("q", u.q.trim());
   return sp.toString();
 }
 
 /** A picture's labels as rows, in this order, only the ones present (the wardrobe_label tool's shape —
- *  wardrobeDescribe.ts LABEL_SHAPE_WORDS; `name` and `folder` are left out: the title and the Folder row say those).
+ *  wardrobeDescribe.ts LABEL_SHAPE_WORDS; `name` and `folder` are left out: the title and the Where row say those).
  *  Read-only: the agent writes them (docs/MCP.md "Wardrobe labels"). */
 export const LABEL_ROWS: readonly (readonly [key: string, label: string])[] = [
   ["category", "Category"],
@@ -370,122 +425,135 @@ export function labelRowsOf(labels: unknown): LabelRow[] {
 /** A picture's tags as one line ("red, hoodie, street") — words, not chips (Daniel's rule: no chips, no tag editor). */
 export const tagsLine = (tags: readonly string[] | undefined): string => (tags ?? []).map(oneLine).filter(Boolean).join(", ");
 
-/** The characters as the page reads them (/api/characters): the name and the default outfit (wardrobe_items.id). */
-export type LibCharacter = { id: string; name: string; default_outfit_id: string | null };
+// ── LB5: the open view's words, its pictures, where an upload lands ────────────────────────────────────────────────────
 
-// ── LB3: the page's tree — the characters' folders first, then Everything ────────────────────────────────────────────
+/** A character's folder path → [her name, Raw | Clean, the names under it] ("character:<id>" alone → [her name]); Pictures
+ *  ("" / null) → ["Pictures"]; an unknown character → ["Pictures"]. The crumb and the drop's words. */
+export function pagePathLabels(path: string | null | undefined, roster: readonly LibCharacter[] = []): string[] {
+  const f = readCharacterFolder(path);
+  if (!f) return [LIB_COPY.pictures];
+  const c = roster.find((x) => x.id === f.id);
+  if (!c) return [LIB_COPY.pictures];
+  if (f.root) return [c.name];
+  return [c.name, ...linkPathWords(f.path)];
+}
+/** "clean/gym girl" → ["Clean", "gym girl"] · "raw" → ["Raw"]. */
+export const linkPathWords = (path: string): string[] => {
+  const [root, ...rest] = path.split("/");
+  return [root === "clean" ? LIB_COPY.clean : LIB_COPY.raw, ...rest];
+};
 
-/** A character's folder in the page's tree and URL: "character:<id>" — virtual (no path, no wardrobe_folders row). */
-export const CHARACTER_FOLDER = "character:";
-export const characterFolderOf = (id: string): string => `${CHARACTER_FOLDER}${id}`;
-/** "character:<id>" → the id; anything else → null. */
-export function characterIdOf(folder: string | null | undefined): string | null {
-  return folder && folder.startsWith(CHARACTER_FOLDER) && folder.length > CHARACTER_FOLDER.length ? folder.slice(CHARACTER_FOLDER.length) : null;
+/** The open view's words in full (the drop overlay, the Upload caption): "Anna Lush / Clean / gym girl", her name on her row,
+ *  "Pictures", the chip's word ("Backgrounds") with one. */
+export function viewWords(v: LibView, roster: readonly LibCharacter[] = []): string {
+  if (!v.folder) return v.kind ? TOP_FOLDER_WORDS[v.kind] : LIB_COPY.pictures;
+  return pagePathLabels(v.folder, roster).join(" / ");
 }
 
-/** The picture is LINKED to her (a wardrobe_character_items row — WardrobeItem.characters). */
-export const isLinked = (it: Pick<WardrobeItem, "characters">, c: Pick<LibCharacter, "id">): boolean => !!c.id && (it.characters ?? []).includes(c.id);
-/** The picture is in her folder: linked to her, or her ★ default outfit (always counted as linked). */
-export const inCharacterFolder = (it: Pick<WardrobeItem, "id" | "characters">, c: Pick<LibCharacter, "id" | "default_outfit_id">): boolean =>
-  isLinked(it, c) || (!!c.default_outfit_id && it.id === c.default_outfit_id);
-
-/** A character's folder: her pictures (linked + her default outfit) in the Library's order. */
-export function characterPictures<T extends WardrobeItem>(items: readonly T[], c: Pick<LibCharacter, "id" | "default_outfit_id">): T[] {
-  return itemsIn(items, "", true).filter((it) => inCharacterFolder(it, c));
-}
-
-/** The page's tree: the characters' folders, then Everything's children (Everything itself is the row between them). */
-export type PageTree = { characters: LibFolder[]; folders: LibFolder[] };
-
-/** The page's tree (see the header): the characters in their order (one row each — her name, her pictures' count; a
- *  character without an id is left out), then Everything's children: Clothing's subfolders one level under Everything
- *  ("outfits/gym" → "gym", depth 1; "outfits" itself has no row — it is Everything), then Backgrounds and Misc (always
- *  there) and any other top folder by name, each one level down with its subfolders under it. Every row keeps its path. */
-export function pageTree(
-  items: readonly WardrobeItem[],
-  rows: readonly Pick<WardrobeFolderRow, "path" | "made_by">[],
-  roster: readonly LibCharacter[],
-): PageTree {
-  const clothing = LIBRARY_TOP.outfit;
-  // libraryTree without characters: the kinds' folders first (outfits, backgrounds, props), then the rest by name
-  const folders = libraryTree(items, rows, [])
-    .filter((f) => f.path !== clothing)
-    .map((f) => (f.path.startsWith(`${clothing}/`) ? f : { ...f, depth: f.depth + 1 }));
-  const characters = roster
-    .filter((c) => c.id)
-    .map((c) => ({ path: characterFolderOf(c.id), name: c.name, label: c.name, depth: 0, agent: false, count: characterPictures(items, c).length, character: c.id }));
-  return { characters, folders };
-}
-
-/** The page's Move to menu: Everything (= "outfits", the clothing library's top) and then Everything's children. */
-export function pageMoveTree(t: PageTree, items: readonly WardrobeItem[]): LibFolder[] {
-  const top = LIBRARY_TOP.outfit;
-  return [{ path: top, name: top, label: LIB_COPY.everything, depth: 0, agent: false, count: itemsIn(items, top, true).length }, ...t.folders];
-}
-
-const isClothingPath = (path: string): boolean => path === LIBRARY_TOP.outfit || path.startsWith(`${LIBRARY_TOP.outfit}/`);
-
-/** The page's words for a folder's whole path (the crumb, the detail's Folder row): Clothing's folders without the top
- *  word ("outfits/street" → ["street"], "outfits" → [] — Everything), Backgrounds / Misc through topFolderWord
- *  (["Backgrounds", "rooms"]), a character's folder → [her name] (unknown → []). */
-export function pagePathLabels(path: string, roster: readonly LibCharacter[] = []): string[] {
-  const cid = characterIdOf(path);
-  if (cid) {
-    const c = roster.find((x) => x.id === cid);
-    return c ? [c.name] : [];
-  }
-  const labels = folderPathLabels(path);
-  return isClothingPath(path) ? labels.slice(1) : labels;
-}
-
-/** The page's words for the open folder (the heading, the Upload caption, the drop overlay): Everything (null, "outfits"),
- *  her name (a character's folder; unknown → Everything), else the folder's name as shown (folderLabel). */
-export function pageFolderWords(folder: string | null, roster: readonly LibCharacter[] = []): string {
-  if (!folder || folder === LIBRARY_TOP.outfit) return LIB_COPY.everything;
-  const cid = characterIdOf(folder);
-  if (cid) return roster.find((c) => c.id === cid)?.name ?? LIB_COPY.everything;
-  return folderLabel(folder);
-}
-
-/** The page's sub-header heading: Results for “q”, else pageFolderWords. */
-export function pageHeadingOf(folder: string | null, q: string, roster: readonly LibCharacter[] = []): string {
+/** The sub-header's heading: Results for “q”, else the open row's own words — her name (her row), Raw / Clean / the folder's
+ *  name, Pictures. */
+export function headingOf(v: LibView, q: string, roster: readonly LibCharacter[] = []): string {
   const t = q.trim();
-  return t ? LIB_COPY.results(t) : pageFolderWords(folder, roster);
+  if (t) return LIB_COPY.results(t);
+  const labels = pagePathLabels(v.folder, roster);
+  return labels[labels.length - 1];
 }
 
-/** Where a page upload lands: Everything and a character's folder → "outfits" (Everything is the clothing library; in her
- *  folder the new pictures are then linked to her), any other folder → itself. */
-export const pageUploadFolderOf = (folder: string | null): string => (!folder || characterIdOf(folder) ? LIBRARY_TOP.outfit : folder);
-
-/** The page's Upload tile caption: "to Everything", "to Anna Lush", "to gym", "to Backgrounds". */
-export const pageUploadCaptionOf = (folder: string | null, roster: readonly LibCharacter[] = []): string => LIB_COPY.uploadTo(pageFolderWords(folder, roster));
-
-/** The page's New folder: inside the folder an upload would land in (Everything / a character's folder → "outfits/<name>",
- *  so it shows under Everything). null = not a valid name. */
-export const pageNewFolderPath = (open: string | null, name: string): string | null => newFolderPath(pageUploadFolderOf(open), name);
-
-/** The page's phone folder button: the parent part faint in the page's words ("outfits/agent/upscaled" → "agent/" ·
- *  "upscaled", "outfits/street" → "" · "street", "backgrounds/rooms" → "Backgrounds/" · "rooms", "props" → "" · "Misc"). */
-export function pagePhoneParts(path: string): { parent: string; leaf: string } {
-  const i = path.lastIndexOf("/");
-  const parent = i < 0 ? [] : pagePathLabels(path.slice(0, i));
-  return { parent: parent.length ? `${parent.join("/")}/` : "", leaf: folderLabel(path) };
+/** The open character's folder: her (from the roster) and the link path the view shows — null for Pictures (or a character not
+ *  in the roster). */
+export function openCharacterOf(folder: string | null | undefined, roster: readonly LibCharacter[]): { c: LibCharacter; at: string; root: boolean } | null {
+  const f = readCharacterFolder(folder);
+  const c = f ? roster.find((x) => !!x.id && x.id === f.id) : undefined;
+  return f && c ? { c, at: f.path, root: f.root } : null;
 }
 
-/** "Add to…" — a character's row for the pictures asked (one in the detail, the selection in Manage): `on` = every one is
- *  in her folder (the tick); `locked` = on, and none is LINKED (each is there as her default outfit only — nothing to
- *  remove: the row is shown, not a toggle); a choice writes `link` (true = link them all, false = unlink the linked ones). */
-export function addToRow(its: readonly Pick<WardrobeItem, "id" | "characters">[], c: Pick<LibCharacter, "id" | "default_outfit_id">): { on: boolean; locked: boolean; link: boolean } {
-  const on = its.length > 0 && its.every((it) => inCharacterFolder(it, c));
+/** The open view's pictures (before a search): her folder at its path (deep), else Pictures with its chip. */
+export function viewPictures<T extends WardrobeItem>(items: readonly T[], v: LibView, roster: readonly LibCharacter[]): T[] {
+  const open = openCharacterOf(v.folder, roster);
+  return open ? characterPictures(items, open.c, open.at) : kindPictures(items, v.kind);
+}
+
+/** Where an upload (the tile's, a drop's) lands: Pictures → the chip's kind's top ("outfits" for All); her folder → "outfits" + ONE
+ *  link at the folder's path (her row → "clean"). */
+export function uploadTargetOf(v: LibView): { folder: string; characterId: string | null; path: string | null } {
+  const f = readCharacterFolder(v.folder);
+  if (f) return { folder: LIBRARY_TOP.outfit, characterId: f.id, path: f.path };
+  return { folder: LIBRARY_TOP[v.kind ?? "outfit"], characterId: null, path: null };
+}
+/** The Upload tile's caption: "to Pictures", "to Backgrounds", "to Anna Lush / Clean / gym girl". */
+export const uploadCaptionOf = (v: LibView, roster: readonly LibCharacter[] = []): string => LIB_COPY.uploadTo(viewWords(v, roster));
+
+/** A new folder of hers under `parent` (her Raw / Clean, or a folder of hers): "character:<id>/clean/<name>". null = not a name
+ *  (empty, "..", too long) or not under one of her folders. */
+export function newCharacterFolderPath(parent: string, name: string): string | null {
+  const f = readCharacterFolder(parent);
+  const leaf = name.trim();
+  if (!f || !leaf) return null;
+  const at = f.root ? "clean" : f.path;
+  const p = normalizeFolder(`${at}/${leaf}`);
+  if (!p || p === at) return null;
+  const full = characterFolderOf(f.id, p);
+  return readCharacterFolder(full) ? full : null;
+}
+
+/** The phone's second row of buttons for an open character: her folders (Raw · her raw folders · Clean · her style folders),
+ *  the open one lit (her row → Clean). A folder under Raw / Clean reads with its parent faint ("Clean/" · "gym girl"). */
+export function phoneSubParts(f: Pick<LibFolder, "link">): { parent: string; leaf: string } {
+  const words = linkPathWords(f.link ?? "clean");
+  return words.length === 1 ? { parent: "", leaf: words[0] } : { parent: `${words.slice(0, -1).join("/")}/`, leaf: words[words.length - 1] };
+}
+
+/** The detail's Where row: in her folder → where the picture sits in hers ("Anna Lush / Clean / gym girl"; her ★ default without
+ *  a link → "Anna Lush / Clean"); in Pictures → "Pictures". */
+export function whereOf(it: Pick<WardrobeItem, "id" | "characters" | "paths">, folder: string | null, roster: readonly LibCharacter[]): string {
+  const open = openCharacterOf(folder, roster);
+  const p = open ? linkPathOf(it, open.c) : null;
+  return open && p ? [open.c.name, ...linkPathWords(p)].join(" / ") : LIB_COPY.pictures;
+}
+
+/** "Add to…" / Move to: one row per folder of a character's — the label ("Anna Lush · Clean · gym girl"), her id, the path. */
+export type FolderChoice = { character: string; name: string; path: string; label: string; depth: number };
+/** Every folder of every character, for Add to…: each character's Clean (+ her style folders) first, then Raw (+ hers) — the
+ *  brief's order; `only` = one character's Clean folders (her character page: Raw is never reachable there). */
+export function folderChoices(
+  items: readonly WardrobeItem[],
+  rows: readonly Pick<WardrobeFolderRow, "path">[],
+  roster: readonly LibCharacter[],
+  only?: { character: string; root: "clean" },
+): FolderChoice[] {
+  const out: FolderChoice[] = [];
+  for (const c of roster) {
+    if (!c.id || (only && only.character !== c.id)) continue;
+    const all = herFolders(items, rows, c);
+    const clean = all.filter((p) => linkRootOf(p) === "clean");
+    const raw = only ? [] : all.filter((p) => linkRootOf(p) === "raw");
+    for (const p of [...clean, ...raw]) out.push({ character: c.id, name: c.name, path: p, label: [c.name, ...linkPathWords(p)].join(" · "), depth: p.split("/").length - 1 });
+  }
+  return out;
+}
+
+/** "Add to…" — a folder's row for the pictures asked (one in the detail, the selection in Manage): `on` = every one sits in that
+ *  folder of hers (exactly — not deeper); `locked` = on, and none is LINKED (each is there as her ★ default only — nothing to
+ *  unlink: shown, not a toggle); a choice writes `link` — true = link them all THERE (a link elsewhere of hers moves), false =
+ *  unlink the linked ones. */
+export function addToRow(
+  its: readonly Pick<WardrobeItem, "id" | "characters" | "paths">[],
+  c: Pick<LibCharacter, "id" | "default_outfit_id">,
+  path = "clean",
+): { on: boolean; locked: boolean; link: boolean } {
+  const on = its.length > 0 && its.every((it) => linkPathOf(it, c) === path);
   return { on, locked: on && its.every((it) => !isLinked(it, c)), link: !on };
 }
 
-/** Manage on the page (LB3): Add to… with one or more; in a character's folder "Remove from <name>" (unlink) with at least
- *  one LINKED picture selected (a default outfit alone has no link) — Remove (the row) is not offered there. */
+/** Manage (LB3): Add to… with one or more; in a character's folder "Remove from <name>" (unlink) with at least one LINKED
+ *  picture selected (a default outfit alone has no link) — Remove (the row) is not offered there. */
 export const pageManageLive = (selected: readonly Pick<WardrobeItem, "characters">[], c: Pick<LibCharacter, "id"> | null): { addTo: boolean; unlink: boolean } => ({
   addTo: selected.length >= 1,
   unlink: !!c && selected.some((it) => isLinked(it, c)),
 });
+
+/** Tag as (LB5): the pictures whose kind is not `kind` — the ones a choice PATCHes (folder = LIBRARY_TOP[kind]: the kind follows). */
+export const toRetag = <T extends Pick<WardrobeItem, "id" | "kind">>(its: readonly T[], kind: WardrobeKind): string[] => its.filter((it) => it.kind !== kind).map((it) => it.id);
 
 /** Every picture that is some character's default → those characters' names, in the characters' order. */
 export function defaultsByItem(roster: readonly LibCharacter[]): Map<string, string[]> {

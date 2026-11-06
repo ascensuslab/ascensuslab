@@ -619,11 +619,14 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     CH_COPY.library, CH_COPY.librarySub, CH_COPY.libraryOpen, CH_COPY.libraryAdd, CH_COPY.libraryEmpty, CH_COPY.libraryDrop("Anna Lush"),
     CH_COPY.voicePlay, CH_COPY.voicePause, CH_COPY.voiceDownload, CH_COPY.voiceOpen, CH_COPY.voiceNoSample, CH_COPY.refMore,
   ], [
-    "Library", "Her folder in the Library — the clothing and references linked to her", "Open in the Library", "Add from the Library",
+    "Library", "Clean", "Open in the Library", "Add from the Library",
     "Nothing linked yet — drop pictures here or add from the Library.", "Drop to upload to Anna Lush", "Play", "Pause", "Download", "Open", "No sample from the agency", "Options",
   ]);
 
   // ── the Library section: Anna Lush's folder = two linked pictures + her ★ default outfit (read live — not a link) ──
+  // LB5 (2026-11-06 — docs/LIBRARY.md "Flat (LB5)") REPIN of the fixture: the links carry their PATH — the section shows her CLEAN only
+  // (the zip at clean, the room in her style folder clean/gym girl, her ★ default without a link counts at clean); a raw picture of hers
+  // (raw-selfie) is never drawn here; an empty style folder of hers (clean/lounge) is a wardrobe_folders row
   const ANNA = "a0a0a0a0-0000-4000-8000-0000000000a1";
   const ARIA_ID = "a0a0a0a0-0000-4000-8000-0000000000a2";
   let k = 0;
@@ -632,15 +635,16 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     url: `https://storage.realstagram.ai/wardrobe/u/${kind}/${name}.jpg`, name: `${name}.jpg`, width: 900, height: 1600, sort: k, created_at: `2026-11-0${k}T10:00:00Z`, ...over,
   });
   const zip = pic("outfits/street", "red-zip-set", "outfit", {
-    characters: [ANNA], tags: ["red", "hoodie"], labels: { category: "full outfit", garments: ["red cropped zip hoodie", "black biker shorts"], colors: ["red", "black"] },
+    characters: [ANNA], paths: { [ANNA]: "clean" }, tags: ["red", "hoodie"], labels: { category: "full outfit", garments: ["red cropped zip hoodie", "black biker shorts"], colors: ["red", "black"] },
     description: "red cropped zip hoodie, black biker shorts · sporty street",
   });
-  const room = pic("backgrounds/rooms", "white-room", "background", { characters: [ANNA, ARIA_ID] });
+  const room = pic("backgrounds/rooms", "white-room", "background", { characters: [ANNA, ARIA_ID], paths: { [ANNA]: "clean/gym girl", [ARIA_ID]: "raw" } });
   const tee = pic("outfits/gym", "black-crop-tee", "outfit"); // her ★ default (default_outfit_id), no link row
-  const dress = pic("outfits/dresses", "black-slip-dress", "outfit", { characters: [ARIA_ID] });
-  const libItems = [zip, room, tee, dress];
+  const dress = pic("outfits/dresses", "black-slip-dress", "outfit", { characters: [ARIA_ID], paths: { [ARIA_ID]: "clean" } });
+  const rawpic = pic("outfits", "raw-selfie", "outfit", { characters: [ANNA], paths: { [ANNA]: "raw" } }); // LB5: hers, in Raw — never drawn here
+  const libItems = [zip, room, tee, dress, rawpic];
   const roster: LibCharacter[] = [{ id: ANNA, name: "Anna Lush", default_outfit_id: tee.id }, { id: ARIA_ID, name: "Aria", default_outfit_id: null }];
-  const preload = { items: libItems, folders: [], characters: roster.map((r) => r.name), roster };
+  const preload = { items: libItems, folders: [{ path: `character:${ANNA}/clean/lounge`, made_by: "user" as const, created_at: "2026-11-06T10:00:00Z" }], characters: roster.map((r) => r.name), roster };
   const anna = { id: ANNA, name: "Anna Lush" };
   const sec = (props: Record<string, unknown> = {}) => renderToStaticMarkup(h(LibrarySection as never, { c: anna, phone: false, preload, ...props } as never));
   const d = sec();
@@ -651,27 +655,53 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     /<button type="button" class="ch-libadd" data-ch-library-add="">[\s\S]*?Add from the Library<\/button>/.test(d),
     /<a class="ch-feedlink" data-ch-library-open="" href="([^"]*)">Open in the Library<\/a>/.exec(d)?.[1],
   ], [1, 1, 1, true, `/library?folder=character:${ANNA}`]);
-  check("(l) CH1 her folder through the Library's parts: the grid = her two linked pictures + her ★ default (the Library's order — characterPictures), the ★ chip, the Upload tile last \"to Anna Lush\", the file input; the Library's root class and grid (libp-root · libp-scroll), no tree, no search, no Manage", [
+  // LB5 REPIN: her CLEAN (All — every folder under it too) — the raw picture of hers is not drawn; the strip sits above the grid
+  check("(l) CH1 her folder through the Library's parts: the grid = her Clean (the zip, the room in her style folder, her ★ default — the Library's order — characterPictures), the ★ chip, the Upload tile last \"to Anna Lush\", the file input; the Library's root class and grid (libp-root · libp-scroll), no tree, no search, no Manage; LB5: never her Raw", [
     tiles(d), characterPictures(libItems, roster[0]).map((x) => x.id), count(d, '<span class="star">★ Anna Lush</span>'), count(d, ">to Anna Lush<"),
     d.indexOf('title="Upload to this folder"') > d.lastIndexOf('class="lib-tile"'), count(d, 'type="file" accept="image/*" multiple=""'),
-    count(d, '<div class="libp-root"><div class="chl-body"><div class="libp-scroll chl-grid"><div class="lib-gridwrap" data-testid="library-grid">'),
-    count(d, "lib-tree"), count(d, 'placeholder="Search the library"'), count(d, ">Manage<"), count(d, "chl-detail"), count(d, "chl-drop"),
-  ], [[room.id, tee.id, zip.id], [room.id, tee.id, zip.id], 1, 1, true, 1, 1, 0, 0, 0, 0, 0]);
+    count(d, '<div class="chl-body"><div class="libp-scroll chl-grid"><div class="lib-gridwrap" data-testid="library-grid">'),
+    count(d, "lib-tree"), count(d, 'placeholder="Search the library"'), count(d, ">Manage<"), count(d, "chl-detail"), count(d, "chl-drop"), count(d, rawpic.id), count(d, ">Raw<"),
+  ], [[room.id, tee.id, zip.id], [room.id, tee.id, zip.id], 1, 1, true, 1, 1, 0, 0, 0, 0, 0, 0, 0]);
+  // LB5 (F4): the folder strip — All (her Clean, lit) · her Clean folders (each with LB4's "…") · New folder
+  const strip = between(d, '<div class="chl-strip" role="group" aria-label="Folders">', '<div class="chl-body">');
+  check("(l) LB5 the strip above the grid: All (lit) · gym girl · lounge (her Clean folders, each with a \"…\" → Delete folder) · New folder (+); no Raw", [
+    d.indexOf('<div class="libp-root"><div class="chl-strip"') >= 0, [...strip.matchAll(/<button type="button" class="lib-chip( on)?" aria-pressed="(?:true|false)" data-sub="([^"]+)">([^<]+)<\/button>/g)].map((m) => `${m[1] ? "*" : ""}${m[2]}|${m[3]}`),
+    attrs(strip, "data-folder-menu").map((p) => p.replace(ANNA, "anna")), /<button type="button" class="lib-chip add" data-folder-new="">[\s\S]*?New folder<\/button>/.test(strip), count(strip, "Raw"),
+  ], [true, ["*clean|All", "clean/gym girl|gym girl", "clean/lounge|lounge"], ["character:anna/clean/gym girl", "character:anna/clean/lounge"], true, 0]);
+  const CF = await import("@/components/library/CharacterFolder");
+  const CharacterFolder = comp((CF as unknown as { default: unknown }).default) as unknown as (p: unknown) => null;
+  const chosen = (sub: string) => renderToStaticMarkup(h(CharacterFolder as never, { character: anna, phone: false, head: () => null, words: { drop: (n: string) => `Drop to upload to ${n}` }, preload, sub } as never));
+  const gg = chosen("clean/gym girl");
+  check("(l) LB5 a folder chosen: its chip lit, the grid = that folder (the room), the Upload tile \"to Anna Lush / Clean / gym girl\"; an EMPTY one: \"Nothing here yet.\"; Raw can never be chosen here (sub \"raw\" → All)", [
+    count(gg, 'class="lib-chip on" aria-pressed="true" data-sub="clean/gym girl"'), tiles(gg), count(gg, ">to Anna Lush / Clean / gym girl<"), count(chosen("clean/lounge"), "Nothing here yet."),
+    tiles(chosen("raw")), count(chosen("raw"), 'class="lib-chip on" aria-pressed="true" data-sub="clean"'),
+  ], [1, [room.id], 1, 1, [room.id, tee.id, zip.id], 1]);
   const emptyRoster: LibCharacter[] = [...roster, { id: "a0a0a0a0-0000-4000-8000-0000000000a3", name: "Katzu", default_outfit_id: null }];
   const empty = renderToStaticMarkup(h(LibrarySection as never, { c: { id: emptyRoster[2].id, name: "Katzu" }, phone: false, preload: { ...preload, roster: emptyRoster } } as never));
-  check("(l) CH1 an empty folder: \"Nothing linked yet — drop pictures here or add from the Library.\" (not the Library page's line), the Upload tile alone \"to Katzu\"", [
-    count(empty, `<div class="lib-empty">${CH_COPY.libraryEmpty}</div>`), count(empty, "add from Everything"), tiles(empty).length, count(empty, ">to Katzu<"),
+  // LB5 REPIN: the empty line is the Library's "Nothing here yet." (F4 — SR6-short; the section no longer reads words.empty)
+  check("(l) CH1 an empty folder: \"Nothing here yet.\" (LB5 — was the frame's longer line), the Upload tile alone \"to Katzu\"", [
+    count(empty, '<div class="lib-empty">Nothing here yet.</div>'), count(empty, CH_COPY.libraryEmpty), tiles(empty).length, count(empty, ">to Katzu<"),
   ], [1, 0, 0, 1]);
   const open = sec({ open: zip.id });
   const openDef = sec({ open: tee.id });
-  check("(l) CH1 a tile → the Library's detail in the section's right panel (chl-detail; the head = its name — the derived line, displayNameOf — · ×): the picture, Name, Folder in the page's words (\"street\"), the labels as rows, the tags; Open original (the file, a new tab); in her folder \"Remove from Anna Lush\" (live: linked) and no Remove; the tile ringed", [
+  // LB5 REPIN: the Where row (was Folder · "street") — where it sits in her folders
+  check("(l) CH1 a tile → the Library's detail in the section's right panel (chl-detail; the head = its name — the derived line, displayNameOf — · ×): the picture, Name, Where (\"Anna Lush / Clean\"), the labels as rows, the tags; Open original (the file, a new tab); in her folder \"Remove from Anna Lush\" (live: linked) and no Remove; the tile ringed", [
     count(open, `<aside class="chl-detail" aria-label="Picture"><div class="hd"><span class="t" title="${zip.description}">${zip.description}</span>`),
-    count(open, `data-detail="${zip.id}"`), attrs(between(open, 'data-detail="', '<p class="note">'), "data-row"), count(open, '<span class="l">Folder</span><span class="v">street</span>'),
+    count(open, `data-detail="${zip.id}"`), attrs(between(open, 'data-detail="', '<p class="note">'), "data-row"), count(open, '<span class="l">Where</span><span class="v">Anna Lush / Clean</span>'),
     count(open, `<a class="lib-act" href="${zip.url}" target="_blank" rel="noopener noreferrer">Open original</a>`),
     count(open, '<button type="button" class="lib-act" style="opacity:1" data-unlink="">Remove from Anna Lush</button>'), count(open, ">Remove<"),
     count(open, 'class="chl-body detail"'), count(open, `class="lib-tile cur" title="red-zip-set" data-id="${zip.id}"`),
-  ], [1, 1, ["name", "folder", "category", "garments", "colors", "tags"], 1, 1, 1, 0, 1, 1]);
-  check("(l) CH1 her ★ default's detail: \"Remove from Anna Lush\" off (no link to remove — the title says Default for… changes it)", count(openDef, 'disabled="" title="The default outfit of Anna Lush stays in the folder — Default for… changes it" data-unlink="">Remove from Anna Lush</button>'), 1);
+  ], [1, 1, ["name", "where", "category", "garments", "colors", "tags"], 1, 1, 1, 0, 1, 1]);
+  // LB5 REPIN: the title's words ("stays in her Clean" — was "stays in the folder")
+  check("(l) CH1 her ★ default's detail: \"Remove from Anna Lush\" off (no link to remove — the title says Default for… changes it)", count(openDef, 'disabled="" title="The default outfit of Anna Lush stays in her Clean — Default for… changes it" data-unlink="">Remove from Anna Lush</button>'), 1);
+  // LB5 (F4): the detail's Add to… / Move to on her character page — her Clean folders only (Raw and the other characters never)
+  const addMenu = renderToStaticMarkup(h(CharacterFolder as never, { character: anna, phone: false, head: () => null, words: { drop: (n: string) => n }, preload, open: room.id } as never));
+  check("(l) LB5 the section's detail: Where \"Anna Lush / Clean / gym girl\", Move to and Add to… present (their lists: her Clean folders — the next check)", [
+    count(addMenu, '<span class="l">Where</span><span class="v">Anna Lush / Clean / gym girl</span>'), count(addMenu, 'data-move-to="">Move to'), count(addMenu, 'data-add-to="">Add to…'),
+  ], [1, 1, 1]);
+  const BodyNs = await import("@/components/library/LibraryBody");
+  const scoped = (await import("@/components/library/libraryModel")).folderChoices(libItems, preload.folders, roster, { character: ANNA, root: "clean" });
+  check("(l) LB5 her character page's choices (the body's `scope`): clean · clean/gym girl · clean/lounge — no Raw, no Aria", [scoped.map((c) => `${c.character === ANNA ? "anna" : "aria"}:${c.path}`), typeof BodyNs.ChoiceMenu], [["anna:clean", "anna:clean/gym girl", "anna:clean/lounge"], "function"]);
   // the same detail as the Library page's (LibraryDetail.tsx — reused, not rewritten): her folder on /library, the same picture
   const router = { push: () => {}, replace: () => {}, refresh: () => {}, prefetch: () => {}, back: () => {}, forward: () => {} } as unknown as AppRouterInstance;
   const libPage = renderToStaticMarkup(
@@ -699,9 +729,11 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   const folderSrc = readFileSync("src/components/library/CharacterFolder.tsx", "utf8");
   const pageSrc = readFileSync("src/components/characters/CharacterPage.tsx", "utf8");
   const libSrc = readFileSync("src/components/library/LibraryPage.tsx", "utf8");
-  check("(l) CH1 the wiring: the Library's own parts (useLibraryData · useLibraryBody with characterFolders and her folder fixed · useLibraryDetail — the Library page mounts the same detail); Add from the Library = the pick window (one picture) → ONE link POST → the Library read again; a drop → body.addFiles (files only)", [
-    /useLibraryData\(preload\)/.test(folderSrc), /characterFolders: true,/.test(folderSrc) && /folder = characterFolderOf\(character\.id\)/.test(folderSrc), /useLibraryDetail\(/.test(folderSrc) && /useLibraryDetail\(/.test(libSrc),
-    /openLibrary\(\{/.test(folderSrc) && /none: false,/.test(folderSrc), /lib\.patchLinks\(await linkWardrobeItems\(\[it\.id\], c\.id, true\)\);\s*await lib\.refresh\(true\);/.test(folderSrc),
+  // LB5 REPIN: `scope` (her Clean folders only) in place of `characterFolders`; her folder = the chosen one of her Clean (All → her row);
+  // the pick links at the chosen folder's path
+  check("(l) CH1 the wiring: the Library's own parts (useLibraryData · useLibraryBody with her Clean scope and the chosen folder of hers · useLibraryDetail — the Library page mounts the same detail); Add from the Library = the pick window (one picture) → ONE link POST at the chosen folder → the Library read again; a drop → body.addFiles (files only)", [
+    /useLibraryData\(preload\)/.test(folderSrc), /\n    scope,\n/.test(folderSrc) && /const folder = sub === "clean" \? characterFolderOf\(character\.id\) : characterFolderOf\(character\.id, sub\);/.test(folderSrc), /useLibraryDetail\(/.test(folderSrc) && /useLibraryDetail\(/.test(libSrc),
+    /openLibrary\(\{/.test(folderSrc) && /none: false,/.test(folderSrc), /lib\.patchLinks\(await linkWardrobeItems\(\[it\.id\], c\.id, true, sub\)\);\s*await lib\.refresh\(true\);/.test(folderSrc),
     /\.includes\("Files"\)/.test(folderSrc) && /void body\.addFiles\(files\)/.test(folderSrc), /window\.addEventListener\("drop"/.test(folderSrc),
   ], [true, true, true, true, true, true, false]);
   const order = ["<References", "<LibrarySection", "<VoiceSection", "<MadeWith"].map((x) => pageSrc.indexOf(x));
