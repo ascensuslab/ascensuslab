@@ -43,8 +43,17 @@
 // folders, one link POST) · Add to… (the page) · Remove / Remove from <name>. `scope` (her character page): the menus list her
 // Clean folders only. An upload lands where the open view says (uploadTargetOf: Pictures → the chip's kind; her folder →
 // "outfits" + ONE link POST at its path).
+// LB6 (2026-11-06 — opus5-changes/2026-11-06-library-cuts-lb6/BRIEF.md; docs/LIBRARY.md "Cuts and Select (LB6)"): no ★ chip (`chipOf`
+// is gone — the default outfit left the Library's UI; the roster carries no default_outfit_id). `select` (the Library page and her
+// character page's section — never the pick window, which keeps one click = pick and its Manage) gives the grid Trending's Select mode
+// as VT2 made it: no Manage; every tile carries the hover box (desktop, top-left — Trending's checkbox; a click on it enters the mode
+// with that picture picked, Space too), the phone's hold (450 ms, useHold) enters it; in the mode a click / a tap toggles (the detail
+// does not open) and the box is drawn on every tile; the empty set leaves the mode (Clear, the last one unpicked, Remove …); Esc and
+// the bar's Done leave it. The set bar itself is LibrarySelect.tsx (the frames draw it); the body hands it the set, the live rule and
+// the verbs (Rename · Tag as / Move to · Add to… — the phone's only — · Remove / Remove from <name>). A selected tile dragged onto one
+// of her rows carries the whole selection; the drop leaves the mode. Move to and Remove from leave it too (the set left the view).
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import { fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
@@ -53,6 +62,7 @@ import { imageSize } from "@/lib/imageSize";
 import { parallel } from "@/lib/parallel";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploadFile } from "@/lib/uploadClient";
+import { useHold } from "@/lib/ui/useHold";
 import {
   LIBRARY_KEY,
   LIBRARY_TOP,
@@ -94,6 +104,8 @@ import {
   pageManageLive,
   phoneSubParts,
   searchPictures,
+  selectAllOf,
+  selectSetOf,
   toRetag,
   uploadCaptionOf,
   uploadTargetOf,
@@ -226,14 +238,14 @@ export async function uploadPictures<E extends UploadEntry>(
 }
 
 /** The data a golden starts from instead of the first read (the window's `characters` are names; the goldens also give
- *  `roster` — the characters with their ids and default outfits: the tree's character rows need the ids). */
+ *  `roster` — the characters with their ids: the tree's character rows need the ids). */
 export type LibraryPreload = { items: WardrobeItem[]; folders: WardrobeFolderRow[]; characters: string[]; roster?: LibCharacter[] };
 
-const rosterOf = (cs: readonly CharacterWithAssets[]): LibCharacter[] =>
-  cs.map((c) => ({ id: c.id, name: c.name, default_outfit_id: c.default_outfit_id ?? null }));
+/** LB6: her id and name only — the default outfit is not read (her folders are her links). */
+const rosterOf = (cs: readonly CharacterWithAssets[]): LibCharacter[] => cs.map((c) => ({ id: c.id, name: c.name }));
 
 /** The Library's data: every picture + the folders that exist without pictures (LB5: her folders' rows among them), read once and
- *  again after a change; the characters (their order orders the tree; the page also reads their default outfits — LB1). LB3:
+ *  again after a change; the characters (their order orders the tree; LB6: their names and ids only). LB3:
  *  `rosterReady` (the characters read once — a character's folder in the URL waits for it), `patchLinks` (a link write's answer →
  *  the pictures' `characters` and LB5's `paths`, no read again). */
 export function useLibraryData(preload?: LibraryPreload) {
@@ -241,7 +253,7 @@ export function useLibraryData(preload?: LibraryPreload) {
     preload ? { items: preload.items, folders: preload.folders } : null,
   );
   const [roster, setRoster] = useState<LibCharacter[]>(
-    () => preload?.roster ?? (preload?.characters ?? []).map((name) => ({ id: "", name, default_outfit_id: null })),
+    () => preload?.roster ?? (preload?.characters ?? []).map((name) => ({ id: "", name })),
   );
   const [rosterReady, setRosterReady] = useState(!!preload?.roster);
   const chars = useMemo(() => roster.map((c) => c.name), [roster]);
@@ -257,7 +269,7 @@ export function useLibraryData(preload?: LibraryPreload) {
       toast({ title: "The Library could not be read", detail: errText(e) });
     }
   }, []);
-  /** the characters again (the page, after a write that can change a default) */
+  /** the characters again (read once with the data; a frame may ask again) */
   const readRoster = useCallback(() => {
     fetchCharacters()
       .then((cs) => setRoster(rosterOf(cs)))
@@ -305,7 +317,7 @@ export type BodyMenu = "tag" | "move" | "add" | null;
 
 export type LibraryBodyOptions = {
   phone: boolean;
-  /** the data (useLibraryData — the frame reads it first: the page's ★ chips need the characters) */
+  /** the data (useLibraryData — the frame reads it first) */
   lib: LibraryData;
   /** the window: the folder to open in (openViewOf: "outfits" → Pictures · Clothing, … ; absent → Pictures · All) */
   want?: string;
@@ -313,7 +325,7 @@ export type LibraryBodyOptions = {
   current?: string | null;
   /** the None tile (the window's pick; the page has none) */
   none: boolean;
-  /** a click on a picture (or None — null) outside Manage: the window picks and closes, the page opens the detail */
+  /** a click on a picture (or None — null) outside Manage / Select mode: the window picks and closes, the page opens the detail */
   onTile: (it: WardrobeItem | null) => void;
   /** Esc after the body's own layers (a rename, a menu, a new-folder field): true = it closed something */
   onEscape: () => boolean;
@@ -323,23 +335,26 @@ export type LibraryBodyOptions = {
   onChange?: () => void;
   /** the page: the view and the search from its URL (absent = the window's own state) */
   nav?: LibraryNav;
-  /** the page: a tile's chip ("★ Elena"), null = none */
-  chipOf?: (it: WardrobeItem) => string | null;
   /** the current pick's tick (default true; the page rings its open picture without one) */
   tick?: boolean;
   /** LB5 — the Library page's own parts (see the header). Absent = the window's (and her character page's section). */
   page?: boolean;
   /** LB5 — her character page: the folder menus (Move to, Add to…) list her Clean folders only (Raw is never reachable there) */
   scope?: { character: string; root: "clean" };
-  /** the goldens: Manage on at first with these pictures selected and a menu open (LB3's addOpen = the Add to… menu); LB4: this
-   *  folder row's "…" menu open; LB5: the New folder field open under this folder of hers */
+  /** LB6 — Trending's Select mode in place of Manage (the Library page, her character page's section; never the pick window) */
+  select?: boolean;
+  /** LB6 — the mode entered (the hover box, the hold): the frame closes its detail */
+  onSelect?: () => void;
+  /** the goldens: Manage on at first (the window) / LB6: Select mode on with these pictures (`sel` — the page, the section), a menu
+   *  open (LB3's addOpen = the Add to… menu); LB4: this folder row's "…" menu open; LB5: the New folder field open under this folder
+   *  of hers */
   start?: { manage?: boolean; sel?: readonly string[]; addOpen?: boolean; menu?: BodyMenu; folderMenu?: string; newFolder?: string };
   /** CH1: a character's empty folder's line (the Character page's section says its own); absent = LIB_COPY.nothingLinked */
   emptyLinked?: string;
 };
 
 export function useLibraryBody(o: LibraryBodyOptions) {
-  const { phone, lib, want, current, none, nav, chipOf, tick = true, page = false, scope } = o;
+  const { phone, lib, want, current, none, nav, tick = true, page = false, scope, select = false } = o;
   const { data, refresh, roster, rosterReady } = lib;
   const items = useMemo(() => data?.items ?? [], [data]);
   const rows = useMemo(() => data?.folders ?? [], [data]);
@@ -373,10 +388,12 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   const newFolderNow = useRef<{ parent: string; draft: string } | null>(o.start?.newFolder ? { parent: o.start.newFolder, draft: "" } : null);
   const fileRef = useRef<HTMLInputElement>(null);
   const uid = useRef(0);
-  const state = useRef({ renaming, menu, newFolder, folderMenu: !!folderMenu });
+  // LB6: the tiles toggle — the window's Manage, or (select) Select mode = a non-empty selection (SP1: the empty set leaves it)
+  const selecting = select ? sel.size > 0 : manage;
+  const state = useRef({ renaming, menu, newFolder, folderMenu: !!folderMenu, selOn: select && selecting });
   const esc = useRef({ onEscape: o.onEscape, grab: o.grabEsc });
   useEffect(() => {
-    state.current = { renaming, menu, newFolder, folderMenu: !!folderMenu };
+    state.current = { renaming, menu, newFolder, folderMenu: !!folderMenu, selOn: select && selecting };
     esc.current = { onEscape: o.onEscape, grab: o.grabEsc };
   });
 
@@ -395,7 +412,11 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   const live = manageLive(sel.size);
   const selItems = items.filter((x) => sel.has(x.id));
   const pageLive = pageManageLive(selItems, charFolder);
-  const showNone = none && !manage && !searching;
+  // LB6: the set bar's numbers (n selected · hidden from the view · Select all {n}); in her folder, how many of them are linked to her
+  // (Remove from <name> unlinks those)
+  const set = selectSetOf(sel, shown);
+  const linkedN = charFolder ? selItems.filter((it) => isLinked(it, charFolder)).length : 0;
+  const showNone = none && !selecting && !searching;
   const empty = shown.length === 0;
   /** Add to…'s folders (every character's — her character page: her Clean ones) and Move to's (the open character's own) */
   const choices = useMemo(() => folderChoices(items, rows, roster, scope), [items, rows, roster, scope]);
@@ -404,14 +425,16 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     return c ? folderChoices(items, rows, [c], scope) : [];
   }, [items, rows, roster, folder, scope]);
 
-  // Esc (capture: the page under the window never sees it): a rename, a menu, a new-folder field first, then the frame's own
-  // (the window closes; the page closes its detail)
+  // Esc (capture: the page under the window never sees it): a rename, a menu, a new-folder field first, then (LB6) Select mode,
+  // then the frame's own (the window closes; the page closes its detail)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (document.querySelector(".rs-modal-ov")) return; // a confirm owns its Esc
       const s = state.current;
-      const own = !!s.renaming || !!s.menu || s.folderMenu || s.newFolder !== null;
+      // LB6: Select mode takes an Esc unless a layer above the page owns it (the pick window opened from her section, a lightbox)
+      const selEsc = s.selOn && !document.querySelector(".lib-root, [data-lightbox]");
+      const own = !!s.renaming || !!s.menu || s.folderMenu || s.newFolder !== null || selEsc;
       if (own || esc.current.grab) {
         e.preventDefault();
         e.stopPropagation();
@@ -423,6 +446,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
         newFolderNow.current = null;
         setNewFolder(null);
       }
+      else if (selEsc) setSel(new Set()); // LB6: Esc leaves Select mode
       else if (esc.current.onEscape()) {
         e.preventDefault();
         e.stopPropagation();
@@ -455,17 +479,43 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   };
 
   const pick = (it: WardrobeItem | null) => {
-    if (manage) return;
+    if (selecting) return;
     o.onTile(it);
   };
 
-  const toggle = (id: string) =>
-    setSel((s) => {
-      const n = new Set(s);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
-    });
+  const toggle = (id: string) => {
+    const n = new Set(sel);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    setSel(n);
+    // LB6: the last one unpicked leaves Select mode — its menu and a rename with it
+    if (select && n.size === 0) {
+      setMenu(null);
+      setRenaming(null);
+    }
+  };
+
+  /** LB6 — Select mode on with this picture picked (the hover box, Space, the phone's hold); the frame closes its detail */
+  const enterSelect = (id: string) => {
+    setSel(new Set([id]));
+    setMenu(null);
+    setRenaming(null);
+    o.onSelect?.();
+  };
+  /** LB6 — leave Select mode (Done, Clear, Esc, a drop, Move to): the set empties */
+  const endSelect = () => {
+    setSel(new Set());
+    setMenu(null);
+    setRenaming(null);
+  };
+  /** LB6 — Select all: the view's pictures join the set */
+  const selectAll = () => setSel((s) => selectAllOf(s, shown));
+  /** Rename (Manage's, the set bar's): the one selected picture's caption becomes the field */
+  const startRename = () => {
+    const id = [...sel][0];
+    const it = items.find((x) => x.id === id);
+    if (sel.size === 1 && it) setRenaming({ id, draft: librarySlug(it) });
+  };
 
   const toggleManage = () => {
     setManage((m) => !m);
@@ -537,15 +587,13 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     const c = roster.find((x) => x.id === ch.character);
     if (!c) return;
     const its = items.filter((x) => pick.includes(x.id));
-    const r = addToRow(its, c, ch.path);
-    if (r.locked) return;
-    void linkIds(pick, c, r.link, ch.path);
+    void linkIds(pick, c, addToRow(its, c, ch.path).link, ch.path);
   }
 
-  /** LB3: a tile's drag (the page, desktop): the picture — or the whole selection when it is part of it — onto one of her folder
-   *  rows links them there (LB5: or moves them there). */
+  /** LB3: a tile's drag (the page, desktop): the picture — or the whole selection when it is part of it (LB6: in Select mode) — onto
+   *  one of her folder rows links them there (LB5: or moves them there). */
   const dragTile = (id: string, e: DragEvent<HTMLElement>) => {
-    const ids = manage && sel.has(id) ? [...sel] : [id];
+    const ids = selecting && sel.has(id) ? [...sel] : [id];
     dragIds.current = ids;
     e.dataTransfer.setData(LIB_DRAG_TYPE, ids.join("\n"));
     e.dataTransfer.effectAllowed = "copy";
@@ -569,7 +617,12 @@ export function useLibraryBody(o: LibraryBodyOptions) {
         e.preventDefault();
         setOver(null);
         const raw = e.dataTransfer.getData(LIB_DRAG_TYPE);
-        void linkIds(raw ? raw.split("\n").filter(Boolean) : dragIds.current, c, true, f.link ?? "clean");
+        const ids = raw ? raw.split("\n").filter(Boolean) : dragIds.current;
+        // LB6: the selection dropped (Select mode) → linked there, and the mode left (the toast says where they went)
+        const fromSel = select && selecting && ids.length > 0 && ids.every((x) => sel.has(x));
+        void linkIds(ids, c, true, f.link ?? "clean").then((done) => {
+          if (done && fromSel) endSelect();
+        });
       },
     };
   };
@@ -771,12 +824,10 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     const cur = isCurrent(it, current);
     const on = sel.has(it.id);
     const editing = renaming?.id === it.id;
-    const chip = chipOf?.(it) ?? null;
     const img = (
       // eslint-disable-next-line @next/next/no-img-element
       <img src={thumbUrl(it.url, 200)} alt={slug} loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />
     );
-    const star = chip ? <span className="star">{chip}</span> : null;
     const caption = editing ? (
       <input
         className="lib-rename"
@@ -791,8 +842,29 @@ export function useLibraryBody(o: LibraryBodyOptions) {
         onBlur={() => void saveRename()}
       />
     ) : (
-      <span className={cls("cap", !manage && cur && "ink")}>{slug}</span>
+      <span className={cls("cap", !selecting && cur && "ink")}>{slug}</span>
     );
+    // LB6: the page's grid (the Library page, her section) — Trending's Select mode (SelectTile); the window keeps its tiles below
+    if (select) {
+      return (
+        <SelectTile
+          key={it.id}
+          id={it.id}
+          slug={slug}
+          img={img}
+          caption={caption}
+          cur={cur}
+          on={on}
+          selecting={selecting}
+          phone={phone}
+          editing={editing}
+          onDrag={dragTiles && !editing ? (e) => dragTile(it.id, e) : undefined}
+          onOpen={() => pick(it)}
+          onEnter={() => enterSelect(it.id)}
+          onToggle={() => toggle(it.id)}
+        />
+      );
+    }
     if (manage) {
       return (
         <div className="lib-cell" key={it.id}>
@@ -816,7 +888,6 @@ export function useLibraryBody(o: LibraryBodyOptions) {
             <span className="pic">
               {img}
               <span className="box">{on && Ic.tick(phone ? 12 : 10)}</span>
-              {star}
             </span>
             {caption}
           </div>
@@ -837,7 +908,6 @@ export function useLibraryBody(o: LibraryBodyOptions) {
           <span className="pic">
             {img}
             {cur && tick && <span className="badge">{Ic.tick(phone ? 12 : 11)}</span>}
-            {star}
           </span>
           {caption}
         </button>
@@ -903,12 +973,14 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     </div>
   );
 
-  // the sub-header's menus (one at a time): Tag as (Pictures), Move to (her folders), Add to… (every character's folders)
+  // the sub-header's menus (one at a time — LB6: the set bar's, only while the tiles toggle): Tag as (Pictures), Move to (her folders),
+  // Add to… (every character's folders — LB6: the phone page's only; the desktop drags onto her rows)
   const selKind = selItems.length && selItems.every((it) => it.kind === selItems[0].kind) ? selItems[0].kind : null;
+  const openMenu: BodyMenu = selecting ? menu : null;
   const moveMenu =
-    menu === "tag" ? (
+    openMenu === "tag" ? (
       <KindMenu current={selKind} onPick={(k) => void tagIds([...sel], k)} onClose={() => setMenu(null)} />
-    ) : menu === "move" && charFolder ? (
+    ) : openMenu === "move" && charFolder ? (
       <ChoiceMenu
         label={LIB_COPY.moveTo}
         choices={herChoices}
@@ -917,17 +989,21 @@ export function useLibraryBody(o: LibraryBodyOptions) {
         onPick={(ch) => {
           setMenu(null);
           const r = addToRow(selItems, charFolder, ch.path);
-          if (!r.on) void linkIds([...sel], charFolder, true, ch.path); // Move to never unlinks
+          // Move to never unlinks; LB6: the set moved — Select mode is left
+          if (!r.on)
+            void linkIds([...sel], charFolder, true, ch.path).then((done) => {
+              if (done && select) endSelect();
+            });
         }}
         onClose={() => setMenu(null)}
       />
-    ) : menu === "add" && page ? (
+    ) : openMenu === "add" && page && phone ? (
       <ChoiceMenu
         label={LIB_COPY.addTo}
         choices={choices}
         rowOf={(ch) => {
           const c = roster.find((x) => x.id === ch.character);
-          return c ? addToRow(selItems, c, ch.path) : { on: false, locked: false, link: true };
+          return c ? addToRow(selItems, c, ch.path) : { on: false, link: true };
         }}
         onPick={(ch) => {
           setMenu(null);
@@ -954,21 +1030,10 @@ export function useLibraryBody(o: LibraryBodyOptions) {
 
   const actions = (
     <>
-      <button
-        type="button"
-        className="lib-act"
-        style={{ opacity: live.rename && !busy ? 1 : 0.35 }}
-        disabled={!live.rename || busy}
-        onClick={() => {
-          const id = [...sel][0];
-          const it = items.find((x) => x.id === id);
-          if (it) setRenaming({ id, draft: librarySlug(it) });
-        }}
-      >
+      <button type="button" className="lib-act" style={{ opacity: live.rename && !busy ? 1 : 0.35 }} disabled={!live.rename || busy} onClick={startRename}>
         {LIB_COPY.rename}
       </button>
       {charFolder ? menuButton("move", LIB_COPY.moveTo, live.move, { "data-move-to": "" }) : menuButton("tag", LIB_COPY.tagAs, live.move, { "data-tag-as": "" })}
-      {page && menuButton("add", LIB_COPY.addTo, pageLive.addTo, { "data-add-to": "" })}
       {charFolder ? (
         // LB3: in her folder a link is removed, never the picture
         <button
@@ -1160,6 +1225,22 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     sel,
     busy,
     toggleManage,
+    /** LB6 — Select mode (the page, her section): on while the set holds a picture; the set bar's numbers, live rule and verbs */
+    select,
+    selecting,
+    set,
+    linkedN,
+    live,
+    pageLive,
+    page,
+    phone,
+    menu: openMenu,
+    toggleMenu: (which: Exclude<BodyMenu, null>) => setMenu((m) => (m === which ? null : which)),
+    enterSelect,
+    endSelect,
+    selectAll,
+    startRename,
+    unlinkSel,
     openFolder,
     setKind,
     browse,
@@ -1182,6 +1263,94 @@ export function useLibraryBody(o: LibraryBodyOptions) {
 }
 
 export type LibraryBody = ReturnType<typeof useLibraryBody>;
+
+/** LB6 — a tile of the page's grid (the Library page, her character page's section) in Trending's Select mode (VT2, change A: no
+ *  Select button — the hover box and the hold enter the mode). Outside the mode a click opens the detail; the hover box (desktop:
+ *  Trending's checkbox at the top-left — it fades in on hover / keyboard focus, library.css) enters the mode with this picture picked,
+ *  Space too; the phone's hold (450 ms — useHold) enters it. In the mode the box is drawn on every tile, a click / a tap / a hold
+ *  toggles (the detail stays shut). `onDrag` (the desktop page): the picture — or the selection it is part of — onto her rows. */
+function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing, onDrag, onOpen, onEnter, onToggle }: {
+  id: string;
+  slug: string;
+  img: ReactNode;
+  caption: ReactNode;
+  cur: boolean;
+  on: boolean;
+  selecting: boolean;
+  phone: boolean;
+  editing: boolean;
+  onDrag?: (e: DragEvent<HTMLElement>) => void;
+  onOpen: () => void;
+  onEnter: () => void;
+  onToggle: () => void;
+}) {
+  // the phone's hold: in the mode a toggle (= a tap), outside it the way in; the desktop has the hover box (no hold: a press held
+  // before a drag of the selection must not unpick the tile)
+  const hold = useHold(phone && !editing ? (selecting ? onToggle : onEnter) : null);
+  if (selecting) {
+    const keys = (e: ReactKeyboardEvent<HTMLElement>) => {
+      if (!editing && (e.key === " " || e.key === "Enter")) {
+        e.preventDefault();
+        onToggle();
+      }
+    };
+    return (
+      <div className="lib-cell">
+        <div
+          role="button"
+          tabIndex={0}
+          className={cls("lib-tile manage", on && "on")}
+          aria-pressed={on}
+          title={slug}
+          data-id={id}
+          draggable={onDrag ? true : undefined}
+          onDragStart={onDrag}
+          onClick={() => !editing && onToggle()}
+          onKeyDown={keys}
+          {...hold}
+        >
+          <span className="pic">
+            {img}
+            <span className="box">{on && Ic.tick(phone ? 13 : 12)}</span>
+          </span>
+          {caption}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="lib-cell">
+      <button
+        type="button"
+        className={cls("lib-tile", cur && "cur")}
+        title={slug}
+        data-id={id}
+        draggable={onDrag ? true : undefined}
+        onDragStart={onDrag}
+        onClick={(e) => (!phone && (e.target as Element).closest?.("[data-pickbox]") ? onEnter() : onOpen())}
+        onKeyDown={
+          phone
+            ? undefined
+            : (e) => {
+                // VT2: Space picks (the mode on with this picture), Enter opens
+                if (e.key === " ") {
+                  e.preventDefault();
+                  onEnter();
+                }
+              }
+        }
+        onKeyUp={phone ? undefined : (e) => e.key === " " && e.preventDefault()}
+        {...hold}
+      >
+        <span className="pic">
+          {img}
+          {!phone && <span className="box hov" aria-hidden="true" data-pickbox="" title={LIB_COPY.select} />}
+        </span>
+        {caption}
+      </button>
+    </div>
+  );
+}
 
 /** LB3: a tree row as a drop target (one of her folder rows on the page — dragged tiles link to her there) */
 export type TreeRowDrop = { onDragOver: (e: DragEvent) => void; onDragLeave: () => void; onDrop: (e: DragEvent) => void };
@@ -1215,10 +1384,9 @@ export function FolderButton({ label, icon, count, on, onClick }: { label: React
   );
 }
 
-/** LB5 — "Add to…" / Move to: her folders (or every character's) on the popup glass (the "Default for…" idiom), a tick on the
- *  one the pictures are in (addToRow); a row whose pictures are all there only as her default outfit is shown, not a toggle
- *  ("Default outfit"). `short` = one character's folders: the row reads "Clean · gym girl" (her name left out). `className` =
- *  the frame's (the detail's libp-dmenu look). */
+/** LB5 — "Add to…" / Move to: her folders (or every character's) on the popup glass, a tick on the one the pictures are in
+ *  (addToRow — LB6: every row a toggle, no default-outfit row). `short` = one character's folders: the row reads "Clean · gym girl"
+ *  (her name left out). `className` = the frame's (the detail's libp-dmenu look). */
 export function ChoiceMenu({
   label,
   choices,
@@ -1230,7 +1398,7 @@ export function ChoiceMenu({
 }: {
   label: string;
   choices: readonly FolderChoice[];
-  rowOf: (ch: FolderChoice) => { on: boolean; locked: boolean; link: boolean };
+  rowOf: (ch: FolderChoice) => { on: boolean; link: boolean };
   onPick: (ch: FolderChoice) => void;
   onClose: () => void;
   className?: string;
@@ -1249,8 +1417,7 @@ export function ChoiceMenu({
               role="menuitemcheckbox"
               aria-checked={r.on}
               className={cls("row", r.on && "on")}
-              disabled={r.locked}
-              title={r.locked ? LIB_COPY.defaultStays(ch.name) : ch.label}
+              title={ch.label}
               data-character={ch.character}
               data-path={ch.path}
               onClick={() => onPick(ch)}
@@ -1259,7 +1426,6 @@ export function ChoiceMenu({
                 {r.on ? Ic.tick(10) : null}
               </span>
               <span className="n">{short ? linkPathWords(ch.path).join(" · ") : ch.label}</span>
-              {r.locked && <span className="x">{LIB_COPY.defaultHere}</span>}
             </button>
           );
         })}

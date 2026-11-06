@@ -46,6 +46,14 @@
 // pictures" — no folder count); the crumb reads "Library / Pictures", "Library / Anna Lush / Clean / gym girl". The phone: the
 // folder buttons are the top level (the characters, Pictures) and a second row under them (her Raw · Clean · her folders, or the
 // kind chips) at the top of the scroller; New folder / Delete folder in the sub-header for her folders.
+// LB6 (2026-11-06 — opus5-changes/2026-11-06-library-cuts-lb6/BRIEF.md; docs/LIBRARY.md "Cuts and Select (LB6)"; Daniel: "remove Add
+// to, and remove the Default for" · "I should also be able to select multiple clothes just like on Trending"): no ★ chip, no Default
+// for…, the detail's Add to… on the phone only (the desktop drags a tile onto her rows). Manage is GONE — Trending's Select mode
+// (VT2) replaces it one for one: the hover box on a tile (desktop) or the hold (the phone) enters it; the set bar (LibrarySelect.tsx
+// LibSetBar) sits at the right end of header row 1 after Upload — the selection pill (Select all {n} · `{n} selected` · × Clear) ·
+// the tools pill (Rename · Tag as / Move to · Remove / Remove from <name>) · Done; row 2 keeps the heading · the count. The phone: the
+// summary line (LibPhoneSummary) in place of the sub-header line, the bottom bar (LibPhoneBar: Clear · the verbs · Add to…), the tab
+// bar hidden. Entering the mode closes the detail; Esc, Done, Clear or the empty set leave it.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -54,12 +62,10 @@ import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { useIsPhone } from "@/lib/useIsPhone";
 import type { WardrobeItem, WardrobeUse } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
-import { Ic, cls, useLibraryBody, useLibraryData, type LibraryNav, type LibraryPreload } from "./LibraryBody";
+import { Ic, cls, useLibraryBody, useLibraryData, type LibraryBodyOptions, type LibraryNav, type LibraryPreload } from "./LibraryBody";
 import { DetailPanel, useLibraryDetail, type DetailMenu } from "./LibraryDetail";
+import { LibPhoneBar, LibPhoneSummary, LibSetBar } from "./LibrarySelect";
 import { LIB_COPY, librarySearch, pagePathLabels, readLibraryUrl, type LibraryUrl } from "./libraryModel";
-
-/** "Default for…" (PATCH /api/characters default_outfit_id) — LibraryDetail.tsx since CH1; named here as before. */
-export { writeDefaultFor } from "./LibraryDetail";
 
 export type LibraryPageProps = {
   /** the data to start from instead of the first read (scripts/library-ui-golden.mts) */
@@ -72,8 +78,9 @@ export type LibraryPageProps = {
   uses?: Readonly<Record<string, readonly WardrobeUse[]>>;
   /** LB3 (the golden): the detail's menu open at first */
   menu?: DetailMenu;
-  /** LB3 (the golden): Manage on at first with these pictures selected (and its Add to… open); LB4: a folder row's menu open */
-  start?: { manage?: boolean; sel?: readonly string[]; addOpen?: boolean; folderMenu?: string };
+  /** the golden: LB6 — Select mode on at first with these pictures (`sel`) and a menu of the bar open; LB4: a folder row's menu open;
+   *  LB5: the New folder field open (Manage's `manage` is the window's only) */
+  start?: Omit<NonNullable<LibraryBodyOptions["start"]>, "manage">;
   /** LB3 (the golden): the drop overlay shown, as while files are dragged over the page */
   dropping?: boolean;
 };
@@ -120,26 +127,22 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     current: detail.openId,
     tick: false,
     nav,
-    chipOf: detail.chipOf,
     onTile: detail.open,
     // Esc: the detail's menu, its rename, then the detail; nothing open → not taken
     onEscape: detail.onEscape,
     grabEsc: false,
-    // a move, a rename or a removal can change a character's default (a removal clears it): read the characters again
-    onChange: () => lib.readRoster(),
-    // LB5: the page's own parts (the drag onto her folders, the rows' "…", Add to… in Manage, the phone's folder buttons)
+    // LB5: the page's own parts (the drag onto her folders, the rows' "…", the phone's folder buttons)
     page: true,
+    // LB6: Trending's Select mode in place of Manage; entering it closes the detail
+    select: true,
+    onSelect: closeDetail,
     start,
   });
-  const { data, items, folder, manage, browse } = body;
-  const { searchField, grid, moveMenu, actions, fileInput, treeNav, folderButtons, subButtons, subLine, manageLabel, phoneNewField } = body.parts;
-  useHideTabBar(phone && manage);
+  const { data, items, folder, selecting, browse } = body;
+  const { searchField, grid, fileInput, treeNav, folderButtons, subButtons, subLine, phoneNewField } = body.parts;
+  useHideTabBar(phone && selecting);
 
   const openItem = detail.openId ? (items.find((x) => x.id === detail.openId) ?? null) : null;
-  const onManage = () => {
-    body.toggleManage();
-    closeDetail();
-  };
 
   // ── LB3: the whole page is a drop zone for files (a drag that carries "Files"; a dragged tile never does) ──
   const [dropping, setDropping] = useState(!!forceDropping);
@@ -196,40 +199,26 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
 
   if (phone) {
     return (
-      <div className={cls("libp-root phone", manage && "manage")} data-testid="library-page">
+      <div className={cls("libp-root phone", selecting && "sel")} data-testid="library-page" data-select={selecting ? "on" : undefined}>
         <div className="tr-sub libp-psub">{folderButtons()}</div>
         <div className="tr-scroll libp-scroll">
           {subButtons("libp-psub2")}
           <div className="lib-searchrow">{searchField}</div>
-          <div className="lib-sub libp-psubl">
-            {manage ? (
-              manageLabel
-            ) : (
-              <>
-                {subLine(null)}
-                <button type="button" className="lib-btn" onClick={browse}>
-                  {Ic.upload()}
-                  {LIB_COPY.upload}
-                </button>
-                <button type="button" className="lib-btn" aria-pressed="false" onClick={onManage}>
-                  {LIB_COPY.manage}
-                </button>
-              </>
-            )}
-          </div>
+          {selecting ? (
+            <LibPhoneSummary body={body} />
+          ) : (
+            <div className="lib-sub libp-psubl">
+              {subLine(null)}
+              <button type="button" className="lib-btn" onClick={browse}>
+                {Ic.upload()}
+                {LIB_COPY.upload}
+              </button>
+            </div>
+          )}
           {phoneNewField}
           {grid}
         </div>
-        {manage && (
-          <div className="lib-bar libp-bar">
-            <span className="hl-glass up" aria-hidden="true" />
-            {actions}
-            <button type="button" className="lib-bbtn on" aria-pressed="true" onClick={onManage}>
-              {LIB_COPY.done}
-            </button>
-            {moveMenu}
-          </div>
-        )}
+        {selecting && <LibPhoneBar body={body} />}
         {openItem && (
           <Sheet title={displayNameOf(openItem)} closeLabel={LIB_COPY.close} onClose={closeDetail} tall>
             {detailBody(openItem)}
@@ -246,7 +235,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   const crumb = pagePathLabels(folder, lib.roster);
   const up = folder !== null;
   return (
-    <div className={cls("libp-root", openItem && "detail")} data-testid="library-page">
+    <div className={cls("libp-root", openItem && "detail")} data-testid="library-page" data-select={selecting ? "on" : undefined}>
       <div className="tr-heads libp-heads">
         <div className="tr-h1">
           <nav className="libp-crumb" aria-label={LIB_COPY.where}>
@@ -267,22 +256,9 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
             {Ic.upload()}
             {LIB_COPY.upload}
           </button>
-          <button type="button" className={cls("lib-btn", manage && "on")} aria-pressed={manage} onClick={onManage}>
-            {manage ? LIB_COPY.done : LIB_COPY.manage}
-          </button>
+          {selecting && <LibSetBar body={body} />}
         </div>
-        <div className="tr-h2 libp-h2">
-          {manage ? (
-            <>
-              {manageLabel}
-              <span className="sp" />
-              {actions}
-            </>
-          ) : (
-            subLine(null)
-          )}
-          {moveMenu}
-        </div>
+        <div className="tr-h2 libp-h2">{subLine(null)}</div>
       </div>
       {treeNav("libp-tree")}
       <div className="tr-scroll libp-scroll">{grid}</div>

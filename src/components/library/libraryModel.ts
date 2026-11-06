@@ -56,6 +56,14 @@
 // Clean); Add to… lists every folder of every character ("Anna Lush · Clean · gym girl") — a tick on the one it is in (choosing
 // another MOVES it, the ticked one unlinks); Tag as (Manage) / the detail's kind chip set the kind (PATCH folder = LIBRARY_TOP[kind]).
 
+// LB6 (2026-11-06 — opus5-changes/2026-11-06-library-cuts-lb6/BRIEF.md; docs/LIBRARY.md "Cuts and Select (LB6)"; Daniel: "remove Add
+// to, and remove the Default for — we don't really use that right now" · "I should also be able to select multiple clothes just like on
+// Trending"): the default outfit is gone from the Library — no ★ chip, no Default for…, no "who wears it" line, and her folders are her
+// LINKS only (LibCharacter carries no default_outfit_id: linkPathOf never sees one — her ★ default no longer counts in her Clean; the
+// column and its readers outside the Library stay, dormant). addToRow has no `locked` row any more (every row is a toggle). Add to… is
+// the phone's only (the desktop drags onto her rows). The page's Select mode (Trending's, VT2): selectSetOf / selectAllOf — the set
+// bar's counts; the hover box's and the verbs' words (tooltips: the full words with the count).
+
 import {
   LIBRARY_TOP,
   WARDROBE_KINDS,
@@ -114,8 +122,8 @@ export const LIB_COPY = {
   removeTitle: (n: number, name: string) => (n === 1 ? `Remove ${name}?` : `Remove ${n} pictures?`),
   removeBody: (n: number) =>
     n === 1
-      ? "It leaves the Library. The file stays in storage: videos and runs made with it keep it, and a character that wore it by default has none."
-      : "They leave the Library. The files stay in storage: videos and runs made with them keep them, and a character that wore one by default has none.",
+      ? "It leaves the Library. The file stays in storage: videos and runs made with it keep it."
+      : "They leave the Library. The files stay in storage: videos and runs made with them keep them.",
   removeOk: "Remove",
   removeKeep: "Keep",
   // ── LB1: the page and a picture's detail ──
@@ -128,14 +136,6 @@ export const LIB_COPY = {
   description: "Description",
   tags: "Tags",
   openOriginal: "Open original",
-  defaultFor: "Default for…",
-  defaultOf: "Default for",
-  /** = the character page's SET_COPY.outfitClear (CharacterSettings.tsx; the golden pins the two equal) */
-  defaultClear: "No default outfit",
-  defaultSet: (name: string) => `Default outfit for ${name}`,
-  defaultCleared: (name: string) => `${name} · No default outfit`,
-  defaultFailed: "The default outfit could not be saved",
-  noCharacters: "No characters yet",
   labelsNote: "Labels and tags are the agent’s: it writes them.",
   noLabels: "No labels yet. The agent writes them.",
   // ── LB2: a picture's "Used in" ──
@@ -154,9 +154,6 @@ export const LIB_COPY = {
   linkedTo: (n: number, name: string) => (n === 1 ? `Added to ${name}` : `${n} pictures added to ${name}`),
   unlinkedFrom: (n: number, name: string) => (n === 1 ? `Removed from ${name}` : `${n} pictures removed from ${name}`),
   linkFailed: "The character folder could not be changed",
-  /** "Add to…": the row of a character whose default outfit this is (in her Clean without a link — not a toggle) */
-  defaultHere: "Default outfit",
-  defaultStays: (name: string) => `The default outfit of ${name} stays in her Clean — Default for… changes it`,
   // ── LB4: deleting an EMPTY folder (the page's "…" on a folder row; the phone's sub-header) ──
   /** the "…" control's title and its menu's name */
   folderMenu: "Folder",
@@ -188,6 +185,14 @@ export const LIB_COPY = {
   pathsNotSetUp: PATHS_NOT_SET_UP,
   /** the kind chips' row (aria-label) */
   kinds: "Kinds",
+  // ── LB6: Select like Trending (the page and her character page's section) — the hover box, the set bar's verbs ──
+  /** the hover box's title (= Trending's TR_COPY.select) */
+  select: "Select",
+  /** the verbs' tooltips and aria-labels: the full words with the count */
+  tagAsN: (n: number) => `Tag ${n === 1 ? "1 picture" : `${n.toLocaleString("en-US")} pictures`} as`,
+  moveToN: (n: number) => `Move ${n === 1 ? "1 picture" : `${n.toLocaleString("en-US")} pictures`} to`,
+  removeN: (n: number) => `Remove ${n === 1 ? "1 picture" : `${n.toLocaleString("en-US")} pictures`}`,
+  removeFromN: (n: number, name: string) => `Remove ${n === 1 ? "1 picture" : `${n.toLocaleString("en-US")} pictures`} from ${name}`,
 } as const;
 
 /** LB1 (Daniel, 2026-11-04): the three kinds' top folders, in his words. Display only. LB5: the kinds' tags' words (the chips, the
@@ -248,8 +253,9 @@ function compareLinkPaths(a: string, b: string): number {
   return pa.length - pb.length;
 }
 
-/** The characters as the page reads them (/api/characters): the name and the default outfit (wardrobe_items.id). */
-export type LibCharacter = { id: string; name: string; default_outfit_id: string | null };
+/** The characters as the page reads them (/api/characters): her id and name. LB6: no default outfit — her folders are her links only
+ *  (linkPathOf's default branch never runs for the Library). */
+export type LibCharacter = { id: string; name: string };
 
 /** "character:<id>" (her row) or "character:<id>/<path>" (LB5: one of her folders). */
 export const characterFolderOf = (id: string, path?: string): string => characterFolderPath(id, path);
@@ -258,30 +264,34 @@ export function characterIdOf(folder: string | null | undefined): string | null 
   return readCharacterFolder(folder)?.id ?? null;
 }
 
+/** LB6: where the picture sits in her folders — its LINK's path only (wardrobe.ts linkPathOf, handed her id alone: a character
+ *  object that still carries a default_outfit_id — the API's — never puts her ★ default in her Clean). */
+const herLinkPath = (it: Pick<WardrobeItem, "id" | "characters" | "paths">, c: Pick<LibCharacter, "id">): string | null => linkPathOf(it, { id: c.id });
+
 /** The picture is LINKED to her (a wardrobe_character_items row — WardrobeItem.characters). */
 export const isLinked = (it: Pick<WardrobeItem, "characters">, c: Pick<LibCharacter, "id">): boolean => !!c.id && (it.characters ?? []).includes(c.id);
 /** The picture is in her folder `at` (LB5: deep — "clean" = Clean and every folder under it; absent = any folder of hers): its
- *  link's path, or "clean" for her ★ default outfit without a link. */
-export const inCharacterFolder = (it: Pick<WardrobeItem, "id" | "characters" | "paths">, c: Pick<LibCharacter, "id" | "default_outfit_id">, at?: string): boolean => {
-  const p = linkPathOf(it, c);
+ *  link's path (LB6: links only — her ★ default without a link is no longer in her Clean). */
+export const inCharacterFolder = (it: Pick<WardrobeItem, "id" | "characters" | "paths">, c: Pick<LibCharacter, "id">, at?: string): boolean => {
+  const p = herLinkPath(it, c);
   return p !== null && (at === undefined || isLinkPathIn(p, at));
 };
 
 /** A character's folder `at` (default her Clean — her row's view): the pictures there (deep), in the Library's order. */
-export function characterPictures<T extends WardrobeItem>(items: readonly T[], c: Pick<LibCharacter, "id" | "default_outfit_id">, at = "clean"): T[] {
+export function characterPictures<T extends WardrobeItem>(items: readonly T[], c: Pick<LibCharacter, "id">, at = "clean"): T[] {
   return itemsIn(items, "", true).filter((it) => inCharacterFolder(it, c, at));
 }
 
 /** Her folders' link paths in tree order — Raw, her raw folders, Clean, her style folders: her links' paths ∪ her
  *  wardrobe_folders rows ("character:<id>/…"), each with its ancestors; Raw and Clean always. */
-export function herFolders(items: readonly Pick<WardrobeItem, "id" | "characters" | "paths">[], rows: readonly Pick<WardrobeFolderRow, "path">[], c: Pick<LibCharacter, "id" | "default_outfit_id">): string[] {
+export function herFolders(items: readonly Pick<WardrobeItem, "id" | "characters" | "paths">[], rows: readonly Pick<WardrobeFolderRow, "path">[], c: Pick<LibCharacter, "id">): string[] {
   const out = new Set<string>(["raw", "clean"]);
   const add = (p: string) => {
     const parts = p.split("/");
     for (let k = 1; k <= parts.length; k++) out.add(parts.slice(0, k).join("/"));
   };
   for (const it of items) {
-    const p = linkPathOf(it, c);
+    const p = herLinkPath(it, c);
     if (p) add(p);
   }
   for (const r of rows) {
@@ -503,11 +513,11 @@ export function phoneSubParts(f: Pick<LibFolder, "link">): { parent: string; lea
   return words.length === 1 ? { parent: "", leaf: words[0] } : { parent: `${words.slice(0, -1).join("/")}/`, leaf: words[words.length - 1] };
 }
 
-/** The detail's Where row: in her folder → where the picture sits in hers ("Anna Lush / Clean / gym girl"; her ★ default without
- *  a link → "Anna Lush / Clean"); in Pictures → "Pictures". */
+/** The detail's Where row: in her folder → where the picture sits in hers ("Anna Lush / Clean / gym girl"); in Pictures →
+ *  "Pictures". */
 export function whereOf(it: Pick<WardrobeItem, "id" | "characters" | "paths">, folder: string | null, roster: readonly LibCharacter[]): string {
   const open = openCharacterOf(folder, roster);
-  const p = open ? linkPathOf(it, open.c) : null;
+  const p = open ? herLinkPath(it, open.c) : null;
   return open && p ? [open.c.name, ...linkPathWords(p)].join(" / ") : LIB_COPY.pictures;
 }
 
@@ -532,21 +542,16 @@ export function folderChoices(
   return out;
 }
 
-/** "Add to…" — a folder's row for the pictures asked (one in the detail, the selection in Manage): `on` = every one sits in that
- *  folder of hers (exactly — not deeper); `locked` = on, and none is LINKED (each is there as her ★ default only — nothing to
- *  unlink: shown, not a toggle); a choice writes `link` — true = link them all THERE (a link elsewhere of hers moves), false =
- *  unlink the linked ones. */
-export function addToRow(
-  its: readonly Pick<WardrobeItem, "id" | "characters" | "paths">[],
-  c: Pick<LibCharacter, "id" | "default_outfit_id">,
-  path = "clean",
-): { on: boolean; locked: boolean; link: boolean } {
-  const on = its.length > 0 && its.every((it) => linkPathOf(it, c) === path);
-  return { on, locked: on && its.every((it) => !isLinked(it, c)), link: !on };
+/** "Add to…" / Move to — a folder's row for the pictures asked (one in the detail, the selection): `on` = every one sits in that
+ *  folder of hers (exactly — not deeper); a choice writes `link` — true = link them all THERE (a link elsewhere of hers moves),
+ *  false = unlink them. LB6: no `locked` row (her ★ default no longer sits in her folders — every row is a toggle). */
+export function addToRow(its: readonly Pick<WardrobeItem, "id" | "characters" | "paths">[], c: Pick<LibCharacter, "id">, path = "clean"): { on: boolean; link: boolean } {
+  const on = its.length > 0 && its.every((it) => herLinkPath(it, c) === path);
+  return { on, link: !on };
 }
 
-/** Manage (LB3): Add to… with one or more; in a character's folder "Remove from <name>" (unlink) with at least one LINKED
- *  picture selected (a default outfit alone has no link) — Remove (the row) is not offered there. */
+/** The set bar's live rule (LB3's Manage → LB6's Select mode): Add to… (the phone) with one or more; in a character's folder
+ *  "Remove from <name>" (unlink) with at least one LINKED picture selected — Remove (the row) is not offered there. */
 export const pageManageLive = (selected: readonly Pick<WardrobeItem, "characters">[], c: Pick<LibCharacter, "id"> | null): { addTo: boolean; unlink: boolean } => ({
   addTo: selected.length >= 1,
   unlink: !!c && selected.some((it) => isLinked(it, c)),
@@ -555,27 +560,18 @@ export const pageManageLive = (selected: readonly Pick<WardrobeItem, "characters
 /** Tag as (LB5): the pictures whose kind is not `kind` — the ones a choice PATCHes (folder = LIBRARY_TOP[kind]: the kind follows). */
 export const toRetag = <T extends Pick<WardrobeItem, "id" | "kind">>(its: readonly T[], kind: WardrobeKind): string[] => its.filter((it) => it.kind !== kind).map((it) => it.id);
 
-/** Every picture that is some character's default → those characters' names, in the characters' order. */
-export function defaultsByItem(roster: readonly LibCharacter[]): Map<string, string[]> {
-  const out = new Map<string, string[]>();
-  for (const c of roster) {
-    if (!c.default_outfit_id) continue;
-    out.set(c.default_outfit_id, [...(out.get(c.default_outfit_id) ?? []), c.name]);
-  }
-  return out;
+// ── LB6: Select like Trending — the set bar's counts (the page, her character page's section) ──────────────────────────────
+
+/** The set bar's numbers: `n` selected, `hidden` of them not in the open view (a chip, a search, her folder — "3 selected · 1
+ *  hidden", Trending's words), `allN` = the view's pictures (Select all {n}). */
+export function selectSetOf(selected: ReadonlySet<string>, shown: readonly Pick<WardrobeItem, "id">[]): { n: number; hidden: number; allN: number } {
+  const here = new Set(shown.map((it) => it.id));
+  let hidden = 0;
+  for (const id of selected) if (!here.has(id)) hidden++;
+  return { n: selected.size, hidden, allN: shown.length };
 }
-
-/** A tile's chip: "★ Elena" (several: "★ Elena, Aria"); none = null. */
-export const starChip = (names: readonly string[] | undefined): string | null => (names?.length ? `★ ${names.join(", ")}` : null);
-
-/** Only an outfit can be a character's default (PATCH /api/characters refuses anything else). */
-export const canBeDefault = (it: Pick<WardrobeItem, "kind">): boolean => it.kind === "outfit";
-
-/** "Default for…" → the PATCH body: the character's default becomes this picture; the one already set clears it (a toggle
- *  — the character page's "No default outfit"). */
-export function defaultPatchOf(c: Pick<LibCharacter, "id" | "default_outfit_id">, itemId: string): { id: string; default_outfit_id: string | null } {
-  return { id: c.id, default_outfit_id: c.default_outfit_id === itemId ? null : itemId };
-}
+/** Select all: the view's pictures join the set (the hidden ones stay picked — Trending's selectAllOf). */
+export const selectAllOf = (selected: ReadonlySet<string>, shown: readonly Pick<WardrobeItem, "id">[]): Set<string> => new Set([...selected, ...shown.map((it) => it.id)]);
 
 // ── LB2: "Used in" ────────────────────────────────────────────────────────────────────────────────────────────────────
 

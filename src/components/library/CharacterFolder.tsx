@@ -25,15 +25,23 @@
 // The grid = the chosen one. Raw is never drawn or reachable here: the body's `scope` keeps the detail's Add to… / Move to on
 // her Clean folders (Raw is the Library page's). Drop / Upload / Add from the Library → the chosen folder (All → "clean"). The
 // empty line: "Nothing here yet." (LIB_COPY.nothingLinked — the frame's `words.empty` is no longer read).
+// LB6 (2026-11-06 — opus5-changes/2026-11-06-library-cuts-lb6/BRIEF.md; docs/LIBRARY.md "Cuts and Select (LB6)"): no ★ chip and no
+// Default for… (her folder = her links only; `onChange` — Default for…'s — is no longer called); the detail's Add to… on the phone only
+// (Move to — her Clean folders — stays). Trending's Select mode on the grid (the body's `select`): the hover box (desktop) / the hold
+// (the phone) enters it; the set bar (LibrarySelect.tsx) at the right end of the folder strip (desktop: Rename · Move to · Remove from
+// <name> · Done); the phone: the summary line in place of the strip, the bottom bar on document.body (Portal), the tab bar hidden.
+// trending.css (the bar's look) is loaded with the section (the character page does not import it).
 
-import { useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import Portal from "@/components/characters/Portal";
 import Sheet from "@/components/shell/Sheet";
+import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { toast } from "@/components/ui/feedback";
 import { LIBRARY_TOP, linkWardrobeItems, readCharacterFolder, type WardrobeItem } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { FolderRowMenu, Ic, cls, errText, useLibraryBody, useLibraryData, type LibraryNav, type LibraryPreload } from "./LibraryBody";
 import { DetailPanel, useLibraryDetail } from "./LibraryDetail";
+import { LibPhoneBar, LibPhoneSummary, LibSetBar } from "./LibrarySelect";
 import { LIB_COPY, characterFolderOf, linkPathWords, type LibCharacter } from "./libraryModel";
 import { openLibrary } from "./openLibrary";
 
@@ -50,7 +58,8 @@ export type CharacterFolderProps = {
   head: (add: () => void, adding: boolean) => ReactNode;
   /** the frame's words: the drop overlay's (LB5: `empty` is no longer read — the line is LIB_COPY.nothingLinked, "Nothing here yet.") */
   words: { empty?: string; drop: (name: string) => string };
-  /** after Default for… changed a character's default outfit here (the page reads its character again) */
+  /** CH1: after Default for… changed her default outfit here — LB6: no longer called (Default for… left the Library); kept for the
+   *  frame's call */
   onChange?: () => void;
   /** the data to start from instead of the first read (scripts/characters-ui-golden.mts) */
   preload?: LibraryPreload;
@@ -60,13 +69,19 @@ export type CharacterFolderProps = {
   dropping?: boolean;
   /** LB5 (the golden): the folder of her Clean chosen at first ("clean" = All; "clean/gym girl") */
   sub?: string;
+  /** LB6 (the golden): Select mode on at first with these pictures */
+  startSel?: readonly string[];
 };
 
 const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
 
-export default function CharacterFolder({ character, phone, className, head, words, onChange, preload, open, dropping: forceDropping, sub: firstSub }: CharacterFolderProps) {
+export default function CharacterFolder({ character, phone, className, head, words, preload, open, dropping: forceDropping, sub: firstSub, startSel }: CharacterFolderProps) {
   const lib = useLibraryData(preload);
-  const detail = useLibraryDetail({ lib, phone, open, onDefault: () => onChange?.() });
+  const detail = useLibraryDetail({ lib, phone, open });
+  // LB6: the set bar's look (trending.css) — the character page does not load it (openLibrary's way: fetched with the section)
+  useEffect(() => {
+    void import("@/components/trending/trending.css");
+  }, []);
   // LB5: the chosen folder of her Clean — "clean" (All: her Clean and every folder under it) or "clean/<name>"
   const [sub, setSub] = useState(firstSub && firstSub.startsWith("clean") ? firstSub : "clean");
   const folder = sub === "clean" ? characterFolderOf(character.id) : characterFolderOf(character.id, sub);
@@ -92,15 +107,18 @@ export default function CharacterFolder({ character, phone, className, head, wor
     current: detail.openId,
     tick: false,
     nav,
-    chipOf: detail.chipOf,
     onTile: detail.open,
     onEscape: () => (document.querySelector(KEYS_OWNED) ? false : detail.onEscape()),
     grabEsc: false,
-    onChange: () => lib.readRoster(),
     // LB5: the detail's Add to… / Move to — her Clean folders only (Raw is never reachable here)
     scope,
+    // LB6: Trending's Select mode on her grid; entering it closes the detail
+    select: true,
+    onSelect: detail.close,
+    start: startSel ? { sel: startSel } : undefined,
   });
-  const { items, charFolder } = body;
+  const { items, charFolder, selecting } = body;
+  useHideTabBar(phone && selecting);
   const { grid, fileInput } = body.parts;
   const openItem = detail.openId ? (items.find((x) => x.id === detail.openId) ?? null) : null;
   // her Clean folders (the strip's chips), in the tree's order
@@ -203,6 +221,7 @@ export default function CharacterFolder({ character, phone, className, head, wor
           />
         </label>
       )}
+      {!phone && selecting && <LibSetBar body={body} />}
     </div>
   ) : null;
 
@@ -240,8 +259,8 @@ export default function CharacterFolder({ character, phone, className, head, wor
       {head(add, adding)}
       {charFolder && (
         // the Library page's root class (display: contents) — its grid, tiles, detail and phone rules, unchanged
-        <div className={cls("libp-root", phone && "phone")}>
-          {strip}
+        <div className={cls("libp-root", phone && "phone")} data-select={selecting ? "on" : undefined}>
+          {phone && selecting ? <LibPhoneSummary body={body} /> : strip}
           <div className={cls("chl-body", !phone && openItem && "detail")}>
             <div className="libp-scroll chl-grid">{grid}</div>
             {!phone && openItem && (
@@ -257,6 +276,13 @@ export default function CharacterFolder({ character, phone, className, head, wor
         <div className="chl-drop" data-drop="" aria-hidden="true">
           <span className="w">{words.drop(body.uploadWords)}</span>
         </div>
+      )}
+      {phone && selecting && (
+        <Portal>
+          <div className="libp-root phone">
+            <LibPhoneBar body={body} />
+          </div>
+        </Portal>
       )}
       {phone && openItem && (
         <Portal>

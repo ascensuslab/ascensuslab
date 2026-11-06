@@ -12,7 +12,8 @@ The wardrobe of 2026-09-25b (`docs/CHARACTERS_BULK_WAN.md` "Wardrobe"; `src/lib/
 picture each, `kind` outfit · background · misc, a folder path, the R2 URL), folders = the rows' paths ∪ `wardrobe_folders`
 (empty folders; the agent's carry the sparkle), labels + tags written by the agent (`docs/MCP.md` "Wardrobe labels"), a
 derived one-line description (`src/lib/wardrobeDescribe.ts`). No migration, no new route: `/api/wardrobe` and
-`PATCH /api/characters` (`default_outfit_id`) do everything.
+`PATCH /api/characters` (`default_outfit_id`) do everything. (LB6, 2026-11-06: the Library no longer writes or reads `default_outfit_id`
+— "Cuts and Select (LB6)" below.)
 
 ## The three kinds, in Daniel's words
 (LB5, 2026-11-06: the kinds are TAGS now — the chips over Pictures and the detail's kind chip; "Flat (LB5)" below. LB3 changed how the PAGE draws them — "The tree, the characters' folders and the links (LB3)" below; the pick window is as
@@ -29,7 +30,7 @@ its own name ("elena", "plan 3 picks").
   `{n} selected` · Rename · Move to · Remove).
 - **Left**: the window's tree (Everything, the folders, New folder — LB5: the ONE tree, the characters' folders then Pictures; no New
   folder at the foot) in Saved's 260 pane. **Right**: the window's grid, as
-  many columns as fit; no None tile; the Upload tile last; **★ {name}** on a picture that is a character's default outfit.
+  many columns as fit; no None tile; the Upload tile last; **★ {name}** on a picture that is a character's default outfit (LB6: gone).
 - **The URL**: `?folder=<path>&q=` (a folder pushes, the search rewrites in place — Saved's way). LB5: `?folder=<a character's folder>&kind=<outfit|background|misc>&q=`
   (the chip rewrites in place like the search; an old `?folder=outfits` opens Pictures with the Clothing chip, any other path Pictures · All).
 - **The search** (the page's and the window's — one function, `searchPictures`): every word of the query, case aside,
@@ -40,15 +41,18 @@ its own name ("elena", "plan 3 picks").
   labels as rows (category, garments, footwear, accessories, colors, vibe, settings, season, coverage, set, quality, notes —
   only the ones present; the shape is `LABEL_SHAPE_WORDS`), the tags as words, who wears it by default, then
   **Used in** (LB2 — below), **Default for…**, **Open original** (the stored file, a new tab) and **Rename · Move to ·
-  Remove** for that one picture (the window's writes; Remove takes the row only — the file stays in storage).
+  Remove** for that one picture (the window's writes; Remove takes the row only — the file stays in storage). (LB6: the "who wears it"
+  line and Default for… are gone.)
 - **Default for…** (outfits only): a menu of the characters; choosing one makes this picture her default outfit
   (`PATCH /api/characters {id, default_outfit_id}`); choosing the one already set clears it — the character page's words,
-  "No default outfit". The ★ chips read the characters' `default_outfit_id` once with the page and again after a write.
+  "No default outfit". The ★ chips read the characters' `default_outfit_id` once with the page and again after a write. (LB6: gone,
+  with the ★ chips and the character page's Default outfit row.)
 - **Phone (≤ 700 px)**: since NV1 (2026-11-05) the Library is a tab root under **Media** — the bar's Media sheet opens it and the
   root strip reads "Library" (until NV1 it was a pushed screen from the account menu, the Feed · Trending Hub · Saved switch
   having no room for a fourth segment at 390; the account menu's Library row stays). Below the strip: the window's sideways
   folder buttons, the search row, the sub-header with Upload ·
-  Manage, the 3-across grid; Manage hides the tab bar and shows the window's bottom bar.
+  Manage, the 3-across grid; Manage hides the tab bar and shows the window's bottom bar. (LB6: Manage → Select mode — the hold, the
+  summary line, Trending's bottom bar.)
 
 ## References — every picture added as an input (LB2, 2026-11-04)
 Daniel, 2026-11-04: "Let's say I just add a random picture to the reference on anything. That should actually go to the
@@ -105,7 +109,8 @@ clear on the library page, so the model directories come first, and under them i
   folder) makes `outfits/<name>`. **The pick window keeps its tree, its words and its markup byte for byte** (`library:ui-golden` (v)
   pins the three renders' sha-256 from before LB3).
 - **A character's folder** = the pictures LINKED to her + her ★ default outfit (`characters.default_outfit_id`, read live — always
-  counted as linked, never copied into the table). Empty → "Nothing linked yet — add from Everything."
+  counted as linked, never copied into the table). Empty → "Nothing linked yet — add from Everything." (LB6: her links only — the
+  default no longer counts.)
 - **The data** — `wardrobe_character_items { item_id → wardrobe_items, character_id → characters (both on delete cascade), user_id
   (the account), added_by (the person — TM1's actorOf), added_at; primary key (item_id, character_id) }`, an index on
   (user_id, character_id), RLS on with no policies (the service role — LB2's idiom): `supabase/phase-ca-library-character-links.sql`
@@ -127,7 +132,8 @@ clear on the library page, so the model directories come first, and under them i
   lights while one is over it); (d) in her folder **Remove from <name>** unlinks (the picture stays in Everything) — the row's Remove
   is NOT offered there; her default outfit alone has no link to remove (the button is off, its title says Default for… changes it).
   The ★ chip and Default for… are as before. Each write toasts ("Added to Aria", "2 pictures removed from Aria"); a failure toasts
-  "The character folder could not be changed" with the route's words.
+  "The character folder could not be changed" with the route's words. (LB6: Add to… is the phone's only; Manage became Select mode;
+  the ★ chip, Default for… and the default-only row are gone.)
 
 ## Flat (LB5, 2026-11-06)
 Daniel, 2026-11-06: "remove all the folders. So everything folder that should be removed completely … it should just be one folder …
@@ -154,8 +160,8 @@ tree parts of LB1 / LB3 / LB4 above (they stay as history); the data underneath 
 - **Her folders = the links' paths.** `wardrobe_character_items.path` (`supabase/phase-cc-character-link-paths.sql`, rollback beside
   it; `not null default 'raw'`, the check `^(raw|clean)(/[^/]+)*$`, the update grant): **raw** (what is added — the default; every
   link of before reads raw), **clean** (what her character page shows) or a folder under either. The key stays (item, character): a
-  picture sits in ONE of her folders. Her ★ default outfit without a link counts in her **Clean** (never Raw). A view is DEEP (her
-  Clean = Clean and every folder under it).
+  picture sits in ONE of her folders. Her ★ default outfit without a link counts in her **Clean** (never Raw) — LB6: no longer; her
+  folders are her links only. A view is DEEP (her Clean = Clean and every folder under it).
   - `GET /api/wardrobe`: items keep `characters: string[]` and gain **`paths: Record<characterId, path>`**; `&character=<id>&path=<p>` →
     her folder at that path and under it (a bad path → 400); without `path` LB3's answer (every link of hers + her default).
     `?library=1` also answers `uploaded_by` (a separate, tolerant read — never part of `WARDROBE_COLS`) and her folders' rows.
@@ -171,7 +177,8 @@ tree parts of LB1 / LB3 / LB4 above (they stay as history); the data underneath 
     unless asked (the Library's GET asks) — the MCP's `list_wardrobe` never sees them; `readRenameFolder` refuses a `character:` path
     with FOLDER_FIXED, `readWardrobeFolder` refuses one as a picture's folder.
 - **On the page**: her row opens her Clean. A Raw / Clean row's quiet "…" → **New folder** (an inline field under it → the row above);
-  a folder under them "…" → **Delete folder** (empty only — LB4's menu and confirm). **Add to…** (the detail, Manage) lists every
+  a folder under them "…" → **Delete folder** (empty only — LB4's menu and confirm). **Add to…** (the detail, Manage — LB6: the phone's
+  only) lists every
   character's folders flat — "Anna Lush · Clean", "Anna Lush · Clean · gym girl", "Anna Lush · Raw" … (Clean's first) — a tick on the one
   the picture sits in; another MOVES it there, the ticked one unlinks; her ★ default's Clean row is shown, not a toggle. **Drag** a tile (or
   the selection) onto ANY of her folder rows → linked / moved there. In her folder: **Move to** (the detail and Manage) lists HER folders
@@ -197,6 +204,47 @@ tree parts of LB1 / LB3 / LB4 above (they stay as history); the data underneath 
   `props/anna` → Anna Lush; added_by Daniel; on conflict do nothing — written with the path when phase-cc is there, else without it: the
   same meaning), (2) every picture into its kind's top folder (`props/references` kept), (3) the picture folders' `wardrobe_folders` rows
   deleted (her rows stay). Rows only — never a file, never a picture.
+
+## Cuts and Select (LB6, 2026-11-06)
+Daniel, 2026-11-06, on the live LB5 Library: "Since everything now has drag and drop, I can just move them around … we don't have to do
+Add to. The Add to is kind of useless now when we click on an image … And I don't know what Default is. We need to remove the default …
+function … Open original is fine … Added by, I see who added it now, that's good. Just those two changes: remove Add to, and remove the
+Default for — we don't really use that right now." Minutes later: "I should also be able to select multiple clothes just like on
+Trending — click on one, select … select multiple and then move multiple at the same time." Brief, notes:
+`opus5-changes/2026-11-06-library-cuts-lb6/`; the log `docs/changes/2026-11-06-library-cuts-lb6.md`. This section supersedes the Add
+to… / Default for… / ★ / Manage parts above (they stay as history).
+- **Add to… leaves the desktop.** The detail's Add to… and Manage's are gone on the desktop — a tile (or the selection) dragged onto
+  any of her folder rows is the way (LB3/LB5, unchanged). **The phone keeps both** (no drag there): the detail sheet's Add to… and the
+  Select bar's. Move to (her folders) and "Remove from <name>" stay everywhere; her character page's "Add from the Library" (the pick
+  window) stays.
+- **The default outfit leaves the UI.** No ★ chip on a tile, no "Default for" line, no Default for… menu (and no PATCH of
+  `characters.default_outfit_id` from the Library), no default-only row in Add to… (`addToRow` has no `locked`); her folders are her
+  LINKS only — the Library's roster carries no `default_outfit_id` and the model hands `wardrobe.ts linkPathOf` her id alone, so a
+  character that still has a default never shows it in her Clean. Her character page's settings sheet loses its **Default outfit** row
+  (the Library pick, its clear, the PATCH) — nothing in its place. **Dormant, not deleted:** the column, `PATCH /api/characters`, the
+  Studio's OutfitRow ★, the MCP's `default_outfit` and `src/lib/*` are untouched (no UI sets a default; today none is set) —
+  `docs/TO_IMPLEMENT.md` parks deleting it for good. The Remove confirm no longer mentions a default outfit.
+- **The detail** keeps LB5's order: the picture · Name · Where · (Added by) · (Description) · the labels · Tags · Used in · Open
+  original · Rename · (Move to · Remove from <name> in her folder | Remove); the phone adds Add to… before Open original.
+- **Select like Trending (VT2) — Manage retires.** On the Library page and her character page's section (never the pick window — one
+  click picks there, its Manage stays): every desktop tile carries the **hover box** (Trending's checkbox, top-left, 20 × 20; it fades
+  in on hover / focus) — a click on it enters Select mode with that picture picked (Space too); the **phone's hold** (450 ms,
+  `useHold`) enters it. In the mode every tile shows its box and a click / a tap toggles (the detail stays shut; entering the mode closes
+  an open detail). The empty set leaves the mode (the last one unpicked, Clear, Remove …); so do Esc and Done.
+  - **The bar** (`LibrarySelect.tsx`): desktop — at the right end of header row 1, after Upload (her section: the right end of her
+    folder strip) — ActionSetBar's markup without its Studio verb (RULE-actions: buttons, never underlined text): the selection pill
+    (Select all {n} · `{n} selected` — `· {h} hidden` when the view hides some, Trending's words — · × Clear) · the tools pill (icon
+    buttons; the tooltip = the aria-label = the full words with the count): **Rename** (one selected — the tile's caption becomes the
+    field) · **Tag as** (Pictures: Clothing · Backgrounds · Misc — one PATCH per picture whose kind differs) or **Move to** (her folder:
+    her folders — one link POST) · **Remove** (Pictures; the confirm) or **Remove from <name>** (her folder; counts the linked ones) ·
+    **Done**. Its menus hang under it. Row 2 keeps the heading · the count. The phone: `PhoneSelSummaryFrame` (`{n} selected` · Select
+    all · Done) in place of the sub-header line, `PhoneSelBarFrame` at the bottom (Clear · Rename · Tag as / Move to · **Add to…** ·
+    Remove / Remove from), its menu above it; the tab bar hides. Tag as, Rename and Add to… keep the mode; Move to and a drop leave it
+    (the set went somewhere).
+  - **The drag**: a selected tile dragged onto any of her folder rows carries the whole selection (one link POST at the row's path);
+    the drop leaves the mode and toasts "2 pictures added to Anna Lush · Clean".
+  - Manage is gone from the page and her section (the button, the sub-header's `{n} selected` line, the phone's bottom bar).
+  `trending.css` styles the bar; her character page loads it with the section (the page does not import it).
 
 ## Drag-and-drop upload (LB3)
 "There should be an easy way to upload images … it should be like drag and drop … the whole thing should just be a big drag and drop."
@@ -280,6 +328,10 @@ LB5: `library:ui-golden` — the one tree, the views and chips, the window's ren
 Where / kind chip / Added by (a seeded team seed), Tag as → the PATCH, the links' paths on the client; `wardrobe:links-golden` E–G — the
 path on a fake database (the move, the 503 before phase-cc, `?character=&path=`), her folders' rows (create / delete rules), the
 migration and the data SQL; `hardening:golden` I / J — the 503 for PathsNotSetUp, a character folder's delete dispatched to its own rule.
+LB6: `library:ui-golden` (A)–(H) — the cuts (no Add to… on the desktop detail, the phone's kept, no ★, no Default for…, links only),
+the hover box, Select mode in Pictures and in her folder (the bar, the verbs, hidden counts, the menus), the phone's summary + bar + Add
+to…, `selectSetOf` / `selectAllOf`, the wiring; the window's (v) sha-256 unchanged; `characters:ui-golden` (m) the settings sheet without
+its Default outfit row, (n) Select mode on her section.
 
 ## The scrollbars (LB2)
 The tree and the detail scroll with the app's hairline bar (`src/app/hairline.css`: 6 px, no track). An element rule with

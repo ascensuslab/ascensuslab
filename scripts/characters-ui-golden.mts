@@ -40,6 +40,11 @@
 //       picture → the lightbox's open key; the "…" menu control on the desktop; the phone's tiles tappable)
 //   REPINS (CH1, each named where it stands): (f) the phone's tiles are buttons now (0 → 4); (k) the voice tile's <audio> has
 //       no controls (the native player went); (k) the CSS: the tile's <audio> is not drawn (display:none)
+//   LB6 (2026-11-06 — opus5-changes/2026-11-06-library-cuts-lb6/BRIEF.md): REPINS in (l), each named where it stands — the fixture's
+//       roster carries no default outfit (the tee, Anna's ★ default before, is an ordinary unlinked picture now: her folder = her
+//       links), so her grid is the zip + the room, no ★ chip, the tee's detail is gone from the section, the detail's Add to… is the
+//       phone's; NEW (m) the settings sheet without its Default outfit row (and its words), (n) Select mode on her section (the hover
+//       box, the bar at the strip's right end: Rename · Move to · Remove from <name> · Done; the phone's summary in place of the strip)
 //        npm run characters:ui-golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
@@ -623,7 +628,7 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     "Nothing linked yet — drop pictures here or add from the Library.", "Drop to upload to Anna Lush", "Play", "Pause", "Download", "Open", "No sample from the agency", "Options",
   ]);
 
-  // ── the Library section: Anna Lush's folder = two linked pictures + her ★ default outfit (read live — not a link) ──
+  // ── the Library section: Anna Lush's folder = two linked pictures (LB6 REPIN: her ★ default outfit no longer counts — links only) ──
   // LB5 (2026-11-06 — docs/LIBRARY.md "Flat (LB5)") REPIN of the fixture: the links carry their PATH — the section shows her CLEAN only
   // (the zip at clean, the room in her style folder clean/gym girl, her ★ default without a link counts at clean); a raw picture of hers
   // (raw-selfie) is never drawn here; an empty style folder of hers (clean/lounge) is a wardrobe_folders row
@@ -639,11 +644,12 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     description: "red cropped zip hoodie, black biker shorts · sporty street",
   });
   const room = pic("backgrounds/rooms", "white-room", "background", { characters: [ANNA, ARIA_ID], paths: { [ANNA]: "clean/gym girl", [ARIA_ID]: "raw" } });
-  const tee = pic("outfits/gym", "black-crop-tee", "outfit"); // her ★ default (default_outfit_id), no link row
+  const tee = pic("outfits/gym", "black-crop-tee", "outfit"); // LB6: no link row — her ★ default before LB6; now never in her folder
   const dress = pic("outfits/dresses", "black-slip-dress", "outfit", { characters: [ARIA_ID], paths: { [ARIA_ID]: "clean" } });
   const rawpic = pic("outfits", "raw-selfie", "outfit", { characters: [ANNA], paths: { [ANNA]: "raw" } }); // LB5: hers, in Raw — never drawn here
   const libItems = [zip, room, tee, dress, rawpic];
-  const roster: LibCharacter[] = [{ id: ANNA, name: "Anna Lush", default_outfit_id: tee.id }, { id: ARIA_ID, name: "Aria", default_outfit_id: null }];
+  // LB6 REPIN: no default_outfit_id on the roster (was Anna's = the tee)
+  const roster: LibCharacter[] = [{ id: ANNA, name: "Anna Lush" }, { id: ARIA_ID, name: "Aria" }];
   const preload = { items: libItems, folders: [{ path: `character:${ANNA}/clean/lounge`, made_by: "user" as const, created_at: "2026-11-06T10:00:00Z" }], characters: roster.map((r) => r.name), roster };
   const anna = { id: ANNA, name: "Anna Lush" };
   const sec = (props: Record<string, unknown> = {}) => renderToStaticMarkup(h(LibrarySection as never, { c: anna, phone: false, preload, ...props } as never));
@@ -656,12 +662,13 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     /<a class="ch-feedlink" data-ch-library-open="" href="([^"]*)">Open in the Library<\/a>/.exec(d)?.[1],
   ], [1, 1, 1, true, `/library?folder=character:${ANNA}`]);
   // LB5 REPIN: her CLEAN (All — every folder under it too) — the raw picture of hers is not drawn; the strip sits above the grid
-  check("(l) CH1 her folder through the Library's parts: the grid = her Clean (the zip, the room in her style folder, her ★ default — the Library's order — characterPictures), the ★ chip, the Upload tile last \"to Anna Lush\", the file input; the Library's root class and grid (libp-root · libp-scroll), no tree, no search, no Manage; LB5: never her Raw", [
-    tiles(d), characterPictures(libItems, roster[0]).map((x) => x.id), count(d, '<span class="star">★ Anna Lush</span>'), count(d, ">to Anna Lush<"),
+  // LB6 REPIN: the grid = her Clean LINKS (the room, the zip — was + the tee, her ★ default), no ★ chip (was 1)
+  check("(l) CH1 her folder through the Library's parts: the grid = her Clean links (the room in her style folder, the zip — the Library's order — characterPictures), no ★ chip, the Upload tile last \"to Anna Lush\", the file input; the Library's root class and grid (libp-root · libp-scroll), no tree, no search, no Manage; LB5: never her Raw", [
+    tiles(d), characterPictures(libItems, roster[0]).map((x) => x.id), count(d, "★"), count(d, ">to Anna Lush<"),
     d.indexOf('title="Upload to this folder"') > d.lastIndexOf('class="lib-tile"'), count(d, 'type="file" accept="image/*" multiple=""'),
     count(d, '<div class="chl-body"><div class="libp-scroll chl-grid"><div class="lib-gridwrap" data-testid="library-grid">'),
     count(d, "lib-tree"), count(d, 'placeholder="Search the library"'), count(d, ">Manage<"), count(d, "chl-detail"), count(d, "chl-drop"), count(d, rawpic.id), count(d, ">Raw<"),
-  ], [[room.id, tee.id, zip.id], [room.id, tee.id, zip.id], 1, 1, true, 1, 1, 0, 0, 0, 0, 0, 0, 0]);
+  ], [[room.id, zip.id], [room.id, zip.id], 0, 1, true, 1, 1, 0, 0, 0, 0, 0, 0, 0]);
   // LB5 (F4): the folder strip — All (her Clean, lit) · her Clean folders (each with LB4's "…") · New folder
   const strip = between(d, '<div class="chl-strip" role="group" aria-label="Folders">', '<div class="chl-body">');
   check("(l) LB5 the strip above the grid: All (lit) · gym girl · lounge (her Clean folders, each with a \"…\" → Delete folder) · New folder (+); no Raw", [
@@ -675,8 +682,8 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   check("(l) LB5 a folder chosen: its chip lit, the grid = that folder (the room), the Upload tile \"to Anna Lush / Clean / gym girl\"; an EMPTY one: \"Nothing here yet.\"; Raw can never be chosen here (sub \"raw\" → All)", [
     count(gg, 'class="lib-chip on" aria-pressed="true" data-sub="clean/gym girl"'), tiles(gg), count(gg, ">to Anna Lush / Clean / gym girl<"), count(chosen("clean/lounge"), "Nothing here yet."),
     tiles(chosen("raw")), count(chosen("raw"), 'class="lib-chip on" aria-pressed="true" data-sub="clean"'),
-  ], [1, [room.id], 1, 1, [room.id, tee.id, zip.id], 1]);
-  const emptyRoster: LibCharacter[] = [...roster, { id: "a0a0a0a0-0000-4000-8000-0000000000a3", name: "Katzu", default_outfit_id: null }];
+  ], [1, [room.id], 1, 1, [room.id, zip.id], 1]); // LB6 REPIN: All = the room + the zip (was + the tee)
+  const emptyRoster: LibCharacter[] = [...roster, { id: "a0a0a0a0-0000-4000-8000-0000000000a3", name: "Katzu" }];
   const empty = renderToStaticMarkup(h(LibrarySection as never, { c: { id: emptyRoster[2].id, name: "Katzu" }, phone: false, preload: { ...preload, roster: emptyRoster } } as never));
   // LB5 REPIN: the empty line is the Library's "Nothing here yet." (F4 — SR6-short; the section no longer reads words.empty)
   check("(l) CH1 an empty folder: \"Nothing here yet.\" (LB5 — was the frame's longer line), the Upload tile alone \"to Katzu\"", [
@@ -692,13 +699,19 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     count(open, '<button type="button" class="lib-act" style="opacity:1" data-unlink="">Remove from Anna Lush</button>'), count(open, ">Remove<"),
     count(open, 'class="chl-body detail"'), count(open, `class="lib-tile cur" title="red-zip-set" data-id="${zip.id}"`),
   ], [1, 1, ["name", "where", "category", "garments", "colors", "tags"], 1, 1, 1, 0, 1, 1]);
-  // LB5 REPIN: the title's words ("stays in her Clean" — was "stays in the folder")
-  check("(l) CH1 her ★ default's detail: \"Remove from Anna Lush\" off (no link to remove — the title says Default for… changes it)", count(openDef, 'disabled="" title="The default outfit of Anna Lush stays in her Clean — Default for… changes it" data-unlink="">Remove from Anna Lush</button>'), 1);
+  // LB6 REPIN: the tee (her ★ default before LB6, no link) is not in her grid; its detail (asked open by id) has "Remove from Anna Lush"
+  // off with NO title (was the Default for… title — "The default outfit of Anna Lush stays in her Clean — Default for… changes it")
+  check("(l) LB6 the tee (no link — her ★ default before): not in her grid; asked open, Remove from Anna Lush off (nothing to unlink) without a title; no Default for… words anywhere", [
+    tiles(openDef).includes(tee.id), count(openDef, '<button type="button" class="lib-act" style="opacity:0.35" disabled="" data-unlink="">Remove from Anna Lush</button>'),
+    count(openDef, "Default for"), count(open, "Default for"), count(openDef, "default outfit"),
+  ], [false, 1, 0, 0, 0]);
   // LB5 (F4): the detail's Add to… / Move to on her character page — her Clean folders only (Raw and the other characters never)
   const addMenu = renderToStaticMarkup(h(CharacterFolder as never, { character: anna, phone: false, head: () => null, words: { drop: (n: string) => n }, preload, open: room.id } as never));
-  check("(l) LB5 the section's detail: Where \"Anna Lush / Clean / gym girl\", Move to and Add to… present (their lists: her Clean folders — the next check)", [
-    count(addMenu, '<span class="l">Where</span><span class="v">Anna Lush / Clean / gym girl</span>'), count(addMenu, 'data-move-to="">Move to'), count(addMenu, 'data-add-to="">Add to…'),
-  ], [1, 1, 1]);
+  // LB6 REPIN: Add to… is the phone's (was present on the desktop); Move to (her Clean folders) stays
+  const addPhone = renderToStaticMarkup(h(CharacterFolder as never, { character: anna, phone: true, head: () => null, words: { drop: (n: string) => n }, preload, open: room.id } as never));
+  check("(l) LB5 the section's detail: Where \"Anna Lush / Clean / gym girl\", Move to present (her Clean folders — the next check); LB6: Add to… only on the phone (the sheet — on document.body, so the section draws none; the body's choices are scoped)", [
+    count(addMenu, '<span class="l">Where</span><span class="v">Anna Lush / Clean / gym girl</span>'), count(addMenu, 'data-move-to="">Move to'), count(addMenu, "data-add-to"), count(addPhone, "data-add-to"),
+  ], [1, 1, 0, 0]);
   const BodyNs = await import("@/components/library/LibraryBody");
   const scoped = (await import("@/components/library/libraryModel")).folderChoices(libItems, preload.folders, roster, { character: ANNA, root: "clean" });
   check("(l) LB5 her character page's choices (the body's `scope`): clean · clean/gym girl · clean/lounge — no Raw, no Aria", [scoped.map((c) => `${c.character === ANNA ? "anna" : "aria"}:${c.path}`), typeof BodyNs.ChoiceMenu], [["anna:clean", "anna:clean/gym girl", "anna:clean/lounge"], "function"]);
@@ -718,7 +731,7 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   check("(l) CH1 the phone: the head stacked, the add row under it (Add from the Library · Open in the Library), the Library's phone root (3-across grid rules), the detail in the sheet (on document.body — nothing in the section)", [
     count(ph, '<div class="ch-libaddrow"><button type="button" class="ch-libadd" data-ch-library-add="">'), ph.indexOf("ch-libaddrow") > ph.indexOf('<span class="s">'), count(ph, "data-ch-library-open"),
     count(ph, '<div class="libp-root phone">'), tiles(ph).length, count(ph, "chl-detail"), count(ph, `data-detail="${zip.id}"`),
-  ], [1, true, 1, 1, 3, 0, 0]);
+  ], [1, true, 1, 1, 2, 0, 0]); // LB6 REPIN: 2 tiles (was 3 — the tee)
   const css = readFileSync("src/components/characters/characters.css", "utf8");
   const phoneCss = css.slice(css.indexOf("/* ── the phone (phone CHANGES §6) ── */"), css.indexOf("/* EX1 (2026-10-25)"));
   check("(l) CH1 the CSS: the section a positioned drop zone, the overlay takes no pointer (-webkit- first), the detail panel 360 sticky, the Library's grid padding taken back; the phone full bleed with the add row", [
@@ -819,6 +832,57 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     /<Portal>\s*<Lightbox items=\{lbItems\} openKey=\{lb\?\.key \?\? null\}/.test(refSrc), count(rd, 'data-ref-open=""'), count(refs(true), 'data-ref-open=""'),
     count(rd, 'class="ch-rmore" title="Options" aria-label="Options" aria-haspopup="menu" aria-expanded="false" data-ref-menu=""'),
   ], [true, true, true, true, 4, 4, 4]);
+}
+
+// (m) LB6 NEW — the settings sheet ("…"): the Default outfit row is gone (the Library pick, its clear, the PATCH of default_outfit_id),
+//     nothing in its place; its words with it; the column stays (the routes, the Studio, the MCP read it — dormant)
+{
+  const SetMod = await import("@/components/characters/CharacterSettings");
+  const Settings = comp((SetMod as unknown as { default: unknown }).default) as unknown as (p: unknown) => null;
+  const SET = ((SetMod as unknown as { SET_COPY?: Record<string, unknown> }).SET_COPY ?? (SetMod as unknown as { default: { SET_COPY: Record<string, unknown> } }).default.SET_COPY) as Record<string, unknown>;
+  const router = { push: () => {}, replace: () => {}, refresh: () => {}, prefetch: () => {}, back: () => {}, forward: () => {} } as unknown as AppRouterInstance;
+  const withOutfit = { ...elena, default_outfit_id: "00000000-0000-4000-8000-0000000000aa", default_outfit: { id: "00000000-0000-4000-8000-0000000000aa", user_id: "u", kind: "outfit", folder: "outfits", url: "https://storage.realstagram.ai/wardrobe/u/outfit/x.jpg", name: "x.jpg", width: 900, height: 1600, sort: 1, created_at: "2026-11-01T10:00:00Z" } };
+  const set = renderToStaticMarkup(h(AppRouterContext.Provider, { value: router }, h(Settings as never, { c: withOutfit, onSaved: () => {}, onClose: () => {} } as never)));
+  const labels = [...set.matchAll(/<span class="l">([^<]+)<\/span>/g)].map((m) => m[1]);
+  check("(m) LB6 the settings sheet: Name · Thumbnail · Gender · Defaults for … (no Default outfit row between Gender and the defaults, even for a character that still has one); no Library pick, no \"No default outfit\", no data-testid=\"default-outfit\"", [
+    count(set, 'data-testid="character-settings"'), labels.slice(0, 4), count(set, "Default outfit"), count(set, "default-outfit"), count(set, "Change in the Library"), count(set, "No default outfit"), count(set, 'class="opick"'),
+  ], [1, ["Name", "Thumbnail", "Gender", "Defaults for her videos"], 0, 0, 0, 0, 0]);
+  check("(m) LB6 SET_COPY: the outfit words are gone (outfit · outfitNone · outfitHint · outfitChange · outfitClear); the rest stay", [Object.keys(SET).filter((k) => /^outfit/.test(k)), "gender" in SET, "defaults" in SET], [[], true, true]);
+}
+
+// (n) LB6 NEW — Select mode on her section (the body's `select`): the hover box on her tiles (desktop); in the mode the bar at the right
+//     end of the strip — the selection pill · Rename · Move to (her Clean folders) · Remove from Anna Lush · Done; no Tag as, no Add to…;
+//     the phone: the summary line in place of the strip (the bar itself on document.body — Portal)
+{
+  const ANNA = "a0a0a0a0-0000-4000-8000-0000000000a1";
+  const CF = await import("@/components/library/CharacterFolder");
+  const Folder = comp((CF as unknown as { default: unknown }).default) as unknown as (p: unknown) => null;
+  let k = 0;
+  const pic = (name: string, path: string): WardrobeItem => ({
+    id: `00000000-0000-4000-8000-${String(++k).padStart(12, "0")}`, user_id: "u", kind: "outfit", folder: "outfits", url: `https://storage.realstagram.ai/wardrobe/u/outfit/${name}.jpg`, name: `${name}.jpg`,
+    width: 900, height: 1600, sort: k, created_at: `2026-11-0${k}T10:00:00Z`, characters: [ANNA], paths: { [ANNA]: path },
+  });
+  const a = pic("a", "clean");
+  const b = pic("b", "clean/gym girl");
+  const roster: LibCharacter[] = [{ id: ANNA, name: "Anna Lush" }];
+  const preload = { items: [a, b], folders: [], characters: ["Anna Lush"], roster };
+  const draw = (props: Record<string, unknown> = {}) => renderToStaticMarkup(h(Folder as never, { character: { id: ANNA, name: "Anna Lush" }, phone: false, head: () => null, words: { drop: (n: string) => n }, preload, ...props } as never));
+  const off = draw();
+  check("(n) LB6 outside the mode: the hover box on each of her tiles (desktop), none on the phone; no bar, no Manage", [
+    count(off, '<span class="box hov" aria-hidden="true" data-pickbox="" title="Select"></span>'), count(draw({ phone: true }), "box hov"), count(off, "data-setbar"), count(off, ">Manage<"),
+  ], [2, 0, 0, 0]);
+  const on = draw({ startSel: [a.id, b.id] });
+  const strip = (() => { const i = on.indexOf('<div class="chl-strip"'); return i < 0 ? "" : on.slice(i, on.indexOf('<div class="chl-body">', i)); })();
+  check("(n) LB6 in the mode: the bar at the strip's right end (after New folder) — \"2 selected\", Rename (off at 2) · Move 2 pictures to · Remove 2 pictures from Anna Lush · Done; no Tag as, no Add to…; her tiles toggle (both ticked)", [
+    strip.indexOf("data-folder-new") < strip.indexOf('<div class="libp-selbar">') && strip.indexOf('<div class="libp-selbar">') > 0, /data-sel-line="true">2 selected</.test(strip),
+    [...strip.matchAll(/<button type="button" class="ib" aria-label="([^"]+)" title="[^"]+" aria-disabled="(true|false)"/g)].map((m) => `${m[2] === "true" ? "-" : ""}${m[1]}`),
+    count(on, "data-tag-as"), count(on, "data-add-to"), count(strip, ">Done<"), count(on, 'class="lib-tile manage on" aria-pressed="true"'), count(on, 'data-select="on"'),
+  ], [true, true, ["-Rename", "Move 2 pictures to", "Remove 2 pictures from Anna Lush"], 0, 0, 1, 2, 1]);
+  const phOn = draw({ phone: true, startSel: [a.id] });
+  check("(n) LB6 the phone in the mode: the summary line (1 selected · Select all 2 · Done) in place of the strip; the bar is on document.body (not in the section's markup)", [
+    /<div class="tr-count sel" data-sel-summary="true"><span class="l" data-sel-line="true">1 selected<\/span><button type="button" class="all" aria-disabled="false" data-select-all="true">Select all 2<\/button>/.test(phOn),
+    count(phOn, "chl-strip"), count(phOn, "data-sel-bar"),
+  ], [true, 0, 0]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

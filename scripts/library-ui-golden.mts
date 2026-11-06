@@ -56,6 +56,19 @@
 //       readCharacterFolder, linkPathOf, canDeleteFolder for her folders, linkWardrobeItems' path); (y) "Added by" (team mode only,
 //       a seeded team seed — saverName + saverRowOf); (z) Tag as (Manage) and the detail's kind chip → PATCH /api/wardrobe
 //       { id, folder: the kind's top } (fetch stubbed).
+//   LB6 (2026-11-06 — opus5-changes/2026-11-06-library-cuts-lb6/BRIEF.md; docs/LIBRARY.md "Cuts and Select (LB6)"): two cuts and
+//       Trending's Select mode. The FIXTURE: the two ★ defaults (Elena · the labelled outfit, Aria · the red tee) became CLEAN LINKS
+//       — her folders are her links only now, so the same pictures sit in the same folders and the window's three renders stay byte
+//       for byte ((v) unchanged — the proof the pick window is untouched). REPINS, each named where it stands: (h) no ★ chip, no
+//       "Default for" row, no Default for… / Add to… in the desktop detail, no Manage; (i) the phone's sub-header (Upload — no Manage),
+//       its detail's rows; (j) the ★ / Default for… / SET_COPY pins retired → the words and helpers gone; (k) the PATCH retired → no
+//       PATCH /api/characters from the Library; (o) isLinked / addToRow / pageManageLive on the labelled outfit (linked now; no
+//       `locked`), the LB3 strings (defaultStays gone); (p) her row's grid (no ★), the drop wiring (the drop leaves the mode); (q) the
+//       detail's Add to… → the phone's only, no locked row; (r) Manage → Select mode (start.sel; the bar in header row 1); (t) the
+//       phone's sub-header. NEW: (A) the cuts; (B) the hover box / no Manage; (C) the mode in Pictures; (D) the mode in her folder;
+//       (E) the bar's menus; (F) the phone's mode (the summary, the bar, Add to…); (G) the model (selectSetOf · selectAllOf · the
+//       words); (H) the wiring (the hold on the phone only, the drop / Move to / Esc leave the mode, the frames used, the window
+//       without `select`).
 //        npm run library:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -68,12 +81,9 @@ import {
   LIB_COPY,
   TOP_FOLDER_WORDS,
   addToRow,
-  canBeDefault,
   characterFolderOf,
   characterIdOf,
   characterPictures,
-  defaultPatchOf,
-  defaultsByItem,
   folderChoices,
   folderLabel,
   folderPathLabels,
@@ -97,7 +107,8 @@ import {
   phoneSubParts,
   readLibraryUrl,
   searchPictures,
-  starChip,
+  selectAllOf,
+  selectSetOf,
   tagsLine,
   toRetag,
   topFolderWord,
@@ -179,7 +190,7 @@ const item = (folder: string, name: string, kind: WardrobeItem["kind"] = "outfit
 const items: WardrobeItem[] = [
   item("elena", "grey-cropped-hoodie-set"), // [0]
   item("elena", "white-hoodie-black-shorts"), // [1]
-  item("aria", "red-tee-light-barrel-jeans"), // [2] Aria's ★ default (no link)
+  item("aria", "red-tee-light-barrel-jeans"), // [2] Aria · clean (LB6: was her ★ default without a link)
   item("outfits/street", "red-cropped-zip-hoodie"), // [3] Elena · clean/gym girl, Aria · raw
   item("outfits/street", "grey-oversized-hoodie"), // [4]
   item("outfits/gym", "black-crop-tee-biker"), // [5]
@@ -201,12 +212,19 @@ const labelled: WardrobeItem = {
 const ELENA = "11111111-1111-4111-8111-111111111111";
 const ISABELLE = "33333333-3333-4333-8333-333333333333";
 const ARIA = "22222222-2222-4222-8222-222222222222";
+// LB6 REPIN of the fixture: no default outfits — the two ★ defaults of before (Elena · the labelled outfit, Aria · the red tee) are
+// CLEAN links (her folders are her links only); the same pictures in the same folders, so the window's renders stay byte for byte
 const roster: LibCharacter[] = [
-  { id: ELENA, name: "Elena/Valentine", default_outfit_id: OUTFIT },
-  { id: ISABELLE, name: "Isabelle", default_outfit_id: null },
-  { id: ARIA, name: "Aria", default_outfit_id: items[2].id },
+  { id: ELENA, name: "Elena/Valentine" },
+  { id: ISABELLE, name: "Isabelle" },
+  { id: ARIA, name: "Aria" },
 ];
-const linksOf: Record<string, Record<string, string>> = { [items[3].id]: { [ELENA]: "clean/gym girl", [ARIA]: "raw" }, [items[7].id]: { [ELENA]: "raw" } };
+const linksOf: Record<string, Record<string, string>> = {
+  [items[3].id]: { [ELENA]: "clean/gym girl", [ARIA]: "raw" },
+  [items[7].id]: { [ELENA]: "raw" },
+  [OUTFIT]: { [ELENA]: "clean" },
+  [items[2].id]: { [ARIA]: "clean" },
+};
 const all: WardrobeItem[] = [...items, labelled].map((it) => ({ ...it, characters: Object.keys(linksOf[it.id] ?? {}), paths: { ...(linksOf[it.id] ?? {}) } }));
 const byId = (id: string) => all.find((x) => x.id === id)!;
 const rows: WardrobeFolderRow[] = [
@@ -243,7 +261,7 @@ check("(a) the rows carry her id and the link path they show (her row → \"clea
   [...tree.characters, tree.pictures].some((f) => ["outfits", "outfits/street", "elena", "plan 3 picks", "isabelle", "backgrounds", "props"].includes(f.path)),
 ], [["clean", "raw", "raw/trip", "clean", "clean/gym girl"], null, false]);
 check("(a) no characters (a name-only roster — no ids) → Pictures alone; an empty Library: her Raw and Clean always, Pictures 0", [
-  libraryTree(all, rows, [{ id: "", name: "Nameonly", default_outfit_id: null }]).characters.length,
+  libraryTree(all, rows, [{ id: "", name: "Nameonly" }]).characters.length,
   libraryTree([], [], [roster[1]]).characters.map((f) => f.label), libraryTree([], [], []).pictures.count,
 ], [0, ["Isabelle", "Raw", "Clean"], 0]);
 check("(a) a deeper folder of hers keeps its nesting (clean/gym/2 → depth 3) and its parent appears; another character's rows never leak", [
@@ -255,7 +273,7 @@ check("(a) a deeper folder of hers keeps its nesting (clean/gym/2 → depth 3) a
 check("(b) Pictures (All) = every picture, the Library's order (folder, then sort — the paths still order it); the chips filter by kind", [
   ids(kindPictures(all, null)), slugs(kindPictures(all, "background")), slugs(kindPictures(all, "misc")), kindPictures(all, "outfit").length,
 ], [PICTURES, ["white-room"], ["car-ref"], 9]);
-check("(b) her folders (deep): her row / Clean = Clean and every folder under it (her ★ default without a link is in her Clean); Raw; a style folder; Aria's", [
+check("(b) her folders (deep): her row / Clean = Clean and every folder under it (LB6: her links only — the labelled outfit is linked at clean); Raw; a style folder; Aria's", [
   slugs(viewPictures(all, { folder: E, kind: null }, roster)), slugs(viewPictures(all, { folder: `${E}/clean/gym girl`, kind: null }, roster)), slugs(viewPictures(all, { folder: `${E}/raw`, kind: null }, roster)),
   slugs(viewPictures(all, { folder: `${A}/clean`, kind: null }, roster)), slugs(viewPictures(all, { folder: `${A}/raw`, kind: null }, roster)), viewPictures(all, { folder: I, kind: null }, roster).length,
 ], [["red-cropped-zip-hoodie", "red-zip-set"], ["red-cropped-zip-hoodie"], ["white-room"], ["red-tee-light-barrel-jeans"], ["red-cropped-zip-hoodie"], 0]);
@@ -376,7 +394,6 @@ const named = <T,>(m: unknown, k: string): T => {
   const o = m as Record<string, unknown>;
   return (o[k] ?? (o.default as Record<string, unknown> | undefined)?.[k]) as T;
 };
-const writeDefaultFor = named<(c: LibCharacter, itemId: string) => Promise<LibCharacter>>(PageMod, "writeDefaultFor");
 const TEAM: TeamSeed = { ...soloSeed(DANIEL_P, "Daniel"), mode: true, people: [{ id: DANIEL_P, name: "Daniel" }, { id: "e0000000-0000-4000-8000-0000000000e2", name: "Adam" }] };
 const page = (qs: string, props: Record<string, unknown> = {}, team?: TeamSeed) => {
   const el = h(AppRouterContext.Provider, { value: router }, h(SearchParamsContext.Provider, { value: new URLSearchParams(qs) }, h(PageComp as never, { preload: pagePreload, ...props } as never)));
@@ -384,10 +401,11 @@ const page = (qs: string, props: Record<string, unknown> = {}, team?: TeamSeed) 
 };
 const qsOf = (folder: string, more = "") => `folder=${encodeURIComponent(folder)}${more}`;
 const pg = page("");
-check("(h) the page: its root, the header — Library / Pictures · \"11 pictures\" (the meta has no folder count) · search · Upload · Manage", [
+// LB6 REPIN: no Manage (Select mode replaces it — the hover box / the hold enter it; (B))
+check("(h) the page: its root, the header — Library / Pictures · \"11 pictures\" (the meta has no folder count) · search · Upload; no Manage (LB6)", [
   count(pg, 'class="libp-root" data-testid="library-page"'), /<button type="button" class="t">Library<\/button><span class="c"><span class="sl">\/<\/span><span class="h">Pictures<\/span><\/span><\/nav>/.test(pg),
   count(pg, '<span class="tr-meta">11 pictures</span>'), count(pg, 'placeholder="Search the library"'), count(pg, ">Upload<"), count(pg, ">Manage<"), count(pg, 'role="dialog"'),
-], [1, true, 1, 1, 2, 1, 0]);
+], [1, true, 1, 1, 2, 0, 0]);
 const nav = between(pg, '<nav class="lib-tree libp-tree" aria-label="Folders">', "</nav>");
 check("(h) the page's tree: the 12 rows of her folders + Pictures (lit) — no Everything, no path folder, no New folder at the foot", [
   attrs(nav, "data-folder").map((p) => p.replace(ELENA, "E").replace(ISABELLE, "I").replace(ARIA, "A")), count(nav, 'class="lib-frow on" style="padding-left:8px" aria-current="true" data-folder=""'),
@@ -401,9 +419,8 @@ check("(h) Pictures: the kind chips (All lit), no None tile, no pick hint, the s
   count(pg, '<span class="h">Pictures</span><span class="c tnum">11 pictures</span>'), count(pg, ">to Pictures<"),
   count(pg, '<div class="tr-scroll libp-scroll"><div class="lib-gridwrap" data-testid="library-grid"><div class="lib-chips" role="group" aria-label="Kinds">'),
 ], [1, 0, 0, 1, 1, 1]);
-check("(h) the ★ chip on a character's default (Elena wears the labelled outfit, Aria hers), none elsewhere", [
-  count(pg, 'class="star"'), pg.includes('<span class="star">★ Elena/Valentine</span>'), pg.includes('<span class="star">★ Aria</span>'),
-], [2, true, true]);
+// LB6 REPIN: the ★ chip is gone (was 2 — Elena's and Aria's defaults)
+check("(h) no ★ chip on any tile (LB6 — the default outfit left the Library's UI)", [count(pg, 'class="star"'), count(pg, "★")], [0, 0]);
 const gridIds = (x: string) => attrs(between(x, '<div class="lib-grid">', 'title="Upload to this folder"'), "data-id");
 const bgc = page("kind=background");
 check("(h) ?kind=background: the chip lit, the grid = the one background, \"to Backgrounds\"; an old ?folder=outfits link → Pictures · Clothing; ?folder=<a path folder> → Pictures · All", [
@@ -416,7 +433,7 @@ check("(h) the detail: the right panel, the grid narrows (root .detail), the ope
   count(det, 'class="libp-root detail"'), count(det, '<aside class="libp-detail" aria-label="Picture">'), count(det, `class="lib-tile cur" title="red-zip-set" data-id="${OUTFIT}"`), count(det, 'class="badge"'),
 ], [1, 1, 1, 0]);
 const rowsOf = (x: string) => [...x.matchAll(/<div class="kv" data-row="([a-z]+)"><span class="l">([^<]+)<\/span><span class="v">([\s\S]*?)<\/span><\/div>(?=<div class="kv"|<\/div>)/g)].map((m) => [m[1], m[2], text(m[3])]);
-check("(h) the detail's title + rows: Name · Where (Pictures) · the labels in order, only the present ones · Tags (the kind chip first, then the agent's tags) · Default for; no Added by outside team mode", [
+check("(h) the detail's title + rows: Name · Where (Pictures) · the labels in order, only the present ones · Tags (the kind chip first, then the agent's tags); no Added by outside team mode; LB6: no Default for row", [
   count(det, '<span class="t" title="red cropped zip hoodie, black biker shorts · sporty street…">red cropped zip hoodie, black biker shorts · sporty street…</span>'),
   rowsOf(det),
 ], [1, [
@@ -432,28 +449,31 @@ check("(h) the detail's title + rows: Name · Where (Pictures) · the labels in 
   ["set", "Set", "full set"],
   ["quality", "Quality", "good"],
   ["tags", "Tags", "Clothingred, hoodie, street"], // LB5 REPIN: the kind chip (Clothing) leads the row
-  ["default", "Default for", "Elena/Valentine"],
+  // LB6 REPIN: no ["default", "Default for", "Elena/Valentine"] row
 ]]);
-check("(h) the detail's actions in Pictures: the labels note, Default for… (an outfit), Add to…, Open original (the URL, a new tab), Rename · Remove — no Move to (LB5: the kind chip says where it belongs)", [
-  count(det, LIB_COPY.labelsNote), count(det, ">Default for…<"), count(det, 'data-add-to="">Add to…'), count(det, `href="${labelled.url}" target="_blank" rel="noopener noreferrer">Open original<`),
+// LB6 REPIN: no Default for… (was 1), no Add to… on the desktop (was 1 — the desktop drags a tile onto her rows)
+check("(h) the detail's actions in Pictures: the labels note, Open original (the URL, a new tab), Rename · Remove — no Move to (LB5: the kind chip), no Default for…, no Add to… (LB6)", [
+  count(det, LIB_COPY.labelsNote), count(det, ">Default for…<"), count(det, "data-add-to"), count(det, `href="${labelled.url}" target="_blank" rel="noopener noreferrer">Open original<`),
   [">Rename<", ">Remove<", ">Move to<"].map((w) => count(det, w)), count(det, "libp-rename"),
-], [1, 1, 1, 1, [1, 1, 0], 0]);
+], [1, 0, 0, 1, [1, 1, 0], 0]);
 const bg = page("", { open: items[7].id });
-check("(h) a background's detail: no Default for…, no labels → the agent's line; its kind chip reads Backgrounds", [count(bg, ">Default for…<"), count(bg, LIB_COPY.noLabels), rowsOf(bg).map((r) => r[0]), count(bg, 'data-kind-chip="background">Backgrounds')], [0, 1, ["name", "where", "tags"], 1]);
+check("(h) a background's detail: no Default for… (none anywhere since LB6), no labels → the agent's line; its kind chip reads Backgrounds", [count(bg, ">Default for…<"), count(bg, LIB_COPY.noLabels), rowsOf(bg).map((r) => r[0]), count(bg, 'data-kind-chip="background">Backgrounds')], [0, 1, ["name", "where", "tags"], 1]);
 check("(h) a stale ?open (a removed picture) draws no panel", count(page("", { open: "00000000-0000-4000-8000-0000000000ff" }), "libp-detail"), 0);
 
 // (i) LB5 REPIN — the page at the phone: row 1 in the bar (the characters, Pictures), row 2 at the top of the scroller (the chips)
 const ph = page("", { phone: true });
-check("(i) the phone page: row 1 (the characters + Pictures lit), row 2 the chips (All lit), the search row, the sub-header with Upload + Manage, the 3-across grid's root, no tree, no header bands", [
+// LB6 REPIN: the sub-header carries Upload alone (Manage is gone — the phone's hold enters Select mode)
+check("(i) the phone page: row 1 (the characters + Pictures lit), row 2 the chips (All lit), the search row, the sub-header with Upload (no Manage — LB6), the 3-across grid's root, no tree, no header bands", [
   count(ph, 'class="libp-root phone" data-testid="library-page"'), btnsOf(ph, '<div class="tr-sub libp-psub"><nav class="lib-fbtns" aria-label="Folders">'),
   btnsOf(ph, '<nav class="lib-fbtns lib-fbtns2 libp-psub2" aria-label="Kinds">'), count(ph, '<div class="tr-scroll libp-scroll"><nav class="lib-fbtns lib-fbtns2 libp-psub2"'),
-  /<div class="lib-sub libp-psubl"><span class="h">Pictures<\/span><span class="c tnum">11 pictures<\/span><span class="sp"><\/span><button type="button" class="lib-btn">[\s\S]*?Upload<\/button><button type="button" class="lib-btn" aria-pressed="false">Manage<\/button><\/div>/.test(ph),
+  /<div class="lib-sub libp-psubl"><span class="h">Pictures<\/span><span class="c tnum">11 pictures<\/span><span class="sp"><\/span><button type="button" class="lib-btn">[\s\S]*?Upload<\/button><\/div>/.test(ph),
   count(ph, 'class="lib-tree'), count(ph, "tr-heads"), count(ph, 'class="lib-bar'), count(ph, "lib-chips"),
 ], [1, ["Elena/Valentine:2", "Isabelle", "Aria:1", "*Pictures:11"], ["*All", "Clothing", "Backgrounds", "Misc"], 1, true, 0, 0, 0, 0]);
 const phDet = page("", { phone: true, open: OUTFIT });
+// LB6 REPIN: 12 rows (was 13 — the Default for row is gone)
 check("(i) the phone detail: a tall sheet titled with the outfit's name, the same rows (phone sizes), Done closes", [
   count(phDet, '<section class="hl-sheet tall" aria-label="red cropped zip hoodie, black biker shorts · sporty street…">'), count(phDet, 'class="libp-dbody ph"'), rowsOf(phDet).length, count(phDet, ">Done<"), count(phDet, "libp-detail"),
-], [1, 1, 13, 1, 0]);
+], [1, 1, 12, 1, 0]);
 
 // (j) the model's page helpers
 // LB5 REPIN: the URL carries &kind= (the chip) and ?folder= is one of her folders only (an old path → Pictures, a kind's top → its chip)
@@ -470,17 +490,15 @@ check("(j) labelRowsOf: the shape's fields in order, lists joined, empty / non-t
   labelRowsOf([]), labelRowsOf(null), labelRowsOf("x"),
 ], [["Category: top", "Garments: white tee", "Season: summer", "Notes: keep the zip open"], [], [], []]);
 check("(j) tagsLine: words, not chips", [tagsLine(["red", " street ", ""]), tagsLine(undefined)], ["red, street", ""]);
-check("(j) the ★ defaults: who wears what (several share one), the chip", [
-  [...defaultsByItem([...roster, { id: "z", name: "Zoe", default_outfit_id: OUTFIT }]).entries()], starChip(["Elena"]), starChip(["Elena", "Zoe"]), starChip([]), starChip(undefined),
-], [[[OUTFIT, ["Elena/Valentine", "Zoe"]], [items[2].id, ["Aria"]]], "★ Elena", "★ Elena, Zoe", null, null]);
-check("(j) Default for…: a toggle — another picture sets it, the same one clears it; only outfits", [
-  defaultPatchOf(roster[1], OUTFIT), defaultPatchOf(roster[0], OUTFIT), defaultPatchOf(roster[0], items[0].id), [canBeDefault({ kind: "outfit" }), canBeDefault({ kind: "background" }), canBeDefault({ kind: "misc" })],
-], [{ id: roster[1].id, default_outfit_id: OUTFIT }, { id: ELENA, default_outfit_id: null }, { id: ELENA, default_outfit_id: items[0].id }, [true, false, false]]);
+// LB6 REPIN: the ★ defaults (defaultsByItem · starChip), the Default for… toggle (defaultPatchOf · canBeDefault) and the words shared
+// with the character page (LIB_COPY.defaultClear = SET_COPY.outfitClear) are retired — both sides' words are gone
+const ModelNs = (await import("@/components/library/libraryModel")) as unknown as Record<string, unknown>;
 const SetMod = await import("@/components/characters/CharacterSettings");
-const SET_COPY = named<{ outfitClear: string }>(SetMod, "SET_COPY");
-check("(j) the clear words are the character page's (SET_COPY.outfitClear); the page's words", [
-  LIB_COPY.defaultClear === SET_COPY.outfitClear, LIB_COPY.defaultSet("Elena"), LIB_COPY.defaultCleared("Elena"), LIB_COPY.defaultFor, LIB_COPY.openOriginal,
-], [true, "Default outfit for Elena", "Elena · No default outfit", "Default for…", "Open original"]);
+const SET_COPY = named<Record<string, unknown>>(SetMod, "SET_COPY");
+const copyKeys = Object.keys(LIB_COPY);
+check("(j) LB6: the default outfit's helpers and words are gone — the model's (defaultsByItem, starChip, defaultPatchOf, canBeDefault), LIB_COPY's (default…, noCharacters), SET_COPY's (outfit…); Open original stays", [
+  ["defaultsByItem", "starChip", "defaultPatchOf", "canBeDefault"].filter((k) => k in ModelNs), copyKeys.filter((k) => /^default|^noCharacters$/.test(k)), Object.keys(SET_COPY).filter((k) => /^outfit/.test(k)), LIB_COPY.openOriginal,
+], [[], [], [], "Open original"]);
 check("(j) the page's strings carry no host name", /atlas|openrouter|runpod/i.test(text(pg + det + ph + phDet)), false);
 
 // (l) the search finds a tag, the derived line (past the 60 a display name keeps), every word somewhere; an unrelated word nothing
@@ -532,25 +550,16 @@ const cssOf = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "
 check("(n) no scrollbar-width:thin in library.css and saved.css", ["src/components/library/library.css", "src/components/saved/saved.css"].map((p) => /scrollbar-width\s*:\s*thin/.test(cssOf(p))), [false, false]);
 check("(n) the hairline rules stay where they are (hairline.css: 6 px, the Firefox fallback)", [/html ::-webkit-scrollbar\{width:6px;height:6px\}/.test(cssOf("src/app/hairline.css")), /@supports not selector\(::-webkit-scrollbar\)\{html \*\{scrollbar-width:thin;/.test(cssOf("src/app/hairline.css"))], [true, true]);
 
-// (k) Default for… → PATCH /api/characters {default_outfit_id, id} (fetch stubbed; nothing leaves the machine)
+// (k) LB6 REPIN — Default for… → PATCH /api/characters is retired: nothing in the Library (or the character page's settings) writes
+//     characters.default_outfit_id any more; the column and its readers outside stay (the Studio, the routes, the MCP — dormant)
 {
-  const calls: { url: string; method: string; body: unknown }[] = [];
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    const body = init?.body ? JSON.parse(String(init.body)) : null;
-    calls.push({ url, method: init?.method ?? "GET", body });
-    const c = { id: body?.id, name: "Isabelle", default_outfit_id: body?.default_outfit_id ?? null };
-    return new Response(JSON.stringify({ character: c }), { status: 200, headers: { "Content-Type": "application/json" } });
-  }) as typeof fetch;
-  const set = await writeDefaultFor(roster[1], OUTFIT);
-  const cleared = await writeDefaultFor({ ...roster[1], default_outfit_id: OUTFIT }, OUTFIT);
-  globalThis.fetch = realFetch;
-  check("(k) Default for… sets: one PATCH to /api/characters with the character's id and the picture; the answer becomes the roster's row", [calls[0], set], [
-    { url: "/api/characters", method: "PATCH", body: { default_outfit_id: OUTFIT, id: roster[1].id } },
-    { id: roster[1].id, name: "Isabelle", default_outfit_id: OUTFIT },
-  ]);
-  check("(k) …and the same character again clears it (default_outfit_id null)", [calls.length, calls[1].body, cleared.default_outfit_id], [2, { default_outfit_id: null, id: roster[1].id }, null]);
+  const libSrc = ["LibraryDetail.tsx", "LibraryPage.tsx", "LibraryBody.tsx", "CharacterFolder.tsx", "LibrarySelect.tsx", "libraryModel.ts"].map((f) => readFileSync(new URL(`../src/components/library/${f}`, import.meta.url), "utf8")).join("\n");
+  const setSrc = readFileSync(new URL("../src/components/characters/CharacterSettings.tsx", import.meta.url), "utf8");
+  const code = (x: string) => x.split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*\*)/.test(l)).join("\n");
+  check("(k) LB6: no writer of the default outfit — no updateCharacter / default_outfit_id in the Library's code (comments aside), no writeDefaultFor export; the settings sheet: no default_outfit_id patch, no Library pick, no default-outfit row", [
+    /updateCharacter|default_outfit_id/.test(code(libSrc)), named<unknown>(PageMod, "writeDefaultFor") === undefined,
+    /default_outfit_id|openLibrary|data-testid="default-outfit"/.test(code(setSrc)),
+  ], [false, true, false]);
 }
 
 // ── LB3 → LB5: the characters' folders (her Raw · Clean · her folders), the links' paths, the drop ─────────────────────────────
@@ -562,19 +571,29 @@ const WINDOW_SHAS: [number, string][] = [
 ];
 const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
-// (o) LB5 REPIN of LB3's model — a picture's place in her folders is its link's PATH (her ★ default without a link: her Clean)
+// (o) LB5 REPIN of LB3's model — a picture's place in her folders is its link's PATH (LB6: links only — no ★ default in her Clean)
 {
   const hoodie = byId(items[3].id);
   const room = byId(items[7].id);
   const lab = byId(OUTFIT);
-  check("(o) linkPathOf: the link's path; linked without a path read → raw; her ★ default without a link → clean; else none", [
+  // LB6 REPIN of the fixture: the labelled outfit is LINKED at clean now (it was her ★ default without a link) — wardrobe.ts linkPathOf
+  // itself is untouched (it still reads a default when handed one; the Library never hands it one)
+  check("(o) linkPathOf (wardrobe.ts, unchanged): the link's path; linked without a path read → raw; else none", [
     linkPathOf(hoodie, roster[0]), linkPathOf(hoodie, roster[2]), linkPathOf(room, roster[0]), linkPathOf(lab, roster[0]), linkPathOf(lab, roster[1]),
     linkPathOf({ id: "x", characters: [ELENA] }, roster[0]), linkPathOf(hoodie, { id: "" }),
   ], ["clean/gym girl", "raw", "raw", "clean", null, "raw", null]);
-  check("(o) isLinked (a row) vs inCharacterFolder (deep at a path — her row's Clean holds the style folders; Raw never holds her default)", [
+  // LB6 REPIN: isLinked(the labelled outfit, Elena) → true (it is a Clean link now; was false — her default without a link)
+  check("(o) isLinked (a row) vs inCharacterFolder (deep at a path — her row's Clean holds the style folders)", [
     isLinked(hoodie, roster[0]), isLinked(lab, roster[0]), inCharacterFolder(hoodie, roster[0], "clean"), inCharacterFolder(hoodie, roster[0], "clean/gym girl"), inCharacterFolder(hoodie, roster[0], "raw"),
     inCharacterFolder(lab, roster[0], "clean"), inCharacterFolder(lab, roster[0], "raw"), inCharacterFolder(lab, roster[0]), inCharacterFolder(hoodie, roster[1]),
-  ], [true, false, true, true, false, true, false, true, false]);
+  ], [true, true, true, true, false, true, false, true, false]);
+  // LB6 NEW: a character as the API answers it (it may still carry a default_outfit_id) never puts that picture in her folders
+  const apiElena = { id: ELENA, name: "Elena/Valentine", default_outfit_id: items[0].id };
+  const plain = byId(items[0].id);
+  check("(o) LB6: her folders are her LINKS only — a character carrying a default_outfit_id (the API's shape): that picture is not in her Clean, not in her tree's counts, Where says Pictures; wardrobe.ts linkPathOf would still read it (untouched)", [
+    inCharacterFolder(plain, apiElena), inCharacterFolder(plain, apiElena, "clean"), characterPictures(all, apiElena).map((x) => x.id).includes(plain.id), whereOf(plain, E, [apiElena]),
+    libraryTree(all, rows, [apiElena]).characters[0].count, addToRow([plain], apiElena, "clean"), linkPathOf(plain, apiElena),
+  ], [false, false, false, "Pictures", 2, { on: false, link: true }, "clean"]);
   check("(o) characterPictures: her Clean by default (deep), or any folder of hers", [
     slugs(characterPictures(all, roster[0])), slugs(characterPictures(all, roster[0], "raw")), slugs(characterPictures(all, roster[2], "clean")), characterPictures(all, roster[1]).length,
   ], [["red-cropped-zip-hoodie", "red-zip-set"], ["white-room"], ["red-tee-light-barrel-jeans"], 0]);
@@ -598,22 +617,25 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
     "Elena/Valentine · Clean", "Elena/Valentine · Clean · gym girl", "Elena/Valentine · Raw", "Elena/Valentine · Raw · trip",
     "Isabelle · Clean", "Isabelle · Clean · street", "Isabelle · Raw", "Aria · Clean", "Aria · Raw",
   ], ["clean", "clean/gym girl"]]);
-  check("(o) addToRow at a path: the folder it sits in → ticked (a choice unlinks); another folder of hers → a link there (it MOVES); her ★ default (no link) → Clean ticked, locked; a mixed selection → link them all; nothing asked → no tick", [
+  // LB6 REPIN: no `locked` (every row a toggle); the labelled outfit's Clean row is ticked like any link (was ticked + locked)
+  check("(o) addToRow at a path: the folder it sits in → ticked (a choice unlinks); another folder of hers → a link there (it MOVES); a mixed selection → link them all; nothing asked → no tick", [
     addToRow([hoodie], roster[0], "clean/gym girl"), addToRow([hoodie], roster[0], "clean"), addToRow([hoodie], roster[0], "raw"), addToRow([lab], roster[0], "clean"), addToRow([lab], roster[0], "raw"),
     addToRow([hoodie, room], roster[0], "raw"), addToRow([room], roster[0], "raw"), addToRow([], roster[0], "clean"),
   ], [
-    { on: true, locked: false, link: false }, { on: false, locked: false, link: true }, { on: false, locked: false, link: true }, { on: true, locked: true, link: false }, { on: false, locked: false, link: true },
-    { on: false, locked: false, link: true }, { on: true, locked: false, link: false }, { on: false, locked: false, link: true },
+    { on: true, link: false }, { on: false, link: true }, { on: false, link: true }, { on: true, link: false }, { on: false, link: true },
+    { on: false, link: true }, { on: true, link: false }, { on: false, link: true },
   ]);
-  check("(o) pageManageLive: Add to… with ≥ 1; Remove from <name> in her folder with ≥ 1 LINKED picture (her default alone has no link)", [
-    pageManageLive([], null), pageManageLive([hoodie], roster[0]), pageManageLive([lab], roster[0]), pageManageLive([hoodie], null),
-  ], [{ addTo: false, unlink: false }, { addTo: true, unlink: true }, { addTo: true, unlink: false }, { addTo: true, unlink: false }]);
+  // LB6 REPIN: the set bar's live rule; the labelled outfit (linked now) can be removed from her (was unlink: false — a default alone)
+  check("(o) pageManageLive (the set bar's rule): Add to… with ≥ 1; Remove from <name> in her folder with ≥ 1 LINKED picture; another character's picture none", [
+    pageManageLive([], null), pageManageLive([hoodie], roster[0]), pageManageLive([lab], roster[0]), pageManageLive([hoodie], null), pageManageLive([byId(items[0].id)], roster[0]),
+  ], [{ addTo: false, unlink: false }, { addTo: true, unlink: true }, { addTo: true, unlink: true }, { addTo: true, unlink: false }, { addTo: true, unlink: false }]);
   check("(o) the LB3 strings that stay", [
     LIB_COPY.characters, LIB_COPY.addTo, LIB_COPY.removeFrom("Anna Lush"), LIB_COPY.dropTo("Pictures"), LIB_COPY.picturesOnly, LIB_COPY.linksNotSetUp === LINKS_NOT_SET_UP,
-    LIB_COPY.linkedTo(1, "Aria · Clean"), LIB_COPY.linkedTo(3, "Aria"), LIB_COPY.unlinkedFrom(1, "Aria"), LIB_COPY.unlinkedFrom(2, "Aria"), LIB_COPY.defaultStays("Aria"),
+    LIB_COPY.linkedTo(1, "Aria · Clean"), LIB_COPY.linkedTo(3, "Aria"), LIB_COPY.unlinkedFrom(1, "Aria"), LIB_COPY.unlinkedFrom(2, "Aria"), "defaultStays" in LIB_COPY, "defaultHere" in LIB_COPY,
   ], [
+    // LB6 REPIN: defaultStays / defaultHere (the locked row's words) are gone
     "Characters", "Add to…", "Remove from Anna Lush", "Drop to upload to Pictures", "Pictures only.", true,
-    "Added to Aria · Clean", "3 pictures added to Aria", "Removed from Aria", "2 pictures removed from Aria", "The default outfit of Aria stays in her Clean — Default for… changes it",
+    "Added to Aria · Clean", "3 pictures added to Aria", "Removed from Aria", "2 pictures removed from Aria", false, false,
   ]);
 }
 
@@ -626,11 +648,12 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
     /\.lib-tgrp ~ \.lib-frow\[data-folder=""\]\{margin-top:10px\}/.test(cssOf("src/components/library/library.css")),
   ], [["8", "26", "44", "26", "44", "8"], true, true]);
   const ef = page(qsOf(E));
-  check("(p) her row open (?folder=character:<Elena>): her row lit, the crumb Library / Elena/Valentine (Library goes up), the heading + count, her Clean (the style folder's picture + her ★ default), \"to Elena/Valentine\", no chips", [
+  // LB6 REPIN: her Clean = the style folder's picture + the labelled outfit's Clean LINK (was her ★ default); no ★ chip (was 1)
+  check("(p) her row open (?folder=character:<Elena>): her row lit, the crumb Library / Elena/Valentine (Library goes up), the heading + count, her Clean (the style folder's picture + her Clean link), \"to Elena/Valentine\", no chips, no ★", [
     count(ef, `class="lib-frow on" style="padding-left:8px" aria-current="true" data-folder="${E}"`),
     /<button type="button" class="t up">Library<\/button><span class="c"><span class="sl">\/<\/span><span class="h">Elena\/Valentine<\/span><\/span><\/nav>/.test(ef),
-    count(ef, '<span class="h">Elena/Valentine</span><span class="c tnum">2 pictures</span>'), gridIds(ef), count(ef, '<span class="star">★ Elena/Valentine</span>'), count(ef, ">to Elena/Valentine<"), count(ef, "lib-chips"),
-  ], [1, true, 1, [items[3].id, OUTFIT], 1, 1, 0]);
+    count(ef, '<span class="h">Elena/Valentine</span><span class="c tnum">2 pictures</span>'), gridIds(ef), count(ef, "★"), count(ef, ">to Elena/Valentine<"), count(ef, "lib-chips"),
+  ], [1, true, 1, [items[3].id, OUTFIT], 0, 1, 0]);
   const egg = page(qsOf(`${E}/clean/gym girl`));
   check("(p) a style folder open: its row lit, the crumb Library / Elena/Valentine / Clean / gym girl (the last in ink), the heading gym girl, its one picture, \"to Elena/Valentine / Clean / gym girl\"", [
     count(egg, `class="lib-frow on" style="padding-left:44px" aria-current="true" data-folder="${E}/clean/gym girl"`),
@@ -638,7 +661,7 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
     count(egg, '<span class="h">gym girl</span><span class="c tnum">1 picture</span>'), gridIds(egg), count(egg, ">to Elena/Valentine / Clean / gym girl<"),
   ], [1, true, 1, [items[3].id], 1]);
   const raw = page(qsOf(`${E}/raw`));
-  check("(p) her Raw: the room (linked raw), NOT her ★ default (Daniel: raw is never her default's place)", [gridIds(raw), count(raw, '<span class="h">Raw</span><span class="c tnum">1 picture</span>')], [[items[7].id], 1]);
+  check("(p) her Raw: the room (linked raw) only — the Clean links stay in her Clean", [gridIds(raw), count(raw, '<span class="h">Raw</span><span class="c tnum">1 picture</span>')], [[items[7].id], 1]);
   const isa = page(qsOf(`${I}/clean/street`));
   check("(p) an empty folder of hers: \"Nothing here yet.\" (not the empty-folder line), the Upload tile there", [count(isa, "Nothing here yet."), count(isa, "Nothing in this folder yet."), gridIds(isa).length, count(isa, ">to Isabelle / Clean / street<")], [1, 0, 0, 1]);
   const efq = page(qsOf(E, "&q=hoodie"));
@@ -650,8 +673,9 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   ], [1, 1]);
   check("(p) the desktop page's tiles drag (one per picture); the window's never; the phone page's never", [count(pg, 'draggable="true"'), gridIds(pg).length, count(html, 'draggable="true"'), count(ph, 'draggable="true"')], [11, 11, 0, 0]);
   const bodySrc = readFileSync(new URL("../src/components/library/LibraryBody.tsx", import.meta.url), "utf8");
+  // LB6 REPIN of the wiring: the ids read first, then the link at ITS path — and a dropped selection (Select mode) leaves the mode
   check("(p) the drop target: ANY of her folder rows (dropOn by f.character — her row, Raw, Clean, a folder of hers) links / moves the dragged pictures to ITS path (her row → clean); \"text/x-wardrobe-items\", never Files", [
-    /void linkIds\(raw \? raw\.split\("\\n"\)\.filter\(Boolean\) : dragIds\.current, c, true, f\.link \?\? "clean"\);/.test(bodySrc), /const c = f\.character \? roster\.find\(\(x\) => x\.id === f\.character\) : undefined;/.test(bodySrc),
+    /const ids = raw \? raw\.split\("\\n"\)\.filter\(Boolean\) : dragIds\.current;[\s\S]{0,300}void linkIds\(ids, c, true, f\.link \?\? "clean"\)/.test(bodySrc), /const c = f\.character \? roster\.find\(\(x\) => x\.id === f\.character\) : undefined;/.test(bodySrc),
     BodyMod.LIB_DRAG_TYPE, BodyMod.LIB_DRAG_TYPE.includes("Files"),
   ], [true, true, "text/x-wardrobe-items", false]);
 }
@@ -661,23 +685,28 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   const menuRows = (x: string, label: string) =>
     [...between(x, `role="menu" aria-label="${label}">`, "</div>").matchAll(/<button type="button" role="menuitemcheckbox" aria-checked="(true|false)" class="row( on)?"( disabled="")? title="[^"]*" data-character="([^"]+)" data-path="([^"]+)">([\s\S]*?)<\/button>/g)]
       .map((m) => `${m[1] === "true" ? "*" : ""}${m[3] ? "!" : ""}${m[4] === ELENA ? "E" : m[4] === ISABELLE ? "I" : "A"}:${m[5]}|${text(m[6])}`);
-  const hoodieAdd = page(qsOf(E), { open: items[3].id, menu: "add" });
-  check("(q) the detail's Add to…: every character's folders, a tick on the one it sits in for each (Elena · gym girl, Aria · Raw) — another row moves it there, the ticked one unlinks", [
+  // LB6 REPIN: Add to… is the PHONE's (the sheet — no drag there); the desktop detail has none even when asked open (was 1 + the menu)
+  const hoodieAdd = page(qsOf(E), { phone: true, open: items[3].id, menu: "add" });
+  const deskAdd = page(qsOf(E), { open: items[3].id, menu: "add" });
+  check("(q) the desktop detail: no Add to… (the button nor its menu, even asked open — LB6: the desktop drags a tile onto her rows)", [count(deskAdd, "data-add-to"), count(deskAdd, 'aria-label="Add to…"')], [0, 0]);
+  check("(q) the phone detail's Add to…: every character's folders, a tick on the one it sits in for each (Elena · gym girl, Aria · Raw) — another row moves it there, the ticked one unlinks", [
     count(hoodieAdd, 'aria-expanded="true" data-add-to="">Add to…'), menuRows(hoodieAdd, "Add to…"),
   ], [1, [
     "E:clean|Elena/Valentine · Clean", "*E:clean/gym girl|Elena/Valentine · Clean · gym girl", "E:raw|Elena/Valentine · Raw", "E:raw/trip|Elena/Valentine · Raw · trip",
     "I:clean|Isabelle · Clean", "I:clean/street|Isabelle · Clean · street", "I:raw|Isabelle · Raw", "A:clean|Aria · Clean", "*A:raw|Aria · Raw",
   ]]);
-  const defAdd = page(qsOf(E), { open: OUTFIT, menu: "add" });
-  check("(q) her ★ default (no link): Elena · Clean ticked but locked (\"Default outfit\" — not a toggle); Remove from <name> off, its title says why", [
-    menuRows(defAdd, "Add to…")[0], count(defAdd, '<span class="x">Default outfit</span>'),
-    count(defAdd, 'disabled="" title="The default outfit of Elena/Valentine stays in her Clean — Default for… changes it" data-unlink="">Remove from Elena/Valentine</button>'),
-  ], ["*!E:clean|Elena/Valentine · CleanDefault outfit", 1, 1]);
+  // LB6 REPIN: no locked row any more — the labelled outfit (a Clean link) is ticked like any link and toggles; Remove from <name> live
+  const defAdd = page(qsOf(E), { phone: true, open: OUTFIT, menu: "add" });
+  check("(q) LB6: no locked row — a Clean link's row is ticked and toggles (no \"Default outfit\" mark, nothing disabled); Remove from <name> live", [
+    menuRows(defAdd, "Add to…")[0], count(defAdd, "Default outfit"), count(between(defAdd, 'role="menu" aria-label="Add to…">', "</div>"), 'disabled=""'),
+    count(page(qsOf(E), { open: OUTFIT }), '<button type="button" class="lib-act" style="opacity:1" data-unlink="">Remove from Elena/Valentine</button>'),
+  ], ["*E:clean|Elena/Valentine · Clean", 0, 0, 1]);
   const hoodieOpen = page(qsOf(E), { open: items[3].id });
-  check("(q) in her folder: the Where row her path, Move to (her folders), \"Remove from Elena/Valentine\" (live: linked) in place of Remove; Default for… stays", [
+  // LB6 REPIN: Default for… is gone (was 1)
+  check("(q) in her folder: the Where row her path, Move to (her folders), \"Remove from Elena/Valentine\" (live: linked) in place of Remove; no Default for… (LB6)", [
     rowsOf(hoodieOpen).find((r) => r[0] === "where"), count(hoodieOpen, 'data-move-to="">Move to'), count(hoodieOpen, '<button type="button" class="lib-act" style="opacity:1" data-unlink="">Remove from Elena/Valentine</button>'),
     count(hoodieOpen, ">Remove<"), count(hoodieOpen, ">Default for…<"),
-  ], [["where", "Where", "Elena/Valentine / Clean / gym girl"], 1, 1, 0, 1]);
+  ], [["where", "Where", "Elena/Valentine / Clean / gym girl"], 1, 1, 0, 0]);
   const moveOpen = page(qsOf(E), { open: items[3].id, menu: "move" });
   check("(q) the detail's Move to in her folder: HER folders only, short words (Clean · gym girl), the tick on where it sits", [menuRows(moveOpen, "Move to")], [[
     "E:clean|Clean", "*E:clean/gym girl|Clean · gym girl", "E:raw|Raw", "E:raw/trip|Raw · trip",
@@ -688,9 +717,11 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
     [...between(kindOpen, 'role="menu" aria-label="Tag as">', "</div>").matchAll(/role="menuitemradio" aria-checked="(true|false)" class="row( on)?" data-kind="([a-z]+)">[\s\S]*?<span class="n">([^<]+)<\/span>/g)].map((m) => `${m[1] === "true" ? "*" : ""}${m[3]}:${m[4]}`),
   ], [1, ["*outfit:Clothing", "background:Backgrounds", "misc:Misc"]]);
   const evOpen = page("", { open: items[3].id });
-  check("(q) in Pictures: Remove (the row) as before, no Remove from, no Move to; Add to… on a background too (any picture links); a Misc reference reads Misc", [
-    count(evOpen, ">Remove<"), count(evOpen, "Remove from"), count(evOpen, ">Move to<"), count(page("", { open: items[7].id }), 'data-add-to="">Add to…'), count(page("", { open: items[9].id }), 'data-kind-chip="misc">Misc'),
-  ], [1, 0, 0, 1, 1]);
+  // LB6 REPIN: Add to… on a background — the phone's (any picture links there); the desktop's none
+  check("(q) in Pictures: Remove (the row) as before, no Remove from, no Move to; Add to… on a background too on the phone (any picture links), none on the desktop; a Misc reference reads Misc", [
+    count(evOpen, ">Remove<"), count(evOpen, "Remove from"), count(evOpen, ">Move to<"), count(page("", { phone: true, open: items[7].id }), 'data-add-to="">Add to…'), count(page("", { open: items[7].id }), "data-add-to"),
+    count(page("", { open: items[9].id }), 'data-kind-chip="misc">Misc'),
+  ], [1, 0, 0, 1, 0, 1]);
   check("(q) the phone sheet draws the same Add to… (inline) and Remove from <name>", [
     menuRows(page(qsOf(E), { phone: true, open: items[3].id, menu: "add" }), "Add to…").length, count(page(qsOf(E), { phone: true, open: items[3].id }), ">Remove from Elena/Valentine<"),
   ], [9, 1]);
@@ -711,33 +742,35 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   ], [1, "Added by", true]);
 }
 
-// (r) LB5 REPIN — Manage: Tag as (Pictures) / Move to (her folders) · Add to… · Remove / Remove from <name>
+// (r) LB6 REPIN — Manage is GONE: Select mode's set bar carries its verbs (start.sel enters the mode — was start.manage + sel). The bar
+//     at the right end of header row 1 (LibrarySelect LibSetBar): the selection pill · the tools pill (Rename · Tag as / Move to ·
+//     Remove / Remove from <name>, icon buttons, the tooltip = the full words with the count) · Done; Add to… is the phone's only
 {
   const two = [items[3].id, items[7].id];
-  const h2Of = (x: string) => between(x, '<div class="tr-h2 libp-h2">', '<nav class="lib-tree');
-  const m = page(qsOf(`${E}/raw`), { start: { manage: true, sel: [items[7].id], menu: "add" } });
-  check("(r) Manage in her Raw: 1 selected · Rename · Move to (her folders) · Add to… (open) · Remove from Elena/Valentine (live) — no Remove, no Tag as", [
-    count(h2Of(m), ">1 selected<"), count(h2Of(m), 'data-move-to="">Move to'), count(h2Of(m), 'aria-expanded="true" data-add-to="">Add to…'),
-    count(h2Of(m), '<span class="lw">Remove from Elena/Valentine</span>'), count(h2Of(m), ">Remove<"), count(h2Of(m), "Tag as"),
-  ], [1, 1, 1, 1, 0, 0]);
-  const mm = page(qsOf(E), { start: { manage: true, sel: two, menu: "move" } });
-  check("(r) Manage's Move to in her folder: her folders (short words) — ticked only where EVERY selected picture sits (none here: the hoodie is in gym girl, the room in Raw)", [
+  const barOf = (x: string) => between(x, '<div class="libp-selbar">', '<div class="tr-h2 libp-h2">');
+  const tools = (x: string) => [...between(x, 'data-tools="true">', '</div>').matchAll(/<button type="button" class="(?:ib|sec)" aria-label="([^"]+)" title="[^"]+" aria-disabled="(true|false)"(?: aria-haspopup="menu" aria-expanded="(true|false)")? (data-[a-z-]+)=""/g)].map((m) => `${m[2] === "true" ? "-" : ""}${m[3] === "true" ? "^" : ""}${m[4]}|${m[1]}`);
+  const m = page(qsOf(`${E}/raw`), { start: { sel: [items[7].id], menu: "move" } });
+  check("(r) Select mode in her Raw: the bar — Rename (one) · Move to (her folders, open) · Remove from Elena/Valentine (live: linked) — no Remove, no Tag as, no Add to… (the desktop); no Manage line in row 2", [
+    tools(m), count(barOf(m), 'role="menu" aria-label="Move to"'), count(m, "data-tag-as"), count(m, "data-add-to"), count(m, "data-set-remove"), count(between(m, '<div class="tr-h2 libp-h2">', "</div>"), "selected"),
+  ], [["data-set-rename|Rename", "^data-move-to|Move 1 picture to", "data-unlink|Remove 1 picture from Elena/Valentine"], 1, 0, 0, 0, 0]);
+  const mm = page(qsOf(E), { start: { sel: two, menu: "move" } });
+  check("(r) the bar's Move to in her folder: her folders (short words) — ticked only where EVERY selected picture sits (none here: the hoodie is in gym girl, the room in Raw)", [
     [...between(mm, 'role="menu" aria-label="Move to">', "</div>").matchAll(/aria-checked="(true|false)"[^>]*data-path="([^"]+)"/g)].map((x) => `${x[1] === "true" ? "*" : ""}${x[2]}`),
   ], [["clean", "clean/gym girl", "raw", "raw/trip"]]);
-  const ev = page("", { start: { manage: true, sel: [items[0].id, items[1].id], menu: "tag" } });
-  check("(r) Manage in Pictures: Rename (off at 2) · Tag as (open — Clothing ticked: both are clothing) · Add to… · Remove; no Move to, no Remove from", [
-    /<button type="button" class="lib-act" style="opacity:0.35" disabled="">Rename<\/button>/.test(h2Of(ev)), count(h2Of(ev), 'aria-expanded="true" data-tag-as="">Tag as'),
-    [...between(ev, 'role="menu" aria-label="Tag as">', "</div>").matchAll(/aria-checked="(true|false)"[^>]*data-kind="([a-z]+)"/g)].map((x) => `${x[1] === "true" ? "*" : ""}${x[2]}`),
-    count(h2Of(ev), 'data-add-to="">Add to…'), count(h2Of(ev), ">Remove<"), count(h2Of(ev), ">Move to<"), count(h2Of(ev), "Remove from"),
-  ], [true, 1, ["*outfit", "background", "misc"], 1, 1, 0, 0]);
-  check("(r) a mixed selection's Tag as has no tick; nothing selected → Tag as and Add to… off", [
-    [...between(page("", { start: { manage: true, sel: [items[0].id, items[7].id], menu: "tag" } }), 'aria-label="Tag as">', "</div>").matchAll(/aria-checked="true"/g)].length,
-    count(page("", { start: { manage: true } }), 'style="opacity:0.35" disabled="" aria-expanded="false" data-tag-as=""'), count(page("", { start: { manage: true } }), 'style="opacity:0.35" disabled="" aria-expanded="false" data-add-to=""'),
-  ], [0, 1, 1]);
-  const phm = page(qsOf(E), { phone: true, start: { manage: true, sel: two } });
-  check("(r) the phone's Manage bar in her folder: Rename · Move to · Add to… · Remove from <name> (ellipsized) · Done", [
-    count(phm, '<div class="lib-bar libp-bar">'), count(between(phm, '<div class="lib-bar libp-bar">', ">Done<"), 'class="lib-act'), count(phm, '<span class="lw">Remove from Elena/Valentine</span>'),
-  ], [1, 4, 1]);
+  const ev = page("", { start: { sel: [items[0].id, items[1].id], menu: "tag" } });
+  check("(r) Select mode in Pictures: Rename (off at 2) · Tag as (open — Clothing ticked: both are clothing) · Remove 2 pictures; no Move to, no Remove from, no Add to… (the desktop)", [
+    tools(ev), [...between(ev, 'role="menu" aria-label="Tag as">', "</div>").matchAll(/aria-checked="(true|false)"[^>]*data-kind="([a-z]+)"/g)].map((x) => `${x[1] === "true" ? "*" : ""}${x[2]}`),
+    count(ev, "data-move-to"), count(ev, "data-unlink"), count(ev, "data-add-to"),
+  ], [["-data-set-rename|Rename", "^data-tag-as|Tag 2 pictures as", "data-set-remove|Remove 2 pictures"], ["*outfit", "background", "misc"], 0, 0, 0]);
+  check("(r) a mixed selection's Tag as has no tick; desktop `menu: \"add\"` draws nothing (Add to… is the phone's)", [
+    [...between(page("", { start: { sel: [items[0].id, items[7].id], menu: "tag" } }), 'aria-label="Tag as">', "</div>").matchAll(/aria-checked="true"/g)].length,
+    count(page("", { start: { sel: [items[0].id], menu: "add" } }), 'role="menu"'),
+  ], [0, 0]);
+  const phm = page(qsOf(E), { phone: true, start: { sel: two } });
+  check("(r) the phone's bar in her folder (PhoneSelBarFrame): Clear · Rename (off at 2) · Move to · Add to… · Remove from Elena/Valentine (the two linked)", [
+    count(phm, '<div class="hl-abar tr-abar" role="toolbar" aria-label="Select" data-sel-bar="true">'), /<button type="button" class="clr" aria-disabled="false" data-clear="true">Clear<\/button>/.test(phm),
+    [...between(phm, 'data-sel-bar="true">', '</div>').matchAll(/<button type="button" class="sec" aria-label="([^"]+)"[^>]*?aria-disabled="(true|false)"/g)].map((x) => `${x[2] === "true" ? "-" : ""}${x[1]}`),
+  ], [1, true, ["-Rename", "Move 2 pictures to", "Add to…", "Remove 2 pictures from Elena/Valentine"]]);
   check("(r) toRetag: only the pictures whose kind differs are PATCHed (Tag as Clothing on two outfits + a room → the room)", [toRetag([byId(items[0].id), byId(items[1].id), byId(items[7].id)], "outfit"), toRetag([byId(items[7].id)], "background")], [[items[7].id], []]);
 }
 
@@ -767,8 +800,9 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
     btnsOf(phe, '<nav class="lib-fbtns" aria-label="Folders">'), row2(phe),
   ], [["*Elena/Valentine:2", "Isabelle", "Aria:1", "Pictures:11"], ["Raw:1", "Raw/trip", "*Clean:2", "Clean/gym girl:1"]]);
   const subOf = (x: string) => between(x, '<div class="lib-sub libp-psubl">', "</div>");
-  check("(t) her Clean / Raw on the phone: \"New folder\" in place of the count (before Upload · Manage); a style folder with pictures: the count; an EMPTY one: Delete folder", [
-    /^<div class="lib-sub libp-psubl"><span class="h">Elena\/Valentine<\/span><span class="sp"><\/span><button type="button" class="lib-btn" data-folder-new="">[\s\S]*?New folder<\/button><button type="button" class="lib-btn">[\s\S]*?Upload<\/button><button type="button" class="lib-btn" aria-pressed="false">Manage<\/button><\/div>$/.test(subOf(phe)),
+  // LB6 REPIN: Upload closes the line (Manage is gone)
+  check("(t) her Clean / Raw on the phone: \"New folder\" in place of the count (before Upload — no Manage, LB6); a style folder with pictures: the count; an EMPTY one: Delete folder", [
+    /^<div class="lib-sub libp-psubl"><span class="h">Elena\/Valentine<\/span><span class="sp"><\/span><button type="button" class="lib-btn" data-folder-new="">[\s\S]*?New folder<\/button><button type="button" class="lib-btn">[\s\S]*?Upload<\/button><\/div>$/.test(subOf(phe)),
     count(page(qsOf(`${E}/raw`), { phone: true }), 'data-folder-new=""'), count(subOf(page(qsOf(`${E}/clean/gym girl`), { phone: true })), '<span class="c tnum">1 picture</span>'),
     /<span class="h">trip<\/span><span class="sp"><\/span><button type="button" class="lib-btn" data-folder-delete="">Delete folder<\/button>/.test(subOf(page(qsOf(`${E}/raw/trip`), { phone: true }))),
   ], [true, 1, 1, true]);
@@ -962,6 +996,137 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   const winSrc = readFileSync(new URL("../src/components/library/Library.tsx", import.meta.url), "utf8");
   const pageSrc = readFileSync(new URL("../src/components/library/LibraryPage.tsx", import.meta.url), "utf8");
   check("(v) the page asks for its own parts (`page: true`), the window does not; no `characterFolders` option left (only the history in the comments)", [/page: true,/.test(pageSrc), /page: true/.test(winSrc), /characterFolders: true/.test(pageSrc + winSrc)], [true, false, false]);
+}
+
+// ── LB6 (2026-11-06): the two cuts (no Add to… on the desktop, no default outfit) and Trending's Select mode ───────────────────────
+const TrModel = await import("@/components/trending/trendingModel");
+const TR = named<{ select: string; selectAll: (n: number) => string; selectDone: string }>(TrModel, "TR_COPY");
+const actsOf = (x: string) => [...between(x, '<div class="acts">', '</div></div>').matchAll(/class="lib-act[^"]*"[^>]*>([\s\S]*?)<\/(?:button|a)>/g)].map((m) => text(m[1]).trim());
+
+// (A) NEW — the cuts: the desktop detail has no Add to… / Default for… and keeps LB5's order; the phone's keeps Add to…; no ★ anywhere
+{
+  const det6 = page("", { open: OUTFIT });
+  const her6 = page(qsOf(E), { open: items[3].id });
+  check("(A) the desktop detail (Pictures): no Add to…, no Default for…, no \"Default for\" row; the rows Name · Where · Description · the labels · Tags (LB5's order, kept); the actions Open original · Rename · Remove", [
+    count(det6, "data-add-to"), count(det6, "Default for"), count(det6, 'data-row="default"'), rowsOf(det6).map((r) => r[0]), actsOf(det6),
+  ], [0, 0, 0, ["name", "where", "description", "category", "garments", "footwear", "colors", "vibe", "settings", "set", "quality", "tags"], ["Open original", "Rename", "Remove"]]);
+  check("(A) the desktop detail in her folder: Open original · Rename · Move to · Remove from <name> — no Add to…", [actsOf(her6), count(her6, "data-add-to")], [["Open original", "Rename", "Move to", "Remove from Elena/Valentine"], 0]);
+  check("(A) the phone detail keeps Add to… (Pictures and her folder — no drag on the phone), never Default for…", [
+    count(page("", { phone: true, open: OUTFIT }), 'data-add-to="">Add to…'), count(page(qsOf(E), { phone: true, open: items[3].id }), 'data-add-to="">Add to…'), count(page("", { phone: true, open: OUTFIT }), "Default for"),
+  ], [1, 1, 0]);
+  check("(A) no ★ anywhere: the page (desktop, phone, her folder, a detail), the window", [[pg, ph, page(qsOf(E)), det6, html, winPhone].map((x) => count(x, "★") + count(x, 'class="star"'))], [[0, 0, 0, 0, 0, 0]]);
+  check("(A) the Remove confirm no longer speaks of a default outfit (SR6 — the line it explained is gone)", [LIB_COPY.removeBody(1), LIB_COPY.removeBody(3)], [
+    "It leaves the Library. The file stays in storage: videos and runs made with it keep it.", "They leave the Library. The files stay in storage: videos and runs made with them keep them.",
+  ]);
+}
+
+// (B) NEW — outside the mode: every desktop page tile carries the hover box (Trending's checkbox, the click target — no Select button);
+//     the phone's none (the hold); the window none (one click picks; it keeps its Manage); the page has no Manage and no bar
+{
+  const box = '<span class="box hov" aria-hidden="true" data-pickbox="" title="Select"></span>';
+  check("(B) the hover box on every desktop page tile (11) — inside the tile's button, after the picture; none on the phone page; none in the window (its tiles as before)", [
+    count(pg, box), /<button type="button" class="lib-tile" title="[^"]+" data-id="[^"]+" draggable="true"><span class="pic"><img [^>]+\/><span class="box hov" aria-hidden="true" data-pickbox="" title="Select"><\/span><\/span><span class="cap">/.test(pg),
+    count(ph, "box hov"), count(html, "box hov"), count(winPhone, "box hov"), count(none, "data-pickbox"),
+  ], [11, true, 0, 0, 0, 0]);
+  check("(B) no Manage on the page (desktop, phone, her folder) and no set bar outside the mode; the window keeps Manage", [
+    [pg, ph, page(qsOf(E)), page(qsOf(E), { phone: true })].map((x) => count(x, ">Manage<") + count(x, "data-setbar") + count(x, "data-sel-bar") + count(x, "data-sel-summary") + count(x, 'data-select="on"')), count(html, ">Manage<"), count(winPhone, ">Manage<"),
+  ], [[0, 0, 0, 0], 1, 1]);
+}
+
+// (C) NEW — the mode in Pictures (start.sel: two outfits): the bar at the right end of header row 1, after Upload; every tile a toggle
+//     with its box (the two ticked); row 2 = the heading · the count; no hover box in the mode
+{
+  const sel2 = page("", { start: { sel: [items[0].id, items[1].id] } });
+  const h1 = between(sel2, '<div class="tr-h1">', '<div class="tr-h2 libp-h2">');
+  check("(C) the mode: data-select on the root; the bar inside header row 1 after Upload (Upload stays); the pill — Select all 11 · \"2 selected\" · Clear the selection; Done (Leave Select mode)", [
+    count(sel2, 'class="libp-root" data-testid="library-page" data-select="on"'), h1.indexOf(">Upload<") > 0 && h1.indexOf(">Upload<") < h1.indexOf('<div class="libp-selbar">'),
+    /<button type="button" class="ib sq" aria-label="Select all 11" title="Select all 11" aria-disabled="false" data-select-all="true">/.test(h1), /<span class="n" title="2 pictures" data-sel-line="true">2 selected<\/span>/.test(h1),
+    /<button type="button" class="ib sq x" aria-label="Clear the selection" title="Clear the selection" data-clear="true">/.test(h1), /<button type="button" class="tr-quiet" title="Leave Select mode" data-select-done="true">Done<\/button>/.test(h1),
+    count(h1, 'class="tr-pill"'), TR.selectAll(11), TR.selectDone,
+  ], [1, true, true, true, true, true, 2, "Select all 11", "Done"]);
+  check("(C) the grid in the mode: every tile a toggle (lib-tile manage, aria-pressed), the two picked ticked, the box on every tile (no hover box), still draggable on the desktop (the selection drags)", [
+    count(sel2, 'class="lib-tile manage'), count(sel2, 'class="lib-tile manage on" aria-pressed="true"'), count(sel2, '<span class="box">'), count(sel2, "box hov"), count(sel2, 'draggable="true"'),
+  ], [11, 2, 11, 0, 11]);
+  check("(C) row 2 keeps the heading · the count (no \"{n} selected\" line there — the bar says it)", [between(sel2, '<div class="tr-h2 libp-h2">', "</div>")], ['<div class="tr-h2 libp-h2"><span class="h">Pictures</span><span class="c tnum">11 pictures</span><span class="sp"></span></div>']);
+  const hid = page("kind=background", { start: { sel: [items[0].id, items[1].id, items[7].id] } });
+  check("(C) a chip hides some of the set: \"3 selected · 2 hidden\" (Trending's words), Select all {the view's}", [/data-sel-line="true">3 selected · 2 hidden</.test(hid), /aria-label="Select all 1"/.test(hid)], [true, true]);
+}
+
+// (D) NEW — the mode in her folder: Move to (her folders) · Remove from <name> counting the LINKED ones; a picture of Pictures picked
+//     too reads hidden
+{
+  const mix = page(qsOf(`${E}/raw`), { start: { sel: [items[7].id, items[0].id] } });
+  check("(D) her Raw with a linked picture + one from Pictures: \"2 selected · 1 hidden\"; Move 2 pictures to; Remove 1 picture from Elena/Valentine (only the linked one unlinks)", [
+    /data-sel-line="true">2 selected · 1 hidden</.test(mix), count(mix, 'aria-label="Move 2 pictures to"'), count(mix, 'aria-label="Remove 1 picture from Elena/Valentine"'), count(mix, "data-tag-as"),
+  ], [true, 1, 1, 0]);
+}
+
+// (E) NEW — the bar's menus hang under it (inside .libp-selbar): Tag as (Pictures), Move to (her folder); one at a time
+{
+  const tagOpen = page("", { start: { sel: [items[0].id], menu: "tag" } });
+  check("(E) the menus sit in the bar's wrapper (after the pills), the scrim first; the button says it is expanded", [
+    /<div class="libp-selbar"><div class="tr-acts" data-setbar="true">[\s\S]*?<\/div><button type="button" class="lib-menu-scrim" aria-label="Close"><\/button><div class="lib-menu hl-pop libp-amenu libp-kmenu" role="menu" aria-label="Tag as">/.test(tagOpen),
+    /aria-expanded="true" data-tag-as=""/.test(tagOpen), count(page(qsOf(E), { start: { sel: [items[3].id], menu: "move" } }), '<div class="lib-menu hl-pop libp-amenu" role="menu" aria-label="Move to">'),
+    count(page("", { start: { menu: "tag" } }), 'role="menu"'),
+  ], [true, true, 1, 0]);
+}
+
+// (F) NEW — the phone's mode: the summary line (PhoneSelSummaryFrame) in place of the sub-header line, the bottom bar (PhoneSelBarFrame:
+//     Clear · Rename · Tag as · Add to… · Remove), the open menu above it; the tiles toggle (no hover box)
+{
+  const p2 = page("", { phone: true, start: { sel: [items[0].id, items[1].id] } });
+  check("(F) the phone in the mode: the root .sel + data-select; the summary — \"2 selected\" · Select all 11 · Done; no sub-header line; the bar Clear · Rename (off) · Tag 2 pictures as · Add to… · Remove 2 pictures", [
+    count(p2, 'class="libp-root phone sel" data-testid="library-page" data-select="on"'),
+    /<div class="tr-count sel" data-sel-summary="true"><span class="l" data-sel-line="true">2 selected<\/span><button type="button" class="all" aria-disabled="false" data-select-all="true">Select all 11<\/button><button type="button" class="all done" data-select-done="true">Done<\/button><\/div>/.test(p2),
+    count(p2, "libp-psubl"), [...between(p2, 'data-sel-bar="true">', "</div>").matchAll(/<button type="button" class="(clr|sec)"(?: aria-label="([^"]+)")?[^>]*?aria-disabled="(true|false)"/g)].map((x) => `${x[3] === "true" ? "-" : ""}${x[2] ?? x[1]}`),
+    count(p2, 'class="lib-tile manage'), count(p2, "box hov"),
+  ], [1, true, 0, ["clr", "-Rename", "Tag 2 pictures as", "Add to…", "Remove 2 pictures"], 11, 0]);
+  const pAdd = page("", { phone: true, start: { sel: [items[0].id], menu: "add" } });
+  check("(F) the phone's Add to… opens every character's folders inside the bar (above it — library.css)", [
+    /data-sel-bar="true">[\s\S]*<div class="lib-menu hl-pop libp-amenu" role="menu" aria-label="Add to…">/.test(pAdd), [...between(pAdd, 'aria-label="Add to…">', "</div>").matchAll(/data-path=/g)].length,
+    /\.libp-root\.phone \.tr-abar \.lib-menu\{left:16px;right:16px;top:auto;bottom:88px;/.test(cssOf("src/components/library/library.css")),
+  ], [true, 9, true]);
+}
+
+// (G) NEW — the model: the set's numbers, Select all, the words (Trending's where they are Trending's)
+{
+  const a = byId(items[0].id), b = byId(items[1].id), c = byId(items[7].id);
+  check("(G) selectSetOf: n · hidden (picked, not in the view) · allN (the view); selectAllOf: the view joins, the hidden stay", [
+    selectSetOf(new Set([a.id, b.id, c.id]), [a, b]), selectSetOf(new Set(), [a]), [...selectAllOf(new Set([c.id]), [a, b])],
+  ], [{ n: 3, hidden: 1, allN: 2 }, { n: 0, hidden: 0, allN: 1 }, [c.id, a.id, b.id]]);
+  check("(G) the words: the hover box's = Trending's \"Select\"; the verbs' tooltips (the full words with the count)", [
+    LIB_COPY.select, LIB_COPY.select === TR.select, LIB_COPY.tagAsN(1), LIB_COPY.tagAsN(1240), LIB_COPY.moveToN(2), LIB_COPY.removeN(1), LIB_COPY.removeN(3), LIB_COPY.removeFromN(2, "Anna Lush"),
+  ], ["Select", true, "Tag 1 picture as", "Tag 1,240 pictures as", "Move 2 pictures to", "Remove 1 picture", "Remove 3 pictures", "Remove 2 pictures from Anna Lush"]);
+}
+
+// (H) NEW — the wiring (what a static render cannot click: the walk and the harness drive it)
+{
+  const bodySrc = readFileSync(new URL("../src/components/library/LibraryBody.tsx", import.meta.url), "utf8");
+  const pageSrc = readFileSync(new URL("../src/components/library/LibraryPage.tsx", import.meta.url), "utf8");
+  const winSrc = readFileSync(new URL("../src/components/library/Library.tsx", import.meta.url), "utf8");
+  const herSrc = readFileSync(new URL("../src/components/library/CharacterFolder.tsx", import.meta.url), "utf8");
+  const selSrc = readFileSync(new URL("../src/components/library/LibrarySelect.tsx", import.meta.url), "utf8");
+  const css = cssOf("src/components/library/library.css");
+  check("(H) the tile: the hover box's click enters the mode, any other click opens; Space enters; the hold on the PHONE only (in the mode a toggle), no paint", [
+    /\(e\.target as Element\)\.closest\?\.\("\[data-pickbox\]"\) \? onEnter\(\) : onOpen\(\)/.test(bodySrc), /if \(e\.key === " "\) \{\s*e\.preventDefault\(\);\s*onEnter\(\);/.test(bodySrc),
+    /const hold = useHold\(phone && !editing \? \(selecting \? onToggle : onEnter\) : null\);/.test(bodySrc), /paint/.test(bodySrc.split("function SelectTile")[1]?.split("\nfunction ")[0] ?? "x"),
+  ], [true, true, true, false]);
+  check("(H) the mode: the empty set leaves it (selecting = a non-empty set); the last one unpicked closes its menu; Esc leaves it; a dropped selection and Move to leave it; a selected tile drags the selection", [
+    /const selecting = select \? sel\.size > 0 : manage;/.test(bodySrc), /if \(select && n\.size === 0\) \{\s*setMenu\(null\);/.test(bodySrc), /const selEsc = s\.selOn && !document\.querySelector\("\.lib-root, \[data-lightbox\]"\);/.test(bodySrc) && /else if \(selEsc\) setSel\(new Set\(\)\);/.test(bodySrc),
+    /const fromSel = select && selecting && ids\.length > 0 && ids\.every\(\(x\) => sel\.has\(x\)\);\s*void linkIds\(ids, c, true, f\.link \?\? "clean"\)\.then\(\(done\) => \{\s*if \(done && fromSel\) endSelect\(\);/.test(bodySrc),
+    /void linkIds\(\[\.\.\.sel\], charFolder, true, ch\.path\)\.then\(\(done\) => \{\s*if \(done && select\) endSelect\(\);/.test(bodySrc), /const ids = selecting && sel\.has\(id\) \? \[\.\.\.sel\] : \[id\];/.test(bodySrc),
+  ], [true, true, true, true, true, true]);
+  check("(H) the frames: the page and her section ask for `select` (entering it closes the detail; the phone hides the tab bar); the window does not (it keeps Manage); the bar uses Trending's phone frames, never Trending's writes", [
+    /select: true,\s*onSelect: closeDetail,/.test(pageSrc), /useHideTabBar\(phone && selecting\);/.test(pageSrc), /select: true,\s*onSelect: detail\.close,/.test(herSrc), /useHideTabBar\(phone && selecting\);/.test(herSrc),
+    /select:/.test(winSrc), /toggleManage/.test(winSrc), /toggleManage|LIB_COPY\.manage/.test(pageSrc),
+    /import \{ PhoneSelBarFrame, PhoneSelSummaryFrame \} from "@\/components\/trending\/TrendingSelect";/.test(selSrc), /useTrendingDownload|ActionSetBar|ToolsSaved|fetch\(/.test(selSrc.split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n")),
+  ], [true, true, true, true, false, true, false, true, false]);
+  check("(H) library.css: the box = Trending's checkbox (20 × 20 at 7, 7, radius 4, rgba(0,0,0,.25) + the 1.5 white ring; picked --m-btn; the phone 24 / radius 5); the hover box fades in on hover / focus (120 ms), none on a touch screen", [
+    /\.libp-root \.lib-tile \.box\{left:7px;top:7px;z-index:3;width:20px;height:20px;box-sizing:border-box;border-radius:4px;background:rgba\(0,0,0,\.25\);box-shadow:inset 0 0 0 1\.5px #fff;/.test(css),
+    /\.libp-root \.lib-tile\.manage\.on \.box\{background:var\(--m-btn\);box-shadow:none\}/.test(css), /\.libp-root \.lib-tile \.box\.hov\{opacity:0;pointer-events:auto;cursor:pointer;transition:opacity 120ms ease-out\}/.test(css),
+    /@media \(hover:hover\)\{\.libp-root \.lib-tile:hover \.box\.hov\{opacity:1\}\}/.test(css), /@media \(hover:none\)\{\.libp-root \.lib-tile \.box\.hov\{display:none\}\}/.test(css),
+    /\.libp-root\.phone \.lib-tile \.box\{left:6px;top:6px;width:24px;height:24px;border-radius:5px\}/.test(css), /\.lib-tile \.star\{/.test(css),
+  ], [true, true, true, true, true, true, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

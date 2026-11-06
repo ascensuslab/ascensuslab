@@ -13,10 +13,12 @@
 // Body sizes (Use sizes / Picture only), the four size selects (the port contract's words; off while Picture only)
 // and the five standard lines; saved with the other defaults (600 ms), prefilled wherever a run starts with her. No
 // look saved = Picture only (the group shows BODY_DEFAULTS until the first change writes one).
+// LB6 (2026-11-06 — opus5-changes/2026-11-06-library-cuts-lb6/BRIEF.md; Daniel: "I don't know what Default is. We need to remove the
+// default … function"): the Default outfit row (the Library pick, its clear, the PATCH of default_outfit_id) is gone, nothing in its
+// place; the column and its readers outside this sheet (the Studio, the routes, the MCP) stay — dormant (docs/TO_IMPLEMENT.md).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { openLibrary } from "@/components/library";
 import { confirm as confirmDialog } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import {
@@ -32,7 +34,6 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploadFile } from "@/lib/uploadClient";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
 import { WAN_SCALES, type WanGender, type WanRatio, type WanResolution } from "@/lib/wan/types";
-import { LIBRARY_TOP, librarySlug, normalizeFolder, type WardrobeItem } from "@/lib/wardrobe";
 import { GenderSeg } from "./Characters";
 import { CH_COPY } from "./characterModel";
 import { errText } from "./characterUi";
@@ -44,11 +45,6 @@ export const SET_COPY = {
   thumbnailHint: "Shown on cards and in the bar. Not a reference — Wan never sees it.",
   thumbnailClear: "Back to the face picture",
   gender: "Gender",
-  outfit: "Default outfit",
-  outfitNone: "No default outfit",
-  outfitHint: (name: string) => `Worn when ${name} is picked. A job can choose another, or the clip’s own.`,
-  outfitChange: "Change in the Library",
-  outfitClear: "No default outfit",
   defaults: (pos: string) => `Defaults for ${pos} videos`,
   notes: "Notes",
   notesSub: "read by Gemini",
@@ -85,13 +81,14 @@ const hhmm = (iso: string | null | undefined) => {
   return d && !Number.isNaN(d.getTime()) ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "";
 };
 
-export default function CharacterSettings({ c, onSaved, onClose, onReload }: {
+export default function CharacterSettings({ c, onSaved, onClose }: {
   c: CharacterWithAssets;
   /** a write answered with the whole character */
   onSaved: (next: CharacterWithAssets) => void;
   onClose: () => void;
-  /** the Library changed (a removed picture may have been the default outfit) */
-  onReload: () => void;
+  /** the Library changed (a removed picture may have been the default outfit) — LB6: no longer called (the Default outfit row and its
+   *  Library pick are gone); kept for the frame's call */
+  onReload?: () => void;
 }) {
   const router = useRouter();
   const cRef = useRef(c);
@@ -210,20 +207,6 @@ export default function CharacterSettings({ c, onSaved, onClose, onReload }: {
     }
   }
 
-  const pickOutfit = () => {
-    const outfit = cRef.current.default_outfit;
-    openLibrary({
-      for: cRef.current.name,
-      folder: outfit ? (normalizeFolder(outfit.folder) ?? undefined) : LIBRARY_TOP.outfit,
-      current: outfit ? outfit.id : null,
-      onPick: (item: WardrobeItem | null) => {
-        if ((cRef.current.default_outfit?.id ?? null) === (item?.id ?? null)) return;
-        void patch({ default_outfit_id: item?.id ?? null });
-      },
-      onChange: onReload,
-    });
-  };
-
   async function remove() {
     const cur = cRef.current;
     const p = pron(cur.gender);
@@ -252,7 +235,6 @@ export default function CharacterSettings({ c, onSaved, onClose, onReload }: {
   const editBody = (p: Partial<BodyLook>) => edit({ body: { ...body, ...p } });
   const pictureOnly = body.sizes === "picture only";
   const avatar = characterAvatar(c);
-  const outfit = c.default_outfit;
   const p = pron(c.gender);
   const saveLine =
     save.saving > 0 ? SET_COPY.saving : save.error ? save.error : SET_COPY.saved(hhmm(save.at ?? c.updated_at));
@@ -312,30 +294,6 @@ export default function CharacterSettings({ c, onSaved, onClose, onReload }: {
         <div className="fld">
           <span className="l">{SET_COPY.gender}</span>
           <GenderSeg value={c.gender} onChange={(gender) => void patch({ gender })} />
-        </div>
-
-        <div className="fld">
-          <span className="l">{SET_COPY.outfit}</span>
-          <div className="outfit">
-            <button type="button" className="opick" onClick={pickOutfit} title={SET_COPY.outfitChange} data-testid="default-outfit">
-              <span className="pic">
-                {outfit && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={thumbUrl(outfit.url, 200)} alt="" onError={thumbFallback} />
-                )}
-              </span>
-              <span className="w">
-                <span className="n">{outfit ? librarySlug(outfit) : SET_COPY.outfitNone}</span>
-                <span className="a">{SET_COPY.outfitChange}</span>
-              </span>
-            </button>
-            {outfit && (
-              <button type="button" className="ch-x" aria-label={SET_COPY.outfitClear} title={SET_COPY.outfitClear} onClick={() => void patch({ default_outfit_id: null })}>
-                ×
-              </button>
-            )}
-          </div>
-          <span className="hint">{SET_COPY.outfitHint(c.name)}</span>
         </div>
 
         <div className="fld">

@@ -17,44 +17,24 @@
 // lists every character's folders ("Anna Lush · Clean · gym girl" — the tick on the one it is in; another MOVES it, the ticked one
 // unlinks); in her folder Move to lists HER folders; in Pictures there is no Move to (the kind chip says where it belongs). Her
 // character page (`body.scope`): her Clean folders only.
+// LB6 (2026-11-06 — opus5-changes/2026-11-06-library-cuts-lb6/BRIEF.md; docs/LIBRARY.md "Cuts and Select (LB6)"; Daniel: "remove Add
+// to, and remove the Default for — we don't really use that right now"): Default for… (the menu, the PATCH on
+// characters.default_outfit_id from here, writeDefaultFor), the "Default for" line and the ★ chip (`chipOf`) are gone; Add to… is
+// the PHONE's only (the sheet — no drag there; the desktop drags a tile onto her rows). "Remove from <name>" and Move to stay. The
+// rows and the actions keep LB5's order. The detail's menus: Move to · Add to… (the phone) · the kind chip's Tag as.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { toast } from "@/components/ui/feedback";
-import { updateCharacter } from "@/lib/characters";
 import { saverName, saverRowOf } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { fetchWardrobeUses, librarySlug, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
-import { ChoiceMenu, Ic, KindMenu, cls, errText, type LibraryBody, type LibraryData } from "./LibraryBody";
-import {
-  LIB_COPY,
-  addToRow,
-  canBeDefault,
-  defaultPatchOf,
-  defaultsByItem,
-  isLinked,
-  kindWord,
-  labelRowsOf,
-  starChip,
-  tagsLine,
-  usedInHref,
-  usedInLine,
-  whereOf,
-  type LibCharacter,
-} from "./libraryModel";
+import { ChoiceMenu, Ic, KindMenu, cls, type LibraryBody, type LibraryData } from "./LibraryBody";
+import { LIB_COPY, addToRow, isLinked, kindWord, labelRowsOf, tagsLine, usedInHref, usedInLine, whereOf } from "./libraryModel";
 
-/** "Default for…": the character's default outfit becomes this picture — or none when it already was (a toggle) — through
- *  PATCH /api/characters {id, default_outfit_id}. → the character as the server answered. */
-export async function writeDefaultFor(c: LibCharacter, itemId: string): Promise<LibCharacter> {
-  const patch = defaultPatchOf(c, itemId);
-  const out = await updateCharacter(patch.id, { default_outfit_id: patch.default_outfit_id });
-  return { id: out.id, name: out.name, default_outfit_id: out.default_outfit_id ?? null };
-}
-
-/** LB5: + "kind" — the Tags row's kind chip (Tag as) */
-export type DetailMenu = "move" | "default" | "add" | "kind" | null;
+/** LB5: + "kind" — the Tags row's kind chip (Tag as). LB6: "default" (Default for…) is gone; "add" opens on the phone only. */
+export type DetailMenu = "move" | "add" | "kind" | null;
 
 export type LibraryDetailOptions = {
   /** the Library's data (useLibraryData — the frame reads it first) */
@@ -66,11 +46,9 @@ export type LibraryDetailOptions = {
   menu?: DetailMenu;
   /** LB2: a picture's "Used in" to show instead of the read (the golden): item id → its uses */
   uses?: Readonly<Record<string, readonly WardrobeUse[]>>;
-  /** CH1: after a Default for… write landed (the character page reads its character again) */
-  onDefault?: (c: LibCharacter) => void;
 };
 
-export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses, onDefault }: LibraryDetailOptions) {
+export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu, uses: givenUses }: LibraryDetailOptions) {
   // ── a picture's detail ──
   const [openId, setOpenId] = useState<string | null>(firstOpen ?? null);
   const [menu, setMenu] = useState<DetailMenu>(firstMenu ?? null);
@@ -106,12 +84,11 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
   }, [openId, givenUses]);
   const openUses: readonly WardrobeUse[] | null = openId ? (givenUses?.[openId] ?? (usesRead?.id === openId ? usesRead.list : null)) : null;
 
-  const defaults = useMemo(() => defaultsByItem(lib.roster), [lib.roster]);
   // LB5: who added a picture — team mode only (the seed's live people; a name not among them → no line)
   const team = useTeam();
   const people = useMemo(() => Object.fromEntries(team.people.map((p) => [p.id, p.name])), [team.people]);
 
-  /** a tile's click (outside Manage): its detail opens */
+  /** a tile's click (outside Select mode): its detail opens */
   const open = (it: WardrobeItem | null) => {
     if (!it) return;
     setOpenId(it.id);
@@ -127,20 +104,6 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     else return false;
     return true;
   };
-  /** the tile's chip: "★ Elena" on a character's default outfit */
-  const chipOf = (it: WardrobeItem) => starChip(defaults.get(it.id));
-
-  async function chooseDefault(c: LibCharacter, it: WardrobeItem) {
-    setMenu(null);
-    try {
-      const next = await writeDefaultFor(c, it.id);
-      lib.setRoster((r) => r.map((x) => (x.id === next.id ? next : x)));
-      toast({ kind: "ok", title: next.default_outfit_id ? LIB_COPY.defaultSet(c.name) : LIB_COPY.defaultCleared(c.name) });
-      onDefault?.(next);
-    } catch (e) {
-      toast({ title: LIB_COPY.defaultFailed, detail: errText(e) });
-    }
-  }
 
   // ── the detail's body (the panel's and the phone sheet's) ──
   const render = (body: LibraryBody, it: WardrobeItem): ReactNode => {
@@ -162,11 +125,11 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     const line = (it.description ?? "").trim();
     const rows = labelRowsOf(it.labels);
     const tags = tagsLine(it.tags);
-    const wearers = defaults.get(it.id) ?? [];
     // LB5: Pictures, or where it sits in the open character's folders
     const where = whereOf(it, body.folder, lib.roster);
     const addedBy = saverRowOf(saverName(team.mode, it.uploaded_by, people), it.created_at);
-    const linkable = body.choices.length > 0;
+    // LB6: Add to… on the phone only (the desktop drags a tile onto her rows)
+    const linkable = phone && body.choices.length > 0;
     /** the kind chip (the Tags row's first word): the three kinds → PATCH folder = the kind's top (the kind follows) */
     const kindChip = (
       <span className="wrap libp-kwrap">
@@ -202,34 +165,6 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
         <span className="l">{label}</span>
         <span className="v">{value}</span>
       </div>
-    );
-    const defaultMenu = (
-      <>
-        <button type="button" className="lib-menu-scrim" aria-label={LIB_COPY.close} onClick={() => setMenu(null)} />
-        <div className="lib-menu hl-pop libp-dmenu" role="menu" aria-label={LIB_COPY.defaultFor}>
-          {lib.roster.map((c) => {
-            const on = c.default_outfit_id === it.id;
-            return (
-              <button
-                key={c.id || c.name}
-                type="button"
-                role="menuitemcheckbox"
-                aria-checked={on}
-                className={cls("row", on && "on")}
-                title={on ? LIB_COPY.defaultClear : undefined}
-                data-character={c.id}
-                onClick={() => void chooseDefault(c, it)}
-              >
-                <span className="st" aria-hidden="true">
-                  {on ? "★" : ""}
-                </span>
-                <span className="n">{c.name}</span>
-                {on && <span className="x">{LIB_COPY.defaultClear}</span>}
-              </button>
-            );
-          })}
-        </div>
-      </>
     );
     return (
       <div className={cls("libp-dbody", phone && "ph")} data-detail={it.id}>
@@ -269,7 +204,6 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
               {tags && <span className="tw">{tags}</span>}
             </>,
           )}
-          {wearers.length > 0 && kv("default", LIB_COPY.defaultOf, wearers.join(", "))}
         </div>
         <p className="note">{rows.length || tags ? LIB_COPY.labelsNote : LIB_COPY.noLabels}</p>
         {openUses && (
@@ -291,15 +225,6 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
           </div>
         )}
         <div className="acts">
-          {canBeDefault(it) && lib.roster.length > 0 && (
-            <div className="wrap">
-              <button type="button" className="lib-act move" aria-expanded={menu === "default"} onClick={() => setMenu((m) => (m === "default" ? null : "default"))}>
-                {LIB_COPY.defaultFor}
-                {Ic.chev()}
-              </button>
-              {menu === "default" && defaultMenu}
-            </div>
-          )}
           {linkable && (
             // LB5: the wide folder menu anchors at the actions row (`aw`), not at the button — it stays inside the panel
             <div className="wrap aw">
@@ -322,7 +247,7 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
                   short={!!body.scope}
                   rowOf={(ch) => {
                     const c = lib.roster.find((x) => x.id === ch.character);
-                    return c ? addToRow([it], c, ch.path) : { on: false, locked: false, link: true };
+                    return c ? addToRow([it], c, ch.path) : { on: false, link: true };
                   }}
                   onPick={(ch) => {
                     setMenu(null);
@@ -374,13 +299,12 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
             </div>
           )}
           {charFolder ? (
-            // LB3: in her folder a link is removed, never the picture (her default outfit alone has no link to remove)
+            // LB3: in her folder a link is removed, never the picture (LB6: every picture there is linked — her folders are her links)
             <button
               type="button"
               className="lib-act"
               style={{ opacity: busy || !isLinked(it, charFolder) ? 0.35 : 1 }}
               disabled={busy || !isLinked(it, charFolder)}
-              title={isLinked(it, charFolder) ? undefined : LIB_COPY.defaultStays(charFolder.name)}
               data-unlink=""
               onClick={() => void body.linkIds([it.id], charFolder, false)}
             >
@@ -396,7 +320,7 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     );
   };
 
-  return { openId, close: closeDetail, open, onEscape, chipOf, render };
+  return { openId, close: closeDetail, open, onEscape, render };
 }
 
 export type LibraryDetail = ReturnType<typeof useLibraryDetail>;

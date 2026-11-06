@@ -148,9 +148,7 @@
 .lib-root.phone .lib-menu .row,.libp-root.phone .lib-menu .row{height:44px;font-size:15px}
 .lib-root.phone .lib-rename,.libp-root.phone .lib-rename{height:24px;font-size:16px}
 
-/* ── LB1: the ★ chip — a picture that is some character's default outfit (the page; the badge's tokens) ── */
-.lib-tile .star{position:absolute;left:6px;bottom:6px;max-width:calc(100% - 12px);box-sizing:border-box;height:18px;padding:0 6px;border-radius:4px;
-  background:var(--m-btn);color:var(--m-on-btn);font-size:10.5px;font-weight:600;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ── LB1's ★ chip (a character's default outfit) is gone since LB6 (2026-11-06): the default outfit left the Library's UI ── */
 
 /* ── LB1: the page (/library — LibraryPage.tsx). Saved's shape: trending.css's bands (.tr-heads at top 48: row 1 52, row 2
    44, the hairline under it; .tr-scroll from 145) and Saved's 260 pane (saved.css .svd-tree's values); the window's parts
@@ -210,7 +208,7 @@
 .libp-uses .none{color:var(--m-mute)}
 .libp-rename{width:100%;box-sizing:border-box;height:24px;padding:0 6px;border:0;border-radius:4px;outline:0;background:var(--m-glass-3);
   box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;font-size:12.5px;color:var(--m-ink)}
-/* Default for…: the characters, ★ on the one(s) wearing it; the set row says what a click does (No default outfit) */
+/* the detail's menus (LB1's Default for… — gone since LB6; Move to · Add to… · Tag as keep the look): the tick column, the set row */
 .libp-dmenu .row .st{width:12px;flex:none;text-align:center}
 .libp-dmenu .row.on{font-weight:600}
 .libp-dmenu .row .x{flex:none;font-size:11.5px;font-weight:500;color:var(--m-mute)}
@@ -225,9 +223,8 @@
 .libp-root.phone .lib-searchrow{padding:10px 16px 6px}
 .libp-root.phone .libp-psubl{padding:0 12px 0 16px;gap:6px}
 .libp-root.phone .libp-psubl .lib-btn{height:32px;padding:0 10px;font-size:13.5px}
-.libp-root.phone.manage .tr-scroll.libp-scroll{bottom:80px}
-.libp-bar{position:fixed;left:0;right:0;bottom:0;z-index:20;box-shadow:none}
-.libp-root.phone .libp-bar .lib-menu{left:16px;right:16px;top:auto;bottom:88px;width:auto;max-height:50vh}
+/* LB6: Manage's bottom bar (.libp-bar) is gone — Select mode's bar is Trending's (.hl-abar.tr-abar, below) */
+.libp-root.phone.sel .tr-scroll.libp-scroll{bottom:calc(80px + env(safe-area-inset-bottom))}
 .libp-dbody.ph{gap:14px}
 .libp-dbody.ph .pic{max-width:260px}
 .libp-dbody.ph .kv{grid-template-columns:104px minmax(0,1fr);padding:8px 0;font-size:14px}
@@ -253,7 +250,6 @@
 .libp-amenu .row:disabled{cursor:default;opacity:.6}
 .libp-amenu .row:disabled:hover{background:transparent}
 .lib-act .lw{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.libp-root.phone .libp-bar .lib-act{padding:0 6px}
 
 /* ── LB3: drag-and-drop upload — a quiet overlay over the pane and the grid while files are dragged over the page (it takes
    no pointer: the drop lands on the page beneath, the window listeners take it) ── */
@@ -327,3 +323,23 @@
 .libp-root.phone .chl-strip .lib-chip{height:32px;padding:0 12px;border-radius:16px;font-size:13.5px}
 .libp-root.phone .chl-chipw>.lib-chip{padding-right:32px}
 .libp-root.phone .chl-chipw>.lib-fmore.chl-more{top:6px}
+
+/* ── LB6 (2026-11-06): Select like Trending (VT2) on the page's grid (the Library page, her character page's section — .libp-root; the
+   pick window keeps its Manage look). The box = Trending's checkbox (trending.css .tr-chk: 20 × 20 at 7, 7, radius 4, rgba(0,0,0,.25)
+   + a 1.5 white ring; picked: --m-btn; the phone 24 × 24 at 6, 6, radius 5); outside the mode the same box is the HOVER BOX — it
+   fades in over 120 ms on hover / keyboard focus and takes the click (none on a touch screen: the hold). The tiles take no long-press
+   callout / text selection (the hold). The set bar's wrapper hangs its menus under it (header row 1; her strip); the phone bar's
+   menus sit above it. No new colours, no new fonts. ── */
+.libp-root .lib-tile .box{left:7px;top:7px;z-index:3;width:20px;height:20px;box-sizing:border-box;border-radius:4px;background:rgba(0,0,0,.25);box-shadow:inset 0 0 0 1.5px #fff;pointer-events:none}
+.libp-root .lib-tile.manage.on .box{background:var(--m-btn);box-shadow:none}
+.libp-root .lib-tile .box.hov{opacity:0;pointer-events:auto;cursor:pointer;transition:opacity 120ms ease-out}
+@media (hover:hover){.libp-root .lib-tile:hover .box.hov{opacity:1}}
+.libp-root .lib-tile:focus-visible .box.hov{opacity:1}
+@media (hover:none){.libp-root .lib-tile .box.hov{display:none}}
+.libp-root.phone .lib-tile .box{left:6px;top:6px;width:24px;height:24px;border-radius:5px}
+.libp-root .lib-tile{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.libp-selbar{position:relative;flex:none;display:flex;align-items:center}
+.libp-selbar .lib-menu{top:36px;right:0}
+.chl-strip .libp-selbar{margin-left:auto}
+.libp-root.phone .tr-abar .lib-menu{left:16px;right:16px;top:auto;bottom:88px;width:auto;max-height:50vh}
+.libp-root.phone .tr-count.sel{padding:6px 12px 6px 16px}
