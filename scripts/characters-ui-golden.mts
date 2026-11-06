@@ -892,28 +892,31 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
 
 // (o) K2 NEW (2026-11-06 — opus5-changes/2026-11-06-krea2/k2-lora/BRIEF.md) — her Krea 2 LoRA by name: the baked list (krea2Loras.ts), the
 //     body reader's refusals in words, the server's mapping (toCharacter) and field reader (readCharacterFields: a PATCH only), and the
-//     ONE row under Gender in the settings sheet — every seat edits it (a select over None + the four names; strength + trigger once one
+//     ONE row under Gender in the settings sheet — every seat edits it (a select over None + the two names; strength + trigger once one
 //     is picked; no explainer line). REPIN (Fable's review, 2026-11-06 — any active seat sets her LoRA, like her name; Daniel's own seat
 //     in the team is a member): the words check (no TEAM_COPY.loraOwnerOnly any more), the member check (the same editable row — was
-//     no row / read-only), the wiring check (no useTeam role, no disabling — was the member flag)
+//     no row / read-only), the wiring check (no useTeam role, no disabling — was the member flag). REPIN K2c (Daniel, 2026-11-06: "for
+//     now only the latest anna and katsu loras are good"): the baked list is TWO — anna_lush · katzu (Katzu's trigger "katzu", was
+//     "ariaof"); aria / elena are refused like any unknown name; the readLora cases moved onto the two; the select = None + Anna Lush ·
+//     Katzu (was + Aria · elena/valentine)
 {
   const L = await import("@/lib/krea2Loras");
   const T = await import("@/lib/team");
   const CS = await import("@/lib/charactersServer");
   const { TeamProvider } = await import("@/lib/useTeam");
-  check("(o) K2 the baked list: anna_lush · katzu · aria · elena (files under krea/, the triggers, the names) — the ids in order, isKrea2LoraId exact, krea2LoraOf",
-    [L.KREA2_LORA_IDS, L.KREA2_LORAS.map((l) => [l.file, l.trigger, l.name]), L.isKrea2LoraId("katzu"), L.isKrea2LoraId("Katzu"), L.isKrea2LoraId("hina_aoki"), L.krea2LoraOf("elena")?.trigger ?? null, L.krea2LoraOf(null)],
-    [["anna_lush", "katzu", "aria", "elena"], [["krea/anna_lush.safetensors", "anna lush", "Anna Lush"], ["krea/katzu.safetensors", "ariaof", "Katzu"], ["krea/aria.safetensors", "ariaof", "Aria"], ["krea/elena.safetensors", "elena valentine", "elena/valentine"]], true, false, false, "elena valentine", null]);
+  check("(o) K2 the baked list: anna_lush · katzu — TWO (K2c; files under krea/, the triggers, the names) — the ids in order, isKrea2LoraId exact (aria / elena no longer), krea2LoraOf",
+    [L.KREA2_LORA_IDS, L.KREA2_LORAS.map((l) => [l.file, l.trigger, l.name]), L.isKrea2LoraId("katzu"), L.isKrea2LoraId("Katzu"), L.isKrea2LoraId("hina_aoki"), L.isKrea2LoraId("aria"), L.isKrea2LoraId("elena"), L.krea2LoraOf("katzu")?.trigger ?? null, L.krea2LoraOf("elena"), L.krea2LoraOf(null)],
+    [["anna_lush", "katzu"], [["krea/anna_lush.safetensors", "anna lush", "Anna Lush"], ["krea/katzu.safetensors", "katzu", "Katzu"]], true, false, false, false, false, "katzu", null, null]);
   const W = L.KREA2_LORA_WORDS;
   check("(o) K2 readLora: absent = unchanged · null clears all three · a name alone takes strength 1 and the LoRA's own trigger · a given strength / trigger kept (trimmed; blank = the LoRA's)", [
-    L.readLora(undefined), L.readLora(null), L.readLora({ name: "anna_lush" }), L.readLora({ name: "katzu", strength: 0.75, trigger: "  ariaof girl " }), L.readLora({ name: "aria", strength: null, trigger: "" }), L.readLora({ name: "elena", strength: 0 }),
+    L.readLora(undefined), L.readLora(null), L.readLora({ name: "anna_lush" }), L.readLora({ name: "katzu", strength: 0.75, trigger: "  katzu girl " }), L.readLora({ name: "katzu", strength: null, trigger: "" }), L.readLora({ name: "anna_lush", strength: 0 }),
   ], [{}, { lora: { lora_name: null, lora_strength: null, lora_trigger: null } }, { lora: { lora_name: "anna_lush", lora_strength: 1, lora_trigger: "anna lush" } },
-    { lora: { lora_name: "katzu", lora_strength: 0.75, lora_trigger: "ariaof girl" } }, { lora: { lora_name: "aria", lora_strength: 1, lora_trigger: "ariaof" } }, { lora: { lora_name: "elena", lora_strength: 0, lora_trigger: "elena valentine" } }]);
-  check("(o) K2 readLora's refusals in words: a name not in the image (any case, a link, none) → \"That LoRA is not in the image.\"; strength outside 0–2 or not a number; a trigger over 200 or on two lines; not an object", [
-    L.readLora({ name: "hina_aoki" }), L.readLora({ name: "Anna_Lush" }), L.readLora({ name: "https://huggingface.co/x/y/resolve/main/a.safetensors" }), L.readLora({}),
+    { lora: { lora_name: "katzu", lora_strength: 0.75, lora_trigger: "katzu girl" } }, { lora: { lora_name: "katzu", lora_strength: 1, lora_trigger: "katzu" } }, { lora: { lora_name: "anna_lush", lora_strength: 0, lora_trigger: "anna lush" } }]);
+  check("(o) K2 readLora's refusals in words: a name not in the image (any case, a link, none — K2c: aria / elena too) → \"That LoRA is not in the image.\"; strength outside 0–2 or not a number; a trigger over 200 or on two lines; not an object", [
+    L.readLora({ name: "hina_aoki" }), L.readLora({ name: "Anna_Lush" }), L.readLora({ name: "https://huggingface.co/x/y/resolve/main/a.safetensors" }), L.readLora({}), L.readLora({ name: "aria" }), L.readLora({ name: "elena" }),
     L.readLora({ name: "katzu", strength: 2.5 }), L.readLora({ name: "katzu", strength: -0.1 }), L.readLora({ name: "katzu", strength: "1" }), L.readLora({ name: "katzu", strength: Number.NaN }),
     L.readLora({ name: "katzu", trigger: "x".repeat(201) }), L.readLora({ name: "katzu", trigger: "two\nlines" }), L.readLora({ name: "katzu", trigger: 7 }), L.readLora("anna_lush"), L.readLora(["anna_lush"]),
-  ], [{ error: W.unknown }, { error: W.unknown }, { error: W.unknown }, { error: W.unknown }, { error: W.badStrength }, { error: W.badStrength }, { error: W.badStrength }, { error: W.badStrength },
+  ], [{ error: W.unknown }, { error: W.unknown }, { error: W.unknown }, { error: W.unknown }, { error: W.unknown }, { error: W.unknown }, { error: W.badStrength }, { error: W.badStrength }, { error: W.badStrength }, { error: W.badStrength },
     { error: W.badTrigger }, { error: W.badTrigger }, { error: W.badTrigger }, { error: W.badShape }, { error: W.badShape }]);
   // REPIN (any seat): the owner-only words are gone from TEAM_COPY (was: TEAM_COPY.loraOwnerOnly "Only an owner sets a character's LoRA.")
   check("(o) K2 the words: \"That LoRA is not in the image.\" · the strength / trigger words; no owner-only words (any seat sets her LoRA)",
@@ -945,10 +948,10 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   const anna: CharacterWithAssets = { ...elena, name: "Anna Lush", lora_name: "anna_lush", lora_strength: 1, lora_trigger: "anna lush" };
   const none = draw(elena);
   const nr = rowOf(none);
-  check("(o) K2 an OWNER (outside the shell = the individual seed), no LoRA: ONE label.fld row \"LoRA\" right under Gender — a select None + Anna Lush · Katzu · Aria · elena/valentine (None picked), no strength / trigger yet, nothing disabled, no explainer line",
+  check("(o) K2 an OWNER (outside the shell = the individual seed), no LoRA: ONE label.fld row \"LoRA\" right under Gender — a select None + Anna Lush · Katzu (None picked; K2c: the two), no strength / trigger yet, nothing disabled, no explainer line",
     [count(none, 'data-testid="character-lora"'), labelsOf(none).slice(2, 4), /^<label class="fld" data-testid="character-lora" data-lora="none">/.test(nr),
       [...nr.matchAll(/<option value="([^"]*)"( selected="")?>([^<]+)<\/option>/g)].map((m) => `${m[1]}=${m[3]}${m[2] ? "*" : ""}`), count(nr, "<input"), count(nr, "disabled"), count(nr, 'class="hint"'), count(nr, "title=")],
-    [1, ["Gender", "LoRA"], true, ["=None*", "anna_lush=Anna Lush", "katzu=Katzu", "aria=Aria", "elena=elena/valentine"], 0, 0, 0, 0]);
+    [1, ["Gender", "LoRA"], true, ["=None*", "anna_lush=Anna Lush", "katzu=Katzu"], 0, 0, 0, 0]);
   const set = rowOf(draw(anna, "owner"));
   check("(o) K2 an OWNER seat, Anna's LoRA set: the select on Anna Lush, then the strength (placeholder 1, value 1) and the trigger (placeholder = the LoRA's, value hers) — editable",
     [/<option value="anna_lush" selected="">Anna Lush<\/option>/.test(set), /<input class="ch-field str tnum" aria-label="LoRA strength" inputMode="decimal" placeholder="1" value="1"\/>/.test(set),

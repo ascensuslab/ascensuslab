@@ -1105,18 +1105,23 @@ check("E McpRefusal is the refusal class the tools throw", new McpRefusal("x") i
   const set1 = await h.call("character_update", { id: ARIA, lora: { name: "anna_lush" } });
   check("K2 owner: lora { name } → the three columns (strength 1, the LoRA's own trigger); the answer's `lora` shows them",
     !set1.isError && JSON.stringify(cols()) === JSON.stringify(["anna_lush", 1, "anna lush"]) && JSON.stringify(sc(set1).character?.lora) === JSON.stringify({ name: "anna_lush", strength: 1, trigger: "anna lush" }), [text(set1), cols()]);
-  const set2 = await h.call("character_update", { id: ARIA, lora: { name: "katzu", strength: 0.7, trigger: "ariaof, film" } });
-  check("K2 owner: a given strength / trigger kept", !set2.isError && JSON.stringify(cols()) === JSON.stringify(["katzu", 0.7, "ariaof, film"]), [text(set2), cols()]);
+  // REPIN K2c (the baked set is anna_lush · katzu; Katzu's trigger "katzu"): the given trigger "katzu, film" (was "ariaof, film")
+  const set2 = await h.call("character_update", { id: ARIA, lora: { name: "katzu", strength: 0.7, trigger: "katzu, film" } });
+  check("K2 owner: a given strength / trigger kept", !set2.isError && JSON.stringify(cols()) === JSON.stringify(["katzu", 0.7, "katzu, film"]), [text(set2), cols()]);
   const w0 = db.writes;
   const bad = await h.call("character_update", { id: ARIA, lora: { name: "hina_aoki" } });
   const bad2 = await h.call("character_update", { id: ARIA, lora: { name: "katzu", strength: 3 } });
   const bad3 = await h.call("character_update", { id: ARIA, lora: { name: "https://huggingface.co/a/b/resolve/main/x.safetensors" } });
-  check("K2 owner: a name not in the image → \"Not changed: That LoRA is not in the image.\" (a link too); a strength over 2 refused; nothing written",
+  // K2c: aria / elena are no longer baked — refused like any unknown name (folded into this check)
+  const bad4 = await h.call("character_update", { id: ARIA, lora: { name: "aria" } });
+  const bad5 = await h.call("character_update", { id: ARIA, lora: { name: "elena" } });
+  check("K2 owner: a name not in the image → \"Not changed: That LoRA is not in the image.\" (a link, aria and elena too — K2c); a strength over 2 refused; nothing written",
     bad.isError === true && text(bad) === "Not changed: That LoRA is not in the image." && bad2.isError === true && bad3.isError === true && text(bad3) === "Not changed: That LoRA is not in the image." &&
-      db.writes === w0 && JSON.stringify(cols()) === JSON.stringify(["katzu", 0.7, "ariaof, film"]), [text(bad), text(bad2), text(bad3)]);
+      [bad4, bad5].every((b) => b.isError === true && text(b) === "Not changed: That LoRA is not in the image.") &&
+      db.writes === w0 && JSON.stringify(cols()) === JSON.stringify(["katzu", 0.7, "katzu, film"]), [text(bad), text(bad2), text(bad3), text(bad4), text(bad5)]);
   const listed = await h.call("list_characters", {});
   const aria = (sc(listed).characters as Obj[] | undefined)?.find((c) => c.id === ARIA);
-  check("K2 list_characters shows her `lora` { name, strength, trigger }", JSON.stringify(aria?.lora) === JSON.stringify({ name: "katzu", strength: 0.7, trigger: "ariaof, film" }), aria?.lora);
+  check("K2 list_characters shows her `lora` { name, strength, trigger }", JSON.stringify(aria?.lora) === JSON.stringify({ name: "katzu", strength: 0.7, trigger: "katzu, film" }), aria?.lora);
   const clr = await h.call("character_update", { id: ARIA, lora: null });
   check("K2 owner: lora null clears all three; the answer's `lora` null", !clr.isError && JSON.stringify(cols()) === JSON.stringify([null, null, null]) && sc(clr).character?.lora === null, [text(clr), cols()]);
   await h.close();
@@ -1155,7 +1160,7 @@ check("E McpRefusal is the refusal class the tools throw", new McpRefusal("x") i
       one?.lora_name === null && all.find((c) => c.id === ARIA)?.avatar_url === dbf.tables.characters[0].avatar_url && JSON.stringify(all.find((c) => c.id === ARIA)?.agency_names) === JSON.stringify(["Aria O"]) &&
       both.length >= 6 && both.every((c, i) => (i % 2 === 0 ? /lora_name, lora_strength, lora_trigger$/.test(c) : /avatar_url, agency_names$/.test(c))), { a0, both });
   const wf = dbf.writes;
-  const lw = await hf.call("character_update", { id: ARIA, lora: { name: "aria" } });
+  const lw = await hf.call("character_update", { id: ARIA, lora: { name: "katzu" } }); // REPIN K2c: katzu (was aria — no longer baked)
   const nw = await hf.call("character_update", { id: ARIA, notes: "still fine" });
   check("K2 before phase-cf: a lora write → refused naming supabase/phase-cf-character-lora.sql, nothing written; an edit without lora goes on as before",
     lw.isError === true && text(lw) === "run supabase/phase-cf-character-lora.sql" && !nw.isError && sc(nw).character?.notes === "still fine" && dbf.writes === wf + 1, [text(lw), text(nw)]);

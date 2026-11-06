@@ -10,13 +10,13 @@
 -- → "actually, no … only the character LoRAs that are available" — the LoRAs are BAKED into the Krea 2 worker's image
 -- (diobrando0/krea2-worker) and picked by name; no links, no downloads at run time (opus5-changes/2026-11-06-krea2/PLAN.md
 -- decisions 7–8; docs/changes/2026-11-06-krea2-lora.md).
---   lora_name     = one of the image's baked ids (src/lib/krea2Loras.ts KREA2_LORA_IDS: anna_lush · katzu · aria · elena — the app
+--   lora_name     = one of the image's baked ids (src/lib/krea2Loras.ts KREA2_LORA_IDS: anna_lush · katzu — the app
 --                   refuses any other; the check below holds the shape only, so a new LoRA needs no migration); null = none (Krea 2 is
 --                   not offered for her — the Studio lists it only then, the builder refuses in words otherwise)
 --   lora_strength = the LoRA's strength_model, 0–2; null = 1
 --   lora_trigger  = the trigger word her Krea 2 prompts start with, 1–200; null = the LoRA's own
 -- Set on her page (Characters › her › … › LoRA) and by the MCP's character_update — by any active seat, like her name (an ordinary
--- character edit). Seeded for the four characters the team has files for by supabase/team-2026-11/13-krea2-loras.sql (run AFTER this).
+-- character edit). Seeded for the two characters with a good LoRA today by supabase/team-2026-11/13-krea2-loras.sql (run AFTER this).
 -- No grants (select on characters is granted to authenticated; writes are the service role's); RLS inherited (phase-by's "own
 -- characters read"). No index (read with the row, never searched). The c717f79 fingerprint is untouched (additive columns after it).
 

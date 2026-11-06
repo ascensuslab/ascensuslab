@@ -3,14 +3,15 @@
 // are BAKED into the worker's image (diobrando0/krea2-worker) and picked BY NAME — never a link, never a download at run
 // time. A character carries one of these ids in characters.lora_name (supabase/phase-cf-character-lora.sql), with her
 // strength (0–2, null = 1) and her trigger word (null = the LoRA's own); null = Krea 2 is not available for her.
+// K2c (Daniel, 2026-11-06: "for now only the latest anna and katsu loras are good"): TWO, both from Daniel's own Hugging Face —
+// anna_lush = AI-MODELS/annalush_krea2_v2_2026-10-26, step 4000 · katzu = AI-MODELS/katzu_krea2_v1_2026-11-02, step 4000 (this
+// week's training; its trigger is "katzu"). Aria and elena/valentine have none for now (Krea 2 is not offered for them).
 // The worker repo's workflow/loras.json mirrors this list (K3's golden pins the two equal). A new LoRA = one more entry
 // here AND a thin rebuild of the image — never one without the other.
 
 export const KREA2_LORAS = [
   { id: "anna_lush", file: "krea/anna_lush.safetensors", trigger: "anna lush", name: "Anna Lush" },
-  { id: "katzu", file: "krea/katzu.safetensors", trigger: "ariaof", name: "Katzu" },
-  { id: "aria", file: "krea/aria.safetensors", trigger: "ariaof", name: "Aria" },
-  { id: "elena", file: "krea/elena.safetensors", trigger: "elena valentine", name: "elena/valentine" },
+  { id: "katzu", file: "krea/katzu.safetensors", trigger: "katzu", name: "Katzu" },
 ] as const;
 
 export type Krea2Lora = (typeof KREA2_LORAS)[number];

@@ -51,7 +51,7 @@ The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs
 - `trim_clip` — cuts a clip to a new mp4 (Wan takes ≤ 14 s).
 - `presign_upload` — Claude Code only: a URL to PUT a local file to our storage.
 - `mark_done` · `unmark_done` · `mark_trending` — done marks per character / at the agency.
-- `character_create` · `character_update` · `character_delete` — characters. `character_update.lora {name, strength?, trigger?} | null` = her Krea 2 LoRA by name (anna_lush · katzu · aria · elena — the worker's baked set).
+- `character_create` · `character_update` · `character_delete` — characters. `character_update.lora {name, strength?, trigger?} | null` = her Krea 2 LoRA by name (anna_lush · katzu — the worker's baked set).
 - `character_asset_add` · `character_asset_update` · `character_asset_delete` — a character's pictures by kind: face / body / expressions (versions, one ★ each) and **extra** (EX1, 2026-10-25: any other picture of hers — a full sheet, an angle, a tattoo; `label` REQUIRED, never the ★; AR1's solo / full sheets are extras "Solo sheet" / "Full sheet" since phase-bp). Refused in words: an extra without a label ("An extra needs a label."), `make_default` / `is_default` on an extra, an extra's label cleared; before phase-bp is applied the add answers "the extras migration is not applied yet".
 - `save_to_wardrobe` — one of your pictures into the Library.
 - `wardrobe_update` · `wardrobe_move` · `wardrobe_rename_folder` · `wardrobe_delete` — the Library's items and folders.
