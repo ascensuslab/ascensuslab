@@ -90,9 +90,13 @@ and box as BrandMark, because the strip's hover sweep `hairline.css .hl-logo::af
 in `Montserrat, 'Avenir Next', 'Helvetica Neue', Arial`, each letter at its own x), `public/brand/app-icon.png` +
 `app-icon-dark.png` (the bare mark on white / on #0f0f11, 180), and — as the agency's own dark tile, their `icon.svg` as
 is, because a bare chevron does not read at 16 px — `src/app/apple-icon.png` (180) and `src/app/favicon.ico` (16 + 32 +
-48). It also renders the sign-in splash `public/brand/auth-wall.webp` (2400 × 1260): the agency og-image's arrangement
+48). It also renders the lockup image `public/brand/auth-wall.webp` (2400 × 1260): the agency og-image's arrangement
 (the chevron above "ASCENSUS", "LAB" between two rules, silver on near-black); it needs Avenir Next (macOS) and refuses
-without it. Earlier marks (Realstagram's): the phone outline, the "RS" in corner brackets, the soft square (2026-10-13).
+without it. It was BM1's sign-in splash; **since AU1 (2026-11-08) the pages do not use it** — the sign-in is the inside:
+the inside's strip, the mark large over a column of underline fields, on a mono field (the app's paper, one soft radial
+of its grey, the chevron itself blurred into it — no picture, no image request; `src/components/auth/`, log
+`docs/changes/2026-11-08-auth-mono.md`). The file stays. Earlier marks (Realstagram's): the phone outline, the "RS" in
+corner brackets, the soft square (2026-10-13).
 
 ## Switching in place (2026-10-30)
 Daniel, 2026-10-30 evening: Realstagram becomes Ascensus Lab **in place**. The same Supabase project (Pro), bucket,

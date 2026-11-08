@@ -1,8 +1,10 @@
 // The signed-out pages' markup (slice U7, 2026-10-12; Daniel 2026-10-13: email + password only, no sign-in link) on the
-// Hairline tokens, desktop (Login.dc.html, shot 11) and phone (P-Login*.dc.html) from one tree — the layout switch is CSS
-// (src/components/auth/auth.css, ≤ 700 px). Pure: every value and handler comes in as a prop (AuthPage / PasswordPage /
+// Hairline tokens, desktop and phone from one tree — the layout switch is CSS (src/components/auth/auth.css, ≤ 700 px).
+// AU1 (2026-11-08 — the sign-in screens as the inside, the mono field): the strip, the mark large, then the column of
+// underline fields (AuthChrome.tsx has the chrome); the sign-in view has no title (the mark is its h1) — the other views keep
+// a short title + sub under the mark. Pure: every value and handler comes in as a prop (AuthPage / PasswordPage /
 // AuthConfirm hold the state and talk to the auth service), so the login golden renders each to a string.
-//   AuthView      /login: signin (+ EM1's "Forgot your password?" under the password field) · forgot (the recovery email)
+//   AuthView      /login: signin (+ EM1's "Forgot your password?" — AU1: under the button, centred) · forgot (the recovery email)
 //   PasswordView  EM1: /welcome (an invited person: their name + a password, or Later; EM2 `sent` — the first sign-in with a
 //                 first password: the sub says the "choose your password" email went) · /reset (a new password)
 //   ConfirmView   EM1: /auth/confirm (the moment an emailed link's session is set)
@@ -14,7 +16,7 @@
 
 import type { FormEvent, ReactNode } from "react";
 import { AUTH_COPY, type AuthErrors, type AuthField, type AuthView as View } from "@/components/auth/authCopy";
-import { AuthAmbient, AuthSplash, AuthWordmark } from "@/components/auth/AuthChrome";
+import { AuthAmbient, AuthLogo, AuthStrip } from "@/components/auth/AuthChrome";
 
 export type AuthBusy = null | "password" | "forgot";
 
@@ -47,8 +49,8 @@ function ErrLine({ field, errors }: { field: AuthField; errors: AuthErrors }) {
   );
 }
 
-/** A label wrapping its text and its input (CHANGES §3 "Field"), the field's error line under it, then `after` (EM1: the
- *  "Forgot your password?" text button under the password field). */
+/** A label wrapping its text and its input — AU1: an underline row (the label small caps, the value on the line, no box) —
+ *  the field's error line under it, then `after` (EM1: the forgot view's "sent" line under its field). */
 function Field({
   field, label, type, value, placeholder, autoComplete, locked, errors, onChange, autoFocus, after,
 }: {
@@ -111,27 +113,26 @@ function Title({ title, sub }: { title: string; sub: string }) {
 }
 
 /** sign in — LG1 (2026-11-05): the first field is the LOGIN (an email or a name — "Login", "you@example.com or your name";
- *  the server resolves a name); `email` stays its prop and field name (the password manager's username) */
+ *  the server resolves a name); `email` stays its prop and field name (the password manager's username). AU1 (2026-11-08 —
+ *  say less): no title, no "Invite only." (the mark above is the title; AUTH_COPY.signin.title / sub stay as constants, not
+ *  rendered); "Forgot your password?" leaves the password's block for the column's last row, under Sign in, centred. */
 function SignIn(p: AuthViewProps) {
   const locked = p.busy !== null;
   return (
     <>
-      <Title title={C.signin.title} sub={C.signin.sub} />
       <form className="hl-auth-form" method="post" noValidate onSubmit={submit(p.onPasswordSignIn)}>
         <Field field="email" label={C.signin.emailLabel} type="email" value={p.email} placeholder={C.signin.emailPlaceholder}
           autoComplete="username" locked={locked} errors={p.errors} onChange={p.onEmail} />
         <Field field="password" label={C.signin.passwordLabel} type="password" value={p.password}
           placeholder={C.signin.passwordPlaceholder} autoComplete="current-password" locked={locked} errors={p.errors}
-          onChange={p.onPassword}
-          after={
-            <button type="button" className="hl-auth-lk" onClick={() => p.onView?.("forgot")} aria-disabled={locked || undefined} data-auth-forgot>
-              {C.signin.forgot}
-            </button>
-          } />
+          onChange={p.onPassword} />
         <button type="submit" className={`hl-auth-btn pri${p.busy === "password" ? " busy" : ""}`} aria-disabled={locked || undefined} aria-busy={p.busy === "password" || undefined}>
           {C.signin.button}
         </button>
       </form>
+      <button type="button" className="hl-auth-lk" onClick={() => p.onView?.("forgot")} aria-disabled={locked || undefined} data-auth-forgot>
+        {C.signin.forgot}
+      </button>
     </>
   );
 }
@@ -156,27 +157,21 @@ function Forgot(p: AuthViewProps) {
   );
 }
 
-/** The chrome every signed-out page shares: the ambient, the splash (desktop: the left side; phone: the band on top with
- *  the wordmark on its faded edge), the glass panel with the wordmark, the column. */
-function AuthFrame({ view, children }: { view: string; children: ReactNode }) {
+/** The chrome every signed-out page shares (AU1): the mono field, the strip, and <main> — the page's scroller — holding the
+ *  stack: the mark large, then the column. Desktop: the stack in the middle of the window; phone: anchored to the bottom
+ *  (the keyboard pushes the page: <main> scrolls). `logoIsTitle`: sign in, where the mark is the page's h1. */
+function AuthFrame({ view, logoIsTitle = false, children }: { view: string; logoIsTitle?: boolean; children: ReactNode }) {
   return (
     <div className="hl-auth" data-view={view}>
       <AuthAmbient />
+      <AuthStrip />
       <main className="hl-auth-page">
-        {/* desktop: the left side; phone: the band on top with the wordmark on its faded edge */}
-        <div className="hl-auth-band">
-          <AuthSplash />
-          <div className="hl-auth-mk-p">
-            <AuthWordmark />
+        <div className="hl-auth-in">
+          <div className="hl-auth-stack">
+            <AuthLogo title={logoIsTitle} />
+            <div className="hl-auth-col">{children}</div>
           </div>
         </div>
-        {/* desktop: the right glass panel, the wordmark at 40 / 28; phone: the form column on the veil */}
-        <section className="hl-auth-panel">
-          <div className="hl-auth-mk-d">
-            <AuthWordmark />
-          </div>
-          <div className="hl-auth-col">{children}</div>
-        </section>
       </main>
     </div>
   );
@@ -184,7 +179,7 @@ function AuthFrame({ view, children }: { view: string; children: ReactNode }) {
 
 export default function AuthView(p: AuthViewProps) {
   return (
-    <AuthFrame view={p.view}>
+    <AuthFrame view={p.view} logoIsTitle={p.view === "signin"}>
       {p.view === "signin" && <SignIn {...p} />}
       {p.view === "forgot" && <Forgot {...p} />}
     </AuthFrame>

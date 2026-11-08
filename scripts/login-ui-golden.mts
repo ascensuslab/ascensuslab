@@ -1,9 +1,11 @@
 // Login UI golden (slice U7, 2026-10-12 — design/handoff-agent-2026-10-12/CHANGES.md §3 "Copy" + the phone package's
 // CHANGES §4 "Sign in": no string new): offline, no browser. AuthView rendered to a string (react-dom/server) per view,
 // and the pure rules of the flow (src/components/auth/authCopy.ts):
-//   A  signin — the title / sub, the labels + placeholders, one "Sign in" button; ONE <form> (Enter in either field signs
-//      in; Daniel 2026-10-13: email + password only, no sign-in link); EM1: "Forgot your password?" under the password
-//      field (a text button, not a submit), NO "Create your account" switch; the wordmark; the splash = the agency lockup
+//   A  signin — the labels + placeholders, one "Sign in" button; ONE <form> (Enter in either field signs in; Daniel
+//      2026-10-13: email + password only, no sign-in link); EM1: "Forgot your password?" (a text button, not a submit), NO
+//      "Create your account" switch. AU1 (2026-11-08 — the sign-in screens as the inside, the mono field): no title / sub
+//      (the mark large is the one h1, named by the brand); the forgot link after the form, the column's last row; the
+//      strip's wordmark once; no picture (U7's splash / BM1's lockup gone) — the field is the chevron itself, blurred
 //   C  EM1 forgot (/login?view=forgot) — the title / sub, one Email field, "Send the link", the neutral line once sent
 //      (role status), the way back to Sign in; no password field; U7's invite-code view is gone (no code field anywhere)
 //   D  the error lines — under their field, in the one class (--m-red), aria-invalid + described-by; the busy look
@@ -16,7 +18,9 @@
 //      EM2 (2026-11-05): firstSignInNext (first_password === true → /welcome?sent=1, else the Feed); /welcome with `sent`
 //      (the sub names the address); the sign-in handler asks for the "choose your password" email + clears the flag on the
 //      first sign-in only (a source check)
-//   F  every render: no host name, no "$", no spinner / percentage
+//   F  every render: no host name, no "$", no spinner / percentage. AU1: every render the same chrome — the field (the
+//      chevron), the veil, the strip, the mark large, no <img>, no url(; one h1 per view; auth.css's design values (the
+//      field's tokens light + dark, the strip, the underline row's ink focus, the phone's bottom-anchored stack)
 //   L  LG1 (2026-11-05 — sign in by name): lib/auth resolveLoginEmailWith (an email as is; a username found → its email; not
 //      found → the client-domain fallback; case folded; trimmed; not a username's shape → the fallback, no lookup); the page's
 //      requests (the source: POST /api/auth/sign-in { login, password } and /api/auth/forgot { login } — same-origin JSON; no
@@ -33,6 +37,7 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 
 const copy = await import("@/components/auth/authCopy");
 const ViewMod = await import("@/components/auth/AuthView");
+const { MARK_PATH } = await import("@/components/shell/BrandMark");
 const SignupMod = await import("@/app/signup/page");
 
 type AnyComp = (props: never) => ReactElement | null;
@@ -92,22 +97,39 @@ const E = copy.AUTH_ERRORS;
   const html = render("signin", { view: "signin" });
   // EM1 REPIN: U7's "Have an invite? · Create your account" switch is gone; "Forgot your password?" sits under Password
   // LG1 REPIN (2026-11-05): the first field is the LOGIN — "Login", "you@example.com or your name" (was "Email", "you@example.com")
-  check("signin: the strings, in order", leaves(html), ["Sign in", "Invite only.", "Login", "Password", "Forgot your password?", "Sign in"]);
+  // AU1 REPIN (2026-11-08 — say less): no title, no "Invite only." (the mark is the title); "Forgot your password?" after Sign in
+  // (was ["Sign in", "Invite only.", "Login", "Password", "Forgot your password?", "Sign in"])
+  check("signin: the strings, in order", leaves(html), ["Login", "Password", "Sign in", "Forgot your password?"]);
   check("signin: placeholders", [...html.matchAll(/placeholder="([^"]+)"/g)].map((m) => m[1]), ["you@example.com or your name", "Password"]);
   check("signin: one form, one submit, no link button, no divider", [count(html, "<form"), count(html, 'type="submit"'), /sign-in link|hl-auth-or/.test(html)], [1, 1, false]);
-  check("signin: the form holds Email, Password, the forgot link, then Sign in", (() => {
+  // AU1 REPIN: the forgot link left the form (was "Login[email]Password[password]Forgot your password?Sign in")
+  check("signin: the form holds Login, Password, then Sign in", (() => {
     const forms = [...html.matchAll(/<form[^>]*>([\s\S]*?)<\/form>/g)].map((m) => text(m[1].replace(/<input[^>]*name="(\w+)"[^>]*>/g, "[$1]")));
     return forms;
-  })(), ["Login[email]Password[password]Forgot your password?Sign in"]); // LG1 REPIN: "Login"
-  check("signin (EM1): the forgot link is a text button (type button, not a submit) inside the password field's block, after its input",
-    /<div class="hl-auth-fw"><label class="hl-auth-f"><span class="l">Password<\/span><input[^>]*name="password"[^>]*\/><\/label><button type="button" class="hl-auth-lk" data-auth-forgot="true">Forgot your password\?<\/button><\/div>/.test(html), true);
+  })(), ["Login[email]Password[password]Sign in"]); // LG1 REPIN: "Login"
+  // AU1 REPIN: the forgot link is the column's last row, after the form (was inside the password field's block, after its input)
+  check("signin (EM1, AU1): the forgot link is a text button (type button, not a submit) right after the form, the column's last row; the password's block is its label + input",
+    /<div class="hl-auth-fw"><label class="hl-auth-f"><span class="l">Password<\/span><input[^>]*name="password"[^>]*\/><\/label><\/div><button type="submit" class="hl-auth-btn pri">Sign in<\/button><\/form><button type="button" class="hl-auth-lk" data-auth-forgot="true">Forgot your password\?<\/button><\/div>/.test(html), true);
   check("signin (EM1): no Create your account, no invite code, no switch line", [/Create your account|Have an invite|invite code/i.test(text(html)), html.includes("hl-auth-sw"), /name="code"/.test(html)], [false, false, false]);
   check("signin: the form is noValidate (our lines, not the browser's bubbles) + method post (no credentials in a URL before hydration)", [count(html.toLowerCase(), 'novalidate=""'), count(html, 'method="post"')], [1, 1]);
   check("signin: autocomplete username + current-password", [/autocomplete="username"/i.test(html), /autocomplete="current-password"/i.test(html)], [true, true]);
-  check("signin: the wordmark (desktop + phone placements), not a link", [count(html, ">Realstagram<"), /<a[\s>]/.test(html)], [2, false]);
-  check("signin: the splash is the agency lockup (BM1), one picture, no mosaic", [count(html, "<img"), count(html, 'src="/brand/auth-wall.webp"'), html.includes("aria-hidden")], [1, 1, true]);
-  check("signin: the ambient blurs the same still", html.includes('class="hl-amb"') && html.includes("url(/brand/auth-wall.webp)"), true);
+  const W = copy.AUTH_COPY.wordmark;
+  // AU1 REPIN: the wordmark once, in the strip (was twice — the desktop panel's + the phone band's placements; the count of
+  // ">name<" stays 2 by accident: the strip's + the large mark's <title>, so the check names both now)
+  check("signin: the wordmark once, in the strip (a <header>: the mark 20 + the name), not a link; the large mark carries the name as its title", [
+    count(html, `<span>${W}</span>`),
+    new RegExp(`<header class="hl-auth-strip"><div class="hl-auth-mark"><svg width="20" height="20" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="${MARK_PATH}"></path></svg><span>${W}</span></div></header>`).test(html),
+    count(html, `<title>${W}</title>`), /<a[\s>]/.test(html),
+  ], [1, true, 1, false]);
+  // AU1 REPIN: no picture (was: the splash = the agency lockup /brand/auth-wall.webp as one <img> + the ambient blurring it)
+  check("signin (AU1): no picture — no <img>, no auth-wall, no url(, no background-image", [count(html, "<img"), html.includes("auth-wall"), /url\(/.test(html), /background-image/i.test(html)], [0, false, false, false]);
+  check("signin (AU1): the field is the chevron itself (MARK_PATH), decorative, then the veil — before the strip and <main>",
+    html.startsWith(`<div class="hl-auth" data-view="signin"><div class="hl-auth-amb" aria-hidden="true"><svg width="900" height="900" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="${MARK_PATH}"></path></svg></div><div class="hl-auth-veil" aria-hidden="true"></div><header class="hl-auth-strip">`), true);
   check("signin: a <main>, one h1", [count(html, "<main"), count(html, "<h1")], [1, 1]);
+  check("signin (AU1): the one h1 is the mark large (76, role img, titled by the brand) at the top of the stack, then the column; no title block, no \"Invite only.\"", [
+    new RegExp(`<main class="hl-auth-page"><div class="hl-auth-in"><div class="hl-auth-stack"><h1 class="hl-auth-logo"><svg width="76" height="76" viewBox="0 0 32 32" fill="currentColor" role="img"><title>${W}</title><path fill-rule="evenodd" d="${MARK_PATH}"></path></svg></h1><div class="hl-auth-col"><form`).test(html),
+    html.includes("hl-auth-t"), text(html).includes("Invite only."), text(html).includes(copy.AUTH_COPY.signin.title + copy.AUTH_COPY.signin.sub),
+  ], [true, false, false, false]);
 }
 
 // ── C · forgot (EM1) ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -130,7 +152,8 @@ const E = copy.AUTH_ERRORS;
     title: "Forgot your password?", sub: "We email you a link to set a new one.", emailLabel: "Login", emailPlaceholder: "you@example.com or your name",
     button: "Send the link", sent: "If that login has a mailbox, the email is on its way.", switchText: "Remembered it?", switchButton: "Sign in",
   });
-  check("U7's invite-code words are gone (invite.*, the switch, inviteInvalid / emailTaken / needCode); \"Invite only.\" stays as the sub",
+  // AU1: signin.title / signin.sub stay as constants (no longer rendered — the sign-in view has no title)
+  check("U7's invite-code words are gone (invite.*, the switch, inviteInvalid / emailTaken / needCode); \"Invite only.\" stays as signin.sub (a constant, not rendered since AU1)",
     [Object.keys(copy.AUTH_COPY), Object.keys(copy.AUTH_COPY.signin), "inviteInvalid" in copy.AUTH_ERRORS, "emailTaken" in copy.AUTH_ERRORS, "needCode" in copy.AUTH_ERRORS, copy.AUTH_COPY.signin.sub],
     [["wordmark", "signin", "forgot", "welcome", "reset", "confirm"], ["title", "sub", "emailLabel", "emailPlaceholder", "passwordLabel", "passwordPlaceholder", "button", "forgot"], false, false, false, "Invite only."]);
 }
@@ -283,7 +306,10 @@ const E = copy.AUTH_ERRORS;
   check("reset without a login: the plain sub", leaves(renderPw("reset no email", { mode: "reset", email: "" }))[1], "For this login.");
   const c = renderToStaticMarkup(h(ConfirmView as never, {} as never));
   RENDERS.push({ name: "confirm", html: c });
-  check("confirm: the title alone (no form, no button), the chrome", [leaves(c), count(c, "<form"), count(c, "<button"), count(c, 'class="hl-auth-mark"')], [["Signing you in", "One moment."], 0, 0, 2]);
+  // AU1 REPIN: the chrome is the strip's wordmark once (was 2 — the desktop + phone placements) + the mark large, decorative
+  // (the title is the h1)
+  check("confirm: the title alone (no form, no button), the chrome", [leaves(c), count(c, "<form"), count(c, "<button"), count(c, 'class="hl-auth-mark"'), count(c, '<div class="hl-auth-logo" aria-hidden="true">'), count(c, "<h1")],
+    [["Signing you in", "One moment."], 0, 0, 1, 1, 1]);
 
   const { readFileSync, existsSync } = await import("node:fs");
   const ROOT = new URL("..", import.meta.url).pathname;
@@ -403,6 +429,42 @@ const E = copy.AUTH_ERRORS;
 {
   check("no host name in any string", RENDERS.filter((r) => /atlas|openrouter|runpod|supabase/i.test(text(r.html))).map((r) => r.name), []);
   check("no price, no percentage, no spinner glyph", RENDERS.filter((r) => /\$|%|…|⟳|spinner/i.test(text(r.html))).map((r) => r.name), []);
+
+  // ── AU1 (2026-11-08): the same chrome on every view, no picture anywhere ──
+  check("AU1 every render: no <img>, no url( (the auth pages request no image)", RENDERS.filter((r) => /<img|url\(|auth-wall/i.test(r.html)).map((r) => r.name), []);
+  check("AU1 every render: the field once (the chevron), the veil once, the strip once, the stack once with the mark large first, one <main>, one h1",
+    RENDERS.filter((r) => ![
+      count(r.html, '<div class="hl-auth-amb" aria-hidden="true"><svg width="900" height="900"'), count(r.html, '<div class="hl-auth-veil"'), count(r.html, '<header class="hl-auth-strip">'),
+      count(r.html, '<div class="hl-auth-stack"><h1 class="hl-auth-logo">') + count(r.html, '<div class="hl-auth-stack"><div class="hl-auth-logo" aria-hidden="true">'), count(r.html, "<main"), count(r.html, "<h1"),
+    ].every((n) => n === 1)).map((r) => r.name), []);
+  check("AU1 the mark large is the h1 on sign in only; every other view has its title as the h1 and the mark as decoration",
+    RENDERS.map((r) => [r.name, r.html.includes('<h1 class="hl-auth-logo">')]).filter(([n, isH1]) => isH1 !== /^signin/.test(String(n))).map(([n]) => n), []);
+  check("AU1 every input is an underline row (the label wraps the small caps + the input; no other field markup)",
+    RENDERS.filter((r) => count(r.html, "<input") - count(r.html, 'hidden=""') !== count(r.html, '<label class="hl-auth-f"><span class="l">')).map((r) => r.name), []);
+
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../src/components/auth/auth.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const flat = css.replace(/\s+/g, " ");
+  const phone = flat.slice(flat.indexOf("@media (max-width:700px)"));
+  check("AU1 auth.css: the field — the paper + one radial of its grey, the chevron blurred (70) at min(70vw, 780px), lifted 56 %; light and dark from tokens (paper #f6f6f9 / #0b0b0f, glow .165 / .3, veil .28 / .18 — dark on html[data-theme]); no url(", [
+    /\.hl-auth\{--au-paper:#f6f6f9;--au-mono:rgba\(0,0,0,\.055\);--au-glow:\.165;--au-veil:rgba\(246,246,249,\.28\)\}/.test(flat),
+    /html\[data-theme="dark"\] \.hl-auth\{--au-paper:#0b0b0f;--au-mono:rgba\(255,255,255,\.07\);--au-glow:\.3;--au-veil:rgba\(10,10,14,\.18\)\}/.test(flat),
+    /\.hl-auth-amb\{[^}]*background:var\(--au-paper\) radial-gradient\(70% 80% at 30% 20%,var\(--au-mono\),transparent 72%\)/.test(flat),
+    /\.hl-auth-amb svg\{[^}]*width:min\(70vw,780px\);[^}]*transform:translate\(-50%,-56%\);[^}]*color:var\(--m-ink\);opacity:var\(--au-glow\);filter:blur\(70px\)/.test(flat),
+    /\.hl-auth-veil\{[^}]*background:var\(--au-veil\)/.test(flat), /url\(/.test(flat),
+  ], [true, true, true, true, true, false]);
+  check("AU1 auth.css: the strip (48 + the notch's inset, --m-glass, blur 30 saturate 1.8 — -webkit- first, the hairline under it); the row's line --m-edge-2 → --m-ink on focus (no ring); the button 40 radius 6 13 px 600", [
+    /\.hl-auth-strip\{[^}]*height:calc\(48px \+ env\(safe-area-inset-top\)\);[^}]*background:var\(--m-glass\);-webkit-backdrop-filter:blur\(30px\) saturate\(1\.8\);backdrop-filter:blur\(30px\) saturate\(1\.8\); box-shadow:inset 0 -1px 0 var\(--m-edge\)\}/.test(flat),
+    /\.hl-auth-f\{[^}]*padding-bottom:10px;border-bottom:1px solid var\(--m-edge-2\)/.test(flat), /\.hl-auth-f:focus-within\{border-bottom-color:var\(--m-ink\)\}/.test(flat),
+    /\.hl-auth-f input\{[^}]*background:transparent;box-shadow:none;[^}]*outline:none\}/.test(flat),
+    /\.hl-auth-btn\{[^}]*width:100%;height:40px;[^}]*border-radius:6px;[^}]*font-size:13px;font-weight:600/.test(flat),
+  ], [true, true, true, true, true]);
+  check("AU1 auth.css ≤ 700 px: the stack bottom-anchored (margin-top auto) max(36 px, the home indicator's inset) up, 20 px in; the glow at 34 % / 120vw; <main> scrolls (the keyboard)", [
+    /\.hl-auth-in\{padding:calc\(72px \+ env\(safe-area-inset-top\)\) max\(20px,env\(safe-area-inset-right\)\) max\(36px,env\(safe-area-inset-bottom\)\) max\(20px,env\(safe-area-inset-left\)\)\}/.test(phone),
+    /\.hl-auth-stack\{width:100%;margin:auto 0 0;transform:none;gap:36px\}/.test(phone), /\.hl-auth-amb svg\{top:34%;width:120vw\}/.test(phone),
+    /\.hl-auth-logo svg\{width:64px;height:64px\}/.test(phone), /\.hl-auth-f input\{height:22px;font-size:18px\}/.test(phone), /\.hl-auth-btn\{height:48px;font-size:15px\}/.test(phone),
+    /\.hl-auth-page\{position:absolute;inset:0;z-index:1;margin:0;overflow-y:auto;/.test(flat), /\.hl-auth-in\{min-height:100%;/.test(flat),
+  ], [true, true, true, true, true, true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);
