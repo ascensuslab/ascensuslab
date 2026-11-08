@@ -10,6 +10,10 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   own key) · PV1 (one catalog over the providers, the Playground's Run through the engine) — all live.
 - **HK1 live** (9c40f3d, 23:17Z; `phase-bt` APPLIED 23:26Z): PK1 F — the Atlas alias routes gone, the transitional `atlas_keys` view dropped; the backup reads
   workflow_runs in pages of 100 and workflow_steps of 250 (the statement timeout). `docs/changes/2026-10-30-housekeeping.md`.
+- **BACKEND — 2026-11-08: AU1 = 5e213ae, the sign-in screens redrawn as the inside (Daniel: "lets do mono" → "looks good push commit").** The mark
+  large on a mono field, the inside's strip, underline fields, the phone stack bottom-anchored; no title / "Invite only."; the lockup image leaves the
+  auth pages. `docs/changes/2026-11-08-auth-mono.md`. Open: the phone glow reads as a round light (the chevron's shape blurred away) — tighten on
+  Daniel's word. Paused: Krea 2 (branch `krea2`, `opus5-changes/2026-11-06-krea2/PAUSED.md`); the Studio door brief awaits his seven answers.
 - **In flight (Fable / BACKEND session):** **PHASE 3 essentially DONE 2026-10-31** (`docs/changes/2026-10-31-phase3.md`): the realstagram.ai
   registration moved to the Ascensus Lab account (~08:09Z), its zone active there (08:17Z), `storage.realstagram.ai` bound to the `ascensuslab`
   bucket (08:19Z), **the two old buckets deleted on Daniel's word (11:20Z)**, the old account's R2 + Images subscriptions ending 2026-11-27 — the
