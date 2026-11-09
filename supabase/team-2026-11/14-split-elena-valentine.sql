@@ -1,5 +1,5 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on his word
--- APPLIED 2026-11-09 12:31:29Z by Fable on Daniel's "split elena and valentine into 2 separate models please": Elena = b990f6fe (the old row, 10 pictures, 62 links, the history), Valentine = 22c3723c (new; 10 copied pictures, 62 links); the agency name valentine moved.
+-- APPLIED 2026-11-09 12:32:34Z by Fable on Daniel's "split elena and valentine into 2 separate models please" (a first run at 12:31:23Z was refused by the agency-name sync trigger and rolled back — nothing written; the order fixed): Elena = b990f6fe (the old row: 10 pictures, 62 links, 1 326 generations), Valentine = 22c3723c (new: 10 copied pictures, 62 links, 0 generations); the name rows elena → b990f6fe, valentine → 22c3723c.
 -- NOT APPLIED YET. The APPLIED line goes above this one.
 -- team-2026-11 · 14 · "split elena and valentine into 2 separate models please" (Daniel, 2026-11-09). The team's character
 -- "elena/valentine" (b990f6fe-fa50-4ce7-a401-861e0102e6e4) is ONE face with TWO agency names (Elena, Valentine — the same ten reference pictures). The split:
@@ -21,9 +21,16 @@ begin
   select count(*) into n from public.character_assets where character_id = 'b990f6fe-fa50-4ce7-a401-861e0102e6e4'; if n <> 10 then raise exception '% pictures, expected 10 — stopped', n; end if;
   select count(*) into n from public.wardrobe_character_items where character_id = 'b990f6fe-fa50-4ce7-a401-861e0102e6e4'; if n <> 62 then raise exception '% links, expected 62 — stopped', n; end if;
 
+  -- Elena FIRST: the sync trigger (characters_agency_names_sync) rebuilds her name rows from the array, which frees "valentine";
+  -- the same trigger then refuses a name held by another character — so Valentine's insert must come after this.
+  update public.characters set name = 'Elena', agency_names = array['Elena'], updated_at = now() where id = 'b990f6fe-fa50-4ce7-a401-861e0102e6e4';
+  if exists (select 1 from public.character_agency_names where name_lower = 'valentine') then raise exception 'valentine still held — stopped'; end if;
+
+  -- Valentine (the trigger writes her agency-name row)
   insert into public.characters (id, user_id, name, gender, template_id, notes, extra, settings, created_at, updated_at, default_outfit_id, avatar_url, agency_names, created_by)
   select '22c3723c-eb50-47ec-9d88-a4d26c81e7aa', user_id, 'Valentine', gender, template_id, notes, extra, settings, now(), now(), default_outfit_id, 'https://storage.ascensuslab.com/characters/561c2781-1ac1-4914-8501-82ccb4669f37/22c3723c-eb50-47ec-9d88-a4d26c81e7aa/refs/1790417001810-5925d96b.png', array['Valentine'], created_by
     from public.characters where id = 'b990f6fe-fa50-4ce7-a401-861e0102e6e4';
+
 
   insert into public.character_assets (id, character_id, user_id, role, url, name, width, height, is_default, sort, for_use, label, added_by) values
     (gen_random_uuid(), '22c3723c-eb50-47ec-9d88-a4d26c81e7aa', '561c2781-1ac1-4914-8501-82ccb4669f37', 'face', 'https://storage.ascensuslab.com/characters/561c2781-1ac1-4914-8501-82ccb4669f37/22c3723c-eb50-47ec-9d88-a4d26c81e7aa/refs/1790416959441-3545467b.png', 'Frame 44.png', 1494, 2560, false, 0, 'any', null, null),
@@ -37,13 +44,10 @@ begin
     (gen_random_uuid(), '22c3723c-eb50-47ec-9d88-a4d26c81e7aa', '561c2781-1ac1-4914-8501-82ccb4669f37', 'expressions', 'https://storage.ascensuslab.com/characters/561c2781-1ac1-4914-8501-82ccb4669f37/22c3723c-eb50-47ec-9d88-a4d26c81e7aa/refs/1791737560369-dabf3de7.png', 'IMAGES · expressions (28 Sep) — Qwen swaps + carousels', null, null, false, 4, 'any', null, null),
     (gen_random_uuid(), '22c3723c-eb50-47ec-9d88-a4d26c81e7aa', '561c2781-1ac1-4914-8501-82ccb4669f37', 'expressions', 'https://storage.ascensuslab.com/characters/561c2781-1ac1-4914-8501-82ccb4669f37/22c3723c-eb50-47ec-9d88-a4d26c81e7aa/refs/1791737564656-35d2def1.png', 'VIDEO · expressions (Frame 46) — Wan videos', null, null, false, 5, 'any', null, null);
 
-  update public.character_agency_names set character_id = '22c3723c-eb50-47ec-9d88-a4d26c81e7aa' where character_id = 'b990f6fe-fa50-4ce7-a401-861e0102e6e4' and name_lower = 'valentine';
-  get diagnostics n = row_count; if n <> 1 then raise exception 'the agency name valentine: % row(s) moved — stopped', n; end if;
 
   insert into public.wardrobe_character_items (item_id, character_id, user_id, added_by, added_at, path)
   select item_id, '22c3723c-eb50-47ec-9d88-a4d26c81e7aa', user_id, added_by, now(), path from public.wardrobe_character_items where character_id = 'b990f6fe-fa50-4ce7-a401-861e0102e6e4';
 
-  update public.characters set name = 'Elena', agency_names = array['Elena'], updated_at = now() where id = 'b990f6fe-fa50-4ce7-a401-861e0102e6e4';
   raise notice 'split done: Elena = b990f6fe-fa50-4ce7-a401-861e0102e6e4, Valentine = 22c3723c-eb50-47ec-9d88-a4d26c81e7aa (% pictures, % links copied)', 10, 62;
 end $$;
 commit;
