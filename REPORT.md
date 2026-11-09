@@ -10,10 +10,17 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   own key) · PV1 (one catalog over the providers, the Playground's Run through the engine) — all live.
 - **HK1 live** (9c40f3d, 23:17Z; `phase-bt` APPLIED 23:26Z): PK1 F — the Atlas alias routes gone, the transitional `atlas_keys` view dropped; the backup reads
   workflow_runs in pages of 100 and workflow_steps of 250 (the statement timeout). `docs/changes/2026-10-30-housekeeping.md`.
-- **BACKEND — 2026-11-08: AU1 = 5e213ae, the sign-in screens redrawn as the inside (Daniel: "lets do mono" → "looks good push commit").** The mark
-  large on a mono field, the inside's strip, underline fields, the phone stack bottom-anchored; no title / "Invite only."; the lockup image leaves the
-  auth pages. `docs/changes/2026-11-08-auth-mono.md`. Open: the phone glow reads as a round light (the chevron's shape blurred away) — tighten on
-  Daniel's word. Paused: Krea 2 (branch `krea2`, `opus5-changes/2026-11-06-krea2/PAUSED.md`); the Studio door brief awaits his seven answers.
+- **BACKEND — 2026-11-09: EM4, the Members box invites by email (Daniel: "even if they dont have an account they should be able to just add
+  email and they will recieve an email invitation to the team and in the email they will get a password" → "push").** Settings › Members ›
+  Add to the team takes ANY email: a login that exists → the seat + "You're on <team>"; no login → the server makes it (a first password), seats
+  it, points its profile at the team and sends ONE invitation ("<who> added you to <team>", the login + the first password); the first sign-in
+  emails "Choose your password". EM3's "accounts are made internally" is over (`npm run login:make` stays for a login with no team).
+  `docs/changes/2026-11-09-invite-by-email-em4.md`. **The team's owner seats = admin · daniel · adam** since 22:49Z (`15-daniel-adam-owners.sql`,
+  ffbe7b7); members andrei · rhein · simon (simon added by hand 23:10Z). Cancelled: "Remove access" (plain Remove is enough). Found: an old dev
+  server from 2026-11-05 still runs in this folder on port 3006 (PID 14758) — Next refuses a second one on 3005 until it is stopped.
+  Before it: AU1 = 5e213ae (2026-11-08, the sign-in screens; `docs/changes/2026-11-08-auth-mono.md`; open: the phone glow reads as a round
+  light — tighten on Daniel's word). Paused: Krea 2 (branch `krea2`, `opus5-changes/2026-11-06-krea2/PAUSED.md`); the Studio door brief awaits
+  his seven answers.
 - **In flight (Fable / BACKEND session):** **PHASE 3 essentially DONE 2026-10-31** (`docs/changes/2026-10-31-phase3.md`): the realstagram.ai
   registration moved to the Ascensus Lab account (~08:09Z), its zone active there (08:17Z), `storage.realstagram.ai` bound to the `ascensuslab`
   bucket (08:19Z), **the two old buckets deleted on Daniel's word (11:20Z)**, the old account's R2 + Images subscriptions ending 2026-11-27 — the

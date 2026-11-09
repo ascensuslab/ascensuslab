@@ -176,19 +176,35 @@ is checked only where a run is CREATED (a long batch started under it may pass i
 ## The Members page
 Settings › **Members** (`/settings#members` — `/credits#members` until ST1, 2026-11-05; owners only — TM1e: and only in a team, never
 in a personal account): the list (name, login,
-role, today's spend, the cap, added on), **Add to the team** (EM1 → EM2 → EM3, 2026-11-05 — it seats a login that ALREADY exists),
-**Set cap** (a live member), **Remove** (EM2: every live seat, owner or member — not the account's own self row, not your own). Routes
-`GET / POST / PATCH / DELETE /api/account/members` (a member gets 403 in words). Logins are made INTERNALLY — "Making a login" below.
-- **Add to the team (EM3 — Daniel, 2026-11-05: "ok can we instead make accounts internally for now and then we can only add team as
-  team once they already exists or otherwise it wont make a team member").** An owner inside a team opens the form "Add someone who
-  already has a login": **Email · Name · Role (Owner / Member) · Daily cap** (members; default $25 — an owner is never capped) — the hint
-  "They get an email that they are on the team and find it in their account menu. Accounts are made internally for now." → **Add** →
-  `POST /api/account/members { email, display_name, role, daily_cap_usd? }` → `teamStore.addByEmail` (the service role; the app sends the
-  email itself — "Emails (EM1, EM2, EM3)" below):
+role, today's spend, the cap, added on), **Add to the team** (EM1 → EM2 → EM3 → EM4 — since EM4, 2026-11-09, any email: a login that
+exists gets the seat, an address with none gets a login made for it), **Set cap** (a live member), **Remove** (EM2: every live seat, owner
+or member — not the account's own self row, not your own). Routes `GET / POST / PATCH / DELETE /api/account/members` (a member gets 403
+in words). A login with NO team is still made internally — "Making a login" below.
+- **Add to the team (EM4 — Daniel, 2026-11-09: "they need to have the option, THROUGH the app in the settings to add people to the team,
+  and even if they dont have an account they should be able to just add email and they will recieve an email invitation to the team and
+  in the email they will get a password and then they will be able to change the password").** EM4 reverses EM3's rule of 2026-11-05
+  (the box seated an existing login only and refused an unknown email with 404) and brings EM2's new-address path back into the box —
+  WITHOUT EM2's "unconfirmed login" branch. An owner inside a team opens the form **"Add someone by email"**: **Email · Name · Role
+  (Owner / Member) · Daily cap** (members; default $25 — an owner is never capped) — the hint "They get an email. No login yet? We make
+  one and send a first password." → **Add** → `POST /api/account/members { email, display_name, role, daily_cap_usd? }` →
+  `teamStore.addByEmail` (the service role; the app sends the email itself — "Emails (EM1 … EM4)" below; the route hands on the
+  inviter's name, `user.actorName`, for the invitation's sentence):
   - **first:** no sending key on the server (`mailReady()` false) → **503 "Email is not set up on this server."** before anything is
     read or written (the server log names the env: `mail: RESEND_API_KEY missing`).
-  - **no login with that email** → **404 "No login with that email yet — accounts are made internally for now."** — nothing created,
-    nothing written, nothing sent (EM2 made the login here; EM3 moved that to the script). The words sit under the form.
+  - **no login with that email (EM4)** → a **first password** (`lib/firstPassword.ts`, below) → `auth.admin.createUser({ email,
+    password, email_confirm: true, user_metadata: { display_name, first_password: true } })` → the **seat** (as below) → the
+    **profile** (`profiles.account_id` = **THE TEAM** — their first sign-in lands in it; the first free username, as "Making a login";
+    credits 0) → ONE email, the invitation **"You're invited to Ascensus Lab"** ("Hi Nina, Daniel added you to **Ascensus Lab**. Sign in
+    with:" — the inviter's name, or "you were added to …" when there is none; " on Ascensus Lab" is dropped when the team's name is the
+    brand's; the login + the first password, Sign in → `<APP_URL>/login`, "After your first sign-in we email you a link to choose your
+    own password.") → answer `{ added: "new", members, defaultCapUsd }`; the toast "Nina invited — the email is on its way".
+    - the auth service says the address has a login after the listing said none (a race) → listed again → the existing path below.
+    - **anything after the `createUser` fails** → undone, best effort, each failure logged and never thrown, in this order: the seat
+      deleted, the profile row deleted, the login deleted (`deleteUser`) → a failed send answers **502 "The email was not sent — nothing
+      was changed. Try again."**; anything else is answered as the error it is (500). An address the auth service refuses → 400 "Enter a
+      valid email address.".
+    - **The first password lives in `addByEmail` and the email only** — never in the answer, a log line or an error (the route's log
+      line keeps its shape: `members: <actor> added <id> to <team> (new)`).
   - **a login that exists** — confirmed or not (an unconfirmed one — an EM1 invite never finished — can still use Forgot, whose link
     confirms it); any account (a gmail login, a `name@ascensuslab.com` one) → a live seat on this team (yourself included — an owner seat
     is never turned into a member here) → **409 "That person is already on the team."**, nothing written or sent; else the **seat**
@@ -196,16 +212,19 @@ role, today's spend, the cap, added on), **Add to the team** (EM1 → EM2 → EM
     member_user_id)`, so a removed seat comes back) → the email **"You're on Ascensus Lab"** (the team's name from its self row; their
     login, "your password", Sign in → `<APP_URL>/login`, the Forgot link `<APP_URL>/login?view=forgot`). Their password, metadata and
     profile are **never touched** — they find "Ascensus Lab · team" in their account menu. Answer `{ added: "existing", members,
-    defaultCapUsd }` (the only value now — the field stays); the toast "Else added — the email is on its way".
-  - **the email not sent** (Resend refuses, the network, the 10 s timeout) → **502 "The email was not sent — nothing was changed. Try
-    again."** and the seat put back as it was, best effort, each failure logged and never thrown (deleted when there was none; a removed
-    one restored to its removed row).
+    defaultCapUsd }`; the toast "Else added — the email is on its way". The email not sent (Resend refuses, the network, the 10 s
+    timeout) → **502** in the same words and the seat put back as it was, best effort (deleted when there was none; a removed one
+    restored to its removed row).
   - **refusals, nothing written:** a personal account (the person acting for themself) → 403 "Add members from inside a team."; a member
     → 403; a bad email / name / role / cap → 400 in words.
-  - No password anywhere in the box, the answer (`MemberAddedAnswer`) or a log line (the hardening golden reads every `console.*` in the
-    route, the store and `lib/mail.ts`).
+  - No password field and no password value anywhere in the box, the answer (`MemberAddedAnswer` — `added: "new" | "existing"`) or a log
+    line (the hardening golden reads every `console.*` in the route, the store and `lib/mail.ts`, and where the store's first password
+    may go).
   - **Parked:** an accept step (pending invites + a page — "or it will only add if they accepts", `docs/TO_IMPLEMENT.md`).
-- **Making a login (EM3 — the internal path; EM2's "new address" path moved out of the box).** Fable runs, on Daniel's word:
+- **Making a login (EM3 — the internal path; EM4: kept for a login with NO team seat).** The box makes a team's logins itself (above);
+  the script stays for a login that belongs to no team (a personal account). `teamStore.makeLogin` and the box's new path share the
+  login itself (`createFirstLogin` — the first password and the `createUser`); `makeLogin`'s answers and the script's output are
+  unchanged. Fable runs, on Daniel's word:
   `npm run login:make -- --email <email> --name "<name>"` (`scripts/make-login.mts`; it reads `.env.local` itself — the first token of
   each value, a name already in the environment wins — and needs `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
   `NEXT_PUBLIC_APP_URL`, `RESEND_API_KEY`; `MAIL_FROM` optional, set it when `NEXT_PUBLIC_APP_URL` points at a dev server) →
@@ -217,7 +236,8 @@ role, today's spend, the cap, added on), **Add to the team** (EM1 → EM2 → EM
     email_confirm: true, user_metadata: { display_name, first_password: true } })` → the **profile** finished (`profiles.username` = the
     first free of the name's slug, `<slug>2` … — an address on the client domain takes its local part, so `zoe@ascensuslab.com` signs in
     as `zoe`; `account_id` = **their own id — a personal account**; credits 0) → the email **"Your Ascensus Lab login"** (their login +
-    the first password + Sign in → `<NEXT_PUBLIC_APP_URL>/login`). No team seat: the box adds it afterwards ("Add to the team").
+    the first password + Sign in → `<NEXT_PUBLIC_APP_URL>/login`). No team seat: a team adds it later in the box ("Add to the team" — the
+    existing path, "You're on <team>").
   - the email not sent (or anything else after the `createUser`) → undone, best effort, in this order: the profile row deleted, the login
     deleted (`deleteUser`) → 502 "The email was not sent — nothing was changed. Try again." (any other failure: its own words).
   - the script prints ONE line — `login made: <email> → <username> (<id>) — the email is on its way` — and exits 0; a refusal → its words
@@ -233,7 +253,8 @@ role, today's spend, the cap, added on), **Add to the team** (EM1 → EM2 → EM
   `updateUser({ data: { first_password: false } })` so it fires once — both best effort (a failure never blocks the sign-in;
   `console.warn`). `/welcome?sent=1` says "We emailed <email> a link to choose your own password. You can also set it right here." (the
   name prefilled, Password + Repeat, or Later → the Feed); `/welcome` without `sent` is as before. A login made by the script lands in
-  their personal account; the team appears in the menu once the box has seated them.
+  their personal account; the team appears in the menu once the box has seated them. A login made by the box (EM4) lands IN THE TEAM
+  (its profile's `account_id` is the team); their personal account is in the menu.
 - **Remove (EM2: owner seats too — Daniel removes his `daniel` owner seat to add the gmail again).** Soft: `removed_at`; they fall back to
   their personal account; what they made in the team stays, signed. `removeMember` takes ANY live seat (no role filter); the route's
   DELETE refuses the account's own self row (400 "The owner is not capped and cannot be removed.") and the signed-in person's own seat
@@ -278,20 +299,24 @@ role, today's spend, the cap, added on), **Add to the team** (EM1 → EM2 → EM
   another."; another LOGIN's local part on the client domain (`admin@ascensuslab.com` …: a name never shadows a synthetic login) → the
   same 409; one's own login's local part is theirs. Always the PERSON's row (`user.actorId` — a member seat changes their own, never
   the team's); the identity cache dropped (`forgetSession`) and the menu's name follows (`router.refresh()`). It takes effect at the
-  next sign-in; the current session is untouched. EM3's `makeLogin` sets the first one (the display name's slug). A team seat's name
+  next sign-in; the current session is untouched. EM3's `makeLogin` (and, EM4, the Members box for a login it makes) sets the first one
+  (the display name's slug). A team seat's name
   (`account_members.display_name`) stays the owner's to set in Members; profiles has no display-name column, so the box has none.
 
-## Emails (EM1, EM2, EM3 — 2026-11-05)
+## Emails (EM1 … EM4 — 2026-11-05 … 2026-11-09)
 Daniel, 2026-11-04 late: "would be nice if we can do it with supaabse completely to simplify evertyhing" → "ok so lets do resend then?
 i wanna try resend" → "yes it works, please make the emails look nicer in theme" (EM1); 2026-11-05 ~01:50Z: the first-password flow
-(EM2); ~07:50Z: logins made internally, the box seats existing logins only (EM3, above). **THE RULE (Fable's decision, EM2):**
+(EM2); ~07:50Z: logins made internally, the box seats existing logins only (EM3); 2026-11-09: the box invites any email again — a login
+made for an address with none (EM4, above). **THE RULE (Fable's decision, EM2):**
 - **Supabase Auth sends the TOKEN emails** — recovery, magic link, confirmation, email change — its templates, over Resend's SMTP
   (Fable's config, below).
-- **The app sends exactly TWO emails of its own**, through Resend's HTTP API (`POST https://api.resend.com/emails`, one `fetch`, no mail
-  package), from ONE module, **`src/lib/mail.ts`** — the only file in src that names Resend (the team golden checks): **"Your Ascensus
-  Lab login"** (a new login + its first password — `mailTemplates.accessEmail`; EM3: sent by `teamStore.makeLogin`, triggered ONLY by
-  `npm run login:make` — Fable, on Daniel's word) and **"You're on <team>"** (a login that exists got a seat — `mailTemplates.teamEmail`;
-  sent by `teamStore.addByEmail`, triggered by an owner's **Add to the team** in the Members box). The key: **`RESEND_API_KEY`**, a
+- **The app sends exactly THREE emails of its own** (EM4), through Resend's HTTP API (`POST https://api.resend.com/emails`, one `fetch`,
+  no mail package), from ONE module, **`src/lib/mail.ts`** — the only file in src that names Resend (the team golden checks): **"Your
+  Ascensus Lab login"** (a new login with NO team + its first password — `mailTemplates.accessEmail`; sent by `teamStore.makeLogin`,
+  triggered ONLY by `npm run login:make` — Fable, on Daniel's word), **"You're on <team>"** (a login that exists got a seat —
+  `mailTemplates.teamEmail`; sent by `teamStore.addByEmail`, triggered by an owner's **Add to the team** in the Members box) and
+  **"You're invited to <team>"** (EM4: a login made for a seat + its first password — `mailTemplates.inviteEmail`; sent by
+  `teamStore.addByEmail` for an address with no login, the same **Add to the team**). The key: **`RESEND_API_KEY`**, a
   sending-only Resend key, **server env only** (never
   `NEXT_PUBLIC_`; Fable sets it on Vercel + `.env.local`); the sender: **`MAIL_FROM`** when set, else `<brand name>
   <noreply@<the app's apex>>` (a dev server's apex is `localhost` — set `MAIL_FROM` there) = "Ascensus Lab" <noreply@ascensuslab.com> (the same as Supabase's). No key → Add to the team (and the script) answers 503
@@ -300,9 +325,11 @@ i wanna try resend" → "yes it works, please make the emails look nicer in them
   (<id>)`, or `… not sent: <status> <words>`.
 - **The look** (`src/lib/mailTemplates.ts`, pure — the golden renders it): the Supabase templates' — the app icon, the letterspaced
   wordmark, a title, one or two sentences, a near-black button, the footer (`Ascensus Lab · www.ascensuslab.com`); inline styles; a
-  480 px card on the warm ground `#f3efeb`; text `#1b1917` / `#4a4540` / `#7a746e`. The access email adds a two-row block — **Login**
-  and **First password** in monospace, 15 px, letter-spaced, selectable. Every value HTML-escaped; a `text` part beside the html (the
-  login and the password on their own lines); a subject is one line.
+  480 px card on the warm ground `#f3efeb`; text `#1b1917` / `#4a4540` / `#7a746e`. The access email and the invitation add a two-row
+  block — **Login** and **First password** in monospace, 15 px, letter-spaced, selectable. Every value HTML-escaped; a `text` part beside
+  the html (the login and the password on their own lines); a subject is one line. EM4: the invitation's sentence is "Hi <name>, <the
+  inviter> added you to **<team>** on <brand>. Sign in with:" ("you were added to …" with no inviter's name); in it and in "You're on
+  <team>", " on <brand>" is dropped when the team's name is the brand's (trimmed, case-blind — no "Ascensus Lab on Ascensus Lab").
 - **The walk's way to see one** (no inbox needed): the `mail:` log line (the server's for the box, the script's stderr for a login made)
   carries Resend's id → `GET https://api.resend.com/emails/{id}`
   with the full-access key (Fable's `.env.fable`) shows the html, the text, the status ("delivered"). Fable walks with Resend's test
@@ -314,16 +341,19 @@ i wanna try resend" → "yes it works, please make the emails look nicer in them
   `docs/changes/2026-11-05-emails-em1.md`. EM2: the recovery template is the first sign-in's "choose your password" email too — Fable
   rewords it to "Choose your password" so it reads well for both uses.
 - **The flows:**
-  1. **Making a login** (EM3: `npm run login:make`, Fable) → the app's "Your Ascensus Lab login" → `/login` with the login + the first
-     password → the first sign-in → Supabase's recovery email + **`/welcome?sent=1`** (set it there, or Later) → the recovery link →
-     `/auth/callback` → **`/reset`**: New password + Repeat → `updateUser({ password })` → the Feed (their personal account).
-  2. **Add to the team** (a login that exists — EM3: the box's only path; an unknown email → 404 in words, no email) → the app's "You're
-     on <team>" → `/login` as always (the team is in the menu).
-  3. **Forgot your password?** (`/login`, under the password field → `/login?view=forgot`) → LG1: `POST /api/auth/forgot { login }` →
+  1. **Making a login** (EM3: `npm run login:make`, Fable — a login with no team) → the app's "Your Ascensus Lab login" → `/login` with
+     the login + the first password → the first sign-in → Supabase's recovery email + **`/welcome?sent=1`** (set it there, or Later) →
+     the recovery link → `/auth/callback` → **`/reset`**: New password + Repeat → `updateUser({ password })` → the Feed (their personal
+     account).
+  2. **Add to the team, an address with no login** (EM4) → the app's "You're invited to <team>" → `/login` with the login + the first
+     password → the same first sign-in as flow 1 (the recovery email + `/welcome?sent=1` → `/reset`) → the Feed IN THE TEAM (the
+     profile's `account_id` is the team; their personal account is in the menu).
+  3. **Add to the team, a login that exists** → the app's "You're on <team>" → `/login` as always (the team is in the menu).
+  4. **Forgot your password?** (`/login`, under the password field → `/login?view=forgot`) → LG1: `POST /api/auth/forgot { login }` →
      the server resolves the login as sign in does and asks `resetPasswordForEmail(<address>, { redirectTo: <APP_URL>/auth/callback?next=/reset })`
      → the neutral line "If that login has a mailbox, the email is on its way." (a `name@ascensuslab.com` login has no mailbox — the line
      says nothing different) → the link → `/auth/callback` → **`/reset`**.
-  4. **EM1's invite** (`inviteUserByEmail` → `/welcome`) and **sign-in link** (`signInWithOtp`) are gone from the app (EM2); `/welcome`,
+  5. **EM1's invite** (`inviteUserByEmail` → `/welcome`) and **sign-in link** (`signInWithOtp`) are gone from the app (EM2); `/welcome`,
      `/auth/callback` and `/auth/confirm` stay — an old link still lands. Magic link / confirmation / email change — templates exist;
      nothing in the app asks for them today.
 - **How a link lands.** A token-hash link → `/auth/callback?token_hash=…&type=…&next=…` (verifyOtp on the server — any device). A request
@@ -344,7 +374,7 @@ i wanna try resend" → "yes it works, please make the emails look nicer in them
 `Saved by | Daniel · 4 Nov`. A "Saved by" filter is TM2.
 
 ## The walk's two seats (Fable — the RLS cannot be tested offline)
-1. As the **owner**: Settings › Members shows "Owner" and (in a team) Add to the team (EM3); Settings › Keys has "+ Add key"; a test member made internally (cap $1); the account
+1. As the **owner**: Settings › Members shows "Owner" and (in a team) Add to the team (EM4); Settings › Keys has "+ Add key"; a test member made internally (cap $1); the account
    menu then reads the team line; Saved / Characters / History / Feed look as before.
 2. As the **member** (a fresh window): `/login` with the username; the account menu "<member> · <owner>" + Member; Characters
    lists the owner's characters; Saved shows the owner's folders, the opened item "Saved by <owner> · <day>"; save one →

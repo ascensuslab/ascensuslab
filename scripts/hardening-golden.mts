@@ -32,7 +32,10 @@
 //      made internally by scripts/make-login.mts — no console.* / process.stdout / process.stderr / io line in it mentions a
 //      password or a secret, and its code never holds one (makeLogin answers { id, username }); the route and the store keep
 //      the EM2 rule (the same check above, the store's new makeLogin included). ST1 (2026-11-05): /settings behind the sign-in
-//      gate like /credits; the Trend Hub start / callback send a browser without a session to /login?next=/settings
+//      gate like /credits; the Trend Hub start / callback send a browser without a session to /login?next=/settings. EM4
+//      (2026-11-09 — the box makes a login for an unknown address): the answer's `added` is "new" | "existing", still no
+//      password field; in the store the first password goes from createFirstLogin to createUser and to the invitation email
+//      ONLY (never into an answer, an error or a log line); the route still never names a password
 //   I  (LB3, 2026-11-05) the Library's links route (POST /api/wardrobe/links): no session → 401 before the body is read; a
 //      write from another site (a foreign Origin, storage.*) refused, from the app taken; not a machine path; POST its only
 //      method, opened with requireActiveUser; the wardrobe GET (it carries the links now) still opens with it
@@ -718,10 +721,27 @@ section("H the e-mail pages (EM1, 2026-11-05 — docs/TEAM.md \"Emails (EM1)\")"
   const membersType = teamTs.slice(teamTs.indexOf("export type MembersAnswer"), teamTs.indexOf("};", teamTs.indexOf("export type MembersAnswer")) + 2);
   const memberView = teamTs.slice(teamTs.indexOf("export type MemberView"), teamTs.indexOf("};", teamTs.indexOf("export type MemberView")) + 2);
   const rsrc = src("src/app/api/account/members/route.ts");
-  // EM3 REPIN (2026-11-05): `added` is "existing" only (the box seats a login that exists; makeLogin makes logins)
+  // EM3 REPIN (2026-11-05): `added` is "existing" only (the box seats a login that exists; makeLogin makes logins). EM4 REPIN
+  // (2026-11-09): "new" | "existing" — the box makes a login for an address with none (the answer still carries no credential)
   ok("H EM2: the members POST answers MemberAddedAnswer (MembersAnswer + added) — no password field in any of the three types; the route never names a password",
-    /export type MemberAddedAnswer = MembersAnswer & \{ added: "existing" \};/.test(answerType) && ![answerType, membersType, memberView].some((t) => /password/i.test(t.replace(/\/\*\*[\s\S]*?\*\//g, ""))) &&
+    /export type MemberAddedAnswer = MembersAnswer & \{ added: "new" \| "existing" \};/.test(answerType) && ![answerType, membersType, memberView].some((t) => /password/i.test(t.replace(/\/\*\*[\s\S]*?\*\//g, ""))) &&
       /satisfies MemberAddedAnswer\);/.test(rsrc) && !/password/i.test(rsrc), { answerType, membersType: membersType.slice(0, 120) });
+  // EM4 (2026-11-09): the store's two login makers share createFirstLogin; the first password (its `secret`) goes to createUser
+  // and to ONE email per caller (makeLogin → accessEmail, addByEmail → inviteEmail) — nowhere else: not returned by either
+  // caller, not in an error, not in a log line (the console check above covers every console.* of the store)
+  const storeSrc = src("src/lib/teamStore.ts");
+  const secretUses = [...storeSrc.matchAll(/[^\n]*\bsecret\b[^\n]*/g)].map((m) => m[0].trim()).filter((l) => !/^(\/\/|\*|\/\*\*)/.test(l));
+  ok("H EM4: the first password in teamStore — drawn once (createFirstLogin), handed to createUser and returned to its two callers, then ONLY into accessEmail (makeLogin) and inviteEmail (addByEmail); neither caller returns it",
+    eq(secretUses, [
+      "async function createFirstLogin(admin: SupabaseClient, label: string, email: string, displayName: string): Promise<{ id: string; secret: string } | null> {",
+      "const secret = firstPassword();",
+      "const { data, error } = await admin.auth.admin.createUser({ email, password: secret, email_confirm: true, user_metadata: { display_name: displayName, first_password: true } });",
+      "return { id: raw.toLowerCase(), secret };",
+      "const { id, secret } = made;",
+      "await sendMail({ to: email, ...accessEmail({ brand: BRAND, name: displayName, email, password: secret, loginUrl: `${appUrl.replace(/\\/+$/, \"\")}/login` }) });",
+      "await sendMail({ to: input.email, ...inviteEmail({ brand: BRAND, name: input.displayName, email: input.email, password: made.secret, teamName, by: byName, loginUrl: `${base}/login` }) });",
+    ]) && (storeSrc.match(/made\.secret/g) ?? []).length === 1 && /\.\.\.inviteEmail\(\{[^}]*password: made\.secret,/.test(storeSrc) &&
+      /return \{ id, username \};/.test(storeSrc) && /return \{ id: made\.id, added: "new" \};/.test(storeSrc) && !/throw [^\n]*secret/.test(storeSrc), secretUses);
   // EM3 (2026-11-05): the login is made internally by scripts/make-login.mts (Fable, on Daniel's word) — it never prints a
   // password: no output line (console.*, process.stdout / process.stderr, the io's out / err) mentions one or a secret, and
   // its code (the comments and the usage text aside) never names one — makeLogin's answer is read as { id, username } only

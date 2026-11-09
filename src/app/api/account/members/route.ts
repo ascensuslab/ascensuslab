@@ -9,17 +9,20 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // The account's members (TM1, 2026-11-04 — docs/TEAM.md "The Members page"; the Members box on Costs, /credits#members).
 // OWNER ONLY: a member gets 403 { error: "Only the account's owner manages its members." }. Session auth (requireActiveUser —
 // `user.id` is the account, `user.actorId` the signed-in person, `user.role` theirs). EM1 / EM2 (2026-11-05): POST ADDS by
-// email — the app emails the person itself (teamStore.addByEmail → lib/mail.ts; docs/TEAM.md "Emails (EM1, EM2, EM3)").
-// EM3 (2026-11-05): POST seats a login that ALREADY exists; logins are made internally (teamStore.makeLogin — `npm run
-// login:make`, docs/TEAM.md "Making a login"), never here.
+// email — the app emails the person itself (teamStore.addByEmail → lib/mail.ts; docs/TEAM.md "Emails (EM1 … EM4)").
+// EM3 (2026-11-05): POST seated a login that already existed only. EM4 (2026-11-09 — Daniel: "even if they dont have an
+// account they should be able to just add email and they will recieve an email invitation to the team"): an address with
+// no login gets one here too (teamStore.addByEmail makes it; `npm run login:make` stays for a login with no team).
 //   GET                                                    → { members, defaultCapUsd } (members: MemberView — today's spend
 //                                                            per person, memberSpendToday; a figure that cannot be read = 0)
-//   POST   { email, display_name, role, daily_cap_usd? }   → { added: "existing", members, defaultCapUsd }
+//   POST   { email, display_name, role, daily_cap_usd? }   → { added: "new" | "existing", members, defaultCapUsd }
 //            only INSIDE A TEAM (the person acting for another account): a personal account → 403 inviteFromTeam;
-//            400 in words for a bad email / name / role / cap; then teamStore.addByEmail: no sending key → 503 mailNotSetUp
-//            (nothing written); no login with that email → 404 noLogin (nothing written or sent); a login (confirmed or
-//            not) → the seat + the "you're on the team" email (the login never touched); already on the team → 409; the
-//            email not sent → 502 mailFailed (the seat put back). No credential anywhere (MemberAddedAnswer).
+//            400 in words for a bad email / name / role / cap; then teamStore.addByEmail (the inviter's name handed on for
+//            the email — owner() reads it from the session): no sending key → 503 mailNotSetUp (nothing written); no login
+//            with that email → the login made, the seat, the profile (the team), the invitation email → "new"; a login
+//            (confirmed or not) → the seat + the "you're on the team" email (the login never touched) → "existing";
+//            already on the team → 409; the email not sent → 502 mailFailed (what the add wrote undone). No credential
+//            anywhere (MemberAddedAnswer); the log line names the ids and the path only.
 //   PATCH  { id, daily_cap_usd }                           → { members, defaultCapUsd }            (not a member → 404)
 //   DELETE { id }                                          → { members, defaultCapUsd }            (soft: removed_at; they
 //                                                            fall back to their personal account — the login is never
@@ -46,12 +49,13 @@ function refusal(err: unknown): NextResponse {
 }
 
 /** the gate: a session, and an OWNER of the account — the account itself or an owner seat (TM1c; a member → 403 in words).
- *  `actorId` = the signed-in person (EM1: the one adding; = accountId in a personal account) */
-async function owner(): Promise<{ accountId: string; actorId: string; refused: null } | { accountId: null; actorId: null; refused: NextResponse }> {
+ *  `actorId` = the signed-in person (EM1: the one adding; = accountId in a personal account); `actorName` = their name (EM4:
+ *  the invitation's "<name> added you to …"; null = none) */
+async function owner(): Promise<{ accountId: string; actorId: string; actorName: string | null; refused: null } | { accountId: null; actorId: null; refused: NextResponse }> {
   const { user, refusal } = await requireActiveUser();
   if (!user) return { accountId: null, actorId: null, refused: refusal };
   if (user.role !== "owner") return { accountId: null, actorId: null, refused: answer({ error: TEAM_COPY.notOwner }, 403) };
-  return { accountId: user.id, actorId: user.actorId, refused: null };
+  return { accountId: user.id, actorId: user.actorId, actorName: user.actorName, refused: null };
 }
 
 async function state(admin: SupabaseClient, accountId: string): Promise<MembersAnswer> {
@@ -95,7 +99,7 @@ export async function POST(req: NextRequest) {
   const appUrl = process.env.APP_URL?.replace(/\/$/, "") || new URL(req.url).origin;
   try {
     const admin = sessionAdmin();
-    const done = await addByEmail(admin, o.accountId, read.ok, appUrl, o.actorId);
+    const done = await addByEmail(admin, o.accountId, read.ok, appUrl, o.actorId, o.actorName);
     console.info(`members: ${o.actorId} added ${done.id} to ${o.accountId} (${done.added})`);
     return answer({ added: done.added, ...(await state(admin, o.accountId)) } satisfies MemberAddedAnswer);
   } catch (err) {

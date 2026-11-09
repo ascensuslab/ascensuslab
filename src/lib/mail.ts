@@ -1,8 +1,8 @@
 // EM2 (2026-11-05 — docs/TEAM.md "Emails (EM1, EM2)"): the app's OWN emails — the ONE place in src that names the mail
 // service. SERVER ONLY. The rule: Supabase Auth sends the TOKEN emails (recovery, magic link, confirmation, email change —
-// its templates over Resend's SMTP, Fable's config); the app sends exactly two of its own, through Resend's HTTP API from
-// here: "your login + first password" and "you're on the team" (mailTemplates.ts writes them; teamStore.makeLogin / addByEmail send
-// them). No mail package — one fetch.
+// its templates over Resend's SMTP, Fable's config); the app sends exactly three of its own, through Resend's HTTP API from
+// here: "your login + first password", "you're on the team" and (EM4, 2026-11-09) "you're invited" — a login made for a team
+// seat (mailTemplates.ts writes them; teamStore.makeLogin / addByEmail send them). No mail package — one fetch.
 //   mailReady()                 the sending key is set (RESEND_API_KEY — server env, a sending-only key; never NEXT_PUBLIC_)
 //   sendMail({ to, subject, html, text })   POST https://api.resend.com/emails → { id }; a non-2xx answer, a network error or
 //                               the 10 s timeout → MailError (the status — 0 without one — and Resend's own message; never

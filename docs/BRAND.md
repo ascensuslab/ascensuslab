@@ -35,8 +35,8 @@ sets the five on Trigger.dev too (the worker's own env list: `docs/WORKER.md`).
   — left as it was.
 - `TRIGGER_PROJECT_REF` (the Trigger.dev CLI only, `trigger.config.ts`) — the project `npm run trigger:dev` / `deploy`
   talk to; unset = Realstagram's project.
-- (EM2, 2026-11-05) `RESEND_API_KEY` (server only — a sending-only Resend key; never `NEXT_PUBLIC_`) — the app's own two emails
-  (`src/lib/mail.ts`, the one reader: "Your <name> login", "You're on <team>" — `docs/TEAM.md` "Emails (EM1, EM2)"); unset → Add a
+- (EM2, 2026-11-05) `RESEND_API_KEY` (server only — a sending-only Resend key; never `NEXT_PUBLIC_`) — the app's own emails (three since EM4, 2026-11-09)
+  (`src/lib/mail.ts`, the one reader: "Your <name> login", "You're on <team>", "You're invited to <team>" — `docs/TEAM.md` "Emails (EM1 … EM4)"); unset → Add a
   member answers 503 "Email is not set up on this server.". `MAIL_FROM` (server only, optional) — the sender; unset = `<NEXT_PUBLIC_BRAND_NAME>
   <noreply@<the apex of NEXT_PUBLIC_APP_URL>>` (a dev server's apex is `localhost` — set `MAIL_FROM` there) (Ascensus Lab: "Ascensus Lab" <noreply@ascensuslab.com> — the domain must be verified in
   Resend). The emails' icon and footer link come from `NEXT_PUBLIC_APP_URL`; their buttons from `APP_URL` (else the request's origin).
@@ -66,8 +66,8 @@ its own app domain** (`storage.ascensuslab.com`); the rule then holds as is.
 - The SMTP sender (Resend) and the auth settings (Site URL, redirect URLs, sign-ups off) in Supabase › Authentication. Production's
   sender (EM1, 2026-11-05): **"Ascensus Lab" <noreply@ascensuslab.com>** over Resend's SMTP, the domain verified in Resend, the branded
   templates set through the Management API — Supabase Auth sends the TOKEN emails (recovery, magic link, confirmation, email change).
-  EM2 (2026-11-05): the app sends two emails of its own through Resend's API (`RESEND_API_KEY`, `MAIL_FROM` above — the same sender;
-  `docs/TEAM.md` "Emails (EM1, EM2)").
+  EM2 (2026-11-05; EM4, 2026-11-09: three — the invitation joined): the app sends emails of its own through Resend's API (`RESEND_API_KEY`, `MAIL_FROM` above — the same sender;
+  `docs/TEAM.md` "Emails (EM1 … EM4)").
 - Vercel's domains, the R2 custom domain on the public bucket, Image Transformations on the zone (the thumbs'
   `/cdn-cgi/image/…`; off → `thumbFallback` loads the original), the storage Cache Rule and the nosniff Transform Rule
   (`docs/INSTANT.md`), the bucket's CORS for the browser's presigned PUTs.

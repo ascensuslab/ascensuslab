@@ -79,7 +79,11 @@ owner), in a personal account too. `src/components/settings/ActivityBox.tsx` (`u
   The server is the gate: `/api/account/keys` POST / PATCH / DELETE and the MCP's `add_key` / `rename_key` / `activate_key` / `remove_key`
   answer a member 403 / a refusal in the same words; GET, the balances, `list_keys` and `key_balance` stay everyone's.
 - **The connectors are per person** (each person's own Claude connector token, their own Trend Hub sign-in) — a member has both.
-- **Members** — an owner inside a team; a personal account has no Team box (its owner is the only person).
+- **Members** — an owner inside a team; a personal account has no Team box (its owner is the only person). **Add to the team** (EM4,
+  2026-11-09) takes any email: a login that exists gets the seat + "You're on <team>"; an address with no login gets one made by the
+  server (a first password, emailed in "You're invited to <team>" — the box never shows it) and lands in the team on its first sign-in.
+  The form reads "Add someone by email"; the hint "They get an email. No login yet? We make one and send a first password."
+  (`docs/TEAM.md` "The Members page").
 
 ## The words that point here
 Every key-related sentence says **Settings › Keys**: the run sheet's "No key saved · add one in Settings › Keys", the Models page's and the
