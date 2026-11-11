@@ -45,8 +45,23 @@
 //       links), so her grid is the zip + the room, no ★ chip, the tee's detail is gone from the section, the detail's Add to… is the
 //       phone's; NEW (m) the settings sheet without its Default outfit row (and its words), (n) Select mode on her section (the hover
 //       box, the bar at the strip's right end: Rename · Move to · Remove from <name> · Done; the phone's summary in place of the strip)
+//   UI1 (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI1-foundation.md): NEW (o) the reference slots' model
+//       (slotsModel.ts — slots and extras, the count, the card's chips, placeFiles and its toast, Put in a slot, the lightbox's
+//       order, addedOn, her turn's numbers and maths, the templates, a tile's words, the figures and marks) and its CSS (the
+//       tokens in both themes in hairline.css, the masks and the figure files, the sizes, the states, the turn, the phone)
+//   UI2 (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI2-references.md): the References sheet of 18 replaces the Face ·
+//       Body · Expression sheet groups — REPINS marked "UI2 REPIN" where they stand: (c) the tile tags (five retired, an extraTag check
+//       and the words' removal in their place), (f) all five, (h) the groups, the extras' class (.ch-xref), the soft failure (by
+//       place), (l) §1b the lightbox's set (all of hers: slots, then extras), an extra, the lightbox on a reference, the wiring; NEW
+//       (p) the sheet drawn (1440 and 390), its states, the slot menu, Put in a slot, the drop card, Templates' place, Extras going
+//       up, her turn's stage (TurnStage.tsx) with and without a turn, the page's wiring, the toast's onDismiss, its CSS
+//   INT1 (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-INT1-integration.md): the slices wired — REPINS marked "INT1
+//       REPIN" where they stand: (l) §1b the four checks onto UI3's slotLightboxItems (refLightboxItems / withAddedBy gone), (m) the
+//       settings sheet without its Thumbnail row, (p) the bar's one read per batch (dropDone by the read's number) and the Put's
+//       block (the slot's red cleared, the slot held); (o) the UI1 phone block read up to the UI2 head and (p) the UI2 CSS up to
+//       Fable's phone glue of the 2026-11-11 walk (pinned beside it); NEW (l) the lightbox's handlers and held pictures
 //        npm run characters:ui-golden   (exit 0 = N/N OK)
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import AgencyNamesMod from "@/components/characters/AgencyNames";
@@ -54,19 +69,22 @@ import ReferencesMod from "@/components/characters/References";
 import {
   CH_COPY,
   agencyRows,
+  extraTag,
   lastUsedLine,
   lastUsedWords,
   notListed,
   oneMeta,
   ownerOfName,
   refChips,
-  refTiles,
   shortCharacterId,
   tagsOf,
   withName,
   withoutName,
 } from "@/components/characters/characterModel";
-import { emptyAssets, groupAssets, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
+import type { ReferencesProps } from "@/components/characters/References";
+import TurnStageMod from "@/components/characters/TurnStage";
+import { thumbUrl } from "@/lib/thumb";
+import { emptyAssets, groupAssets, slotOfAsset, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { familyOfId, forUseName, prettyModelName, sharedWords, workerUseName } from "@/lib/charactersUses";
 import { readAgencyNames } from "@/lib/charactersServer";
 import { INFLIGHT_READ_MAX, inflightIds, isInflightRow, mergeById, mergePage, newestFirst } from "@/components/characters/madeWithPages";
@@ -77,7 +95,7 @@ import type { GenRow } from "@/lib/jobs";
 import { storageBase } from "@/lib/brand";
 import { AGENCY_VOICES_TTL_MS, agencyVoices, forgetAgencyVoices, isPlayableSample, readVoices, voicesForNames, type AgencyVoice } from "@/lib/trending/agencyVoices";
 import { TrendingSourceError } from "@/lib/trending/errors";
-import * as ReferencesNs from "@/components/characters/References";
+import { slotLightboxItems } from "@/components/characters/slotLightbox";
 import LightboxMod from "@/components/lightbox/Lightbox";
 import * as LibraryPageMod from "@/components/library/LibraryPage";
 import { characterPictures, type LibCharacter } from "@/components/library/libraryModel";
@@ -85,10 +103,42 @@ import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/a
 import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { VOICE_BARS, VOICE_BAR_H, VOICE_BAR_MIN, barHeights, canDecodeSample, peaksOf, seededBars, voiceClock } from "@/lib/voiceWave";
 import type { WardrobeItem } from "@/lib/wardrobe";
+import { SLOTS, SLOT_ROWS_PHONE, slotIsDefault, slotRole, slotTitle } from "@/lib/characterSlots";
+import {
+  FIGURE_NUMBERS,
+  SHEET_ROWS_DESKTOP,
+  SLOT_COPY,
+  SLOT_MARK_PATHS,
+  SLOT_SIZE_PX,
+  TURN_PLAY_MS,
+  TURN_REST_FRAME,
+  addedOn,
+  filledCount,
+  filledSlots,
+  floorDot,
+  frameAt,
+  framePx,
+  lightboxOrder,
+  pageMeta,
+  placeFiles,
+  putInSlotGrid,
+  setChips,
+  slotAssets,
+  slotFigure,
+  slotMarkPath,
+  slotMatchOf,
+  slotTile,
+  stepFrame,
+  templateViews,
+  templatesFor,
+  turnNeeds,
+  turnOf,
+} from "@/components/characters/slotsModel";
 
 const comp = <T,>(m: T): T => (typeof m === "function" ? m : (m as unknown as { default: T }).default);
 const AgencyNames = comp(AgencyNamesMod);
 const References = comp(ReferencesMod);
+const TurnStage = comp(TurnStageMod);
 const MadeWith = comp(MadeWithMod);
 // VO1: a named export of a "use client" module (tsx may hand it on the namespace or under `default`)
 const VoiceSection = ((CharacterPageMod as unknown as { VoiceSection?: unknown }).VoiceSection ??
@@ -207,24 +257,18 @@ check("(b) the one-character meta", [oneMeta(196, new Date(2026, 9, 12, 9).toISO
 check("(b) the id chip", shortCharacterId("57ca70db-0000-4000-8000-000000000001"), "57ca70db");
 
 // (c) reference tiles + tags
-check("(c) face tiles: main first, the tags", refTiles(elena, "face", names).map((t) => [t.main, t.tag]), [
-  [true, "Main · every model"],
-  [false, "For Nano Banana 2"],
-]);
-check("(c) body tiles", refTiles(elena, "body", names).map((t) => [t.main, t.tag]), [
-  [true, "Main · Wan 3.0"],
-  [false, "For Qwen 2.1"],
-]);
-check("(c) an untagged second version", refTiles(character("y", "Y", [asset("face", { is_default: true }), asset("face")]), "face", names).map((t) => t.tag), [
-  "Main · every model",
-  "Not used yet",
-]);
-check("(c) kinds + an unknown tag", refTiles(character("z", "Z", [asset("face", { is_default: true, for_use: "video" }), asset("face", { for_use: "image" }), asset("face", { for_use: "acme/x" })]), "face", {}).map((t) => t.tag), [
-  "Main · videos",
-  "For pictures",
-  "For acme/x",
-]);
-check("(c) no ★: the first by sort is the main", refTiles(character("w", "W", [asset("body"), asset("body")]), "body", {}).map((t) => t.main), [true, false]);
+// UI2 REPIN (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI2-references.md; the handoff's CHANGES "Removed": per
+// picture "Main · every model", "Not used yet"; a slot serves every model, one picture per slot): RETIRED "(c) face tiles", "(c) body
+// tiles", "(c) an untagged second version", "(c) kinds + an unknown tag", "(c) no ★" — refTag / refTiles drew the Face · Body ·
+// Expression sheet groups, which the sheet of 18 replaces (slotsModel.ts; (o) and (p) pin it). The extras keep their tags
+// (extraTag), pinned here in their place.
+check("(c) UI2 an extra's tag (extraTag — the only tags left on the page): untagged \"Every model\", a model's name from the uses, videos / pictures, an unknown tag as itself", [
+  extraTag(asset("extra", { label: "A" }), names), extraTag(asset("extra", { label: "B", for_use: "qwen21-bfs" }), names), extraTag(asset("extra", { label: "C", for_use: "video" }), {}),
+  extraTag(asset("extra", { label: "D", for_use: "image" }), {}), extraTag(asset("extra", { label: "E", for_use: "acme/x" }), {}),
+], ["Every model", "For Qwen 2.1", "For videos", "For pictures", "For acme/x"]);
+check("(c) UI2 the words the sheet replaced are gone from CH_COPY (the section's line, the three groups and their add tiles, Main · …, Not used yet as a tag, the Extras line); the card's \"Not used yet\" (lastUsedLine) stays", [
+  ["referencesSub", "groups", "mainEvery", "main", "untagged", "extrasSub"].filter((k) => k in CH_COPY), [CH_COPY.extras, CH_COPY.extrasAdd, CH_COPY.extraOpen("Tattoo"), CH_COPY.extraOptions("Tattoo")], lastUsedLine(null, 0),
+], [[], ["Extras", "Add an extra", "Open Tattoo", "Options for Tattoo"], "Not used yet"]);
 check("(c) the tags to ask", tagsOf(elena).sort(), ["alibaba/wan-3.0", "google/nano-banana-2", "qwen21-bfs"]);
 
 // (d) the picker's rows
@@ -278,58 +322,74 @@ const phoneRow = renderToStaticMarkup(h(AgencyNames, { me: elena.id, names: ["Va
 check("(e) the phone row", count(phoneRow, 'class="ag-row-wrap phone"'), 1);
 
 // (f) References rendered
-const refs = (phone: boolean) =>
-  renderToStaticMarkup(
-    h(References, {
-      c: elena,
-      names,
-      uses: [{ tag: "qwen21-bfs", name: "Qwen 2.1" }],
-      pending: [],
-      working: new Set<string>(),
-      phone,
-      onAddFiles: noop,
-      onMakeMain: noop,
-      onSetUse: noop,
-      onSetLabel: noop,
-      onRemove: noop,
-    }),
-  );
+// UI2 REPIN (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI2-references.md; CHANGES §1 + "Removed"): the sheet of 18
+// replaces the Face · Body · Expression sheet groups — the five (f) checks are repinned for it, each marked. The fixture: Ember
+// halfway (the design's "Halfway": 01 02 03 06 08 09 11 14 16, each with its no-background copy), two extras, and today's ★ face with
+// no slot (it leaves the page: DECISIONS 4 — drawn nowhere).
+const NBF = (n: number) => `https://storage.realstagram.ai/characters/u/c1/refs/nobg-f${String(n).padStart(2, "0")}.png`;
+const inSlot = (n: number, over: Partial<CharacterAsset> = {}): CharacterAsset =>
+  ({ ...asset(slotRole(n), { is_default: slotIsDefault(n), label: slotRole(n) === "extra" ? SLOTS[n - 1].name : null, ...over }), slot: n, nobg_url: NBF(n) }) as CharacterAsset;
+const HALF9 = [1, 2, 3, 6, 8, 9, 11, 14, 16];
+const isaRows = HALF9.map((n) => inSlot(n));
+const isaOld = asset("face", { is_default: true });
+const isaX1 = asset("extra", { label: "Hands at thighs", sort: 900 });
+const isaX2 = asset("extra", { label: "Left profile 2", sort: 901, for_use: "qwen21-bfs" });
+const isa = character("e0000000-0000-4000-8000-000000000e01", "Ember", [isaOld, ...isaRows, isaX1, isaX2], ["Isa"]);
+const refProps: ReferencesProps = {
+  c: isa, names, uses: [{ tag: "qwen21-bfs", name: "Qwen 2.1" }], pending: [], working: new Set<string>(),
+  onAddFiles: noop, onAddExtras: noop, onMoveToExtras: noop, onPutInSlot: noop, onSetUse: noop, onSetLabel: noop, onRemove: noop,
+};
+const refs = (phone: boolean, more: Partial<ReferencesProps> = {}) => renderToStaticMarkup(h(References, { ...refProps, phone, ...more }));
 const rd = refs(false);
-check("(f) the heading + sub", [count(rd, ">References<"), count(rd, ">Each one can have a second version for the models it suits better<")], [1, 1]);
-check("(f) the groups (EX1: + Extras)", [count(rd, ">Face<"), count(rd, ">Body<"), count(rd, ">Expression sheet<"), count(rd, ">Extras<"), count(rd, ">Solo sheet<"), count(rd, ">Full sheet<")], [1, 1, 1, 1, 0, 0]);
-check("(f) the tags in order", [...rd.matchAll(/<span class="tag">([^<]*)<\/span>/g)].map((m) => m[1]), ["Main · every model", "For Nano Banana 2", "Main · Wan 3.0", "For Qwen 2.1"]);
-check("(f) the add tiles (the empty sheet group is the big one)", [count(rd, "Add a face<"), count(rd, "Add a full-length body shot<"), count(rd, 'class="ch-addref big" title="Add an expression sheet"')], [1, 1, 1]);
-// CH1 §1b REPIN (2026-11-05): a tile's picture opens the lightbox — a button on the phone too (was [4, 0]: the phone's tiles were
-// not tappable); the menu moved to the tile's "…" (desktop only, as the menu was)
-check("(f) every tile's picture is a button (CH1 §1b: it opens the lightbox — desktop 4, the phone 4); the menu's \"…\" on the desktop's tiles only", [
-  count(rd, '<button type="button" class="pic"'), count(refs(true), '<button type="button" class="pic"'), count(rd, 'data-ref-menu=""'), count(refs(true), 'data-ref-menu=""'),
-], [4, 4, 4, 0]);
+const rp = refs(true);
+check("(f) UI2 REPIN the head (was \"the heading + sub\": the line \"Each one can have a second version…\" is gone): References · \"9 of 18\" (her filled slots, never the extras) · Pictures | Templates (radiogroup \"Show\", Pictures on) · Upload (\"Upload pictures\")", [
+  count(rd, '<span class="t">References</span>'), count(rd, '<span class="s tnum">9 of 18</span>'), count(rd, "Each one can have a second version"),
+  count(rd, '<div class="ch-viewseg" role="radiogroup" aria-label="Show"><button type="button" role="radio" aria-checked="true" data-view="pictures">Pictures</button><button type="button" role="radio" aria-checked="false" data-view="templates">Templates</button></div>'),
+  /<button type="button" class="ch-upload" title="Upload pictures" data-ref-upload="">[\s\S]*?Upload<\/button>/.test(rd),
+], [1, 1, 0, 1, true]);
+check("(f) UI2 REPIN the groups (was Face · Body · Expression sheet · Extras): no Face / Body / Expression sheet group, no Solo / Full sheet; the sheet, then Extras", [
+  count(rd, ">Face<"), count(rd, ">Body<"), count(rd, ">Expression sheet<"), count(rd, ">Extras<"), count(rd, ">Solo sheet<"), count(rd, ">Full sheet<"), count(rd, "ch-groups"),
+  rd.indexOf('data-sheet=""') > 0 && rd.indexOf('data-sheet=""') < rd.indexOf('data-role="extra"'),
+], [0, 0, 0, 1, 0, 0, 0, true]);
+check("(f) UI2 REPIN the tags in order (was Main · every model · For Nano Banana 2 · Main · Wan 3.0 · For Qwen 2.1): only the extras carry one — a slot serves every model", [...rd.matchAll(/<span class="tag">([^<]*)<\/span>/g)].map((m) => m[1]), ["Every model", "For Qwen 2.1"]);
+check("(f) UI2 REPIN the add tiles (was Add a face · Add a full-length body shot · the big Add an expression sheet): none of the three; Add an extra as built; an empty slot's add mark (1440 — 9 of the 18 empty here; none on the phone)", [
+  count(rd, "Add a face"), count(rd, "Add a full-length body shot"), count(rd, "Add an expression sheet"), count(rd, 'class="ch-addref big"'),
+  count(rd, '<label for="ch-file-extra" class="ch-addref" title="Add an extra" data-add="extra">'), count(rd, '<span class="add" aria-hidden="true">'), count(rp, '<span class="add" aria-hidden="true">'),
+], [0, 0, 0, 0, 1, 9, 0]);
+check("(f) UI2 REPIN every picture is a button (was the 4 tiles' <button class=\"pic\">): each of the 18 slots holds its full-size .hit (+ the two extras', + her turn's), desktop and phone alike; the 9 filled slots and the 2 extras open the lightbox (data-ref-open); Options (data-ref-menu) on the desktop only", [
+  count(rd, '<button type="button" class="hit"'), count(rp, '<button type="button" class="hit"'), count(rd, '<button type="button" class="pic"'),
+  count(rd, 'data-ref-open=""'), count(rp, 'data-ref-open=""'), count(rd, 'data-ref-menu=""'), count(rp, 'data-ref-menu=""'),
+], [21, 21, 0, 11, 11, 11, 0]);
 
 // (h) EX1 (2026-10-25 — was AR1's two sheet sections): the Extras group — any number of her other pictures, a label each
 // (required; shown and edited in place under the tile), no ★ (no "Main", all at the version size), the label asked
 // before the file goes up; the four kinds; the soft failure before phase-bp; the migration
-check("(h) EX1 the four groups in order: Face · Body · Expression sheet · Extras (data-role); the Extras group's line; its add tile (never the big one) with its words", [
+// UI2 REPIN (2026-11-11): "(h) EX1 the four groups in order" — the sheet of 18 replaced the first three groups and the Extras line is
+// cut (DECISIONS 10): Extras is the one group (data-role), after the sheet, with no line; its add tile as built
+check("(h) UI2 REPIN the one group left (was the four in order + the Extras line): Extras (data-role extra) after the sheet; no explainer line; its add tile (never the big one) with its words and its file input", [
   [...rd.matchAll(/class="ch-group(?: ch-xgroup)?" data-role="(\w+)"><span class="gl">([^<]+)</g)].map((m) => `${m[1]}:${m[2]}`),
-  count(rd, `<span class="gs">${CH_COPY.extrasSub}</span>`),
+  count(rd, 'class="gs"'), count(rd, "Anything else of hers"),
   count(rd, 'class="ch-addref" title="Add an extra" data-add="extra"'), count(rd, 'id="ch-file-extra"'), count(rd, 'id="ch-file-solo"') + count(rd, 'id="ch-file-full"'),
-], [["face:Face", "body:Body", "expressions:Expression sheet", "extra:Extras"], 1, 1, 1, 0]);
+], [["extra:Extras"], 0, 0, 1, 1, 0]);
 {
   const withExtras: CharacterWithAssets = { ...elena, assets: { ...elena.assets, extra: [asset("extra", { label: "Full sheet", sort: 0 }), asset("extra", { label: "Tattoo", sort: 1, for_use: "qwen21-bfs" })] } };
-  const rs = renderToStaticMarkup(h(References, { c: withExtras, names, uses: [], pending: [], working: new Set<string>(), onAddFiles: noop, onMakeMain: noop, onSetUse: noop, onSetLabel: noop, onRemove: noop }));
+  const rs = renderToStaticMarkup(h(References, { ...refProps, c: withExtras, uses: [] }));
   const group = rs.slice(rs.indexOf('data-role="extra"'));
-  check("(h) EX1 extras: every tile at the version size (no \"main\"), in sort order, each with its label in place (an input) and its tag — untagged \"Every model\", tagged \"For Qwen 2.1\"", [
-    count(group, 'class="ch-ref main"'), count(group, 'class="ch-ref"'),
+  // UI2 REPIN: an extra is a .ch-xref (its picture on a .ch-slot tile — whole, on the tile floor) — was .ch-ref (a cover crop)
+  check("(h) EX1 extras: every tile at the version size (UI2 REPIN: .ch-xref, no \"main\"), in sort order, each with its label in place (an input) and its tag — untagged \"Every model\", tagged \"For Qwen 2.1\"", [
+    count(group, 'class="ch-ref main"') + count(group, 'class="ch-ref"'), count(group, 'class="ch-xref"'),
     [...group.matchAll(/<input class="ch-xlbl"[^>]*? value="([^"]*)"/g)].map((m) => m[1]),
     [...group.matchAll(/<span class="tag">([^<]*)<\/span>/g)].map((m) => m[1]),
   ], [0, 2, ["Full sheet", "Tattoo"], ["Every model", "For Qwen 2.1"]]);
-  const phone = renderToStaticMarkup(h(References, { c: withExtras, names, uses: [], pending: [], working: new Set<string>(), phone: true, onAddFiles: noop, onMakeMain: noop, onSetUse: noop, onSetLabel: noop, onRemove: noop }));
+  const phone = renderToStaticMarkup(h(References, { ...refProps, c: withExtras, uses: [], phone: true }));
   check("(h) EX1 the phone: the labels as text under the tiles", [...phone.slice(phone.indexOf('data-role="extra"')).matchAll(/<span class="ch-xlbl t">([^<]*)<\/span>/g)].map((m) => m[1]), ["Full sheet", "Tattoo"]);
   // a picture chosen for Extras waits for its label: its preview, the label field (required), Add (off until typed) · Cancel
-  const asking = renderToStaticMarkup(h(References, { c: elena, names, uses: [], pending: [], working: new Set<string>(), labelling: [{ uid: 7, preview: "blob:x", name: "tattoo.png" }], onAddFiles: noop, onMakeMain: noop, onSetUse: noop, onSetLabel: noop, onRemove: noop }));
-  check("(h) EX1 the label asked before the upload: a card in the Extras group with the preview, the field (\"What is it? (required)\"), Add aria-disabled until a label is typed, Cancel", [
+  const asking = renderToStaticMarkup(h(References, { ...refProps, c: elena, uses: [], labelling: [{ uid: 7, preview: "blob:x", name: "tattoo.png" }] }));
+  check("(h) EX1 the label asked before the upload: a card in the Extras group with the preview, the field (\"What is it? (required)\"), Add aria-disabled until a label is typed, Cancel; UI2: its tile outlined in ink while it asks (.ch-xref.ask), the picture whole on it", [
     count(asking, 'data-label-ask="7"'), count(asking, 'placeholder="What is it? (required)"'), count(asking, 'aria-disabled="true"'), count(asking, ">Cancel<"),
     asking.indexOf('data-label-ask="7"') > asking.indexOf('data-role="extra"'),
-  ], [1, 1, 1, 1, true]);
+    count(asking, '<div class="ch-xref ask ch-ask" data-label-ask="7"><div class="ch-slot" title="tattoo.png"><img class="pic full" alt="tattoo.png" src="blob:x"/></div>'),
+  ], [1, 1, 1, 1, true, 1]);
   // an extra's tile menu: no "Make it the main one", no Name field (the label is edited under the tile)
   const legacy = groupAssets([{ ...asset("face"), role: "solo" as CharacterRole, is_default: true, label: null }, { ...asset("face"), role: "full" as CharacterRole, label: "Mine" }]);
   check("(h) EX1 a row still carrying an AR1 sheet role (before phase-bp) reads as an extra: \"Solo sheet\" (its own label kept: \"Mine\"), no ★; no solo / full key", [
@@ -342,11 +402,16 @@ check("(h) EX1 the four groups in order: Face · Body · Expression sheet · Ext
     C.CHARACTER_ROLES, C.JOB_ROLES, C.EXTRAS_MIGRATION, C.EXTRA_NEEDS_LABEL, Object.keys(emptyAssets()), "SHEET_ROLES" in C,
   ], [["face", "body", "expressions", "extra"], ["face", "body", "expressions"], "the extras migration is not applied yet", "An extra needs a label.", ["face", "body", "expressions", "extra"], false]);
   const page = readFileSync("src/components/characters/CharacterPage.tsx", "utf8");
-  check("(h) EX1 the soft failure: the page reads GET /api/characters/roles and, for an extra while it answers false, says the words in a toast BEFORE anything is asked or uploaded (no label card, no uploadFile, no record); an extra waits for its label first", [
+  // UI2 REPIN (2026-11-11): addFiles places by name now (slotsModel.placeFiles) — the soft failure covers a slot too (SL1's
+  // { slots: false, slotsWords }), still said BEFORE anything is asked or uploaded; the Extras add tile keeps the extras check
+  const addSrc = page.slice(page.indexOf("async function addFiles("), page.indexOf("async function uploadMany("));
+  check("(h) EX1 the soft failure (UI2 REPIN: by place — a slot before phase-cf, an extra before phase-bp): the page reads GET /api/characters/roles and, while it answers false for where a file goes, says the words in a toast BEFORE anything is asked or uploaded (no label card, no uploadFile, no record); an extra waits for its label first; the Extras add tile the same", [
     /apiCall<[^>]*>\("GET", "\/api\/characters\/roles"/.test(page),
-    /if \(role === EXTRA_ROLE && extrasReady\.ready === false\) \{\s*toast\(\{ title: CH_COPY\.extrasNotYet, detail: extrasReady\.words \}\);\s*return;/.test(page),
-    page.indexOf("extrasReady.ready === false") < page.indexOf("setLabelling((l) => [...l") && page.indexOf("setLabelling((l) => [...l") < page.indexOf("await uploadFile(file"),
-  ], [true, true, true]);
+    /if \(roles\.slots === false && places\.some\(\(p\) => p\.to === "slot"\)\) \{\s*toast\(\{ title: CH_COPY\.extrasNotYet, detail: roles\.slotsWords \}\);\s*return;/.test(addSrc) &&
+      /if \(roles\.extras === false && places\.some\(\(p\) => p\.to === "extras"\)\) \{\s*toast\(\{ title: CH_COPY\.extrasNotYet, detail: roles\.words \}\);\s*return;/.test(addSrc),
+    addSrc.indexOf("roles.extras === false") < addSrc.indexOf("askLabels(") && addSrc.indexOf("askLabels(") < addSrc.indexOf("await uploadMany(") && page.indexOf("await uploadMany(") < page.indexOf("await uploadFile(it.file"),
+    /function addExtras\(files: File\[\]\) \{\s*if \(roles\.extras === false\) \{\s*toast\(\{ title: CH_COPY\.extrasNotYet, detail: roles\.words \}\);\s*return;/.test(page),
+  ], [true, true, true, true]);
   const server = readFileSync("src/lib/charactersServer.ts", "utf8");
   check("(h) EX1 the server: the role check's 23514 on an extra → the words (409), never a thrown 500; an extra needs a label and never takes the ★ (add + update); the probe writes nothing (CHECK before the foreign key)", [
     /error\?\.code === "23514" && extra\) return \{ ok: false, status: 409, error: EXTRAS_MIGRATION \}/.test(server),
@@ -563,9 +628,12 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   const hook = readFileSync("src/components/characters/useAgencyVoices.ts", "utf8");
   const page = readFileSync("src/components/characters/CharacterPage.tsx", "utf8");
   const list = readFileSync("src/components/characters/Characters.tsx", "utf8");
-  check("(k) the hook: ONE GET /api/trending/voices on the mount, the rows read again, a failure = no voices and no toast; the list reads it once for every card, the page once", [
+  // UI4 REPIN (2026-11-11 — BRIEF-UI4-cards-avatar.md; CHANGES §9): the card's chips are slotsModel.setChips(c, voices) (Set ·
+  // n of 18 / No set, Turn, then the Voice chip refChips gives — the voices reach it the same way); was refChips(c, voices).
+  // The card itself: scripts/slots-cards-golden.mts.
+  check("(k) the hook: ONE GET /api/trending/voices on the mount, the rows read again, a failure = no voices and no toast; the list reads it once for every card (UI4: setChips), the page once", [
     (hook.match(/apiCall</g) ?? []).length, /apiCall<[^>]*>\("GET", "\/api\/trending\/voices"/.test(hook), /\}, \[\]\);/.test(hook), /readVoices\(r, \(\) => \{\}\)/.test(hook), /toast\(|ui\/feedback/.test(hook),
-    (list.match(/useAgencyVoices\(\)/g) ?? []).length, /refChips\(c, voices\)/.test(list), (page.match(/useAgencyVoices\(\)/g) ?? []).length, /voicesForNames\(agencyVoices\.voices, myNames\)/.test(page),
+    (list.match(/useAgencyVoices\(\)/g) ?? []).length, /setChips\(c, voices\)/.test(list), (page.match(/useAgencyVoices\(\)/g) ?? []).length, /voicesForNames\(agencyVoices\.voices, myNames\)/.test(page),
   ], [1, true, true, true, false, 1, true, 1, true]);
   check("(k) no /speak and no provider named anywhere on the Characters side", [
     [hook, page, list, readFileSync("src/components/characters/characterModel.ts", "utf8")].some((t) => /\/speak|ElevenLabs/i.test(t)), Object.values(CH_COPY).some((v) => typeof v === "string" && /ElevenLabs|\bAI\b/.test(v)),
@@ -608,7 +676,6 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     return (o[k] ?? (o.default as Record<string, unknown> | undefined)?.[k]) as T;
   };
   const LibrarySection = named<typeof CharacterPageMod.LibrarySection>(CharacterPageMod, "LibrarySection");
-  const refLightboxItems = named<typeof ReferencesNs.refLightboxItems>(ReferencesNs, "refLightboxItems");
   const Lightbox = comp(LightboxMod);
   const LibraryPage = comp((LibraryPageMod as unknown as { default: unknown }).default ?? LibraryPageMod) as unknown as (p: unknown) => null;
   const between = (x: string, a: string, b: string) => {
@@ -805,33 +872,73 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   ], [[3, 16, 28, 28, 3, 3], "0:03 / 0:07", "1:05 / 2:05", "0:00 / –:––", "0:00 / –:––", true, false, false]);
 
   // ── §1b: the References lightbox ──
-  const face = refLightboxItems(elena, "face", names);
-  check("(l) CH1 §1b refLightboxItems: the group's pictures in the tiles' order (the main first) — the ORIGINAL files, the asset's id (key, Copy id), \"Elena/Valentine · Face\", the tile's tag under it, 3:4, Info, Open original ↗ (the file)", [
-    face.map((x) => x.key), face.map((x) => x.url), face.map((x) => x.id), face[0].name, face.map((x) => x.sub), face[0].ratio, face[0].video,
-    face[0].info.map((r) => `${r.label}: ${r.value}`), face[0].link, face[0].file, face[0].sources, face[0].thumb === face[0].url,
+  // INT1 REPIN (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-INT1-integration.md §1): References builds its set with
+  // UI3's slotLightboxItems (characters/slotLightbox.ts — scripts/slots-lightbox-golden.mts pins it whole); refLightboxItems and
+  // withAddedBy are gone. The four §1b checks are repinned onto it, each named "INT1 REPIN" (was UI2's: the item's url as the thumb,
+  // ratio "3:4", "Ember · 3:4 · 2 / 11", an extra "Extras · Tattoo" with Kind · Label · Use, the literal refLightboxItems call and
+  // openKey={lb}). What stays pinned: the set's order (slots by number, then extras), the ORIGINAL as url, the id as key, the old
+  // ★ face in no set, the Portal mount, the tiles' buttons and Options.
+  const set = slotLightboxItems(isa, names);
+  const setOrder = [...isaRows, isaX1, isaX2]; // HALF9 is in number order
+  check("(l) CH1 §1b the set (INT1 REPIN — slotLightboxItems; was refLightboxItems): her filled slots in number order, then her extras in their row order — url the ORIGINAL (never the copy, never a thumb), the no-background copy as reference.cut and the strip's thumb, the asset's id as the key and as Copy id, \"01 · Face front\" in the top bar and \"Ember\" beside it (ratio \"\": the meta reads \"Ember · {i} / {total}\"), Info Slot · Size · File first, Open original ↗ (the file); today's ★ face with no slot in no set", [
+    set.map((x) => x.key), set.map((x) => x.url), set.map((x) => x.id).slice(0, 4), set[0].name, set[0].sub, set[0].ratio, set[0].video,
+    set[0].info.slice(0, 3).map((r) => `${r.label}: ${r.value}`), set[0].link, set[0].file, set[0].sources, set.map((x) => x.reference?.cut ?? null), set.map((x) => x.thumb),
+    set.map((x) => x.reference?.copyId), set.some((x) => x.key === isaOld.id),
   ], [
-    refTiles(elena, "face", names).map((t) => t.asset.id), refTiles(elena, "face", names).map((t) => t.asset.url), ["Face · Main · every model", "Face · For Nano Banana 2"],
-    "Elena/Valentine · Face", ["Main · every model", "For Nano Banana 2"], "3:4", false,
-    ["Kind: Face", "Use: Main · every model", "Size: 900 × 1200", `File: ${refTiles(elena, "face", names)[0].asset.name}`], { href: refTiles(elena, "face", names)[0].asset.url, external: true }, { type: "JPG", bytes: null }, [], true,
+    setOrder.map((a) => a.id), setOrder.map((a) => a.url), ["01 · Face front", "02 · Left profile", "03 · Right profile", "06 · Bust-up"], "Ember", undefined, "", false,
+    ["Slot: 01 · Face front", "Size: 900 × 1200", `File: ${isaRows[0].name}`], { href: isaRows[0].url, external: true }, { type: "JPG", bytes: null }, [],
+    [...HALF9.map(NBF), null, null], [...HALF9.map(NBF), isaX1.url, isaX2.url], setOrder.map((a) => a.id), false,
   ]);
   {
     const withExtras: CharacterWithAssets = { ...elena, assets: { ...elena.assets, extra: [asset("extra", { label: "Tattoo", sort: 0, width: null, height: null })] } };
-    const ex = refLightboxItems(withExtras, "extra", names);
-    check("(l) CH1 §1b an extra: \"Elena/Valentine · Extras\", its label in the line and Info; no size known → no Size row, the shape not said", [ex[0].name, ex[0].sub, ex[0].info.map((r) => r.label), ex[0].ratio, refLightboxItems(elena, "expressions", names)], [
-      "Elena/Valentine · Extras", "Tattoo · Every model", ["Kind", "Label", "Use", "File"], "", [],
-    ]);
+    const ex = slotLightboxItems(withExtras, names);
+    check("(l) CH1 §1b an extra (INT1 REPIN — slotLightboxItems; was \"Extras · Tattoo\" with Kind · Label · Use): the one set — Elena has no slot, so her extra alone, her old face / body rows in none; \"Tattoo\" in the top bar, \"Elena/Valentine\" beside it, the card \"Elena/Valentine · Extras\" over \"Tattoo\"; Info Label · File (no size known → no Size row; no Kind, no Use); the shape not said", [
+      ex.length, ex[0].id, ex[0].name, ex[0].sub, ex[0].reference && `${ex[0].reference.card.a} / ${ex[0].reference.card.b}`, ex[0].info.slice(0, 2).map((r) => r.label),
+      ex[0].info.some((r) => r.label === "Kind" || r.label === "Use"), ex[0].ratio, slotLightboxItems(elena, names),
+    ], [1, "Tattoo", "Elena/Valentine", undefined, "Elena/Valentine · Extras / Tattoo", ["Label", "File"], false, "", []]);
   }
-  const lbHtml = renderToStaticMarkup(h(Lightbox, { items: face, openKey: face[1].key, onOpen: noop }));
-  check("(l) CH1 §1b the lightbox on a reference: the ORIGINAL full size (the stage's <img>, never a thumb), \"Elena/Valentine · Face · 3:4 · 2 / 2\", the arrows and the strip (the group the set), Download original, Open original ↗ (the file), Copy id", [
-    count(lbHtml, `<img src="${face[1].url}" alt="" class="lb-img" draggable="false"/>`), count(lbHtml, "Elena/Valentine · Face · 3:4 · 2 / 2"), count(lbHtml, 'class="lb-arrow"'), count(lbHtml, 'class="lb-th'),
-    count(lbHtml, ">Download original<"), count(lbHtml, `<a class="row" href="${face[1].url}" target="_blank" rel="noopener noreferrer">`), count(lbHtml, ">Copy id<"), count(lbHtml, ">Made from<"),
-  ], [1, 1, 2, 2, 1, 1, 1, 0]);
+  const lbHtml = renderToStaticMarkup(h(Lightbox, { items: set, openKey: set[1].key, onOpen: noop }));
+  check("(l) CH1 §1b the lightbox on a reference (INT1 REPIN: it opens on the no-background copy, the meta without the shape; was the original on the stage and \"Ember · 3:4 · 2 / 11\"): the copy full size on the stage (.lb-media.cut, never a thumb), \"Ember · 2 / 11\", the arrows and the strip, Download original, Open original ↗ (the ORIGINAL file), Copy id", [
+    count(lbHtml, `<img src="${NBF(2)}" alt="" class="lb-img" draggable="false"/>`), count(lbHtml, '<div class="lb-media cut"'), count(lbHtml, '<span class="meta">Ember · 2 / 11</span>'), count(lbHtml, 'class="lb-arrow"'), count(lbHtml, 'class="lb-th') > 1,
+    count(lbHtml, ">Download original<"), count(lbHtml, `<a class="row" href="${set[1].url}" target="_blank" rel="noopener noreferrer">`), count(lbHtml, ">Copy id<"), count(lbHtml, ">Made from<"),
+  ], [1, 1, 1, 2, true, 1, 1, 1, 0]);
   const refSrc = readFileSync("src/components/characters/References.tsx", "utf8");
-  check("(l) CH1 §1b the wiring: a tile's picture (desktop and phone — data-ref-open) → the lightbox's open key = that picture, the set = its group (refLightboxItems(c, lb.role, names)); the Lightbox on document.body (Portal); ← → stay in the group; the menu on the \"…\" (data-ref-menu, aria-expanded)", [
-    /onClick=\{\(\) => openPicture\(role, t\.asset\.id\)\}/.test(refSrc), /setLb\(\{ role, key \}\)/.test(refSrc), /refLightboxItems\(c, lb\.role, names\)/.test(refSrc),
-    /<Portal>\s*<Lightbox items=\{lbItems\} openKey=\{lb\?\.key \?\? null\}/.test(refSrc), count(rd, 'data-ref-open=""'), count(refs(true), 'data-ref-open=""'),
-    count(rd, 'class="ch-rmore" title="Options" aria-label="Options" aria-haspopup="menu" aria-expanded="false" data-ref-menu=""'),
-  ], [true, true, true, true, 4, 4, 4]);
+  // INT1 REPAIR REPIN (2026-11-11 — the INT1 review's finding 1/2): an empty slot's tap opens the picker with no picture seen
+  // (`pick(n, null)`; was `pick(n)`) — the picker now carries the picture a Replace names. The rest unchanged.
+  check("(l) CH1 §1b the wiring (INT1 REPIN: slotLightboxItems with the page's handlers, openKey={lbOpen}; was refLightboxItems(c, names) and openKey={lb}): a filled slot's or an extra's button (desktop and phone — data-ref-open) → the lightbox's open key = that picture, the set = all of hers; the open key only while its picture is in the set (a removed / replaced one closes it and is forgotten); the Lightbox on document.body (Portal); Options (data-ref-menu, aria-expanded) on the desktop's filled slots and extras; refLightboxItems / withAddedBy gone", [
+    /if \(asset\) openPicture\(asset\.id\);\s*else pick\(n, null\);/.test(refSrc), /onOpen=\{\(\) => openPicture\(a\.id\)\}/.test(refSrc), /setLb\(key\)/.test(refSrc), /const lbItems = lb\s*\?\s*slotLightboxItems\(\s*c,\s*names,/.test(refSrc),
+    /const lbOpen = lb !== null && lbItems\.some\(\(x\) => x\.key === lb\) \? lb : null;\s*if \(lb !== null && lbOpen === null\) setLb\(null\);/.test(refSrc),
+    /<Portal>\s*<Lightbox items=\{lbItems\} openKey=\{lbOpen\} onOpen=\{setLb\} \/>/.test(refSrc), /refLightboxItems|withAddedBy/.test(refSrc), count(rd, 'data-ref-open=""'), count(rp, 'data-ref-open=""'),
+    count(rd, '<button type="button" class="opt" title="Options" aria-label="Options for 01 Face front" aria-haspopup="menu" aria-expanded="false" data-ref-menu="">'),
+    count(rd, '<button type="button" class="opt" title="Options" aria-label="Options for Hands at thighs" aria-haspopup="menu" aria-expanded="false" data-ref-menu="">'),
+  ], [true, true, true, true, true, true, false, 11, 11, 1, 1]);
+  // INT1 NEW: the page's handlers on the phone's (i) sheet, as LOG-UI3's wiring gives them — Replace gets the lightbox picker's
+  // file and closes the lightbox (onAddFiles([file], n): the tile's bar shows the upload); Move to Extras and Remove are the page's
+  // own; a picture going up to its slot, with a write in flight, or in a slot an extra is being put in (moving) is HELD — no
+  // Replace / Move / Remove on its sheet, and its tile's Options off
+  // INT1 REPAIR REPIN (2026-11-11 — the INT1 review's finding 2): the sheet's Replace names the picture it replaces
+  // (`onAddFiles([file], n, a.id)`; was `onAddFiles([file], n)`); the tile's busy reads `held` (= moving.has(n), now also its drop's
+  // and its tap's guard; was `moving.has(n)` inline). The rest unchanged.
+  check("(l) INT1 the lightbox's handlers: Replace (the picker's file → onAddFiles([file], n, a.id) — INT1 REPAIR REPIN: the picture it replaces named —, the lightbox closed; never while that slot is going up or an extra is moving in), Move to Extras, Remove picture; held = a write in flight, an upload to its slot, an extra moving into it; the team's Added by row (team.mode, people); the tile's Options off while an extra moves into its slot", [
+    /onReplace: \(a, file\) => \{\s*const n = slotOfAsset\(a\);\s*if \(n === null \|\| ups\.has\(n\) \|\| moving\.has\(n\)\) return;\s*setLb\(null\);\s*onAddFiles\(\[file\], n, a\.id\);\s*\},\s*onMoveToExtras,\s*onRemove,/.test(refSrc),
+    /held: \(a\) => \{\s*const n = slotOfAsset\(a\);\s*return working\.has\(a\.id\) \|\| \(n !== null && \(ups\.has\(n\) \|\| moving\.has\(n\)\)\);\s*\},/.test(refSrc),
+    /\{ mode: team\.mode, people \},/.test(refSrc), refSrc.includes("const held = moving.has(n);") && refSrc.includes("busy={!!asset && (working.has(asset.id) || held)}"),
+    refs(false, { moving: new Set([1]) }).includes('aria-label="Options for 01 Face front" aria-haspopup="menu" aria-expanded="false" disabled="" data-ref-menu=""'),
+    count(refs(false, { moving: new Set([1]) }), ' disabled="" data-ref-menu=""'),
+  ], [true, true, true, true, true, 1]);
+  // INT1 REPAIR NEW (2026-11-11 — the INT1 review's finding 1): a slot an extra is being put in takes no file and no tap — a file
+  // dropped on it in that second was a Replace of the picture moving out (the server's replace read the slot's holder then). Its
+  // drop handlers are not given (the tile is drawn with none), its tap returns, its button says it is off; here 01 (filled) and 04
+  // (empty) are moving. Every Replace names the picture seen: the tile's drop, the menu's Replace, the picker.
+  const mvd = refs(false, { moving: new Set([1, 4]) });
+  check("(l) INT1 REPAIR a moving tile takes no drop and no tap: drop null while held, the tap returns, its button aria-disabled (01 filled, 04 empty — the other 16 as at rest); every Replace hands on the picture seen (the tile's drop, Options › Replace, the picker; an empty tile's tap none)", [
+    refSrc.includes("drop={phone || up || held ? null : tileDrop(n, asset?.id ?? null)}"),
+    /onHit=\{\(\) => \{\s*if \(up \|\| held\) return;\s*if \(asset\) openPicture\(asset\.id\);\s*else pick\(n, null\);\s*\}\}/.test(refSrc),
+    refSrc.includes("aria-disabled={up || held ? true : undefined}"),
+    count(mvd, '<button type="button" class="hit" aria-label="Open 01 Face front" aria-disabled="true"'), count(mvd, '<button type="button" class="hit" aria-label="Add 04 Face from above" aria-disabled="true"'),
+    count(mvd, 'aria-disabled="true"') === count(rd, 'aria-disabled="true"') + 2,
+    refSrc.includes("onReplace={() => pick(n, asset.id)}"), /onDrop: \(e\) => \{[\s\S]*?onAddFiles\(files, n, seen\);/.test(refSrc), refSrc.includes("if (file && p) onAddFiles([file], p.n, p.seen);"),
+  ], [true, true, true, 1, 1, true, true, true, true]);
 }
 
 // (m) LB6 NEW — the settings sheet ("…"): the Default outfit row is gone (the Library pick, its clear, the PATCH of default_outfit_id),
@@ -844,9 +951,11 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   const withOutfit = { ...elena, default_outfit_id: "00000000-0000-4000-8000-0000000000aa", default_outfit: { id: "00000000-0000-4000-8000-0000000000aa", user_id: "u", kind: "outfit", folder: "outfits", url: "https://storage.realstagram.ai/wardrobe/u/outfit/x.jpg", name: "x.jpg", width: 900, height: 1600, sort: 1, created_at: "2026-11-01T10:00:00Z" } };
   const set = renderToStaticMarkup(h(AppRouterContext.Provider, { value: router }, h(Settings as never, { c: withOutfit, onSaved: () => {}, onClose: () => {} } as never)));
   const labels = [...set.matchAll(/<span class="l">([^<]+)<\/span>/g)].map((m) => m[1]);
-  check("(m) LB6 the settings sheet: Name · Thumbnail · Gender · Defaults for … (no Default outfit row between Gender and the defaults, even for a character that still has one); no Library pick, no \"No default outfit\", no data-testid=\"default-outfit\"", [
+  // INT1 REPIN (2026-11-11 — BRIEF-INT1-integration.md §2, DECISIONS 6): the Thumbnail row is gone (with slot 01 as her avatar a
+  // picked thumbnail showed nowhere); was labels Name · Thumbnail · Gender · Defaults — the rest of the check unchanged
+  check("(m) LB6 the settings sheet: Name · Gender · Defaults for … · Body (INT1 REPIN: no Thumbnail row) (no Default outfit row between Gender and the defaults, even for a character that still has one); no Library pick, no \"No default outfit\", no data-testid=\"default-outfit\"", [
     count(set, 'data-testid="character-settings"'), labels.slice(0, 4), count(set, "Default outfit"), count(set, "default-outfit"), count(set, "Change in the Library"), count(set, "No default outfit"), count(set, 'class="opick"'),
-  ], [1, ["Name", "Thumbnail", "Gender", "Defaults for her videos"], 0, 0, 0, 0, 0]);
+  ], [1, ["Name", "Gender", "Defaults for her videos", "Body"], 0, 0, 0, 0, 0]);
   check("(m) LB6 SET_COPY: the outfit words are gone (outfit · outfitNone · outfitHint · outfitChange · outfitClear); the rest stay", [Object.keys(SET).filter((k) => /^outfit/.test(k)), "gender" in SET, "defaults" in SET], [[], true, true]);
 }
 
@@ -883,6 +992,470 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     /<div class="tr-count sel" data-sel-summary="true"><span class="l" data-sel-line="true">1 selected<\/span><button type="button" class="all" aria-disabled="false" data-select-all="true">Select all 2<\/button>/.test(phOn),
     count(phOn, "chl-strip"), count(phOn, "data-sel-bar"),
   ], [true, 0, 0]);
+}
+
+// (o) UI1 NEW (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI1-foundation.md; the handoff's CHANGES.md) — the
+//     reference slots' model (slotsModel.ts): her pictures by slot and her extras, the count, the card's chips, where dropped
+//     files go and the toast's words, the Put-in-a-slot grid, the lightbox's order, the Added date, her turn's numbers and
+//     maths, the eight templates, a tile's words and classes, the figures and marks; then the CSS (the tokens in both themes,
+//     the masks, the sizes, the states, the phone) and the figure files. SL1's `slot` / `nobg_url` / `turn` / `templates` are
+//     put on the fixtures by a cast: these checks hold before and after SL1's types land.
+{
+  const NB = (n: number) => `https://storage.realstagram.ai/characters/u/c1/refs/nobg-${String(n).padStart(2, "0")}.png`;
+  const slotted = (n: number, over: Partial<CharacterAsset> = {}): CharacterAsset =>
+    ({ ...asset(slotRole(n), { is_default: slotIsDefault(n), label: slotRole(n) === "extra" ? SLOTS[n - 1].name : null, ...over }), slot: n, nobg_url: NB(n) }) as CharacterAsset;
+  // Ember halfway (the design's "Halfway": 01 02 03 06 08 09 11 14 16), today's face + sheet (no slot: they leave the page),
+  // two extras; a row claiming slot 19 (not a slot) is an extra
+  const HALF = [1, 2, 3, 6, 8, 9, 11, 14, 16];
+  const halfRows = HALF.map((n) => slotted(n));
+  const oldFace = asset("face");
+  const oldSheet = asset("expressions", { is_default: true });
+  const x1 = asset("extra", { label: "Hands at thighs", sort: 900 });
+  const x2 = asset("extra", { label: "No make-up", sort: 901 });
+  const odd = { ...asset("extra", { label: "Odd", sort: 902 }), slot: 19 } as CharacterAsset;
+  const ember = character("e1", "Ember", [oldFace, oldSheet, ...halfRows, x2, x1, odd], ["Isa"]);
+  const sa = slotAssets(ember);
+  check("(o) UI1 slotAssets: 1–18 → her picture or null (the slotted rows by their number, whatever their kind); the extras = kind extra with no slot, in row order; today's face / sheet (no slot) in neither; slot 19 is no slot", [
+    Object.keys(sa.bySlot).length, filledSlots(sa), HALF.every((n, i) => sa.bySlot[n] === halfRows[i]), sa.bySlot[4], sa.extras.map((a) => a.label), [oldFace, oldSheet].some((a) => sa.extras.includes(a) || Object.values(sa.bySlot).includes(a)),
+  ], [18, HALF, true, null, ["Hands at thighs", "No make-up", "Odd"], false]);
+  check("(o) UI1 the count: filled slots only, never the extras — \"9 of 18\"; before SL1's migration (no slot on any row) nothing is filled and the extras are her extras", [
+    filledCount(sa), SLOT_COPY.count(filledCount(sa)), filledCount(slotAssets(elena)), slotAssets(character("p", "P", [asset("face", { is_default: true }), asset("extra", { label: "Tattoo" })])).extras.map((a) => a.label),
+  ], [9, "9 of 18", 0, ["Tattoo"]]);
+  check("(o) UI1 the lightbox's order: her filled slots in number order, then her extras in their row order", lightboxOrder(sa).map((a) => a.label ?? a.role), [
+    "face", "Left profile", "Right profile", "Bust-up", "body", "Body left side", "Body back", "Soft smile", "Eyes to the right", "Hands at thighs", "No make-up", "Odd",
+  ]);
+
+  // the card (CHANGES §9)
+  const TURN = { base: "https://storage.realstagram.ai/characters/u/e1/turn/2026-11-11", frames: 60, width: 390, height: 1244 };
+  const withTurn = { ...ember, turn: TURN } as CharacterWithAssets;
+  check("(o) UI1 the card's chips: \"Set · 9 of 18\" (title \"References: 9 of 18\"); \"Turn\" (\"She has a turn\") only with a turn; the Voice chip as today (refChips' last)", [
+    setChips(ember), setChips(withTurn).map((c) => [c.label, c.title ?? null]), setChips(ember, VOICES).at(-1), setChips({ ...ember, agency_names: ["Valentine"] }, VOICES).at(-1), refChips({ ...ember, agency_names: ["Valentine"] }, VOICES)[3],
+  ], [
+    [{ label: "Set · 9 of 18", ok: true, title: "References: 9 of 18" }, { label: "No voice", ok: false }],
+    [["Set · 9 of 18", "References: 9 of 18"], ["Turn", "She has a turn"], ["No voice", null]],
+    { label: "No voice", ok: false }, { label: "Voice", ok: true }, { label: "Voice", ok: true },
+  ]);
+  check("(o) UI1 no slot filled → \"No set\" (off, \"References: none of the 18 yet\") beside the voice; there is no \"No turn\"; a turn needs a base and whole frames with a size", [
+    setChips(character("m", "Mia", [])), [{ ...TURN, base: "" }, { ...TURN, frames: 0 }, { ...TURN, frames: 60.5 }, { ...TURN, width: undefined }, null, "x"].map((t) => turnOf({ ...ember, turn: t })), turnOf(withTurn),
+  ], [[{ label: "No set", ok: false, title: "References: none of the 18 yet" }, { label: "No voice", ok: false }], [null, null, null, null, null, null], TURN]);
+  const NOW11 = new Date(2026, 10, 11, 15, 0).getTime();
+  check("(o) UI1 her page's meta: a new character (no video, never used) reads \"Not used yet\"; else as built", [
+    pageMeta(0, null, NOW11), pageMeta(1, null, NOW11), pageMeta(196, new Date(2026, 10, 11, 9).toISOString(), NOW11),
+  ], ["Not used yet", "1 video", "196 videos · last used today"]);
+
+  // several files at once (CHANGES §5)
+  const drawn = placeFiles(["01.png", "04.png", "05.png", "07-half.webp", "IMG_2041.jpg"], [1, 2, 3], []);
+  check("(o) UI1 placeFiles — the drawn drop (01 filled): 01.png → Extras as Face front 2; 04, 05, 07 → their slots; IMG_2041.jpg asks for its label; the toast exactly as drawn", [
+    drawn.places, drawn.toast,
+  ], [[
+    { file: "01.png", to: "extras", label: "Face front 2", filled: 1 },
+    { file: "04.png", to: "slot", n: 4, replace: false },
+    { file: "05.png", to: "slot", n: 5, replace: false },
+    { file: "07-half.webp", to: "slot", n: 7, replace: false },
+    { file: "IMG_2041.jpg", to: "extras", label: null, filled: null },
+  ], { title: "3 to their slots, 2 to Extras", details: ["01 was filled, so 01.png went to Extras as Face front 2.", "IMG_2041.jpg needs a label."], detail: "01 was filled, so 01.png went to Extras as Face front 2. IMG_2041.jpg needs a label." }]);
+  const twins = placeFiles(["1.jpg", "01.png"], [], []);
+  const taken = placeFiles(["01.png", "1.png"], new Set([1]), ["face front 2", "Hands at thighs"]);
+  check("(o) UI1 placeFiles — two files with one number: the first takes the empty slot, the second goes to Extras as \"Face front 2\"; on a filled slot with \"Face front 2\" taken (case aside) → 3, then 4", [
+    twins.places.map((p) => (p.to === "slot" ? `slot ${p.n}` : p.label)), twins.toast?.title, taken.places.map((p) => (p.to === "slot" ? `slot ${p.n}` : p.label)), taken.toast?.title,
+  ], [["slot 1", "Face front 2"], "1 to their slots, 1 to Extras", ["Face front 3", "Face front 4"], "2 to Extras"]);
+  const noNumbers = placeFiles(["19.png", "100.png", "1a.png", "IMG_2041.jpg"], [], []);
+  check("(o) UI1 placeFiles — no number, one above 18, digits glued to more (100, 1a) → Extras, asking: \"4 to Extras\" / \"4 files need a label.\"; only slots → no detail; nothing → no toast", [
+    noNumbers.places.map((p) => p.to === "extras" && p.label === null), noNumbers.toast, placeFiles(["02.png"], [], []).toast, placeFiles([], [1], []),
+  ], [[true, true, true, true], { title: "4 to Extras", details: ["4 files need a label."], detail: "4 files need a label." }, { title: "1 to their slots", details: [], detail: "" }, { places: [], toast: null }]);
+  check("(o) UI1 placeFiles — ONE file dropped on a tile takes it whatever its name (an empty one fills, a filled one is replaced), no toast; several on a tile follow the names", [
+    placeFiles(["IMG_2041.jpg"], [1], [], { tile: 4 }), placeFiles(["IMG_2041.jpg"], [2], [], { tile: 2 }).places, placeFiles(["01.png", "02.png"], [], [], { tile: 7 }).places.map((p) => (p.to === "slot" ? p.n : null)),
+  ], [{ places: [{ file: "IMG_2041.jpg", to: "slot", n: 4, replace: false }], toast: null }, [{ file: "IMG_2041.jpg", to: "slot", n: 2, replace: true }], [1, 2]]);
+  check("(o) UI1 the words around a drop: the drop card, \"Pictures only\" / \"{n} skipped\" (today's), the failed upload's toast (today's)", [
+    SLOT_COPY.dropTitle, SLOT_COPY.dropRule, SLOT_COPY.picturesOnly, SLOT_COPY.skipped(2), SLOT_COPY.uploadFailed, SLOT_COPY.uploadFailedDetail("04.png", "the connection dropped"),
+  ], ["Drop to add", "01.png goes to 01. A file with no number goes to Extras.", "Pictures only", "2 skipped", "Upload failed", "04.png: the connection dropped"]);
+
+  // an extra's Put in a slot (CHANGES §3)
+  check("(o) UI1 slotMatchOf: the slot whose name the label starts with (case aside, the name ending at a word's end, the longest wins)", [
+    "Left profile 2", "left profile", "Left profiles", "Face front 2", "Face from above 3", "Body front, close", "Relaxed, hand on hip 2", "Hands at thighs", "", null,
+  ].map((l) => slotMatchOf(l)), [2, 2, null, 1, 4, 8, 12, null, null, null]);
+  const grid = putInSlotGrid(sa, "Left profile 2");
+  check("(o) UI1 Put in a slot: 18 numbers — filled on --m-sel (it swaps), empty dashed (e), the label's match --m-btn (hl); the titles and aria-labels", [
+    grid.length, grid.slice(0, 5).map((p) => `${p.nn}:${p.cls}`), grid[1].title, grid[3].title, grid[3].aria, grid.filter((p) => p.match).map((p) => p.n), putInSlotGrid(sa, "Hands at thighs").some((p) => p.match),
+  ], [18, ["01:pn", "02:pn hl", "03:pn", "04:pn e", "05:pn e"], "02 · Left profile · swaps with the picture there", "04 · Face from above", "Put in 04 Face from above", [2], false]);
+
+  // the slot menu, the remove dialog, the lightbox (CHANGES §4, §7)
+  check("(o) UI1 the slot menu and its remove dialog; the lightbox's new words", [
+    [SLOT_COPY.replace, SLOT_COPY.moveToExtras, SLOT_COPY.downloadOriginal, SLOT_COPY.removePicture], SLOT_COPY.removeTitle(2), SLOT_COPY.removeBody, SLOT_COPY.keep,
+    [SLOT_COPY.lbMeta("Ember", 1, 28), SLOT_COPY.noBackground, SLOT_COPY.original, SLOT_COPY.card("Ember", 1), SLOT_COPY.infoSlot, SLOT_COPY.infoAdded, SLOT_COPY.size(768, 1024), SLOT_COPY.downloadNoBackground, SLOT_COPY.noBackgroundFormat],
+    SLOT_COPY.note,
+  ], [
+    ["Replace", "Move to Extras", "Download original", "Remove picture"], "Remove 02 · Left profile?", "It leaves her slot. The file stays in storage.", "Keep",
+    ["Ember · 1 / 28", "No background", "Original", "Ember · 01", "Slot", "Added", "768 × 1024", "Download no background", "PNG"],
+    "The download is the original file, never re-encoded. The no-background copy is made from it.",
+  ]);
+  check("(o) UI1 addedOn: \"11 November\" (+ the year when not this year's); no date → \"\"", [
+    addedOn(new Date(2026, 10, 11, 10).toISOString(), NOW11), addedOn(new Date(2025, 10, 11, 10).toISOString(), NOW11), addedOn(null, NOW11), addedOn("nope", NOW11),
+  ], ["11 November", "11 November 2025", "", ""]);
+
+  // a tile (CHANGES §2) and the sheet (§1, §11)
+  const t4 = slotTile(4, null);
+  const t16 = slotTile(16, sa.bySlot[16]);
+  check("(o) UI1 slotTile — empty 04: its classes, \"04 · Face from above\", \"Add 04 Face from above\", no Options, the f04 figure, no mark; uploading / failed: the title's tail, the classes (no figure while the new picture shows)", [
+    [t4.cls, t4.title, t4.aria, t4.optAria, t4.figure, t4.mark, t4.src],
+    [slotTile(4, null, { state: "uploading" }).cls, slotTile(4, null, { state: "uploading" }).title, slotTile(4, null, { state: "uploading" }).figure],
+    [slotTile(4, null, { state: "failed" }).cls, slotTile(4, null, { state: "failed" }).title, slotTile(4, null, { state: "failed" }).figure],
+  ], [
+    ["ch-slot sz-head empty", "04 · Face from above", "Add 04 Face from above", null, "ch-fig f04", null, null],
+    ["ch-slot sz-head empty is-up", "04 · Face from above · uploading", null],
+    ["ch-slot sz-head empty is-fail", "04 · Face from above · upload failed", "ch-fig f04"],
+  ]);
+  check("(o) UI1 slotTile — filled 16: the no-background copy (else the original), \"Open 16 Eyes to the right\", \"Options for 16 Eyes to the right\", its → mark; being replaced = is-up; the sizes; 03 / 09 mirrored; a man has no figure", [
+    [t16.cls, t16.src, t16.aria, t16.optAria, t16.mark === SLOT_MARK_PATHS.right, t16.figure],
+    slotTile(1, { ...(sa.bySlot[1] as CharacterAsset), nobg_url: null } as CharacterAsset).src === (sa.bySlot[1] as CharacterAsset).url, slotTile(2, sa.bySlot[2], { state: "uploading" }).cls,
+    [6, 7, 8, 13].map((n) => slotTile(n, null).cls), [slotFigure(3), slotFigure(9), slotFigure(14), slotFigure(18), slotFigure(1, "man"), slotTile(4, null, { gender: "man" }).figure],
+  ], [
+    ["ch-slot sz-head", NB(16), "Open 16 Eyes to the right", "Options for 16 Eyes to the right", true, null],
+    true, "ch-slot sz-head is-up",
+    ["ch-slot sz-bust empty", "ch-slot sz-half empty", "ch-slot sz-full empty", "ch-slot sz-full empty"], ["ch-fig f02 mir", "ch-fig f10 mir", "ch-fig f01", "ch-fig f01", null, null],
+  ]);
+  check("(o) UI1 the marks: 14 smile · 15 ← · 16 → · 17 ↓ · 18 ↗ (the design's MARK paths), none on 01–13", [
+    [14, 15, 16, 17, 18].map(slotMarkPath), SLOTS.filter((s) => s.n < 14).some((s) => slotMarkPath(s.n) !== null),
+  ], [["M7.5 13.5c1.2 1.5 2.7 2.25 4.5 2.25s3.3-.75 4.5-2.25", "M19 12H5 M11 6l-6 6 6 6", "M5 12h14 M13 6l6 6-6 6", "M12 5v14 M6 13l6 6 6-6", "M7 17L17 7 M9 7h8v8"], false]);
+  const flat = (rows: readonly (readonly number[])[]) => rows.flat();
+  check("(o) UI1 the sheet: 1440 — heads (03 04 01 05 02 · 16 17 14 18 15), the floor (06 07 · 10 08 09 11 · 12 13); 390 — 5 · 5 · 4 · 4; each holds the 18 once", [
+    SHEET_ROWS_DESKTOP, [...flat(SHEET_ROWS_DESKTOP.flat())].sort((a, b) => a - b), SLOT_ROWS_PHONE.map((r) => r.length), [...flat(SLOT_ROWS_PHONE)].sort((a, b) => a - b),
+  ], [[[[3, 4, 1, 5, 2], [16, 17, 14, 18, 15]], [[6, 7], [10, 8, 9, 11], [12, 13]]], SLOTS.map((s) => s.n), [5, 5, 4, 4], SLOTS.map((s) => s.n)]);
+  check("(o) UI1 the head row's and the slot's words", [
+    [SLOT_COPY.show, SLOT_COPY.pictures, SLOT_COPY.templates, SLOT_COPY.upload, SLOT_COPY.uploadTip, SLOT_COPY.options, SLOT_COPY.putInSlot],
+  ], [["Show", "Pictures", "Templates", "Upload", "Upload pictures", "Options", "Put in a slot"]]);
+
+  // her turn (CHANGES §6)
+  check("(o) UI1 her turn: the five numbers (10 missing here); the words; plays at 53 ms, rests on 6", [
+    turnNeeds(sa).map((t) => `${t.nn}${t.filled ? "" : " miss"}`), [SLOT_COPY.turnTip, SLOT_COPY.turnAria, SLOT_COPY.play, SLOT_COPY.turnMadeFrom], [TURN_PLAY_MS, TURN_REST_FRAME],
+  ], [["01", "08", "09", "10 miss", "11"], ["Her turn · drag across her", "Her turn · drag across her, or use the arrow keys", "Play her turn", "Her turn · made from 01, 08, 09, 10 and 11"], [53, 6]]);
+  check("(o) UI1 the drag: one frame per width × 1.15 / 60 px (300 → 5.75; never under 3); from a frame, wrapped both ways; a whole turn per 1.15 widths; the arrows wrap", [
+    framePx(300), framePx(100), frameAt(0, 300), frameAt(5.75 * 3, 300, 60, 6), frameAt(-6, 300, 60, 0), frameAt(300 * 1.15, 300), frameAt(-300 * 1.15 * 2 - 5.75, 300, 60, 6), stepFrame(59, 1), stepFrame(0, -1),
+  ], [5.75, 3, 0, 9, 59, 0, 5, 0, 59]);
+  check("(o) UI1 the floor dot: frame 0 faces you (bottom middle), 15 the right, 30 behind her (at 45 %), 45 the left", [0, 15, 30, 45].map((f) => floorDot(f)), [
+    { x: 50, y: 100, back: false }, { x: 100, y: 50, back: false }, { x: 50, y: 0, back: true }, { x: 0, y: 50, back: false },
+  ]);
+
+  // templates (CHANGES §12)
+  const tv = templateViews(sa, { face: "https://storage.realstagram.ai/t/face.png", body: "https://storage.realstagram.ai/t/body.png" });
+  check("(o) UI1 the eight templates in order, their numbers, what each still misses for her (Everything: the first five and +N), ready = nothing missing AND made", [
+    tv.map((t) => t.name), tv.map((t) => t.nums), tv.map((t) => t.missing.join(" ")), tv.at(-1)?.chips, tv.map((t) => t.ready),
+  ], [
+    ["Face", "Angles", "Expressions", "Body", "Poses", "Upper body", "Character", "Everything"],
+    ["02 01 03", "04 01 05 02 03", "01 14 18 15 17 16", "08 09 11 10", "08 12 13", "01 06 07", "08 09 11 01 02 03", "01–18"],
+    ["", "04 05", "18 15 17", "10", "12 13", "07", "", "04 05 07 10 12 13 15 17 18"],
+    ["04", "05", "07", "10", "12", "+4"],
+    [true, false, false, false, false, false, false, false],
+  ]);
+  check("(o) UI1 a template's words: \"{Name} · made from {numbers}\" (Everything: all 18), \"Open the {name} template\", \"Download the {name} template\"; templatesFor keeps string URLs only", [
+    [tv[0].title, tv[0].aria, tv[0].downloadAria], [tv[5].aria, tv[7].title],
+    templatesFor({ ...ember, templates: { face: "https://storage.realstagram.ai/t/face.png", angles: 3 } } as unknown as CharacterWithAssets).map((t) => t.url),
+  ], [
+    ["Face · made from 02, 01, 03", "Open the face template", "Download the face template"], ["Open the upper body template", "Everything · made from all 18"],
+    ["https://storage.realstagram.ai/t/face.png", null, null, null, null, null, null, null],
+  ]);
+
+  // the CSS and the figure files
+  const hcss = readFileSync("src/app/hairline.css", "utf8");
+  const block = (start: string) => {
+    const i = hcss.indexOf(start);
+    return i < 0 ? "" : hcss.slice(i, hcss.indexOf("\n}", i));
+  };
+  const light = block(':root,html[data-theme="light"]{');
+  const dark = block('html[data-theme="dark"]{');
+  check("(o) UI1 hairline.css: --slot-hair · --slot-skin · --floor in both theme blocks (CHANGES \"New tokens\"); the light-only blur (dark: none) and the edge drop-shadows as CHANGES §2 gives them", [
+    ["--slot-hair:rgba(255,255,255,.46);", "--slot-skin:rgba(255,255,255,.24);", "--floor:rgba(0,0,0,.16);", "--slot-blur:blur(6px) saturate(1.5);",
+      "--slot-edge:drop-shadow(0 -1px 0 rgba(255,255,255,.5)) drop-shadow(0 1px 0 rgba(0,0,0,.07)) drop-shadow(0 8px 14px rgba(0,0,0,.05));"].map((s) => light.includes(s)),
+    ["--slot-hair:rgba(0,0,0,.38);", "--slot-skin:rgba(255,255,255,.045);", "--floor:rgba(0,0,0,.45);", "--slot-blur:none;", "--slot-edge:drop-shadow(0 -1px 0 rgba(255,255,255,.06));"].map((s) => dark.includes(s)),
+    (hcss.match(/--slot-hair:/g) ?? []).length,
+  ], [[true, true, true, true, true], [true, true, true, true, true], 2]);
+  const ccss = readFileSync("src/components/characters/characters.css", "utf8");
+  const ui1 = ccss.slice(ccss.indexOf("/* ── UI1 (2026-11-11)"));
+  const files = readdirSync("public/figures").sort();
+  check("(o) UI1 the figure: two masks (<i> --slot-hair with the blur, <b> --slot-skin), top 8 %, bottom-aligned, contained, the edge on the pair, mirrored by .mir; a shape + a tone rule for each of the 11 drawings, each file in public/figures (22, no -line)", [
+    /\.ch-fig\{[^}]*top:8%;[^}]*filter:var\(--slot-edge\)/.test(ui1), ui1.includes(".ch-fig i{background:var(--slot-hair);-webkit-backdrop-filter:var(--slot-blur);backdrop-filter:var(--slot-blur)}"), ui1.includes(".ch-fig b{background:var(--slot-skin)}"),
+    /\.ch-fig i,\.ch-fig b\{[^}]*mask-position:50% 100%;[^}]*mask-size:contain/.test(ui1), ui1.includes(".ch-fig.mir{transform:scaleX(-1)}"),
+    FIGURE_NUMBERS, FIGURE_NUMBERS.filter((f) => {
+      const nn = String(f).padStart(2, "0");
+      return !ui1.includes(`.ch-fig.f${nn} i{-webkit-mask-image:url(/figures/${nn}-shape.webp);mask-image:url(/figures/${nn}-shape.webp)}`) || !ui1.includes(`.ch-fig.f${nn} b{-webkit-mask-image:url(/figures/${nn}-tone.webp);mask-image:url(/figures/${nn}-tone.webp)}`);
+    }),
+    files, files.some((f) => f.includes("-line")),
+  ], [true, true, true, true, true, [1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 13], [], FIGURE_NUMBERS.flatMap((f) => [`${String(f).padStart(2, "0")}-shape.webp`, `${String(f).padStart(2, "0")}-tone.webp`]), false]);
+  const pairs = [...ui1.matchAll(/(-webkit-)?backdrop-filter:[^;}]+[;}]\s*(-webkit-)?backdrop-filter/g)].map((m) => (m[1] ? "webkit-first" : "plain-first"));
+  check("(o) UI1 characters.css: the sizes (head 87 × 116, bust 187 × 250, half 150 × 250, full 92 × 250) as slotsModel says; every backdrop pair -webkit- first; no token of its own; the block draws none of today's References classes", [
+    Object.entries(SLOT_SIZE_PX).filter(([s, [w, ht]]) => !ui1.includes(`.ch-slot.sz-${s}{width:${w}px;height:${ht}px}`)), pairs.length > 0 && pairs.every((p) => p === "webkit-first"),
+    /(^|[{;\s])--[a-z0-9-]+\s*:/m.test(ccss), /\.ch-(ref|group|xgroup|addref|rmore)\b/.test(ui1.replace(/\/\*[\s\S]*?\*\//g, "")),
+  ], [[], true, false, false]);
+  check("(o) UI1 the states (CHANGES §2, no \"held\"): empty hover --m-glass-2 + the dashed --m-faint outline; the add mark's dashed outline; focus = the 2 px ink ring; a file over it (solid 1.5 ink, the add filled); uploading (50 %, the 2 px bar on --m-sel, no add / Options); failed (1.5 red, the add and the number red); its menu open (Options solid)", [
+    ui1.includes(".ch-sheet .ch-slot.empty:hover{background:var(--m-glass-2)}") && ui1.includes(".ch-slot.empty:hover::after{opacity:1}") && /\.ch-slot::after\{[^}]*border:1px dashed var\(--m-faint\)/.test(ui1),
+    /\.ch-slot \.add\{[^}]*width:24px;height:24px;[^}]*border-radius:5px;outline:1px dashed var\(--m-edge-2\)/.test(ui1), ui1.includes(".ch-slot .hit:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--m-ink)}"),
+    ui1.includes(".ch-slot.is-over::after{opacity:1;border:1.5px solid var(--m-ink)}") && ui1.includes(".ch-slot.is-over .add{outline:0;background:var(--m-btn);color:var(--m-on-btn)}"),
+    ui1.includes(".ch-slot .pic.up{opacity:.5}") && /\.ch-slot \.bar\{[^}]*height:2px;background:var\(--m-sel\)\}/.test(ui1) && ui1.includes(".ch-slot.is-up .add,.ch-slot.is-up .opt{display:none}"),
+    ui1.includes(".ch-slot.is-fail::after{opacity:1;border:1.5px solid var(--m-red)}") && ui1.includes(".ch-dno.fail{color:var(--m-red)}"),
+    ui1.includes(".ch-slot.is-menu .opt{opacity:1;background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}"), /is-held/.test(ui1),
+    /\.ch-slot \.pic\{[^}]*top:8%;[^}]*height:92%;object-fit:contain;object-position:50% 100%/.test(ui1),
+  ], [true, true, true, true, true, true, true, false, true]);
+  // INT1 REPIN (2026-11-11): Fable's glue of the 2026-11-11 walk put a phone @media at the file's end (after the UI2 block: her turn
+  // and the sheet one column that never wraps), so the file's last @media is no longer UI1's — the UI1 block is cut at the UI2 head
+  // first (was ui1.slice(ui1.lastIndexOf(…)) over the rest of the file). The two checks that read `phone` are unchanged.
+  const ui1Only = ui1.slice(0, ui1.indexOf("/* ── UI2 (2026-11-11"));
+  const phone = ui1Only.slice(ui1Only.lastIndexOf("@media (max-width:700px){"));
+  check("(o) UI1 the turn stage (300 × ≥ 472, the dashed ring, the 7 px dot, Play 36, --floor) and the phone (§11: no add / Options, the stage full width × 380, the sheet's padding 14, the switch a full row, templates 2 to a row; the grids 5 / 4, 6 apart, 12 between rows)", [
+    /\.ch-stage\{[^}]*width:300px;min-height:472px/.test(ui1), /\.ch-stage \.ring\{[^}]*border:1px dashed var\(--m-faint\)/.test(ui1), /\.ch-stage \.dot\{[^}]*width:7px;height:7px/.test(ui1), /\.ch-stage \.play\{[^}]*width:36px;height:36px/.test(ui1), ui1.includes("radial-gradient(closest-side,var(--floor),transparent)"),
+    phone.includes(".ch-slot .add,.ch-slot .opt{display:none}"), phone.includes(".ch-stage{width:100%;height:380px;min-height:0}"), phone.includes(".ch-sheet{padding:14px;gap:12px}"), phone.includes(".ch-viewseg{align-self:stretch;margin:0 16px}"),
+    phone.includes(".ch-tgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 8px}"), ui1.includes(".ch-sgrid{display:grid;gap:12px 6px}") && ui1.includes(".ch-sgrid.c5{grid-template-columns:repeat(5,minmax(0,1fr))}") && ui1.includes(".ch-sgrid.c4{grid-template-columns:repeat(4,minmax(0,1fr))}"),
+  ], [true, true, true, true, true, true, true, true, true, true, true]);
+  // the review (2026-11-11): the 390 edges must not lean on today's .ch-refs (its 16 0 18 and its head's 0 16) — a section
+  // written `ch-sec ch-slots` alone keeps the full bleed and the 16 px edges
+  check("(o) UI1 the phone section stands on its own: .ch-sec.ch-slots 16 0 18 (full bleed), its head 0 16, the switch and the sheet's wrapper 16 from the sides; no rule of the block keys on .ch-refs", [
+    phone.includes(".ch-sec.ch-slots{padding:16px 0 18px;gap:14px}"), /\.ch-sec\.ch-slots \.ch-sech\{[^}]*padding:0 16px\}/.test(phone),
+    phone.includes(".ch-viewseg{align-self:stretch;margin:0 16px}"), /\.ch-sheetwrap\{[^}]*padding:0 16px\}/.test(phone),
+    /\.ch-refs\b/.test(ui1.replace(/\/\*[\s\S]*?\*\//g, "")),
+  ], [true, true, true, true, false]);
+}
+
+// (p) UI2 NEW (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI2-references.md; the handoff's CHANGES §1–§6, §11) — the
+//     References sheet drawn: the 18 slots in their rows (1440: heads · floor; 390: 5 · 5 · 4 · 4) with their titles, buttons'
+//     labels, figures, numbers and marks; the states (a file over it, uploading, being replaced, failed, its menu open); the slot
+//     menu; an extra's menu with Put in a slot; the section's drop card; the Templates place; Extras going up; her turn's stage
+//     with and without a turn; the wiring (the page's placing, the bar's percent, the red's clearing, the moves) and the toast's
+//     onDismiss. The fixture is (f)'s: Ember halfway, two extras, today's ★ face with no slot.
+{
+  const cut = (x: string, a: string, b: string) => {
+    const i = x.indexOf(a);
+    if (i < 0) return "";
+    const j = x.indexOf(b, i + a.length);
+    return j < 0 ? x.slice(i) : x.slice(i, j);
+  };
+  const isaSa = slotAssets(isa);
+  const DESK = [3, 4, 1, 5, 2, 16, 17, 14, 18, 15, 6, 7, 10, 8, 9, 11, 12, 13];
+  const nn = (n: number) => String(n).padStart(2, "0");
+  const sheetOf = (x: string) => cut(x, 'data-sheet=""', 'data-role="extra"');
+  const posOf = (x: string) => [...sheetOf(x).matchAll(/<div class="ch-spos" data-slot="(\d\d)">/g)].map((m) => Number(m[1]));
+  const tilesOf = (x: string) => [...sheetOf(x).matchAll(/<div class="(ch-slot [^"]*)" title="([^"]*)"/g)].map((m) => [m[1], m[2]]);
+  const hitsOf = (x: string) => [...sheetOf(x).matchAll(/<button type="button" class="hit" aria-label="([^"]*)"/g)].map((m) => m[1]);
+  const sd = sheetOf(rd);
+  check("(p) UI2 the sheet at 1440: the 18 in the drawn order — the heads row (03 04 01 05 02 · 16 17 14 18 15), the floor row (06 07 · 10 08 09 11 · 12 13; its floor line) in five families; each tile's title \"{nn} · {name}\", its sizes, empty / filled", [
+    posOf(rd), count(sd, '<div class="ch-srow">'), count(sd, '<div class="ch-srow floor">'), count(sd, '<div class="ch-sfam">'),
+    JSON.stringify(tilesOf(rd)) === JSON.stringify(DESK.map((n) => [slotTile(n, isaSa.bySlot[n] ?? null).cls, slotTitle(n)])), tilesOf(rd).slice(0, 3), tilesOf(rd).slice(10, 12),
+  ], [DESK, 1, 1, 5, true, [["ch-slot sz-head", "03 · Right profile"], ["ch-slot sz-head empty", "04 · Face from above"], ["ch-slot sz-head", "01 · Face front"]], [["ch-slot sz-bust", "06 · Bust-up"], ["ch-slot sz-half empty", "07 · Half body"]]]);
+  check("(p) UI2 every slot is a button: \"Open {nn} {name}\" filled, \"Add {nn} {name}\" empty; the 9 filled draw her no-background copy (a 400 thumb) whole, the 9 empty her figure (two masks: 03 / 09 mirrored, 14–18 the face-front drawing) and the add mark; today's ★ face (no slot) nowhere on the page", [
+    hitsOf(rd), [...sd.matchAll(/<img class="pic" alt="" src="([^"]*)"/g)].map((m) => m[1]),
+    [...sd.matchAll(/<span class="(ch-fig[^"]*)" aria-hidden="true"><i><\/i><b><\/b><\/span>/g)].map((m) => m[1]), count(sd, '<span class="add" aria-hidden="true">'), count(rd, isaOld.url), count(rd, isaOld.id),
+  ], [
+    DESK.map((n) => (isaSa.bySlot[n] ? SLOT_COPY.openAria(n) : SLOT_COPY.addAria(n))), DESK.filter((n) => HALF9.includes(n)).map((n) => thumbUrl(NBF(n), 400)),
+    ["ch-fig f04", "ch-fig f05", "ch-fig f01", "ch-fig f01", "ch-fig f01", "ch-fig f07", "ch-fig f10", "ch-fig f12", "ch-fig f13"], 9, 0, 0,
+  ]);
+  const dnos = [...sd.matchAll(/<span class="ch-dno" aria-hidden="true">(\d\d)(?:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="([^"]*)"><\/path><\/svg>)?<\/span>/g)];
+  check("(p) UI2 the numbers under the tiles — the only words on the sheet — and 14–18's marks after theirs (smile · ← · → · ↓ · ↗); no name drawn", [
+    dnos.map((m) => m[1]), dnos.filter((m) => m[2]).map((m) => [m[1], m[2]]), SLOTS.some((s) => sd.includes(`>${s.name}<`)),
+  ], [DESK.map(nn), [16, 17, 14, 18, 15].map((n) => [nn(n), slotMarkPath(n)]), false]);
+  const noCopy = { ...isa, assets: { ...isa.assets, face: isa.assets.face.map((a) => (slotOfAsset(a) === 1 ? ({ ...a, nobg_url: null } as CharacterAsset) : a)) } };
+  check("(p) UI2 a slot with no copy yet shows the original, contained (DECISIONS 5); a man's empty slots have no figure — the tile, the add mark and the number (DECISIONS 12)", [
+    count(sheetOf(refs(false, { c: noCopy })), `<img class="pic" alt="" src="${thumbUrl(isaRows[0].url, 400)}"`),
+    count(sheetOf(refs(false, { c: { ...isa, gender: "man" } })), "ch-fig"), count(sheetOf(refs(false, { c: { ...isa, gender: "man" } })), '<span class="add" aria-hidden="true">'),
+  ], [1, 0, 9]);
+  const sp = sheetOf(rp);
+  check("(p) UI2 the phone (§11): the head (the title over the count, Upload at the right), the switch a full-width row UNDER it, her turn over the sheet; the sheet as 5 · 5 · 4 · 4 (03 04 01 05 02 / 16 17 14 18 15 / 10 08 09 11 / 06 07 12 13); no add mark, no Options; the slots still buttons", [
+    /<span class="sp"><\/span><button type="button" class="ch-upload"[\s\S]*?Upload<\/button><\/div><div class="ch-viewseg" role="radiogroup" aria-label="Show">/.test(rp),
+    /<span class="sp"><\/span><div class="ch-viewseg" role="radiogroup" aria-label="Show">[\s\S]*?<\/div><button type="button" class="ch-upload"/.test(rd),
+    rp.indexOf('class="ch-stage') < rp.indexOf('data-sheet=""'), [...sp.matchAll(/<div class="ch-sgrid (c\d)">/g)].map((m) => m[1]), posOf(rp), SLOT_ROWS_PHONE.flat(),
+    count(sp, 'class="add"'), count(sp, 'class="opt"'), count(sp, "ch-srow"), hitsOf(rp).length,
+  ], [true, true, true, ["c5", "c5", "c4", "c4"], SLOT_ROWS_PHONE.flat(), [3, 4, 1, 5, 2, 16, 17, 14, 18, 15, 10, 8, 9, 11, 6, 7, 12, 13], 0, 0, 0, 18]);
+
+  // the states (CHANGES §2 — "held" is not built: DECISIONS 2)
+  const posHtml = (x: string, n: number) => cut(x, `<div class="ch-spos" data-slot="${nn(n)}">`, '<div class="ch-spos"');
+  const up4 = refs(false, { pending: [{ uid: 1, slot: 4, preview: "blob:4", name: "04.png", pct: 64 }] });
+  const rep2 = refs(false, { pending: [{ uid: 2, slot: 2, preview: "blob:2", name: "IMG_1.jpg", pct: 46 }] });
+  const fail5 = refs(false, { failed: new Set([5]) });
+  check("(p) UI2 a file over an empty slot: is-over (the solid ink outline, the add mark filled — CSS); uploading: the new picture at 50 % with the 2 px bar at its percent, \" · uploading\" in the title, no figure, no add, the button off (aria-disabled)", [
+    count(refs(false, { over: 4 }), '<div class="ch-slot sz-head empty is-over" title="04 · Face from above">'),
+    posHtml(up4, 4), count(up4, 'aria-disabled="true"'),
+  ], [1,
+    '<div class="ch-spos" data-slot="04"><div class="ch-slot sz-head empty is-up" title="04 · Face from above · uploading"><button type="button" class="hit" aria-label="Add 04 Face from above" aria-disabled="true"></button><img class="pic up" alt="" src="blob:4"/><span class="bar" aria-hidden="true"><i style="width:64%"></i></span></div><span class="ch-dno" aria-hidden="true">04</span></div>',
+    1]);
+  check("(p) UI2 being replaced (02, filled): the new picture at 50 % with the bar, her old one not drawn meanwhile (it leaves when the new one is in), no Options; a file over a filled slot is-over too", [
+    /<div class="ch-slot sz-head is-up" title="02 · Left profile · uploading"><button type="button" class="hit" aria-label="Open 02 Left profile" aria-disabled="true"><\/button><img class="pic up" alt="" src="blob:2"\/><span class="bar" aria-hidden="true"><i style="width:46%"><\/i><\/span><\/div>/.test(rep2),
+    count(posHtml(rep2, 2), thumbUrl(NBF(2), 400)), count(posHtml(rep2, 2), 'class="opt"'), count(refs(false, { over: 2 }), '<div class="ch-slot sz-head is-over" title="02 · Left profile">'),
+  ], [true, 0, 0, 1]);
+  check("(p) UI2 failed (05): the figure again, the red outline (is-fail), the add mark, the number red, \" · upload failed\" in the title; a new upload at the slot shows its bar, not the red", [
+    posHtml(fail5, 5),
+    count(refs(false, { failed: new Set([5]), pending: [{ uid: 3, slot: 5, preview: "blob:5", name: "05.png", pct: 0 }] }), "is-fail"),
+  ], ['<div class="ch-spos" data-slot="05"><div class="ch-slot sz-head empty is-fail" title="05 · Face from below · upload failed"><button type="button" class="hit" aria-label="Add 05 Face from below"></button><span class="ch-fig f05" aria-hidden="true"><i></i><b></b></span><span class="add" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14 M5 12h14"></path></svg></span></div><span class="ch-dno fail" aria-hidden="true">05</span></div>', 0]);
+
+  // the slot menu (CHANGES §4)
+  const m2 = refs(false, { menu: isaRows[1].id });
+  check("(p) UI2 the slot menu (02's actions open): the tile is-menu, its Options solid and expanded; Replace · Move to Extras · Download original · — · Remove picture (red), on .ch-tmenu.is-slot + .hl-pop, under the tile in its place; no Make it the main one, no Use it for, no Name; never on the phone", [
+    count(m2, '<div class="ch-slot sz-head is-menu" title="02 · Left profile">'), count(m2, 'aria-label="Options for 02 Left profile" aria-haspopup="menu" aria-expanded="true"'),
+    cut(m2, '<div class="ch-tmenu', "</div></div>") + "</div>",
+    posHtml(m2, 2).includes("data-slot-menu"), [">Make it the main one<", ">Use it for<", 'aria-label="Name"'].map((s) => count(m2, s)), count(refs(true, { menu: isaRows[1].id }), "data-slot-menu"),
+  ], [1, 1,
+    '<div class="ch-tmenu is-slot hl-pop" role="menu" aria-label="Options for 02 Left profile" data-slot-menu=""><button type="button" role="menuitem" class="row"><span class="n">Replace</span></button><button type="button" role="menuitem" class="row"><span class="n">Move to Extras</span></button><button type="button" role="menuitem" class="row"><span class="n">Download original</span></button><span class="sep" role="separator"></span><button type="button" role="menuitem" class="row bad"><span class="n">Remove picture</span></button></div>',
+    true, [0, 0, 0], 0]);
+
+  // an extra's menu: Put in a slot (CHANGES §3)
+  const mx = refs(false, { menu: isaX2.id });
+  const xm = cut(mx, '<div class="ch-tmenu is-extra', '<span class="tag">');
+  const grid = putInSlotGrid(isaSa, "Left profile 2");
+  check("(p) UI2 an extra's menu: Put in a slot first — the 6 × 3 grid of 01–18 (filled on --m-sel: \"… · swaps with the picture there\"; empty dashed; 02 — her label's slot — in ink), each \"Put in {nn} {name}\"; then Use it for (the tick on Qwen 2.1), then Remove picture; 236 wide (.is-extra); the tile is-menu", [
+    /^<div class="ch-tmenu is-extra hl-pop" role="menu" aria-label="Options for Left profile 2" data-extra-menu=""><span class="sec">Put in a slot<\/span><div class="pick">/.test(xm),
+    JSON.stringify([...xm.matchAll(/<button type="button" role="menuitem" class="(pn[^"]*)" title="([^"]*)" aria-label="([^"]*)">(\d\d)<\/button>/g)].map((m) => [m[1], m[2], m[3], m[4]])) === JSON.stringify(grid.map((p) => [p.cls, p.title, p.aria, p.nn])),
+    grid.filter((p) => p.match).map((p) => p.nn), grid.filter((p) => !p.filled).map((p) => p.nn), grid[0].title, grid[3].title,
+    [...xm.matchAll(/<button type="button" role="menuitemradio" aria-checked="(true|false)" class="row"><span class="n">([^<]+)<\/span>/g)].map((m) => `${m[1] === "true" ? "✓" : ""}${m[2]}`),
+    xm.indexOf(">Use it for<") > xm.indexOf('<div class="pick">') && xm.indexOf(">Remove picture<") > xm.indexOf(">Use it for<"), count(xm, 'role="separator"'),
+    count(mx, '<div class="ch-slot is-menu" title="Left profile 2">'), count(refs(true, { menu: isaX2.id }), "data-extra-menu"),
+  ], [true, true, ["02"], ["04", "05", "07", "10", "12", "13", "15", "17", "18"], "01 · Face front · swaps with the picture there", "04 · Face from above", ["Every model", "✓For Qwen 2.1"], true, 2, 1, 0]);
+  const xt = cut(rd, `<div class="ch-xref" data-asset="${isaX1.id}">`, `<div class="ch-xref" data-asset="${isaX2.id}">`);
+  check("(p) UI2 an extra's tile: the picture whole on the tile floor (.pic in a .ch-slot, the 400 thumb), its button \"Open {label}\", Options \"Options for {label}\" (1440), the label in place, its tag — as built", [
+    xt.startsWith(`<div class="ch-xref" data-asset="${isaX1.id}"><div class="ch-slot" title="Hands at thighs"><button type="button" class="hit" aria-label="Open Hands at thighs" data-ref-open=""></button><img class="pic" alt="" src="${thumbUrl(isaX1.url, 400)}" draggable="false"/><button type="button" class="opt" title="Options" aria-label="Options for Hands at thighs"`),
+    count(xt, 'value="Hands at thighs"'), count(xt, '<span class="tag">Every model</span>'),
+  ], [true, 1, 1]);
+
+  // files over References (CHANGES §5) · Templates · Extras going up
+  const dropping = refs(false, { dropping: true });
+  check("(p) UI2 files over References: the dashed outline and the card (.dm on .hl-pop) — \"Drop to add\" / \"01.png goes to 01. A file with no number goes to Extras.\"; none at rest; none on the phone (no file dragging)", [
+    count(dropping, '<div class="ch-dropov" aria-hidden="true" data-drop=""><div class="dm hl-pop"><span class="t">Drop to add</span><span class="d">01.png goes to 01. A file with no number goes to Extras.</span></div></div>'),
+    count(rd, "ch-dropov"), count(refs(true, { dropping: true }), "ch-dropov"),
+  ], [1, 0, 0]);
+  const tpl = refs(false, { view: "templates" });
+  check("(p) UI2 Templates (the switch on it): the sheet's place empty and nothing else until the next slice's view lands (templatesView — drawn in its place); her turn and Extras stay; the switch says so", [
+    count(tpl, 'data-sheet=""'), count(tpl, '<div class="ch-sheet" data-templates=""></div>'), count(tpl, 'aria-checked="true" data-view="templates"'), count(tpl, "ch-stage"), count(tpl, 'data-role="extra"'),
+    count(refs(false, { view: "templates", templatesView: h("div", { className: "tplv" }) }), '<div class="tplv"></div>'), count(refs(false, { view: "templates", templatesView: h("div", { className: "tplv" }) }), "data-templates"),
+  ], [0, 1, 1, 1, 1, 1, 0]);
+  const xup = refs(false, { pending: [{ uid: 9, slot: null, label: "Face front 2", preview: "blob:9", name: "01.png", pct: 30 }] });
+  check("(p) UI2 a picture going up to Extras (\"01.png\" — 01 was filled — as \"Face front 2\"): a new tile after hers with the picture at 50 %, the bar, its label as text", [
+    /<div class="ch-xref" data-pending="9"><div class="ch-slot is-up" title="Face front 2"><img class="pic up" alt="" src="blob:9"\/><span class="bar" aria-hidden="true"><i style="width:30%"><\/i><\/span><\/div><span class="ch-xlbl t">Face front 2<\/span>/.test(xup),
+    xup.indexOf('data-pending="9"') > xup.indexOf(`data-asset="${isaX2.id}"`) && xup.indexOf('data-pending="9"') < xup.indexOf('data-add="extra"'),
+  ], [true, true]);
+
+  // her turn (CHANGES §6)
+  check("(p) UI2 her turn without one (here 10 is missing): the body-front figure, the five chips 01 08 09 10 11 (filled / missing dashed), the stage's title and its button \"Her turn · made from 01, 08, 09, 10 and 11\" — that is all it says; beside the sheet, before it", [
+    cut(rd, '<div class="ch-stage', '<div class="ch-sheet"'), rd.indexOf('class="ch-stage') < rd.indexOf('data-sheet=""'),
+  ], ['<div class="ch-stage none" title="Her turn · made from 01, 08, 09, 10 and 11" data-turn="none"><span class="ring" aria-hidden="true"></span><span class="sfig" aria-hidden="true"><span class="ch-fig f08"><i></i><b></b></span></span><span class="ch-needs" aria-hidden="true"><span class="n">01</span><span class="n">08</span><span class="n">09</span><span class="n miss">10</span><span class="n">11</span></span><button type="button" class="hit" aria-label="Her turn · made from 01, 08, 09, 10 and 11"></button></div>', true]);
+  const TURN = { base: "https://storage.realstagram.ai/characters/u/e1/turn/r1/", frames: 60, width: 390, height: 1244 };
+  const stage = (props: Record<string, unknown>) => renderToStaticMarkup(h(TurnStage as never, { turn: TURN, needs: turnNeeds(isaSa), ...props } as never));
+  const s17 = stage({ frame: 17 });
+  const frameSrcs = [...s17.matchAll(/<img class="(tf(?: on)?)" alt="" src="([^"]*)" decoding="async" draggable="false"\/>/g)];
+  // UI2 REPAIR (2026-11-11, after review — extended, nothing repinned): Play cancels the play-once as a drag or a key does
+  // (it sets `played` before it plays; else the last frame read would start the turn again from wherever Play had it)
+  const turnSrc = readFileSync("src/components/characters/TurnStage.tsx", "utf8");
+  check("(p) UI2 her turn with one (frame 17 shown): 60 frames stacked from `${base}/00.webp` (two digits, the base's slash trimmed), ONE on; the ring with the dot where she faces — behind her at 17 (back, 45 %); the drag button's words, Play \"Play her turn\"; the stage's title; no chips; Play, a drag and a key each cancel the play-once (`played`), which waits for every frame", [
+    frameSrcs.length, frameSrcs.filter((m) => m[1] === "tf on").map((m) => m[2]), frameSrcs[0][2], frameSrcs[59][2],
+    count(s17, '<span class="ring" aria-hidden="true"><span class="dot back" style="left:98.9%;top:39.6%"></span></span>'),
+    count(s17, '<button type="button" class="hit drag" aria-label="Her turn · drag across her, or use the arrow keys"></button>'), count(s17, '<button type="button" class="play" title="Play her turn" aria-label="Play her turn">'),
+    count(s17, '<div class="ch-stage" title="Her turn · drag across her" data-turn="60">'), count(s17, "ch-needs"),
+    /className="play"[\s\S]*?onClick=\{\(\) => \{\s*(?:\/\/[^\n]*\n\s*)?played\.current = true;\s*play\(\);\s*\}\}/.test(turnSrc), (turnSrc.match(/played\.current = true;/g) ?? []).length,
+    turnSrc.includes("if (read.current < frames || played.current) return;"),
+  ], [60, ["https://storage.realstagram.ai/characters/u/e1/turn/r1/17.webp"], "https://storage.realstagram.ai/characters/u/e1/turn/r1/00.webp", "https://storage.realstagram.ai/characters/u/e1/turn/r1/59.webp", 1, 1, 1, 1, 0, true, 4, true]);
+  check("(p) UI2 her turn at rest on frame 6 (before it plays once); frame 0 faces you (the dot in front, bottom middle); dragged: is-drag (grabbing, the ring solid, Play hidden — CSS); a man with no turn: the chips, no figure; References draws her stage with her turn", [
+    [...stage({}).matchAll(/<img class="tf on" alt="" src="([^"]*)"/g)].map((m) => m[1].slice(-7)), count(stage({ frame: 0 }), '<span class="dot" style="left:50%;top:100%"></span>'), count(stage({ dragging: true }), '<div class="ch-stage is-drag" title="Her turn · drag across her"'),
+    count(stage({ turn: null, gender: "man" }), "sfig"), count(stage({ turn: null, gender: "man" }), 'class="ch-needs"'), count(refs(false, { c: { ...isa, turn: TURN } as CharacterWithAssets }), 'data-turn="60"'),
+  ], [["06.webp"], 1, 1, 0, 1, 1]);
+
+  // the wiring (sources)
+  const page = readFileSync("src/components/characters/CharacterPage.tsx", "utf8");
+  const refSrc = readFileSync("src/components/characters/References.tsx", "utf8");
+  const fb = readFileSync("src/components/ui/feedback.tsx", "utf8");
+  // INT1 REPAIR REPIN (2026-11-11 — the INT1 review's finding 2): a slot's upload names the picture it replaces (`replace: it.replace`
+  // — the id the person saw on the tile; was `replace: true`, which the server read as whoever held the slot then), and an answer
+  // that landed in Extras (the slot changed in between) is said in a toast; the Extras add unchanged
+  check("(p) UI2 the page places by name (placeFiles over her filled slots + the slots going up, her extras' labels + the labels going up), one file on a tile → that tile; the toast says where they went; a slot's upload → addSlotAsset (INT1 REPAIR REPIN: replace = the picture seen on the tile, a landing in Extras said), an Extras one → its label", [
+    /const \{ places, toast: said \} = placeFiles\(\s*pics\.map\(\(f\) => f\.name\),\s*filled,\s*labels,\s*tile !== undefined \? \{ tile \} : \{\},\s*\);/.test(page),
+    /const filled = \[\.\.\.filledSlots\(sa\), \.\.\.going\.flatMap\(\(p\) => \(p\.slot !== null \? \[p\.slot\] : \[\]\)\)\];/.test(page),
+    /if \(said\) toast\(\{ kind: "ok", title: said\.title, \.\.\.\(said\.detail \? \{ detail: said\.detail \} : \{\}\) \}\);/.test(page),
+    /if \("slot" in it\) \{\s*const out = await addSlotAsset\(\{ \.\.\.pic, slot: it\.slot, \.\.\.\(it\.replace \? \{ replace: it\.replace \} : \{\}\) \}\);\s*(?:\/\/[^\n]*\n\s*)*if \(out\.placed === "extras"\) toast\(\{ kind: "ok", title: SLOT_COPY\.placed\(0, 1\), detail: SLOT_COPY\.changedInBetween\(it\.slot, it\.file\.name, out\.asset\.label \?\? ""\) \}\);\s*\} else await addCharacterAsset\(\{ \.\.\.pic, role: EXTRA_ROLE, label: it\.label \}\);/.test(page),
+    page.includes("async function addFiles(files: File[], tile?: number, seen?: string | null)") && page.includes("replace: p.replace ? (seen ?? null) : null") &&
+      page.includes("onAddFiles={(files, tile, seen) => void addFiles(files, tile, seen)}"),
+    SLOT_COPY.changedInBetween(5, "IMG_7.jpg", "Face from below 3"),
+  ], [true, true, true, true, true, "05 changed in between, so IMG_7.jpg went to Extras as Face from below 3."]);
+  // INT1 REPIN (2026-11-11 — BRIEF-INT1-integration.md §2 "one re-read per upload batch"): the record no longer starts a read of
+  // its own (was `set({ pct: 100, done: true }); void reload(true);`) — the batch's one read follows the last picture; the record
+  // notes the read number it came after (recordedAt) and dropDone(my) drops only the bars recorded before that read began (was
+  // dropDone() — every done bar, which a newer per-picture read used to guard). The rest of the check unchanged.
+  check("(p) UI2 the bar is real: the upload's own progress fills 0–70 % (uploadFile's onProgress), the record 100 % (INT1 REPIN: then ONE read for the batch — none per picture); the tile leaves its bar only when a read that began after its record lands (dropDone(my) after setAll); a failed upload turns its slot red — cleared by the next try at it or by its toast's onDismiss (its own red only)", [
+    page.includes("const UPLOAD_PCT = 70;"), page.includes('onProgress: (f) => set({ pct: Math.round(f * UPLOAD_PCT) })'),
+    /recordedAt\.current\.set\(it\.uid, seq\.current\);\s*set\(\{ pct: 100, done: true \}\);\s*\} catch/.test(page) && !/void reload\(true\);/.test(page.slice(page.indexOf("async function uploadMany"), page.indexOf("function addLabelled"))) &&
+      /\}\);\s*\/\/ the batch's one read[^\n]*\n\s*await reload\(true\);/.test(page) &&
+      page.includes("const gone = pendingRef.current.filter((x) => x.done && (recordedAt.current.get(x.uid) ?? Infinity) < read);"),
+    /setAll\(list\);\s*setLoad\(list\.some\(\(x\) => x\.id === cid\) \? "ok" : "notfound"\);\s*\/\/[^\n]*\n\s*dropDone\(my\);/.test(page),
+    page.includes("if (n !== null) setFailed((f) => new Map(f).set(n, it.uid));") && page.includes("onDismiss: () => setFailed((f) => (f.get(n) === it.uid ? withoutSlots(f, [n]) : f))"),
+    /\/\/ the next try at a slot clears its red\s*setFailed\(\(f\) => withoutSlots\(f, items\.flatMap/.test(page),
+    // UI2 REPAIR (2026-11-11, after review — extended, nothing repinned): a progress event that does not move the rounded percent
+    // renders nothing (the patch hands the list back; setPending skips the same list) — at most 70 renders for a file
+    page.includes("if (!x || (Object.keys(patch) as (keyof PendingUpload)[]).every((k) => x[k] === patch[k])) return p;"),
+    /const was = pendingRef\.current;\s*const now = next\(was\);\s*if \(now === was\) return;\s*pendingRef\.current = now;\s*setPendingState\(now\);/.test(page),
+  ], [true, true, true, true, true, true, true, true]);
+  // UI2 REPAIR REPIN (2026-11-11, after review): onPutInSlot became a block — it returns first when a picture is going up to slot n
+  // (was the one-line `(a, n) => void changeAsset(…)`); the call itself is unchanged
+  // INT1 REPIN (2026-11-11 — the UI2 review's stale red and its repair's mirror race): before the write the block clears the slot's
+  // red and marks the slot `moving` (its picture held until the read lands); the same changeAsset call, then the slot let go
+  // (was the guard, then `void changeAsset(…);` alone)
+  // INT1 REPAIR REPIN (2026-11-11 — the INT1 review's finding 1 (b) (c)): the Put returns at a slot already moving too, and the slot
+  // is let go only when a read that began after the PATCH lands (the PATCH notes the read number — movedAt; reload's letGo(my), as
+  // the bars' dropDone(my)) — was `.finally(() => setMoving(… delete n …))`, which let go while a second Put was in flight or when
+  // the read had been superseded; a PATCH that did not land lets go at once, a superseded read gets one more read
+  check("(p) UI2 the moves and the remove: Move to Extras = setAssetSlot(id, null), Put in a slot / swap = setAssetSlot(id, n), then a read (changeAsset) — never at a slot a picture is going up to or (INT1 REPAIR REPIN) one already moving; INT1: the slot's red cleared, the slot held (moving) until a read that began after the PATCH lands; a slot's remove dialog \"Remove {nn} · {name}?\" / \"It leaves her slot…\"; no ★ write, no onMakeMain anywhere", [
+    page.includes('onMoveToExtras={(a) => void changeAsset(a, () => setAssetSlot(a.id, null), "The picture could not be moved")}'),
+    /onPutInSlot=\{\(a, n\) => \{\s*(?:\/\/[^\n]*\n\s*)*if \(moving\.has\(n\) \|\| pendingRef\.current\.some\(\(p\) => p\.slot === n\)\) return;\s*(?:\/\/[^\n]*\n\s*)*setFailed\(\(f\) => withoutSlots\(f, \[n\]\)\);\s*setMoving\(\(m\) => new Set\(m\)\.add\(n\)\);\s*const put = async \(\) => \{\s*await setAssetSlot\(a\.id, n\);\s*movedAt\.current\.set\(n, seq\.current\);[^\n]*\n\s*\};\s*void changeAsset\(a, put, "The picture could not be moved"\)\.finally\(\(\) => \{\s*(?:\/\/[^\n]*\n\s*)*if \(movedAt\.current\.has\(n\)\) void reload\(true\);\s*else setMoving\(\(m\) => \(m\.has\(n\) \? new Set\(\[\.\.\.m\]\.filter\(\(x\) => x !== n\)\) : m\)\);\s*\}\);\s*\}\}/.test(page) &&
+      page.includes("moving={moving}"),
+    page.includes("const gone = [...movedAt.current].flatMap(([n, at]) => (at < read ? [n] : []));") &&
+      /dropDone\(my\);\s*(?:\/\/[^\n]*\n\s*)*letGo\(my\);\s*\} catch \(e\) \{\s*if \(my !== seq\.current\) return;\s*(?:\/\/[^\n]*\n\s*)*letGo\(my\);/.test(page) && page.includes("[cid, dropDone, letGo],"),
+    /title: n !== null \? SLOT_COPY\.removeTitle\(n\) : /.test(page) && /body: n !== null \? SLOT_COPY\.removeBody : /.test(page), /setDefaultAsset|onMakeMain|makeMain/.test(page + refSrc),
+  ], [true, true, true, true, false]);
+  // INT1 REPAIR REPIN (2026-11-11 — the INT1 review's findings 1 (a) and 2): the tile's drop and the picker hand on the picture seen
+  // (`onAddFiles(files, n, seen)`, `onAddFiles([file], p.n, p.seen)`; were `(files, n)`, `([file], n)`), and a tile an extra is
+  // moving into takes no file either (`up || held`; was `up`)
+  check("(p) UI2 References' files: one file over / dropped on a tile → that tile (several go on to the section, by their names); a slot's picker and Replace → onAddFiles([file], n, seen); Upload and the section's drop → by their names; the phone drags nothing; an uploading tile — or (INT1 REPAIR REPIN) one an extra is moving into — takes no file", [
+    /if \(!fileDrag\(e\) \|\| fileCount\(e\) > 1\) return;/.test(refSrc), /if \(files\.length !== 1\) return; \/\/ several follow their names/.test(refSrc), /onAddFiles\(files, n, seen\);/.test(refSrc),
+    /if \(file && p\) onAddFiles\(\[file\], p\.n, p\.seen\);/.test(refSrc), (refSrc.match(/if \(files\.length\) onAddFiles\(files\);/g) ?? []).length, /const sectionDrop: Partial<DropHandlers> = phone\s*\?\s*\{\}/.test(refSrc), refSrc.includes("drop={phone || up || held ? null : tileDrop(n, asset?.id ?? null)}"),
+    // the lightbox is portalled from inside the section and React bubbles portal events: a file dropped on it is no drop on References
+    (refSrc.match(/if \(!fileDrag\(e\) \|\| !inside\(e\)\) return;/g) ?? []).length, refSrc.includes("const inside = (e: DragEvent) => (e.currentTarget as Node).contains(e.target as Node | null);"),
+  ], [true, true, true, true, 2, true, true, 2, true]);
+  const ccss = readFileSync("src/components/characters/characters.css", "utf8");
+  // INT1 REPIN (2026-11-11): the UI2 block's own rules end where Fable's glue of the walk begins — a phone @media after them (her turn
+  // and the sheet one column that never wraps; a wrapping column let the sheet shrink under its rows and the body rows ran over
+  // Extras); was "no @media after the UI2 head" and "the UI2 head after the file's last @media". The rules pinned are unchanged; the
+  // glue is pinned beside them.
+  const glueAt = ccss.indexOf("/* the phone (Fable's glue, 2026-11-11 walk)");
+  const ui2 = ccss.slice(ccss.indexOf("/* ── UI2 (2026-11-11"), glueAt < 0 ? undefined : glueAt);
+  const glue = glueAt < 0 ? "" : ccss.slice(glueAt);
+  check("(p) UI2 its CSS (after UI1's block, no @media of its own — INT1 REPIN: then Fable's phone glue): a menu near the screen's right edge opens to the left (.end), an extra's menu 236; below 1440 the sheet goes under her turn and its families wrap; her turn's drag takes the sideways moves only (pan-y: a finger still scrolls the phone's page); at 390 her turn and the sheet never wrap (the glue)", [
+    ui2.length > 0, [".ch-tmenu.end{left:auto;right:0}", ".ch-tmenu.is-extra{width:236px}", ".ch-sheetwrap{flex-wrap:wrap}", ".ch-srow{flex-wrap:wrap}", ".ch-stage .hit.drag{touch-action:pan-y}"].map((r) => ui2.includes(r)),
+    ui2.includes("@media"), ccss.indexOf("/* ── UI2 (2026-11-11") > ccss.lastIndexOf("@media (max-width:700px){", glueAt < 0 ? undefined : glueAt),
+    /@media \(max-width:700px\)\{\s*\.ch-sheetwrap\{flex-wrap:nowrap\}\s*\.ch-sheet\{flex:0 0 auto\}\s*\}\s*$/.test(glue),
+  ], [true, [true, true, true, true, true], false, true, true]);
+  // UI2 REPAIR NEW (2026-11-11, after review): an extra's Put in a slot knows the pictures going up. A swap into a slot being replaced
+  // put the extra where the Replace landed (the server's replace deletes whoever holds the slot then); a move into an empty slot
+  // uploading sent that upload to Extras. Here 02 (filled) is being replaced and 04 (empty) is uploading.
+  const mxUp = refs(false, {
+    menu: isaX2.id,
+    pending: [{ uid: 21, slot: 2, preview: "blob:2", name: "IMG_2.jpg", pct: 40 }, { uid: 22, slot: 4, preview: "blob:4", name: "04.png", pct: 12 }],
+  });
+  const xmUp = cut(mxUp, '<div class="ch-tmenu is-extra', '<span class="tag">');
+  const cellsUp = [...xmUp.matchAll(/<button type="button" role="menuitem" class="(pn[^"]*)" title="([^"]*)" aria-label="([^"]*)"( aria-disabled="true")?>(\d\d)<\/button>/g)]
+    .map((m) => ({ nn: m[5], cls: m[1], title: m[2], aria: m[3], off: !!m[4] }));
+  // INT1 REPAIR REPIN (2026-11-11 — the INT1 review's finding 1 (b)): a number is off when a picture goes up to it OR an extra is
+  // being put in it (`off`; was `up` alone) — the menu also takes `moving`; the check below pins the moving cells
+  check("(p) UI2 REPAIR an extra's Put in a slot while pictures go up: the number being replaced (02) and the empty one uploading (04) are off — aria-disabled, \" · uploading\" in the title, no click (faint: CSS); the other 16 as before; the page takes no Put at a slot going up either (the moves' check above)", [
+    cellsUp.length, cellsUp.filter((x) => x.off).map((x) => [x.nn, x.cls, x.title, x.aria]),
+    JSON.stringify(cellsUp.filter((x) => !x.off).map((x) => [x.cls, x.title, x.aria, x.nn])) === JSON.stringify(grid.filter((p) => p.n !== 2 && p.n !== 4).map((p) => [p.cls, p.title, p.aria, p.nn])),
+    count(xm, "aria-disabled"), refSrc.includes("uploading={upSlots}"), refSrc.includes("onClick={off ? undefined : () => onPut(p.n)}"),
+    ui2.includes('.ch-tmenu .pn[aria-disabled="true"]{opacity:.4;cursor:default}'),
+  ], [18, [["02", "pn hl", "02 · Left profile · swaps with the picture there · uploading", "Put in 02 Left profile"], ["04", "pn e", "04 · Face from above · uploading", "Put in 04 Face from above"]], true, 0, true, true, true]);
+  // INT1 REPAIR NEW (2026-11-11 — the INT1 review's finding 1 (b)): a number an extra is being put in is off in every other extra's
+  // Put in a slot — a second Put there let the first one's hold go mid-flight. Here 03 (filled) and 05 (empty) are moving: off
+  // (aria-disabled, no click), their titles as they are (no " · uploading"); the other 16 as before
+  const mxMv = refs(false, { menu: isaX2.id, moving: new Set([3, 5]) });
+  const cellsMv = [...cut(mxMv, '<div class="ch-tmenu is-extra', '<span class="tag">').matchAll(/<button type="button" role="menuitem" class="(pn[^"]*)" title="([^"]*)" aria-label="([^"]*)"( aria-disabled="true")?>(\d\d)<\/button>/g)]
+    .map((m) => ({ nn: m[5], cls: m[1], title: m[2], aria: m[3], off: !!m[4] }));
+  check("(p) INT1 REPAIR an extra's Put in a slot while extras move: the numbers being moved into (03 filled, 05 empty) are off — aria-disabled, the title as it is, no click; the other 16 as before; the menu takes `moving`", [
+    cellsMv.length, cellsMv.filter((x) => x.off).map((x) => [x.nn, x.cls, x.title, x.aria]),
+    JSON.stringify(cellsMv.filter((x) => !x.off).map((x) => [x.cls, x.title, x.aria, x.nn])) === JSON.stringify(grid.filter((p) => p.n !== 3 && p.n !== 5).map((p) => [p.cls, p.title, p.aria, p.nn])),
+    refSrc.includes("moving={moving}") && refSrc.includes("const off = up || moving.has(p.n);") && refSrc.includes("aria-disabled={off ? true : undefined}"),
+  ], [18, [["03", "pn", "03 · Right profile · swaps with the picture there", "Put in 03 Right profile"], ["05", "pn e", "05 · Face from below", "Put in 05 Face from below"]], true, true]);
+  check("(p) UI2 the toast's onDismiss (feedback.tsx): runs once when it leaves — its ×, its action, an ok toast's 6 s — outside the state updater", [
+    fb.includes("onDismiss?: () => void;"), (fb.match(/item\.onDismiss\?\.\(\)/g) ?? []).length, fb.includes("setTimeout(() => dismissRef.current(item.id), OK_DISMISS_MS);"), fb.includes("onClick={() => dismiss(t.id)}"), /t\.action\?\.run\(\);\s*dismiss\(t\.id\);/.test(fb),
+  ], [true, 1, true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

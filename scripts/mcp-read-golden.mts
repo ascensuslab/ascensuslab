@@ -15,7 +15,8 @@
 //   E2 (2026-10-12): done_for on every item (our marks ∪ models_done by agency name / name), mark_done / unmark_done
 //      (a scraped post, a feed item + the agency mirror, a profile id = the same post, refusals), batch copy
 //      (items → a job id at once, the background advance, get_copy_job's progress, a failed item, resume)
-//   F  read tools over the protocol: list_characters (every version, has_face), list_wardrobe (kinds, folders),
+//   F  read tools over the protocol: list_characters (every version, has_face; SL1 2026-11-11: each picture's slot + nobg_url,
+//      the 18 slots named in its description), list_wardrobe (kinds, folders),
 //      trim_clip's refusal before ffmpeg, reconcile on an empty account, presign_upload (the route's rules and key;
 //      signing is local — throwaway R2 credentials below, nothing is uploaded)
 //   npx tsx scripts/mcp-read-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
@@ -1040,6 +1041,13 @@ section("F list_characters, list_wardrobe, trim_clip, reconcile");
   ok("F every face version (id, url, name, is_default, sort), in sort order", eq(faces.map((f) => [f.id, f.is_default, f.sort]), [[FACE1, true, 0], [FACE2, false, 1]]) && faces[1].url === pic(ARIA, "face2"), faces);
   ok("F default_assets + default_outfit (with its folder)", (aria.default_assets as Obj).face === FACE1 && eq(aria.default_outfit, { id: OUTFIT, name: "gym set", url: wpic("outfit", "dress"), folder: "outfits/gym" }), { d: aria.default_assets, o: aria.default_outfit });
   ok("F a character without a face: has_face false", list[2].has_face === false && list[0].has_face === true && (list[2].default_assets as Obj).face === null, list[2]);
+  // SL1 (2026-11-11, phase-cf): every picture carries its slot (1–18, null = in no slot) and its no-background copy (null = none yet);
+  // the description names the 18 slots and the rule
+  const listTool = (await mcp.client.listTools()).tools.find((t) => t.name === "list_characters");
+  ok("F SL1 every picture of every character carries slot and nobg_url (none of the fixture's is in a slot: null, null); list_characters names the 18 slots and the rule",
+    list.every((c) => Object.values(c.assets as Obj).flat().every((a) => (a as Obj).slot === null && (a as Obj).nobg_url === null && "slot" in (a as Obj))) &&
+      faces.length > 0 && /01 Face front · 02 Left profile .* 18 Looking up and away/.test(listTool?.description ?? "") &&
+      /01 is her face ★ \(role face\), 08 her body ★ \(role body\)/.test(listTool?.description ?? ""), faces[0]);
 
   const all = await mcp.call("list_wardrobe", {});
   const w = all.structuredContent as Obj;

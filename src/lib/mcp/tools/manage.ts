@@ -33,15 +33,24 @@
 // character_create characters.created_by with the token's person (team.ts actorOf(ctx) — null before phase-by: nothing
 // written), as the session routes do. The edits (wardrobe_update / _move / _rename_folder, character_update, character_asset_
 // update) write no actor: a change is not an add. (save_to_wardrobe — the wardrobe's add — lives in act.ts.)
+//
+// SLOTS (SL1, 2026-11-11, phase-cf — src/lib/characterSlots.ts; docs/CHARACTERS_BULK_WAN.md "Slots (SL1)"): character_asset_add
+// takes `slot` (1–18; role then follows the slot and may be left out), `replace` and `nobg_url`; character_asset_update takes
+// `slot` (Put in a slot — a filled one swaps — or null = Move to Extras) and `nobg_url`; assetView shows `slot` + `nobg_url`. The
+// same cores as the route (charactersServer addCharacterAsset / updateCharacterAsset); a copy must sit in HER folder (the
+// route's rule — characterFolderUrlError over the owner-id set), unlike `url`, and the core reads its file: a PNG
+// (copyPictureError — as the url's pre-flight reads the picture).
 
 import { LABEL_SHAPE_WORDS } from "@/lib/wardrobeDescribe";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { BRAND } from "@/lib/brand";
-import { ASSET_LABEL_MAX, CHARACTER_ROLES, forUseOf, type CharacterAsset, type CharacterRole } from "@/lib/characters";
+import { ASSET_LABEL_MAX, CHARACTER_ROLES, forUseOf, slotOfAsset, type CharacterAsset, type CharacterRole } from "@/lib/characters";
+import { SLOT_COUNT, slotRole, slotTitle } from "@/lib/characterSlots";
 import {
   AssetRefusal,
   addCharacterAsset,
+  characterFolderUrlError,
   readAssetUse,
   createCharacter,
   deleteCharacter,
@@ -52,7 +61,7 @@ import {
   updateCharacter,
   updateCharacterAsset,
 } from "@/lib/charactersServer";
-import { answer, characterView } from "@/lib/mcp/tools/read";
+import { SLOT_RULE, SLOT_WORDS, answer, characterView } from "@/lib/mcp/tools/read";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import { isUserFile } from "@/lib/mcp/wanJobBuild";
 import { ownerSetOf } from "@/lib/storageOwners";
@@ -109,6 +118,8 @@ export const assetView = (a: CharacterAsset): Obj => ({
   sort: a.sort,
   for_use: forUseOf(a),
   label: a.label ?? null,
+  slot: slotOfAsset(a), // SL1: 1–18, null = in no slot
+  nobg_url: a.nobg_url ?? null, // SL1: its no-background copy, null = none yet
   width: a.width,
   height: a.height,
 });
@@ -217,6 +228,17 @@ const LABEL_INPUT = z
   .nullable()
   .optional()
   .describe(`A short name you or the owner give it, e.g. "28 Sep sheet" (one line, ≤ ${ASSET_LABEL_MAX}); null or "" clears it.`);
+// SL1 (phase-cf): her reference slots and a picture's no-background copy
+const SLOT_INPUT = z.number().int().min(1).max(SLOT_COUNT);
+const NOBG_INPUT = z
+  .string()
+  .max(2000)
+  .nullable()
+  .optional()
+  .describe(
+    `Its no-background copy (a PNG with transparency): a file ALREADY in this character's folder on your storage (${BRAND.storageUrl}/characters/…/refs/… — ` +
+      'presign_upload with scope {kind: "refs", character_id}); null = none. Jobs still send the original.',
+  );
 
 export const MANAGE_SHAPES = {
   wardrobe_update: {
@@ -288,7 +310,17 @@ export const MANAGE_SHAPES = {
     character_id: uuid("character_id").describe("The character (an `id` from list_characters)."),
     role: z
       .enum(CHARACTER_ROLES as unknown as [CharacterRole, ...CharacterRole[]])
-      .describe("face, body, expressions (the expression sheet) or extra — any other picture of hers (a full sheet, an angle, a tattoo, a prop she carries): an extra NEEDS a label and is never the ★ default."),
+      .optional()
+      .describe("face, body, expressions (the expression sheet) or extra — any other picture of hers (a full sheet, an angle, a tattoo, a prop she carries): an extra NEEDS a label and is never the ★ default. Required unless slot is given (a slot sets it)."),
+    slot: SLOT_INPUT.optional().describe(
+      `A reference slot, 1–${SLOT_COUNT} (${SLOT_WORDS}) — ${SLOT_RULE}. With a slot, role / make_default / for_use / label follow the slot ` +
+        '(leave them out). A filled slot: the picture goes to her extras as "{name} 2" (the answer\'s `placed` says so) — unless replace is true.',
+    ),
+    replace: z
+      .boolean()
+      .optional()
+      .describe("With slot: true = the picture takes the slot and the picture there leaves (its entry is removed; its FILE stays on storage)."),
+    nobg_url: NOBG_INPUT,
     url: z
       .string()
       .min(1)
@@ -308,6 +340,13 @@ export const MANAGE_SHAPES = {
     sort: z.number().int().min(-2_147_483_647).max(2_147_483_647).optional().describe("Its place among the role's versions (lower first)."),
     for_use: FOR_USE_INPUT,
     label: LABEL_INPUT,
+    slot: SLOT_INPUT.nullable()
+      .optional()
+      .describe(
+        `Put it in a reference slot, 1–${SLOT_COUNT} (${SLOT_WORDS}): an empty slot, it moves in; a filled one, the two swap — the picture there ` +
+          'becomes an extra labelled with the slot\'s name (or "{name} 2"). null = move it out of its slot to her extras. Send it alone.',
+      ),
+    nobg_url: NOBG_INPUT,
   },
   character_asset_delete: {
     id: uuid("id").describe("The picture to remove (an asset `id` from list_characters → assets)."),
@@ -587,13 +626,19 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
         "this tool uploads nothing: use a url you have (list_wardrobe, list_characters, a generate_image output, copy_trending_media), or put a " +
         "local file there first with presign_upload (scope {kind: \"refs\", character_id}). The first picture of a role, or make_default, becomes " +
         "the ★ default (never an extra). for_use tags what it is for (e.g. a second expression sheet for videos only); label names it. " + FOR_USE_RULE + " " +
-        "Free. Answers the picture and the character as list_characters shows it.",
+        `SLOTS: give slot (1–${SLOT_COUNT}) to put it in one of her 18 reference slots — ${SLOT_RULE}; a filled slot sends it to her extras as "{name} 2" ` +
+        "unless replace: true; nobg_url records its no-background copy. " +
+        "Free. Answers the picture and the character as list_characters shows it (with a slot: `placed` slot | extras, `replaced` = the picture that left).",
       inputSchema: MANAGE_SHAPES.character_asset_add,
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     async (args) =>
       answer("character_asset_add", async () => {
         const characterId = args.character_id.toLowerCase();
+        // SL1: a slot sets the kind (role may be left out)
+        const slot = args.slot ?? null;
+        const role = args.role ?? (slot !== null ? slotRole(slot) : undefined);
+        if (!role) throw new McpRefusal(`Not added: give role (face, body, expressions or extra) or slot (1–${SLOT_COUNT}).`);
         const use = assetUse(args);
         const url = args.url.trim();
         const own = ownPictureError(url, ownerSetOf(ctx), "url");
@@ -606,7 +651,7 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
           ctx.userId,
           {
             characterId,
-            role: args.role,
+            role,
             url,
             name: (args.name ?? "").trim().slice(0, 200) || null,
             width: pic.width,
@@ -614,11 +659,25 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
             makeDefault: args.make_default === true,
             ...use,
             addedBy: actorOf(ctx), // WD1 (phase-cd): who added it = the token's person (null before phase-by: not written)
+            ...(slot !== null ? { slot } : {}),
+            ...(args.replace === true ? { replace: true } : {}),
+            ...(typeof args.nobg_url === "string" ? { nobgUrl: args.nobg_url.trim() } : {}),
           },
           (url) => ownPictureError(url, ownerSetOf(ctx), "url"),
+          characterFolderUrlError(ownerSetOf(ctx), characterId), // SL1: the copy sits in HER folder (the route's rule)
         );
         if (!out.ok) throw new McpRefusal(out.status === 404 ? NO_CHARACTER : `Not added: ${out.error}`);
-        return { asset: assetView(out.asset), character: await characterOrRefuse(ctx, characterId) };
+        // SL1: where a slot add landed, in words
+        const note = slot !== null && out.placed === "extras"
+          ? `${slotTitle(slot)} was filled, so the picture went to her extras as "${out.asset.label ?? ""}"${args.replace ? "" : " (replace: true takes the slot)"}.`
+          : null;
+        return {
+          asset: assetView(out.asset),
+          ...(out.placed ? { placed: out.placed } : {}),
+          ...(out.replaced ? { replaced: out.replaced } : {}),
+          ...(note ? { note } : {}),
+          character: await characterOrRefuse(ctx, characterId),
+        };
       }),
   );
 
@@ -629,14 +688,17 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
       description:
         "Make a picture its role's ★ default (is_default: true — the previous default stops being one; never an extra), reorder it among the role's " +
         "versions (sort), tag what it is for (for_use: any · video · image · a model id) and/or name it (label — an extra's cannot be cleared). " + FOR_USE_RULE + " " +
+        `SLOTS: slot (1–${SLOT_COUNT}) puts it in one of her 18 reference slots (a filled one swaps), slot: null moves it out to her extras — ` +
+        "send slot alone; a slotted picture's ★, for_use and label are its slot's (a change is refused); nobg_url records its no-background copy. " +
         "Free. Answers the picture and the character as list_characters shows it.",
       inputSchema: MANAGE_SHAPES.character_asset_update,
       annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async (args) =>
       answer("character_asset_update", async () => {
-        if (args.is_default === undefined && args.sort === undefined && args.for_use === undefined && args.label === undefined) {
-          throw new McpRefusal("Nothing to change: give is_default: true, sort, for_use or label.");
+        if (args.is_default === undefined && args.sort === undefined && args.for_use === undefined && args.label === undefined &&
+          args.slot === undefined && args.nobg_url === undefined) {
+          throw new McpRefusal("Nothing to change: give is_default: true, sort, for_use, label, slot or nobg_url.");
         }
         const use = assetUse(args);
         const id = readUuid(args.id);
@@ -645,8 +707,11 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
               ...(args.is_default === true ? { isDefault: true as const } : {}),
               ...(args.sort !== undefined ? { sort: args.sort } : {}),
               ...use,
-            }).catch((e: unknown) => {
-              // EX1: an extra's ★ / its label cleared — refused in the core's words
+              ...(args.slot !== undefined ? { slot: args.slot } : {}), // SL1: Put in a slot / Move to Extras (null)
+              ...(args.nobg_url !== undefined ? { nobgUrl: args.nobg_url === null ? null : args.nobg_url.trim() } : {}),
+            }, (cid) => characterFolderUrlError(ownerSetOf(ctx), cid)).catch((e: unknown) => {
+              // EX1: an extra's ★ / its label cleared · SL1: a slot's ★ / use / name, a move with more, before phase-cf —
+              // refused in the core's words
               if (e instanceof AssetRefusal) throw new McpRefusal(`Not changed: ${e.message}`);
               throw e;
             })
@@ -662,7 +727,8 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
       title: "Delete a character picture",
       description:
         `Remove one picture version from a character. ${DELETE_WORDS} Deleting is permanent for the row; the FILE stays on storage. ` +
-        "A removed ★ default passes to the next version of that role (promoted). Removing the last face leaves the character unusable " +
+        "A removed ★ default passes to the next version of that role (promoted) — a picture in a reference slot passes nothing on: its " +
+        "slot is simply empty (01 / 08 included). Removing the last face leaves the character unusable " +
         "(has_face false) until a face is added. Answers the removed picture and the character as list_characters shows it.",
       inputSchema: MANAGE_SHAPES.character_asset_delete,
       annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },

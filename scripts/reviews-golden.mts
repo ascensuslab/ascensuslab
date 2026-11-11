@@ -13,6 +13,7 @@
 //      settings), run_ids, queued_keys; a second Queue refused; a refused run → the plan waits again
 //   G  the settle: the run ended → the plan done + the app's Results review (created_by app, the run id, the outputs mapped
 //      by child index, ids {run}/c-NNN), made once; settleDue on read; get_review's view ("not picked = no" once sent)
+//   UI4 (2026-11-11) the cards' avatar (namesFor): slot 01's original, else avatar_url, else none; before phase-cf avatar_url (2 new)
 //   npm run reviews:golden        exit 0 = all passed; otherwise the failures, exit 1
 globalThis.fetch = (async (input: RequestInfo | URL) => {
   throw new Error(`reviews golden is offline: fetch ${String(input)}`);
@@ -290,6 +291,44 @@ let plan: Any;
   const page2 = await S.listReviews(admin, U, { limit: 2, cursor: page.next_cursor });
   check("G list: newest first, a cursor to the older page", page.reviews.length === 2 && !!page.next_cursor && page2.reviews.length >= 1 && page2.reviews[0].created_at < page.reviews[1].created_at);
   check("G list by status / kind", (await S.listReviews(admin, U, { status: "done", kind: "plan" })).reviews.every((x) => x.status === "done" && x.kind === "plan"));
+}
+
+// ── UI4 (2026-11-11 — opus5-changes/2026-11-11-reference-slots, DECISIONS 6): the board's and the page's avatar (namesFor) is
+//    lib/characters characterAvatar's rule — slot 01's original, else avatar_url, else none (src/lib/characterAvatarServer.ts) ──
+{
+  const fdb = new FakeDb();
+  const [A, B, C, D] = [1, 2, 3, 4].map((i) => `33333333-3333-4333-8333-00000000000${i}`);
+  const O = "99999999-9999-4999-8999-999999999999";
+  const thumb = (id: string) => `${S3}/characters/${U}/${id}/thumb.jpg`;
+  fdb.tables.characters.push(
+    { id: A, user_id: U, name: "Anna", avatar_url: thumb(A) },
+    { id: B, user_id: U, name: "Bea", avatar_url: thumb(B) },
+    { id: C, user_id: U, name: "Cleo", avatar_url: null },
+    { id: D, user_id: U, name: "Dana", avatar_url: null },
+  );
+  fdb.tables.character_assets = [
+    { character_id: A, user_id: U, role: "face", url: `${S3}/a-01.jpg`, nobg_url: `${S3}/a-01-nobg.png`, is_default: true, slot: 1 },
+    { character_id: A, user_id: U, role: "extra", url: `${S3}/a-02.jpg`, is_default: false, slot: 2 },
+    { character_id: B, user_id: U, role: "face", url: `${S3}/b-old.jpg`, is_default: true, slot: null },
+    { character_id: C, user_id: U, role: "face", url: `${S3}/c-01.jpg`, is_default: true, slot: 1 },
+    { character_id: D, user_id: U, role: "face", url: `${S3}/d-old.jpg`, is_default: true, slot: null },
+    { character_id: D, user_id: O, role: "face", url: `${S3}/o-01.jpg`, is_default: true, slot: 1 },
+  ];
+  const reviewRows = [A, B, C, D].map((character_id) => ({ character_id, workflow_id: null, kind: "results", run_ids: [] })) as Any;
+  const avatars = async (adm: Any) => {
+    const n = await S.namesFor(adm, U, reviewRows);
+    return Object.entries(n.characters).map(([id, v]) => [id, v.name, v.avatar]);
+  };
+  const got = await avatars(fdb);
+  check("UI4 the Reviews' avatar: 01's original (not its copy, not the thumbnail she also has, never 02) · no 01 → the thumbnail · a 01 and no thumbnail → the 01 · an unslotted ★ face and another user's 01 → none",
+    eq(got, [[A, "Anna", `${S3}/a-01.jpg`], [B, "Bea", thumb(B)], [C, "Cleo", `${S3}/c-01.jpg`], [D, "Dana", null]]), got);
+  // before phase-cf: the slot column is missing, the read answers an error → no faces, every avatar is avatar_url; the names still come
+  const failing: Any = {
+    select: () => failing, eq: () => failing, in: () => failing, limit: () => failing,
+    then: (ok: Any, bad: Any) => Promise.resolve({ data: null, error: { message: "column character_assets.slot does not exist", code: "42703" } }).then(ok, bad),
+  };
+  const before = await avatars({ from: (t: string) => (t === "character_assets" ? failing : fdb.from(t)) });
+  check("UI4 before phase-cf (the slot read fails): every avatar is avatar_url, the names as before", eq(before, [[A, "Anna", thumb(A)], [B, "Bea", thumb(B)], [C, "Cleo", null], [D, "Dana", null]]), before);
 }
 
 console.log(`\n${pass}/${pass + fails.length} passed`);

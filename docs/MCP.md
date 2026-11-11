@@ -62,7 +62,7 @@ Slices: `opus5-changes/2026-10-02-mcp/{auth,read,act}/` (NOTES.md + patch each);
 
 ## Tools (the first 21 of the 80 — the groups below add the rest)
 - **budget**: `get_budget` (cap, spent today, in flight, paused), `wan_price {resolution, seconds}`.
-- **read**: `list_characters` (every picture version per kind — face / body / expressions, and EX1's `extra` with its label — with id/url/name/is_default, `default_assets`, `default_outfit`, `has_face`), `list_wardrobe {kind: outfit|background|misc|all, folder?}` (+ every folder path), `get_job {id}` (status, `output_urls`, raw_urls for swaps, the shipped prompt, settings, cost, settled_by, `via`, the Job), `list_jobs`, `wait_for_job {id, timeout_seconds ≤ 50}` (one reconcile, then a 3 s poll; says "still running" with elapsed), `trim_clip {url, start?, seconds?}`, `reconcile` (answers `{generations: {checked, completed, failed, skipped}}` — its describes half went with the Describe page, 2026-10-06), `presign_upload {filename, content_type, size_bytes, scope?}` (for a LOCAL Claude Code client: PUT the bytes to `upload_url`, then use `public_url`; the web chat cannot; since 2026-10-06 also audio/* ≤ 50 MB into uploads — `src/lib/mcp/presign.ts`, the MCP's own rule; the app's route is unchanged).
+- **read**: `list_characters` (every picture version per kind — face / body / expressions, and EX1's `extra` with its label — with id/url/name/is_default, SL1's `slot` (1–18, null = in no slot) and `nobg_url` (its no-background copy, null = none yet), `default_assets`, `default_outfit`, `has_face`), `list_wardrobe {kind: outfit|background|misc|all, folder?}` (+ every folder path), `get_job {id}` (status, `output_urls`, raw_urls for swaps, the shipped prompt, settings, cost, settled_by, `via`, the Job), `list_jobs`, `wait_for_job {id, timeout_seconds ≤ 50}` (one reconcile, then a 3 s poll; says "still running" with elapsed), `trim_clip {url, start?, seconds?}`, `reconcile` (answers `{generations: {checked, completed, failed, skipped}}` — its describes half went with the Describe page, 2026-10-06), `presign_upload {filename, content_type, size_bytes, scope?}` (for a LOCAL Claude Code client: PUT the bytes to `upload_url`, then use `public_url`; the web chat cannot; since 2026-10-06 also audio/* ≤ 50 MB into uploads — `src/lib/mcp/presign.ts`, the MCP's own rule; the app's route is unchanged).
 - **trending**: `list_trending` (+ `todo_for` = not done for model X, filtered here because the agency ignores `not_done_by`), `get_trending_item`, `list_profiles`, `list_profile_library {handle, kind: reels|posts}`, `copy_trending_media {id, media}` (→ own-storage URLs; an expired link says to call again after ~60 s; E2: or `{items}` in the background), `mark_trending` (exactly one of status | models_done | done_for | undo_for). E2: `mark_done` / `unmark_done` / `get_copy_job`, `done_for` on every item — see the E2 section.
 - **prompt**: `write_video_prompt` — a PREVIEW: `buildWanJob` → blockers refused before any spend → `assertCanSpend(0.01)` → Gemini analyze → compose; returns `{ready, prompt, blockers, warnings, analysis, usd, uploads_order, settings}`. Nothing is submitted. (These $0.01 are on no row, so the cap never sees them — known, accepted.)
 - **export** (E3): `export_zip {ids, pattern?}` — a zip of finished work on our storage, every file named by a pattern ("Money guards …" › "Export with naming" below).
@@ -83,6 +83,20 @@ these, and in characters make sure we can edit everything." `src/lib/mcp/tools/m
   storage — uploads nothing; presign_upload or a url the agent has), `character_asset_update {id, is_default?: true, sort?, for_use?, label?}` (E2),
   `character_asset_delete {id, confirm: true}` (a removed ★ passes to the next by sort = `promoted`; the last face → `has_face`
   false + a warning).
+- **Slots (SL1, 2026-11-11 — `docs/CHARACTERS_BULK_WAN.md` "Slots (SL1)", phase-cf)**: her 18 numbered reference pictures
+  (01 Face front … 18 Looking up and away — `src/lib/characterSlots.ts`; the tools' descriptions name all 18).
+  `character_asset_add {…, slot?: 1–18, replace?, nobg_url?}` — with a slot, `role` may be left out (it follows the slot: 01
+  face ★, 08 body ★, every other slot an extra labelled with its name; for_use any); a role / ★ / use / label the slot does not
+  give is refused in words; a filled slot → her extras as "{name} 2" (`placed: "extras"` + a `note`), unless `replace: true`
+  (the new one takes the slot, the old entry is removed, its FILE stays — `replaced` = its id); `nobg_url` = the copy, which
+  must sit in HER folder (the route's rule — unlike `url`) and be a PNG (its file is read: "The no-background copy is JPEG;
+  it must be a PNG …"). `character_asset_update {id, slot?: 1–18 | null, nobg_url?}` — a
+  slot = Put in a slot (a filled one swaps: the picture there becomes an extra under the slot's name, or "{name} 2"); null =
+  Move to Extras; `slot` goes alone; a slotted picture's `is_default` / `for_use` / `label` are its slot's (a change is
+  refused). `character_asset_delete` of a slotted picture promotes nothing (removing 01 leaves the face ★ empty). While 01 /
+  08 are filled, a picture of no slot is never made the ★ ("Slot 01 holds her main face …"). Before phase-cf is applied a slot
+  or a copy answers "the slots migration is not applied yet (supabase/phase-cf-character-asset-slots.sql)" — nothing written;
+  every other call as before. `mcp:manage-golden` (SL1 section), `mcp:read-golden`, `slots:golden`.
 - **Same cores as the routes**: the PATCH / DELETE logic of `/api/wardrobe`, `/api/characters`, `/api/characters/assets` was
   EXTRACTED into `wardrobeServer.ts` (`updateWardrobeItem`, `readRenameFolder` + `renameWardrobeFolder`, `deleteWardrobeItem`,
   `nextWardrobeSort`, the body readers) and `charactersServer.ts` (`readCharacterFields`, `createCharacter`, `updateCharacter`,

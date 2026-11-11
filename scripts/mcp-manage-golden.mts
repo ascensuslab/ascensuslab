@@ -32,6 +32,11 @@
 //      them); before phase-by (no actor columns) nothing is stamped; before phase-cd (the fake refuses the column) the insert
 //      goes again without the stamp — the picture added, ONE warning naming the file — and the character reads go again
 //      without it (list_characters answers); after it the reads carry added_by
+//   SL1 (2026-11-11 — docs/CHARACTERS_BULK_WAN.md "Slots (SL1)"): her 18 reference slots over the protocol — the schemas (slot,
+//      replace, nobg_url; role optional with a slot) and the words (the 18 names, the rule); an add to an empty slot, to a filled one
+//      ("{name} 2" + the note), to 01 (the face ★); the refusals; a copy in her folder; Put in a slot (a swap) / Move to Extras; a
+//      slot's ★ / name refused; deleting 01 promotes nothing; before phase-cf (the fake refuses slot / nobg_url) the words, nothing
+//      written, the reads answer. The fake gains character_assets_one_slot.
 //   npx tsx scripts/mcp-manage-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
 globalThis.fetch = (async (input: unknown) => {
@@ -48,9 +53,11 @@ const wardrobeLib = await import("@/lib/wardrobe");
 const wardrobeServer = await import("@/lib/wardrobeServer");
 const charactersServer = await import("@/lib/charactersServer"); // WD1: the character reads' added_by
 // E3: the picture pre-flight reads the file's header — a stand-in for the whole golden (the network is blocked); a URL
-// with "tiny" in it is 200 px wide, one ending .gif a GIF
+// with "tiny" in it is 200 px wide, one ending .gif a GIF. SL1 (the review, 2026-11-11): the no-background copy is read too
+// (copyPictureError: a PNG) — a URL ending "nobg.png" is a PNG (trimmed: 700 × 1100)
 const { setPictureProbe } = await import("@/lib/picturePreflight");
-setPictureProbe(async (u) => (/tiny/.test(u) ? { format: "png", width: 200, height: 800 } : /\.gif$/.test(u) ? { format: "gif", width: 500, height: 500 } : { format: "jpeg", width: 1080, height: 1350 }));
+setPictureProbe(async (u) => (/tiny/.test(u) ? { format: "png", width: 200, height: 800 } : /\.gif$/.test(u) ? { format: "gif", width: 500, height: 500 } :
+  /nobg\.png$/.test(u) ? { format: "png", width: 700, height: 1100 } : { format: "jpeg", width: 1080, height: 1350 }));
 const { McpRefusal } = await import("@/lib/mcp/types");
 const atlasTools = await import("@/lib/mcp/tools/atlas");
 const atlasKeyStore = await import("@/lib/atlasKeyStore");
@@ -151,6 +158,18 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     }
     return false;
   }
+  /** SL1 (phase-cf) character_assets_one_slot: one picture per (character, slot) */
+  private twoSlots(rows: Row[]): boolean {
+    if (this.table !== "character_assets") return false;
+    const seen = new Set<string>();
+    for (const r of rows) {
+      if (r.slot === undefined || r.slot === null) continue;
+      const k = `${r.character_id}|${r.slot}`;
+      if (seen.has(k)) return true;
+      seen.add(k);
+    }
+    return false;
+  }
   /** provider_keys_one_active (phase-bs): one active undeleted key per (user, provider) */
   private twoActive(rows: Row[]): boolean {
     if (this.table !== "provider_keys") return false;
@@ -183,6 +202,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
         return { data: null, error: { code: "23514", message: "new row for relation \"character_assets\" violates check constraint \"character_assets_role_check\"" } };
       }
       if (this.twoDefaults([...t, row])) return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"character_assets_one_default\"" } };
+      if (this.twoSlots([...t, row])) return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"character_assets_one_slot\"" } };
       if (this.twoActive([...t, row])) return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"provider_keys_one_active\"" } };
       t.push(row);
       this.db.writes++;
@@ -193,6 +213,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     if (this.op === "update") {
       const after = t.map((r) => (hit.includes(r) ? { ...r, ...clone(this.payload) } : r));
       if (this.twoDefaults(after)) return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"character_assets_one_default\"" } };
+      if (this.twoSlots(after)) return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"character_assets_one_slot\"" } };
       if (this.twoActive(after)) return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"provider_keys_one_active\"" } };
       for (const r of hit) Object.assign(r, clone(this.payload));
       if (hit.length) this.db.writes++; // a write that matched no row (another user's id) changed nothing
@@ -1062,6 +1083,96 @@ check("E McpRefusal is the refusal class the tools throw", new McpRefusal("x") i
   await h1.close();
   const src = (await import("node:fs")).readFileSync("src/app/api/characters/assets/route.ts", "utf8");
   check("WD1 the assets route's POST stamps the signed-in person (team.ts actorOf)", /addedBy: actorOf\(user\),/.test(src) && /import \{ actorOf \} from "@\/lib\/team";/.test(src));
+}
+
+// ── SL1. her 18 reference slots (2026-11-11, phase-cf — docs/CHARACTERS_BULK_WAN.md "Slots (SL1)") ───────────────────────────────
+{
+  const db = fixture();
+  const h = await harness(db, false, true);
+  const tools = (await h.client.listTools()).tools as Any[];
+  const addT = tools.find((t) => t.name === "character_asset_add");
+  const updT = tools.find((t) => t.name === "character_asset_update");
+  const delT = tools.find((t) => t.name === "character_asset_delete");
+  const listT = tools.find((t) => t.name === "list_characters");
+  const ap = addT.inputSchema.properties;
+  const up = updT.inputSchema.properties;
+  check("SL1 the schemas: character_asset_add takes slot (whole, 1–18), replace, nobg_url — role no longer required (a slot sets it); character_asset_update takes slot (or null) and nobg_url",
+    ap.slot?.type === "integer" && ap.slot.minimum === 1 && ap.slot.maximum === 18 && ap.replace?.type === "boolean" && !!ap.nobg_url &&
+      !(addT.inputSchema.required ?? []).includes("role") && (addT.inputSchema.required ?? []).includes("url") && !!up.slot && !!up.nobg_url &&
+      JSON.stringify(up.slot.type ?? up.slot.anyOf?.map((x: Any) => x.type)).includes("null"), { add: ap.slot, upd: up.slot, req: addT.inputSchema.required });
+  check("SL1 the words: the 18 slots named (01 Face front … 18 Looking up and away) and the rule (01 the face ★, 08 the body ★, a second take an extra) in list_characters, the add and the update; the delete says a slot passes nothing on",
+    [listT.description, ap.slot.description, up.slot.description].every((d: string) => d.includes("01 Face front · 02 Left profile") && d.includes("18 Looking up and away")) &&
+      [listT.description, addT.description].every((d: string) => d.includes("01 is her face ★ (role face), 08 her body ★ (role body)")) &&
+      /a picture in a reference slot passes nothing on/.test(delT.description) && /send slot alone/.test(updT.description), listT.description);
+  const pic = `${S}/wardrobe/${UID}/misc/m2.png`;
+  const s4 = await h.call("character_asset_add", { character_id: ARIA, slot: 4, url: pic });
+  const a4 = sc(s4).asset;
+  check("SL1 character_asset_add slot 4, no role (any own picture, the MCP's rule): role extra, labelled \"Face from above\", use any, no ★, slot 4, placed slot; the character lists it with its slot",
+    !s4.isError && a4?.slot === 4 && a4.role === "extra" && a4.label === "Face from above" && a4.for_use === "any" && a4.is_default === false && a4.nobg_url === null &&
+      sc(s4).placed === "slot" && !sc(s4).note && sc(s4).character?.assets?.extra?.find((x: Any) => x.id === a4.id)?.slot === 4, text(s4));
+  const again = await h.call("character_asset_add", { character_id: ARIA, slot: 4, url: pic });
+  check("SL1 the slot again (filled): to her extras as \"Face from above 2\" — placed extras, the note in words",
+    !again.isError && sc(again).placed === "extras" && sc(again).asset?.slot === null && sc(again).asset?.label === "Face from above 2" &&
+      sc(again).note === "04 · Face from above was filled, so the picture went to her extras as \"Face from above 2\" (replace: true takes the slot).", text(again));
+  const s1 = await h.call("character_asset_add", { character_id: ARIA, slot: 1, url: pic });
+  check("SL1 slot 1: her face ★ (role face) — default_assets.face is it, the old face ★ lost it",
+    !s1.isError && sc(s1).asset?.role === "face" && sc(s1).asset?.is_default === true && sc(s1).character?.default_assets?.face === sc(s1).asset?.id &&
+      assetsOf(db, ARIA, "face").find((a) => a.id === F1)?.is_default === false, text(s1));
+  const w0 = db.writes;
+  const noKind = await h.call("character_asset_add", { character_id: ARIA, url: pic });
+  const kind = await h.call("character_asset_add", { character_id: ARIA, slot: 4, role: "face", url: pic });
+  const copyOut = await h.call("character_asset_add", { character_id: ARIA, slot: 5, url: pic, nobg_url: pic });
+  check("SL1 refused in words, nothing written: no role and no slot · another kind for the slot · a copy outside her folder (the copy must sit in HER folder, unlike url)",
+    noKind.isError && text(noKind) === "Not added: give role (face, body, expressions or extra) or slot (1–18)." &&
+      kind.isError && text(kind) === "Not added: The kind follows the slot (04 · Face from above is extra): leave role out." &&
+      copyOut.isError && /^Not added: The no-background copy must be uploaded for this character first/.test(text(copyOut)) && db.writes === w0, [text(noKind), text(kind), text(copyOut)]);
+  // SL1 (the review, 2026-11-11): the copy's file is read (a PNG) — through the MCP's add and update too, nothing written
+  const w2 = db.writes;
+  const jpgCopy = await h.call("character_asset_add", { character_id: ARIA, slot: 5, url: pic, nobg_url: ref(ARIA, "05-copy.jpg") });
+  const jpgUpd = await h.call("character_asset_update", { id: String(a4?.id), nobg_url: ref(ARIA, "04-copy.jpg") });
+  check("SL1 a copy that is not a PNG (its file read): \"Not added / Not changed: The no-background copy is JPEG; it must be a PNG …\", nothing written",
+    jpgCopy.isError && text(jpgCopy) === "Not added: The no-background copy is JPEG; it must be a PNG (the copy keeps the transparency). Nothing was converted." &&
+      jpgUpd.isError && text(jpgUpd) === "Not changed: The no-background copy is JPEG; it must be a PNG (the copy keeps the transparency). Nothing was converted." && db.writes === w2,
+    [text(jpgCopy), text(jpgUpd)]);
+  const copy = ref(ARIA, "05-nobg.png");
+  const s5 = await h.call("character_asset_add", { character_id: ARIA, slot: 5, url: pic, nobg_url: copy });
+  check("SL1 a copy in her folder: nobg_url on the picture", !s5.isError && sc(s5).asset?.nobg_url === copy, text(s5));
+  const ex = String(sc(again).asset?.id ?? "");
+  const swap = await h.call("character_asset_update", { id: ex, slot: 4 });
+  const was4 = db.tables.character_assets.find((a) => a.id === a4.id);
+  check("SL1 character_asset_update slot (filled): the two swap — the mover in 04 as \"Face from above\", the old 04 an extra \"Face from above 2\"",
+    !swap.isError && sc(swap).asset?.slot === 4 && sc(swap).asset?.label === "Face from above" && was4?.slot === null && was4?.label === "Face from above 2", { swap: text(swap), was4 });
+  const out = await h.call("character_asset_update", { id: ex, slot: null });
+  check("SL1 slot null = Move to Extras: an extra under the slot's name, \"Face from above\" (free — the other picture holds \"… 2\")",
+    !out.isError && sc(out).asset?.slot === null && sc(out).asset?.role === "extra" && sc(out).asset?.label === "Face from above", text(out));
+  const w1 = db.writes;
+  const starX = await h.call("character_asset_update", { id: String(sc(s5).asset?.id), is_default: true });
+  const nameX = await h.call("character_asset_update", { id: String(sc(s5).asset?.id), label: "mine" });
+  const moreX = await h.call("character_asset_update", { id: ex, slot: 6, label: "x" });
+  check("SL1 a slot's ★ / name refused, a move with more refused — \"Not changed: …\" in the core's words, nothing written",
+    starX.isError && text(starX) === "Not changed: A slot's ★ is fixed: 01 is her main face and 08 her main body — put the picture in 01 or 08 instead." &&
+      nameX.isError && text(nameX) === "Not changed: A slot's name is fixed: move it to Extras to name it." &&
+      moreX.isError && text(moreX) === "Not changed: A slot change goes alone: send the slot by itself (null = Move to Extras)." && db.writes === w1, [text(starX), text(nameX), text(moreX)]);
+  const d1 = await h.call("character_asset_delete", { id: String(sc(s1).asset?.id), confirm: true });
+  check("SL1 character_asset_delete of 01 (the face ★): promoted null — her old face stays without the ★ (a slot passes nothing on)",
+    !d1.isError && sc(d1).was_default === true && sc(d1).promoted === null && assetsOf(db, ARIA, "face").every((a) => a.is_default !== true), text(d1));
+  await h.close();
+  // before phase-cf: the slot columns missing → the words, nothing written; the reads answer (no picture in a slot)
+  const db0 = fixture();
+  db0.missingCols = ["slot", "nobg_url"];
+  const h0 = await harness(db0, false, true);
+  const n0 = db0.writes;
+  const r0 = await h0.call("character_asset_add", { character_id: ARIA, slot: 4, url: pic });
+  const u0 = await h0.call("character_asset_update", { id: F2, slot: 4 });
+  const l0 = await h0.call("list_characters", {});
+  const n1 = db0.writes;
+  const plain0 = await h0.call("character_asset_add", { character_id: ARIA, role: "body", url: pic });
+  check("SL1 before phase-cf: a slot → \"Not added / Not changed: the slots migration is not applied yet (supabase/phase-cf-character-asset-slots.sql)\", nothing written; list_characters answers (slot null everywhere); a plain add as before",
+    r0.isError && text(r0) === "Not added: the slots migration is not applied yet (supabase/phase-cf-character-asset-slots.sql)" &&
+      u0.isError && text(u0) === "Not changed: the slots migration is not applied yet (supabase/phase-cf-character-asset-slots.sql)" && n1 === n0 &&
+      !l0.isError && (sc(l0).characters as Any[]).every((c) => Object.values(c.assets).flat().every((a: Any) => a.slot === null && a.nobg_url === null)) &&
+      !plain0.isError && sc(plain0).asset?.slot === null && !("placed" in sc(plain0)), [text(r0), text(u0), text(plain0)]);
+  await h0.close();
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

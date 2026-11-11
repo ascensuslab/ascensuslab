@@ -32,6 +32,23 @@
 // daniel · 5 Nov", team mode only). Before supabase/phase-cd-character-assets-added-by.sql runs: the reads go again without the
 // column (no `added_by` on the assets — the avatar idiom, phase-af) and the insert goes again without the stamp, once, with a
 // server warning — nothing is refused. Every other asset read keeps ASSET_COLS (nothing else shows it).
+// SL1 (2026-11-11, phase-cf — src/lib/characterSlots.ts; opus5-changes/2026-11-11-reference-slots/DECISIONS.md): her 18 reference
+// slots. Every asset read the writers and the character reads make asks `slot` + `nobg_url` too (ASSET_COLS_SLOT), and the
+// character reads `height_cm` + `turn` + `templates` (CHARACTER_COLS_SHEET); before supabase/phase-cf-character-asset-slots.sql
+// runs each goes again without them (no picture is in a slot) — the phase-af idiom. The writers, through the same functions:
+//   • addCharacterAsset with `slot` (addToSlot): the slot gives the kind, the ★ (01 / 08), the label (its name) and the use
+//     ('any'); a filled slot → the picture goes to Extras as "{name} 2" (nextSlotLabel) unless `replace` — then it is stored,
+//     the old ROW is deleted (its file stays) and the new one takes the slot (INT1: `replace` = an asset id replaces only that
+//     picture — another in the slot by then is never deleted, the new one stays in Extras); a lost race for an empty slot (23505 on
+//     character_assets_one_slot) → Extras under the next label. A slot is CLAIMED with no ★ first and 01 / 08 take their kind's
+//     ★ after (crown), so a lost race never touches anyone's ★. `nobgUrl` = its no-background copy (the url's folder rule).
+//   • updateCharacterAsset with `slot` (changeSlot): a number = Put in a slot (an empty one: it moves in; a filled one: the two
+//     swap, the picture there becoming an extra under the slot's name); null = Move to Extras. The picture there leaves first,
+//     once more on a 23505 (the ★ writers' idiom). A slotted picture's ★, use and label are the slot's: a change is refused.
+//   • deleteCharacterAsset: a slotted picture passes no ★ on (removing 01 leaves the face ★ empty, never an old face's).
+//   • 01 / 08 hold her main face / body: a picture of no slot is never made the ★ while they are filled.
+// A slot or a copy before phase-cf is refused with SLOTS_MIGRATION (409, nothing written); slotsApplied is the no-write probe
+// (GET /api/characters/roles).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -44,17 +61,26 @@ import {
   EXTRA_NO_DEFAULT,
   EXTRA_ROLE,
   EXTRAS_MIGRATION,
+  SLOT_HOLDS_STAR,
+  SLOT_NO_DEFAULT,
+  SLOT_NO_LABEL,
+  SLOT_NO_USE,
+  SLOTS_MIGRATION,
   emptyAssets,
   groupAssets,
   readAssetRow,
+  slotOfAsset,
   type Character,
   type CharacterAsset,
   type CharacterRole,
   type CharacterSettings,
+  type CharacterTurn,
   type CharacterWithAssets,
 } from "@/lib/characters";
+import { BODY_SLOT, FACE_SLOT, SLOT_COUNT, isSlot, nextSlotLabel, slotDef, slotIsDefault, slotRole, slotTitle } from "@/lib/characterSlots";
 import { checkBodyLook, readBodyLook, type BodyLook } from "@/lib/bodyLook";
 import { isOwnStorageUrl } from "@/lib/media";
+import { probePicture, type PictureFacts } from "@/lib/picturePreflight";
 import { isUnderStoragePrefix } from "@/lib/storagePath";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
 import type { WanGender } from "@/lib/wan/types";
@@ -85,6 +111,13 @@ const ASSET_USE_PART = /for_use|\blabel\b/;
  *  character_assets.added_by does not exist" · 'column "added_by" of relation "character_assets"…' · PostgREST "Could not find the
  *  'added_by' column of 'character_assets'…"); LB3's wardrobe_character_items.added_by is not this */
 const ADDED_BY_PART = /character_assets.{0,40}added_by|added_by.{0,40}character_assets/;
+const SLOTS_COLUMNS_MIGRATION = "run supabase/phase-cf-character-asset-slots.sql";
+/** what phase-cf adds (SL1): character_assets.slot / nobg_url and characters.height_cm / turn / templates — named WITH their table
+ *  (Postgres "column character_assets.slot does not exist" · 'column "slot" of relation "character_assets"…' · PostgREST "Could not
+ *  find the 'slot' column of 'character_assets'…"), so a slot elsewhere, for_use / label (phase-ar) or added_by (phase-cd) is
+ *  never this */
+const SLOTS_PART =
+  /\bcharacter_assets\.(?:slot|nobg_url)\b|"(?:slot|nobg_url)" of relation "character_assets"|'(?:slot|nobg_url)' column of 'character_assets'|\bcharacters\.(?:height_cm|turn|templates)\b|"(?:height_cm|turn|templates)" of relation "characters"|'(?:height_cm|turn|templates)' column of 'characters'/;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A character or asset id as the routes take it: a UUID (lowercased, as Postgres stores it), else null. */
@@ -99,6 +132,11 @@ const CHARACTER_COLS_AVATAR = `${CHARACTER_COLS}, avatar_url, agency_names`;
 export const ASSET_COLS = "id, character_id, role, url, name, width, height, is_default, sort, created_at, for_use, label";
 /** WD1 (phase-cd): + who added it — the character reads and the add's answer only (her references' lightbox) */
 export const ASSET_COLS_BY = `${ASSET_COLS}, added_by`;
+/** SL1 (phase-cf): a picture's slot and its no-background copy — asked beside ASSET_COLS / ASSET_COLS_BY by the character reads
+ *  and the writers (withSlots: before phase-cf the same read goes again without them) */
+export const ASSET_COLS_SLOT = "slot, nobg_url";
+/** SL1 (phase-cf): her height, her turn, her templates — asked beside the character's columns (withSheet) */
+const CHARACTER_COLS_SHEET = "height_cm, turn, templates";
 
 /** A database error the routes answer with a 500 (its message is what the user sees). */
 export class CharactersDbError extends Error {}
@@ -111,6 +149,7 @@ export function charactersDbError(error: {
   if (!isMissingRelation(error.code)) return new CharactersDbError(error.message);
   const said = `${error.message} ${error.details ?? ""} ${error.hint ?? ""}`;
   if (ADDED_BY_PART.test(said)) return new CharactersDbError(ADDED_BY_MIGRATION);
+  if (SLOTS_PART.test(said)) return new CharactersDbError(SLOTS_COLUMNS_MIGRATION);
   if (AVATAR_PART.test(said)) return new CharactersDbError(AVATAR_MIGRATION);
   if (AGENCY_PART.test(said)) return new CharactersDbError(AGENCY_MIGRATION);
   if (ASSET_USE_PART.test(said)) return new CharactersDbError(ASSET_USE_MIGRATION);
@@ -122,13 +161,30 @@ const avatarMissing = (e: unknown): boolean =>
   e instanceof CharactersDbError && (e.message === AVATAR_MIGRATION || e.message === AGENCY_MIGRATION);
 /** WD1: character_assets.added_by (phase-cd) is not there yet — the reads go again without it */
 const addedByMissing = (e: unknown): boolean => e instanceof CharactersDbError && e.message === ADDED_BY_MIGRATION;
-/** WD1: a read of assets with who added them (ASSET_COLS_BY); before phase-cd, the same read without it */
+/** SL1: the phase-cf columns are not there yet (character_assets.slot / nobg_url, characters.height_cm / turn / templates) */
+const slotsMissing = (e: unknown): boolean => e instanceof CharactersDbError && e.message === SLOTS_COLUMNS_MIGRATION;
+/** A read that asks `more` columns beside `cols`; when the database answers that they are not there yet (`missing`), the same
+ *  read again without them (the statement failed whole: nothing was read, written or deleted by it). */
+async function orWithout<T>(cols: string, more: string, missing: (e: unknown) => boolean, read: (cols: string) => Promise<T>): Promise<T> {
+  try {
+    return await read(`${cols}, ${more}`);
+  } catch (e) {
+    if (!missing(e)) throw e;
+    return read(cols);
+  }
+}
+/** SL1: an asset read with its slot + copy (phase-cf); before phase-cf, without them (every picture then reads unslotted) */
+const withSlots = <T>(cols: string, read: (cols: string) => Promise<T>): Promise<T> => orWithout(cols, ASSET_COLS_SLOT, slotsMissing, read);
+/** SL1: a characters read with her height, turn and templates (phase-cf); before phase-cf, without them (absent) */
+const withSheet = <T>(cols: string, read: (cols: string) => Promise<T>): Promise<T> => orWithout(cols, CHARACTER_COLS_SHEET, slotsMissing, read);
+/** WD1: a read of assets with who added them (ASSET_COLS_BY); before phase-cd, the same read without it. SL1: each with the slot
+ *  columns (withSlots) — before phase-cf, again without them; the two fall back apart, whichever the database refuses */
 async function withAddedBy<T>(read: (cols: string) => Promise<T>): Promise<T> {
   try {
-    return await read(ASSET_COLS_BY);
+    return await withSlots(ASSET_COLS_BY, read);
   } catch (e) {
     if (!addedByMissing(e)) throw e;
-    return read(ASSET_COLS); // before phase-cd: no added_by (no "Added by" shown)
+    return withSlots(ASSET_COLS, read); // before phase-cd: no added_by (no "Added by" shown)
   }
 }
 let addedByWarned = false;
@@ -148,6 +204,28 @@ function readSettings(v: unknown): CharacterSettings {
   const body = readBodyLook(o.body); // V1: her saved look (bodyLook.ts) — absent = picture only
   if (body) out.body = body;
   return out;
+}
+
+// SL1 (phase-cf): her height, turn and templates as stored → their shapes (read-only for now: Fable records them), else null
+const HEIGHT_CM_MIN = 100;
+const HEIGHT_CM_MAX = 220;
+const wholePositive = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0;
+function readHeightCm(v: unknown): number | null {
+  return typeof v === "number" && Number.isInteger(v) && v >= HEIGHT_CM_MIN && v <= HEIGHT_CM_MAX ? v : null;
+}
+/** a turn on our storage with its frame count and size, else null */
+function readTurn(v: unknown): CharacterTurn | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  return isOwnStorageUrl(o.base) && wholePositive(o.frames) && wholePositive(o.width) && wholePositive(o.height)
+    ? { base: o.base, frames: o.frames, width: o.width, height: o.height }
+    : null;
+}
+/** the templates whose picture is on our storage (key → URL), else null */
+function readTemplates(v: unknown): Record<string, string> | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const out = Object.fromEntries(Object.entries(v as Record<string, unknown>).filter((e): e is [string, string] => isOwnStorageUrl(e[1])));
+  return Object.keys(out).length ? out : null;
 }
 
 /** V1 (2026-10-14): the saved looks of these characters (characters.settings.body; null = none saved), the user's
@@ -177,6 +255,10 @@ export function toCharacter(row: Record<string, unknown>): Character {
     ...(Array.isArray(row.agency_names)
       ? { agency_names: row.agency_names.filter((n): n is string => typeof n === "string") }
       : { agency_names: undefined }),
+    // SL1 (phase-cf): read → its shape or null; not read (before phase-cf, or a read without them) → absent
+    ...("height_cm" in row ? { height_cm: readHeightCm(row.height_cm) } : {}),
+    ...("turn" in row ? { turn: readTurn(row.turn) } : {}),
+    ...("templates" in row ? { templates: readTemplates(row.templates) } : {}),
   };
 }
 
@@ -275,11 +357,12 @@ export async function getCharacterForUser(
     return data as Record<string, unknown> | null;
   };
   let data: Record<string, unknown> | null;
+  // SL1: each with her height / turn / templates (withSheet — before phase-cf, again without them)
   try {
-    data = await read(CHARACTER_COLS_AVATAR);
+    data = await withSheet(CHARACTER_COLS_AVATAR, read);
   } catch (e) {
     if (!avatarMissing(e)) throw e;
-    data = await read(CHARACTER_COLS); // before phase-af: no thumbnail
+    data = await withSheet(CHARACTER_COLS, read); // before phase-af: no thumbnail
   }
   if (!data) return null;
   const row = data as Record<string, unknown>;
@@ -335,11 +418,12 @@ export async function listCharactersForUser(admin: SupabaseClient, userId: strin
         .range(from, to) as unknown as Page<Record<string, unknown>>,
     );
   let rows: Record<string, unknown>[];
+  // SL1: each with her height / turn / templates (withSheet — before phase-cf, again without them)
   try {
-    rows = await readAll(CHARACTER_COLS_AVATAR);
+    rows = await withSheet(CHARACTER_COLS_AVATAR, readAll);
   } catch (e) {
     if (!avatarMissing(e)) throw e;
-    rows = await readAll(CHARACTER_COLS); // before phase-af: no thumbnails
+    rows = await withSheet(CHARACTER_COLS, readAll); // before phase-af: no thumbnails
   }
   if (!rows.length) return [];
   // the outfits batch needs the rows; it starts now, beside the assets read still in flight
@@ -505,13 +589,47 @@ export async function deleteCharacter(admin: SupabaseClient, userId: string, id:
 
 // ── asset writes (the /api/characters/assets POST / PATCH / DELETE cores; 2026-10-03) ──────────────
 /** EX1: a change the asset writers refuse in words the user reads (an extra's ★, an extra without a label) — the route
- *  answers it as a 400, the MCP as a refusal */
-export class AssetRefusal extends Error {}
+ *  answers it as a 400, the MCP as a refusal. SL1: `status` 409 = a slot or a copy before phase-cf (SLOTS_MIGRATION), or a
+ *  slot that kept changing while a picture moved into it. */
+export class AssetRefusal extends Error {
+  constructor(message: string, readonly status: 400 | 409 = 400) {
+    super(message);
+  }
+}
 // One default per (character, role): the others are unset FIRST — the partial unique index
 // character_assets_one_default refuses a second one (23505), which is also how two uploads racing for an
 // empty role are settled (the loser is stored as a plain asset).
 export const ASSET_NOT_IN_FOLDER =
   "The picture must be uploaded for this character first (its file belongs under the character's folder).";
+// SL1: the slot writers' own words (the shared ones — a slot's ★ / use / name, the migration — live in characters.ts)
+export const COPY_NOT_IN_FOLDER =
+  "The no-background copy must be uploaded for this character first (its file belongs under the character's folder).";
+export const SLOT_NUMBER = `The slot must be a whole number from 1 to ${SLOT_COUNT}.`;
+export const SLOT_REPLACE_ALONE = "replace goes with a slot: it replaces the picture in that slot.";
+export const SLOT_MOVE_ALONE = "A slot change goes alone: send the slot by itself (null = Move to Extras).";
+export const COPY_NOT_A_PICTURE = "The no-background copy is not a picture we can read: it must be a PNG.";
+const FORMAT_NAMES: Record<string, string> = { jpeg: "JPEG", png: "PNG", webp: "WebP", gif: "GIF", avif: "AVIF", heic: "HEIC" };
+
+/** SL1: the no-background copy's pre-flight, read from the file as the url's is (picturePreflight's probe — one Range read; the
+ *  goldens' setPictureProbe): a picture the file says is a PNG (the copy keeps the transparency; the page offers it as "Download
+ *  no background · PNG"), with its size in its header. No size rule beyond that: the copy is trimmed to her
+ *  (scripts/references/import-sets.mts — so never the original's size) and never reaches a model (jobs send the original).
+ *  Asked after every cheaper refusal. → the words, null = it passes. */
+export async function copyPictureError(
+  url: string,
+  probe: (url: string) => Promise<PictureFacts | null> = (u) => probePicture(u),
+): Promise<string | null> {
+  let facts: PictureFacts | null;
+  try {
+    facts = await probe(url);
+  } catch (e) {
+    return `The no-background copy could not be read to check it (${e instanceof Error ? e.message : String(e)}); try again.`;
+  }
+  if (!facts?.format) return COPY_NOT_A_PICTURE;
+  if (facts.format !== "png") return `The no-background copy is ${FORMAT_NAMES[facts.format] ?? facts.format}; it must be a PNG (the copy keeps the transparency). Nothing was converted.`;
+  if (!facts.width || !facts.height) return "The no-background copy's size could not be read from the file (a damaged PNG?).";
+  return null;
+}
 
 /** E2: a picture's `for_use` / `label` as the writers take them. for_use: 'any' · 'video' · 'image' · a model id
  *  (`knownModel` decides an id: the catalog's ids and their family prefixes, the GPU workers' — the caller's; absent =
@@ -563,29 +681,52 @@ export const characterFolderUrlError = (owner: string | readonly string[], chara
     ? null
     : ASSET_NOT_IN_FOLDER;
 
+/** What addCharacterAsset takes (already read by the caller). */
+export type NewAssetInput = {
+  characterId: string;
+  /** SL1: with a slot, the slot's (slotRole) — another is refused */
+  role: CharacterRole;
+  url: unknown;
+  name: string | null;
+  width: number | null;
+  height: number | null;
+  makeDefault: boolean;
+  /** E2: already read (readAssetUse); absent = 'any' / none */
+  forUse?: string;
+  label?: string | null;
+  /** WD1 (phase-cd): the person who adds it → character_assets.added_by (team.ts actorOf at the caller); absent / null = not
+   *  written */
+  addedBy?: string | null;
+  /** SL1 (phase-cf): the slot it goes into, 1–18 — its kind, ★, label and use then follow the slot (characterSlots.ts); a filled
+   *  slot → Extras as "{name} 2", unless `replace` */
+  slot?: number | null;
+  /** SL1: with `slot`, a filled slot is replaced: the new picture takes it, the old ROW is deleted (its file stays). INT1 (the
+   *  review): `true` = whoever holds the slot then (the MCP); an asset id = only that picture — the one the person saw (the
+   *  page) — so another in the slot by then (put there from another seat, or by a Put in a slot a second earlier) is never
+   *  deleted: the new picture stays in Extras under its label (`placed: "extras"`); an empty slot it simply takes */
+  replace?: boolean | string;
+  /** SL1: its no-background copy (`copyUrlError` decides it — the url's folder rule by default — then copyPictureError reads
+   *  the file: a PNG); null / absent = none */
+  nobgUrl?: string | null;
+};
+/** SL1: an add's answer — `placed` (a slot add only): in its slot, or in Extras (the slot was filled, or taken in between);
+ *  `replaced` = the asset id that left the slot (replace) */
+export type AddedAsset = { ok: true; asset: CharacterAsset; placed?: "slot" | "extras"; replaced?: string };
+
 /** Record a picture already on R2 as one of the character's assets (input already read). Not the user's
  *  character → 404 whatever the url says; then `urlError` (default: the character-folder rule) decides the
- *  url. The first asset of a role, or makeDefault, becomes the role's default. */
+ *  url. The first asset of a role, or makeDefault, becomes the role's default. SL1: a `slot` (or `replace`) takes the slot
+ *  path (addToSlot); `nobgUrl` is decided by `copyUrlError` (default: the same rule as the url), then by its file
+ *  (copyPictureError: a PNG). */
 export async function addCharacterAsset(
   admin: SupabaseClient,
   userId: string,
-  input: {
-    characterId: string;
-    role: CharacterRole;
-    url: unknown;
-    name: string | null;
-    width: number | null;
-    height: number | null;
-    makeDefault: boolean;
-    /** E2: already read (readAssetUse); absent = 'any' / none */
-    forUse?: string;
-    label?: string | null;
-    /** WD1 (phase-cd): the person who adds it → character_assets.added_by (team.ts actorOf at the caller); absent / null = not
-     *  written */
-    addedBy?: string | null;
-  },
+  input: NewAssetInput,
   urlError: (url: unknown) => string | null = characterFolderUrlError(userId, input.characterId),
-): Promise<{ ok: true; asset: CharacterAsset } | Refused> {
+  copyUrlError: (url: unknown) => string | null = urlError,
+): Promise<AddedAsset | Refused> {
+  // SL1: a picture for a slot takes its own path; the add below is EX1's (a picture of no slot)
+  if (input.slot != null || input.replace === true || typeof input.replace === "string") return addToSlot(admin, userId, input, urlError, copyUrlError);
   const { characterId, role, name, width, height } = input;
   // EX1: an extra needs its label and never takes the ★ (the first extra is a plain picture too)
   const extra = role === EXTRA_ROLE;
@@ -596,29 +737,106 @@ export async function addCharacterAsset(
   const url = input.url;
   const urlBad = urlError(url);
   if (urlBad) return { ok: false, status: 400, error: urlBad };
-  const { data: others, error: othersErr } = await admin
-    .from("character_assets")
-    .select("id, is_default, sort")
-    .eq("character_id", characterId)
-    .eq("role", role)
-    .eq("user_id", userId);
-  if (othersErr) throw charactersDbError(othersErr);
-  const list = (others ?? []) as { id: string; is_default: boolean; sort: number }[];
+  // SL1: its no-background copy, when given — under her folder, and only once phase-cf is there
+  const nobgUrl = typeof input.nobgUrl === "string" ? input.nobgUrl : undefined;
+  if (nobgUrl !== undefined && copyUrlError(nobgUrl)) return { ok: false, status: 400, error: COPY_NOT_IN_FOLDER };
+  const her = await herRows(admin, userId, characterId);
+  if (nobgUrl !== undefined && !her.slots) return { ok: false, status: 409, error: SLOTS_MIGRATION };
+  // SL1: 01 / 08 hold her main face / body — a picture of no slot never takes their ★
+  const held = makeDefault ? starSlotOf(role) : null;
+  if (held && her.rows.some((r) => r.slot === held.slot)) return { ok: false, status: 400, error: SLOT_HOLDS_STAR[held.role] };
+  // SL1: the copy read from its file (a PNG) — the last refusal, after every cheaper one
+  const copyBad = nobgUrl !== undefined ? await copyPictureError(nobgUrl) : null;
+  if (copyBad) return { ok: false, status: 400, error: copyBad };
+  return storeAsset(admin, userId, { characterId, role, url, name, width, height, makeDefault, forUse: input.forUse, label: input.label, addedBy: input.addedBy, slot: null, nobgUrl }, her);
+}
+
+/** SL1: her pictures as the add and the slot moves read them — one read: each role's ★ and order (EX1's rule), the slots, every
+ *  label (nextSlotLabel's "taken") */
+type HerRow = { id: string; role: string; label: string | null; is_default: boolean; sort: number; created_at?: string; slot?: number | null };
+type Her = { rows: HerRow[]; slots: boolean };
+const HER_COLS = "id, role, label, is_default, sort, created_at";
+/** SL1: every picture of hers (light columns), and whether the slot column is there (`slots` false: before phase-cf — read again
+ *  without it) */
+async function herRows(admin: SupabaseClient, userId: string, characterId: string): Promise<Her> {
+  const read = async (cols: string) => {
+    const { data, error } = await admin.from("character_assets").select(cols).eq("character_id", characterId).eq("user_id", userId);
+    if (error) throw charactersDbError(error);
+    return (data ?? []) as unknown as HerRow[];
+  };
+  try {
+    return { rows: await read(`${HER_COLS}, slot`), slots: true };
+  } catch (e) {
+    if (!slotsMissing(e)) throw e;
+    return { rows: await read(HER_COLS), slots: false };
+  }
+}
+/** SL1: the labels her pictures hold (the slotted ones hold their slot's name), but for `except` */
+const labelsOf = (rows: readonly HerRow[], ...except: string[]): string[] =>
+  rows.filter((r) => !except.includes(r.id)).map((r) => r.label?.trim() ?? "").filter(Boolean);
+/** SL1: the sort that puts a picture at the end of her extras — storeAsset's rule for a new one (the highest extra's + 1), for a
+ *  picture that leaves its slot (its old sort came from another list: a face's, or its upload's place) */
+const endOfExtras = (rows: readonly HerRow[], ...except: string[]): number => {
+  const sorts = rows.filter((r) => r.role === EXTRA_ROLE && !except.includes(r.id)).map((r) => Number(r.sort) || 0);
+  return sorts.length ? Math.max(...sorts) + 1 : 0;
+};
+/** SL1: the order her pictures were stored in (created_at, then id) — one total order every writer works out the same */
+const byStored = (a: HerRow, b: HerRow): number =>
+  (a.created_at ?? "") < (b.created_at ?? "") ? -1 : (a.created_at ?? "") > (b.created_at ?? "") ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+/** SL1: the slot that holds a kind's ★ — 01 the face's, 08 the body's; the other kinds have none */
+const starSlotOf = (role: string): { role: "face" | "body"; slot: number } | null =>
+  role === "face" ? { role, slot: FACE_SLOT } : role === "body" ? { role, slot: BODY_SLOT } : null;
+/** SL1: the id of her picture in slot n, else null */
+async function slotHolder(admin: SupabaseClient, userId: string, characterId: string, n: number): Promise<string | null> {
+  const { data, error } = await admin.from("character_assets").select("id").eq("character_id", characterId).eq("user_id", userId).eq("slot", n).limit(1);
+  if (error) throw charactersDbError(error);
+  return ((data ?? []) as { id: string }[])[0]?.id ?? null;
+}
+
+/** What storeAsset writes — checked and placed by its caller. */
+type StoreFields = {
+  characterId: string;
+  role: CharacterRole;
+  url: unknown;
+  name: string | null;
+  width: number | null;
+  height: number | null;
+  makeDefault: boolean;
+  forUse?: string;
+  label?: string | null;
+  addedBy?: string | null;
+  slot: number | null;
+  nobgUrl?: string;
+};
+/** SL1: the slot was filled in between (character_assets_one_slot) — nothing written; addToSlot sends the picture to Extras */
+type SlotTaken = { ok: false; status: 409; error: string; taken: true };
+
+/** The one insert of a reference (EX1's ★ rule, WD1's stamp, SL1's slot and copy), `f` already checked and placed and `her`
+ *  read: the first picture of a role, or makeDefault, becomes the role's ★ — the old one unset first (EX1: never an extra). */
+async function storeAsset(admin: SupabaseClient, userId: string, f: StoreFields, her: Her): Promise<{ ok: true; asset: CharacterAsset } | Refused | SlotTaken> {
+  const { characterId, role, url, name, width, height } = f;
+  const extra = role === EXTRA_ROLE;
+  const makeDefault = !extra && f.makeDefault;
+  const list = her.rows.filter((a) => a.role === role);
   const hasDefault = list.some((a) => a.is_default);
   const sort = list.length ? Math.max(...list.map((a) => Number(a.sort) || 0)) + 1 : 0;
   // WD1: who adds it (phase-cd) — the stamp and its column in the answer; refused for the column (not applied yet) → the same
   // insert again without it, once (nothing was written by the refused one)
-  let stamp = typeof input.addedBy === "string" && input.addedBy ? input.addedBy : null;
+  let stamp = typeof f.addedBy === "string" && f.addedBy ? f.addedBy : null;
+  // SL1: the answer carries the slot and the copy once phase-cf is there
+  const slotCols = her.slots ? `, ${ASSET_COLS_SLOT}` : "";
   const insertOnce = (isDefault: boolean) =>
     admin
       .from("character_assets")
       .insert({
         character_id: characterId, user_id: userId, role, url, name, width, height, is_default: isDefault, sort,
-        ...(input.forUse !== undefined ? { for_use: input.forUse } : {}),
-        ...(input.label !== undefined ? { label: input.label } : {}),
+        ...(f.forUse !== undefined ? { for_use: f.forUse } : {}),
+        ...(f.label !== undefined ? { label: f.label } : {}),
+        ...(f.slot !== null ? { slot: f.slot } : {}),
+        ...(f.nobgUrl !== undefined ? { nobg_url: f.nobgUrl } : {}),
         ...(stamp ? { added_by: stamp } : {}),
       })
-      .select(stamp ? ASSET_COLS_BY : ASSET_COLS)
+      .select(`${stamp ? ASSET_COLS_BY : ASSET_COLS}${slotCols}`)
       .single();
   const insert = async (isDefault: boolean) => {
     const res = await insertOnce(isDefault);
@@ -630,11 +848,14 @@ export async function addCharacterAsset(
     stamp = null;
     return insertOnce(isDefault);
   };
-
-  // the first asset of a role, or makeDefault, becomes the default — the old one unset first (EX1: never an extra)
-  let isDefault = !extra && (makeDefault || !hasDefault);
+  // the first asset of a role, or makeDefault, becomes the default — the old one unset first (EX1: never an extra). SL1: a slot
+  // is CLAIMED first, with no ★ (so a race for it is settled by character_assets_one_slot alone, no ★ touched); 01 / 08 then
+  // take their kind's ★ (crown)
+  let isDefault = !extra && f.slot === null && (makeDefault || !hasDefault);
   if (isDefault && hasDefault) await unsetDefault(admin, characterId, role, userId);
   let { data, error } = await insert(isDefault);
+  // SL1: the slot was taken in between — with no ★ asked, character_assets_one_slot is the only unique index a slot insert meets
+  if (error?.code === "23505" && f.slot !== null) return { ok: false, status: 409, error: `${slotTitle(f.slot)} was filled in between.`, taken: true };
   if (error?.code === "23505" && isDefault) {
     // another default landed in between (two uploads into an empty role): makeDefault takes
     // its place; otherwise this one is stored as a plain asset
@@ -644,8 +865,228 @@ export async function addCharacterAsset(
   }
   // EX1: an extra refused by the role check (23514) = phase-bp is not applied yet — answered in words, nothing written
   if (error?.code === "23514" && extra) return { ok: false, status: 409, error: EXTRAS_MIGRATION };
+  if (error) {
+    const failure = charactersDbError(error);
+    if (slotsMissing(failure)) return { ok: false, status: 409, error: SLOTS_MIGRATION }; // SL1: before phase-cf — nothing written
+    throw failure;
+  }
+  const asset = readAssetRow(data as unknown as CharacterAsset);
+  // SL1: 01 / 08, claimed — now its kind's ★ (INT1: the answer keeps who added it)
+  if (f.slot !== null && slotIsDefault(f.slot)) {
+    const crowned = await crown(admin, userId, asset, `${ASSET_COLS}${slotCols}`);
+    return { ok: true, asset: crowned ? withStamp(asset, crowned) : asset };
+  }
+  return { ok: true, asset };
+}
+
+/** INT1 (SL1's review): a later write's answer for a picture just stored — crown's, placeInSlot's, settleLabel's (each asks
+ *  ASSET_COLS + the slot columns, never added_by) — keeps who added it from the insert's answer (WD1: the add answers with
+ *  added_by; it never changes after the insert) */
+const withStamp = (stored: CharacterAsset, now: CharacterAsset): CharacterAsset =>
+  stored.added_by === undefined || now.added_by !== undefined ? now : { ...now, added_by: stored.added_by };
+
+/** SL1: 01's / 08's picture takes its kind's ★ — the old one unset first, once more on a race (EX1's idiom). → the row now,
+ *  null = it is gone */
+async function crown(admin: SupabaseClient, userId: string, a: Pick<CharacterAsset, "id" | "character_id" | "role">, cols: string): Promise<CharacterAsset | null> {
+  const update = () => admin.from("character_assets").update({ is_default: true }).eq("id", a.id).eq("user_id", userId).select(cols).maybeSingle();
+  await unsetDefault(admin, a.character_id, a.role, userId);
+  let res = await update();
+  if (res.error?.code === "23505") {
+    // a ★ was set in between: unset it again, once
+    await unsetDefault(admin, a.character_id, a.role, userId);
+    res = await update();
+  }
+  if (res.error) throw charactersDbError(res.error);
+  return res.data ? readAssetRow(res.data as unknown as CharacterAsset) : null;
+}
+
+/** SL1: an add for slot n that asks a kind, a ★, a use or a label the slot does not give → the words (nothing written) */
+function slotAskError(n: number, input: Pick<NewAssetInput, "role" | "makeDefault" | "forUse" | "label">): string | null {
+  const kind = slotRole(n);
+  if (input.role !== kind) return `The kind follows the slot (${slotTitle(n)} is ${kind}): leave role out.`;
+  if (input.makeDefault && !slotIsDefault(n)) return SLOT_NO_DEFAULT;
+  if (input.forUse !== undefined && input.forUse !== FOR_USE_ANY) return SLOT_NO_USE;
+  const label = input.label?.trim();
+  if (label && label !== slotDef(n)?.name) return SLOT_NO_LABEL;
+  return null;
+}
+
+/** SL1: addCharacterAsset with a slot (CHANGES §2, §5; DECISIONS.md 2, 3). The slot gives the kind, the ★ (01 / 08), the label
+ *  (its name) and the use ('any'). An empty slot: it goes in (a lost race → Extras under the next label). A filled slot: it is
+ *  stored in Extras as "{name} 2" (nextSlotLabel — the slot's own picture holds the name), and nothing is replaced by a name;
+ *  with `replace` the old ROW is then deleted (its file stays) and the new picture takes the slot — INT1: a `replace` that names
+ *  a picture deletes only that one (another holding the slot by then: nothing deleted, the new one stays in Extras). */
+async function addToSlot(
+  admin: SupabaseClient,
+  userId: string,
+  input: NewAssetInput,
+  urlError: (url: unknown) => string | null,
+  copyUrlError: (url: unknown) => string | null,
+): Promise<AddedAsset | Refused> {
+  const { characterId, name, width, height } = input;
+  const def = typeof input.slot === "number" ? slotDef(input.slot) : null;
+  if (!def) return { ok: false, status: 400, error: input.slot == null ? SLOT_REPLACE_ALONE : SLOT_NUMBER };
+  const asked = slotAskError(def.n, input);
+  if (asked) return { ok: false, status: 400, error: asked };
+  if (!(await ownsCharacter(admin, userId, characterId))) return { ok: false, status: 404, error: "character not found" };
+  const url = input.url;
+  const urlBad = urlError(url);
+  if (urlBad) return { ok: false, status: 400, error: urlBad };
+  const nobgUrl = typeof input.nobgUrl === "string" ? input.nobgUrl : undefined;
+  if (nobgUrl !== undefined && copyUrlError(nobgUrl)) return { ok: false, status: 400, error: COPY_NOT_IN_FOLDER };
+  const her = await herRows(admin, userId, characterId);
+  if (!her.slots) return { ok: false, status: 409, error: SLOTS_MIGRATION }; // before phase-cf: nothing uploaded is recorded
+  // the copy read from its file (a PNG) — the last refusal, after every cheaper one
+  const copyBad = nobgUrl !== undefined ? await copyPictureError(nobgUrl) : null;
+  if (copyBad) return { ok: false, status: 400, error: copyBad };
+  const base = { characterId, url, name, width, height, addedBy: input.addedBy, nobgUrl, forUse: FOR_USE_ANY };
+  const inSlot: StoreFields = { ...base, role: slotRole(def.n), label: def.name, makeDefault: slotIsDefault(def.n), slot: def.n };
+  const asExtra = (rows: readonly HerRow[]): StoreFields =>
+    ({ ...base, role: EXTRA_ROLE, label: nextSlotLabel(def.name, labelsOf(rows)), makeDefault: false, slot: null });
+  // a picture that stays in Extras: its label made unique against adds for the same slot at the same time (settleLabel); the
+  // answer keeps who added it (INT1: withStamp)
+  const settle = async (a: CharacterAsset) => withStamp(a, await settleLabel(admin, userId, characterId, a, def.name));
+  const occupant = her.rows.find((r) => r.slot === def.n) ?? null;
+  if (!occupant) {
+    const got = await storeAsset(admin, userId, inSlot, her);
+    if (got.ok) return { ...got, placed: "slot" };
+    if (!("taken" in got)) return got;
+    // CHANGES §5: two uploads raced for the empty slot and this one lost — to Extras, under the next label
+    const now = await herRows(admin, userId, characterId);
+    const ex = await storeAsset(admin, userId, asExtra(now.rows), now);
+    return ex.ok ? { ok: true, asset: await settle(ex.asset), placed: "extras" } : ex;
+  }
+  const stored = await storeAsset(admin, userId, asExtra(her.rows), her);
+  if (!stored.ok) return stored;
+  // INT1 (the review): a replace that names a picture replaces only it — the slot holding another by now (put there from another
+  // seat, or by this page's own Put in a slot a second earlier) deletes nothing: the new picture stays in Extras, under its label
+  const only = typeof input.replace === "string" ? input.replace.toLowerCase() : null;
+  if (!input.replace || (only !== null && occupant.id !== only)) return { ok: true, asset: await settle(stored.asset), placed: "extras" };
+  // replace (DECISIONS.md 3): the new picture is stored (above), then the old ROW goes — its file stays, it passes no ★ on —
+  // and the new one takes the slot (a slot filled again in between: it stays in Extras, under its label). The delete asks the
+  // slot too: a picture that left the slot in between (moved to Extras by someone else) is never deleted — `replaced` then
+  // only when a row went.
+  const { data: gone, error } = await admin.from("character_assets").delete().eq("id", occupant.id).eq("user_id", userId).eq("slot", def.n).select("id");
   if (error) throw charactersDbError(error);
-  return { ok: true, asset: readAssetRow(data as unknown as CharacterAsset) };
+  const replaced = ((gone ?? []) as { id: string }[]).length ? { replaced: occupant.id } : {};
+  const moved = await placeInSlot(admin, userId, stored.asset, def.n);
+  return moved && moved !== "taken"
+    ? { ok: true, asset: withStamp(stored.asset, moved), placed: "slot", ...replaced }
+    : { ok: true, asset: await settle(stored.asset), placed: "extras", ...replaced };
+}
+
+/** SL1: the label of a picture a slot add left in Extras (`name` = the slot's), made unique among her pictures. Two adds for one
+ *  slot at once (the page records three files at a time — 01.png and 1.jpg in one drop on a filled 01) read the same labels and
+ *  both store "{name} 2": each reads her pictures again; the first stored (created_at, then id) keeps the label and the later ones
+ *  take the next free ones in that order ("… 3", "… 4") — every writer works the same order out of its read, so they agree; one
+ *  more round catches a read that came too early. Best effort: nothing in the database keeps labels unique. → the row as it is
+ *  now. */
+async function settleLabel(admin: SupabaseClient, userId: string, characterId: string, asset: CharacterAsset, name: string): Promise<CharacterAsset> {
+  const key = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
+  let mine = asset;
+  for (let round = 0; round < 2; round++) {
+    const held = key(mine.label);
+    if (!held) return mine;
+    const rows = (await herRows(admin, userId, characterId)).rows;
+    const holders = rows.filter((r) => key(r.label) === held).sort(byStored);
+    const rank = holders.findIndex((r) => r.id === mine.id);
+    if (rank <= 0) return mine; // the first to hold it (or no longer seen)
+    // the rank-th free label after the one they share (the first holder keeps it)
+    const taken = new Set([...rows.filter((r) => key(r.label) !== held).map((r) => key(r.label)), held]);
+    const free: string[] = [];
+    for (let i = 1; free.length < rank; i++) {
+      const label = i === 1 ? name : `${name} ${i}`;
+      if (!taken.has(key(label))) free.push(label);
+    }
+    const { data, error } = await admin
+      .from("character_assets")
+      .update({ label: free[rank - 1] })
+      .eq("id", mine.id)
+      .eq("user_id", userId)
+      .is("slot", null)
+      .eq("label", mine.label ?? "")
+      .select(`${ASSET_COLS}, ${ASSET_COLS_SLOT}`)
+      .maybeSingle();
+    if (error) throw charactersDbError(error);
+    if (!data) return (await assetOf(admin, userId, mine.id)).asset ?? mine; // moved or renamed in between: as it is now
+    mine = readAssetRow(data as unknown as CharacterAsset);
+  }
+  return mine;
+}
+
+/** SL1: one of her pictures IN NO SLOT takes slot n — it must be empty (character_assets_one_slot refuses a second): the slot's
+ *  kind, name and use, CLAIMED with no ★ (so a race is settled by the slot's index alone), then 01 / 08 take their kind's ★
+ *  (crown). → the row as it is now; null = it is gone, or it went into a slot in between (it is never pulled from one — slot to
+ *  slot is refused); "taken" = another picture took the slot in between (nothing written). */
+async function placeInSlot(admin: SupabaseClient, userId: string, a: Pick<CharacterAsset, "id" | "character_id">, n: number): Promise<CharacterAsset | null | "taken"> {
+  const cols = `${ASSET_COLS}, ${ASSET_COLS_SLOT}`;
+  const { data, error } = await admin
+    .from("character_assets")
+    .update({ slot: n, role: slotRole(n), label: slotDef(n)?.name ?? null, for_use: FOR_USE_ANY, is_default: false })
+    .eq("id", a.id)
+    .eq("user_id", userId)
+    .is("slot", null)
+    .select(cols)
+    .maybeSingle();
+  if (error?.code === "23505") return "taken"; // no ★ asked: the slot's index is the only one this update can meet
+  if (error) throw charactersDbError(error);
+  if (!data) return null;
+  const placed = readAssetRow(data as unknown as CharacterAsset);
+  return slotIsDefault(n) ? ((await crown(admin, userId, placed, cols)) ?? placed) : placed;
+}
+
+/** SL1: the picture in slot `from` leaves it for Extras (Move to Extras; the picture a swap displaces): an extra labelled `label`
+ *  at the end of her extras (`sort` — endOfExtras), no ★ (removing 01's or 08's leaves that ★ empty), its use stays 'any'. Only
+ *  while it is still in `from`: one that left in between is never pulled from where it went. → the row as it is now; null = it
+ *  is gone or no longer in `from` (nothing written). */
+async function unslot(admin: SupabaseClient, userId: string, id: string, from: number, label: string, sort: number): Promise<CharacterAsset | null> {
+  const { data, error } = await admin
+    .from("character_assets")
+    .update({ slot: null, role: EXTRA_ROLE, label, is_default: false, sort })
+    .eq("id", id)
+    .eq("user_id", userId)
+    .eq("slot", from)
+    .select(`${ASSET_COLS}, ${ASSET_COLS_SLOT}`)
+    .maybeSingle();
+  if (error) throw charactersDbError(error);
+  return data ? readAssetRow(data as unknown as CharacterAsset) : null;
+}
+
+/** SL1: updateCharacterAsset's slot change (CHANGES §3, §4) on `a`, read with its slot. `to` a slot = Put in a slot: an empty
+ *  one, it moves in; a filled one, the two swap — the picture there leaves FIRST (the unique index), as an extra under the slot's
+ *  name, which the mover now holds, so "{name} 2" or the label the mover frees; a slot taken again in between → once more, then
+ *  refused. `to` null = Move to Extras: an extra under the slot's name ("{name} 2" … when another picture holds it). A picture
+ *  that leaves a slot goes to the end of her extras. Each write asks the slot it was read in: a picture moved by someone else in
+ *  between is left where it went, and the answer is the row as it is now. */
+async function changeSlot(admin: SupabaseClient, userId: string, a: CharacterAsset, to: number | null): Promise<CharacterAsset | null> {
+  const from = slotOfAsset(a);
+  if (to === from) return a; // nothing to change
+  const her = await herRows(admin, userId, a.character_id);
+  if (to === null) {
+    if (from === null) return a;
+    const name = slotDef(from)?.name ?? "";
+    const out = await unslot(admin, userId, a.id, from, nextSlotLabel(name, labelsOf(her.rows, a.id)), endOfExtras(her.rows, a.id));
+    return out ?? (await assetOf(admin, userId, a.id)).asset; // it left `from` in between: as it is now (null = gone)
+  }
+  const def = slotDef(to);
+  if (!def) throw new AssetRefusal(SLOT_NUMBER);
+  if (from !== null) throw new AssetRefusal(`It is in ${slotTitle(from)} already: move it to Extras first, then put it in ${def.nn}.`);
+  let rows = her.rows;
+  for (let attempt = 0; ; attempt++) {
+    const occupant = rows.find((r) => r.slot === to && r.id !== a.id) ?? null;
+    const left = occupant
+      ? await unslot(admin, userId, occupant.id, to, nextSlotLabel(def.name, [...labelsOf(rows, occupant.id, a.id), def.name]), endOfExtras(rows, occupant.id, a.id))
+      : null;
+    const moved = await placeInSlot(admin, userId, a, to);
+    if (moved === null) {
+      // the mover is gone or went into a slot in between: it stays as it is now, and the picture it pushed out goes back
+      if (left) await placeInSlot(admin, userId, left, to);
+      return (await assetOf(admin, userId, a.id)).asset;
+    }
+    if (moved !== "taken") return moved;
+    if (attempt >= 1) throw new AssetRefusal(`${slotTitle(to)} was filled again while this moved: it stays in Extras — try again.`, 409);
+    rows = (await herRows(admin, userId, a.character_id)).rows;
+  }
 }
 
 /** EX1: an `extra` picture can be stored — supabase/phase-bp-extras.sql is applied (AR1's probe, the role changed). A
@@ -668,36 +1109,95 @@ export async function extrasApplied(admin: SupabaseClient, userId: string, now =
   return ok;
 }
 
-/** One of the user's assets by id, or null (EX1: as the app reads it — readAssetRow). */
+/** SL1: the phase-cf columns are there — supabase/phase-cf-character-asset-slots.sql is applied. A no-write probe (a read of
+ *  the slot columns, one row at most: Postgres answers 42703 while they are missing). Once true, it stays true for the process;
+ *  a "not yet" is asked again after a minute (extrasApplied's rule). */
+let slotsReady: { ok: boolean; at: number } | null = null;
+export async function slotsApplied(admin: SupabaseClient, userId: string, now = Date.now()): Promise<boolean> {
+  if (slotsReady && (slotsReady.ok || now - slotsReady.at < 60_000)) return slotsReady.ok;
+  const { error } = await admin.from("character_assets").select(`id, ${ASSET_COLS_SLOT}`).eq("user_id", userId).limit(1);
+  let ok = true;
+  if (error) {
+    const failure = charactersDbError(error);
+    if (!slotsMissing(failure)) throw failure;
+    ok = false;
+  }
+  slotsReady = { ok, at: now };
+  return ok;
+}
+
+/** One of the user's assets by id (SL1: with its slot + copy — `slots` false: read before phase-cf, without them), or null. */
+async function assetOf(admin: SupabaseClient, userId: string, id: string): Promise<{ asset: CharacterAsset | null; slots: boolean }> {
+  const read = async (cols: string) => {
+    const { data, error } = await admin.from("character_assets").select(cols).eq("id", id).eq("user_id", userId).maybeSingle();
+    if (error) throw charactersDbError(error);
+    return data ? readAssetRow(data as unknown as CharacterAsset) : null;
+  };
+  try {
+    return { asset: await read(`${ASSET_COLS}, ${ASSET_COLS_SLOT}`), slots: true };
+  } catch (e) {
+    if (!slotsMissing(e)) throw e;
+    return { asset: await read(ASSET_COLS), slots: false };
+  }
+}
+
+/** One of the user's assets by id, or null (EX1: as the app reads it — readAssetRow; SL1: with its slot + copy once phase-cf
+ *  is there). */
 export async function getCharacterAssetForUser(admin: SupabaseClient, userId: string, id: string): Promise<CharacterAsset | null> {
-  const { data, error } = await admin.from("character_assets").select(ASSET_COLS).eq("id", id).eq("user_id", userId).maybeSingle();
-  if (error) throw charactersDbError(error);
-  return data ? readAssetRow(data as unknown as CharacterAsset) : null;
+  return (await assetOf(admin, userId, id)).asset;
 }
 
 /** Make one of the user's assets its role's default (true only: another picture takes the ★ instead of
  *  clearing it) and/or give it a sort, a for_use, a label (E2; already read — readAssetUse). → the asset as it is
- *  now, or null when it is not the user's. */
+ *  now, or null when it is not the user's.
+ *  SL1 (phase-cf): `slot` — a number = Put in a slot, null = Move to Extras (changeSlot; it goes alone); `nobgUrl` = its
+ *  no-background copy (null clears it; `copyUrlError(characterId)` decides it — her folder by default — then its file:
+ *  copyPictureError, a PNG). A slotted picture's ★, use and label are the slot's: a change of them is refused in words
+ *  (AssetRefusal); a slot or a copy before phase-cf → 409. */
 export async function updateCharacterAsset(
   admin: SupabaseClient,
   userId: string,
   id: string,
-  change: { isDefault?: true; sort?: number; forUse?: string; label?: string | null },
+  change: { isDefault?: true; sort?: number; forUse?: string; label?: string | null; slot?: number | null; nobgUrl?: string | null },
+  copyUrlError: (characterId: string) => (url: unknown) => string | null = (cid) => characterFolderUrlError(userId, cid),
 ): Promise<CharacterAsset | null> {
-  const a = await getCharacterAssetForUser(admin, userId, id);
+  const { asset: a, slots } = await assetOf(admin, userId, id);
   if (!a) return null;
+  // SL1: a slot or a copy needs phase-cf (refused in words, nothing written)
+  if ((change.slot !== undefined || change.nobgUrl !== undefined) && !slots) throw new AssetRefusal(SLOTS_MIGRATION, 409);
+  if (change.slot !== undefined) {
+    const others = [change.isDefault, change.sort, change.forUse, change.label, change.nobgUrl].some((v) => v !== undefined);
+    if (others) throw new AssetRefusal(SLOT_MOVE_ALONE);
+    if (change.slot !== null && !isSlot(change.slot)) throw new AssetRefusal(SLOT_NUMBER);
+    return changeSlot(admin, userId, a, change.slot);
+  }
+  // SL1: a slotted picture's ★, use and name are its slot's (CHANGES §4: "Make it the main one", "Use it for" and "Name" are gone)
+  const slotted = slotOfAsset(a);
+  if (slotted !== null) {
+    if (change.isDefault === true && !slotIsDefault(slotted)) throw new AssetRefusal(SLOT_NO_DEFAULT);
+    if (change.forUse !== undefined && change.forUse !== FOR_USE_ANY) throw new AssetRefusal(SLOT_NO_USE);
+    if (change.label !== undefined && change.label !== slotDef(slotted)?.name) throw new AssetRefusal(SLOT_NO_LABEL);
+  }
   // EX1: an extra keeps a label and never takes the ★ (refused in words — the route answers 400, the MCP a refusal)
   if (a.role === EXTRA_ROLE && change.isDefault === true) throw new AssetRefusal(EXTRA_NO_DEFAULT);
   if (a.role === EXTRA_ROLE && change.label !== undefined && !change.label?.trim()) throw new AssetRefusal(EXTRA_NEEDS_LABEL);
-  const patch: { is_default?: true; sort?: number; for_use?: string; label?: string | null } = {};
+  // SL1: 01 / 08 hold her main face / body — a picture of no slot never takes their ★
+  const held = change.isDefault === true && slotted === null && !a.is_default && slots ? starSlotOf(a.role) : null;
+  if (held && (await slotHolder(admin, userId, a.character_id, held.slot))) throw new AssetRefusal(SLOT_HOLDS_STAR[held.role]);
+  if (typeof change.nobgUrl === "string" && copyUrlError(a.character_id)(change.nobgUrl)) throw new AssetRefusal(COPY_NOT_IN_FOLDER);
+  // SL1: the copy read from its file (a PNG) — the last refusal, after every cheaper one
+  const copyBad = typeof change.nobgUrl === "string" ? await copyPictureError(change.nobgUrl) : null;
+  if (copyBad) throw new AssetRefusal(copyBad);
+  const patch: { is_default?: true; sort?: number; for_use?: string; label?: string | null; nobg_url?: string | null } = {};
   if (change.isDefault === true && !a.is_default) patch.is_default = true;
   if (typeof change.sort === "number") patch.sort = change.sort;
   if (typeof change.forUse === "string") patch.for_use = change.forUse;
   if (change.label !== undefined) patch.label = change.label;
+  if (change.nobgUrl !== undefined) patch.nobg_url = change.nobgUrl;
   if (!Object.keys(patch).length) return a;
 
   const update = () =>
-    admin.from("character_assets").update(patch).eq("id", id).eq("user_id", userId).select(ASSET_COLS).maybeSingle();
+    admin.from("character_assets").update(patch).eq("id", id).eq("user_id", userId).select(slots ? `${ASSET_COLS}, ${ASSET_COLS_SLOT}` : ASSET_COLS).maybeSingle();
   if (patch.is_default) await unsetDefault(admin, a.character_id, a.role, userId);
   let res = await update();
   if (res.error?.code === "23505" && patch.is_default) {
@@ -711,20 +1211,25 @@ export async function updateCharacterAsset(
 
 /** Delete one of the user's assets: the ROW only — the R2 file stays. A removed default passes to the next
  *  by sort (`promoted` = its id; null when none is left or another default was set meanwhile). → null when
- *  it is not the user's. */
+ *  it is not the user's. SL1: a slotted picture passes nothing on (removing 01 / 08 leaves that ★ empty — never an old
+ *  face's or body's). */
 export async function deleteCharacterAsset(
   admin: SupabaseClient,
   userId: string,
   id: string,
 ): Promise<{ gone: CharacterAsset; promoted: string | null } | null> {
-  const { data, error } = await admin.from("character_assets").delete().eq("id", id).eq("user_id", userId).select(ASSET_COLS);
-  if (error) throw charactersDbError(error);
+  // SL1: the answer with its slot (before phase-cf the delete is asked again without it — the refused one deleted nothing)
+  const data = await withSlots(ASSET_COLS, async (cols) => {
+    const { data: rows, error } = await admin.from("character_assets").delete().eq("id", id).eq("user_id", userId).select(cols);
+    if (error) throw charactersDbError(error);
+    return rows;
+  });
   const stored = (data?.[0] ?? null) as unknown as CharacterAsset | null;
   if (!stored) return null;
   const gone = readAssetRow(stored);
   let promoted: string | null = null;
-  // EX1: an extra holds no ★, so nothing passes on (readAssetRow: a legacy sheet row is an extra too)
-  if (gone.is_default && gone.role !== EXTRA_ROLE) {
+  // EX1: an extra holds no ★, so nothing passes on (readAssetRow: a legacy sheet row is an extra too). SL1: nor does a slot's
+  if (gone.is_default && gone.role !== EXTRA_ROLE && slotOfAsset(gone) === null) {
     // the next by sort becomes the role's default
     const { data: next, error: nextErr } = await admin
       .from("character_assets")

@@ -13,6 +13,11 @@
 //      (→ Playground, the price, never a host); a Trending profile + tag; an old bar row and an old Bulk batch (D10);
 //      "failed"; "zzz" → nothing; "Show more" → one group of up to 40; the empty state's suggestions
 //   E  no host name in any row's words ("Atlas key" aside)
+//   UI4 (2026-11-11 — reference slots): a character's avatar = slot 01's original, else avatar_url, else none (1 repin, named
+//      "UI4 REPIN" where it stands: Aria's face sits in 01; 2 new checks after "aria")
+//   INT1 (2026-11-11 — the reference slots wired): a character with no avatar leads with her 01 figure (`figure: true`; a man has
+//      none — the row reads her gender) — 1 repin, named "INT1 REPIN" where it stands, 1 new check after it; the view and its CSS
+//      are pinned in scripts/slots-cards-golden.mts I
 //                                                                             npm run search:golden   (exit 0 = N/N OK)
 import {
   GROUP_LABEL,
@@ -240,7 +245,9 @@ const tables: Record<string, Row[]> = {
     { id: ARIA, user_id: U, name: "Aria", avatar_url: null, created_at: "2026-08-01T10:00:00Z", updated_at: "2026-08-01T10:00:00Z" },
     { id: "99999999-0000-4000-8000-000000000009", user_id: O, name: "Elena Other", avatar_url: null, created_at: "2026-09-01T10:00:00Z" },
   ],
-  character_assets: [{ character_id: ARIA, user_id: U, role: "face", url: `${ST}/aria-face.jpg`, is_default: true, sort: 0 }],
+  // UI4 REPIN (2026-11-11 — the avatar is slot 01's original, DECISIONS 6): Aria's face sits in 01 (role face, the ★ — M1);
+  // was the same row with no slot (the ★ face was the avatar)
+  character_assets: [{ character_id: ARIA, user_id: U, role: "face", url: `${ST}/aria-face.jpg`, is_default: true, sort: 0, slot: 1 }],
   character_agency_names: [{ user_id: U, name_lower: "valentina", character_id: ELENA }],
   workflow_runs: [
     { id: R1, user_id: U, parent_run_id: null, item_index: null, status: "done", workflow_id: W1, workflow_slug: null, definition: { name: "Wan 3.0 · one call" }, items: [{}, {}, {}], error: null, cost: { paidUsd: 19.5, llmUsd: 0.34 }, inputs: { characterId: ELENA }, params: {}, created_at: "2026-10-12T19:13:00Z", started_at: "2026-10-12T19:13:00Z" },
@@ -377,7 +384,44 @@ check("the fixed order itself", GROUP_ORDER, ["runs", "outputs", "reviews", "cha
   const v = await S("valentina");
   check("an agency name finds the character", L(v, "characters"), ["Elena/Valentine"]);
   const ar = await S("aria");
-  check("aria: the avatar falls back to the ★ face; her old bar row is a run", [rowsOf(ar, "characters")[0]?.lead, L(ar, "runs")], [{ type: "avatar", src: `${ST}/aria-face.jpg` }, ["41d2"]]);
+  // UI4 REPIN (2026-11-11): her avatar is her slot 01's original (no thumbnail); was "the avatar falls back to the ★ face"
+  check("aria: the avatar is her slot 01 (UI4); her old bar row is a run", [rowsOf(ar, "characters")[0]?.lead, L(ar, "runs")], [{ type: "avatar", src: `${ST}/aria-face.jpg` }, ["41d2"]]);
+}
+// UI4 (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI4-cards-avatar.md; DECISIONS 6): the avatar rule is lib/
+// characters characterAvatar's — slot 01's original, else the thumbnail (avatar_url), else none; an unslotted ★ face is none
+{
+  const Sx = (t: Record<string, Row[]>, q: string) => searchAll(new FakeAdmin(t) as never, U, parseQuery(q), { tzo: -120, group: null }, deps);
+  const lead = async (t: Record<string, Row[]>, q: string) => rowsOf(await Sx(t, q), "characters")[0]?.lead;
+  const face = (character_id: string, url: string, slot: number | null, user_id = U) => ({ character_id, user_id, role: "face", url: `${ST}/${url}`, is_default: true, sort: 0, slot });
+  const oldFace = { ...tables, character_assets: [face(ARIA, "aria-face.jpg", null)] };
+  const elena01 = {
+    ...tables,
+    character_assets: [...tables.character_assets, face(ELENA, "elena-01.jpg", 1), { character_id: ELENA, user_id: U, role: "extra", url: `${ST}/elena-02.jpg`, is_default: false, sort: 1, slot: 2 }],
+  };
+  const othersOnly = { ...tables, character_assets: [face(ARIA, "aria-face.jpg", 1, O)] };
+  // INT1 REPIN (2026-11-11 — CHANGES §8 "With no 01, the 01 figure"): a character with no avatar now leads with `figure: true` (her 01
+  // figure in the avatar's place — the fixture's rows carry no gender, so not a man); was `{ type: "avatar", src: null }`
+  const FIG = { type: "avatar", src: null, figure: true };
+  check("UI4 the avatar: an unslotted ★ face is none (Aria → no avatar: INT1 REPIN — her 01 figure); 01 comes before the thumbnail (Elena's 01, not elena.jpg; never her 02); the thumbnail with no 01 (Elena as fixed); another user's 01 never", [
+    await lead(oldFace, "aria"), await lead(elena01, "elena"), await lead(elena01, "aria"), await lead(tables, "elena"), await lead(othersOnly, "aria"),
+  ], [
+    FIG, { type: "avatar", src: `${ST}/elena-01.jpg` }, { type: "avatar", src: `${ST}/aria-face.jpg` }, { type: "avatar", src: `${ST}/elena.jpg` }, FIG,
+  ]);
+  // INT1 NEW: the figure follows her gender (a man has none — DECISIONS 12), and only stands in for a missing avatar
+  const asGender = (t: Record<string, Row[]>, g: string) => ({ ...t, characters: t.characters.map((c) => ({ ...c, gender: g })) });
+  // the suggestions' newest character (Elena) with no thumbnail and no 01
+  const noAvatars: Record<string, Row[]> = { ...oldFace, characters: tables.characters.map((c) => ({ ...c, avatar_url: null })) };
+  check("INT1 the figure: a woman with no avatar → figure; a man with none → the empty tile (no figure); with an avatar → never a figure (woman or man); the suggestions' character row the same", [
+    await lead(asGender(oldFace, "woman"), "aria"), await lead(asGender(oldFace, "man"), "aria"), await lead(asGender(tables, "man"), "aria"), await lead(asGender(tables, "woman"), "elena"),
+    ...(await Promise.all(["woman", "man"].map(async (g) => rowsOf(await suggestions(new FakeAdmin(asGender(noAvatars, g)) as never, U, deps), "suggest").find((r) => r.kind === "character")?.lead))),
+  ], [FIG, { type: "avatar", src: null }, { type: "avatar", src: `${ST}/aria-face.jpg` }, { type: "avatar", src: `${ST}/elena.jpg` }, FIG, { type: "avatar", src: null }]);
+  const src = (await import("node:fs")).readFileSync("src/lib/search/server.ts", "utf8");
+  // UI4 REPIN (the review's repair, 2026-11-11): the slot-01 read moved to src/lib/characterAvatarServer.ts (slotFaces, shared with
+  // the Reviews' names; its own query is pinned in scripts/slots-cards-golden.mts G); was this file's own query + `faces.get ?? avatar_url`
+  check("UI4 the read: every character's slot 01 through the shared slotFaces, not the ★ face by role; 01 before avatar_url (avatarOf)", [
+    /const faces = await slotFaces\(admin, userId, list\.map\(\(c\) => c\.id\)\);/.test(src), /\.eq\("role", "face"\)/.test(src),
+    /import \{ avatarOf, slotFaces \} from "@\/lib\/characterAvatarServer";/.test(src), /const avatar = avatarOf\(faces\.get\(c\.id\), c\.avatar_url\);/.test(src),
+  ], [true, false, true, true]);
 }
 {
   const rv = await S("rv_3c1a");

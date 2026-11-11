@@ -31,6 +31,7 @@ import { capabilityOf, cheapestTier, displayIdOf, modelHref, modelNameOf, unitOf
 import { fmtRate } from "@/components/models/modelsView";
 import type { CatalogEntry } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
+import { avatarOf, slotFaces } from "@/lib/characterAvatarServer";
 import {
   GROUP_LABEL,
   GROUP_ORDER,
@@ -128,22 +129,19 @@ const join = (parts: readonly (string | null | undefined | false)[]) => parts.fi
 const characterRowsFilter = (id: string) => `character_id.eq.${id},params->characterIds.cs.["${id}"],params->run->>characterId.eq.${id}`;
 
 // ── the characters (the run rows' names + avatars; the Characters group) ────────────────────────────────────────────
-type CharRow = { id: string; name: string; avatar_url: string | null; created_at: string; updated_at?: string | null };
+// UI4 (2026-11-11 — DECISIONS 6): an avatar is lib/characters characterAvatar's rule — slot 01's original, else her thumbnail
+// (avatar_url), else none; an unslotted ★ face is no longer one. `faces` = each character's slot-01 picture, read by the one
+// server read (src/lib/characterAvatarServer.ts, shared with the Reviews' names). Before phase-cf (no slot column) that read
+// answers no faces, and every avatar is avatar_url. INT1: `gender` rides along — a woman with no avatar gets her 01 figure in
+// the row (characterRow's lead `figure`), a man none.
+type CharRow = { id: string; name: string; gender?: string | null; avatar_url: string | null; created_at: string; updated_at?: string | null };
 async function readCharacters(admin: SupabaseClient, userId: string): Promise<{ list: CharRow[]; idx: CharacterIndex; faces: Map<string, string> }> {
-  const list = await rows<CharRow>(admin.from("characters").select("id, name, avatar_url, created_at, updated_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(500));
-  const faces = new Map<string, string>();
-  const missing = list.filter((c) => !c.avatar_url).map((c) => c.id);
-  for (const ids of chunks(missing, 100)) {
-    const got = await rows<{ character_id: string; url: string; is_default: boolean; sort: number }>(
-      admin.from("character_assets").select("character_id, url, is_default, sort").eq("user_id", userId).eq("role", "face").in("character_id", ids).order("sort", { ascending: true }).limit(1000),
-    );
-    // the ★ (is_default) wins, else the first by sort (lib/characters defaultAsset)
-    for (const a of got) if (a.is_default || !faces.has(a.character_id)) faces.set(a.character_id, a.url);
-  }
+  const list = await rows<CharRow>(admin.from("characters").select("id, name, gender, avatar_url, created_at, updated_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(500));
+  const faces = await slotFaces(admin, userId, list.map((c) => c.id));
   const byId = new Map<string, { name: string; avatar: string | null }>();
   const byName = new Map<string, { id: string; name: string; avatar: string | null }>();
   for (const c of list) {
-    const avatar = c.avatar_url ?? faces.get(c.id) ?? null;
+    const avatar = avatarOf(faces.get(c.id), c.avatar_url);
     byId.set(c.id, { name: c.name, avatar });
     byName.set(c.name.toLowerCase(), { id: c.id, name: c.name, avatar });
   }
@@ -274,8 +272,9 @@ export function reviewRow(r: ReviewLite): SearchRow {
     chip: rowChip("review", label, sub),
   };
 }
-/** a character's row ("57ca70db · 196 videos" — the client adds "· last used today") */
-export function characterRow(c: { id: string; name: string }, avatar: string | null, videos: number | null, last: string | null): SearchRow {
+/** a character's row ("57ca70db · 196 videos" — the client adds "· last used today"); INT1: no avatar and not a man → the lead
+ *  draws her 01 figure (`figure`) */
+export function characterRow(c: { id: string; name: string; gender?: string | null }, avatar: string | null, videos: number | null, last: string | null): SearchRow {
   const short = c.id.replace(/-/g, "").slice(0, 8);
   return {
     key: `char:${c.id}`,
@@ -286,7 +285,7 @@ export function characterRow(c: { id: string; name: string }, avatar: string | n
     failed: false,
     lastUsedAt: last,
     href: HREF.character(c.id),
-    lead: { type: "avatar", src: avatar },
+    lead: { type: "avatar", src: avatar, ...(!avatar && c.gender !== "man" ? { figure: true } : {}) },
     chip: c.name,
   };
 }
@@ -430,9 +429,9 @@ async function matchCharacters(x: Ctx): Promise<CharRow[]> {
   const { admin, userId, p, limit, chars } = x;
   const L = limit + 1;
   const [byName, byAgency, byHex] = await Promise.all([
-    p.item ? Promise.resolve([] as CharRow[]) : rows<CharRow>(admin.from("characters").select("id, name, avatar_url, created_at").eq("user_id", userId).ilike("name", p.like).limit(L)),
+    p.item ? Promise.resolve([] as CharRow[]) : rows<CharRow>(admin.from("characters").select("id, name, gender, avatar_url, created_at").eq("user_id", userId).ilike("name", p.like).limit(L)),
     p.item ? Promise.resolve([] as { character_id: string }[]) : rows<{ character_id: string }>(admin.from("character_agency_names").select("character_id").eq("user_id", userId).ilike("name_lower", p.like.toLowerCase()).limit(L)),
-    p.hex && p.hex.length <= 32 && !p.item ? rows<CharRow>(admin.from("characters").select("id, name, avatar_url, created_at").eq("user_id", userId).gte("id", idRange(p.hex).gte).lte("id", idRange(p.hex).lte).limit(L)) : Promise.resolve([] as CharRow[]),
+    p.hex && p.hex.length <= 32 && !p.item ? rows<CharRow>(admin.from("characters").select("id, name, gender, avatar_url, created_at").eq("user_id", userId).gte("id", idRange(p.hex).gte).lte("id", idRange(p.hex).lte).limit(L)) : Promise.resolve([] as CharRow[]),
   ]);
   const byId = new Map(chars.list.map((c) => [c.id, c]));
   const agency = byAgency.map((a) => byId.get(a.character_id)).filter((c): c is CharRow => !!c);

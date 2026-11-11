@@ -4,8 +4,10 @@
 // Toast contract (Addendum 01): bottom-right, stacked upward, 380px max;
 // errors persist until dismissed, success auto-dismisses at 6s.
 // Fire from anywhere: toast({ kind, title, detail }) — <ToastHost/> renders.
+// UI2 (2026-11-11 — the reference slots' failed upload, CHANGES §2 "Failed": "the red clears … when the toast closes"):
+// `onDismiss` runs once when the toast leaves — its ×, its action, or the ok toast's 6 s.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export type ToastInput = {
   kind?: "ok" | "err";
@@ -13,6 +15,8 @@ export type ToastInput = {
   detail?: string;
   /** Optional inline action (drop 9's add-to-model Undo). Runs, then dismisses. */
   action?: { label: string; run: () => void };
+  /** UI2: runs once when the toast leaves (× · its action · an ok toast's 6 s) */
+  onDismiss?: () => void;
 };
 type ToastItem = ToastInput & { id: number };
 
@@ -25,17 +29,32 @@ let nextId = 1;
 
 export function ToastHost() {
   const [items, setItems] = useState<ToastItem[]>([]);
+  // the shown toasts, for dismiss (its onDismiss runs outside the state updater, once)
+  const shown = useRef<ToastItem[]>([]);
+  const dismiss = (id: number) => {
+    const item = shown.current.find((x) => x.id === id);
+    if (!item) return;
+    shown.current = shown.current.filter((x) => x.id !== id);
+    setItems(shown.current);
+    try {
+      item.onDismiss?.();
+    } catch (e) {
+      console.warn(`a toast's onDismiss failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+  const dismissRef = useRef(dismiss);
+  useEffect(() => {
+    dismissRef.current = dismiss;
+  });
 
   useEffect(() => {
     const onToast = (e: Event) => {
       const t = (e as CustomEvent<ToastInput>).detail;
       const item: ToastItem = { kind: "err", ...t, id: nextId++ };
-      setItems((prev) => [...prev, item]);
+      shown.current = [...shown.current, item];
+      setItems(shown.current);
       if (item.kind === "ok") {
-        setTimeout(
-          () => setItems((prev) => prev.filter((x) => x.id !== item.id)),
-          OK_DISMISS_MS,
-        );
+        setTimeout(() => dismissRef.current(item.id), OK_DISMISS_MS);
       }
     };
     window.addEventListener("rs-toast", onToast);
@@ -57,7 +76,7 @@ export function ToastHost() {
               style={{ textDecoration: "underline", textUnderlineOffset: 2 }}
               onClick={() => {
                 t.action?.run();
-                setItems((prev) => prev.filter((x) => x.id !== t.id));
+                dismiss(t.id);
               }}
             >
               {t.action.label}
@@ -65,7 +84,7 @@ export function ToastHost() {
           )}
           <span
             className="x"
-            onClick={() => setItems((prev) => prev.filter((x) => x.id !== t.id))}
+            onClick={() => dismiss(t.id)}
           >
             ×
           </span>

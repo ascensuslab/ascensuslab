@@ -10,6 +10,22 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   own key) · PV1 (one catalog over the providers, the Playground's Run through the engine) — all live.
 - **HK1 live** (9c40f3d, 23:17Z; `phase-bt` APPLIED 23:26Z): PK1 F — the Atlas alias routes gone, the transitional `atlas_keys` view dropped; the backup reads
   workflow_runs in pages of 100 and workflow_steps of 250 (the statement timeout). `docs/changes/2026-10-30-housekeeping.md`.
+- **FEATURES — 2026-11-11: SL, the 18 reference slots (Daniel: "just finish everything urself the designer is done, and delete old pics like
+  only what we discussed will go in final references" → "apply for the migration!" → "push").** A character's References are a sheet of 18
+  numbered slots (01 Face front … 18 Looking up and away; the number means the same picture for everyone), Extras under it, her turn beside it
+  and her eight templates behind `Pictures | Templates`. Data: `supabase/phase-cf-character-asset-slots.sql` **APPLIED 13:05:56Z**
+  (`character_assets.slot` + `nobg_url`, `characters.height_cm` + `turn` + `templates`); 01 = her face ★, 08 = her body ★, the other slots are
+  extras under the slot's name, so every job and `src/lib/wan/**` are untouched. In production already: the six team characters' sets by slot
+  with their no-background copies, templates and heights (Anna Lush 168, Aria / Katzu 166, Ember 165, Elena / Valentine 162), every old
+  reference row deleted (rows only, no file). **Her turn = 60 REAL frames of her spin video, evenly spaced in time, cut out — never a mirrored
+  or made in-between frame** (Daniel: "dont ever do that i confirmed the spin before without that" · "it doesnt have to exactly perfect"):
+  Ember, Elena and Valentine (Elena's) have theirs; Aria, Katzu and Anna Lush follow the same way (data only, no deploy). The map:
+  `src/lib/characterSlots.ts`; the record: `docs/changes/2026-11-11-reference-slots-{sl1,ui1,ui2,ui3,ui4,ui7,int1}.md`, `docs/CHANGELOG.md`;
+  the playbook for making a set: `docs/CHARACTER_REFERENCES.md` + `scripts/references/` (`import-sets.mts`, `import-turn.mts` are Fable-run).
+  The spin scripts (`turn_real.py`, the prompts, the videos) are still in the untracked `opus5-changes/2026-11-10-references/spin/`. Spend on
+  Daniel's private Atlas key: $31.40 of his $50 cap. NOT in this build (next slices): the Studio's pickers by slot (SL2), a no-background copy
+  for pictures added in the app (SL3 — until then a new picture shows whole with its background), "Make her turn" in the app, re-making
+  templates when a slot changes, a man's figures. Open: Valentine's old `avatar_url` shows again if her 01 is emptied.
 - **BACKEND — 2026-11-09: EM4, the Members box invites by email (Daniel: "even if they dont have an account they should be able to just add
   email and they will recieve an email invitation to the team and in the email they will get a password" → "push").** Settings › Members ›
   Add to the team takes ANY email: a login that exists → the seat + "You're on <team>"; no login → the server makes it (a first password), seats

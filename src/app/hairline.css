@@ -33,6 +33,12 @@
   --m-panel-2:rgba(250,250,252,.92);
   /* round 11 (VT2, 2026-10-25 — CHANGES §5): the floating control's pressed button and its lift over media */
   --m-press:rgba(0,0,0,.13);--m-float-sh:0 12px 30px -12px rgba(40,30,30,.32);
+  /* reference slots round 1 (UI1, 2026-11-11 — the handoff's CHANGES §2 + "New tokens"): an empty slot's figure — her whole
+     shape (--slot-hair) and her skin (--slot-skin), GLASS in light mode: the shape blurs what is behind it (--slot-blur) and
+     carries the edge drop-shadows (--slot-edge); --floor = her turn's floor shadow */
+  --slot-hair:rgba(255,255,255,.46);--slot-skin:rgba(255,255,255,.24);--floor:rgba(0,0,0,.16);
+  --slot-blur:blur(6px) saturate(1.5);
+  --slot-edge:drop-shadow(0 -1px 0 rgba(255,255,255,.5)) drop-shadow(0 1px 0 rgba(0,0,0,.07)) drop-shadow(0 8px 14px rgba(0,0,0,.05));
 }
 html[data-theme="dark"]{
   --m-ink:#fff;--m-mute:rgba(255,255,255,.7);--m-faint:rgba(255,255,255,.5);--m-veil:rgba(10,10,14,.46);
@@ -46,6 +52,10 @@ html[data-theme="dark"]{
   --m-lift:0 6px 16px -8px rgba(0,0,0,.6);
   --m-panel-2:rgba(34,34,40,.86);
   --m-press:rgba(255,255,255,.26);--m-float-sh:0 12px 32px -10px rgba(0,0,0,.6);
+  /* UI1: the figure in INK in dark mode — no blur behind it, one top edge */
+  --slot-hair:rgba(0,0,0,.38);--slot-skin:rgba(255,255,255,.045);--floor:rgba(0,0,0,.45);
+  --slot-blur:none;
+  --slot-edge:drop-shadow(0 -1px 0 rgba(255,255,255,.06));
 }
 /* the system font (D4, README "Typography"): the Stone names, so every page reads it */
 :root{

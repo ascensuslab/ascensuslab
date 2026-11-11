@@ -80,10 +80,11 @@
 //   W  (WD1, 2026-11-06 — docs/TEAM.md "Who did it"; opus5-changes/2026-11-06-who-did-it-wd1/BRIEF.md) who did it, shown once
 //      the item is opened: team.ts whoRowOf (team mode only; an individual account, a person the seed does not name, nothing
 //      recorded → null), peopleNames, missingColumn (42703 / PGRST204 naming the column), the words By / Added by; her
-//      references' lightbox with a SEEDED team seed (withAddedBy: the LAST Info row "Added by | daniel · 5 Nov" on the picture
-//      that carries one, the items as before in an individual account) and the phone sheet's line; References' markup outside
-//      the lightbox identical in a team and alone (nothing on a tile); the wiring (the literal refLightboxItems call the
-//      characters golden reads, whoRowOf over added_by + created_at, the server's ASSET_COLS_BY reads and the stamp's retry,
+//      references' lightbox with a SEEDED team seed (INT1, 2026-11-11: slotLightboxItems with the team — the LAST Info row "Added
+//      by | daniel" after "Added | 5 November" on the picture that carries one, none in an individual account; was withAddedBy's
+//      "daniel · 5 Nov") and the phone sheet's row; References' markup outside the lightbox identical in a team and alone
+//      (nothing on a tile); the wiring (slotLightboxItems with { mode: team.mode, people }, the server's ASSET_COLS_BY reads and
+//      the stamp's retry,
 //      the route's and the MCP's actorOf); phase-cd's file (the header, idempotent, no foreign key, one transaction) + rollback
 //   X  (WD1 parts 6 + 7, 2026-11-06 — the account's event log + Settings › Activity) accountEvents' pure rules (routeActionOf:
 //      ids, slugs and a Trending handle never stored; targetIdsOf ≤ 16, lower-cased, two levels; appEventOf: writes only, the
@@ -2182,41 +2183,63 @@ section("W who did it (WD1, 2026-11-06)");
       !T.missingColumn(null, "started_by") && !T.missingColumn(undefined, "started_by"));
 
   // her references' lightbox — a seeded team seed
+  // UI2 REPIN (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI2-references.md §8): the set is all of hers — her filled
+  // slots in number order, then her extras — so refLightboxItems(c, names) takes no group any more (was refLightboxItems(c, "face",
+  // {})); the fixture's three pictures sit in slots 01 (her face ★, added by daniel), 02 and 03 (extras under the slots' names, one
+  // with added_by null, one not read). What is pinned is unchanged: the Added by row only where it is recorded, in team mode, last.
+  // INT1 REPIN (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-INT1-integration.md §1): References builds its set with
+  // UI3's slotLightboxItems (characters/slotLightbox.ts); refLightboxItems / withAddedBy are gone. The team rides in as its last
+  // argument and the who row is the person's NAME alone — the Added row before it says when (was "Added by | daniel · 5 Nov" from
+  // withAddedBy over whoRowOf with the date). What is pinned is the same: the row only where added_by is recorded (and the seed
+  // names the person), in team mode only, last; an individual account has none.
   const RefsMod = await import("@/components/characters/References");
-  const refLightboxItems = pick<(c: Any, role: string, names: Any) => Any[]>(RefsMod, "refLightboxItems");
-  const withAddedBy = pick<(items: Any[], c: Any, by: (a: Any) => string | null) => Any[]>(RefsMod, "withAddedBy");
+  const SlotLb = await import("@/components/characters/slotLightbox");
+  const slotLightboxItems = pick<(c: Any, names: Any, handlers?: Any, team?: Any, now?: number) => Any[]>(SlotLb, "slotLightboxItems");
   const References = pick<(p: Any) => ReactElement>(RefsMod, "default");
   const asset = (id: string, over: Obj = {}) => ({ id, character_id: "c1", role: "face", url: `https://storage.realstagram.ai/characters/u/c1/refs/${id}.jpg`, name: `${id}.jpg`, width: 900, height: 1200, is_default: false, sort: 0, created_at: "2026-11-05T09:00:00Z", for_use: "any", label: null, ...over });
   const c = { id: "c1", user_id: "u", name: "Anna", gender: "woman", template_id: null, notes: "", extra: "", settings: {}, default_outfit_id: null, avatar_url: null, created_at: "2026-09-25T10:00:00Z", updated_at: "2026-11-05T10:00:00Z",
-    assets: { face: [asset("f1", { is_default: true, added_by: DAN }), asset("f2", { sort: 1, added_by: null }), asset("f3", { sort: 2 })], body: [], expressions: [], extra: [] }, default_outfit: null };
-  const items = refLightboxItems(c, "face", {});
-  const team = withAddedBy(items, c, (a) => T.whoRowOf(true, a.added_by, PEOPLE, a.created_at));
-  const solo = withAddedBy(items, c, (a) => T.whoRowOf(false, a.added_by, PEOPLE, a.created_at));
-  check("W her references' lightbox in team mode: the picture that carries added_by → its LAST Info row \"Added by | daniel · 5 Nov\" (who); none recorded (null / not read) → none; the rows before it untouched",
-    eq(team[0].info.at(-1), { label: "Added by", value: "daniel · 5 Nov", who: true }) && !team[1].info.some((r: Any) => r.who) && !team[2].info.some((r: Any) => r.who) &&
-      eq(team[0].info.slice(0, -1), items[0].info), team.map((x: Any) => x.info.at(-1)));
-  check("W … an individual account → the items exactly as before", JSON.stringify(solo) === JSON.stringify(items));
+    assets: { face: [asset("f1", { is_default: true, added_by: DAN, slot: 1 })], body: [], expressions: [],
+      extra: [asset("f2", { role: "extra", sort: 1, added_by: null, slot: 2, label: "Left profile" }), asset("f3", { role: "extra", sort: 2, slot: 3, label: "Right profile" })] }, default_outfit: null };
+  const LB_NOW = Date.parse("2026-11-11T12:00:00Z");
+  const team = slotLightboxItems(c, {}, {}, { mode: true, people: PEOPLE }, LB_NOW);
+  const solo = slotLightboxItems(c, {}, {}, { mode: false, people: PEOPLE }, LB_NOW);
+  const noWho = (xs: Any[]) => JSON.stringify(xs.map((x: Any) => ({ ...x, info: x.info.filter((r: Any) => !r.who) })));
+  check("W her references' lightbox in team mode (INT1 REPIN — slotLightboxItems; was withAddedBy's \"daniel · 5 Nov\"): the picture that carries added_by → its LAST Info row \"Added by | daniel\" (who), right after \"Added | 5 November\"; none recorded (null / not read) → none; the rows before it are the individual account's",
+    eq(team[0].info.at(-1), { label: "Added by", value: "daniel", who: true }) && eq(team[0].info.at(-2), { label: "Added", value: "5 November" }) &&
+      !team[1].info.some((r: Any) => r.who) && !team[2].info.some((r: Any) => r.who) && eq(team[0].info.slice(0, -1), solo[0].info), team.map((x: Any) => x.info.at(-1)));
+  check("W … an individual account (INT1 REPIN: the same builder with team mode off; was withAddedBy leaving the items as they were) → no Added by row anywhere; everything else the team's items",
+    !solo.some((x: Any) => x.info.some((r: Any) => r.who || r.label === "Added by")) && noWho(solo) === noWho(team));
   const PL = await import("@/components/lightbox/PhoneLightbox");
   const Phone = pick<(p: Any) => ReactElement>(PL, "default");
   const sheet = renderToStaticMarkup(h(Phone, { items: team, index: 0, onOpen: () => {}, infoOpen: true }));
   const sheetSolo = renderToStaticMarkup(h(Phone, { items: solo, index: 0, onOpen: () => {}, infoOpen: true }));
-  check("W the phone: the details sheet's line \"Added by daniel · 5 Nov\" under the name; none alone", sheet.includes('<span class="b" data-who="">Added by daniel · 5 Nov</span>') && !sheetSolo.includes("data-who"));
+  // INT1 REPIN: a reference's (i) sheet carries the Info rows (UI3), so the who row is the sheet's last row "Added by | daniel" (was
+  // the outputs' sheet line "Added by daniel · 5 Nov" under the name)
+  check("W the phone (INT1 REPIN — the reference sheet's rows): the last row \"Added by | daniel\" (data-who); none alone",
+    sheet.includes('<div class="kv" data-who=""><span class="l">Added by</span><span class="v">daniel</span></div>') && !sheetSolo.includes("data-who"));
   const UT = await import("@/lib/useTeam");
   const Provider = pick<(p: Any) => ReactElement>(UT, "TeamProvider");
   const seed = { ...T.soloSeed(OWNER, "Adam"), mode: true, people: [{ id: OWNER, name: "Adam" }, { id: DAN, name: "daniel" }] };
-  const props = { c, names: {}, uses: [], pending: [], working: new Set<string>(), onAddFiles: () => {}, onMakeMain: () => {}, onSetUse: () => {}, onSetLabel: () => {}, onRemove: () => {} };
+  // UI2 REPIN: References' props of the sheet (onAddFiles(files, tile?), onAddExtras, onMoveToExtras, onPutInSlot; no onMakeMain)
+  const props = { c, names: {}, uses: [], pending: [], working: new Set<string>(), onAddFiles: () => {}, onAddExtras: () => {}, onMoveToExtras: () => {}, onPutInSlot: () => {}, onSetUse: () => {}, onSetLabel: () => {}, onRemove: () => {} };
   const inTeam = renderToStaticMarkup(h(Provider, { team: seed }, h(References, props)));
   const alone = renderToStaticMarkup(h(References, props));
   const inTeamPhone = renderToStaticMarkup(h(Provider, { team: seed }, h(References, { ...props, phone: true })));
   check("W References' markup in a team = alone (desktop + phone): nothing on a tile, its tag or the group's header — no name, no Added by",
     inTeam === alone && !/daniel|Added by/.test(inTeam) && !/daniel|Added by/.test(inTeamPhone), inTeam.length - alone.length);
   const refSrc = src("src/components/characters/References.tsx");
-  check("W References' wiring: the characters golden's literal refLightboxItems(c, lb.role, names) kept, wrapped by withAddedBy over whoRowOf(team.mode, a.added_by, people, a.created_at); useTeam() decides",
-    /withAddedBy\(refLightboxItems\(c, lb\.role, names\), c, \(a\) => whoRowOf\(team\.mode, a\.added_by, people, a\.created_at\)\)/.test(refSrc) && /const team = useTeam\(\);/.test(refSrc));
+  // UI2 REPIN: the literal call is refLightboxItems(c, names) — one set for all of hers (was refLightboxItems(c, lb.role, names))
+  // INT1 REPIN: slotLightboxItems(c, names, {…the page's handlers…}, { mode: team.mode, people }) (was withAddedBy(refLightboxItems(c,
+  // names), c, (a) => whoRowOf(team.mode, a.added_by, people, a.created_at)))
+  check("W References' wiring (INT1 REPIN): slotLightboxItems with the team last — { mode: team.mode, people } (people = peopleNames(team.people)); useTeam() decides; no refLightboxItems / withAddedBy left",
+    /const lbItems = lb\s*\?\s*slotLightboxItems\(\s*c,\s*names,[\s\S]*?\{ mode: team\.mode, people \},\s*\)\s*:\s*\[\];/.test(refSrc) &&
+      /const people = useMemo\(\(\) => peopleNames\(team\.people\), \[team\.people\]\);/.test(refSrc) && /const team = useTeam\(\);/.test(refSrc) && !/refLightboxItems|withAddedBy/.test(refSrc));
   const cs = src("src/lib/charactersServer.ts");
+  // SL1 REPIN (2026-11-11): the add's answer also asks the slot columns once phase-cf is there (`${slotCols}` — "" before it), so
+  // the select is a template now; the stamp's rule (ASSET_COLS_BY with the stamp, ASSET_COLS without) is the same
   check("W the server: the two character reads ask ASSET_COLS_BY (42703 for it → ASSET_COLS, phase-af's idiom); the add stamps added_by and answers with it; refused for the column → the same insert without, once, one warning",
     /export const ASSET_COLS_BY = `\$\{ASSET_COLS\}, added_by`;/.test(cs) && (cs.match(/withAddedBy\(\(cols\) =>/g) ?? []).length === 2 &&
-      /\.\.\.\(stamp \? \{ added_by: stamp \} : \{\}\),/.test(cs) && /\.select\(stamp \? ASSET_COLS_BY : ASSET_COLS\)/.test(cs) && /stamp = null;\s*return insertOnce\(isDefault\);/.test(cs) &&
+      /\.\.\.\(stamp \? \{ added_by: stamp \} : \{\}\),/.test(cs) && /\.select\(`\$\{stamp \? ASSET_COLS_BY : ASSET_COLS\}\$\{slotCols\}`\)/.test(cs) && /stamp = null;\s*return insertOnce\(isDefault\);/.test(cs) &&
       /if \(ADDED_BY_PART\.test\(said\)\) return new CharactersDbError\(ADDED_BY_MIGRATION\);/.test(cs));
   check("W the stamps go through actorOf: the assets route (the signed-in person), the MCP's character_asset_add and character_create (the token's person)",
     /addedBy: actorOf\(user\),/.test(src("src/app/api/characters/assets/route.ts")) && /addedBy: actorOf\(ctx\),/.test(src("src/lib/mcp/tools/manage.ts")) &&

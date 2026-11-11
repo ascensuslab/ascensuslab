@@ -1,0 +1,351 @@
+<title>Team References</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap">
+<style>
+/* Layout: a contact sheet. One band per character, one row per role, frames of equal height,
+   edge data (pixels, the default mark) in mono under each frame. */
+:root {
+  --paper: #eceeed;
+  --ink: #141817;
+  --muted: #5a6361;
+  --rule: #c6cccA;
+  --frame: #dde1df;
+  --mark: #c92a17;            /* china-marker red: the picture in use */
+  --keep: #17734a;            /* the ones Daniel keeps */
+  --veil: rgba(16, 19, 18, .93);
+  --veil-ink: #eef1f0;
+  --veil-muted: #a3acaa;
+  --display: "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+  --body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  --h: 248px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f1211; --ink: #e7eae9; --muted: #909997; --rule: #29302e; --frame: #1a1f1d; --mark: #ff6b52; --keep: #4fd091;
+    --veil: rgba(6, 8, 7, .95); --veil-ink: #eef1f0; --veil-muted: #a3acaa;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0f1211; --ink: #e7eae9; --muted: #909997; --rule: #29302e; --frame: #1a1f1d; --mark: #ff6b52; --keep: #4fd091;
+  --veil: rgba(6, 8, 7, .95); --veil-ink: #eef1f0; --veil-muted: #a3acaa;
+  color-scheme: dark;
+}
+
+body {
+  background: var(--paper); color: var(--ink);
+  font: 400 15px/1.5 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 72px;
+}
+body::before {
+  content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px);
+  z-index: 10; background: var(--paper);
+}
+.sheet { max-width: 1320px; margin-inline: auto; display: flex; flex-direction: column; gap: 28px; }
+
+.top { display: flex; flex-direction: column; gap: 6px; }
+h1 { font: 700 clamp(30px, 5vw, 46px)/1.05 var(--display); letter-spacing: -.02em; margin: 0; text-wrap: balance; }
+.edge { font: 400 12px/1.5 var(--mono); color: var(--muted); letter-spacing: .02em; }
+.edge b { font-weight: 500; color: var(--ink); }
+
+.jump {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+  display: flex; flex-wrap: wrap; gap: 6px 18px;
+  padding-block: 10px; background: var(--paper); border-bottom: 1px solid var(--rule);
+}
+.jump a {
+  font: 500 13px/1.4 var(--mono); color: var(--ink); text-decoration: none;
+  border-bottom: 1px solid transparent; padding-block: 2px;
+}
+.jump a span { color: var(--muted); font-weight: 400; }
+.jump a:hover { border-bottom-color: var(--ink); }
+
+.who { display: flex; flex-direction: column; gap: 18px; scroll-margin-top: 64px; }
+.who + .who { border-top: 1px solid var(--rule); padding-top: 28px; }
+.who header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; }
+h2 { font: 700 clamp(24px, 3.4vw, 32px)/1.1 var(--display); letter-spacing: -.015em; margin: 0; }
+.note { flex-basis: 100%; color: var(--muted); font-size: 14px; max-width: 65ch; }
+
+.role { display: grid; grid-template-columns: 7.25rem minmax(0, 1fr); gap: 12px; }
+.role h3 {
+  margin: 0; font: 500 11px/1.5 var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--muted);
+  padding-top: 2px;
+}
+.role h3 i { font-style: normal; color: var(--ink); }
+.frames { display: flex; flex-wrap: wrap; gap: 14px 10px; min-width: 0; }
+
+figure { margin: 0; display: flex; flex-direction: column; gap: 5px; max-width: 100%; }
+.shot {
+  all: unset; display: block; cursor: zoom-in; background: var(--frame);
+  outline: 1px solid var(--rule); outline-offset: -1px; max-width: 100%;
+}
+.shot img { display: block; height: var(--h); width: auto; max-width: 100%; object-fit: contain; }
+.shot:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.star .shot { outline: 2px solid var(--mark); outline-offset: 0; }
+figcaption {
+  width: 0; min-width: 100%; font: 400 11px/1.45 var(--mono); color: var(--muted);
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+figcaption b { font-weight: 500; color: var(--mark); display: block; }
+figcaption em { font-style: normal; color: var(--ink); display: block; }
+figcaption strong { font-weight: 500; color: var(--ink); display: block; }
+.keep {
+  all: unset; cursor: pointer; align-self: flex-start; font: 500 11px/1 var(--mono); letter-spacing: .04em;
+  padding: 7px 10px; border: 1px solid var(--rule); color: var(--ink);
+}
+.keep:hover { border-color: var(--ink); }
+.keep:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.keep[aria-pressed="true"] { background: var(--keep); border-color: var(--keep); color: var(--paper); }
+.kept .shot { outline: 3px solid var(--keep); outline-offset: 0; }
+.jump .tally { margin-left: auto; font: 500 13px/1.4 var(--mono); color: var(--keep); padding-block: 2px; }
+.hint { margin: 0; font: 400 14px/1.5 var(--body); color: var(--muted); max-width: 65ch; }
+.bar .keep { color: var(--veil-ink); border-color: rgba(238, 241, 240, .28); padding: 9px 12px; font-size: 12px; }
+.bar .keep[aria-pressed="true"] { background: #4fd091; border-color: #4fd091; color: #0f1211; }
+.gap {
+  height: var(--h); width: calc(var(--h) * .62); max-width: 100%; display: grid; place-items: center;
+  border: 1px dashed var(--muted); color: var(--muted);
+  font: 500 11px/1 var(--mono); letter-spacing: .09em; text-transform: uppercase;
+}
+
+/* the opened picture */
+.open {
+  position: fixed; inset: 0; z-index: 20; background: var(--veil); color: var(--veil-ink);
+  display: grid; grid-template-rows: minmax(0, 1fr) auto;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px))
+           calc(14px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  gap: 12px;
+}
+.open .stage { min-height: 0; display: grid; place-items: center; cursor: zoom-out; }
+.open img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; display: block; }
+.open .stage { overflow: hidden; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font: 400 12px/1.5 var(--mono); }
+.bar .what { flex: 1 1 16rem; min-width: 0; color: var(--veil-muted); overflow-wrap: anywhere; }
+.bar .what strong { color: var(--veil-ink); font-weight: 500; }
+.bar .what b { color: #ff7a63; font-weight: 500; }
+.bar a, .bar button {
+  all: unset; cursor: pointer; color: var(--veil-ink); font: 500 12px/1 var(--mono);
+  padding: 9px 12px; border: 1px solid rgba(238, 241, 240, .28);
+}
+.bar a:hover, .bar button:hover { border-color: var(--veil-ink); }
+.bar a:focus-visible, .bar button:focus-visible { outline: 2px solid var(--veil-ink); outline-offset: 2px; }
+.keys { display: flex; gap: 6px; }
+
+@media (max-width: 640px) {
+  :root { --h: 168px; }
+  .role { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .who { scroll-margin-top: 96px; }
+}
+</style>
+
+<div class="sheet">
+  <div class="top">
+    <h1>Team references</h1>
+    <div class="edge" id="count"></div>
+    <p class="hint" id="hint" hidden></p>
+  </div>
+  <nav class="jump" id="jump" aria-label="Characters"></nav>
+  <main id="main" class="sheet"></main>
+</div>
+
+<div class="open" id="open" hidden role="dialog" aria-modal="true" aria-label="Opened picture">
+  <div class="stage" id="stage"><img id="big" alt=""></div>
+  <div class="bar">
+    <div class="what" id="what"></div>
+    <button type="button" class="keep" id="keepbig" hidden aria-pressed="false">Keep</button>
+    <a id="orig" href="#" target="_blank" rel="noopener">Open original</a>
+    <div class="keys">
+      <button type="button" id="prev" aria-label="Previous picture">←</button>
+      <button type="button" id="next" aria-label="Next picture">→</button>
+      <button type="button" id="shut">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const DATA = __DATA__;
+const ROLES = [["face", "Face"], ["body", "Body"], ["expressions", "Expressions"], ["extra", "Extras"], ["original", "Originals"], ["scene", "Scenes"], ["earlier", "Earlier takes"], ["library", "Library folder"], ["disk", "On disk only"]];
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const flat = [];
+
+const total = DATA.characters.reduce((n, c) => n + c.assets.length, 0);
+const count = document.getElementById("count");
+count.append(el("b", null, DATA.team), ` · ${DATA.characters.length} characters · ${total} pictures · read ${DATA.asof}`);
+
+const jump = document.getElementById("jump");
+const main = document.getElementById("main");
+
+function frame(x, who, word) {
+  const i = flat.push({ ...x, who, word }) - 1;
+  const fig = el("figure", x.star ? "star" : "");
+  const b = el("button", "shot"); b.type = "button";
+  b.setAttribute("aria-label", `${who}, ${word.toLowerCase()}${x.slot ? ", " + x.slot : ""}${x.label ? ", " + x.label : ""}, ${x.w} by ${x.h}${x.star ? ", default" : ""}`);
+  const img = el("img"); img.src = `g/${x.f}.jpg`; img.width = x.w; img.height = x.h; img.loading = "lazy"; img.alt = "";
+  b.append(img); b.addEventListener("click", () => show(i, b));
+  const cap = el("figcaption");
+  if (x.slot) cap.append(el("strong", null, x.slot));
+  if (x.star) cap.append(el("b", null, "★ default"));
+  if (x.label) cap.append(el("em", null, x.label));
+  cap.append(`${x.w}×${x.h}`);
+  fig.append(b, cap);
+  if (x.pick) {
+    const k = el("button", "keep", "Keep"); k.type = "button"; k.hidden = true; k.setAttribute("aria-pressed", "false");
+    k.setAttribute("aria-label", `Keep: ${who}, ${x.slot || x.label || word}`);
+    k.addEventListener("click", () => toggleKeep(x.pick, `${who} · ${x.slot || x.label || word}`));
+    (keepButtons[x.pick] = keepButtons[x.pick] || []).push(k);
+    fig.append(k);
+  }
+  return fig;
+}
+
+// Keeping: a tick on a generated picture is one document, keeps/<pick>, in the page's shared store. Claude reads the
+// store when Daniel says he is done and takes the unticked generations off the sheet.
+const keepButtons = {}, kept = new Set(), saving = new Set();
+let db = null;
+const tally = el("span", "tally"); tally.hidden = true;
+function paintKeeps() {
+  for (const [pick, list] of Object.entries(keepButtons)) {
+    const on = kept.has(pick);
+    for (const k of list) {
+      k.setAttribute("aria-pressed", String(on)); k.textContent = on ? "Kept ✓" : "Keep";
+      k.closest("figure").classList.toggle("kept", on);
+    }
+  }
+  tally.textContent = `Kept ${[...kept].filter((p) => keepButtons[p]).length}`;
+  paintBigKeep();
+}
+function paintBigKeep() {
+  const big = document.getElementById("keepbig"), x = flat[at];
+  const can = !!(db && x && x.pick);
+  big.hidden = !can;
+  if (can) { const on = kept.has(x.pick); big.setAttribute("aria-pressed", String(on)); big.textContent = on ? "Kept ✓" : "Keep"; }
+}
+async function toggleKeep(pick, label) {
+  if (!db || saving.has(pick)) return;   // one write at a time per document
+  saving.add(pick);
+  const ref = db.doc("keeps/" + pick);
+  try {
+    if (kept.has(pick)) await ref.delete();
+    else await ref.set({ keep: true, label, at: new Date().toISOString() });
+  } catch (e) {
+    const hint = document.getElementById("hint");
+    hint.hidden = false; hint.textContent = "That tick could not be saved. Only the page's owner and editors can keep pictures.";
+  } finally { saving.delete(pick); }
+}
+function link(text, count, id) {
+  const a = el("a", null, text + " "); a.href = "#" + id; a.append(el("span", null, String(count)));
+  a.addEventListener("click", (e) => { e.preventDefault(); document.getElementById(id).scrollIntoView({ block: "start" }); });
+  jump.append(a);
+}
+
+if (DATA.template) {
+  const t = DATA.template;
+  const slots = t.groups.flatMap((g) => g.slots), filled = slots.filter((s) => s.f).length;
+  link("Template", `${filled}/${slots.length}`, "template");
+  const sec = el("section", "who"); sec.id = "template";
+  const head = el("header");
+  head.append(el("h2", null, "Template"), el("span", "edge", `filled for ${t.who} · ${filled} of ${slots.length} slots`), el("p", "note", t.note));
+  sec.append(head);
+  for (const g of t.groups) {
+    const row = el("div", "role");
+    const h = el("h3", null, g.name + " "); h.append(el("i", null, `${g.slots.filter((s) => s.f).length}/${g.slots.length}`));
+    const frames = el("div", "frames");
+    for (const s of g.slots) {
+      if (s.f) { frames.append(frame(s, t.who, g.name)); continue; }
+      const fig = el("figure"), cap = el("figcaption");
+      cap.append(el("strong", null, s.slot), s.why || "");
+      fig.append(el("div", "gap", "Missing"), cap); frames.append(fig);
+    }
+    row.append(h, frames); sec.append(row);
+  }
+  main.append(sec);
+}
+
+for (const c of DATA.characters) {
+  link(c.name, c.assets.length, c.slug);
+
+  const sec = el("section", "who"); sec.id = c.slug;
+  const head = el("header");
+  head.append(el("h2", null, c.name));
+  const rows = c.rows || ROLES;
+  const parts = rows.map(([k, w]) => [w, c.assets.filter((x) => x.role === k).length]).filter(([, n]) => n).map(([w, n]) => `${w} ${n}`);
+  head.append(el("span", "edge", `${c.edge || "agency name " + (c.agency.join(", ") || "none")} · ${c.assets.length} pictures · ${parts.join(" · ")}`));
+  if (c.note) head.append(el("p", "note", c.note));
+  sec.append(head);
+
+  for (const [key, word] of rows) {
+    const list = c.assets.filter((x) => x.role === key);
+    if (!list.length) continue;
+    const row = el("div", "role");
+    const h = el("h3", null, word + " "); h.append(el("i", null, String(list.length)));
+    const frames = el("div", "frames");
+    for (const x of list) frames.append(frame(x, c.name, word));
+    row.append(h, frames); sec.append(row);
+  }
+  main.append(sec);
+}
+
+const open = document.getElementById("open"), big = document.getElementById("big"), what = document.getElementById("what"), orig = document.getElementById("orig");
+let at = -1, from = null;
+function show(i, opener) {
+  at = (i + flat.length) % flat.length; if (opener) from = opener;
+  const x = flat[at];
+  big.src = `b/${x.f}.jpg`; big.alt = `${x.who}, ${x.word.toLowerCase()}`;
+  what.textContent = "";
+  what.append(el("strong", null, `${x.who} · ${x.word}${x.slot ? " · " + x.slot : ""}`));
+  if (x.star) what.append(" ", el("b", null, "★ default"));
+  what.append(` · ${x.w}×${x.h}`);
+  const said = [x.label, x.name].filter(Boolean).filter((v, n, all) => all.indexOf(v) === n).join(" — ");
+  if (said) what.append(` · ${said}`);
+  what.append(` · ${x.url ? "added" : "file dated"} ${x.added}`);
+  if (x.path) what.append(` · ${x.path}`);
+  orig.hidden = !x.url;
+  if (x.url) orig.href = x.url;
+  paintBigKeep();
+  if (open.hidden) { open.hidden = false; document.getElementById("shut").focus(); }
+}
+function shut() { open.hidden = true; big.removeAttribute("src"); if (from) from.focus(); }
+document.getElementById("prev").addEventListener("click", () => show(at - 1));
+document.getElementById("next").addEventListener("click", () => show(at + 1));
+document.getElementById("shut").addEventListener("click", shut);
+document.getElementById("stage").addEventListener("click", shut);
+document.getElementById("keepbig").addEventListener("click", () => {
+  const x = flat[at]; if (x && x.pick) toggleKeep(x.pick, `${x.who} · ${x.slot || x.label || x.word}`);
+});
+
+// The store answers later than this script's first run, or never (signed out, or a viewer who was not granted it):
+// the page is complete without it and the Keep buttons only appear once it is there.
+(async () => {
+  if (!window.claude || typeof window.claude.use !== "function") return;
+  const store = await window.claude.use("db");
+  if (!store) return;
+  const user = await window.claude.use("user");
+  if (user && (await user.canEdit()) === false) return;   // keeping is the owner's and editors' (the rule on keeps/)
+  db = store;
+  const hint = document.getElementById("hint");
+  hint.hidden = false;
+  hint.textContent = "Tick Keep on the generated pictures you like, here or on the opened picture. Tell Claude when you are done and the rest come off the sheet.";
+  jump.append(tally); tally.hidden = false;
+  for (const list of Object.values(keepButtons)) for (const k of list) k.hidden = false;
+  const slow = setTimeout(() => { hint.textContent = "Your ticks cannot be reached yet; what you see may be out of date."; }, 10000);
+  db.collection("keeps").onSnapshot((snap) => {
+    if (!snap.metadata.fromCache) clearTimeout(slow);
+    kept.clear();
+    for (const d of snap.docs) kept.add(d.id);
+    paintKeeps();
+  }, () => {
+    clearTimeout(slow);
+    hint.textContent = "Keeping is not available in this view.";
+    for (const list of Object.values(keepButtons)) for (const k of list) k.hidden = true;
+    tally.hidden = true; db = null; paintBigKeep();
+  });
+})();
+document.addEventListener("keydown", (e) => {
+  if (open.hidden) return;
+  if (e.key === "Escape") shut();
+  else if (e.key === "ArrowLeft") show(at - 1);
+  else if (e.key === "ArrowRight") show(at + 1);
+});
+</script>

@@ -21,7 +21,8 @@
 //       workflow side by side); closed by default
 //   (o) OS1 (2026-10-19): "Open in the Studio" — the panel's row after Open workflow (its hint in the markup, hidden), the
 //       phone sheet's 48 px row after Download original; none without `studio`, none on Trending
-// then uploadFile without a DOM (the poster capture is skipped, the video URL comes back), and an inventory of every
+// then uploadFile without a DOM (the poster capture is skipped, the video URL comes back), UI1 (2026-11-11) uploadFile's
+// progress (with onProgress the PUT goes through a fake XMLHttpRequest; without it the fetch as before), and an inventory of every
 // <video> left in src/components/** against an explicit allowlist (players and stages only), plus no
 // preload="metadata" / preload="auto" outside it.        npm run media:ui-golden   (exit 0 = N/N OK)
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -328,6 +329,116 @@ check("probe: a blob: preview as it is", probeSrc(BLOB), BLOB);
     check("uploadFile (no DOM): presign + PUT only (no poster)", calls, ["POST /api/upload/presign", "PUT https://r2.example/put?sig=1"]);
   } finally {
     globalThis.fetch = realFetch;
+  }
+}
+
+// ── UI1 (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI1-foundation.md §4): uploadFile's progress. With
+// `onProgress` and an XMLHttpRequest the PUT goes through XHR (a fake one here): the same presign, the same URL, the same
+// Content-Type header, the same File body; the progress 0 → each new fraction → 1; a non-2xx retried once (the progress
+// starts again); a dropped connection in words. Without `onProgress`, or without XHR, the PUT is the fetch, as before. ─────
+{
+  type Plan = { status?: number; events: [number, number][]; drop?: boolean };
+  let plans: Plan[] = [];
+  const made: FakeXhr[] = [];
+  class FakeXhr {
+    method = "";
+    url = "";
+    headers: Record<string, string> = {};
+    body: unknown = null;
+    status = 0;
+    upload: { onprogress: ((e: { lengthComputable: boolean; loaded: number; total: number }) => void) | null } = { onprogress: null };
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onabort: (() => void) | null = null;
+    ontimeout: (() => void) | null = null;
+    constructor() {
+      made.push(this);
+    }
+    open(method: string, url: string) {
+      this.method = method;
+      this.url = url;
+    }
+    setRequestHeader(k: string, v: string) {
+      this.headers[k] = v;
+    }
+    send(body: unknown) {
+      this.body = body;
+      const plan = plans.shift() ?? { status: 500, events: [] };
+      queueMicrotask(() => {
+        for (const [loaded, total] of plan.events) this.upload.onprogress?.({ lengthComputable: true, loaded, total });
+        if (plan.drop) this.onerror?.();
+        else {
+          this.status = plan.status ?? 200;
+          this.onload?.();
+        }
+      });
+    }
+  }
+  const calls: string[] = [];
+  const presignBodies: unknown[] = [];
+  const realFetch = globalThis.fetch;
+  const g = globalThis as unknown as { XMLHttpRequest?: unknown };
+  const realXhr = g.XMLHttpRequest;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    calls.push(`${init?.method ?? "GET"} ${url}`);
+    if (url === "/api/upload/presign") {
+      presignBodies.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify({ uploadUrl: "https://r2.example/put?sig=2", publicUrl: `${S}/characters/${USER}/c1/refs/1-abc.png` }), { status: 200 });
+    }
+    return new Response(null, { status: 200 });
+  }) as typeof fetch;
+  const scope = { kind: "refs" as const, characterId: "c1" };
+  const png = () => new File([new Uint8Array(10)], "04.png", { type: "image/png" });
+  try {
+    g.XMLHttpRequest = FakeXhr;
+    plans = [{ status: 200, events: [[0, 10], [3, 10], [3, 10], [10, 10]] }];
+    const seen: number[] = [];
+    const file = png();
+    const got = await uploadFile(file, { scope, onProgress: (f) => seen.push(f) });
+    check("UI1 uploadFile + onProgress: the URL; the presign by fetch (the same body: name, type, size, scope), the PUT by XHR — never a fetch PUT", [
+      got, calls, presignBodies, made.length,
+    ], [`${S}/characters/${USER}/c1/refs/1-abc.png`, ["POST /api/upload/presign"], [{ filename: "04.png", type: "image/png", size: 10, scope }], 1]);
+    check("UI1 the XHR PUT: PUT to the presigned URL, the one Content-Type header, the File itself as the body", [made[0].method, made[0].url, made[0].headers, made[0].body === file], ["PUT", "https://r2.example/put?sig=2", { "Content-Type": "image/png" }, true]);
+    // UI1 REPIN (the review, 2026-11-11): every byte sent says 0.99, not 1 — was [0, 0.3, 1]
+    check("UI1 the progress: 0 when the PUT starts, each NEW fraction of the bytes (a repeat says nothing; all of them sent = 0.99), 1 on the 2xx", seen, [0, 0.3, 0.99, 1]);
+
+    calls.length = 0;
+    made.length = 0;
+    plans = [{ status: 403, events: [[5, 10]] }, { status: 200, events: [[4, 10]] }];
+    const again: number[] = [];
+    await uploadFile(png(), { scope, onProgress: (f) => again.push(f) });
+    check("UI1 a non-2xx PUT is retried once (a new presign, a new XHR); the progress starts again from 0; no 1 for the refused PUT", [calls, made.length, again], [["POST /api/upload/presign", "POST /api/upload/presign"], 2, [0, 0.5, 0, 0.4, 1]]);
+
+    // the review (2026-11-11): a browser fires the last upload event at loaded === total before the answer — a PUT refused
+    // AFTER its whole body went up (R2's 403 on a signature or a size) must still never say 1
+    made.length = 0;
+    plans = [{ status: 403, events: [[10, 10]] }, { status: 200, events: [[10, 10]] }];
+    const fullThenRefused: number[] = [];
+    await uploadFile(png(), { scope, onProgress: (f) => fullThenRefused.push(f) });
+    const firstPut = fullThenRefused.slice(0, fullThenRefused.indexOf(0, 1));
+    check("UI1 the whole body sent, then a 403: the refused PUT says 0.99 at most, never 1; the retry's 2xx says 1", [made.length, fullThenRefused, firstPut.includes(1), Math.max(...firstPut)], [2, [0, 0.99, 0, 0.99, 1], false, 0.99]);
+
+    plans = [{ status: 403, events: [] }, { status: 403, events: [] }];
+    const refused = await uploadFile(png(), { scope, onProgress: () => {} }).then(() => "resolved", (e: Error) => e.message);
+    plans = [{ drop: true, events: [[2, 10]] }, { drop: true, events: [] }];
+    const dropped = await uploadFile(png(), { scope, onProgress: () => {} }).then(() => "resolved", (e: Error) => e.message);
+    check("UI1 refused twice → \"upload failed (HTTP 403)\" (the fetch path's words); the connection dropped twice → \"the connection dropped\" (the toast: \"04.png: the connection dropped\")", [refused, dropped], ["upload failed (HTTP 403)", "the connection dropped"]);
+
+    calls.length = 0;
+    made.length = 0;
+    await uploadFile(png(), { scope });
+    check("UI1 no onProgress (an XMLHttpRequest there): the fetch PUT exactly as before, no XHR made", [calls, made.length], [["POST /api/upload/presign", "PUT https://r2.example/put?sig=2"], 0]);
+
+    g.XMLHttpRequest = undefined;
+    calls.length = 0;
+    const noXhr: number[] = [];
+    await uploadFile(png(), { scope, onProgress: (f) => noXhr.push(f) });
+    check("UI1 onProgress with no XMLHttpRequest (a server, a test): the fetch PUT, no progress heard", [calls, made.length, noXhr], [["POST /api/upload/presign", "PUT https://r2.example/put?sig=2"], 0, []]);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (realXhr === undefined) delete g.XMLHttpRequest;
+    else g.XMLHttpRequest = realXhr;
   }
 }
 

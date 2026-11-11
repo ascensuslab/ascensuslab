@@ -68,7 +68,9 @@ export type SearchKind = "run" | "output" | "review" | "character" | "workflow" 
 export type Lead =
   /** a still: its real shape (width ÷ height) — the phone draws it, the desktop keeps the 18 × 32 crop (the brief) */
   | { type: "still"; src: string | null; ar: number; failed: boolean }
-  | { type: "avatar"; src: string | null }
+  /** INT1 (CHANGES §8): `figure` = a character with no picture who has a figure (a woman — a man has none, DECISIONS 12): her
+   *  01 figure on --m-tile in its place; a profile or a man with none: the empty tile */
+  | { type: "avatar"; src: string | null; figure?: boolean }
   | { type: "icon"; icon: "workflow" | "model" | "tag" };
 /** a piece of a sub-line: the matched words of a note / prompt are `hit` */
 export type SubPart = { t: string; hit: boolean };

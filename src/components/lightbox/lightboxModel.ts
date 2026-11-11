@@ -8,6 +8,10 @@
 // swap picture carries its RAW decode (`raw` — the worker's raw_<k>.png beside output_<k>.png, both originals) and the LUT
 // strength it was graded with (`lut`); lbShownOf answers what the lightbox shows with the "Raw" toggle on or off (the raw
 // file, its name in the File row, the LUT row's words) — the brief: opus5-changes/2026-10-25-lut-toggle/BRIEF.md.
+// UI3 (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI3-lightbox.md; the handoff CHANGES.md §7): a character's
+// reference picture (one of her 18 slots, or an extra) carries `reference` (characters/slotLightbox.ts builds them); the
+// lightbox then opens on its no-background copy (refStageOf), Copy id copies the asset's uuid (copyValueOf), and the phone's
+// (i) sheet carries the picture's actions. Every other item has no `reference` and is drawn exactly as before.
 
 import { isOwnStorageUrl } from "@/lib/media";
 
@@ -89,7 +93,60 @@ export type LbItem = {
   /** PI1: a trending POST's picture (every slide of a carousel — a single photo too): the post's id, the picture's 0-based
    *  index (media[index]), the post's pictures. Save to… offers This picture · Whole post on it; Do manually opens it. */
   post?: { id: string; index: number; of: number };
+  /** UI3: a character's reference picture (her slot or her extra) — the reference mode (see LbReference); absent = any other
+   *  picture or video, drawn as before */
+  reference?: LbReference;
 };
+
+/** UI3: the phone (i) sheet's actions on a reference, each the page's handler bound to that picture; absent = not offered
+ *  (an extra has no Replace and no Move to Extras; a picture the page holds, none). Download original and Copy id are the
+ *  lightbox's own. */
+export type LbRefActions = {
+  /** Replace: the lightbox opens the picker for ONE picture in the tap (iOS) and hands over the file chosen — so the page's
+   *  handler touches no ref of its own while the set is built in render (react-hooks/refs; UI3 repair) */
+  replace?: (file: File) => void;
+  moveToExtras?: () => void;
+  remove?: () => void;
+};
+
+/** UI3 (CHANGES §7): what a reference adds to its item. `url` stays the ORIGINAL (Download original, Open original, the
+ *  Original view); the item's `id` is "{nn} · {name}" (an extra: its label), `name` the character's, `ratio` "" (so the meta
+ *  reads "{Character} · {i} / {total}"), `info` the rows Slot (an extra: Label) · Size · File · Added · Added by (team only). */
+export type LbReference = {
+  /** the no-background copy (a PNG on our storage): the stage opens on it, standing on the floor on --m-tile, and the top
+   *  bar offers No background · Original; Download no background saves it. null = no copy yet: the original, no switch. */
+  cut: string | null;
+  /** what Copy id copies: the asset's uuid (DECISIONS 9 — the top bar's "{nn} · {name}" is not an id) */
+  copyId: string;
+  /** the Details panel's current row: "{Character} · {nn}" over "{name}" (an extra: "{Character} · Extras" over its label) */
+  card: { a: string; b: string };
+  /** an extra (her Extras row, not a slot): its strip thumb on --m-sel */
+  extra?: boolean;
+  /** the phone (i) sheet's actions (the page's) */
+  actions?: LbRefActions;
+};
+
+/** UI3: what a reference's stage shows — its no-background copy (`cut` true: on --m-tile, standing on the floor) until
+ *  Original is asked for, then the original file (contained on #000, as every picture); `canSwitch` = it has a copy, so the
+ *  switch No background · Original is drawn. Not a reference, or no copy → the item's own file and no switch. */
+export function refStageOf(item: Pick<LbItem, "url" | "reference">, original: boolean): { url: string; cut: boolean; canSwitch: boolean } {
+  const cut = item.reference?.cut || null;
+  if (!cut) return { url: item.url, cut: false, canSwitch: false };
+  return original ? { url: item.url, cut: false, canSwitch: true } : { url: cut, cut: true, canSwitch: true };
+}
+
+/** UI3: what Copy id copies — a reference's asset uuid, else the item's id (every other page, as before) */
+export const copyValueOf = (item: Pick<LbItem, "id" | "reference">): string => item.reference?.copyId || item.id;
+
+/** UI3 (every page): Tab inside the dialog — `stops` = its Tab stops, `at` = the focused one's index among them (−1: the
+ *  dialog itself, or anything outside it). → the index of the stop to focus when Tab would leave the dialog (Tab on the last
+ *  or from outside → the first; Shift+Tab on the first, the dialog or outside → the last), −1 = the dialog itself (it has
+ *  no stop), null = the browser's own step (inside, not at an end). */
+export function tabWrapOf(stops: number, at: number, shift: boolean): number | null {
+  if (stops <= 0) return -1;
+  if (shift) return at <= 0 ? stops - 1 : null;
+  return at < 0 || at >= stops - 1 ? 0 : null;
+}
 
 /** The phone Trending caption (phone CHANGES §6): line 1 = the platform logo (role img, its name), the handle 15/600,
  *  a spacer, "{views} views" (13 --m-mute, tabular — only when known); line 2 = our character's avatar (16 × 16,

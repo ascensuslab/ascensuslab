@@ -42,17 +42,28 @@
 //   picture · Whole post; its Do manually opens the Studio on that picture.
 //   WD1 (2026-11-06 — docs/TEAM.md "Who did it"): the feed variant's sheet draws an item's who-did-it rows (LbRow.who — "By" on
 //   an output, "Added by" on her reference; team mode only) as lines under the facts: "By daniel · 5 Nov".
+//   UI3 (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI3-lightbox.md; the handoff CHANGES.md §7 "390", drawn
+//   18, 19, 14): a character's reference (LbItem.reference). The top bar as it is (Close · "{nn} · {name}" · "{i} / {total}" ·
+//   (i)); the switch `No background` · `Original` centred in its own row under it (with a copy — Lightbox.tsx owns the state);
+//   the picture in a box at its shape — the no-background copy standing on the floor on --m-tile, or the original contained
+//   on #000; the strip's thumbs whole on the floor. (i) opens the sheet: the Info rows (32 high, 14 px), a separator, then
+//   `Replace` · `Move to Extras` (a slot's) · `Download original` · `Copy id` (the asset's uuid; "Copied" 1.4 s) ·
+//   `Remove picture` (red) — 44 px rows; Replace, Move to Extras and Remove call the item's own handlers (the page's), each
+//   closing the sheet first (Replace opens the picker for one picture in the same tap and hands over the file chosen; a
+//   picture the page holds offers none of the three). The phone's editing goes through here (DECISIONS 8).
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { followVolume } from "@/lib/ui/volume";
 import VideoStill from "@/components/ui/VideoStill";
 import ActionBar from "@/components/shell/ActionBar";
 import ComparePair from "@/components/lightbox/ComparePair";
+import RefSwitch from "@/components/lightbox/RefSwitch";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
-import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, fileMetaOf, lbShownOf, whoRowsOf, type LbDownload, type LbItem, type LbPick, type LbVariant } from "@/components/lightbox/lightboxModel";
+import { SLOT_COPY } from "@/components/characters/slotsModel";
+import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, copyValueOf, fileMetaOf, lbShownOf, refStageOf, whoRowsOf, type LbDownload, type LbItem, type LbPick, type LbVariant } from "@/components/lightbox/lightboxModel";
 import { CopyButton, MakingCaption, MakingFor, MakingSheet, type Making } from "@/components/trending/copy/TrendingMaking";
 import { DoManuallyPhone, SlidersGlyph, manualTargetOf } from "@/components/trending/copy/DoManually";
 import { OPEN_COPY } from "@/components/studio/fromRow";
@@ -133,7 +144,18 @@ function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
   );
 }
 
-export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, raw = false, onRaw, startAt = 0, pick, making, sheet = false, onSheet, saved, saveCharacter = null }: {
+/** UI3: a reference's picture in a box at its shape (as large as the media area allows — container units): its
+ *  no-background copy standing on the floor on --m-tile, or the original contained on #000 */
+function RefStage({ item, url, cut }: { item: LbItem; url: string; cut: boolean }) {
+  return (
+    <div className={`plb-box${cut ? " cut" : ""}`} style={{ "--ar": String(item.ar > 0 ? item.ar : 3 / 4) } as CSSProperties}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt={item.id} className="plb-img" draggable={false} />
+    </div>
+  );
+}
+
+export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, raw = false, onRaw, startAt = 0, pick, making, sheet = false, onSheet, saved, saveCharacter = null, original = false, onOriginal, rootRef }: {
   items: readonly LbItem[];
   index: number;
   onOpen: (key: string | null) => void;
@@ -163,12 +185,21 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   saved?: LbSaved;
   /** the For character a save carries */
   saveCharacter?: string | null;
+  /** UI3: a reference shows its Original (Lightbox.tsx owns it — kept across items, off on a fresh open) */
+  original?: boolean;
+  /** UI3: the switch No background · Original; absent = no switch */
+  onOriginal?: (original: boolean) => void;
+  /** UI3: the dialog's root, for Lightbox.tsx's focus (into the dialog on open, Tab kept inside) */
+  rootRef?: (el: HTMLElement | null) => void;
 }) {
   const item = items[index];
-  const [info, setInfo] = useState(infoOpen);
+  // the details sheet; UI3: a reference's is its own (the Info rows and the actions), so `info` is every other item's
+  const [infoOn, setInfo] = useState(infoOpen);
   const [copied, setCopied] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const strip = useRef<HTMLDivElement | null>(null);
+  // UI3: a reference's Replace — the picker for one picture (outside the sheet, so it outlives the sheet's close)
+  const replaceInput = useRef<HTMLInputElement | null>(null);
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
   }, []);
@@ -177,9 +208,13 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
     strip.current?.querySelector(".plb-th.on")?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [index]);
   if (!item) return null;
+  const rf = item.reference ?? null;
+  const info = infoOn && !rf;
+  const stage = refStageOf(item, original);
   const copy = () => {
     try {
-      void navigator.clipboard?.writeText(item.id).catch(() => {});
+      // UI3: a reference's asset uuid; every other item its id, as before
+      void navigator.clipboard?.writeText(copyValueOf(item)).catch(() => {});
     } catch {
       // no clipboard: the word still confirms
     }
@@ -191,6 +226,19 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   // LT1: what the media and Download show (the raw file while Raw is on)
   const view = onRaw ? lbShownOf(item, raw) : item;
   const download = () => void (onDownload ? onDownload(view) : downloadUrl(view.url));
+  // UI3: a reference sheet's action — the sheet closes, then the page's handler runs (in the same tap: a picker may open)
+  const act = (run: () => void) => () => {
+    setInfo(false);
+    run();
+  };
+  // UI3 Replace: the sheet closes and the picker opens in the same tap; the file chosen goes to the page's handler
+  const replacePick = () => {
+    setInfo(false);
+    const el = replaceInput.current;
+    if (!el) return;
+    el.value = "";
+    el.click();
+  };
   const source = onCompare && !trend && !pick ? compareSourceOf(item) : null;
   const picked = !!pick && pick.picked(item.key);
   const cmp = compare && !!source;
@@ -202,7 +250,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   const fsaved = variant === "feed" && saved && item.url && isUuid(rowKey) ? saved : null;
   const fsave = fsaved ? rowKey.toLowerCase() : null;
   return (
-    <section className="plb-root" role="dialog" aria-modal="true" aria-label={item.id} data-lightbox data-phone>
+    <section ref={rootRef} className="plb-root" role="dialog" aria-modal="true" aria-label={item.id} tabIndex={-1} data-lightbox data-phone>
       <span className="plb-ground" aria-hidden="true" />
       <div className="plb-top">
         <button type="button" className="plb-44" aria-label={LB_COPY.close} onClick={() => onOpen(null)}>
@@ -224,15 +272,23 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           </button>
         )}
         {/* the action bar (an item with an original — U9) carries Details itself; the strip's ⓘ would be the same control twice */}
-        {!source && !pick && <button type="button" className={`plb-44${info ? " on" : ""}`} aria-label={LB_COPY.details} aria-pressed={info} onClick={() => setInfo((o) => !o)}>
+        {!source && !pick && <button type="button" className={`plb-44${infoOn ? " on" : ""}`} aria-label={LB_COPY.details} aria-pressed={infoOn} onClick={() => setInfo((o) => !o)}>
           <span className="v">
             <Svg size={19} d={I_INFO} />
           </span>
         </button>}
       </div>
-      <div className="plb-media">
+      {/* UI3: a reference with a copy — the switch centred under the top bar */}
+      {stage.canSwitch && onOriginal && (
+        <div className="plb-segrow">
+          <RefSwitch original={!stage.cut} onOriginal={onOriginal} />
+        </div>
+      )}
+      <div className={`plb-media${rf ? " ref" : ""}`}>
         {cmp && source ? (
           <ComparePair key={item.key} item={view} source={source} phone maxH={PHONE_CMP_MAX} startAt={startAt} />
+        ) : rf ? (
+          <RefStage key={item.key} item={item} url={stage.url} cut={stage.cut} />
         ) : (
           <Stage key={item.key} item={view} startAt={startAt} />
         )}
@@ -264,7 +320,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             <button
               type="button"
               key={x.key}
-              className={`plb-th${k === index ? " on" : ""}${pick?.picked(x.key) ? " picked" : ""}`}
+              className={`plb-th${k === index ? " on" : ""}${pick?.picked(x.key) ? " picked" : ""}${x.reference ? (x.reference.extra ? " ref x" : " ref") : ""}`}
               style={{ aspectRatio: (x.ar > 0 ? x.ar : 9 / 16).toFixed(4) }}
               aria-label={LB_COPY.openItem(x.id)}
               aria-current={k === index || undefined}
@@ -438,6 +494,57 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
                 </Link>
               ))}
           </div>
+        </div>
+      )}
+      {/* UI3: a reference's Replace picker — mounted while the picture offers Replace, sheet open or not */}
+      {rf?.actions?.replace && (
+        <input
+          ref={replaceInput}
+          type="file"
+          accept="image/*"
+          hidden
+          data-ref-replace-input=""
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) rf.actions?.replace?.(file);
+          }}
+        />
+      )}
+      {/* UI3: a reference's sheet — the Info rows, then the picture's actions (the page's handlers; the sheet closes first) */}
+      {infoOn && rf && (
+        <div className="plb-sheet ref" aria-label={LB_COPY.details} data-ref-sheet="">
+          <span className="grab" aria-hidden="true" />
+          <div className="rows">
+            {item.info.map((r) => (
+              <div className="kv" key={r.label} {...(r.who ? { "data-who": "" } : {})}>
+                <span className="l">{r.label}</span>
+                <span className="v">{r.value}</span>
+              </div>
+            ))}
+          </div>
+          <span className="sep" aria-hidden="true" />
+          {rf.actions?.replace && (
+            <button type="button" className="act" data-act="replace" onClick={replacePick}>
+              {SLOT_COPY.replace}
+            </button>
+          )}
+          {rf.actions?.moveToExtras && (
+            <button type="button" className="act" data-act="move" onClick={act(rf.actions.moveToExtras)}>
+              {SLOT_COPY.moveToExtras}
+            </button>
+          )}
+          <button type="button" className="act" data-act="download" onClick={download}>
+            {SLOT_COPY.downloadOriginal}
+          </button>
+          <button type="button" className="act" data-act="copy" onClick={copy} data-copy>
+            {copied === item.key ? LB_COPY.copied : SLOT_COPY.copyId}
+          </button>
+          {rf.actions?.remove && (
+            <button type="button" className="act bad" data-act="remove" onClick={act(rf.actions.remove)}>
+              {SLOT_COPY.removePicture}
+            </button>
+          )}
         </div>
       )}
     </section>

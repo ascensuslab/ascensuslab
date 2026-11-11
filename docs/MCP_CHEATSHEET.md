@@ -40,7 +40,7 @@ The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs
 - `wait_for_run` — starts a waiting paid step, waits ≤ 50 s, answers like get_run.
 - `reconcile` — asks the providers for news on running jobs.
 - `list_carousels` · `get_carousel` · `get_carousel_batch` — carousels, one carousel, one carousels batch.
-- `list_characters` — the characters with every picture version, defaults, notes.
+- `list_characters` — the characters with every picture version, defaults, notes; each picture's `slot` (1–18) and `nobg_url` (SL1).
 - `list_wardrobe` — the Library: outfits, backgrounds, props, folders, tags, labels.
 - `list_models` · `model_info` — the model catalog; one model's inputs and prices.
 - `list_workflows` · `get_workflow` · `list_presets` — the workflows, one definition whole, saved presets.
@@ -52,7 +52,7 @@ The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs
 - `presign_upload` — Claude Code only: a URL to PUT a local file to our storage.
 - `mark_done` · `unmark_done` · `mark_trending` — done marks per character / at the agency.
 - `character_create` · `character_update` · `character_delete` — characters.
-- `character_asset_add` · `character_asset_update` · `character_asset_delete` — a character's pictures by kind: face / body / expressions (versions, one ★ each) and **extra** (EX1, 2026-10-25: any other picture of hers — a full sheet, an angle, a tattoo; `label` REQUIRED, never the ★; AR1's solo / full sheets are extras "Solo sheet" / "Full sheet" since phase-bp). Refused in words: an extra without a label ("An extra needs a label."), `make_default` / `is_default` on an extra, an extra's label cleared; before phase-bp is applied the add answers "the extras migration is not applied yet".
+- `character_asset_add` · `character_asset_update` · `character_asset_delete` — a character's pictures by kind: face / body / expressions (versions, one ★ each) and **extra** (EX1, 2026-10-25: any other picture of hers — a full sheet, an angle, a tattoo; `label` REQUIRED, never the ★; AR1's solo / full sheets are extras "Solo sheet" / "Full sheet" since phase-bp). Refused in words: an extra without a label ("An extra needs a label."), `make_default` / `is_default` on an extra, an extra's label cleared; before phase-bp is applied the add answers "the extras migration is not applied yet". **Slots** (SL1, 2026-11-11): her 18 reference slots (01 Face front … 18 Looking up and away; 01 = the face ★, 08 = the body ★, the rest extras named by the slot) — `character_asset_add` `slot` (role then optional), `replace`, `nobg_url` (her folder only, a PNG — its file is read); a filled slot → extras as "{name} 2"; `character_asset_update` `slot` (a filled one swaps) / `slot: null` (Move to Extras), alone; a slot's ★ / use / label are fixed; deleting a slotted picture promotes nothing; before phase-cf: "the slots migration is not applied yet (…)".
 - `save_to_wardrobe` — one of your pictures into the Library.
 - `wardrobe_update` · `wardrobe_move` · `wardrobe_rename_folder` · `wardrobe_delete` — the Library's items and folders.
 - `wardrobe_label` · `wardrobe_label_many` — labels and tags.

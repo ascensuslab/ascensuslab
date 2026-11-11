@@ -42,7 +42,6 @@
   font-family:var(--font-ui);font-size:13px}
 :where(.ch-dlg) button{font:inherit;color:inherit}
 .ch-dlg .t{font-size:15px;font-weight:600}
-.ch-dlg .s{font-size:12.5px;color:var(--m-mute)}
 .ch-dlg .bad{font-size:12.5px;color:var(--m-red)}
 .ch-dlg .row{display:flex;justify-content:flex-end;gap:8px}
 .ch-btn{height:30px;padding:0 12px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;font-weight:500;cursor:pointer}
@@ -62,7 +61,7 @@
 .ch-crumb a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .ch-who{display:flex;align-items:center;gap:14px}
 .ch-who .av{width:44px;height:44px;flex:none;border-radius:6px;overflow:hidden;background:var(--m-tile)}
-.ch-who .av img{width:100%;height:100%;object-fit:cover;display:block}
+.ch-who .av img{width:100%;height:100%;object-fit:cover;object-position:50% 30%;display:block}
 .ch-who .col{display:flex;flex-direction:column;gap:5px;min-width:0}
 .ch-who .nameline{position:relative;display:flex;align-items:center;gap:4px}
 .ch-who .name{font-size:20px;font-weight:600;letter-spacing:-0.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -74,7 +73,7 @@
 .ch-swpop .row:hover{background:var(--m-glass-2)}
 .ch-swpop .row.on{background:var(--m-sel)}
 .ch-swpop .av{width:26px;height:26px;flex:none;border-radius:4px;overflow:hidden;background:var(--m-tile)}
-.ch-swpop .av img{width:100%;height:100%;object-fit:cover;display:block}
+.ch-swpop .av img{width:100%;height:100%;object-fit:cover;object-position:50% 30%;display:block}
 .ch-swpop .n{flex:1;min-width:0;font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ch-swpop .row.on .n{font-weight:600}
 .ch-swpop .k{font-size:12px;color:var(--m-mute)}
@@ -125,11 +124,6 @@
 /* V1: the Body group — the four size selects two by two; off (dimmed) while Picture only */
 .ch-set .quad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
 .ch-set .sub.off{opacity:.45}
-.ch-set .thumbrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.ch-set .thumb{width:48px;height:48px;flex:none;border-radius:6px;overflow:hidden;background:var(--m-tile);cursor:pointer;display:flex;align-items:center;justify-content:center}
-.ch-set .thumb img{width:100%;height:100%;object-fit:cover}
-.ch-set .thumb img.up{opacity:.5}
-.ch-set .thumbrow .hint{flex:1;min-width:0}
 .ch-set .outfit{display:flex;align-items:center;gap:6px}
 .ch-set .opick{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:5px;border:0;border-radius:6px;background:var(--m-glass-2);
   box-shadow:inset 0 0 0 1px var(--m-edge-2);text-align:left;cursor:pointer}
@@ -360,4 +354,266 @@ button.pic{cursor:pointer}
   .ch-xlbl{font-size:16px;height:30px}
   .ch-xlbl.t{font-size:12px}
   .ch-xbtn{height:32px;font-size:13px}
+}
+
+/* ── UI1 (2026-11-11): the reference slots' sheet — direction D · Sheet (design/2026-11-11-reference-slots-brief/handoff/
+   reference-slots-round-1: CHANGES.md wins over design/slots-r5.css where they disagree; DECISIONS.md: nothing is "held").
+   ADDITIVE: no rule above changes, nothing here matches today's markup; the References rewrite draws it from slotsModel.ts.
+   The tokens --slot-hair · --slot-skin · --slot-blur · --slot-edge · --floor live in hairline.css (light = glass, dark = ink).
+   Popovers keep the app's .hl-pop (the slot menu is .ch-tmenu.is-slot; the drop card is .dm + .hl-pop). Glass order:
+   -webkit-backdrop-filter BEFORE backdrop-filter. Class map: .sech → .ch-slots .ch-sech · .seg → .ch-viewseg · .qbtn →
+   .ch-upload · .dwrap → .ch-sheetwrap · .dstage → .ch-stage · .dsheet → .ch-sheet · .drow / .dfam / .dpos → .ch-srow /
+   .ch-sfam / .ch-spos · .dpgrid → .ch-sgrid · .slot → .ch-slot · .d-head … → .sz-head … · .fig + .fNN → .ch-fig.fNN ·
+   .dno → .ch-dno · .needs → .ch-needs · .tgrid / .tcard → .ch-tgrid / .ch-tcard · .dropov → .ch-dropov · .xref → .ch-xref ── */
+
+/* the section (a drop zone: the overlay is absolute in it) and its head row: References · {n} of 18 · Pictures | Templates
+   · Upload (baseline, gap 10, min-height 28); .tt holds the title and the count (a row at 1440, a column on the phone) */
+.ch-sec.ch-slots{position:relative}
+.ch-slots .ch-sech{min-height:28px}
+.ch-slots .ch-sech .tt{display:contents}
+.ch-slotsbody{display:flex;flex-direction:column;gap:32px}
+/* Pictures | Templates (role=radiogroup, aria-label Show): 2 px on --m-sel, radius 6; 24 high, 12.5 / 500 --m-mute; on
+   --m-glass-3, ink, 600 + the small shadow */
+.ch-viewseg{display:flex;align-self:center;flex:0 0 auto;padding:2px;border-radius:6px;background:var(--m-sel)}
+.ch-viewseg button{height:24px;min-width:44px;padding:0 10px;border:0;border-radius:4px;background:none;color:var(--m-mute);font-size:12.5px;font-weight:500;
+  white-space:nowrap;cursor:pointer}
+.ch-viewseg button:hover{color:var(--m-ink)}
+.ch-viewseg button[aria-checked="true"]{background:var(--m-glass-3);color:var(--m-ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.ch-viewseg button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2),inset 0 0 0 1.5px var(--m-ink)}
+/* the quiet Upload (the upload mark 14 + Upload; .ch-libadd's look) */
+.ch-upload{display:inline-flex;align-items:center;align-self:center;gap:6px;flex:0 0 auto;box-sizing:border-box;height:28px;padding:0 10px;border:0;border-radius:6px;
+  background:none;box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink);font-size:12.5px;font-weight:500;white-space:nowrap;cursor:pointer}
+.ch-upload:hover{background:var(--m-glass-2)}
+.ch-upload svg{flex:0 0 auto}
+
+/* her turn beside the sheet (gap 16), Extras 32 below */
+.ch-sheetwrap{display:flex;align-items:stretch;gap:16px}
+
+/* the sheet: --m-tile on the 1 px --m-edge hairline, radius 3, padding 22 24 16, rows 22 apart; families 24 apart, tiles 10
+   apart, bottoms aligned; the floor row's line (--m-edge-2) 18 above the row's bottom; each number 5 under its tile */
+.ch-sheet{position:relative;flex:1 1 auto;min-width:0;box-sizing:border-box;display:flex;flex-direction:column;gap:22px;padding:22px 24px 16px;border-radius:3px;
+  background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.ch-srow{position:relative;display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
+.ch-srow.floor::after{content:"";position:absolute;left:0;right:0;bottom:18px;height:1px;background:var(--m-edge-2);pointer-events:none}
+.ch-sfam{display:flex;align-items:flex-end;gap:10px}
+.ch-spos{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px}
+
+/* a slot: one tile (radius 2) and its full-size invisible button (.hit); the sizes */
+.ch-slot{position:relative;flex:0 0 auto;box-sizing:border-box;border-radius:2px;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge);overflow:hidden}
+.ch-slot.sz-head{width:87px;height:116px}
+.ch-slot.sz-bust{width:187px;height:250px}
+.ch-slot.sz-half{width:150px;height:250px}
+.ch-slot.sz-full{width:92px;height:250px}
+.ch-slot .hit{position:absolute;inset:0;z-index:2;display:block;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:inherit;background:none;cursor:pointer}
+.ch-slot .hit:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--m-ink)}
+/* filled: her whole no-background copy, never cropped, standing on the tile floor */
+.ch-slot .pic{position:absolute;left:0;right:0;bottom:0;top:8%;display:block;width:100%;height:92%;object-fit:contain;object-position:50% 100%;pointer-events:none}
+.ch-slot .pic.full{top:0;height:100%}
+/* the outline inside the tile: dashed --m-faint on an empty one's hover; solid for a file over it / a failed upload */
+.ch-slot::after{content:"";position:absolute;inset:0;z-index:1;box-sizing:border-box;border:1px dashed var(--m-faint);border-radius:inherit;opacity:0;pointer-events:none}
+.ch-slot:hover{box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.ch-slot.empty:hover{background:var(--m-glass-2)}
+.ch-slot.empty:hover::after{opacity:1}
+/* on the sheet the tiles are the sheet's: no own tile; hover — filled --m-glass + the --m-edge-2 hairline, empty --m-glass-2 */
+.ch-sheet .ch-slot{background:none;box-shadow:none}
+.ch-sheet .ch-slot:hover{background:var(--m-glass);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.ch-sheet .ch-slot.empty:hover{background:var(--m-glass-2)}
+/* the add mark (an empty slot, always at 1440): top right 5 / 5, 24 × 24, radius 5, a dashed 1 px --m-edge-2 outline, a 12 px + */
+.ch-slot .add{position:absolute;top:5px;right:5px;z-index:3;display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:24px;height:24px;
+  border-radius:5px;outline:1px dashed var(--m-edge-2);outline-offset:-1px;color:var(--m-ink);pointer-events:none}
+/* Options (a filled slot, 1440): 24 × 24 at top right, radius 5, --m-panel, blur 10, the hairline; on hover and on keyboard
+   focus; solid (--m-btn) while its menu is open */
+.ch-slot .opt{position:absolute;top:5px;right:5px;z-index:3;display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:24px;height:24px;
+  padding:0;border:0;border-radius:5px;background:var(--m-panel);box-shadow:inset 0 0 0 1px var(--m-edge-2);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  color:var(--m-ink);opacity:0;cursor:pointer}
+.ch-slot:hover .opt,.ch-slot .opt:focus-visible,.ch-slot .hit:focus-visible~.opt{opacity:1}
+/* the number under the tile (mono 10.5 / 13, --m-mute, tabular) and an expression's 10 px stroke mark after it */
+.ch-dno{display:flex;align-items:center;gap:3px;height:13px;color:var(--m-mute);font-family:var(--font-num);font-size:10.5px;line-height:13px;font-variant-numeric:tabular-nums}
+.ch-dno svg{flex:0 0 auto;width:10px;height:10px}
+/* the 2 px bar on the tile floor (track --m-sel, fill --m-ink, width = progress) */
+.ch-slot .bar{position:absolute;left:0;right:0;bottom:0;z-index:4;height:2px;background:var(--m-sel)}
+.ch-slot .bar i{display:block;height:100%;background:var(--m-ink)}
+/* the states (CHANGES §2 — "held" is not built): its actions open · a file over it · uploading / being replaced (the new
+   picture at 50 %, the bar, no add, no Options) · failed (the figure again, the red outline, add and number) */
+.ch-slot.is-menu{box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.ch-slot.is-menu .opt{opacity:1;background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
+.ch-slot.is-over{background:var(--m-glass-2)}
+.ch-slot.is-over::after{opacity:1;border:1.5px solid var(--m-ink)}
+.ch-slot.is-over .add{outline:0;background:var(--m-btn);color:var(--m-on-btn)}
+.ch-slot .pic.up{opacity:.5}
+.ch-slot.is-up .add,.ch-slot.is-up .opt{display:none}
+.ch-slot.is-up .hit{cursor:default}
+.ch-slot.empty.is-up::after{opacity:0}
+.ch-slot.is-fail::after{opacity:1;border:1.5px solid var(--m-red)}
+.ch-slot.is-fail .add{color:var(--m-red);outline-color:var(--m-red)}
+.ch-dno.fail{color:var(--m-red)}
+
+/* the figure in an empty slot: two masks cut to their bounding box — <i> her whole shape (--slot-hair, with the light-mode
+   blur), <b> her skin (--slot-skin) — top 8 %, bottom-aligned, contained; the edge drop-shadows on the pair. 03 is 02
+   mirrored, 09 is 10, 14–18 use 01 (slotsModel.slotFigure); a man has none */
+.ch-fig{position:absolute;left:0;right:0;bottom:0;top:8%;display:block;filter:var(--slot-edge);pointer-events:none}
+.ch-fig i,.ch-fig b{position:absolute;inset:0;display:block;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:50% 100%;mask-position:50% 100%;
+  -webkit-mask-size:contain;mask-size:contain}
+.ch-fig i{background:var(--slot-hair);-webkit-backdrop-filter:var(--slot-blur);backdrop-filter:var(--slot-blur)}
+.ch-fig b{background:var(--slot-skin)}
+.ch-fig.mir{transform:scaleX(-1)}
+.ch-fig.f01 i{-webkit-mask-image:url(/figures/01-shape.webp);mask-image:url(/figures/01-shape.webp)}
+.ch-fig.f01 b{-webkit-mask-image:url(/figures/01-tone.webp);mask-image:url(/figures/01-tone.webp)}
+.ch-fig.f02 i{-webkit-mask-image:url(/figures/02-shape.webp);mask-image:url(/figures/02-shape.webp)}
+.ch-fig.f02 b{-webkit-mask-image:url(/figures/02-tone.webp);mask-image:url(/figures/02-tone.webp)}
+.ch-fig.f04 i{-webkit-mask-image:url(/figures/04-shape.webp);mask-image:url(/figures/04-shape.webp)}
+.ch-fig.f04 b{-webkit-mask-image:url(/figures/04-tone.webp);mask-image:url(/figures/04-tone.webp)}
+.ch-fig.f05 i{-webkit-mask-image:url(/figures/05-shape.webp);mask-image:url(/figures/05-shape.webp)}
+.ch-fig.f05 b{-webkit-mask-image:url(/figures/05-tone.webp);mask-image:url(/figures/05-tone.webp)}
+.ch-fig.f06 i{-webkit-mask-image:url(/figures/06-shape.webp);mask-image:url(/figures/06-shape.webp)}
+.ch-fig.f06 b{-webkit-mask-image:url(/figures/06-tone.webp);mask-image:url(/figures/06-tone.webp)}
+.ch-fig.f07 i{-webkit-mask-image:url(/figures/07-shape.webp);mask-image:url(/figures/07-shape.webp)}
+.ch-fig.f07 b{-webkit-mask-image:url(/figures/07-tone.webp);mask-image:url(/figures/07-tone.webp)}
+.ch-fig.f08 i{-webkit-mask-image:url(/figures/08-shape.webp);mask-image:url(/figures/08-shape.webp)}
+.ch-fig.f08 b{-webkit-mask-image:url(/figures/08-tone.webp);mask-image:url(/figures/08-tone.webp)}
+.ch-fig.f10 i{-webkit-mask-image:url(/figures/10-shape.webp);mask-image:url(/figures/10-shape.webp)}
+.ch-fig.f10 b{-webkit-mask-image:url(/figures/10-tone.webp);mask-image:url(/figures/10-tone.webp)}
+.ch-fig.f11 i{-webkit-mask-image:url(/figures/11-shape.webp);mask-image:url(/figures/11-shape.webp)}
+.ch-fig.f11 b{-webkit-mask-image:url(/figures/11-tone.webp);mask-image:url(/figures/11-tone.webp)}
+.ch-fig.f12 i{-webkit-mask-image:url(/figures/12-shape.webp);mask-image:url(/figures/12-shape.webp)}
+.ch-fig.f12 b{-webkit-mask-image:url(/figures/12-tone.webp);mask-image:url(/figures/12-tone.webp)}
+.ch-fig.f13 i{-webkit-mask-image:url(/figures/13-shape.webp);mask-image:url(/figures/13-shape.webp)}
+.ch-fig.f13 b{-webkit-mask-image:url(/figures/13-tone.webp);mask-image:url(/figures/13-tone.webp)}
+/* the 01 figure in place of a picture: her avatar with no 01 (top 14 %), a card with no 01 (top 10 %, CHANGES §9) */
+.ch-avf{position:relative;display:block;width:100%;height:100%}
+.ch-avf .ch-fig{top:14%}
+.ch-card .ch-avf .ch-fig{top:10%}
+
+/* her turn (CHANGES §6): the stage 300 × at least 472 on --m-tile + the hairline; the frames (or the 08 figure) stand in
+   the box above the floor; a dashed --m-faint ring on her floor with the 7 px dot (at 45 % behind her); Play 36 × 36 top
+   right; the five chips 01 08 09 10 11 at the bottom without a turn (filled on --m-sel, missing dashed in ink); dragged:
+   grabbing, the ring solid --m-mute, Play hidden */
+.ch-stage{position:relative;flex:0 0 auto;box-sizing:border-box;width:300px;min-height:472px;border-radius:3px;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge);
+  overflow:hidden;-webkit-user-select:none;user-select:none}
+.ch-stage .tfw,.ch-stage .sfig{position:absolute;left:0;right:0;top:4%;bottom:40px}
+.ch-stage .tfw{z-index:1}
+.ch-stage .tf{position:absolute;left:0;right:0;bottom:0;top:0;display:block;width:100%;height:100%;object-fit:contain;object-position:50% 100%;opacity:0;pointer-events:none}
+.ch-stage .tf.on{opacity:1}
+.ch-stage .sfig .ch-fig{top:0}
+.ch-stage .floor{position:absolute;left:36%;right:36%;bottom:33px;height:14px;border-radius:50%;background:radial-gradient(closest-side,var(--floor),transparent);pointer-events:none}
+.ch-stage .ring{position:absolute;left:16%;right:16%;bottom:26px;height:28px;box-sizing:border-box;border:1px dashed var(--m-faint);border-radius:50%;pointer-events:none}
+.ch-stage .dot{position:absolute;z-index:3;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:var(--m-ink);box-shadow:0 0 0 2px var(--m-panel)}
+.ch-stage .dot.back{z-index:0;opacity:.45}
+.ch-stage .hit{position:absolute;inset:0;z-index:2;width:100%;height:100%;margin:0;padding:0;border:0;background:none}
+.ch-stage .hit:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--m-ink)}
+.ch-stage .hit.drag{cursor:ew-resize;touch-action:none}
+.ch-stage .play{position:absolute;top:8px;right:8px;z-index:4;display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:36px;height:36px;padding:0;border:0;
+  border-radius:6px;background:var(--m-panel);box-shadow:inset 0 0 0 1px var(--m-edge-2);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:var(--m-ink);
+  opacity:.92;cursor:pointer}
+.ch-stage .play:hover{opacity:1;background:var(--m-glass-3)}
+.ch-stage.is-drag .hit.drag{cursor:grabbing}
+.ch-stage.is-drag .ring{border-style:solid;border-color:var(--m-mute)}
+.ch-stage.is-drag .play{opacity:0}
+.ch-needs{position:absolute;left:8px;right:8px;bottom:10px;z-index:1;display:flex;flex-wrap:wrap;justify-content:center;gap:4px;pointer-events:none}
+.ch-needs .n{box-sizing:border-box;height:18px;padding:0 5px;border-radius:3px;background:var(--m-sel);color:var(--m-mute);font-family:var(--font-num);font-size:10.5px;
+  line-height:18px;font-variant-numeric:tabular-nums}
+.ch-needs .n.miss{border:1px dashed var(--m-faint);background:none;color:var(--m-ink);line-height:16px}
+
+/* several files over References (CHANGES §5): a 1 px dashed --m-faint outline on --m-glass, 4 / 10 / 8 inside the section;
+   the card (.dm + .hl-pop) centred near the top — Drop to add (13 / 600), the rule (12, --m-mute) */
+.ch-dropov{position:absolute;inset:4px 10px 8px;z-index:25;display:flex;align-items:flex-start;justify-content:center;box-sizing:border-box;padding-top:96px;
+  border:1px dashed var(--m-faint);border-radius:6px;background:var(--m-glass);pointer-events:none}
+.ch-dropov .dm{display:flex;flex-direction:column;align-items:center;gap:3px;padding:12px 18px;border-radius:8px;text-align:center}
+.ch-dropov .dm .t{font-size:13px;font-weight:600}
+.ch-dropov .dm .d{font-size:12px;color:var(--m-mute)}
+
+/* the slot menu (CHANGES §4: today's tile menu at 224, 4 below the tile, left-aligned) and an extra's Put in a slot (§3:
+   the 6 × 3 grid of 01–18, 26 high, radius 4, mono 11 — filled on --m-sel, empty dashed --m-faint in --m-mute, the match
+   --m-btn), the separator 1 px --m-edge */
+.ch-tmenu.is-slot{width:224px}
+.ch-spos .ch-tmenu{top:calc(100% - 14px)}
+.ch-tmenu .sep{flex:none;height:1px;margin:3px 6px;background:var(--m-edge)}
+.ch-tmenu .pick{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;padding:4px 6px 6px}
+.ch-tmenu .pn{height:26px;padding:0;border:0;border-radius:4px;background:var(--m-sel);color:var(--m-ink);font-family:var(--font-num);font-size:11px;
+  font-variant-numeric:tabular-nums;cursor:pointer}
+.ch-tmenu .pn.e{background:none;outline:1px dashed var(--m-faint);outline-offset:-1px;color:var(--m-mute)}
+.ch-tmenu .pn.hl{background:var(--m-btn);color:var(--m-on-btn);outline:0}
+
+/* Extras (as built — 99 × 132, 8 apart; the explainer line cut): the picture stands whole on the tile floor like a slot's;
+   one asking for its label has the 1.5 px ink outline */
+.ch-xref{position:relative;display:flex;flex-direction:column;gap:5px;flex:0 0 auto;width:99px}
+.ch-xref .ch-slot{width:99px;height:132px}
+.ch-xref .tag{font-size:11px;line-height:1.3;color:var(--m-mute)}
+.ch-xref.ask .ch-slot{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+
+/* templates (CHANGES §12): 4 to a row; each 16:9 on white with a hairline, the name (12 / 500) and its numbers (mono 10.5,
+   --m-mute); one still missing pictures: the missing numbers as dashed chips in place of the picture, its name --m-mute;
+   Download 24 px at top right (1440) */
+.ch-tgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 14px;align-content:start}
+.ch-tcard{position:relative;display:flex;flex-direction:column;gap:7px;min-width:0}
+.ch-tcard .tpic{position:relative;display:block;box-sizing:border-box;width:100%;aspect-ratio:16/9;margin:0;padding:0;border:0;border-radius:2px;background:#fff;
+  box-shadow:0 0 0 1px var(--m-edge);overflow:hidden;cursor:pointer}
+.ch-tcard .tpic img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}
+.ch-tcard .tpic:hover{box-shadow:0 0 0 2px var(--m-edge-2)}
+.ch-tcard .tpic:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-ink)}
+.ch-tcard.wait .tpic{display:flex;align-items:center;justify-content:center;background:none;box-shadow:none;border:1px dashed var(--m-faint);cursor:default}
+.ch-tcard.wait .ch-needs{position:static;max-width:84%}
+.ch-tcard .tname{display:flex;align-items:baseline;gap:8px;min-width:0;color:var(--m-ink);font-size:12px;font-weight:500;white-space:nowrap}
+.ch-tcard .tname .u{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--m-mute);font-family:var(--font-num);font-size:10.5px;font-weight:400;
+  font-variant-numeric:tabular-nums}
+.ch-tcard.wait .tname{color:var(--m-mute)}
+.ch-tcard .dl{position:absolute;top:6px;right:6px;z-index:2;display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:24px;height:24px;padding:0;
+  border:0;border-radius:5px;background:var(--m-panel);box-shadow:inset 0 0 0 1px var(--m-edge-2);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  color:var(--m-ink);opacity:0;cursor:pointer}
+.ch-tcard:hover .dl,.ch-tcard .dl:focus-visible{opacity:1}
+
+/* the phone's sheet (CHANGES §11): grids of 5 · 5 · 4 · 4, 6 apart and 12 between rows; heads 3:4, the bodies 1:2 */
+.ch-sgrid{display:grid;gap:12px 6px}
+.ch-sgrid.c5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.ch-sgrid.c4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ch-sgrid .ch-spos{min-width:0}
+.ch-sgrid .ch-slot{width:100%;height:auto}
+.ch-sgrid .ch-slot.sz-head{aspect-ratio:3/4}
+.ch-sgrid .ch-slot.sz-bust,.ch-sgrid .ch-slot.sz-half,.ch-sgrid .ch-slot.sz-full{aspect-ratio:1/2}
+
+@media (max-width:700px){
+  /* the section full bleed ON ITS OWN (16 0 18, as .ch-refs and .ch-lib are) — it needs no .ch-refs beside .ch-slots: the
+     head, the switch, the sheet's wrapper and Extras (.ch-group .gl / .tiles, as built) each carry the 16 px edge. The
+     markup as D-390 draws it: the head (.tt + Upload), then .ch-viewseg as the head's NEXT SIBLING (inside the head at
+     1440), then .ch-slotsbody (.ch-sheetwrap, Extras) */
+  .ch-sec.ch-slots{padding:16px 0 18px;gap:14px}
+  /* the head: References over {n} of 18 at the left, Upload at the right; Pictures | Templates a full-width row under it */
+  .ch-sec.ch-slots .ch-sech{flex-direction:row;align-items:center;gap:10px;padding:0 16px}
+  .ch-slots .ch-sech .tt{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .ch-upload{height:36px;padding:0 12px;font-size:13.5px}
+  .ch-viewseg{align-self:stretch;margin:0 16px}
+  .ch-viewseg button{flex:1 1 0%;height:32px;font-size:13.5px}
+  .ch-slotsbody{gap:14px}
+  /* her turn full width × 380 over the sheet; the sheet's padding 14, its grids 12 apart */
+  .ch-sheetwrap{flex-direction:column;gap:14px;padding:0 16px}
+  .ch-stage{width:100%;height:380px;min-height:0}
+  .ch-sheet{padding:14px;gap:12px}
+  /* no hover and no Options: a tap on an empty slot opens the picker (the hover look while pressed), on a filled one the
+     lightbox */
+  .ch-slot .add,.ch-slot .opt{display:none}
+  .ch-slot.empty:active{background:var(--m-glass-2)}
+  .ch-slot.empty:active::after{opacity:1}
+  .ch-xref .tag{font-size:12px}
+  .ch-tgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 8px}
+  .ch-tcard .dl{display:none}
+}
+
+/* ── UI2 (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI2-references.md): the References rewrite's own few
+   rules; everything else is the UI1 block above. A menu whose tile sits near the screen's right edge opens to the left (.end
+   — References measures it: the right family's and the floor's last tiles would run off the screen at 224); an extra's
+   menu is 236 (CHANGES §3). Below 1440 (701 px and up) the sheet — about 1035 wide as drawn — goes under her turn rather
+   than past the screen's edge, and its families wrap when even that is too narrow; at 1440 nothing moves. Her turn's drag
+   takes the sideways moves only (pan-y): on the phone the stage is the screen's width × 380, and a finger on it still
+   scrolls the page up and down. A Put in a slot number with a picture going up to it is off (faint, no pointer). ── */
+.ch-tmenu.end{left:auto;right:0}
+.ch-tmenu.is-extra{width:236px}
+.ch-tmenu .pn[aria-disabled="true"]{opacity:.4;cursor:default}
+.ch-sheetwrap{flex-wrap:wrap}
+.ch-srow{flex-wrap:wrap}
+.ch-stage .hit.drag{touch-action:pan-y}
+/* the phone (Fable's glue, 2026-11-11 walk): her turn and the sheet are one column that never wraps — a wrapping column let
+   the sheet shrink under its own rows, and the body rows ran over Extras */
+@media (max-width:700px){
+  .ch-sheetwrap{flex-wrap:nowrap}
+  .ch-sheet{flex:0 0 auto}
 }

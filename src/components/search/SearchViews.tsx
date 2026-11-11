@@ -41,9 +41,22 @@ const plainClick = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey
 
 function LeadSlot({ lead, phone }: { lead: Lead; phone: boolean }) {
   if (lead.type === "icon") return <Stroke d={ICON[lead.icon]} size={phone ? 20 : 17} />;
-  // previews through the small thumb variant (the originals are never touched — CLAUDE.md "originals are sacred")
-  // eslint-disable-next-line @next/next/no-img-element
-  if (lead.type === "avatar") return lead.src ? <img className="av" src={thumbUrl(lead.src, 200)} alt="" onError={thumbFallback} /> : <span className="av" />;
+  if (lead.type === "avatar") {
+    // previews through the small thumb variant (the originals are never touched — CLAUDE.md "originals are sacred"); INT1
+    // (the reference slots' CHANGES §8): cropped at 50% 30% (search.css); a character with none and a figure → her 01 figure
+    // eslint-disable-next-line @next/next/no-img-element
+    if (lead.src) return <img className="av" src={thumbUrl(lead.src, 200)} alt="" onError={thumbFallback} />;
+    return lead.figure ? (
+      <span className="av fig" aria-hidden="true">
+        <span className="f">
+          <i />
+          <b />
+        </span>
+      </span>
+    ) : (
+      <span className="av" />
+    );
+  }
   // the phone draws the real shape (a clip 25 × 44, a picture 33 × 44); the desktop the 18 × 32 crop
   const style = phone ? { width: `${Math.round(Math.min(34, Math.max(18, lead.ar * 44)))}px` } : undefined;
   const cls = `st${lead.failed ? " fail" : ""}`;

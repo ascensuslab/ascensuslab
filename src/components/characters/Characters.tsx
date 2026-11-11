@@ -4,9 +4,8 @@
 // start="all"; shot 30; the phone package CHANGES §6 "Layout: list view" / "Parts" (P-Characters.dc.html)).
 //   Desktop: the 60 px title row ("Characters" 20/600 + "3 characters · 227 videos" 12.5 --m-mute, New character on
 //   the right), the 5-column grid (gap 2, the page edge 2) of --m-glass cards (hover --m-glass-2): the 3:4 picture
-//   (object-position 50% 25%), the name 14/600 + "196 videos" 12 --m-mute, the four reference chips (20 px, radius 3,
-//   outlined, 11 px; a missing one --m-mute), "Last used today" 11.5 --m-mute; the last cell = the dashed
-//   "New character".
+//   (object-position 50% 25%), the name 14/600 + "196 videos" 12 --m-mute, the chips (20 px, radius 3, outlined, 11 px;
+//   a missing one --m-mute), "Last used today" 11.5 --m-mute; the last cell = the dashed "New character".
 //   Phone: the root strip's title "Characters" (the shell's); the meta line; 2 columns; the card's "196 videos" on its own
 //   line; the dashed tile (min-height 220). VT2 (2026-10-25 — round 11 §4, open point 4): the strip's "+" went (the header
 //   is the same on every tab root) — the grid's dashed New character tile is the way in. No floating control here (no
@@ -15,17 +14,25 @@
 // useAgencyVoices (VO1, 2026-11-01: ONE read of the agency's voices for every card — the voice chip "Voice" / "Voice · 2"
 // when the agency has voices for her agency names; a failed read = "No voice", as before).
 // New character (a name + Woman / Man → created and opened) keeps the old dialog's logic on the popup glass.
+// UI4 (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI4-cards-avatar.md; the handoff's CHANGES §9–§10):
+//   the chips are slotsModel.setChips — "Set · {n} of 18" (title "References: {n} of 18") or "No set" (--m-mute, "References:
+//   none of the 18 yet"), "Turn" ("She has a turn") when she has one, then Voice as before; the picture is characterAvatar's
+//   (slot 01's original, else her thumbnail) at today's crop, else the 01 figure (top 10 %) on --m-tile — CharacterPic, which
+//   her page's header and switcher draw too (crop 50% 30%, the figure at top 14 %); a man has no figure (the tile alone).
+//   The New character dialog lost its line "A face is all it needs. Body and expressions are optional."; nothing else.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAmbient } from "@/components/shell/Ambient";
 import { CHARACTER_NAME_MAX, characterAvatar, createCharacter, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
-import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
 import type { WanGender } from "@/lib/wan/types";
 import type { AgencyVoice } from "@/lib/trending/agencyVoices";
-import { CH_COPY, lastUsedLine, refChips } from "./characterModel";
+import { FACE_SLOT } from "@/lib/characterSlots";
+import { CH_COPY, lastUsedLine } from "./characterModel";
+import { ambientPicture, setChips, slotFigure } from "./slotsModel";
 import { errText, isMigrationError } from "./characterUi";
 import { useAgencyVoices } from "./useAgencyVoices";
 import { useCharacterStats } from "./useCharacterData";
@@ -64,8 +71,9 @@ export default function Characters() {
   const total = ids.reduce((s, id) => s + (stats[id]?.videos ?? 0), 0);
   const counted = ids.length > 0 && ids.every((id) => stats[id]);
 
-  // the ambient: the first character's picture (Characters.dc.html: the face, blurred)
-  const first = list?.[0] ? characterAvatar(list[0]) : null;
+  // the ambient: the first character's picture (Characters.dc.html: the face, blurred) — INT1: her avatar, else her first
+  // picture (CHANGES §8: off only for a character with no pictures)
+  const first = list?.[0] ? ambientPicture(list[0]) : null;
   useAmbient(first ? thumbUrl(first, 400) : null);
 
   const missing = !!loadError && isMigrationError(loadError);
@@ -109,16 +117,13 @@ export default function Characters() {
   );
 }
 
-function Card({ c, videos, last, voices, phone }: { c: CharacterWithAssets; videos: number | undefined; last: string; voices: readonly AgencyVoice[]; phone: boolean }) {
-  const pic = characterAvatar(c);
+/** UI4: one card of the grid (desktop and phone). Exported for scripts/slots-cards-golden.mts. */
+export function Card({ c, videos, last, voices, phone }: { c: CharacterWithAssets; videos: number | undefined; last: string; voices: readonly AgencyVoice[]; phone: boolean }) {
   const n = videos == null ? "" : CH_COPY.videos(videos);
   return (
     <Link href={`/characters/${c.id}`} className="ch-card" data-id={c.id} title={c.name}>
       <span className="pic">
-        {pic && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={thumbUrl(pic, 400)} alt="" loading="lazy" onError={thumbFallback} />
-        )}
+        <CharacterPic src={characterAvatar(c)} gender={c.gender} px={400} lazy />
       </span>
       <span className="body">
         {phone ? (
@@ -133,8 +138,8 @@ function Card({ c, videos, last, voices, phone }: { c: CharacterWithAssets; vide
           </span>
         )}
         <span className="chips">
-          {refChips(c, voices).map((r) => (
-            <span key={r.label} className={r.ok ? "chip" : "chip off"}>
+          {setChips(c, voices).map((r) => (
+            <span key={r.label} className={r.ok ? "chip" : "chip off"} title={r.title}>
               {r.label}
             </span>
           ))}
@@ -143,6 +148,26 @@ function Card({ c, videos, last, voices, phone }: { c: CharacterWithAssets; vide
       </span>
     </Link>
   );
+}
+
+/** UI4 (DECISIONS 6; CHANGES §8–§9): a character's picture where her own pages draw it — the Characters card (400, crop
+ *  50% 25%), her header (200) and the switcher's rows (64; crop 50% 30%) — `src` = characterAvatar(c) (slot 01's original,
+ *  else her thumbnail). With none, the 01 figure fills the box (`.ch-avf`, on the box's --m-tile; top 10 % on a card, 14 %
+ *  on an avatar); a man has no figure (DECISIONS 12): the tile alone. */
+export function CharacterPic({ src, gender, px, lazy }: { src: string | null; gender: WanGender; px: ThumbWidth; lazy?: boolean }) {
+  if (src) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={thumbUrl(src, px)} alt="" loading={lazy ? "lazy" : undefined} onError={thumbFallback} />;
+  }
+  const fig = slotFigure(FACE_SLOT, gender);
+  return fig ? (
+    <span className="ch-avf" aria-hidden="true">
+      <span className={fig}>
+        <i />
+        <b />
+      </span>
+    </span>
+  ) : null;
 }
 
 /** New character: a name and Woman / Man → created, then its page (the old dialog's logic). Esc / the scrim cancel. */
@@ -182,7 +207,6 @@ export function NewCharacterDialog({ onClose, onCreated }: { onClose: () => void
     <div className="ch-dlg-ov" onClick={onClose}>
       <div className="ch-dlg hl-pop" role="dialog" aria-modal="true" aria-label={CH_COPY.newCharacter} onClick={(e) => e.stopPropagation()}>
         <span className="t">{CH_COPY.newCharacter}</span>
-        <span className="s">A face is all it needs. Body and expressions are optional.</span>
         <input
           ref={input}
           className="ch-field"

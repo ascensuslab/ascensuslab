@@ -64,6 +64,20 @@
 //   - Phone (below 700 px): PhoneLightbox.tsx — the phone package's full-screen layer with the details sheet.
 //   - WD1 (2026-11-06 — docs/TEAM.md "Who did it"): an item's who-did-it row (LbRow.who: "By | daniel · 5 Nov" on an output,
 //     "Added by | …" on her reference — team mode only, the page adds it) is its last Info row, marked data-who.
+//   - UI3 (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI3-lightbox.md; the handoff CHANGES.md §7): a
+//     character's reference (LbItem.reference — characters/slotLightbox.ts) opens on its NO-BACKGROUND copy, standing on the
+//     floor on --m-tile with the hairline (top 5 %, bottom-aligned); the top bar gets the switch `No background` · `Original`
+//     (radiogroup "Show", after the spacer, before the keys — kept while the lightbox stays open, a fresh open starts on the
+//     copy); Original = the file as it came, contained on #000, as every picture. No copy → the original and no switch.
+//     Download's and Close's titles are §7's (`Download original`, `Close · esc`); the strip's thumbs stand whole on the floor
+//     (an extra's on --m-sel); the panel's row is the card "{Character} · {nn}" / "{name}", Info = the item's rows, the note
+//     §7's, Download original + its format, `Download no background` + PNG (outline; with a copy), Open original, Copy id —
+//     which copies the asset's uuid (copyValueOf; every other item copies its id as before). The phone: PhoneLightbox.tsx.
+//   - Focus (UI3, every page): on open the focus moves into the dialog (its root, tabIndex −1) and goes back to the opener
+//     on close (when it is still there and nothing else took the focus); Tab and Shift+Tab cycle inside the dialog; Enter and
+//     Space on the stage (the dialog itself, the picture) are the lightbox's and never reach a control behind it — its own
+//     buttons keep theirs. A window over the lightbox (the Library a Pick… opened, a menu, the Save picker, the confirm
+//     dialog) owns its keys.
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { audibleOf, followVolume, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
@@ -71,6 +85,7 @@ import Link from "next/link";
 import VideoStill from "@/components/ui/VideoStill";
 import PhoneLightbox from "@/components/lightbox/PhoneLightbox";
 import ComparePair from "@/components/lightbox/ComparePair";
+import RefSwitch from "@/components/lightbox/RefSwitch";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
@@ -82,17 +97,21 @@ import { clearInputs } from "@/components/trending/copy/useCopyData";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
 import { SaveToRow, SavedInRows, type LbSaved } from "@/components/saved/SaveRows";
 import { isUuid } from "@/lib/saved/model";
+import { SLOT_COPY } from "@/components/characters/slotsModel";
 import {
   COPIED_MS,
   LB_COPY,
   clockOf,
   compareHeightOf,
   compareSourceOf,
+  copyValueOf,
   fileMetaOf,
   lbMetaOf,
   lbShownOf,
   mediaHeightOf,
+  refStageOf,
   stripWindowOf,
+  tabWrapOf,
   withLutKey,
   type LbDownload,
   type LbItem,
@@ -133,6 +152,22 @@ const RawGlyph = ({ size }: { size: number }) => (
     <path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" />
   </svg>
 );
+
+/** a window over the lightbox that owns the keys while it is open: the Library a Pick… opened, a menu, the Save picker,
+ *  the confirm dialog (UI3: the phone sheet's Remove picture asks through it) */
+const OVER_LIGHTBOX = "[data-library-host] > *, .cs-menu, [data-save-picker], .rs-modal-ov";
+/** what Enter and Space may act on inside the dialog (its own buttons, links, fields, the switch, anything focusable that
+ *  handles its own keys) */
+const CONTROL =
+  "button, a[href], input, select, textarea, summary, [contenteditable='true'], [tabindex]:not([tabindex='-1']), " +
+  "[role='button'], [role='radio'], [role='checkbox'], [role='switch'], [role='tab'], [role='menuitem'], [role='option'], [role='slider']";
+/** the dialog's Tab stops, in order (what is drawn and not off) */
+function tabStopsIn(root: HTMLElement): HTMLElement[] {
+  const all = root.querySelectorAll<HTMLElement>(
+    "a[href], button:not([disabled]), input:not([disabled]):not([type='hidden']), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])",
+  );
+  return Array.from(all).filter((el) => el.getClientRects().length > 0);
+}
 
 /** A small thumb: a video's still (never the mp4; the item's own poster when it has one), a picture's 200 / 64 variant. */
 function Thumb({ url, video, width, poster, className, style }: { url: string; video: boolean; width: 64 | 200; poster?: string; className?: string; style?: CSSProperties }) {
@@ -226,7 +261,7 @@ function Strip({ items, index, onPick, picked }: { items: readonly LbItem[]; ind
             <button
               type="button"
               key={x.key}
-              className={`lb-th${on ? " on" : ""}${picked?.(x.key) ? " picked" : ""}`}
+              className={`lb-th${on ? " on" : ""}${picked?.(x.key) ? " picked" : ""}${x.reference ? (x.reference.extra ? " ref x" : " ref") : ""}`}
               style={{ width: width(k) }}
               title={LB_COPY.of(k + 1, items.length)}
               aria-current={on || undefined}
@@ -252,6 +287,7 @@ export default function Lightbox({
   characterHint = null,
   saved,
   rawOpen = false,
+  originalOpen = false,
 }: {
   /** the page's outputs in its own order and filters (finished ones) */
   items: readonly LbItem[];
@@ -269,31 +305,64 @@ export default function Lightbox({
   saved?: LbSaved;
   /** LT1: the raw shown on first render (the goldens; the page never sets it — a fresh open starts graded) */
   rawOpen?: boolean;
+  /** UI3: a reference's Original shown on first render (the goldens; the page never sets it — a fresh open starts on the
+   *  no-background copy) */
+  originalOpen?: boolean;
 }) {
   const phone = useIsPhone();
   const index = openKey ? items.findIndex((x) => x.key === openKey) : -1;
   const item = index >= 0 ? items[index] : undefined;
+  // open = an item drawn: the resets below, the focus in and back (UI3) — not openKey alone, which can name an item that left
+  // the set (a removed picture) while the page still holds its key; the lightbox then draws nothing and counts as closed
+  const drawn = !!item;
   // the panel: open on open (as drawn); i / Details / Hide toggle it
   const [panel, setPanel] = useState(true);
   const [copied, setCopied] = useState<string | null>(null);
   // Side by side (U9): what the viewer asked for, kept while the lightbox stays open; drawn only for an item with an
   // original (`cmp` below). A fresh open starts with it off — reset on close, in render (React's "adjust state when a
-  // prop changes" pattern; no effect).
+  // prop changes" pattern; no effect). Close = nothing drawn (UI3 repair: also when the open item left the set).
   const [compareWanted, setCompareWanted] = useState(false);
-  const [wasOpen, setWasOpen] = useState(openKey !== null);
+  const [wasOpen, setWasOpen] = useState(drawn);
   // the Copy sheet over the rail (Trending, H2): kept across the arrows, closed with the lightbox
   const [sheet, setSheet] = useState(false);
   // LT1 "Raw": what the viewer asked for, kept while the lightbox stays open (drawn only on an item with a raw); a fresh
   // open starts graded — reset on close with Side by side
   const [rawWanted, setRawWanted] = useState(rawOpen);
-  if ((openKey !== null) !== wasOpen) {
-    setWasOpen(openKey !== null);
-    if (openKey === null) {
+  // UI3: a reference's Original (the switch), kept while the lightbox stays open (drawn only on a reference with a copy); a
+  // fresh open starts on the no-background copy — reset on close with Raw
+  const [origWanted, setOrigWanted] = useState(originalOpen);
+  if (drawn !== wasOpen) {
+    setWasOpen(drawn);
+    if (!drawn) {
       setCompareWanted(false);
       setSheet(false);
       setRawWanted(false);
+      setOrigWanted(false);
     }
   }
+  // UI3 focus: the dialog's root (the desktop's or the phone's) and what had the focus when it opened
+  const rootRef = useRef<HTMLElement | null>(null);
+  const setRoot = useCallback((el: HTMLElement | null) => {
+    rootRef.current = el;
+  }, []);
+  const openerRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!drawn) return;
+    // the opener: what had the focus outside the dialog (a tile, a card, a row — the body is none)
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && at !== document.body && !at.closest("[data-lightbox]")) openerRef.current = at;
+    // into the dialog (again after a desktop ↔ phone switch, which draws the other root)
+    const root = rootRef.current;
+    if (root && !root.contains(document.activeElement)) root.focus({ preventScroll: true });
+  }, [drawn, phone]);
+  useEffect(() => {
+    if (drawn) return;
+    // closed: back to the opener when it is still on the page and nothing else took the focus meanwhile
+    const back = openerRef.current;
+    openerRef.current = null;
+    const at = document.activeElement;
+    if (back?.isConnected && (!at || at === document.body)) back.focus({ preventScroll: true });
+  }, [drawn]);
   // where the player that mounts next starts: the time the other one was at when the mode was switched (same item only)
   const [handoff, setHandoff] = useState<{ key: string; t: number } | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -330,14 +399,31 @@ export default function Lightbox({
     if (!item) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
+      const root = rootRef.current;
+      // UI3: Tab and Shift+Tab stay inside the dialog (from a field too) — the last stop wraps to the first and back
+      if (e.key === "Tab" && root && !e.metaKey && !e.ctrlKey && !e.altKey && !document.querySelector(OVER_LIGHTBOX)) {
+        const stops = tabStopsIn(root);
+        const at = document.activeElement;
+        const k = tabWrapOf(stops.length, at instanceof HTMLElement ? stops.indexOf(at) : -1, e.shiftKey);
+        if (k !== null) {
+          e.preventDefault();
+          e.stopPropagation();
+          (k < 0 ? root : stops[k]).focus();
+        }
+        return;
+      }
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      // a window over the lightbox (the Library a Pick… opened, a menu) owns its keys
-      if (document.querySelector("[data-library-host] > *, .cs-menu, [data-save-picker]")) return;
+      // a window over the lightbox (the Library a Pick… opened, a menu, the Save picker, the confirm dialog) owns its keys
+      if (document.querySelector(OVER_LIGHTBOX)) return;
       const own = () => {
         e.preventDefault();
         e.stopPropagation();
       };
+      // UI3: Enter / Space aimed at one of the dialog's own controls are that control's; anywhere else (the dialog itself,
+      // the picture — or, should the focus be behind it, the page) they are the lightbox's
+      const ctl = t?.closest(CONTROL) ?? null;
+      const onControl = !!ctl && !!root && root.contains(ctl);
       if (e.key === "Escape" && sheetOn) {
         // the sheet first: back to Details
         own();
@@ -363,6 +449,9 @@ export default function Lightbox({
         // Trending: c = Copy this reel… (CHANGES §5 item 7)
         own();
         setSheet(true);
+      } else if (e.key === "Enter" && !onControl) {
+        // UI3: never the opener behind the dialog (a tile, a card: it would open its picture again)
+        own();
       } else if (e.key === " " && review) {
         // the review variant: space = Pick / take it back (a click on the video plays / pauses)
         own();
@@ -380,6 +469,9 @@ export default function Lightbox({
           own();
           if (v.paused) void v.play().catch(() => {});
           else v.pause();
+        } else if (!onControl) {
+          // UI3: a picture's stage — nothing to play, nothing behind it to press, no page to scroll under it
+          own();
         }
       }
     };
@@ -410,11 +502,17 @@ export default function Lightbox({
         onSheet={setSheet}
         saved={saved}
         saveCharacter={making.forChar?.id ?? characterHint}
+        original={origWanted}
+        onOriginal={setOrigWanted}
+        rootRef={setRoot}
       />
     );
   const many = items.length > 1;
   const trend = variant === "trending";
   const view = hasRaw ? lbShownOf(item, rawOn) : item;
+  // UI3: a reference — the stage on its no-background copy (or the original), the switch when it has a copy
+  const rf = item.reference ?? null;
+  const stage = refStageOf(item, origWanted);
   const manualTarget = trend ? manualTargetOf(item, making.ready ? (making.reel?.id ?? null) : null) : null;
   // SO1: the feed variant's Save to… — a finished output's ROW (the key's row id), only with the page's `saved`
   const outSave = variant === "feed" && saved ? saved : null;
@@ -422,7 +520,8 @@ export default function Lightbox({
   const h = mediaHeightOf(item.ar);
   const copy = () => {
     try {
-      void navigator.clipboard?.writeText(item.id).catch(() => {});
+      // UI3: a reference's asset uuid; every other item its id, as before
+      void navigator.clipboard?.writeText(copyValueOf(item)).catch(() => {});
     } catch {
       // no clipboard (an insecure origin): the word still confirms
     }
@@ -431,6 +530,8 @@ export default function Lightbox({
     copyTimer.current = setTimeout(() => setCopied(null), COPIED_MS);
   };
   const download = () => void (onDownload ? onDownload(view) : downloadUrl(view.url));
+  // UI3: Download no background — the copy itself (a PNG on our storage), never re-encoded
+  const downloadCut = () => void (rf?.cut ? downloadUrl(rf.cut) : undefined);
   const picked = !!review && review.picked(item.key);
   const pickBtn = (cls: string) =>
     review && (
@@ -451,12 +552,13 @@ export default function Lightbox({
   const showPanel = panel && !sheetOn;
 
   return (
-    <div className={`lb-root${showPanel ? " panel" : ""}${sheetOn ? " copying" : ""}`} role="dialog" aria-modal="true" aria-label={item.id} data-lightbox onClick={() => onOpen(null)}>
+    <div ref={setRoot} className={`lb-root${showPanel ? " panel" : ""}${sheetOn ? " copying" : ""}`} role="dialog" aria-modal="true" aria-label={item.id} tabIndex={-1} data-lightbox onClick={() => onOpen(null)}>
       <div className="lb-stage">
         <div className="lb-top" onClick={(e) => e.stopPropagation()}>
           <span className="id">{item.id}</span>
           <span className="meta">{lbMetaOf(item, index, items.length, variant)}</span>
           <span className="sp" />
+          {stage.canSwitch && <RefSwitch original={!stage.cut} onOriginal={setOrigWanted} />}
           <span className="keys">{keys}</span>
           {pickBtn("lb-btn lb-pick")}
           {hasRaw && (
@@ -474,10 +576,11 @@ export default function Lightbox({
           <button type="button" className={`lb-btn${showPanel ? " on" : ""}`} title={LB_COPY.tipDetails} aria-label={LB_COPY.details} aria-pressed={showPanel} disabled={sheetOn} onClick={() => setPanel(!panel)}>
             <Svg size={15} d={I_INFO} />
           </button>
-          <button type="button" className="lb-btn" title={LB_COPY.tipDownload} aria-label={LB_COPY.tipDownload} onClick={download}>
+          {/* UI3: a reference's buttons carry CHANGES §7's names (Download original · Close, its title "Close · esc") */}
+          <button type="button" className="lb-btn" title={rf ? SLOT_COPY.downloadOriginal : LB_COPY.tipDownload} aria-label={rf ? SLOT_COPY.downloadOriginal : LB_COPY.tipDownload} onClick={download}>
             <Svg size={15} d={I_DOWN} />
           </button>
-          <button type="button" className="lb-btn" title={LB_COPY.tipClose} aria-label={LB_COPY.tipClose} onClick={() => onOpen(null)}>
+          <button type="button" className="lb-btn" title={LB_COPY.tipClose} aria-label={rf ? LB_COPY.close : LB_COPY.tipClose} onClick={() => onOpen(null)}>
             <Svg size={12} d={I_X} sw={2.4} />
           </button>
         </div>
@@ -491,16 +594,17 @@ export default function Lightbox({
             <ComparePair key={item.key} item={view} source={source} maxH={compareHeightOf(item.ar)} startAt={startAt} />
           ) : (
             <div
-              className="lb-media"
+              className={`lb-media${stage.cut ? " cut" : ""}`}
               style={{ height: `min(${h}px, 100%)`, aspectRatio: String(item.ar > 0 ? item.ar : 9 / 16) }}
               onClick={(e) => e.stopPropagation()}
             >
               {item.video ? (
                 <Player key={item.key} item={item} startAt={startAt} />
               ) : (
-                // the original picture (never a thumb — originals are sacred, the stage shows the file; LT1: the raw one when Raw is on)
+                // the original picture (never a thumb — originals are sacred, the stage shows the file; LT1: the raw one when Raw is on;
+                // UI3: a reference's no-background copy, whole, until Original is asked for)
                 // eslint-disable-next-line @next/next/no-img-element
-                <img key={item.key} src={view.url} alt="" className="lb-img" draggable={false} />
+                <img key={item.key} src={rf ? stage.url : view.url} alt="" className="lb-img" draggable={false} />
               )}
             </div>
           )}
@@ -527,8 +631,14 @@ export default function Lightbox({
             </button>
           </div>
           <div className={`cur${review ? " rv" : ""}`}>
-            <Thumb url={view.thumb ?? view.url} video={item.video} poster={item.poster} width={64} className="th" />
-            {review ? (
+            <Thumb url={view.thumb ?? view.url} video={item.video} poster={item.poster} width={64} className={rf ? "th fit" : "th"} />
+            {rf ? (
+              // UI3: a reference's card — "{Character} · {nn}" over "{name}"
+              <div className="tx">
+                <span className="a">{rf.card.a}</span>
+                <span className="b">{rf.card.b}</span>
+              </div>
+            ) : review ? (
               // the review variant: the reel's label + its handle, and the same Pick as the top bar
               <div className="tx">
                 {/* a label that already carries the handle ("uxfl · @salarrea") gives the id alone above it */}
@@ -582,7 +692,7 @@ export default function Lightbox({
           ))}
           {trend && <MakingFor m={making} />}
           <span className="fill" />
-          <span className="note">{trend || review ? LB_COPY.noteTrending : LB_COPY.note}</span>
+          <span className="note">{rf ? SLOT_COPY.note : trend || review ? LB_COPY.noteTrending : LB_COPY.note}</span>
           {/* the making part: the one black button; Download original turns outline beside it (CHANGES §5 items 7–8) */}
           {trend && making.ready && <CopyButton m={making} onClick={() => setSheet(true)} />}
           {/* ST1 (2026-10-17): Do manually in the Studio — the clip and the For character, nothing asked, nothing spent */}
@@ -595,6 +705,14 @@ export default function Lightbox({
             {LB_COPY.download}
             <span className="m">{fileMetaOf(view.file)}</span>
           </button>
+          {/* UI3: a reference's no-background copy (outline, PNG) — only when it has one */}
+          {rf?.cut && (
+            <button type="button" className="dl ol" onClick={downloadCut} data-download-cut="">
+              <Svg size={12} d={I_DOWN} sw={2.2} />
+              {SLOT_COPY.downloadNoBackground}
+              <span className="m">{SLOT_COPY.noBackgroundFormat}</span>
+            </button>
+          )}
           {/* SO1: Save to… on the output's row (a pointer, nothing spent); the Saved tab's In: · Move to… · Remove */}
           {outRow && outSave && <SaveToRow key={`so:${outRow}`} itemId={outRow} characterId={null} target="output" onSaved={outSave.onSaved} />}
           {outRow && outSave?.inOf && <SavedInRows key={`soin:${outRow}`} itemId={outRow} ctx={outSave} />}

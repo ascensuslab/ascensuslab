@@ -39,6 +39,7 @@ import {
 } from "@/lib/reviews/types";
 import { capFit, columnOf, countsOf, customDone, effectiveOutfit, fieldsNow, markKeys, markOf, planEstimate, KIND_LABEL, shortRun } from "@/lib/reviews/logic";
 import { runShortId } from "@/lib/displayIds";
+import { avatarOf, slotFaces } from "@/lib/characterAvatarServer";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -668,18 +669,21 @@ export type ReviewNamesMap = {
   workflows: Record<string, string>;
   runs: Record<string, RunState>;
 };
-/** The names the cards print (the character + avatar, the workflow's name) and the runs' states — one read each. */
+/** The names the cards print (the character + avatar, the workflow's name) and the runs' states — one read each. UI4
+ *  (2026-11-11 — DECISIONS 6): the avatar is lib/characters characterAvatar's rule — slot 01's original, else avatar_url, else
+ *  null (src/lib/characterAvatarServer.ts, the read ⌘K shares). */
 export async function namesFor(admin: SupabaseClient, userId: string, rows: readonly ReviewRow[]): Promise<ReviewNamesMap> {
   const charIds = [...new Set(rows.map((r) => r.character_id).filter((x): x is string => !!x))];
   const wfRefs = [...new Set(rows.map((r) => r.workflow_id).filter((x): x is string => !!x))];
   const out: ReviewNamesMap = { characters: {}, workflows: {}, runs: {} };
-  const [chars, runs] = await Promise.all([
+  const [chars, faces, runs] = await Promise.all([
     charIds.length
       ? admin.from("characters").select("id, name, avatar_url").eq("user_id", userId).in("id", charIds)
       : Promise.resolve({ data: [] as Obj[], error: null }),
+    slotFaces(admin, userId, charIds),
     runStates(admin, userId, rows),
   ]);
-  if (!chars.error) for (const c of (chars.data ?? []) as Obj[]) out.characters[String(c.id)] = { name: String(c.name ?? ""), avatar: typeof c.avatar_url === "string" ? c.avatar_url : null };
+  if (!chars.error) for (const c of (chars.data ?? []) as Obj[]) out.characters[String(c.id)] = { name: String(c.name ?? ""), avatar: avatarOf(faces.get(String(c.id)), c.avatar_url) };
   out.runs = runs;
   const builtin = wfRefs.filter((x) => x.startsWith("builtin:"));
   if (builtin.length) {

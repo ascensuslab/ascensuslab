@@ -23,7 +23,15 @@
 // Instant (2026-10-06, docs/INSTANT.md §1 rule 5): fetchCharacters() reads through the client cache
 // (src/lib/clientCache.ts — one GET for every caller at once, the last list answered at once and read
 // again behind); every writer below drops it before it resolves, so the read after a write is fresh.
+//
+// Slots (SL1, 2026-11-11, phase-cf — src/lib/characterSlots.ts; opus5-changes/2026-11-11-reference-slots/DECISIONS.md): every
+// character has the same 18 numbered reference pictures. A picture's `slot` (1–18; null = not in a slot) sets its kind: 01 is
+// the face ★, 08 the body ★, every other slot an extra labelled with the slot's name (M1) — so pickAsset / defaultAsset /
+// characterToWan take 01 / 08 with no change. `nobg_url` is a picture's no-background copy. A character carries her
+// `height_cm`, her `turn` and her `templates` (read-only for now). Every new field is optional: absent = not read (before
+// phase-cf); slotOfAsset() is the one reading of a picture's slot.
 
+import { FACE_SLOT, isSlot } from "@/lib/characterSlots";
 import {
   WanJobError,
   type WanCharacter,
@@ -60,6 +68,18 @@ export const EXTRA_NEEDS_LABEL = "An extra needs a label.";
 export const EXTRA_NO_DEFAULT = "An extra is never the main picture: only a face, a body and an expression sheet have one.";
 /** EX1: the AR1 sheet roles a row may still carry before phase-bp runs → the label it reads as (an extra) */
 export const LEGACY_EXTRA_LABELS: Readonly<Record<string, string>> = { solo: "Solo sheet", full: "Full sheet" };
+/** SL1: what a slot (or a no-background copy) answers until Fable applies supabase/phase-cf-character-asset-slots.sql — a 409,
+ *  nothing written (GET /api/characters/roles → { slots: false, slotsWords } says it before anything is uploaded) */
+export const SLOTS_MIGRATION = "the slots migration is not applied yet (supabase/phase-cf-character-asset-slots.sql)";
+/** SL1: the writers' words for a slot's fixed fields (the route answers 400, the MCP a refusal) */
+export const SLOT_NO_DEFAULT = "A slot's ★ is fixed: 01 is her main face and 08 her main body — put the picture in 01 or 08 instead.";
+export const SLOT_NO_USE = "A slot serves every model: its use stays any (move it to Extras to tag it for one).";
+export const SLOT_NO_LABEL = "A slot's name is fixed: move it to Extras to name it.";
+/** SL1: a picture of no slot asked for the ★ 01 / 08 hold (EX1's ★ moves through the slot now) */
+export const SLOT_HOLDS_STAR: Readonly<Record<"face" | "body", string>> = {
+  face: "Slot 01 holds her main face: put the picture in 01 instead (the ★ follows the slot).",
+  body: "Slot 08 holds her main body: put the picture in 08 instead (the ★ follows the slot).",
+};
 /** A character's defaults for her videos. `body` (V1, 2026-10-14): her saved look — the one-call Video's body inputs
  *  (src/lib/bodyLook.ts), prefilled wherever a run starts with her; absent / null = picture only (a writer's null clears it). */
 export type CharacterSettings = { resolution?: WanResolution; ratio?: WanRatio; describe?: boolean; body?: BodyLook | null };
@@ -76,15 +96,25 @@ export type Character = {
   default_outfit_id: string | null;
   /** the thumbnail (phase-af, "Character thumbnail (2026-09-26)"): a picture for DISPLAY only —
    *  cards, chips, the bar — never a reference, never sent to Wan. Our R2 URL under
-   *  characters/{user}/{character}/. null = the default face picture is shown (characterAvatar). */
+   *  characters/{user}/{character}/. UI4 (2026-11-11): shown only while slot 01 is empty — 01's original comes first
+   *  (characterAvatar); null = 01, else nothing (her pages draw the 01 figure). */
   avatar_url: string | null;
   /** phase-aq (Hairline U5, D14): the agency's model names for this character, as the agency spells them, in the
    *  order added; one name belongs to at most one of the user's characters (case-insensitive — the trigger refuses a
    *  second). Absent = not read (the column is missing). */
   agency_names?: string[];
+  /** SL1 (phase-cf): her height in cm (100–220); null = not given; absent = not read (before phase-cf) */
+  height_cm?: number | null;
+  /** SL1 (phase-cf): her turn (DECISIONS.md 7) — null = none; absent = not read */
+  turn?: CharacterTurn | null;
+  /** SL1 (phase-cf): her templates — a template's key (characterSlots SLOT_TEMPLATES) → its picture's URL on our storage; null =
+   *  none; absent = not read */
+  templates?: Record<string, string> | null;
   created_at: string;
   updated_at: string;
 };
+/** SL1: her turn — `frames` pictures `${base}/00.webp` … , each `width` × `height` (60 frames, 6° apart: DECISIONS.md 7) */
+export type CharacterTurn = { base: string; frames: number; width: number; height: number };
 export type CharacterAsset = {
   id: string;
   character_id: string;
@@ -105,7 +135,17 @@ export type CharacterAsset = {
    *  recorded (added before WD1); absent = not read (the column missing, or a read that does not carry it). Shown only in her
    *  reference's lightbox, in team mode ("Added by | daniel · 5 Nov"). */
   added_by?: string | null;
+  /** SL1 (2026-11-11, phase-cf): the reference slot it sits in, 1–18 — 01 = the face ★, 08 = the body ★, every other slot an
+   *  extra labelled with the slot's name (characterSlots.ts); null = not in a slot (an extra, or a picture from before the
+   *  slots); absent = not read (before phase-cf: no picture is in a slot). Read it with slotOfAsset(). */
+  slot?: number | null;
+  /** SL1 (phase-cf): its no-background copy (our storage, under her folder); null = none yet (a tile shows the original);
+   *  absent = not read. Jobs send `url`, the original. */
+  nobg_url?: string | null;
 };
+/** SL1: the slot a picture of hers sits in (1–18), else null (an extra, a picture from before the slots, or a row read before
+ *  phase-cf) */
+export const slotOfAsset = (a: Pick<CharacterAsset, "slot">): number | null => (isSlot(a.slot) ? a.slot : null);
 /** every role key present, each list sorted by sort (then created_at); `default_outfit` = the
  *  wardrobe item default_outfit_id names (the server embeds it; null = none) */
 export type CharacterWithAssets = Character & {
@@ -239,11 +279,14 @@ export function pickAsset(c: CharacterWithAssets, role: CharacterRole, use: Asse
   return { asset: star ?? list[0], rule: "default" };
 }
 
-/** The picture that SHOWS a character (cards, chips, the bar): its thumbnail when one is set,
- *  else its default face picture, else null. Display only — a job's face is always
- *  defaultAsset(c, "face") (characterToWan). */
-export function characterAvatar(c: CharacterWithAssets): string | null {
-  return c.avatar_url ?? defaultAsset(c, "face")?.url ?? null;
+/** The picture that SHOWS a character (the Characters card, her header and the switcher, ⌘K, the Studio, the Feed, History,
+ *  Trending, Costs, the bar). UI4 (2026-11-11 — opus5-changes/2026-11-11-reference-slots/DECISIONS.md 6; the handoff's
+ *  CHANGES §8–§9): slot 01's ORIGINAL (`url`, never the no-background copy), else her thumbnail (`avatar_url`), else null —
+ *  where her own pages draw it, null is the 01 figure on --m-tile (Characters.tsx CharacterPic). An unslotted face (a
+ *  picture from before the slots) is no longer shown. Display only — a job's face is always defaultAsset(c, "face")
+ *  (characterToWan). */
+export function characterAvatar(c: Pick<CharacterWithAssets, "assets" | "avatar_url">): string | null {
+  return allAssetsOf(c).find((a) => slotOfAsset(a) === FACE_SLOT)?.url ?? c.avatar_url ?? null;
 }
 
 /** An asset as a job's picture slot: {url, name}. */
@@ -304,7 +347,8 @@ export type CharacterPatch = Partial<
 >;
 export type NewCharacterAsset = {
   characterId: string;
-  role: CharacterRole;
+  /** required unless `slot` is given (a slot sets it) */
+  role?: CharacterRole;
   /** the R2 URL uploadFile(file, { scope: { kind: "refs", characterId } }) returned */
   url: string;
   name?: string | null;
@@ -314,7 +358,19 @@ export type NewCharacterAsset = {
   makeDefault?: boolean;
   /** EX1: the picture's label — REQUIRED for an extra (1–80, one line) */
   label?: string | null;
+  /** SL1 (phase-cf): the slot it goes into (1–18) — its kind, ★, label and use follow the slot; a filled slot → it goes to
+   *  Extras as "{name} 2" (the answer's `placed`), unless `replace` */
+  slot?: number;
+  /** SL1: with `slot` — it takes the slot and the picture there leaves (its row is removed; the file stays). INT1 (the review):
+   *  the id of the picture the person saw there replaces only it — another in the slot by then stays, and the new one goes to
+   *  Extras (`placed: "extras"`); `true` = whoever is there (the MCP's) */
+  replace?: boolean | string;
+  /** SL1: its no-background copy, uploaded to her folder first (the same scope) */
+  nobgUrl?: string | null;
 };
+/** SL1: where an add landed — its slot, or Extras (the slot was filled, or taken in between); `replaced` = the asset id that left
+ *  the slot (a replace) */
+export type AddedCharacterAsset = { asset: CharacterAsset; placed?: "slot" | "extras"; replaced?: string };
 
 /** One call to the characters API → its JSON; a failure throws the route's `error` text. */
 const call = <T>(method: ApiMethod, url: string, body?: unknown) => apiCall<T>(method, url, body, "characters");
@@ -368,6 +424,22 @@ export async function setDefaultAsset(id: string): Promise<CharacterAsset> {
 /** E2 / U5: what a picture is for (`for_use`: 'any' · 'video' · 'image' · a model id) and its label (null = none). */
 export async function setAssetUse(id: string, change: { for_use?: string; label?: string | null }): Promise<CharacterAsset> {
   return (await write<{ asset: CharacterAsset }>("PATCH", "/api/characters/assets", { id, ...change })).asset;
+}
+
+/** SL1: a picture added to a slot (or with its copy) — and where it landed (addCharacterAsset answers the asset alone). */
+export async function addSlotAsset(input: NewCharacterAsset & { slot: number }): Promise<AddedCharacterAsset> {
+  return write<AddedCharacterAsset>("POST", "/api/characters/assets", input);
+}
+
+/** SL1: put a picture in a slot (1–18: an empty one, it moves in; a filled one, the two swap — the picture there becomes an
+ *  extra under the slot's name), or null = Move to Extras. */
+export async function setAssetSlot(id: string, slot: number | null): Promise<CharacterAsset> {
+  return (await write<{ asset: CharacterAsset }>("PATCH", "/api/characters/assets", { id, slot })).asset;
+}
+
+/** SL1: a picture's no-background copy (uploaded to her folder first; null = none). */
+export async function setAssetCopy(id: string, nobgUrl: string | null): Promise<CharacterAsset> {
+  return (await write<{ asset: CharacterAsset }>("PATCH", "/api/characters/assets", { id, nobgUrl })).asset;
 }
 
 /** Remove an asset (the R2 file stays); a removed default passes to the next by sort. */

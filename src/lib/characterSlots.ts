@@ -1,0 +1,118 @@
+/** The 18 reference slots (design/2026-11-11-reference-slots-brief/handoff/reference-slots-round-1; Daniel, 2026-11-10:
+ *  "drop 13 from everyone or put it in extra … so we have 18 main ones"). The number means the same picture for every
+ *  character. Client-safe constants only: the page, the Studio's pickers, the server writers and the MCP all read them.
+ *
+ *  In the data a slot is `character_assets.slot` (1–18; null = an extra). The KIND of a slotted picture follows the slot
+ *  (EX1's "four kinds, no other ever again" holds): 01 is the face ★, 08 is the body ★, every other slot is an `extra`
+ *  whose label is the slot's fixed name — so every job that takes "her main face / body" takes 01 / 08 unchanged, and
+ *  the other sixteen ride wherever an extra rides. One picture per slot; a second take is an extra. */
+
+export type SlotFamily = "face" | "body" | "expression";
+/** which empty-slot drawing a slot shows (public/figures/NN-shape.webp + NN-tone.webp); 11 drawings cover the 18 */
+export type SlotSize = "head" | "bust" | "half" | "full";
+/** the small stroke mark after an expression slot's number (all five share the face-front drawing) */
+export type SlotMark = "smile" | "left" | "right" | "down" | "upaway";
+
+export type SlotDef = {
+  n: number;
+  /** two digits, as drawn under the tile */
+  nn: string;
+  /** hover title / aria-label / an extra's label when the picture leaves the slot — never drawn on the sheet */
+  name: string;
+  family: SlotFamily;
+  size: SlotSize;
+  figure: number;
+  mirror: boolean;
+  mark?: SlotMark;
+};
+
+const def = (n: number, name: string, family: SlotFamily, size: SlotSize, figure: number, mirror = false, mark?: SlotMark): SlotDef =>
+  ({ n, nn: String(n).padStart(2, "0"), name, family, size, figure, mirror, ...(mark ? { mark } : {}) });
+
+export const SLOT_COUNT = 18;
+
+export const SLOTS: readonly SlotDef[] = [
+  def(1, "Face front", "face", "head", 1),
+  def(2, "Left profile", "face", "head", 2),
+  def(3, "Right profile", "face", "head", 2, true),
+  def(4, "Face from above", "face", "head", 4),
+  def(5, "Face from below", "face", "head", 5),
+  def(6, "Bust-up", "body", "bust", 6),
+  def(7, "Half body", "body", "half", 7),
+  def(8, "Body front", "body", "full", 8),
+  def(9, "Body left side", "body", "full", 10, true),
+  def(10, "Body right side", "body", "full", 10),
+  def(11, "Body back", "body", "full", 11),
+  def(12, "Relaxed, hand on hip", "body", "full", 12),
+  def(13, "Relaxed, looking aside", "body", "full", 13),
+  def(14, "Soft smile", "expression", "head", 1, false, "smile"),
+  def(15, "Eyes to the left", "expression", "head", 1, false, "left"),
+  def(16, "Eyes to the right", "expression", "head", 1, false, "right"),
+  def(17, "Eyes down", "expression", "head", 1, false, "down"),
+  def(18, "Looking up and away", "expression", "head", 1, false, "upaway"),
+];
+
+/** the sheet at 1440 (CHANGES §1): the heads row = her head turning, then the expressions; the floor row */
+export const SLOT_ROWS_DESKTOP = {
+  heads: [3, 4, 1, 5, 2],
+  expressions: [16, 17, 14, 18, 15],
+  floor: [6, 7, 10, 8, 9, 11, 12, 13],
+} as const;
+/** the sheet at 390 (CHANGES §11): 5 · 5 · 4 · 4 */
+export const SLOT_ROWS_PHONE: readonly (readonly number[])[] = [[3, 4, 1, 5, 2], [16, 17, 14, 18, 15], [10, 8, 9, 11], [6, 7, 12, 13]];
+/** the order her slotted pictures are listed in outside her page (the Studio's pickers): faces, bodies, expressions */
+export const SLOT_PAGE_ORDER: readonly number[] = [3, 4, 1, 5, 2, 6, 7, 10, 8, 9, 11, 12, 13, 16, 17, 14, 18, 15];
+/** the five slots her turn is made from */
+export const TURN_SLOTS: readonly number[] = [1, 8, 9, 10, 11];
+/** the slot that is her face ★ (and her avatar) · the slot that is her body ★ */
+export const FACE_SLOT = 1;
+export const BODY_SLOT = 8;
+
+export function isSlot(n: unknown): n is number {
+  return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= SLOT_COUNT;
+}
+export function slotDef(n: number): SlotDef | null {
+  return isSlot(n) ? SLOTS[n - 1] : null;
+}
+/** "04 · Face from above" — an empty or filled slot's title */
+export function slotTitle(n: number): string {
+  const s = slotDef(n);
+  return s ? `${s.nn} · ${s.name}` : "";
+}
+/** the kind a slotted picture is stored as (see the header) */
+export function slotRole(n: number): "face" | "body" | "extra" {
+  return n === FACE_SLOT ? "face" : n === BODY_SLOT ? "body" : "extra";
+}
+/** a slotted picture is the ★ of its kind only in 01 and 08 */
+export function slotIsDefault(n: number): boolean {
+  return n === FACE_SLOT || n === BODY_SLOT;
+}
+
+/** CHANGES §5, the name rule: a leading number from 1 to 18 names the slot — "01.png", "1.jpg", "07-half.webp".
+ *  No number, a number above 18, or digits glued to more digits or letters ("100.png", "1a.png") → null (Extras). */
+export function slotOfFileName(fileName: string): number | null {
+  const base = (fileName.split(/[\\/]/).pop() ?? "").trim();
+  const m = /^0*(\d{1,2})(?![0-9A-Za-z])/.exec(base);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return isSlot(n) ? n : null;
+}
+
+/** the label a picture gets when it lands in Extras under a slot's name: "Face front", else "Face front 2", "… 3" */
+export function nextSlotLabel(name: string, taken: readonly string[]): string {
+  const have = new Set(taken.map((t) => t.trim().toLowerCase()));
+  if (!have.has(name.toLowerCase())) return name;
+  for (let i = 2; ; i++) if (!have.has(`${name} ${i}`.toLowerCase())) return `${name} ${i}`;
+}
+
+/** CHANGES §12: the eight templates made from her slots, in the order drawn */
+export const SLOT_TEMPLATES: readonly { key: string; name: string; slots: readonly number[] }[] = [
+  { key: "face", name: "Face", slots: [2, 1, 3] },
+  { key: "angles", name: "Angles", slots: [4, 1, 5, 2, 3] },
+  { key: "expressions", name: "Expressions", slots: [1, 14, 18, 15, 17, 16] },
+  { key: "body", name: "Body", slots: [8, 9, 11, 10] },
+  { key: "poses", name: "Poses", slots: [8, 12, 13] },
+  { key: "upper-body", name: "Upper body", slots: [1, 6, 7] },
+  { key: "character", name: "Character", slots: [8, 9, 11, 1, 2, 3] },
+  { key: "everything", name: "Everything", slots: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] },
+];

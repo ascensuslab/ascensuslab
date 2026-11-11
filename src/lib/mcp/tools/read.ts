@@ -27,7 +27,8 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { BRAND, ownModelPrefix, ownModelRest } from "@/lib/brand";
-import { CHARACTER_ROLES, JOB_ROLES, defaultAsset, forUseOf, type CharacterWithAssets } from "@/lib/characters";
+import { CHARACTER_ROLES, JOB_ROLES, defaultAsset, forUseOf, slotOfAsset, type CharacterWithAssets } from "@/lib/characters";
+import { SLOTS } from "@/lib/characterSlots";
 import { listCharactersForUser, readUuid } from "@/lib/charactersServer";
 import { reconcileUserGenerations } from "@/lib/generations";
 import { readCarouselParams } from "@/lib/carousel/types";
@@ -139,10 +140,18 @@ export function runView(r: RunParams): Obj {
 }
 
 // ── characters ───────────────────────────────────────────────────────────────
+/** SL1 (2026-11-11 — src/lib/characterSlots.ts): the 18 reference slots in the agent's words ("01 Face front · 02 Left profile ·
+ *  …"), and the rule — list_characters and the character_asset_* tools say them */
+export const SLOT_WORDS = SLOTS.map((s) => `${s.nn} ${s.name}`).join(" · ");
+export const SLOT_RULE =
+  "01 is her face ★ (role face), 08 her body ★ (role body), every other slot an extra labelled with the slot's name; one picture " +
+  "per slot, used for every model (for_use any); a second take is an extra";
+
 /** A character as the agent sees it: `assets` = every picture version per role (sort order, the ★ default
  *  flagged), `default_assets` = the asset id a job uses per role when none is picked (defaultAsset: the ★ one, else
  *  the first), its default outfit, its notes / extra instruction / video settings (a job's blank notes / extra
- *  take the character's). */
+ *  take the character's). SL1: each picture's `slot` (1–18, null = in no slot) and `nobg_url` (its no-background copy, null =
+ *  none yet). */
 export function characterView(c: CharacterWithAssets): Obj {
   const assets = Object.fromEntries(
     CHARACTER_ROLES.map((role) => [
@@ -155,6 +164,8 @@ export function characterView(c: CharacterWithAssets): Obj {
         sort: a.sort,
         for_use: forUseOf(a),
         label: a.label ?? null,
+        slot: slotOfAsset(a),
+        nobg_url: a.nobg_url ?? null,
         width: a.width,
         height: a.height,
       })),
@@ -613,7 +624,8 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
       description:
         "The user's saved characters, newest first. Each has `assets` = EVERY picture of hers by kind: face / body / expressions (versions, one ★ each) and extra " +
         "(any other picture of hers — a full sheet, an angle, a tattoo — each with its label, never a ★) " +
-        "(id, url, name, is_default = the ★ one, sort, for_use = what it is for: any · video · image · a model id, label = its short name), " +
+        "(id, url, name, is_default = the ★ one, sort, for_use = what it is for: any · video · image · a model id, label = its short name, " +
+        `slot = the reference slot it sits in, 1–18, null = none, nobg_url = its no-background copy, null = none yet). The 18 slots (${SLOT_WORDS}): ${SLOT_RULE}. ` +
         "`default_assets` = the ★ asset id per role. For each role a job uses the picture whose for_use is the consuming model (an id or its " +
         "family), else the one tagged with the model's kind (video / image), else the ★ default — a ref_assets pick always wins. " +
         "`default_outfit` (worn unless you pick another outfit or none), and its notes / extra / settings. " +

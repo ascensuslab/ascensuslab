@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
-import { CHARACTER_ROLES, type CharacterRole } from "@/lib/characters";
+import { CHARACTER_ROLES, SLOTS_MIGRATION, type CharacterRole } from "@/lib/characters";
+import { SLOT_COUNT, isSlot, slotRole } from "@/lib/characterSlots";
 import { isOwnStorageUrl } from "@/lib/media";
 import { checkLibraryPicture } from "@/lib/wardrobeServer";
-import { AssetRefusal, addCharacterAsset, characterFolderUrlError, deleteCharacterAsset, readAssetUse, readUuid, updateCharacterAsset } from "@/lib/charactersServer";
+import { AssetRefusal, SLOT_NUMBER, addCharacterAsset, characterFolderUrlError, deleteCharacterAsset, readAssetUse, readUuid, updateCharacterAsset } from "@/lib/charactersServer";
 import { knownForUse } from "@/lib/workflows/nodes/character";
 import { actorOf } from "@/lib/team";
 
@@ -34,6 +35,16 @@ import { actorOf } from "@/lib/team";
 // WD1 (2026-11-06, phase-cd — docs/TEAM.md "Who did it"): POST stamps character_assets.added_by = the signed-in person (team.ts
 // actorOf — the account stays user.id); the answer's asset carries `added_by` once phase-cd is applied (before it: added
 // without, nothing refused). PATCH / DELETE write no actor (a make-main, a use, a remove are not adds).
+// SL1 (2026-11-11, phase-cf — src/lib/characterSlots.ts; the cores' rules in charactersServer.ts): her 18 reference slots.
+//   POST   + { slot?: 1–18, replace?: boolean | asset id, nobgUrl? } → { asset, placed: "slot" | "extras", replaced? }   (with a slot,
+//          `role` may be left out — it follows the slot; the slot gives the ★ (01 / 08), the label (its name) and the use; a filled
+//          slot → Extras as "{name} 2" unless replace — INT1: replace = the id of the picture the page showed there replaces only
+//          it: another in the slot by then stays, the new one goes to Extras); nobgUrl = its no-background copy, the url's folder rule, then read from
+//          the file by the core — a PNG — on POST and PATCH alike: charactersServer.copyPictureError)
+//   PATCH  + { slot?: 1–18 | null, nobgUrl?: string | null } → { asset }   (slot: Put in a slot — a filled one swaps — or null =
+//          Move to Extras; it goes alone. A slotted picture's isDefault / for_use / label changes are refused in words)
+//   409 { error: "the slots migration is not applied yet (supabase/phase-cf-character-asset-slots.sql)" } for a slot or a copy
+//   before phase-cf — nothing written. Every other body answers as before.
 
 const NO_CHARACTER = { error: "character not found" };
 const NO_ASSET = { error: "asset not found" };
@@ -44,6 +55,16 @@ const MAX_SORT = 2_147_483_647; // int
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
+/** SL1: a slot or a copy before phase-cf (nothing written) */
+const notYet = (error: string) => NextResponse.json({ error }, { status: 409 });
+const SLOT_OR_NULL = `The slot must be a whole number from 1 to ${SLOT_COUNT}, or null (Move to Extras).`;
+
+/** SL1: the no-background copy's URL as a body gives it: absent → undefined; null → null (none); a string; else an error */
+function readCopyUrl(v: unknown): { url?: string | null } | { error: string } {
+  if (v === undefined) return {};
+  if (v === null || typeof v === "string") return { url: v };
+  return { error: "nobgUrl must be the copy's URL (or null)." };
+}
 
 /** A pixel size: absent / null → null, else a whole number 1…100 000. */
 function readPx(v: unknown): number | null | undefined {
@@ -58,7 +79,16 @@ export async function POST(req: NextRequest) {
   if (!isObj(body)) return bad("The request has no picture.");
   const characterId = readUuid(body.characterId);
   if (!characterId) return NextResponse.json(NO_CHARACTER, { status: 404 });
-  const role = body.role as CharacterRole;
+  // SL1: a slot (1–18; null = none) — the role follows it when left out (the core refuses another)
+  if (body.slot !== undefined && body.slot !== null && !isSlot(body.slot)) return bad(SLOT_NUMBER);
+  const slot = isSlot(body.slot) ? body.slot : null;
+  // SL1: replace — INT1 (the review): true, or the id of the picture the person saw in the slot (only it is replaced: another
+  // there by then is never deleted, the new picture stays in Extras)
+  const replace = body.replace === true ? true : readUuid(body.replace);
+  if (body.replace !== undefined && body.replace !== false && !replace) return bad("replace must be true, false or the id of the picture in that slot.");
+  const copy = readCopyUrl(body.nobgUrl);
+  if ("error" in copy) return bad(copy.error);
+  const role = (slot !== null && body.role === undefined ? slotRole(slot) : body.role) as CharacterRole;
   if (!CHARACTER_ROLES.includes(role)) return bad(`The role must be one of ${CHARACTER_ROLES.join(", ")}.`);
   if (body.name !== undefined && body.name !== null && typeof body.name !== "string") return bad("The name must be text.");
   const name = typeof body.name === "string" ? body.name.trim().slice(0, MAX_NAME) || null : null;
@@ -80,13 +110,24 @@ export async function POST(req: NextRequest) {
     // not the user's character → 404 whatever the url says; then the file must be in its folder
     // OF1: the folder rule over the account's owner-id set (a moved character's existing pictures keep their former id)
     // WD1: who adds it (phase-cd) — the signed-in person (team.ts actorOf; null before phase-by: not stamped)
+    // SL1: the slot, replace and the copy (the copy under the same folder rule — the core's default)
     const out = await addCharacterAsset(createAdminClient(), user.id, {
       characterId, role, url: body.url, name, width: pic.width, height: pic.height, makeDefault,
       ...(use.label !== undefined ? { label: use.label } : {}),
       addedBy: actorOf(user),
+      ...(slot !== null ? { slot } : {}),
+      ...(replace ? { replace } : {}),
+      ...(copy.url !== undefined ? { nobgUrl: copy.url } : {}),
     }, characterFolderUrlError(user.ownerIds, characterId));
-    if (!out.ok) return out.status === 404 ? NextResponse.json(NO_CHARACTER, { status: 404 }) : bad(out.error);
-    return NextResponse.json({ asset: out.asset });
+    if (!out.ok) {
+      if (out.status === 404) return NextResponse.json(NO_CHARACTER, { status: 404 });
+      return out.error === SLOTS_MIGRATION ? notYet(out.error) : bad(out.error); // EX1's words stay a 400, as before
+    }
+    return NextResponse.json({
+      asset: out.asset,
+      ...(out.placed ? { placed: out.placed } : {}),
+      ...(out.replaced ? { replaced: out.replaced } : {}),
+    });
   } catch (e) {
     return failed(e);
   }
@@ -108,17 +149,24 @@ export async function PATCH(req: NextRequest) {
   }
   const use = readAssetUse({ for_use: body.for_use, label: body.label }, knownForUse);
   if ("error" in use) return bad(use.error);
+  // SL1: a slot (1–18) or null = Move to Extras; the copy's URL (null clears it)
+  if (body.slot !== undefined && body.slot !== null && !isSlot(body.slot)) return bad(SLOT_OR_NULL);
+  const copy = readCopyUrl(body.nobgUrl);
+  if ("error" in copy) return bad(copy.error);
   try {
     const asset = await updateCharacterAsset(createAdminClient(), user.id, id, {
       ...(body.isDefault === true ? { isDefault: true as const } : {}),
       ...(typeof sort === "number" ? { sort } : {}),
       ...(use.forUse !== undefined ? { forUse: use.forUse } : {}),
       ...(use.label !== undefined ? { label: use.label } : {}),
-    });
+      ...(body.slot !== undefined ? { slot: body.slot as number | null } : {}),
+      ...(copy.url !== undefined ? { nobgUrl: copy.url } : {}),
+    }, (cid) => characterFolderUrlError(user.ownerIds, cid));
     if (!asset) return NextResponse.json(NO_ASSET, { status: 404 }); // not the user's, or removed in between
     return NextResponse.json({ asset });
   } catch (e) {
-    if (e instanceof AssetRefusal) return bad(e.message); // EX1: an extra's ★ / its label cleared
+    // EX1: an extra's ★ / its label cleared · SL1: a slot's ★ / use / name, a move with more (400); before phase-cf (409)
+    if (e instanceof AssetRefusal) return e.status === 409 ? notYet(e.message) : bad(e.message);
     return failed(e);
   }
 }
@@ -130,7 +178,7 @@ export async function DELETE(req: NextRequest) {
   const id = readUuid(isObj(body) ? body.id : undefined);
   if (!id) return NextResponse.json(NO_ASSET, { status: 404 });
   try {
-    // a removed default passes to the next by sort; the R2 file stays
+    // a removed default passes to the next by sort (SL1: a slot's passes nothing on); the R2 file stays
     if (!(await deleteCharacterAsset(createAdminClient(), user.id, id))) return NextResponse.json(NO_ASSET, { status: 404 });
     return NextResponse.json({ ok: true });
   } catch (e) {

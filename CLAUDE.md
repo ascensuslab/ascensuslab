@@ -95,4 +95,5 @@ into files).
 `docs/STUDIO.md` · `docs/MCP.md` + `MCP_CHEATSHEET.md` (the connector, 92 tools) · `docs/PROVIDER_KEYS.md` (per-user keys,
 slice PK1 on branch `pk1`) · `docs/BRAND.md` (the brand settings, "Switching in place", "The mark") · `docs/CREDITS.md` ·
 `docs/TO_IMPLEMENT.md` (parked items) · `docs/CHANGELOG.md` · `archive/` (frozen history; never edit). Image (Qwen 2.1 swap):
-`docs/SWAP_QWEN21.md`, `docs/SWAP_PROMPT.md`; the worker repo `~/Projects/qwen21-bfs-worker`.
+`docs/SWAP_QWEN21.md`, `docs/SWAP_PROMPT.md`; the worker repo `~/Projects/qwen21-bfs-worker`. Character reference
+sets (18 slots from one face + one body picture; the prompts, what failed): `docs/CHARACTER_REFERENCES.md` + `scripts/references/`.

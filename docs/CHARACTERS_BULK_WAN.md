@@ -479,8 +479,8 @@ character. Full spec: the approved plan `/Users/daniel/.claude/plans/joyful-nibb
   ★ default outfit), then Everything; a link is a `wardrobe_character_items` row beside the picture (`supabase/phase-ca-library-
   character-links.sql`; `POST /api/wardrobe/links`; `GET /api/wardrobe` items carry `characters`) — no path, `kind` or
   `default_outfit_id` changes. See `docs/LIBRARY.md` "The tree, the characters' folders and the links (LB3)".
-- **The Character page (CH1, 2026-11-05)** — `/characters/[id]` reads, top to bottom: the header · **References** (Face · Body ·
-  Expression sheet · Extras; since CH1 a click on a picture opens it full size in the app's lightbox — the group's pictures the
+- **The Character page (CH1, 2026-11-05)** — `/characters/[id]` reads, top to bottom: the header · **References** (SUPERSEDED
+  2026-11-11 by the sheet of 18 — "The character page on slots" below; was Face · Body · Expression sheet · Extras; since CH1 a click on a picture opens it full size in the app's lightbox — the group's pictures the
   set, ← →, Download original · Open original; the tile's menu moved to a "…" on its corner, desktop only; the phone's tiles
   open the lightbox too) · **Library** (NEW — her folder in the Library: her LINKED pictures + her ★ default outfit, drawn by the
   Library's own parts — `src/components/library/CharacterFolder.tsx` mounts `useLibraryData` · `useLibraryBody` with her folder
@@ -589,7 +589,8 @@ Daniel: the cards should not have to show the reference face. A character may no
 - **Never a reference**: Wan never sees it. `characterToWan` is unchanged — a job's face is always
   `defaultAsset(c, "face")`.
 - **Showing a character**: `characterAvatar(c)` in `src/lib/characters.ts` = `c.avatar_url ??
-  defaultAsset(c, "face")?.url ?? null`. Every place that shows a character's picture uses it:
+  defaultAsset(c, "face")?.url ?? null` (SUPERSEDED 2026-11-11, DECISIONS 6: slot 01's original, else `avatar_url`, else null —
+  the 01 figure; "The character page on slots" below). Every place that shows a character's picture uses it:
   the Characters cards (done). Still to switch, in Studio and Bulk: `CharacterPicker`, the
   bar's person card / who chips, and the `BulkBar` picker + stack.
   Job snapshots (History, the lightbox, the batch drawer) keep showing the job's own face.
@@ -600,7 +601,9 @@ Daniel: the cards should not have to show the reference face. A character may no
   PGRST204), read again without it (every `avatar_url` is null). So GET, the page and jobs keep working.
   A PATCH of `avatar_url` answers 500 `run supabase/phase-af-character-avatar.sql`
   (`charactersDbError` names phase-af when the error mentions `avatar_url`).
-- **UI**: the character page's side panel, above the name — "Thumbnail": a 3:4 slot 78 px (cover,
+- **UI** (REMOVED 2026-11-11, INT1: with slot 01 as her avatar a picked thumbnail showed nowhere — the settings sheet has no
+  Thumbnail row; the column stays, read by `characterAvatar` while 01 is empty, and the API and the MCP still write it; as it
+  was): the character page's side panel, above the name — "Thumbnail": a 3:4 slot 78 px (cover,
   `object-position: 50% 15%`, no crop). It shows a "★ face picture" badge while it falls back to the face.
   Click or drop a picture → upload → PATCH, and the autosave footer says "Saved · hh:mm" (or the error).
   Hover ✕ (only when one is set) → null. Hint: "Shown on cards and in the bar. Not a reference —
@@ -700,6 +703,102 @@ never wipes it). Prefilled wherever a run of `builtin:video` starts with her: th
 the settings line says "body: …"), MCP `run_workflow` (the same function). No look = picture only.
 Elena's look (bust massive · waist thin · hips wide · butt big, the lines on, clingy off) is seeded by Fable (the SQL in
 `opus5-changes/2026-10-14-trending-hub/v1/NOTES.md`).
+
+## Slots (SL1, 2026-11-11 — her 18 reference pictures; builds on EX1's four kinds below)
+Daniel, 2026-11-10 / 11: "drop 13 from everyone or put it in extra … so we have 18 main ones" · "just finish everything urself the
+designer is done". Decisions: `opus5-changes/2026-11-11-reference-slots/DECISIONS.md`; the constants: `src/lib/characterSlots.ts`
+(the 18 numbers and names, the families, the sheet's rows, the pickers' page order, the file-name rule `slotOfFileName`, the label
+rule `nextSlotLabel`, the turn's five, the eight templates). Migration `supabase/phase-cf-character-asset-slots.sql` (FOR DANIEL TO
+REVIEW AND RUN; APPLIED 2026-11-11 13:05:56Z by Fable on Daniel's "apply" — its APPLIED line) + its rollback.
+- **The data**: `character_assets.slot` (1–18; null = in no slot) with `character_assets_one_slot` (one picture per character and
+  slot) and two checks — slot 1–18, and a slotted row's role is the slot's with for_use `any`; `character_assets.nobg_url` (its
+  no-background copy, our storage under her folder; null = none yet — jobs send `url`, the original). On `characters`:
+  `height_cm` (100–220), `turn` ({base, frames, width, height}) and `templates` (a template's key → its picture's URL), read-only
+  for now (Fable records them; the reads keep only a turn / templates on our storage).
+- **The kind follows the slot (M1)**: 01 = role `face` with the ★, 08 = role `body` with the ★, every other slot = role `extra`
+  labelled with the slot's fixed name ("Left profile"). So `pickAsset` / `defaultAsset` / `characterToWan` take 01 and 08 as her
+  main face and body with no change, the other sixteen ride wherever an extra rides, and no picture has role `expressions`
+  any more (the Expressions position of a job is simply empty — Wan's existing no-sheet words; `src/lib/wan/**` untouched).
+- **The writers** (`charactersServer.ts`, the same functions as before — the route and the MCP share them):
+  - `addCharacterAsset` with `slot`: the slot gives the kind, the ★ (01 / 08 — the old ★ of the kind is unset), the label and
+    the use; anything else asked with it is refused in words. A filled slot → the picture is stored in Extras as "{name} 2"
+    ("… 3" — the slot's own picture holds the name), nothing replaced by a name; `replace` → stored, then the old ROW deleted
+    (its file stays, it passes no ★ on), then the new one takes the slot. Two uploads racing for an empty slot: the loser's 23505
+    on `character_assets_one_slot` sends it to Extras under the next label (CHANGES §5). A slot is CLAIMED with no ★ first and
+    01 / 08 take the ★ after, so a lost race never touches anyone's ★. `nobgUrl` = the copy (the url's folder rule).
+    A picture left in Extras by a slot add re-reads her labels: adds for one slot at once (a drop records three files at a
+    time) never share one — the first stored keeps "{name} 2", the later ones take "… 3", "… 4" in stored order (best effort;
+    nothing in the database keeps labels unique). Replace deletes the old row only while it is still in the slot (one moved
+    to Extras in between is never deleted; `replaced` only when a row went). INT1 repair: `replace` is `true` (whoever holds the
+    slot then — the MCP's) or an asset id (the page's: the picture the person saw there) — named, only that one is deleted;
+    another holding the slot by then (put there from another seat, or by a Put in a slot a second earlier) stays, and the new
+    picture stays in Extras under its label (`placed: "extras"`); an empty slot it simply takes.
+  - `updateCharacterAsset` with `slot`: a number = Put in a slot (an empty one: it moves in; a filled one: the two swap — the
+    picture there leaves first, as an extra under the slot's name, which the mover now holds, so "{name} 2" or the label the
+    mover frees); null = Move to Extras (an extra under the slot's name, "{name} 2" … when another picture holds it; leaving 01
+    / 08 leaves that ★ empty). Unset first, once more on a 23505 (a second failure → 409 in words). A slot change goes alone;
+    slot to slot is refused (Move to Extras first). A slotted picture's ★, use and label are its slot's: a change is refused
+    ("A slot's ★ is fixed …", "A slot serves every model …", "A slot's name is fixed …"); the same values pass. `nobgUrl` sets
+    or clears the copy. A picture that leaves a slot goes to the end of her extras (the highest extra's sort + 1). Each write
+    asks the slot it was read in: the picture a swap pushes out only while it is still there, the mover only while it is in
+    no slot (one that went into a slot in between stays there, and the picture already pushed out goes back), Move to Extras
+    only from its slot — a picture moved by someone else in between stays where it went; the answer is the row as it is now.
+  - The copy (`nobgUrl`, add and update, the route and the MCP alike) is read from its file after every cheaper refusal
+    (`copyPictureError`, the url pre-flight's probe): a PNG with its size in its header ("The no-background copy is JPEG; it
+    must be a PNG …"). No size rule: the copy is trimmed to her and never reaches a model.
+  - `deleteCharacterAsset`: a slotted picture passes no ★ on (removing 01 never hands the face ★ to an old face).
+  - The add's answer keeps `added_by` on every path (INT1): crown's, placeInSlot's and settleLabel's answers ask no `added_by`,
+    so the insert's stamp is carried onto them (`withStamp`).
+  - While 01 / 08 are filled, a picture of no slot is never made the face / body ★ (add `makeDefault`, update `isDefault`):
+    "Slot 01 holds her main face: put the picture in 01 instead (the ★ follows the slot)."
+- **Before phase-cf**: every read goes again without the new columns (no picture is in a slot; the character has no height /
+  turn / templates); a slot or a copy is refused with "the slots migration is not applied yet
+  (supabase/phase-cf-character-asset-slots.sql)" — 409, nothing written; `GET /api/characters/roles` answers `{ …, slots: false,
+  slotsWords }` from a no-write probe (`charactersServer.slotsApplied`). Every other body works as before.
+- **The API** (`/api/characters/assets`): POST `+ { slot?, replace?: true | asset id, nobgUrl? }` (role may be left out with a slot) → `{ asset,
+  placed: "slot" | "extras", replaced? }`; PATCH `+ { slot?: 1–18 | null, nobgUrl? }`. Client: `addSlotAsset`, `setAssetSlot`,
+  `setAssetCopy` (`src/lib/characters.ts`); `slotOfAsset(a)` is the one reading of a picture's slot. MCP: `docs/MCP.md` "Slots".
+- **Not in SL1**: the page (References), the Studio's pickers (slot order, the `slot is null` filters on the extras toggles), the
+  avatar rule, the import of the five sets, the copy engine, her turn and the templates in the UI.
+
+## The character page on slots (UI1–UI4, UI7, INT1 — 2026-11-11)
+The handoff `design/2026-11-11-reference-slots-brief/handoff/reference-slots-round-1/CHANGES.md` (direction D · Sheet, picked by
+Daniel), `DECISIONS.md` and the slices' pages `docs/changes/2026-11-11-reference-slots-{sl1,ui1,ui2,ui3,ui4,ui7,int1}.md`. The
+model is `src/components/characters/slotsModel.ts` (pure); the figures are `public/figures/NN-shape.webp` / `NN-tone.webp`.
+- **The header**: her avatar is slot 01's ORIGINAL (`characterAvatar`), else `avatar_url`, else her 01 figure on `--m-tile` (a man:
+  the tile alone) — `Characters.tsx CharacterPic`, cropped 50% 30% (the card 50% 25%); the meta line `Not used yet` for a new
+  character (`pageMeta`); the ambient blurs her avatar, else her first picture on the page (`ambientPicture` — off only with no
+  pictures). The settings sheet ("…") has no Thumbnail row (INT1).
+- **References** (`References.tsx`): the head `References` · `{n} of 18` (her filled slots) · `Pictures` | `Templates` · `Upload`;
+  her turn stage (`TurnStage.tsx`, `characters.turn`: 60 frames, drag / ← → / Play; without one, the five slots it needs) beside
+  the sheet of 18 (1440: 03 04 01 05 02 · 16 17 14 18 15 over the floor 06 07 · 10 08 09 11 · 12 13; 390: 5 · 5 · 4 · 4); a slot
+  shows her no-background copy whole on the tile floor (else the original), an empty one her figure and the add mark; its
+  Options (1440): Replace · Move to Extras · Download original · Remove picture. Extras as EX1 built them, plus **Put in a slot**
+  (01–18: an empty number moves it in, a filled one swaps; a number with a picture going up to it, or one an extra is being
+  put in, is off).
+- **Adding**: files go by their names (`placeFiles` — a leading 01–18 to that empty slot, else Extras as "{name} 2"; no number →
+  Extras, asking the label), one file on a tile takes that tile (a filled one is replaced); a toast says where they went. Each
+  picture shows on its tile at 50 % with the 2 px bar (the upload 0–70 %, the record 100 %); a failed one turns its slot red.
+  INT1: ONE read of her per upload batch (was one per picture as well); a bar leaves with the first read that began after its
+  picture was recorded. A Put in a slot clears the slot's red and holds the slot — no Replace / Move / Remove, no drop, no
+  tap, its number off in the other extras' Put in a slot — until a read that began after its PATCH lands (the bars' rule).
+  Every Replace (Options, a file dropped on the tile, the lightbox's sheet) names the picture the person saw there, so the
+  server replaces only it; a picture for a slot that changed in between goes to Extras and a toast says so ("{nn} changed in
+  between, so {file} went to Extras as {label}.").
+- **The lightbox** (UI3, wired by INT1): `slotLightbox.ts slotLightboxItems` — her filled slots by number, then her extras;
+  each opens on its no-background copy with the `No background` · `Original` switch; the rows Slot (an extra: Label) · Size ·
+  File · Added · Added by (team accounts, the name alone); Download original, Download no background (PNG), Open original, Copy
+  id = the asset's uuid; the phone's (i) sheet adds Replace (the lightbox's own picker) · Move to Extras · Remove picture, none
+  of them on a held picture (going up to its slot, a write in flight, an extra moving into its slot). A picture that leaves the
+  set closes it.
+- **Templates** (`TemplatesView.tsx`, `characters.templates`): the eight sheets 4 to a row (2 at 390), 16:9 on white; a waiting one
+  shows its missing numbers; a click opens the stored file in the lightbox; Download at 1440.
+- **Elsewhere**: the Characters card's chips `Set · {n} of 18` / `No set` / `Turn` and its picture the same rule; ⌘K's character
+  rows lead with the same avatar (one slot-01 read on the server — `characterAvatarServer.ts`, shared with the Reviews' names),
+  cropped 50% 30%, and a woman with none gets her 01 figure (INT1).
+- **Later** (not built): making her turn in the app, re-making the templates when a slot changes, the no-background copy for
+  pictures added in the app (until then a new picture shows whole with its background), the Studio's pickers in this page's
+  order.
 
 ## Roles: Face · Body · Expressions · Extras (EX1, 2026-10-25 — supersedes AR1's solo / full below)
 Daniel: "in the character, there should be face, body, expressions, and like extra … that's where everything else will go

@@ -16,6 +16,13 @@
 // exists before the run that uses the picture is created (createRun records the use) — but it never fails the upload: a
 // filing error is one console.warn and the URL is returned either way. Videos (clips) and scoped uploads (the
 // Characters', the Library's own) file nothing. The route answers the existing row for a URL already filed (a reuse).
+// Progress (UI1, 2026-11-11 — the reference slots' upload bar, the handoff's CHANGES §2 "Uploading": the upload fills the
+// first 70 %): with `onProgress` and an XMLHttpRequest in the window, the PUT goes through XHR so its `upload.onprogress`
+// can say how much of the file went up — the same presign, the same URL, the same Content-Type header, the same File body,
+// the same answers (a non-2xx → "upload failed (HTTP n)", the retry once). `onProgress(fraction)` hears 0 when a PUT
+// starts (again on the retry), each new fraction of the bytes sent — held at 0.99 at most, since a browser reports every
+// byte sent before the PUT has answered — and 1 ONLY when the PUT answered 2xx (a refused one never says 1). Without
+// `onProgress` (or without XHR — a server, a test) the PUT is the plain fetch below, unchanged.
 
 import { fileImageSize } from "@/lib/imageSize";
 import { POSTER_AT_SECONDS, POSTER_MAX_EDGE } from "@/lib/poster";
@@ -29,7 +36,11 @@ import { LIBRARY_REFERENCES, addWardrobeItem } from "@/lib/wardrobe";
  *  library; no character). Without a scope a file goes to uploads/{user}/ as always. */
 export type PresignScope = { kind: "refs"; characterId: string } | { kind: "wardrobe" | "backgrounds" | "misc" };
 export const PRESIGN_SCOPE_KINDS: readonly PresignScope["kind"][] = ["refs", "wardrobe", "backgrounds", "misc"];
-export async function uploadFile(file: File, opts?: { scope?: PresignScope }): Promise<string> {
+/** How much of the file's PUT went up, 0…1 (see the header): 1 only once the PUT answered 2xx. */
+export type UploadProgress = (fraction: number) => void;
+/** The most the bytes sent can say before the PUT answers (see the header). */
+const UPLOAD_SENT_CAP = 0.99;
+export async function uploadFile(file: File, opts?: { scope?: PresignScope; onProgress?: UploadProgress }): Promise<string> {
   const url = await putFile(file, opts);
   if (!opts?.scope && file.type.startsWith("image/")) await fileReference(file, url);
   return url;
@@ -46,7 +57,8 @@ async function fileReference(file: File, url: string): Promise<void> {
 }
 
 /** The presign + the PUT (+ a video's poster), twice at most → the file's public URL. */
-async function putFile(file: File, opts?: { scope?: PresignScope }): Promise<string> {
+async function putFile(file: File, opts?: { scope?: PresignScope; onProgress?: UploadProgress }): Promise<string> {
+  const onProgress = opts?.onProgress;
   let lastError = "upload failed";
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -65,11 +77,14 @@ async function putFile(file: File, opts?: { scope?: PresignScope }): Promise<str
       if (!res.ok || !body?.uploadUrl) {
         throw new Error(body?.error ?? `upload failed (HTTP ${res.status})`);
       }
-      const put = await fetch(body.uploadUrl, {
-        method: "PUT",
-        headers: { "Content-Type": file.type },
-        body: file,
-      });
+      const put =
+        onProgress && typeof XMLHttpRequest !== "undefined"
+          ? await xhrPut(body.uploadUrl, file, onProgress)
+          : await fetch(body.uploadUrl, {
+              method: "PUT",
+              headers: { "Content-Type": file.type },
+              body: file,
+            });
       if (!put.ok) throw new Error(`upload failed (HTTP ${put.status})`);
       const publicUrl = body.publicUrl as string;
       if (file.type.startsWith("video/")) await uploadPoster(file, publicUrl);
@@ -79,6 +94,41 @@ async function putFile(file: File, opts?: { scope?: PresignScope }): Promise<str
     }
   }
   throw new Error(lastError);
+}
+
+/** The PUT through XMLHttpRequest, for its upload progress (see the header): the same Content-Type header and the same File
+ *  body as the fetch → { ok, status } as fetch answers them. A dropped connection rejects, as fetch's does. */
+function xhrPut(url: string, file: File, onProgress: UploadProgress): Promise<{ ok: boolean; status: number }> {
+  return new Promise((resolve, reject) => {
+    let last = -1;
+    const report = (f: number) => {
+      if (f === last) return;
+      last = f;
+      try {
+        onProgress(f);
+      } catch (e) {
+        console.warn(`upload progress listener failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    };
+    const x = new XMLHttpRequest();
+    x.open("PUT", url);
+    x.setRequestHeader("Content-Type", file.type);
+    // Below 1 while the body goes up: a browser fires the last upload event at loaded === total BEFORE the answer, so a
+    // refused PUT (R2's 403 on a signature or a size) would say 1 and the bar would fill, then fall back on the retry.
+    x.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) report(Math.min(UPLOAD_SENT_CAP, Math.max(0, e.loaded / e.total)));
+    };
+    x.onload = () => {
+      const ok = x.status >= 200 && x.status < 300;
+      if (ok) report(1);
+      resolve({ ok, status: x.status });
+    };
+    x.onerror = () => reject(new Error("the connection dropped"));
+    x.onabort = () => reject(new Error("the upload was stopped"));
+    x.ontimeout = () => reject(new Error("the upload timed out"));
+    report(0);
+    x.send(file);
+  });
 }
 
 const POSTER_AT = POSTER_AT_SECONDS;

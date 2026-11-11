@@ -1,0 +1,10 @@
+# working files of a run: never tracked
+ledger.json
+uploads.json
+out/
+in*/
+facebox
+chin
+lift
+*.tmp
+__pycache__/
