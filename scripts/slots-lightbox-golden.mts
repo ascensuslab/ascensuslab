@@ -19,7 +19,8 @@
 //   D  390: Close · "{nn} · {name}" · "{i} / {total}" · (i); the switch centred under the bar; the box (the copy on the
 //      floor, or the original on #000); the strip; the (i) sheet — the Info rows, a separator, Replace · Move to Extras ·
 //      Download original · Copy id · Remove picture (red) — an extra's, a page with no handlers, a held picture's
-//   E  every other lightbox as it was: a picture with no `reference` (desktop and phone), UI7's templates
+//   E  every other lightbox as it was: a picture with no `reference` (desktop and phone), UI7's templates (three since TP1,
+//      2026-11-13: the one TP1 REPIN)
 //   F  focus and keys (Lightbox.tsx, every page): open = an item drawn (a key that left the set is closed: the resets run),
 //      the roots take the focus (tabIndex −1), the opener gets it back, Tab
 //      cycles inside, Enter / Space on the stage stay the lightbox's, the confirm dialog over it owns its keys
@@ -401,13 +402,14 @@ check("D 390 team mode: Added by in the sheet's rows, the name alone (data-who);
   ], [0, 1, 1, 0, 1, ["plb-th on", "plb-th"]]);
 }
 {
-  // UI7's templates open the same lightbox with plain items
+  // UI7's templates open the same lightbox with plain items. TP1 REPIN (2026-11-13): the set is three (was 8) — SLOT_TEMPLATES holds
+  // bodies · face-front · faces now; these names carry no size, so each item takes its template's own ratio (never 16:9)
   const tplC: CharacterWithAssets = { ...ember(SLOTS.map((s) => slotted(s.n))), templates: Object.fromEntries(SLOT_TEMPLATES.map((t) => [t.key, `${S}/characters/team/${CID}/templates/${t.key}.jpg`])) };
   const tpl = templateLightboxItems("Ember", templatesFor(tplC));
   const td = desk(tpl, tpl[1].key);
-  check("E UI7's templates: no reference on any item, so the lightbox draws them as before (no switch, the file on #000, Copy id = its id)", [
-    tpl.length, tpl.some((x) => "reference" in x), count(td, "lb-seg"), stageOf(td).startsWith('<div class="lb-media" '), copyValueOf(tpl[1]) === tpl[1].id,
-  ], [8, false, 0, true, true]);
+  check("E TP1 REPIN UI7's templates (three, was 8): no reference on any item, so the lightbox draws them as before (no switch, the file on #000, Copy id = its id); each at its template's own ratio", [
+    tpl.length, tpl.some((x) => "reference" in x), count(td, "lb-seg"), stageOf(td).startsWith('<div class="lb-media" '), copyValueOf(tpl[1]) === tpl[1].id, tpl.map((x) => x.ar),
+  ], [3, false, 0, true, true, [1.2, 0.77, 0.8]]);
 }
 
 // ── F focus and keys (no DOM here: the wiring, by its source) ──

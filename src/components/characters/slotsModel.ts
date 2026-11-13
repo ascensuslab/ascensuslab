@@ -3,7 +3,8 @@
 // Daniel; DECISIONS.md: one row per slot, nothing "held", a man has no figure). Pure: no React, no DOM. Everything the sheet of
 // 18 needs as data and words — her pictures by slot and her extras, the count, the Characters card's chips, where dropped
 // files go (§5) and the toast that says so, the Put-in-a-slot grid (§3), the lightbox's order (§7), her turn's numbers and
-// its drag maths (§6), the eight templates (§12), the figures and the expression marks, every new string (SLOT_COPY).
+// its drag maths (§6), the templates (§12; three since TP1, 2026-11-13, each with its picture's ratio), the figures and the
+// expression marks, every new string (SLOT_COPY).
 // The 18 slots themselves (numbers, names, rows, the name rule, the label rule, the templates) are src/lib/characterSlots.ts —
 // used here, never copied. CH_COPY (characterModel.ts) keeps every string the page draws today; nothing is removed from it.
 // scripts/characters-ui-golden.mts (o) pins this file.
@@ -127,7 +128,7 @@ export const SLOT_COPY = {
   templateOpen: (name: string) => `Open the ${name.toLowerCase()} template`,
   templateDownload: (name: string) => `Download the ${name.toLowerCase()} template`,
   download: "Download",
-  /** Everything's numbers under its name, and in its title */
+  /** a template made from all 18: its numbers under its name, and in its title (none since TP1: the three use 1 to 3 slots) */
   allNumbers: `01–${SLOT_COUNT}`,
   allWords: `all ${SLOT_COUNT}`,
 } as const;
@@ -432,13 +433,27 @@ export function floorDot(frame: number, frames: number = TURN_FRAMES): { x: numb
   return { x: r(50 + 50 * Math.sin(th)), y, back: y < 50 };
 }
 
-// ── templates (CHANGES §12) ──
+// ── templates (CHANGES §12; TP1: the three) ──
+
+/** TP1: a template picture's width / height, read from its stored file's name. The kit's pictures go up as
+ *  "…/templates/kit-2026-11-13-<key>-<W>x<H>-<8 hex>.png" (scripts/references/import-kit.mts), so
+ *  "kit-2026-11-13-bodies-2400x2070-0a1b2c3d.png" → 2400 / 2070. A name (or a URL: its last part, no query, no hash) that
+ *  does not end "-<W>x<H>-<8 hex>.<ext>" — the sheets of before, "set-2026-11-10-face-0a1b2c3d.jpg" — or a zero size → null
+ *  (the template's own `ar` stands). */
+export function templateRatioOf(nameOrUrl: string): number | null {
+  const name = nameOrUrl.split("#")[0].split("?")[0].split("/").pop() ?? "";
+  const m = /-(\d{1,5})x(\d{1,5})-[0-9a-f]{8}\.[a-z0-9]{2,5}$/i.exec(name);
+  if (!m) return null;
+  const w = Number(m[1]);
+  const h = Number(m[2]);
+  return w > 0 && h > 0 ? w / h : null;
+}
 
 export type TemplateView = {
   key: string;
   name: string;
   slots: readonly number[];
-  /** the numbers under its name: "02 01 03" (Everything: "01–18") */
+  /** the numbers under its name: "08 09 11" (a template of all 18 would read "01–18") */
   nums: string;
   /** the numbers still missing, in its order */
   missing: string[];
@@ -447,11 +462,14 @@ export type TemplateView = {
   /** made and nothing missing: the picture and its Download */
   ready: boolean;
   url: string | null;
+  /** TP1: the picture's width / height — from its file's name (templateRatioOf), else the template's own (SLOT_TEMPLATES) */
+  ar: number;
   title: string;
   aria: string;
   downloadAria: string;
 };
-/** The eight templates in the order drawn, each with what it is still missing for her. */
+/** The templates (three since TP1) in the order drawn, each with what it is still missing for her and its picture's ratio.
+ *  Only SLOT_TEMPLATES' keys are read from `urls`: any other key there (the eight of before) is ignored. */
 export function templateViews(sa: SlotAssets, urls: Readonly<Record<string, string>> = {}): TemplateView[] {
   return SLOT_TEMPLATES.map((t) => {
     const all = t.slots.length === SLOT_COUNT;
@@ -466,11 +484,12 @@ export function templateViews(sa: SlotAssets, urls: Readonly<Record<string, stri
       chips: missing.length > 6 ? [...missing.slice(0, 5), `+${missing.length - 5}`] : missing,
       ready: !missing.length && !!url,
       url,
+      ar: (url ? templateRatioOf(url) : null) ?? t.ar,
       title: SLOT_COPY.templateTip(t.name, all ? SLOT_COPY.allWords : t.slots.map(nnOf).join(", ")),
       aria: SLOT_COPY.templateOpen(t.name),
       downloadAria: SLOT_COPY.templateDownload(t.name),
     };
   });
 }
-/** a character's eight templates (her slots + characters.templates) */
+/** a character's templates (her slots + characters.templates; three since TP1) */
 export const templatesFor = (c: Pick<CharacterWithAssets, "assets">): TemplateView[] => templateViews(slotAssets(c), templatesOf(c));

@@ -791,8 +791,10 @@ model is `src/components/characters/slotsModel.ts` (pure); the figures are `publ
   id = the asset's uuid; the phone's (i) sheet adds Replace (the lightbox's own picker) · Move to Extras · Remove picture, none
   of them on a held picture (going up to its slot, a write in flight, an extra moving into its slot). A picture that leaves the
   set closes it.
-- **Templates** (`TemplatesView.tsx`, `characters.templates`): the eight sheets 4 to a row (2 at 390), 16:9 on white; a waiting one
-  shows its missing numbers; a click opens the stored file in the lightbox; Download at 1440.
+- **Templates** (`TemplatesView.tsx`, `characters.templates`): three since TP1 (2026-11-13; were the eight 16:9 sheets) — Bodies
+  (08 09 11) · Face (01) · Faces (14 02 03), keys `bodies` · `face-front` · `faces` (any other key is ignored), 3 to a row at 1440
+  and 390, each in a white square with the picture contained; a waiting one shows its missing numbers; a click opens the stored
+  file in the lightbox at its own ratio (the `<W>x<H>` in its file's name, else the template's); Download at 1440.
 - **Elsewhere**: the Characters card's chips `Set · {n} of 18` / `No set` / `Turn` and its picture the same rule; ⌘K's character
   rows lead with the same avatar (one slot-01 read on the server — `characterAvatarServer.ts`, shared with the Reviews' names),
   cropped 50% 30%, and a woman with none gets her 01 figure (INT1).

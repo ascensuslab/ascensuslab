@@ -11,6 +11,12 @@ before making a set for a new character; it records what worked, what was scrapp
   (`<Name>-reference-set-2026-11-10/` with slot names, `<Name>-clean-numbered/` with `NN.png` + one numbers-only sheet).
 - Nothing in this program is saved into Ascensus by itself; a set goes into a character's references only on the
   owner's word.
+- **The templates the app shows** (since 2026-11-13, TP1 — Daniel: "now remove all other templates and just add these 3"):
+  three per character, put together from her no-background pictures by `scripts/references/kit.py` and recorded in
+  `characters.templates` by `scripts/references/import-kit.mts` — **Bodies** (08 · 09 · 11: front · side · back, close
+  together, cut just above the knee), **Face** (01 on white) and **Faces** (2 × 2: 14 soft smile · her three-quarter view /
+  02 left profile · 03 right profile). Each keeps its own size; the file's name carries it
+  (`kit-2026-11-13-<key>-<W>x<H>-<sha8>.png`). The eight 16:9 sheets of `compose.py` are no longer the app's templates.
 
 ## 1. What a set is
 
@@ -390,6 +396,8 @@ Aria's fuller build while her sides are slimmer; Anna's and Aria's early PDFs an
 | `atlas.py` | `upload` (cached by hash), `quote` (free), `submit` (paid; ledger first; budget check; no retry), `wait` (downloads outputs as `<slot>.png`), `spent` |
 | `inpaint.py` | `facebox`, `chin`, `drift`, `composite` (changed region below a line), `composite_oval`, `untouched` |
 | `facebox.swift`, `chin.swift`, `lift.swift` | macOS Vision helpers: face rectangle, chin line, subject cut-out on white. Build once: `swiftc -O facebox.swift -o facebox` (same for the others) |
+| `kit.py`, `import-kit.mts` | the three templates the app shows since 2026-11-13 (TP1; see the top of this page): `kit.py` puts them together from her no-background pictures, `import-kit.mts` uploads them unchanged and records them |
+| `compose.py` | the eight 16:9 template sheets the app showed from 2026-11-11 to 2026-11-13 — a record, no longer the app's templates |
 | `history/rounds/` | the 47 round scripts as they ran; each opens with what the owner said and what the round tried |
 | `history/ledger-2026-11-10.json` | all 453 entries (399 paid jobs, 54 local composites and mirrors): prompt, references (local file names), size, price, status, `final` (its name in the set) or `dropped` |
 | `history/review-sheet/`, `history/packaging/`, `history/one-page/` | the review page with Keep buttons, the numbering and sheet scripts, the all-characters page |

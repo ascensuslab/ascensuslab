@@ -4,7 +4,8 @@
 // character_assets_one_default and character_assets_one_slot → 23505, the column missing before phase-cf → 42703 / PGRST204 in
 // Postgres' / PostgREST's words) and a hook that lets another writer act in between (the races).
 //   K  the constants (src/lib/characterSlots.ts): the 18 numbers and names, the families, the rows cover every slot once, the
-//      role rule (01 face ★, 08 body ★, else extra), isSlot / slotDef / slotTitle, the turn's five, the eight templates
+//      role rule (01 face ★, 08 body ★, else extra), isSlot / slotDef / slotTitle, the turn's five, the templates (the three
+//      since TP1, 2026-11-13 — the K check's TP1 REPIN)
 //   N  the file-name rule: 01.png · 1.jpg · 07-half.webp → their slot; 19.png · 100.png · 1a.png · IMG_2041.jpg → none; a path;
 //      two files with the same number (both name 01 — the second lands in Extras as "Face front 2", W)
 //   L  the label rule (nextSlotLabel): the name, "{name} 2", "… 3", case and spaces aside, a freed name
@@ -263,8 +264,14 @@ section("K the constants (src/lib/characterSlots.ts)");
   check("K isSlot: 1 and 18 yes; 0, 19, 1.5, \"1\", null, NaN no · slotDef(0 / 19) null · slotTitle(4) \"04 · Face from above\", slotTitle(99) \"\"",
     K.isSlot(1) && K.isSlot(18) && ![0, 19, 1.5, "1", null, NaN].some((v) => K.isSlot(v)) && K.slotDef(0) === null && K.slotDef(19) === null &&
       K.slotTitle(4) === "04 · Face from above" && K.slotTitle(99) === "");
-  check("K the turn's five slots 01 08 09 10 11; the eight templates (Everything = 01–18)", eq(K.TURN_SLOTS, [1, 8, 9, 10, 11]) &&
-    eq(K.SLOT_TEMPLATES.map((t) => t.key), ["face", "angles", "expressions", "body", "poses", "upper-body", "character", "everything"]) && once(K.SLOT_TEMPLATES[7].slots));
+  // TP1 REPIN (2026-11-13 — opus5-changes/2026-11-13-three-templates/BRIEF.md; Daniel: "now remove all other templates and just add
+  // these 3"): was "the eight templates (Everything = 01–18)" — face · angles · expressions · body · poses · upper-body · character ·
+  // everything. Now the three, new keys on purpose (none of the eight reused), each with its default ratio (width / height).
+  check("K TP1 REPIN the turn's five slots 01 08 09 10 11; the three templates bodies (08 09 11, 1.2) · face-front (01, 0.77) · faces (14 02 03, 0.8), no old key reused",
+    eq(K.TURN_SLOTS, [1, 8, 9, 10, 11]) &&
+      eq(K.SLOT_TEMPLATES.map((t) => [t.key, t.name, t.slots, t.ar]), [["bodies", "Bodies", [8, 9, 11], 1.2], ["face-front", "Face", [1], 0.77], ["faces", "Faces", [14, 2, 3], 0.8]]) &&
+      !K.SLOT_TEMPLATES.some((t) => ["face", "angles", "expressions", "body", "poses", "upper-body", "character", "everything"].includes(t.key)),
+    K.SLOT_TEMPLATES);
 }
 
 // ── N. the file-name rule ────────────────────────────────────────────────────────────────────────

@@ -997,9 +997,9 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
 // (o) UI1 NEW (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI1-foundation.md; the handoff's CHANGES.md) — the
 //     reference slots' model (slotsModel.ts): her pictures by slot and her extras, the count, the card's chips, where dropped
 //     files go and the toast's words, the Put-in-a-slot grid, the lightbox's order, the Added date, her turn's numbers and
-//     maths, the eight templates, a tile's words and classes, the figures and marks; then the CSS (the tokens in both themes,
-//     the masks, the sizes, the states, the phone) and the figure files. SL1's `slot` / `nobg_url` / `turn` / `templates` are
-//     put on the fixtures by a cast: these checks hold before and after SL1's types land.
+//     maths, the templates (the eight; three since TP1 — its REPINs), a tile's words and classes, the figures and marks; then
+//     the CSS (the tokens in both themes, the masks, the sizes, the states, the phone) and the figure files. SL1's `slot` /
+//     `nobg_url` / `turn` / `templates` are put on the fixtures by a cast: these checks hold before and after SL1's types land.
 {
   const NB = (n: number) => `https://storage.realstagram.ai/characters/u/c1/refs/nobg-${String(n).padStart(2, "0")}.png`;
   const slotted = (n: number, over: Partial<CharacterAsset> = {}): CharacterAsset =>
@@ -1136,23 +1136,30 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     { x: 50, y: 100, back: false }, { x: 100, y: 50, back: false }, { x: 50, y: 0, back: true }, { x: 0, y: 50, back: false },
   ]);
 
-  // templates (CHANGES §12)
-  const tv = templateViews(sa, { face: "https://storage.realstagram.ai/t/face.png", body: "https://storage.realstagram.ai/t/body.png" });
-  check("(o) UI1 the eight templates in order, their numbers, what each still misses for her (Everything: the first five and +N), ready = nothing missing AND made", [
-    tv.map((t) => t.name), tv.map((t) => t.nums), tv.map((t) => t.missing.join(" ")), tv.at(-1)?.chips, tv.map((t) => t.ready),
+  // templates (CHANGES §12). TP1 REPIN (2026-11-13 — opus5-changes/2026-11-13-three-templates/BRIEF.md; Daniel: "now remove all
+  // other templates and just add these 3"): the eight (Face · Angles · Expressions · Body · Poses · Upper body · Character ·
+  // Everything, on her HALF set) became bodies · face-front · faces. HALF fills all three, so what a template misses is read on a
+  // set without 03 and 11 (01 02 08 09 14); the `face` / `body` URLs of before are old keys now — ignored. New: each view's ratio.
+  const tpSa = slotAssets(character("e2", "Ember", [1, 2, 8, 9, 14].map((n) => slotted(n)), ["Isa"]));
+  const KIT_BODIES = "https://storage.realstagram.ai/characters/u/e2/templates/kit-2026-11-13-bodies-2400x2070-0a1b2c3d.png";
+  const tv = templateViews(tpSa, { bodies: KIT_BODIES, "face-front": "https://storage.realstagram.ai/t/face-front.png", face: "https://storage.realstagram.ai/t/face.png", body: "https://storage.realstagram.ai/t/body.png" });
+  check("(o) UI1 TP1 REPIN the three templates in order (was the eight), their numbers, what each still misses for her, ready = nothing missing AND made; the ratio from the file's name, else the template's own", [
+    tv.map((t) => t.key), tv.map((t) => t.name), tv.map((t) => t.nums), tv.map((t) => t.missing.join(" ")), tv.map((t) => t.chips), tv.map((t) => t.ready), tv.map((t) => t.ar),
   ], [
-    ["Face", "Angles", "Expressions", "Body", "Poses", "Upper body", "Character", "Everything"],
-    ["02 01 03", "04 01 05 02 03", "01 14 18 15 17 16", "08 09 11 10", "08 12 13", "01 06 07", "08 09 11 01 02 03", "01–18"],
-    ["", "04 05", "18 15 17", "10", "12 13", "07", "", "04 05 07 10 12 13 15 17 18"],
-    ["04", "05", "07", "10", "12", "+4"],
-    [true, false, false, false, false, false, false, false],
+    ["bodies", "face-front", "faces"],
+    ["Bodies", "Face", "Faces"],
+    ["08 09 11", "01", "14 02 03"],
+    ["11", "", "03"],
+    [["11"], [], ["03"]],
+    [false, true, false],
+    [2400 / 2070, 0.77, 0.8],
   ]);
-  check("(o) UI1 a template's words: \"{Name} · made from {numbers}\" (Everything: all 18), \"Open the {name} template\", \"Download the {name} template\"; templatesFor keeps string URLs only", [
-    [tv[0].title, tv[0].aria, tv[0].downloadAria], [tv[5].aria, tv[7].title],
-    templatesFor({ ...ember, templates: { face: "https://storage.realstagram.ai/t/face.png", angles: 3 } } as unknown as CharacterWithAssets).map((t) => t.url),
+  check("(o) UI1 TP1 REPIN a template's words (was Face / Upper body / Everything): \"{Name} · made from {numbers}\", \"Open the {name} template\", \"Download the {name} template\"; templatesFor keeps string URLs only, and only the three keys (an old key is ignored)", [
+    [tv[0].title, tv[0].aria, tv[0].downloadAria], [tv[1].aria, tv[2].title],
+    templatesFor({ ...ember, templates: { bodies: KIT_BODIES, faces: 3, face: "https://storage.realstagram.ai/t/face.png", everything: "https://storage.realstagram.ai/t/all.png" } } as unknown as CharacterWithAssets).map((t) => t.url),
   ], [
-    ["Face · made from 02, 01, 03", "Open the face template", "Download the face template"], ["Open the upper body template", "Everything · made from all 18"],
-    ["https://storage.realstagram.ai/t/face.png", null, null, null, null, null, null, null],
+    ["Bodies · made from 08, 09, 11", "Open the bodies template", "Download the bodies template"], ["Open the face template", "Faces · made from 14, 02, 03"],
+    [KIT_BODIES, null, null],
   ]);
 
   // the CSS and the figure files
@@ -1200,10 +1207,11 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   // first (was ui1.slice(ui1.lastIndexOf(…)) over the rest of the file). The two checks that read `phone` are unchanged.
   const ui1Only = ui1.slice(0, ui1.indexOf("/* ── UI2 (2026-11-11"));
   const phone = ui1Only.slice(ui1Only.lastIndexOf("@media (max-width:700px){"));
-  check("(o) UI1 the turn stage (300 × ≥ 472, the dashed ring, the 7 px dot, Play 36, --floor) and the phone (§11: no add / Options, the stage full width × 380, the sheet's padding 14, the switch a full row, templates 2 to a row; the grids 5 / 4, 6 apart, 12 between rows)", [
+  // TP1 REPIN (2026-11-13): the phone's templates 3 to a row (was 2) — the three in one row
+  check("(o) UI1 TP1 REPIN the turn stage (300 × ≥ 472, the dashed ring, the 7 px dot, Play 36, --floor) and the phone (§11: no add / Options, the stage full width × 380, the sheet's padding 14, the switch a full row, templates 3 to a row (was 2); the grids 5 / 4, 6 apart, 12 between rows)", [
     /\.ch-stage\{[^}]*width:300px;min-height:472px/.test(ui1), /\.ch-stage \.ring\{[^}]*border:1px dashed var\(--m-faint\)/.test(ui1), /\.ch-stage \.dot\{[^}]*width:7px;height:7px/.test(ui1), /\.ch-stage \.play\{[^}]*width:36px;height:36px/.test(ui1), ui1.includes("radial-gradient(closest-side,var(--floor),transparent)"),
     phone.includes(".ch-slot .add,.ch-slot .opt{display:none}"), phone.includes(".ch-stage{width:100%;height:380px;min-height:0}"), phone.includes(".ch-sheet{padding:14px;gap:12px}"), phone.includes(".ch-viewseg{align-self:stretch;margin:0 16px}"),
-    phone.includes(".ch-tgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 8px}"), ui1.includes(".ch-sgrid{display:grid;gap:12px 6px}") && ui1.includes(".ch-sgrid.c5{grid-template-columns:repeat(5,minmax(0,1fr))}") && ui1.includes(".ch-sgrid.c4{grid-template-columns:repeat(4,minmax(0,1fr))}"),
+    phone.includes(".ch-tgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 8px}"), ui1.includes(".ch-sgrid{display:grid;gap:12px 6px}") && ui1.includes(".ch-sgrid.c5{grid-template-columns:repeat(5,minmax(0,1fr))}") && ui1.includes(".ch-sgrid.c4{grid-template-columns:repeat(4,minmax(0,1fr))}"),
   ], [true, true, true, true, true, true, true, true, true, true, true]);
   // the review (2026-11-11): the 390 edges must not lean on today's .ch-refs (its 16 0 18 and its head's 0 16) — a section
   // written `ch-sec ch-slots` alone keeps the full bleed and the 16 px edges

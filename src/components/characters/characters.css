@@ -541,12 +541,12 @@ button.pic{cursor:pointer}
 .ch-xref .tag{font-size:11px;line-height:1.3;color:var(--m-mute)}
 .ch-xref.ask .ch-slot{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
 
-/* templates (CHANGES §12): 4 to a row; each 16:9 on white with a hairline, the name (12 / 500) and its numbers (mono 10.5,
-   --m-mute); one still missing pictures: the missing numbers as dashed chips in place of the picture, its name --m-mute;
-   Download 24 px at top right (1440) */
-.ch-tgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 14px;align-content:start}
+/* templates (CHANGES §12; TP1, 2026-11-13: the three): 3 to a row (at 390 too); each a square on white with a hairline, the
+   picture contained (portrait or landscape), the name (12 / 500) and its numbers (mono 10.5, --m-mute); one still missing
+   pictures: the missing numbers as dashed chips in place of the picture, its name --m-mute; Download 24 px at top right (1440) */
+.ch-tgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 14px;align-content:start}
 .ch-tcard{position:relative;display:flex;flex-direction:column;gap:7px;min-width:0}
-.ch-tcard .tpic{position:relative;display:block;box-sizing:border-box;width:100%;aspect-ratio:16/9;margin:0;padding:0;border:0;border-radius:2px;background:#fff;
+.ch-tcard .tpic{position:relative;display:block;box-sizing:border-box;width:100%;aspect-ratio:1/1;margin:0;padding:0;border:0;border-radius:2px;background:#fff;
   box-shadow:0 0 0 1px var(--m-edge);overflow:hidden;cursor:pointer}
 .ch-tcard .tpic img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}
 .ch-tcard .tpic:hover{box-shadow:0 0 0 2px var(--m-edge-2)}
@@ -594,7 +594,7 @@ button.pic{cursor:pointer}
   .ch-slot.empty:active{background:var(--m-glass-2)}
   .ch-slot.empty:active::after{opacity:1}
   .ch-xref .tag{font-size:12px}
-  .ch-tgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 8px}
+  .ch-tgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 8px}
   .ch-tcard .dl{display:none}
 }
 

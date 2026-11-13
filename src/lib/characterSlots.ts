@@ -105,14 +105,16 @@ export function nextSlotLabel(name: string, taken: readonly string[]): string {
   for (let i = 2; ; i++) if (!have.has(`${name} ${i}`.toLowerCase())) return `${name} ${i}`;
 }
 
-/** CHANGES §12: the eight templates made from her slots, in the order drawn */
-export const SLOT_TEMPLATES: readonly { key: string; name: string; slots: readonly number[] }[] = [
-  { key: "face", name: "Face", slots: [2, 1, 3] },
-  { key: "angles", name: "Angles", slots: [4, 1, 5, 2, 3] },
-  { key: "expressions", name: "Expressions", slots: [1, 14, 18, 15, 17, 16] },
-  { key: "body", name: "Body", slots: [8, 9, 11, 10] },
-  { key: "poses", name: "Poses", slots: [8, 12, 13] },
-  { key: "upper-body", name: "Upper body", slots: [1, 6, 7] },
-  { key: "character", name: "Character", slots: [8, 9, 11, 1, 2, 3] },
-  { key: "everything", name: "Everything", slots: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] },
+/** TP1 (2026-11-13 — Daniel: "now remove all other templates and just add these 3"): the three templates made from her
+ *  slots, in the order drawn. Each is one picture on white, put together from her no-background pictures by
+ *  scripts/references/kit.py: her three bodies front · side · back cut just above the knee; her face from the front; a 2 × 2 of
+ *  soft smile · three-quarter view / left profile · right profile (the three-quarter view is an extra, not a slot, so `faces`
+ *  lists 14, 02, 03 only). `slots` = what "missing" and the numbers under the name read; `ar` = the picture's width / height
+ *  when its stored file's name does not say it (slotsModel.templateRatioOf). New keys on purpose: the eight of before (face,
+ *  angles, expressions, body, poses, upper-body, character, everything — CHANGES §12) may still sit in
+ *  `characters.templates` until they are removed, and every key not listed here is ignored. */
+export const SLOT_TEMPLATES: readonly { key: string; name: string; slots: readonly number[]; ar: number }[] = [
+  { key: "bodies", name: "Bodies", slots: [8, 9, 11], ar: 1.2 },
+  { key: "face-front", name: "Face", slots: [1], ar: 0.77 },
+  { key: "faces", name: "Faces", slots: [14, 2, 3], ar: 0.8 },
 ];

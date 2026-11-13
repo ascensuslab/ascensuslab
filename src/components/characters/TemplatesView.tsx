@@ -3,17 +3,20 @@
 // Her templates (UI7, 2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI7-templates.md; the handoff
 // design/2026-11-11-reference-slots-brief/handoff/reference-slots-round-1/CHANGES.md §12, drawn 28: view="Templates" in
 // design/D-1440.dc.html and D-390.dc.html; DECISIONS.md 7: `characters.templates`, key → URL). What References shows in the
-// sheet's place when its switch says `Templates`:
-//   - the eight templates made from her slots (characterSlots.SLOT_TEMPLATES, in the order drawn), 4 to a row, 2 at 390
-//     (characters.css UI1: .ch-tgrid / .ch-tcard, inside the sheet's own .ch-sheet, as the design's .dsheet > .tgrid);
-//   - each one 16:9 on white with a hairline (the stored picture contained, a 400 px preview — the file itself is never
-//     resized: the lightbox, Download and Open original are the original), its name (12 / 500) and its numbers (mono 10.5,
-//     --m-mute) under it;
+// sheet's place when its switch says `Templates`. TP1 (2026-11-13 — opus5-changes/2026-11-13-three-templates/BRIEF.md;
+// Daniel: "now remove all other templates and just add these 3"): three templates, no longer 16:9 sheets.
+//   - the three templates made from her slots (characterSlots.SLOT_TEMPLATES, in the order drawn: Bodies · Face · Faces),
+//     3 to a row at 1440 and at 390 (characters.css UI1: .ch-tgrid / .ch-tcard, inside the sheet's own .ch-sheet, as the
+//     design's .dsheet > .tgrid);
+//   - each one in a square on white with a hairline (the stored picture contained, portrait or landscape, a 400 px preview
+//     — the file itself is never resized: the lightbox, Download and Open original are the original), its name (12 / 500)
+//     and its numbers (mono 10.5, --m-mute) under it;
 //   - one still missing pictures, or not made yet (slotsModel.templateViews: ready = nothing missing AND a picture), shows
 //     the missing numbers as dashed chips in place of the picture (more than six: the first five and "+N") and its name in
 //     --m-mute; it opens nothing;
 //   - a click (Enter, Space) opens the template in the app's lightbox (lightbox/Lightbox.tsx on document.body through
-//     Portal; the phone gets its full-screen layer), the ready ones of the eight as the set (← → and the strip);
+//     Portal; the phone gets its full-screen layer), the ready ones of the three as the set (← → and the strip), each at
+//     its picture's own ratio (slotsModel.templateRatioOf: the W × H in its file's name, else the template's `ar`);
 //   - Download, 24 px at the card's top right, 1440 only (none at 390): a real <a href download> to the stored picture; for
 //     a file on our storage the click saves the file itself (downloadUrl, the lightbox's: CORS, since the storage host is
 //     another origin and a browser ignores `download` across origins), anything else follows the link;
@@ -33,10 +36,7 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { SLOT_COPY, templatesFor, type TemplateView } from "./slotsModel";
 import Portal from "./Portal";
 
-/** every template is a 16:9 sheet (scripts/references/compose.py: 3840 × 2160) */
-export const TEMPLATE_AR = 16 / 9;
-
-/** the stored file's own name ("…/templates/set-2026-11-10-face-0a1b2c3d.jpg" → "set-2026-11-10-face-0a1b2c3d.jpg") */
+/** the stored file's own name ("…/templates/kit-2026-11-13-faces-2030x2530-0a1b2c3d.png" → the part after the last "/") */
 export function templateFileName(url: string): string {
   const last = url.split("#")[0].split("?")[0].split("/").pop() ?? "";
   try {
@@ -47,8 +47,9 @@ export function templateFileName(url: string): string {
 }
 
 /** The lightbox's set: the templates that show a picture, in the order drawn — each the ORIGINAL file (never the preview),
- *  16:9, "Face · 02 01 03" in the top bar, "{Character} · Templates · 16:9 · 2 / 8" beside it, the card's title under the
- *  panel's line, the File row, Download original and Open original ↗ (the file). */
+ *  at its own ratio (TemplateView.ar: its file's W × H, else the template's), "Faces · 14 02 03" in the top bar,
+ *  "{Character} · Templates · 4:5 · 3 / 3" beside it, the card's title under the panel's line, the File row, Download
+ *  original and Open original ↗ (the file). */
 export function templateLightboxItems(character: string, views: readonly TemplateView[]): LbItem[] {
   return views.flatMap((t) => {
     if (!t.ready || !t.url) return [];
@@ -59,8 +60,8 @@ export function templateLightboxItems(character: string, views: readonly Templat
         key: t.key,
         url: t.url,
         video: false,
-        ar: TEMPLATE_AR,
-        ratio: ratioWords(TEMPLATE_AR),
+        ar: t.ar,
+        ratio: ratioWords(t.ar),
         id: `${t.name} · ${t.nums}`,
         name: `${character} · ${SLOT_COPY.templates}`,
         sub: t.title,
@@ -80,7 +81,7 @@ const DOWN = "M12 4v11 M7 10l5 5 5-5 M5 20h14";
 export type TemplatesViewProps = {
   /** the character: her slotted pictures (what each template still misses) and `templates` (key → URL) */
   c: Pick<CharacterWithAssets, "name" | "assets" | "templates">;
-  /** 390: 2 to a row (the CSS) and no Download */
+  /** 390: no Download (3 to a row at both widths: the CSS) */
   phone?: boolean;
 };
 
