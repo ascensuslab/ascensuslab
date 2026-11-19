@@ -29,6 +29,11 @@ task that finds it still queued leaves it), and each item wakes its batch when i
 (`src/trigger/workflowRun.ts`) runs a stamped run with `runRecipe`; saved workflows stay on the graph runner.
 `advanceRun` never advances a stamped run: it wakes its task instead (a queued item nudges its batch, as before).
 
+## The switch back
+`RECIPES_OFF` on Vercel (`all`, or recipe slugs comma separated, e.g. `seedance,image-edit`), then a redeploy (re-run the
+Action): new runs of those go to the graph runner again; a run already made finishes the way it started. Until stage 4
+removes the engine.
+
 ## Steps that fail
 A step whose outline says `onError: "skip"` (a Seedance transcript, a carousel slide) answers `{}` when it fails, so
 what reads it gets nulls; a step with `retry` goes back to pending and waits its backoff; any other failure ends the
@@ -54,7 +59,9 @@ pause at `stop_after` and a resume by a new task, the Playground's one-step run,
 ## Stages (the plan)
 1. **Done 2026-11-19:** the runtime + Video (single runs).
 2. **Done 2026-11-19:** Seedance, Image, Carousel, Upscale, Image edit, the Playground's one-step runs; batches.
-3. The connector (`run_recipe`, `list_recipes`; `run_workflow builtin:*` stays an alias), Reviews, Trending.
+3. **Done 2026-11-19:** the connector (`list_recipes`, `run_recipe`; `run_workflow builtin:*` stays and is the same run);
+   Trending's copies already go through the run route, so they are recipes since stage 2; Reviews was removed (another
+   thread); the switch back `RECIPES_OFF`; a note for Adam's agent in `docs/WORKING_TOGETHER.md`.
 4. Remove the graph engine, the editor, the script sandbox and the minute tick's advance; the outline moves into each
    recipe; the scripts in `src/lib/workflows/builtins/scripts/` move next to their recipe as TypeScript.
 5. The H3 character swap as a recipe (needs a GPU the app can call).

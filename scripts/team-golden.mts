@@ -2454,8 +2454,8 @@ section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)")
     ]) && !line({}).includes(CID));
   const built = SV.buildServer({ userId: OWNER, tokenId: "t", tokenName: "n", admin: {} as SupabaseClient, guard: {} } as never) as unknown as { _registeredTools: Record<string, { annotations?: { readOnlyHint?: boolean } }> };
   const loggedTools = Object.entries(built._registeredTools).filter(([n, t]) => !t.annotations?.readOnlyHint && !EV.MCP_NOT_LOGGED.includes(n)).map(([n]) => n).sort();
-  check("X every MCP tool the log records has words — exactly the 88 tools minus the read-only ones and reconcile / presign_upload (53)",
-    Object.keys(built._registeredTools).length === 88 && loggedTools.length === 53 && eq(loggedTools, Object.keys(AW.MCP_WORDS).sort()), { missing: loggedTools.filter((n) => !AW.MCP_WORDS[n]), extra: Object.keys(AW.MCP_WORDS).filter((n) => !loggedTools.includes(n)) });
+  check("X every MCP tool the log records has words — exactly the 90 tools minus the read-only ones and reconcile / presign_upload (54)",
+    Object.keys(built._registeredTools).length === 90 && loggedTools.length === 54 && eq(loggedTools, Object.keys(AW.MCP_WORDS).sort()), { missing: loggedTools.filter((n) => !AW.MCP_WORDS[n]), extra: Object.keys(AW.MCP_WORDS).filter((n) => !loggedTools.includes(n)) });
   // every gated write route the app has gets words (the route files read: their mutating exports, [id] / [handle] as ids)
   const routeFiles: string[] = [];
   const walkR = (dir: string) => {

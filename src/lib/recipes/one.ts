@@ -8,6 +8,7 @@ export const one: Recipe = {
   slug: "one",
   name: "One step",
   outline: { slug: "one", version: 0 },
+  settings: {},
   async run({ input, node, outline, runId }) {
     const step = outline.steps[0];
     const inputs = Object.fromEntries(outline.inputs.map((i) => [i.key, input(i.key)]).filter(([, v]) => v !== undefined));

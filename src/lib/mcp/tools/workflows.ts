@@ -135,6 +135,8 @@ export const WORKFLOW_TOOL_NAMES = [
   "save_preset",
   "list_presets",
   "run_preset",
+  "list_recipes",
+  "run_recipe",
 ] as const;
 
 // ── the engine, injectable (docs/WORKFLOWS.md §4 EB / EC / NN / NB / PP; the signatures are the modules' own) ──────
@@ -954,6 +956,26 @@ const fullZ = z
   .describe("true = the whole run: every step with its outputs (an llm step's request / response, a script's inputs, a paid step's references), each item's inputs. Default: the compact view.");
 
 export const WORKFLOW_SHAPES = {
+  run_recipe: {
+    recipe: z
+      .enum(["video", "seedance", "image", "image-edit", "carousel", "upscale"])
+      .describe("Which recipe (list_recipes): video · seedance · image · image-edit · carousel · upscale."),
+    inputs: valuesZ("The values").optional(),
+    items: itemsZ.optional(),
+    concurrency: z
+      .number()
+      .int()
+      .min(1)
+      .max(WORKFLOW_LIMITS.maxConcurrency)
+      .optional()
+      .describe(`A batch: how many items run at once. Default ${WORKFLOW_LIMITS.defaultConcurrency}, at most ${WORKFLOW_LIMITS.maxConcurrency}.`),
+    character_id: uuid("character_id").optional().describe("The character this run is for (an id from list_characters) — recorded on the run and its jobs; it does not change the inputs."),
+    note: noteZ,
+    stop_after: z.string().max(80).optional().describe('Pause the run once this step is done (its key — list_recipes lists them, e.g. "prompt"); continue_run starts the rest.'),
+    dry_run: dryRunZ,
+    allow_repeat: allowRepeatZ,
+    full: fullZ,
+  },
   list_workflows: {
     nodes: z
       .boolean()
@@ -2133,6 +2155,76 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
           inputs: args.overrides as Obj | undefined,
           items: args.items as Obj[] | undefined,
           note: args.note,
+          dryRun: args.dry_run,
+          allowRepeat: args.allow_repeat,
+          full: args.full,
+        }),
+      ),
+  );
+
+  // ── the recipes (docs/RECIPES.md): the Studio's modes as code — the same runs as run_workflow builtin:<slug> ──
+  server.registerTool(
+    "list_recipes",
+    {
+      title: "List recipes",
+      description:
+        "The recipes — each Studio mode as code (src/lib/recipes/<file>.ts): video (Wan 3.0 Prime), seedance (Seedance 2.5), image (Qwen 2.1 swap), " +
+        "image-edit, carousel, upscale. Each: recipe (what run_recipe takes), ref (the same run as run_workflow), name, version, settings (the " +
+        "models and values the recipe's SETTINGS block holds — what changes when the strategy is tuned), steps [{key, kind, title}] in order, " +
+        "inputs [{key, type, required, default}]. Free, reads only. Next: run_recipe (dry_run: true prices it, free).",
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    async () =>
+      answerW("list_recipes", async () => {
+        const [{ RECIPES, recipesOff }, b] = await Promise.all([import("@/lib/recipes"), (await D()).builtins()]);
+        const off = recipesOff();
+        const recipes = Object.values(RECIPES)
+          .filter((r) => r.slug !== "one")
+          .map((r) => {
+            const def = (b as Record<string, WorkflowDefinition>)[r.outline.slug];
+            return {
+              recipe: r.slug,
+              ref: `${BUILTIN_PREFIX}${r.slug}`,
+              name: r.name,
+              version: r.outline.version,
+              ...(off.has("all") || off.has(r.slug) ? { off: true } : {}),
+              settings: r.settings,
+              steps: (def?.steps ?? []).map((st) => ({ key: st.key, kind: st.kind, ...(st.title ? { title: st.title } : {}) })),
+              inputs: (def?.inputs ?? []).map((i) => ({ key: i.key, type: i.type, ...(i.required ? { required: true } : {}), ...(i.default !== undefined ? { default: i.default } : {}) })),
+            };
+          });
+        return {
+          recipes,
+          count: recipes.length,
+          note:
+            "run_recipe {recipe, inputs} runs one (items = a batch; dry_run: true prices it). run_workflow builtin:<recipe> is the same run. " +
+            "A recipe marked off runs on the old graph runner for now (RECIPES_OFF).",
+        };
+      }),
+  );
+
+  server.registerTool(
+    "run_recipe",
+    {
+      title: "Run a recipe",
+      description:
+        "Run a recipe (list_recipes) for the owner — exactly run_workflow with ref builtin:<recipe>: the same values, checks, estimate, budget and " +
+        "answer. Paid steps bill the owner's key; dry_run: true answers the values and the estimate, free, nothing written. items = a batch " +
+        "(one run per item, ≤ 100); stop_after pauses after a step (continue_run goes on).",
+      inputSchema: WORKFLOW_SHAPES.run_recipe,
+      annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    async (args) =>
+      paidW("run_recipe", () =>
+        runCore({
+          ref: `${BUILTIN_PREFIX}${args.recipe}`,
+          inputs: args.inputs as Obj | undefined,
+          items: args.items as Obj[] | undefined,
+          concurrency: args.concurrency,
+          characterId: args.character_id,
+          note: args.note,
+          stopAfter: args.stop_after,
           dryRun: args.dry_run,
           allowRepeat: args.allow_repeat,
           full: args.full,

@@ -44,6 +44,7 @@ const transcribe = (model: string, parts: unknown) => ({
 export const seedance: Recipe = {
   slug: "seedance",
   name: "Video · Seedance 2.5",
+  settings: SETTINGS,
   outline: { slug: "seedance", version: 2 },
   async run({ input, node, code, skip }) {
     const L = SETTINGS.llm;

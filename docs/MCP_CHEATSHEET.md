@@ -1,6 +1,6 @@
 # Realstagram over MCP — the cheat sheet (R1, 2026-10-15)
 
-One line per tool, 88 tools (2026-11-19: the four review tools removed with the Reviews board). Connect: Settings › Claude connector (`/settings#connect` — ST1, 2026-11-05; the account menu's Connect — the URL `https://www.realstagram.ai/api/mcp/<token>`).
+One line per tool, 90 tools (2026-11-19: the four review tools removed with the Reviews board; RC3 added list_recipes and run_recipe). Connect: Settings › Claude connector (`/settings#connect` — ST1, 2026-11-05; the account menu's Connect — the URL `https://www.realstagram.ai/api/mcp/<token>`).
 The details: docs/MCP.md (every tool), docs/WORKFLOWS.md (the engine).
 
 **The three things that matter**
@@ -78,6 +78,8 @@ The details: docs/MCP.md (every tool), docs/WORKFLOWS.md (the engine).
 - `run_workflow` $ — a workflow (builtin:video, builtin:seedance, …, yours or a definition); `items` = a batch; `dry_run` prices it; `stop_after` pauses.
 - The Studio's Prepare for the agent (docs/STUDIO.md): `run_workflow` with `stop_after: "prompt"` (Video · Wan 3.0) or `"settings"` (Seedance 2.5) → `get_run` → edit the prompt → `run_workflow` again with `promptOverride` (+ `analyze: false` for Wan) → `cancel_run` the paused one.
 - `run_preset` $ — a saved preset, with overrides.
+- `list_recipes` — the Studio's modes as code (video, seedance, image, image-edit, carousel, upscale): each one's settings (the models, the values you tune), steps and inputs. Free.
+- `run_recipe` $ — run one: `{recipe, inputs}` (items = a batch, dry_run prices it, stop_after pauses) — the same run and answer as `run_workflow builtin:<recipe>`, which keeps working.
 - `continue_run` $ — the rest of a paused run.
 - `cancel_run` — stops a run (`confirm: true`); jobs already sent finish and are billed.
 - `validate_workflow` · `save_workflow` · `delete_workflow` · `restore_workflow` · `export_workflow` · `import_workflow` · `save_preset` — write and keep workflows.

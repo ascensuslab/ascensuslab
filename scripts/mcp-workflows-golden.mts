@@ -636,7 +636,7 @@ const nothingCreated = () => !calls.create.length && !has("createRun") && !has("
   const list = await h.client.listTools();
   const tools = list.tools as Any[];
   const names = tools.map((t) => t.name).sort();
-  check("B list: exactly the 17 workflow tools (+ delete_workflow, restore_workflow — RAW, S5)", names.length === 17 && same(names, [...wf.WORKFLOW_TOOL_NAMES].sort()) &&
+  check("B list: exactly the 19 workflow tools (+ delete_workflow, restore_workflow — RAW, S5; + list_recipes, run_recipe — RC3)", names.length === 19 && same(names, [...wf.WORKFLOW_TOOL_NAMES].sort()) &&
     names.includes("delete_workflow") && names.includes("restore_workflow"), names);
   check("B no \"built-in\" and no \"Prompt enhance\" in tools/list (the system library's words; the ref prefix builtin: stays)",
     !/built-in|prompt enhance/i.test(JSON.stringify(list)), JSON.stringify(list).match(/.{40}(built-in|prompt enhance).{40}/i)?.[0]);
@@ -1647,6 +1647,23 @@ class GuardQuery implements PromiseLike<{ data: unknown; error: unknown; count: 
   missingNow = [];
   const ok = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD, character_id: ELENA, dry_run: true });
   check("K nothing missing → no missing_keys", sc(ok).dry_run === true && !("missing_keys" in sc(ok)), sc(ok));
+  await h.close();
+}
+
+// ── R. the recipes (RC3): list_recipes, run_recipe = run_workflow builtin:<recipe> ─────────────────────────────
+{
+  const h = await harness();
+  const l = sc(await h.call("list_recipes", {}));
+  check("R list_recipes: the six Studio recipes, each with its settings, its steps and inputs (the harness's definitions; no `one`)",
+    l.count === 6 && same(l.recipes.map((r: Any) => r.recipe).sort(), ["carousel", "image", "image-edit", "seedance", "upscale", "video"]) &&
+    l.recipes.every((r: Any) => r.ref === `builtin:${r.recipe}` && r.settings && Object.keys(r.settings).length > 0 && Array.isArray(r.steps) && Array.isArray(r.inputs)) &&
+    l.recipes.find((r: Any) => r.recipe === "video").settings.videoModel === "alibaba/wan-3.0-prime/reference-to-video" &&
+    l.recipes.find((r: Any) => r.recipe === "video").steps.length > 0, l);
+  const viaRecipe = sc(await h.call("run_recipe", { full: true, recipe: "video", inputs: GOOD, character_id: ELENA, dry_run: true }));
+  const viaWorkflow = sc(await h.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD, character_id: ELENA, dry_run: true }));
+  check("R run_recipe video (dry run) = run_workflow builtin:video (dry run): the same answer", viaRecipe.dry_run === true && same(viaRecipe, viaWorkflow), { viaRecipe, viaWorkflow });
+  const bad = await h.call("run_recipe", { recipe: "nope", inputs: GOOD });
+  check("R run_recipe: an unknown recipe is refused", bad.isError === true, text(bad));
   await h.close();
 }
 

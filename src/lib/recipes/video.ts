@@ -31,6 +31,7 @@ export const SETTINGS = {
 export const video: Recipe = {
   slug: "video",
   name: "Video · Wan 3.0 Prime",
+  settings: SETTINGS,
   outline: { slug: "video", version: 5 },
   async run({ input, node, code, skip }) {
     const measure = await node("measure", { video: input("clip"), maxSeconds: SETTINGS.maxSeconds });

@@ -82,3 +82,15 @@ Adam (`adammgmtt`) is an Owner of the GitHub organisation `ascensuslab` (invited
 `docs/AGENT_ONBOARDING.md` — the access matrix, the two asks (the inventory of his setup, his e-mail for Cloudflare — Daniel: GitHub + Cloudflare first, Supabase / Trigger on request; the webhook host is already the new one, Daniel 14:10Z), and
 the ONE-storage target (his pipeline writes into the `ascensuslab` bucket under our key scheme). Everything above applies to him as a third
 agent; his "In flight (Adam)" line in REPORT is his.
+
+## Recipes replace Workflows (2026-11-19 — for Adam's agent)
+Bartolic decided on 2026-11-19 to replace the Workflows graph engine with **recipes**: each Studio mode is one file of
+code in `src/lib/recipes/` (a `SETTINGS` block, then its steps in order), run by the Trigger.dev task, writing the same
+`workflow_runs` / `workflow_steps` rows (`docs/RECIPES.md`). Since stage 2 every built-in runs as its recipe, batches and
+the Playground too. What this means for you:
+- `run_workflow builtin:video` (and every `builtin:*`) keeps working and answers as before: it IS the recipe's run.
+  `run_recipe {recipe, inputs}` is the same call by the recipe's name; `list_recipes` shows each recipe's settings.
+- Trending copies (`POST /api/trending/copy`, `builtin:video`) go through the same run route: recipes, unchanged contract.
+- Saved workflows still run on the graph runner until stage 4 removes the engine and the editor (they are exported
+  first). If your pipeline saves or edits workflow definitions, say so in a change note before then.
+- A recipe can be switched back to the graph runner without code: `RECIPES_OFF` (`all`, or slugs) on Vercel, then a redeploy.

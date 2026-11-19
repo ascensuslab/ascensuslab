@@ -135,6 +135,7 @@ export const MCP_WORDS: Readonly<Record<string, string>> = {
   import_workflow: "Imported a workflow",
   run_workflow: "Started a run",
   run_preset: "Started a run",
+  run_recipe: "Started a run",
   cancel_run: "Stopped a run",
   continue_run: "Continued a run",
   save_preset: "Saved a preset",

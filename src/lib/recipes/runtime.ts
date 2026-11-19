@@ -99,6 +99,8 @@ export type Recipe = {
   name: string;
   /** the built-in definition this recipe runs (its steps are the outline a run snapshots): slug + version */
   outline: { slug: string; version: number };
+  /** its SETTINGS block (the models and the values you change most) — list_recipes shows it */
+  settings: Readonly<Record<string, unknown>>;
   run: (ctx: RecipeCtx) => Promise<Obj>;
 };
 
