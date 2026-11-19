@@ -42,6 +42,7 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { posterUrlOf } from "@/lib/poster";
+import { recipeForNewRun } from "@/lib/recipes";
 import { recordRunUses } from "@/lib/wardrobeUses";
 import { childRunId } from "./ids";
 import { workerMode } from "./worker";
@@ -172,6 +173,9 @@ export async function createRun(admin: SupabaseClient, input: CreateRunInput): P
     ...(input.characterId ? { characterId: input.characterId } : {}),
     ...(workerMode() === "trigger" ? { worker: "trigger" as const } : {}),
   };
+  // a built-in that has a recipe runs as that recipe (src/lib/recipes) — only on the Trigger.dev worker
+  const recipe = workerMode() === "trigger" ? recipeForNewRun(input.workflow, { batch: !!items }) : null;
+  if (recipe) params.recipe = recipe.slug;
   const estimatedUsd = Number.isFinite(input.estimate.usd) ? round6(Math.max(0, input.estimate.usd)) : 0;
   const base = {
     user_id: input.userId,

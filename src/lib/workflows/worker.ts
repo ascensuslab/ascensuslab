@@ -186,14 +186,14 @@ export type RunWorkerDeps = {
 
 const TERMINAL: readonly string[] = ["done", "failed", "cancelled", "paused"];
 const iso = (ms: number) => new Date(ms).toISOString();
-const ownerOf = (run: WorkflowRunRow): string | null => {
+export const ownerOf = (run: WorkflowRunRow): string | null => {
   const p = run.params as Record<string, unknown>;
   return typeof p.workerTask === "string" && p.workerTask ? p.workerTask : null;
 };
 
 /** The task takes the run: params.worker = "trigger", params.workerTask = its id (the newest task wins; nobody else
  *  writes params after createRun, and the loop re-reads it every pass). */
-async function claimRun(admin: SupabaseClient, run: WorkflowRunRow, taskId: string, now: number): Promise<void> {
+export async function claimRun(admin: SupabaseClient, run: WorkflowRunRow, taskId: string, now: number): Promise<void> {
   const params = { ...(run.params as Record<string, unknown>), worker: "trigger", workerTask: taskId, workerSince: iso(now) };
   const { error } = await admin.from("workflow_runs").update({ params }).eq("id", run.id);
   if (error) throw new Error(`workflow worker claim: ${error.message}`);
