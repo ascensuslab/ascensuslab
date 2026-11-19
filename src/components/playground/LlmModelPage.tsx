@@ -10,13 +10,11 @@
 // Run = a ONE-STEP WORKFLOW run (so it is reproducible in a workflow): POST /api/workflows/run-definition with
 // llmDefinition(entry, fields), the form's inputs, the card's id as the run's id and the stamp { model, provider:
 // "openrouter" } — History shows the run and its step's request / answer; usePlaygroundRuns reads this model's runs back.
-// 428 → the OpenRouter key dialog. "Use in a workflow" opens the same one-step definition in the editor
-// (/workflows/new?llm=<id>). ⌘ / Ctrl + Enter runs.
+// 428 → the OpenRouter key dialog. ⌘ / Ctrl + Enter runs.
 // /playground/llm/<id>?run=<run id> (History's Reuse) fills the form from that run and selects it.
 // This component imports only pure view modules (never src/lib/workflows/nodes/llm.ts — ffmpeg / sharp).
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openProviderKeyDialog, useKeyMeta } from "@/components/shell/KeyMeta";
 import { useHideTabBar, usePushedStrip } from "@/components/shell/phoneSlots";
@@ -125,7 +123,6 @@ export function TextTryTile({ t, on, onPick }: { t: Try; on: boolean; onPick: ()
 
 export default function LlmModelPage({ entry }: { entry: LlmEntry }) {
   const phone = useIsPhone();
-  const router = useRouter();
   const now = useNow();
   const fav = useModelFavourites();
   const starred = fav.isFav(entry.id);
@@ -297,7 +294,6 @@ export default function LlmModelPage({ entry }: { entry: LlmEntry }) {
   useEffect(() => {
     resetRef.current = reset;
   });
-  const toWorkflow = () => router.push(`/workflows/new?llm=${encodeURIComponent(entry.modelId)}`);
 
   // ── the phone frame ──
   const toggleStar = fav.toggle;
@@ -391,9 +387,6 @@ export default function LlmModelPage({ entry }: { entry: LlmEntry }) {
         {strip}
         <div className="pg-pbar" role="toolbar" aria-label="Actions">
           <span className="hl-glass up" aria-hidden />
-          <button type="button" className="sec" onClick={toWorkflow}>
-            {PG_COPY.useInWorkflow}
-          </button>
           <button type="button" className="pri" aria-disabled={reasons.length > 0} title={runHint} onClick={() => void run()}>
             <Play size={12} />
             {actionLabel(PG_COPY.run, null, estUsd && estUsd > 0 ? estUsd : null)}
@@ -452,10 +445,6 @@ export default function LlmModelPage({ entry }: { entry: LlmEntry }) {
           <div className="stage text">{stage}</div>
           <div className="ft">
             <span className="note">{priceLine(price)}</span>
-            <span className="nx">{PG_COPY.next}</span>
-            <button type="button" className="chip" onClick={toWorkflow}>
-              {PG_COPY.useInWorkflow}
-            </button>
           </div>
         </section>
         <section className="pg-runs" aria-label={PG_COPY.runs}>

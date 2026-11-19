@@ -64,4 +64,6 @@ pause at `stop_after` and a resume by a new task, the Playground's one-step run,
    thread); the switch back `RECIPES_OFF`; a note for Adam's agent in `docs/WORKING_TOGETHER.md`.
 4. Remove the graph engine, the editor, the script sandbox and the minute tick's advance; the outline moves into each
    recipe; the scripts in `src/lib/workflows/builtins/scripts/` move next to their recipe as TypeScript.
+   **4a done 2026-11-19:** the editor and workflow authoring (pages, routes, six MCP tools); saved workflows no longer
+   run (`docs/changes/2026-11-19-recipes-stage4a.md`). The runner side is the rest of stage 4.
 5. The H3 character swap as a recipe (needs a GPU the app can call).

@@ -20,7 +20,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BRAND } from "@/lib/brand";
-import AnchoredPop from "@/components/workflows/editor/AnchoredPop";
+import AnchoredPop from "@/components/ui/AnchoredPop";
 import { openLibrary } from "@/components/library";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";

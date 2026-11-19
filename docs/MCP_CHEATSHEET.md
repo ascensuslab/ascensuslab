@@ -1,6 +1,6 @@
 # Realstagram over MCP — the cheat sheet (R1, 2026-10-15)
 
-One line per tool, 90 tools (2026-11-19: the four review tools removed with the Reviews board; RC3 added list_recipes and run_recipe). Connect: Settings › Claude connector (`/settings#connect` — ST1, 2026-11-05; the account menu's Connect — the URL `https://www.realstagram.ai/api/mcp/<token>`).
+One line per tool, 84 tools (2026-11-19: the four review tools removed with the Reviews board; RC3 added list_recipes and run_recipe; stage 4a removed the six workflow-authoring tools). Connect: Settings › Claude connector (`/settings#connect` — ST1, 2026-11-05; the account menu's Connect — the URL `https://www.realstagram.ai/api/mcp/<token>`).
 The details: docs/MCP.md (every tool), docs/WORKFLOWS.md (the engine).
 
 **The three things that matter**
@@ -43,7 +43,7 @@ The details: docs/MCP.md (every tool), docs/WORKFLOWS.md (the engine).
 - `list_characters` — the characters with every picture version, defaults, notes; each picture's `slot` (1–18) and `nobg_url` (SL1).
 - `list_wardrobe` — the Library: outfits, backgrounds, props, folders, tags, labels.
 - `list_models` · `model_info` — the model catalog; one model's inputs and prices.
-- `list_workflows` · `get_workflow` · `list_presets` — the workflows, one definition whole, saved presets.
+- `list_workflows` · `get_workflow` · `list_presets` — the system workflows, one definition whole, saved presets.
 - `get_copy_job` — a batch copy's progress.
 
 ## Pick (sources, characters, wardrobe — all free)
@@ -75,14 +75,14 @@ The details: docs/MCP.md (every tool), docs/WORKFLOWS.md (the engine).
 - `run_model` $ — any model of the catalog.
 - `plan_carousel` — a carousel's slides and price, free · `generate_carousel` $ · `carousel_again` $ · `retry_carousel_slide` $.
 - `create_carousel_batch` — a batch of photos × one character, nothing sent · `run_carousel_batch` $ · `cancel_carousel_batch`.
-- `run_workflow` $ — a workflow (builtin:video, builtin:seedance, …, yours or a definition); `items` = a batch; `dry_run` prices it; `stop_after` pauses.
+- `run_workflow` $ — a workflow (builtin:video, builtin:seedance, … or a definition; a saved one no longer runs); `items` = a batch; `dry_run` prices it; `stop_after` pauses.
 - The Studio's Prepare for the agent (docs/STUDIO.md): `run_workflow` with `stop_after: "prompt"` (Video · Wan 3.0) or `"settings"` (Seedance 2.5) → `get_run` → edit the prompt → `run_workflow` again with `promptOverride` (+ `analyze: false` for Wan) → `cancel_run` the paused one.
 - `run_preset` $ — a saved preset, with overrides.
 - `list_recipes` — the Studio's modes as code (video, seedance, image, image-edit, carousel, upscale): each one's settings (the models, the values you tune), steps and inputs. Free.
 - `run_recipe` $ — run one: `{recipe, inputs}` (items = a batch, dry_run prices it, stop_after pauses) — the same run and answer as `run_workflow builtin:<recipe>`, which keeps working.
 - `continue_run` $ — the rest of a paused run.
 - `cancel_run` — stops a run (`confirm: true`); jobs already sent finish and are billed.
-- `validate_workflow` · `save_workflow` · `delete_workflow` · `restore_workflow` · `export_workflow` · `import_workflow` · `save_preset` — write and keep workflows.
+- `save_preset` — keep a system workflow's values under a name. Saved workflows no longer run (`run_workflow` / `run_preset` take a `builtin:<slug>` or an unsaved definition).
 
 ## Money
 - `get_budget` — this token's cap, spent today, jobs in flight.

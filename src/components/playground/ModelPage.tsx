@@ -82,7 +82,6 @@ import {
   tryOfOutput,
   withAdded,
   withRemoved,
-  workflowFromModelHref,
   type MediaGroup,
   type NextChip,
   type OutKind,
@@ -105,7 +104,7 @@ async function getJson<T>(url: string): Promise<T> {
   if (!res.ok || !body) throw new Error(body?.error ?? `HTTP ${res.status}`);
   return body;
 }
-/** the Models page's cache key — one read shared with the Workflows editor's model nodes */
+/** the Models page's cache key — one read per model for the session */
 const readInfo = (id: string) => cachedFetch(`models:info:${id}`, () => getJson<ModelInfoAnswer>(`/api/models/info?model=${encodeURIComponent(id)}`), { ttlMs: INFO_TTL });
 
 // the form's values per version, for the session (a version switch is a navigation; the values stay)
@@ -539,7 +538,6 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
 
   // ── Next ──
   const doNext = (c: NextChip) => {
-    if (c.kind === "workflow") return router.push(workflowFromModelHref(entry.id));
     const media = cur?.state === "done" && cur.url ? cur.url : undefined;
     const target = c.kind === "upscale" ? UPSCALE_TARGET : I2V_TARGET;
     handOff(target, { media });
@@ -685,9 +683,6 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
         {tryStrip}
         <div className="pg-pbar" role="toolbar" aria-label="Actions">
           <span className="hl-glass up" aria-hidden />
-          <button type="button" className="sec" onClick={() => doNext({ label: PG_COPY.useInWorkflow, kind: "workflow" })}>
-            {PG_COPY.useInWorkflow}
-          </button>
           <button type="button" className="pri" aria-disabled={reasons.length > 0} title={runHint} onClick={() => void run()}>
             <Play size={12} />
             {actionLabel(PG_COPY.run, null, estimate && estimate.usd > 0 ? estimate.usd : null)}
@@ -788,7 +783,7 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
           <div className="stage">{output}</div>
           <div className="ft">
             <span className="note">{note}</span>
-            <span className="nx">{PG_COPY.next}</span>
+            {chips.length > 0 && <span className="nx">{PG_COPY.next}</span>}
             {chips.map((c) => (
               <button key={c.label} type="button" className="chip" onClick={() => doNext(c)}>
                 {c.label}

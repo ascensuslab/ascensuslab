@@ -13,7 +13,6 @@ import { SEARCH_COPY, rightOf, subOf, type Lead, type SearchGroup, type SearchRo
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 
 export const ICON = {
-  workflow: "M4 4h7v6H4z M13 14h7v6h-7z M7.5 10v4.5a2 2 0 0 0 2 2H13",
   model: "M12 3l8 4.5v9L12 21l-8-4.5v-9z M4 7.5l8 4.5 8-4.5 M12 12v9",
   tag: "M5 9h14 M4 15h14 M10 4L8 20 M16 4l-2 16",
   sparkle: "M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9z M18 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z",

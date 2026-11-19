@@ -7,22 +7,14 @@
 // WORKFLOW_WORDS. The engine's words (errors, estimate texts, node titles) pass the MCP's `clean` — never a provider's,
 // the LLM provider's or the GPU host's name; the user's own definitions and values are echoed as written.
 //
-//   GET    /api/workflows                     the library: { builtins, workflows, presets, count, nodes? (?nodes=1) } — with
-//                                             &model=<id> / &worker=<id> the adaptive kinds' EXACT ports for it (slice AD);
-//                                             a card = its inputs as declared, its steps (+ literal model / worker /
-//                                             workflow ids), createdBy, runs + lastRunAt (readRunStats); a system card
-//                                             + `hidden` — the hidden ones left out unless ?hidden=1; count.hiddenBuiltins
-//   POST   /api/workflows                     { definition } → validate → saveWorkflow → { id, ref, slug, name, version, saved }
+//   GET    /api/workflows                     the library: { builtins, workflows: [], presets, count, nodes? (?nodes=1) } — with
+//                                             &model=<id> / &worker=<id> the adaptive kinds' EXACT ports for it; a card =
+//                                             its inputs as declared, its steps (+ literal model / worker / workflow ids),
+//                                             runs + lastRunAt (readRunStats). Built-ins only: saved workflows no longer run.
 //   GET    /api/workflows/[id]                builtin:<slug> · an id · a slug → { ref, …, definition, steps, order, estimate, problems }
-//                                             (a system one: + hidden, the note SYSTEM_WORDS.readOnly)
-//   PATCH  /api/workflows/[id]                { definition } → validate → a new version; a system one → COPY-ON-EDIT: a new
-//                                             workflow of the user's (201 { …, copiedFrom: "builtin:<slug>", note })
-//   DELETE /api/workflows/[id]                archive; a system one → HIDDEN for this user (200 { ref, hidden: true, … })
-//   POST   /api/workflows/[id]/restore        a hidden system one shown again → { ref, restored }; any other id 404
-// THE SYSTEM LIBRARY (SL, 2026-10-07 — Daniel: "Built-ins are templates: workflows I found working; a system library of
-// workflows; a user can delete them; you can save your own"): the four ship as system workflows (`builtin:<slug>`, the
-// library's group "System"); hide / restore / copy-on-edit are store.ts's (a marker row per hidden one — no migration).
-//   POST   /api/workflows/[id]/run            the order below → { id, status, workflow, steps, counts, estimate, advanced }
+//                                             (a system one: + the note SYSTEM_WORDS.readOnly)
+//   POST   /api/workflows/[id]/run            builtin:<slug> only (any other ref → 400 SAVED_NO_RUN); the order below →
+//                                             { id, status, workflow, steps, counts, estimate, advanced }
 //   POST   /api/workflows/run-definition      PV1 (2026-10-30): { definition, inputs?, id?, note?, characterId?, dryRun?, stamp?:
 //                                             { model, provider } } → the same order on an UNSAVED definition (no id, no
 //                                             slug — the MCP's run_workflow { definition } recipe), params { source:
@@ -36,8 +28,6 @@
 //   GET    /api/workflows/presets             ?workflow=<ref> → { presets, count }
 //   POST   /api/workflows/presets             { workflow, name, values, characterId?, id? } → the preset
 //   DELETE /api/workflows/presets/[id]        → { id, deleted }
-//   GET    /api/workflows/export/[id]         the file: application/json, attachment "<slug>.workflow.json" (no values)
-//   POST   /api/workflows/import              the file (its JSON as the body, or a multipart field `file`) → { id, …, imported }
 //
 // THE RUN'S ORDER = run_workflow's (src/lib/mcp/tools/workflows.ts runCore) less the duplicate claim and the guard (a
 // session is not an agent token; a double click is the optional `id`, like /api/models/run → 409): reads only — the
@@ -62,15 +52,13 @@ import { NextResponse } from "next/server";
 import { withSavedLooks, type BodyLook } from "@/lib/bodyLook";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isProviderUrl } from "@/lib/mcp/tools/read";
-import { clean, problemsView } from "@/lib/mcp/tools/workflows";
+import { SAVED_NO_RUN, clean, problemsView } from "@/lib/mcp/tools/workflows";
 // H2: pure (the LLM catalog's two JSON files) — the run's curated-models check
 import {
   BUILTIN_PREFIX,
   RUN_STATUSES,
   WORKFLOW_LIMITS,
   WORKFLOW_WORDS,
-  WorkflowDefinitionSchema,
-  builtinSlugOf,
   isBuiltinRef,
   isLiteralWrapper,
   isTerminalRun,
@@ -94,7 +82,6 @@ import { SYSTEM_WORDS } from "@/lib/workflows/store";
 // the engine's signatures (types only — nothing of theirs is loaded until a handler needs it)
 import type * as Cancel from "@/lib/workflows/cancel";
 import type * as Estimate from "@/lib/workflows/estimate";
-import type * as ExportImport from "@/lib/workflows/exportImport";
 import type * as Presets from "@/lib/workflows/presets";
 import type * as Runner from "@/lib/workflows/runner";
 import type * as Store from "@/lib/workflows/store";
@@ -127,8 +114,6 @@ export const RUN_NUDGE_MS = 10_000;
 export const CONTINUE_BUDGET_MS = 20_000;
 export const RUNS_LIST_DEFAULT = 20;
 export const RUNS_LIST_MAX = 100;
-/** an imported file's text (the MCP's import_workflow takes the same) */
-export const IMPORT_MAX_CHARS = 400_000;
 
 // ── the engine, injectable ─────────────────────────────────────────────────────────────────────────────────────
 /** a function of another module, loaded on first use: its answer, or a promise of it */
@@ -154,16 +139,7 @@ export type WorkflowRouteDeps = {
   /** PK1 (2026-10-30): the providers among these the user has no usable key for (providerKeyStore.missingProviderKey) */
   missingKeys: (admin: SupabaseClient, userId: string, providers: readonly ProviderId[]) => Promise<ProviderId[]>;
   presetValuesFor: Lazy<typeof Presets.presetValuesFor>;
-  exportWorkflow: Lazy<typeof ExportImport.exportWorkflow>;
-  importWorkflow: Lazy<typeof ExportImport.importWorkflow>;
-  listWorkflows: typeof Store.listWorkflows;
   getWorkflow: typeof Store.getWorkflow;
-  saveWorkflow: typeof Store.saveWorkflow;
-  archiveWorkflow: typeof Store.archiveWorkflow;
-  /** the system library (SL): the hidden system slugs, hide, restore */
-  hiddenSystemSlugs: typeof Store.hiddenSystemSlugs;
-  hideSystemWorkflow: typeof Store.hideSystemWorkflow;
-  restoreSystemWorkflow: typeof Store.restoreSystemWorkflow;
   resolveWorkflowRef: typeof Store.resolveWorkflowRef;
   loadWorkflowResolver: typeof Store.loadWorkflowResolver;
   createRun: typeof Store.createRun;
@@ -204,7 +180,6 @@ const cancel = () => import("@/lib/workflows/cancel");
 const validate = () => import("@/lib/workflows/validate");
 const estimate = () => import("@/lib/workflows/estimate");
 const presets = () => import("@/lib/workflows/presets");
-const exportImport = () => import("@/lib/workflows/exportImport");
 const builtinsModule = (): Promise<{ BUILTINS: Store.BuiltinDefinitions }> => import("@/lib/workflows/builtins");
 
 const DEFAULTS: WorkflowRouteDeps = {
@@ -217,15 +192,7 @@ const DEFAULTS: WorkflowRouteDeps = {
   quoteRun: async (...a) => (await import("@/lib/workflows/quote")).quoteRunEstimate(...a),
   missingKeys: async (...a) => (await import("@/lib/providerKeyStore")).missingProviderKey(...a),
   presetValuesFor: async (...a) => (await presets()).presetValuesFor(...a),
-  exportWorkflow: async (...a) => (await exportImport()).exportWorkflow(...a),
-  importWorkflow: async (...a) => (await exportImport()).importWorkflow(...a),
-  listWorkflows: async (...a) => (await store()).listWorkflows(...a),
   getWorkflow: async (...a) => (await store()).getWorkflow(...a),
-  saveWorkflow: async (...a) => (await store()).saveWorkflow(...a),
-  archiveWorkflow: async (...a) => (await store()).archiveWorkflow(...a),
-  hiddenSystemSlugs: async (...a) => (await store()).hiddenSystemSlugs(...a),
-  hideSystemWorkflow: async (...a) => (await store()).hideSystemWorkflow(...a),
-  restoreSystemWorkflow: async (...a) => (await store()).restoreSystemWorkflow(...a),
   resolveWorkflowRef: async (...a) => (await store()).resolveWorkflowRef(...a),
   loadWorkflowResolver: async (...a) => (await store()).loadWorkflowResolver(...a),
   createRun: async (...a) => (await store()).createRun(...a),
@@ -323,8 +290,6 @@ async function readBody(req: Request): Promise<Obj | null> {
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const notSaved = (errors: readonly ValidationError[]) =>
-  WORKFLOW_WORDS.notValid(errors.length).replace("nothing was run", "nothing was saved");
 
 /** presetValuesFor's paths ("values.clip") as the body names them ("inputs.clip", "items[2].clip") */
 const valueProblems = (errors: readonly ValidationError[], prefix: string) =>
@@ -417,7 +382,7 @@ function card(f: Found, reg: NodeRegistry, stats: RunStats | null = null) {
   };
 }
 
-/** one field as the editor draws it: the FieldSpec + widget, the words cleaned, a default that links the provider dropped */
+/** one field as ?nodes=1 lists it: the FieldSpec + widget, the words cleaned, a default that links the provider dropped */
 function portView(f: NodeInput) {
   const { default: d, ...rest } = f;
   const keepDefault = d !== undefined && !(typeof d === "string" && isProviderUrl(d));
@@ -430,7 +395,7 @@ function portView(f: NodeInput) {
   };
 }
 
-/** one step kind as the editor reads it: its fields (FieldSpec + widget, the hidden ones left out) and outputs — the
+/** one step kind as ?nodes=1 lists it: its fields (FieldSpec + widget, the hidden ones left out) and outputs — the
  *  adaptive kinds (slice AD: llm, model, gpu) flagged, their ports here the kind's base */
 function nodeShape(n: NodeDef) {
   return {
@@ -615,7 +580,8 @@ const noPreset = (id: string) => `No preset "${id}".`;
 const NO_CHARACTER = "No character with that id in your account.";
 
 // ── /api/workflows ─────────────────────────────────────────────────────────────────────────────────────────────
-/** GET: the built-ins, the user's workflows, the user's presets (+ every step kind with ?nodes=1) */
+/** GET: the built-ins and the user's presets (+ every step kind with ?nodes=1). Saved workflows no longer run, so the
+ *  listing has none (`workflows` stays, empty, for the readers that expect it). */
 export function listLibrary(req: Request, given?: Given): Promise<Response> {
   return session(given, async (d, user, admin) => {
     const sp = new URL(req.url).searchParams;
@@ -626,70 +592,26 @@ export function listLibrary(req: Request, given?: Given): Promise<Response> {
         return v ? [[k, v.slice(0, 200)]] : [];
       }),
     ) as Partial<Record<(typeof NODE_SELECTORS)[number], string>>;
-    // the system library (SL): a hidden system workflow is left out unless ?hidden=1 ("Show system workflows")
-    const showHidden = ["1", "true", "yes"].includes((sp.get("hidden") ?? "").toLowerCase());
-    const [b, registry, saved, presetRows, stats, hiddenSlugs] = await Promise.all([
+    const [b, registry, presetRows, stats] = await Promise.all([
       d.builtins(),
       d.registry(),
-      d.listWorkflows(admin, user.id),
       d.listPresets(admin, user.id),
       // a convenience: without it the cards carry no runs / lastRunAt and the library counts its runs list
       d.runStats(admin, user.id).catch((e: unknown) => {
         console.error(`workflows library: the run stats read failed: ${clean(e instanceof Error ? e.message : String(e))}`);
         return null;
       }),
-      d.hiddenSystemSlugs(admin, user.id),
     ]);
-    const hiddenSet = new Set<string>(hiddenSlugs);
-    const system = Object.entries(b).map(([slug, def]) => ({ slug, def, hidden: hiddenSet.has(slug) }));
-    const builtins = system
-      .filter((x) => showHidden || !x.hidden)
-      .map(({ slug, def, hidden }) => ({
-        ...card({ ref: `${BUILTIN_PREFIX}${slug}`, id: null, slug: `${BUILTIN_PREFIX}${slug}`, name: def.name, version: def.version, definition: def, row: null }, registry, stats),
-        hidden,
-      }));
-    const workflows = saved
-      .filter((w) => !w.archived_at)
-      .map((w) => card({ ref: w.id, id: w.id, slug: w.slug, name: w.name, version: w.version, definition: w.definition, row: w }, registry, stats));
+    const builtins = Object.entries(b).map(([slug, def]) =>
+      card({ ref: `${BUILTIN_PREFIX}${slug}`, id: null, slug: `${BUILTIN_PREFIX}${slug}`, name: def.name, version: def.version, definition: def, row: null }, registry, stats),
+    );
     const presetList = presetRows.map(presetView);
     return json({
       builtins,
-      workflows,
+      workflows: [],
       presets: presetList,
-      // builtins = the system cards shown; hiddenBuiltins = how many this user has hidden (shown or not)
-      count: { builtins: builtins.length, hiddenBuiltins: system.filter((x) => x.hidden).length, workflows: workflows.length, presets: presetList.length },
+      count: { builtins: builtins.length, hiddenBuiltins: 0, workflows: 0, presets: presetList.length },
       ...(withNodes ? { nodes: await nodesListing(registry, selectors) } : {}),
-    });
-  });
-}
-
-/** POST { definition }: a new workflow of the user's (validated first: every problem with its path, nothing saved) */
-export function saveNewWorkflow(req: Request, given?: Given): Promise<Response> {
-  return session(given, async (d, user, admin) => {
-    const body = await readBody(req);
-    if (!body || !isObj(body.definition)) return refuse(400, "Send { definition } — the workflow's JSON.");
-    const [registry, builtins] = await Promise.all([d.registry(), d.builtins()]);
-    const v = await checkDefinition(d, admin, user.id, body.definition, registry, builtins);
-    if (!v.ok) return refuse(400, notSaved(v.errors), { errors: problemsView(v.errors) });
-    // stored AS WRITTEN (a sub-workflow stays a reference; the run expands it) — store.ts saveWorkflow
-    const row = await d.saveWorkflow(admin, { userId: user.id, definition: body.definition, createdBy: "user" });
-    return json({ id: row.id, ref: row.id, slug: row.slug, name: row.name, version: row.version, saved: "new workflow" });
-  });
-}
-
-/** POST /api/workflows/validate { definition }: the server's check of an UNSAVED definition — every problem with its path,
- *  the notes, the order; nothing saved (2026-10-08, Fable: the editor's Validate must never save; Run saves first) */
-export function validateWorkflowRoute(req: Request, given?: Given): Promise<Response> {
-  return session(given, async (d, user, admin) => {
-    const body = await readBody(req);
-    if (!body || !isObj(body.definition)) return refuse(400, "Send { definition } — the workflow's JSON.");
-    const [registry, builtins] = await Promise.all([d.registry(), d.builtins()]);
-    const v = await checkDefinition(d, admin, user.id, body.definition, registry, builtins);
-    return json({
-      ok: v.ok,
-      problems: v.ok ? [] : problemsView(v.errors),
-      notes: problemsView(v.notes ?? []),
-      ...(v.ok ? { order: v.order } : {}),
     });
   });
 }
@@ -718,8 +640,6 @@ export function getWorkflowRoute(_req: Request, ctx?: ParamsCtx, given?: Given):
       console.error(`workflows route: ${found.ref} did not validate: ${clean(e instanceof Error ? e.message : String(e))}`);
     }
     const readOnly = found.id === null;
-    // a system workflow: whether this user has hidden it (SL)
-    const hidden = readOnly ? (await d.hiddenSystemSlugs(admin, user.id)).some((s) => `${BUILTIN_PREFIX}${s}` === found.ref) : null;
     return json({
       ref: found.ref,
       id: found.id,
@@ -728,7 +648,6 @@ export function getWorkflowRoute(_req: Request, ctx?: ParamsCtx, given?: Given):
       version: found.version,
       readOnly,
       ...(found.row ? { createdBy: found.row.created_by, createdAt: found.row.created_at, updatedAt: found.row.updated_at } : {}),
-      ...(readOnly ? { hidden: hidden === true } : {}),
       definition: found.definition,
       steps: stepsLine(found.definition, registry),
       order,
@@ -736,73 +655,6 @@ export function getWorkflowRoute(_req: Request, ctx?: ParamsCtx, given?: Given):
       problems,
       ...(readOnly ? { note: SYSTEM_WORDS.readOnly } : {}),
     });
-  });
-}
-
-/** PATCH { definition }: a new version of one of the user's workflows (its runs keep the version they ran); a system
- *  workflow's → copy-on-edit (SL): checked the same way, then saved as a NEW workflow of the user's (the system slug when
- *  free, else "<slug>-2" …; version 1) → 201 with copiedFrom + the toast's words; the system one stays as it is */
-export function patchWorkflowRoute(req: Request, ctx?: ParamsCtx, given?: Given): Promise<Response> {
-  return session(given, async (d, user, admin) => {
-    const ref = await paramOf(ctx, "id");
-    const body = await readBody(req);
-    if (!body || !isObj(body.definition)) return refuse(400, "Send { definition } — the workflow's JSON.");
-    if (isBuiltinRef(ref)) {
-      const slug = builtinSlugOf(ref);
-      const builtins = await d.builtins();
-      if (!slug || !builtins[slug]) return refuse(404, WORKFLOW_WORDS.noSuchWorkflow(ref));
-      const registry = await d.registry();
-      const v = await checkDefinition(d, admin, user.id, body.definition, registry, builtins);
-      if (!v.ok) return refuse(400, notSaved(v.errors), { errors: problemsView(v.errors) });
-      const copiedFrom = `${BUILTIN_PREFIX}${slug}`;
-      const saved = await d.saveWorkflow(admin, { userId: user.id, definition: body.definition, createdBy: "user", copyOf: copiedFrom });
-      return json(
-        { id: saved.id, ref: saved.id, slug: saved.slug, name: saved.name, version: saved.version, saved: "copy", copiedFrom, note: SYSTEM_WORDS.copied(saved.name) },
-        201,
-      );
-    }
-    const row = await d.getWorkflow(admin, user.id, ref);
-    if (!row) return refuse(404, WORKFLOW_WORDS.noSuchWorkflow(ref));
-    const [registry, builtins] = await Promise.all([d.registry(), d.builtins()]);
-    const v = await checkDefinition(d, admin, user.id, body.definition, registry, builtins);
-    if (!v.ok) return refuse(400, notSaved(v.errors), { errors: problemsView(v.errors) });
-    // version + 1, guarded on the version the store reads (two saves racing: one wins, the other 409)
-    const saved = await d.saveWorkflow(admin, { userId: user.id, id: row.id, definition: body.definition, createdBy: "user" });
-    return json({ id: saved.id, ref: saved.id, slug: saved.slug, name: saved.name, version: saved.version, saved: "new version" });
-  });
-}
-
-/** DELETE: archive one of the user's workflows (its slug is free again; its runs keep their snapshot); a system
- *  workflow's → hidden for this user (SL: a marker row; already hidden → the same answer) */
-export function deleteWorkflowRoute(_req: Request, ctx?: ParamsCtx, given?: Given): Promise<Response> {
-  return session(given, async (d, user, admin) => {
-    const ref = await paramOf(ctx, "id");
-    if (isBuiltinRef(ref)) {
-      const slug = builtinSlugOf(ref);
-      const def = slug ? (await d.builtins())[slug] : undefined;
-      if (!slug || !def) return refuse(404, WORKFLOW_WORDS.noSuchWorkflow(ref));
-      await d.hideSystemWorkflow(admin, user.id, slug, def, d.now);
-      const name = clean(def.name);
-      return json({ ref: `${BUILTIN_PREFIX}${slug}`, hidden: true, name, note: SYSTEM_WORDS.hidden(name) });
-    }
-    const row = await d.getWorkflow(admin, user.id, ref);
-    if (!row || !(await d.archiveWorkflow(admin, user.id, row.id))) return refuse(404, WORKFLOW_WORDS.noSuchWorkflow(ref));
-    return json({ id: row.id, archived: true });
-  });
-}
-
-/** POST /[id]/restore: a hidden system workflow shown again (SL: its marker deleted) → { ref, restored } — restored false
- *  when it was not hidden; anything but a system workflow's ref → 404 */
-export function restoreWorkflowRoute(_req: Request, ctx?: ParamsCtx, given?: Given): Promise<Response> {
-  return session(given, async (d, user, admin) => {
-    const ref = await paramOf(ctx, "id");
-    const slug = isBuiltinRef(ref) ? builtinSlugOf(ref) : null;
-    const def = slug ? (await d.builtins())[slug] : undefined;
-    if (!slug || !def) {
-      return refuse(404, isBuiltinRef(ref) ? WORKFLOW_WORDS.noSuchWorkflow(ref) : `Only a system workflow (builtin:<slug>) is restored — "${ref}" is not one.`);
-    }
-    const r = await d.restoreSystemWorkflow(admin, user.id, slug);
-    return json({ ref: `${BUILTIN_PREFIX}${slug}`, restored: r.restored, name: clean(def.name) });
   });
 }
 
@@ -814,11 +666,12 @@ const RUN_SHAPE = "Send the run as { inputs?, items?, concurrency?, presetId?, c
  *  Playground's LLM strip reads its runs by them; History and a run's details name the provider) */
 export type RunStartMeta = { source: string; model?: string; provider?: ProviderId };
 
-/** POST: run a workflow (THE ORDER — the header) */
+/** POST: run a built-in workflow (THE ORDER — the header); any other ref → 400 SAVED_NO_RUN */
 export function runWorkflowRoute(req: Request, ctx?: ParamsCtx, given?: Given): Promise<Response> {
   return session(given, async (d, user, admin) => {
     const started = d.now();
     const ref = await paramOf(ctx, "id");
+    if (!isBuiltinRef(ref)) return refuse(400, SAVED_NO_RUN);
     const body = await readBody(req);
     if (!body) return refuse(400, RUN_SHAPE);
     return startRun(d, user, admin, { started, body, ref, find: () => findWorkflow(d, admin, user.id, ref), meta: { source: "studio" } });
@@ -1167,73 +1020,5 @@ export function deletePresetRoute(_req: Request, ctx?: ParamsCtx, given?: Given)
     const id = (await paramOf(ctx, "id")).toLowerCase();
     if (!isUuid(id) || !(await d.deletePreset(admin, user.id, id))) return refuse(404, noPreset(id));
     return json({ id, deleted: true });
-  });
-}
-
-// ── export / import ────────────────────────────────────────────────────────────────────────────────────────────
-/** a file name's stem: the slug, nothing else */
-const fileStem = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, WORKFLOW_LIMITS.slugMax) || "workflow";
-
-/** GET /export/[id]: the file — the definition only (no values, no ids), built-ins too */
-export function exportWorkflowRoute(_req: Request, ctx?: ParamsCtx, given?: Given): Promise<Response> {
-  return session(given, async (d, user, admin) => {
-    const ref = await paramOf(ctx, "id");
-    const found = await findWorkflow(d, admin, user.id, ref);
-    if (!found) return refuse(404, WORKFLOW_WORDS.noSuchWorkflow(ref));
-    const file = await d.exportWorkflow(found.definition);
-    const stem = fileStem(found.slug ? found.slug.replace(BUILTIN_PREFIX, "") : (file.definition.slug ?? found.name));
-    return new Response(`${JSON.stringify(file, null, 2)}\n`, {
-      status: 200,
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${stem}.workflow.json"`,
-        ...NO_STORE,
-      },
-    });
-  });
-}
-
-/** POST /import: a file made by Export (its JSON as the body, or a multipart field `file`) → checked → saved as the
- *  user's (the file's own definition, a sub-workflow kept as a reference; a slug the user already has → the name's) */
-export function importWorkflowRoute(req: Request, given?: Given): Promise<Response> {
-  return session(given, async (d, user, admin) => {
-    let text = "";
-    if (/multipart\/form-data/i.test(req.headers.get("content-type") ?? "")) {
-      const form = await req.formData().catch(() => null);
-      const f = form?.get("file");
-      text = typeof f === "string" ? f : f ? await f.text() : "";
-    } else text = await req.text().catch(() => "");
-    if (!text.trim()) return refuse(400, "Send the workflow file — its JSON as the body, or a form field named file.");
-    if (text.length > IMPORT_MAX_CHARS) return refuse(413, `The file is too big for a workflow (at most ${IMPORT_MAX_CHARS / 1000} KB).`);
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      parsed = undefined; // importWorkflow answers the words for it
-    }
-    const own = isObj(parsed) && isObj(parsed.definition) ? parsed.definition : null;
-    const [registry, builtins] = await Promise.all([d.registry(), d.builtins()]);
-    const steps = own && Array.isArray(own.steps) ? own.steps.filter(isObj) : [];
-    const resolveWorkflow = steps.length
-      ? await d.loadWorkflowResolver(admin, user.id, { steps } as unknown as Pick<WorkflowDefinition, "steps">, builtins)
-      : () => null;
-    const v = await d.importWorkflow(parsed === undefined ? text : parsed, registry, undefined, { resolveWorkflow, userId: user.id });
-    if (!v.ok) {
-      const errors = problemsView(v.errors);
-      return refuse(400, errors.length === 1 ? `Not imported: ${errors[0].message}` : `Not imported — ${plural(errors.length, "problem")}; nothing was saved.`, { errors });
-    }
-    const p = WorkflowDefinitionSchema.safeParse(own);
-    const definition: WorkflowDefinition = p.success ? p.data : v.definition;
-    let row: WorkflowRow;
-    try {
-      row = await d.saveWorkflow(admin, { userId: user.id, definition, createdBy: "user" });
-    } catch (e) {
-      // the file's slug is one the user has already (a second import of the same file): the name's, made free
-      if (!definition.slug || statusOf(e) !== 409) throw e;
-      const copy: WorkflowDefinition = { ...definition };
-      delete copy.slug;
-      row = await d.saveWorkflow(admin, { userId: user.id, definition: copy, createdBy: "user" });
-    }
-    return json({ id: row.id, ref: row.id, slug: row.slug, name: row.name, version: row.version, imported: true });
   });
 }

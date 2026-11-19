@@ -182,8 +182,6 @@ export const STUDIO_COPY = {
   prepared: (m: string, run: string, cost: string | null) => `Prepared with ${m} · run ${run}${cost ? ` · ${cost}` : ""}`,
   openRun: "Open the run",
   openRunTip: "The run in History",
-  openWorkflow: "Open the workflow",
-  workflowTip: (name: string) => `${name}, in Workflows`,
   /** the status block after Simple prompt */
   typed: "Written from your inputs by a script, no model. Edit it as you like.",
   /** her pictures changed after Prepare (ink) */
@@ -773,9 +771,7 @@ export type StatusView =
   /** the prompt Simple prompt wrote (no model) — "Written from your inputs by a script, …" */
   | { kind: "typed"; text: string };
 export const runHref = (id: string): string => `/history/${encodeURIComponent(id)}`;
-/** `Open the workflow` — the mode's built-in in Workflows (`/workflows/builtin:video`) */
-export const workflowHref = (m: Pick<StudioModel, "workflow">): string => `/workflows/${m.workflow}`;
-/** the built-in's name ("Video · Wan 3.0" — builtins/video.ts; the golden pins it) for the link's tooltip */
+/** the built-in's name ("Video · Wan 3.0 Prime" — builtins/video.ts; the golden pins it) */
 export const WORKFLOW_NAMES: Record<StudioKey, string> = { wan: "Video · Wan 3.0 Prime", seedance: "Video · Seedance 2.5" };
 /** the status block from the page's state */
 export function statusOf(o: {

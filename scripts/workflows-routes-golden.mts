@@ -3,11 +3,10 @@
 // with a NextRequest and their params, while the engine behind them (the session, the store, the runner, the tick,
 // cancel / continue, validate, estimate, presets, the registry, the built-ins) is a set of fakes injected through
 // setWorkflowRouteDeps (src/app/api/workflows/_lib/handlers.ts) over an in-memory state. The pure parts that shape an
-// answer are the real ones: store.ts runView, exportImport.ts exportWorkflow / importWorkflow (its shape check, with
-// the fake validator), the MCP's `clean`.
+// answer are the real ones: store.ts runView, the MCP's `clean`.
 //   A  the route files: exactly their methods + the maxDuration where one is needed (run 300, runs/[id] 30, continue 30)
 //   B  every route refuses without a session: 401 { error: "not signed in" }, nothing else touched
-//   C  GET /api/workflows: the built-ins as builtin:<slug> (read-only), the user's live workflows, the presets; ?nodes=1;
+//   C  GET /api/workflows: the built-ins as builtin:<slug> (read-only), no saved workflows, the presets; ?nodes=1;
 //      (follow-up) a card's inputs as declared (the whole InputSpec), createdBy (system for a built-in), the steps' literal
 //      model / worker / workflow ids (a reference or a $literal handled), runs + lastRunAt from the REAL readRunStats on a
 //      fake query builder (paged, parents only, no-ref runs and other users' left out; stopped short → runs null / absent;
@@ -15,23 +14,15 @@
 //   C' (slice AD) the adaptive kinds: ?nodes=1 flags them (adaptive + the sentence); &model= / &worker= answer their EXACT
 //      ports (model, inputs drawn with kind / accept / options / default / label, outputs, problems last, words scrubbed);
 //      every validation the routes do passes resolveShapes: true
-//   D  POST /api/workflows: the shape, every problem with its path (nothing saved), saved as written, a taken slug → 409
-//   E  GET / PATCH / DELETE /api/workflows/[id]: a built-in (encoded or not), by id, by slug, unknown → 404, a stored
-//      definition that no longer validates, a new version, archive (a built-in's PATCH / DELETE: L)
-//   L  (SL, 2026-10-07) the system library: DELETE builtin:<slug> = hidden (a marker row; twice = the same answer), the
-//      library leaves it out (count.hiddenBuiltins) unless ?hidden=1 (hidden: true), GET → hidden + the note, POST
-//      …/restore → restored (twice → false; not a system ref → 404), PATCH builtin:<slug> = copy-on-edit (checked first;
-//      201, copiedFrom, the toast's words, saveWorkflow given copyOf; a second copy "-2"; the slug then reaches the copy)
+//   E  GET /api/workflows/[id]: a built-in (encoded or not), by id, by slug, unknown → 404, a stored definition that
+//      no longer validates
 //   F  POST /api/workflows/[id]/run: THE ORDER (resolve → validate → character → values → estimate → createRun →
 //      advanceRun ≤ 120 s, source ui), a refusal from presetValuesFor creates nothing, dryRun creates nothing, the
 //      budget within the route's time, an advance that throws, a batch, a preset, a sub-workflow, the body's shape,
-//      a double send (id) → 409
+//      a double send (id) → 409; a saved workflow's id or slug → 400 SAVED_NO_RUN, nothing read
 //   G  GET /api/workflows/runs: the filters, a batch once, the summary
 //   H  GET / DELETE /api/workflows/runs/[id] + continue: the nudge only while live, the view, cancel's words, 404 / 409
 //   I  /api/workflows/presets (+ [id]): save (checked, only the keys given), list (filtered), delete
-//   J  GET /api/workflows/export/[id]: the headers (application/json, attachment "<slug>.workflow.json"), the file
-//   K  POST /api/workflows/import: a bad file → 400 with words and paths, too big → 413, a good one saved (twice: the
-//      slug made free), multipart
 //   M  (slice M1, 2026-10-16 — "Do manually"; moved to the Studio in ST1, 2026-10-17) the Studio's Prepare
 //      (src/lib/studio/prepare.ts) through the REAL run route on the fake engine with the REAL Wan / Seedance built-ins:
 //      stopAfter = the step before the model step (Wan `prompt`, Seedance `settings` — prepareStopOf), a dry run never spends
@@ -53,8 +44,7 @@
 //      writes nothing, the run's createRun gets id / slug null + the EXPANDED definition + params { source: playground,
 //      model, provider } (the stamp; a provider not given = the one the steps bill), the card's id is the run's; every
 //      refusal (the body, a preset, a bad stamp, a definition that does not validate, the values) writes nothing; a
-//      missing key → 428 before createRun; the same definition saved and run by its id answers the same order / steps /
-//      estimate (the run route's F above unchanged); the route file (POST + maxDuration 300), its 401, the reserved slug
+//      missing key → 428 before createRun; the route file (POST + maxDuration 300), its 401, the reserved slug
 //   Z  no answer of this golden names a provider or the GPU host (/atlas|openrouter|runpod/i)
 //   npx tsx scripts/workflows-routes-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 
@@ -67,19 +57,15 @@ const H = await import("@/app/api/workflows/_lib/handlers");
 const { NextRequest } = await import("next/server");
 const T = await import("@/lib/workflows/types");
 const S0 = await import("@/lib/workflows/store");
-const EI = await import("@/lib/workflows/exportImport");
 const R = {
   library: await import("@/app/api/workflows/route"),
   one: await import("@/app/api/workflows/[id]/route"),
-  restore: await import("@/app/api/workflows/[id]/restore/route"),
   run: await import("@/app/api/workflows/[id]/run/route"),
   runs: await import("@/app/api/workflows/runs/route"),
   runOne: await import("@/app/api/workflows/runs/[id]/route"),
   cont: await import("@/app/api/workflows/runs/[id]/continue/route"),
   presets: await import("@/app/api/workflows/presets/route"),
   presetOne: await import("@/app/api/workflows/presets/[id]/route"),
-  exp: await import("@/app/api/workflows/export/[id]/route"),
-  imp: await import("@/app/api/workflows/import/route"),
   // PV1
   runDef: await import("@/app/api/workflows/run-definition/route"),
 };
@@ -293,9 +279,7 @@ const fresh = (p = "f") => `${p}0000000-0000-4000-8000-${String(++freshN).padSta
 const iso = (ms = clock) => new Date(ms).toISOString();
 const zeroCounts = () => ({ steps: 0, done: 0, running: 0, failed: 0, skipped: 0, pending: 0 });
 let user: { id: string } | null = { id: UID };
-const calls = { create: [] as Any[], save: [] as Any[], savePreset: [] as Any[], listRuns: [] as Any[], listPresets: [] as Any[], advance: [] as Any[], tick: [] as Any[], hide: [] as Any[] };
-/** a hidden system workflow's marker row (store.ts, SL) */
-const isMarker = (w: WorkflowRow, uid: string) => w.user_id === uid && w.created_by === "system" && !!w.archived_at;
+const calls = { create: [] as Any[], savePreset: [] as Any[], listRuns: [] as Any[], listPresets: [] as Any[], advance: [] as Any[], tick: [] as Any[] };
 /** per test: what the fake runner does on an advance (default: the first step done, the second running with a job) */
 let onAdvance: (run: WorkflowRunRow) => void;
 /** per test: a hook inside createRun (e.g. the clock jumps: slow reads before it) */
@@ -360,80 +344,9 @@ const engine: Partial<Any> = {
     return missingNow.filter((p) => providers.includes(p));
   },
   presetValuesFor: fakePresetValues,
-  exportWorkflow: (def: WorkflowDefinition) => {
-    log.push("exportWorkflow");
-    return EI.exportWorkflow(def, new Date(NOW0));
-  },
-  importWorkflow: (json: unknown, reg: NodeRegistry, _v: unknown, opts: Any) => {
-    log.push("importWorkflow");
-    return EI.importWorkflow(json, reg, fakeValidate, opts);
-  },
-  listWorkflows: async (_a: unknown, uid: string) => [...st.workflows.values()].filter((w) => w.user_id === uid && !w.archived_at),
   getWorkflow: async (_a: unknown, uid: string, ref: string) => {
     log.push(`getWorkflow:${ref}`);
     return [...st.workflows.values()].find((w) => w.user_id === uid && !w.archived_at && (w.id === ref || w.slug === ref)) ?? null;
-  },
-  saveWorkflow: async (_a: unknown, input: Any) => {
-    log.push("saveWorkflow");
-    calls.save.push(structuredClone(input));
-    const def = input.definition as WorkflowDefinition;
-    const mine = [...st.workflows.values()].filter((w) => w.user_id === input.userId && !w.archived_at);
-    if (input.copyOf) {
-      // copy-on-edit (store.ts): a NEW row, the system slug made free
-      const base = String(input.copyOf).slice("builtin:".length);
-      let slug = base;
-      for (let n = 2; mine.some((w) => w.slug === slug); n++) slug = `${base}-${n}`;
-      const row: WorkflowRow = {
-        id: fresh("e"), user_id: input.userId, slug, name: def.name, version: 1, definition: { ...def, slug, version: 1 }, created_by: input.createdBy,
-        created_at: iso(), updated_at: iso(), archived_at: null,
-      };
-      st.workflows.set(row.id, row);
-      return structuredClone(row);
-    }
-    if (input.id) {
-      const row = mine.find((w) => w.id === input.id);
-      if (!row) throw new S0.WorkflowStoreError(T.WORKFLOW_WORDS.noSuchWorkflow(input.id), 404);
-      const slug = def.slug ?? row.slug;
-      Object.assign(row, { slug, name: def.name, version: row.version + 1, definition: { ...def, slug, version: row.version + 1 }, updated_at: iso() });
-      return structuredClone(row);
-    }
-    let slug = def.slug ?? slugOf(def.name);
-    if (def.slug && mine.some((w) => w.slug === slug)) throw new S0.WorkflowStoreError(`You have a workflow with the slug "${slug}" — pass its id to update it, or another slug.`, 409);
-    for (let n = 2; mine.some((w) => w.slug === slug); n++) slug = `${slugOf(def.name)}-${n}`;
-    const row: WorkflowRow = {
-      id: fresh("e"), user_id: input.userId, slug, name: def.name, version: 1, definition: { ...def, slug, version: 1 }, created_by: input.createdBy,
-      created_at: iso(), updated_at: iso(), archived_at: null,
-    };
-    st.workflows.set(row.id, row);
-    return structuredClone(row);
-  },
-  archiveWorkflow: async (_a: unknown, uid: string, id: string) => {
-    log.push(`archive:${id}`);
-    const w = st.workflows.get(id);
-    if (!w || w.user_id !== uid || w.archived_at) return false;
-    w.archived_at = iso();
-    return true;
-  },
-  // the system library (store.ts): a hidden system workflow = a MARKER row (created_by system, archived) in st.workflows
-  hiddenSystemSlugs: async (_a: unknown, uid: string) => {
-    log.push("hiddenSystemSlugs");
-    const got = new Set([...st.workflows.values()].filter((w) => isMarker(w, uid)).map((w) => w.slug));
-    return T.BUILTIN_SLUGS.filter((x) => got.has(x));
-  },
-  hideSystemWorkflow: async (_a: unknown, uid: string, slug: string, def: WorkflowDefinition, now?: () => number) => {
-    log.push(`hide:${slug}`);
-    calls.hide.push({ uid, slug, name: def.name, now: typeof now });
-    if ([...st.workflows.values()].some((w) => isMarker(w, uid) && w.slug === slug)) return { hidden: true };
-    const at = iso(now ? now() : clock);
-    const id = fresh("c");
-    st.workflows.set(id, { id, user_id: uid, slug, name: def.name, version: def.version, definition: def, created_by: "system", created_at: at, updated_at: at, archived_at: at });
-    return { hidden: true };
-  },
-  restoreSystemWorkflow: async (_a: unknown, uid: string, slug: string) => {
-    log.push(`restore:${slug}`);
-    const gone = [...st.workflows.values()].filter((w) => isMarker(w, uid) && w.slug === slug);
-    for (const w of gone) st.workflows.delete(w.id);
-    return { restored: gone.length > 0 };
   },
   resolveWorkflowRef: async (_a: unknown, uid: string, ref: string, b: Record<string, WorkflowDefinition>) => {
     log.push(`resolve:${ref}`);
@@ -662,17 +575,14 @@ const enc = encodeURIComponent;
 // ── A the route files ─────────────────────────────────────────────────────────────────────────────────────────
 {
   const want: Record<keyof typeof R, string[]> = {
-    library: ["GET", "POST"],
-    one: ["DELETE", "GET", "PATCH"],
-    restore: ["POST"],
+    library: ["GET"],
+    one: ["GET"],
     run: ["POST", "maxDuration"],
     runs: ["GET"],
     runOne: ["DELETE", "GET", "maxDuration"],
     cont: ["POST", "maxDuration"],
     presets: ["GET", "POST"],
     presetOne: ["DELETE"],
-    exp: ["GET"],
-    imp: ["POST"],
     runDef: ["POST", "maxDuration"],
   };
   for (const [k, names] of Object.entries(want) as [keyof typeof R, string[]][]) {
@@ -693,13 +603,7 @@ const enc = encodeURIComponent;
   const R0 = "r0000000-0000-4000-8000-000000000000".replace("r", "d");
   const cases: [string, () => Promise<Response>][] = [
     ["GET /api/workflows", () => R.library.GET(req("/api/workflows"))],
-    ["POST /api/workflows", () => R.library.POST(req("/api/workflows", "POST", { definition: LLM_ONLY }))],
     ["GET /api/workflows/[id]", () => R.one.GET(req("/api/workflows/builtin:video"), ctxOf("builtin:video"))],
-    ["PATCH /api/workflows/[id]", () => R.one.PATCH(req(`/api/workflows/${LLM_ID}`, "PATCH", { definition: LLM_ONLY }), ctxOf(LLM_ID))],
-    ["DELETE /api/workflows/[id]", () => R.one.DELETE(req(`/api/workflows/${LLM_ID}`, "DELETE"), ctxOf(LLM_ID))],
-    ["DELETE /api/workflows/builtin:video (hide)", () => R.one.DELETE(req("/api/workflows/builtin:video", "DELETE"), ctxOf("builtin:video"))],
-    ["PATCH /api/workflows/builtin:video (copy)", () => R.one.PATCH(req("/api/workflows/builtin:video", "PATCH", { definition: VIDEO_DEF }), ctxOf("builtin:video"))],
-    ["POST /api/workflows/[id]/restore", () => R.restore.POST(req("/api/workflows/builtin:video/restore", "POST"), ctxOf("builtin:video"))],
     ["POST /api/workflows/[id]/run", () => R.run.POST(req("/api/workflows/builtin:video/run", "POST", { inputs: { clip: CLIP, character: ELENA } }), ctxOf("builtin:video"))],
     ["GET /api/workflows/runs", () => R.runs.GET(req("/api/workflows/runs"))],
     ["GET /api/workflows/runs/[id]", () => R.runOne.GET(req(`/api/workflows/runs/${R0}`), ctxOf(R0))],
@@ -708,8 +612,6 @@ const enc = encodeURIComponent;
     ["GET /api/workflows/presets", () => R.presets.GET(req("/api/workflows/presets"))],
     ["POST /api/workflows/presets", () => R.presets.POST(req("/api/workflows/presets", "POST", { workflow: "builtin:video", name: "x", values: {} }))],
     ["DELETE /api/workflows/presets/[id]", () => R.presetOne.DELETE(req(`/api/workflows/presets/${PRESET_ID}`, "DELETE"), ctxOf(PRESET_ID))],
-    ["GET /api/workflows/export/[id]", () => R.exp.GET(req("/api/workflows/export/builtin:video"), ctxOf("builtin:video"))],
-    ["POST /api/workflows/import", () => R.imp.POST(req("/api/workflows/import", "POST", undefined, JSON.stringify(EI.exportWorkflow(LLM_ONLY))))],
     ["POST /api/workflows/run-definition", () => R.runDef.POST(req("/api/workflows/run-definition", "POST", { definition: LLM_ONLY, inputs: { topic: "x" } }))],
   ];
   for (const [name, run] of cases) {
@@ -726,16 +628,12 @@ const enc = encodeURIComponent;
   const r = await read(R.library.GET(req("/api/workflows")));
   const b = r.body;
   check("C GET /api/workflows: 200, no-store", r.status === 200 && r.headers.get("cache-control") === "no-store", r.status);
-  check("C the built-ins as builtin:<slug>, read-only, id null, not hidden", same(b.builtins.map((x: Any) => [x.ref, x.id, x.readOnly, x.slug, x.hidden]), [["builtin:video", null, true, "builtin:video", false], ["builtin:upscale", null, true, "builtin:upscale", false]]), b.builtins);
+  check("C the built-ins as builtin:<slug>, read-only, id null, no `hidden`", same(b.builtins.map((x: Any) => [x.ref, x.id, x.readOnly, x.slug, "hidden" in x]), [["builtin:video", null, true, "builtin:video", false], ["builtin:upscale", null, true, "builtin:upscale", false]]), b.builtins);
   check("C a built-in's card: inputs as declared, steps with paid, outputs", same(b.builtins[0].inputs[0], { key: "clip", type: "video", label: "Clip", required: true, widget: "clip", maxSeconds: 14 }) &&
     same(b.builtins[0].steps, [{ key: "read", kind: "llm", title: "Read the notes", paid: false }, { key: "gen", kind: "core.wan", title: "Wan 3.0", paid: true }]) && b.builtins[0].outputs[0].key === "video", b.builtins[0]);
-  const refs = b.workflows.map((w: Any) => w.ref).sort();
-  check("C the user's live workflows (the archived one left out), ref = id, not read-only", same(refs, [MINE_ID, LLM_ID, BROKEN_ID, GPU_ID].sort()) && b.workflows.every((w: Any) => w.readOnly === false && w.id === w.ref), refs);
-  const mine = b.workflows.find((w: Any) => w.id === MINE_ID);
-  check("C a saved card: slug, version, createdBy, updatedAt; a sub-workflow step has no paid flag", mine.slug === "trending-elena" && mine.version === 1 && mine.createdBy === "agent" && !!mine.updatedAt && !("paid" in mine.steps[0]), mine);
+  check("C no saved workflows: the library lists the built-ins only", same(b.workflows, []), b.workflows);
   check("C the presets: { id, name, workflow (ref), values, characterId }", b.presets.length === 1 && b.presets[0].workflow === "builtin:video" && b.presets[0].characterId === ELENA && same(b.presets[0].values, { character: ELENA, resolution: "720p" }), b.presets);
-  check("C count (+ hiddenBuiltins) + no nodes without ?nodes=1", same(b.count, { builtins: 2, hiddenBuiltins: 0, workflows: 4, presets: 1 }) && !("nodes" in b), b.count);
-  check("C a saved card has no `hidden` (the system cards only)", b.workflows.every((w: Any) => !("hidden" in w)), b.workflows.map((w: Any) => w.hidden));
+  check("C count (+ hiddenBuiltins) + no nodes without ?nodes=1", same(b.count, { builtins: 2, hiddenBuiltins: 0, workflows: 0, presets: 1 }) && !("nodes" in b), b.count);
   const n = await read(R.library.GET(req("/api/workflows?nodes=1")));
   const kinds = (n.body.nodes ?? []).map((x: Any) => x.kind);
   check("C ?nodes=1: every step kind", same(kinds, Object.keys(REG)), kinds);
@@ -767,45 +665,51 @@ const enc = encodeURIComponent;
   const plain = await read(R.library.GET(req("/api/workflows?model=see")));
   check("C' a selector without ?nodes=1 lists no nodes", plain.status === 200 && !("nodes" in plain.body));
   VALIDATE_OPTS.length = 0;
-  await read(R.library.POST(req("/api/workflows", "POST", { definition: { ...LLM_ONLY, name: "Shaped check" } })));
-  check("C' a save validates with resolveShapes: true (the exact ports)", VALIDATE_OPTS.length === 1 && VALIDATE_OPTS[0]?.resolveShapes === true && VALIDATE_OPTS[0]?.userId === UID, VALIDATE_OPTS);
+  await read(R.one.GET(req(`/api/workflows/${LLM_ID}`), ctxOf(LLM_ID)));
+  check("C' a stored definition validates with resolveShapes: true (the exact ports)", VALIDATE_OPTS.length === 1 && VALIDATE_OPTS[0]?.resolveShapes === true && VALIDATE_OPTS[0]?.userId === UID, VALIDATE_OPTS);
 }
 
 // ── C (follow-up) the cards: inputs as declared, createdBy, step ids, runs ───────────────────────────────────────
 {
   reset();
+  // three more system cards stand in for the shapes a card carries (a sub-workflow step, an llm's literal, a gpu worker)
+  const prevBuiltins = engine.builtins;
+  engine.builtins = () => ({ ...BUILTINS, mine: MINE_DEF, captions: LLM_ONLY, gpu: GPU_DEF });
+  const MINE = "builtin:mine";
+  const CAP = "builtin:captions";
+  const GPU = "builtin:gpu";
   const at0 = (ms: number) => iso(NOW0 - ms);
   const B1 = "d0000000-0000-4000-8000-0000000000f0";
   st.runs.set("d0000000-0000-4000-8000-0000000000f1", runRow({ id: "d0000000-0000-4000-8000-0000000000f1", created_at: at0(5000) }));
   st.runs.set("d0000000-0000-4000-8000-0000000000f2", runRow({ id: "d0000000-0000-4000-8000-0000000000f2", created_at: at0(1000), status: "done" }));
-  st.runs.set(B1, runRow({ id: B1, workflow_id: MINE_ID, workflow_slug: "trending-elena", items: [{}, {}], created_at: at0(3000) }));
+  st.runs.set(B1, runRow({ id: B1, workflow_id: null, workflow_slug: MINE, items: [{}, {}], created_at: at0(3000) }));
   for (const i of [0, 1]) {
     const id = `d0000000-0000-4000-8000-0000000000f${3 + i}`;
-    st.runs.set(id, runRow({ id, workflow_id: MINE_ID, workflow_slug: "trending-elena", parent_run_id: B1, item_index: i, created_at: at0(2900) }));
+    st.runs.set(id, runRow({ id, workflow_id: null, workflow_slug: MINE, parent_run_id: B1, item_index: i, created_at: at0(2900) }));
   }
   st.runs.set("d0000000-0000-4000-8000-0000000000f5", runRow({ id: "d0000000-0000-4000-8000-0000000000f5", workflow_id: null, workflow_slug: null, created_at: at0(2000) }));
-  st.runs.set("d0000000-0000-4000-8000-0000000000f6", runRow({ id: "d0000000-0000-4000-8000-0000000000f6", user_id: OTHER, workflow_id: LLM_ID, workflow_slug: "captions", created_at: at0(10) }));
+  st.runs.set("d0000000-0000-4000-8000-0000000000f6", runRow({ id: "d0000000-0000-4000-8000-0000000000f6", user_id: OTHER, workflow_id: null, workflow_slug: CAP, created_at: at0(10) }));
   let r = await read(R.library.GET(req("/api/workflows")));
   const card = (ref: string) => [...r.body.builtins, ...r.body.workflows].find((c: Any) => c.ref === ref);
   const vid = card("builtin:video");
   check("C+ inputs as declared: the whole InputSpec (default, options, maxLength, maxSeconds), required a boolean",
     same(vid.inputs, VIDEO_DEF.inputs.map((i) => ({ ...i, required: i.required === true }))) && vid.inputs[2].default === "" && same(vid.inputs[3].options, ["480p", "720p"]), vid.inputs);
-  const gpu = card(GPU_ID);
+  const gpu = card(GPU);
   check("C+ … item, min / max / step, minItems / maxItems, roles, widget, advanced kept",
     same(gpu.inputs, GPU_DEF.inputs.map((i) => ({ ...i, required: i.required === true }))) && gpu.inputs[1].item === "character" && gpu.inputs[1].maxItems === 3 &&
     same(gpu.inputs[1].roles, ["face", "body"]) && gpu.inputs[2].advanced === true && gpu.inputs[3].max === 200, gpu.inputs);
-  check("C+ createdBy: system for a built-in (no createdAt), the row's for a saved one",
-    vid.createdBy === "system" && !("createdAt" in vid) && card(MINE_ID).createdBy === "agent" && card(LLM_ID).createdBy === "user" && !("agent" in card(MINE_ID)), [vid.createdBy, card(MINE_ID).createdBy]);
+  check("C+ createdBy: system for every card (no createdAt)",
+    [vid, card(MINE), card(CAP), gpu].every((c: Any) => c.createdBy === "system" && !("createdAt" in c)), [vid.createdBy, card(MINE).createdBy]);
   check("C+ a step's literal ids: worker (gpu), model (an llm's literal), a reference → none",
     same(gpu.steps, [{ key: "swap", kind: "gpu", title: "GPU · Qwen", paid: true, worker: "qwen21-bfs" }, { key: "cap", kind: "llm", paid: false }]) &&
-    card(LLM_ID).steps[0].model === "google/gemini-3.8-flash", gpu.steps);
+    card(CAP).steps[0].model === "google/gemini-3.8-flash", gpu.steps);
   check("C+ a { $literal } model unwrapped; a sub-workflow step names its workflow; no `with` on any step",
-    card("builtin:upscale").steps[0].model === "byteplus/video/upscaler" && card(MINE_ID).steps[0].workflow === "builtin:video" &&
-    [...r.body.builtins, ...r.body.workflows].every((c: Any) => c.steps.every((x: Any) => !("with" in x))), [card("builtin:upscale").steps, card(MINE_ID).steps]);
+    card("builtin:upscale").steps[0].model === "byteplus/video/upscaler" && card(MINE).steps[0].workflow === "builtin:video" &&
+    [...r.body.builtins, ...r.body.workflows].every((c: Any) => c.steps.every((x: Any) => !("with" in x))), [card("builtin:upscale").steps, card(MINE).steps]);
   check("C+ runs + lastRunAt: a built-in's runs (2, the newest), a batch once (its children not counted)",
-    vid.runs === 2 && vid.lastRunAt === at0(1000) && card(MINE_ID).runs === 1 && card(MINE_ID).lastRunAt === at0(3000), [vid.runs, vid.lastRunAt, card(MINE_ID).runs]);
+    vid.runs === 2 && vid.lastRunAt === at0(1000) && card(MINE).runs === 1 && card(MINE).lastRunAt === at0(3000), [vid.runs, vid.lastRunAt, card(MINE).runs]);
   check("C+ never run → runs 0, lastRunAt null (another user's run and a definition run as is not counted)",
-    card("builtin:upscale").runs === 0 && card("builtin:upscale").lastRunAt === null && card(LLM_ID).runs === 0 && card(LLM_ID).lastRunAt === null && card(GPU_ID).runs === 0, card(LLM_ID));
+    card("builtin:upscale").runs === 0 && card("builtin:upscale").lastRunAt === null && card(CAP).runs === 0 && card(CAP).lastRunAt === null && card(GPU).runs === 0, card(CAP));
   const qs = runsQueries.filter((q) => q.table === "workflow_runs");
   check("C+ readRunStats: workflow_runs, three columns, this user, parents only, newest first, paged until a short page",
     qs.length === 3 && qs.every((q) => q.select === "workflow_id, workflow_slug, created_at" && same(q.filters, [["eq", "user_id", UID], ["is", "parent_run_id", null]]) && same(q.order, ["created_at", false])) &&
@@ -815,12 +719,12 @@ const enc = encodeURIComponent;
   st.runs.set("d0000000-0000-4000-8000-0000000000f1", runRow({ id: "d0000000-0000-4000-8000-0000000000f1", created_at: at0(5000) }));
   st.runs.set("d0000000-0000-4000-8000-0000000000f2", runRow({ id: "d0000000-0000-4000-8000-0000000000f2", created_at: at0(1000) }));
   st.runs.set("d0000000-0000-4000-8000-0000000000f5", runRow({ id: "d0000000-0000-4000-8000-0000000000f5", workflow_id: null, workflow_slug: null, created_at: at0(2000) }));
-  st.runs.set(B1, runRow({ id: B1, workflow_id: MINE_ID, workflow_slug: "trending-elena", created_at: at0(3000) }));
+  st.runs.set(B1, runRow({ id: B1, workflow_id: null, workflow_slug: MINE, created_at: at0(3000) }));
   statsOpts = { pageSize: 2, maxRows: 3 };
   r = await read(R.library.GET(req("/api/workflows")));
   check("C+ stopped at maxRows: a card seen → runs null (a floor), lastRunAt right; one not seen → neither field",
-    card("builtin:video").runs === null && card("builtin:video").lastRunAt === at0(1000) && card(MINE_ID).runs === null && card(MINE_ID).lastRunAt === at0(3000) &&
-    !("runs" in card("builtin:upscale")) && !("lastRunAt" in card(LLM_ID)) && same(runsQueries.map((q) => q.range), [[0, 1], [2, 2]]), [card("builtin:video"), runsQueries.map((q) => q.range)]);
+    card("builtin:video").runs === null && card("builtin:video").lastRunAt === at0(1000) && card(MINE).runs === null && card(MINE).lastRunAt === at0(3000) &&
+    !("runs" in card("builtin:upscale")) && !("lastRunAt" in card(CAP)) && same(runsQueries.map((q) => q.range), [[0, 1], [2, 2]]), [card("builtin:video"), runsQueries.map((q) => q.range)]);
   const direct = await H.readRunStats(runsAdmin, UID, { pageSize: 10 });
   check("C+ readRunStats direct: one short page → complete", direct.complete === true && direct.byRef.get("builtin:video")?.runs === 2 && direct.byRef.size === 2, [...direct.byRef]);
 
@@ -837,33 +741,15 @@ const enc = encodeURIComponent;
   engine.builtins = prev;
   const i0 = r.body.builtins[0].inputs[0];
   check("C+ a built-in's input words lose the provider's names", i0.label === "Clip for" && i0.description === "Sent." && !PROVIDER.test(r.text), i0);
-}
-
-// ── D POST /api/workflows ─────────────────────────────────────────────────────────────────────────────────────
-{
-  reset();
-  let r = await read(R.library.POST(req("/api/workflows", "POST", undefined, "{not json")));
-  check("D a body that is not JSON → 400, nothing saved", r.status === 400 && /definition/.test(r.body.error) && calls.save.length === 0, r.body);
-  r = await read(R.library.POST(req("/api/workflows", "POST", { name: "x" })));
-  check("D no definition → 400", r.status === 400 && calls.save.length === 0, r.body);
-  r = await read(R.library.POST(req("/api/workflows", "POST", { definition: BROKEN_DEF })));
-  check("D an invalid definition → 400, the words (nothing was saved) + every problem with its path, not saved",
-    r.status === 400 && r.body.error === "The workflow is not valid — 1 problem; nothing was saved." && same(r.body.errors.map((e: Any) => e.path), ["steps[0].with.prompt"]) && calls.save.length === 0 && !has("saveWorkflow"), r.body);
-  check("D the problem's words lose the provider's name", !PROVIDER.test(r.text), r.text);
-  r = await read(R.library.POST(req("/api/workflows", "POST", { definition: { ...MINE_DEF, slug: undefined, name: "Beach reels" } })));
-  check("D a valid one → 200 { id, ref, slug, name, version 1, saved }", r.status === 200 && r.body.version === 1 && r.body.slug === "beach-reels" && r.body.ref === r.body.id && r.body.saved === "new workflow", r.body);
-  check("D validated with the user and the sub-workflows read ahead (loadResolver before validate)", at("loadResolver") >= 0 && at("loadResolver") < at(`validate:${UID}`) && at(`validate:${UID}`) < at("saveWorkflow"), log);
-  check("D saved AS WRITTEN (the sub-workflow stays a reference), createdBy user", calls.save[0].createdBy === "user" && calls.save[0].definition.steps[0].kind === "workflow" && calls.save[0].userId === UID, calls.save[0]);
-  r = await read(R.library.POST(req("/api/workflows", "POST", { definition: MINE_DEF })));
-  check("D a slug the user has → 409 with the store's words", r.status === 409 && /slug "trending-elena"/.test(r.body.error), r.body);
+  engine.builtins = prevBuiltins;
 }
 
 // ── E one workflow ────────────────────────────────────────────────────────────────────────────────────────────
 {
   reset();
   let r = await read(R.one.GET(req("/api/workflows/builtin:video"), ctxOf("builtin:video")));
-  check("E GET builtin:video → the definition, read-only, not hidden, the system note", r.status === 200 && r.body.ref === "builtin:video" && r.body.id === null && r.body.readOnly === true &&
-    same(r.body.definition, VIDEO_DEF) && r.body.hidden === false && r.body.note === S0.SYSTEM_WORDS.readOnly && r.body.note === "A system workflow — your first edit saves a copy of your own.", r.body);
+  check("E GET builtin:video → the definition, read-only, no `hidden`, the system note", r.status === 200 && r.body.ref === "builtin:video" && r.body.id === null && r.body.readOnly === true &&
+    same(r.body.definition, VIDEO_DEF) && !("hidden" in r.body) && r.body.note === S0.SYSTEM_WORDS.readOnly && r.body.note === "A system workflow (read-only).", r.body);
   check("E … the steps (paid), the order, the estimate with the defaults (clean words), no problems",
     same(r.body.order, ["read", "gen"]) && r.body.estimate?.usd === 0.37 && r.body.problems === null && r.body.steps[1].paid === true && !PROVIDER.test(r.text), r.body.estimate);
   check("E … the defaults priced in preset mode", has("presetValues:preset") && has("estimate:0"), log);
@@ -880,95 +766,6 @@ const enc = encodeURIComponent;
   check("E GET builtin:nope → 404", r.status === 404, r.body);
   r = await read(R.one.GET(req(`/api/workflows/${BROKEN_ID}`), ctxOf(BROKEN_ID)));
   check("E a stored definition that no longer validates: 200, its problems, no estimate", r.status === 200 && r.body.estimate === null && r.body.problems?.[0]?.path === "steps[0].with.prompt" && !PROVIDER.test(r.text), r.body);
-
-  reset();
-  r = await read(R.one.PATCH(req(`/api/workflows/${LLM_ID}`, "PATCH", { definition: { ...LLM_ONLY, name: "Captions v2" } }), ctxOf(LLM_ID)));
-  check("E PATCH → a new version (2), saved with its id", r.status === 200 && r.body.version === 2 && r.body.name === "Captions v2" && r.body.saved === "new version" && calls.save[0].id === LLM_ID && calls.save[0].createdBy === "user", r.body);
-  r = await read(R.one.PATCH(req(`/api/workflows/${LLM_ID}`, "PATCH", { definition: BROKEN_DEF }), ctxOf(LLM_ID)));
-  check("E PATCH invalid → 400 with paths, the version unchanged", r.status === 400 && r.body.errors?.[0]?.path === "steps[0].with.prompt" && calls.save.length === 1 && st.workflows.get(LLM_ID)!.version === 2, r.body);
-  r = await read(R.one.PATCH(req(`/api/workflows/${LLM_ID}`, "PATCH", { name: "x" }), ctxOf(LLM_ID)));
-  check("E PATCH without a definition → 400", r.status === 400, r.body);
-  r = await read(R.one.PATCH(req(`/api/workflows/${fresh("e")}`, "PATCH", { definition: LLM_ONLY }), ctxOf("e0000000-0000-4000-8000-00000000ffff")));
-  check("E PATCH unknown → 404", r.status === 404 && /No workflow/.test(r.body.error), r.body);
-  r = await read(R.one.DELETE(req(`/api/workflows/${LLM_ID}`, "DELETE"), ctxOf(LLM_ID)));
-  check("E DELETE → archived", r.status === 200 && same(r.body, { id: LLM_ID, archived: true }) && !!st.workflows.get(LLM_ID)!.archived_at, r.body);
-  r = await read(R.one.GET(req(`/api/workflows/${LLM_ID}`), ctxOf(LLM_ID)));
-  const again = await read(R.one.DELETE(req(`/api/workflows/${LLM_ID}`, "DELETE"), ctxOf(LLM_ID)));
-  check("E an archived one: GET 404, DELETE again 404", r.status === 404 && again.status === 404, [r.status, again.status]);
-}
-
-// ── L the system library (SL, 2026-10-07): hide / restore / copy-on-edit ─────────────────────────────────────
-{
-  reset();
-  const lib = async (q = "") => (await read(R.library.GET(req(`/api/workflows${q}`)))).body;
-  const markers = () => [...st.workflows.values()].filter((w) => isMarker(w, UID));
-  let r = await read(R.one.DELETE(req("/api/workflows/builtin:video", "DELETE"), ctxOf("builtin:video")));
-  check("L DELETE builtin:video → 200 { ref, hidden: true, name, note } — hidden, nothing archived",
-    r.status === 200 && same(r.body, { ref: "builtin:video", hidden: true, name: "Video", note: "Video is hidden — Show system workflows brings it back." }) &&
-      r.body.note === S0.SYSTEM_WORDS.hidden("Video") && has("hide:video") && !has("archive:"), { body: r.body, log });
-  check("L … hideSystemWorkflow given the slug, the system definition and the route's clock", same(calls.hide, [{ uid: UID, slug: "video", name: "Video", now: "function" }]), calls.hide);
-  check("L … one marker row (created_by system, archived, the definition)", markers().length === 1 && markers()[0].slug === "video" && same(markers()[0].definition, VIDEO_DEF), markers());
-  r = await read(R.one.DELETE(req(`/api/workflows/${enc("builtin:video")}`, "DELETE"), ctxOf(enc("builtin:video"))));
-  check("L DELETE it again (encoded) → the same answer, still one marker", r.status === 200 && r.body.hidden === true && r.body.ref === "builtin:video" && markers().length === 1, r.body);
-  r = await read(R.one.DELETE(req("/api/workflows/builtin:nope", "DELETE"), ctxOf("builtin:nope")));
-  check("L DELETE builtin:nope → 404 noSuchWorkflow, nothing hidden", r.status === 404 && r.body.error === T.WORKFLOW_WORDS.noSuchWorkflow("builtin:nope") && calls.hide.length === 2, r.body);
-
-  let b = await lib();
-  check("L the library leaves the hidden one out; count.builtins = the shown, count.hiddenBuiltins = 1",
-    same(b.builtins.map((x: Any) => [x.ref, x.hidden]), [["builtin:upscale", false]]) && same(b.count, { builtins: 1, hiddenBuiltins: 1, workflows: 4, presets: 1 }), b.count);
-  check("L … the marker is never one of the user's workflows", b.workflows.every((w: Any) => w.createdBy !== "system" && w.slug !== "video"), b.workflows.map((w: Any) => w.slug));
-  b = await lib("?hidden=1");
-  check("L ?hidden=1 → every system card, the hidden one flagged; the counts the same idea (shown 2, hidden 1)",
-    same(b.builtins.map((x: Any) => [x.ref, x.hidden, x.readOnly, x.createdBy]), [["builtin:video", true, true, "system"], ["builtin:upscale", false, true, "system"]]) &&
-      same(b.count, { builtins: 2, hiddenBuiltins: 1, workflows: 4, presets: 1 }), b.builtins);
-  r = await read(R.one.GET(req("/api/workflows/builtin:video"), ctxOf("builtin:video")));
-  check("L GET a hidden system workflow → 200, hidden true, the system note (it still opens and runs)",
-    r.status === 200 && r.body.hidden === true && r.body.note === S0.SYSTEM_WORDS.readOnly && r.body.readOnly === true, r.body);
-
-  r = await read(R.restore.POST(req("/api/workflows/builtin:video/restore", "POST"), ctxOf("builtin:video")));
-  check("L POST …/restore → 200 { ref, restored: true, name }, the marker gone", r.status === 200 && same(r.body, { ref: "builtin:video", restored: true, name: "Video" }) && markers().length === 0 && has("restore:video"), r.body);
-  b = await lib();
-  check("L … back in the library", same(b.builtins.map((x: Any) => [x.ref, x.hidden]), [["builtin:video", false], ["builtin:upscale", false]]) && b.count.hiddenBuiltins === 0, b.count);
-  r = await read(R.restore.POST(req(`/api/workflows/${enc("builtin:video")}/restore`, "POST"), ctxOf(enc("builtin:video"))));
-  check("L restore again (encoded) → restored false", r.status === 200 && r.body.restored === false, r.body);
-  const n0 = log.filter((l) => l.startsWith("restore:")).length;
-  r = await read(R.restore.POST(req(`/api/workflows/${LLM_ID}/restore`, "POST"), ctxOf(LLM_ID)));
-  const nope = await read(R.restore.POST(req("/api/workflows/builtin:nope/restore", "POST"), ctxOf("builtin:nope")));
-  check("L restore of a saved workflow's id / builtin:nope → 404 with words, nothing restored",
-    r.status === 404 && /system workflow/.test(r.body.error) && nope.status === 404 && nope.body.error === T.WORKFLOW_WORDS.noSuchWorkflow("builtin:nope") &&
-      log.filter((l) => l.startsWith("restore:")).length === n0, [r.body, nope.body]);
-
-  // copy-on-edit
-  reset();
-  const edited: WorkflowDefinition = { ...VIDEO_DEF, steps: [VIDEO_DEF.steps[0], { ...VIDEO_DEF.steps[1], title: "Wan 3.0 · mine" }] };
-  r = await read(R.one.PATCH(req("/api/workflows/builtin:video", "PATCH", { definition: edited }), ctxOf("builtin:video")));
-  const c1 = calls.save[0];
-  check("L PATCH builtin:video → 201 { id, ref = id, slug \"video\", name, version 1, saved: \"copy\", copiedFrom, note }",
-    r.status === 201 && r.body.ref === r.body.id && r.body.slug === "video" && r.body.version === 1 && r.body.name === "Video" && r.body.saved === "copy" &&
-      r.body.copiedFrom === "builtin:video" && r.body.note === "Saved as a copy — Video (yours)." && r.body.note === S0.SYSTEM_WORDS.copied("Video"), r.body);
-  check("L … saveWorkflow given copyOf, createdBy user, NO id, the definition as sent",
-    !!c1 && c1.copyOf === "builtin:video" && c1.createdBy === "user" && c1.userId === UID && !("id" in c1) && c1.definition.steps[1].title === "Wan 3.0 · mine", c1);
-  check("L … checked first (the sub-workflows read ahead, the user's validation), then saved",
-    at("loadResolver") >= 0 && at("loadResolver") < at(`validate:${UID}`) && at(`validate:${UID}`) < at("saveWorkflow") && VALIDATE_OPTS.at(-1)?.resolveShapes === true, log);
-  const copy = st.workflows.get(r.body.id)!;
-  check("L … the new row is the user's (created_by user, live), the system one untouched", copy.user_id === UID && copy.created_by === "user" && !copy.archived_at && BUILTINS.video === VIDEO_DEF && VIDEO_DEF.steps[1].title === "Wan 3.0", copy);
-  const second = await read(R.one.PATCH(req(`/api/workflows/${enc("builtin:video")}`, "PATCH", { definition: VIDEO_DEF }), ctxOf(enc("builtin:video"))));
-  check("L a second copy (encoded ref) → slug \"video-2\"", second.status === 201 && second.body.slug === "video-2" && second.body.copiedFrom === "builtin:video", second.body);
-  r = await read(R.one.GET(req("/api/workflows/video"), ctxOf("video")));
-  check("L the bare slug \"video\" now reaches the user's copy (not read-only, no system note)", r.status === 200 && r.body.id === copy.id && r.body.readOnly === false && !("note" in r.body), r.body);
-  b = await lib();
-  check("L the library: the system card + the two copies (yours)", b.builtins.length === 2 && b.workflows.filter((w: Any) => w.name === "Video").length === 2 && b.count.workflows === 6, b.count);
-  const saves = calls.save.length;
-  r = await read(R.one.PATCH(req("/api/workflows/builtin:video", "PATCH", { definition: BROKEN_DEF }), ctxOf("builtin:video")));
-  check("L PATCH builtin:video with an invalid definition → 400 with paths, nothing saved", r.status === 400 && r.body.errors?.[0]?.path === "steps[0].with.prompt" && calls.save.length === saves, r.body);
-  r = await read(R.one.PATCH(req("/api/workflows/builtin:video", "PATCH", { name: "x" }), ctxOf("builtin:video")));
-  check("L PATCH builtin:video without a definition → 400, nothing saved", r.status === 400 && /definition/.test(r.body.error) && calls.save.length === saves, r.body);
-  r = await read(R.one.PATCH(req("/api/workflows/builtin:nope", "PATCH", { definition: VIDEO_DEF }), ctxOf("builtin:nope")));
-  check("L PATCH builtin:nope → 404 noSuchWorkflow, nothing saved", r.status === 404 && r.body.error === T.WORKFLOW_WORDS.noSuchWorkflow("builtin:nope") && calls.save.length === saves, r.body);
-  user = { id: OTHER };
-  r = await read(R.one.PATCH(req("/api/workflows/builtin:upscale", "PATCH", { definition: UPSCALE_DEF }), ctxOf("builtin:upscale")));
-  check("L another account's copy → its own row, slug \"upscale\"", r.status === 201 && r.body.slug === "upscale" && st.workflows.get(r.body.id)?.user_id === OTHER, r.body);
-  user = { id: UID };
 }
 
 // ── F run ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1050,8 +847,6 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   check("F an unknown workflow → 404 noSuchWorkflow", r.status === 404 && r.body.error === T.WORKFLOW_WORDS.noSuchWorkflow("builtin:nope"), r.body);
   r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA }, characterId: THEIRS }));
   check("F a character not the user's → 404, nothing created", r.status === 404 && /No character/.test(r.body.error) && calls.create.length === 0, r.body);
-  r = await read(runReq(BROKEN_ID, { inputs: { topic: "x" } }));
-  check("F a saved workflow that no longer validates → 400 notValid + errors, nothing created", r.status === 400 && r.body.error === T.WORKFLOW_WORDS.notValid(1) && r.body.errors[0].path === "steps[0].with.prompt" && calls.create.length === 0, r.body);
   r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA }, stopAfter: "nope" }));
   check("F stopAfter not a step → 400 naming the steps", r.status === 400 && /no step "nope"/.test(r.body.error) && /read, gen/.test(r.body.error) && calls.create.length === 0, r.body);
   for (const [name, body] of [
@@ -1081,13 +876,12 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA }, id: RID.toUpperCase() }));
   const twice = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA }, id: RID }));
   check("F the card's id → the run's id; sent twice → 409 (that run exists already), one run", r.status === 200 && r.body.id === RID && twice.status === 409 && /exists already/.test(twice.body.error) && st.runs.size === 1, twice.body);
-  reset();
-  r = await read(runReq(MINE_ID, { inputs: { clip: CLIP, character: ELENA } }));
-  check("F a saved workflow with a sub-workflow: createRun gets its id + the EXPANDED steps", r.status === 200 && calls.create[0].workflow.id === MINE_ID &&
-    calls.create[0].workflow.slug === "trending-elena" && same(calls.create[0].workflow.definition.steps.map((s: Any) => s.key), ["v__read", "v__gen"]) && r.body.workflow.ref === MINE_ID, calls.create[0]?.workflow);
-  reset();
-  r = await read(runReq("trending-elena", { inputs: { clip: CLIP, character: ELENA }, dryRun: true }));
-  check("F a run by slug (dryRun)", r.status === 200 && r.body.workflow.ref === MINE_ID, r.body);
+  for (const ref of [MINE_ID, "trending-elena", BROKEN_ID]) {
+    reset();
+    r = await read(runReq(ref, { inputs: { clip: CLIP, character: ELENA }, dryRun: true }));
+    check(`F a saved workflow (${ref === MINE_ID ? "by id" : ref}) → 400 SAVED_NO_RUN, nothing read or created`,
+      r.status === 400 && r.body.error === "Saved workflows no longer run. Use a Studio mode or a recipe (list_recipes)." && !has("resolve:") && calls.create.length === 0, r.body);
+  }
 }
 
 // ── G the runs ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1230,51 +1024,6 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   check("I DELETE → { id, deleted }", r.status === 200 && same(r.body, { id: PRESET_ID, deleted: true }) && !st.presets.has(PRESET_ID), r.body);
   r = await read(R.presetOne.DELETE(req(`/api/workflows/presets/${PRESET_ID}`, "DELETE"), ctxOf(PRESET_ID)));
   check("I DELETE again → 404", r.status === 404 && /No preset/.test(r.body.error), r.body);
-}
-
-// ── J export ──────────────────────────────────────────────────────────────────────────────────────────────────
-{
-  reset();
-  let r = await read(R.exp.GET(req(`/api/workflows/export/${enc("builtin:video")}`), ctxOf(enc("builtin:video"))));
-  check("J export a built-in: 200, application/json, attachment video.workflow.json, no-store",
-    r.status === 200 && r.headers.get("content-type") === "application/json; charset=utf-8" && r.headers.get("content-disposition") === 'attachment; filename="video.workflow.json"' &&
-    r.headers.get("cache-control") === "no-store", [...r.headers.entries()]);
-  check("J … the file: { schema 1, app realstagram, exportedAt, definition } (exportWorkflow's)", r.body.schema === 1 && r.body.app === "realstagram" && r.body.exportedAt === iso(NOW0) &&
-    r.body.definition.name === "Video" && same(r.body, EI.exportWorkflow(VIDEO_DEF, new Date(NOW0))), r.body);
-  r = await read(R.exp.GET(req(`/api/workflows/export/${MINE_ID}`), ctxOf(MINE_ID)));
-  check("J export a saved one → <slug>.workflow.json, no ids in the file", r.status === 200 && r.headers.get("content-disposition") === 'attachment; filename="trending-elena.workflow.json"' &&
-    !r.text.includes(MINE_ID) && !r.text.includes(UID), r.headers.get("content-disposition"));
-  r = await read(R.exp.GET(req("/api/workflows/export/nope"), ctxOf("nope")));
-  check("J export unknown → 404 JSON", r.status === 404 && r.body.error === T.WORKFLOW_WORDS.noSuchWorkflow("nope"), r.body);
-}
-
-// ── K import ──────────────────────────────────────────────────────────────────────────────────────────────────
-{
-  reset();
-  const imp = (raw: string) => R.imp.POST(req("/api/workflows/import", "POST", undefined, raw));
-  let r = await read(imp("{ this is not json"));
-  check("K a file that is not JSON → 400 with words, nothing saved", r.status === 400 && /not JSON/.test(r.body.error) && r.body.errors.length === 1 && calls.save.length === 0, r.body);
-  r = await read(imp(JSON.stringify({ schema: 2, app: "comfyui", definition: LLM_ONLY })));
-  check("K another app's / a newer file → 400, every problem with its path", r.status === 400 && same(r.body.errors.map((e: Any) => e.path), ["app", "schema"]) && /2 problems/.test(r.body.error) && calls.save.length === 0, r.body);
-  r = await read(imp(JSON.stringify({ schema: 1, app: "realstagram", exportedAt: iso(), definition: BROKEN_DEF })));
-  check("K a file whose definition is not valid → 400, the path in the file (definition.…)", r.status === 400 && r.body.errors[0].path === "definition.steps[0].with.prompt" && !PROVIDER.test(r.text) && calls.save.length === 0, r.body);
-  r = await read(imp("   "));
-  check("K an empty body → 400", r.status === 400 && /workflow file/.test(r.body.error), r.body);
-  r = await read(imp(`"${"x".repeat(H.IMPORT_MAX_CHARS)}"`));
-  check("K a file over 400 KB → 413", r.status === 413, r.body);
-  const file = EI.exportWorkflow(st.workflows.get(MINE_ID)!.definition, new Date(NOW0));
-  // a second account: the file imports there as is
-  user = { id: OTHER };
-  r = await read(imp(JSON.stringify(file)));
-  check("K a good file → saved as the user's (its own definition: the sub-workflow a reference), createdBy user",
-    r.status === 200 && r.body.imported === true && r.body.slug === "trending-elena" && calls.save[0].userId === OTHER && calls.save[0].definition.steps[0].kind === "workflow" && calls.save[0].createdBy === "user", { body: r.body, save: calls.save[0] });
-  user = { id: UID };
-  r = await read(imp(JSON.stringify(file)));
-  check("K the same file where the slug is taken → saved under the name's free slug", r.status === 200 && r.body.slug === "trending-for-elena" && calls.save.length === 3 && calls.save[2].definition.slug === undefined, { body: r.body, n: calls.save.length });
-  const form = new FormData();
-  form.append("file", new Blob([JSON.stringify(EI.exportWorkflow(LLM_ONLY, new Date(NOW0)))], { type: "application/json" }), "captions.workflow.json");
-  r = await read(R.imp.POST(new NextRequest("http://localhost/api/workflows/import", { method: "POST", body: form })));
-  check("K a multipart upload (field file) → imported", r.status === 200 && r.body.imported === true && r.body.name === "Captions", r.body);
 }
 
 // ── V1 the one-call Video's body: the character's saved look fills a run that gives no body itself ──────────────
@@ -1925,11 +1674,6 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   check("F′ dryRun → 200 { dryRun, workflow (ref null, the definition's name), inputs, order, steps, estimate }; NOTHING created or advanced",
     r.status === 200 && r.body.dryRun === true && r.body.workflow.ref === null && r.body.workflow.name === "Captions" && same(r.body.inputs, { topic: "a beach" }) &&
     same(r.body.order, ["write"]) && r.body.estimate.usd === 0.01 && !has("createRun") && !has("advanceRun") && calls.create.length === 0, r.body);
-  const dryDef = r.body;
-  reset();
-  r = await read(runReq(LLM_ID, { inputs: { topic: "a beach" }, dryRun: true }));
-  check("F′ the same definition saved and run by its id: the same inputs / order / steps / estimate (the run route unchanged), only the ref differs",
-    r.status === 200 && r.body.workflow.ref === LLM_ID && same({ ...dryDef, workflow: null }, { ...r.body, workflow: null }), { def: dryDef, saved: r.body });
 
   reset();
   const RID = "d0000000-0000-4000-8000-0000000000f1";

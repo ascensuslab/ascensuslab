@@ -357,7 +357,7 @@ const sending = runJob(7, { status: "submitting", startedAt: NOW - 1000 });
 {
   const labels = STRIP_TABS.map((t) => t.label);
   // round 11 (SR1, 2026-10-31 — CHANGES §1.1) REPIN: Workflows moved last, Playground third; LB1 (2026-11-04) REPIN: Library after Saved
-  check("strip: the nine tabs, Playground third (round 10 CHANGES §1: the Studio next to Feed, the Agent gone; SV1: Saved after Trending; round 11: Workflows last; LT1: the tab reads Trending Hub; LB1: Library after Saved)", labels, ["Feed", "Studio", "Playground", "Characters", "Trending Hub", "Saved", "Library", "History", "Workflows"]);
+  check("strip: the eight tabs, Playground third (round 10 CHANGES §1: the Studio next to Feed, the Agent gone; SV1: Saved after Trending; no Workflows; LT1: the tab reads Trending Hub; LB1: Library after Saved)", labels, ["Feed", "Studio", "Playground", "Characters", "Trending Hub", "Saved", "Library", "History"]);
   check("strip: Playground → /playground (U4)", STRIP_TABS.find((t) => t.dest === "playground")?.href, "/playground");
   check("shell: /playground, /playground/<id> and the old /models light Playground", [destOf("/playground"), destOf("/playground/alibaba/wan-3.0-prime/text-to-video"), destOf("/models"), destOf("/history"), destOf("/")], ["playground", "playground", "playground", "history", null]);
   // NV1 (2026-11-05): the phone bar = Feed · Create · Media · Trending Hub — the Playground is a row of the Create sheet (the
@@ -598,9 +598,8 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   const st = (over: Partial<{ state: "running" | "done" | "failed"; completedAt: number | null; startedAt: number }>) => pg.statusOf({ state: "done", completedAt: null, startedAt: NOW, ...over }, NOW);
   check("status words (Idle / Generating / Finished just now / Finished · today …)", [pg.statusOf(null, NOW), st({ state: "running" }), st({ completedAt: NOW - 60_000 }), st({ completedAt: at(9, 0) }), st({ completedAt: at(9, 0, 1) }), st({ completedAt: new Date(2026, 9, 1, 9).getTime() }), st({ state: "failed" })],
     ["Idle", "Generating", "Finished just now", "Finished · today", "Finished · yesterday", "Finished · 1 Oct", "Failed"]);
-  check("Next per output (desktop) · the phone keeps Upscale it only", [pg.nextChips("video").map((c) => c.label), pg.nextChips("image").map((c) => c.label), pg.nextChips("audio").map((c) => c.label), pg.nextChips("video", true).map((c) => c.label), pg.nextChips("image", true)], [["Upscale it", "Use in a workflow"], ["Image to video", "Use in a workflow"], ["Use in a workflow"], ["Upscale it"], []]);
+  check("Next per output (desktop) · the phone keeps Upscale it only", [pg.nextChips("video").map((c) => c.label), pg.nextChips("image").map((c) => c.label), pg.nextChips("audio").map((c) => c.label), pg.nextChips("video", true).map((c) => c.label), pg.nextChips("image", true)], [["Upscale it"], ["Image to video"], [], ["Upscale it"], []]);
   // PV1: the same one-step definition the page's Run sends (its advanced fields too)
-  check("Use in a workflow → a new one-step workflow (PV1: advanced=1 — the Run's own definition)", pg.workflowFromModelHref("alibaba/wan-3.0-prime/reference-to-video"), "/workflows/new?model=alibaba%2Fwan-3.0-prime%2Freference-to-video&advanced=1");
   check("prefill a file into the slot that takes it", [pg.prefillMedia(upscaler, OUT(3, "mp4")), pg.prefillMedia(modelOf("alibaba/wan-3.0-prime/image-to-video"), OUT(5, "png")), pg.prefillMedia(WAN, OUT(3, "mp4"))], [{ video_url: OUT(3, "mp4") }, { image: OUT(5, "png") }, { refers: [{ url: OUT(3, "mp4"), type: "video" }] }]);
   pg.handOff("m/x", { values: { prompt: "p" } });
   check("the hand-off: taken once, by its model only", [pg.takeHandoff("other"), pg.takeHandoff("m/x"), pg.takeHandoff("m/x")], [null, { values: { prompt: "p" } }, null]);
@@ -1010,10 +1009,10 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   // the page itself (its first paint: the fields are read in an effect)
   const router = { push: noop, replace: noop, refresh: noop, back: noop, forward: noop, prefetch: noop } as never;
   const page = render("LlmModelPage", h(AppRouterContext.Provider, { value: router }, el(LlmModelPage, { entry: GEM })));
-  check("K5 LlmModelPage: the crumb (Models › Google › Gemini 3.8 Flash ★ › the id) with the OpenRouter chip; Use in a workflow; nothing yet",
+  check("K5 LlmModelPage: the crumb (Models › Google › Gemini 3.8 Flash ★ › the id) with the OpenRouter chip; no Use in a workflow; nothing yet",
     [text(page.split('class="pg-crumb"')[1]?.split("</div>")[0] ?? "").replace(/\s+/g, " ").includes("ModelsGoogleGemini 3.8 Flashgoogle/gemini-3.8-flashOpenRouter"),
       count(page, '<span class="pg-cprov" data-provider="openrouter" title="Served by OpenRouter">OpenRouter</span>'), text(page).includes("Use in a workflow"), text(page).includes("Nothing yet")],
-    [true, 1, true, true]);
+    [true, 1, false, true]);
   check("K5 LlmModelPage: the run is blocked while the inputs are read (aria-disabled), the price line under the stage",
     [count(page, /class="run" aria-disabled="true" title="Reading the model’s inputs"/), text(page).includes("$0.75/ 1M in · $3.75 / 1M out · your key") || text(page).includes("$0.75 / 1M in · $3.75 / 1M out · your key")], [1, true]);
 }

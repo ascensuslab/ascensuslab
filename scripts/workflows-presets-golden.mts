@@ -1,4 +1,4 @@
-// Workflows presets + export golden (docs/WORKFLOWS.md §4 "PP", 2026-10-07; opus5-changes/2026-10-07-workflows/pp):
+// Workflows presets golden (docs/WORKFLOWS.md §4 "PP", 2026-10-07; opus5-changes/2026-10-07-workflows/pp):
 // offline, pure — no network, no database, no money. The four built-ins' definitions are the designer's approved
 // mockups (design/loop/workflows/definitions) converted to the engine's shape (types.ts) in
 // scripts/fixtures/workflows/presets/*.def.json; the rows are the cores' params shapes (wanStart / swapStart /
@@ -12,7 +12,6 @@
 //     (the refers matched back to versions / outfit / background; props, notes, extra said), the upscaler → Upscale, Nano
 //     Banana 2 edit → Carousel (the face version; the plan said); an unknown model / no stamp → null
 //   (D barSnapshotToValues went with the Studio's bars — Hairline U8, 2026-10-13)
-//   E exportWorkflow → importWorkflow round trip (a fake validate), F refused imports in words,
 //   R run mode ({ mode: "run" }: own-storage URLs in asset-backed inputs, required inputs enforced), G no provider named
 //   npm run workflows:presets-golden        (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
@@ -26,13 +25,10 @@ import {
   type PresetDraft,
   type PresetLookups,
 } from "@/lib/workflows/presets";
-import { exportWorkflow, importWorkflow, type ValidateFn } from "@/lib/workflows/exportImport";
 import {
   WorkflowDefinitionSchema,
   type InputSpec,
-  type NodeRegistry,
   type ValidationError,
-  type ValidationResult,
   type WorkflowDefinition,
 } from "@/lib/workflows/types";
 import type { GenRow } from "@/lib/jobs";
@@ -605,99 +601,6 @@ const through = (slug: keyof typeof DEFS, d: PresetDraft | null) => {
   check("W the stamp's slug names a built-in → that one", presetFromRow(rawRow("kwaivgi/kling-v3.0-pro/image-to-video", "video", { video_url: CLIP, resolution: "720p" }, {
     workflow: { runId: RUN_ID, stepId: "s", key: "upscale", attempt: 1, slug: "builtin:upscale" },
   }))?.workflow, "builtin:upscale");
-}
-
-// ── E. export → import ───────────────────────────────────────────────────────────────────────────────────────────
-const REGISTRY = {} as NodeRegistry;
-const seen: unknown[] = [];
-const fakeValidate: ValidateFn = (def) => {
-  seen.push(def);
-  return { ok: true, order: ((def as WorkflowDefinition).steps ?? []).map((s) => s.key), definition: def as WorkflowDefinition };
-};
-{
-  const NOW = new Date("2026-10-07T09:00:00.000Z");
-  const custom = {
-    id: "0e000000-0000-4000-8000-000000000001",
-    user_id: USER,
-    values: { clip: CLIP },
-    name: "Trending → Video",
-    slug: "trending-video",
-    version: 3,
-    description: "a trending clip, my character",
-    inputs: [
-      { key: "clip", type: "video", widget: "clip", required: true, default: CLIP, id: "x" },
-      { key: "who", type: "character", widget: "character", default: ARIA },
-      { key: "resolution", type: "select", widget: "cells", options: ["480p", "720p"], default: "720p" },
-      { key: "plan", type: "json", widget: "plan", default: { styles: ["now"], perStyle: 1 } },
-    ],
-    steps: [{ key: "video", kind: "core.wan", with: { clip: "$inputs.clip", model: "google/gemini-3.8-flash" }, values: { a: 1 } }],
-    outputs: [{ key: "video", from: "$steps.video.outputs.video", generationId: "y" }],
-  } as unknown as WorkflowDefinition;
-  const file = exportWorkflow(custom, NOW);
-  check("E export: the envelope", [file.schema, file.app, file.exportedAt], [1, "realstagram", "2026-10-07T09:00:00.000Z"]);
-  check("E export: no ids, no values at any level; the slug and the version kept", file.definition, {
-    name: "Trending → Video",
-    slug: "trending-video",
-    version: 3,
-    description: "a trending clip, my character",
-    inputs: [
-      { key: "clip", type: "video", widget: "clip", required: true },
-      { key: "who", type: "character", widget: "character" },
-      { key: "resolution", type: "select", widget: "cells", options: ["480p", "720p"], default: "720p" },
-      { key: "plan", type: "json", widget: "plan", default: { styles: ["now"], perStyle: 1 } },
-    ],
-    steps: [{ key: "video", kind: "core.wan", with: { clip: "$inputs.clip", model: "google/gemini-3.8-flash" } }],
-    outputs: [{ key: "video", from: "$steps.video.outputs.video" }],
-  });
-  check("E export: the definition parses (strict)", WorkflowDefinitionSchema.safeParse(file.definition).success, true);
-  check("E export: the input is untouched", (custom as unknown as { values: unknown }).values, { clip: CLIP });
-  check("E export: exportedAt defaults to now", Math.abs(Date.parse(exportWorkflow(custom).exportedAt) - Date.now()) < 60_000, true);
-
-  for (const [slug, def] of Object.entries(DEFS)) {
-    const f = exportWorkflow(def, NOW);
-    check(`E export the ${slug} built-in: identical (no picture defaults in it), the slug kept`, [f.definition, f.definition.slug], [def, slug]);
-  }
-
-  seen.length = 0;
-  const back = importWorkflow(file, REGISTRY, fakeValidate);
-  check("E import: the export round-trips (validate called once, on the definition)", [back.ok, seen.length, canon(seen[0]) === canon(file.definition)], [true, 1, true]);
-  const fromText = importWorkflow(JSON.stringify(exportWorkflow(V, NOW)), REGISTRY, fakeValidate);
-  check("E import: the file's text works too", fromText.ok ? canon(fromText.definition) === canon(V) : false, true);
-}
-
-// ── F. refused imports, in words ─────────────────────────────────────────────────────────────────────────────────
-{
-  const good = exportWorkflow(V, new Date("2026-10-07T09:00:00.000Z"));
-  seen.length = 0;
-  const refuse = (json: unknown, validate: ValidateFn = fakeValidate): ValidationResult => importWorkflow(json, REGISTRY, validate);
-  const wrongApp = refuse({ ...good, app: "comfyui" });
-  check("F app wrong: refused, the path, the words; nothing validated", [wrongApp.ok, wrongApp.ok ? null : words(wrongApp.errors), wrongApp.ok ? null : wrongApp.errors[0].message, seen.length], [
-    false,
-    ["app"],
-    'This file comes from "comfyui", not Realstagram — only a Realstagram workflow export can be imported.',
-    0,
-  ]);
-  const noApp = refuse({ schema: 1, definition: V });
-  check("F no app", noApp.ok ? null : noApp.errors.map((e) => [e.path, e.message]), [["app", "This file is not a Realstagram workflow export (it names no app)."]]);
-  const newer = refuse({ ...good, schema: 2 });
-  check("F a newer schema", newer.ok ? null : newer.errors.map((e) => [e.path, e.message]), [["schema", "This export is schema 2, from a newer Realstagram — this one reads schema 1."]]);
-  const both = refuse({ app: "x", schema: "1" });
-  check("F every problem at once", both.ok ? null : words(both.errors), ["app", "schema", "definition"]);
-  check("F no definition: the words", (() => {
-    const r = refuse({ schema: 1, app: "realstagram" });
-    return r.ok ? null : r.errors.map((e) => [e.path, e.message]);
-  })(), [["definition", "The file holds no workflow definition."]]);
-  check("F not JSON", (() => {
-    const r = refuse("{ nope");
-    return r.ok ? null : r.errors.map((e) => [e.path, e.message]);
-  })(), [["", "The file is not JSON — import a file made by Export in Realstagram."]]);
-  check("F not an object", (() => {
-    const r = refuse([good]);
-    return r.ok ? null : words(r.errors);
-  })(), [""]);
-  check("F nothing validated for a bad file", seen.length, 0);
-  const invalid = refuse(good, () => ({ ok: false, errors: [{ path: "steps[0].with.clip", message: "unknown reference" }, { path: "", message: "not an object" }] }));
-  check("F the validator's paths come back under definition.", invalid.ok ? null : words(invalid.errors), ["definition.steps[0].with.clip", "definition"]);
 }
 
 // ── R. run mode — presetValuesFor(def, values, { mode: "run" }) (the MCP's / the routes' run inputs) ─────────────

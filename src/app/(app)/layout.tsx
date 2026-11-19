@@ -16,7 +16,7 @@
 import { redirect } from "next/navigation";
 import AppShell from "@/components/shell/AppShell";
 import "@/components/models/models.css";
-import "@/components/run/run-sheet.css"; // the preset menu + dialog the editor opens (RunPresetDialog)
+import "@/components/run/run-sheet.css"; // the run sheet's preset menu + dialog (RunPresetDialog)
 import "@/components/search/search.css"; // Search · ⌘K, the palette + the phone screen
 import { NO_PROVIDER_KEYS, type ProviderKeyStates } from "@/lib/providerKeys";
 import { getProviderKeyStates } from "@/lib/providerKeyStore";

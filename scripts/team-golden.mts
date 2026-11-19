@@ -2277,7 +2277,7 @@ section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)")
   check("X appEventOf: a write → { the account, the person, source app, the action, the path's + the query's ids, status null } — no query text; a GET / HEAD / a poll / a non-/api path / no op → none",
     eq(row, { account_id: OWNER, actor_id: MEMBER, source: "app", action: "POST /api/characters/assets", target_ids: [CID], status: null }) && !JSON.stringify(row).includes("Anna") &&
       EV.appEventOf("GET /api/wardrobe", OWNER, MEMBER) === null && EV.appEventOf("HEAD /api/wardrobe", OWNER, MEMBER) === null && EV.appEventOf("OPTIONS /api/wardrobe", OWNER, MEMBER) === null &&
-      ["/api/reconcile", "/api/workflows/advance", "/api/models/estimate", "/api/workflows/validate", "/api/upload/presign"].every((p) => EV.appEventOf(`POST ${p}`, OWNER, MEMBER) === null) &&
+      ["/api/reconcile", "/api/workflows/advance", "/api/models/estimate", "/api/upload/presign"].every((p) => EV.appEventOf(`POST ${p}`, OWNER, MEMBER) === null) &&
       EV.appEventOf("POST /feed", OWNER, MEMBER) === null && EV.appEventOf(null, OWNER, MEMBER) === null && EV.appEventOf("not an op", OWNER, MEMBER) === null, row);
   check("X mcpEventOf: the tool's name, the args' ids, the status; reconcile / presign_upload → none",
     eq(EV.mcpEventOf("generate_video", OWNER, MEMBER, { character_id: CID, prompt: "Anna walks" }, 200), { account_id: OWNER, actor_id: MEMBER, source: "mcp", action: "generate_video", target_ids: [CID], status: 200 }) &&
@@ -2454,8 +2454,8 @@ section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)")
     ]) && !line({}).includes(CID));
   const built = SV.buildServer({ userId: OWNER, tokenId: "t", tokenName: "n", admin: {} as SupabaseClient, guard: {} } as never) as unknown as { _registeredTools: Record<string, { annotations?: { readOnlyHint?: boolean } }> };
   const loggedTools = Object.entries(built._registeredTools).filter(([n, t]) => !t.annotations?.readOnlyHint && !EV.MCP_NOT_LOGGED.includes(n)).map(([n]) => n).sort();
-  check("X every MCP tool the log records has words — exactly the 90 tools minus the read-only ones and reconcile / presign_upload (54)",
-    Object.keys(built._registeredTools).length === 90 && loggedTools.length === 54 && eq(loggedTools, Object.keys(AW.MCP_WORDS).sort()), { missing: loggedTools.filter((n) => !AW.MCP_WORDS[n]), extra: Object.keys(AW.MCP_WORDS).filter((n) => !loggedTools.includes(n)) });
+  check("X every MCP tool the log records has words — exactly the 84 tools minus the read-only ones and reconcile / presign_upload (50)",
+    Object.keys(built._registeredTools).length === 84 && loggedTools.length === 50 && eq(loggedTools, Object.keys(AW.MCP_WORDS).sort()), { missing: loggedTools.filter((n) => !AW.MCP_WORDS[n]), extra: Object.keys(AW.MCP_WORDS).filter((n) => !loggedTools.includes(n)) });
   // every gated write route the app has gets words (the route files read: their mutating exports, [id] / [handle] as ids)
   const routeFiles: string[] = [];
   const walkR = (dir: string) => {

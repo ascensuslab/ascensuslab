@@ -1,8 +1,8 @@
 // The strip's tabs, strings and the route → tab rule. Pure, shared by the desktop strip (Strip.tsx) and the phone kit.
 // THE CONTRACT:
 // - STRIP_GROUPS = the strip's four TOP tabs, in order: **Feed** (a plain tab → /feed) · **Create** (a group: Studio ·
-//   Playground · Workflows) · **Media** (a group: Characters · Saved · Library · History) · **Trending Hub** (a plain tab →
-//   /trending). A group's items ARE the STRIP_TABS entries (STRIP_TABS is the flat list of the nine pages — the palette
+//   Playground) · **Media** (a group: Characters · Saved · Library · History) · **Trending Hub** (a plain tab →
+//   /trending). A group's items ARE the STRIP_TABS entries (STRIP_TABS is the flat list of the eight pages — the palette
 //   and the goldens read it; destOf maps a path to one).
 // - groupOf(dest) = the top tab that holds the page ("feed" · "create" · "media" · "trending"; null = none — `/`, Costs,
 //   Settings). groupTitleOf(dest) = what that top tab reads on the page: "Media · Library" inside a group, the plain label
@@ -24,12 +24,12 @@
 
 import { BRAND } from "@/lib/brand";
 
-export type StripDest = "feed" | "studio" | "workflows" | "playground" | "characters" | "trending" | "saved" | "library" | "history";
+export type StripDest = "feed" | "studio" | "playground" | "characters" | "trending" | "saved" | "library" | "history";
 
 /** One page of the strip (a plain tab's page, or an item of a group). */
 export type StripTab = { dest: StripDest; label: string; href: string };
 
-/** The pages, flat (Feed · Studio · Playground · Characters · Trending · Saved · Library · History · Workflows). The strip
+/** The pages, flat (Feed · Studio · Playground · Characters · Trending · Saved · Library · History). The strip
  *  draws STRIP_GROUPS; this list is the pages' one source (their labels and hrefs) — the palette and the goldens read it. */
 export const STRIP_TABS: StripTab[] = [
   { dest: "feed", label: "Feed", href: "/feed" },
@@ -40,7 +40,6 @@ export const STRIP_TABS: StripTab[] = [
   { dest: "saved", label: "Saved", href: "/saved" },
   { dest: "library", label: "Library", href: "/library" },
   { dest: "history", label: "History", href: "/history" },
-  { dest: "workflows", label: "Workflows", href: "/workflows" },
 ];
 
 const tab = (dest: StripDest): StripTab => STRIP_TABS.find((t) => t.dest === dest)!;
@@ -77,7 +76,7 @@ const groupOfItems = (items: StripTab[]) => ({ items, dests: items.map((t) => t.
 /** the strip's four top tabs, in order — Feed · Create · Media · Trending Hub. */
 export const STRIP_GROUPS: StripTop[] = [
   { key: "feed", label: tab("feed").label, href: tab("feed").href, dests: ["feed"], mark: STRIP_MARKS.feed },
-  { key: "create", label: "Create", ...groupOfItems([tab("studio"), tab("playground"), tab("workflows")]), mark: STRIP_MARKS.create },
+  { key: "create", label: "Create", ...groupOfItems([tab("studio"), tab("playground")]), mark: STRIP_MARKS.create },
   { key: "media", label: "Media", ...groupOfItems([tab("characters"), tab("saved"), tab("library"), tab("history")]), mark: STRIP_MARKS.media },
   { key: "trending", label: tab("trending").label, href: tab("trending").href, dests: ["trending"], mark: STRIP_MARKS.trending },
 ];
@@ -125,7 +124,6 @@ export function destOf(path: string): StripDest | null {
   const p = path.split("?")[0].split("#")[0] || "/";
   if (under(p, "/feed")) return "feed";
   if (under(p, "/studio")) return "studio";
-  if (under(p, "/workflows")) return "workflows";
   if (under(p, "/models") || under(p, "/playground")) return "playground";
   if (under(p, "/characters")) return "characters";
   if (under(p, "/trending")) return "trending";

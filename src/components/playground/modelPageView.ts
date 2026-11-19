@@ -54,7 +54,6 @@ export const PG_COPY = {
   next: "Next",
   upscaleIt: "Upscale it",
   imageToVideo: "Image to video",
-  useInWorkflow: "Use in a workflow",
   runs: "Runs",
   runsMeta: (n: number) => (n > 0 ? `${n} with this version` : "none yet"),
   allInHistory: "All in History",
@@ -72,9 +71,6 @@ export const PG_COPY = {
  *  image-to-video, the account's video model) */
 export const UPSCALE_TARGET = "byteplus/video/upscaler";
 export const I2V_TARGET = "alibaba/wan-3.0-prime/image-to-video";
-/** "Use in a workflow" → a new one-step workflow in Workflows (the editor's /workflows/new?model=) — with `advanced=1`,
- *  the very definition the page's Run sends (oneStep.ts modelDefinition(m, { advanced: true })) */
-export const workflowFromModelHref = (catalogId: string): string => `/workflows/new?model=${encodeURIComponent(catalogId)}&advanced=1`;
 export const HISTORY_HREF = "/history";
 
 // ── the inputs panel ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -409,14 +405,12 @@ export function statusOf(t: Pick<Try, "state" | "completedAt" | "startedAt"> | n
   return `Finished · ${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
 
-export type NextChip = { label: string; kind: "upscale" | "i2v" | "workflow" };
-/** "Next" per output: a clip → Upscale it · Use in a workflow; a picture → Image to video · Use in a workflow; a sound
- *  → Use in a workflow. The phone keeps Upscale it only. */
+export type NextChip = { label: string; kind: "upscale" | "i2v" };
+/** "Next" per output: a clip → Upscale it; a picture → Image to video (not on the phone); a sound → none. */
 export function nextChips(kind: OutKind, phone = false): NextChip[] {
-  const wf: NextChip = { label: PG_COPY.useInWorkflow, kind: "workflow" };
-  if (kind === "video") return phone ? [{ label: PG_COPY.upscaleIt, kind: "upscale" }] : [{ label: PG_COPY.upscaleIt, kind: "upscale" }, wf];
-  if (kind === "image") return phone ? [] : [{ label: PG_COPY.imageToVideo, kind: "i2v" }, wf];
-  return phone ? [] : [wf];
+  if (kind === "video") return [{ label: PG_COPY.upscaleIt, kind: "upscale" }];
+  if (kind === "image") return phone ? [] : [{ label: PG_COPY.imageToVideo, kind: "i2v" }];
+  return [];
 }
 
 // ── the hand-off into the page (a model's Run from elsewhere, a Next chip) ───────────────────────────────────────────

@@ -52,7 +52,6 @@ import {
 
 const COPY_ICON = "M9 9h10v10H9z M5 15V5h10";
 const TICK = "M5 12.5l4.5 4.5L19 7.5";
-const WF_ICON = "M4 4h7v6H4z M13 14h7v6h-7z M7.5 10v4.5a2 2 0 0 0 2 2H13";
 function Svg({ d, size, stroke = 2.2 }: { d: string; size: number; stroke?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -172,7 +171,7 @@ export default function RunView({ runId, item }: { runId: string; item: string |
               { label: "File", value: f.cap },
             ],
             file: { type: (f.url.split("?")[0].match(/\.([a-z0-9]+)$/i)?.[1] ?? "").toUpperCase() || (f.video ? "MP4" : "PNG"), bytes: null },
-            link: m.ref ? { href: `/workflows/${encodeURIComponent(m.ref)}` } : null,
+            link: null,
             facts: `${shortDate(it?.startedAt ?? m.createdAt)} · ${m.name}`,
             thumb: f.url,
           });
@@ -235,7 +234,6 @@ export default function RunView({ runId, item }: { runId: string; item: string |
 
   const facts = factsOf(m, it, now);
   const word = itemWord(it ?? (m.status === "failed" ? { status: "failed" } : null));
-  const wfHref = m.ref ? `/workflows/${encodeURIComponent(m.ref)}` : null;
   // Open in the Studio — a finished item of the Image / Video / Carousel built-in, by its run (a batch's child: its own)
   const studio = it && it.status === "done" ? studioTargetOfRun({ id: it.runId, slug: m.ref, batch: false }) : null;
   const go = (seg: string | null) => seg && router.push(`/history/${m.id}/${seg}`);
@@ -271,14 +269,7 @@ export default function RunView({ runId, item }: { runId: string; item: string |
             <Svg d={copied ? TICK : COPY_ICON} size={16} stroke={1.8} />
             {copied ? RV_PHONE_COPY.copied : RV_PHONE_COPY.copyId}
           </button>
-          {wfHref ? (
-            <Link href={wfHref} className="rvp-ab" data-rv="workflow">
-              <Svg d={WF_ICON} size={16} stroke={1.8} />
-              {RV_PHONE_COPY.openWorkflow}
-            </Link>
-          ) : (
-            <span />
-          )}
+          <span />
         </div>
         {studio && (
           <div className="rvp-acts one">
@@ -387,12 +378,6 @@ export default function RunView({ runId, item }: { runId: string; item: string |
           <Svg d={copied ? TICK : COPY_ICON} size={13} stroke={1.8} />
           {copied ? RV_COPY.copied : RV_COPY.copyId}
         </button>
-        {wfHref && (
-          <Link href={wfHref} className="rv-tb" data-rv="workflow">
-            <Svg d={WF_ICON} size={14} stroke={1.8} />
-            {RV_COPY.openWorkflow}
-          </Link>
-        )}
         {studio && (
           <Link href={studio.href} className="rv-tb" title={studio.hint} data-rv="studio">
             <Svg d={STUDIO_ICON} size={14} stroke={1.8} />

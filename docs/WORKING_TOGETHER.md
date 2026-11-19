@@ -91,6 +91,9 @@ the Playground too. What this means for you:
 - `run_workflow builtin:video` (and every `builtin:*`) keeps working and answers as before: it IS the recipe's run.
   `run_recipe {recipe, inputs}` is the same call by the recipe's name; `list_recipes` shows each recipe's settings.
 - Trending copies (`POST /api/trending/copy`, `builtin:video`) go through the same run route: recipes, unchanged contract.
-- Saved workflows still run on the graph runner until stage 4 removes the engine and the editor (they are exported
-  first). If your pipeline saves or edits workflow definitions, say so in a change note before then.
+- Stage 4a (2026-11-19) removed the workflow editor and authoring: the MCP tools `validate_workflow`, `save_workflow`,
+  `delete_workflow`, `restore_workflow`, `export_workflow` and `import_workflow` are gone (84 tools), and saved workflows
+  no longer run — `run_workflow` / `run_preset` with a saved id or slug answer "Saved workflows no longer run. Use a
+  Studio mode or a recipe (list_recipes)." `list_workflows` lists the system workflows only; `get_workflow` still reads
+  one. An unsaved `run_workflow {definition}` still runs.
 - A recipe can be switched back to the graph runner without code: `RECIPES_OFF` (`all`, or slugs) on Vercel, then a redeploy.

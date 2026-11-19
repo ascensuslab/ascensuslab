@@ -1,13 +1,13 @@
 // Brand golden (BR1, 2026-10-29 — opus5-changes/2026-10-29-brand/BRIEF.md; docs/BRAND.md): the product's name and hosts
 // come from ONE module (src/lib/brand.ts), Realstagram's values by default. Offline (fetch stubbed), nothing written.
 //   A  the defaults (no brand env): BRAND = Realstagram's values, appOrigins() = www + the apex, userAgent and ATLAS_UA
-//      byte for byte as before, the model-id prefix and its legacy accept, the export app; and every reader wired to it
-//      gives today's value — crossSite's origins, the MCP server's name + instructions + the tool texts (92 tools), the
-//      sign-in domain, the export file and the import's words, the buckets and the storage base, the thumbs, the own-file
+//      byte for byte as before, the model-id prefix and its legacy accept; and every reader wired to it
+//      gives today's value — crossSite's origins, the MCP server's name + instructions + the tool texts (84 tools), the
+//      sign-in domain, the buckets and the storage base, the thumbs, the own-file
 //      checks, the model ids the agent / the Playground show, the strip's logo, the wordmark, the stand-in files, the
 //      Connect box's `claude mcp add` line, OpenRouter's two headers
 //   B  the same probe in a CHILD process with the five Ascensus Lab values set: every value follows, the legacy
-//      "realstagram/…" ids and "realstagram" exports are still taken, and the whole MCP tool list never says
+//      "realstagram/…" ids are still taken, and the whole MCP tool list never says
 //      "realstagram"
 //   C  the grep gate: every line of src/**/*.{ts,tsx,css} that says "realstagram" (any case) is in brand.ts, a comment,
 //      or on the allowlist below — the offenders are printed
@@ -51,7 +51,6 @@ async function probe(): Promise<Record<string, unknown>> {
   const T = await import("@/lib/mcp/types");
   const S = await import("@/lib/mcp/server");
   const AU = await import("@/lib/auth");
-  const X = await import("@/lib/workflows/exportImport");
   const R2 = await import("@/lib/r2");
   const TH = await import("@/lib/thumb");
   const ME = await import("@/lib/media");
@@ -96,15 +95,6 @@ async function probe(): Promise<Record<string, unknown>> {
   await OR.chatText({ key: "brand-golden", model: "google/gemini-3.8-flash", messages: [{ role: "user", content: "x" }] } as Any);
   const orHeaders = headersSeen.at(-1) ?? {};
 
-  // a workflow file round trip and the import's refusal words
-  const def = { name: "G", slug: "g", version: 1, inputs: [], steps: [], outputs: [] } as Any;
-  const file = X.exportWorkflow(def, new Date("2026-10-29T00:00:00.000Z"));
-  const okValidate = () => ({ ok: true, definition: def }) as Any;
-  const imp = (app: unknown) => X.importWorkflow({ schema: 1, app, exportedAt: "x", definition: def }, {} as Any, okValidate as Any);
-  const refusal = (r: Any) => (r.ok ? "ok" : r.errors.map((e: Any) => `${e.path}: ${e.message}`).join(" | "));
-  const notJson = refusal(X.importWorkflow("{not json", {} as Any, okValidate as Any));
-  const newer = refusal(X.importWorkflow({ schema: 9, app: X.EXPORT_APP, definition: def }, {} as Any, okValidate as Any));
-
   const own = `${B.BRAND.storageUrl}/uploads/0b8e2f4c-1111-4111-8111-111111111111/a.png`;
   const box = renderToStaticMarkup(createElement(CP.ConnectBoxView as Any, {
     st: { tokens: [{ id: "t1", name: "Claude", hint: "rs_ab12…wxyz", createdAt: "2026-10-02T10:00:00.000Z", lastUsedAt: null, dailyUsdCap: 5, maxInFlight: 3, paused: false, spentTodayUsd: 1.2 }], inFlight: 0 },
@@ -117,7 +107,6 @@ async function probe(): Promise<Record<string, unknown>> {
     ownModelPrefix: B.ownModelPrefix(),
     own: [B.isOwnModelId(`${B.BRAND.slug}/x`), B.isOwnModelId("realstagram/x"), B.isOwnModelId("atlascloud/x"), B.isOwnModelId("other/x")],
     ownRest: [B.ownModelRest(`${B.BRAND.slug}/a/b`), B.ownModelRest("realstagram/a/b"), B.ownModelRest("atlascloud/a")],
-    exportApps: [B.isOwnExportApp(B.BRAND.slug), B.isOwnExportApp("realstagram"), B.isOwnExportApp("other"), B.isOwnExportApp(undefined)],
     storageBase: B.storageBase(),
     crossSite: [...CS.APP_ORIGINS],
     crossSiteProd: CS.allowedOrigins({ selfOrigin: "http://localhost:3005", production: true, appUrl: null }),
@@ -134,11 +123,6 @@ async function probe(): Promise<Record<string, unknown>> {
     toolsMentionStorage: toolsJson.includes(`${B.BRAND.storageUrl}/`),
     clientDomain: AU.CLIENT_EMAIL_DOMAIN,
     login: [AU.resolveLoginEmail("Alice"), AU.resolveLoginEmail("a@b.co")],
-    exportApp: X.EXPORT_APP,
-    fileApp: file.app,
-    imports: [refusal(imp(B.BRAND.slug)), refusal(imp("realstagram")), refusal(imp("other")), refusal(imp(undefined))],
-    notJson,
-    newer,
     buckets: [R2.R2_BUCKET(), R2.R2_BACKUP_BUCKET()],
     r2Public: R2.R2_PUBLIC(),
     thumb: TH.thumbUrl(`${B.BRAND.storageUrl}/generations/u/a.jpg`, 200),
@@ -175,8 +159,6 @@ function check(name: string, got: unknown, want: unknown): void {
 // ── A. the defaults ────────────────────────────────────────────────────────────────────────────────────────────────
 const OLD_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Realstagram/1.0";
 const OLD_INSTRUCTIONS = "You operate Realstagram for its owner through these tools. The owner's chat message is the instruction; ask before anything paid you are unsure about.";
-const OLD_IMPORT_OTHER = 'app: This file comes from "other", not Realstagram — only a Realstagram workflow export can be imported.';
-const OLD_IMPORT_NONE = "app: This file is not a Realstagram workflow export (it names no app).";
 const S = "https://storage.realstagram.ai";
 {
   const p = await probe();
@@ -184,18 +166,14 @@ const S = "https://storage.realstagram.ai";
   check("A appOrigins() = www + the apex", p.appOrigins, ["https://www.realstagram.ai", "https://realstagram.ai"]);
   check("A userAgent; ATLAS_UA byte for byte as before (upscale:golden pins it too)", [p.userAgent, p.atlasUa], ["Realstagram/1.0", OLD_UA]);
   check("A the model-id prefix; own = slug / legacy, not the provider's / another", [p.ownModelPrefix, p.own, p.ownRest], ["realstagram/", [true, true, false, false], ["a/b", "a/b", null]]);
-  check("A export apps taken: the slug (= realstagram), realstagram; not another, not none", p.exportApps, [true, true, false, false]);
   check("A storageBase() = the storage host; R2_PUBLIC the same", [p.storageBase, p.r2Public], [S, S]);
   check("A crossSite APP_ORIGINS and production's allowed origins", [p.crossSite, p.crossSiteProd], [["https://www.realstagram.ai", "https://realstagram.ai"], ["https://www.realstagram.ai", "https://realstagram.ai"]]);
   check("A MCP: the server's name (seen by a client), the instructions (Daniel's two sentences, seen by a client)", [p.mcpName, p.mcpInfo, p.instructions, p.instructionsSeen], ["realstagram", { name: "realstagram", version: "1.0.0" }, OLD_INSTRUCTIONS, OLD_INSTRUCTIONS]);
-  check("A MCP: 90 tools", p.toolCount, 90);
+  check("A MCP: 84 tools", p.toolCount, 84);
   const tt = p.toolTexts as Record<string, string>;
   check("A MCP texts: copy_trending_media / the done mark say Realstagram", [/needed before any generate: Realstagram only uses its own files\./.test(tt.copy), /One call, kept in Realstagram \(no done\.json/.test(tt.mark)], [true, true]);
   check("A MCP texts: the storage host is named (trim / ref_add / the Wan clip)", p.toolsMentionStorage, true);
   check("A sign-in: the client domain; a username → <name>@clients.realstagram.ai, an e-mail as is", [p.clientDomain, p.login], ["clients.realstagram.ai", ["alice@clients.realstagram.ai", "a@b.co"]]);
-  check("A export: EXPORT_APP, the file's app", [p.exportApp, p.fileApp], ["realstagram", "realstagram"]);
-  check("A import: realstagram taken; another app / none refused in today's words", p.imports, ["ok", "ok", OLD_IMPORT_OTHER, OLD_IMPORT_NONE]);
-  check("A import: not JSON / a newer schema in today's words", [p.notJson, p.newer], [": The file is not JSON — import a file made by Export in Realstagram.", "schema: This export is schema 9, from a newer Realstagram — this one reads schema 1."]);
   check("A buckets default to realstagram / realstagram-internal", p.buckets, ["realstagram", "realstagram-internal"]);
   check("A thumbs: our host → the 200 px variant on it; a lookalike passes through", [p.thumb, p.thumbOther], [`${S}/cdn-cgi/image/width=200,quality=78,format=auto/generations/u/a.jpg`, "https://storage.realstagram.ai.evil.example/a.jpg"]);
   check("A own-file checks take a file on the storage host", p.ownFile, [true, ["uploads", "0b8e2f4c-1111-4111-8111-111111111111", "a.png"]]);
@@ -226,17 +204,12 @@ const S = "https://storage.realstagram.ai";
   check("B appOrigins(), crossSite's, production's allowed", [p.appOrigins, p.crossSite, p.crossSiteProd], [["https://www.ascensuslab.com", "https://ascensuslab.com"], ["https://www.ascensuslab.com", "https://ascensuslab.com"], ["https://www.ascensuslab.com", "https://ascensuslab.com"]]);
   check("B userAgent (the name without its space); ATLAS_UA keeps its shape", [p.userAgent, p.atlasUa], ["AscensusLab/1.0", OLD_UA.replace("Realstagram/1.0", "AscensusLab/1.0")]);
   check("B the model-id prefix; ascensuslab/x AND realstagram/x are own; the rest of either", [p.ownModelPrefix, p.own, p.ownRest], ["ascensuslab/", [true, true, false, false], ["a/b", "a/b", null]]);
-  check("B export apps: ascensuslab and realstagram taken", p.exportApps, [true, true, false, false]);
   check("B storageBase(), R2_PUBLIC", [p.storageBase, p.r2Public], [A, A]);
   check("B MCP: the server's name, the instructions", [p.mcpName, p.mcpInfo, p.instructionsSeen], ["ascensuslab", { name: "ascensuslab", version: "1.0.0" }, OLD_INSTRUCTIONS.replace("Realstagram", "Ascensus Lab")]);
-  check("B MCP: still 90 tools", p.toolCount, 90);
+  check("B MCP: still 84 tools", p.toolCount, 84);
   check("B MCP texts say Ascensus Lab", [/needed before any generate: Ascensus Lab only uses its own files\./.test(p.toolTexts?.copy ?? ""), /One call, kept in Ascensus Lab \(no done\.json/.test(p.toolTexts?.mark ?? "")], [true, true]);
   check("B the whole MCP tool list: never \"realstagram\"; the storage host is the copy's", [p.toolsMentionRealstagram, p.toolsMentionStorage], [false, true]);
   check("B sign-in: <name>@clients.ascensuslab.com", [p.clientDomain, p.login], ["clients.ascensuslab.com", ["alice@clients.ascensuslab.com", "a@b.co"]]);
-  check("B export app = ascensuslab", [p.exportApp, p.fileApp], ["ascensuslab", "ascensuslab"]);
-  check("B import: ascensuslab and realstagram taken; another refused in the copy's words", p.imports, ["ok", "ok",
-    'app: This file comes from "other", not Ascensus Lab — only a Ascensus Lab workflow export can be imported.', "app: This file is not a Ascensus Lab workflow export (it names no app)."]);
-  check("B import: not JSON / newer in the copy's words", [p.notJson, p.newer], [": The file is not JSON — import a file made by Export in Ascensus Lab.", "schema: This export is schema 9, from a newer Ascensus Lab — this one reads schema 1."]);
   check("B buckets default to the slug's", p.buckets, ["ascensuslab", "ascensuslab-internal"]);
   check("B thumbs on the copy's host; Realstagram's host passes through", [p.thumb, p.thumbOther], [`${A}/cdn-cgi/image/width=200,quality=78,format=auto/generations/u/a.jpg`, "https://storage.realstagram.ai.evil.example/a.jpg"]);
   check("B own-file checks take the copy's host", p.ownFile, [true, ["uploads", "0b8e2f4c-1111-4111-8111-111111111111", "a.png"]]);

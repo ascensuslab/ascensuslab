@@ -56,7 +56,7 @@ export type HistRun = {
   /** when it started (ISO) */
   at: string;
   workflow: string;
-  /** the editor's id for Open workflow (`/workflows/<ref>`); null = none (a model run, the removed pipelines) */
+  /** the workflow the run ran (`builtin:<slug>`, a saved one's id); null = none (a model run, the removed pipelines) */
   workflowRef: string | null;
   characterId: string | null;
   character: string | null;
@@ -837,7 +837,7 @@ export function lbItemsOf(r: HistRun, by?: string | null): LbItem[] {
           ...(t.provider ? [{ label: "Provider", value: providerName(t.provider) }] : []),
         ],
         file: { type: ext || (t.video ? "MP4" : "PNG"), bytes: null },
-        link: r.workflowRef ? { href: `/workflows/${encodeURIComponent(r.workflowRef)}` } : null,
+        link: null,
         studio: r.studio ?? null,
         facts: lbFacts(r),
         thumb: url,

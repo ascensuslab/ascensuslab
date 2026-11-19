@@ -1,7 +1,7 @@
 // Search · ⌘K — the PURE core. Search is search and jump only. Client-safe, no React, no network: the route
 // (search/server.ts), the palette, the phone screen and the golden (scripts/search-golden.mts) all read it:
-//   - the copy and the groups in their fixed order (Runs · Outputs · Characters · Workflows · Models ·
-//     Trending · notes / prompts);
+//   - the copy and the groups in their fixed order (Runs · Outputs · Characters · Models · Trending ·
+//     notes / prompts);
 //   - parseQuery: what a typed query asks for — an id prefix (the 4-hex short id, a whole uuid, "fde5/c-008",
 //     a character's 8-hex id), a state word, a day, and the words (the ilike pattern, escaped);
 //   - idRange: a hex prefix as a range on the uuid primary key (no id::text index — the pk btree serves it);
@@ -12,9 +12,9 @@
 // ── the copy ──
 export const SEARCH_COPY = {
   dialog: "Search",
-  placeholder: "Search ids, runs, characters, models, workflows",
+  placeholder: "Search ids, runs, characters, models",
   phonePlaceholder: "Search ids, runs, characters…",
-  inputLabel: "Search ids, runs, characters, models and workflows",
+  inputLabel: "Search ids, runs, characters and models",
   esc: "esc",
   recent: "Recent",
   /** the empty state's suggestions group */
@@ -24,21 +24,17 @@ export const SEARCH_COPY = {
   foot: { move: "move", open: "open", note: "Search and jump only" },
   running: "Running",
   failed: "Failed",
-  yours: "Yours",
-  system: "System",
-  ran: (id: string) => `ran ${id}`,
   run: (id: string) => `run ${id}`,
 } as const;
 
 // ── the groups ──
-export type GroupKey = "runs" | "outputs" | "characters" | "workflows" | "models" | "trending" | "text";
+export type GroupKey = "runs" | "outputs" | "characters" | "models" | "trending" | "text";
 /** The fixed order. */
-export const GROUP_ORDER: readonly GroupKey[] = ["runs", "outputs", "characters", "workflows", "models", "trending", "text"];
+export const GROUP_ORDER: readonly GroupKey[] = ["runs", "outputs", "characters", "models", "trending", "text"];
 export const GROUP_LABEL: Record<GroupKey | "recent" | "suggest", string> = {
   runs: "Runs",
   outputs: "Outputs",
   characters: "Characters",
-  workflows: "Workflows",
   models: "Models",
   // the group of the Trending Hub page's profiles and tags
   trending: "Trending Hub",
@@ -57,14 +53,14 @@ export const MIN_QUERY = 2;
 export const DEBOUNCE_MS = 150;
 
 // ── the rows ──
-export type SearchKind = "run" | "output" | "character" | "workflow" | "model" | "profile" | "tag" | "text";
+export type SearchKind = "run" | "output" | "character" | "model" | "profile" | "tag" | "text";
 export type Lead =
   /** a still: its real shape (width ÷ height) — the phone draws it, the desktop keeps the 18 × 32 crop */
   | { type: "still"; src: string | null; ar: number; failed: boolean }
   /** `figure` = a character with no picture who has a figure (a woman — a man has none): her 01 figure on --m-tile in its
    *  place; a profile or a man with none: the empty tile */
   | { type: "avatar"; src: string | null; figure?: boolean }
-  | { type: "icon"; icon: "workflow" | "model" | "tag" };
+  | { type: "icon"; icon: "model" | "tag" };
 /** a piece of a sub-line: the matched words of a note / prompt are `hit` */
 export type SubPart = { t: string; hit: boolean };
 export type SearchRow = {
@@ -207,7 +203,6 @@ export const HREF = {
   barRun: (uuid: string, item?: string | null) => `/history?run=${uuid}${item ? `&item=${item}` : ""}`,
   /** "c-005" / "p-041" under its run (a short id or a child's uuid resolves server-side: resolveRun.ts) */
   output: (runUuid: string, item: string) => `/history/${runUuid}/${item}`,
-  workflow: (ref: string) => `/workflows/${encodeURIComponent(ref)}`,
   character: (id: string) => `/characters/${id}`,
   profile: (handle: string, network?: string | null) => `/trending?profile=${encodeURIComponent(handle)}${network ? `&network=${encodeURIComponent(network)}` : ""}`,
   tag: (tag: string) => `/trending?tag=${encodeURIComponent(tag)}`,

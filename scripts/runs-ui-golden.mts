@@ -83,7 +83,7 @@ import {
   stepSecs,
 } from "@/components/history/run/runViewModel";
 import { BlockView } from "@/components/history/run/Blocks";
-import { callView } from "@/components/runs/callView";
+import { bytesWords, callView, jsonBox, scriptIo, userParts } from "@/components/runs/callView";
 
 let pass = 0;
 let fail = 0;
@@ -540,8 +540,58 @@ const ITEMS = [
   check("R25 phone: a part with nothing is left out (a step not reached)", phoneParts({ wentIn: [{ type: "note", title: "", text: "Not reached yet." }], cameOut: [] }, "script").map((p) => p.label), ["Went in"]);
   const ph = renderToStaticMarkup(h("div", null, ...pw.flatMap((p) => p.blocks).map((b, i) => h(BlockView, { key: i, b, phone: true }))));
   check("R26 phone markup: the files at 112 px (the still's own shape, tag inset 4), no max height on the text box", [(ph.match(/class="rvp-fthumb"/g) ?? []).length, ph.includes("max-height"), ph.includes('<span class="tag">@Video1</span>')], [5, false, true]);
-  check("R27 the phone's strings", [RV_PHONE_COPY.steps, RV_PHONE_COPY.prompt, RV_PHONE_COPY.copyId, RV_PHONE_COPY.openWorkflow, RV_PHONE_COPY.spent], ["Steps", "Prompt", "Copy id", "Open workflow", "Spent"]);
-  check("R22 the fixed strings", [RV_COPY.back, RV_COPY.crumb, RV_COPY.prev, RV_COPY.next, RV_COPY.copyId, RV_COPY.copied, RV_COPY.openWorkflow, RV_COPY.steps, RV_COPY.wentIn, RV_COPY.cameOut, RV_COPY.spent], ["Back (esc)", "History", "Previous item", "Next item", "Copy id", "Copied", "Open workflow", "Steps", "Went in", "Came out", "Spent"]);
+  check("R27 the phone's strings", [RV_PHONE_COPY.steps, RV_PHONE_COPY.prompt, RV_PHONE_COPY.copyId, RV_PHONE_COPY.spent], ["Steps", "Prompt", "Copy id", "Spent"]);
+  check("R22 the fixed strings", [RV_COPY.back, RV_COPY.crumb, RV_COPY.prev, RV_COPY.next, RV_COPY.copyId, RV_COPY.copied, RV_COPY.steps, RV_COPY.wentIn, RV_COPY.cameOut, RV_COPY.spent], ["Back (esc)", "History", "Previous item", "Next item", "Copy id", "Copied", "Steps", "Went in", "Came out", "Spent"]);
+}
+
+// ── §I what went in / what came out: callView on an LLM step's `request` / `response`, a script's inputs → outputs ──
+{
+  const S = "https://storage.realstagram.ai/uploads/u1";
+  // the llm node's own `request` / `response` (docs/WORKFLOWS_RAW.md "The contract"; S2's example)
+  const request = {
+    model: "google/gemini-3.8-flash",
+    messages: [
+      { role: "system", content: "You describe clips." },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "Who is in the clip?" },
+          { type: "image_url", file: `${S}/face.png`, bytes: 293, mime: "image/jpeg", width: 64, height: 64 },
+          { type: "video_url", file: `${S}/clip.mp4`, bytes: 17204, mime: "video/mp4", seconds: 2 },
+          { type: "input_audio", file: `${S}/voice%20memo.mp3`, bytes: 1_572_864, mime: "audio/mpeg", format: "mp3" },
+        ],
+      },
+    ],
+    temperature: 0.2,
+    usage: { include: true },
+    response_format: { type: "json_schema", json_schema: { name: "who", strict: true, schema: { type: "object" } } },
+    reasoning: { enabled: true },
+  };
+  const response = { content: '```json\n{"who": "a woman"}\n```', finish_reason: "stop", model: "google/gemini-3.8-flash", usage: { prompt_tokens: 1210, completion_tokens: 14, cost: 0.0042 } };
+  const names = (id: string) => (id === "google/gemini-3.8-flash" ? "Gemini 3.8 Flash" : null);
+  const cv = callView({ outputs: { text: response.content, json: { who: "a woman" }, usd: 0, request, response } }, names)!;
+  check("I the facts line: the model by name, the request's own fields", cv.head, "Gemini 3.8 Flash · temperature 0.2 · reasoning on · response_format who");
+  check("I the system text, whole", cv.system, "You describe clips.");
+  check(
+    "I the user message's parts in order: text as text, files as chips",
+    cv.user.map((p) => (p.t === "text" ? `text: ${p.text}` : p.chip)),
+    ["text: Who is in the clip?", "image · face.png · 293 B", "video · clip.mp4 · 17 KB · 2 s", "audio · voice memo.mp3 · 1.5 MB"],
+  );
+  check("I what came out: the raw answer and its line", cv.response, { content: '```json\n{"who": "a woman"}\n```', line: "finish stop · 1210 → 14 tokens · $0.0042" });
+  check("I the user text to copy", cv.userText, "Who is in the clip?");
+  const full = callView({ outputs: { request: { ...request, max_tokens: 8192, seed: 0, reasoning: undefined, response_format: undefined, temperature: 0.4 }, response: { ...response, model: "google/gemini-3.8-pro" } } }, (id) => (id === "google/gemini-3.8-pro" ? "Gemini 3.8 Pro" : names(id)))!;
+  check("I max_tokens · seed when set; another model that answered is named", [full.head, full.response?.line], ["Gemini 3.8 Flash · temperature 0.4 · max_tokens 8192 · seed 0", "finish stop · 1210 → 14 tokens · $0.0042 · answered by Gemini 3.8 Pro"]);
+  check("I a plain user string = one text part", userParts("Describe it."), [{ t: "text", text: "Describe it." }]);
+  check("I an unknown model is never an id", callView({ outputs: { request: { model: "x/unknown", messages: [] } } })!.model, "LLM");
+  check("I no request (not run yet, an old run) = nothing to show", callView({ outputs: { text: "x" } }), null);
+  check("I bytes", [bytesWords(0), bytesWords(1023), bytesWords(17204), bytesWords(3_500_000)], ["0 B", "1023 B", "17 KB", "3.3 MB"]);
+  // a script's inputs → outputs: code / ports never shown; a long string folded
+  const long = "x".repeat(2500);
+  const io = scriptIo({ outputs: { parts: [{ text: long }], any: true } }, { code: "(i) => …", ports: {}, job: { characters: [] }, seconds: 12.9 });
+  check("I a script's inputs without its code", JSON.parse(io.inputs!.full), { job: { characters: [] }, seconds: 12.9 });
+  check("I a string over 2 000 characters is folded (… show all = the whole)", [io.outputs!.folded, io.outputs!.text.length < io.outputs!.full.length, io.outputs!.text.includes(`${"x".repeat(2000)}…`), JSON.parse(io.outputs!.full).parts[0].text.length], [true, true, true, 2500]);
+  check("I a short value is not folded", jsonBox({ a: 1 }), { text: '{\n  "a": 1\n}', full: '{\n  "a": 1\n}', folded: false });
+  check("I the inputs not read yet: outputs only", scriptIo({ outputs: { a: 1 } }).inputs, null);
 }
 
 console.log(`runs:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);

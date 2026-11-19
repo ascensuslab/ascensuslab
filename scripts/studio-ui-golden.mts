@@ -515,7 +515,7 @@ check("G empty: Prepare disabled, Pick on the clip, the drop target, \"Pick a cl
 check("G filled (SR6): Prepare ≈ $0.01 enabled; \"480p · 14 s · on your key · Run needs a prompt\" (titled with the arithmetic); Run ≈ $0.86 disabled; no before line, Open the workflow", [
   /aria-disabled="false"[^>]*data-prepare="true"><svg[\s\S]*?<\/svg>Prepare<span class="p">≈ \$0.01<\/span>/.test(fill),
   /<span class="sv-price" title="480p · 14 s × \$0\.0612 · on your key · Run needs a prompt">480p · 14 s · on your key · Run needs a prompt<\/span>/.test(fill),
-  /aria-disabled="true"[^>]*data-run="true">[\s\S]*?Run<span class="p">≈ \$0.86<\/span>/.test(fill), /data-status="before"><div class="l1"><span class="sp"><\/span><a class="ul" title="Video · Wan 3.0 Prime, in Workflows" data-open-workflow="true" href="\/workflows\/builtin:video">Open the workflow<\/a>/.test(fill) && !text(fill).includes(SV.STUDIO_COPY.before),
+  /aria-disabled="true"[^>]*data-run="true">[\s\S]*?Run<span class="p">≈ \$0.86<\/span>/.test(fill), /data-status="before"><div class="l1"><span class="sp"><\/span><\/div>/.test(fill) && !text(fill).includes(SV.STUDIO_COPY.before),
 ], [true, true, true, true]);
 check("G preparing: the status steps, the skeleton where the text lands, Prepare and Run disabled", [
   text(preparing).includes("Preparing with Wan 3.0 Prime…"), text(preparing).includes("Analyze the clip · Gemini 3.8 Flash…"), count(preparing, /<span style="width:\d+%"><\/span>/) >= 9,
@@ -526,7 +526,7 @@ check("G preparing: the status steps, the skeleton where the text lands, Prepare
 // SR6 REPIN (BRIEF-SR6 "The prompt pane"): the prompt's header has no character count (was `<n> characters`)
 check("G prepared + edited: the line (the run id mono), the second line (Open the run · Open the workflow), Edited + Revert (a quiet button), no count (SR6), Prepare again, Run ≈ $0.86 enabled", [
   /Prepared with Wan 3.0 Prime · run <span class="mono">5e35<\/span> · \$0.0051<\/span>/.test(prepd) &&
-    /<div class="lk" data-doors="true"><a class="ul" title="The run in History" data-open-run="true" href="\/history\/5e35aa00-0000-4000-8000-000000000001">Open the run<\/a><a class="ul" title="Video · Wan 3.0 Prime, in Workflows" data-open-workflow="true" href="\/workflows\/builtin:video">Open the workflow<\/a><\/div>/.test(prepd),
+    /<div class="lk" data-doors="true"><a class="ul" title="The run in History" data-open-run="true" href="\/history\/5e35aa00-0000-4000-8000-000000000001">Open the run<\/a><\/div>/.test(prepd),
   /<span class="sv-edited" data-edited="true">Edited<\/span><button type="button" class="sv-ol q sv-rv" data-revert="true">Revert<\/button>/.test(prepd),
   !text(prepd).includes(`${(WAN_TEXT.length + 35).toLocaleString("en-US")} characters`) && !/<span class="c">/.test(prepd.slice(prepd.indexOf('class="sv-phd"'), prepd.indexOf("data-prepare"))), />Prepare again</.test(prepd), /aria-disabled="false"[^>]*data-run="true">[\s\S]*?Run<span class="p">≈ \$0.86<\/span>/.test(prepd),
 ], [true, true, true, true, true]);
@@ -2311,10 +2311,10 @@ section("SR2 Wan 3.0's inputs: her pictures open, the numbering, the payload, th
     [{ text: "Her pictures changed since Prepare, so the @Image numbers moved. Prepare again, or edit the prompt.", ink: true }], [], [],
     [{ text: "The outfit changed since Prepare: the prompt still dresses her from @Image3. Prepare again, or edit it.", ink: true }], [],
   ]);
-  check("SR2 the typed line (Simple prompt); running carries its run's link; the workflow's link and tooltip", [stw({ typed: true }), stw({ running: { runId: RUN2, cancelledPrepared: true } }), SV.workflowHref(WAN), SV.STUDIO_COPY.workflowTip(SV.WORKFLOW_NAMES.wan), [WAN_DEF.name, SD_DEF.name]], [
+  check("SR2 the typed line (Simple prompt); running carries its run's link; the built-ins' names", [stw({ typed: true }), stw({ running: { runId: RUN2, cancelledPrepared: true } }), [WAN_DEF.name, SD_DEF.name]], [
     { kind: "typed", text: "Written from your inputs by a script, no model. Edit it as you like." },
     { kind: "running", text: "Sent as it reads · run 7a1f · only Wan 3.0 Prime is paid; the prepared run is cancelled", href: `/history/${RUN2}` },
-    "/workflows/builtin:video", "Video · Wan 3.0 Prime, in Workflows", [SV.WORKFLOW_NAMES.wan, SV.WORKFLOW_NAMES.seedance],
+    [SV.WORKFLOW_NAMES.wan, SV.WORKFLOW_NAMES.seedance],
   ]);
   check("SR2 the refused block names the model, never the provider (BRIEF decision 13): an LLM key missing → \"No key for Wan 3.0 Prime yet…\" · Connect it on Settings (Carousel keeps the provider's words)", [
     SV.refusalOf(WAN, { hasKey: true, balance: null, usd: 0.86, missing: ["openrouter"], modelNamed: true }), SV.refusalOf(WAN, { hasKey: true, balance: null, usd: 0.86, missing: ["openrouter"] })?.text,
@@ -2390,7 +2390,7 @@ section("SR2 Wan 3.0's inputs: her pictures open, the numbering, the payload, th
   St.simplePrompt();
   const typed = render("SR2 simple prompt typed");
   check("SR2 rendered: Simple prompt → the typed line (no prepared line), Open the workflow only; the prompt the script wrote", [
-    /data-status="typed"><span>Written from your inputs by a script, no model\. Edit it as you like\.<\/span><div class="lk" data-doors="true"><a class="ul" title="Video · Wan 3\.0 Prime, in Workflows" data-open-workflow="true"/.test(typed), /data-open-run/.test(typed), T.get().draft.simple, T.get().draft.prompt,
+    /data-status="typed"><span>Written from your inputs by a script, no model\. Edit it as you like\.<\/span><\/div>/.test(typed), /data-open-run/.test(typed), T.get().draft.simple, T.get().draft.prompt,
   ], [true, false, true, "Create me a video same as @Video1 but replace the character with the character Elena/Valentine (@Image1, @Image2, @Image3)."]);
   // the phone (390): the grid in the Inputs tab, the doors in the Prompt tab's status
   state({}, { characters: [HER as never] });
@@ -2869,7 +2869,7 @@ section("SR5 Wan 3.0 bulk, round 12: for all (left), the big rows and their Refe
     count(rS, /data-run-one=/), count(rS, /data-open-reel=/), count(rS, /data-leave=/), /<span class="grad">.*?0:16<\/span>/.test(rS),
     // SR6 REPIN (BRIEF-SR6 "The bulk"): set up, the status line says nothing — Open the workflow alone (was `Add each reel’s
     // outfit and pictures on its row · 3 of 7 have an outfit. Prepare all writes …`)
-    /data-bulk-status="setup"><span class="w"><\/span><a class="ul"[^>]*data-open-workflow="true"[^>]*>Open the workflow<\/a><\/div>/.test(rS) && !text(rS).includes("have an outfit"),
+    /data-bulk-status="setup"><span class="w"><\/span><\/div>/.test(rS) && !text(rS).includes("have an outfit"),
   ], [true, false, 7, 7, 7, 1, 7, 21, 3, 4, 7, 3, 0, 7, 7, true, true]);
   // SR6 REPIN (BRIEF-SR6 "The bulk"): the groups read `For all` ∣ `This reel`, the old words their titles (were `Her pictures ·
   // for all` ∣ `This reel · only here` drawn); no name under a tile (was `Outfit` — the title says it); the add tiles `+ Outfit`

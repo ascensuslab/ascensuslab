@@ -128,6 +128,9 @@ const nextConfig: NextConfig = {
       { source: "/agent/:path*", destination: "/history", permanent: false },
       { source: "/reviews", destination: "/history", permanent: false },
       { source: "/reviews/:path*", destination: "/history", permanent: false },
+      // The workflow editor is gone (content runs are recipes, docs/RECIPES.md): its addresses land on the Studio (308).
+      { source: "/workflows", destination: "/studio", permanent: true },
+      { source: "/workflows/:path*", destination: "/studio", permanent: true },
     ];
   },
 };

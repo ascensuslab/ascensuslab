@@ -148,7 +148,7 @@ export type FeedItem = {
   at: number;
   /** the workflow's name, else the model's ("Video · Wan 3.0" for a row a bar made) */
   name: string;
-  /** the workflow it opens (/workflows/<ref>), null = none */
+  /** the workflow it ran (its ref), null = none */
   workflowRef: string | null;
   /** the React key, when it is not `key` — a run's queued card and its first row's first output share it (the hand-over
    *  keeps the tile) */
@@ -657,7 +657,7 @@ export function lightboxItemOf(it: FeedItem): LbItem {
     sources: sourcesOf(it),
     info: infoOf(it),
     file: { type: extOf(url) || (it.video ? "MP4" : "PNG"), bytes: typeof bytes === "number" && bytes > 0 ? bytes : null },
-    link: it.workflowRef ? { href: `/workflows/${encodeURIComponent(it.workflowRef)}` } : null,
+    link: null,
     studio: studioOf(it),
     thumb: url,
     // the raw decode and the LUT it was graded with — only on a swap picture that has one (the toggle's)

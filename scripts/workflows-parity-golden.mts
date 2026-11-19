@@ -1885,7 +1885,8 @@ section = "R";
       { outcome, b: [runOf(dbB, id).status, runOf(dbB, id).error, runOf(dbB, id).outputs], c: [runOf(dbC, id).status, runOf(dbC, id).error, runOf(dbC, id).outputs], inB: sb?.inputs, inC: sc?.inputs });
   }
 
-  // a batch ("Run all"): each item is the recipe's run, the batch itself the graph runner's (it admits the items)
+  // a batch ("Run all"): the parent admits the items `concurrency` at a time (src/lib/recipes/batch.ts); each item is
+  // the recipe's own run
   {
     const db = freshDb();
     const v = validateDefinition(BUILTINS["image-edit"], registry) as Any;
@@ -1894,24 +1895,31 @@ section = "R";
     const parentId = idOf("7ec17e06", 1);
     await createRun(admin(db), {
       id: parentId, userId: UID, workflow: { id: null, slug: "builtin:image-edit", name: v.definition.name, version: v.definition.version, definition: v.definition },
-      inputs: pv.values, items: [{ task: "her at the beach" }, { prompt: "Make her the woman in the references." }], params: { source: "mcp" }, estimate: estimateRun(v.definition, pv.values, [], registry),
+      inputs: pv.values, items: [{ task: "her at the beach" }, { prompt: "Make her the woman in the references." }], concurrency: 1, params: { source: "mcp" }, estimate: estimateRun(v.definition, pv.values, [], registry),
     });
-    // createRun stamps on the Trigger.dev worker only (this golden runs the tick): stamp the items as it would
+    // createRun stamps on the Trigger.dev worker only (this golden runs the tick): stamp the runs as it would
     const kids = () => db.tables.workflow_runs.filter((r) => r.parent_run_id === parentId).sort((a, b) => a.item_index - b.item_index) as Any[];
-    for (const k of kids()) k.params = { ...k.params, recipe: "image-edit" };
+    for (const r of [runOf(db, parentId), ...kids()]) r.params = { ...r.params, recipe: "image-edit" };
     const deps = { admin: admin(db), taskId: "task-item", wait: async () => undefined, runner: { registry: stand } };
     const early = await runRecipe(RECIPES["image-edit"], kids()[0].id, deps);
-    for (const k of kids()) k.status = "running"; // the batch admits them (advanceParent, trigger mode)
-    runOf(db, parentId).next_wake_at = null;
-    const outs = [];
-    for (const k of kids()) outs.push(await runRecipe(RECIPES["image-edit"], k.id, deps));
-    const poked = runOf(db, parentId).next_wake_at !== null;
-    await advanceRun(admin(db), parentId, { budgetMs: 60_000, source: "tick", registry: stand });
+    // the parent's task: each of its waits runs the items it admitted (their own tasks, woken by the admission)
+    const seen: string[][] = [];
+    const outs: string[] = [];
+    const batchDeps = {
+      ...deps,
+      taskId: "task-batch",
+      wait: async () => {
+        seen.push(kids().map((k) => k.status));
+        for (const k of kids()) if (k.status === "running") outs.push(await runRecipe(RECIPES["image-edit"], k.id, deps));
+      },
+    };
+    const outcome = await runRecipe(RECIPES["image-edit"], parentId, batchDeps);
     const parent = runOf(db, parentId);
-    check("a batch: an item waits (queued) until the batch admits it; then each item runs as the recipe, wakes its batch at the end, and the batch derives done with both items' outputs",
-      early === "ended" && same(outs, ["done", "done"]) && poked && kids().every((k) => k.status === "done") && parent.status === "done" &&
-      Array.isArray(parent.outputs?.items) && parent.outputs.items.length === 2 && parent.outputs.items.every((x: Any) => typeof x?.image === "string") && !parent.params.recipe,
-      { early, outs, poked, kids: kids().map((k) => [k.status, k.error]), parent: [parent.status, parent.error, parent.outputs] });
+    check("a batch: an item waits (queued) until the batch admits it; the batch admits one at a time (concurrency 1), each item runs as the recipe, and the batch derives done with both items' outputs",
+      early === "ended" && outcome === "done" && same(seen, [["running", "queued"], ["done", "running"]]) && same(outs, ["done", "done"]) &&
+      kids().every((k) => k.status === "done") && parent.status === "done" && parent.counts?.itemsDone === 2 &&
+      Array.isArray(parent.outputs?.items) && parent.outputs.items.length === 2 && parent.outputs.items.every((x: Any) => typeof x?.image === "string"),
+      { early, outcome, seen, outs, kids: kids().map((k) => [k.status, k.error]), parent: [parent.status, parent.error, parent.outputs, parent.counts] });
   }
 }
 

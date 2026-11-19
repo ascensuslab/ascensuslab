@@ -11,14 +11,14 @@ says "Ascensus Lab" without anyone touching those lines. Slice log: `opus5-chang
 | env (public) | Realstagram's default | what reads it |
 |---|---|---|
 | `NEXT_PUBLIC_BRAND_NAME` | `Realstagram` | the page title + description (`app/layout.tsx`), the sign-in wordmark (`authCopy.ts`), the strip's logo (`shell/dest.ts`), the MCP instructions (`mcp/types.ts`) and three tool texts (copy_trending_media, mark_done, present_review), the Connect box's Revoke line, the Playground's developer crumb for the provider's own models, the workflow import's refusal words, the order line on a credit invoice, OpenRouter's `X-Title`, the Atlas User-Agent's product token |
-| `NEXT_PUBLIC_BRAND_SLUG` | `realstagram` | the MCP server's name and the `claude mcp add --transport http <slug> …` line, the model-id prefix the agent / the Playground show (`<slug>/image-upscaler`), a workflow export's `app`, the tool-count client's name, the bucket defaults (`R2_BUCKET` → `<slug>`, `R2_BACKUP_BUCKET` → `<slug>-internal`) |
+| `NEXT_PUBLIC_BRAND_SLUG` | `realstagram` | the MCP server's name and the `claude mcp add --transport http <slug> …` line, the model-id prefix the agent / the Playground show (`<slug>/image-upscaler`), the tool-count client's name, the bucket defaults (`R2_BUCKET` → `<slug>`, `R2_BACKUP_BUCKET` → `<slug>-internal`) |
 | `NEXT_PUBLIC_APP_URL` | `https://www.realstagram.ai` | the cross-site rule's production origins (it and its apex — `appOrigins()`), the Connect box's origin, OpenRouter's `HTTP-Referer`. The FINAL host: www (the apex redirects to it), no trailing slash |
 | `NEXT_PUBLIC_STORAGE_URL` | `https://storage.realstagram.ai` | the browser's own-file checks (`media.ts isOwnStorageUrl`, `storagePath.ts`), the thumbs (`thumb.ts` — `/cdn-cgi/image/…` on that host), the preconnect, the dry runs' stand-in files (`estimate/stand-in.{mp4,jpg,mp3}`), the MCP texts that name the storage, the Playground's URL placeholder |
 | `NEXT_PUBLIC_CLIENT_EMAIL_DOMAIN` | `clients.realstagram.ai` | sign-in by username: `<name>@<domain>` (`auth.ts resolveLoginEmail`, `CLIENT_EMAIL_DOMAIN`); the SQL helper `create_client` takes the same domain (below) |
 
 Derived in `brand.ts`: `appOrigins()` (appUrl's origin + the apex), `userAgent` (`<name without spaces>/1.0` —
 Realstagram: `Realstagram/1.0`, so `ATLAS_UA` is the same string as before), `ownModelPrefix()` / `ownModelRest()` /
-`isOwnModelId()`, `isOwnExportApp()`, `storageBase()` (below), `LEGACY_SLUG = "realstagram"`.
+`isOwnModelId()`, `storageBase()` (below), `LEGACY_SLUG = "realstagram"`.
 
 **Public = inlined at BUILD time.** Next writes the `NEXT_PUBLIC_` values into the code when it builds: a change on
 Vercel needs a redeploy. The Trigger.dev worker is not built by Next — it reads them from ITS env at run time, so a copy
@@ -53,7 +53,6 @@ its own app domain** (`storage.ascensuslab.com`); the rule then holds as is.
 - (PV1, 2026-10-30) The own-model prefix (`<slug>/…` — `ownModelPrefix`, `agentModelId`) is the agent-facing id of the
   provider's own models, not a disguise: the provider itself is named as data where the user looks (the Playground's badge and
   filter, a run's details, the MCP's `provider` field — docs/MODELS.md "Providers (PV1)").
-- A workflow export file with `app: "realstagram"` imports beside `app: "<slug>"`.
 
 ## What is NOT a setting (each deployment does it by hand)
 - **The pg_cron tick URL** — `supabase/phase-ao-workflows.sql` schedules `https://www.realstagram.ai/api/workflows/tick`

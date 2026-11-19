@@ -73,8 +73,6 @@ export type ViewActions = {
   onOpenTile: (r: HistRun, t: HistTile) => void;
 };
 
-const wfHref = (r: HistRun): string | null => (r.workflowRef ? `/workflows/${encodeURIComponent(r.workflowRef)}` : null);
-
 // ── a still at its real shape ───────────────────────────────────────────────────────────────────────────────────
 /** a thumbnail (height-driven, its aspect from the run's data); a running one blurred and zoomed, a failed one grey */
 export function Still({ t, width = 200 }: { t: HistTile; width?: 64 | 200 | 400 }) {
@@ -125,7 +123,6 @@ function OutTile({ r, t, a, style, className }: { r: HistRun; t: HistTile; a: Vi
 function Actions({ r, a }: { r: HistRun; a: ViewActions }) {
   const c = rowCells(r);
   const copied = a.copied === r.short;
-  const href = wfHref(r);
   return (
     <div className="hh-acts" onClick={(e) => e.stopPropagation()}>
       <button type="button" className="hh-ib" title={copied ? ACT_COPY.copied : ACT_COPY.copyRun(r.short)} aria-label={copied ? ACT_COPY.copied : ACT_COPY.copyRun(r.short)} onClick={() => a.onCopy(r)} data-act="copy">
@@ -134,13 +131,7 @@ function Actions({ r, a }: { r: HistRun; a: ViewActions }) {
       <button type="button" className="hh-ib" title={c.dlTitle} aria-label={c.dlTitle} disabled={!c.canDownload} onClick={() => a.onDownload(r)} data-act="download">
         <Icon d={ICON.download} />
       </button>
-      {href ? (
-        <Link href={href} className="hh-ib" title={ACT_COPY.openWorkflow(r.workflow)} aria-label={ACT_COPY.openWorkflow(r.workflow)} data-act="workflow">
-          <Icon d={ICON.workflow} />
-        </Link>
-      ) : (
-        <span className="hh-ib off" aria-hidden />
-      )}
+      <span className="hh-ib off" aria-hidden />
       {r.studio ? (
         <Link href={r.studio.href} className="hh-ib" title={`${ACT_COPY.studio} — ${r.studio.hint}`} aria-label={ACT_COPY.studio} data-act="studio">
           <Icon d={ICON.studio} />
@@ -305,7 +296,6 @@ function Card({ r, a }: { r: HistRun; a: ViewActions }) {
   const { minis, more } = boardMinis(r);
   const open = a.expanded.has(r.id);
   const copied = a.copied === r.short;
-  const href = wfHref(r);
   return (
     <div className={`hh-card${open ? " open" : ""}`} data-run={r.short} role="button" tabIndex={0} aria-expanded={open} onClick={() => a.onToggle(r)} onKeyDown={(e) => e.key === "Enter" && a.onToggle(r)}>
       <div className="t">
@@ -343,11 +333,6 @@ function Card({ r, a }: { r: HistRun; a: ViewActions }) {
             <Icon d={ICON.download} size={12} />
             {c.dlTitle}
           </button>
-          {href && (
-            <Link href={href} className="hh-ob" data-act="workflow">
-              {ACT_COPY.workflow}
-            </Link>
-          )}
           {r.studio && (
             <Link href={r.studio.href} className="hh-ob" title={r.studio.hint} data-act="studio">
               {ACT_COPY.studioShort}
@@ -498,7 +483,6 @@ function Chev({ open }: { open?: boolean }) {
 function PhoneActs({ r, a, board = false }: { r: HistRun; a: ViewActions; board?: boolean }) {
   const c = rowCells(r);
   const copied = a.copied === r.short;
-  const href = wfHref(r);
   return (
     <div className={`hp-acts${board ? " board" : ""}`} onClick={(e) => e.stopPropagation()}>
       <button type="button" className="hp-ab" onClick={() => a.onCopy(r)} data-act="copy">
@@ -508,13 +492,7 @@ function PhoneActs({ r, a, board = false }: { r: HistRun; a: ViewActions; board?
       <button type="button" className="hp-ab" disabled={!c.canDownload} onClick={() => a.onDownload(r)} data-act="download">
         {c.multi ? PC.downloadAll : PC.download}
       </button>
-      {href ? (
-        <Link href={href} className="hp-ab" data-act="workflow">
-          {board ? PC.workflow : PC.openWorkflow}
-        </Link>
-      ) : (
-        <span className="hp-ab off" aria-hidden />
-      )}
+      <span className="hp-ab off" aria-hidden />
     </div>
   );
 }

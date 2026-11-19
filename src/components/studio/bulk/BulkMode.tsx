@@ -28,7 +28,7 @@ import { useAmbient } from "@/components/shell/Ambient";
 import Sheet from "@/components/shell/Sheet";
 import { useDownloadSet } from "@/components/feed/useDownloadSet";
 import {
-  BULK_COPY, FALLBACK_RATE, STUDIO_COPY, STUDIO_MODELS, WORKFLOW_NAMES, bulkNumberingOf, bulkOwnFlagsOf, bulkOpenHref, bulkViewOf, settingsRows, workflowHref,
+  BULK_COPY, FALLBACK_RATE, STUDIO_COPY, STUDIO_MODELS, bulkNumberingOf, bulkOwnFlagsOf, bulkOpenHref, bulkViewOf, settingsRows,
   type BulkDraft, type BulkRowView, type BulkTile, type BulkView, type SettingRow,
 } from "@/components/studio/studioView";
 import HerPictures from "@/components/studio/inputs/HerPictures";
@@ -586,11 +586,8 @@ function BulkTable({ bulk, phone, path, search }: { bulk: BulkDraft; phone: bool
     <div className={`bk-status${phone ? " phone" : ""}`} data-bulk-status={view.status.kind}>
       {view.status.spin && <Spin />}
       {view.status.check && <Tick />}
-      {/* set up, nothing to say yet — the line keeps Open the workflow */}
+      {/* set up: nothing to say yet */}
       <span className="w">{view.status.kind === "setup" ? null : view.status.text}</span>
-      <Link href={workflowHref(WAN)} className="ul" title={STUDIO_COPY.workflowTip(WORKFLOW_NAMES.wan)} data-open-workflow>
-        {STUDIO_COPY.openWorkflow}
-      </Link>
     </div>
   );
   if (phone) {

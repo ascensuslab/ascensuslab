@@ -7,8 +7,7 @@
 //   C  the routes per kind, the chip (the typed text in the system font on desktop, mono
 //      for an id on the phone), the id grammar, the snippet, the stops (↑ / ↓, no wrap), Recent (push / read / empty state)
 //   D  searchAll against the fake: the group order; "fde5" → its run (History's words: "3 clips · 2 finished · 1 failed ·
-//      $19.84"), its outputs (fde5/c-001 …, the failed one red with its error), the workflow
-//      it ran ("ran fde5"); "fde5/c-002" → that output alone; a character by name and by an agency name, its runs; a
+//      $19.84"), its outputs (fde5/c-001 …, the failed one red with its error); "fde5/c-002" → that output alone; a character by name and by an agency name, its runs; a
 //      batch item's label → its output; a note → the matched words; a model by name
 //      (→ Playground, the price, never a host); a Trending profile + tag; an old bar row and an old Bulk batch (D10);
 //      "failed"; "zzz" → nothing; "Show more" → one group of up to 40; the empty state's suggestions
@@ -275,11 +274,6 @@ const curated = new Set(listCatalog().map((e) => e.id));
 const deps: SearchDeps = {
   catalog: () => all,
   curated: () => curated,
-  system: () => [
-    { ref: "builtin:video", name: "Video · Wan 3.0", steps: [{ key: "a", kind: "llm", title: "LLM · Gemini 3.8 Flash" }, { key: "b", kind: "llm", title: "LLM · Gemini 3.8 Flash" }, { key: "c", kind: "model", title: "Wan 3.0" }] },
-    { ref: "builtin:image", name: "Image · Qwen 2.1", steps: [{ key: "a", kind: "gpu", title: "Qwen 2.1" }] },
-  ],
-  names: {},
   trending: async () => ({ profiles: [{ handle: "elena.moves", name: "Elena Moves", avatar_url: `${ST}/p.jpg`, network: "instagram", reel_count: 42 }], tags: [{ slug: "street-style", name: "street style" }] }),
   now: () => Date.parse("2026-10-13T12:00:00Z"),
 };
@@ -318,10 +312,10 @@ const L = (a: SearchAnswer, k: string) => rowsOf(a, k).map((r) => r.label);
 // ── C · routes, chips, ids, snippet, stops, Recent ───────────────────────────────────────────────────────────────────
 {
   check("routes per kind", [
-    HREF.run(R1), HREF.output(R1, "c-008"), HREF.barRun(B1), HREF.barRun(BB, "p-002"), HREF.workflow("builtin:video"), HREF.character(ELENA),
+    HREF.run(R1), HREF.output(R1, "c-008"), HREF.barRun(B1), HREF.barRun(BB, "p-002"), HREF.character(ELENA),
     HREF.profile("elena.moves", "instagram"), HREF.tag("street style"), HREF.text(K[1]),
   ], [
-    `/history/${R1}`, `/history/${R1}/c-008`, `/history?run=${B1}`, `/history?run=${BB}&item=p-002`, "/workflows/builtin%3Avideo", `/characters/${ELENA}`,
+    `/history/${R1}`, `/history/${R1}/c-008`, `/history?run=${B1}`, `/history?run=${BB}&item=p-002`, `/characters/${ELENA}`,
     "/trending?profile=elena.moves&network=instagram", "/trending?tag=street%20style", `/history/${K[1]}`,
   ]);
   check("chip (phone): the trimmed query, mono for an id", [phoneChip(" fde5 "), phoneChip("fde5/c-021"), phoneChip("zzz"), phoneChip("")], [{ text: "fde5", mono: true }, { text: "fde5/c-021", mono: true }, { text: "zzz", mono: false }, null]);
@@ -342,8 +336,8 @@ const L = (a: SearchAnswer, k: string) => rowsOf(a, k).map((r) => r.label);
 
 // ── D · searchAll against the fake ──────────────────────────────────────────────────────────────────────────────────
 const fde5 = await S("fde5");
-check("fde5: the groups, in the fixed order", G(fde5), ["runs", "outputs", "workflows"]);
-check("the fixed order itself", GROUP_ORDER, ["runs", "outputs", "characters", "workflows", "models", "trending", "text"]);
+check("fde5: the groups, in the fixed order", G(fde5), ["runs", "outputs"]);
+check("the fixed order itself", GROUP_ORDER, ["runs", "outputs", "characters", "models", "trending", "text"]);
 {
   const run = rowsOf(fde5, "runs")[0];
   check("fde5: its run alone (the other user's fde5… never)", [L(fde5, "runs"), run.href, run.mono, run.failed], [["fde5"], `/history/${R1}`, true, false]);
@@ -353,11 +347,10 @@ check("the fixed order itself", GROUP_ORDER, ["runs", "outputs", "characters", "
   check("fde5: its outputs — the display ids, mono", outs.map((o) => [o.label, o.mono]), [["fde5/c-001", true], ["fde5/c-002", true], ["fde5/c-003", true]]);
   check("fde5: a failed output — red, its error in plain words, a grey still", [outs[1].failed, outs[1].sub, outs[1].lead], [true, `Failed · ${ERR}`, { type: "still", src: null, ar: 9 / 16, failed: true }]);
   check("fde5: a done output — workflow · shape, its poster, its place", [outs[0].sub, outs[0].lead, outs[0].href], ["Wan 3.0 · one call · 9:16", { type: "still", src: `${ST}/k1.mp4.poster.jpg`, ar: 720 / 1280, failed: false }, `/history/${R1}/c-001`]);
-  check("fde5: the workflow it ran", [L(fde5, "workflows"), rowsOf(fde5, "workflows")[0]?.sub, rowsOf(fde5, "workflows")[0]?.href], [["Wan 3.0 · one call"], "Yours · Gemini 3.8 Flash → Wan 3.0 · ran fde5", `/workflows/${W1}`]);
 }
 {
   const one = await S("FDE5/C-002");
-  check("fde5/c-002: the run, then that output alone (+ the run's workflow)", [L(one, "runs"), L(one, "outputs"), rowsOf(one, "outputs")[0]?.href, G(one)], [["fde5"], ["fde5/c-002"], `/history/${R1}/c-002`, ["runs", "outputs", "workflows"]]);
+  check("fde5/c-002: the run, then that output alone", [L(one, "runs"), L(one, "outputs"), rowsOf(one, "outputs")[0]?.href, G(one)], [["fde5"], ["fde5/c-002"], `/history/${R1}/c-002`, ["runs", "outputs"]]);
   const none = await S("fde5/c-009");
   check("fde5/c-009: no such output", L(none, "outputs"), []);
 }
@@ -401,7 +394,7 @@ check("the fixed order itself", GROUP_ORDER, ["runs", "outputs", "characters", "
   const noAvatars: Record<string, Row[]> = { ...oldFace, characters: tables.characters.map((c) => ({ ...c, avatar_url: null })) };
   check("INT1 the figure: a woman with no avatar → figure; a man with none → the empty tile (no figure); with an avatar → never a figure (woman or man); the suggestions' character row the same", [
     await lead(asGender(oldFace, "woman"), "aria"), await lead(asGender(oldFace, "man"), "aria"), await lead(asGender(tables, "man"), "aria"), await lead(asGender(tables, "woman"), "elena"),
-    ...(await Promise.all(["woman", "man"].map(async (g) => rowsOf(await suggestions(new FakeAdmin(asGender(noAvatars, g)) as never, U, deps), "suggest").find((r) => r.kind === "character")?.lead))),
+    ...(await Promise.all(["woman", "man"].map(async (g) => rowsOf(await suggestions(new FakeAdmin(asGender(noAvatars, g)) as never, U), "suggest").find((r) => r.kind === "character")?.lead))),
   ], [FIG, { type: "avatar", src: null }, { type: "avatar", src: `${ST}/aria-face.jpg` }, { type: "avatar", src: `${ST}/elena.jpg` }, FIG, { type: "avatar", src: null }]);
   const src = (await import("node:fs")).readFileSync("src/lib/search/server.ts", "utf8");
   // UI4 REPIN (the review's repair, 2026-11-11): the slot-01 read moved to src/lib/characterAvatarServer.ts (slotFaces, shared with
@@ -451,14 +444,12 @@ check("the fixed order itself", GROUP_ORDER, ["runs", "outputs", "characters", "
   check("zzz: nothing", z.groups, []);
   const more = await S("fde5", "outputs");
   check("Show more: that group alone, all of it", [G(more), L(more, "outputs").length, more.groups[0]?.more], [["outputs"], 3, false]);
-  const sys = await S("qwen");
-  check("a System workflow by name", [L(sys, "workflows"), rowsOf(sys, "workflows")[0]?.sub, rowsOf(sys, "workflows")[0]?.href], [["Image · Qwen 2.1"], "System · Qwen 2.1", "/workflows/builtin%3Aimage"]);
-  const hidden = await S("video · wan");
-  check("a hidden System workflow's marker row is not a 'Yours' row", rowsOf(hidden, "workflows").map((r) => r.sub.split(" · ")[0]), ["System"]);
+  const wf = await S("one call");
+  check("no Workflows group: a workflow's name finds its runs only", G(wf).includes("workflows" as never), false);
 }
 {
-  const sg = await suggestions(admin as never, U, deps);
-  check("the empty state's suggestions: the newest two runs, the newest character, your newest workflow", sg.groups.map((g) => [g.label, g.rows.map((r) => r.label)]), [["Suggestions", ["c1e4", "fde5", "Elena/Valentine", "Wan 3.0 · one call"]]]);
+  const sg = await suggestions(admin as never, U);
+  check("the empty state's suggestions: the newest two runs, the newest character", sg.groups.map((g) => [g.label, g.rows.map((r) => r.label)]), [["Suggestions", ["c1e4", "fde5", "Elena/Valentine"]]]);
 }
 
 // ── E · no host name in any row's words ──────────────────────────────────────────────────────────────────────────────
