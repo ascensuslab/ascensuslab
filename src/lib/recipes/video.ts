@@ -5,7 +5,7 @@
 // (src/lib/workflows/builtins/video.ts), so the Studio, the Run sheet and the connector send what they sent before.
 //
 // To change it: a model or a setting is one line below; a new step is one more `await step...` line plus its entry in
-// the outline (the built-in definition, until the graph engine is removed).
+// the outline (the built-in definition).
 import { MODELS } from "@/lib/llm-models";
 import { SCHEMA } from "@/lib/wan/analyze";
 import { ANALYZE_PROMPT } from "@/lib/wan/templates";

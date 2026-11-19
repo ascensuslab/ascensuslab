@@ -3,8 +3,8 @@
 // script"). Each `script` step of the four system workflows has its code in a real JavaScript file,
 // src/lib/workflows/builtins/scripts/<workflow>/<step>.js — one function, `export default (inputs) => { … };`, under an
 // optional comment header (the file's own notes; not part of the step's code) — so it is linted, diffed and read like
-// any other code. A definition carries the code as TEXT (the step's `code` field, what the editor shows and the sandbox
-// runs): this script strips the header and the leading `export default ` (and a trailing `;`), checks that what is left
+// any other code. A definition carries the code as TEXT (the step's `code` field, what get_workflow shows; the recipe
+// imports the module itself): this script strips the header and the leading `export default ` (and a trailing `;`), checks that what is left
 // compiles as ONE function expression (`new vm.Script("(" + code + ")")`, and evaluates to a function), and writes every
 // one, keys sorted, into src/lib/workflows/builtins/scripts.generated.ts:
 //   export const SCRIPTS = { "<workflow>/<step>": "<code>", … } as const;

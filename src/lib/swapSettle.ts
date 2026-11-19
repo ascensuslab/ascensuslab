@@ -302,10 +302,9 @@ async function settleSwapRow(
 }
 
 /** settleSwapRow + the workflow hook (docs/WORKFLOWS.md): a workflow step's row settled HERE → its step, its run. */
-export async function settleSwapGeneration(admin: SupabaseClient, row: SwapSettleRow, payload: unknown | undefined, opts: { source: SwapSettleSource; hookBudgetMs?: number }): Promise<SwapSettleResult> {
-  const startedAt = Date.now();
+export async function settleSwapGeneration(admin: SupabaseClient, row: SwapSettleRow, payload: unknown | undefined, opts: { source: SwapSettleSource }): Promise<SwapSettleResult> {
   const out = await settleSwapRow(admin, row, payload, opts);
   if (out === "inflight" || row.status === out || !readWorkflowParams(row.params)) return out;
-  await import("@/lib/workflows/settleHook").then((h) => h.afterSettle(admin, row, out, { kind: "swap", source: opts.source, startedAt, budgetMs: opts.hookBudgetMs })).catch((e) => console.error(`swap settle ${row.id}: workflow hook:`, e));
+  await import("@/lib/workflows/settleHook").then((h) => h.afterSettle(admin, row, out, { kind: "swap", source: opts.source })).catch((e) => console.error(`swap settle ${row.id}: workflow hook:`, e));
   return out;
 }

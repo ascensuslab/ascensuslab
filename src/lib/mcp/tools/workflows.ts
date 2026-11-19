@@ -18,8 +18,10 @@
 //                     estimateRun → dry_run answers here (nothing written) → the duplicate claim (claimIds over the
 //                     workflow + the values; the run's id IS the claim, read back through getRun) →
 //                     ctx.guard.assertSlot() + assertCanSpend(estimate.usd, "workflow run") → createRun (params { via:
-//                     the guard's stamp, note, source: "mcp" }) → advanceRun ≤ 40 s → { id, status, steps, estimate, next }
-//   get_run           while the run is live a nudge (advanceDueRuns for this user, ≤ 10 s), then the RunView — an llm
+//                     the guard's stamp, note, source: "mcp" }; the recipe stamped — a workflow no recipe runs is refused) →
+//                     the run's task woken (wakeRun) → { id, status, steps, estimate, next }; no worker configured (no
+//                     TRIGGER_SECRET_KEY) → refused before anything is written
+//   get_run           while the run is live the tick's look at it (tickRuns, this run: stuck → woken), then the RunView — an llm
 //                     step with its literal `request` / `response` (lifted out of its outputs), a script step with its
 //                     `inputs` (the step row's, less `code` / `ports`) beside its outputs; a string over 20 000
 //                     characters cut ("… (+N chars)") and said so. A paid step also says `references`
@@ -27,18 +29,18 @@
 //                     its outputs { run_id, item_index, label, status, inputs (the item's own values), outputs
 //                     [{ generation_id, url, poster_url, status, error }] } (readChildLinks + readJobBriefs; run_workflow's
 //                     items[i].label)
-//   wait_for_run      its FIRST advance gets the whole window (timeout − 2 s: with the default 50 s that is ≥ 45 s =
-//                     paidStartMinLeftMs, so a waiting paid step starts right there — run_workflow's 40 s cannot start one),
-//                     then short nudges + a re-read every 3 s until done / failed / cancelled / paused, or timeout_seconds (≤ 50)
+//   wait_for_run      the tick's look, then a re-read every 3 s until done / failed / cancelled / paused, or timeout_seconds
+//                     (≤ 50); the run moves in its own task meanwhile
 //   list_runs         the owner's runs (a batch's children are inside get_run of the parent)
 //   cancel_run        no confirm: what is in flight and what would stop — nothing cancelled; confirm: true → cancelRun
-//   continue_run      a run paused by stop_after → the guard for the rest of its estimate → continueRun
+//   continue_run      a run paused by stop_after → the guard for the rest of its estimate → continueRun (its task woken; a
+//                     run of the old engine is refused)
 //   save_preset / list_presets / run_preset   a workflow + saved values; run_preset = run_workflow with the preset
 //   list_recipes / run_recipe   the recipes; run_recipe = run_workflow builtin:<recipe>
 // docs/PROVIDER_KEYS.md: before the claim and the token's guard (run_workflow / run_preset), every
 // provider the run will bill needs the owner's own key (missingKeys over the EXPANDED steps — the refusal names each:
 // no_key / no_openrouter_key / no_runpod_key); a dry run says `missing_keys`.
-// The engine's pieces are other files (store, runner, tick, cancel, validate, estimate, nodes, the system workflows,
+// The engine's pieces are other files (store, tick, worker, cancel, validate, estimate, nodes, the system workflows,
 // presets) — every one injectable (WorkflowsDeps, like ModelsDeps): the golden runs fakes and never loads them; the server
 // passes nothing and each is imported on first use. THE PROVIDER IS NEVER NAMED: the engine's words (errors, estimate
 // texts, node titles and field descriptions) pass `clean` (read.ts noProvider + the LLM provider's and the GPU host's
@@ -88,10 +90,10 @@ import {
 import type * as Cancel from "@/lib/workflows/cancel";
 import type * as Estimate from "@/lib/workflows/estimate";
 import type * as Presets from "@/lib/workflows/presets";
-import type * as Runner from "@/lib/workflows/runner";
 import type * as Store from "@/lib/workflows/store";
 import type * as Tick from "@/lib/workflows/tick";
 import type * as Validate from "@/lib/workflows/validate";
+import type * as Worker from "@/lib/workflows/worker";
 import { actorOf } from "@/lib/team";
 import { ownerSetOf } from "@/lib/storageOwners";
 
@@ -134,8 +136,11 @@ export type WorkflowsDeps = {
   /** PK1 (2026-10-30): the providers among these the owner has no usable key for (providerKeyStore.missingProviderKey) */
   missingKeys: (admin: SupabaseClient, userId: string, providers: readonly ProviderId[]) => Promise<ProviderId[]>;
   createRun: typeof Store.createRun;
-  advanceRun: typeof Runner.advanceRun;
-  advanceDueRuns: typeof Tick.advanceDueRuns;
+  /** the run's task woken on Trigger.dev */
+  wakeRun: typeof Worker.wakeRun;
+  /** whether a run can be handed to its task (TRIGGER_SECRET_KEY set) */
+  workerReady: () => boolean;
+  tickRuns: typeof Tick.tickRuns;
   cancelRun: typeof Cancel.cancelRun;
   continueRun: typeof Cancel.continueRun;
   getRun: typeof Store.getRun;
@@ -172,7 +177,7 @@ export type WorkflowsDeps = {
 // the other slices' modules, loaded on the first call that needs them (the registry pulls every node and its cores;
 // the rest of the server runs without them; the golden brings fakes)
 const store = () => import("@/lib/workflows/store");
-const runner = () => import("@/lib/workflows/runner");
+const worker = () => import("@/lib/workflows/worker");
 const tick = () => import("@/lib/workflows/tick");
 const cancel = () => import("@/lib/workflows/cancel");
 const validate = () => import("@/lib/workflows/validate");
@@ -189,8 +194,9 @@ const DEFAULTS: WorkflowsDeps = {
   quoteRun: async (...a) => (await import("@/lib/workflows/quote")).quoteRunEstimate(...a),
   missingKeys: async (...a) => (await import("@/lib/providerKeyStore")).missingProviderKey(...a),
   createRun: async (...a) => (await store()).createRun(...a),
-  advanceRun: async (...a) => (await runner()).advanceRun(...a),
-  advanceDueRuns: async (...a) => (await tick()).advanceDueRuns(...a),
+  wakeRun: async (...a) => (await worker()).wakeRun(...a),
+  workerReady: () => !!process.env.TRIGGER_SECRET_KEY?.trim(),
+  tickRuns: async (...a) => (await tick()).tickRuns(...a),
   cancelRun: async (...a) => (await cancel()).cancelRun(...a),
   continueRun: async (...a) => (await cancel()).continueRun(...a),
   getRun: async (...a) => (await store()).getRun(...a),
@@ -230,23 +236,20 @@ async function withPure(d: WorkflowsDeps, injected: Partial<WorkflowsDeps>): Pro
 
 /** ctx.deadlineMs absent: the route's own budget (maxDuration 300 less a margin) */
 const DEFAULT_BUDGET_MS = 280_000;
-/** run_workflow's own advance (docs/WORKFLOWS.md ED: "advanceRun bounded to 40 s") */
-export const RUN_ADVANCE_MS = 40_000;
-/** get_run's / wait_for_run's nudge */
+/** get_run's / wait_for_run's look (tickRuns for that run) */
 export const NUDGE_MS = 10_000;
 export const WAIT_RUN_MAX_SECONDS = 50;
-/** wait_for_run's default — the longest, so its first advance can start a paid step (≥ paidStartMinLeftMs) */
 export const WAIT_RUN_DEFAULT_SECONDS = WAIT_RUN_MAX_SECONDS;
-/** wait_for_run's first advance = the whole window less this (the re-read and the answer) */
-export const WAIT_FIRST_RESERVE_MS = 2_000;
 const MARGIN_MS = 5_000;
 
 // ── words ────────────────────────────────────────────────────────────────────────────────────────────────────
 /** the refusal for a ref that is not a built-in's (run_workflow, run_preset, the run route) */
 export const SAVED_NO_RUN = "Saved workflows no longer run. Use a Studio mode or a recipe (list_recipes).";
-/** the next call after a run starts (2026-10-07, Fable: the paid steps start in wait_for_run's first advance) */
+/** the next call after a run starts */
 export const RUN_NEXT =
-  "wait_for_run starts the paid steps and waits (≤ 50 s); a step that is still running is picked up by the server every minute";
+  "wait_for_run waits for it (≤ 50 s a call); the run goes on on the server without you";
+/** the refusal when the server has no worker to hand the run to */
+export const NO_WORKER = "Not run: the server cannot start runs right now (its worker is not configured). Nothing was run or billed.";
 export const RUN_HINT =
   "wait_for_run(id) follows it (again while timed_out); get_run(id) any time. A step's generation_id is a job: get_job(id) has its outputs.";
 const LIVE_HINT =
@@ -450,7 +453,7 @@ export function runViewAnswer(v: RunViewPlus): Obj {
     steps: (v.steps ?? []).map(stepView),
     ...(v.children ? { children: v.children.map((c) => childView(c, v)) } : {}),
     note: v.note ?? null,
-    // E5 (docs/WORKER.md): who advances the run — the worker task ("trigger") or the minute tick
+    // the host that ran the run (docs/WORKER.md): the Trigger.dev task ("trigger"); an older run may say "tick"
     ...(v.worker ? { worker: v.worker } : {}),
     created_at: v.createdAt,
     started_at: v.startedAt ?? null,
@@ -733,16 +736,14 @@ export function formView(def: WorkflowDefinition): Obj[] {
   }));
 }
 
-/** the script node's rules for the agent, in one sentence (S5 — the sandbox's contract, src/lib/workflows/sandbox.ts:
- *  SCRIPT_GLOBALS + SCRIPT_LIMITS; the golden compares the globals named here with the sandbox's list) */
+/** the script step's contract for the agent, in one sentence (a system workflow's script steps are its recipe's own
+ *  code — src/lib/workflows/builtins/scripts — run in the recipe's task) */
 export const SCRIPT_RULES =
   "Rules: `code` is ONE synchronous JavaScript function, (inputs) => { … return { … } }, that gets the inputs `ports` " +
   "declares and returns a plain object with the outputs it declares (missing → null) — no async / await / promises, no " +
-  "network, no clock (no Date: pass a time in as an input), no timers, no require / import; its globals are only JSON, Math, " +
-  "String, Number, Boolean, Array, Object, RegExp, Map, Set, Symbol, parseInt, parseFloat, isNaN, isFinite, " +
-  "encodeURIComponent, decodeURIComponent, Error, TypeError and RangeError; JSON in and out, at most 5 s and a 16 MiB " +
-  'result; a throw fails the step as "Script: <message> (line N)", never retried; its ports are exactly the ones `ports` ' +
-  'declares ({ "inputs": [{ key, type, label?, optional? }], "outputs": [{ key, type, label? }] }).';
+  "network, no clock, JSON in and out; its ports are exactly the ones `ports` declares " +
+  '({ "inputs": [{ key, type, label?, optional? }], "outputs": [{ key, type, label? }] }). A script step runs inside its ' +
+  "recipe only (a definition given to run_workflow is one step: a model or an llm call).";
 /** the llm node's literal call, for the agent (S5; S2's outputs `request` / `response`) */
 export const LLM_RULES =
   "RAW: the fields ARE the request — model, system, user (with {{blanks}}) and its files (images / video / audio) OR parts " +
@@ -984,8 +985,8 @@ export const WORKFLOW_SHAPES = {
       .max(WAIT_RUN_MAX_SECONDS)
       .default(WAIT_RUN_DEFAULT_SECONDS)
       .describe(
-        `How long to wait at most (1–${WAIT_RUN_MAX_SECONDS} s, default ${WAIT_RUN_DEFAULT_SECONDS}). With 47 s or more a paid step that is waiting starts ` +
-          "in this call; with less the server starts it within a minute. While timed_out is true, call again.",
+        `How long to wait at most (1–${WAIT_RUN_MAX_SECONDS} s, default ${WAIT_RUN_DEFAULT_SECONDS}). The run goes on on the server ` +
+          "either way. While timed_out is true, call again.",
       ),
   },
   list_runs: {
@@ -1175,14 +1176,14 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
     return v;
   }
 
-  /** a nudge for this run (due or not — tick.ts's runId) and this user's due runs: the settles and the minute tick keep
-   *  runs going on their own, this only speeds them up — a failure is logged, never the answer */
+  /** the tick's look at this run (tick.ts's runId: stuck → its task woken; one of the old engine → ended): the run
+   *  moves in its own task, this only catches one that lost it — a failure is logged, never the answer */
   async function nudge(d: WorkflowsDeps, runId: string, budgetMs: number): Promise<void> {
     if (budgetMs < 1_000) return;
     try {
-      await d.advanceDueRuns(ctx.admin, { userId: ctx.userId, runId, budgetMs, source: "mcp" });
+      await d.tickRuns(ctx.admin, { userId: ctx.userId, runId, budgetMs });
     } catch (e) {
-      console.error(`mcp workflows: advanceDueRuns failed: ${wordsOf(e)}`);
+      console.error(`mcp workflows: tickRuns failed: ${wordsOf(e)}`);
     }
   }
 
@@ -1314,11 +1315,12 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
       id = decided.id;
     }
 
-    // ── 2. the token's guard ──
+    // ── 2. the token's guard; the worker that will take the run ──
     await ctx.guard.assertSlot();
     await ctx.guard.assertCanSpend(est.usd, "workflow run");
+    if (!d.workerReady()) throw new McpRefusal(NO_WORKER);
 
-    // ── 3. the run (its row is the first write), then up to 40 s of it here ──
+    // ── 3. the run (its row is the first write), then its task woken ──
     let run: WorkflowRunRow;
     try {
       run = await d.createRun(ctx.admin, {
@@ -1340,15 +1342,12 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
       if (!a.allowRepeat && isDuplicateError(e)) return skipped({ id, status: "running" });
       throw e;
     }
-    const budgetMs = Math.min(RUN_ADVANCE_MS, deadlineOf(started) - d.now() - MARGIN_MS);
-    let advanced = false;
-    if (budgetMs >= 2_000) {
-      try {
-        await d.advanceRun(ctx.admin, run.id, { budgetMs, source: "mcp" });
-        advanced = true;
-      } catch (e) {
-        console.error(`mcp run_workflow: advanceRun failed: ${wordsOf(e)}`); // the run exists; the tick takes it
-      }
+    let woken = false;
+    try {
+      const w = await d.wakeRun(run.id, ctx.userId);
+      woken = w.mode === "self" || (w.mode === "trigger" && w.ok);
+    } catch (e) {
+      console.error(`mcp run_workflow: the wake failed: ${wordsOf(e)}`); // the run exists and is due: the tick wakes it
     }
     const view = (await readView(d, run.id)) ?? d.runView(run, [], run.items ? [] : undefined);
     return {
@@ -1364,7 +1363,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
       ...(a.note ? { note: a.note } : {}),
       ...(a.stopAfter ? { stop_after: a.stopAfter } : {}),
       next: RUN_NEXT,
-      hint: advanced ? RUN_HINT : `The run is created; the server starts it within a minute. ${RUN_HINT}`,
+      hint: woken ? RUN_HINT : `The run is created; the server starts it within a minute. ${RUN_HINT}`,
     };
   }
 
@@ -1517,7 +1516,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
         "[{id (the output id get_job takes), run_id, label, status, outputs [{url, poster, status, error, job_id}], cost_usd, error}], " +
         "failed_step, error, hint}. full: true = every step {key, kind, status, generation_id, usd, error, outputs; an llm step's request " +
         "and response; a script step's inputs; a paid step's references} and each item's inputs (a string over 20 000 characters is cut). " +
-        "While the run is live it first gives it a moment on the server (≤ 10 s). Free.",
+        "While the run is live it first checks the server is running it. Free.",
       inputSchema: WORKFLOW_SHAPES.get_run,
       annotations: { readOnlyHint: true },
     },
@@ -1540,8 +1539,8 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
     {
       title: "Wait for run",
       description:
-        "Wait for a run to finish: first it runs the run's next steps on the server — a paid step that is waiting starts here (with the " +
-        `default ${WAIT_RUN_DEFAULT_SECONDS} s) — then it re-reads the run every 3 s until it is done, failed, cancelled or paused, or ` +
+        "Wait for a run to finish: it re-reads the run every 3 s (the run moves on the server meanwhile) until it is done, failed, " +
+        "cancelled or paused, or " +
         `timeout_seconds (≤ ${WAIT_RUN_MAX_SECONDS}) pass. Answers like get_run (compact; full: true for every step) + elapsed_seconds + ` +
         "timed_out. A video step takes a few minutes; timed_out true = still going on the server (call again to keep waiting). Free; the " +
         "steps' cost was checked when the run started.",
@@ -1558,13 +1557,12 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
         const id = await runIdOf(d, args.id);
         let run = await d.getRun(ctx.admin, ctx.userId, id);
         if (!run) throw new McpRefusal(`No run "${args.id}" in this account (list_runs has yours).`);
-        let first = true;
-        while (!settled(run.status) && d.now() < until) {
-          // the first advance gets the whole window (a paid step starts only with ≥ paidStartMinLeftMs left); then short ones
-          await nudge(d, run.id, first ? Math.min(timeoutMs - WAIT_FIRST_RESERVE_MS, until - d.now()) : Math.min(NUDGE_MS, until - d.now()));
-          first = false;
+        if (!settled(run.status)) {
+          await nudge(d, run.id, Math.min(NUDGE_MS, until - d.now()));
           run = (await d.getRun(ctx.admin, ctx.userId, id)) ?? run;
-          if (settled(run.status) || d.now() + d.pollMs > until) break;
+        }
+        while (!settled(run.status) && d.now() < until) {
+          if (d.now() + d.pollMs > until) break;
           await d.sleep(d.pollMs);
           run = (await d.getRun(ctx.admin, ctx.userId, id)) ?? run;
         }
@@ -1669,7 +1667,6 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
     async (args) =>
       paidW("continue_run", async () => {
         const d = await D();
-        const started = d.now();
         const v = await requireView(d, await runIdOf(d, args.id));
         if (v.status !== "paused") {
           throw new McpRefusal(`Not continued: the run is ${v.status}, not paused (continue_run starts the rest of a run stopped by stop_after).`);
@@ -1677,8 +1674,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
         const left = r6(Math.max(0, (v.cost?.estimatedUsd ?? 0) - (v.cost?.llmUsd ?? 0) - (v.cost?.paidUsd ?? 0)));
         await ctx.guard.assertSlot();
         await ctx.guard.assertCanSpend(left, "workflow run");
-        const budgetMs = Math.min(RUN_ADVANCE_MS, deadlineOf(started) - d.now() - MARGIN_MS);
-        const r = await d.continueRun(ctx.admin, ctx.userId, v.id, { budgetMs: Math.max(1_000, budgetMs), source: "mcp" });
+        const r = await d.continueRun(ctx.admin, ctx.userId, v.id);
         if (!r.ok) throw new McpRefusal(`Not continued: ${clean(r.error)}`);
         return { ...runAnswer((await readView(d, v.id)) ?? v, args.full), continued: true, next: RUN_NEXT };
       }),
@@ -1776,8 +1772,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
     },
     async () =>
       answerW("list_recipes", async () => {
-        const [{ RECIPES, recipesOff }, b] = await Promise.all([import("@/lib/recipes"), (await D()).builtins()]);
-        const off = recipesOff();
+        const [{ RECIPES }, b] = await Promise.all([import("@/lib/recipes"), (await D()).builtins()]);
         const recipes = Object.values(RECIPES)
           .filter((r) => r.slug !== "one")
           .map((r) => {
@@ -1787,7 +1782,6 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
               ref: `${BUILTIN_PREFIX}${r.slug}`,
               name: r.name,
               version: r.outline.version,
-              ...(off.has("all") || off.has(r.slug) ? { off: true } : {}),
               settings: r.settings,
               steps: (def?.steps ?? []).map((st) => ({ key: st.key, kind: st.kind, ...(st.title ? { title: st.title } : {}) })),
               inputs: (def?.inputs ?? []).map((i) => ({ key: i.key, type: i.type, ...(i.required ? { required: true } : {}), ...(i.default !== undefined ? { default: i.default } : {}) })),
@@ -1797,8 +1791,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
           recipes,
           count: recipes.length,
           note:
-            "run_recipe {recipe, inputs} runs one (items = a batch; dry_run: true prices it). run_workflow builtin:<recipe> is the same run. " +
-            "A recipe marked off runs on the old graph runner for now (RECIPES_OFF).",
+            "run_recipe {recipe, inputs} runs one (items = a batch; dry_run: true prices it). run_workflow builtin:<recipe> is the same run.",
         };
       }),
   );

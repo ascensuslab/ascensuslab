@@ -335,12 +335,13 @@ section("B recordRunUses");
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 section("C createRun records the uses of the rows it inserted");
-const def = { name: "Copy a trend", version: 1, inputs: [], outputs: [], steps: [{ key: "a", kind: "fake.step", with: {} }] } as unknown as WorkflowDefinition;
+// createRun takes a workflow a recipe runs: an unsaved one-step definition (its step keyed "run") is the `one` recipe
+const def = { name: "Copy a trend", version: 1, inputs: [], outputs: [], steps: [{ key: "run", kind: "fake.step", with: {} }] } as unknown as WorkflowDefinition;
 const est = { usd: 0.3, llmUsd: 0, paidUsd: 0.3, estimated: true, items: 2, steps: [], text: "" } as RunEstimate;
 {
   pg.reset({ workflow_runs: [], wardrobe_items: [item(ITEM_A, PIC_A), item(ITEM_B, PIC_B), item(ITEM_C, PIC_C)], wardrobe_uses: [] });
   const run = await ST.createRun(admin(), {
-    id: RUN, userId: OWNER, workflow: { id: null, slug: "builtin:copy", name: def.name, version: 1, definition: def },
+    id: RUN, userId: OWNER, workflow: { id: null, slug: null, name: def.name, version: 1, definition: def },
     inputs: { character: { refs: [{ url: PIC_A }] }, outfit: PIC_B }, items: [{ photo: PIC_C }, { photo: "https://evil.example/x.jpg" }],
     params: {}, estimate: est,
   });

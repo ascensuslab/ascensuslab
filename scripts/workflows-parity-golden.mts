@@ -9,11 +9,13 @@
 //   (a) TODAY — the core called exactly as its caller calls it (POST /api/video's body through the route's mapping —
 //       the analysis first in the MCP's order when it is on; POST /api/swap; POST /api/upscale; POST /api/carousel),
 //       with the MCP's `via` stamp;
-//   (b) THE RAW SYSTEM WORKFLOW, version 3 (the Video 4) — src/lib/workflows/builtins.ts' definition (every LLM call ONE `llm` step
-//       whose fields are the request; every piece of logic around it a `script` step run in S1's sandbox; measure ·
-//       character · model · gpu) through the MCP's run order (presetValuesFor in run mode → estimateRun → createRun with
-//       { via } → the REAL runner), the provider's answers through the REAL settle functions (whose workflow hook settles
-//       the step and moves the run on).
+//   (b) THE RAW SYSTEM WORKFLOW — src/lib/workflows/builtins.ts' definition (every LLM call ONE `llm` step whose fields
+//       are the request; every piece of logic around it a `script` step; measure · character · model · gpu) as the graph
+//       runner ran it, step by step from its definition: its record (scripts/fixtures/workflows/parity/
+//       graph-runner.json.gz — the database, the wire and the bucket at each point the checks read);
+//   (c) THE RECIPE (src/lib/recipes/) through the MCP's run order (presetValuesFor in run mode → estimateRun → createRun
+//       with { via }, which stamps the recipe → the REAL recipe runtime), the provider's answers through the REAL settle
+//       functions (whose workflow hook settles the step); (c) against (b) and (a): the same wire, the same rows.
 // THE WIRE is compared (ids → <idN>, timestamps → <ts>): every LLM request body BYTE FOR BYTE (the "Who is who" and the
 // "Body sizes" calls, the prompt writer, the photo reading — today's chatJson / chatText body = the raw llm node's
 // chatBody), every upload (order, type, sha256 — and the name where the run core keeps today's), the submit body BYTES
@@ -26,7 +28,7 @@
 // the rows' spend, the app's LLM spend counted exactly once (on the row: the analysis's / the reading's analysisUsd, the
 // writer's promptMeta).
 // What the raw workflows do NOT reproduce is PINNED here as it is (never faked — rb2/ and s3/NOTES.md say why):
-//   - a refusal in a script step reads "Script: <today's words> (line N)" (S1's sandbox); the words are today's;
+//   - a refusal in a script step reads "Script: <today's words> (line N)" in the graph runner's record; the words are today's;
 //   - V1 (2026-10-14, the one-call Video): the raw Video makes ONE Gemini call (who is who); the body sizes are its
 //     INPUTS — given here as the sizes today's "Body sizes" stub answers (every case sizes at most one woman), else
 //     "picture only", the standard lines off — so the uploads, the Wan body and the prompt stay today's byte for byte;
@@ -60,6 +62,7 @@
 import { execFileSync } from "node:child_process";
 import { createCipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -482,8 +485,7 @@ const { registry } = await import("@/lib/workflows/nodes/index");
 const { validateDefinition } = await import("@/lib/workflows/validate");
 const { estimateRun } = await import("@/lib/workflows/estimate");
 const { createRun } = await import("@/lib/workflows/store");
-const { advanceRun } = await import("@/lib/workflows/runner");
-const { runRecipe } = await import("@/lib/recipes/runtime");
+const { runRecipe, runTask } = await import("@/lib/recipes/runtime");
 const { RECIPES, recipeForNewRun } = await import("@/lib/recipes");
 const { presetValuesFor } = await import("@/lib/workflows/presets");
 const { rowSpendUsd, SPEND_SELECT } = await import("@/lib/mcp/guard");
@@ -568,13 +570,45 @@ const keyOf = (url: string) => url.slice(OWN.length + 1);
 const mirrorSha = (url: unknown) => (typeof url === "string" && bucket.has(keyOf(url)) ? sha(bucket.get(keyOf(url))!.body) : null);
 const hasPoster = (url: unknown) => typeof url === "string" && bucket.has(`${keyOf(url)}.poster.jpg`);
 
-/** (b): the definition through the MCP's run order — values in run mode, the estimate, createRun with the via stamp,
- *  then the real runner */
-async function runBuiltin(db: FakeDb, def: WorkflowDefinition, ref: string, values: Obj, id?: string): Promise<{ runId: string; values: Obj; adv: Any }> {
-  const run = await makeBuiltinRun(db, def, ref, values, id);
-  const adv = await advanceRun(admin(db), run.id, { budgetMs: 280_000, source: "mcp" });
-  return { runId: run.id, values: run.inputs, adv };
+// ── (b) the graph runner's record ───────────────────────────────────────────────────────────────────────────────
+// The graph runner is gone; what it did on these same inputs is kept in scripts/fixtures/workflows/parity/
+// graph-runner.json.gz: each point of its path the checks read — its database (the runs without their definition
+// snapshot, the steps, the generations rows, the generations writes), what the stub saw, what it put in the bucket, and
+// its own figures — as it stood. Our storage's local base is "<LOCAL>" there; long strings (data URLs, file bodies,
+// script code) are kept once, by hash ("@blob:<hash>").
+const GRAPH_RECORD = join(FIX, "workflows", "parity", "graph-runner.json.gz");
+type GraphPart = { tables: Record<string, Row[]>; writes: Write[]; log: Log | null; bucket: { key: string; type?: string; body: string }[]; extras: Any };
+const BLOB = "@blob:";
+const recorded = JSON.parse(gunzipSync(readFileSync(GRAPH_RECORD)).toString("utf8")) as { parts: Record<string, unknown>; blobs: Record<string, string> };
+const unpack = <T,>(v: unknown): T => {
+  const walk = (x: unknown): unknown => {
+    if (typeof x === "string" && x.startsWith(BLOB)) {
+      const s = recorded.blobs[x.slice(BLOB.length)];
+      if (s === undefined) throw new Error(`the graph runner's record has no blob ${x}`);
+      return s;
+    }
+    if (Array.isArray(x)) return x.map(walk);
+    if (isObj(x)) return Object.fromEntries(Object.entries(x).map(([k, y]) => [k, walk(y)]));
+    return x;
+  };
+  return JSON.parse(JSON.stringify(walk(v)).split("<LOCAL>").join(LOCAL)) as T;
+};
+const partsRead = new Set<string>();
+/** One point of (b): the database, the log (`log: true`) and the bucket put back as the graph runner left them; its
+ *  figures (the run's id, the settle's outcome, the carousel's in-flight counts) answered. */
+function graphPart<T>(name: string, db: FakeDb, opts: { log: boolean }): T {
+  if (partsRead.has(name)) throw new Error(`graph part ${name} read twice`);
+  partsRead.add(name);
+  const packed = recorded.parts[name];
+  if (!packed) throw new Error(`the graph runner's record has no part "${name}"`);
+  const p = unpack<GraphPart>(packed);
+  for (const t of ["workflow_runs", "workflow_steps", "generations"]) db.tables[t] = p.tables[t];
+  db.writes = [...db.writes.filter((w) => w.table !== "generations"), ...p.writes];
+  if (opts.log && p.log) log = p.log;
+  for (const b of p.bucket) bucket.set(b.key, { body: Buffer.from(b.body, "base64"), ...(b.type ? { type: b.type } : {}) });
+  return p.extras as T;
 }
+
 /** the run row the MCP's run order makes (values in run mode, the estimate, createRun with the via stamp) — not advanced */
 async function makeBuiltinRun(db: FakeDb, def: WorkflowDefinition, ref: string, values: Obj, id?: string): Promise<Any> {
   const v = validateDefinition(def, registry);
@@ -591,13 +625,12 @@ async function makeBuiltinRun(db: FakeDb, def: WorkflowDefinition, ref: string, 
     estimate,
   });
 }
-/** (c): the same run row, stamped as a recipe's run (createRun does that on the Trigger.dev worker), run by the recipe
- *  runtime. The task's waits move a fake clock (a retry's backoff passes); each time the task polls, every row still
+/** (c): the same run row (createRun stamps the recipe that runs it), run by the recipe runtime. The task's waits move a
+ *  fake clock (a retry's backoff passes); each time the task polls, every row still
  *  processing gets the provider's answer from `respond` (the REAL settle and its hook) — once per row. */
 async function runRecipePath(db: FakeDb, slug: string, def: WorkflowDefinition, values: Obj, id: string, respond: (db: FakeDb, row: Any) => Promise<unknown>, reg?: Any): Promise<{ runId: string; outcome: string; waits: number }> {
   const run = await makeBuiltinRun(db, def, `builtin:${slug}`, values, id);
-  const row = runOf(db, run.id);
-  row.params = { ...row.params, recipe: slug };
+  if (runOf(db, run.id).params.recipe !== slug) throw new Error(`createRun stamped ${runOf(db, run.id).params.recipe}, not ${slug}`);
   let waits = 0;
   let clock = Date.now();
   const settled = new Set<string>();
@@ -652,16 +685,6 @@ function recipeVsGraph(tag: string, dbB: FakeDb, logB: Log, dbC: FakeDb, logC: L
     { outcome: cRun.outcome, b: [rb.status, rb.error, rb.counts, rb.cost], c: [rc.status, rc.error, rc.counts, rc.cost] });
 }
 const specOfDef = (slug: string, key: string) => Object.values(BUILTINS).find((d) => d.slug === slug)?.steps.find((s) => s.key === key) as Any;
-/** the tick / wait_for_run: advance again while anything starts (an advance starts at most 8 steps) */
-async function drive(db: FakeDb, runId: string, now?: () => number): Promise<number> {
-  let started = 0;
-  for (let i = 0; i < 6; i++) {
-    const r = await advanceRun(admin(db), runId, { budgetMs: 280_000, source: "tick", ...(now ? { now } : {}) });
-    started += r.started;
-    if (!r.started) break;
-  }
-  return started;
-}
 /** the provider says the row's prediction is done / failed (the Atlas webhook) — the REAL settle (and, for a stamped
  *  row, the hook) */
 async function settleDone(db: FakeDb, id: string, url: string): Promise<string> {
@@ -675,7 +698,7 @@ async function settleFailed(db: FakeDb, id: string, error: string): Promise<stri
   return settleWanGeneration(admin(db), clone(row) as Any, { state: "failed", error }, { source: "webhook" });
 }
 
-/** a script step's refusal → its words: S1's sandbox says "Script: <words> (line N)"; today's core says the words (PINNED) */
+/** a script step's refusal → its words: the graph runner's record says "Script: <words> (line N)"; today's core says the words (PINNED) */
 const scriptWords = (e: unknown) => String(e ?? "").replace(/^Script: /, "").replace(/ \(line \d+\)$/, "");
 const mimeOf = (dataUrl: string) => /^data:([^;,]+);base64,/.exec(dataUrl)?.[1] ?? null;
 const bytesOf64 = (dataUrl: string) => Buffer.from(dataUrl.replace(/^data:[^;,]+;base64,/, ""), "base64").length;
@@ -940,9 +963,8 @@ async function videoCase(c: GoldenCase, analyze: boolean, promptOverride?: strin
   // only; the standard lines off (today's path has none)
   const figure = analyze && !bodiesFail ? (c.job.characters.find((g) => g.gender === "woman" && g.body && g.figure)?.figure ?? null) : null;
   const body = { ...(figure ? { sizes: "use sizes", ...figure } : { sizes: "picture only" }), fitLine: false, naturalButt: false, clingyFabric: false, skinLine: false, handsLine: false };
-  const values = { ...seedB.values, analyze, ...body, ...(promptOverride !== undefined ? { promptOverride } : {}) };
   const runId = idOf("7ec17e00", videoRuns + 1);
-  const b = await runBuiltin(seedB.db, BUILTINS.video, "builtin:video", values, runId);
+  const b = graphPart<Any>(`V ${tag}`, seedB.db, { log: true });
   const logB = log;
   videoRuns++;
   resetLog();
@@ -954,7 +976,7 @@ async function videoCase(c: GoldenCase, analyze: boolean, promptOverride?: strin
   const step = (k: string) => stepOf(seedB.db, b.runId, k);
   if (!a.ok) {
     // refused today (several people without the analysis: no targets) → the run fails at the prompt script, in the same
-    // words after the sandbox's "Script: " (and its line) — PINNED; nothing made, nothing sent
+    // words after the graph runner's "Script: " (and its line) — PINNED; nothing made, nothing sent
     check(`${tag}: refused by both in the same words (raw: the "Assemble the Wan prompt" script's, after "Script: "), nothing written, nothing sent`,
       run().status === "failed" && step("prompt").status === "failed" && /^Script: /.test(step("prompt").error) && scriptWords(step("prompt").error) === a.error &&
       run().error === `Step "prompt": ${step("prompt").error}` && step("video").status === "cancelled" && step("merge").status === "done" &&
@@ -1025,7 +1047,7 @@ async function videoCase(c: GoldenCase, analyze: boolean, promptOverride?: strin
   }
   // the settle: the provider's "done" on both rows → the mirror, the poster, the terminal write (and the hook)
   const outA = await settleDone(seedA.db, rowA.id, `${OUT}video.mp4`);
-  const outB = await settleDone(seedB.db, rowB.id, `${OUT}video.mp4`);
+  const outB = graphPart<Any>(`V ${tag} · settle`, seedB.db, { log: false });
   check(`${tag}: both settle completed`, outA === "completed" && outB === "completed", { outA, outB });
   const fa = gens(seedA.db)[0];
   const fb = gens(seedB.db)[0];
@@ -1094,7 +1116,6 @@ check("the Video template is the raw one, ONE Gemini call: measure → character
   const id = idOf("7ec17e00", 900);
   const run0 = await makeBuiltinRun(seed.db, BUILTINS.video, "builtin:video", values, id);
   const row = runOf(seed.db, run0.id);
-  row.params = { ...row.params, recipe: "video" };
   row.stop_after = "prompt";
   const settledIds = new Set<string>();
   const deps = (taskId: string) => ({
@@ -1215,7 +1236,7 @@ for (const c of imageCases) {
   resetLog();
   const dbB = seedImage();
   const imageRunId = idOf("7ec17e01", imageCases.indexOf(c) + 1);
-  const b = await runBuiltin(dbB, BUILTINS.image, "builtin:image", { photo: own(MOVED.canvas[1]), characterId: CHAR_Q, ...c.values }, imageRunId);
+  const b = graphPart<Any>(`I ${c.name}`, dbB, { log: true });
   const logB = log;
   const pa: PathRecord = { db: dbA, log: logA, ids: idsOf(dbA) };
   const pb: PathRecord = { db: dbB, log: logB, ids: idsOf(dbB) };
@@ -1263,7 +1284,7 @@ for (const c of imageCases) {
     }, { source: "webhook" });
   };
   const outA = await settle(dbA);
-  const outB = await settle(dbB);
+  const outB = graphPart<Any>(`I ${c.name} · settle`, dbB, { log: false });
   check(`${c.name}: both settle completed`, outA === "completed" && outB === "completed", { outA, outB });
   // ── the ROW: the gpu step's row IS a swap row (params.swap, as the bar's): compared whole ──
   const ra = finalRow(pa, gens(dbA)[0]);
@@ -1303,7 +1324,7 @@ for (const c of imageCases) {
   const logA = log;
   resetLog();
   const dbB = noBody();
-  const b = await runBuiltin(dbB, BUILTINS.image, "builtin:image", { photo: own(MOVED.canvas[1]), characterId: CHAR_Q, task: GOLDEN_TASK, seed: 23 });
+  const b = graphPart<Any>("I AR1 no body picture", dbB, { log: true });
   const logB = log;
   const run = runOf(dbB, b.runId);
   const idsA = idsOf(dbA);
@@ -1361,7 +1382,7 @@ for (const c of imageCases) {
   const logA = log;
   resetLog();
   const dbB = withExtras();
-  const b = await runBuiltin(dbB, BUILTINS.image, "builtin:image", { photo: own(MOVED.canvas[1]), characterId: CHAR_Q, task: GOLDEN_TASK, seed: 23, refAssets: { face: X_FULL }, extraAssets: [X_TAT] });
+  const b = graphPart<Any>("I EX1 her extras", dbB, { log: true });
   const logB = log;
   const idsA = idsOf(dbA);
   const idsB = idsOf(dbB);
@@ -1424,7 +1445,7 @@ for (const c of upscaleCases) {
   resetLog();
   const dbB = seedUpscale();
   const upscaleRunId = idOf("7ec17e02", upscaleCases.indexOf(c) + 1);
-  const b = await runBuiltin(dbB, BUILTINS.upscale, "builtin:upscale", c.values, upscaleRunId);
+  const b = graphPart<Any>(`U ${c.name}`, dbB, { log: true });
   const logB = log;
   const rowA = gens(dbA).find((g) => g.mode === "upscale")!;
   const rowB = gens(dbB).find((g) => g.mode === "model")!;
@@ -1449,7 +1470,7 @@ for (const c of upscaleCases) {
   check(`${c.name}: WIRE the stamp — each row on its prediction ("atlas:" + its id), processing (another prediction: the bodies differ)`,
     String(rowA.provider_job_id).startsWith("atlas:pred-") && String(rowB.provider_job_id).startsWith("atlas:pred-") && rowA.status === "processing" && rowB.status === "processing");
   const outA = await settleDone(dbA, rowA.id, `${OUT}video.mp4`);
-  const outB = await settleDone(dbB, rowB.id, `${OUT}video.mp4`);
+  const outB = graphPart<Any>(`U ${c.name} · settle`, dbB, { log: false });
   check(`${c.name}: both settle completed`, outA === "completed" && outB === "completed", { outA, outB });
   const fa = gens(dbA).find((g) => g.id === rowA.id)!;
   const fb = gens(dbB).find((g) => g.id === rowB.id)!;
@@ -1487,8 +1508,8 @@ for (const c of upscaleCases) {
   resetLog();
   const dbB = seedUpscale();
   const longId = idOf("7ec17e02", 9);
+  const b = graphPart<Any>("U a 61 s clip", dbB, { log: true });
   const logB = log;
-  const b = await runBuiltin(dbB, BUILTINS.upscale, "builtin:upscale", { source: own(`uploads/${UID}/long.mp4`), resolution: "720p" }, longId);
   const run = runOf(dbB, b.runId);
   resetLog();
   const dbC = seedUpscale();
@@ -1574,34 +1595,8 @@ section = "C";
     resetLog();
     const dbB = seedCarousel();
     const carouselRunId = idOf("7ec17e03", ++carouselRuns);
-    const b = await runBuiltin(dbB, BUILTINS.carousel, "builtin:carousel", { photo: own(PHOTO), characterId: CHAR_C, plan: PLAN }, carouselRunId);
+    const { b, first, editsAfterStart, httpB, maxRunning } = graphPart<Any>(`C ${tag}`, dbB, { log: true });
     const edits = () => kidsOf(dbB, b.runId, "edit");
-    let maxRunning = 0;
-    const watch = () => (maxRunning = Math.max(maxRunning, edits().filter((k) => k.status === "running").length));
-    const first = { started: b.adv.started, status: runOf(dbB, b.runId).status, planned: (stepOf(dbB, b.runId, "plan")?.outputs?.slides ?? []).length };
-    await drive(dbB, b.runId);
-    watch();
-    const editsAfterStart = edits().filter((k) => k.status === "running").length;
-    const httpB = imageMaxInFlight;
-    const seenB: Record<number, number> = {};
-    for (let guard = 0; guard < 60; guard++) {
-      const running = edits().filter((k) => k.status === "running" && k.generation_id);
-      if (!running.length) {
-        // a declined slide backs off 15 s before its second attempt: the tick a little later
-        if (edits().some((k) => k.status === "pending")) {
-          await drive(dbB, b.runId, () => Date.now() + 20_000);
-          watch();
-          if (edits().some((k) => k.status === "running")) continue;
-        }
-        break;
-      }
-      const k = running[0];
-      const idx = (k.map_index as number) + 1;
-      seenB[idx] = (seenB[idx] ?? 0) + 1;
-      if (seenB[idx] <= (sc.declines[idx] ?? 0)) await settleFailed(dbB, k.generation_id, DECLINED);
-      else await settleDone(dbB, k.generation_id, await outFor(idx, seenB[idx]));
-      watch();
-    }
     const logB = log;
     const run = runOf(dbB, b.runId);
     check(`${tag}: the raw run — the character, the reading's script, the reading, the plan (8 slides) and the first 4 edits in the first advance, then the rest`,
@@ -1737,15 +1732,9 @@ section = "C";
     resetLog();
     const dbB = seedCarousel();
     const poseRunId = idOf("7ec17e03", 9);
-    const b = await runBuiltin(dbB, BUILTINS.carousel, "builtin:carousel", { photo: own(PHOTO), characterId: CHAR_C, plan: PLAN }, poseRunId);
+    const b = graphPart<Any>(`C ${tag}`, dbB, { log: true });
     const logB = log;
     const kids = () => kidsOf(dbB, b.runId, "edit");
-    for (let guard = 0; guard < 30; guard++) {
-      await drive(dbB, b.runId);
-      const running = kids().filter((k) => k.status === "running" && k.generation_id);
-      if (!running.length) break;
-      for (const k of running) await settleDone(dbB, k.generation_id, await outFor((k.map_index as number) + 1, 1));
-    }
     const plan = stepOf(dbB, b.runId, "plan").outputs?.slides as Any[];
     const k4 = kids()[3];
     const run = runOf(dbB, b.runId);
@@ -1808,12 +1797,6 @@ section = "R";
     llm: { ...registry.llm, start: llmFake },
     model: { ...registry.model, start: async (_c: unknown, w: Any) => ({ ok: true, outputs: { video: `${OUT}${w.model.replace(/\W+/g, "-")}.mp4`, image: `${OUT}edit.png`, images: [`${OUT}edit.png`] }, usd: 0.5 }) },
   };
-  /** (b) the graph runner to the end, every node a stand-in */
-  const graphToEnd = async (db: FakeDb, def: WorkflowDefinition, slug: string, values: Obj, id: string) => {
-    const run = await makeBuiltinRun(db, def, `builtin:${slug}`, values, id);
-    for (let i = 0; i < 12 && !["done", "failed"].includes(runOf(db, run.id).status); i++) await advanceRun(admin(db), run.id, { budgetMs: 280_000, source: "tick", registry: stand });
-    return run.id as string;
-  };
   const cases: { tag: string; slug: "seedance" | "image-edit"; def: WorkflowDefinition; values: Obj; want: (db: FakeDb, id: string) => boolean }[] = [
     {
       tag: "Seedance · busstop (the writer on, her voice)", slug: "seedance", def: BUILTINS.seedance,
@@ -1845,7 +1828,7 @@ section = "R";
     const id = idOf("7ec17e04", n + 1);
     resetLog();
     const dbB = freshDb();
-    await graphToEnd(dbB, c.def, c.slug, c.values, id);
+    graphPart<Any>(`R ${c.tag}`, dbB, { log: true });
     const logB = log;
     check(`${c.tag}: the graph runner, with stand-in providers, runs it to the end`, c.want(dbB, id),
       { status: runOf(dbB, id).status, error: runOf(dbB, id).error, steps: dbB.tables.workflow_steps.filter((x) => x.run_id === id).map((x) => `${x.key}:${x.status}`) });
@@ -1870,11 +1853,9 @@ section = "R";
       });
     };
     const dbB = freshDb();
-    await make(dbB);
-    for (let i = 0; i < 4 && runOf(dbB, id).status !== "done"; i++) await advanceRun(admin(dbB), id, { budgetMs: 280_000, source: "tick", registry: stand });
+    graphPart<Any>("R the Playground's one-step run", dbB, { log: false });
     const dbC = freshDb();
     await make(dbC);
-    runOf(dbC, id).params = { ...runOf(dbC, id).params, recipe: "one" };
     const outcome = await runRecipe(RECIPES.one, id, { admin: admin(dbC), taskId: "task-one", wait: async () => undefined, runner: { registry: stand } });
     const sb = stepOf(dbB, id, "run");
     const sc = stepOf(dbC, id, "run");
@@ -1897,9 +1878,8 @@ section = "R";
       id: parentId, userId: UID, workflow: { id: null, slug: "builtin:image-edit", name: v.definition.name, version: v.definition.version, definition: v.definition },
       inputs: pv.values, items: [{ task: "her at the beach" }, { prompt: "Make her the woman in the references." }], concurrency: 1, params: { source: "mcp" }, estimate: estimateRun(v.definition, pv.values, [], registry),
     });
-    // createRun stamps on the Trigger.dev worker only (this golden runs the tick): stamp the runs as it would
     const kids = () => db.tables.workflow_runs.filter((r) => r.parent_run_id === parentId).sort((a, b) => a.item_index - b.item_index) as Any[];
-    for (const r of [runOf(db, parentId), ...kids()]) r.params = { ...r.params, recipe: "image-edit" };
+    const stamped = [runOf(db, parentId), ...kids()].every((r) => r.params.recipe === "image-edit");
     const deps = { admin: admin(db), taskId: "task-item", wait: async () => undefined, runner: { registry: stand } };
     const early = await runRecipe(RECIPES["image-edit"], kids()[0].id, deps);
     // the parent's task: each of its waits runs the items it admitted (their own tasks, woken by the admission)
@@ -1913,10 +1893,11 @@ section = "R";
         for (const k of kids()) if (k.status === "running") outs.push(await runRecipe(RECIPES["image-edit"], k.id, deps));
       },
     };
-    const outcome = await runRecipe(RECIPES["image-edit"], parentId, batchDeps);
+    // the parent's task: runTask (a batch — src/lib/recipes/batch.ts)
+    const { outcome } = await runTask(parentId, UID, batchDeps);
     const parent = runOf(db, parentId);
     check("a batch: an item waits (queued) until the batch admits it; the batch admits one at a time (concurrency 1), each item runs as the recipe, and the batch derives done with both items' outputs",
-      early === "ended" && outcome === "done" && same(seen, [["running", "queued"], ["done", "running"]]) && same(outs, ["done", "done"]) &&
+      stamped && early === "ended" && outcome === "done" && same(seen, [["running", "queued"], ["done", "running"]]) && same(outs, ["done", "done"]) &&
       kids().every((k) => k.status === "done") && parent.status === "done" && parent.counts?.itemsDone === 2 &&
       Array.isArray(parent.outputs?.items) && parent.outputs.items.length === 2 && parent.outputs.items.every((x: Any) => typeof x?.image === "string"),
       { early, outcome, seen, outs, kids: kids().map((k) => [k.status, k.error]), parent: [parent.status, parent.error, parent.outputs, parent.counts] });

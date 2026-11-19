@@ -1,18 +1,10 @@
-// Workflows — the engine's CONTRACT (docs/WORKFLOWS.md, 2026-10-07 — Daniel: "generalize the workflows … a workflow
-// tab … you combine these workflows with LLMs for prompting … our current setups can just be turned into workflows …
-// save them and reuse them"; "Bulk is just running that specific workflow multiple times with different inputs").
-// A workflow = a graph written as a LIST OF STEPS: declared inputs, steps whose fields reference the inputs or earlier
-// steps' outputs ($inputs.x · $steps.k.outputs.y · $item), fan-out (map) and joins (a reference to a step waits for
-// it), declared outputs. Definitions are DATA (JSON): the agent writes them through the MCP, the editor draws them,
-// the four Studio flows ship as SYSTEM workflows (src/lib/workflows/builtins/{video,image,upscale,carousel}.ts + the scripts in builtins/scripts/) assembled from the RAW nodes
-// (RB2, 2026-10-07 night — Daniel: "in the end I want the workflows to be raw"). A run snapshots its definition,
-// materialises one row per step (deterministic ids) and is advanced by a
-// server-side, settle-driven runner (runner.ts): inside the two settle functions, by a pg_cron minute tick, by the MCP
-// and the UI's nudges — never by a browser tab that has to stay open. Every slice builds against this file: the data
-// + pure core (validate / resolve / graph / ids / estimate), the runner + hooks + tick, the MCP tools, the nodes +
-// built-ins, the LLM catalog, presets + export, the UI routes. The providers are NAMED AS DATA, the prose stays clean
-// (PV1, 2026-10-30 — src/lib/providers.ts: a shape's `model.provider`, a run's `params.provider`; History and a run's
-// details write the name, the engine's words and the node headers do not).
+// Workflows — the CONTRACT of a run's definition, rows and nodes (docs/WORKFLOWS.md). A definition is a LIST OF STEPS:
+// declared inputs, steps whose fields reference the inputs or earlier steps' outputs ($inputs.x · $steps.k.outputs.y ·
+// $item), fan-out (map), declared outputs. The built-ins (src/lib/workflows/builtins/) are the outlines the recipes run
+// (src/lib/recipes/ — docs/RECIPES.md): a run snapshots its definition, gets one workflow_steps row per step, and is run
+// by its recipe in a Trigger.dev task. The node adapters (src/lib/workflows/nodes/) are the recipes' provider calls.
+// The providers are NAMED AS DATA, the prose stays clean (src/lib/providers.ts: a shape's `model.provider`, a run's
+// `params.provider`; History and a run's details write the name, the engine's words and the node headers do not).
 // Pure and client-safe (type-only imports + zod): the UI, the MCP and every golden import it freely.
 
 import { z } from "zod";
@@ -37,14 +29,6 @@ export const WORKFLOW_LIMITS = {
   /** a step's `timeoutS` ceiling (a node's own maxTimeoutS may be lower) */
   maxTimeoutS: 3 * 3600,
   defaultInstantTimeoutS: 120,
-  /** a paid step starts only when the caller has at least this much time left; otherwise the tick takes it */
-  paidStartMinLeftMs: 45_000,
-  /** an instant step of kind llm needs at least this much (a node may ask for more: NodeDef.minStartLeftMs) */
-  instantStartMinLeftMs: 15_000,
-  /** the tick (maxDuration 300): the head run's share — a Wan analysis (≤ 60 s) and a paid start both fit */
-  tickHeadShareMs: 120_000,
-  maxStartsPerAdvance: 8,
-  leaseMs: 90_000,
   retryBackoffMs: 15_000,
   /** sub-workflows: a `workflow` step inlined inside a `workflow` step, no deeper */
   maxWorkflowDepth: 2,
@@ -310,14 +294,13 @@ export type RunParamsMeta = {
    *  map shows those values, not the batch's shared ones) */
   label?: string | null;
   itemKeys?: string[];
-  /** E5 (2026-10-12): the host that advances the run — "trigger" (the Trigger.dev task: set at createRun in trigger
-   *  mode and by the task when it takes the run), absent = the tick; the task's own id (the newest task owns the run,
-   *  worker.ts) and since when */
+  /** the host that ran the run — "trigger" once a Trigger.dev task took it (worker.ts claimRun); the task's own id
+   *  (the newest task owns the run) and since when. "tick" only on runs of the old engine. */
   worker?: "trigger" | "tick";
   workerTask?: string;
   workerSince?: string;
-  /** the recipe that runs this run (src/lib/recipes/), e.g. "video" — set at createRun for a built-in that has one;
-   *  absent = the graph runner advances it */
+  /** the recipe that runs this run (src/lib/recipes/), e.g. "video" — set at createRun on every run; absent = a run
+   *  of the old engine (ended: WORKFLOW_WORDS.oldEngine) */
   recipe?: string;
 };
 
@@ -556,11 +539,8 @@ export type NodeDef = {
   maxTimeoutS: number;
   /** a throw / transient failure may be retried by the engine (never a paid node that already made a row) */
   retryable: boolean;
-  /** how much time a caller must have left to START this node (ms): a number, or a function of the resolved inputs
-   *  (the llm node: 45 s with a clip — the paid rule, so wait_for_run's 48 s can start it — 15 s otherwise; a script
-   *  5 s). Absent = the engine's rule
-   *  (paidStartMinLeftMs for a paid node, instantStartMinLeftMs for llm, the loop's reserve otherwise). A node that
-   *  asks for more than the tick's head share (120 s) can only start from a long caller (the run route, a webhook). */
+  /** how much time a node's start wants left (ms): a number, or a function of the resolved inputs (the llm node: 45 s
+   *  with a clip, 15 s otherwise). The recipe task gives every start START_BUDGET_MS, so it always has it. */
   minStartLeftMs?: number | ((inputs: Record<string, unknown>) => number);
   /** the node's fields; a node whose `with` may carry keys it does not declare (the llm's {{key}} values, a model's
    *  own fields) declares ONE extra input named "*" (validate.ts ANY_FIELD) — an output keyed "*" says the same of
@@ -636,7 +616,7 @@ export type RunView = {
   /** a batch parent: its children in item order */
   children?: ChildRunView[];
   note: string | null;
-  /** E5: who advances the run — the Trigger.dev task, or the minute tick (params.worker; absent = tick) */
+  /** the host that ran the run (params.worker) */
   worker?: "trigger" | "tick";
   createdAt: string;
   startedAt: string | null;
@@ -671,6 +651,10 @@ export const WORKFLOW_WORDS = {
   serverStopped: "The server stopped while this step was running. Run it again.",
   timedOut: (key: string, s: number) => `Step "${key}" took longer than ${s} s and was given up; its job keeps settling into History.`,
   paused: (key: string) => `Paused after "${key}" — continue_run starts the rest.`,
+  /** a run made before every run had a recipe: nothing runs it any more */
+  oldEngine: "This run used the old engine, which is gone.",
+  /** createRun: a workflow no recipe runs (src/lib/recipes recipeForNewRun) */
+  noRecipe: "This workflow has no recipe.",
   /** RAW (2026-10-07 — Daniel: "a system library of workflows; a user can delete them; you can save your own"): the
    *  four ship as SYSTEM workflows; an edit saves a copy of the user's (store.ts copy-on-edit) */
   builtinReadOnly: "A system workflow (read-only).",

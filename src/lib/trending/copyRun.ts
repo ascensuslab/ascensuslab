@@ -48,7 +48,7 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** the Run popover's stand-in clip (RunPopover.tsx STAND_IN_CLIP — a client file; the same URL): the dry run prices one
+/** the stand-in clip: the dry run prices one
  *  run without a real clip (the clip's own URL never changes the price) */
 export const STAND_IN_CLIP = `${BRAND.storageUrl}/estimate/stand-in.mp4`;
 export const COPY_CONCURRENCY = 8;

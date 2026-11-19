@@ -1,15 +1,11 @@
-// Workflows — the graph (docs/WORKFLOWS.md §4 EB, 2026-10-07). Pure and client-safe. A definition is a list of steps;
+// Workflows — the graph of a definition (validate.ts checks it). Pure and client-safe. A definition is a list of steps;
 // the edges are its references: a step depends on every step its `with` / `map` / `when` reads (`$steps.<key>…`), and
 // a reference waits for the WHOLE step (a map step's join). The list order is only the display order — Kahn's sort
-// decides what runs first (ties keep the list order, so the order is stable for the golden and the UI).
+// gives the order (ties keep the list order, so it is stable for the golden and the UI).
 //   stepDeps(def)            key → the keys it reads
 //   topoOrder(def)           { order } or { cycle: the keys of one cycle, in order, the first repeated at the end }
-//   readySteps(def, rows)    the pending steps whose deps are all done (a SKIPPED dep counts as done — its outputs are
-//                            null: `when` false or `onError: skip`, both mean "the run goes on"); a step with no row yet
-//                            counts as pending (a run's first advance materialises them all)
-//   blockedSteps(def, rows)  the pending steps a failed / cancelled dep can never feed — the runner cancels them
 
-import { refStepKey, type StepStatus, type WorkflowDefinition, type WorkflowStepRow } from "./types";
+import { refStepKey, type WorkflowDefinition } from "./types";
 import { refsIn } from "./resolve";
 
 type StepLike = Pick<WorkflowDefinition["steps"][number], "key" | "with" | "map" | "when">;
@@ -68,46 +64,4 @@ export function topoOrder(def: { steps: readonly StepLike[] }): TopoResult {
   const loop = cur === undefined ? path : [...path.slice(seen.get(cur)!), cur];
   // the walk followed "reads from"; reversed, the loop reads the way data flows: "a → b → c → a" = b reads a, c reads b …
   return { ok: false, cycle: loop.slice().reverse() };
-}
-
-type RowLike = Pick<WorkflowStepRow, "key" | "status" | "map_index">;
-
-/** a step's status = its plain / map-parent row's (map_index null); no row yet = pending */
-function statusByKey(rows: readonly RowLike[]): Map<string, StepStatus> {
-  const m = new Map<string, StepStatus>();
-  for (const r of rows) if (r.map_index === null || r.map_index === undefined) m.set(r.key, r.status);
-  return m;
-}
-const PENDING: readonly StepStatus[] = ["pending", "ready"];
-const PASSED: readonly StepStatus[] = ["done", "skipped"];
-const DEAD: readonly StepStatus[] = ["failed", "cancelled"];
-
-/** the pending steps whose every dep is done or skipped, in list order */
-export function readySteps(def: { steps: readonly StepLike[] }, rows: readonly RowLike[]): string[] {
-  const deps = stepDeps(def);
-  const st = statusByKey(rows);
-  const status = (k: string): StepStatus => st.get(k) ?? "pending";
-  return def.steps
-    .filter((s) => PENDING.includes(status(s.key)) && [...deps.get(s.key)!].every((d) => PASSED.includes(status(d))))
-    .map((s) => s.key);
-}
-
-/** the pending steps with a failed / cancelled dep (directly or through another blocked step), in list order */
-export function blockedSteps(def: { steps: readonly StepLike[] }, rows: readonly RowLike[]): string[] {
-  const deps = stepDeps(def);
-  const st = statusByKey(rows);
-  const status = (k: string): StepStatus => st.get(k) ?? "pending";
-  const blocked = new Set<string>();
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const s of def.steps) {
-      if (blocked.has(s.key) || !PENDING.includes(status(s.key))) continue;
-      if ([...deps.get(s.key)!].some((d) => DEAD.includes(status(d)) || blocked.has(d))) {
-        blocked.add(s.key);
-        grew = true;
-      }
-    }
-  }
-  return def.steps.filter((s) => blocked.has(s.key)).map((s) => s.key);
 }

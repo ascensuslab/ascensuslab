@@ -3,9 +3,9 @@
 // "there's a script that is also working with the Gemini prompt") — offline, free, pure: the four system workflows
 // (src/lib/workflows/builtins/*.ts + their scripts, through src/lib/workflows/builtins.ts) as the engine will run them.
 //   X  the scripts STANDALONE (needs no registry): the bundle (scripts.generated.ts) in sync with the .js sources, each
-//      one function that compiles, none naming a global the sandbox does not give; then each script run in the
-//      sandbox (S1's runScript when src/lib/workflows/sandbox.ts is there, else this file's own node:vm runner with
-//      the same globals — the output says which) against the ORIGINAL function on real data: `prompt` vs compose() +
+//      one function that compiles, none naming a global the language does not give (no clock, no timers, no network);
+//      then each script's bundled code run in this file's own node:vm runner (those globals shadowed) against the
+//      ORIGINAL function on real data: `prompt` vs compose() +
 //      the golden files on every wan-golden case (byte for byte, the prompt AND the uploads / refers) and its refusals
 //      (checkJob's words, the hand edit's); `settings` vs wanSettings() on a grid; `whoMessage` vs whoMessageParts()
 //      (+ V1's instructions line); `checkWho` + `merge` vs runAnalysis() (the transport stubbed: a clean answer, a
@@ -31,7 +31,7 @@
 //      key; the named differences only), the sample check, presetValuesFor's required inputs, the estimate
 //   npm run workflows:builtins-golden        exit 0 = all passed; otherwise the failures, exit 1
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import vm from "node:vm";
@@ -92,13 +92,13 @@ const KEYS: ScriptKey[] = [
     }
   });
   check("X each script compiles as ONE function expression `(inputs) => { … }` (new vm.Script)", bad.length === 0, bad);
-  // the sandbox gives the language only (the contract: no Date, no timers, no Promise, no fetch, no require, no process)
+  // a script is the language only (the contract: no Date, no timers, no Promise, no fetch, no require, no process)
   const NOT_GIVEN = /\b(Date|Promise|setTimeout|setInterval|setImmediate|queueMicrotask|fetch|require|process|globalThis|structuredClone|Intl|Buffer|console|Reflect|Proxy|async|await|import|eval|Function)\b/;
   const named = KEYS.flatMap((k) => (NOT_GIVEN.test(SCRIPTS[k]) ? [`${k}: ${NOT_GIVEN.exec(SCRIPTS[k])![0]}`] : []));
-  check("X no script names a global the sandbox does not give (Date · Promise · timers · fetch · require · process · Intl · console …, async / await / import)", named.length === 0, named);
+  check("X no script names a global the language does not give (Date · Promise · timers · fetch · require · process · Intl · console …, async / await / import)", named.length === 0, named);
 }
 
-// the runner: S1's sandbox when it is there (the step's own), else this file's node:vm runner with the same globals
+// the runner: a node:vm context with the globals a script must not use shadowed
 type RunOut = { ok: true; outputs: Obj } | { ok: false; error: string };
 const SHADOW = [
   "Date", "Promise", "setTimeout", "setInterval", "setImmediate", "clearTimeout", "clearInterval", "queueMicrotask", "fetch",
@@ -115,26 +115,8 @@ function ownRun(code: string, inputs: Obj): RunOut {
     return { ok: false, error: `Script: ${e && typeof e === "object" && "message" in e ? String((e as Error).message) : String(e)}` };
   }
 }
-let run: (code: string, inputs: Obj) => RunOut = ownRun;
-let runner = "this golden's own node:vm runner (src/lib/workflows/sandbox.ts is not there yet)";
-const SANDBOX = join(ROOT, "src", "lib", "workflows", "sandbox.ts");
-if (existsSync(SANDBOX)) {
-  try {
-    const m = (await import(pathToFileURL(SANDBOX).href)) as Any;
-    if (typeof m.runScript === "function") {
-      run = (code, inputs) => {
-        const r = m.runScript({ code, inputs });
-        return r.ok ? { ok: true, outputs: r.outputs as Obj } : { ok: false, error: String(r.error) };
-      };
-      runner = "S1's runScript (src/lib/workflows/sandbox.ts) — the script node's own sandbox";
-    }
-  } catch (e) {
-    runner = `this golden's own runner (sandbox.ts did not load: ${e instanceof Error ? e.message : String(e)})`;
-  }
-}
-console.log(`\n── the scripts run in: ${runner}\n`);
-check(`X the runner: ${runner}`, true);
-/** a script's run → its outputs, or { error } with the words after S1's "Script: " prefix and its " (line N)" */
+const run: (code: string, inputs: Obj) => RunOut = ownRun;
+/** a script's run → its outputs, or { error } with the words after the "Script: " prefix and its " (line N)" */
 const sx = (key: ScriptKey, inputs: Obj): Any => {
   const r = run(SCRIPTS[key], inputs);
   return r.ok ? r.outputs : { error: r.error.replace(/^Script: /, "").replace(/ \(line \d+\)$/, "") };
@@ -1177,7 +1159,7 @@ for (const slug of T.BUILTIN_SLUGS) {
     e.steps.map((x: Any) => [x.key, x.usd, x.paidBy, x.text]));
 }
 
-// ── AR2 (2026-10-24): Image · Edit — the scripts in the script node's sandbox, the sheet per model, the estimate ──
+// ── AR2 (2026-10-24): Image · Edit — the scripts, the sheet per model, the estimate ──
 {
   const { EDIT_MODELS, EDIT_MODEL_FACTS } = await import("@/lib/imageEdit/models");
   const { EDIT_CROSS, EDIT_FIRST, EDIT_LINES, EDIT_NAMING, EDIT_SHEET, editPictureName } = await import("@/lib/imageEdit/sheet");

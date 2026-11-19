@@ -1,5 +1,14 @@
 # The MCP server — Realstagram as tools for a Claude agent (2026-10-02)
 
+> **2026-11-19 (recipes, stage 4b): 84 tools.** The graph runner is gone; every run is a recipe's run in its Trigger.dev
+> task. `run_workflow` / `run_preset` / `run_recipe` create the run and wake its task (no 40 s advance); a definition
+> given to `run_workflow` runs only when it is one step (a model or an llm call) — else "This workflow has no recipe.";
+> a server without `TRIGGER_SECRET_KEY` refuses with "Not run: the server cannot start runs right now (its worker is not
+> configured). Nothing was run or billed." `wait_for_run` waits (one look at the run's in-flight rows, then re-reads)
+> and never starts a step; `continue_run` wakes the task. A script step runs inside its recipe only (no sandbox; the
+> `SCRIPT_RULES` text says so). `list_recipes` has no `off` flag (`RECIPES_OFF` is gone). Text below on `advanceRun`,
+> `advanceDueRuns`, `paidStartMinLeftMs` or the sandbox describes code that is gone.
+>
 > **2026-11-19 (recipes, stage 4a): 84 tools.** `validate_workflow`, `save_workflow`, `delete_workflow`,
 > `restore_workflow`, `export_workflow` and `import_workflow` were removed with the workflow editor. Saved workflows no
 > longer run: `run_workflow` / `run_preset` with a saved id or slug answer "Saved workflows no longer run. Use a Studio mode

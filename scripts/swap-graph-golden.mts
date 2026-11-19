@@ -25,8 +25,17 @@ import { SWAP_LIMITS, SWAP_NO_FACE, SwapGraphError, buildSwapGraph, swapRefsOf, 
 import { SHEET_CROSS_LINES, SHEET_EXTRA_LINE, SHEET_NO_BODY_LINE, crossLineOf, moreTagsOf, sheetFor, standardRoles, type SheetItem, type SheetKind, type SheetPicture, type SheetRole } from "@/lib/swap/sheet";
 import { BFS_FULLBODY_TEMPLATE } from "@/lib/swap/bfsFullbodyTemplate";
 import { composeSystem } from "@/lib/swapPrompt";
-import { SCRIPTS } from "@/lib/workflows/builtins/scripts.generated";
-import { runScript } from "@/lib/workflows/sandbox";
+import message from "@/lib/workflows/builtins/scripts/image/message.js";
+
+/** the message script as the recipe runs it (src/lib/recipes/image.ts): its module, JSON in and out */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function runScript({ code, inputs }: { code: (i: any) => unknown; inputs: Record<string, unknown> }): { ok: true; outputs: unknown } | { ok: false; error: string } {
+  try {
+    return { ok: true, outputs: JSON.parse(JSON.stringify(code(JSON.parse(JSON.stringify(inputs))))) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
 
 const FIX = fileURLToPath(new URL("./fixtures/swap-graph/", import.meta.url));
 const SP_FIX = fileURLToPath(new URL("./fixtures/swap-prompt/", import.meta.url));
@@ -281,7 +290,7 @@ check(`S every set (${sheets} sets: slots × clothing × extras × her extras ×
 // the workflow's message script: the same sheet, the same pictures, the same "Images, in order" line and the extras for
 // the gpu step on every set
 {
-  const code = SCRIPTS["image/message"];
+  const code = message;
   const u = (n: string) => `https://storage.realstagram.ai/characters/u/c/refs/${n}`;
   let scriptFails = 0;
   for (const { items } of SETS) {

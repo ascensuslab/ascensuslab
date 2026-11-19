@@ -1,40 +1,52 @@
-// Workflows worker golden — slice E5 (docs/HAIRLINE_PLAN.md; docs/WORKER.md; src/lib/workflows/worker.ts, stuck.ts, the
-// hooks in runner.ts / settleHook.ts / tick.ts / store.ts). Offline, free, NO network (every fetch fails the test), no
-// Trigger.dev (a FAKE `tasks.trigger` records every call), no real database (the runner golden's in-memory fake), no
-// money (fake nodes t.*).
-//   A  wakeRun: tick mode is a no-op (no switch, the switch without the key, the key without the switch); trigger mode →
-//      one call per wake: the task id, the payload, `${runId}:${minute}` (one key per wake minute, a past time = now's),
-//      TTL 1h, concurrencyKey = the user, delay only for a later time; a failed trigger → ok: false, never a throw;
-//      inside the run's own task → "self" (no call), another run's wake from inside it → a call, trigger mode with no env
-//   B  the task's loop (runWorker, fake service / clock / wait): settled → one advance, no wait; a provider at work →
-//      one wait AT next_wake_at, then settled; the lease held → the 15 s wait; nothing moved → 15 s (never spins); no
-//      wake time → 60 s; the cap (passes, the task's life); superseded by a newer task; the claim (params.workerTask);
-//      not the user's / gone; an advance that throws → 30 s, the fifth in a row fails the task; paused → returns
-//   C  the stuck query: past due by > 10 min, no live lease, live, oldest first; userId / runId; a queued child never
-//   D  the hooks in trigger mode on the REAL runner: the release wakes a run whose paid step runs (at its next_wake_at,
-//      delayed); an instant chain that finishes wakes nothing; a batch parent admits its children as RUNNING + one wake
-//      each (none advanced inline) and wakes itself at its heartbeat; a failed child wake → that child advanced inline;
-//      the settle hook wakes the run and advances nothing inline (tick mode: it advances as before); inside the run's
-//      own task the settle hook is "self"; pokeRun wakes; createRun stamps params.worker (trigger mode only) and the
-//      run view says the worker; the tick in trigger mode: a due-but-not-stuck run untouched, a stuck one woken (no
-//      advance), a stuck one whose wake fails → advanced inline; in tick mode the tick advances as before; both modes:
-//      the sweep (no user, no run) runs E2's trending copy jobs' net once, bounded
+// Workflows worker golden (docs/WORKER.md, docs/RECIPES.md; src/lib/workflows/worker.ts, stuck.ts, tick.ts, cancel.ts,
+// settleHook.ts, store.ts createRun; src/lib/recipes/runtime.ts runTask). Offline, free, NO network (every fetch fails
+// the test), no Trigger.dev (a FAKE `tasks.trigger` records every call), no real database (an in-memory fake), no money
+// (fake nodes t.*).
+//   A  wakeRun: one call per wake — the task id, the payload, `${runId}:${minute}` (one key per wake minute, a past
+//      time = now's), TTL 1h, concurrencyKey = the user, delay only for a later time; a failed trigger → ok: false,
+//      never a throw; inside the run's own task → "self" (no call), another run's wake from inside it → a call;
+//      workerReady (the key, or inside a task)
+//   B  the task (runTask): createRun stamps params.recipe, the `one` recipe runs a one-step run — claimed
+//      (params.worker / workerTask), its paid step started, polled, settled, the run done with its outputs; a newer
+//      task owns it → superseded; another user's / a missing run → gone; a batch item not admitted → ended
+//   C  the old engine: a run with no params.recipe — runTask ends it (cancelled, WORKFLOW_WORDS.oldEngine, finished_at,
+//      no wake), its open steps with nothing sent cancelled, a step whose job is out left to settle; a batch of the old
+//      engine with its items; a batch whose items carry a recipe is NOT one; continueRun refuses a paused one;
+//      the tick ends the live ones and leaves the recipe runs
+//   D  the stuck query (past due by > 10 min, live, oldest first; userId / runId; a queued child never) and the tick:
+//      a stuck run woken (never moved here), one not stuck left alone, the trending copy jobs on the sweep only
+//   E  createRun: a built-in at its recipe's version → its recipe; an unsaved one-step definition → `one`; a saved
+//      workflow, a stale built-in version, an unsaved multi-step definition → refused (WORKFLOW_WORDS.noRecipe),
+//      nothing written; a batch's items inherit the stamp; no worker stamp until a task claims it
+//   F  the settle hook: outside the task it settles the step and wakes the run (now, no delay); inside the run's own
+//      task → "self", no call; a run that is not live gets its totals; pokeRun moves next_wake_at and wakes
+//   G  the children map (store side): items' labels + the keys they gave → the children's params; runView's label
+//      and inputs (an older child: the values that differ from the shared ones); readChildLinks → each item's jobs;
+//      readJobBriefs → status, the first output, a video's still, the error, the references
+//   H  the built-ins' retry specs: every llm and paid step retries once on transient (the Carousel's edits: declined +
+//      transient; Seedance's submit never), no other step retries
 //   npx tsx scripts/workflows-worker-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { NodeDef, NodeRegistry, NodeStartResult, SettledRow, WorkflowDefinition, WorkflowRunRow } from "@/lib/workflows/types";
 
+const fetched: string[] = [];
 globalThis.fetch = (async (input: RequestInfo | URL) => {
+  fetched.push(String(input));
   throw new Error(`unstubbed fetch: ${String(input)}`);
 }) as typeof fetch;
-delete process.env.WORKFLOWS_WORKER;
 delete process.env.TRIGGER_SECRET_KEY;
+delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
 
 const worker = await import("@/lib/workflows/worker");
-const runner = await import("@/lib/workflows/runner");
+const rows = await import("@/lib/workflows/rows");
 const { stuckRuns, STUCK_AFTER_MS } = await import("@/lib/workflows/stuck");
-const { advanceDueRuns } = await import("@/lib/workflows/tick");
+const { tickRuns } = await import("@/lib/workflows/tick");
 const { onGenerationSettled } = await import("@/lib/workflows/settleHook");
-const { createRun, runView } = await import("@/lib/workflows/store");
+const { continueRun, isOldEngineRun } = await import("@/lib/workflows/cancel");
+const store = await import("@/lib/workflows/store");
+const { runTask } = await import("@/lib/recipes/runtime");
+const { WORKFLOW_WORDS } = await import("@/lib/workflows/types");
+const { BUILTINS } = await import("@/lib/workflows/builtins");
 
 type Obj = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -54,7 +66,7 @@ function check(name: string, ok: boolean, detail: unknown = ""): void {
 const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const clone = <T,>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
 
-// ── the fake database (scripts/workflows-runner-golden.mts's, trimmed to what these paths send) ────────────────────
+// ── the fake database (the paths these calls send: conditional updates, JSON paths, projections, upserts) ──────────
 function colOf(r: Row, col: string): Any {
   const parts = col.split(/->>?/).map((s) => s.trim());
   let v: Any = r[parts[0]];
@@ -84,6 +96,7 @@ function cond(expr: string): (r: Row) => boolean {
   const val = raw.length > 1 && raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw;
   if (op === "is") return (r) => (val === "null" ? colOf(r, col) === null : String(colOf(r, col)) === val);
   if (op === "lt") return (r) => colOf(r, col) !== null && colOf(r, col) < val;
+  if (op === "not" && val === "is.null") return (r) => colOf(r, col) !== null;
   throw new Error(`fake db: or() operator ${op}`);
 }
 const DEFAULTS: Record<string, Row> = {
@@ -130,6 +143,8 @@ class FakeQuery implements PromiseLike<{ data: Any; error: Any }> {
   insert(rows: Any) { this.op = "insert"; this.payload = rows; return this; }
   upsert(rows: Any) { this.op = "upsert"; this.payload = rows; return this; }
   update(patch: Any) { this.op = "update"; this.payload = patch; return this; }
+  delete() { this.op = "delete"; return this; }
+  single() { this.want = "single"; return this; }
   then<A = { data: Any; error: Any }, B = never>(
     ok?: ((v: { data: Any; error: Any }) => A | PromiseLike<A>) | null,
     no?: ((e: unknown) => B | PromiseLike<B>) | null,
@@ -151,6 +166,10 @@ class FakeQuery implements PromiseLike<{ data: Any; error: Any }> {
       return this.returning ? this.shape(fresh) : { data: null, error: null };
     }
     const hit = t.filter((r) => this.filters.every((f) => f(r)));
+    if (this.op === "delete") {
+      this.db.tables[this.table] = t.filter((r) => !hit.includes(r));
+      return this.returning ? this.shape(hit) : { data: null, error: null };
+    }
     if (this.op === "update") {
       for (const r of hit) Object.assign(r, clone(this.payload));
       return this.returning ? this.shape(hit) : { data: null, error: null };
@@ -168,6 +187,7 @@ class FakeQuery implements PromiseLike<{ data: Any; error: Any }> {
 }
 const admin = (db: FakeDb) => db as unknown as SupabaseClient;
 
+
 // ── the clock, the fake trigger, the fake nodes ──────────────────────────────────────────────────────────────
 const T0 = Date.parse("2026-10-12T10:00:30.000Z");
 const clock = { t: T0 };
@@ -176,11 +196,11 @@ const MIN = Math.floor(T0 / 60_000);
 const UID = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
 const RUN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const VID = `https://storage.realstagram.ai/generations/${UID}/x/output_0.mp4`;
 
 type Call = { taskId: string; payload: Obj; options: Any };
 const calls: Call[] = [];
 let failTrigger: ((p: Obj) => boolean) | null = null;
-const TRIGGER = { WORKFLOWS_WORKER: "trigger", TRIGGER_SECRET_KEY: "tr_fake" };
 function workerEnv(env: Record<string, string | undefined>): void {
   worker.setWorkerDeps({
     env,
@@ -218,58 +238,105 @@ const NODES: NodeDef[] = [
       if (error) return { ok: false, status: 500, error: "The job could not be saved." };
       return { ok: true, generationId: id };
     },
-    onSettle: async (rows: SettledRow[]) => (rows[0].status === "completed" ? { ok: true as const, outputs: { video: "v" } } : { ok: false as const, error: "failed" }),
+    onSettle: async (r: SettledRow[]) => (r[0].status === "completed" ? { ok: true as const, outputs: { video: r[0].image_urls?.[0] ?? "v" } } : { ok: false as const, error: "failed" }),
   }),
 ];
 const REGISTRY: NodeRegistry = Object.fromEntries(NODES.map((n) => [n.kind, n]));
-let leaseN = 0;
-runner.setRunnerDefaults({ registry: REGISTRY, now: () => clock.t, token: () => `lease-${++leaseN}` });
+rows.setRunnerDefaults({ registry: REGISTRY, now: () => clock.t, ownerIds: async (_a, id) => [id] });
 
-const DEF_PAID: WorkflowDefinition = {
+/** an unsaved one-step definition (the `one` recipe's): one step keyed "run" */
+const ONE_PAID: WorkflowDefinition = {
   name: "One paid step", version: 1, inputs: [{ key: "text", type: "text" }],
-  steps: [{ key: "a", kind: "t.paid", timeoutS: 600, with: { text: "$inputs.text" } }],
-  outputs: [{ key: "video", from: "$steps.a.outputs.video" }],
+  steps: [{ key: "run", kind: "t.paid", timeoutS: 600, with: { text: "$inputs.text" } }],
+  outputs: [{ key: "video", from: "$steps.run.outputs.video" }],
 } as unknown as WorkflowDefinition;
-const DEF_CHAIN: WorkflowDefinition = {
+const ONE_ECHO: WorkflowDefinition = {
+  name: "One echo", version: 1, inputs: [{ key: "text", type: "text" }],
+  steps: [{ key: "run", kind: "t.echo", with: { text: "$inputs.text" } }],
+  outputs: [{ key: "out", from: "$steps.run.outputs.text" }],
+} as unknown as WorkflowDefinition;
+const CHAIN: WorkflowDefinition = {
   name: "Chain", version: 1, inputs: [{ key: "text", type: "text" }],
   steps: [{ key: "a", kind: "t.echo", with: { text: "$inputs.text" } }, { key: "b", kind: "t.echo", with: { text: "$steps.a.outputs.text" } }],
   outputs: [{ key: "out", from: "$steps.b.outputs.text" }],
 } as unknown as WorkflowDefinition;
-async function mkRun(db: FakeDb, def: WorkflowDefinition, o: { items?: Obj[]; concurrency?: number; userId?: string } = {}): Promise<WorkflowRunRow> {
-  return createRun(admin(db), {
+const EST = { usd: 0, llmUsd: 0, paidUsd: 0, estimated: false, items: 1, steps: [], text: "" };
+
+type Wf = { id: string | null; slug: string | null; name: string; version: number; definition: WorkflowDefinition };
+const unsaved = (def: WorkflowDefinition): Wf => ({ id: null, slug: null, name: def.name, version: def.version, definition: def });
+async function mkRun(db: FakeDb, wf: Wf, o: { items?: Obj[]; itemMeta?: Any; concurrency?: number; userId?: string; inputs?: Obj; stopAfter?: string } = {}): Promise<WorkflowRunRow> {
+  return store.createRun(admin(db), {
     userId: o.userId ?? UID,
-    workflow: { id: null, slug: "golden", name: def.name, version: 1, definition: def },
-    inputs: { text: "hi" },
+    workflow: wf,
+    inputs: o.inputs ?? { text: "hi" },
     items: o.items ?? null,
+    ...(o.itemMeta ? { itemMeta: o.itemMeta } : {}),
     concurrency: o.concurrency ?? null,
     characterId: null,
     params: { source: "golden" },
-    stopAfter: null,
-    estimate: { usd: 0, llmUsd: 0, paidUsd: 0, estimated: false, items: 1, steps: [], text: "" },
+    stopAfter: o.stopAfter ?? null,
+    estimate: EST,
     now: () => clock.t,
   });
 }
+/** a run row as the old engine left it: no params.recipe */
+function oldRun(db: FakeDb, id: string, over: Row = {}): Row {
+  const r: Row = {
+    id, user_id: UID, workflow_id: null, workflow_slug: "golden", workflow_version: 1, definition: CHAIN, preset_id: null, concurrency: 1,
+    status: "running", inputs: { text: "hi" }, items: null, outputs: null, error: null, params: { source: "golden" }, stop_after: null,
+    cost: { estimatedUsd: 0, llmUsd: 0, paidUsd: 0 }, counts: {}, parent_run_id: null, item_index: null, lease_until: null, lease_token: null,
+    lease_by: null, next_wake_at: iso(T0 - 60_000), created_at: iso(T0 - 3600_000), started_at: iso(T0 - 3600_000), finished_at: null,
+    updated_at: iso(T0 - 60_000), ...over,
+  };
+  db.tables.workflow_runs.push(r);
+  return r;
+}
+function oldStep(db: FakeDb, runId: string, key: string, status: string, over: Row = {}): Row {
+  const s: Row = {
+    ...clone(DEFAULTS.workflow_steps), id: `${runId}:${key}`, run_id: runId, user_id: UID, key, kind: "t.echo", map_index: null, status, attempt: status === "pending" ? 0 : 1,
+    created_at: iso(T0 - 3600_000), updated_at: iso(T0 - 3600_000), ...over,
+  };
+  db.tables.workflow_steps.push(s);
+  return s;
+}
 const runRow = (db: FakeDb, id: string) => db.tables.workflow_runs.find((r) => r.id === id)!;
+const stepsOf = (db: FakeDb, id: string) => db.tables.workflow_steps.filter((s) => s.run_id === id);
+/** the task's fakes: a wait that moves the clock, a poll that settles the run's rows as the provider would */
+function taskDeps(db: FakeDb, taskId: string, o: { settle?: "completed" | "failed" } = {}) {
+  const waits: number[] = [];
+  return {
+    waits,
+    deps: {
+      admin: admin(db),
+      taskId,
+      now: () => clock.t,
+      wait: async (ms: number) => {
+        waits.push(ms);
+        clock.t += ms;
+      },
+      poll: async () => {
+        for (const g of db.tables.generations) {
+          if (g.status !== "processing") continue;
+          g.status = o.settle ?? "completed";
+          if (g.status === "completed") g.image_urls = [VID];
+          else g.error = "The model could not render it.";
+        }
+      },
+    },
+  };
+}
 const reset = () => {
   calls.length = 0;
   started.length = 0;
   failTrigger = null;
   clock.t = T0;
 };
+const KEY = { TRIGGER_SECRET_KEY: "tr_fake" };
 
 // ═══ A — wakeRun ═══════════════════════════════════════════════════════════════════════════════════════════════
 section = "A";
 reset();
-workerEnv({});
-check("no switch → tick mode, no call", worker.workerMode() === "tick" && eq(await worker.wakeRun(RUN, UID), { mode: "tick" }) && calls.length === 0);
-workerEnv({ WORKFLOWS_WORKER: "trigger" });
-check("the switch without TRIGGER_SECRET_KEY → tick (dev without the worker)", worker.workerMode() === "tick" && eq(await worker.wakeRun(RUN, UID), { mode: "tick" }) && calls.length === 0);
-workerEnv({ TRIGGER_SECRET_KEY: "tr_fake" });
-check("the key without the switch → tick", worker.workerMode() === "tick" && calls.length === 0);
-workerEnv({ WORKFLOWS_WORKER: "tick", TRIGGER_SECRET_KEY: "tr_fake" });
-check("WORKFLOWS_WORKER=tick → tick", worker.workerMode() === "tick");
-workerEnv(TRIGGER);
-check("both → trigger mode", worker.workerMode() === "trigger");
+workerEnv(KEY);
 let w = await worker.wakeRun(RUN, UID);
 const c0 = calls[0];
 check("one call, the task id and the payload", calls.length === 1 && c0.taskId === "workflow-run" && eq(c0.payload, { runId: RUN, userId: UID }), calls);
@@ -297,334 +364,359 @@ try {
   threw = true;
 }
 check("a failed trigger → ok: false with words, never a throw", !threw && w.mode === "trigger" && w.ok === false && /down/.test(w.error), w);
-check("wakeTaken: ok / self yes, tick / failed no", worker.wakeTaken({ mode: "self" }) && worker.wakeTaken({ mode: "trigger", ok: true, key: "k", id: "i" }) && !worker.wakeTaken({ mode: "tick" }) && !worker.wakeTaken(w));
+check("wakeTaken: ok / self yes, failed no", worker.wakeTaken({ mode: "self" }) && worker.wakeTaken({ mode: "trigger", ok: true, key: "k", id: "i" }) && !worker.wakeTaken(w));
 failTrigger = null;
 calls.length = 0;
 const inside = await worker.runAsWorker(RUN, async () => ({ self: await worker.wakeRun(RUN, UID), other: await worker.wakeRun(OTHER, UID), id: worker.workerRunId() }));
 check("inside the run's own task → self, no call", inside.self.mode === "self" && calls.filter((c) => c.payload.runId === RUN).length === 0, inside);
 check("inside it, another run's wake → a call (a child, the parent)", inside.other.mode === "trigger" && calls.length === 1 && calls[0].payload.runId === OTHER);
 check("workerRunId inside / outside", inside.id === RUN && worker.workerRunId() === null);
+check("workerReady: the key set → yes", worker.workerReady());
 workerEnv({});
-const insideNoEnv = await worker.runAsWorker(RUN, async () => worker.workerMode());
-check("inside the task the engine is in trigger mode with no env of its own", insideNoEnv === "trigger" && worker.workerMode() === "tick");
+check("workerReady: no key → no; inside a task → yes (the platform gives the key)", !worker.workerReady() && (await worker.runAsWorker(RUN, async () => worker.workerReady())));
+workerEnv({ TRIGGER_SECRET_KEY: "  " });
+check("workerReady: a blank key → no", !worker.workerReady());
+check("WORKER_NOT_READY names the setting and says nothing ran", /TRIGGER_SECRET_KEY/.test(worker.WORKER_NOT_READY) && /Nothing was run/.test(worker.WORKER_NOT_READY));
 
-// ═══ B — the task's loop ═══════════════════════════════════════════════════════════════════════════════════════
+// ═══ B — the task: a recipe's run ═════════════════════════════════════════════════════════════════════════════
 section = "B";
-type FakeRun = Partial<WorkflowRunRow> & { id: string };
-function loopRig(script: { service?: (n: number) => Partial<WorkflowRunRow> | "throw" | { leased: false } }, first: Partial<WorkflowRunRow> = {}) {
-  const db = { run: { id: RUN, user_id: UID, status: "running", params: {}, lease_until: null, next_wake_at: null, ...first } as FakeRun };
-  const waits: number[] = [];
-  const logs: Any[] = [];
-  const claims: Obj[] = [];
-  let n = 0;
-  const fakeAdmin = {
-    from: () => ({
-      update: (patch: Obj) => ({
-        eq: async () => {
-          claims.push(clone(patch));
-          db.run = { ...db.run, ...(patch as Partial<WorkflowRunRow>) };
-          return { error: null };
-        },
-      }),
-    }),
-  } as unknown as SupabaseClient;
-  const deps: Parameters<typeof worker.runWorker>[1] = {
-    admin: fakeAdmin,
-    taskId: "run_task_1",
-    waitUntil: async (date) => {
-      waits.push(date.getTime() - clock.t);
-      clock.t = Math.max(clock.t, date.getTime());
-    },
-    service: async () => {
-      n++;
-      const s = script.service?.(n) ?? { status: "done" };
-      if (s === "throw") throw new Error("boom");
-      if ("leased" in s) return { leased: false, started: 0, settled: 0 };
-      db.run = { ...db.run, ...s };
-      clock.t += 1_000;
-      return { leased: true, started: s.status === "running" && s.next_wake_at === undefined ? 0 : 1, settled: 0 };
-    },
-    readRun: async () => clone(db.run) as WorkflowRunRow,
-    log: (l) => logs.push(l),
-    now: () => clock.t,
-  };
-  return { db, waits, logs, claims, deps, calls: () => n };
+reset();
+workerEnv(KEY);
+{
+  const db = new FakeDb();
+  const run = await mkRun(db, unsaved(ONE_PAID));
+  check("createRun stamps the recipe (an unsaved one-step run → one); no worker stamp yet", runRow(db, run.id).params.recipe === "one" && runRow(db, run.id).params.worker === undefined, runRow(db, run.id).params);
+  const t = taskDeps(db, "task_1");
+  const out = await runTask(run.id, UID, t.deps);
+  const row = runRow(db, run.id);
+  const step = stepsOf(db, run.id)[0];
+  check("runTask → { recipe: one, outcome: done }", eq(out, { recipe: "one", outcome: "done" }), out);
+  check("the task claimed it (params.worker trigger, params.workerTask its id)", row.params.worker === "trigger" && row.params.workerTask === "task_1" && typeof row.params.workerSince === "string", row.params);
+  check("its paid step started once, linked, settled done with the job's output", eq(started, [`paid:${run.id}`]) && step.status === "done" && step.generation_id === db.tables.generations[0].id && step.outputs?.video === VID, step);
+  check("the run done: outputs read from the step, counts, finished_at, no wake time", row.status === "done" && row.outputs?.video === VID && row.counts.done === 1 && !!row.finished_at && row.next_wake_at === null, row);
+  check("the job's row carries the stamp (run, step)", db.tables.generations[0].params.workflow?.runId === run.id && db.tables.generations[0].params.workflow?.key === "run", db.tables.generations[0].params);
+  check("the waits went through the task's wait (checkpointed), and nothing was woken (the task is on it)", t.waits.length >= 1 && calls.length === 0, { waits: t.waits, calls });
+  check("runView says worker: trigger", store.runView(rows.normRun(row), [], undefined).worker === "trigger");
+  const again = await runTask(run.id, UID, taskDeps(db, "task_2").deps);
+  check("a task woken for a finished run ends at once", eq(again, { recipe: "one", outcome: "ended" }) && started.length === 1, again);
 }
-reset();
-let rig = loopRig({ service: () => ({ status: "done" }) }, { next_wake_at: iso(T0) });
-let sum = await worker.runWorker({ runId: RUN, userId: UID }, rig.deps);
-check("settled → returns done after one advance, no wait", sum.outcome === "done" && sum.advances === 1 && rig.waits.length === 0, sum);
-check("the claim: params.worker trigger + workerTask = the task's id", rig.claims.length === 1 && (rig.claims[0].params as Obj).worker === "trigger" && (rig.claims[0].params as Obj).workerTask === "run_task_1", rig.claims);
-const advLine = rig.logs.find((l) => "pass" in l);
-check("one log line per advance (runId, started / settled, status, the budget used)", !!advLine && advLine.runId === RUN && advLine.status === "done" && advLine.usedMs === 1_000 && "started" in advLine && "settled" in advLine, advLine);
-
-reset();
-const wakeAt = T0 + 60_000 + 1_000;
-rig = loopRig({ service: (n) => (n === 1 ? { status: "running", next_wake_at: iso(wakeAt) } : { status: "done" }) }, { next_wake_at: iso(T0) });
-sum = await worker.runWorker({ runId: RUN, userId: UID }, rig.deps);
-check("a provider at work → ONE wait, until next_wake_at exactly, then settled", sum.outcome === "done" && sum.advances === 2 && rig.waits.length === 1 && rig.waits[0] === wakeAt - (T0 + 1_000), { sum, waits: rig.waits });
-
-reset();
-rig = loopRig({ service: () => ({ status: "done" }) }, { lease_until: iso(T0 + 40_000), next_wake_at: iso(T0) });
-let leaseReads = 0;
-const baseRead = rig.deps.readRun;
-rig.deps.readRun = async (a, id) => {
-  const r = await baseRead(a, id);
-  if (r && ++leaseReads > 3) r.lease_until = null; // the other caller let go
-  return r;
-};
-sum = await worker.runWorker({ runId: RUN, userId: UID }, rig.deps);
-check("the lease held by another caller → 15 s waits, then the advance", sum.outcome === "done" && rig.waits.length >= 1 && rig.waits.every((x) => x === 15_000) && sum.advances === 1, { sum, waits: rig.waits });
-
-reset();
-rig = loopRig({ service: (n) => (n === 1 ? { leased: false } : { status: "done" }) }, { next_wake_at: iso(T0) });
-sum = await worker.runWorker({ runId: RUN, userId: UID }, rig.deps);
-check("advanceRun answered not leased → the 15 s wait, then again", sum.outcome === "done" && rig.waits[0] === 15_000, { sum, waits: rig.waits });
-
-reset();
-rig = loopRig({ service: (n) => (n < 3 ? { status: "running", next_wake_at: iso(clock.t) } : { status: "done" }) }, { next_wake_at: iso(T0) });
-let spins = 0;
-rig.deps.service = async () => {
-  spins++;
-  rig.db.run = { ...rig.db.run, status: spins >= 3 ? "done" : "running", next_wake_at: iso(clock.t) };
-  return { leased: true, started: 0, settled: 0 };
-};
-sum = await worker.runWorker({ runId: RUN, userId: UID }, rig.deps);
-check("due again with nothing moved → a 15 s wait each time (never spins)", sum.outcome === "done" && rig.waits.length === 2 && rig.waits.every((x) => x === 15_000), { sum, waits: rig.waits });
-
-reset();
-rig = loopRig({}, { next_wake_at: iso(T0) });
-let idle = 0;
-rig.deps.service = async () => {
-  idle++;
-  rig.db.run = { ...rig.db.run, status: idle >= 2 ? "done" : "running", next_wake_at: null };
-  return { leased: true, started: 0, settled: 0 };
-};
-sum = await worker.runWorker({ runId: RUN, userId: UID }, rig.deps);
-check("live with no wake time and nothing moved → 60 s (next_wake_at ?? now + 60 s)", sum.outcome === "done" && eq(rig.waits, [60_000]), { sum, waits: rig.waits });
-
-reset();
-rig = loopRig({}, { next_wake_at: iso(T0) });
-rig.deps.service = async () => {
-  rig.db.run = { ...rig.db.run, status: "running", next_wake_at: iso(clock.t + 60_000) };
-  return { leased: true, started: 1, settled: 0 };
-};
-sum = await worker.runWorker({ runId: RUN, userId: UID }, rig.deps);
-check("the cap: the task's life (6 h) → capped, never an endless loop", sum.outcome === "capped" && clock.t - T0 >= worker.MAX_TASK_MS && sum.waits > 0, sum);
-
-reset();
-rig = loopRig({}, { next_wake_at: iso(T0) });
-rig.deps.service = async () => {
-  rig.db.run = { ...rig.db.run, status: "running", next_wake_at: iso(clock.t) };
-  return { leased: true, started: 1, settled: 0 }; // moved every time, always due again
-};
-sum = await worker.runWorker({ runId: RUN, userId: UID }, rig.deps);
-check("the cap: MAX_PASSES passes → capped", sum.outcome === "capped" && sum.advances === worker.MAX_PASSES, { advances: sum.advances });
-
-reset();
-rig = loopRig({ service: () => ({ status: "running", next_wake_at: iso(clock.t + 30_000) }) }, { next_wake_at: iso(T0) });
-const wait0 = rig.deps.waitUntil;
-rig.deps.waitUntil = async (d) => {
-  rig.db.run = { ...rig.db.run, params: { worker: "trigger", workerTask: "run_task_2" } } as FakeRun; // a newer task took it
-  await wait0(d);
-};
-sum = await worker.runWorker({ runId: RUN, userId: UID }, rig.deps);
-check("a newer task took the run → this one exits (superseded), one loop per run", sum.outcome === "superseded" && sum.advances === 1, sum);
-
-reset();
-rig = loopRig({ service: () => ({ status: "done" }) }, { user_id: OTHER });
-sum = await worker.runWorker({ runId: RUN, userId: UID }, rig.deps);
-check("not the payload's user → gone, nothing advanced, no claim", sum.outcome === "gone" && rig.calls() === 0 && rig.claims.length === 0, sum);
-rig = loopRig({});
-rig.deps.readRun = async () => null;
-sum = await worker.runWorker({ runId: RUN, userId: UID }, rig.deps);
-check("the run is gone → gone", sum.outcome === "gone", sum);
-rig = loopRig({}, { status: "paused" });
-sum = await worker.runWorker({ runId: RUN, userId: UID }, rig.deps);
-check("already paused / finished → returns at once, no claim", sum.outcome === "paused" && rig.claims.length === 0 && rig.calls() === 0, sum);
-rig = loopRig({ service: () => ({ status: "paused" }) }, { next_wake_at: iso(T0) });
-sum = await worker.runWorker({ runId: RUN, userId: UID }, rig.deps);
-check("paused by its stop_after → returns paused (continue wakes a new task)", sum.outcome === "paused", sum);
-
-reset();
-rig = loopRig({ service: (n) => (n < 3 ? "throw" : { status: "done" }) }, { next_wake_at: iso(T0) });
-sum = await worker.runWorker({ runId: RUN, userId: UID }, rig.deps);
-check("an advance that throws → 30 s, then again", sum.outcome === "done" && eq(rig.waits, [30_000, 30_000]), { sum, waits: rig.waits });
-reset();
-rig = loopRig({ service: () => "throw" }, { next_wake_at: iso(T0) });
-threw = false;
-try {
-  await worker.runWorker({ runId: RUN, userId: UID }, rig.deps);
-} catch (e) {
-  threw = /5 times/.test(String(e));
-}
-check("five throws in a row → the task fails (Trigger.dev's retries, then the tick's stuck query)", threw && rig.calls() === 5);
-
-// ═══ C — the stuck query ═══════════════════════════════════════════════════════════════════════════════════════
-section = "C";
 reset();
 {
   const db = new FakeDb();
-  const base = { user_id: UID, status: "running", lease_until: null, items: null, params: {}, cost: {}, counts: {}, inputs: {} };
+  const run = await mkRun(db, unsaved(ONE_PAID));
+  // a newer task claims the run while this one waits on the provider: this one stops at its next look
+  const t = taskDeps(db, "task_old");
+  const out = await runTask(run.id, UID, { ...t.deps, wait: async (ms: number) => {
+    clock.t += ms;
+    runRow(db, run.id).params = { ...runRow(db, run.id).params, workerTask: "task_newer" };
+  } });
+  check("a newer task owns the run → the older one stops (superseded), the run left to the newer", eq(out, { recipe: "one", outcome: "superseded" }) && runRow(db, run.id).status === "running", out);
+  const db2 = new FakeDb();
+  const r2 = await mkRun(db2, unsaved(ONE_ECHO));
+  check("another user's run → gone, nothing written", eq(await runTask(r2.id, OTHER, taskDeps(db2, "t").deps), { recipe: null, outcome: "gone" }) && runRow(db2, r2.id).status === "queued");
+  check("a missing run → gone", eq(await runTask(RUN, UID, taskDeps(db2, "t").deps), { recipe: null, outcome: "gone" }));
+  const parent = await mkRun(db2, unsaved(ONE_ECHO), { items: [{ text: "1" }, { text: "2" }] });
+  const kid = db2.tables.workflow_runs.find((r) => r.parent_run_id === parent.id)!;
+  const k = await runTask(kid.id, UID, taskDeps(db2, "t").deps);
+  check("a batch item its batch has not admitted (queued) → ended, nothing run", eq(k, { recipe: "one", outcome: "ended" }) && kid.status === "queued" && !stepsOf(db2, kid.id).length, k);
+}
+reset();
+{
+  const db = new FakeDb();
+  const run = await mkRun(db, unsaved(ONE_PAID));
+  const out = await runTask(run.id, UID, taskDeps(db, "task_1", { settle: "failed" }).deps);
+  const row = runRow(db, run.id);
+  check("a job that fails → the step failed, the run failed with the step's words", out.outcome === "failed" && row.status === "failed" && stepsOf(db, run.id)[0].status === "failed" && typeof row.error === "string" && !!row.error, { out, row: [row.status, row.error] });
+}
+
+// ═══ C — the old engine ═══════════════════════════════════════════════════════════════════════════════════════
+section = "C";
+reset();
+workerEnv(KEY);
+{
+  const db = new FakeDb();
+  const r = oldRun(db, "old-1");
+  oldStep(db, "old-1", "a", "done", { outputs: { text: "x" } });
+  oldStep(db, "old-1", "b", "running"); // claimed, nothing sent
+  oldStep(db, "old-1", "c", "running", { kind: "t.paid", generation_id: "gen-out" }); // a job out at the provider
+  oldStep(db, "old-1", "d", "pending");
+  check("isOldEngineRun: no params.recipe → yes", await isOldEngineRun(admin(db), rows.normRun(r)));
+  const out = await runTask("old-1", UID, taskDeps(db, "t").deps);
+  const row = runRow(db, "old-1");
+  const st = Object.fromEntries(stepsOf(db, "old-1").map((s) => [s.key, s.status]));
+  check("runTask on it → old-engine, nothing started", eq(out, { recipe: null, outcome: "old-engine" }) && started.length === 0, out);
+  check("the run cancelled with the words, finished_at, no wake time", row.status === "cancelled" && row.error === WORKFLOW_WORDS.oldEngine && row.error === "This run used the old engine, which is gone." && !!row.finished_at && row.next_wake_at === null, row);
+  check("its steps: done kept, the claimed and the pending ones cancelled, the one whose job is out left to settle", eq(st, { a: "done", b: "cancelled", c: "running", d: "cancelled" }), st);
+  check("the counts written again", row.counts.done === 1 && row.counts.running === 1, row.counts);
+  check("no task woken", calls.length === 0, calls);
+}
+reset();
+{
+  const db = new FakeDb();
+  oldRun(db, "old-batch", { items: [{ text: "1" }, { text: "2" }], counts: { items: 2 } });
+  oldRun(db, "old-k0", { parent_run_id: "old-batch", item_index: 0, status: "running" });
+  oldRun(db, "old-k1", { parent_run_id: "old-batch", item_index: 1, status: "queued", next_wake_at: null });
+  oldRun(db, "old-k2", { parent_run_id: "old-batch", item_index: 2, status: "done", finished_at: iso(T0 - 600_000) });
+  oldStep(db, "old-k0", "a", "pending");
+  const out = await runTask("old-batch", UID, taskDeps(db, "t").deps);
+  check("a batch of the old engine → old-engine: the batch and its live items cancelled, a finished item kept",
+    out.outcome === "old-engine" && ["old-batch", "old-k0", "old-k1"].every((id) => runRow(db, id).status === "cancelled" && runRow(db, id).error === WORKFLOW_WORDS.oldEngine) &&
+      runRow(db, "old-k2").status === "done" && stepsOf(db, "old-k0")[0].status === "cancelled",
+    db.tables.workflow_runs.map((x) => [x.id, x.status]));
+}
+reset();
+{
+  const db = new FakeDb();
+  // a batch parent made before every run had a recipe, whose items each carry one: a recipe batch
+  const parent = await mkRun(db, unsaved(ONE_ECHO), { items: [{ text: "1" }] });
+  const p = runRow(db, parent.id);
+  delete p.params.recipe;
+  check("a batch with no stamp of its own whose items carry a recipe is NOT the old engine", !(await isOldEngineRun(admin(db), rows.normRun(p))));
+  const t = await tickRuns(admin(db), { budgetMs: 10_000, runId: parent.id, deps: { copyJobs: async () => undefined, now: () => clock.t } });
+  check("… and the tick leaves it live", p.status === "queued" && t.ended === 0, { status: p.status, t });
+}
+reset();
+{
+  const db = new FakeDb();
+  oldRun(db, "old-paused", { status: "paused", stop_after: "a", next_wake_at: null });
+  const r = await continueRun(admin(db), UID, "old-paused");
+  check("continueRun refuses a paused run of the old engine (409, the same words), nothing changed, nothing woken",
+    eq(r, { ok: false, status: 409, error: WORKFLOW_WORDS.oldEngine }) && runRow(db, "old-paused").status === "paused" && calls.length === 0, r);
+  const fresh = await mkRun(db, unsaved(ONE_ECHO), { stopAfter: "run" });
+  runRow(db, fresh.id).status = "paused";
+  const ok = await continueRun(admin(db), UID, fresh.id, { now: () => clock.t });
+  check("… a paused recipe run continues: running, stop_after cleared, due now, its task woken", ok.ok && runRow(db, fresh.id).status === "running" && runRow(db, fresh.id).stop_after === null &&
+    runRow(db, fresh.id).next_wake_at === iso(T0) && calls.length === 1 && calls[0].payload.runId === fresh.id, { ok, calls });
+}
+reset();
+{
+  const db = new FakeDb();
+  oldRun(db, "old-live");
+  oldRun(db, "old-queued", { status: "queued" });
+  oldRun(db, "old-theirs", { user_id: OTHER });
+  const mine = await mkRun(db, unsaved(ONE_ECHO));
+  const swept = await tickRuns(admin(db), { budgetMs: 20_000, userId: UID, deps: { copyJobs: async () => undefined, now: () => clock.t } });
+  check("the tick (a user's) ends that user's live runs of the old engine, not another's",
+    runRow(db, "old-live").status === "cancelled" && runRow(db, "old-queued").status === "cancelled" && runRow(db, "old-theirs").status === "running" && swept.ended === 2, { swept, s: db.tables.workflow_runs.map((x) => [x.id, x.status]) });
+  check("… and leaves a recipe run alone (not woken: it is not stuck)", runRow(db, mine.id).status === "queued" && calls.length === 0, calls);
+  const all = await tickRuns(admin(db), { budgetMs: 20_000, deps: { copyJobs: async () => undefined, now: () => clock.t } });
+  check("the sweep ends the rest", runRow(db, "old-theirs").status === "cancelled" && all.ended === 1, all);
+}
+
+// ═══ D — the stuck query and the tick's wake ══════════════════════════════════════════════════════════════════
+section = "D";
+reset();
+workerEnv(KEY);
+{
+  const db = new FakeDb();
+  const base = { user_id: UID, status: "running", items: null, params: { recipe: "one" }, cost: {}, counts: {}, inputs: {} };
   db.tables.workflow_runs.push(
     { ...base, id: "r-old", next_wake_at: iso(T0 - 30 * 60_000) },
     { ...base, id: "r-stuck", next_wake_at: iso(T0 - 11 * 60_000) },
     { ...base, id: "r-recent", next_wake_at: iso(T0 - 5 * 60_000) },
     { ...base, id: "r-future", next_wake_at: iso(T0 + 60_000) },
-    { ...base, id: "r-leased", next_wake_at: iso(T0 - 30 * 60_000), lease_until: iso(T0 + 60_000) },
-    { ...base, id: "r-lease-gone", next_wake_at: iso(T0 - 30 * 60_000), lease_until: iso(T0 - 60_000) },
     { ...base, id: "r-done", status: "done", next_wake_at: iso(T0 - 30 * 60_000) },
     { ...base, id: "r-paused", status: "paused", next_wake_at: iso(T0 - 30 * 60_000) },
     { ...base, id: "r-queued-child", status: "queued", next_wake_at: null, parent_run_id: "r-old" },
     { ...base, id: "r-other", user_id: OTHER, next_wake_at: iso(T0 - 20 * 60_000) },
   );
   const got = (await stuckRuns(admin(db), { now: T0 })).map((r) => r.id);
-  check("past due by > 10 min, no live lease, live — oldest first", eq(got, ["r-old", "r-lease-gone", "r-other", "r-stuck"]), got);
-  check("5 min overdue / ahead / leased / finished / paused / a queued child → not stuck", !got.some((x) => ["r-recent", "r-future", "r-leased", "r-done", "r-paused", "r-queued-child"].includes(x)));
+  check("past due by > 10 min, live — oldest first", eq(got, ["r-old", "r-other", "r-stuck"]), got);
+  check("5 min overdue / ahead / finished / paused / a queued child → not stuck", !got.some((x) => ["r-recent", "r-future", "r-done", "r-paused", "r-queued-child"].includes(x)));
   check("STUCK_AFTER_MS = 10 min", STUCK_AFTER_MS === 600_000);
   const mine = (await stuckRuns(admin(db), { now: T0, userId: OTHER })).map((r) => r.id);
   const one = (await stuckRuns(admin(db), { now: T0, runId: "r-stuck" })).map((r) => r.id);
   check("userId / runId narrow it", eq(mine, ["r-other"]) && eq(one, ["r-stuck"]), { mine, one });
+
+  failTrigger = (p) => p.runId === "r-stuck";
+  const copies: number[] = [];
+  const copyJobs = async (_a: SupabaseClient, o: { budgetMs: number }) => void copies.push(o.budgetMs);
+  const out = await tickRuns(admin(db), { budgetMs: 290_000, deps: { copyJobs, now: () => clock.t } });
+  check("the tick wakes each stuck run's task (a failed wake is counted out, tried again next minute)", eq(calls.map((c) => c.payload.runId).sort(), ["r-old", "r-other", "r-stuck"]) && out.woken === 2 && out.runs === 3, { out, calls: calls.map((c) => c.payload.runId) });
+  check("… and moves none of them (no status change, no step)", ["r-old", "r-stuck", "r-other"].every((id) => runRow(db, id).status === "running") && db.tables.workflow_steps.length === 0);
+  check("the sweep runs the trending copy jobs' net once, bounded (60 s of 290)", eq(copies, [60_000]), copies);
+  await tickRuns(admin(db), { budgetMs: 20_000, userId: UID, deps: { copyJobs, now: () => clock.t } });
+  await tickRuns(admin(db), { budgetMs: 10_000, runId: "r-old", deps: { copyJobs, now: () => clock.t } });
+  check("… not on a user's look or one run's", copies.length === 1, copies);
+  await tickRuns(admin(db), { budgetMs: 200_000, deps: { copyJobs, now: () => clock.t } });
+  check("a smaller sweep gives the copy jobs a quarter of it", copies[1] === 50_000, copies);
 }
 
-// ═══ D — the hooks in trigger mode, on the real runner ════════════════════════════════════════════════════════
-section = "D";
+// ═══ E — createRun: every run is a recipe's ═══════════════════════════════════════════════════════════════════
+section = "E";
 reset();
-workerEnv(TRIGGER);
 {
   const db = new FakeDb();
-  const run = await mkRun(db, DEF_PAID);
-  check("createRun in trigger mode stamps params.worker = trigger", runRow(db, run.id).params.worker === "trigger", runRow(db, run.id).params);
-  const r = await runner.advanceRun(admin(db), run.id, { budgetMs: 120_000, source: "mcp" });
-  const row = runRow(db, run.id);
-  const wake = calls.filter((c) => c.payload.runId === run.id);
-  check("an outside advance starts the paid step and releases", r.started === 1 && row.status === "running" && row.lease_token === null, { r, row: row.status });
-  check("the release wakes the run's task once, at its next_wake_at (now + 60 s, delayed)", wake.length === 1 && wake[0].options.delay === row.next_wake_at && wake[0].options.idempotencyKey === `${run.id}:${Math.floor(Date.parse(row.next_wake_at) / 60_000)}`, { wake, next: row.next_wake_at });
-  const v = runView(runner.normRun(row), [], undefined);
-  check("the run view says worker: trigger", v.worker === "trigger", v.worker);
+  const video = BUILTINS.video;
+  const v = await mkRun(db, { id: null, slug: "builtin:video", name: video.name, version: video.version, definition: video }, { inputs: {} });
+  check("a built-in at its recipe's version → its recipe", runRow(db, v.id).params.recipe === "video", runRow(db, v.id).params);
+  const refused = async (wf: Wf): Promise<{ status: number; message: string } | null> => {
+    const n = db.tables.workflow_runs.length;
+    try {
+      await mkRun(db, wf);
+      return null;
+    } catch (e) {
+      return store.isWorkflowStoreError(e) && db.tables.workflow_runs.length === n ? { status: e.status, message: e.message } : { status: -1, message: String(e) };
+    }
+  };
+  const want = { status: 400, message: WORKFLOW_WORDS.noRecipe };
+  check("WORKFLOW_WORDS.noRecipe", WORKFLOW_WORDS.noRecipe === "This workflow has no recipe.");
+  check("a saved workflow → refused, nothing written", eq(await refused({ id: "33333333-3333-4333-8333-333333333333", slug: "mine", name: "Mine", version: 1, definition: ONE_ECHO }), want));
+  check("a built-in at another version → refused", eq(await refused({ id: null, slug: "builtin:video", name: video.name, version: video.version + 1, definition: video }), want));
+  check("an unsaved definition of two steps → refused", eq(await refused(unsaved(CHAIN)), want));
+  check("an unsaved one-step definition whose step is not keyed \"run\" → refused", eq(await refused(unsaved({ ...ONE_ECHO, steps: [{ ...ONE_ECHO.steps[0], key: "x" }] } as WorkflowDefinition)), want));
+  const parent = await mkRun(db, unsaved(ONE_ECHO), { items: [{ text: "1" }, { text: "2" }] });
+  const kids = db.tables.workflow_runs.filter((r) => r.parent_run_id === parent.id);
+  check("a batch: the parent and every item carry the recipe; the items wait (next_wake_at null), the parent is due",
+    runRow(db, parent.id).params.recipe === "one" && kids.length === 2 && kids.every((k) => k.params.recipe === "one" && k.next_wake_at === null) && runRow(db, parent.id).next_wake_at === iso(T0));
+  check("no lease is written (lease_token null)", db.tables.workflow_runs.every((r) => r.lease_token === null));
+}
 
-  // the settle hook: the row completes → the step settles, the run is woken, nothing advanced inline
-  calls.length = 0;
+// ═══ F — the settle hook and the poke ═════════════════════════════════════════════════════════════════════════
+section = "F";
+reset();
+workerEnv(KEY);
+{
+  const db = new FakeDb();
+  const run = await mkRun(db, unsaved(ONE_PAID));
+  // the task starts the step and stops at its first wait (the job is out)
+  const stopAt = new Error("stop");
+  await runTask(run.id, UID, { ...taskDeps(db, "task_1").deps, poll: async () => undefined, wait: async () => { throw stopAt; } }).catch((e) => {
+    if (e !== stopAt) throw e;
+  });
   const gen = db.tables.generations[0];
+  check("the task started the paid step and left it running (its job out)", !!gen && stepsOf(db, run.id)[0].status === "running", stepsOf(db, run.id)[0]?.status);
+  calls.length = 0;
   gen.status = "completed";
-  gen.image_urls = ["https://storage.realstagram.ai/x.mp4"];
-  await onGenerationSettled(admin(db), { id: gen.id, user_id: UID, status: "completed", params: gen.params, image_urls: gen.image_urls, error: null }, { budgetMs: 110_000, source: "wan:webhook" });
-  const step = db.tables.workflow_steps.find((s) => s.run_id === run.id)!;
-  check("the settle hook settles the step", step.status === "done", step.status);
-  check("… wakes the run now (no delay) and advances nothing inline (the run's derive is the task's)", calls.length === 1 && calls[0].payload.runId === run.id && calls[0].options.delay === undefined && runRow(db, run.id).status === "running", { calls, status: runRow(db, run.id).status });
+  gen.image_urls = [VID];
+  await onGenerationSettled(admin(db), { id: gen.id, user_id: UID, status: "completed", params: gen.params, image_urls: gen.image_urls, error: null }, { source: "wan:webhook" });
+  const step = stepsOf(db, run.id)[0];
+  check("the settle hook settles the step", step.status === "done" && step.outputs?.video === VID, step);
+  check("… wakes the run's task now (no delay) and moves the run no further (the task derives it)", calls.length === 1 && calls[0].payload.runId === run.id && calls[0].options.delay === undefined && runRow(db, run.id).status === "running", { calls, status: runRow(db, run.id).status });
 }
 reset();
-workerEnv(TRIGGER);
 {
-  // inside the run's own task the settle hook is "self": no wake, no inline advance (the loop advances next)
   const db = new FakeDb();
-  const run = await mkRun(db, DEF_PAID);
-  await runner.advanceRun(admin(db), run.id, { budgetMs: 120_000, source: "mcp" });
+  const run = await mkRun(db, unsaved(ONE_PAID));
+  const stopAt = new Error("stop");
+  await runTask(run.id, UID, { ...taskDeps(db, "task_1").deps, poll: async () => undefined, wait: async () => { throw stopAt; } }).catch(() => undefined);
   calls.length = 0;
   const gen = db.tables.generations[0];
   gen.status = "completed";
   await worker.runAsWorker(run.id, () =>
-    onGenerationSettled(admin(db), { id: gen.id, user_id: UID, status: "completed", params: gen.params, image_urls: null, error: null }, { budgetMs: 0, source: "wan:reconcile" }),
+    onGenerationSettled(admin(db), { id: gen.id, user_id: UID, status: "completed", params: gen.params, image_urls: null, error: null }, { source: "wan:reconcile" }),
   );
-  check("inside the run's task the settle hook neither wakes nor advances", calls.length === 0 && runRow(db, run.id).status === "running", calls);
-  // and the task's own advance: no wake of itself, the run finishes
-  await worker.runAsWorker(run.id, () => runner.advanceRun(admin(db), run.id, { budgetMs: worker.NO_CLOCK_MS, source: "worker" }));
-  check("the task's own advance with NO_CLOCK finishes the run and wakes nothing", runRow(db, run.id).status === "done" && calls.length === 0, { status: runRow(db, run.id).status, calls });
-  check("the worker's advance holds the lease no longer than NO_CLOCK + 10 s", worker.NO_CLOCK_MS + 10_000 <= 16 * 60_000);
+  check("inside the run's own task the settle hook settles and wakes nothing (\"self\")", calls.length === 0 && stepsOf(db, run.id)[0].status === "done", calls);
 }
 reset();
-workerEnv(TRIGGER);
 {
   const db = new FakeDb();
-  const run = await mkRun(db, DEF_CHAIN);
-  await runner.advanceRun(admin(db), run.id, { budgetMs: 60_000, source: "ui" });
-  check("an instant chain that finishes in the advance wakes nothing", runRow(db, run.id).status === "done" && calls.length === 0, { status: runRow(db, run.id).status, calls });
-}
-reset();
-workerEnv(TRIGGER);
-{
-  const db = new FakeDb();
-  const parent = await mkRun(db, DEF_PAID, { items: [{ text: "1" }, { text: "2" }, { text: "3" }], concurrency: 2 });
-  await runner.advanceRun(admin(db), parent.id, { budgetMs: 120_000, source: "mcp" });
-  const kids = db.tables.workflow_runs.filter((r) => r.parent_run_id === parent.id).sort((a, b) => a.item_index - b.item_index);
-  check("a batch parent admits its children as RUNNING, due now (concurrency 2)", eq(kids.map((k) => k.status), ["running", "running", "queued"]) && kids[0].next_wake_at === iso(T0), kids.map((k) => [k.status, k.next_wake_at]));
-  const kidWakes = calls.filter((c) => c.payload.runId !== parent.id).map((c) => c.payload.runId);
-  check("one wake per admitted child (each its own task)", eq(kidWakes, [kids[0].id, kids[1].id]), kidWakes);
-  check("no child advanced inline (no step started, no step row)", started.length === 0 && db.tables.workflow_steps.length === 0, started);
-  const pw = calls.filter((c) => c.payload.runId === parent.id);
-  check("the parent wakes itself at its heartbeat (10 min, delayed)", pw.length === 1 && pw[0].options.delay === runRow(db, parent.id).next_wake_at && Date.parse(pw[0].options.delay) === T0 + 10 * 60_000, pw);
-  // a child's task: the child advances, then its parent (whose wake is another run's: a call)
+  const run = await mkRun(db, unsaved(ONE_PAID));
+  const stopAt = new Error("stop");
+  await runTask(run.id, UID, { ...taskDeps(db, "task_1").deps, poll: async () => undefined, wait: async () => { throw stopAt; } }).catch(() => undefined);
+  const r = runRow(db, run.id);
+  r.status = "cancelled";
+  r.finished_at = iso(T0);
   calls.length = 0;
-  await worker.runAsWorker(kids[0].id, () => runner.advanceRun(admin(db), kids[0].id, { budgetMs: worker.NO_CLOCK_MS, source: "worker" }));
-  check("the child's task starts its paid step (status running → no redirect to the parent)", started.includes(`paid:${kids[0].id}`), started);
-  check("… wakes nothing of its own, but its parent (another run) yes", !calls.some((c) => c.payload.runId === kids[0].id) && calls.some((c) => c.payload.runId === parent.id), calls.map((c) => c.payload.runId));
-}
-reset();
-workerEnv(TRIGGER);
-{
-  const db = new FakeDb();
-  const parent = await mkRun(db, DEF_CHAIN, { items: [{ text: "1" }, { text: "2" }], concurrency: 2 });
-  failTrigger = (p) => p.runId !== parent.id;
-  await runner.advanceRun(admin(db), parent.id, { budgetMs: 120_000, source: "mcp" });
-  const kids = db.tables.workflow_runs.filter((r) => r.parent_run_id === parent.id);
-  check("a child whose wake fails is advanced inline as in tick mode (the net)", kids.every((k) => k.status === "done") && started.length === 4, { kids: kids.map((k) => k.status), started });
-}
-reset();
-workerEnv(TRIGGER);
-{
-  const db = new FakeDb();
-  const run = await mkRun(db, DEF_CHAIN);
-  await runner.pokeRun(admin(db), run.id, T0);
-  check("pokeRun wakes the run's task", calls.length === 1 && calls[0].payload.runId === run.id && calls[0].payload.userId === UID, calls);
-}
-reset();
-workerEnv(TRIGGER);
-{
-  // the tick in trigger mode: the net only
-  const db = new FakeDb();
-  const due = await mkRun(db, DEF_CHAIN);
-  const stuck = await mkRun(db, DEF_CHAIN);
-  const stuckFail = await mkRun(db, DEF_CHAIN);
-  runRow(db, due.id).next_wake_at = iso(T0 - 60_000);
-  runRow(db, stuck.id).next_wake_at = iso(T0 - 20 * 60_000);
-  runRow(db, stuckFail.id).next_wake_at = iso(T0 - 15 * 60_000);
-  failTrigger = (p) => p.runId === stuckFail.id;
-  const copies: number[] = [];
-  const copyJobs = async (_a: SupabaseClient, o: { budgetMs: number }) => void copies.push(o.budgetMs);
-  const out = await advanceDueRuns(admin(db), { budgetMs: 290_000, source: "tick", deps: { copyJobs } });
-  check("the sweep runs the trending copy jobs' net once, bounded (60 s of 290)", eq(copies, [60_000]), copies);
-  await advanceDueRuns(admin(db), { budgetMs: 20_000, userId: UID, source: "ui", deps: { copyJobs } });
-  await advanceDueRuns(admin(db), { budgetMs: 10_000, runId: due.id, source: "ui", deps: { copyJobs } });
-  check("… not on a user's nudge or one run's", copies.length === 1, copies);
-  check("a due run that is not stuck is left to its task (no wake, no advance)", !calls.some((c) => c.payload.runId === due.id) && runRow(db, due.id).status === "queued", runRow(db, due.id).status);
-  check("a stuck run is woken — and NOT advanced here", calls.some((c) => c.payload.runId === stuck.id) && runRow(db, stuck.id).status === "queued" && !started.includes(`echo:${stuck.id}`), runRow(db, stuck.id).status);
-  check("a stuck run whose wake fails is advanced inline (the net)", runRow(db, stuckFail.id).status === "done" && out.started === 2 && out.runs === 2, { out, status: runRow(db, stuckFail.id).status });
-}
-reset();
-workerEnv({});
-{
-  // tick mode: the same calls behave as before E5
-  const db = new FakeDb();
-  const run = await mkRun(db, DEF_PAID);
-  check("tick mode: createRun stamps nothing", runRow(db, run.id).params.worker === undefined && runView(runner.normRun(runRow(db, run.id)), [], undefined).worker === "tick");
-  const parent = await mkRun(db, DEF_CHAIN, { items: [{ text: "1" }, { text: "2" }], concurrency: 2 });
-  await runner.advanceRun(admin(db), parent.id, { budgetMs: 120_000, source: "mcp" });
-  check("tick mode: a batch parent advances its children inline, no trigger call", db.tables.workflow_runs.filter((r) => r.parent_run_id === parent.id).every((k) => k.status === "done") && calls.length === 0);
-  runRow(db, run.id).next_wake_at = iso(T0 - 60_000);
-  const copies: number[] = [];
-  await advanceDueRuns(admin(db), { budgetMs: 200_000, source: "tick", deps: { copyJobs: async (_a, o) => void copies.push(o.budgetMs) } });
-  check("tick mode: the copy jobs' net too (a quarter of a smaller budget)", eq(copies, [50_000]), copies);
-  check("tick mode: the tick advances a due run itself (its paid step started)", started.includes(`paid:${run.id}`) && calls.length === 0, started);
-  const gen = db.tables.generations.find((g) => g.params?.workflow?.runId === run.id)!;
+  const gen = db.tables.generations[0];
   gen.status = "completed";
-  await onGenerationSettled(admin(db), { id: gen.id, user_id: UID, status: "completed", params: gen.params, image_urls: null, error: null }, { budgetMs: 110_000, source: "wan:webhook" });
-  check("tick mode: the settle hook advances inline as before (the run done)", runRow(db, run.id).status === "done" && calls.length === 0, runRow(db, run.id).status);
+  gen.params.atlasUsd = 0.5;
+  await onGenerationSettled(admin(db), { id: gen.id, user_id: UID, status: "completed", params: gen.params, image_urls: [VID], error: null }, { source: "wan:webhook" });
+  check("a cancelled run whose paid step settles later: no wake, its totals written again (the job's cost counted)", calls.length === 0 && runRow(db, run.id).cost.paidUsd > 0, { calls, cost: runRow(db, run.id).cost });
 }
-worker.setWorkerDeps(null);
-runner.setRunnerDefaults(null);
+reset();
+{
+  const db = new FakeDb();
+  const run = await mkRun(db, unsaved(ONE_ECHO));
+  runRow(db, run.id).next_wake_at = iso(T0 + 3600_000);
+  clock.t = T0 + 5_000;
+  await rows.pokeRun(admin(db), run.id, clock.t);
+  check("pokeRun: next_wake_at = now and the run's task woken", runRow(db, run.id).next_wake_at === iso(T0 + 5_000) && calls.length === 1 && calls[0].payload.runId === run.id && calls[0].payload.userId === UID, calls);
+  runRow(db, run.id).status = "done";
+  calls.length = 0;
+  await rows.pokeRun(admin(db), run.id, clock.t);
+  check("… a finished run is not poked", calls.length === 0);
+}
 
+// ═══ G — the children map (store side) ════════════════════════════════════════════════════════════════════════
+section = "G";
+reset();
+{
+  const db = new FakeDb();
+  const parent = await mkRun(db, unsaved(ONE_PAID), {
+    inputs: { text: "shared", clip: "https://storage.realstagram.ai/c.mp4" },
+    items: [{ text: "beach" }, { text: "gym", clip: "https://storage.realstagram.ai/c2.mp4" }],
+    itemMeta: [{ label: "  post 123   · beach ", keys: ["text"] }, { label: null, keys: ["text", "clip"] }],
+  });
+  const kids = db.tables.workflow_runs.filter((r) => r.parent_run_id === parent.id).sort((a, b) => a.item_index - b.item_index);
+  check("createRun: an item's label (one line, trimmed) and the keys it gave → its child's params (params.label / params.itemKeys)",
+    kids[0].params.label === "post 123 · beach" && eq(kids[0].params.itemKeys, ["text"]) && !("label" in kids[1].params) && eq(kids[1].params.itemKeys, ["text", "clip"]) &&
+      kids.every((k) => k.params.source === "golden") && !("label" in runRow(db, parent.id).params), kids.map((k) => k.params));
+  const REFS = { face: { assetId: "a1", url: "https://storage.realstagram.ai/f.jpg" } };
+  const g = ["44444444-4444-4444-8444-444444444440", "44444444-4444-4444-8444-444444444441"];
+  db.tables.generations.push(
+    { ...clone(DEFAULTS.generations), id: g[0], user_id: UID, status: "completed", image_urls: [VID], params: { references: REFS }, created_at: iso(T0) },
+    { ...clone(DEFAULTS.generations), id: g[1], user_id: UID, status: "failed", error: "The model could not render it.", params: { references: REFS }, created_at: iso(T0) },
+  );
+  oldStep(db, kids[0].id, "run", "done", { generation_id: g[0] });
+  oldStep(db, kids[1].id, "run", "failed", { generation_id: g[1] });
+  const view = store.runView(rows.normRun(runRow(db, parent.id)), [], await store.listChildren(admin(db), parent.id));
+  check("runView: each child's label and its own inputs (the keys it gave), in item order",
+    view.children?.length === 2 && view.children[0].label === "post 123 · beach" && eq(view.children[0].inputs, { text: "beach" }) &&
+      view.children[1].label === null && eq(Object.keys(view.children[1].inputs ?? {}).sort(), ["clip", "text"]), view.children);
+  const links = await store.readChildLinks(admin(db), kids.map((k) => k.id));
+  check("readChildLinks: each item → the jobs its steps linked", eq(links.get(kids[0].id), [g[0]]) && eq(links.get(kids[1].id), [g[1]]), [...links.entries()]);
+  const jobs = await store.readJobBriefs(admin(db), UID, [g[0], g[1], "not-a-uuid"]);
+  check("readJobBriefs: status, the first output, a video's still beside it, the references; a failed one its words and no url",
+    eq(jobs.get(g[0]), { id: g[0], status: "completed", url: VID, posterUrl: `${VID}.poster.jpg`, error: null, references: REFS }) &&
+      eq(jobs.get(g[1]), { id: g[1], status: "failed", url: null, posterUrl: null, error: "The model could not render it.", references: REFS }) && jobs.size === 2,
+    [...jobs.values()]);
+  check("readJobBriefs: another user's jobs are not read", (await store.readJobBriefs(admin(db), OTHER, g)).size === 0);
+  const older = (await store.listChildren(admin(db), parent.id)).map((c) => ({ ...c, params: { source: "golden" } }));
+  const oldView = store.runView(rows.normRun(runRow(db, parent.id)), [], older as Any);
+  check("an older child (no itemKeys, no label): its inputs = the values that differ from the shared ones",
+    eq(oldView.children?.[0].inputs, { text: "beach" }) && eq(Object.keys(oldView.children?.[1].inputs ?? {}).sort(), ["clip", "text"]) && oldView.children?.[0].label === null, oldView.children);
+}
+
+// ═══ H — the built-ins' retry specs ═══════════════════════════════════════════════════════════════════════════
+section = "H";
+{
+  const B = await import("@/lib/workflows/builtins");
+  const { registry } = await import("@/lib/workflows/nodes");
+  const want: string[] = [];
+  const got: string[] = [];
+  for (const [slug, def] of Object.entries(B.BUILTIN_SOURCES)) {
+    for (const s of def.steps) {
+      if (s.kind !== "llm" && !registry[s.kind]?.paid) {
+        if (s.retry) got.push(`${slug}.${s.key}: an unexpected retry`);
+        continue;
+      }
+      want.push(`${slug}.${s.key}`);
+      // Seedance's submit is never retried (a lost answer can still be billed)
+      const expect = slug === "carousel" && s.key === "edit" ? { on: ["declined", "transient"], times: 1 } : slug === "seedance" && s.key === "video" ? undefined : { on: "transient", times: 1 };
+      if (!eq(s.retry, expect)) got.push(`${slug}.${s.key}: ${JSON.stringify(s.retry)}`);
+    }
+  }
+  check("every llm and paid step retries once on transient (the Carousel's edits: declined + transient; Seedance's submit never), no other step retries",
+    got.length === 0 && eq(want, ["video.analysis", "video.video", "image.write", "image.swap", "upscale.upscale", "carousel.read", "carousel.edit",
+      ...["describe", "transcribeA", "transcribeB", "transcribeTiebreak", "observe", "listen", "brief", "briefRepair", "write", "video"].map((k) => `seedance.${k}`),
+      "image-edit.write", "image-edit.edit"]), { want, got });
+  let err: unknown = null;
+  try {
+    B.assertBuiltinLimits();
+  } catch (e) {
+    err = e;
+  }
+  check("… and builtins.ts's own check pins it (assertBuiltinLimits passes)", err === null, String(err));
+}
+
+worker.setWorkerDeps(null);
+rows.setRunnerDefaults(null);
+section = "Z";
+check("no fetch went anywhere", fetched.length === 0, fetched);
 console.log(`\n${pass} passed, ${fails.length} failed`);
 if (fails.length) {
   for (const f of fails) console.log(`  FAIL ${f}`);
   process.exit(1);
 }
+process.exit(0);

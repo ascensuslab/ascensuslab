@@ -12,7 +12,7 @@
 //   the tries (tryOf): a run of this version as the Runs strip and the stage show it (its id — the first 4 hex —, its
 //     state, its media at its shape), the status words (Idle / Generating / Finished just now / Finished · today), the
 //     Next chips per output kind;
-//   the hand-off into the page (handOff / takeHandoff): a model's Run from elsewhere (run/RunHandoff) or a Next chip opens
+//   the hand-off into the page (handOff / takeHandoff): a Next chip opens
 //     /playground/<id> with values to prefill.
 // Counts only: no percentages, no "about N s left".
 

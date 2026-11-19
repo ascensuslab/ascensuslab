@@ -21,18 +21,25 @@ step), so the Feed, History, the run view, cancel, costs and the connector read 
 | `src/lib/recipes/index.ts` | `RECIPES`, `recipeForNewRun` (which new runs take a recipe), `recipeOfRun` |
 
 ## How a run becomes a recipe's run
-`store.createRun` stamps `params.recipe = <slug>` when the app is on the Trigger.dev worker and the run is a built-in
+Every run is a recipe's run. `store.createRun` stamps `params.recipe = <slug>` on every run it writes: a built-in
 (`builtin:<slug>`, no saved id) whose definition version is the one the recipe was written against, or an unsaved
-one-step definition (the Playground: `one`). In a batch ("Run all") each item is stamped and the batch itself is not:
-the graph runner admits the items `concurrency` at a time (it flips an item to running and wakes its task; an item's
-task that finds it still queued leaves it), and each item wakes its batch when it ends. The task
-(`src/trigger/workflowRun.ts`) runs a stamped run with `runRecipe`; saved workflows stay on the graph runner.
-`advanceRun` never advances a stamped run: it wakes its task instead (a queued item nudges its batch, as before).
+one-step definition (the Playground: `one`). Anything else is refused with 400 "This workflow has no recipe."
+(`WORKFLOW_WORDS.noRecipe`). The run route (and the MCP's run tools) then wake the run's Trigger.dev task (`wakeRun`);
+without `TRIGGER_SECRET_KEY` on the server the route answers 503 with `WORKER_NOT_READY` and writes nothing. The task
+(`src/trigger/workflowRun.ts`) calls `runTask` (`src/lib/recipes/runtime.ts`): a batch is run by `runBatch`
+(`src/lib/recipes/batch.ts`: the parent's task admits the items `concurrency` at a time, flipping an item to running
+and waking its task, and derives the parent's status from its children; each item pokes its batch when it ends), a
+recipe's run by `runRecipe`.
+
+**Runs of the old engine** (no `params.recipe`; a batch only if none of its items has one) have nothing left to run
+them. The task, and the minute tick, end a live one: cancelled with "This run used the old engine, which is gone."
+(`WORKFLOW_WORDS.oldEngine`), its steps that never sent anything cancelled with it (`cancel.ts endOldEngineRun`).
+`continueRun` refuses a paused one in the same words; `supabase/2026-11-19-end-old-engine-runs.sql` ends the paused
+ones at once.
 
 ## The switch back
-`RECIPES_OFF` on Vercel (`all`, or recipe slugs comma separated, e.g. `seedance,image-edit`), then a redeploy (re-run the
-Action): new runs of those go to the graph runner again; a run already made finishes the way it started. Until stage 4
-removes the engine.
+There is none in configuration: the graph runner is gone. Going back is a `git revert` of the stage-4b commit (RC4b),
+deployed by the Action; a run made after it keeps its `params.recipe`, which the old runner also ran as a recipe.
 
 ## Steps that fail
 A step whose outline says `onError: "skip"` (a Seedance transcript, a carousel slide) answers `{}` when it fails, so
@@ -44,11 +51,13 @@ Each step is keyed. When a task stops (a deploy, a crash, a newer task taking th
 next task calls the recipe again from the top; finished steps answer from their rows, the first unfinished one carries
 on. A paid step links its generations row and waits for its settle: the webhook's settle hook settles the step and
 wakes a task at once; meanwhile the task polls the provider every 60 s (a missed webhook) and keeps `next_wake_at` a
-few minutes ahead, so the minute tick wakes a new task if this one dies. Retries, timeouts and the "made a row = never
-sent twice" rule are the graph runner's own functions (`failRunningStep`, `expireClaims`, `rowsOfAttempt`).
+few minutes ahead, so the minute tick wakes a new task if this one dies (a run past its wake by more than 10 minutes).
+Retries, timeouts and the "made a row = never sent twice" rule are in `src/lib/workflows/rows.ts` (`failRunningStep`,
+`expireClaims`, `rowsOfAttempt`); the poll's in-flight net is `tick.ts serviceRun`.
 
 ## Proof
-`npm run workflows:parity-golden` runs every case three ways: today's core, the graph runner, the recipe. Video,
+`npm run workflows:parity-golden` runs every case three ways: today's core, the graph runner's record (captured before
+the runner was removed: `scripts/fixtures/workflows/parity/graph-runner.json.gz`), the recipe. Video,
 Image, Upscale and Carousel (a declined slide sent again, one declined twice skipped, a slide with no pose) on the real
 providers' stubs: the uploads, LLM requests, submits and RunPod bodies are the graph runner's byte for byte, and every
 step row (map items too), generations row and the run are the same. Seedance and Image · Edit have no "today" path, so
@@ -65,5 +74,8 @@ pause at `stop_after` and a resume by a new task, the Playground's one-step run,
 4. Remove the graph engine, the editor, the script sandbox and the minute tick's advance; the outline moves into each
    recipe; the scripts in `src/lib/workflows/builtins/scripts/` move next to their recipe as TypeScript.
    **4a done 2026-11-19:** the editor and workflow authoring (pages, routes, six MCP tools); saved workflows no longer
-   run (`docs/changes/2026-11-19-recipes-stage4a.md`). The runner side is the rest of stage 4.
+   run (`docs/changes/2026-11-19-recipes-stage4a.md`).
+   **4b done 2026-11-19:** the graph runner, the script sandbox, tick mode and the tick's advance; every run a recipe
+   on Trigger.dev (`docs/changes/2026-11-19-recipes-stage4b.md`). Left of stage 4: the outline into each recipe, the
+   scripts next to their recipe as TypeScript.
 5. The H3 character swap as a recipe (needs a GPU the app can call).

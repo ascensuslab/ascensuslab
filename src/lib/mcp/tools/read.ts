@@ -800,14 +800,14 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
     async () =>
       answer("reconcile", async () => {
         const generations = await reconcileUserGenerations(ctx.admin, ctx.userId);
-        // the user's due workflow runs advance too (docs/WORKFLOWS.md — the fallback without pg_cron); a dynamic import, never
-        // a failure of the sweep
-        let workflows: { runs: number; settled: number; started: number } | null = null;
+        // the user's stuck workflow runs are woken too (the fallback without pg_cron); a dynamic import, never a failure of
+        // the sweep
+        let workflows: { runs: number; woken: number; ended: number } | null = null;
         try {
-          const { advanceDueRuns } = await import("@/lib/workflows/tick");
-          workflows = await advanceDueRuns(ctx.admin, { userId: ctx.userId, budgetMs: 20_000, source: "mcp" });
+          const { tickRuns } = await import("@/lib/workflows/tick");
+          workflows = await tickRuns(ctx.admin, { userId: ctx.userId, budgetMs: 20_000 });
         } catch (e) {
-          console.error(`mcp reconcile: workflow runs not advanced: ${wordsOf(e)}`);
+          console.error(`mcp reconcile: workflow runs not woken: ${wordsOf(e)}`);
         }
         // the key appears only when a run was touched (the answer stays { generations } otherwise)
         return workflows && workflows.runs > 0 ? { generations, workflows } : { generations };

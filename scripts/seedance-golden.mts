@@ -2,7 +2,7 @@
 // no database, no model. The fixtures are the three reference runs of 2026-10-02 (docs/seedance25-handoff/examples/ —
 // busstop, hallway, park; scripts/fixtures/seedance/<run>/: the inputs, the models' recorded answers, and what sdwriter
 // itself sent and wrote — its call ledger's messages, its brief.json, its transcript.txt, remake.py's patched prompt).
-// Every script runs as the workflow runs it: the BUNDLED code (scripts.generated.ts) in the script node's sandbox.
+// Every script runs as the recipe runs it: its module (src/lib/workflows/builtins/scripts/<key>.js), JSON in and out.
 //   T  the texts: the module in sync with src/lib/seedance/sdwriter/, each copy's sha256 = the original's (and byte for
 //      byte against ~/Projects/SEEDANCE2.5 when that folder is on this machine)
 //   P  the plan: the citation order, the names, the perception messages = sdwriter's (describe / transcribe / listen)
@@ -52,14 +52,25 @@ globalThis.fetch = (async () => {
 
 const T = await import("@/lib/seedance/texts.generated");
 const { SCRIPTS } = await import("@/lib/workflows/builtins/scripts.generated");
-const { runScript } = await import("@/lib/workflows/sandbox");
+// each script's module, as the recipe imports it (src/lib/recipes/seedance.ts)
+const FNS = new Map<string, (inputs: Obj) => Obj>();
+for (const key of Object.keys(SCRIPTS)) {
+  FNS.set(key, ((await import(pathToFileURL(join(ROOT, "src", "lib", "workflows", "builtins", "scripts", `${key}.js`)).href)) as Any).default);
+}
+const runScript = (key: keyof typeof SCRIPTS, inputs: Obj): { ok: true; outputs: Any } | { ok: false; error: string } => {
+  try {
+    return { ok: true, outputs: JSON.parse(JSON.stringify(FNS.get(key)!(JSON.parse(JSON.stringify(inputs))))) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+};
 const run = (key: keyof typeof SCRIPTS, inputs: Obj): Any => {
-  const r = runScript({ code: SCRIPTS[key], inputs, timeoutMs: 5000 });
+  const r = runScript(key, inputs);
   if (!r.ok) throw new Error(`${key}: ${r.error}`);
   return r.outputs;
 };
 const runErr = (key: keyof typeof SCRIPTS, inputs: Obj): string => {
-  const r = runScript({ code: SCRIPTS[key], inputs, timeoutMs: 5000 });
+  const r = runScript(key, inputs);
   return r.ok ? "" : r.error;
 };
 

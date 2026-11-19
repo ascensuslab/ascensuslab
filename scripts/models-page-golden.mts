@@ -15,7 +15,7 @@
 //   F  the shell and the routes — the strip's Playground tab → /playground (U4, 2026-10-12), fourth of seven (ST1: the
 //      Studio sits second); /playground,
 //      /playground/<id> and the old /models light it; the phone tab bar has no Playground tab; History's Reuse on a run →
-//      /playground?run=<id> → /playground/<model>?run=<id>; /models redirects; RunHandoff hands a model's Run to the page
+//      /playground?run=<id> → /playground/<model>?run=<id>; /models redirects
 //   H  the catalogue (U4 — Hairline README §4): the capability of 10 known entries, the price units ("· your key" / "· app",
 //      never a zero), the twins / names / versions, the ids shown (the provider's own as realstagram/…), the used counts,
 //      the account's rows → models, the order, the filter counts over the 413, the filters, the sizes; CatalogView rendered
@@ -387,9 +387,6 @@ const sending = runJob(7, { status: "submitting", startedAt: NOW - 1000 });
   check("/playground?run=: the run's model read under RLS (mode model), then /playground/<model>?run=", [/\.eq\("mode", "model"\)/.test(pgPage), /redirect\(to\)/.test(pgPage), /modelHref\(entry\)\}\?run=/.test(pgPage)], [true, true, true]);
   const onePage = readFileSync("src/app/(app)/playground/[...id]/page.tsx", "utf8");
   check("/playground/<id>: the entry + its versions from the snapshot; unknown → the catalogue; a provider-named id → the shown one", [/entryOfDisplayId\(shown, all\)/.test(onePage), /redirect\("\/playground"\)/.test(onePage), /redirect\(modelHref\(entry\)\)/.test(onePage), /versionsOf\(entry, all\)/.test(onePage)], [true, true, true, true]);
-  const sheet = readFileSync("src/components/run/RunHandoff.tsx", "utf8");
-  const { playgroundHrefOf } = await import("@/components/run/RunHandoff");
-  check("RunHandoff: a model's Run hands its values to /playground/<id> and closes (nothing runs from it)", [/handOff\(modelId, \{ values: request\.values \}\)/.test(sheet), /router\.push\(playgroundHrefOf\(modelId\)\)/.test(sheet), /\/api\/models\/run/.test(sheet), playgroundHrefOf("alibaba/wan-3.0-prime/text-to-video")], [true, true, false, "/playground/alibaba/wan-3.0-prime/text-to-video"]);
   for (const f of ["src/app/(app)/playground/page.tsx", "src/app/(app)/playground/[...id]/page.tsx"]) check(`${f}: loads playground.css`, readFileSync(f, "utf8").includes('import "@/components/playground/playground.css";'), true);
   const css = readFileSync("src/components/playground/playground.css", "utf8");
   check("playground.css: no new tokens (no custom property is defined)", /(^|[{;\s])--[a-z0-9-]+\s*:/m.test(css), false);

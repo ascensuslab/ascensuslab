@@ -21,7 +21,6 @@ import { pushedOf } from "@/components/shell/PhoneStrip";
 import Strip, { destOf } from "@/components/shell/Strip";
 import { ViewToolsLayer, ViewToolsProvider } from "@/components/shell/ViewTools";
 import TabBar, { phoneTabOf } from "@/components/shell/TabBar";
-import { RunHandoff } from "@/components/run/RunHandoff";
 import { ToastHost } from "@/components/ui/feedback";
 import type { ProviderKeyStates } from "@/lib/providerKeys";
 import { soloSeed, type TeamSeed } from "@/lib/team";
@@ -88,8 +87,7 @@ function Frame({ account, children }: { account: { name: string; email: string |
       {!slots.tabBarHidden && <TabBar active={phoneTabOf(destOf(pathname), pushed)} current={destOf(pathname)} />}
       {/* the page's floating view control (useViewTools — bottom-right, z 25; hidden under the layers, hairline.css) */}
       <ViewToolsLayer />
-      {/* the run hand-off (an opener asks through useRunSheet → a model's Playground page) and the ONE toast host */}
-      <RunHandoff />
+      {/* the ONE toast host */}
       <ToastHost />
     </div>
   );

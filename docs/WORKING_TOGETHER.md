@@ -96,4 +96,11 @@ the Playground too. What this means for you:
   no longer run — `run_workflow` / `run_preset` with a saved id or slug answer "Saved workflows no longer run. Use a
   Studio mode or a recipe (list_recipes)." `list_workflows` lists the system workflows only; `get_workflow` still reads
   one. An unsaved `run_workflow {definition}` still runs.
-- A recipe can be switched back to the graph runner without code: `RECIPES_OFF` (`all`, or slugs) on Vercel, then a redeploy.
+- Stage 4b (2026-11-19) removed the graph runner, the script sandbox and the tick's advance. Every run is a recipe's
+  run in its Trigger.dev task; there is no `RECIPES_OFF` and no `WORKFLOWS_WORKER` any more (going back = a git revert).
+  For you: `run_workflow {definition}` runs only a one-step definition (a model or an llm call) — more steps answer
+  "This workflow has no recipe."; `wait_for_run` waits and no longer moves the run itself; a server without
+  `TRIGGER_SECRET_KEY` refuses runs (503 / "Not run: the server cannot start runs right now …"); `POST
+  /api/workflows/advance` is gone (`/api/workflows/tick` stays: stuck runs and the end of old-engine runs). A run made
+  before the recipes (no `params.recipe`) is ended as "This run used the old engine, which is gone.";
+  `supabase/2026-11-19-end-old-engine-runs.sql` (Daniel's to apply) ends the paused ones.
