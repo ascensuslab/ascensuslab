@@ -24,3 +24,6 @@ archive/local/
 
 # Trigger.dev
 .trigger
+
+# saved-workflow copies made by scripts/export-saved-workflows.mts
+/exports/
