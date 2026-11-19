@@ -476,6 +476,8 @@ outputs.set(`${OUT}video.mp4`, { bytes: OUT_MP4, type: "video/mp4" });
 
 // ── the modules (after the env and the stubs) ───────────────────────────────────────────────────────────────────
 const { BUILTINS } = await import("@/lib/workflows/builtins");
+const SEEDANCE = await import("@/lib/workflows/builtins/seedance");
+const SDT = await import("@/lib/seedance/texts.generated");
 const { registry } = await import("@/lib/workflows/nodes/index");
 const { validateDefinition } = await import("@/lib/workflows/validate");
 const { estimateRun } = await import("@/lib/workflows/estimate");
@@ -590,30 +592,66 @@ async function makeBuiltinRun(db: FakeDb, def: WorkflowDefinition, ref: string, 
   });
 }
 /** (c): the same run row, stamped as a recipe's run (createRun does that on the Trigger.dev worker), run by the recipe
- *  runtime. The task's waits are instant; the first time the recipe waits on a paid row, the provider says "done" (the
- *  REAL settle and its hook) — so (c)'s wire is compared at the submit, its run after the settle. */
-async function runRecipePath(db: FakeDb, slug: string, def: WorkflowDefinition, values: Obj, id: string, settleUrl: string): Promise<{ runId: string; outcome: string; waits: number }> {
+ *  runtime. The task's waits move a fake clock (a retry's backoff passes); each time the task polls, every row still
+ *  processing gets the provider's answer from `respond` (the REAL settle and its hook) — once per row. */
+async function runRecipePath(db: FakeDb, slug: string, def: WorkflowDefinition, values: Obj, id: string, respond: (db: FakeDb, row: Any) => Promise<unknown>, reg?: Any): Promise<{ runId: string; outcome: string; waits: number }> {
   const run = await makeBuiltinRun(db, def, `builtin:${slug}`, values, id);
   const row = runOf(db, run.id);
   row.params = { ...row.params, recipe: slug };
   let waits = 0;
+  let clock = Date.now();
   const settled = new Set<string>();
   const outcome = await runRecipe(RECIPES[slug], run.id, {
     admin: admin(db),
     taskId: "task-recipe",
-    wait: async () => {
+    ...(reg ? { runner: { registry: reg } } : {}),
+    now: () => clock,
+    wait: async (ms) => {
       waits++;
-      if (waits > 50) throw new Error("the recipe waited 50 times");
+      clock += ms;
+      if (waits > 80) throw new Error("the recipe waited 80 times");
     },
     poll: async () => {
       for (const g of gens(db).filter((x) => x.status === "processing" && !settled.has(x.id))) {
         settled.add(g.id);
-        await settleDone(db, g.id, settleUrl);
+        await respond(db, g);
       }
     },
   });
   return { runId: run.id, outcome, waits };
 }
+/** (c) against (b) at the end of both: the wire (every upload, LLM request, submit and RunPod body — as sets: the graph
+ *  starts side by side what the recipe starts in order), every step row (map items too: status, attempt, what went in,
+ *  what came out, the words, the spend, the linked rows), every generations row, and the run */
+function recipeVsGraph(tag: string, dbB: FakeDb, logB: Log, dbC: FakeDb, logC: Log, runId: string, cRun: { outcome: string }, slug: string): void {
+  const t = `${tag} · RECIPE`;
+  const ids = idsOf(dbB);
+  const bag = (l: Log) => ["uploads", "llm", "submits", "runpod", "unknown"].map((k) => (l[k as keyof Log] as unknown[]).map((x) => JSON.stringify(norm(x, ids))).sort());
+  check(`${t}: WIRE every upload, LLM request, submit and RunPod body = the graph runner's, byte for byte`, same(bag(logB), bag(logC)),
+    bag(logB).map((x, i) => [x.length, bag(logC)[i].length]));
+  const steps = (db: FakeDb) => db.tables.workflow_steps.filter((x) => x.run_id === runId).sort((x, y) => (x.id < y.id ? -1 : 1)) as Any[];
+  const declared = (row: Any, side: "inputs" | "outputs") => (row.kind === "script" ? (specOfDef(slug, row.key)?.with?.ports?.[side] ?? null)?.map((p: Any) => p.key) ?? null : null);
+  const pick = (v: Any, keys: string[] | null) => (keys && isObj(v) ? Object.fromEntries(keys.map((k) => [k, v[k] ?? null])) : (v ?? null));
+  const view = (row: Any) => ({
+    key: row.key, i: row.map_index, kind: row.kind, status: row.status, attempt: row.attempt, usd: r6(row.usd),
+    inputs: pick(row.inputs, declared(row, "inputs")), outputs: pick(row.outputs, declared(row, "outputs")),
+    error: row.kind === "script" ? scriptWords(row.error) || null : (row.error ?? null), gen: row.generation_id ?? null, gens: row.generation_ids ?? null,
+  });
+  const sb = steps(dbB).map(view);
+  const sc = steps(dbC).map(view);
+  const diffs = sb.map((x, i) => (deq(norm(x, ids), norm(sc[i], ids)) ? null : { b: x, c: sc[i] })).filter(Boolean);
+  check(`${t}: every step row (map items too) — status, attempt, what went in, what came out, the words, the spend, the rows = the graph runner's`, sb.length === sc.length && !diffs.length,
+    { n: [sb.length, sc.length], diffs: diffs.slice(0, 2) });
+  const rows = (db: FakeDb) => gens(db).map((g) => norm(g, ids)).sort((x, y) => (JSON.stringify(x) < JSON.stringify(y) ? -1 : 1));
+  check(`${t}: every generations row = the graph runner's (ids and times aside)`, deq(rows(dbB), rows(dbC)), { b: gens(dbB).length, c: gens(dbC).length });
+  const rb = runOf(dbB, runId);
+  const rc = runOf(dbC, runId);
+  check(`${t}: the run — ${rb.status}, the same error, outputs, step counts and cost; stamped`,
+    cRun.outcome === rb.status && rc.status === rb.status && rc.error === (rb.error ? String(rb.error).replace(/^(Step "[^"]+": )Script: ([\s\S]*) \(line \d+\)$/, "$1$2") : rb.error) && deq(norm(rc.outputs, ids), norm(rb.outputs, ids)) && deq(rc.counts, rb.counts) &&
+    r6(rc.cost.paidUsd) === r6(rb.cost.paidUsd) && r6(rc.cost.llmUsd) === r6(rb.cost.llmUsd) && rc.params.recipe === slug,
+    { outcome: cRun.outcome, b: [rb.status, rb.error, rb.counts, rb.cost], c: [rc.status, rc.error, rc.counts, rc.cost] });
+}
+const specOfDef = (slug: string, key: string) => Object.values(BUILTINS).find((d) => d.slug === slug)?.steps.find((s) => s.key === key) as Any;
 /** the tick / wait_for_run: advance again while anything starts (an advance starts at most 8 steps) */
 async function drive(db: FakeDb, runId: string, now?: () => number): Promise<number> {
   let started = 0;
@@ -909,7 +947,7 @@ async function videoCase(c: GoldenCase, analyze: boolean, promptOverride?: strin
   videoRuns++;
   resetLog();
   const seedC = seedRaw();
-  const cRun = await runRecipePath(seedC.db, "video", BUILTINS.video, { ...seedC.values, analyze, ...body, ...(promptOverride !== undefined ? { promptOverride } : {}) }, runId, `${OUT}video.mp4`);
+  const cRun = await runRecipePath(seedC.db, "video", BUILTINS.video, { ...seedC.values, analyze, ...body, ...(promptOverride !== undefined ? { promptOverride } : {}) }, runId, (db, g) => settleDone(db, g.id, `${OUT}video.mp4`));
   const logC = log;
   recipeCase(tag, seedB.db, logB, seedC.db, logC, runId, cRun, !a.ok);
   const run = () => runOf(seedB.db, b.runId);
@@ -1086,13 +1124,16 @@ check("the Video template is the raw one, ONE Gemini call: measure → character
     ["measure", "who", "whoMessage", "analysis", "checkWho", "merge", "settings", "prompt", "video"].every((k) => stepOf(seed.db, id, k).status === "done" && stepOf(seed.db, id, k).attempt === 1),
     { status: done.status, llm: log.llm.length, submits: log.submits.length });
 }
-check("the Video recipe runs the built-in's outline (slug + version); a new run of builtin:video takes it — not a saved copy, not a batch, not another version",
-  RECIPES.video.outline.slug === "video" && RECIPES.video.outline.version === BUILTINS.video.version &&
-  recipeForNewRun({ id: null, slug: "builtin:video", version: BUILTINS.video.version }, { batch: false }) === RECIPES.video &&
-  recipeForNewRun({ id: idOf("99999999", 1), slug: "video", version: BUILTINS.video.version }, { batch: false }) === null &&
-  recipeForNewRun({ id: null, slug: "builtin:video", version: BUILTINS.video.version }, { batch: true }) === null &&
-  recipeForNewRun({ id: null, slug: "builtin:video", version: BUILTINS.video.version + 1 }, { batch: false }) === null &&
-  recipeForNewRun({ id: null, slug: "builtin:seedance", version: 1 }, { batch: false }) === null);
+check("every built-in recipe runs its built-in's outline (slug + version); a new run of builtin:<slug> takes it (each item's in a batch) — not a saved copy, not another version; an unsaved one-step definition takes `one`",
+  Object.values(RECIPES).filter((r) => r.slug !== "one").length === Object.keys(BUILTINS).length &&
+  Object.entries(BUILTINS).every(([k, d]) => RECIPES[k]?.outline.slug === d.slug && RECIPES[k].outline.version === d.version &&
+    recipeForNewRun({ id: null, slug: `builtin:${d.slug}`, version: d.version }) === RECIPES[k]) &&
+  recipeForNewRun({ id: idOf("99999999", 1), slug: "video", version: BUILTINS.video.version }) === null &&
+  recipeForNewRun({ id: null, slug: "builtin:video", version: BUILTINS.video.version + 1 }) === null &&
+  recipeForNewRun({ id: null, slug: "builtin:one", version: 0 }) === null &&
+  recipeForNewRun({ id: null, slug: null, version: 1, definition: { name: "x", version: 1, inputs: [], steps: [{ key: "run", kind: "model", with: {} }], outputs: [] } as Any }) === RECIPES.one &&
+  recipeForNewRun({ id: null, slug: null, version: 1, definition: { name: "x", version: 1, inputs: [], steps: [{ key: "a", kind: "model", with: {} }], outputs: [] } as Any }) === null,
+  Object.keys(BUILTINS));
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 // I. Image — swap-golden's a / b, the one-click path: character → llm{swap.prompt} → gpu{qwen21-bfs}
@@ -1173,7 +1214,8 @@ for (const c of imageCases) {
   // (b) the raw template
   resetLog();
   const dbB = seedImage();
-  const b = await runBuiltin(dbB, BUILTINS.image, "builtin:image", { photo: own(MOVED.canvas[1]), characterId: CHAR_Q, ...c.values });
+  const imageRunId = idOf("7ec17e01", imageCases.indexOf(c) + 1);
+  const b = await runBuiltin(dbB, BUILTINS.image, "builtin:image", { photo: own(MOVED.canvas[1]), characterId: CHAR_Q, ...c.values }, imageRunId);
   const logB = log;
   const pa: PathRecord = { db: dbA, log: logA, ids: idsOf(dbA) };
   const pb: PathRecord = { db: dbB, log: logB, ids: idsOf(dbB) };
@@ -1237,6 +1279,11 @@ for (const c of imageCases) {
     { status: run.status, error: run.error, outputs: run.outputs });
   check(`${c.name}: cost.paidUsd = the row's spend (GPU seconds + the writer's promptMeta.usd); llmUsd 0 — the writer counted once`,
     run.cost.paidUsd === r6(spendOf(rowB)) && run.cost.llmUsd === 0 && r6(spendOf(rowB)) === r6(spendOf(gens(dbA)[0])), { cost: run.cost, spend: spendOf(rowB) });
+  // (c) the recipe, on the same inputs and run id, to the end
+  resetLog();
+  const dbC = seedImage();
+  const cRun = await runRecipePath(dbC, "image", BUILTINS.image, { photo: own(MOVED.canvas[1]), characterId: CHAR_Q, ...c.values }, imageRunId, (db) => settle(db));
+  recipeVsGraph(c.name, dbB, logB, dbC, log, imageRunId, cRun, "image");
 }
 {
   // AR1 (2026-10-24 — the references are a choice; Qwen 2.1 needs the face only): a character without a body picture
@@ -1376,7 +1423,8 @@ for (const c of upscaleCases) {
   // (b) the raw template
   resetLog();
   const dbB = seedUpscale();
-  const b = await runBuiltin(dbB, BUILTINS.upscale, "builtin:upscale", c.values);
+  const upscaleRunId = idOf("7ec17e02", upscaleCases.indexOf(c) + 1);
+  const b = await runBuiltin(dbB, BUILTINS.upscale, "builtin:upscale", c.values, upscaleRunId);
   const logB = log;
   const rowA = gens(dbA).find((g) => g.mode === "upscale")!;
   const rowB = gens(dbB).find((g) => g.mode === "model")!;
@@ -1421,6 +1469,10 @@ for (const c of upscaleCases) {
   const run = runOf(dbB, b.runId);
   check(`${c.name}: the run is done — the upscaled video (its poster beside it)`, run.status === "done" && run.outputs?.video === fb.image_urls[0], { status: run.status, error: run.error, outputs: run.outputs });
   check(`${c.name}: cost.paidUsd = the row's spend (atlasUsd); llmUsd 0`, run.cost.paidUsd === r6(spendOf(fb)) && run.cost.paidUsd === fb.params.atlasUsd && run.cost.llmUsd === 0, run.cost);
+  resetLog();
+  const dbC = seedUpscale();
+  const cRun = await runRecipePath(dbC, "upscale", BUILTINS.upscale, c.values, upscaleRunId, (db, g) => settleDone(db, g.id, `${OUT}video.mp4`));
+  recipeVsGraph(c.name, dbB, logB, dbC, log, upscaleRunId, cRun, "upscale");
 }
 {
   // a clip over 60 s: refused by both before anything is written or sent — in their own words
@@ -1434,8 +1486,14 @@ for (const c of upscaleCases) {
   const a = read.ok ? await startUpscaleJob(admin(dbA), UID, { body: read.body, extraParams: { via: VIA } }) : null;
   resetLog();
   const dbB = seedUpscale();
-  const b = await runBuiltin(dbB, BUILTINS.upscale, "builtin:upscale", { source: own(`uploads/${UID}/long.mp4`), resolution: "720p" });
+  const longId = idOf("7ec17e02", 9);
+  const logB = log;
+  const b = await runBuiltin(dbB, BUILTINS.upscale, "builtin:upscale", { source: own(`uploads/${UID}/long.mp4`), resolution: "720p" }, longId);
   const run = runOf(dbB, b.runId);
+  resetLog();
+  const dbC = seedUpscale();
+  const cRun = await runRecipePath(dbC, "upscale", BUILTINS.upscale, { source: own(`uploads/${UID}/long.mp4`), resolution: "720p" }, longId, async () => undefined);
+  recipeVsGraph("a 61 s clip", dbB, logB, dbC, log, longId, cRun, "upscale");
   check("a 61 s clip: refused by both, nothing written, nothing sent (today: \"The video is 61.0 s. Upscale takes at most 60 s …\"; raw: the measure step's \"The clip is 61.0 s. This step takes at most 60 s …\")",
     !!a && !a.ok && /^The video is 61\.0 s\. Upscale takes at most 60 s/.test(a.error) && run.status === "failed" && stepOf(dbB, b.runId, "measure").status === "failed" &&
     /^The clip is 61\.0 s\. This step takes at most 60 s/.test(stepOf(dbB, b.runId, "measure").error) && stepOf(dbB, b.runId, "upscale").status === "cancelled" &&
@@ -1475,6 +1533,18 @@ section = "C";
   /** the provider's answers per slide: `declines[idx]` filter refusals first, then done */
   type Scenario = { name: string; faceVisible: string; declines: Record<number, number> };
 
+  let carouselRuns = 0;
+  /** the provider's answer to a slide's row in the recipe path: as (b) answered — `declines[idx]` refusals first */
+  const slideResponder = (runId: string, declines: Record<number, number>) => {
+    const seen: Record<number, number> = {};
+    return async (db: FakeDb, g: Any) => {
+      const k = db.tables.workflow_steps.find((x) => x.run_id === runId && x.key === "edit" && (x.generation_id === g.id || (x.generation_ids ?? []).includes(g.id))) as Any;
+      const idx = (k?.map_index as number) + 1;
+      seen[idx] = (seen[idx] ?? 0) + 1;
+      if (seen[idx] <= (declines[idx] ?? 0)) await settleFailed(db, g.id, DECLINED);
+      else await settleDone(db, g.id, await outFor(idx, seen[idx]));
+    };
+  };
   async function carouselCase(sc: Scenario): Promise<void> {
     const tag = sc.name;
     llmAnswers = { reading: { ...sample.analysis, face_visible: sc.faceVisible, poses: sample.poses } };
@@ -1503,7 +1573,8 @@ section = "C";
     // ── (b) the raw template ──
     resetLog();
     const dbB = seedCarousel();
-    const b = await runBuiltin(dbB, BUILTINS.carousel, "builtin:carousel", { photo: own(PHOTO), characterId: CHAR_C, plan: PLAN });
+    const carouselRunId = idOf("7ec17e03", ++carouselRuns);
+    const b = await runBuiltin(dbB, BUILTINS.carousel, "builtin:carousel", { photo: own(PHOTO), characterId: CHAR_C, plan: PLAN }, carouselRunId);
     const edits = () => kidsOf(dbB, b.runId, "edit");
     let maxRunning = 0;
     const watch = () => (maxRunning = Math.max(maxRunning, edits().filter((k) => k.status === "running").length));
@@ -1635,6 +1706,11 @@ section = "C";
         (subsB.get(p)?.length ?? 0) === 2 && k.attempt === 2 && k.status === (n === 1 ? "done" : "skipped") && !("analysisUsd" in rowsB[1].params),
         { a: { retried: rowA.params.carousel.retried, status: rowA.status, sent: subsA.get(p)?.length }, b: { rows: rowsB.map((r) => r.status), sent: subsB.get(p)?.length, attempt: k.attempt, status: k.status } });
     }
+    // (c) the recipe, on the same inputs and run id, to the end (the provider answering each slide as it answered (b))
+    resetLog();
+    const dbC = seedCarousel();
+    const cRun = await runRecipePath(dbC, "carousel", BUILTINS.carousel, { photo: own(PHOTO), characterId: CHAR_C, plan: PLAN }, carouselRunId, slideResponder(carouselRunId, sc.declines));
+    recipeVsGraph(tag, dbB, logB, dbC, log, carouselRunId, cRun, "carousel");
   }
 
   await carouselCase({ name: "026-1", faceVisible: "full", declines: {} });
@@ -1660,7 +1736,9 @@ section = "C";
     const rowsA = [...gens(dbA)].sort((x, y) => x.params.carousel.idx - y.params.carousel.idx);
     resetLog();
     const dbB = seedCarousel();
-    const b = await runBuiltin(dbB, BUILTINS.carousel, "builtin:carousel", { photo: own(PHOTO), characterId: CHAR_C, plan: PLAN });
+    const poseRunId = idOf("7ec17e03", 9);
+    const b = await runBuiltin(dbB, BUILTINS.carousel, "builtin:carousel", { photo: own(PHOTO), characterId: CHAR_C, plan: PLAN }, poseRunId);
+    const logB = log;
     const kids = () => kidsOf(dbB, b.runId, "edit");
     for (let guard = 0; guard < 30; guard++) {
       await drive(dbB, b.runId);
@@ -1679,6 +1757,161 @@ section = "C";
       gens(dbB).filter((g) => g.status === "completed").length === 7 && run.status === "done" && Array.isArray(run.outputs?.slides) && run.outputs.slides[3] === null &&
       run.outputs.slides.filter((x: unknown) => typeof x === "string").length === 7,
       { plan: plan?.map((x) => x.error ?? "ok"), k4: [k4?.status, k4?.error], run: [run.status, run.error] });
+    resetLog();
+    const dbC = seedCarousel();
+    const cRun = await runRecipePath(dbC, "carousel", BUILTINS.carousel, { photo: own(PHOTO), characterId: CHAR_C, plan: PLAN }, poseRunId, slideResponder(poseRunId, {}));
+    recipeVsGraph(tag, dbB, logB, dbC, log, poseRunId, cRun, "carousel");
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// R. The recipes with stand-in providers — Seedance 2.5 and Image · Edit, which have no "today" path to hold them to:
+//    the graph runner and the recipe on the same run, with the character, measure, llm and model nodes answering from
+//    fixtures (Seedance: seedance-golden's busstop run — the recorded describe / transcripts / voice / brief / prompt)
+//    and every script REAL; every step row, the run and its outputs compared to the end
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+section = "R";
+{
+  const SD = JSON.parse(readFileSync(join(FIX, "seedance", "busstop", "replies.json"), "utf8")) as Any;
+  const SDIN = JSON.parse(readFileSync(join(FIX, "seedance", "busstop", "inputs.json"), "utf8")) as Any;
+  const pic = (role: string) => ({ url: own(`characters/${UID}/${PEOPLE[0].id}/refs/${role}.png`), assetId: null });
+  const her = { name: "Elena", gender: "female", face: pic("face"), body: pic("body"), expressions: pic("expressions"), outfit: { ...pic("outfit"), name: "Black leather jacket & combat boots" } };
+  const who = {
+    job: { characters: [her], props: [] }, references: { face: her.face, body: her.body, expressions: her.expressions, outfit: { id: null, name: her.outfit.name, url: her.outfit.url } },
+    extras: [], kinds: {}, characterId: PEOPLE[0].id, characterIds: [PEOPLE[0].id], refAssets: { face: null },
+  };
+  const answer = (text: string, usd = 0.001) => {
+    let j: unknown = null;
+    try {
+      j = JSON.parse(text);
+    } catch {
+      j = null;
+    }
+    return { ok: true as const, outputs: { text, json: j, usd, model: "google/gemini-3.7-flash", request: { stand: "in" }, response: { content: text } }, usd: 0 };
+  };
+  const worn = JSON.stringify({ garments: ["a grey hoodie"], footwear: "white sneakers", accessories: [], coverage: "covered", action_uses: "none" });
+  /** the llm node, answering by what it was asked (stateless: the graph starts side by side what the recipe starts in order) */
+  const llmFake = async (_ctx: unknown, w: Any) => {
+    const name = w.response_format?.json_schema?.name;
+    if (name === "seedance_transcript") return answer(w.model === SEEDANCE.SEEDANCE_LLM.verify ? SD.transcribeB : SD.transcribeA);
+    if (name === "seedance_worn") return answer(worn);
+    if (w.system === SDT.DESCRIBE_SYSTEM) return answer(SD.describe);
+    if (w.system === SDT.LISTEN_SYSTEM) return answer(SD.listen);
+    if (w.model === SEEDANCE.SEEDANCE_LLM.write && w.temperature === SEEDANCE.SEEDANCE_SAMPLING.write) return answer(SD.write);
+    if (w.temperature === SEEDANCE.SEEDANCE_SAMPLING.brief) return answer(SD.brief[w.seed === SEEDANCE.SEEDANCE_SAMPLING.seed ? 0 : Math.min(1, SD.brief.length - 1)]);
+    return answer("Replace the person in <image1> with the woman in the references; keep the light and the room.");
+  };
+  const stand: Any = {
+    ...registry,
+    character: { ...registry.character, start: async () => ({ ok: true, outputs: clone(who), usd: 0 }) },
+    measure: { ...registry.measure, start: async () => ({ ok: true, outputs: { seconds: SDIN.clip.seconds, width: 1080, height: 1920, fps: 30, hasAudio: true }, usd: 0 }) },
+    llm: { ...registry.llm, start: llmFake },
+    model: { ...registry.model, start: async (_c: unknown, w: Any) => ({ ok: true, outputs: { video: `${OUT}${w.model.replace(/\W+/g, "-")}.mp4`, image: `${OUT}edit.png`, images: [`${OUT}edit.png`] }, usd: 0.5 }) },
+  };
+  /** (b) the graph runner to the end, every node a stand-in */
+  const graphToEnd = async (db: FakeDb, def: WorkflowDefinition, slug: string, values: Obj, id: string) => {
+    const run = await makeBuiltinRun(db, def, `builtin:${slug}`, values, id);
+    for (let i = 0; i < 12 && !["done", "failed"].includes(runOf(db, run.id).status); i++) await advanceRun(admin(db), run.id, { budgetMs: 280_000, source: "tick", registry: stand });
+    return run.id as string;
+  };
+  const cases: { tag: string; slug: "seedance" | "image-edit"; def: WorkflowDefinition; values: Obj; want: (db: FakeDb, id: string) => boolean }[] = [
+    {
+      tag: "Seedance · busstop (the writer on, her voice)", slug: "seedance", def: BUILTINS.seedance,
+      values: { clip: own(`uploads/${UID}/IMG_8549.mp4`), characters: [{ characterId: PEOPLE[0].id }], voice: own(`uploads/${UID}/elena-english.mp3`), duration: 11, resolution: "720p", ratio: "9:16", voiceMode: "accent" },
+      want: (db, id) => runOf(db, id).status === "done" && ["describe", "transcribeA", "transcribeB", "observe", "listen", "brief", "write", "video"].every((k) => stepOf(db, id, k).status === "done"),
+    },
+    {
+      tag: "Seedance · no voice (the recorded prompt cites her voice: refused by the prompt check)", slug: "seedance", def: BUILTINS.seedance,
+      values: { clip: own(`uploads/${UID}/IMG_8549.mp4`), characters: [{ characterId: PEOPLE[0].id }], duration: "auto" },
+      want: (db, id) => runOf(db, id).status === "failed" && stepOf(db, id, "listen").status === "skipped" && stepOf(db, id, "check").status === "failed" && stepOf(db, id, "video").status === "cancelled",
+    },
+    {
+      tag: "Seedance · a hand-written prompt (every writing step skipped)", slug: "seedance", def: BUILTINS.seedance,
+      values: { clip: own(`uploads/${UID}/IMG_8549.mp4`), characters: [{ characterId: PEOPLE[0].id }], voice: own(`uploads/${UID}/elena-english.mp3`), promptOverride: SD.write },
+      want: (db, id) => runOf(db, id).status === "done" && ["describe", "brief", "write"].every((k) => stepOf(db, id, k).status === "skipped") && stepOf(db, id, "video").status === "done",
+    },
+    {
+      tag: "Image · Edit · the writer", slug: "image-edit", def: BUILTINS["image-edit"],
+      values: { photo: own(`uploads/${UID}/photo.jpg`), characterId: PEOPLE[0].id, task: "her at the beach" },
+      want: (db, id) => runOf(db, id).status === "done" && stepOf(db, id, "write").status === "done" && stepOf(db, id, "edit").status === "done",
+    },
+    {
+      tag: "Image · Edit · a hand-written prompt", slug: "image-edit", def: BUILTINS["image-edit"],
+      values: { photo: own(`uploads/${UID}/photo.jpg`), characterId: PEOPLE[0].id, prompt: "Make her the woman in the references." },
+      want: (db, id) => runOf(db, id).status === "done" && stepOf(db, id, "write").status === "skipped",
+    },
+  ];
+  for (const [n, c] of cases.entries()) {
+    const id = idOf("7ec17e04", n + 1);
+    resetLog();
+    const dbB = freshDb();
+    await graphToEnd(dbB, c.def, c.slug, c.values, id);
+    const logB = log;
+    check(`${c.tag}: the graph runner, with stand-in providers, runs it to the end`, c.want(dbB, id),
+      { status: runOf(dbB, id).status, error: runOf(dbB, id).error, steps: dbB.tables.workflow_steps.filter((x) => x.run_id === id).map((x) => `${x.key}:${x.status}`) });
+    resetLog();
+    const dbC = freshDb();
+    const cRun = await runRecipePath(dbC, c.slug, c.def, c.values, id, async () => undefined, stand);
+    recipeVsGraph(c.tag, dbB, logB, dbC, log, id, cRun, c.slug);
+  }
+
+  // the Playground's one-step run (oneStep.ts modelDefinition — the Seedance model's own page): the `one` recipe
+  {
+    const { getModel } = await import("@/lib/models/catalog");
+    const { modelDefinition } = await import("@/lib/workflows/oneStep");
+    const m = await getModel(SEEDANCE.SEEDANCE_MODEL);
+    const def = validateDefinition(modelDefinition(m!, { advanced: true }), registry);
+    const id = idOf("7ec17e05", 1);
+    const make = async (db: FakeDb) => {
+      const pv = presetValuesFor((def as Any).definition, { prompt: "a woman waves", duration: 5 }, { mode: "run" });
+      return createRun(admin(db), {
+        id, userId: UID, workflow: { id: null, slug: null, name: (def as Any).definition.name, version: 1, definition: (def as Any).definition },
+        inputs: (pv as Any).values, params: { source: "playground", model: m!.id } as Any, estimate: estimateRun((def as Any).definition, (pv as Any).values, [], registry),
+      });
+    };
+    const dbB = freshDb();
+    await make(dbB);
+    for (let i = 0; i < 4 && runOf(dbB, id).status !== "done"; i++) await advanceRun(admin(dbB), id, { budgetMs: 280_000, source: "tick", registry: stand });
+    const dbC = freshDb();
+    await make(dbC);
+    runOf(dbC, id).params = { ...runOf(dbC, id).params, recipe: "one" };
+    const outcome = await runRecipe(RECIPES.one, id, { admin: admin(dbC), taskId: "task-one", wait: async () => undefined, runner: { registry: stand } });
+    const sb = stepOf(dbB, id, "run");
+    const sc = stepOf(dbC, id, "run");
+    check("the Playground's one-step run (a model page's definition) takes the `one` recipe: the same step (what went in, what came out) and the same run outputs as the graph runner",
+      def.ok && recipeForNewRun({ id: null, slug: null, version: 1, definition: (def as Any).definition }) === RECIPES.one && outcome === "done" &&
+      runOf(dbB, id).status === "done" && runOf(dbC, id).status === "done" && sb.status === "done" && sc.status === "done" && deq(sb.inputs, sc.inputs) && deq(sb.outputs, sc.outputs) &&
+      deq(runOf(dbB, id).outputs, runOf(dbC, id).outputs) && sc.inputs.prompt === "a woman waves",
+      { outcome, b: [runOf(dbB, id).status, runOf(dbB, id).error, runOf(dbB, id).outputs], c: [runOf(dbC, id).status, runOf(dbC, id).error, runOf(dbC, id).outputs], inB: sb?.inputs, inC: sc?.inputs });
+  }
+
+  // a batch ("Run all"): each item is the recipe's run, the batch itself the graph runner's (it admits the items)
+  {
+    const db = freshDb();
+    const v = validateDefinition(BUILTINS["image-edit"], registry) as Any;
+    const base = { photo: own(`uploads/${UID}/photo.jpg`), characterId: PEOPLE[0].id };
+    const pv = presetValuesFor(v.definition, base, { mode: "run" }) as Any;
+    const parentId = idOf("7ec17e06", 1);
+    await createRun(admin(db), {
+      id: parentId, userId: UID, workflow: { id: null, slug: "builtin:image-edit", name: v.definition.name, version: v.definition.version, definition: v.definition },
+      inputs: pv.values, items: [{ task: "her at the beach" }, { prompt: "Make her the woman in the references." }], params: { source: "mcp" }, estimate: estimateRun(v.definition, pv.values, [], registry),
+    });
+    // createRun stamps on the Trigger.dev worker only (this golden runs the tick): stamp the items as it would
+    const kids = () => db.tables.workflow_runs.filter((r) => r.parent_run_id === parentId).sort((a, b) => a.item_index - b.item_index) as Any[];
+    for (const k of kids()) k.params = { ...k.params, recipe: "image-edit" };
+    const deps = { admin: admin(db), taskId: "task-item", wait: async () => undefined, runner: { registry: stand } };
+    const early = await runRecipe(RECIPES["image-edit"], kids()[0].id, deps);
+    for (const k of kids()) k.status = "running"; // the batch admits them (advanceParent, trigger mode)
+    runOf(db, parentId).next_wake_at = null;
+    const outs = [];
+    for (const k of kids()) outs.push(await runRecipe(RECIPES["image-edit"], k.id, deps));
+    const poked = runOf(db, parentId).next_wake_at !== null;
+    await advanceRun(admin(db), parentId, { budgetMs: 60_000, source: "tick", registry: stand });
+    const parent = runOf(db, parentId);
+    check("a batch: an item waits (queued) until the batch admits it; then each item runs as the recipe, wakes its batch at the end, and the batch derives done with both items' outputs",
+      early === "ended" && same(outs, ["done", "done"]) && poked && kids().every((k) => k.status === "done") && parent.status === "done" &&
+      Array.isArray(parent.outputs?.items) && parent.outputs.items.length === 2 && parent.outputs.items.every((x: Any) => typeof x?.image === "string") && !parent.params.recipe,
+      { early, outs, poked, kids: kids().map((k) => [k.status, k.error]), parent: [parent.status, parent.error, parent.outputs] });
   }
 }
 

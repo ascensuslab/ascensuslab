@@ -173,9 +173,10 @@ export async function createRun(admin: SupabaseClient, input: CreateRunInput): P
     ...(input.characterId ? { characterId: input.characterId } : {}),
     ...(workerMode() === "trigger" ? { worker: "trigger" as const } : {}),
   };
-  // a built-in that has a recipe runs as that recipe (src/lib/recipes) — only on the Trigger.dev worker
-  const recipe = workerMode() === "trigger" ? recipeForNewRun(input.workflow, { batch: !!items }) : null;
-  if (recipe) params.recipe = recipe.slug;
+  // a built-in that has a recipe runs as that recipe (src/lib/recipes) — only on the Trigger.dev worker; in a batch each
+  // item is the recipe's run and the batch itself stays the graph runner's (it admits the items, `concurrency` at once)
+  const recipe = workerMode() === "trigger" ? recipeForNewRun(input.workflow) : null;
+  if (recipe && !items) params.recipe = recipe.slug;
   const estimatedUsd = Number.isFinite(input.estimate.usd) ? round6(Math.max(0, input.estimate.usd)) : 0;
   const base = {
     user_id: input.userId,
@@ -213,7 +214,7 @@ export async function createRun(admin: SupabaseClient, input: CreateRunInput): P
   };
   const children: WorkflowRunRow[] = (items ?? []).map((x, i) => ({
     ...base,
-    params: childParams(params, input.itemMeta?.[i]),
+    params: recipe ? { ...childParams(params, input.itemMeta?.[i]), recipe: recipe.slug } : childParams(params, input.itemMeta?.[i]),
     id: childRunId(id, i),
     parent_run_id: id,
     item_index: i,

@@ -14,6 +14,7 @@ import merge from "@/lib/workflows/builtins/scripts/video/merge.js";
 import assemblePrompt from "@/lib/workflows/builtins/scripts/video/prompt.js";
 import videoSettings from "@/lib/workflows/builtins/scripts/video/settings.js";
 import whoMessage from "@/lib/workflows/builtins/scripts/video/who-message.js";
+import { get, on, type Obj } from "./fields";
 import type { Recipe } from "./runtime";
 
 /** what you change most */
@@ -26,25 +27,6 @@ export const SETTINGS = {
   /** the longest clip the recipe takes, seconds */
   maxSeconds: 14,
 } as const;
-
-type Obj = Record<string, unknown>;
-const get = (o: Obj | null | undefined, ...path: string[]): unknown => {
-  let cur: unknown = o;
-  for (const k of path) {
-    if (!cur || typeof cur !== "object" || Array.isArray(cur)) return undefined;
-    cur = (cur as Obj)[k];
-  }
-  return cur;
-};
-/** a switch as the graph's `when` read it: false / empty / "false" / 0 / [] = off */
-const on = (v: unknown): boolean => {
-  if (v === undefined || v === null) return false;
-  if (typeof v === "boolean") return v;
-  if (typeof v === "string") return v.trim() !== "" && v.trim().toLowerCase() !== "false";
-  if (typeof v === "number") return v !== 0 && !Number.isNaN(v);
-  if (Array.isArray(v)) return v.length > 0;
-  return true;
-};
 
 export const video: Recipe = {
   slug: "video",
