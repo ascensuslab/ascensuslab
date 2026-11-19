@@ -1328,10 +1328,9 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(t) the next swap picture with Raw kept: raw_1", [stageSrc(c, "lb-img"), railRows(c).slice(-1)], [r1, ["File: raw_1.png"]]);
   const w = lbHtml({ openKey: lbW.key, rawOpen: true });
   const tr = lbHtml({ openKey: lb0.key, rawOpen: true, variant: "trending" });
-  const rv = lbHtml({ openKey: lb0.key, rawOpen: true, variant: "review", pick: { picked: () => false, toggle: () => {} } });
-  check("(t) never on a Wan video (its own file, no l), on Trending or a review (the graded file)", [
-    count(w, "data-raw"), count(top(w), " · l · "), (w.match(/<video [^>]*src="([^"]+)"/) ?? [])[1], count(tr, "data-raw"), stageSrc(tr, "lb-img"), count(rv, "data-raw"), stageSrc(rv, "lb-img"),
-  ], [0, 0, lbW.url, 0, o0, 0, o0]);
+  check("(t) never on a Wan video (its own file, no l), on Trending (the graded file)", [
+    count(w, "data-raw"), count(top(w), " · l · "), (w.match(/<video [^>]*src="([^"]+)"/) ?? [])[1], count(tr, "data-raw"), stageSrc(tr, "lb-img"),
+  ], [0, 0, lbW.url, 0, o0]);
   const pOff = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, onCompare: () => {}, onRaw: () => {} }));
   const pOn = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, onCompare: () => {}, onRaw: () => {}, raw: true }));
   const pNo = renderToStaticMarkup(h(PhoneLightbox, { items, index: 2, onOpen: () => {}, raw: true }));

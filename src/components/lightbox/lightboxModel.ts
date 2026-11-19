@@ -6,19 +6,8 @@
 
 import { isOwnStorageUrl } from "@/lib/media";
 
-/** "feed" = an output (Made from + Info, Open workflow); "trending" = a reel (Reel rows, Open original ↗); "review" = a
- *  Sources review's reel: Pick / Picked ✓ in the top bar and the panel, Space toggles it, the strip rings the picks. */
-export type LbVariant = "feed" | "trending" | "review";
-
-/** The review variant's pick (the page owns the marks: the same PATCH as its tiles, one at a time). */
-export type LbPick = {
-  /** the item (by LbItem.key) is picked */
-  picked: (key: string) => boolean;
-  /** pick it, or take the pick back */
-  toggle: (key: string) => void;
-  /** the review is sent / locked: the state shows, the button does nothing */
-  locked?: boolean;
-};
+/** "feed" = an output (Made from + Info, Open workflow); "trending" = a reel (Reel rows, Open original ↗). */
+export type LbVariant = "feed" | "trending";
 
 /** A "Made from" row (44 px): a 28 px thumb, the label ("Clip", "Face") and its meta ("clip01.mp4 · 0:12").
  *  `url` = the ORIGINAL file — the row links to it full size in a new tab when set. */
@@ -196,12 +185,6 @@ export const LB_COPY = {
   tipPrev: "Previous · ←",
   tipNext: "Next · →",
   of: (i: number, n: number) => `${i} of ${n}`,
-  // the review variant
-  pick: "Pick",
-  picked: "Picked ✓",
-  tipPick: "Pick · space",
-  keysReview: "← → · space · i · esc",
-  keysReviewOne: "space · i · esc",
   // the LUT toggle: the top bar's "Raw", its tooltip, the Details LUT row
   raw: "Raw",
   tipRaw: "Without the LUT (l)",

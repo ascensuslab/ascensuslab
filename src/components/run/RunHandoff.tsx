@@ -2,7 +2,7 @@
 
 // The run hand-off (Hairline U8, 2026-10-13 — HAIRLINE_PLAN D9 / D10): what is left of the Run sheet. Every opener still
 // asks through the store (run/useRunSheet.ts: `runSheet.open({ workflow, presetId?, values?, items?, source? })` — the
-// Agent's reviews, the editor, a Reuse); nothing is drawn here any more:
+// the editor, a Reuse); nothing is drawn here any more:
 //   - a workflow → the editor with its Run popover open (`editorUrl`: /workflows/<ref>?run=1[&preset=<id>]); the editor
 //     takes the request's values / items from the store (`takeHandoff`, U3a);
 //   - a model (`model:<catalog id>`) → its Playground page /playground/<id> with the request's values handed over

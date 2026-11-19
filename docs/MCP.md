@@ -1,5 +1,8 @@
 # The MCP server — Realstagram as tools for a Claude agent (2026-10-02)
 
+> **2026-11-19: 88 tools.** The four review tools (`present_review`, `get_review`, `list_reviews`, `close_review`) were
+> removed with the Reviews board (`docs/REVIEWS.md`). Counts of 92 below are from before.
+
 **What it is.** `POST https://www.realstagram.ai/api/mcp/<token>` is a remote MCP server (Streamable HTTP, stateless, JSON
 answers) that exposes the app's own server logic as **80 tools** (21 on 2026-10-02; + manage, labels, API keys
 2026-10-03; + carousels 2026-10-05; + models, sent + notes 2026-10-06; + workflows 2026-10-07; + the system library's

@@ -114,7 +114,6 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
 .hl-nav{display:flex;align-items:stretch;margin-left:12px}
 .hl-strip a.hl-tab{display:flex;align-items:center;gap:6px;padding:0 12px;font-size:13px;font-weight:500;color:var(--m-mute);white-space:nowrap}
 .hl-strip a.hl-tab.on{color:var(--m-ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--m-ink)}
-.hl-badge{font-size:11px;font-weight:600;color:var(--m-mute);font-variant-numeric:tabular-nums}
 /* NV1 (2026-11-05 — dest.ts's contract): the four top tabs, a 16 px mark before the word (gap 6 — the tab's), --m-mute →
    --m-ink when lit; a group tab (Create, Media) opens its menu under it — absolute in the tab's wrapper (no layout shift),
    at top 46 as the account menu, on the same popup glass (.hl-pop), z above the page; items 32 tall, the current one lit */
@@ -299,7 +298,6 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
   color:var(--m-ink);text-decoration:none}
 .hl-grows a.on{font-weight:600}
 .hl-grows .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hl-grows .c{font-size:13px;color:var(--m-mute);font-variant-numeric:tabular-nums}
 .hl-grows .k{width:16px;display:flex;justify-content:flex-end}
 
 /* the popover menu (README "Popover menu"; the account popover: right 8, top 50) */
@@ -394,7 +392,6 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
   .hl-tabbar a .l{display:flex;gap:4px;font-size:10.5px;font-weight:500;line-height:1.2;white-space:nowrap}
   .hl-tabbar a.on,:where(.st-app) .hl-tabbar a.on{color:var(--m-ink)}
   .hl-tabbar a.on .l{font-weight:600}
-  .hl-tabbar .n{font-variant-numeric:tabular-nums;color:var(--m-ink)}
 
   /* the floating view control on the phone (round 11 §4): right 12, bottom 76 (the tab bar + 12); hidden in Select mode
      and under an action bar; a toast up → it steps to bottom 132 over 120 ms */

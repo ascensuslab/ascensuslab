@@ -1,10 +1,10 @@
 # Realstagram over MCP — the cheat sheet (R1, 2026-10-15)
 
-One line per tool, 92 tools (SV1, 2026-10-19: + the eight Saved tools; AR5, 2026-10-24: + list_feed · feed_trash · feed_restore). Connect: Settings › Claude connector (`/settings#connect` — ST1, 2026-11-05; the account menu's Connect — the URL `https://www.realstagram.ai/api/mcp/<token>`).
-The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs/WORKFLOWS.md (the engine).
+One line per tool, 88 tools (2026-11-19: the four review tools removed with the Reviews board). Connect: Settings › Claude connector (`/settings#connect` — ST1, 2026-11-05; the account menu's Connect — the URL `https://www.realstagram.ai/api/mcp/<token>`).
+The details: docs/MCP.md (every tool), docs/WORKFLOWS.md (the engine).
 
 **The three things that matter**
-1. **Free vs paid.** Reading, listing, reviews, dry runs, copies, labels, notes, exports, saves are free. Paid ($) = the
+1. **Free vs paid.** Reading, listing, dry runs, copies, labels, notes, exports, saves are free. Paid ($) = the
    generate / run / upscale / carousel tools and `continue_run` — billed to the active Atlas key, checked first against this
    token's daily cap and the jobs-in-flight limit. `write_video_prompt` costs ≈ $0.01 (Gemini, on the owner's OpenRouter key).
    `dry_run: true` prices any run for free.
@@ -81,13 +81,6 @@ The details: docs/MCP.md (every tool), docs/REVIEWS.md (the review shapes), docs
 - `continue_run` $ — the rest of a paused run.
 - `cancel_run` — stops a run (`confirm: true`); jobs already sent finish and are billed.
 - `validate_workflow` · `save_workflow` · `delete_workflow` · `restore_workflow` · `export_workflow` · `import_workflow` · `save_preset` — write and keep workflows.
-
-## Review
-- `present_review` — a page at `/reviews/<id>` (the board `/reviews`): sources to pick, a plan to approve (its Queue starts the run), results, before / after, or a custom list — e.g. **a media list with marks**: items `{url, poster, label, pair: {url, poster}, note}` → Good · Needs fix · Skip + a note each, the source beside the result, sound on hover.
-- `get_review` — the owner's marks (waits ≤ 45 s); a mark list answers `{key, label, mark, note}` per item.
-- `list_reviews` · `close_review` — the reviews; mark one done / cancelled.
-- `mark_sent` · `set_job_note` — "sent" and "why" on finished jobs.
-- `export_zip` — finished work as one zip, files named by a pattern.
 
 ## Money
 - `get_budget` — this token's cap, spent today, jobs in flight.

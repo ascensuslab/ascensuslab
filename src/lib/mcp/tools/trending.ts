@@ -566,7 +566,7 @@ export function registerTrendingWith(server: McpServer, ctx: McpCtx, deps: Trend
         "caption, model / models (assigned), models_done (done for, by agency model name), done_for (the character ids it was made " +
         "for — mark_done), status, media [{index, kind, seconds, width, height, url?, poster?}]. " +
         "For one model's work queue use todo_for=\"<model>\" (filtered here: the page may hold fewer items; follow next_cursor). " +
-        "media[].url / poster are the agency's links: a review can show them as they are; a run takes only files on our storage " +
+        "media[].url / poster are the agency's links: shown as they are; a run takes only files on our storage " +
         "(copy_trending_media copies them). " + MOCK_NOTE,
       inputSchema: TRENDING_SHAPES.list_trending,
       annotations: { readOnlyHint: true },
@@ -717,7 +717,7 @@ export function registerTrendingWith(server: McpServer, ctx: McpCtx, deps: Trend
       title: "List profile library",
       description:
         "One followed profile's reels (kind \"reels\") or photo / carousel posts (kind \"posts\"), newest first, one page — items " +
-        "shaped like list_trending's (media[].url / poster: the agency's links — a review shows them; a run takes copies). " +
+        "shaped like list_trending's (media[].url / poster: the agency's links; a run takes copies). " +
         "todo_for=\"<model>\" keeps the items not yet done for that model.",
       inputSchema: TRENDING_SHAPES.list_profile_library,
       annotations: { readOnlyHint: true },

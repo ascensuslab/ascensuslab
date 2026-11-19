@@ -66,7 +66,6 @@ async function probe(): Promise<Record<string, unknown>> {
   const RP = await import("@/components/run/RunPopover");
   const CP = await import("@/components/costs/ConnectPanel");
   const OR = await import("@/lib/openrouter");
-  const TC = await import("@/lib/reviews/toolCount");
   const { createElement } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
@@ -127,11 +126,9 @@ async function probe(): Promise<Record<string, unknown>> {
     instructions: T.MCP_INSTRUCTIONS,
     instructionsSeen: instructions,
     toolCount: tools.length,
-    toolCountCached: await TC.mcpToolCount(),
     toolTexts: {
       copy: desc("copy_trending_media").slice(0, 160),
       mark: desc("mark_done").slice(0, 260),
-      review: desc("present_review").slice(0, 90),
     },
     toolsMentionRealstagram: /realstagram/i.test(toolsJson),
     toolsMentionStorage: toolsJson.includes(`${B.BRAND.storageUrl}/`),
@@ -191,9 +188,9 @@ const S = "https://storage.realstagram.ai";
   check("A storageBase() = the storage host; R2_PUBLIC the same", [p.storageBase, p.r2Public], [S, S]);
   check("A crossSite APP_ORIGINS and production's allowed origins", [p.crossSite, p.crossSiteProd], [["https://www.realstagram.ai", "https://realstagram.ai"], ["https://www.realstagram.ai", "https://realstagram.ai"]]);
   check("A MCP: the server's name (seen by a client), the instructions (Daniel's two sentences, seen by a client)", [p.mcpName, p.mcpInfo, p.instructions, p.instructionsSeen], ["realstagram", { name: "realstagram", version: "1.0.0" }, OLD_INSTRUCTIONS, OLD_INSTRUCTIONS]);
-  check("A MCP: 92 tools (the cached count too)", [p.toolCount, p.toolCountCached], [92, 92]);
+  check("A MCP: 88 tools", p.toolCount, 88);
   const tt = p.toolTexts as Record<string, string>;
-  check("A MCP texts: copy_trending_media / the done mark / present_review say Realstagram", [/needed before any generate: Realstagram only uses its own files\./.test(tt.copy), /One call, kept in Realstagram \(no done\.json/.test(tt.mark), tt.review.startsWith("A page in the app (Realstagram › Reviews")], [true, true, true]);
+  check("A MCP texts: copy_trending_media / the done mark say Realstagram", [/needed before any generate: Realstagram only uses its own files\./.test(tt.copy), /One call, kept in Realstagram \(no done\.json/.test(tt.mark)], [true, true]);
   check("A MCP texts: the storage host is named (trim / ref_add / the Wan clip)", p.toolsMentionStorage, true);
   check("A sign-in: the client domain; a username → <name>@clients.realstagram.ai, an e-mail as is", [p.clientDomain, p.login], ["clients.realstagram.ai", ["alice@clients.realstagram.ai", "a@b.co"]]);
   check("A export: EXPORT_APP, the file's app", [p.exportApp, p.fileApp], ["realstagram", "realstagram"]);
@@ -232,8 +229,8 @@ const S = "https://storage.realstagram.ai";
   check("B export apps: ascensuslab and realstagram taken", p.exportApps, [true, true, false, false]);
   check("B storageBase(), R2_PUBLIC", [p.storageBase, p.r2Public], [A, A]);
   check("B MCP: the server's name, the instructions", [p.mcpName, p.mcpInfo, p.instructionsSeen], ["ascensuslab", { name: "ascensuslab", version: "1.0.0" }, OLD_INSTRUCTIONS.replace("Realstagram", "Ascensus Lab")]);
-  check("B MCP: still 92 tools", [p.toolCount, p.toolCountCached], [92, 92]);
-  check("B MCP texts say Ascensus Lab", [/needed before any generate: Ascensus Lab only uses its own files\./.test(p.toolTexts?.copy ?? ""), /One call, kept in Ascensus Lab \(no done\.json/.test(p.toolTexts?.mark ?? ""), String(p.toolTexts?.review ?? "").startsWith("A page in the app (Ascensus Lab › Reviews")], [true, true, true]);
+  check("B MCP: still 88 tools", p.toolCount, 88);
+  check("B MCP texts say Ascensus Lab", [/needed before any generate: Ascensus Lab only uses its own files\./.test(p.toolTexts?.copy ?? ""), /One call, kept in Ascensus Lab \(no done\.json/.test(p.toolTexts?.mark ?? "")], [true, true]);
   check("B the whole MCP tool list: never \"realstagram\"; the storage host is the copy's", [p.toolsMentionRealstagram, p.toolsMentionStorage], [false, true]);
   check("B sign-in: <name>@clients.ascensuslab.com", [p.clientDomain, p.login], ["clients.ascensuslab.com", ["alice@clients.ascensuslab.com", "a@b.co"]]);
   check("B export app = ascensuslab", [p.exportApp, p.fileApp], ["ascensuslab", "ascensuslab"]);

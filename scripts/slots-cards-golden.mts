@@ -20,8 +20,8 @@
 //   I  (INT1) ⌘K's avatar (search/SearchViews.tsx + search.css — CHANGES §8 "Her avatar (header, switcher, search) … cropped
 //      50% 30%. With no 01, the 01 figure on --m-tile"): the picture at the 200 thumb, cropped 50% 30%; a lead with `figure` and
 //      no picture → the 01 figure (its two masks, top 14 %); none → the empty tile; desktop and phone
-//   G  (the review's repair) the server's one slot-01 read (src/lib/characterAvatarServer.ts slotFaces + avatarOf), shared by ⌘K
-//      (search/server.ts) and the Reviews' names (reviews/store.ts): its query, its chunks, a failed read = no faces
+//   G  (the review's repair) the server's one slot-01 read (src/lib/characterAvatarServer.ts slotFaces + avatarOf), used by ⌘K
+//      (search/server.ts): its query, its chunks, a failed read = no faces
 //                                                                       npx tsx scripts/slots-cards-golden.mts   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
@@ -239,19 +239,17 @@ check("E the crops: the header's and the switcher's avatar 50% 30%, the card's 5
   ], [`${REFS}/01.jpg`, THUMB, `${REFS}/02.jpg`, `${REFS}/tattoo.jpg`, null, null]);
 }
 
-// ── G · the server's reads (the review's repair): ⌘K's characters and the Reviews' names share ONE slot-01 read ──
+// ── G · the server's reads (the review's repair): ⌘K's characters use ONE slot-01 read ──
 {
   const { slotFaces, avatarOf } = await import("@/lib/characterAvatarServer");
   const helper = readFileSync("src/lib/characterAvatarServer.ts", "utf8");
   const searchSrc = readFileSync("src/lib/search/server.ts", "utf8");
-  const reviewsSrc = readFileSync("src/lib/reviews/store.ts", "utf8");
-  check("G the one read: character_assets by user and slot 01 (FACE_SLOT), 100 ids a read; search and reviews both use it, neither has its own", [
+  check("G the one read: character_assets by user and slot 01 (FACE_SLOT), 100 ids a read; search uses it, has no own read", [
     /\.from\("character_assets"\)\s*\.select\("character_id, url"\)\s*\.eq\("user_id", userId\)\s*\.eq\("slot", FACE_SLOT\)\s*\.in\("character_id", list\.slice\(i, i \+ IDS_PER_READ\)\)/.test(helper),
     /const IDS_PER_READ = 100;/.test(helper),
-    /slotFaces\(admin, userId, list\.map\(\(c\) => c\.id\)\)/.test(searchSrc), /slotFaces\(admin, userId, charIds\)/.test(reviewsSrc),
-    /avatar: avatarOf\(faces\.get\(String\(c\.id\)\), c\.avatar_url\)/.test(reviewsSrc),
-    [searchSrc, reviewsSrc].map((s) => /\.from\("character_assets"\)/.test(s)),
-  ], [true, true, true, true, true, [false, false]]);
+    /slotFaces\(admin, userId, list\.map\(\(c\) => c\.id\)\)/.test(searchSrc),
+    /\.from\("character_assets"\)/.test(searchSrc),
+  ], [true, true, true, false]);
   check("G avatarOf: the 01, else a non-empty avatar_url, else null", [
     avatarOf(`${REFS}/01.jpg`, THUMB), avatarOf(undefined, THUMB), avatarOf(null, ""), avatarOf(undefined, null), avatarOf("", 7),
   ], [`${REFS}/01.jpg`, THUMB, null, null, null]);

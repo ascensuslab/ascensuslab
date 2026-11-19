@@ -1,6 +1,6 @@
 "use client";
 
-// THE lightbox, used by the Feed, Characters, History, Trending, Saved and reviews. Below 700 px it renders
+// THE lightbox, used by the Feed, Characters, History, Trending and Saved. Below 700 px it renders
 // PhoneLightbox.tsx instead.
 //   - Overlay over the whole app; a top strip (id, meta, keys, buttons), the media centred, arrows, a bottom strip of
 //     neighbours, and a Details panel. The ORIGINAL plays (never a re-encode), at the app's one volume (ui/volume.ts).
@@ -8,7 +8,6 @@
 //     closes, space plays / pauses; c = Side by side (or Copy this reel on Trending), l = Raw.
 //   - Side by side: when the item has an original to compare with (compareSourceOf), ComparePair.tsx replaces the
 //     player. The mode is kept while the lightbox stays open; a fresh open starts with it off.
-//   - Review variant (`pick`): Pick / Picked toggles, Space picks; the page owns the marks.
 //   - Trending: the making rail (Copy this reel…, Do manually in the Studio, Save to…). The Copy sheet slides over the rail.
 //   - Raw (feed variant, an item with LbItem.raw — a swap picture before the LUT): toggles the raw file on the stage,
 //     Download and Details. Kept while open; a fresh open starts graded.
@@ -55,11 +54,10 @@ import {
   withLutKey,
   type LbDownload,
   type LbItem,
-  type LbPick,
   type LbVariant,
 } from "@/components/lightbox/lightboxModel";
 
-export type { LbItem, LbPick, LbVariant } from "@/components/lightbox/lightboxModel";
+export type { LbItem, LbVariant } from "@/components/lightbox/lightboxModel";
 
 // ── the icons ──
 const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
@@ -80,8 +78,6 @@ const I_MUTE = "M4 9.5h4l5-4v13l-5-4H4z M16.5 9.5l5 5 M21.5 9.5l-5 5";
 const I_WF = "M4 4.5h6.5v5H4z M13.5 14.5H20v5h-6.5z M7.25 9.5v4.5a3 3 0 0 0 3 3h3.25";
 const I_EXT = "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6";
 const I_COPY = "M9 9h10v11H9z M5 15V4h10";
-// the review variant: a picked thumb's check (the review tiles' tick)
-const I_TICK = "M5 12.5l4.5 4.5L19 7";
 // Side by side: two rounded rectangles side by side
 const I_SBS =
   "M4.5 4h5A1.5 1.5 0 0 1 11 5.5v13A1.5 1.5 0 0 1 9.5 20h-5A1.5 1.5 0 0 1 3 18.5v-13A1.5 1.5 0 0 1 4.5 4z M14.5 4h5A1.5 1.5 0 0 1 21 5.5v13A1.5 1.5 0 0 1 19.5 20h-5A1.5 1.5 0 0 1 13 18.5v-13A1.5 1.5 0 0 1 14.5 4z";
@@ -184,7 +180,7 @@ function Player({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
 }
 
 /** The bottom strip (see the header): a window of neighbours, positioned so the current one sits in the middle. */
-function Strip({ items, index, onPick, picked }: { items: readonly LbItem[]; index: number; onPick: (i: number) => void; picked?: (key: string) => boolean }) {
+function Strip({ items, index, onPick }: { items: readonly LbItem[]; index: number; onPick: (i: number) => void }) {
   const H = 68;
   const ars = items.map((x) => x.ar);
   const [lo, hi] = stripWindowOf(ars, index, 1600, H);
@@ -201,14 +197,13 @@ function Strip({ items, index, onPick, picked }: { items: readonly LbItem[]; ind
             <button
               type="button"
               key={x.key}
-              className={`lb-th${on ? " on" : ""}${picked?.(x.key) ? " picked" : ""}${x.reference ? (x.reference.extra ? " ref x" : " ref") : ""}`}
+              className={`lb-th${on ? " on" : ""}${x.reference ? (x.reference.extra ? " ref x" : " ref") : ""}`}
               style={{ width: width(k) }}
               title={LB_COPY.of(k + 1, items.length)}
               aria-current={on || undefined}
               onClick={() => !on && onPick(k)}
             >
               <Thumb url={x.thumb ?? x.url} video={x.video} poster={x.poster} width={200} />
-              {picked?.(x.key) && <span className="lb-pkd" aria-hidden="true"><Svg size={9} d={I_TICK} sw={3.4} /></span>}
             </button>
           );
         })}
@@ -223,7 +218,6 @@ export default function Lightbox({
   onOpen,
   variant = "feed",
   onDownload,
-  pick,
   characterHint = null,
   saved,
   rawOpen = false,
@@ -237,8 +231,6 @@ export default function Lightbox({
   variant?: LbVariant;
   /** the page's own Download original (Trending: copy to our storage, then download the copy); absent = the file itself */
   onDownload?: LbDownload;
-  /** the review variant's pick: the page's marks */
-  pick?: LbPick;
   /** Trending: the page's Character filter — the For row's default when a reel has no mapped character */
   characterHint?: string | null;
   /** the Saved rows (Save to…; the Saved tab's In: / Move to… / Remove) — absent = none */
@@ -312,8 +304,7 @@ export default function Lightbox({
   }, [openKey, variant]);
   const making = useMaking(item, variant === "trending", characterHint);
   const sheetOn = sheet && !!making.reel;
-  const review = variant === "review" && !!pick ? pick : null;
-  const source = item && variant !== "trending" && !review ? compareSourceOf(item) : null;
+  const source = item && variant !== "trending" ? compareSourceOf(item) : null;
   const cmp = compareWanted && !!source;
   // the feed variant's Raw toggle, on an item with a raw only; `view` = what the stage, Download and Details show
   const hasRaw = variant === "feed" && !!item?.raw;
@@ -387,10 +378,6 @@ export default function Lightbox({
       } else if (e.key === "Enter" && !onControl) {
         // never the opener behind the dialog (a tile, a card: it would open its picture again)
         own();
-      } else if (e.key === " " && review) {
-        // the review variant: space = Pick / take it back (a click on the video plays / pauses)
-        own();
-        if (!review.locked && !e.repeat) review.toggle(item.key);
       } else if (e.key === " ") {
         // Side by side: space = the shared bar's ▶ / ⏸ (both)
         const both = document.querySelector<HTMLButtonElement>(".lb-root [data-together], .plb-root [data-together]");
@@ -414,7 +401,7 @@ export default function Lightbox({
     return () => window.removeEventListener("keydown", onKey, true);
     // toggleCompare reads only state listed here (item, source, cmp)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, index, items, onOpen, panel, source, cmp, review, making.ready, sheetOn, hasRaw]);
+  }, [item, index, items, onOpen, panel, source, cmp, making.ready, sheetOn, hasRaw]);
 
   if (!item) return null;
   const startAt = handoff && handoff.key === item.key ? handoff.t : 0;
@@ -431,7 +418,6 @@ export default function Lightbox({
         raw={rawOn}
         onRaw={hasRaw ? toggleRaw : undefined}
         startAt={startAt}
-        pick={review ?? undefined}
         making={variant === "trending" ? making : undefined}
         sheet={sheetOn}
         onSheet={setSheet}
@@ -467,20 +453,7 @@ export default function Lightbox({
   const download = () => void (onDownload ? onDownload(view) : downloadUrl(view.url));
   // Download no background — the copy itself (a PNG on our storage), never re-encoded
   const downloadCut = () => void (rf?.cut ? downloadUrl(rf.cut) : undefined);
-  const picked = !!review && review.picked(item.key);
-  const pickBtn = (cls: string) =>
-    review && (
-      <button type="button" className={`${cls}${picked ? " on" : ""}`} title={LB_COPY.tipPick} aria-pressed={picked} aria-disabled={review.locked || undefined} data-pick
-        onClick={(e) => {
-          e.stopPropagation();
-          if (!review.locked) review.toggle(item.key);
-        }}>
-        {picked ? LB_COPY.picked : LB_COPY.pick}
-      </button>
-    );
-  const keys0 = review
-    ? many ? LB_COPY.keysReview : LB_COPY.keysReviewOne
-    : source ? (many ? LB_COPY.keysCompare : LB_COPY.keysOneCompare)
+  const keys0 = source ? (many ? LB_COPY.keysCompare : LB_COPY.keysOneCompare)
     : trend && making.ready ? (many ? CS_COPY.keys : CS_COPY.keysOne)
     : many ? LB_COPY.keys : LB_COPY.keysOne;
   const keys = hasRaw ? withLutKey(keys0) : keys0;
@@ -495,7 +468,6 @@ export default function Lightbox({
           <span className="sp" />
           {stage.canSwitch && <RefSwitch original={!stage.cut} onOriginal={setOrigWanted} />}
           <span className="keys">{keys}</span>
-          {pickBtn("lb-btn lb-pick")}
           {hasRaw && (
             <button type="button" className={`lb-btn lb-raw${rawOn ? " on" : ""}`} title={LB_COPY.tipRaw} aria-pressed={rawOn} data-raw onClick={toggleRaw}>
               <RawGlyph size={15} />
@@ -551,7 +523,7 @@ export default function Lightbox({
         </div>
         {many && (
           <div className="lb-bottom" onClick={(e) => e.stopPropagation()}>
-            <Strip items={items} index={index} onPick={(k) => onOpen(items[k].key)} picked={review?.picked} />
+            <Strip items={items} index={index} onPick={(k) => onOpen(items[k].key)} />
           </div>
         )}
       </div>
@@ -565,7 +537,7 @@ export default function Lightbox({
               {LB_COPY.hide}
             </button>
           </div>
-          <div className={`cur${review ? " rv" : ""}`}>
+          <div className="cur">
             <Thumb url={view.thumb ?? view.url} video={item.video} poster={item.poster} width={64} className={rf ? "th fit" : "th"} />
             {rf ? (
               // a reference's card — "{Character} · {nn}" over "{name}"
@@ -573,20 +545,12 @@ export default function Lightbox({
                 <span className="a">{rf.card.a}</span>
                 <span className="b">{rf.card.b}</span>
               </div>
-            ) : review ? (
-              // the review variant: the reel's label + its handle, and the same Pick as the top bar
-              <div className="tx">
-                {/* a label that already carries the handle ("uxfl · @salarrea") gives the id alone above it */}
-                <span className="a">{item.sub && !item.sub.includes(item.name) ? item.sub : item.id}</span>
-                <span className="b">{item.name}</span>
-              </div>
             ) : (
               <div className="tx">
                 <span className="a">{item.name}</span>
                 <span className="b">{item.sub ?? (trend ? LB_COPY.onTrending : item.id)}</span>
               </div>
             )}
-            {pickBtn("lb-pk")}
           </div>
           {trend && <MakingCaption m={making} />}
           {!trend && item.sources.length > 0 && (
@@ -627,7 +591,7 @@ export default function Lightbox({
           ))}
           {trend && <MakingFor m={making} />}
           <span className="fill" />
-          <span className="note">{rf ? SLOT_COPY.note : trend || review ? LB_COPY.noteTrending : LB_COPY.note}</span>
+          <span className="note">{rf ? SLOT_COPY.note : trend ? LB_COPY.noteTrending : LB_COPY.note}</span>
           {/* the making part: the one black button; Download original turns outline beside it */}
           {trend && making.ready && <CopyButton m={making} onClick={() => setSheet(true)} />}
           {/* Do manually in the Studio — the clip and the For character, nothing asked, nothing spent */}
@@ -664,7 +628,7 @@ export default function Lightbox({
               </Link>
             ))}
           {/* Open in the Studio — the references, the settings and the prompt exactly as sent; nothing spent */}
-          {!trend && !review && item.studio && (
+          {!trend && item.studio && (
             <>
               <Link href={item.studio.href} className="dl ol mk-man" title={item.studio.hint} data-open-studio>
                 <SlidersGlyph size={13} />

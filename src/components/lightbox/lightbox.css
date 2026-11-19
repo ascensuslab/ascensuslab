@@ -186,22 +186,6 @@
 .plb-abar .hl-abar .sec{width:auto;padding:0 14px;font-size:15px;font-weight:600}
 .plb-root:has(.plb-abar) .plb-strip{height:72px;padding-bottom:2px}
 
-/* Review (U10, 2026-10-14 — a Sources review's reels; Lightbox variant "review"): the top bar's Pick / Picked ✓ (the
-   .lb-btn look with its word; picked = the ink fill, unmistakable), the panel's first row with the same toggle, the
-   strip's picked thumbs (a 2 px ink ring + a 14 px check disc). */
-.lb-top .lb-pick{width:auto;padding:0 12px;font-size:12.5px;font-weight:600;white-space:nowrap;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
-.lb-top .lb-pick.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
-.lb-top .lb-pick.on:hover{background:var(--m-btn)}
-.lb-panel .cur.rv .tx{flex:1;min-width:0}
-.lb-pk{appearance:none;flex:none;height:28px;padding:0 10px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
-  font:inherit;font-size:12px;font-weight:600;color:var(--m-ink);white-space:nowrap;cursor:pointer}
-.lb-pk:hover{background:var(--m-glass-3)}
-.lb-pk.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
-.lb-th.picked,.plb-th.picked{opacity:1}
-.lb-th.picked::before,.plb-th.picked::before{content:"";position:absolute;inset:0;z-index:1;border-radius:2px;box-shadow:inset 0 0 0 2px var(--m-ink);pointer-events:none}
-.lb-pkd{position:absolute;right:3px;top:3px;z-index:2;width:14px;height:14px;border-radius:7px;background:var(--m-btn);color:var(--m-on-btn);
-  display:flex;align-items:center;justify-content:center;pointer-events:none}
-
 /* Trending, the making part (H2, 2026-10-14 — round 9 CHANGES §5; Lightbox-Trending.dc.html, P-Lightbox-Trending.dc.html):
    the caption, For (Done / Retire), the black Copy this reel… (the dashed-frame glyph, the estimate at .65), Download
    original outline; the Copy sheet over the rail (the stage narrows to 1080, the i button off). */

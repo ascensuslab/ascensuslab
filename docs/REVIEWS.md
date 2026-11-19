@@ -1,3 +1,8 @@
+> **REMOVED 2026-11-19** (Bartolic: the in-app review / mark features are leftovers of the in-app agent, not used, to be
+> redesigned later — `docs/changes/2026-11-19-remove-reviews.md`). The board, the pages, `/api/reviews`, `src/lib/reviews/`,
+> the four MCP tools, the History badge, the ⌘K group and the lightbox's Pick mode are gone; `/reviews*` redirects to
+> /history. **The `reviews` table and its rows stay** (nothing reads them). This page is kept as the record of what it was.
+
 # Reviews — the agent's "show me / let me pick / queue" loop, rendered by the app (Hairline A1, 2026-10-12)
 
 The agent no longer writes HTML pages for Daniel to click through (docs/HAIRLINE_2026-10.md §5). It **presents a

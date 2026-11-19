@@ -28,7 +28,7 @@ import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { SLOT_COPY } from "@/components/characters/slotsModel";
-import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, copyValueOf, fileMetaOf, lbShownOf, refStageOf, whoRowsOf, type LbDownload, type LbItem, type LbPick, type LbVariant } from "@/components/lightbox/lightboxModel";
+import { COPIED_MS, LB_COPY, clockOf, compareSourceOf, copyValueOf, fileMetaOf, lbShownOf, refStageOf, whoRowsOf, type LbDownload, type LbItem, type LbVariant } from "@/components/lightbox/lightboxModel";
 import { CopyButton, MakingCaption, MakingFor, MakingSheet, type Making } from "@/components/trending/copy/TrendingMaking";
 import { DoManuallyPhone, SlidersGlyph, manualTargetOf } from "@/components/trending/copy/DoManually";
 import { OPEN_COPY } from "@/components/studio/fromRow";
@@ -47,7 +47,6 @@ const I_PLAY = "M6 4l14 8-14 8z";
 const I_PAUSE = "M6 4.5h4v15H6z M14 4.5h4v15h-4z";
 const I_DOWN = "M12 4v11 M7 10.5l5 5 5-5 M5 20h14";
 const I_EXT = "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6";
-const I_TICK = "M5 12.5l4.5 4.5L19 7";
 /** "Raw": a half-filled circle (Lightbox.tsx's) */
 const RawGlyph = ({ size }: { size: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
@@ -119,7 +118,7 @@ function RefStage({ item, url, cut }: { item: LbItem; url: string; cut: boolean 
   );
 }
 
-export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, raw = false, onRaw, startAt = 0, pick, making, sheet = false, onSheet, saved, saveCharacter = null, original = false, onOriginal, rootRef }: {
+export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, raw = false, onRaw, startAt = 0, making, sheet = false, onSheet, saved, saveCharacter = null, original = false, onOriginal, rootRef }: {
   items: readonly LbItem[];
   index: number;
   onOpen: (key: string | null) => void;
@@ -138,8 +137,6 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   onRaw?: () => void;
   /** where the player that mounts starts (the time the other one was at when the mode was switched) */
   startAt?: number;
-  /** the review variant's pick: the action bar carries Pick / Picked ✓ */
-  pick?: LbPick;
   /** Trending's making part: the reel's context, its rows, For, the Copy button's price */
   making?: Making;
   /** the Copy sheet is open (Lightbox.tsx owns it — kept across items) */
@@ -203,8 +200,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
     el.value = "";
     el.click();
   };
-  const source = onCompare && !trend && !pick ? compareSourceOf(item) : null;
-  const picked = !!pick && pick.picked(item.key);
+  const source = onCompare && !trend ? compareSourceOf(item) : null;
   const cmp = compare && !!source;
   const mk = trend && making?.ready ? making : null;
   // a trending carousel post's details sheet carries the Studio row too (Carousel mode, the picture on show)
@@ -236,7 +232,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           </button>
         )}
         {/* the action bar (an item with an original) carries Details itself; the strip's ⓘ would be the same control twice */}
-        {!source && !pick && <button type="button" className={`plb-44${infoOn ? " on" : ""}`} aria-label={LB_COPY.details} aria-pressed={infoOn} onClick={() => setInfo((o) => !o)}>
+        {!source && <button type="button" className={`plb-44${infoOn ? " on" : ""}`} aria-label={LB_COPY.details} aria-pressed={infoOn} onClick={() => setInfo((o) => !o)}>
           <span className="v">
             <Svg size={19} d={I_INFO} />
           </span>
@@ -284,7 +280,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             <button
               type="button"
               key={x.key}
-              className={`plb-th${k === index ? " on" : ""}${pick?.picked(x.key) ? " picked" : ""}${x.reference ? (x.reference.extra ? " ref x" : " ref") : ""}`}
+              className={`plb-th${k === index ? " on" : ""}${x.reference ? (x.reference.extra ? " ref x" : " ref") : ""}`}
               style={{ aspectRatio: (x.ar > 0 ? x.ar : 9 / 16).toFixed(4) }}
               aria-label={LB_COPY.openItem(x.id)}
               aria-current={k === index || undefined}
@@ -296,17 +292,8 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={thumbUrl(x.thumb ?? x.url, 200)} alt="" loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />
               )}
-              {pick?.picked(x.key) && <span className="lb-pkd" aria-hidden="true"><Svg size={9} d={I_TICK} sw={3.4} /></span>}
             </button>
           ))}
-        </div>
-      )}
-      {pick && (
-        <div className="plb-abar" data-pick-bar>
-          <ActionBar
-            secondary={{ label: LB_COPY.details, icon: <span className="w">{LB_COPY.details}</span>, onClick: () => setInfo((o) => !o) }}
-            primary={{ verb: picked ? LB_COPY.picked : LB_COPY.pick, disabled: !!pick.locked, onClick: () => !pick.locked && pick.toggle(item.key) }}
-          />
         </div>
       )}
       {source && (

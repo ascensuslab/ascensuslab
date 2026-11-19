@@ -1,15 +1,15 @@
 // Search golden (Hairline A2, 2026-10-13 — round 7 CHANGES §2 "Search · ⌘K"; src/lib/search/model.ts + server.ts):
 // offline (fetch blocked), a FAKE service-role client over in-memory tables (two users — the other one's rows must never
 // show), the real model catalog snapshot. What it pins:
-//   A  parseQuery: the 4-hex short id, a whole uuid, "FDE5/C-8", "rv_3c1a", "Plan 3", a state word, a day ("8 Oct"),
+//   A  parseQuery: the 4-hex short id, a whole uuid, "FDE5/C-8", a state word, a day ("8 Oct"),
 //      too short = empty; likeOf escapes the LIKE wildcards and PostgREST's or() characters
 //   B  idRange (a hex prefix as a range on the pk — phase-av), dayRange (the viewer's day, from the browser's offset)
-//   C  the routes per kind, the chip (a review's "{label} · {subject}"; the typed text in the system font on desktop, mono
+//   C  the routes per kind, the chip (the typed text in the system font on desktop, mono
 //      for an id on the phone), the id grammar, the snippet, the stops (↑ / ↓, no wrap), Recent (push / read / empty state)
 //   D  searchAll against the fake: the group order; "fde5" → its run (History's words: "3 clips · 2 finished · 1 failed ·
-//      $19.84"), its outputs (fde5/c-001 …, the failed one red with its error), the review whose run it is, the workflow
+//      $19.84"), its outputs (fde5/c-001 …, the failed one red with its error), the workflow
 //      it ran ("ran fde5"); "fde5/c-002" → that output alone; a character by name and by an agency name, its runs; a
-//      review by "rv_3c1a" and "Plan 3"; a batch item's label → its output; a note → the matched words; a model by name
+//      batch item's label → its output; a note → the matched words; a model by name
 //      (→ Playground, the price, never a host); a Trending profile + tag; an old bar row and an old Bulk batch (D10);
 //      "failed"; "zzz" → nothing; "Show more" → one group of up to 40; the empty state's suggestions
 //   E  no host name in any row's words ("Atlas key" aside)
@@ -32,7 +32,6 @@ import {
   phoneChip,
   pushRecent,
   readRecent,
-  rowChip,
   snippetOf,
   stopsOf,
   dayRange,
@@ -235,8 +234,6 @@ const RO = "fde5ffff-0000-4000-8000-0000000000ff"; // the OTHER user's
 const W1 = "7e570000-0000-4000-8000-0000000000aa";
 const B1 = "41d2aaaa-0000-4000-8000-000000000041"; // an old bar row (a Wan video)
 const BB = "7af60a0d-0000-4000-8000-000000000077"; // an old Bulk batch (two pictures)
-const RV3 = "3c1a0000-0000-4000-8000-0000000000c3";
-const RV2 = "2d180000-0000-4000-8000-0000000000c2";
 const ST = "https://storage.realstagram.ai/u";
 const ERR = "Ran out of time sending the files; nothing was generated.";
 const tables: Record<string, Row[]> = {
@@ -268,11 +265,6 @@ const tables: Record<string, Row[]> = {
     { id: "fde50000-0000-4000-8000-0000000000ff", user_id: O, status: "completed", batch_id: null, archived_at: null, dismissed_at: null, character_id: null, image_urls: [`${ST}/o.mp4`], error: null, created_at: "2026-10-12T08:00:00Z", prompt: "red dress", mode: "video", model: "wan", params: { wan: {}, note: "red dress" } },
   ],
   bulk_batches: [{ id: BB, user_id: U, name: "Showcase — beach set", total: 2, status: "done", params: { kind: "swap" }, archived_at: null, created_at: "2026-08-26T19:03:38Z" }],
-  reviews: [
-    { id: RV3, user_id: U, number: 3, kind: "plan", title: "16 clips for Elena", status: "waiting", run_ids: [], items: [], decisions: {}, settings: {}, note: "Each one has an outfit.", locked_at: null, character_id: ELENA, workflow_id: null, model: null, created_at: "2026-10-13T11:54:00Z", updated_at: "2026-10-13T11:54:00Z" },
-    { id: RV2, user_id: U, number: 2, kind: "results", title: "run fde5", status: "marked", run_ids: [R1], items: [], decisions: {}, settings: {}, note: null, locked_at: null, character_id: ELENA, workflow_id: null, model: null, created_at: "2026-10-12T20:00:00Z", updated_at: "2026-10-12T20:30:00Z" },
-    { id: "3c1aeeee-0000-4000-8000-0000000000ee", user_id: O, number: 9, kind: "plan", title: "16 clips for Elena", status: "waiting", run_ids: [RO], items: [], decisions: {}, settings: {}, note: null, locked_at: null, created_at: "2026-10-13T11:54:00Z", updated_at: "2026-10-13T11:54:00Z" },
-  ],
   workflows: [
     { id: W1, user_id: U, name: "Wan 3.0 · one call", created_by: "user", archived_at: null, updated_at: "2026-10-10T10:00:00Z", definition: { steps: [{ key: "a", kind: "llm", title: "LLM · Gemini 3.8 Flash" }, { key: "b", kind: "model", title: "Wan 3.0" }] } },
     { id: "7e57dead-0000-4000-8000-0000000000bb", user_id: U, name: "Video · Wan 3.0", created_by: "system", archived_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", definition: { steps: [] } },
@@ -305,8 +297,6 @@ const L = (a: SearchAnswer, k: string) => rowsOf(a, k).map((r) => r.label);
   check("parse: a whole uuid → its 32 hex", parseQuery(R1.toUpperCase()).hex, R1.replace(/-/g, ""));
   check("parse: an output id, any case, a short number", [parseQuery("FDE5/C-8").hex, parseQuery("FDE5/C-8").item], ["fde5", { letter: "c", n: 8 }]);
   check("parse: a picture id with spaces", parseQuery("41d2 / p-041").item, { letter: "p", n: 41 });
-  check("parse: a review id", [parseQuery("rv_3c1a").review, parseQuery("rv_3c1a").hex], ["3c1a", null]);
-  check("parse: Plan 3 / plan / Results #2", [parseQuery("Plan 3").reviewKind, parseQuery("plan").reviewKind, parseQuery("results #2").reviewKind], [{ kind: "plan", number: 3 }, { kind: "plan", number: null }, { kind: "results", number: 2 }]);
   check("parse: state words", ["failed", "running", "done", "finished", "elena"].map((w) => parseQuery(w).status), ["failed", "running", "finished", "finished", null]);
   check("parse: day words", ["Yesterday", "today", "mon", "Tuesday", "8 Oct", "october 8", "32 oct", "8 octopus"].map((w) => parseQuery(w).day), ["yesterday", "today", "mon", "tuesday", "8 october", "8 october", null, null]);
   check("parse: one character is the empty state; three hex is no id", [parseQuery("f").empty, parseQuery("fde").hex, parseQuery("fde").empty], [true, null, false]);
@@ -328,15 +318,14 @@ const L = (a: SearchAnswer, k: string) => rowsOf(a, k).map((r) => r.label);
 // ── C · routes, chips, ids, snippet, stops, Recent ───────────────────────────────────────────────────────────────────
 {
   check("routes per kind", [
-    HREF.run(R1), HREF.output(R1, "c-008"), HREF.barRun(B1), HREF.barRun(BB, "p-002"), HREF.review(RV3), HREF.workflow("builtin:video"), HREF.character(ELENA),
+    HREF.run(R1), HREF.output(R1, "c-008"), HREF.barRun(B1), HREF.barRun(BB, "p-002"), HREF.workflow("builtin:video"), HREF.character(ELENA),
     HREF.profile("elena.moves", "instagram"), HREF.tag("street style"), HREF.text(K[1]),
   ], [
-    `/history/${R1}`, `/history/${R1}/c-008`, `/history?run=${B1}`, `/history?run=${BB}&item=p-002`, `/reviews/${RV3}`, "/workflows/builtin%3Avideo", `/characters/${ELENA}`,
+    `/history/${R1}`, `/history/${R1}/c-008`, `/history?run=${B1}`, `/history?run=${BB}&item=p-002`, "/workflows/builtin%3Avideo", `/characters/${ELENA}`,
     "/trending?profile=elena.moves&network=instagram", "/trending?tag=street%20style", `/history/${K[1]}`,
   ]);
-  check("chip: a review → '{label} · {first part}'; others the label", [rowChip("review", "Plan 3", "16 clips for Elena · Waiting for you"), rowChip("run", "fde5", "x · y")], ["Plan 3 · 16 clips for Elena", "fde5"]);
   check("chip (phone): the trimmed query, mono for an id", [phoneChip(" fde5 "), phoneChip("fde5/c-021"), phoneChip("zzz"), phoneChip("")], [{ text: "fde5", mono: true }, { text: "fde5/c-021", mono: true }, { text: "zzz", mono: false }, null]);
-  check("the id grammar", ["fde5", "fde5/c-008", "41d2/p-1000", "rv_3c1a", "57ca70db", R1, "fde", "hello", "fde5/x-001"].map(looksLikeId), [true, true, true, true, true, true, false, false, false]);
+  check("the id grammar", ["fde5", "fde5/c-008", "41d2/p-1000", "57ca70db", R1, "fde", "hello", "fde5/x-001"].map(looksLikeId), [true, true, true, true, true, false, false, false]);
   check("snippet: the words in their context", snippetOf("She walks down the street in the red tee and then turns around the corner slowly", "red", 12), [{ t: "…in the ", hit: false }, { t: "red", hit: true }, { t: " tee and…", hit: false }]);
   check("snippet: case-insensitive, short text whole; no match = null", [snippetOf("Redo it", "redo"), snippetOf("abc", "x")], [[{ t: "Redo", hit: true }, { t: " it", hit: false }], null]);
   const grp = [{ key: "runs" as const, label: "Runs", more: true, rows: [{ label: "a" }, { label: "b" }] as SearchRow[] }];
@@ -353,8 +342,8 @@ const L = (a: SearchAnswer, k: string) => rowsOf(a, k).map((r) => r.label);
 
 // ── D · searchAll against the fake ──────────────────────────────────────────────────────────────────────────────────
 const fde5 = await S("fde5");
-check("fde5: the groups, in the fixed order", G(fde5), ["runs", "outputs", "reviews", "workflows"]);
-check("the fixed order itself", GROUP_ORDER, ["runs", "outputs", "reviews", "characters", "workflows", "models", "trending", "text"]);
+check("fde5: the groups, in the fixed order", G(fde5), ["runs", "outputs", "workflows"]);
+check("the fixed order itself", GROUP_ORDER, ["runs", "outputs", "characters", "workflows", "models", "trending", "text"]);
 {
   const run = rowsOf(fde5, "runs")[0];
   check("fde5: its run alone (the other user's fde5… never)", [L(fde5, "runs"), run.href, run.mono, run.failed], [["fde5"], `/history/${R1}`, true, false]);
@@ -364,18 +353,17 @@ check("the fixed order itself", GROUP_ORDER, ["runs", "outputs", "reviews", "cha
   check("fde5: its outputs — the display ids, mono", outs.map((o) => [o.label, o.mono]), [["fde5/c-001", true], ["fde5/c-002", true], ["fde5/c-003", true]]);
   check("fde5: a failed output — red, its error in plain words, a grey still", [outs[1].failed, outs[1].sub, outs[1].lead], [true, `Failed · ${ERR}`, { type: "still", src: null, ar: 9 / 16, failed: true }]);
   check("fde5: a done output — workflow · shape, its poster, its place", [outs[0].sub, outs[0].lead, outs[0].href], ["Wan 3.0 · one call · 9:16", { type: "still", src: `${ST}/k1.mp4.poster.jpg`, ar: 720 / 1280, failed: false }, `/history/${R1}/c-001`]);
-  check("fde5: the review whose run it is (Results 2), the other user's never", [L(fde5, "reviews"), rowsOf(fde5, "reviews")[0]?.sub, rowsOf(fde5, "reviews")[0]?.chip], [["Results 2"], "run fde5 · Marked · 0 yes", "Results 2 · run fde5"]);
   check("fde5: the workflow it ran", [L(fde5, "workflows"), rowsOf(fde5, "workflows")[0]?.sub, rowsOf(fde5, "workflows")[0]?.href], [["Wan 3.0 · one call"], "Yours · Gemini 3.8 Flash → Wan 3.0 · ran fde5", `/workflows/${W1}`]);
 }
 {
   const one = await S("FDE5/C-002");
-  check("fde5/c-002: the run, then that output alone (+ the run's review and workflow)", [L(one, "runs"), L(one, "outputs"), rowsOf(one, "outputs")[0]?.href, G(one)], [["fde5"], ["fde5/c-002"], `/history/${R1}/c-002`, ["runs", "outputs", "reviews", "workflows"]]);
+  check("fde5/c-002: the run, then that output alone (+ the run's workflow)", [L(one, "runs"), L(one, "outputs"), rowsOf(one, "outputs")[0]?.href, G(one)], [["fde5"], ["fde5/c-002"], `/history/${R1}/c-002`, ["runs", "outputs", "workflows"]]);
   const none = await S("fde5/c-009");
   check("fde5/c-009: no such output", L(none, "outputs"), []);
 }
 {
   const e = await S("elena");
-  check("elena: her runs, the review titled for her, the character, the agency profile", [G(e), L(e, "characters"), L(e, "runs"), L(e, "reviews")], [["runs", "reviews", "characters", "trending"], ["Elena/Valentine"], ["c1e4", "fde5"], ["Plan 3"]]);
+  check("elena: her runs, the character, the agency profile", [G(e), L(e, "characters"), L(e, "runs")], [["runs", "characters", "trending"], ["Elena/Valentine"], ["c1e4", "fde5"]]);
   const c = rowsOf(e, "characters")[0];
   check("elena: the row — short id · videos, the last use for the client, the avatar, the page", [c.sub, c.lastUsedAt, c.lead, c.href], ["57ca70db · 3 videos", "2026-10-13T09:00:05Z", { type: "avatar", src: `${ST}/elena.jpg` }, `/characters/${ELENA}`]);
   const running = rowsOf(e, "runs")[0];
@@ -424,14 +412,6 @@ check("the fixed order itself", GROUP_ORDER, ["runs", "outputs", "reviews", "cha
   ], [true, false, true, true]);
 }
 {
-  const rv = await S("rv_3c1a");
-  check("rv_3c1a: the review (the other user's 3c1a… never)", [L(rv, "reviews"), rowsOf(rv, "reviews")[0]?.href, rowsOf(rv, "reviews")[0]?.sub, rowsOf(rv, "reviews")[0]?.chip], [["Plan 3"], `/reviews/${RV3}`, "16 clips for Elena · Waiting for you", "Plan 3 · 16 clips for Elena"]);
-  const p3 = await S("Plan 3");
-  check("Plan 3: by kind + number", L(p3, "reviews"), ["Plan 3"]);
-  const t = await S("16 clips");
-  check("a review by its title", L(t, "reviews"), ["Plan 3"]);
-}
-{
   const lab = await S("street café");
   check("a batch item's label → its output", [L(lab, "outputs"), rowsOf(lab, "outputs")[0]?.sub, rowsOf(lab, "outputs")[0]?.href], [["fde5/c-003"], "street café · Wan 3.0 · one call · 9:16", `/history/${R1}/c-003`]);
   const note = await S("red dress");
@@ -478,12 +458,12 @@ check("the fixed order itself", GROUP_ORDER, ["runs", "outputs", "reviews", "cha
 }
 {
   const sg = await suggestions(admin as never, U, deps);
-  check("the empty state's suggestions: the newest two runs, the waiting review, the newest character, your newest workflow", sg.groups.map((g) => [g.label, g.rows.map((r) => r.label)]), [["Suggestions", ["c1e4", "fde5", "Plan 3", "Elena/Valentine", "Wan 3.0 · one call"]]]);
+  check("the empty state's suggestions: the newest two runs, the newest character, your newest workflow", sg.groups.map((g) => [g.label, g.rows.map((r) => r.label)]), [["Suggestions", ["c1e4", "fde5", "Elena/Valentine", "Wan 3.0 · one call"]]]);
 }
 
 // ── E · no host name in any row's words ──────────────────────────────────────────────────────────────────────────────
 {
-  const answers = await Promise.all(["fde5", "elena", "wan", "rv_3c1a", "41d2", "7af6", "red dress", "nano banana", "upscale"].map((q) => S(q)));
+  const answers = await Promise.all(["fde5", "elena", "wan", "41d2", "7af6", "red dress", "nano banana", "upscale"].map((q) => S(q)));
   const words = answers.flatMap((a) => a.groups.flatMap((g) => [g.label, ...g.rows.flatMap((r) => [r.label, r.sub, r.chip])]));
   check("no host name in any row (Atlas key aside)", words.filter((w) => /atlas|openrouter|runpod|atlascloud/i.test(w.replace(/Atlas key/g, ""))), []);
 }
