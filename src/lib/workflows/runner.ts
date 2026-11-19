@@ -644,17 +644,17 @@ async function advance(admin: SupabaseClient, runId: string, opts: AdvanceOpts, 
   const deadline = t0 + Math.max(0, opts.budgetMs);
   const pre = await readRun(admin, runId);
   if (!pre) throw new Error("workflow run not found");
-  // a recipe's run is advanced by its own task (src/lib/recipes/runtime.ts), never here: whoever nudges it wakes that task
-  if (pre.params.recipe) {
-    if (!isTerminalRun(pre.status)) await wakeRun(pre.id, pre.user_id);
-    return { leased: false, status: pre.status, started: 0, settled: 0 };
-  }
-
   // a queued batch child: only its parent starts it (the parent's concurrency) — anyone else nudges the parent
   if (pre.parent_run_id && pre.status === "queued" && !opts.admitted) {
     await admin.from("workflow_runs").update({ next_wake_at: null }).eq("id", runId).eq("status", "queued");
     const p = await advance(admin, pre.parent_run_id, { ...opts, budgetMs: Math.max(0, deadline - deps.now()), admitted: false }, depth);
     return { leased: false, status: "queued", started: p.started, settled: p.settled };
+  }
+
+  // a recipe's run is advanced by its own task (src/lib/recipes/runtime.ts), never here: whoever nudges it wakes that task
+  if (pre.params.recipe) {
+    if (!isTerminalRun(pre.status)) await wakeRun(pre.id, pre.user_id);
+    return { leased: false, status: pre.status, started: 0, settled: 0 };
   }
 
   // 1. the lease (the timestamp double-quoted: "." and ":" are reserved inside PostgREST's or=(…))
@@ -1231,7 +1231,7 @@ function pictureRef(p: Obj, url: string): JobReferencePicture {
 }
 
 /** a map step's children: one pending row per item (deterministic ids; a second write changes nothing) */
-async function insertChildren(admin: SupabaseClient, run: WorkflowRunRow, parent: WorkflowStepRow, n: number, deps: RunnerDeps): Promise<void> {
+export async function insertChildren(admin: SupabaseClient, run: WorkflowRunRow, parent: WorkflowStepRow, n: number, deps: RunnerDeps): Promise<void> {
   const at = iso(deps.now());
   const kids = Array.from({ length: n }, (_, i) => ({
     id: deps.stepId(run.id, parent.key, i), run_id: run.id, user_id: run.user_id, key: parent.key, kind: parent.kind, map_index: i,

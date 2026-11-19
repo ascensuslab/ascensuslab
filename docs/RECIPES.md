@@ -9,15 +9,30 @@ step), so the Feed, History, the run view, cancel, costs and the connector read 
 ## The pieces
 | File | What it is |
 | --- | --- |
-| `src/lib/recipes/runtime.ts` | `runRecipe(recipe, runId, deps)` and the step calls a recipe gets: `node(key, fields)` (a provider adapter from `src/lib/workflows/nodes`: model · llm · gpu · measure · character), `code(key, fn, fields)` (plain logic, in-process), `skip(key)`, `input(key)` |
-| `src/lib/recipes/video.ts` | Video · Wan 3.0 Prime (the first recipe) |
+| `src/lib/recipes/runtime.ts` | `runRecipe(recipe, runId, deps)` and the step calls a recipe gets: `node(key, fields)` (a provider adapter from `src/lib/workflows/nodes`: model · llm · gpu · measure · character), `map(key, items, fieldsOf)` (one node per item, `concurrency` at a time), `code(key, fn, fields)` (plain logic, in-process; a script step's declared ports in and out), `skip(key)`, `input(key)`, `outline` |
+| `src/lib/recipes/video.ts` | Video · Wan 3.0 Prime |
+| `src/lib/recipes/seedance.ts` | Video · Seedance 2.5 (the reel read, transcribed and described; the brief; the prompt; her voice) |
+| `src/lib/recipes/image.ts` | Image · Qwen 2.1 (the swap on our GPU) |
+| `src/lib/recipes/imageEdit.ts` | Image · Edit (Nano Banana 2 / Grok / GPT Image on the user's key) |
+| `src/lib/recipes/carousel.ts` | Carousel · Nano Banana (one edit per slide, 4 at a time) |
+| `src/lib/recipes/upscale.ts` | Upscale · BytePlus |
+| `src/lib/recipes/one.ts` | One step: the Playground's model and LLM pages (an unsaved one-step definition) |
+| `src/lib/recipes/fields.ts` | `get` (a value deep in a step's outputs) and `on` (a switch, as `when` read it) |
 | `src/lib/recipes/index.ts` | `RECIPES`, `recipeForNewRun` (which new runs take a recipe), `recipeOfRun` |
 
 ## How a run becomes a recipe's run
-`store.createRun` stamps `params.recipe = <slug>` when the run is a built-in (`builtin:<slug>`, no saved id) whose
-definition version is the one the recipe was written against, it is not a batch, and the app is on the Trigger.dev
-worker. The task (`src/trigger/workflowRun.ts`) runs a stamped run with `runRecipe`; anything else stays on the graph
-runner until it moves. `advanceRun` never advances a stamped run: it wakes its task instead.
+`store.createRun` stamps `params.recipe = <slug>` when the app is on the Trigger.dev worker and the run is a built-in
+(`builtin:<slug>`, no saved id) whose definition version is the one the recipe was written against, or an unsaved
+one-step definition (the Playground: `one`). In a batch ("Run all") each item is stamped and the batch itself is not:
+the graph runner admits the items `concurrency` at a time (it flips an item to running and wakes its task; an item's
+task that finds it still queued leaves it), and each item wakes its batch when it ends. The task
+(`src/trigger/workflowRun.ts`) runs a stamped run with `runRecipe`; saved workflows stay on the graph runner.
+`advanceRun` never advances a stamped run: it wakes its task instead (a queued item nudges its batch, as before).
+
+## Steps that fail
+A step whose outline says `onError: "skip"` (a Seedance transcript, a carousel slide) answers `{}` when it fails, so
+what reads it gets nulls; a step with `retry` goes back to pending and waits its backoff; any other failure ends the
+run with the step's words and cancels what never started.
 
 ## Durability
 Each step is keyed. When a task stops (a deploy, a crash, a newer task taking the run: the newest task owns it), the
@@ -28,14 +43,17 @@ few minutes ahead, so the minute tick wakes a new task if this one dies. Retries
 sent twice" rule are the graph runner's own functions (`failRunningStep`, `expireClaims`, `rowsOfAttempt`).
 
 ## Proof
-`npm run workflows:parity-golden` runs every Video case three ways: today's core, the graph runner, the recipe. The
-recipe's uploads, LLM requests and generateVideo body are the graph runner's byte for byte, and its steps (status,
-attempt, inputs, outputs, refusal words) and run are the same. It also pauses at `stop_after` and resumes from the top
-in a new task with every finished step answered from its row.
+`npm run workflows:parity-golden` runs every case three ways: today's core, the graph runner, the recipe. Video,
+Image, Upscale and Carousel (a declined slide sent again, one declined twice skipped, a slide with no pose) on the real
+providers' stubs: the uploads, LLM requests, submits and RunPod bodies are the graph runner's byte for byte, and every
+step row (map items too), generations row and the run are the same. Seedance and Image · Edit have no "today" path, so
+section R runs them with stand-in providers (Seedance on seedance-golden's recorded busstop answers) and every script
+real: the same steps and the same run, to the end, including a refused prompt and a hand-written one. It also checks a
+pause at `stop_after` and a resume by a new task, the Playground's one-step run, and a batch whose items are recipes.
 
 ## Stages (the plan)
 1. **Done 2026-11-19:** the runtime + Video (single runs).
-2. Seedance, Image, Carousel, Upscale, Image edit, the Playground's one-model runs; batches.
+2. **Done 2026-11-19:** Seedance, Image, Carousel, Upscale, Image edit, the Playground's one-step runs; batches.
 3. The connector (`run_recipe`, `list_recipes`; `run_workflow builtin:*` stays an alias), Reviews, Trending.
 4. Remove the graph engine, the editor, the script sandbox and the minute tick's advance; the outline moves into each
    recipe; the scripts in `src/lib/workflows/builtins/scripts/` move next to their recipe as TypeScript.

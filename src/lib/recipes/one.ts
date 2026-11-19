@@ -1,0 +1,25 @@
+// Recipe · one step — an unsaved one-step run (the Playground's model and LLM pages: src/lib/workflows/oneStep.ts; the
+// connector's run of a definition): its one step's fields resolved from the run's inputs, the node run, the run's
+// outputs read from it. The definition is the run's own (what the page sent), so this recipe has no settings of its own.
+import { resolveValue, resolveWith, type ResolveScope } from "@/lib/workflows/resolve";
+import type { Recipe } from "./runtime";
+
+export const one: Recipe = {
+  slug: "one",
+  name: "One step",
+  outline: { slug: "one", version: 0 },
+  async run({ input, node, outline, runId }) {
+    const step = outline.steps[0];
+    const inputs = Object.fromEntries(outline.inputs.map((i) => [i.key, input(i.key)]).filter(([, v]) => v !== undefined));
+    const before: ResolveScope = { inputs, steps: {}, run: { id: runId } };
+    const fields = resolveWith(step.with && typeof step.with === "object" ? (step.with as Record<string, unknown>) : {}, before).values;
+    const outputs = await node(step.key, fields);
+    const after: ResolveScope = { ...before, steps: { [step.key]: { outputs } } };
+    const out: Record<string, unknown> = {};
+    for (const o of outline.outputs) {
+      const v = resolveValue(o.from, after);
+      out[o.key] = v === undefined ? null : v;
+    }
+    return out;
+  },
+};

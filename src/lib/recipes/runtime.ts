@@ -13,8 +13,13 @@
 //                          the same start / settle code the graph runner calls, so the request on the wire is the same.
 //                          A paid node links its generations row and waits for it to settle (the webhook's settle hook,
 //                          or this task polling the provider for a missed one).
-//   code(key, fn, fields)  plain logic, run in-process: fields in (JSON), outputs out (JSON).
+//   map(key, items, fn)    one node per item (fn(item, i) = that item's fields), `concurrency` at a time; the outputs are
+//                          one list per output key, in item order (an item skipped by `onError: skip` → null).
+//   code(key, fn, fields)  plain logic, run in-process: fields in (JSON), outputs out (JSON). When the outline's step is
+//                          a script with ports, only its declared inputs go in and its declared outputs come out.
 //   skip(key)              a step the recipe does not run this time (shown as skipped).
+// A step whose outline says `onError: "skip"` answers {} when it fails (what reads it gets nulls); any other failure
+// ends the run with the step's words.
 // Each step's kind, title, retry and timeout come from the run's definition snapshot (the outline History shows).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cleanNote } from "@/lib/jobNotes";
@@ -22,8 +27,11 @@ import {
   costOf,
   ctxFor,
   failRunningStep,
+  insertChildren,
   linkedIds,
+  mapOutputs,
   missingWords,
+  pokeRun,
   readRun,
   readSteps,
   referencesFor,
@@ -40,12 +48,17 @@ import {
   type RunnerDeps,
 } from "@/lib/workflows/runner";
 import { serviceRun } from "@/lib/workflows/tick";
+import { readPorts } from "@/lib/workflows/nodes/script";
 import {
   isTerminalRun,
+  isTerminalStep,
+  WORKFLOW_LIMITS,
   WORKFLOW_WORDS,
   type NodeDef,
   type NodeStartResult,
   type RunStatus,
+  type StepSpec,
+  type WorkflowDefinition,
   type WorkflowRunRow,
   type WorkflowStepRow,
 } from "@/lib/workflows/types";
@@ -75,8 +88,11 @@ export type RecipeCtx = {
   /** the run's id */
   runId: string;
   node: (key: string, fields: Obj) => Promise<Obj>;
+  map: <T>(key: string, items: unknown, fieldsOf: (item: T, index: number) => Obj) => Promise<Obj>;
   code: <I extends Obj, O extends Obj>(key: string, fn: (inputs: I) => O, fields: I) => Promise<O>;
   skip: (key: string) => Promise<void>;
+  /** the run's definition snapshot (the outline History shows) */
+  outline: WorkflowDefinition;
 };
 export type Recipe = {
   slug: string;
@@ -150,6 +166,8 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
   let run = await readRun(admin, runId);
   if (!run) return "gone";
   if (isTerminalRun(run.status) || run.status === "paused") return "ended";
+  // a batch item waits for its batch to admit it (the parent flips it to running, then wakes this task)
+  if (run.status === "queued" && run.parent_run_id) return "ended";
   await claimRun(admin, run, d.taskId, now());
   run = (await readRun(admin, runId))!;
   const def = run.definition;
@@ -196,6 +214,13 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
     const t = now();
     await writeStep(admin, row, from, { status: "failed", outputs: null, error: words.slice(0, ERROR_MAX), finished_at: iso(t), claimed_until: null }, t);
     throw new StepFailed(row.key, words);
+  };
+  /** a step that fails before it was claimed (its fields cannot go): skipped (`onError: skip`) or failed — the loop
+   *  that called it reads the row again */
+  const failPending = async (row: WorkflowStepRow, spec: StepSpec | undefined, words: string): Promise<void> => {
+    const t = now();
+    const skipIt = spec?.onError === "skip";
+    await writeStep(admin, row, ["pending", "ready"], { status: skipIt ? "skipped" : "failed", outputs: null, error: words.slice(0, ERROR_MAX), finished_at: iso(t), claimed_until: null }, t);
   };
   const backingOff = (row: WorkflowStepRow) => !!row.claimed_until && Date.parse(row.claimed_until) > now();
 
@@ -246,7 +271,7 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
   const start = async (r: WorkflowRunRow, row: WorkflowStepRow, nd: NodeDef, fields0: Obj): Promise<void> => {
     const spec = specOf(def, row.key);
     const missing = nd.inputs.filter((f) => f.required === true && f.default === undefined && f.forced === undefined && fields0[f.name] === null).map((f) => f.name);
-    if (missing.length) await fail(row, scrubWords(missingWords(missing)), ["pending", "ready"]);
+    if (missing.length) return failPending(row, spec, scrubWords(missingWords(missing)));
     // the note the step's rows carry: its own when its node takes one, else the run's (the graph runner's rule)
     const takesNote = nd.inputs.some((f) => f.name === "note");
     const note = (takesNote ? cleanNote(fields0.note) : null) ?? cleanNote(r.params.note);
@@ -303,21 +328,117 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
       return; // the loop settles it (a row that settled before this link included)
     }
     if (res.ok) return;
-    const o = await failRunningStep(admin, r, step, spec, nd, { error: res.error, transient: res.transient, refused: res.refused, declined: res.declined }, deps);
-    if (o === "failed" || o === "skipped") throw new StepFailed(row.key, res.error);
+    // retry (pending, backing off) · skipped (`onError: skip`) · failed — the loop reads the row again
+    await failRunningStep(admin, r, step, spec, nd, { error: res.error, transient: res.transient, refused: res.refused, declined: res.declined }, deps);
+  };
+
+  // ── map(key, items, fieldsOf) ──────────────────────────────────────────────────────────────────────────────────
+  // The graph runner's map step: the parent claimed with the list on `inputs.items`, one child row per item, at most
+  // `concurrency` children in flight (the step's, else the run's); a child that fails without `onError: skip` fails the
+  // parent ("Item N: …"); all children terminal → the parent done with one list per output key.
+  const map = async <T,>(key: string, list: unknown, fieldsOf: (item: T, index: number) => Obj): Promise<Obj> => {
+    for (;;) {
+      const r = await live(PAID_POLL_MS * 3);
+      const rows = await readSteps(admin, runId);
+      const p = rows.find((s) => s.key === key && s.map_index === null);
+      if (!p) throw new Error(`recipe "${recipe.slug}": the run's outline has no step "${key}"`);
+      const spec = specOf(def, key);
+      const nd = deps.registry[p.kind];
+      if (!nd) return fail(p, `Step "${key}": there is no node "${p.kind}".`, ["pending", "ready", "running"]);
+      if (p.status === "done") {
+        finished(r, key);
+        return p.outputs ?? {};
+      }
+      if (p.status === "skipped") {
+        finished(r, key);
+        return {};
+      }
+      if (p.status === "failed" || p.status === "cancelled") throw new StepFailed(key, p.error ?? `Step "${key}" did not run.`);
+      if (p.status === "pending" || p.status === "ready") {
+        const words = !Array.isArray(list)
+          ? `"map" needs a list; this one is ${list === null || list === undefined ? "empty" : `a ${typeof list}`}.`
+          : list.length > WORKFLOW_LIMITS.maxMapItems ? `"map" takes at most ${WORKFLOW_LIMITS.maxMapItems} items; this list has ${list.length}.` : null;
+        if (words) {
+          await failPending(p, spec, words);
+          continue;
+        }
+        const items = json(list as unknown[]);
+        const t = now();
+        const claimed = await writeStep(admin, p, ["pending", "ready"], {
+          status: "running", attempt: p.attempt + 1, inputs: { items }, claimed_by: "worker", claimed_until: null, started_at: iso(t),
+          finished_at: null, error: null, outputs: null,
+        }, t);
+        if (!claimed) continue;
+        const parent = { ...p, attempt: p.attempt + 1, status: "running" as const, inputs: { items } };
+        if (!items.length) await writeStep(admin, parent, ["running"], { status: "done", outputs: mapOutputs([], nd), finished_at: iso(t) }, t);
+        else await insertChildren(admin, r, parent, items.length, deps);
+        continue;
+      }
+      // running: its children
+      const items = isObj(p.inputs) && Array.isArray(p.inputs.items) ? (p.inputs.items as T[]) : [];
+      const kids = rows.filter((s) => s.key === key && s.map_index !== null).sort((a, b) => (a.map_index ?? 0) - (b.map_index ?? 0));
+      if (!kids.length && items.length) {
+        await insertChildren(admin, r, p, items.length, deps); // claimed, the children never written (a stop in between)
+        continue;
+      }
+      const failedKid = kids.find((k) => k.status === "failed");
+      if (failedKid) {
+        const n = (failedKid.map_index ?? 0) + 1;
+        const t = now();
+        await writeStep(admin, p, ["running"], { status: "failed", error: `Item ${n}: ${failedKid.error ?? "failed"}`.slice(0, ERROR_MAX), finished_at: iso(t) }, t);
+        throw new StepFailed(key, `item ${n}: ${failedKid.error ?? "failed"}`);
+      }
+      if (kids.every((k) => isTerminalStep(k.status))) {
+        const t = now();
+        await writeStep(admin, p, ["running"], { status: "done", outputs: mapOutputs(kids, nd), finished_at: iso(t), claimed_until: null }, t);
+        continue;
+      }
+      let moved = false;
+      for (const k of kids.filter((x) => x.status === "running" && linkedIds(x).length)) {
+        const o = await settleStep(admin, r, k, deps);
+        if (o !== "pending" && o !== "noop") moved = true;
+      }
+      if (moved) continue;
+      const limit = spec?.concurrency ?? r.concurrency;
+      const busy = kids.filter((k) => k.status === "running").length;
+      const free = kids.filter((k) => (k.status === "pending" || k.status === "ready") && !backingOff(k)).slice(0, Math.max(0, limit - busy));
+      for (const k of free) {
+        const i = k.map_index ?? 0;
+        await start(r, k, nd, plainFields(fieldsOf(items[i], i)));
+      }
+      if (free.length) continue;
+      // in flight or backing off: the provider's answer (the hook wakes a task; this one polls for a missed one)
+      await poll(admin, r);
+      const again = await readSteps(admin, runId);
+      if (again.some((s) => s.key === key && s.map_index !== null && s.status === "running")) await d.wait(kids.some((k) => linkedIds(k).length) ? PAID_POLL_MS : BUSY_WAIT_MS);
+      else await d.wait(BUSY_WAIT_MS);
+    }
   };
 
   // ── code(key, fn, fields) ──────────────────────────────────────────────────────────────────────────────────────
+  // A script step of the outline (`ports`) takes its declared inputs (a missing optional one → null, a missing required
+  // one fails the step in the script node's words) and keeps its declared outputs (a missing one → null).
+  const portsOf = (key: string) => {
+    const spec = specOf(def, key);
+    const w = spec && isObj(spec.with) ? spec.with : null;
+    const ports = w && w.ports !== undefined ? readPorts(w.ports) : null;
+    return { spec, ports: ports && ports.ok ? ports : null };
+  };
   const code = async <I extends Obj, O extends Obj>(key: string, fn: (inputs: I) => O, given: I): Promise<O> => {
-    const fields = json(plainFields(given)) as I;
+    const { spec, ports } = portsOf(key);
+    let fields = json(plainFields(given)) as Obj;
+    if (ports) fields = Object.fromEntries(ports.inputs.map((p) => [p.key, fields[p.key] ?? null]));
     const r = await live(PAID_POLL_MS * 3);
     const row = await rowOf(key);
     if (row.status === "done") {
       finished(r, key);
       return (row.outputs ?? {}) as O;
     }
-    if (row.status === "failed") throw new StepFailed(key, row.error ?? "failed");
-    if (row.status === "skipped" || row.status === "cancelled") throw new StepFailed(key, row.error ?? `Step "${key}" did not run.`);
+    if (row.status === "skipped") {
+      finished(r, key);
+      return {} as O;
+    }
+    if (row.status === "failed" || row.status === "cancelled") throw new StepFailed(key, row.error ?? `Step "${key}" did not run.`);
     // pending, or running (a task that stopped in the middle — the code is pure, so it simply runs again)
     const t = now();
     const attempt = row.attempt + 1;
@@ -327,16 +448,26 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
     }, t);
     if (!claimed) return code(key, fn, given);
     const step = { ...row, status: "running" as const, attempt };
-    let outputs: O;
+    let outputs: Obj;
     try {
-      outputs = json(fn(json(fields)));
+      const missing = (ports?.inputs ?? []).find((p) => fields[p.key] === null && !p.optional);
+      if (missing) throw new Error(`"${missing.key}" is missing — the script's ports declare it as a required input.`);
+      outputs = json(fn(json(fields) as I)) as Obj;
+      if (!isObj(outputs)) throw new Error("the step gave no object");
+      if (ports) outputs = Object.fromEntries(ports.outputs.map((p) => [p.key, outputs[p.key] ?? null]));
     } catch (e) {
-      return fail(step, scrubWords(errText(e)), ["running"]);
+      const words = scrubWords(errText(e));
+      const t2 = now();
+      const skipIt = spec?.onError === "skip";
+      await writeStep(admin, step, ["running"], { status: skipIt ? "skipped" : "failed", outputs: null, error: words.slice(0, ERROR_MAX), finished_at: iso(t2), claimed_until: null }, t2);
+      if (!skipIt) throw new StepFailed(key, words);
+      finished(r, key);
+      return {} as O;
     }
     const t2 = now();
     await writeStep(admin, step, ["running"], { status: "done", outputs, finished_at: iso(t2), claimed_until: null }, t2);
     finished(r, key);
-    return outputs;
+    return outputs as O;
   };
 
   // ── skip(key) ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -354,8 +485,10 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
     runId,
     input: (k) => (Object.prototype.hasOwnProperty.call(run!.inputs ?? {}, k) ? run!.inputs[k] : undefined),
     node,
+    map,
     code,
     skip,
+    outline: def,
   };
 
   // ── run it, then write the outcome ──────────────────────────────────────────────────────────────────────────────
@@ -403,6 +536,7 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
     .select("id");
   if (wErr) throw new Error(`recipe run write: ${wErr.message}`);
   if (!(data ?? []).length) return "ended"; // cancelled under us
+  if (terminal && run.parent_run_id) await pokeRun(admin, run.parent_run_id, now()); // its batch derives, admits the next item
   if (terminal && typeof (run.params as { note?: unknown } | null)?.note === "string") {
     await (await import("@/lib/trending/copies")).settleTrendingCopy(admin, run, status);
   }
