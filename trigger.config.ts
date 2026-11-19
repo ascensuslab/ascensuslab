@@ -1,16 +1,15 @@
 /**
- * Trigger.dev — the worker host (docs/HAIRLINE_PLAN.md, E5): the task that advances workflow runs with no clock
- * lives here, off Vercel's request lifetime. This file is NOT part of the Next app (no route, never imported by it).
+ * Trigger.dev — the worker host: the task that advances workflow runs with no clock lives here, off Vercel's request
+ * lifetime. This file is NOT part of the Next app (no route, never imported by it).
  *
  * Dev:     `npx trigger.dev@latest dev` (or `npm run trigger:dev`) with TRIGGER_SECRET_KEY in the environment.
- * Deploy:  by Fable only, `npx trigger.dev@latest deploy` (or `npm run trigger:deploy`) with TRIGGER_ACCESS_TOKEN.
+ * Deploy:  by the GitHub Action (.github/workflows/deploy.yml) on a push to `main` when worker files changed.
  */
 import { defineConfig } from "@trigger.dev/sdk";
 import { ffmpeg } from "@trigger.dev/build/extensions/core";
 
 export default defineConfig({
-  // BR1 (2026-10-29, docs/BRAND.md "Making a copy"): a copy names its own Trigger.dev project in TRIGGER_PROJECT_REF (read
-  // by the CLI at dev / deploy time); unset = Realstagram's project, as before
+  // a copy names its own Trigger.dev project in TRIGGER_PROJECT_REF (read by the CLI at dev / deploy time; docs/BRAND.md)
   project: process.env.TRIGGER_PROJECT_REF ?? "proj_qrsspcmbaidrfrpulkuu",
   dirs: ["./src/trigger"],
   runtime: "node",
