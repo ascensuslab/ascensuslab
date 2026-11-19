@@ -1,3 +1,4 @@
+-- APPLIED 2026-11-19 by Fable on Daniel's word (Management API; 19 runs → cancelled, 16 steps → cancelled; the check returns 0 rows).
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply". DO NOT RUN without that word.
 -- Ends every live run of the old engine. A run is a recipe run on Trigger.dev (src/lib/recipes/); a run with no
 -- params.recipe has nothing left to run it. The minute tick ends such runs while they are queued or running
