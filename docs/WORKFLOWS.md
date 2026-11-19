@@ -5,7 +5,14 @@
 > `validate_workflow`, `save_workflow`, `delete_workflow`, `restore_workflow`, `export_workflow` and `import_workflow`
 > are removed. Saved workflows no longer run (the run route, `run_workflow` and `run_preset` take a `builtin:<slug>`
 > only); an unsaved definition still runs through `POST /api/workflows/run-definition`. The Studio modes run as recipes:
-> read `docs/RECIPES.md` first. What follows is the original contract, kept for the engine that is still there.
+> read `docs/RECIPES.md` first.
+>
+> **2026-11-19 (recipes, stage 4b):** the graph runner is gone too: no `runner.ts` (its row helpers are
+> `src/lib/workflows/rows.ts`), no `advanceRun` / `advanceDueRuns`, no script sandbox, no tick mode (`WORKFLOWS_WORKER`)
+> and no `POST /api/workflows/advance`. Every run is a recipe's run in its Trigger.dev task (`docs/WORKER.md`); a run
+> with no recipe is refused at create ("This workflow has no recipe.") and a live one is ended ("This run used the old
+> engine, which is gone."). The definitions, the node adapters, the outline History shows and the tables stay. What
+> follows is the original contract: its runner, advance, tick-mode and sandbox sections describe code that is gone.
 
 Daniel, 2026-10-07: "generalize the workflows … a workflow tab which is like board but you combine these workflows
 with LLMs for prompting … agents through the MCP can access them and build them … our current setups can just be

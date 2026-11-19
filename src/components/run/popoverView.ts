@@ -1,6 +1,6 @@
 // The Run popover — its PURE parts (slice U3a, 2026-10-12; design/handoff-agent-2026-10-12/CHANGES.md §8.9 "Run popover
 // and Change inputs", the prototypes H-Workflows-Run.dc.html / WF-Inputs.dc.html). No React, no network:
-// RunPopover.tsx, ClipPicker.tsx and the golden (scripts/run-sheet-ui-golden.mts §P) read these.
+// the Studio, Trending's Recreate and copy, and the golden (scripts/run-sheet-ui-golden.mts §P) read these.
 //   the words — POP_WORDS (§8.9's copy table, verbatim), subtitle ("Preset · Elena · red tee · 720p · edited" / "No
 //     preset"), lengthWords ("4 min 9 s"), tileClock ("0:12", "1:05" from 60 s — open point 18), tileTip ("12 s ·
 //     ≈ $0.74"), pickMeta ("21 of 36 picked · 4 min 9 s"), subLine ("28 clips · 5 min 38 s of video"; "1 clip"),

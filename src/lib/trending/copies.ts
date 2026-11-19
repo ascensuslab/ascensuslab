@@ -1,7 +1,7 @@
 // Trending's copies (the `trending_copies` table). SERVER-ONLY.
 //   withCopies(userId, items)  the `copies` field on every trending item answer: the user's rows for the page's items,
 //                              newest first. A failed read leaves the field off — the page never breaks on it.
-//   settleTrendingCopy(…)      a child run reached a terminal state (runner.ts): the copy row flips done / failed.
+//   settleTrendingCopy(…)      a child run reached a terminal state (the recipe runtime, cancel): the copy row flips done / failed.
 //                              Only runs whose params carry the copy note reach the table (a child inherits its
 //                              batch's params), so every other run never queries it. Never throws.
 

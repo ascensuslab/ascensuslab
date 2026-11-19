@@ -1,7 +1,7 @@
 "use client";
 
 // The one-model page's inputs panel: the form is made from the model's own schema (modelPageView.panelOf over
-// src/lib/models). The run hand-off (run/RunHandoff.tsx) hands a model's run over to this page.
+// src/lib/models).
 //   Prompt — label 12 px 600 + "required" (11.5 px --m-red; the phone's is --m-mute) + the counter; the box 8 rows
 //     (the phone's 6), padding 10 11, radius 6, --m-glass-2, outlined, 13 / 1.5.
 //   Media groups — an outlined box (radius 6, padding 8): thumbs 64 × 114 (a clip) / 84 × 112 (a picture; the phone's

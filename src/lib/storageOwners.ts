@@ -1,5 +1,5 @@
 // The own-file rule's OWNER-ID SET (docs/TEAM.md "Storage keys use the account's id"). SERVER ONLY; imports only a type —
-// the Trigger worker bundles this file through the runner (never import teamStore.ts here: it pulls in the mail).
+// the Trigger worker bundles this file through workflows/rows.ts (never import teamStore.ts here: it pulls in the mail).
 //
 // Why: content moved between accounts by SQL keeps its ORIGINAL account id in every storage key (files never move), so
 // an ownership-by-path check against the requesting account would refuse every moved picture and video.
@@ -20,8 +20,8 @@
 // Where the set is read, once per unit of work:
 //   the web     apiRoute.requireActiveUser → SessionUser.ownerIds, cached with the identity (ACTIVE_TTL_MS, 10 s);
 //               OwnerIdsUnread → 503 OWNER_IDS_UNREAD
-//   the engine  runner.ts: RunnerDeps.ownerIds, at most ONE read per advance call, just before its first node start →
-//               NodeCtx.ownerIds; OwnerIdsUnread → the step stays pending, the run is due again (never failed)
+//   the engine  recipes/runtime.ts (rows.ts RunnerDeps.ownerIds): ONE read per task, just before its first node start →
+//               NodeCtx.ownerIds
 //   the MCP     mcp/auth.checkToken → ResolvedToken.ownerIds → McpCtx.ownerIds; OwnerIdsUnread → the route's 503
 // NEW files are always written under the account's id. The one write a former id still gets: a video's poster is put
 // NEXT TO the video (posterServer), so a moved generation's still lands under its former id, in the same bucket.

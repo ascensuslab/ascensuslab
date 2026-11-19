@@ -34,7 +34,6 @@ export const ICON = {
   copy: "M9 9h10v11H9z M5 15V4h10",
   check: "M5 12.5l4.5 4.5L19 7.5",
   download: "M12 4v11 M7 10l5 5 5-5 M5 20h14",
-  workflow: "M4 4.5h6.5v5H4z M13.5 14.5H20v5h-6.5z M7.25 9.5v4.5a3 3 0 0 0 3 3h3.25",
   chevron: "M9 6l6 6-6 6",
   down: "M7 10l5 5 5-5",
   /** Open in the Studio (the sliders glyph — Do manually's) */
@@ -53,8 +52,6 @@ export const ACT_COPY = {
   copyRun: (id: string) => `Copy run id ${id}`,
   copied: "Copied",
   copyId: "Copy id",
-  openWorkflow: (wf: string) => `Open workflow · ${wf}`,
-  workflow: "Workflow",
   studio: "Open in the Studio",
   studioShort: "Studio",
   failed: "Failed",

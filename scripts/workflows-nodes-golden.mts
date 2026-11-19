@@ -3,7 +3,7 @@
 // answers the provider's API, the LLM transport, RunPod's /run and "our storage" (https://storage.realstagram.ai/…, the
 // files made here), and REAL ffmpeg on clips made here (no clip ships in scripts/fixtures/).
 //   C  every node's contract: the registry's six raw kinds (RB2, 2026-10-07 night: the core.* wrappers are gone; RAW,
-//      2026-10-07: slice S1's `script` allowed beside them — its own golden is workflows-script-golden), inputs are valid
+//      2026-10-07: slice S1's `script` allowed beside them — it runs inside its recipe only), inputs are valid
 //      FieldSpecs (kinds, widgets, options, ranges — and the models layer's validateInputs takes each node's fields with a
 //      sample), outputs declared and typed, timeouts in bounds, paid ⇔ onSettle, estimate pure (twice the same, ≥ 0, no
 //      fetch, a reference → estimated)
@@ -446,7 +446,7 @@ const node = (kind: string): NodeDef => {
 // C. the contract
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 const KINDS = ["llm", "template", "measure", "character", "model", "gpu"];
-/** RAW (2026-10-07): slice S1 adds the `script` node in the same wave (its contract is scripts/workflows-script-golden.mts) —
+/** RAW (2026-10-07): slice S1 adds the `script` node in the same wave (it runs inside its recipe only) —
  *  here it is only allowed beside the six */
 const OTHER_KINDS = ["script"];
 const FIELD_KINDS = new Set(["text", "textarea", "integer", "number", "boolean", "select", "slider", "upload", "uploads", "json"]);

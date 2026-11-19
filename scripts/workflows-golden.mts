@@ -14,21 +14,18 @@
 //      a selector that is a reference → the base + a note, an unknown model → the problem at the selector (no cascade),
 //      a shape that throws / cannot read its model → the base + a note, a sub-workflow's steps shaped too
 //   §B references + resolve + graph + expand: resolveValue / resolveWith / whenValue / refsIn / mapRefs / literalSafe;
-//      stepDeps / topoOrder / readySteps / blockedSteps; the custom Trending workflow's `workflow` step expanded against
+//      stepDeps / topoOrder; the custom Trending workflow's `workflow` step expanded against
 //      the Video definition (the keys, every rewritten reference, the defaults, the outputs) and validated; every
 //      expand refusal (unknown field, missing required, no workflow, map on it, itself, depth, a long key, an
 //      undeclared output, when + when) and the pure rules (when / onError carried, a literal read along a tail)
-//   §C ids (fixed vectors — never change), estimateRun, store.ts on the fake database (createRun single + batch, the
-//      reads, runView, saveWorkflow / getWorkflow / listWorkflows / archiveWorkflow / resolveWorkflowRef /
-//      loadWorkflowResolver, presets, updated_at on every write, the migration's words); C7 (SL) the system library:
-//      hideSystemWorkflow / restoreSystemWorkflow / hiddenSystemSlugs (the marker row; the fake's unique index is the
-//      real one's — partial on live rows) and saveWorkflow({ copyOf }) (copy-on-edit)
-//   §D–G slice EC (the runner, double calls, batches, the settle hook, the tick) — appended at the marker below
+//   §C ids (fixed vectors — never change), estimateRun, store.ts on the fake database (createRun single + batch — the
+//      recipe stamped, a workflow no recipe runs refused —, the reads, runView, getWorkflow / resolveWorkflowRef /
+//      loadWorkflowResolver, presets, updated_at on every write, the migration's words)
 //   npm run workflows:golden        exit 0 = all passed; otherwise the failures, exit 1
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
-  NodeDef, NodeEstimate, NodeInput, NodeOutput, NodeRegistry, NodeShape, ValidationError, ValidationResult, WorkflowDefinition, WorkflowStepRow,
+  NodeDef, NodeEstimate, NodeInput, NodeOutput, NodeRegistry, NodeShape, ValidationError, ValidationResult, WorkflowDefinition, WorkflowRow, WorkflowStepRow,
 } from "@/lib/workflows/types";
 
 // our storage, as the own-storage rule reads it (set before anything imports it)
@@ -42,6 +39,9 @@ const ids = await import("@/lib/workflows/ids");
 const { estimateRun, fmtUsd } = await import("@/lib/workflows/estimate");
 const S = await import("@/lib/workflows/store");
 const T = await import("@/lib/workflows/types");
+const { RECIPES } = await import("@/lib/recipes");
+/** the version the video recipe was written against: a run of builtin:video at it is the recipe's */
+const RV = RECIPES.video.outline.version;
 const { NOT_OWN_FILE } = await import("@/lib/models/validate");
 
 type Obj = Record<string, unknown>;
@@ -635,18 +635,6 @@ console.log("\n§B references · resolve · graph · expand");
     eq([...deps.entries()].map(([k, v]) => [k, [...v].sort()]), [["a", []], ["b", ["a"]], ["c", ["a"]], ["d", ["b", "c"]], ["e", ["d"]]]));
   const topo = G.topoOrder({ steps: [{ key: "x", with: { v: "$steps.y.outputs.o" } }, { key: "y", with: {} }, { key: "z", with: {} }] } as Any);
   check("B2 topoOrder: a step listed before its dep comes after it; ties keep the list order", topo.ok && eq(topo.order, ["y", "x", "z"]), topo);
-  const row = (key: string, status: WorkflowStepRow["status"], map_index: number | null = null) => ({ key, status, map_index });
-  check("B2 readySteps: no rows → the roots", eq(G.readySteps(def, []), ["a"]));
-  check("B2 readySteps: a done → b, c", eq(G.readySteps(def, [row("a", "done"), row("b", "pending"), row("c", "pending")]), ["b", "c"]));
-  check("B2 readySteps: a SKIPPED dep counts as done", eq(G.readySteps(def, [row("a", "done"), row("b", "skipped"), row("c", "done"), row("d", "pending")]), ["d"]));
-  check("B2 readySteps: a step in status ready is still returned; running / done ones are not",
-    eq(G.readySteps(def, [row("a", "done"), row("b", "ready"), row("c", "running")]), ["b"]));
-  check("B2 readySteps: a map parent still running holds its readers (its children's rows do not count)",
-    eq(G.readySteps(def, [row("a", "done"), row("b", "done"), row("c", "done"), row("d", "running"), row("d", "done", 0), row("d", "done", 1)]), []));
-  check("B2 blockedSteps: a failed dep blocks its readers, transitively",
-    eq(G.blockedSteps(def, [row("a", "done"), row("b", "failed"), row("c", "done")]), ["d", "e"]));
-  check("B2 blockedSteps: a cancelled dep too; nothing blocked when all pass",
-    eq(G.blockedSteps(def, [row("a", "cancelled")]), ["b", "c", "d", "e"]) && eq(G.blockedSteps(def, [row("a", "done")]), []));
 }
 // expand: the custom Trending workflow over the Video definition — both in the RAW shape (SL, 2026-10-07): the same
 // steps, inputs and outputs as the mockups' fixtures, the `llm` steps written as the request (system / user / video /
@@ -1246,7 +1234,7 @@ async function throwsStore(fn: () => Promise<unknown>, status: number, re?: RegE
   const est = estimateRun(def, { text: "hi" }, null, FAKE);
   const db = new FakeDb();
   const run = await S.createRun(asAdmin(db), {
-    id: RUN, userId: UID, workflow: { id: null, slug: "builtin:video", name: def.name, version: 1, definition: def },
+    id: RUN, userId: UID, workflow: { id: null, slug: "builtin:video", name: def.name, version: RV, definition: def },
     inputs: { text: "hi" }, params: { source: "mcp", note: "why" }, characterId: CHAR, estimate: est, now,
   });
   const rows = db.tables.workflow_runs;
@@ -1257,16 +1245,17 @@ async function throwsStore(fn: () => Promise<unknown>, status: number, re?: RegE
     eq(run.definition, def) && eq(run.counts, { steps: 4, done: 0, running: 0, failed: 0, skipped: 0, pending: 4 }) && S.runCharacterId(run) === CHAR &&
       run.params.note === "why" && run.concurrency === 8 && T.WORKFLOW_LIMITS.defaultConcurrency === 8 && db.tables.workflow_steps.length === 0 && run.items === null);
   check("C4 … the row written = the row answered", eq(rows[0], run));
+  check("C4 … the recipe that runs it stamped (params.recipe), no worker stamp until a task claims it", run.params.recipe === "video" && run.params.worker === undefined, run.params);
   check("C4 … one insert, a narrow select (id)", db.calls.filter((c) => c.op === "insert").length === 1 && db.calls[0].cols === "id");
-  const upper = await S.createRun(asAdmin(new FakeDb()), { id: RUN.toUpperCase(), userId: UID, workflow: { id: null, slug: null, name: "x", version: 1, definition: def },
+  const upper = await S.createRun(asAdmin(new FakeDb()), { id: RUN.toUpperCase(), userId: UID, workflow: { id: null, slug: "builtin:video", name: "x", version: RV, definition: def },
     inputs: {}, items: [{}], params: {}, estimate: { ...est, usd: Number.NaN } });
-  check("C4 … an upper-case id is stored lower-case (the children hash what the runner reads back); a NaN estimate → 0",
+  check("C4 … an upper-case id is stored lower-case (the children hash what the task reads back); a NaN estimate → 0",
     upper.id === RUN && upper.cost.estimatedUsd === 0);
 
   const db2 = new FakeDb();
   const items = [{ text: "one" }, { text: "two", secs: 9 }, { text: "three" }];
   const parent = await S.createRun(asAdmin(db2), {
-    id: RUN, userId: UID, workflow: { id: "22222222-2222-4222-8222-222222222222", slug: "mine", name: def.name, version: 3, definition: def },
+    id: RUN, userId: UID, workflow: { id: null, slug: "builtin:video", name: def.name, version: RV, definition: def },
     inputs: { text: "shared", secs: 2 }, items, concurrency: 99, params: { source: "studio" }, stopAfter: "a", estimate: { ...est, usd: 0.9 }, now,
   });
   const kids = db2.tables.workflow_runs.filter((r) => r.parent_run_id === RUN);
@@ -1279,7 +1268,8 @@ async function throwsStore(fn: () => Promise<unknown>, status: number, re?: RegE
     eq(parent.counts, { steps: 0, done: 0, running: 0, failed: 0, skipped: 0, pending: 0, items: 3, itemsDone: 0, itemsRunning: 0, itemsFailed: 0, itemsQueued: 3 }) &&
       eq(kids[0].counts, { steps: 4, done: 0, running: 0, failed: 0, skipped: 0, pending: 4 }));
   check("C4 … the estimate: the parent's total, a child its share", parent.cost.estimatedUsd === 0.9 && kids.every((k) => (k.cost as Obj).estimatedUsd === 0.3));
-  check("C4 … stop_after on every child", kids.every((k) => k.stop_after === "a") && parent.workflow_version === 3 && parent.workflow_slug === "mine");
+  check("C4 … the recipe on the parent and every child", parent.params.recipe === "video" && kids.every((k) => (k.params as Obj).recipe === "video"));
+  check("C4 … stop_after on every child", kids.every((k) => k.stop_after === "a") && parent.workflow_version === RV && parent.workflow_slug === "builtin:video");
   check("C4 every write set updated_at", writesStamped(db) && writesStamped(db2));
   // LB2 (2026-11-04): createRun links the Library pictures its rows' inputs use (src/lib/wardrobeUses.ts → wardrobe_uses)
   {
@@ -1288,7 +1278,7 @@ async function throwsStore(fn: () => Promise<unknown>, status: number, re?: RegE
     const ITEM = "a0000000-0000-4000-8000-00000000000a";
     const db3 = new FakeDb();
     db3.tables.wardrobe_items = [{ id: ITEM, user_id: UID, url: PIC }, { id: "a0000000-0000-4000-8000-0000000000ff", user_id: OTHER, url: PIC }];
-    await S.createRun(asAdmin(db3), { id: RUN, userId: UID, workflow: { id: null, slug: "builtin:video", name: def.name, version: 1, definition: def },
+    await S.createRun(asAdmin(db3), { id: RUN, userId: UID, workflow: { id: null, slug: "builtin:video", name: def.name, version: RV, definition: def },
       inputs: { character: { refs: [{ url: PIC }] } }, items: [{ text: "one" }, { text: "two" }], params: {}, estimate: est, now });
     const after = db3.calls.slice(1).map((c) => ({ t: c.table, op: c.op, cols: c.cols, f: c.filters }));
     check("C4 LB2 createRun: after the ONE insert, the account's Library pictures read by url (id, url), then the uses upserted", eq(after, [
@@ -1303,23 +1293,32 @@ async function throwsStore(fn: () => Promise<unknown>, status: number, re?: RegE
     const warned: string[] = [];
     console.warn = (...a: unknown[]) => void warned.push(a.map(String).join(" "));
     const missingUses = { ...db4, from: (t: string) => (t === "wardrobe_uses" ? { upsert: async () => ({ data: null, error: { code: "PGRST205", message: "Could not find the table 'public.wardrobe_uses'" } }) } : db4.from(t)) } as unknown as FakeDb;
-    const made = await S.createRun(asAdmin(missingUses), { id: RUN, userId: UID, workflow: { id: null, slug: null, name: "x", version: 1, definition: def }, inputs: { photo: PIC }, params: {}, estimate: est });
+    const made = await S.createRun(asAdmin(missingUses), { id: RUN, userId: UID, workflow: { id: null, slug: "builtin:video", name: "x", version: RV, definition: def }, inputs: { photo: PIC }, params: {}, estimate: est });
     console.warn = real;
     check("C4 LB2 … the uses table missing → the run is made and answered all the same (a warning at most, never a throw)", made.id === RUN && db4.tables.workflow_runs.length === 1 && warned.length <= 1, warned);
   }
 
-  const tooMany = await throwsStore(() => S.createRun(asAdmin(new FakeDb()), { userId: UID, workflow: { id: null, slug: null, name: "x", version: 1, definition: def }, inputs: {},
+  const tooMany = await throwsStore(() => S.createRun(asAdmin(new FakeDb()), { userId: UID, workflow: { id: null, slug: "builtin:video", name: "x", version: RV, definition: def }, inputs: {},
     items: Array.from({ length: 101 }, () => ({})), params: {}, estimate: est }), 400, /at most 100 items/);
   check("C4 101 items → 400 (WORKFLOW_WORDS.tooManyItems), nothing written", tooMany.ok, tooMany.got);
-  const badStop = await throwsStore(() => S.createRun(asAdmin(new FakeDb()), { userId: UID, workflow: { id: null, slug: null, name: "x", version: 1, definition: def }, inputs: {},
+  const badStop = await throwsStore(() => S.createRun(asAdmin(new FakeDb()), { userId: UID, workflow: { id: null, slug: "builtin:video", name: "x", version: RV, definition: def }, inputs: {},
     stopAfter: "zz", params: {}, estimate: est }), 400, /stop_after: no step "zz" — the steps: a, b, c, d/);
   check("C4 stop_after naming no step → 400", badStop.ok, badStop.got);
-  const dupe = await throwsStore(() => S.createRun(asAdmin(db), { id: RUN, userId: UID, workflow: { id: null, slug: null, name: "x", version: 1, definition: def }, inputs: {},
+  for (const [what, wf] of [
+    ["a saved workflow", { id: "22222222-2222-4222-8222-222222222222", slug: "mine", name: def.name, version: 3, definition: def }],
+    ["a built-in at another version than its recipe's", { id: null, slug: "builtin:video", name: def.name, version: RV + 1, definition: def }],
+    ["an unsaved definition of more than one step", { id: null, slug: null, name: "x", version: 1, definition: def }],
+  ] as const) {
+    const fresh = new FakeDb();
+    const no = await throwsStore(() => S.createRun(asAdmin(fresh), { userId: UID, workflow: wf, inputs: {}, params: {}, estimate: est }), 400);
+    check(`C4 ${what} → 400 WORKFLOW_WORDS.noRecipe, nothing written`, no.ok && (no.got as Obj).message === T.WORKFLOW_WORDS.noRecipe && fresh.tables.workflow_runs.length === 0 && fresh.calls.length === 0, no.got);
+  }
+  const dupe = await throwsStore(() => S.createRun(asAdmin(db), { id: RUN, userId: UID, workflow: { id: null, slug: "builtin:video", name: "x", version: RV, definition: def }, inputs: {},
     params: {}, estimate: est }), 409);
   check("C4 the same id again → 409 (a double start loses at the primary key)", dupe.ok && db.tables.workflow_runs.length === 1, dupe.got);
   const missing = new FakeDb();
   missing.failNext = { table: "workflow_runs", error: { code: "42P01", message: "relation \"public.workflow_runs\" does not exist" } };
-  const mig = await throwsStore(() => S.createRun(asAdmin(missing), { userId: UID, workflow: { id: null, slug: null, name: "x", version: 1, definition: def }, inputs: {}, params: {}, estimate: est }), 500);
+  const mig = await throwsStore(() => S.createRun(asAdmin(missing), { userId: UID, workflow: { id: null, slug: "builtin:video", name: "x", version: RV, definition: def }, inputs: {}, params: {}, estimate: est }), 500);
   check("C4 the tables missing → the migration's name", mig.ok && (mig.got as Obj).message === S.WORKFLOWS_MIGRATION, mig.got);
 
   // reads
@@ -1354,9 +1353,9 @@ async function throwsStore(fn: () => Promise<unknown>, status: number, re?: RegE
     eq(view.steps.map((s) => `${s.key}${s.mapIndex === null ? "" : `#${s.mapIndex}`}`), ["a", "b", "c", "d", "d#0", "d#1"]), view.steps.map((s) => [s.key, s.mapIndex]));
   check("C4 runView: counts from the rows (top-level only)", eq(view.counts, { steps: 4, done: 2, running: 1, failed: 0, skipped: 1, pending: 0 }), view.counts);
   check("C4 runView: workflow, note, cost, the title falls back to the key",
-    eq(view.workflow, { id: null, slug: "builtin:video", name: "Golden", version: 1 }) && view.note === "why" && view.cost.estimatedUsd === est.usd && view.steps[0].title === "a" && view.children === undefined);
+    eq(view.workflow, { id: null, slug: "builtin:video", name: "Golden", version: RV }) && view.note === "why" && view.cost.estimatedUsd === est.usd && view.steps[0].title === "a" && view.children === undefined);
   const fresh = S.runView(run, []);
-  check("C4 runView before the first advance: every step pending, the row's counts", fresh.steps.length === 4 && fresh.steps.every((s) => s.status === "pending" && s.attempt === 0) && eq(fresh.counts, run.counts));
+  check("C4 runView before the recipe reaches a step: every step pending, the row's counts", fresh.steps.length === 4 && fresh.steps.every((s) => s.status === "pending" && s.attempt === 0) && eq(fresh.counts, run.counts));
   const pview = S.runView(parent, [], [...children].reverse());
   check("C4 runView of a batch parent: its children in item order", eq(pview.children?.map((c) => c.itemIndex), [0, 1, 2]) && pview.children?.[0].status === "queued" && pview.counts.items === 3);
 }
@@ -1364,40 +1363,25 @@ async function throwsStore(fn: () => Promise<unknown>, status: number, re?: RegE
 {
   const db = new FakeDb();
   const def = clone(TRENDING) as Any;
-  delete def.slug;
-  const w1 = await S.saveWorkflow(asAdmin(db), { userId: UID, definition: def, createdBy: "agent", now });
-  check("C5 saveWorkflow (new): the slug from the name, version 1, the definition carries both",
-    w1.slug === "trending-wan-1080p" && w1.version === 1 && w1.definition.slug === "trending-wan-1080p" && w1.definition.version === 1 && w1.created_by === "agent" && w1.archived_at === null, w1);
-  check("C5 … the definition as written (its workflow step not expanded)", w1.definition.steps[2].kind === "workflow");
-  const w2 = await S.saveWorkflow(asAdmin(db), { userId: UID, definition: def, createdBy: "user", now });
-  check("C5 a derived slug taken → \"-2\"", w2.slug === "trending-wan-1080p-2" && w2.id !== w1.id);
-  const explicit = await throwsStore(() => S.saveWorkflow(asAdmin(db), { userId: UID, definition: { ...def, slug: "trending-wan-1080p" }, createdBy: "user" }), 409, /slug "trending-wan-1080p"/);
-  check("C5 an explicit slug taken → 409", explicit.ok, explicit.got);
-  const otherUser = await S.saveWorkflow(asAdmin(db), { userId: OTHER, definition: { ...def, slug: "trending-wan-1080p" }, createdBy: "user", now });
-  check("C5 slugs are unique per user (another user may use it)", otherUser.slug === "trending-wan-1080p");
-  const up = await S.saveWorkflow(asAdmin(db), { userId: UID, id: w1.id, definition: { ...def, name: "Trending v2" }, createdBy: "agent", now });
-  check("C5 update: version + 1, the name, the slug kept, updated_at moved", up.id === w1.id && up.version === 2 && up.name === "Trending v2" && up.slug === w1.slug && up.definition.version === 2 && up.updated_at > w1.updated_at, up);
-  const upCall = db.calls.filter((c) => c.op === "update").at(-1)!;
-  check("C5 … guarded on the version read (two saves racing: one wins)", upCall.filters.includes("version=1") && upCall.filters.includes(`user_id=${UID}`));
-  const renamed = await throwsStore(() => S.saveWorkflow(asAdmin(db), { userId: UID, id: w1.id, definition: { ...def, slug: "trending-wan-1080p-2" }, createdBy: "user" }), 409);
-  check("C5 update to a slug another live workflow has → 409", renamed.ok, renamed.got);
-  const notMine = await throwsStore(() => S.saveWorkflow(asAdmin(db), { userId: OTHER, id: w1.id, definition: def, createdBy: "user" }), 404, /No workflow/);
-  check("C5 update of another user's workflow → 404", notMine.ok, notMine.got);
-  const invalid = await throwsStore(() => S.saveWorkflow(asAdmin(db), { userId: UID, definition: { name: "x" }, createdBy: "user" }), 400, /not valid/);
-  check("C5 a definition that is not one → 400, nothing written", invalid.ok && db.tables.workflows.length === 3, invalid.got);
-  check("C5 slugify", S.slugify("Trending → Wan → 1080p") === "trending-wan-1080p" && S.slugify("Zoë's Café!!") === "zoe-s-cafe" && S.slugify("→ →") === "workflow" &&
-    S.slugify("x".repeat(90)).length === 60);
-
+  const at = iso(clock);
+  const row = (id: string, uid: string, slug: string, version: number, over: Obj = {}) => {
+    const r = { id, user_id: uid, slug, name: (over.name as string) ?? def.name, version, definition: { ...def, slug, version, ...(over.name ? { name: over.name } : {}) },
+      created_by: "agent", created_at: at, updated_at: at, archived_at: null, ...over };
+    db.tables.workflows.push(r);
+    return r as unknown as WorkflowRow;
+  };
+  const w1 = row("e0000000-0000-4000-8000-000000000001", UID, "trending-wan-1080p", 2, { name: "Trending v2" });
+  const w2 = row("e0000000-0000-4000-8000-000000000002", UID, "trending-wan-1080p-2", 1);
+  row("e0000000-0000-4000-8000-000000000003", OTHER, "trending-wan-1080p", 1);
+  const gone = row("e0000000-0000-4000-8000-000000000004", UID, "old-one", 1, { archived_at: at });
+  const marker = row("e0000000-0000-4000-8000-000000000005", UID, "video", 1, { created_by: "system", archived_at: at });
   check("C5 getWorkflow by id / by slug / another user's → null",
     (await S.getWorkflow(asAdmin(db), UID, w1.id))?.version === 2 && (await S.getWorkflow(asAdmin(db), UID, "trending-wan-1080p-2"))?.id === w2.id &&
       (await S.getWorkflow(asAdmin(db), OTHER, w1.id)) === null && (await S.getWorkflow(asAdmin(db), UID, "Not A Slug!")) === null);
-  check("C5 listWorkflows: the live ones, last edited first", eq((await S.listWorkflows(asAdmin(db), UID)).map((w) => w.id), [w1.id, w2.id]));
-  check("C5 archiveWorkflow: true once, then false", (await S.archiveWorkflow(asAdmin(db), UID, w2.id, now)) === true && (await S.archiveWorkflow(asAdmin(db), UID, w2.id, now)) === false);
-  check("C5 … gone from the list and the slug lookup; by id with includeArchived",
-    (await S.listWorkflows(asAdmin(db), UID)).length === 1 && (await S.getWorkflow(asAdmin(db), UID, "trending-wan-1080p-2")) === null &&
-      (await S.getWorkflow(asAdmin(db), UID, w2.id, { includeArchived: true }))?.archived_at !== null);
-  const again = await S.saveWorkflow(asAdmin(db), { userId: UID, definition: def, createdBy: "user", now });
-  check("C5 … its slug is free again", again.slug === "trending-wan-1080p-2");
+  check("C5 … an archived one: not by slug, by id only with includeArchived; a hidden system workflow's marker row never",
+    (await S.getWorkflow(asAdmin(db), UID, "old-one")) === null && (await S.getWorkflow(asAdmin(db), UID, gone.id)) === null &&
+      (await S.getWorkflow(asAdmin(db), UID, gone.id, { includeArchived: true }))?.id === gone.id &&
+      (await S.getWorkflow(asAdmin(db), UID, marker.id, { includeArchived: true })) === null && (await S.getWorkflow(asAdmin(db), UID, "video")) === null);
 
   const bv = await S.resolveWorkflowRef(asAdmin(db), UID, "builtin:video", builtins);
   check("C5 resolveWorkflowRef(builtin:video) → id null, slug builtin:video, the built-in",
@@ -1415,121 +1399,6 @@ async function throwsStore(fn: () => Promise<unknown>, status: number, re?: RegE
   const reads = db.calls.length;
   const nestRes = await S.loadWorkflowResolver(asAdmin(db), UID, nest, builtins);
   check("C5 … two levels: the saved workflow and the built-in it uses", nestRes(w1.slug)?.name === "Trending v2" && nestRes("builtin:video") === VIDEO && db.calls.length - reads === 1);
-  check("C5 every write set updated_at", writesStamped(db));
-}
-// store: the system library (SL, 2026-10-07 — Daniel: "Built-ins are templates … a system library of workflows; a user
-// can delete them; you can save your own"): a hidden system workflow = a MARKER row; copy-on-edit = saveWorkflow({ copyOf })
-{
-  const db = new FakeDb();
-  const A = asAdmin(db);
-  const markers = (uid = UID) => db.tables.workflows.filter((r) => r.user_id === uid && r.created_by === "system" && r.archived_at !== null);
-  check("C7 hiddenSystemSlugs: none at first", eq(await S.hiddenSystemSlugs(A, UID), []));
-  // the user's own live workflow that carries the system slug "video" (a copy, or one of theirs named so)
-  const own = await S.saveWorkflow(A, { userId: UID, definition: { ...clone(VIDEO), name: "My video" }, createdBy: "user", now });
-  check("C7 (a live workflow of the user's with the slug \"video\")", own.slug === "video" && own.archived_at === null);
-  const inserts0 = db.calls.filter((c) => c.op === "insert").length;
-  const h1 = await S.hideSystemWorkflow(A, UID, "video", VIDEO, now);
-  const m = markers();
-  check("C7 hideSystemWorkflow → { hidden: true }", eq(h1, { hidden: true }), h1);
-  check("C7 … the marker row: the user's, the system slug, the name + version, created_by system, archived at once",
-    m.length === 1 && m[0].slug === "video" && m[0].name === VIDEO.name && m[0].version === VIDEO.version && m[0].created_by === "system" &&
-      typeof m[0].archived_at === "string" && m[0].archived_at === m[0].created_at && m[0].updated_at === m[0].created_at, m);
-  check("C7 … the definition = the system definition at hide time (a snapshot)", deq(m[0].definition, VIDEO) && m[0].definition !== VIDEO);
-  check("C7 … beside the user's live \"video\" (the unique index is partial — live rows only)", db.tables.workflows.filter((r) => r.slug === "video").length === 2);
-  check("C7 hiddenSystemSlugs → [video], a narrow read (slug; user, created_by system, archived)",
-    eq(await S.hiddenSystemSlugs(A, UID), ["video"]) && (() => {
-      const c = db.calls.filter((x) => x.op === "select" && x.cols === "slug").at(-1);
-      return !!c && eq(c.filters, [`user_id=${UID}`, "created_by=system", "archived_at not is null"]);
-    })());
-  const h2 = await S.hideSystemWorkflow(A, UID, "video", VIDEO, now);
-  const h3 = await S.hideSystemWorkflow(A, UID, "builtin:video", VIDEO, now);
-  check("C7 hide twice (and as builtin:video) → the same answer, still ONE marker, one insert in all",
-    eq(h2, { hidden: true }) && eq(h3, { hidden: true }) && markers().length === 1 && db.calls.filter((c) => c.op === "insert").length === inserts0 + 1);
-  const unknown = await throwsStore(() => S.hideSystemWorkflow(A, UID, "nope", VIDEO, now), 404);
-  check("C7 hide an unknown slug → 404 noSuchWorkflow(\"builtin:nope\"), nothing written",
-    unknown.ok && (unknown.got as Obj).message === T.WORKFLOW_WORDS.noSuchWorkflow("builtin:nope") && markers().length === 1, unknown.got);
-  check("C7 per user: another account has hidden nothing", eq(await S.hiddenSystemSlugs(A, OTHER), []));
-
-  // a marker is never one of the user's workflows
-  const mid = m[0].id as string;
-  check("C7 getWorkflow(\"video\") → the user's live one, never the marker", (await S.getWorkflow(A, UID, "video"))?.id === own.id);
-  check("C7 getWorkflow(the marker's id) → null — with includeArchived too",
-    (await S.getWorkflow(A, UID, mid)) === null && (await S.getWorkflow(A, UID, mid, { includeArchived: true })) === null);
-  check("C7 listWorkflows never lists a marker", eq((await S.listWorkflows(A, UID)).map((w) => w.id), [own.id]));
-  check("C7 archiveWorkflow(the marker's id) → false (it is not live), the marker kept", (await S.archiveWorkflow(A, UID, mid, now)) === false && markers().length === 1);
-  const upd = await throwsStore(() => S.saveWorkflow(A, { userId: UID, id: mid, definition: VIDEO, createdBy: "user" }), 404);
-  check("C7 saveWorkflow(id = the marker's) → 404 (not a live workflow)", upd.ok, upd.got);
-  const bv = await S.resolveWorkflowRef(A, UID, "builtin:video", { video: VIDEO });
-  check("C7 resolveWorkflowRef(builtin:video) unchanged while hidden (a run / a preset still reaches it)", bv?.id === null && bv?.definition === VIDEO);
-  await S.archiveWorkflow(A, UID, (await S.saveWorkflow(A, { userId: UID, definition: { ...clone(VIDEO), slug: "image", name: "Mine" }, createdBy: "user", now })).id, now);
-  db.tables.workflows.push({ ...clone(m[0]), id: "44444444-4444-4444-8444-444444444444", slug: "legacy" });
-  await S.hideSystemWorkflow(A, UID, "upscale", { ...VIDEO, name: "Upscale" }, now);
-  check("C7 hiddenSystemSlugs: the library's order; an archived workflow of the user's and a marker of no system slug do not count",
-    eq(await S.hiddenSystemSlugs(A, UID), ["video", "upscale"]));
-
-  const r1 = await S.restoreSystemWorkflow(A, UID, "video");
-  check("C7 restoreSystemWorkflow → { restored: true }, the marker deleted (the user's own \"video\" kept)",
-    eq(r1, { restored: true }) && !markers().some((x) => x.slug === "video") && (await S.getWorkflow(A, UID, "video"))?.id === own.id && eq(await S.hiddenSystemSlugs(A, UID), ["upscale"]));
-  check("C7 … a delete with the marker's filters", (() => {
-    const c = db.calls.filter((x) => x.op === "delete").at(-1);
-    return !!c && eq(c.filters, [`user_id=${UID}`, "created_by=system", "slug=video", "archived_at not is null"]);
-  })());
-  check("C7 restore again → false; restore a never-hidden one → false",
-    eq(await S.restoreSystemWorkflow(A, UID, "video"), { restored: false }) && eq(await S.restoreSystemWorkflow(A, UID, "builtin:carousel"), { restored: false }));
-  const rNope = await throwsStore(() => S.restoreSystemWorkflow(A, UID, "builtin:nope"), 404, /No workflow "builtin:nope"/);
-  check("C7 restore an unknown slug → 404", rNope.ok, rNope.got);
-  check("C7 another user's restore touches nothing of this one's", eq(await S.restoreSystemWorkflow(A, OTHER, "upscale"), { restored: false }) && eq(await S.hiddenSystemSlugs(A, UID), ["upscale"]));
-  check("C7 every write set updated_at", writesStamped(db));
-}
-// store: copy-on-edit (SL) — saveWorkflow({ copyOf: "builtin:<slug>" })
-{
-  const db = new FakeDb();
-  const A = asAdmin(db);
-  await S.hideSystemWorkflow(A, UID, "video", VIDEO, now);
-  const edited: Any = { ...clone(VIDEO), steps: VIDEO.steps.map((x) => (x.key === "video" ? { ...clone(x), title: "Wan 3.0 · mine" } : clone(x))) };
-  const c1 = await S.saveWorkflow(A, { userId: UID, definition: edited, createdBy: "user", copyOf: "builtin:video", now });
-  check("C8 a copy: an INSERT of the user's, the system slug (a hidden one's marker does not take it), version 1, the name as given",
-    c1.slug === "video" && c1.version === 1 && c1.name === VIDEO.name && c1.user_id === UID && c1.created_by === "user" && c1.archived_at === null &&
-      c1.definition.slug === "video" && c1.definition.version === 1 && c1.definition.steps[5].title === "Wan 3.0 · mine" && db.calls.every((c) => c.op !== "update"), c1);
-  const c2 = await S.saveWorkflow(A, { userId: UID, definition: VIDEO, createdBy: "agent", copyOf: "builtin:video", now });
-  check("C8 a second copy → \"video-2\"; created_by follows the input (agent)", c2.slug === "video-2" && c2.id !== c1.id && c2.created_by === "agent" && c2.version === 1, c2);
-  const c3 = await S.saveWorkflow(A, { userId: UID, definition: { ...clone(VIDEO), slug: "my-own" }, createdBy: "user", copyOf: "builtin:video", now });
-  check("C8 the definition's own slug is ignored for a copy → \"video-3\"", c3.slug === "video-3" && c3.definition.slug === "video-3", c3.slug);
-  const other = await S.saveWorkflow(A, { userId: OTHER, definition: VIDEO, createdBy: "user", copyOf: "builtin:video", now });
-  check("C8 another account's copy → its own \"video\"", other.slug === "video" && other.user_id === OTHER);
-  const n = db.tables.workflows.length;
-  const refusals = await Promise.all([
-    throwsStore(() => S.saveWorkflow(A, { userId: UID, id: c1.id, definition: VIDEO, createdBy: "user", copyOf: "builtin:video" }), 400, /copyOf without an id/),
-    throwsStore(() => S.saveWorkflow(A, { userId: UID, definition: VIDEO, createdBy: "user", copyOf: "builtin:nope" }), 404, /No workflow "builtin:nope"/),
-    throwsStore(() => S.saveWorkflow(A, { userId: UID, definition: VIDEO, createdBy: "user", copyOf: "video" }), 404),
-    throwsStore(() => S.saveWorkflow(A, { userId: UID, definition: { name: "x" }, createdBy: "user", copyOf: "builtin:video" }), 400, /not valid/),
-    throwsStore(() => S.saveWorkflow(A, { userId: UID, definition: VIDEO, createdBy: "system", copyOf: "builtin:video" }), 400),
-    throwsStore(() => S.saveWorkflow(A, { userId: UID, definition: { ...clone(VIDEO), slug: "sys" }, createdBy: "system" }), 400),
-  ]);
-  check("C8 refusals: copyOf + id 400 · an unknown / a bare system ref 404 · not a definition 400 · created_by system (the marker's word) 400 — nothing written",
-    refusals.every((r) => r.ok) && db.tables.workflows.length === n, refusals.map((r) => r.got));
-  check("C8 the copies are the user's workflows (listed, by slug); the marker is not",
-    eq((await S.listWorkflows(A, UID)).map((w) => w.slug).sort(), ["video", "video-2", "video-3"]) && (await S.getWorkflow(A, UID, "video"))?.id === c1.id);
-  // a save racing the copy for its slug (the insert answers 23505 once) → read again, take the next free one
-  const racer = { ...db, from: (t: string) => db.from(t) } as FakeDb;
-  let raced = false;
-  const fromOrig = db.from.bind(db);
-  racer.from = (t: string) => {
-    const q = fromOrig(t);
-    const insert = q.insert.bind(q);
-    q.insert = (row: Row | Row[]) => {
-      if (!raced && t === "workflows") {
-        raced = true;
-        // another tab's copy lands first with the slug this one read as free
-        db.tables.workflows.push({ ...clone(c1), id: "66666666-6666-4666-8666-666666666666", slug: "video-4", created_at: iso(clock), updated_at: iso(clock) });
-      }
-      return insert(row);
-    };
-    return q;
-  };
-  const c5 = await S.saveWorkflow(racer as unknown as SupabaseClient, { userId: UID, definition: VIDEO, createdBy: "user", copyOf: "builtin:video", now });
-  check("C8 a copy racing another save for its slug → read again, the next free one (\"video-5\")", raced && c5.slug === "video-5", c5.slug);
-  check("C8 every write set updated_at", writesStamped(db));
 }
 // store: presets
 {
@@ -1559,11 +1428,6 @@ async function throwsStore(fn: () => Promise<unknown>, status: number, re?: RegE
   const narrow = db.calls.filter((c) => c.op === "select").every((c) => c.cols !== "*" && c.cols !== null);
   check("C6 every read names its columns (no select *)", narrow);
 }
-
-// ── §D … (slice EC appends below) ────────────────────────────────────────────────────────────────────────────────
-// EC: the runner (§D), double calls (§E), batches / cancel / stop_after (§F), the settle hook + the tick (§G) go between
-// this marker and the summary; the helpers above (check, the fake registries, FakeDb, asAdmin, now, the fixtures) are
-// yours to use.
 
 // ── the summary (keep last) ───────────────────────────────────────────────────────────────────────────────────────
 console.log(`\n${pass} passed, ${fails.length} failed`);

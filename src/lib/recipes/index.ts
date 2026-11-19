@@ -1,6 +1,6 @@
 // The recipes (docs/RECIPES.md): a content strategy as code, run by src/lib/recipes/runtime.ts in the Trigger.dev task.
-// A built-in workflow that has a recipe here runs as that recipe (store.ts createRun stamps params.recipe), and so does
-// an unsaved one-step run (the Playground's model and LLM pages): the `one` recipe.
+// Every run is a recipe's run: store.ts createRun stamps params.recipe (a built-in → its recipe; an unsaved one-step run,
+// the Playground's model and LLM pages → `one`) and refuses a workflow no recipe runs.
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 import { carousel } from "./carousel";
 import { image } from "./image";
@@ -20,19 +20,12 @@ export const RECIPES: Readonly<Record<string, Recipe>> = {
 const isOneStep = (def: WorkflowDefinition) =>
   def.steps.length === 1 && def.steps[0].key === "run" && def.steps[0].when === undefined && def.steps[0].map === undefined;
 
-/** The recipe a NEW run of this workflow takes (each item's, in a batch): a built-in (`builtin:<slug>`, no saved id)
- *  whose definition is the version the recipe was written against, or an unsaved one-step definition (no id, no
- *  slug). A saved workflow → null (the graph runner, until stage 4). */
+/** The recipe a NEW run of this workflow takes (each item's, in a batch, and the batch's own): a built-in
+ *  (`builtin:<slug>`, no saved id) whose definition is the version the recipe was written against, or an unsaved
+ *  one-step definition (no id, no slug). Anything else → null: createRun refuses it (WORKFLOW_WORDS.noRecipe). */
 export function recipeForNewRun(w: { id: string | null; slug: string | null; version: number; definition?: WorkflowDefinition }): Recipe | null {
-  if (w.id !== null) return null;
-  const r = pick(w);
-  return r && !recipesOff().has(r.slug) && !recipesOff().has("all") ? r : null;
+  return w.id !== null ? null : pick(w);
 }
-
-/** The switch back to the graph runner, no deploy of code needed: RECIPES_OFF = "all", or recipe slugs comma separated
- *  ("seedance,image-edit") — new runs of those go to the graph runner again (a run already made keeps its way). */
-export const recipesOff = (env: string | undefined = process.env.RECIPES_OFF): Set<string> =>
-  new Set((env ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean));
 
 function pick(w: { slug: string | null; version: number; definition?: WorkflowDefinition }): Recipe | null {
   if (!w.slug) return w.definition && isOneStep(w.definition) ? one : null;

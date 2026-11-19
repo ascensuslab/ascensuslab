@@ -18,14 +18,9 @@
 //      (src/components/run/popoverView.ts) — the copy verbatim, the lengths ("4 min 9 s", "0:12"), the tile tooltip, the
 //      picker meta, the sub-line, the estimate lines on the spec's worked examples (21 picks 249 s → $15.24 + $0.15 =
 //      ≈ $15.39, "$0.95 left"; 28 picks 338 s → over, "Run the first 22"), each line rounded on its own and the total
-//      their sum, nothing picked → no lines; the route's rate words read back; the RunPopover rendered (compact, Change
-//      inputs, over the balance, a missing wire)
-//   Q  the Run sheet retired for workflows: a workflow request is a HAND-OFF to the editor (?run=1&preset=), taken once by
-//      that workflow; a model still opens the sheet
+//      their sum, nothing picked → no lines; the route's rate words read back
 //        npm run run-sheet:ui-golden   (exit 0 = N/N OK)
 import { readFileSync, readdirSync } from "node:fs";
-import { createElement as h } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { join } from "node:path";
 import type { InputSpec, WorkflowDefinition } from "@/lib/workflows/types";
 import { presetValuesFor } from "@/lib/workflows/presets";
@@ -455,66 +450,6 @@ check("H the size field says what empty means", [fieldSpecOf(byKey(IMAGE, "megap
   check("P a step billed per second but not on the clip (a literal length) keeps the route's price × the picks", pv.estimateLines([{ key: "v", kind: "model", usd: 0.306, paidBy: "key", text: "480P · $0.0612 /s × 5 s ≈ $0.31 · your key" }], [{ key: "v", kind: "model", name: "Wan 3.0 Prime" }], 3, [12, 12, 12]).lines.map((l) => [l.label, l.amount]), [["Wan 3.0 Prime · 3 × $0.306", "$0.92"]]);
   check("P a step that costs nothing never makes a line", pv.estimateLines([{ key: "s", kind: "script", usd: 0, paidBy: "none", text: "free" }], [], 4, [10, 10, 10, 10]).lines, []);
 
-  // the popover rendered (effects never run: no dry run here — the lines come from an estimate the walk checks live)
-  const PopMod = await import("@/components/run/RunPopover");
-  const CPMod = await import("@/components/run/ClipPicker");
-  const noop = () => {};
-  const clips = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `tr:${i}`, source: "Trending" as const, thumb: `https://example.test/p${i}.jpg`, url: null, seconds: 12, trendingId: String(i) }));
-  const pools = (picked: number, pool = 36) => ({
-    source: "Trending" as const, setSource: noop, pool: { Trending: clips(pool), History: null, Upload: [] }, errors: { Trending: null, History: null, Upload: null },
-    picked: clips(picked).map((c) => c.id), toggle: noop, all: noop, none: noop, keep: noop, give: noop, upload: noop, setSeconds: noop, byId: new Map(),
-  });
-  const base = {
-    name: "Wan 3.0 · one call", wfRef: "w1", def: VIDEO, preset: { id: "p1", name: "Elena · red tee · 720p" }, edited: false,
-    values: { notes: "She does the same moves. Keep the room and the camera." }, setValue: noop, setInputsOpen: noop,
-    lineSteps: names, capSeconds: 14, blockedWire: null, characters: [], outfits: [], keySaved: true, balance: { usd: 16.34, text: "$16.34" }, onSavePreset: noop, onRun: noop,
-  };
-  const compact = renderToStaticMarkup(h(PopMod.default, { ...base, pools: pools(28), inputsOpen: false }));
-  const tc = compact.replace(/<[^>]+>/g, "\u0001").split("\u0001").map((x) => x.trim()).filter(Boolean);
-  check("P compact: the title, the preset, Clips (5 thumbs, \"28 from Trending\", Change), Character, Notes on one line, the footer", [
-    tc.slice(0, 2), tc.includes("28 from Trending"), (compact.match(/class="mini"[\s\S]*?<\/span>/)?.[0].match(/<img/g) ?? []).length, tc.includes("Character"), tc.includes("She does the same moves. Keep the room and the camera."),
-    tc.includes("Change inputs"), tc.includes("Save as preset"), tc.includes("Run 28"), compact.includes('class="hw-pop hl-pop"'),
-  ], [["Run Wan 3.0 · one call", "Preset · Elena · red tee · 720p"], true, 5, true, true, true, true, true, true]);
-  const wide = renderToStaticMarkup(h(PopMod.default, { ...base, edited: true, pools: pools(21), inputsOpen: true }));
-  const tw = wide.replace(/<[^>]+>/g, "\u0001").split("\u0001").map((x) => x.trim()).filter(Boolean);
-  check("P Change inputs: 640 px, the picker (\"21 of 36 picked · 4 min 12 s\", the switch, All / None), 36 tiles, 21 ringed + ticked, the notes box, Done, \"· edited\"", [
-    wide.includes('class="hw-pop hl-pop wide"'), tw.includes("21 of 36 picked · 4 min 12 s"), ["Trending", "History", "Upload", "All", "None"].every((x) => tw.includes(x)),
-    (wide.match(/class="hw-tile/g) ?? []).length, (wide.match(/class="hw-tile on"/g) ?? []).length, (wide.match(/class="tick"/g) ?? []).length, wide.includes("<textarea"), tw.includes("Done"), tw.includes("Preset · Elena · red tee · 720p · edited"),
-    (wide.match(/>0:12</g) ?? []).length,
-  ], [true, true, true, 36, 21, 21, true, true, true, 36]);
-  const none = renderToStaticMarkup(h(PopMod.default, { ...base, preset: null, pools: pools(0), inputsOpen: false }));
-  const tn = none.replace(/<[^>]+>/g, "\u0001").split("\u0001").map((x) => x.trim()).filter(Boolean);
-  check("P nothing picked: \"0 clips · 0 s of video\", no total, Run 0 disabled, \"No preset\"", [tn.includes("0 clips · 0 s of video"), /≈ \$/.test(none), none.includes('aria-disabled="true"'), tn.includes("Run 0"), tn.includes("No preset")], [true, false, true, true, true]);
-  const wire = renderToStaticMarkup(h(PopMod.default, { ...base, blockedWire: "Needs a prompt. Run waits until it’s wired.", pools: pools(3), inputsOpen: false }));
-  check("P a missing wire: the needs line, Run waits (its tooltip)", [wire.includes("Needs a prompt. Run waits until it’s wired."), wire.includes('title="Run waits until it’s wired"'), wire.includes('aria-disabled="true"')], [true, true, true]);
-  // the phone (CHANGES phone §5 "Run sheet" / "Change inputs"): the bottom sheet with its × head, Change inputs as a tall sheet
-  const pRun = renderToStaticMarkup(h(PopMod.default, { ...base, phone: true, onClose: noop, pools: pools(28), inputsOpen: false }));
-  const tpr = pRun.replace(/<[^>]+>/g, "\u0001").split("\u0001").map((x) => x.trim()).filter(Boolean);
-  check("P phone · the Run sheet: the sheet + scrim (Close), the head (title, preset, × Close), Clips / Character / Notes rows each with Change, the totals, Save as preset + Run 28; no footer Change inputs toggle", [
-    pRun.includes('class="hl-sheet hw-runsheet"'), pRun.includes('class="hl-sheet-scrim" aria-label="Close"'), pRun.includes('class="x" aria-label="Close"'),
-    tpr.slice(0, 2), tpr.filter((x) => x === "Change").length, ["Clips", "28 from Trending", "Character", "Notes", "Save as preset", "Run 28"].every((x) => tpr.includes(x)), tpr.includes("Change inputs"),
-  ], [true, true, true, ["Run Wan 3.0 · one call", "Preset · Elena · red tee · 720p"], 2, true, false]);
-  const pIn = renderToStaticMarkup(h(PopMod.default, { ...base, phone: true, onClose: noop, edited: true, pools: pools(21), inputsOpen: true }));
-  const tpi = pIn.replace(/<[^>]+>/g, "\u0001").split("\u0001").map((x) => x.trim()).filter(Boolean);
-  check("P phone · Change inputs: the tall sheet, \"Change inputs\" + Done, the Clips head (meta, All, None) + the Source switch (36, fill), 36 tiles (21 ringed + ticked), the Character and Notes labels, the 3-row notes box, the footer's Run 21", [
-    pIn.includes('class="hl-sheet tall hw-insheet"'), tpi.slice(0, 2), pIn.includes('class="hw-pick phone"'), tpi.includes("21 of 36 picked · 4 min 12 s"), ["All", "None", "Trending", "History", "Upload"].every((x) => tpi.includes(x)), pIn.includes('class="hl-segc s36 fill"'),
-    (pIn.match(/class="hw-tile/g) ?? []).length, (pIn.match(/class="hw-tile on"/g) ?? []).length, (pIn.match(/class="hw-inlabel"/g) ?? []).length, pIn.includes('<textarea rows="3"'), tpi[tpi.length - 1],
-  ], [true, ["Change inputs", "Done"], true, true, true, true, 36, 21, 2, true, "Run 21"]);
-  check("P the picks in grid order: by source, then the pool's order", CPMod.orderedPicks({ pool: { Trending: clips(3), History: [{ id: "gen:x", source: "History", thumb: null, url: "u", seconds: 5 }], Upload: [] }, picked: ["gen:x", "tr:2", "tr:0"] }).map((c) => c.id), ["tr:0", "tr:2", "gen:x"]);
-}
-
-// ── Q · the Run sheet retired for workflows: the hand-off ──
-{
-  const { runSheet, editorUrl, isWorkflowRequest } = await import("@/components/run/useRunSheet");
-  runSheet.open({ workflow: "builtin:video", presetId: "p1", values: { notes: "x" }, source: "lightbox" });
-  const st0 = runSheet.get();
-  check("Q a workflow's request: no sheet, a hand-off; its editor URL", [st0.isOpen, st0.handoff?.workflow, editorUrl(st0.handoff!), editorUrl({ workflow: "w-1" }), isWorkflowRequest({ workflow: "model:x" })], [
-    false, "builtin:video", "/workflows/builtin%3Avideo?run=1&preset=p1", "/workflows/w-1?run=1", false,
-  ]);
-  check("Q taken once, by its own workflow", [runSheet.takeHandoff("builtin:image"), runSheet.takeHandoff("builtin:video")?.values, runSheet.takeHandoff("builtin:video"), runSheet.get().handoff], [null, { notes: "x" }, null, null]);
-  runSheet.open({ workflow: "model:alibaba/wan-3.0-prime/text-to-video" });
-  check("Q a model still opens the sheet (RunModelSheet)", [runSheet.get().isOpen, runSheet.get().request?.workflow, runSheet.get().handoff], [true, "model:alibaba/wan-3.0-prime/text-to-video", null]);
-  runSheet.close();
 }
 
 console.log(`${pass}/${pass + fail} OK`);

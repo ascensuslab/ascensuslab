@@ -131,9 +131,8 @@ export function fileKindOf(url: string): LlmFileKind {
   return VIDEO_EXT.has(ext) ? "video" : AUDIO_EXT.has(ext) ? "audio" : "image";
 }
 
-/** How much time a caller must have left to start this step (types.ts NodeDef.minStartLeftMs): 45 s with a clip among
- *  the files (`video`, or a clip in `parts` — the download, ffmpeg and a long answer; = paidStartMinLeftMs, so
- *  wait_for_run's first advance can start it), 15 s otherwise. */
+/** How much time this step's start wants (types.ts NodeDef.minStartLeftMs): 45 s with a clip among the files
+ *  (`video`, or a clip in `parts` — the download, ffmpeg and a long answer), 15 s otherwise. */
 export function llmMinStartLeftMs(w: Record<string, unknown>): number {
   if (typeof w.video === "string" && w.video.trim()) return 45_000;
   if (Array.isArray(w.parts)) {

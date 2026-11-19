@@ -14,7 +14,7 @@
 //   GET    /api/workflows/[id]                builtin:<slug> · an id · a slug → { ref, …, definition, steps, order, estimate, problems }
 //                                             (a system one: + the note SYSTEM_WORDS.readOnly)
 //   POST   /api/workflows/[id]/run            builtin:<slug> only (any other ref → 400 SAVED_NO_RUN); the order below →
-//                                             { id, status, workflow, steps, counts, estimate, advanced }
+//                                             { id, status, workflow, steps, counts, estimate, woken }
 //   POST   /api/workflows/run-definition      PV1 (2026-10-30): { definition, inputs?, id?, note?, characterId?, dryRun?, stamp?:
 //                                             { model, provider } } → the same order on an UNSAVED definition (no id, no
 //                                             slug — the MCP's run_workflow { definition } recipe), params { source:
@@ -22,9 +22,9 @@
 //   GET    /api/workflows/runs                ?status=running,queued &limit=20 → { runs, count } (a batch once)
 //                                             FQ1 (2026-10-25): ?open=1 and / or &ids=<run ids> → the Feed's queued cards in
 //                                             words { runs, defs, skip } (openRuns.ts; queuedRuns.ts OpenAnswer)
-//   GET    /api/workflows/runs/[id]           a live run gets a 10 s nudge (advanceDueRuns, this run), then its RunView
+//   GET    /api/workflows/runs/[id]           a live run gets the tick's look (tickRuns, this run: stuck → woken), then its RunView
 //   DELETE /api/workflows/runs/[id]           cancelRun → { id, cancelled, sent, message, run }
-//   POST   /api/workflows/runs/[id]/continue  continueRun (20 s, its UI budget) → { id, status, started, run }
+//   POST   /api/workflows/runs/[id]/continue  continueRun (the run's task woken) → { id, status, run }
 //   GET    /api/workflows/presets             ?workflow=<ref> → { presets, count }
 //   POST   /api/workflows/presets             { workflow, name, values, characterId?, id? } → the preset
 //   DELETE /api/workflows/presets/[id]        → { id, deleted }
@@ -33,15 +33,14 @@
 // session is not an agent token; a double click is the optional `id`, like /api/models/run → 409): reads only — the
 // preset, the workflow (resolved and validated: the run snapshots the EXPANDED definition), the character, the values
 // (presetValuesFor { mode: "run" }: the preset's, the body's over them; per item for a batch) → estimateRun → dryRun
-// answers here (nothing written) → createRun (params { source: "studio", note, characterId }) → advanceRun bounded to
-// 120 s (Fable, 2026-10-07: a long instant step — the Wan analysis, up to 60 s — plus a paid start, which needs ≥ 45 s
-// left, fit in one call of the route's 300) → the answer. A failed advance is logged, never the answer: the run exists
-// and the minute tick takes it. E5 (2026-10-12): in trigger mode (WORKFLOWS_WORKER=trigger) the run is handed to the
-// worker's task (wakeRun) and NOT advanced here — the answer is the queued run; a wake that fails → the 120 s as before.
-// PK1 (2026-10-30 — docs/PROVIDER_KEYS.md): after the estimate, every provider the run will bill (providersOfRun over the
+// answers here (nothing written) → the worker's check (workerReady: no TRIGGER_SECRET_KEY → 503 WORKER_NOT_READY, nothing
+// written) → createRun (params { source: "studio", note, characterId, recipe }; a workflow no recipe runs → 400
+// WORKFLOW_WORDS.noRecipe) → the run's task woken (wakeRun; a wake that fails is logged — the minute tick wakes a stuck
+// run) → the answer: the queued run. Nothing runs in the route.
+// The keys (docs/PROVIDER_KEYS.md): after the estimate, every provider the run will bill (providersOfRun over the
 // EXPANDED steps) must have the user's own key — the dry run names what is missing (`missing`), a run answers 428 {
 // error, code, missing } before createRun. H2's app-budget check (402) is retired with the app keys.
-// TM1 (2026-11-04 — docs/TEAM.md): `user.id` is the ACCOUNT (requireUser answers it); the person who starts a run is the
+// The team (docs/TEAM.md): `user.id` is the ACCOUNT (requireUser answers it); the person who starts a run is the
 // actor (actorOf — the session's, also when an in-process caller hands a bare { id }: the Studio's Prepare, a Trending copy
 // run, a review's queue). A MEMBER's run is checked against their daily cap after the key check (memberCap — 402 { error,
 // code: "member_cap" }, nothing written; a dry run is never refused), and the run's rows carry started_by = the person.
@@ -83,11 +82,11 @@ import { SYSTEM_WORDS } from "@/lib/workflows/store";
 import type * as Cancel from "@/lib/workflows/cancel";
 import type * as Estimate from "@/lib/workflows/estimate";
 import type * as Presets from "@/lib/workflows/presets";
-import type * as Runner from "@/lib/workflows/runner";
 import type * as Store from "@/lib/workflows/store";
 import type * as Tick from "@/lib/workflows/tick";
 import type * as Validate from "@/lib/workflows/validate";
 import type * as Worker from "@/lib/workflows/worker";
+import { WORKER_NOT_READY, wakeTaken, workerReady } from "@/lib/workflows/worker";
 import type * as OpenRuns from "@/lib/workflows/openRuns";
 import { OPEN_IDS_MAX } from "@/components/feed/queuedRuns";
 import { PROVIDERS, noKeysText, providerOf, providersOf, providersOfRun, type ProviderId } from "@/lib/providers";
@@ -102,16 +101,8 @@ const isUuid = (v: unknown): v is string => typeof v === "string" && UUID_RE.tes
 // ── the knobs ──────────────────────────────────────────────────────────────────────────────────────────────────
 /** the run route's maxDuration (its route.ts says the same literal — Next reads it statically; the golden pins both) */
 export const RUN_MAX_DURATION_S = 300;
-/** the run route's own advance (Fable, 2026-10-07: 120 s — an instant step up to 60 s + a paid start ≥ 45 s) */
-export const RUN_ADVANCE_MS = 120_000;
-/** the run route works until (maxDuration − this): the view read and the answer */
-const RUN_RESERVE_MS = 20_000;
-/** the advance stops this long before the route's own deadline */
-const MARGIN_MS = 5_000;
-/** GET /api/workflows/runs/[id]: a live run's nudge (that route's maxDuration is 30) */
+/** GET /api/workflows/runs/[id]: a live run's look (tickRuns for this run; that route's maxDuration is 30) */
 export const RUN_NUDGE_MS = 10_000;
-/** POST /api/workflows/runs/[id]/continue: continueRun's UI budget (cancel.ts — under the 45 s a paid start needs: the tick takes it) */
-export const CONTINUE_BUDGET_MS = 20_000;
 export const RUNS_LIST_DEFAULT = 20;
 export const RUNS_LIST_MAX = 100;
 
@@ -152,12 +143,13 @@ export type WorkflowRouteDeps = {
   getPreset: typeof Store.getPreset;
   listPresets: typeof Store.listPresets;
   deletePreset: typeof Store.deletePreset;
-  advanceRun: typeof Runner.advanceRun;
-  advanceDueRuns: typeof Tick.advanceDueRuns;
+  tickRuns: typeof Tick.tickRuns;
   cancelRun: typeof Cancel.cancelRun;
   continueRun: typeof Cancel.continueRun;
-  /** E5: the worker's wake (a no-op `{ mode: "tick" }` unless WORKFLOWS_WORKER=trigger) */
+  /** the run's task woken on Trigger.dev (worker.ts) */
   wakeRun: typeof Worker.wakeRun;
+  /** whether a run can be handed to its task (worker.ts workerReady: TRIGGER_SECRET_KEY set) */
+  workerReady: () => boolean;
   ownsCharacter: (admin: SupabaseClient, userId: string, id: string) => Promise<boolean>;
   /** V1: the saved looks of these characters (charactersServer.readBodyLooks) — bodyLook.ts withSavedLooks' reader */
   savedLooks: (admin: SupabaseClient, userId: string, ids: string[]) => Promise<ReadonlyMap<string, BodyLook | null>>;
@@ -174,7 +166,6 @@ export type WorkflowRouteDeps = {
 };
 
 const store = () => import("@/lib/workflows/store");
-const runner = () => import("@/lib/workflows/runner");
 const tick = () => import("@/lib/workflows/tick");
 const cancel = () => import("@/lib/workflows/cancel");
 const validate = () => import("@/lib/workflows/validate");
@@ -205,11 +196,11 @@ const DEFAULTS: WorkflowRouteDeps = {
   getPreset: async (...a) => (await store()).getPreset(...a),
   listPresets: async (...a) => (await store()).listPresets(...a),
   deletePreset: async (...a) => (await store()).deletePreset(...a),
-  advanceRun: async (...a) => (await runner()).advanceRun(...a),
-  advanceDueRuns: async (...a) => (await tick()).advanceDueRuns(...a),
+  tickRuns: async (...a) => (await tick()).tickRuns(...a),
   cancelRun: async (...a) => (await cancel()).cancelRun(...a),
   continueRun: async (...a) => (await cancel()).continueRun(...a),
   wakeRun: async (...a) => (await import("@/lib/workflows/worker")).wakeRun(...a),
+  workerReady: () => workerReady(),
   ownsCharacter: async (...a) => (await import("@/lib/charactersServer")).ownsCharacter(...a),
   savedLooks: async (...a) => (await import("@/lib/charactersServer")).readBodyLooks(...a),
   runStats: (...a) => readRunStats(...a),
@@ -669,12 +660,11 @@ export type RunStartMeta = { source: string; model?: string; provider?: Provider
 /** POST: run a built-in workflow (THE ORDER — the header); any other ref → 400 SAVED_NO_RUN */
 export function runWorkflowRoute(req: Request, ctx?: ParamsCtx, given?: Given): Promise<Response> {
   return session(given, async (d, user, admin) => {
-    const started = d.now();
     const ref = await paramOf(ctx, "id");
     if (!isBuiltinRef(ref)) return refuse(400, SAVED_NO_RUN);
     const body = await readBody(req);
     if (!body) return refuse(400, RUN_SHAPE);
-    return startRun(d, user, admin, { started, body, ref, find: () => findWorkflow(d, admin, user.id, ref), meta: { source: "studio" } });
+    return startRun(d, user, admin, { body, ref, find: () => findWorkflow(d, admin, user.id, ref), meta: { source: "studio" } });
   });
 }
 
@@ -700,7 +690,6 @@ function readStamp(v: unknown): { model?: string; provider?: ProviderId } | null
  *  preset is refused (it runs its own workflow). Named so no user slug can shadow it (RESERVED_SLUGS). */
 export function runDefinitionRoute(req: Request, given?: Given): Promise<Response> {
   return session(given, async (d, user, admin) => {
-    const started = d.now();
     const body = await readBody(req);
     if (!body || !isObj(body.definition)) return refuse(400, DEF_SHAPE);
     if (body.presetId !== undefined && body.presetId !== null) return refuse(400, "A preset runs its own workflow — send the definition's values as inputs. Nothing was run.");
@@ -720,7 +709,7 @@ export function runDefinitionRoute(req: Request, given?: Given): Promise<Respons
       row: null,
     };
     const meta: RunStartMeta = { source: "playground", ...(stamp.model ? { model: stamp.model } : {}), ...(provider ? { provider } : {}) };
-    return startRun(d, user, admin, { started, body, ref: "", find: async () => found, meta });
+    return startRun(d, user, admin, { body, ref: "", find: async () => found, meta });
   });
 }
 
@@ -730,10 +719,8 @@ async function startRun(
   d: WorkflowRouteDeps,
   user: RouteUser,
   admin: SupabaseClient,
-  { started, body, ref, find, meta }: { started: number; body: Obj; ref: string; find: () => Promise<Found | null>; meta: RunStartMeta },
+  { body, ref, find, meta }: { body: Obj; ref: string; find: () => Promise<Found | null>; meta: RunStartMeta },
 ): Promise<Response> {
-  const deadline = started + RUN_MAX_DURATION_S * 1000 - RUN_RESERVE_MS;
-
   // ── the body's shape (nothing read yet) ──
   const inputs = body.inputs ?? {};
   if (!isObj(inputs)) return refuse(400, "inputs is an object: { <input key>: value, … }");
@@ -841,6 +828,8 @@ async function startRun(
   const capped = await d.memberCap(admin, who, est.usd);
   if (capped) return refuse(capped.status, capped.error, capped.code ? { code: capped.code } : {});
   const startedBy = actorOf(who);
+  // the worker takes every run: without it nothing could run this one
+  if (!d.workerReady()) return refuse(503, WORKER_NOT_READY);
 
   // ── 2. the run (its row is the first write) ──
   const run = await d.createRun(admin, {
@@ -859,21 +848,10 @@ async function startRun(
     estimate: est,
   });
 
-  // ── 3. E5: in trigger mode the worker's task takes the run (no clock) and the answer goes at once; else (tick mode,
-  //       or a wake that failed) up to 120 s of it here (a paid step starts with ≥ 45 s left; the minute tick takes
-  //       what is left) ──
+  // ── 3. the run's task takes it; a wake that failed is logged (the run is due: the minute tick wakes it) ──
   const woke = await d.wakeRun(run.id, user.id);
-  const byWorker = woke.mode === "trigger" && woke.ok;
-  const budgetMs = Math.min(RUN_ADVANCE_MS, deadline - d.now() - MARGIN_MS);
-  let advanced = false;
-  if (!byWorker && budgetMs >= 2_000) {
-    try {
-      await d.advanceRun(admin, run.id, { budgetMs, source: "ui" });
-      advanced = true;
-    } catch (e) {
-      console.error(`workflows run ${run.id}: advanceRun failed: ${clean(e instanceof Error ? e.message : String(e))}`);
-    }
-  }
+  const woken = wakeTaken(woke);
+  if (!woken) console.error(`workflows run ${run.id}: the wake failed: ${clean(woke.mode === "trigger" && !woke.ok ? woke.error : "no task")}`);
   const view = (await readView(d, admin, user.id, run.id)) ?? cleanView(await d.runView(run, [], run.items ? [] : undefined));
   return json({
     id: view.id,
@@ -883,7 +861,7 @@ async function startRun(
     counts: view.counts,
     ...(view.children ? { children: view.children.length } : {}),
     estimate: cleanEstimate(est),
-    advanced,
+    woken,
   });
 }
 
@@ -914,8 +892,8 @@ export function listRunsRoute(req: Request, given?: Given): Promise<Response> {
 }
 
 // ── /api/workflows/runs/[id] ───────────────────────────────────────────────────────────────────────────────────
-/** GET: a live run first gets a nudge on the server (≤ 10 s — the settles and the minute tick keep it going anyway),
- *  then its RunView (a batch: its children in item order) */
+/** GET: a live run first gets the tick's look (a stuck one woken, one of the old engine ended), then its RunView (a
+ *  batch: its children in item order) */
 export function getRunRoute(_req: Request, ctx?: ParamsCtx, given?: Given): Promise<Response> {
   return session(given, async (d, user, admin) => {
     const id = (await paramOf(ctx, "id")).toLowerCase();
@@ -924,9 +902,9 @@ export function getRunRoute(_req: Request, ctx?: ParamsCtx, given?: Given): Prom
     if (!first) return refuse(404, NO_RUN);
     if (!isTerminalRun(first.status) && first.status !== "paused") {
       try {
-        await d.advanceDueRuns(admin, { userId: user.id, runId: id, budgetMs: RUN_NUDGE_MS, source: "ui" });
+        await d.tickRuns(admin, { userId: user.id, runId: id, budgetMs: RUN_NUDGE_MS });
       } catch (e) {
-        console.error(`workflows run ${id}: the nudge failed: ${clean(e instanceof Error ? e.message : String(e))}`);
+        console.error(`workflows run ${id}: the look failed: ${clean(e instanceof Error ? e.message : String(e))}`);
       }
     }
     const view = await readView(d, admin, user.id, id);
@@ -946,15 +924,15 @@ export function cancelRunRoute(_req: Request, ctx?: ParamsCtx, given?: Given): P
   });
 }
 
-/** POST …/continue: a run paused by stopAfter → the rest (20 s here; a paid step left waiting starts from the tick) */
+/** POST …/continue: a run paused by stopAfter → the rest (its task woken; a run of the old engine → 409) */
 export function continueRunRoute(_req: Request, ctx?: ParamsCtx, given?: Given): Promise<Response> {
   return session(given, async (d, user, admin) => {
     const id = (await paramOf(ctx, "id")).toLowerCase();
     if (!isUuid(id)) return refuse(404, NO_RUN);
-    const r = await d.continueRun(admin, user.id, id, { budgetMs: CONTINUE_BUDGET_MS, source: "ui" });
+    const r = await d.continueRun(admin, user.id, id);
     if (!r.ok) return refuse(r.status, r.error);
     const view = await readView(d, admin, user.id, id);
-    return json({ id, status: r.status, started: r.started, run: view });
+    return json({ id, status: r.status, run: view });
   });
 }
 

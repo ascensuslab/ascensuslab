@@ -1,6 +1,6 @@
 // Video · Wan 3.0 — script step `prompt` ("Assemble the Wan prompt"). The source of the step's `code`: bundled into
-// ../../scripts.generated.ts by `npm run workflows:scripts` (scripts/builtins-scripts-bundle.mts); the workflow runs
-// the bundled text in the script node's sandbox. A port of src/lib/wan/compose.ts (compose, checkJob, uploads,
+// ../../scripts.generated.ts by `npm run workflows:scripts` (scripts/builtins-scripts-bundle.mts); the video recipe
+// imports this module. A port of src/lib/wan/compose.ts (compose, checkJob, uploads,
 // figureText, normalizeUser, checkPromptOverride) + src/lib/wan/render.ts (render, sections, tidy) — the code the
 // Video bar still runs (`npm run wan:golden`). The three templates and the body words are copied VERBATIM from
 // src/lib/wan/templates.ts and src/lib/wan/bodyWords.ts (Daniel's words): `npm run workflows:builtins-golden` fails

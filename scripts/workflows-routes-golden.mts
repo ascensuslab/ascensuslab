@@ -1,6 +1,6 @@
 // Workflows UI routes golden (docs/WORKFLOWS.md §4 EF, opus5-changes/2026-10-07-workflows/ef) — offline, free, NO
 // network (every fetch throws), no session, no database: the REAL route files under src/app/api/workflows/** are called
-// with a NextRequest and their params, while the engine behind them (the session, the store, the runner, the tick,
+// with a NextRequest and their params, while the engine behind them (the session, the store, the worker, the tick,
 // cancel / continue, validate, estimate, presets, the registry, the built-ins) is a set of fakes injected through
 // setWorkflowRouteDeps (src/app/api/workflows/_lib/handlers.ts) over an in-memory state. The pure parts that shape an
 // answer are the real ones: store.ts runView, the MCP's `clean`.
@@ -16,17 +16,17 @@
 //      every validation the routes do passes resolveShapes: true
 //   E  GET /api/workflows/[id]: a built-in (encoded or not), by id, by slug, unknown → 404, a stored definition that
 //      no longer validates
-//   F  POST /api/workflows/[id]/run: THE ORDER (resolve → validate → character → values → estimate → createRun →
-//      advanceRun ≤ 120 s, source ui), a refusal from presetValuesFor creates nothing, dryRun creates nothing, the
-//      budget within the route's time, an advance that throws, a batch, a preset, a sub-workflow, the body's shape,
+//   F  POST /api/workflows/[id]/run: THE ORDER (resolve → validate → character → values → estimate → the worker →
+//      createRun → wakeRun), a refusal from presetValuesFor creates nothing, dryRun creates nothing, no worker → 503
+//      (nothing created), a wake that fails, a workflow no recipe runs, a batch, a preset, a sub-workflow, the body's shape,
 //      a double send (id) → 409; a saved workflow's id or slug → 400 SAVED_NO_RUN, nothing read
 //   G  GET /api/workflows/runs: the filters, a batch once, the summary
-//   H  GET / DELETE /api/workflows/runs/[id] + continue: the nudge only while live, the view, cancel's words, 404 / 409
+//   H  GET / DELETE /api/workflows/runs/[id] + continue: the tick's look only while live, the view, cancel's words, 404 / 409
 //   I  /api/workflows/presets (+ [id]): save (checked, only the keys given), list (filtered), delete
 //   M  (slice M1, 2026-10-16 — "Do manually"; moved to the Studio in ST1, 2026-10-17) the Studio's Prepare
 //      (src/lib/studio/prepare.ts) through the REAL run route on the fake engine with the REAL Wan / Seedance built-ins:
 //      stopAfter = the step before the model step (Wan `prompt`, Seedance `settings` — prepareStopOf), a dry run never spends
-//      (no run row, no advance, no trim), the inputs it sends (the clip, the character entry with the slots' pictures — ids or
+//      (no run row, no wake, no trim), the inputs it sends (the clip, the character entry with the slots' pictures — ids or
 //      URLs —, the outfit, the note → extra, the voice), the page's own run id, a clip over the cap trimmed first, the paused
 //      run → the model's inputs + the notes + the prepared block + the clip it measured, the wait → pending → the GET's
 //      answer, a failed step's words, the body's refusals; then what the Studio's Run sends (studioView.runBodyOf) as the
@@ -56,6 +56,7 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 const H = await import("@/app/api/workflows/_lib/handlers");
 const { NextRequest } = await import("next/server");
 const T = await import("@/lib/workflows/types");
+const W = await import("@/lib/workflows/worker");
 const S0 = await import("@/lib/workflows/store");
 const R = {
   library: await import("@/app/api/workflows/route"),
@@ -279,9 +280,11 @@ const fresh = (p = "f") => `${p}0000000-0000-4000-8000-${String(++freshN).padSta
 const iso = (ms = clock) => new Date(ms).toISOString();
 const zeroCounts = () => ({ steps: 0, done: 0, running: 0, failed: 0, skipped: 0, pending: 0 });
 let user: { id: string } | null = { id: UID };
-const calls = { create: [] as Any[], savePreset: [] as Any[], listRuns: [] as Any[], listPresets: [] as Any[], advance: [] as Any[], tick: [] as Any[] };
-/** per test: what the fake runner does on an advance (default: the first step done, the second running with a job) */
+const calls = { create: [] as Any[], savePreset: [] as Any[], listRuns: [] as Any[], listPresets: [] as Any[], wake: [] as Any[], tick: [] as Any[] };
+/** per test: what the run's task does once woken — here at once (default: the first step done, the second running with a job) */
 let onAdvance: (run: WorkflowRunRow) => void;
+/** per test: whether the server has its worker (TRIGGER_SECRET_KEY) */
+let workerUp = true;
 /** per test: a hook inside createRun (e.g. the clock jumps: slow reads before it) */
 let onCreate: () => void = () => {};
 
@@ -436,17 +439,18 @@ const engine: Partial<Any> = {
     st.presets.delete(id);
     return true;
   },
-  advanceRun: async (_a: unknown, id: string, opts: Any) => {
-    log.push(`advanceRun:${opts.budgetMs}:${opts.source}`);
-    calls.advance.push(opts);
+  workerReady: () => workerUp,
+  wakeRun: async (id: string, uid: string) => {
+    log.push(`wakeRun:${id}:${uid}`);
+    calls.wake.push(id);
     const run = st.runs.get(id)!;
     onAdvance(run);
-    return { leased: true, status: run.status, started: 1, settled: 0 };
+    return { mode: "trigger", ok: true, key: `${id}:1`, id: "task_1" };
   },
-  advanceDueRuns: async (_a: unknown, opts: Any) => {
-    log.push(`tick:${opts.userId}:${opts.runId}:${opts.budgetMs}:${opts.source}`);
+  tickRuns: async (_a: unknown, opts: Any) => {
+    log.push(`tick:${opts.userId}:${opts.runId}:${opts.budgetMs}`);
     calls.tick.push(opts);
-    return { runs: 1, settled: 0, started: 0 };
+    return { runs: 1, woken: 0, ended: 0 };
   },
   cancelRun: async (_a: unknown, uid: string, id: string) => {
     log.push(`cancelRun:${id}`);
@@ -460,14 +464,14 @@ const engine: Partial<Any> = {
     run.error = T.WORKFLOW_WORDS.cancelled(sent);
     return { ok: true, sent };
   },
-  continueRun: async (_a: unknown, uid: string, id: string, opts: Any) => {
-    log.push(`continueRun:${id}:${opts?.budgetMs}:${opts?.source}`);
+  continueRun: async (_a: unknown, uid: string, id: string, ...rest: unknown[]) => {
+    log.push(`continueRun:${id}:${rest.length}`);
     const run = st.runs.get(id);
     if (!run || run.user_id !== uid) return { ok: false, status: 404, error: "No run with that id." };
     if (run.status !== "paused") return { ok: false, status: 409, error: `This run is ${run.status}, not paused — there is nothing to continue.` };
     run.status = "running";
     run.stop_after = null;
-    return { ok: true, status: "running", started: 1 };
+    return { ok: true, status: "running" };
   },
   ownsCharacter: async (_a: unknown, uid: string, id: string) => {
     log.push(`ownsCharacter:${id}`);
@@ -537,6 +541,7 @@ function reset(): void {
   clock = NOW0;
   user = { id: UID };
   onAdvance = defaultAdvance;
+  workerUp = true;
   onCreate = () => {};
   statsOpts = { pageSize: 2 };
   statsFail = false;
@@ -590,9 +595,8 @@ const enc = encodeURIComponent;
     check(`A ${k}: exports exactly ${names.join(", ")}`, same(got, names), got);
   }
   check("A run: maxDuration 300 = the handlers' RUN_MAX_DURATION_S", (R.run as Any).maxDuration === 300 && H.RUN_MAX_DURATION_S === 300);
-  check("A runs/[id]: maxDuration 30 (the GET's 10 s nudge)", (R.runOne as Any).maxDuration === 30 && H.RUN_NUDGE_MS === 10_000);
-  check("A continue: maxDuration 30 (continueRun's 20 s)", (R.cont as Any).maxDuration === 30 && H.CONTINUE_BUDGET_MS === 20_000);
-  check("A the run's own advance: 120 s", H.RUN_ADVANCE_MS === 120_000);
+  check("A runs/[id]: maxDuration 30 (the GET's 10 s look)", (R.runOne as Any).maxDuration === 30 && H.RUN_NUDGE_MS === 10_000);
+  check("A continue: maxDuration 30", (R.cont as Any).maxDuration === 30);
   check("A run-definition (PV1): maxDuration 300, and its segment is a reserved slug (no saved workflow is named like it)",
     (R.runDef as Any).maxDuration === 300 && T.RESERVED_SLUGS.includes("run-definition"));
 }
@@ -773,52 +777,57 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
 {
   reset();
   let r = await read(runReq("builtin:video", { inputs: { character: ELENA } }));
-  check("F a refusal from presetValuesFor (a required input) → 400 with the path inputs.clip; nothing created, nothing advanced",
-    r.status === 400 && same(r.body.errors.map((e: Any) => e.path), ["inputs.clip"]) && /^Not run: inputs\.clip/.test(r.body.error) && calls.create.length === 0 && calls.advance.length === 0 && !has("estimate"), r.body);
+  check("F a refusal from presetValuesFor (a required input) → 400 with the path inputs.clip; nothing created, nothing woken",
+    r.status === 400 && same(r.body.errors.map((e: Any) => e.path), ["inputs.clip"]) && /^Not run: inputs\.clip/.test(r.body.error) && calls.create.length === 0 && calls.wake.length === 0 && !has("estimate"), r.body);
   r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA, bogus: 1, resolution: "4k" } }));
   check("F every value problem at once (an unknown key, a bad option) → 400, nothing created", r.status === 400 && r.body.errors.length === 2 &&
     same(r.body.errors.map((e: Any) => e.path).sort(), ["inputs.bogus", "inputs.resolution"]) && /2 problems/.test(r.body.error) && calls.create.length === 0, r.body);
 
   reset();
   r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA.toUpperCase() }, dryRun: true }));
-  check("F dryRun → 200 { dryRun, workflow, inputs (defaults filled), order, steps, estimate }; NOTHING created or advanced",
+  check("F dryRun → 200 { dryRun, workflow, inputs (defaults filled), order, steps, estimate }; NOTHING created or woken",
     r.status === 200 && r.body.dryRun === true && r.body.workflow.ref === "builtin:video" && r.body.inputs.character === ELENA && r.body.inputs.resolution === "480p" &&
-    same(r.body.order, ["read", "gen"]) && r.body.estimate.usd === 0.37 && calls.create.length === 0 && calls.advance.length === 0 && !has("createRun"), r.body);
+    same(r.body.order, ["read", "gen"]) && r.body.estimate.usd === 0.37 && calls.create.length === 0 && calls.wake.length === 0 && !has("createRun"), r.body);
   check("F dryRun's estimate words lose the provider's names", !PROVIDER.test(r.text), r.body.estimate);
 
   reset();
   r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA }, characterId: ELENA.toUpperCase(), note: "  beach set  " }));
-  const order = ["resolve:builtin:video", "loadResolver", `validate:${UID}`, `ownsCharacter:${ELENA}`, "presetValues:run", "estimate:0", "createRun", "advanceRun:"];
+  const order = ["resolve:builtin:video", "loadResolver", `validate:${UID}`, `ownsCharacter:${ELENA}`, "presetValues:run", "estimate:0", "createRun", "wakeRun:"];
   const idx = order.map(at);
-  check("F THE ORDER: resolve → validate → character → values (run mode) → estimate → createRun → advanceRun", idx.every((x, i) => x >= 0 && (i === 0 || x > idx[i - 1])), { idx, log });
+  check("F THE ORDER: resolve → validate → character → values (run mode) → estimate → createRun → wakeRun", idx.every((x, i) => x >= 0 && (i === 0 || x > idx[i - 1])), { idx, log });
   const c0 = calls.create[0];
   check("F createRun: the built-in (id null, slug builtin:video), the EXPANDED definition, the values, params { source: studio, note, characterId }",
     c0.workflow.id === null && c0.workflow.slug === "builtin:video" && same(c0.workflow.definition.steps.map((s: Any) => s.key), ["read", "gen"]) &&
     same(c0.inputs, { clip: CLIP, character: ELENA, notes: "", resolution: "480p" }) && same(c0.params, { source: "studio", note: "beach set", characterId: ELENA }) &&
     c0.characterId === ELENA && c0.presetId === null && c0.stopAfter === null && c0.estimate.usd === 0.37 && c0.userId === UID && !("items" in c0) && !("id" in c0), c0);
-  check("F advanceRun bounded to 120 s, source ui (≥ 45 s: a paid step can start here)", calls.advance.length === 1 && calls.advance[0].budgetMs === 120_000 && calls.advance[0].source === "ui", calls.advance);
-  check("F the answer { id, status, workflow, steps (the job linked), counts, estimate, advanced }", r.status === 200 && r.body.status === "running" && r.body.workflow.ref === "builtin:video" &&
-    r.body.steps.length === 2 && r.body.steps[1].generationId === GEN && r.body.steps[0].status === "done" && r.body.counts.done === 1 && r.body.estimate.usd === 0.37 && r.body.advanced === true && st.runs.has(r.body.id), r.body);
+  check("F wakeRun once: the run's id, the owner (its task takes it; nothing runs in the route)", calls.wake.length === 1 && has(`wakeRun:${calls.wake[0]}:${UID}`), calls.wake);
+  check("F the answer { id, status, workflow, steps (the job linked), counts, estimate, woken }", r.status === 200 && r.body.status === "running" && r.body.workflow.ref === "builtin:video" &&
+    r.body.steps.length === 2 && r.body.steps[1].generationId === GEN && r.body.steps[0].status === "done" && r.body.counts.done === 1 && r.body.estimate.usd === 0.37 && r.body.woken === true && st.runs.has(r.body.id), r.body);
   check("F the run's answer has no provider name", !PROVIDER.test(r.text), r.text);
 
   reset();
-  onCreate = () => {
-    clock += 200_000; // slow reads before the row: 80 s of the route's 280 left
-  };
+  workerUp = false;
   r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA } }));
-  check("F the budget stays inside the route's time (280 − 200 − 5 = 75 s)", r.status === 200 && calls.advance[0]?.budgetMs === 75_000, calls.advance);
+  check("F no worker on the server (no TRIGGER_SECRET_KEY) → 503 WORKER_NOT_READY in words, nothing created, nothing woken",
+    r.status === 503 && r.body.error === W.WORKER_NOT_READY && /TRIGGER_SECRET_KEY/.test(r.body.error) && calls.create.length === 0 && calls.wake.length === 0, r.body);
   reset();
-  onCreate = () => {
-    clock += 279_000;
-  };
-  r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA } }));
-  check("F no time left → no advance, the run exists (the tick takes it), advanced false", r.status === 200 && calls.advance.length === 0 && r.body.advanced === false && r.body.status === "queued", r.body);
+  workerUp = false;
+  r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA }, dryRun: true }));
+  check("F … a dry run is still answered (it writes nothing)", r.status === 200 && r.body.dryRun === true, r.body);
   reset();
-  onAdvance = () => {
-    throw new Error("lease lost on Atlas Cloud");
+  engine.wakeRun = async (id: string, uid: string) => {
+    log.push(`wakeRun:${id}:${uid}`);
+    return { mode: "trigger", ok: false, key: `${id}:1`, error: "down" };
   };
   r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA } }));
-  check("F an advance that throws → still 200 (the run exists), advanced false", r.status === 200 && r.body.advanced === false && st.runs.size === 1, r.body);
+  check("F a wake that fails → still 200 (the run exists and is due: the minute tick wakes it), woken false", r.status === 200 && r.body.woken === false && r.body.status === "queued" && st.runs.size === 1, r.body);
+  engine.wakeRun = async (id: string, uid: string) => {
+    log.push(`wakeRun:${id}:${uid}`);
+    calls.wake.push(id);
+    const run = st.runs.get(id)!;
+    onAdvance(run);
+    return { mode: "trigger", ok: true, key: `${id}:1`, id: "task_1" };
+  };
 
   reset();
   r = await read(runReq("builtin:video", { inputs: { character: ELENA }, items: [{ clip: CLIP }, { clip: CLIP2, resolution: "720p" }], concurrency: 3 }));
@@ -920,7 +929,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
     stepRow(L, "gen", "core.wan", { status: "running", attempt: 1, generation_id: GEN, error: null }),
   ]);
   let r = await read(R.runOne.GET(req(`/api/workflows/runs/${L}`), ctxOf(L)));
-  check("H GET a live run: the nudge first (this run, this user, 10 s, ui), then the view", r.status === 200 && has(`tick:${UID}:${L}:10000:ui`) && at("tick:") < log.lastIndexOf(`getRun:${L}`), log);
+  check("H GET a live run: the tick's look first (this run, this user, 10 s), then the view", r.status === 200 && has(`tick:${UID}:${L}:10000`) && at("tick:") < log.lastIndexOf(`getRun:${L}`), log);
   check("H the RunView: steps in the definition's order (the job linked), counts from the rows, the note", r.body.id === L && r.body.status === "running" &&
     same(r.body.steps.map((s: Any) => [s.key, s.status, s.title]), [["read", "done", "Read the notes"], ["gen", "running", "Wan 3.0"]]) && r.body.steps[1].generationId === GEN &&
     r.body.counts.done === 1 && r.body.counts.running === 1 && r.body.note === "live one" && r.body.workflow.name === "Video", r.body);
@@ -929,12 +938,12 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   st.steps.set(D, [stepRow(D, "read", "llm", { status: "done" }), stepRow(D, "gen", "core.wan", { status: "failed", error: "Atlas Cloud said the clip is too long (OpenRouter fine)." })]);
   log.length = 0;
   r = await read(R.runOne.GET(req(`/api/workflows/runs/${D}`), ctxOf(D)));
-  check("H GET a finished run: no nudge; the run's and the step's errors in clean words", r.status === 200 && !has("tick:") && /clip is too long/.test(r.body.error) && /clip is too long/.test(r.body.steps[1].error) && !PROVIDER.test(r.text), r.body);
+  check("H GET a finished run: no look; the run's and the step's errors in clean words", r.status === 200 && !has("tick:") && /clip is too long/.test(r.body.error) && /clip is too long/.test(r.body.steps[1].error) && !PROVIDER.test(r.text), r.body);
   const Pz = "d0000000-0000-4000-8000-0000000000e3";
   st.runs.set(Pz, runRow({ id: Pz, status: "paused", stop_after: "read" }));
   log.length = 0;
   r = await read(R.runOne.GET(req(`/api/workflows/runs/${Pz}`), ctxOf(Pz)));
-  check("H GET a paused run: no nudge, stopAfter in the view", r.status === 200 && !has("tick:") && r.body.stopAfter === "read" && r.body.status === "paused", r.body);
+  check("H GET a paused run: no look, stopAfter in the view", r.status === 200 && !has("tick:") && r.body.stopAfter === "read" && r.body.status === "paused", r.body);
   const B = "d0000000-0000-4000-8000-0000000000e4";
   st.runs.set(B, runRow({ id: B, status: "running", items: [{ clip: CLIP }, { clip: CLIP2 }], counts: { ...zeroCounts(), items: 2 } }));
   st.runs.set(`${B.slice(0, -2)}01`, runRow({ id: `${B.slice(0, -2)}01`, parent_run_id: B, item_index: 1, status: "queued" }));
@@ -947,19 +956,19 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   const theirs = "d0000000-0000-4000-8000-0000000000e5";
   st.runs.set(theirs, runRow({ id: theirs, user_id: OTHER, status: "running" }));
   r = await read(R.runOne.GET(req(`/api/workflows/runs/${theirs}`), ctxOf(theirs)));
-  check("H GET another user's run → 404, no nudge", r.status === 404 && !has("tick:"), r.body);
+  check("H GET another user's run → 404, no look", r.status === 404 && !has("tick:"), r.body);
   reset();
   st.runs.set(L, runRow({ id: L, status: "running" }));
-  engine.advanceDueRuns = async () => {
+  engine.tickRuns = async () => {
     log.push("tick:boom");
     throw new Error("the tick failed on RunPod");
   };
   r = await read(R.runOne.GET(req(`/api/workflows/runs/${L}`), ctxOf(L)));
-  check("H a nudge that throws → still the view", r.status === 200 && r.body.id === L && has("tick:boom"), r.body);
-  engine.advanceDueRuns = async (_a: unknown, opts: Any) => {
-    log.push(`tick:${opts.userId}:${opts.runId}:${opts.budgetMs}:${opts.source}`);
+  check("H a look that throws → still the view", r.status === 200 && r.body.id === L && has("tick:boom"), r.body);
+  engine.tickRuns = async (_a: unknown, opts: Any) => {
+    log.push(`tick:${opts.userId}:${opts.runId}:${opts.budgetMs}`);
     calls.tick.push(opts);
-    return { runs: 1, settled: 0, started: 0 };
+    return { runs: 1, woken: 0, ended: 0 };
   };
 
   reset();
@@ -980,7 +989,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   reset();
   st.runs.set(Pz, runRow({ id: Pz, status: "paused", stop_after: "read" }));
   r = await read(R.cont.POST(req(`/api/workflows/runs/${Pz}/continue`, "POST"), ctxOf(Pz)));
-  check("H continue a paused run → continueRun (20 s, ui), { id, status, started, run }", r.status === 200 && has(`continueRun:${Pz}:20000:ui`) && r.body.status === "running" && r.body.started === 1 && r.body.run.stopAfter === null, r.body);
+  check("H continue a paused run → continueRun (no budget: its task is woken), { id, status, run }", r.status === 200 && has(`continueRun:${Pz}:0`) && r.body.status === "running" && !("started" in r.body) && r.body.run.stopAfter === null, r.body);
   r = await read(R.cont.POST(req(`/api/workflows/runs/${Pz}/continue`, "POST"), ctxOf(Pz)));
   check("H continue a run that is not paused → 409 with the words", r.status === 409 && /not paused/.test(r.body.error), r.body);
   r = await read(R.cont.POST(req("/api/workflows/runs/xyz/continue", "POST"), ctxOf("xyz")));
@@ -1128,7 +1137,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   reset();
   let b = wanBody({ dry_run: true });
   let r: Any = await P.prepareStudio(UID, b.body, b.m, deps);
-  check("M a dry run: the run route's dry run — stopAfter prompt, nothing created, nothing advanced, no trim, no clip measured as a write", r.status === "dry_run" && r.stop_after === "prompt" && !has("createRun") && !has("advanceRun") && trims.length === 0, { r: { ...r, steps: undefined }, log: log.slice(0, 12) });
+  check("M a dry run: the run route's dry run — stopAfter prompt, nothing created, nothing woken, no trim, no clip measured as a write", r.status === "dry_run" && r.stop_after === "prompt" && !has("createRun") && !has("wakeRun") && trims.length === 0, { r: { ...r, steps: undefined }, log: log.slice(0, 12) });
   check("M … the inputs it sends: the clip, ONE character entry (her id, the outfit, the slots' pictures as refAssets), the note → extra; her saved look read (picture only)", same(
     { clip: r.inputs.clip, characters: r.inputs.characters, extra: r.inputs.extra, sizes: r.inputs.sizes },
     { clip: CLIP, characters: [{ characterId: ELENA, outfitId: OUTFIT, refAssets: { face: FACE, body: BODY } }], extra: "slower turn", sizes: "picture only" },
@@ -1254,7 +1263,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   ], [[["prompt", "done"], ["settings", "done"]], { steps: [] }, { steps: [] }]);
   eq("M the page's run id is the run's id; the run's note reads \"Prepared in the Studio\"", [calls.create[0]?.id, r.run_id, calls.create[0]?.params?.note], [PAGE_ID, PAGE_ID, "Prepared in the Studio"]);
 
-  // what the Studio's Run sends, as the run route's dry run (nothing created, nothing advanced)
+  // what the Studio's Run sends, as the run route's dry run (nothing created, nothing woken)
   const W = SV.STUDIO_MODELS[0];
   const SDM = SV.STUDIO_MODELS[1];
   const pick = (url: string, assetId: string | null) => ({ url, assetId, name: null, forUse: "any", star: true, rule: "default" as const });
@@ -1329,7 +1338,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   const edit = (r.body?.estimate?.steps ?? []).find((s: Any) => s.key === "edit");
   const readS = (r.body?.estimate?.steps ?? []).find((s: Any) => s.key === "read");
   check("CA Run's body as the run route's dry run: builtin:carousel, the four inputs accepted as sent, nothing created",
-    rb.ref === "builtin:carousel" && r.status === 200 && r.body.dryRun === true && same(r.body.inputs, rb.body.inputs) && !has("createRun") && !has("advance"), r.body);
+    rb.ref === "builtin:carousel" && r.status === 200 && r.body.dryRun === true && same(r.body.inputs, rb.body.inputs) && !has("createRun") && !has("wakeRun"), r.body);
   check("CA the dry run prices the default plan: the edit = 8 × $0.028 = $0.224 on the key, the read ≈ $0.004 by the app, ≈ $0.228 in all",
     edit?.usd === 0.224 && edit?.paidBy === "key" && readS?.usd === 0.004 && readS?.paidBy === "app" && r.body.estimate.paidUsd === 0.224 && r.body.estimate.llmUsd === 0.004 && r.body.estimate.usd === 0.228, r.body.estimate);
   check("CA the page's rate from that answer = $0.028 a slide → Run ≈ $0.23 (the mock's total)", CV.slideRateFromEstimate(r.body.estimate, 8) === 0.028 && CV.carouselPriceOf({ n: 8, hasPhoto: true, rate: 0.028 }).runPrice === "≈ $0.23");
@@ -1388,7 +1397,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   // a dry run never spends
   reset();
   let r: Any = await P.prepareImage(UID, body({ dry_run: true }), deps);
-  check("IM a dry run: the run route's dry run — stopAfter final, nothing created, nothing advanced; the inputs it sends (photo, her, refAssets, the extras, task; None's outfitId null dropped by the values check)", r.status === "dry_run" && r.stop_after === "final" && !has("createRun") && !has("advanceRun") &&
+  check("IM a dry run: the run route's dry run — stopAfter final, nothing created, nothing woken; the inputs it sends (photo, her, refAssets, the extras, task; None's outfitId null dropped by the values check)", r.status === "dry_run" && r.stop_after === "final" && !has("createRun") && !has("wakeRun") &&
     same({ photo: r.inputs.photo, characterId: r.inputs.characterId, refAssets: r.inputs.refAssets, extras: r.inputs.extras, task: r.inputs.task }, { photo: PHOTO, characterId: ELENA, refAssets: { face: FACE }, extras: [`${S}/uploads/${UID}/x.png`], task: "same pose" }), r);
 
   // the real path: the run pauses after `final`; the swap never starts
@@ -1585,8 +1594,8 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   const est = r.body?.estimate;
   const swapS = (est?.steps ?? []).find((x: Any) => x.key === "swap");
   const writeS = (est?.steps ?? []).find((x: Any) => x.key === "write");
-  check("AR3 the price's dry run: builtin:image, ONE run on the stand-in photo, Steps 80 / Batch 1 — accepted, nothing created, nothing advanced",
-    pb.ref === "builtin:image" && r.status === 200 && r.body.dryRun === true && r.body.inputs?.photo === RC.STAND_IN_PHOTO && r.body.inputs?.steps === 80 && r.body.inputs?.batch === 1 && !has("createRun") && !has("advance"), r.body);
+  check("AR3 the price's dry run: builtin:image, ONE run on the stand-in photo, Steps 80 / Batch 1 — accepted, nothing created, nothing woken",
+    pb.ref === "builtin:image" && r.status === 200 && r.body.dryRun === true && r.body.inputs?.photo === RC.STAND_IN_PHOTO && r.body.inputs?.steps === 80 && r.body.inputs?.batch === 1 && !has("createRun") && !has("wakeRun"), r.body);
   check("AR3 … priced by the real estimate: the swap $0.064 and the writer $0.004, both the app's; one run", swapS?.usd === 0.064 && swapS?.paidBy === "app" && writeS?.usd === 0.004 && writeS?.paidBy === "app" && est?.items === 1, est);
   const p3 = RC.recreatePriceOf(est?.steps, 3);
   check("AR3 … folded for 3 posts: Qwen 2.1 · 3 × $0.064 $0.19 + Gemini 3.8 Flash · 3 × $0.004 $0.01 → ≈ $0.20 estimated", same([p3.lines.map((l) => `${l.label}=${l.amount}`), p3.words], [["Qwen 2.1 · 3 × $0.064=$0.19", "Gemini 3.8 Flash · 3 × $0.004=$0.01"], "≈ $0.20 estimated"]), [p3.lines, p3.words]);
@@ -1650,9 +1659,9 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   missingNow = ["atlas", "openrouter", "runpod"]; // whatever the run bills is missing
   r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA } }));
   const asked = keysAsked[0] ?? [];
-  check("K a missing key → 428 { error: the words, code, missing }, NOTHING created or advanced",
+  check("K a missing key → 428 { error: the words, code, missing }, NOTHING created or woken",
     r.status === 428 && same(r.body.missing, asked) && r.body.code === `no_${asked[0]}_key` && r.body.error === `${noKeysText(asked as Any)} Nothing was run.` &&
-    !has("createRun") && !has("advanceRun"), r.body);
+    !has("createRun") && !has("wakeRun"), r.body);
   reset();
   r = await read(runReq("builtin:video", { inputs: { clip: CLIP, character: ELENA }, dryRun: true }));
   check("K a dry run names what is missing (missing) and still answers 200, nothing created", r.status === 200 && r.body.dryRun === true && same(r.body.missing, keysAsked.at(-1)) && !has("createRun"), r.body);
@@ -1671,23 +1680,23 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   missingNow = [];
   reset();
   let r = await read(defReq({ definition: LLM_ONLY, inputs: { topic: "a beach" }, dryRun: true, stamp: STAMP }));
-  check("F′ dryRun → 200 { dryRun, workflow (ref null, the definition's name), inputs, order, steps, estimate }; NOTHING created or advanced",
+  check("F′ dryRun → 200 { dryRun, workflow (ref null, the definition's name), inputs, order, steps, estimate }; NOTHING created or woken",
     r.status === 200 && r.body.dryRun === true && r.body.workflow.ref === null && r.body.workflow.name === "Captions" && same(r.body.inputs, { topic: "a beach" }) &&
-    same(r.body.order, ["write"]) && r.body.estimate.usd === 0.01 && !has("createRun") && !has("advanceRun") && calls.create.length === 0, r.body);
+    same(r.body.order, ["write"]) && r.body.estimate.usd === 0.01 && !has("createRun") && !has("wakeRun") && calls.create.length === 0, r.body);
 
   reset();
   const RID = "d0000000-0000-4000-8000-0000000000f1";
   r = await read(defReq({ definition: LLM_ONLY, inputs: { topic: "a beach" }, id: RID.toUpperCase(), note: " try ", stamp: STAMP }));
   const cd = calls.create[0];
-  check("F′ the run: THE ORDER (validate → values → estimate → keys → createRun → advanceRun), no workflow read by ref",
-    r.status === 200 && at(`validate:${UID}`) < at("presetValues:run") && at("presetValues:run") < at("estimate:0") && at("estimate:0") < at("createRun") && at("createRun") < at("advanceRun:") &&
+  check("F′ the run: THE ORDER (validate → values → estimate → keys → createRun → wakeRun), no workflow read by ref",
+    r.status === 200 && at(`validate:${UID}`) < at("presetValues:run") && at("presetValues:run") < at("estimate:0") && at("estimate:0") < at("createRun") && at("createRun") < at("wakeRun:") &&
     !has("resolve:") && !has("getWorkflow"), log);
   check("F′ createRun: id / slug null, the definition's name + version, the EXPANDED definition, the card's id, params { source: playground, note, characterId, model, provider }",
     !!cd && cd.workflow.id === null && cd.workflow.slug === null && cd.workflow.name === "Captions" && cd.workflow.version === 1 && same(cd.workflow.definition.steps.map((s: Any) => s.key), ["write"]) &&
     cd.id === RID && same(cd.inputs, { topic: "a beach" }) && cd.presetId === null &&
     same(cd.params, { source: "playground", note: "try", characterId: null, model: "google/gemini-3.8-flash", provider: "openrouter" }), cd);
-  check("F′ the answer { id (the card's), status, workflow (ref null), steps, counts, estimate, advanced }",
-    r.body.id === RID && r.body.workflow.ref === null && r.body.workflow.name === "Captions" && Array.isArray(r.body.steps) && r.body.advanced === true && st.runs.has(RID), r.body);
+  check("F′ the answer { id (the card's), status, workflow (ref null), steps, counts, estimate, woken }",
+    r.body.id === RID && r.body.workflow.ref === null && r.body.workflow.name === "Captions" && Array.isArray(r.body.steps) && r.body.woken === true && st.runs.has(RID), r.body);
   reset();
   r = await read(defReq({ definition: LLM_ONLY, inputs: { topic: "x" }, stamp: { model: "google/gemini-3.8-flash" } }));
   check("F′ a stamp without its provider → the one the steps bill (an llm step: openrouter)", r.status === 200 && calls.create[0]?.params.provider === "openrouter" && calls.create[0]?.params.model === "google/gemini-3.8-flash", calls.create[0]?.params);
@@ -1724,8 +1733,8 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   keysAsked.length = 0;
   missingNow = ["openrouter"];
   r = await read(defReq({ definition: LLM_ONLY, inputs: { topic: "x" }, stamp: STAMP }));
-  check("F′ the OpenRouter key missing → 428 { error, code no_openrouter_key, missing } BEFORE createRun, nothing advanced",
-    r.status === 428 && r.body.code === "no_openrouter_key" && same(r.body.missing, ["openrouter"]) && same(keysAsked[0], ["openrouter"]) && !has("createRun") && !has("advanceRun"), r.body);
+  check("F′ the OpenRouter key missing → 428 { error, code no_openrouter_key, missing } BEFORE createRun, nothing woken",
+    r.status === 428 && r.body.code === "no_openrouter_key" && same(r.body.missing, ["openrouter"]) && same(keysAsked[0], ["openrouter"]) && !has("createRun") && !has("wakeRun"), r.body);
   reset();
   r = await read(defReq({ definition: LLM_ONLY, inputs: { topic: "x" }, stamp: STAMP, dryRun: true }));
   check("F′ … and its dry run names it (missing), 200, nothing created", r.status === 200 && same(r.body.missing, ["openrouter"]) && !has("createRun"), r.body);
@@ -1753,13 +1762,13 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   } as Any);
   const body = { inputs: { clip: CLIP, character: ELENA } };
 
-  // a member over their cap → 402 in words with the code; nothing created, nothing advanced
+  // a member over their cap → 402 in words with the code; nothing created, nothing woken
   reset();
   user = { id: UID, actorId: MEMBER, role: "member", actorColumns: true } as Any;
   capAnswer = { status: 402, error: "Your daily cap of $25.00 is used up — ask the owner.", code: "member_cap" };
   let r = await read(runReq("builtin:video", body));
-  check("TM a member over their cap → 402 { error (the words), code: member_cap }; NOTHING created or advanced",
-    r.status === 402 && r.body.code === "member_cap" && r.body.error === "Your daily cap of $25.00 is used up — ask the owner." && calls.create.length === 0 && !has("createRun") && !has("advanceRun"), r.body);
+  check("TM a member over their cap → 402 { error (the words), code: member_cap }; NOTHING created or woken",
+    r.status === 402 && r.body.code === "member_cap" && r.body.error === "Your daily cap of $25.00 is used up — ask the owner." && calls.create.length === 0 && !has("createRun") && !has("wakeRun"), r.body);
   check("TM the cap is asked after the key check, with the run's estimate and the member as the actor",
     at("estimate:0") < at("memberCap") && capAsked.length === 1 && capAsked[0].est === 0.37 && capAsked[0].user.actorId === MEMBER && capAsked[0].user.role === "member", capAsked);
 

@@ -33,7 +33,7 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
 | **Feed** `/feed` | `app/(app)/feed/page.tsx` → `components/feed/FeedNext.tsx` | `feed/useJobsFeed.ts`, `feedItems.ts`, `lib/jobs.ts` (row shape `ROW_COLUMNS`), `lib/poster.ts`, `lib/thumb.ts` | `export/zip`, `reconcile`, `swap/status`, `workflows/runs` | `generations` (the outputs table, read direct), `workflow_runs` | REDESIGN_2026-09, HAIRLINE_2026-10 |
 | **Studio** `/studio`, `/studio/[wan\|seedance\|image\|carousel]` | `studio/page.tsx` → `components/studio/door/StudioDoor.tsx`; mode → `studio/StudioPage.tsx` → `VideoMode` / `ImageMode` / `CarouselMode` / `bulk/BulkMode` | `studio/useStudio.ts` (+`studioView.ts`, 2 100 lines), `useImage.ts`, `useCarousel.ts`, `lib/studio/prepare.ts`, `lib/wan/**` (Wan prompts — **Daniel's wording, golden-locked**), `lib/seedance/**`, `lib/carousel/**` | `studio/prepare`, `studio/clip`, `models/run`, `workflows/runs/[id]`, `trending`, `trending/copy` | `generations`, `workflow_runs`, `bulk_batches`, `bulk_items`, `carousel_slides` | STUDIO, CHARACTERS_BULK_WAN, CAROUSELS, BULK_CAROUSELS, WAN30_PORT, SEEDANCE25_PORT |
 | **Playground** `/playground`, `/playground/[...id]` | `components/playground/Catalog.tsx`, `ModelPage.tsx`, `LlmModelPage.tsx` | `lib/models/**` (`catalog.ts` + `catalog.snapshot.json`, `unified.ts`, `run.ts`, `quote.ts`), `lib/workflows/llmCatalog.ts` | `models`, `models/run`, `models/estimate`, `models/info`, `models/favourites` | `model_prices`, `model_favourites`, `generations` | MODELS |
-| **Workflows engine** (no page: `/workflows` redirects to /studio) | — | engine `lib/workflows/**`: `runner.ts` (advanceRun), `nodes/*` (model · llm · gpu=runpod · character · template · script · measure), `builtins/*` (the built-in workflows Studio uses: video, seedance, image, imageEdit, carousel, upscale), `store.ts`, `tick.ts`, `worker.ts`, `settleHook.ts`, `client.ts` (browser calls), `modelNames.ts` | `workflows/*` (GET the built-ins, run a `builtin:<slug>`, run-definition, runs, presets, advance, tick; no authoring) → one file `app/api/workflows/_lib/handlers.ts` | `workflows`, `workflow_runs`, `workflow_steps`, `workflow_presets` | WORKFLOWS, WORKFLOWS_RAW, WORKER |
+| **Workflows engine** (no page: `/workflows` redirects to /studio) | — | the runs: `lib/recipes/**` (`runtime.ts` runTask / runRecipe, `batch.ts`, one file per recipe); `lib/workflows/**`: `rows.ts` (the run and step rows: read, write, settle, cost), `nodes/*` (model · llm · gpu=runpod · character · template · script · measure), `builtins/*` (the built-in workflows Studio uses: video, seedance, image, imageEdit, carousel, upscale), `store.ts`, `tick.ts`, `worker.ts`, `cancel.ts`, `settleHook.ts`, `client.ts` (browser calls), `modelNames.ts` | `workflows/*` (GET the built-ins, run a `builtin:<slug>`, run-definition, runs, presets, tick; no authoring) → one file `app/api/workflows/_lib/handlers.ts` | `workflows`, `workflow_runs`, `workflow_steps`, `workflow_presets` | WORKFLOWS, WORKFLOWS_RAW, WORKER |
 | **Characters** `/characters`, `/characters/[id]` | `components/characters/Characters.tsx`, `CharacterPage.tsx` (References, Templates, Turn, Voice tabs) | `lib/characters.ts` (client), `lib/charactersServer.ts` (1 250 lines), `lib/characterSlots.ts` (the 18 reference slots), `lib/swap/sheet.ts`, `lib/imageEdit/sheet.ts` | `characters`, `characters/assets`, `characters/roles`, `characters/uses`, `trending/agency-names`, `trending/voices` | `characters`, `character_assets`, `character_agency_names` | CHARACTER_REFERENCES, `scripts/references/` |
 | **Saved** `/saved` | `components/saved/SavedPage.tsx` | `lib/saved/{store,model,trash,trashModel,route}.ts` | `saved/folders`, `saved/items`, `saved/trash`, `saved/trash/restore` | `saved_items`, `saved_folders` (+ soft-delete on `generations`) | SAVED |
 | **Library** `/library` (references: clothes, backgrounds, props) | `components/library/LibraryPage.tsx` → `LibraryBody.tsx` | **called "wardrobe" in code**: `lib/wardrobe.ts`, `wardrobeServer.ts`, `wardrobeLinks.ts`, `wardrobeUses.ts`, `wardrobeDescribe.ts`; `library/libraryModel.ts` | `wardrobe`, `wardrobe/links`, `wardrobe/uses`, `upload/presign` | `wardrobe_items`, `wardrobe_folders`, `wardrobe_uses` | LIBRARY |
@@ -48,15 +48,14 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
 ## How a generation flows (the one path to understand)
 1. UI (Studio mode, Playground Run) → `POST /api/workflows/runs` (or `/api/models/run`)
    → `handlers.ts` → `lib/workflows/store.ts` writes `workflow_runs` + `workflow_steps`.
-2. `wakeRun` → Trigger.dev task **`workflow-run`** (`src/trigger/workflowRun.ts` → `lib/workflows/worker.ts`) loops
-   `runner.advanceRun`. Without `WORKFLOWS_WORKER=trigger` + `TRIGGER_SECRET_KEY` the app runs in **tick mode** instead
-   (inline advance + the minute tick `POST /api/workflows/tick`, called by Supabase `pg_cron`/`pg_net`). Both modes are
-   live code paths — `docs/WORKER.md` has the table.
-   **Recipes (2026-11-19, replacing the graph engine in stages — `docs/RECIPES.md`):** a run stamped `params.recipe`
-   (every built-in Studio mode — video, seedance, image, image-edit, carousel, upscale — each item of a "Run all"
-   batch, and the Playground's unsaved one-step runs: `one`) is run by its recipe in `src/lib/recipes/` (`runtime.ts` +
-   one file per recipe) inside the same task; `advanceRun` only wakes it. Saved workflows no longer start: the run route and
-   the MCP's run_workflow / run_preset take a `builtin:<slug>` only (an unsaved definition still runs through run-definition).
+2. `store.createRun` stamps the recipe (`params.recipe`: every built-in Studio mode — video, seedance, image,
+   image-edit, carousel, upscale — each item of a "Run all" batch, and the Playground's unsaved one-step runs: `one`;
+   anything else → 400 "This workflow has no recipe."), then `wakeRun` → Trigger.dev task **`workflow-run`**
+   (`src/trigger/workflowRun.ts` → `lib/recipes/runtime.ts` runTask): the recipe in `src/lib/recipes/` runs step by
+   step (`docs/RECIPES.md`, `docs/WORKER.md`). It is the only path: without `TRIGGER_SECRET_KEY` the run route answers
+   503. The minute tick `POST /api/workflows/tick` (Supabase `pg_cron`/`pg_net`) only wakes stuck runs and ends runs of
+   the old engine. Saved workflows no longer start: the run route and the MCP's run_workflow / run_preset take a
+   `builtin:<slug>` only (an unsaved one-step definition still runs through run-definition).
 3. A node starts a provider job, always on the **acting account's own key** (`lib/providerKeyStore.ts`; missing key → 428):
    - **Atlas Cloud** `lib/atlas.ts` — video/image models (Wan 3.0 `lib/wanStart.ts`, Seedance, Nano Banana, upscale `lib/upscaleStart.ts`).
    - **OpenRouter** `lib/openrouter.ts` — the `llm` node, clip analysis, swap prompt writer (`lib/swapPrompt.ts`).
@@ -98,11 +97,11 @@ Other Trigger tasks (`src/trigger/`): `trending-mirror-hourly`, `trending-reconc
 - Branches: `krea2` is paused work (Krea 2 LoRAs). `pk1` and `pv1` are **already merged and live** — leftover branches.
 
 ## Fragile or messy (know before you change)
-- **Two run engines in one:** tick mode and Trigger mode share `runner.ts` but wake differently; a change to waking,
-  leases or settling must hold in both (`docs/WORKER.md`).
+- **Waking is the whole engine:** a run moves only in its task; a missed wake waits for the tick's stuck net (10 min).
+  A change to waking, claims or settling: `docs/WORKER.md`, `npm run workflows:worker:golden`.
 - **Giant files:** `studio/studioView.ts` 2 150, `mcp/tools/workflows.ts` 1 830, `library/LibraryBody.tsx` 1 520,
-  `studio/useStudio.ts` 1 450, `studio/VideoMode.tsx` 1 410, `workflows/runner.ts` 1 350,
-  `charactersServer.ts` 1 260, `api/workflows/_lib/handlers.ts` 1 020. Grep inside them; don't read them whole.
+  `studio/useStudio.ts` 1 450, `studio/VideoMode.tsx` 1 410,
+  `charactersServer.ts` 1 260, `api/workflows/_lib/handlers.ts` 1 000. Grep inside them; don't read them whole.
 - **"Library" means two things:** the Library page (= `wardrobe_*` tables and `lib/wardrobe*.ts`) and the folder
   `components/library/`; `lib/workflows/client.ts` `getLibrary` is only the list of built-in workflows and presets.
 - **Misplaced code:** Settings' boxes live in `components/costs/`; History still depends on the retired `components/runs/`;

@@ -1,7 +1,9 @@
 // Recipes: a content strategy written as code (docs/RECIPES.md). A recipe is an async function that calls its steps in
-// order; this file is the runtime those calls go through. It runs inside the Trigger.dev task (src/trigger/workflowRun.ts)
-// and writes the same tables the graph runner writes (workflow_runs + one workflow_steps row per step), so the Feed,
-// History, the run view, cancel and costs read a recipe's run exactly like any other.
+// order; this file is the runtime those calls go through, and the only thing that moves a run. It runs inside the
+// Trigger.dev task (src/trigger/workflowRun.ts → runTask) and writes workflow_runs + one workflow_steps row per step,
+// so the Feed, History, the run view, cancel and costs read every run the same way.
+//   runTask   the task's whole work for one run: a batch (its items admitted, its status derived — batch.ts), a
+//             recipe's run (runRecipe), or a run of the old engine (no params.recipe) — ended (cancel.ts).
 //
 // Durability: a task may stop at any point (a deploy, a crash, a newer task taking the run). Every step is keyed, so the
 // next task calls the recipe again from the top and each finished step answers from its row at once; the first
@@ -10,7 +12,7 @@
 //
 // Step kinds:
 //   node(key, fields)      a provider adapter from src/lib/workflows/nodes (model · llm · gpu · measure · character …):
-//                          the same start / settle code the graph runner calls, so the request on the wire is the same.
+//                          their start / settle code, so the request on the wire is the node's own.
 //                          A paid node links its generations row and waits for it to settle (the webhook's settle hook,
 //                          or this task polling the provider for a missed one).
 //   map(key, items, fn)    one node per item (fn(item, i) = that item's fields), `concurrency` at a time; the outputs are
@@ -46,9 +48,10 @@ import {
   timeoutSOf,
   writeStep,
   type RunnerDeps,
-} from "@/lib/workflows/runner";
+} from "@/lib/workflows/rows";
+import { endOldEngineRun, isOldEngineRun } from "@/lib/workflows/cancel";
 import { serviceRun } from "@/lib/workflows/tick";
-import { readPorts } from "@/lib/workflows/nodes/script";
+import { readPorts } from "@/lib/workflows/ports";
 import {
   isTerminalRun,
   isTerminalStep,
@@ -64,6 +67,7 @@ import {
 } from "@/lib/workflows/types";
 import { claimRun, ownerOf, runAsWorker } from "@/lib/workflows/worker";
 import { runBatch } from "./batch";
+import { recipeOfRun } from "./index";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -83,8 +87,7 @@ export const MAX_TASK_MS = 6 * 3600_000;
 
 // ── what a recipe sees ───────────────────────────────────────────────────────────────────────────────────────────
 export type RecipeCtx = {
-  /** the run's inputs (defaults applied at creation); a missing key reads undefined (a node then gets null, as from a
-   *  graph reference) */
+  /** the run's inputs (defaults applied at creation); a missing key reads undefined (a node then gets null) */
   input: (key: string) => unknown;
   /** the run's id */
   runId: string;
@@ -117,8 +120,9 @@ class Stop extends Error {
   }
 }
 
-/** The fields as the graph runner resolves them: top-level missing → null, a missing key inside an object dropped, a
- *  missing entry of a list → null. So a node receives what it received from the graph definition, byte for byte. */
+/** The fields as a node takes them: top-level missing → null, a missing key inside an object dropped, a missing entry
+ *  of a list → null (the outline's reference rule, so a node receives the same bytes whichever way its fields were
+ *  written). */
 export function plainFields(fields: Obj): Obj {
   const deep = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map((x) => (x === undefined ? null : deep(x)));
@@ -142,7 +146,7 @@ export type RecipeDeps = {
   /** Trigger.dev's wait (checkpointed; never inside a Promise.all) */
   wait: (ms: number) => Promise<void>;
   now?: () => number;
-  /** the graph runner's deps (the node registry, ids, owner ids) — the goldens' fakes */
+  /** the rows' deps (the node registry, ids, owner ids) — the goldens' fakes */
   runner?: Partial<RunnerDeps>;
   /** settle in-flight rows by asking the provider (a missed webhook) + expire claims — the goldens' fake */
   poll?: (admin: SupabaseClient, run: WorkflowRunRow) => Promise<void>;
@@ -151,10 +155,33 @@ export type RecipeDeps = {
 export type RecipeOutcome = "done" | "failed" | "paused" | "ended" | "superseded" | "capped" | "gone";
 
 const defaultPoll = async (admin: SupabaseClient, run: WorkflowRunRow) => {
-  // the tick's own service of one run (in-flight rows polled at the provider, linked steps settled, claims expired),
-  // without its advance: the recipe is the one that moves the run on
-  await serviceRun(admin, run, { budgetMs: 90_000, source: "worker", deps: { advance: async () => ({ leased: false, status: run.status, started: 0, settled: 0 }) } });
+  // the run's in-flight net (tick.ts serviceRun): its rows polled at the provider, linked steps settled, claims expired
+  await serviceRun(admin, run, { budgetMs: 90_000 });
 };
+
+/** The task's whole work for one run (the header). Throws only when the database cannot be reached. */
+export async function runTask(runId: string, userId: string, d: RecipeDeps): Promise<{ recipe: string | null; outcome: RecipeOutcome | "old-engine" }> {
+  const { admin } = d;
+  const now = d.now ?? (() => Date.now());
+  const run = await readRun(admin, runId);
+  if (!run || run.user_id !== userId) return { recipe: null, outcome: "gone" };
+  const recipe = recipeOfRun(run);
+  if (!recipe && (await isOldEngineRun(admin, run))) {
+    await endOldEngineRun(admin, run, now());
+    return { recipe: null, outcome: "old-engine" };
+  }
+  if (run.items) {
+    if (isTerminalRun(run.status) || run.status === "paused") return { recipe: run.params.recipe ?? null, outcome: "ended" };
+    const b = await runBatch(run, { admin, taskId: d.taskId, wait: d.wait, now, maxTaskMs: MAX_TASK_MS, log: d.log ?? (() => undefined) });
+    return { recipe: run.params.recipe ?? null, outcome: b === "cancelled" ? "ended" : b };
+  }
+  if (!recipe) {
+    // a slug no recipe answers to any more: nothing can run it
+    await endOldEngineRun(admin, run, now());
+    return { recipe: null, outcome: "old-engine" };
+  }
+  return { recipe: recipe.slug, outcome: await runRecipe(recipe, runId, d) };
+}
 
 /** Run `recipe` for the run `runId` until it ends, pauses, or another task takes it over. Never throws for a step's
  *  failure (the run is failed with the step's words); throws only when the database cannot be reached. */
@@ -171,10 +198,7 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
   if (isTerminalRun(run.status) || run.status === "paused") return "ended";
   // a batch item waits for its batch to admit it (the parent flips it to running, then wakes this task)
   if (run.status === "queued" && run.parent_run_id) return "ended";
-  if (run.items) {
-    const b = await runBatch(run, { admin, taskId: d.taskId, wait: d.wait, now, maxTaskMs: MAX_TASK_MS, log });
-    return b === "cancelled" ? "ended" : b;
-  }
+  if (run.items) throw new Error(`recipe "${recipe.slug}": run ${runId} is a batch — runTask runs it`);
   await claimRun(admin, run, d.taskId, now());
   run = (await readRun(admin, runId))!;
   const def = run.definition;
@@ -260,7 +284,7 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
           continue;
         }
         // claimed and not linked: a start in another task, or one this task lost when it stopped. Its rows (a paid
-        // node's) are linked by the claim expiry; an instant one is retried or failed by it (the tick's own rule).
+        // node's) are linked by the claim expiry; an instant one is retried or failed by it (rows.ts expireClaims).
         await poll(admin, r);
         await d.wait(BUSY_WAIT_MS);
         continue;
@@ -274,12 +298,12 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
     }
   };
 
-  /** one start of a node step (the graph runner's startNode + afterStart, with no time budget) */
+  /** one start of a node step (no time budget: the task has no clock) */
   const start = async (r: WorkflowRunRow, row: WorkflowStepRow, nd: NodeDef, fields0: Obj): Promise<void> => {
     const spec = specOf(def, row.key);
     const missing = nd.inputs.filter((f) => f.required === true && f.default === undefined && f.forced === undefined && fields0[f.name] === null).map((f) => f.name);
     if (missing.length) return failPending(row, spec, scrubWords(missingWords(missing)));
-    // the note the step's rows carry: its own when its node takes one, else the run's (the graph runner's rule)
+    // the note the step's rows carry: its own when its node takes one, else the run's
     const takesNote = nd.inputs.some((f) => f.name === "note");
     const note = (takesNote ? cleanNote(fields0.note) : null) ?? cleanNote(r.params.note);
     const fields = takesNote && note && !cleanNote(fields0.note) ? { ...fields0, note } : fields0;
@@ -340,7 +364,7 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
   };
 
   // ── map(key, items, fieldsOf) ──────────────────────────────────────────────────────────────────────────────────
-  // The graph runner's map step: the parent claimed with the list on `inputs.items`, one child row per item, at most
+  // A map step: the parent claimed with the list on `inputs.items`, one child row per item, at most
   // `concurrency` children in flight (the step's, else the run's); a child that fails without `onError: skip` fails the
   // parent ("Item N: …"); all children terminal → the parent done with one list per output key.
   const map = async <T,>(key: string, list: unknown, fieldsOf: (item: T, index: number) => Obj): Promise<Obj> => {

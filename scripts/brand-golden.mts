@@ -62,7 +62,6 @@ async function probe(): Promise<Record<string, unknown>> {
   const AT = await import("@/lib/atlas");
   const CR = await import("@/lib/trending/copyRun");
   const RM = await import("@/components/trending/recreateModel");
-  const RP = await import("@/components/run/RunPopover");
   const CP = await import("@/components/costs/ConnectPanel");
   const OR = await import("@/lib/openrouter");
   const { createElement } = await import("react");
@@ -135,7 +134,7 @@ async function probe(): Promise<Record<string, unknown>> {
     logo: DS.STRIP_COPY.logo,
     wordmark: AC.AUTH_COPY.wordmark,
     atlasUa: AT.ATLAS_UA,
-    standIns: [CR.STAND_IN_CLIP, RM.STAND_IN_PHOTO, RP.STAND_IN_CLIP],
+    standIns: [CR.STAND_IN_CLIP, RM.STAND_IN_PHOTO],
     connectCmd: /claude mcp add --transport http (\S+) &lt;your connector URL&gt;/.exec(box)?.[1] ?? null,
     openrouter: [orHeaders["HTTP-Referer"], orHeaders["X-Title"]],
   };
@@ -180,7 +179,7 @@ const S = "https://storage.realstagram.ai";
   check("A model ids: the agent's, both spellings back, noProvider", p.agentId, ["realstagram/image-upscaler", "atlascloud/image-upscaler", "atlascloud/image-upscaler", "realstagram/image-upscaler"]);
   check("A the Playground: the shown id, the developer crumb, both spellings find the entry", p.displayId, ["realstagram/image-upscaler", "Realstagram", "atlascloud/image-upscaler", "atlascloud/image-upscaler"]);
   check("A the strip's logo, the wordmark", [p.logo, p.wordmark], ["Realstagram", "Realstagram"]);
-  check("A the stand-in files (copy run, Recreate, the Run popover)", p.standIns, [`${S}/estimate/stand-in.mp4`, `${S}/estimate/stand-in.jpg`, `${S}/estimate/stand-in.mp4`]);
+  check("A the stand-in files (copy run, Recreate)", p.standIns, [`${S}/estimate/stand-in.mp4`, `${S}/estimate/stand-in.jpg`]);
   check("A the Connect box: claude mcp add … realstagram", p.connectCmd, "realstagram");
   check("A OpenRouter: HTTP-Referer + X-Title", p.openrouter, ["https://www.realstagram.ai", "Realstagram"]);
 }
@@ -216,7 +215,7 @@ const S = "https://storage.realstagram.ai";
   check("B model ids: ascensuslab/…; both spellings back", p.agentId, ["ascensuslab/image-upscaler", "atlascloud/image-upscaler", "atlascloud/image-upscaler", "ascensuslab/image-upscaler"]);
   check("B the Playground: ascensuslab/…, Ascensus Lab, both spellings find the entry", p.displayId, ["ascensuslab/image-upscaler", "Ascensus Lab", "atlascloud/image-upscaler", "atlascloud/image-upscaler"]);
   check("B the logo, the wordmark", [p.logo, p.wordmark], ["Ascensus Lab", "Ascensus Lab"]);
-  check("B the stand-in files on the copy's host", p.standIns, [`${A}/estimate/stand-in.mp4`, `${A}/estimate/stand-in.jpg`, `${A}/estimate/stand-in.mp4`]);
+  check("B the stand-in files on the copy's host", p.standIns, [`${A}/estimate/stand-in.mp4`, `${A}/estimate/stand-in.jpg`]);
   check("B the Connect box: claude mcp add … ascensuslab", p.connectCmd, "ascensuslab");
   check("B OpenRouter: HTTP-Referer + X-Title", p.openrouter, ["https://www.ascensuslab.com", "Ascensus Lab"]);
 }

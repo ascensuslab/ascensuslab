@@ -858,8 +858,6 @@ export const PHONE_HISTORY_COPY = {
   copied: "Copied",
   download: "Download",
   downloadAll: "Download all",
-  openWorkflow: "Open workflow",
-  workflow: "Workflow",
   failed: "Failed",
   seeWhat: "See what went wrong",
   failLabel: (id: string) => `See what went wrong · ${id}`,

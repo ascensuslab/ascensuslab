@@ -1,5 +1,5 @@
 // MCP workflows golden (docs/WORKFLOWS.md §4 ED, opus5-changes/2026-10-07-workflows/ed) — offline, free, NO network:
-// every fetch throws, the engine (store, runner, tick, cancel, validate, estimate, registry, built-ins, presets)
+// every fetch throws, the engine (store, worker, tick, cancel, validate, estimate, registry, built-ins, presets)
 // is a set of fakes injected at registerWorkflows' deps over an in-memory state (the other slices' files are never
 // loaded), the guard is a fake that logs, the tools are called through a real SDK Client ↔ McpServer (in-memory).
 //   A  the pure parts: refOf, canonicalJson, clean, problemText / problemsView, estimateView, stepView, runHint,
@@ -9,10 +9,12 @@
 //   C  list_workflows (the system workflows only, as builtin:<slug>; nodes), get_workflow (the definition as stored — it
 //      round-trips; the form; the estimate; a saved one answers with SAVED_NO_RUN as its note)
 //   D  run_workflow: the refusals before anything, dry_run writes nothing, THE ORDER (resolve → values → estimate → claim
-//      → slot → spend → stamp → createRun → advanceRun), what createRun is handed, the 40 s budget, the guard's refusals
+//      → slot → spend → the worker → stamp → createRun → wakeRun), what createRun is handed, no worker → refused, a
+//      wake that fails (the run stands, the hint says the server starts it), the guard's refusals
 //      (nothing created), the claim (a repeat → skipped; failed / cancelled → a fresh id; allow_repeat; a create race),
 //      a batch, a preset, a definition run as is, a saved workflow's id / slug → SAVED_NO_RUN (nothing read)
-//   E  get_run (the nudge only while live), wait_for_run (returns when the fake run is done; timeout; paused), list_runs,
+//   E  get_run (the tick's look only while live), wait_for_run (one look, then re-reads until the fake task finishes the
+//      run; timeout; paused), list_runs,
 //      cancel_run (no confirm → nothing cancelled + what is in flight; confirm → the words), continue_run (the guard)
 //   F  save_preset / list_presets / run_preset
 //   AD (slice AD, 2026-10-08) the adaptive kinds: nodeView flags them; list_workflows {nodes, model / worker} answers their
@@ -22,7 +24,7 @@
 //      cap; one with generation_id set, another token's, yesterday's, another user's, a 0 do not; the Agent page's per-
 //      token figure; a head count first; paging; a failed read counts 0 (the generations read still fails closed)
 //   R  RAW (S5, 2026-10-07 — docs/WORKFLOWS_RAW.md): the REAL registry's script node in the listing (its rules in one
-//      sentence = the sandbox's globals; the ports sentence) and llm node (request / response); get_workflow on the REAL
+//      sentence; the ports sentence) and llm node (request / response); get_workflow on the REAL
 //      system workflows (version 4: the definition whole — every text and script in full —, `calls`, `scripts`, the
 //      steps' names "<title> · <model>", `line` folding "Gemini 3.8 Flash × 2"); get_run / wait_for_run with an llm step's
 //      request / response lifted and a script step's inputs (less code / ports), a long string cut
@@ -52,7 +54,6 @@ const { createHash } = await import("node:crypto");
 const T = await import("@/lib/workflows/types");
 const REAL = await import("@/lib/workflows/builtins");
 const { registry: REAL_REG } = await import("@/lib/workflows/nodes");
-const { SCRIPT_GLOBALS } = await import("@/lib/workflows/sandbox");
 import type {
   NodeDef, NodeEstimate, NodeInput, NodeRegistry, NodeShape, RunEstimate, RunView, StepView, ValidationResult, WorkflowDefinition,
   WorkflowPresetRow, WorkflowRow, WorkflowRunRow, WorkflowStepRow,
@@ -308,10 +309,12 @@ function fakeRunView(run: WorkflowRunRow, steps: WorkflowStepRow[], children?: W
     note: run.params?.note ?? null, createdAt: run.created_at, startedAt: run.started_at, finishedAt: run.finished_at,
   };
 }
-/** the runner's behaviour per test */
+/** the run's task per test (what a wake sets going — here at once), the tick's look, a sleep of wait_for_run */
 let onAdvance: (run: WorkflowRunRow) => void;
 let onTick: (n: number, opts: { budgetMs: number; runId?: string }) => void;
+let onSleep: (n: number) => void;
 let ticks = 0;
+let sleeps = 0;
 const defaultAdvance = (run: WorkflowRunRow) => {
   run.status = "running";
   run.started_at = iso();
@@ -358,16 +361,17 @@ function engine(over: Partial<Any> = {}): Any {
       });
       return row;
     },
-    advanceRun: async (_a: unknown, id: string, opts: Any) => {
-      log.push(`advanceRun:${opts.budgetMs}:${opts.source}`);
+    workerReady: () => true,
+    wakeRun: async (id: string, userId: string) => {
+      log.push(`wakeRun:${id}:${userId}`);
       const run = st.runs.get(id)!;
       onAdvance(run);
-      return { leased: true, status: run.status, started: 1, settled: 0 };
+      return { mode: "trigger", ok: true, key: `${id}:1`, id: "task_1" };
     },
-    advanceDueRuns: async (_a: unknown, opts: Any) => {
-      log.push(`tick:${opts.userId}:${opts.runId}:${opts.budgetMs}:${opts.source}`);
+    tickRuns: async (_a: unknown, opts: Any) => {
+      log.push(`tick:${opts.userId}:${opts.runId}:${opts.budgetMs}`);
       onTick(++ticks, opts);
-      return { runs: 1, settled: 0, started: 0 };
+      return { runs: 1, woken: 0, ended: 0 };
     },
     cancelRun: async (_a: unknown, userId: string, id: string) => {
       log.push(`cancelRun:${id}`);
@@ -379,12 +383,12 @@ function engine(over: Partial<Any> = {}): Any {
       run.status = "cancelled";
       return { ok: true, sent };
     },
-    continueRun: async (_a: unknown, _u: string, id: string, opts: Any) => {
-      log.push(`continueRun:${id}:${opts?.budgetMs}:${opts?.source}`);
+    continueRun: async (_a: unknown, _u: string, id: string, ...rest: unknown[]) => {
+      log.push(`continueRun:${id}:${rest.length}`);
       const run = st.runs.get(id)!;
       run.status = "running";
       run.stop_after = null;
-      return { ok: true, status: "running", started: 1 };
+      return { ok: true, status: "running" };
     },
     getRun: async (_a: unknown, userId: string, id: string) => {
       log.push(`getRun:${id}`);
@@ -441,6 +445,7 @@ function engine(over: Partial<Any> = {}): Any {
     sleep: async (ms: number) => {
       log.push(`sleep:${ms}`);
       clock += ms;
+      onSleep(++sleeps);
     },
     pollMs: 3_000,
     // E1: a batch's items → the jobs their steps linked; the jobs (st.jobs)
@@ -498,8 +503,10 @@ function reset(): void {
   clock = NOW0;
   freshN = 0;
   ticks = 0;
+  sleeps = 0;
   onAdvance = defaultAdvance;
   onTick = () => {};
+  onSleep = () => {};
   st = emptyState();
   const mine: WorkflowRow = { id: "e0000000-0000-4000-8000-000000000001", user_id: UID, slug: "trending-elena", name: MINE_DEF.name, version: 3, definition: MINE_DEF,
     created_by: "agent", created_at: "2026-10-06T10:00:00Z", updated_at: "2026-10-06T11:00:00Z", archived_at: null };
@@ -510,7 +517,7 @@ function reset(): void {
 const MINE_ID = "e0000000-0000-4000-8000-000000000001";
 const text = (r: Any) => String(r?.content?.[0]?.text ?? "");
 const sc = (r: Any) => (r?.structuredContent ?? {}) as Any;
-const nothingCreated = () => !calls.create.length && !has("createRun") && !has("advanceRun") && !has("guard:") && fetched.length === 0;
+const nothingCreated = () => !calls.create.length && !has("createRun") && !has("wakeRun") && !has("guard:") && fetched.length === 0;
 
 // ── A. the pure parts ─────────────────────────────────────────────────────────────────────────────────────────
 {
@@ -593,9 +600,9 @@ const nothingCreated = () => !calls.create.length && !has("createRun") && !has("
     !(t("run_workflow").inputSchema.required ?? []).length && rp.items.maxItems === 100 && rp.concurrency.minimum === 1 && rp.concurrency.maximum === 8 &&
     rp.note.maxLength === 500 && typeof rp.preset_id.pattern === "string" && typeof rp.character_id.pattern === "string" && rp.stop_after.type === "string" &&
     rp.dry_run.type === "boolean" && rp.allow_repeat.type === "boolean" && rp.definition.type === "object", rp);
-  check("B wait_for_run: timeout_seconds ≤ 50 (default 30); cancel_run: confirm; get_run / continue_run: an id (R1: a uuid or a short id)",
+  check("B wait_for_run: timeout_seconds ≤ 50 (default 50); cancel_run: confirm; get_run / continue_run: an id (R1: a uuid or a short id)",
     t("wait_for_run").inputSchema.properties.timeout_seconds.maximum === 50 && t("wait_for_run").inputSchema.properties.timeout_seconds.default === 50 &&
-    /47 s or more a paid step/.test(t("wait_for_run").inputSchema.properties.timeout_seconds.description) && /paid step that is waiting starts here/.test(t("wait_for_run").description) &&
+    /goes on on the server/.test(t("wait_for_run").inputSchema.properties.timeout_seconds.description) && /the run moves on the server meanwhile/.test(t("wait_for_run").description) &&
     t("cancel_run").inputSchema.properties.confirm.type === "boolean" && t("get_run").inputSchema.properties.id.type === "string" && t("get_run").inputSchema.properties.id.minLength === 4 &&
     same(t("continue_run").inputSchema.required, ["id"]));
   check("B the descriptions say what it costs and what comes next", /Free, reads only/.test(t("list_workflows").description) && /Paid/.test(t("run_workflow").description) &&
@@ -687,7 +694,7 @@ const VALUES = { clip: CLIP, character: ELENA, notes: "she waves", resolution: "
   check("D dry_run: answered with the values (defaults filled, the character's id lower case), the order, the steps, the estimate, \"Nothing was run.\"",
     r.isError !== true && d.dry_run === true && same(d.inputs, VALUES) && same(d.order, ["read", "gen"]) && d.steps.length === 2 && d.estimate.usd === 0.37 &&
     d.estimate.steps[1].paid_by === "key" && d.workflow.ref === "builtin:video" && d.character_id === ELENA && d.stop_after === "read" && d.note === "Nothing was run.", d);
-  check("D dry_run writes nothing: no claim read, no guard, no createRun, no advance, no fetch", !has("getRun:") && nothingCreated(), log);
+  check("D dry_run writes nothing: no claim read, no guard, no createRun, no wake, no fetch", !has("getRun:") && nothingCreated(), log);
   await h.close();
 }
 {
@@ -696,42 +703,40 @@ const VALUES = { clip: CLIP, character: ELENA, notes: "she waves", resolution: "
   const h = await harness();
   const r = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD, note: "for Adam", character_id: ELENA.toUpperCase(), concurrency: 3 });
   const ids = act.claimIds(["workflow", UID, "builtin:video", sha(wf.canonicalJson({ inputs: VALUES, items: [] }))], NOW0);
-  check("D order: resolve → validate → values → estimate → claim (both ids) → slot → spend(estimate, \"workflow run\") → stamp → createRun → advanceRun",
+  check("D order: resolve → validate → values → estimate → claim (both ids) → slot → spend(estimate, \"workflow run\") → stamp → createRun → wakeRun",
     r.isError !== true && at("resolve:builtin:video") < at("validate") && at("validate") < at("presetValues:run") && at("presetValues:run") < at("estimate:0") &&
     at("estimate:0") < at(`getRun:${ids.current}`) && has(`getRun:${ids.previous}`) && at(`getRun:${ids.previous}`) < at("guard:slot") &&
     at("guard:slot") < at("guard:spend:workflow run:0.37") && at("guard:spend:") < at("guard:stamp") && at("guard:stamp") < at("createRun") &&
-    at("createRun") < at("advanceRun:"), log);
+    at("createRun") < at("wakeRun:"), log);
   const c = calls.create[0];
   check("D createRun gets: the claim id, the user, the built-in (id null) with the EXPANDED definition, the values, the character, params {via, note, source mcp}, the estimate",
     c.id === ids.current && c.userId === UID && c.workflow.id === null && c.workflow.slug === "builtin:video" && c.workflow.version === 1 && same(c.workflow.definition, VIDEO_DEF) &&
     same(c.inputs, VALUES) && !("items" in c) && c.concurrency === 3 && c.presetId === null && c.characterId === ELENA && same(c.params, { via: STAMP.via, note: "for Adam", source: "mcp" }) &&
     c.stopAfter === null && c.estimate.usd === 0.37, c);
-  check("D advanceRun: the run's id, 40 s, source mcp", has(`advanceRun:40000:mcp`), log);
+  check("D wakeRun: the run's id, the owner (its task takes it; nothing runs in the tool)", has(`wakeRun:${ids.current}:${UID}`) && count("wakeRun:") === 1, log);
   const a = sc(r);
   check("D the answer: {id, status, steps, estimate, next: \"wait_for_run\"} + the hint", a.id === ids.current && a.status === "running" &&
     same(a.steps.map((s: Any) => [s.key, s.status]), [["read", "done"], ["gen", "running"]]) && a.steps[1].generation_id === "a0000000-0000-4000-8000-000000000001" &&
     a.steps[0].usd === 0.01 && a.estimate.usd === 0.37 && a.next === wf.RUN_NEXT &&
-    a.next === "wait_for_run starts the paid steps and waits (≤ 50 s); a step that is still running is picked up by the server every minute" && a.hint === wf.RUN_HINT && a.note === "for Adam" && a.workflow.ref === "builtin:video", a);
+    a.next === "wait_for_run waits for it (≤ 50 s a call); the run goes on on the server without you" && a.hint === wf.RUN_HINT && a.note === "for Adam" && a.workflow.ref === "builtin:video", a);
   await h.close();
-  for (const [deadline, budget] of [[NOW0 + 30_000, 25_000], [null, 40_000]] as const) {
-    reset();
-    const h2 = await harness({ deadlineMs: deadline });
-    await h2.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD });
-    check(`D the advance budget: min(40 s, deadline − now − 5 s) → ${budget} ms${deadline === null ? " (no deadline: the route's 280 s)" : ""}`, has(`advanceRun:${budget}:mcp`), log);
-    await h2.close();
-  }
   reset();
-  const h3 = await harness({ deadlineMs: NOW0 + 6_000 });
-  const late = sc(await h3.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD }));
-  check("D under 2 s left: no advance here — the run is created and the server starts it (the hint says so)", has("createRun") && !has("advanceRun") &&
-    late.status === "queued" && /created; the server starts it within a minute/.test(late.hint), late);
+  const h3 = await harness({ deps: engine({ workerReady: () => false }) });
+  const off = await h3.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD });
+  check("D no worker on the server → refused in words (NO_WORKER) after the guard's checks, nothing created, nothing woken", off.isError === true && text(off) === wf.NO_WORKER &&
+    !calls.create.length && !has("wakeRun") && !has("guard:stamp") && /Nothing was run or billed/.test(wf.NO_WORKER), { t: text(off), log });
   await h3.close();
   reset();
-  const h4 = await harness({ deps: engine({ advanceRun: async () => { log.push("advanceRun:boom"); throw new Error("lease table down"); } }) });
+  const h4 = await harness({ deps: engine({ wakeRun: async () => { log.push("wakeRun:boom"); return { mode: "trigger", ok: false, key: "k", error: "down" }; } }) });
   const boom = await h4.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD });
-  check("D advanceRun throws → still answered with the run (the tick takes it), never the error", boom.isError !== true && sc(boom).status === "queued" &&
+  check("D a wake that fails → still answered with the run (queued; the minute tick wakes it), never the error", boom.isError !== true && sc(boom).status === "queued" &&
     /starts it within a minute/.test(sc(boom).hint), text(boom));
   await h4.close();
+  reset();
+  const h5 = await harness({ deps: engine({ wakeRun: async () => { throw new Error("worker module missing"); } }) });
+  const thrown = await h5.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD });
+  check("D a wake that throws → the same (the run stands)", thrown.isError !== true && sc(thrown).status === "queued" && /starts it within a minute/.test(sc(thrown).hint), text(thrown));
+  await h5.close();
 }
 {
   // the guard refuses → nothing created
@@ -739,8 +744,8 @@ const VALUES = { clip: CLIP, character: ELENA, notes: "she waves", resolution: "
     reset();
     const h = await harness({ guard: opts });
     const r = await h.call("run_workflow", { full: true, id: "builtin:video", inputs: GOOD });
-    check(`D the guard refuses (${Object.keys(opts)[0]}) → its words; no stamp, no createRun, no advance`, r.isError === true && text(r) === words && !has("guard:stamp") &&
-      !calls.create.length && !has("advanceRun") && ("spend" in opts ? has("guard:slot") : !has("guard:spend")), { t: text(r), log });
+    check(`D the guard refuses (${Object.keys(opts)[0]}) → its words; no stamp, no createRun, no wake`, r.isError === true && text(r) === words && !has("guard:stamp") &&
+      !calls.create.length && !has("wakeRun") && ("spend" in opts ? has("guard:slot") : !has("guard:spend")), { t: text(r), log });
     await h.close();
   }
 }
@@ -771,7 +776,7 @@ const VALUES = { clip: CLIP, character: ELENA, notes: "she waves", resolution: "
   const repeat = await runWith([runRow({ id: ids.current, status: "running" })], { allow_repeat: true });
   check("D allow_repeat: no claim read, run under a fresh id", repeat.isError !== true && !has(`getRun:${ids.current}`) && calls.create[0]?.id?.startsWith("f0000000-"), log);
   const race = await runWith([], {}, engine({ createRun: async () => { log.push("createRun"); throw new Error('duplicate key value violates unique constraint "workflow_runs_pkey" (23505)'); } }));
-  check("D a create race (the claim id taken at the insert) → skipped with the claim id", race.isError !== true && sc(race).skipped === true && sc(race).id === ids.current && !has("advanceRun"), sc(race));
+  check("D a create race (the claim id taken at the insert) → skipped with the claim id", race.isError !== true && sc(race).skipped === true && sc(race).id === ids.current && !has("wakeRun"), sc(race));
   const ad = await runWith([]);
   const adId = calls.create[0]?.id;
   check("D the claim id is the run's id", sc(ad).id === adId && adId === ids.current);
@@ -836,13 +841,13 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   seedRun("running");
   const h = await harness();
   const g = sc(await h.call("get_run", { full: true, id: RUN }));
-  check("E get_run on a live run: a nudge for this run of this user (10 s, source mcp) first, then the view", has(`tick:${UID}:${RUN}:10000:mcp`) && at("getRun:") < at("tick:") &&
+  check("E get_run on a live run: the tick's look at this run of this user (10 s) first, then the view", has(`tick:${UID}:${RUN}:10000`) && at("getRun:") < at("tick:") &&
     log.lastIndexOf(`getRun:${RUN}`) > at("tick:") &&
     g.id === RUN && g.status === "running" && g.steps.length === 2 && g.hint && /wait_for_run again/.test(g.hint) && g.cost.llm_usd === 0.01, { g, log });
   reset();
   seedRun("done", { outputs: { video: `${S}/generations/${UID}/x/output.mp4` } });
   const gd = sc(await h.call("get_run", { full: true, id: RUN }));
-  check("E get_run on a finished run: no nudge; the outputs and the done hint", !has("tick:") && gd.status === "done" && gd.outputs.video.endsWith("output.mp4") && /History/.test(gd.hint), gd);
+  check("E get_run on a finished run: no look; the outputs and the done hint", !has("tick:") && gd.status === "done" && gd.outputs.video.endsWith("output.mp4") && /History/.test(gd.hint), gd);
   const gu = await h.call("get_run", { full: true, id: "d0000000-0000-4000-8000-00000000000f" });
   st.runs.get(RUN)!.user_id = OTHER;
   const go = await h.call("get_run", { full: true, id: RUN });
@@ -853,7 +858,8 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   // wait_for_run returns when the fake run is done
   reset();
   seedRun("running");
-  onTick = (n) => {
+  // the run's task finishes it on the server while the tool sleeps
+  onSleep = (n) => {
     if (n === 2) {
       const r = st.runs.get(RUN)!;
       r.status = "done";
@@ -863,73 +869,28 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   };
   const h = await harness();
   const w = sc(await h.call("wait_for_run", { full: true, id: RUN, timeout_seconds: 50 }));
-  check("E wait_for_run: nudges and re-reads until done → timed_out false, the outputs, elapsed (a 3 s poll between)",
-    w.status === "done" && w.timed_out === false && w.outputs.video === `${S}/v.mp4` && ticks === 2 && count("sleep:3000") === 1 && w.elapsed_seconds === 3, { w, log });
+  check("E wait_for_run: one look (this run, ≤ 10 s), then a re-read every 3 s until done → timed_out false, the outputs, elapsed",
+    w.status === "done" && w.timed_out === false && w.outputs.video === `${S}/v.mp4` && ticks === 1 && has(`tick:${UID}:${RUN}:10000`) && count("sleep:3000") === 2 && w.elapsed_seconds === 6, { w, log });
   reset();
   seedRun("running");
   const t = sc(await h.call("wait_for_run", { full: true, id: RUN, timeout_seconds: 10 }));
-  check("E wait_for_run timeout: timed_out true, the live hint, no longer than asked", t.status === "running" && t.timed_out === true && /wait_for_run again/.test(t.hint) &&
-    t.elapsed_seconds <= 10 && ticks >= 2, { t, ticks });
+  check("E wait_for_run timeout: timed_out true, the live hint, no longer than asked, one look", t.status === "running" && t.timed_out === true && /wait_for_run again/.test(t.hint) &&
+    t.elapsed_seconds <= 10 && ticks === 1 && count("sleep:3000") >= 2, { t, ticks });
   reset();
   seedRun("paused", { stop_after: "read" });
   const p = sc(await h.call("wait_for_run", { full: true, id: RUN }));
-  check("E wait_for_run on a paused run: answered at once (no nudge, no sleep), timed_out false, the continue words", p.status === "paused" && p.timed_out === false &&
+  check("E wait_for_run on a paused run: answered at once (no look, no sleep), timed_out false, the continue words", p.status === "paused" && p.timed_out === false &&
     !has("tick:") && !has("sleep:") && p.hint === T.WORKFLOW_WORDS.paused("read"), p);
   await h.close();
 }
 {
-  // a run whose next step is PAID: wait_for_run's first advance gets the whole window (≥ paidStartMinLeftMs), so the fake
-  // runner starts the paid step there; later passes get short budgets (run_workflow's 40 s could not start it)
-  const seedPaidNext = () => {
-    const run = runRow({ id: RUN, status: "running", cost: { estimatedUsd: 0.37, llmUsd: 0.01, paidUsd: 0 } });
-    st.runs.set(RUN, run);
-    st.steps.set(RUN, [
-      stepRow(RUN, "read", "llm", { status: "done", attempt: 1, usd: 0.01, outputs: { text: "she waves" } }),
-      stepRow(RUN, "gen", "core.wan"),
-    ]);
-  };
-  const budgets: number[] = [];
-  const paidRunner = (n: number, opts: { budgetMs: number }) => {
-    budgets.push(opts.budgetMs);
-    const gen = st.steps.get(RUN)!.find((x) => x.key === "gen")!;
-    // the runner's rule: a paid node starts only with at least paidStartMinLeftMs of budget
-    if (gen.status === "pending" && opts.budgetMs >= T.WORKFLOW_LIMITS.paidStartMinLeftMs) {
-      log.push("paid-start");
-      Object.assign(gen, { status: "running", attempt: 1, generation_id: "a0000000-0000-4000-8000-0000000000aa", started_at: iso() });
-    }
-    if (n === 3 && gen.status === "running") {
-      Object.assign(gen, { status: "done", outputs: { video: `${S}/paid.mp4` }, finished_at: iso() });
-      const r = st.runs.get(RUN)!;
-      Object.assign(r, { status: "done", outputs: { video: `${S}/paid.mp4` }, finished_at: iso() });
-    }
-  };
+  // the look never runs past the request's deadline (deadline − 5 s)
   reset();
-  seedPaidNext();
-  onTick = paidRunner;
-  const h = await harness();
-  const w = sc(await h.call("wait_for_run", { full: true, id: RUN }));
-  check("E wait_for_run starts a waiting PAID step: the first advance gets the whole window (default 50 s − 2 s = 48 000 ≥ 45 000), the paid step starts in it",
-    budgets[0] === 48_000 && budgets[0] >= T.WORKFLOW_LIMITS.paidStartMinLeftMs && at("paid-start") === at("tick:") + 1 &&
-    w.steps.find((x: Any) => x.key === "gen")?.generation_id === "a0000000-0000-4000-8000-0000000000aa", { budgets, log });
-  check("E … then short advances (≤ 10 s) and 3 s re-reads until done; the outputs", budgets.length === 3 && budgets.slice(1).every((b) => b <= wf.NUDGE_MS) &&
-    w.status === "done" && w.timed_out === false && w.outputs.video === `${S}/paid.mp4`, { budgets, w });
-  check("E the first advance asks for this run (runId) of this user", has(`tick:${UID}:${RUN}:48000:mcp`), log);
-  reset();
-  seedPaidNext();
-  budgets.length = 0;
-  onTick = paidRunner;
-  const short = sc(await h.call("wait_for_run", { full: true, id: RUN, timeout_seconds: 30 }));
-  check("E with timeout_seconds 30 the first advance gets 28 000 (< 45 000): the paid step waits for the server's minute tick; timed_out",
-    budgets[0] === 28_000 && !has("paid-start") && short.timed_out === true && short.steps.find((x: Any) => x.key === "gen")?.status === "pending", { budgets, short });
-  reset();
-  seedPaidNext();
-  budgets.length = 0;
-  onTick = paidRunner;
-  const h2 = await harness({ deadlineMs: NOW0 + 30_000 });
+  seedRun("running");
+  const h2 = await harness({ deadlineMs: NOW0 + 12_000 });
   await h2.call("wait_for_run", { full: true, id: RUN, timeout_seconds: 50 });
-  check("E the first advance never runs past the request's deadline (deadline − 5 s)", budgets[0] === 25_000, budgets);
+  check("E wait_for_run within a short request: the look gets what is left (≤ deadline − 5 s), the wait ends by then", has(`tick:${UID}:${RUN}:7000`) && clock - NOW0 <= 7_000, { log, waited: clock - NOW0 });
   await h2.close();
-  await h.close();
 }
 {
   reset();
@@ -984,7 +945,7 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   seedRun("paused", { stop_after: "read" });
   const c = sc(await h.call("continue_run", { full: true, id: RUN }));
   check("E continue_run: slot → spend(what is left of the estimate) → continueRun → the view", at("guard:slot") < at("guard:spend:workflow run:0.36") &&
-    at("guard:spend:") < at(`continueRun:${RUN}:40000:mcp`) && c.continued === true && c.status === "running" && c.next === wf.RUN_NEXT, { c, log });
+    at("guard:spend:") < at(`continueRun:${RUN}:0`) && c.continued === true && c.status === "running" && c.next === wf.RUN_NEXT, { c, log });
   await h.close();
   reset();
   seedRun("paused", { stop_after: "read" });
@@ -1076,13 +1037,9 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   check("R the script node in the listing: its fields code + ports, open (any port), adaptive with the ports sentence",
     sn.kind === "script" && sn.paid === false && same(sn.fields.map((f: Any) => f.name).filter((n: string) => n !== "*"), ["code", "ports"]) &&
     sn.adaptive === true && sn.ports === "Its ports are the ones its `ports` field declares — validate the step for its exact ports.", sn);
-  check("R …its rules in one sentence: one synchronous function (inputs) => outputs, no async / network / clock / timers, 5 s, the declared ports",
+  check("R …its rules in one sentence: one synchronous function (inputs) => outputs, no async / network / clock, the declared ports, inside its recipe only",
     desc.includes(wf.SCRIPT_RULES) && /ONE synchronous JavaScript function, \(inputs\) => \{ … return \{ … \} \}/.test(desc) && /no async \/ await \/ promises/.test(desc) &&
-    /no network/.test(desc) && /no clock/.test(desc) && /no timers/.test(desc) && /at most 5 s/.test(desc) && /16 MiB/.test(desc) && /Script: <message> \(line N\)/.test(desc) &&
-    /its ports are exactly the ones `ports` declares/.test(desc) && !PROVIDER.test(desc), desc);
-  const named = (SCRIPT_GLOBALS as readonly string[]).filter((g) => new RegExp(`\\b${g}\\b`).test(wf.SCRIPT_RULES));
-  check("R …the globals it names = the sandbox's SCRIPT_GLOBALS (all 20, no other)", named.length === SCRIPT_GLOBALS.length &&
-    !/\b(Date|Promise|fetch|setTimeout|globalThis|Intl|Reflect|Proxy)\b,/.test(wf.SCRIPT_RULES), { named: named.length, of: SCRIPT_GLOBALS.length });
+    /no network/.test(desc) && /no clock/.test(desc) && /its ports are exactly the ones `ports` declares/.test(desc) && /runs inside its recipe only/.test(desc) && !PROVIDER.test(desc), desc);
   const ln = wf.nodeView(REAL_REG.llm) as Any;
   check("R the llm node in the listing names request / response (what went in / what came out, stored on the step) and says wire usd, not response.usage.cost",
     /outputs\.request/.test(ln.description) && /outputs\.response/.test(ln.description) && /stored on the step/.test(ln.description) &&

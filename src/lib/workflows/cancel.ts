@@ -1,31 +1,24 @@
-// Workflows — cancel and continue (docs/WORKFLOWS.md §4 EC, 2026-10-07). SERVER ONLY.
-//   cancelRun    the run → cancelled with WORKFLOW_WORDS.cancelled(sent); what never started (pending / ready steps, an
-//                instant step mid-call, a map step's unstarted items) → cancelled; a paid step whose row is in flight is
-//                LEFT to settle — the user's key already pays for it, its output lands in History and on the step
-//                (`sent` = how many such steps; a carousel = one job, as the MCP guard counts it). A batch parent
-//                cancels every child that has not finished (its `sent` = theirs). A child cancelled alone makes its
-//                parent derive. Conditional on the status read (a run that finished meanwhile is not touched).
-//   continueRun  a run paused by `stop_after` ("see the prompts first") → running, stop_after cleared, then advanced
-//                (20 s from the UI, the caller's from the MCP); a paused batch continues every paused item.
+// Workflows — cancel, continue, and the end of an old-engine run. SERVER ONLY.
+//   cancelRun        the run → cancelled with WORKFLOW_WORDS.cancelled(sent); what never started (pending / ready steps,
+//                    an instant step mid-call, a map step's unstarted items) → cancelled; a paid step whose row is in
+//                    flight is LEFT to settle — the user's key already pays for it, its output lands in History and on
+//                    the step (`sent` = how many such steps; a carousel = one job, as the MCP guard counts it). A batch
+//                    parent cancels every child that has not finished (its `sent` = theirs). A child cancelled alone
+//                    pokes its parent (the batch's task derives). Conditional on the status read (a run that finished
+//                    meanwhile is not touched).
+//   continueRun      a run paused by `stop_after` ("see the prompts first") → running, stop_after cleared, its task
+//                    woken; a paused batch continues every paused item. A paused run of the old engine is refused.
+//   endOldEngineRun  a run made before every run had a recipe (no params.recipe): nothing runs it any more — it is
+//                    cancelled with WORKFLOW_WORDS.oldEngine, and its steps that never sent anything with it (the
+//                    minute tick and the run's task call it).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isTerminalRun, WORKFLOW_WORDS, type RunStatus } from "./types";
-import {
-  advanceRun,
-  batchStatus,
-  batchTotals,
-  costOf,
-  linkedIds,
-  readChildren,
-  readRun,
-  readSteps,
-  stepCounts,
-  type AdvanceSource,
-  type RunnerDeps,
-} from "./runner";
+import { isTerminalRun, WORKFLOW_WORDS, type RunStatus, type WorkflowRunRow } from "./types";
+import { batchStatus, batchTotals, costOf, linkedIds, pokeRun, readChildren, readRun, readSteps, stepCounts } from "./rows";
+import { wakeRun } from "./worker";
 
 export type CancelResult = { ok: true; sent: number } | { ok: false; status: number; error: string };
-export type ContinueResult = { ok: true; status: RunStatus; started: number } | { ok: false; status: number; error: string };
+export type ContinueResult = { ok: true; status: RunStatus } | { ok: false; status: number; error: string };
 
 const NO_RUN = "No run with that id.";
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -34,7 +27,7 @@ export async function cancelRun(
   admin: SupabaseClient,
   userId: string,
   runId: string,
-  opts: { now?: () => number; deps?: Partial<RunnerDeps>; fromParent?: boolean } = {},
+  opts: { now?: () => number; fromParent?: boolean } = {},
 ): Promise<CancelResult> {
   const now = opts.now ?? (() => Date.now());
   const run = await readRun(admin, runId);
@@ -75,40 +68,66 @@ export async function cancelRun(
     const after = await readRun(admin, run.id);
     return { ok: false, status: 409, error: `This run is already ${after?.status ?? "finished"} — there is nothing to cancel.` };
   }
-  // H2 (2026-10-14): a cancelled copy from Trending drops back to plain (its trending_copies row → failed; copies.ts)
+  // a cancelled copy from Trending drops back to plain (its trending_copies row → failed; copies.ts)
   if (typeof (run.params as { note?: unknown } | null)?.note === "string") {
     await (await import("@/lib/trending/copies")).settleTrendingCopy(admin, run, "cancelled");
   }
-  // a child cancelled on its own: the parent derives (bookkeeping only — it admits nothing with no time)
-  if (run.parent_run_id && !opts.fromParent) {
-    await advanceRun(admin, run.parent_run_id, { budgetMs: 0, source: "ui", deps: opts.deps }).catch((e) =>
-      console.error(`workflow cancel ${run.id}: the parent did not derive:`, e instanceof Error ? e.message : e),
-    );
-  }
+  // a child cancelled on its own: its batch's task derives the batch's status and admits the next item
+  if (run.parent_run_id && !opts.fromParent) await pokeRun(admin, run.parent_run_id, now());
   return { ok: true, sent };
+}
+
+/** A run of the old engine: no params.recipe, and — a batch — no item that has one. */
+export async function isOldEngineRun(admin: SupabaseClient, run: WorkflowRunRow): Promise<boolean> {
+  if (typeof run.params.recipe === "string" && run.params.recipe) return false;
+  if (!run.items) return true;
+  return !(await readChildren(admin, run.id)).some((k) => typeof k.params.recipe === "string" && k.params.recipe);
+}
+
+/** The end of a run of the old engine (the header). Returns whether this call ended it. */
+export async function endOldEngineRun(admin: SupabaseClient, run: WorkflowRunRow, nowMs = Date.now()): Promise<boolean> {
+  if (run.items) {
+    for (const kid of await readChildren(admin, run.id)) if (!isTerminalRun(kid.status)) await endOldEngineRun(admin, kid, nowMs);
+  }
+  const at = iso(nowMs);
+  await admin
+    .from("workflow_steps")
+    .update({ status: "cancelled", finished_at: at, claimed_until: null, updated_at: at })
+    .eq("run_id", run.id)
+    .in("status", ["pending", "ready", "running"])
+    .is("generation_id", null)
+    .is("generation_ids", null);
+  const counts = run.items ? batchTotals(run, await readChildren(admin, run.id)).counts : stepCounts(await readSteps(admin, run.id));
+  const { data, error } = await admin
+    .from("workflow_runs")
+    .update({ status: "cancelled", error: WORKFLOW_WORDS.oldEngine, counts, next_wake_at: null, finished_at: at, updated_at: at })
+    .eq("id", run.id)
+    .in("status", ["queued", "running", "paused"])
+    .select("id");
+  if (error) throw new Error(`workflow old-engine end: ${error.message}`);
+  return (data ?? []).length > 0;
 }
 
 export async function continueRun(
   admin: SupabaseClient,
   userId: string,
   runId: string,
-  opts: { budgetMs?: number; source?: AdvanceSource; now?: () => number; deps?: Partial<RunnerDeps> } = {},
+  opts: { now?: () => number } = {},
 ): Promise<ContinueResult> {
   const now = opts.now ?? (() => Date.now());
-  const budgetMs = opts.budgetMs ?? 20_000;
-  const source = opts.source ?? "ui";
   const run = await readRun(admin, runId);
   if (!run || run.user_id !== userId) return { ok: false, status: 404, error: NO_RUN };
   if (run.status !== "paused") return { ok: false, status: 409, error: `This run is ${run.status}, not paused — there is nothing to continue.` };
+  if (await isOldEngineRun(admin, run)) return { ok: false, status: 409, error: WORKFLOW_WORDS.oldEngine };
   const at = iso(now());
   const go = { status: "running", stop_after: null, error: null, next_wake_at: at, updated_at: at };
-  const continued: string[] = [];
+  const continued: WorkflowRunRow[] = [];
   if (run.items) {
     // every item goes on past its stop: the paused ones now, the queued ones when they are admitted
     for (const kid of await readChildren(admin, run.id)) {
       if (kid.status === "paused") {
         const { data } = await admin.from("workflow_runs").update(go).eq("id", kid.id).eq("status", "paused").select("id");
-        if ((data ?? []).length) continued.push(kid.id);
+        if ((data ?? []).length) continued.push(kid);
       } else if (kid.status === "queued" && kid.stop_after) {
         await admin.from("workflow_runs").update({ stop_after: null, updated_at: at }).eq("id", kid.id).eq("status", "queued");
       }
@@ -120,17 +139,9 @@ export async function continueRun(
     const after = await readRun(admin, run.id);
     return { ok: false, status: 409, error: `This run is ${after?.status ?? "gone"}, not paused — there is nothing to continue.` };
   }
-  let started = 0;
-  const t0 = now();
-  for (const [i, id] of continued.entries()) {
-    const share = Math.floor((budgetMs - (now() - t0)) / (continued.length - i + 1));
-    if (share < 1_000) break;
-    const r = await advanceRun(admin, id, { budgetMs: share, source, admitted: true, deps: opts.deps });
-    started += r.started;
-  }
-  const r = await advanceRun(admin, run.id, { budgetMs: Math.max(0, budgetMs - (now() - t0)), source, deps: opts.deps });
-  started += r.started;
+  for (const kid of continued) await wakeRun(kid.id, kid.user_id);
+  await wakeRun(run.id, run.user_id);
   // a batch whose items all ran on: its status comes from them
-  const status = run.items ? batchStatus(await readChildren(admin, run.id)).status : r.status;
-  return { ok: true, status, started };
+  const status = run.items ? batchStatus(await readChildren(admin, run.id)).status : "running";
+  return { ok: true, status };
 }

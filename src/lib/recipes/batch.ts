@@ -3,7 +3,7 @@
 // parent's status, counts and cost from its children. A child that ends pokes its parent (runtime.ts), which wakes a new
 // task for the parent at once; the parent's own task also looks again every BATCH_POLL_MS, in case a poke is lost.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { batchStatus, batchTotals, readChildren, readRun } from "@/lib/workflows/runner";
+import { batchStatus, batchTotals, readChildren, readRun } from "@/lib/workflows/rows";
 import { isTerminalRun, type WorkflowRunRow } from "@/lib/workflows/types";
 import { claimRun, ownerOf, wakeRun } from "@/lib/workflows/worker";
 

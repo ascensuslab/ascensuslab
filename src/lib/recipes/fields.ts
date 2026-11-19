@@ -1,5 +1,5 @@
-// Small helpers the recipes share: reading a value deep inside a step's outputs, and a switch read as the graph's
-// `when` read it.
+// Small helpers the recipes share: reading a value deep inside a step's outputs, and a switch read as an outline's
+// `when` reads it.
 export type Obj = Record<string, unknown>;
 
 /** the value at a path through objects and lists (a number = a list index); anything missing = undefined */

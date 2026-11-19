@@ -239,11 +239,10 @@ async function settleWanRow(
 }
 
 /** settleWanRow + the workflow hook (docs/WORKFLOWS.md): a workflow step's row settled HERE → its step, its run. */
-export async function settleWanGeneration(admin: SupabaseClient, row: WanSettleRow, pred: AtlasPrediction | undefined, opts: { source: WanSettleSource; hookBudgetMs?: number }): Promise<WanSettleResult> {
-  const startedAt = Date.now();
+export async function settleWanGeneration(admin: SupabaseClient, row: WanSettleRow, pred: AtlasPrediction | undefined, opts: { source: WanSettleSource }): Promise<WanSettleResult> {
   const out = await settleWanRow(admin, row, pred, opts);
   if (out === "inflight" || row.status === out || !readWorkflowParams(row.params)) return out;
-  await import("@/lib/workflows/settleHook").then((h) => h.afterSettle(admin, row, out, { kind: "wan", source: opts.source, startedAt, budgetMs: opts.hookBudgetMs })).catch((e) => console.error(`wan settle ${row.id}: workflow hook:`, e));
+  await import("@/lib/workflows/settleHook").then((h) => h.afterSettle(admin, row, out, { kind: "wan", source: opts.source })).catch((e) => console.error(`wan settle ${row.id}: workflow hook:`, e));
   return out;
 }
 

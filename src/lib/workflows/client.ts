@@ -99,7 +99,7 @@ export const getNodeShapes = (sel: { model?: string; worker?: string }) => {
 export type RunBody = { inputs?: Obj; items?: Obj[]; concurrency?: number; presetId?: string; characterId?: string | null; note?: string; stopAfter?: string; dryRun?: boolean; id?: string };
 export type DryRunAnswer = { dryRun: true; workflow: Obj; inputs: Obj; items?: Obj[]; order: string[]; steps: Obj[]; estimate: { usd: number; llmUsd: number; paidUsd: number; estimated: boolean; items: number; steps: Obj[]; text: string } };
 /** `children` = a batch's item count (the run view lists them) */
-export type RunStartAnswer = { id: string; status: string; workflow: Obj; steps: Obj[]; counts: Obj; children?: number; estimate: Obj; advanced: boolean };
+export type RunStartAnswer = { id: string; status: string; workflow: Obj; steps: Obj[]; counts: Obj; children?: number; estimate: Obj; woken: boolean };
 export async function runWorkflow(idOrRef: string, body: RunBody): Promise<DryRunAnswer | RunStartAnswer> {
   const out = await call<DryRunAnswer | RunStartAnswer>(`/api/workflows/${encodeURIComponent(idOrRef)}/run`, { method: "POST", body: json(body) });
   if (!body.dryRun) { invalidate("wf:runs"); invalidate("wf:run:"); }
@@ -128,7 +128,6 @@ export const listRuns = (opts: { status?: string; limit?: number } = {}) => {
 export const getRun = (id: string) => cachedFetch<RunView>(WF_KEYS.run(id), () => call(`/api/workflows/runs/${encodeURIComponent(id)}`), { ttlMs: 3_000 });
 export async function cancelRun(id: string) { const out = await call<Obj>(`/api/workflows/runs/${encodeURIComponent(id)}`, { method: "DELETE" }); invalidate("wf:run"); return out; }
 export async function continueRun(id: string) { const out = await call<Obj>(`/api/workflows/runs/${encodeURIComponent(id)}/continue`, { method: "POST", body: "{}" }); invalidate("wf:run"); return out; }
-export async function nudgeRun(id: string) { return call<Obj>("/api/workflows/advance", { method: "POST", body: json({ id }) }); }
 
 // ── presets ─────────────────────────────────────────────────────────────────────────────────────────────────
 export const listPresets = (workflow?: string) => cachedFetch<{ presets: PresetCard[]; count: number }>(`${WF_KEYS.presets}:${workflow ?? ""}`, () => call(`/api/workflows/presets${workflow ? `?workflow=${encodeURIComponent(workflow)}` : ""}`));
