@@ -321,6 +321,9 @@ export type RunParamsMeta = {
   worker?: "trigger" | "tick";
   workerTask?: string;
   workerSince?: string;
+  /** the recipe that runs this run (src/lib/recipes/), e.g. "video" — set at createRun for a built-in that has one;
+   *  absent = the graph runner advances it */
+  recipe?: string;
 };
 
 export type WorkflowRunRow = {
