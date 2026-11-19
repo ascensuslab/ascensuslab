@@ -63,6 +63,7 @@ import {
   type WorkflowStepRow,
 } from "@/lib/workflows/types";
 import { claimRun, ownerOf, runAsWorker } from "@/lib/workflows/worker";
+import { runBatch } from "./batch";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -170,6 +171,10 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
   if (isTerminalRun(run.status) || run.status === "paused") return "ended";
   // a batch item waits for its batch to admit it (the parent flips it to running, then wakes this task)
   if (run.status === "queued" && run.parent_run_id) return "ended";
+  if (run.items) {
+    const b = await runBatch(run, { admin, taskId: d.taskId, wait: d.wait, now, maxTaskMs: MAX_TASK_MS, log });
+    return b === "cancelled" ? "ended" : b;
+  }
   await claimRun(admin, run, d.taskId, now());
   run = (await readRun(admin, runId))!;
   const def = run.definition;
