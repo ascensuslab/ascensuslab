@@ -1,5 +1,8 @@
 # The MCP server — Realstagram as tools for a Claude agent (2026-10-02)
 
+> **2026-11-19 (RC3): 90 tools.** `list_recipes` (each Studio mode as code: its settings, steps and inputs) and
+> `run_recipe` (= `run_workflow builtin:<recipe>`, the same answer) — `docs/RECIPES.md`.
+>
 > **2026-11-19: 88 tools.** The four review tools (`present_review`, `get_review`, `list_reviews`, `close_review`) were
 > removed with the Reviews board (`docs/REVIEWS.md`). Counts of 92 below are from before.
 

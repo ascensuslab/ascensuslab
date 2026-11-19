@@ -294,7 +294,7 @@ const sc = (r: Any) => (r?.structuredContent ?? {}) as Any;
   const list = await client.listTools();
   const tools = list.tools as Any[];
   const names = tools.map((t) => t.name);
-  check("B buildServer: 88 tools (74 + E3's export_zip + E4's list_agency_names + AT1's list_account_types + SV1's 8 saved tools + AR5's list_feed · feed_trash · feed_restore), mark_sent and set_job_note among them, each once", tools.length === 88 && new Set(names).size === 88 &&
+  check("B buildServer: 90 tools (RC3's list_recipes + run_recipe + 74 + E3's export_zip + E4's list_agency_names + AT1's list_account_types + SV1's 8 saved tools + AR5's list_feed · feed_trash · feed_restore), mark_sent and set_job_note among them, each once", tools.length === 90 && new Set(names).size === 90 &&
     notesTools.NOTES_TOOL_NAMES.every((n) => names.includes(n)), `${tools.length}`);
   const mine = tools.filter((t) => (notesTools.NOTES_TOOL_NAMES as readonly string[]).includes(t.name));
   const bare = mine.flatMap((t) => [

@@ -25,6 +25,7 @@ export const SETTINGS = {
 export const carousel: Recipe = {
   slug: "carousel",
   name: "Carousel · Nano Banana",
+  settings: SETTINGS,
   outline: { slug: "carousel", version: 3 },
   async run({ input, node, code, map }) {
     const who = await node("who", { characters: [{ characterId: input("characterId"), refAssets: { face: input("faceAssetId") } }] });

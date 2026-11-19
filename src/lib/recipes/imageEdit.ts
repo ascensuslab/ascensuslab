@@ -24,6 +24,7 @@ export const SETTINGS = {
 export const imageEdit: Recipe = {
   slug: "image-edit",
   name: "Image · Edit",
+  settings: SETTINGS,
   outline: { slug: "image-edit", version: 2 },
   async run({ input, node, code, skip }) {
     const who = await node("who", {

@@ -25,6 +25,16 @@ const isOneStep = (def: WorkflowDefinition) =>
  *  slug). A saved workflow → null (the graph runner, until stage 4). */
 export function recipeForNewRun(w: { id: string | null; slug: string | null; version: number; definition?: WorkflowDefinition }): Recipe | null {
   if (w.id !== null) return null;
+  const r = pick(w);
+  return r && !recipesOff().has(r.slug) && !recipesOff().has("all") ? r : null;
+}
+
+/** The switch back to the graph runner, no deploy of code needed: RECIPES_OFF = "all", or recipe slugs comma separated
+ *  ("seedance,image-edit") — new runs of those go to the graph runner again (a run already made keeps its way). */
+export const recipesOff = (env: string | undefined = process.env.RECIPES_OFF): Set<string> =>
+  new Set((env ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean));
+
+function pick(w: { slug: string | null; version: number; definition?: WorkflowDefinition }): Recipe | null {
   if (!w.slug) return w.definition && isOneStep(w.definition) ? one : null;
   const slug = w.slug.startsWith("builtin:") ? w.slug.slice("builtin:".length) : w.slug;
   const r = RECIPES[slug];

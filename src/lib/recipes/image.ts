@@ -24,6 +24,7 @@ export const SETTINGS = {
 export const image: Recipe = {
   slug: "image",
   name: "Image · Qwen 2.1",
+  settings: SETTINGS,
   outline: { slug: "image", version: 5 },
   async run({ input, node, code, skip }) {
     const who = await node("who", {
