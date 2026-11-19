@@ -1,10 +1,9 @@
 "use client";
 
-// Search · ⌘K — the client side (Hairline A2, 2026-10-13): the answer for the typed text (GET /api/search, 150 ms after
-// the last key, the previous answer kept on screen until the next one lands — no spinner, CHANGES §2 "Slow results: a
-// waiting look is not drawn"), "Show more" for one group, the empty state (Recent from this browser + the route's
-// suggestions), Recent itself (the rows the viewer opened, per browser — CHANGES §2 "Data it needs": "the user's
-// recently opened items"), and the open hand-off every surface shares.
+// Search · ⌘K — the client side: the answer for the typed text (GET /api/search, 150 ms after the last key, the previous
+// answer kept on screen until the next one lands — no spinner), "Show more" for one group, the empty state (Recent from
+// this browser + the route's suggestions), Recent itself (the rows the viewer opened, per browser), and the open
+// hand-off every surface shares.
 //   openSearch(prefill) — any screen opens the palette with text in it (the strip's field, ⌘K);
 //   the strip (shell/Strip.tsx) listens.
 

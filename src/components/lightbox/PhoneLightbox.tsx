@@ -1,56 +1,21 @@
 "use client";
 
-// The lightbox on the phone (U1 phone, 2026-10-12 — design/handoff-phone-2026-10-12/CHANGES.md §1 "Lightbox (full screen,
-// no strip, no tab bar)" + "Details sheet"; P-Feed.dc.html, P-Feed-Lightbox.dc.html, shot 07). Lightbox.tsx draws it
-// below 700 px.
-//   - The layer: inset 0, z 40 (over the strip and the tab bar), a veil + blur(40) saturate(1.4) under everything.
-//   - The top bar 52 px (--m-glass-2, a hairline under it): Close × 44 · the id (mono 13/600) · the position "22 / 58"
-//     (13 --m-mute, tabular) · spacer · Details 44 (a 32 × 32 visual, --m-sel while the sheet is open; the info icon).
-//   - The media fills the rest (`object-fit: contain`, padding 10 12) — the ORIGINAL; a video shows a small play chip
-//     "0:00 / 0:11" (24 px, radius 4, rgba(0,0,0,.45)) — a tap on it (or the video) plays / pauses.
-//   - The neighbours: 72 px, 2 px gaps, real shapes, the open one outlined 2 px --m-ink, the others at .7; it scrolls
-//     sideways (no bar) and keeps the open one in view. A tap moves to it.
-//   - The details sheet behind the info button (the package's decision: "the details sidebar becomes a sheet behind the
-//     info button, with Download original"): the grabber, the workflow 17/600 + the facts line 13 --m-mute, Download
-//     original (48 px primary), then Copy id and Open workflow side by side (44 px outlined). "Copy id" → "Copied" 1.4 s.
-//     Drawn as the package draws it — no scrim, no title row (the shell's Sheet carries both, so it is not used here).
-//   Trending (U6, 2026-10-12 — the phone package's CHANGES §6 "Lightbox"): the caption block between the picture and the
-//   strip (flex none, padding 10 16 12, gap 4, hairline top: the platform logo 16 (role img) · the handle 15/600 · spacer ·
-//   "{views} views" 13 --m-mute; then our character's avatar 16 × 16 radius 3 + the status 13 --m-mute); the details
-//   sheet = "@handle" 17/600 + "On Trending", the label "Reel", rows (min 36, 14 px, hairline: Platform as the logo,
-//   Region, Views, Status, Tags), the note 12.5 --m-mute, Download original (48 primary + "MP4 · 12 MB" at .65), Copy id ·
-//   Open original ↗ (44 outlined). `onDownload` replaces the default download (Trending copies to our storage first);
-//   `poster` (an item's own still) feeds the stage and the strip, so a thumb never probes the mp4.
-//   Side by side (U9, 2026-10-13 — Daniel's option A, design/showcase/sbs-mock/A-phone.png): an item with an original to
-//   compare with (Lightbox.tsx passes `onCompare`) gets the action bar under the strip — Details (secondary) and
-//   "Side by side" (primary, "Side by side ✓" while on); on → ComparePair.tsx in the media area (171 × 304 at 390 for a
-//   9:16 pair, the tags, "⇄ Swap sides" above, the shared bar under). Only the toggle leaves the mode.
-//   Review (U10, 2026-10-14 — a Sources review's reels, `pick`): the action bar under the strip carries Details (secondary)
-//   and "Pick" / "Picked ✓" (primary); the strip rings the picked thumbs.
-//   Trending, the making part (H2, 2026-10-14 — round 9 CHANGES §8 "Lightbox", P-Lightbox-Trending.dc.html): a reel that
-//   can be copied (Lightbox.tsx passes `making`) gets the bottom bar (80: Open original 48 outline + the black
-//   `Copy this reel…  ≈ $0.93`) in place of the caption block; its details sheet = the handle + Done, the caption, the Reel
-//   rows (44), For (Done / Retire 36), the note, Download original OUTLINE (48), Copy id (48). Copy opens
-//   the Copy sheet at top 168 (the media peeks). The strip stays (swiping is not drawn — Fable's call in H2 NOTES).
-//   LT1 (2026-10-25 — opus5-changes/2026-10-25-lut-toggle/BRIEF.md): an item with a raw (Lightbox.tsx passes `onRaw` —
-//   the feed variant only) gets "Raw" in the top bar, right of the spacer (a 44 px target, the 32 px visual with the
-//   half-filled circle + the word, --m-sel while on); on: the media shows the raw file and the details sheet's Download
-//   saves it (lbShownOf). Lightbox.tsx owns the state (kept across items, off on a fresh open). No key on the phone.
-//   SO1 (2026-10-28): the feed variant with `saved` (target "output") — the details sheet's `Save to…` (48 outline) right
-//   after Download original, a pointer to the output's ROW; the Saved tab's In: · Move to… · Remove under it.
-//   PI1 (2026-10-28): on a trending post's slide (the item's `post`) the sheet's Save to… opens the picker sheet with This
-//   picture · Whole post; its Do manually opens the Studio on that picture.
-//   WD1 (2026-11-06 — docs/TEAM.md "Who did it"): the feed variant's sheet draws an item's who-did-it rows (LbRow.who — "By" on
-//   an output, "Added by" on her reference; team mode only) as lines under the facts: "By daniel · 5 Nov".
-//   UI3 (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI3-lightbox.md; the handoff CHANGES.md §7 "390", drawn
-//   18, 19, 14): a character's reference (LbItem.reference). The top bar as it is (Close · "{nn} · {name}" · "{i} / {total}" ·
-//   (i)); the switch `No background` · `Original` centred in its own row under it (with a copy — Lightbox.tsx owns the state);
-//   the picture in a box at its shape — the no-background copy standing on the floor on --m-tile, or the original contained
-//   on #000; the strip's thumbs whole on the floor. (i) opens the sheet: the Info rows (32 high, 14 px), a separator, then
-//   `Replace` · `Move to Extras` (a slot's) · `Download original` · `Copy id` (the asset's uuid; "Copied" 1.4 s) ·
-//   `Remove picture` (red) — 44 px rows; Replace, Move to Extras and Remove call the item's own handlers (the page's), each
-//   closing the sheet first (Replace opens the picker for one picture in the same tap and hands over the file chosen; a
-//   picture the page holds offers none of the three). The phone's editing goes through here (DECISIONS 8).
+// The lightbox on the phone — Lightbox.tsx draws it below 700 px; Lightbox.tsx owns the shared state (Side by side, Raw,
+// Original, the Copy sheet — kept across items, reset on a fresh open). No keyboard on the phone.
+//   - A full-screen layer over the strip and the tab bar: a top bar (Close · the id · "22 / 58" · Details), the media
+//     (the ORIGINAL, contained; a video has a small play chip), a sideways strip of neighbours that keeps the open one
+//     in view, and a details sheet behind the info button (Download original, Copy id, Open workflow). The sheet is
+//     drawn here without the shell's Sheet (no scrim, no title row).
+//   - Trending: a caption block between the picture and the strip; the making part (a reel that can be copied) gets a
+//     bottom bar with Open original + Copy this reel…; the Copy sheet opens over the media.
+//   - Side by side / Review: an action bar under the strip with Details and the mode's primary button.
+//   - Raw (feed variant): a top-bar toggle; the media and Download show the raw file (lbShownOf).
+//   - Save to… (`saved`): in the details sheet, a pointer to the output's ROW; trending post slides offer This picture ·
+//     Whole post. Who-did-it rows are lines under the facts (team mode only).
+//   - A character's reference (LbItem.reference): the No background · Original switch under the top bar; (i) opens the
+//     picture's sheet: Info rows, then Replace · Move to Extras · Download original · Copy id · Remove picture. Replace,
+//     Move to Extras and Remove call the page's handlers, each closing the sheet first (Replace opens the picker in the
+//     same tap and hands over the file).
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
@@ -76,7 +41,6 @@ const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number
     <path d={d} />
   </svg>
 );
-// P-Feed.dc.html, verbatim paths
 const I_X = "M6 6l12 12 M18 6L6 18";
 const I_INFO = "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17z M12 11v5.5 M12 7.6v.2";
 const I_PLAY = "M6 4l14 8-14 8z";
@@ -84,7 +48,7 @@ const I_PAUSE = "M6 4.5h4v15H6z M14 4.5h4v15h-4z";
 const I_DOWN = "M12 4v11 M7 10.5l5 5 5-5 M5 20h14";
 const I_EXT = "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6";
 const I_TICK = "M5 12.5l4.5 4.5L19 7";
-/** LT1 "Raw": a half-filled circle (Lightbox.tsx's) */
+/** "Raw": a half-filled circle (Lightbox.tsx's) */
 const RawGlyph = ({ size }: { size: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
     <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth={1.8} />
@@ -97,7 +61,7 @@ const PHONE_CMP_MAX = 560;
 
 function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
   const ref = useRef<HTMLVideoElement | null>(null);
-  // VT2: the app's one volume (src/lib/ui/volume.ts), followed while mounted
+  // the app's one volume (src/lib/ui/volume.ts), followed while mounted
   const setRef = useCallback((v: HTMLVideoElement | null) => {
     ref.current = v;
     if (v) return followVolume(v);
@@ -144,7 +108,7 @@ function Stage({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
   );
 }
 
-/** UI3: a reference's picture in a box at its shape (as large as the media area allows — container units): its
+/** a reference's picture in a box at its shape (as large as the media area allows — container units): its
  *  no-background copy standing on the floor on --m-tile, or the original contained on #000 */
 function RefStage({ item, url, cut }: { item: LbItem; url: string; cut: boolean }) {
   return (
@@ -162,43 +126,43 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   variant?: LbVariant;
   /** the page's own Download original (Trending: copy to our storage first); absent = the file itself */
   onDownload?: LbDownload;
-  /** the details sheet open on first render (P-Feed-Lightbox's `lightbox-info`; the goldens) */
+  /** the details sheet open on first render (tests) */
   infoOpen?: boolean;
   /** Side by side is on (Lightbox.tsx owns the mode — it is kept across items for the lightbox's session) */
   compare?: boolean;
   /** toggles Side by side; absent = this item has no original to compare with (no action bar) */
   onCompare?: () => void;
-  /** LT1: the raw is shown (Lightbox.tsx owns it — kept across items for the lightbox's session) */
+  /** the raw is shown (Lightbox.tsx owns it — kept across items) */
   raw?: boolean;
-  /** LT1: toggles the raw; absent = this item has no raw (no button) */
+  /** toggles the raw; absent = this item has no raw (no button) */
   onRaw?: () => void;
   /** where the player that mounts starts (the time the other one was at when the mode was switched) */
   startAt?: number;
-  /** the review variant's pick (U10): the action bar carries Pick / Picked ✓ */
+  /** the review variant's pick: the action bar carries Pick / Picked ✓ */
   pick?: LbPick;
-  /** Trending's making part (H2): the reel's context, its rows, For, the Copy button's price */
+  /** Trending's making part: the reel's context, its rows, For, the Copy button's price */
   making?: Making;
   /** the Copy sheet is open (Lightbox.tsx owns it — kept across items) */
   sheet?: boolean;
   onSheet?: (open: boolean) => void;
-  /** SV1: the Saved rows in the details sheet (Save to…; the Saved tab's In: / Move to… / Remove) */
+  /** the Saved rows in the details sheet (Save to…; the Saved tab's In: / Move to… / Remove) */
   saved?: LbSaved;
   /** the For character a save carries */
   saveCharacter?: string | null;
-  /** UI3: a reference shows its Original (Lightbox.tsx owns it — kept across items, off on a fresh open) */
+  /** a reference shows its Original (Lightbox.tsx owns it — kept across items, off on a fresh open) */
   original?: boolean;
-  /** UI3: the switch No background · Original; absent = no switch */
+  /** the switch No background · Original; absent = no switch */
   onOriginal?: (original: boolean) => void;
-  /** UI3: the dialog's root, for Lightbox.tsx's focus (into the dialog on open, Tab kept inside) */
+  /** the dialog's root, for Lightbox.tsx's focus (into the dialog on open, Tab kept inside) */
   rootRef?: (el: HTMLElement | null) => void;
 }) {
   const item = items[index];
-  // the details sheet; UI3: a reference's is its own (the Info rows and the actions), so `info` is every other item's
+  // the details sheet; a reference's is its own (the Info rows and the actions), so `info` is every other item's
   const [infoOn, setInfo] = useState(infoOpen);
   const [copied, setCopied] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const strip = useRef<HTMLDivElement | null>(null);
-  // UI3: a reference's Replace — the picker for one picture (outside the sheet, so it outlives the sheet's close)
+  // a reference's Replace — the picker for one picture (outside the sheet, so it outlives the sheet's close)
   const replaceInput = useRef<HTMLInputElement | null>(null);
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
@@ -213,7 +177,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   const stage = refStageOf(item, original);
   const copy = () => {
     try {
-      // UI3: a reference's asset uuid; every other item its id, as before
+      // a reference copies its asset uuid; every other item its id
       void navigator.clipboard?.writeText(copyValueOf(item)).catch(() => {});
     } catch {
       // no clipboard: the word still confirms
@@ -223,15 +187,15 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
     timer.current = setTimeout(() => setCopied(null), COPIED_MS);
   };
   const trend = variant === "trending";
-  // LT1: what the media and Download show (the raw file while Raw is on)
+  // what the media and Download show (the raw file while Raw is on)
   const view = onRaw ? lbShownOf(item, raw) : item;
   const download = () => void (onDownload ? onDownload(view) : downloadUrl(view.url));
-  // UI3: a reference sheet's action — the sheet closes, then the page's handler runs (in the same tap: a picker may open)
+  // a reference sheet's action — the sheet closes, then the page's handler runs (in the same tap: a picker may open)
   const act = (run: () => void) => () => {
     setInfo(false);
     run();
   };
-  // UI3 Replace: the sheet closes and the picker opens in the same tap; the file chosen goes to the page's handler
+  // Replace: the sheet closes and the picker opens in the same tap; the file chosen goes to the page's handler
   const replacePick = () => {
     setInfo(false);
     const el = replaceInput.current;
@@ -243,9 +207,9 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   const picked = !!pick && pick.picked(item.key);
   const cmp = compare && !!source;
   const mk = trend && making?.ready ? making : null;
-  // ST1: a trending carousel post's details sheet carries the Studio row too (Carousel mode — PI1: the picture on show)
+  // a trending carousel post's details sheet carries the Studio row too (Carousel mode, the picture on show)
   const photoTarget = trend && !mk ? manualTargetOf(item, null) : null;
-  // SO1: the feed variant's Save to… — a finished output's ROW (the key's row id)
+  // the feed variant's Save to… — a finished output's ROW (the key's row id)
   const rowKey = item.key.split("#")[0];
   const fsaved = variant === "feed" && saved && item.url && isUuid(rowKey) ? saved : null;
   const fsave = fsaved ? rowKey.toLowerCase() : null;
@@ -271,14 +235,14 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             </span>
           </button>
         )}
-        {/* the action bar (an item with an original — U9) carries Details itself; the strip's ⓘ would be the same control twice */}
+        {/* the action bar (an item with an original) carries Details itself; the strip's ⓘ would be the same control twice */}
         {!source && !pick && <button type="button" className={`plb-44${infoOn ? " on" : ""}`} aria-label={LB_COPY.details} aria-pressed={infoOn} onClick={() => setInfo((o) => !o)}>
           <span className="v">
             <Svg size={19} d={I_INFO} />
           </span>
         </button>}
       </div>
-      {/* UI3: a reference with a copy — the switch centred under the top bar */}
+      {/* a reference with a copy — the switch centred under the top bar */}
       {stage.canSwitch && onOriginal && (
         <div className="plb-segrow">
           <RefSwitch original={!stage.cut} onOriginal={onOriginal} />
@@ -393,7 +357,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             <MakingFor m={mk} phone />
           </div>
           <span className="note">{LB_COPY.noteTrending}</span>
-          {/* ST1 (2026-10-17, round 10 §8): Do manually in the Studio, above Download original */}
+          {/* Do manually in the Studio, above Download original */}
           {mk.reel && <DoManuallyPhone target={{ kind: "reel", id: mk.reel.id }} forChar={mk.forChar} />}
           {saved && <SaveToRow key={`sv:${item.key}`} phone itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={saveCharacter} onSaved={saved.onSaved} />}
           {saved?.inOf && <SavedInRows key={`in:${item.id}`} phone itemId={item.id} ctx={saved} />}
@@ -458,7 +422,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           <div className="hd">
             <span className="a">{item.name}</span>
             {item.facts && <span className="b">{item.facts}</span>}
-            {/* WD1: who did it — a line under the facts ("By daniel · 5 Nov"), team mode only (the desktop's last Info row) */}
+            {/* who did it — a line under the facts ("By daniel · 5 Nov"), team mode only (the desktop's last Info row) */}
             {whoRowsOf(item).map((r) => (
               <span className="b" key={`who:${r.label}`} data-who="">
                 {`${r.label} ${r.value}`}
@@ -469,10 +433,10 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             <Svg size={16} d={I_DOWN} sw={2} />
             {LB_COPY.download}
           </button>
-          {/* SO1: Save to… on the output's row (a pointer, nothing spent); the Saved tab's In: · Move to… · Remove */}
+          {/* Save to… on the output's row (a pointer, nothing spent); the Saved tab's In: · Move to… · Remove */}
           {fsave && fsaved && <SaveToRow key={`so:${fsave}`} phone itemId={fsave} characterId={null} target="output" onSaved={fsaved.onSaved} />}
           {fsave && fsaved?.inOf && <SavedInRows key={`soin:${fsave}`} phone itemId={fsave} ctx={fsaved} />}
-          {/* OS1: Open in the Studio (the 48 px outline row) — exactly as sent; nothing spent */}
+          {/* Open in the Studio (the 48 px outline row) — exactly as sent; nothing spent */}
           {item.studio && (
             <Link href={item.studio.href} className="ol big mk-man" title={item.studio.hint} data-open-studio>
               <SlidersGlyph size={16} />
@@ -496,7 +460,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           </div>
         </div>
       )}
-      {/* UI3: a reference's Replace picker — mounted while the picture offers Replace, sheet open or not */}
+      {/* a reference's Replace picker — mounted while the picture offers Replace, sheet open or not */}
       {rf?.actions?.replace && (
         <input
           ref={replaceInput}
@@ -511,7 +475,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           }}
         />
       )}
-      {/* UI3: a reference's sheet — the Info rows, then the picture's actions (the page's handlers; the sheet closes first) */}
+      {/* a reference's sheet — the Info rows, then the picture's actions (the page's handlers; the sheet closes first) */}
       {infoOn && rf && (
         <div className="plb-sheet ref" aria-label={LB_COPY.details} data-ref-sheet="">
           <span className="grab" aria-hidden="true" />

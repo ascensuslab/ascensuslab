@@ -1,17 +1,10 @@
 "use client";
 
-// The key dialog's body, per provider (PK1, 2026-10-30 — docs/PROVIDER_KEYS.md; it was AtlasKeyPanel, the Atlas Cloud key
-// dialog of Phase Z3 / 2026-09-26). An account holds several named keys PER PROVIDER, one active each: this panel shows
-// the provider's ACTIVE key (name + ····last4) and ADDS keys — a name (default "API key N") + the key, optionally made
-// the active one; a RunPod key also takes its endpoint id per worker (runpod.json: "Endpoint id · Qwen 2.1 swap").
-// Renaming, switching and deleting live in Settings › Keys (KeysBox — ST1; Costs › Keys before). POST /api/account/keys { provider, … }; the full key
-// is sent exactly once (checked server-side with its provider, stored encrypted) and never displayed again — only its
-// last four characters come back. The words and the "Get a key →" address come from the registry (src/lib/providers.ts);
-// the Atlas words are the ones the dialog always had.
-// ST1 (2026-11-05 — Daniel, a member seat: "i should not be able as a member add keys to team"): the keys are managed on
-// Settings › Keys (`/settings#keys` — "Manage keys in Settings"); a MEMBER seat (useTeam().role === "member") gets the active
-// key's line and TEAM_COPY.keysOwnerOnly ("Only the owner manages the account's keys.") in place of the add form and its
-// button — the dialog opens from a 428, the run sheet, the Studio, the Playground and the account menu's key row.
+// The key dialog's body, per provider (docs/PROVIDER_KEYS.md). It shows the provider's ACTIVE key (name + ····last4) and
+// ADDS keys — a name (default "API key N") + the key, optionally made active; a RunPod key also takes its endpoint id per
+// worker. Rename / switch / delete live in Settings › Keys (KeysBox). The full key is sent exactly once (checked
+// server-side, stored encrypted) and never displayed again — only its last four come back. Words and "Get a key →" come
+// from src/lib/providers.ts. A MEMBER seat gets the active key's line and TEAM_COPY.keysOwnerOnly instead of the add form.
 
 import { useState } from "react";
 import Link from "next/link";
@@ -23,7 +16,7 @@ import { TEAM_COPY } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
 import { RUNPOD_WORKERS } from "@/lib/workflows/runpodWorkerList";
 
-/** ST1: where the keys are managed (Settings › Keys) and the panel's words for it */
+/** where the keys are managed (Settings › Keys) and the panel's words for it */
 export const KEYS_HREF = "/settings#keys";
 export const KEY_PANEL_COPY = {
   manage: "Manage keys in Settings",
@@ -34,8 +27,8 @@ export const KEY_PANEL_COPY = {
   none: "No key on this account yet.",
 } as const;
 
-/** What the shell's Atlas setter takes: the full KeyState, or the pre-2026-09-26 {set, last4} a
- *  blocked submit (428) still reports — `set: false` there = "the server has no active key". */
+/** What the shell's Atlas setter takes: the full KeyState, or the legacy {set, last4} a blocked submit (428) still
+*  reports — `set: false` there = "the server has no active key". */
 export type KeyMeta = { set: boolean; last4: string | null } & Partial<Omit<KeyState, "set" | "last4">>;
 
 const NAME_MAX = 40; // = providerKeyStore's PROVIDER_KEY_NAME_MAX
@@ -86,7 +79,7 @@ export default function ProviderKeyPanel({ provider, meta, onChange, adding = fa
   const [activate, setActivate] = useState(activateDefault);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  // ST1: a member seat reads the keys; only the owner seats add them (the route refuses a member's POST with the same words)
+  // a member seat reads the keys; only the owner seats add them (the route refuses a member's POST with the same words)
   const member = useTeam().role === "member";
   if (meta === null) return null; // still loading — don't flash the form
 
@@ -133,7 +126,7 @@ export default function ProviderKeyPanel({ provider, meta, onChange, adding = fa
 
   const others = meta.keys.filter((k) => !k.active).length;
   if (member) {
-    // ST1: the active key's line (or "none yet"), the one line, the way to the keys — no add form, no "Add a key"
+    // the active key's line (or "none yet"), the one line, the way to the keys — no add form, no "Add a key"
     return (
       <>
         <div className="rs-grouphead"><h4>{copy.title}</h4><span className="ln" /></div>

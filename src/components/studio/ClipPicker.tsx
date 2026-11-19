@@ -1,14 +1,14 @@
 "use client";
 
-// The clip picker (slice ST1, 2026-10-17 — CHANGES §3.6, Studio-Video-Clip): a popover under Change (600 wide, radius 8,
-// the popup glass): the header "Clip" + the switch Trending · Saved (SV1) · Library · History · Upload + "Not made yet for {her} ·
-// newest first"; an 8-column grid of 9:16 tiles with their length, the current clip ringed; the footer's cap line,
-// Cancel and "Use this clip" (outline with an ink ring — nothing is spent). Phone: a tall sheet with the same parts.
+// The clip picker: a popover under Change (600 wide, radius 8, the popup glass): the header "Clip" + the switch Trending
+// · Saved · Library · History · Upload + "Not made yet for {her} · newest first"; an 8-column grid of 9:16 tiles with
+// their length, the current clip ringed; the footer's cap line, Cancel and "Use this clip" (outline with an ink ring —
+// nothing is spent). Phone: a tall sheet with the same parts.
 //   Trending — GET /api/trending?type=reel (the reels this account can use), those not yet made for her (the item's
 //              `copies` for the character); "Use this clip" copies it onto our storage (POST /api/studio/clip)
-//   Saved    — SV1 (2026-10-19): the user's Saved reels (clipSources.readSaved — every folder, saved newest first), the
-//              folder menu over the grid (All saved · each folder; a folder shows its subfolders' too); picking = the
-//              reel's trending id, as from Trending (the copy on demand runs)
+//   Saved    — the user's Saved reels (clipSources.readSaved — every folder, saved newest first), the folder menu over
+//              the grid (All saved · each folder; a folder shows its subfolders' too); picking = the reel's trending id,
+//              as from Trending (the copy on demand runs)
 //   Library  — the Library holds pictures; its clips (a video file in it) would show here — today none (not drawn)
 //   History  — the account's own clips (clipSources.readHistory: finished videos + the clips runs were made from)
 //   Upload   — a drop zone + choose (the presign upload)

@@ -1,18 +1,11 @@
 "use client";
 
-// Her pictures, open (round 11 — slice SR2, 2026-10-31; design/2026-10-31-saturday-studio-brief/handoff/studio-round-11
-// CHANGES §3.3, Studio-Wan.dc.html; opus5-changes/2026-10-31-studio-round-11/BRIEF.md decision 5). Daniel: "it shouldn't be
-// this strict — you need face, you need a body, you need an expression… the defaults are picked by default, but you can
-// also uncheck them." ONE grid of all her pictures in her page's order (faces, body, expressions, extras), each a
-// role="checkbox" tile — the tick, ★ her default, its @Image token while ticked (SR6: no label under it) — then the add tile
-// (Library · or Upload, no "…" — RULE-actions). The line under it: her ★ defaults are in · no face (red: Prepare, Simple
-// prompt and Run wait) · before a character is picked. The numbering and the payload are studioView.herNumberingOf (pure);
-// this file only draws them. A plain props contract: the single Wan screen uses it, and so does the bulk (SR4).
-// Round 12 (SR5, 2026-11-05): the bulk's left pane passes its own words (noFaceLine, addTip); absent, the single screen's.
-// SR6 (2026-11-05 — BRIEF-SR6-less-text.md; Daniel: "remove her page … titles of images, 'Katzu face cropped', why do we need
-// to show this"): `Her page ↗` is gone (both forms), the header reads `Her pictures` (no `· 3 of 16 in`), no name under a
-// tile (★ stays ON the tile, the @Image token too; the label and the name are the tile's title — herGridOf's — and the label
-// with its token its aria-label), no line under the grid — only the red no-face line, a state that blocks Run.
+// Her pictures, open: ONE grid of all her pictures in her page's order (faces, body, expressions, extras), each a
+// role="checkbox" tile — the tick, ★ her default, its @Image token while ticked; the label and the name are the tile's
+// title (herGridOf's), the label with its token its aria-label — then the add tile (Library · or Upload, no "…"). Her ★
+// defaults are ticked at first and can be unticked. Under the grid only the red no-face line (Prepare, Simple prompt
+// and Run wait). The numbering and the payload are studioView.herNumberingOf (pure); this file only draws them. A plain
+// props contract: the single Wan screen uses it, and so does the bulk (which passes its own noFaceLine, addTip).
 
 import { useRef } from "react";
 import type { CharacterWithAssets } from "@/lib/characters";
@@ -36,10 +29,9 @@ export type HerPicturesProps = {
   /** the designer's contract (`theme="dark"`); the app's theme is the page's own (html[data-theme]) and every colour here
    *  is a token, so nothing reads it */
   theme?: "light" | "dark";
-  /** round 11 (SR4 — CHANGES §3.6, §6): a bulk reel's own pictures — `Only this reel` beside the count */
+  /** a bulk reel's own pictures — `Only this reel` beside the count */
   tag?: string | null;
-  /** round 12 (SR5 — the bulk's left pane, wan-bulk-round-12 CHANGES §2.1): the red no-face line and the add tile's title.
-   *  Absent = the single screen's. */
+  /** the bulk's left pane: the red no-face line and the add tile's title. Absent = the single screen's. */
   noFaceLine?: string;
   addTip?: string;
 };

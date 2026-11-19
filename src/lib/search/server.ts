@@ -1,25 +1,17 @@
-// Search · ⌘K — the queries (Hairline A2, 2026-10-13 — round 7 CHANGES §2 "Data it needs"; the brief's "Build" 2).
-// SERVER ONLY. One call = one typed query → the groups in their fixed order (src/lib/search/model.ts GROUP_ORDER), at
-// most PER_GROUP rows each (+ `more` when there are others; "Show more" asks again for that group alone, MORE_LIMIT).
-// Every read is the service role scoped to the caller (user_id = me — the System workflows are the code's own,
-// builtins.ts); search only READS. What matches what:
-//   Runs      workflow runs (top level): the id prefix (a range on the pk — phase-av), the workflow's name
-//             (definition->>name, trigram), the character (its name / agency names → its runs), a state word ("failed",
-//             "running", "finished"), a day ("yesterday", "monday", "8 october" in the viewer's time zone)
-//   Outputs   the outputs of the runs an id prefix names ("fde5" → fde5/c-001 …, "fde5/c-008" → that one), a batch item's
-//             label (params->>label, trigram) → its output
-//   Reviews   the title / the agent's note (trigram), "rv_3c1a" / an id prefix, "Plan 3" / "plan", the runs an id names
-//             (run_ids overlap — Results 2 and Plan 2 match "fde5")
-//   Characters the name (trigram), the agency's names (character_agency_names, trigram), the 8-hex id
-//   Workflows the user's (name, trigram) and the System ones (the code's), and the workflows the matched runs used
-//             ("ran fde5")
-//   Models    the catalog (name, id, family, tags — listCatalog's rule), curated first; never a host
-//   Trending  the agency's followed profiles (handle, name) and its tags — the feed's own answer, cached 5 min, given
-//             1.5 s (a slow feed leaves the group out; the rest of the answer never waits on it)
-//   text      notes and prompts on generations (prompt, params->>prompt, params->run->inputs->>prompt, params->>note)
-//             and run notes (params->>note) — the row's output, the matched words marked
-// A row is built with History's own model (historyModel.runFromWorkflow / rowCells), so a run reads the same words here
-// as in History ("26 finished · 2 failed · $19.84"; a zero spend never shows).
+// Search · ⌘K — the queries. SERVER ONLY. One call = one typed query → the groups in their fixed order (model.ts
+// GROUP_ORDER), at most PER_GROUP rows each (+ `more`; "Show more" asks again for that group alone, MORE_LIMIT). Every
+// read is the service role scoped to the caller (user_id = me; the System workflows are the code's own, builtins.ts);
+// search only READS. What matches what:
+//   Runs       the id prefix (a range on the pk), the workflow's name (trigram), the character, a state word
+//              ("failed", "running", "finished"), a day ("yesterday", "monday", "8 october" in the viewer's time zone)
+//   Outputs    the outputs of the runs an id prefix names ("fde5" → fde5/c-001 …), a batch item's label → its output
+//   Reviews    the title / the agent's note (trigram), "rv_3c1a" / an id prefix, "Plan 3", the runs an id names
+//   Characters the name and the agency's names (trigram), the 8-hex id
+//   Workflows  the user's (name, trigram), the System ones, and the workflows the matched runs used ("ran fde5")
+//   Models     the catalog (listCatalog's rule), curated first; never a host
+//   Trending   the agency's followed profiles and tags — cached 5 min, given 1.5 s (a slow feed leaves the group out)
+//   text       notes and prompts on generations and runs — the row's output, the matched words marked
+// A row is built with History's own model (historyModel), so a run reads the same words here as in History.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { runFromBar, runFromBatch, runFromWorkflow, rowCells, stillOf, type BarGen, type BatchGenLite, type BatchLite, type CharacterIndex, type HistRun, type HistTile, type KidLite, type WfGenLite, type WfRunLite } from "@/components/history/historyModel";
 import { aggregateGens, type AggGen } from "@/components/history/batchAggs";
@@ -78,8 +70,8 @@ export type SearchOptions = {
   group?: GroupKey | null;
 };
 
-// LT1 (2026-11-04): `item_count` = phase-bx's computed field (History's RUN_COLS — useHistoryRuns.ts — in step): a batch's
-// item count, null = a single run; was `items`, the whole array
+// `item_count` = a computed field (in step with History's RUN_COLS — useHistoryRuns.ts): a batch's item count, null = a
+// single run
 const RUN_COLS =
   "id, status, workflow_id, workflow_slug, name:definition->>name, item_count, error, cost, characterId:inputs->>characterId, params, created_at, started_at";
 const KID_COLS = "id, parent_run_id, item_index, status, error";
@@ -128,12 +120,10 @@ const join = (parts: readonly (string | null | undefined | false)[]) => parts.fi
  *  run's params.run.characterId; that module is a client one, so the words are repeated here) */
 const characterRowsFilter = (id: string) => `character_id.eq.${id},params->characterIds.cs.["${id}"],params->run->>characterId.eq.${id}`;
 
-// ── the characters (the run rows' names + avatars; the Characters group) ────────────────────────────────────────────
-// UI4 (2026-11-11 — DECISIONS 6): an avatar is lib/characters characterAvatar's rule — slot 01's original, else her thumbnail
-// (avatar_url), else none; an unslotted ★ face is no longer one. `faces` = each character's slot-01 picture, read by the one
-// server read (src/lib/characterAvatarServer.ts, shared with the Reviews' names). Before phase-cf (no slot column) that read
-// answers no faces, and every avatar is avatar_url. INT1: `gender` rides along — a woman with no avatar gets her 01 figure in
-// the row (characterRow's lead `figure`), a man none.
+// ── the characters (the run rows' names + avatars; the Characters group) ──
+// An avatar follows lib/characters characterAvatar's rule — slot 01's original, else her thumbnail (avatar_url), else
+// none. `faces` = each character's slot-01 picture (characterAvatarServer.ts, shared with the Reviews' names); without
+// the slot column it answers none. `gender` rides along — a woman with no avatar gets her 01 figure in the row.
 type CharRow = { id: string; name: string; gender?: string | null; avatar_url: string | null; created_at: string; updated_at?: string | null };
 async function readCharacters(admin: SupabaseClient, userId: string): Promise<{ list: CharRow[]; idx: CharacterIndex; faces: Map<string, string> }> {
   const list = await rows<CharRow>(admin.from("characters").select("id, name, gender, avatar_url, created_at, updated_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(500));
@@ -148,7 +138,7 @@ async function readCharacters(admin: SupabaseClient, userId: string): Promise<{ 
   return { list, idx: { byId, byName }, faces };
 }
 
-// ── runs → HistRuns (History's builders) ─────────────────────────────────────────────────────────────────────────────
+// ── runs → HistRuns (History's builders) ──
 function wfRunOf(r: Obj): WfRunLite {
   const p = isObj(r.params) ? r.params : {};
   return {
@@ -191,10 +181,9 @@ async function histRuns(admin: SupabaseClient, userId: string, runs: readonly Wf
   return runs.map((r) => runFromWorkflow(r, kids.filter((k) => k.parent_run_id === r.id), gensOf.get(r.id) ?? [], idx));
 }
 
-/** an old bar row's money — History's barMoney (useHistoryRuns.ts) without its client modules: a BYOK row (Wan, an
- *  upscale, a carousel slide, a model run) = params.atlasUsd + params.analysisUsd; a GPU row (a swap, the removed image
- *  pipeline) = its GPU seconds at list price. (An upscale with no stamped atlasUsd reads 0 here, where History
- *  multiplies its source seconds — a zero is never shown, so it only leaves the figure out.) */
+/** an old row's money — History's barMoney (useHistoryRuns.ts) without its client modules: a BYOK row (Wan, an upscale,
+ *  a carousel slide, a model run) = params.atlasUsd + params.analysisUsd; a GPU row (a swap) = its GPU seconds at list
+ *  price. (An upscale with no stamped atlasUsd reads 0 here — a zero is never shown, so it only leaves the figure out.) */
 export function barMoney(g: Pick<BarGen, "mode" | "params">): number {
   const p = isObj(g.params) ? g.params : {};
   const pos = (v: unknown) => (Number(v) > 0 ? Number(v) : 0);
@@ -204,9 +193,9 @@ export function barMoney(g: Pick<BarGen, "mode" | "params">): number {
   return gpuUsd(sec ?? ((g.mode ?? "").startsWith("video") ? DEFAULT_VIDEO_GPU_SEC : DEFAULT_IMAGE_GPU_SEC));
 }
 
-// ── the rows ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the rows ──
 const VIDEO_RE = /\.(mp4|webm|mov|m4v)(\?|#|$)/i;
-/** a run's row (CHANGES §2 "Row patterns": Runs) */
+/** a run's row */
 export function runRow(h: HistRun): SearchRow {
   const c = rowCells(h);
   const multi = h.items > 1;
@@ -272,7 +261,7 @@ export function reviewRow(r: ReviewLite): SearchRow {
     chip: rowChip("review", label, sub),
   };
 }
-/** a character's row ("57ca70db · 196 videos" — the client adds "· last used today"); INT1: no avatar and not a man → the lead
+/** a character's row ("57ca70db · 196 videos" — the client adds "· last used today"); no avatar and not a man → the lead
  *  draws her 01 figure (`figure`) */
 export function characterRow(c: { id: string; name: string; gender?: string | null }, avatar: string | null, videos: number | null, last: string | null): SearchRow {
   const short = c.id.replace(/-/g, "").slice(0, 8);
@@ -321,7 +310,7 @@ export function modelRow(e: CatalogEntry): SearchRow {
   };
 }
 
-// ── the matches, group by group ─────────────────────────────────────────────────────────────────────────────────────
+// ── the matches, group by group ──
 type Ctx = {
   admin: SupabaseClient;
   userId: string;
@@ -356,7 +345,7 @@ async function matchRuns(x: Ctx, charIds: readonly string[]): Promise<{ all: WfR
   return { all, byHex };
 }
 
-/** the old bar rows the query names (D10 — History still lists them as runs): generations with no batch and no
+/** the old non-workflow rows the query names (History still lists them as runs): generations with no batch and no
  *  workflow stamp; the id prefix, the character, a state word, a day (their words are matched in the text group) */
 async function matchBar(x: Ctx, charIds: readonly string[]): Promise<{ all: BarGen[]; byHex: BarGen[] }> {
   const { admin, userId, p, limit } = x;
@@ -377,8 +366,7 @@ async function matchBar(x: Ctx, charIds: readonly string[]): Promise<{ all: BarG
   return { all: uniqBy([...hex, ...rest.flat()], (g) => g.id).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)), byHex: hex };
 }
 
-/** the old Bulk batches the query names (D10 — History lists each as one run): the id prefix, the character, a state
- *  word, a day */
+/** the old batches the query names (History lists each as one run): the id prefix, the character, a state word, a day */
 type BatchRow = { id: string; name: string | null; total: number; status: string; params: Obj | null; created_at: string };
 async function matchBatches(x: Ctx, charIds: readonly string[]): Promise<{ all: BatchRow[]; byHex: BatchRow[] }> {
   const { admin, userId, p, limit } = x;
@@ -389,7 +377,7 @@ async function matchBatches(x: Ctx, charIds: readonly string[]): Promise<{ all: 
   if (!p.item) {
     // the batch's name ("Showcase — beach set"; a small table, no index needed)
     jobs.push(rows<BatchRow>(base().ilike("name", p.like).order("created_at", { ascending: false }).limit(L)));
-    // the character: bulk_batches has no character column since phase-u — the batch's rows carry it
+    // the character: bulk_batches has no character column — the batch's rows carry it
     if (charIds.length) {
       jobs.push(
         (async () => {
@@ -599,7 +587,7 @@ async function matchText(x: Ctx): Promise<SearchRow[]> {
   for (const ids of chunks(runIds, 120)) {
     for (const r of await rows<{ id: string; parent_run_id: string | null; item_index: number | null }>(admin.from("workflow_runs").select("id, parent_run_id, item_index").eq("user_id", userId).in("id", ids).limit(1000))) runs.set(r.id, r);
   }
-  // a Bulk batch's row → its place in the batch ("b47b/c-002", History's runFromBatch ids)
+  // a batch's row → its place in the batch ("b47b/c-002", History's runFromBatch ids)
   const batchIds = [...new Set(gens.filter((g) => !g.run_id && g.batch_id).map((g) => g.batch_id as string))];
   const batchList = batchIds.length ? await rows<BatchRow>(admin.from("bulk_batches").select(BATCH_COLS).eq("user_id", userId).in("id", batchIds).limit(batchIds.length)) : [];
   const batches = new Map((await batchRuns(admin, userId, batchList, x.chars.idx)).map((h) => [h.id, h]));
@@ -613,7 +601,7 @@ async function matchText(x: Ctx): Promise<SearchRow[]> {
     if (!parts) continue;
     const url = g.image_urls?.find((u) => typeof u === "string" && u) ?? null;
     const video = url ? VIDEO_RE.test(url) : true;
-    // a workflow's output → its run's id ("fde5/c-005"); an old bar row → its own 4 hex (U1's rule)
+    // a workflow's output → its run's id ("fde5/c-005"); an old row → its own 4 hex
     const batchTile = g.batch_id ? batches.get(g.batch_id)?.tiles.find((t) => t.key.startsWith(`${g.id}:`)) : undefined;
     const label = g.run_id ? labelOf(runs.get(g.run_id), video, g.run_id) : batchTile ? batchTile.displayId : runShortId(g.id);
     const w = Number(g.w);
@@ -653,7 +641,7 @@ async function matchText(x: Ctx): Promise<SearchRow[]> {
   return uniqBy(out, (r) => `${r.href}|${r.label}`).sort((a, b) => Date.parse(b.at ?? "") - Date.parse(a.at ?? ""));
 }
 
-// ── the whole answer ─────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the whole answer ──
 const group = (key: GroupKey, list: readonly SearchRow[], limit: number): SearchGroup => ({ key, label: GROUP_LABEL[key], rows: list.slice(0, limit), more: list.length > limit });
 
 export async function searchAll(admin: SupabaseClient, userId: string, p: Parsed, opts: SearchOptions, deps: SearchDeps): Promise<SearchAnswer> {
@@ -671,7 +659,7 @@ export async function searchAll(admin: SupabaseClient, userId: string, p: Parsed
     ? await Promise.all([matchRuns(x, charIds), matchBar(x, charIds), matchBatches(x, charIds)])
     : [{ all: [], byHex: [] }, { all: [], byHex: [] }, { all: [], byHex: [] }];
 
-  // a batch item's label → its output (E1: the label rides on the child run's params)
+  // a batch item's label → its output (the label rides on the child run's params)
   const labelKids = want("outputs") && !p.item
     ? await rows<{ id: string; parent_run_id: string; item_index: number | null; label: string | null }>(
         admin.from("workflow_runs").select("id, parent_run_id, item_index, label:params->>label").eq("user_id", userId).not("parent_run_id", "is", null).ilike("params->>label", p.like).order("created_at", { ascending: false }).limit(limit + 1),
@@ -682,7 +670,7 @@ export async function searchAll(admin: SupabaseClient, userId: string, p: Parsed
     ? (await rows<Obj>(admin.from("workflow_runs").select(RUN_COLS).eq("user_id", userId).in("id", labelParentIds).limit(labelParentIds.length))).map(wfRunOf)
     : [];
 
-  // build what is shown (History's builders): the workflow runs, the old bar rows
+  // build what is shown (History's builders): the workflow runs, the old rows
   const wfShown = runMatch.all.slice(0, limit + 1);
   const wfToBuild = uniqBy([...wfShown, ...runMatch.byHex, ...labelParents], (r) => r.id);
   const builtWf = await histRuns(admin, userId, wfToBuild, chars.idx);
@@ -750,8 +738,8 @@ export async function searchAll(admin: SupabaseClient, userId: string, p: Parsed
   return { q: p.text, groups };
 }
 
-/** The empty state's suggestions (CHANGES §2 "Open": "a few suggestions" — not drawn): the newest two runs, the reviews
- *  waiting for you (two), the newest character, the newest of your workflows. */
+/** The empty state's suggestions: the newest two runs, the reviews waiting for you (two), the newest character, the
+ *  newest of your workflows. */
 export async function suggestions(admin: SupabaseClient, userId: string, deps: SearchDeps): Promise<SearchAnswer> {
   const chars = await readCharacters(admin, userId);
   const [runRows, barRows, waiting, wfs] = await Promise.all([

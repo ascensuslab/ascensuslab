@@ -1,26 +1,13 @@
-// Trending (2026-09-30) — the stand-in feed while the agency's API is being built (TRENDING_API_URL
-// unset). SERVER-ONLY. Deterministic, and built from the signed-in user's OWN storage so every file is
-// real and on our bucket (a Send to Bulk passes it through — nothing copied, nothing paid):
-//   the R2 objects under uploads/{user}/ and characters/{user}/ (≤ LIST_PAGES × 1000 keys each; our own
-//   uploads/{user}/trending/ copies left out), newest first → every .mp4 / .webm / .mov a reel (≤ 20),
-//   the .jpg / .png / .webp pictures chunked into carousels of 3, 2, 5, 4 slides — ≈ 40 items spread
-//   over the last 10 days; handles, countries, networks, tags, models and "added by" from the small
-//   fixed lists below, the status by index (every fourth is done). No dimensions / lengths / posters
-//   (the files aren't opened: width / height 0, duration null, poster null — the page measures).
-//   Empty storage → 12 items whose media `url` is "" (the page shows skeleton tiles, nothing breaks).
-// Profiles (2026-09-30): two followed profiles out of the same items — PROFILES below, one "ready", one
-// still "downloading" — whose reels are that handle's items (source "profile", profile { handle }).
-// Profile posts (2026-10-02): a handle's library is two — its reels (type "reel") and its posts (its
-// carousels, the pictures above); never mixed. The handles go by PAIRS of items (reel, carousel side by side
-// in the interleave) so every mock profile has both; reel_count / post_count count them.
-// Done by (2026-09-30): every item is assigned 0–3 of the six model names and done for 0–2 of those, by
-// index; setModelsDone replaces the list in memory like setStatus.
-// The source rule (2026-10-03): list() keeps shape.inTrendingTab like the agency (the mock's feed items carry no
-// source — all trends; a library's copies are stamped source "profile"). Highlights (2026-10-03): lina.moves has
-// three, built from your own files (each its own run of up to 7 of them, videos with no poster — the page measures),
-// mara.fit none (highlights []); another network than instagram = not followed (null). Empty storage → none.
-// Mark done / todo works here (setStatus), in this server process's memory — the state lives on
-// globalThis because each route is its own bundle. The built list is cached per user for TTL_MS.
+// Trending — the stand-in feed when the agency's API is not configured (TRENDING_API_URL unset). SERVER-ONLY.
+// Deterministic, and built from the signed-in user's OWN storage so every file is real and on our bucket (a Send passes
+// it through — nothing copied, nothing paid): the R2 objects under uploads/{user}/ and characters/{user}/ (our own
+// uploads/{user}/trending/ copies left out), newest first → every video a reel (≤ 20), the pictures chunked into
+// carousels — ≈ 40 items over the last 10 days, the other fields from the fixed lists below. No dimensions / lengths /
+// posters (the files aren't opened). Empty storage → 12 items whose media `url` is "" (skeleton tiles).
+// Two followed profiles out of the same items (PROFILES), each with reels AND posts (the handles go by pairs of items);
+// lina.moves has highlights, mara.fit none; another network than instagram = not followed (null).
+// setStatus / setModelsDone work in this server process's memory — on globalThis because each route is its own bundle.
+// The built list is cached per user for TTL_MS.
 
 import { ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { createHash } from "node:crypto";
@@ -259,8 +246,7 @@ const HIGHLIGHTS: Record<string, { title: string; n: number }[]> = {
   ],
 };
 
-/** the mock's account types (AT1, 2026-10-16): a small fixed list — the two followed profiles (ready, downloading), one
- *  account not followed and one removed from the agency's page; one FR type; the agency's model names */
+/** the mock's account types: a small fixed list — the two followed profiles (ready, downloading), one account not followed and one removed from the agency's page; one FR type; the agency's model names */
 const ACCOUNT_TYPES: AccountType[] = [
   {
     id: "00000000-0000-4000-8000-0000000000a1",

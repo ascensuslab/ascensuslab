@@ -1,5 +1,4 @@
-// Queue from Trending (slice H2, 2026-10-14 — design/handoff-trending-2026-10-14/CHANGES.md §4 "Queue",
-// reference-data/copy-request.json; docs/TRENDING_HUB_PLAN.md "The contract", Fable's call 3). SERVER-ONLY.
+// Queue from Trending (reference-data/copy-request.json). SERVER-ONLY.
 // POST /api/trending/copy-run (copy-request.json's shape):
 //   { workflow: { id: "builtin:video" | "system/video-wan-3.0" | <a saved workflow's id>, presetId? }, character: { id },
 //     items: [{ reel_id, outfit: { mode: pick|own|none, outfit_id? }, note? }], dryRun?, id? }
@@ -14,17 +13,16 @@
 //     item (queued; the child runs' ids are childRunId(batch, i) — store.ts inserts them with the batch). The run route's
 //     refusal (its status and words — the spend guard's, a missing key's, a bad value's) is the answer as it came.
 //     → { run_id, items: [{ reel_id, run_id }] }. Nothing else spends.
-// V1 (2026-10-14, the one-call Video): each item gets its character's saved look (the body inputs) — the run route
-// fills it (bodyLook.ts withSavedLooks: an item that gives no body input itself takes its character's look, none saved
-// = picture only; the preset's values never override it), so the items here carry none; the dry run's echo of the
-// inputs shows it, and the settings line says it ("body: massive, thin, wide, big" / "body: picture only").
-// CP1 (2026-10-17, docs/TRENDING.md "Copies on demand (CP1)"): a reel USED here is the store's to copy — in store mode
-// its shared copy is made in place first (storeCopy.copyStoredNow: a lazy library row too, the row done), so copyMany
-// answers from it with no per-user download; that copy failing changes nothing (copyMany copies as before).
-// AN1 (2026-10-29, Daniel: "We don't need the guessing of the outfits"): the outfit is Pick… (an outfit_id — her ★ default
-// outfit or one picked in the Library) · Own clothes · None; there is no Auto mode and no pick to wait for. A mode left out
-// reads pick when an outfit_id is given, else none; "auto" is refused like any unknown mode. trending_copies.pick_id is
-// never written again (the column stays).
+// Each item gets its character's saved look (the body inputs) — the run route fills it (bodyLook.ts withSavedLooks: an
+// item that gives no body input itself takes its character's look, none saved = picture only; the preset's values never
+// override it), so the items here carry none; the dry run's echo of the inputs shows it, and the settings line says it
+// ("body: massive, thin, wide, big" / "body: picture only").
+// A reel USED here is the store's to copy — in store mode its shared copy is made in place first
+// (storeCopy.copyStoredNow: a lazy library row too, the row done), so copyMany answers from it with no per-user
+// download; that copy failing changes nothing (copyMany copies as before).
+// The outfit is Pick… (an outfit_id — her ★ default outfit or one picked in the Library) · Own clothes · None. A mode left
+// out reads pick when an outfit_id is given, else none; "auto" is refused like any unknown mode. trending_copies.pick_id
+// is never written (the column stays).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BRAND } from "@/lib/brand";
@@ -111,7 +109,7 @@ export function readCopyReq(v: unknown): { ok: true; req: CopyReq } | { ok: fals
   return { ok: true, req: { workflow, presetId, characterId: ch.id.toLowerCase(), items, dryRun, id } };
 }
 
-// ── the workflow (its definition through the run route's own GET) ──────────────────────────────────────────────
+// ── the workflow (its definition through the run route's own GET) ──
 type Def = { name: string; inputs: { key: string; type: string; item?: string; widget?: string; maxSeconds?: number; default?: unknown }[]; steps: { key: string; kind: string; title?: string; with?: Obj }[] };
 
 const ctxOf = (id: string) => ({ params: Promise.resolve({ id }) });
@@ -163,7 +161,7 @@ export function capOf(def: Def, clipKey: string): number | null {
 }
 
 /** "480p · sound on" — the run's resolution + sound, as the workflow / preset sets them (the sheet never picks one);
- *  V1 (2026-10-14): + the one-call Video's body as the run takes it — "body: massive, thin, wide, big" or "body: picture
+ *  + the one-call Video's body as the run takes it — "body: massive, thin, wide, big" or "body: picture
  *  only" (the character's saved look, filled by the run route: bodyLook.ts withSavedLooks — the dry run echoes it) */
 export function settingsWords(values: Obj): string {
   const parts: string[] = [];
@@ -190,7 +188,7 @@ export async function copyPrice(userId: string, req: CopyReq): Promise<DryPrice 
 /** the source key a Done mark for this item goes under (marks.ts: its post first) */
 export const sourceKeyOf = (item: Pick<TrendingItem, "id" | "original_url">): string => postKeyOfItem(item) ?? trendingKey(item.id);
 
-/** the run (see the header). TM1: `queuedBy` = the person who queued it → trending_copies.queued_by (absent / null = not
+/** the run (see the header). `queuedBy` = the person who queued it → trending_copies.queued_by (absent / null = not
  *  written — team.ts actorOf); the run itself is signed and capped by the run route (its actorOf / memberCap). */
 export async function copyRun(admin: SupabaseClient, userId: string, req: CopyReq, queuedBy: string | null = null): Promise<{ run_id: string; items: { reel_id: string; run_id: string }[] }> {
   const wf = await definitionOf(userId, req.workflow);
@@ -203,7 +201,7 @@ export async function copyRun(admin: SupabaseClient, userId: string, req: CopyRe
     if (it.type !== "reel" || it.media[0]?.kind !== "video") throw new CopyRunError(400, `${it.author_handle}: only reels can be copied this round.`, { id: x.reel_id });
   }
   const items = req.items.map((x) => found.get(x.reel_id)!);
-  // CP1: the store's shared copies first (store mode — the rows done; never throws)
+  // the store's shared copies first (store mode — the rows done; never throws)
   if (usesStore()) await copyStoredNow(admin, items.map((it) => it.id));
   // our copies (the first failure fails the queue — nothing is run)
   const files = await copyMany(userId, items.map((item) => ({ item, which: [0] })));

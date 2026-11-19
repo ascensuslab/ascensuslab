@@ -1,18 +1,16 @@
-// Trend Hub both ways (TH2, 2026-11-01 — docs/changes/2026-11-01-trend-hub-two-way.md §2, the agency's contract; docs/TRENDING.md
-// "Trend Hub both ways (TH2)"). PURE and client-safe: the allow-list of the calls this app makes to Trend Hub AS THE PERSON
-// (POST /api/trending/hub checks every body with it; scripts/hub-golden.mts pins it), and the words both sides share.
-//
+// Trend Hub both ways (docs/TRENDING.md). PURE and client-safe: the allow-list of the calls this app makes to Trend Hub
+// AS THE PERSON (POST /api/trending/hub checks every body with it), and the words both sides share.
 // A call = { path, method, body }. Taken only when:
 //   - path is one of the four contract routes (HUB_ACTIONS' keys);
 //   - method is POST — or PUT, on /api/trends only, which is "add by link(s)": { links, team?, note? } (no `action`);
-//   - a POST's body.action is exactly one of the contract §2's actions FOR THAT PATH (the wrong path for an action = refused);
-//   - body.list is never "track" (Others To Track: never from Ascensus Lab — the contract);
-//   - the body (as JSON) is ≤ HUB_BODY_MAX bytes; `ids` (when sent) an array of ≤ HUB_IDS_MAX strings; `id`, `typeId`,
-//     `model`, `market` (when sent) strings of 1–200 characters.
-// An unknown FIELD is not refused (the CRM validates its own bodies). Nothing is rewritten: the body goes to the CRM as sent.
-// A refusal = 400 with HUB_CALL_REFUSED's words (the route) — `why` is for the log and the golden, never shown as the error.
+//   - a POST's body.action is one of the actions FOR THAT PATH (the wrong path for an action = refused);
+//   - body.list is never "track" (Others To Track is never written from this app — the contract);
+//   - the body (as JSON) is ≤ HUB_BODY_MAX bytes; `ids` an array of ≤ HUB_IDS_MAX strings; `id`, `typeId`, `model`,
+//     `market` strings of 1–200 characters.
+// An unknown FIELD is not refused (the CRM validates its own bodies). The body goes to the CRM as sent. A refusal = 400
+// with HUB_CALL_REFUSED's words — `why` is for the log, never shown as the error.
 
-/** The contract §2's actions, path by path (POST bodies' `action`). */
+/** The contract's actions, path by path (POST bodies' `action`). */
 export const HUB_ACTIONS = {
   "/api/trends": [
     "done", "undone", "doneModel", "tag", "assign", "delete", "detectModels",
@@ -41,8 +39,8 @@ const ID_FIELDS = ["id", "typeId", "model", "market"] as const;
 /** the route's 400 */
 export const HUB_CALL_REFUSED = "Not a Trend Hub call this app makes.";
 
-/** The person has no live connection (none yet, or it was revoked / expired): 428 { error, code } — the UI turns "Settings"
- *  into the link to /settings#hub (ST1, 2026-11-05: the box moved from Costs to Settings). */
+/** The person has no live connection (none yet, or revoked / expired): 428 { error, code } — the UI turns "Settings"
+*  into the link to /settings#hub. */
 export const HUB_NO_CONNECTION = {
   code: "no_hub_connection",
   error: "Connect your CRM account on Settings to edit Trend Hub.",

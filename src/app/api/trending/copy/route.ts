@@ -5,25 +5,18 @@ import { HANDLE_RE, ITEM_ID_RE, NETWORK_RE, highlightAsItem } from "@/lib/trendi
 import { MAX_COPY_FILES, copyMany } from "@/lib/trending/copy";
 import { MAX_COPY_ITEMS, type TrendingItem, type TrendingSourceKind } from "@/lib/trending/types";
 
-// Trending (2026-09-30, PLAN.md §3–§4) — items' files onto our storage, for Send to Bulk › Clips /
-// Photos and Use as Studio canvas.
-//   POST { id, media: number[] | "all" }                       (one item — the panel's Send)
-//   POST { items: [{ id, media: number[] | "all" }, …] }       (multi-select, 2026-09-30: ≤ 50 items, ≤ 60 files)
-//     → { files: [{ id, url, kind, width, height, seconds, name, bytes }] } — every file in request order
-//     (the 60-file cap is copyMany's: "all" is resolved against each item's media first)
-// The items are re-read from the source by id (the client never sends a URL): one gone → 404
-// { error, id } ("gone from the feed"), the page names it and drops it. Then copy.ts: HEAD-and-reuse,
-// own-storage files pass through, originals byte for byte, 4 lanes; the first failure fails the whole call
-// as "@handle: <reason>" with the item's `id` (an expired / refused signed link → 502) — nothing is
-// returned unless every file landed, so the page stages nothing; files already copied stay on R2 (reused).
-// Session auth.
-// Highlights (2026-10-03): POST { highlight: { handle, network?, id, scraped_at }, media: number[] } (1–20 indexes —
-// the page sends ≈ 8 per call for "Download all") → { files } as above. A highlight is not an item: it is re-read from
-// the profile's highlights (source.profileHighlights — this server's answer up to HIGHLIGHT_MAX_AGE_MS old, then once
-// fresh on a miss) and copied as shape.highlightAsItem (its id carries scraped_at: a re-scrape never reuses the old
-// copies). Not followed → 404; the highlight gone → 404 { error, id }; re-scraped since the page read it (scraped_at
-// differs, fresh) → 409 { error, id, scraped_at } — the page reloads the highlights (the indexes point at other
-// stories now). The client still never sends a URL.
+// Trending — items' files onto our storage (Send to Bulk, Use as Studio canvas).
+//   POST { id, media: number[] | "all" }                  (one item)
+//   POST { items: [{ id, media: number[] | "all" }, …] }  (≤ 50 items, ≤ 60 files — copyMany's cap, "all" resolved first)
+//     → { files: [{ id, url, kind, width, height, seconds, name, bytes }] } in request order
+// Items are re-read from the source by id (the client never sends a URL): one gone → 404 { error, id }. Then copy.ts
+// (HEAD-and-reuse, own-storage pass-through, originals byte for byte, 4 lanes); the first failure fails the whole call as
+// "@handle: <reason>" (an expired / refused signed link → 502) — nothing is returned unless every file landed; files
+// already copied stay on R2 (reused).
+// Highlights: POST { highlight: { handle, network?, id, scraped_at }, media: number[] } (1–20 indexes) → { files }. Re-read
+// from the profile's highlights (up to HIGHLIGHT_MAX_AGE_MS old, then once fresh on a miss); its id carries scraped_at, so
+// a re-scrape never reuses old copies. Not followed / gone → 404; re-scraped since the page read it → 409 { error, id,
+// scraped_at } (the indexes point at other stories now).
 
 export const maxDuration = 300;
 

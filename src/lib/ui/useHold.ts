@@ -1,33 +1,23 @@
 "use client";
 
-// Press and hold (slice HS1, 2026-10-25 — opus5-changes/2026-10-25-hold-select/BRIEF.md; Daniel: "select needs to work
-// when i hold down"). The Photos / Instagram gesture: a pointer (mouse, touch, pen) held still on a tile for 450 ms calls
-// `onHold` — the page enters Select mode with that tile picked; in Select mode the tile hands its own toggle (a hold = a
-// click). Every tile spreads these handlers (the Feed's and Trash's FeedTile, Trending's and Saved's ReelTileView); no
-// tile keeps a timer of its own.
-//   - Only the primary pointer's main button arms it. A move of more than 8 px (a scroll, a drag), the pointer up before
-//     450 ms (a click: it opens, as before), a cancel (the browser took the gesture) or a leave disarms it.
-//   - The click that follows a completed hold is swallowed (one flag per tile, in the capture phase — the tile's onClick
-//     never sees it); so is the click of a press that moved past the 8 px (a drag is not a click either). The flag dies
-//     on the next press, or HOLD_CLICK_MS after the release (a click that never came — a long touch often sends none).
-//   - `contextmenu` is prevented while the hold is armed or held (Android's long-press menu); iOS's callout, the text
-//     selection and the image drag are the tiles' CSS (feed.css / trending.css: -webkit-touch-callout, user-select,
-//     -webkit-user-drag).
-//   - `onHold` may answer false (the page would not pick that tile): then nothing was held — the release clicks as usual.
-//   - No onHold (null / undefined): inert — the handlers do nothing.
-// Keyboard: untouched (Enter / Space are the tile's own). The machine (holdMachine) is pure — the timers come in as a
-// scheduler — so scripts/feed-ui-golden.mts drives it with a fake clock.
-// Paint (SP1, 2026-10-25 — opus5-changes/2026-10-25-select-paint/BRIEF.md; Daniel: "there is still no hold down mouse
-// button to keep selecting"): a MOUSE press on a pickable tile that moves past the 8 px slack starts PAINTING instead of
-// doing nothing — the tile's `onPaint` runs its hold's own action at once (in Select mode: its toggle; outside it: the
-// page's way in, the mode on with that tile) and opens the grid's paint (usePaint) with the value that action set (picked
-// → the paint unpicks, unpicked → it picks: `paintAction`); every pickable tile the pointer then ENTERS takes that value
-// (set, never toggled; each tile once per paint — paintMachine); the release ends it and its click is swallowed (the
-// hold's own rule: the pressed tile holds the pointer — setPointerCapture — so the click lands on it). The grid finds the
-// tile under the pointer by `document.elementFromPoint` (the pressed tile keeps the pointer, so the others never see
-// it); its listeners sit on the window for the paint's life only. Touch and pen: unchanged (a drag scrolls, the hold is
-// the way in). The empty set leaves Select mode (`selectModeOn`): every page with a mode (Feed, Trending, Saved) is in it
-// only while something is picked; Saved › Trash (always selecting) has nothing to leave.
+// Press and hold — the Photos / Instagram gesture: a pointer held still on a tile for 450 ms calls `onHold` (the page
+// enters Select mode with that tile picked); in Select mode a hold = a click (the tile's toggle). Every tile spreads
+// these handlers; no tile keeps a timer of its own.
+//   - Only the primary pointer's main button arms it. A move of more than 8 px, the pointer up before 450 ms (a click),
+//     a cancel or a leave disarms it.
+//   - The click that follows a completed hold (or a drag past 8 px) is swallowed in the capture phase. The flag dies on
+//     the next press, or HOLD_CLICK_MS after the release (a long touch often sends no click).
+//   - `contextmenu` is prevented while armed or held (Android's long-press menu); iOS's callout, text selection and
+//     image drag are the tiles' CSS (-webkit-touch-callout, user-select, -webkit-user-drag).
+//   - `onHold` may answer false (the page would not pick that tile): then the release clicks as usual.
+//   - No onHold: inert. Keyboard: untouched (Enter / Space are the tile's own).
+// Paint: a MOUSE press on a pickable tile that moves past 8 px starts PAINTING — the tile runs its hold's action at once
+// and opens the grid's paint (usePaint) with the value that action set; every pickable tile the pointer then ENTERS takes
+// that value (set, never toggled; each tile once per paint). The pressed tile holds the pointer (setPointerCapture), so
+// the grid finds the tile under it with document.elementFromPoint; the window listeners live for the paint only. Touch
+// and pen never paint (a drag scrolls). The empty set leaves Select mode (selectModeOn).
+// The machines (holdMachine, paintMachine) are pure — timers come in as a scheduler — so scripts/feed-ui-golden.mts
+// drives them with a fake clock.
 
 import { useEffect, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
@@ -39,13 +29,13 @@ export const HOLD_MOVE = 8;
 /** after a held (or dragged) release, how long its click is still swallowed */
 export const HOLD_CLICK_MS = 600;
 
-/** `pointerType` (SP1): "mouse" may paint; touch / pen never (absent = not a mouse) */
+/** `pointerType`: "mouse" may paint; touch / pen never (absent = not a mouse) */
 export type HoldPointer = { pointerId: number; isPrimary: boolean; button: number; clientX: number; clientY: number; pointerType?: string };
 export type HoldEvent = { preventDefault(): void; stopPropagation(): void };
-/** the press: idle · armed (the timer runs) · held (onHold took it; until the release) · moved (a drag; until the release) ·
- *  painting (SP1: a mouse drag that paints the selection; until the release) */
+/** the press: idle · armed (the timer runs) · held (onHold took it; until the release) · moved (a drag; until the
+ *  release) · painting (a mouse drag that paints the selection; until the release) */
 export type HoldPhase = "idle" | "armed" | "held" | "moved" | "painting";
-/** `onPaint` (SP1): a mouse press moved past `move` — the tile starts a paint (false: it would not — a plain drag) */
+/** `onPaint`: a mouse press moved past `move` — the tile starts a paint (false: it would not — a plain drag) */
 export type HoldConfig = { onHold: (() => boolean | void) | null; ms: number; move: number; onPaint: ((p: HoldPointer) => boolean | void) | null };
 export type HoldTimers = { set: (fn: () => void, ms: number) => unknown; clear: (handle: unknown) => void };
 
@@ -54,8 +44,8 @@ export type HoldMachine = {
   move(p: HoldPointer): void;
   /** pointerup / pointercancel: the press ends */
   end(p: Pick<HoldPointer, "pointerId">): void;
-  /** pointerleave: the press ends — unless the pointer left past the slack with a paint to start (SP1: a fast drag
-   *  that leaves the tile before a move inside it crossed the 8 px) or already painting (the pointer is held then) */
+  /** pointerleave: the press ends — unless the pointer left past the slack with a paint to start (a fast drag that leaves
+   *  the tile before a move inside it crossed the 8 px) or already painting (the pointer is held then) */
   leave(p: HoldPointer): void;
   contextMenu(e: HoldEvent): void;
   click(e: HoldEvent): void;
@@ -91,7 +81,7 @@ export function holdMachine(timers: HoldTimers, init: Partial<HoldConfig> = {}):
     if (phase !== "armed" || p.pointerId !== id) return;
     if (Math.hypot(p.clientX - x0, p.clientY - y0) <= cfg.move) return;
     stopTimer();
-    // SP1: a mouse drag paints (the tile's onPaint takes it); touch / pen, or a tile that would not: a plain drag
+    // a mouse drag paints (the tile's onPaint takes it); touch / pen, or a tile that would not: a plain drag
     const painted = p.pointerType === "mouse" && !!cfg.onPaint && cfg.onPaint(p) !== false;
     phase = painted ? "painting" : "moved";
     swallow = true;
@@ -164,17 +154,15 @@ export function holdAction({ select, may, enter }: { select: boolean; may: boole
   return enter ? "enter" : null;
 }
 
-/** SP1: the value a paint from this tile sets on every tile it enters — the opposite of the tile's state (holdAction's
- *  own action: in Select mode its toggle, outside it the page's way in = picked); null = no paint from here (the tile
- *  holds nothing: not pickable, or a page without the mode). */
+/** the value a paint from this tile sets on every tile it enters — the opposite of the tile's state; null = no paint from
+ *  here (not pickable, or a page without the mode). */
 export function paintAction({ select, may, enter, picked }: { select: boolean; may: boolean; enter: boolean; picked: boolean }): boolean | null {
   const a = holdAction({ select, may, enter });
   if (a === "toggle") return !picked;
   return a === "enter" ? true : null;
 }
 
-/** SP1, the empty set leaves Select mode: a page with a mode is in it only while its set holds something (Feed, Trending,
- *  Saved — a click on the last box, a paint that unpicks it, Clear, a verb that emptied it all end the mode at once). */
+/** the empty set leaves Select mode: a page with a mode is in it only while its set holds something. */
 export const selectModeOn = (set: { readonly size: number } | null | undefined): boolean => !!set && set.size > 0;
 
 export type PaintConfig = {
@@ -196,8 +184,8 @@ export type PaintMachine = {
   state(): { value: boolean | null; seen: string[] };
 };
 
-/** SP1: the grid's paint — pure (the golden drives it with fake pointers): each tile it enters takes the paint's value
- *  once (a tile left and entered again is not set again; a tile it may not set is skipped). */
+/** the grid's paint — pure (the golden drives it with fake pointers): each tile it enters takes the paint's value once (a
+ *  tile left and entered again is not set again; a tile it may not set is skipped). */
 export function paintMachine(init: Partial<PaintConfig> = {}): PaintMachine {
   const cfg: PaintConfig = { apply: null, may: () => false, ...init };
   let value: boolean | null = null;
@@ -244,8 +232,8 @@ export type HoldHandlers = {
   onClickCapture: (e: ReactMouseEvent<HTMLElement>) => void;
 };
 
-/** The pointer handlers to spread on a tile: `onHold` after `ms` held still (null / undefined = no hold); `paint` (SP1)
- *  when a mouse press moves past `move` (null / undefined = a drag does nothing, as before). */
+/** The pointer handlers to spread on a tile: `onHold` after `ms` held still (null / undefined = no hold); `paint` when a
+ *  mouse press moves past `move` (null / undefined = a drag does nothing). */
 export function useHold(
   onHold: (() => boolean | void) | null | undefined,
   { ms = HOLD_MS, move = HOLD_MOVE, paint = null }: { ms?: number; move?: number; paint?: ((p: HoldPointer) => boolean | void) | null } = {},
@@ -257,7 +245,7 @@ export function useHold(
   });
   useEffect(() => () => m.dispose(), [m]);
   const [handlers] = useState<HoldHandlers>(() => {
-    // SP1: a paint holds the pointer on the pressed tile (its release and its click land there; it never "leaves")
+    // a paint holds the pointer on the pressed tile (its release and its click land there; it never "leaves")
     const held = (e: ReactPointerEvent<HTMLElement>, run: () => void) => {
       const was = m.state().phase;
       run();
@@ -281,10 +269,9 @@ export function useHold(
   return handlers;
 }
 
-/** SP1: the grid's paint, for its tiles' `useHold(…, { paint })`: `start` opens a paint (the window's pointer moves then
- *  set every tile the pointer enters — `keyOf` names the tile under it from `document.elementFromPoint` — and the release,
- *  a cancel, a move with the button up or the window losing focus end it). Null when the grid has no `apply` (a grid
- *  without Select mode: nothing paints). */
+/** the grid's paint, for its tiles' `useHold(…, { paint })`: `start` opens a paint (the window's pointer moves then set
+ *  every tile the pointer enters — `keyOf` names the tile under it — and the release, a cancel, a move with the button
+ *  up or the window losing focus end it). Null when the grid has no `apply` (no Select mode: nothing paints). */
 export type Paint = { start: (key: string, value: boolean, p: HoldPointer) => void };
 export function usePaint(apply: ((key: string, value: boolean) => void) | null | undefined, may: (key: string) => boolean, keyOf: (el: Element) => string | null): Paint | null {
   const [m] = useState(() => paintMachine());

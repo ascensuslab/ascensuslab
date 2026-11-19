@@ -1,17 +1,14 @@
-// The References sheet's model (UI1, 2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI1-foundation.md; the
-// handoff design/2026-11-11-reference-slots-brief/handoff/reference-slots-round-1/CHANGES.md, direction D · Sheet, picked by
-// Daniel; DECISIONS.md: one row per slot, nothing "held", a man has no figure). Pure: no React, no DOM. Everything the sheet of
-// 18 needs as data and words — her pictures by slot and her extras, the count, the Characters card's chips, where dropped
-// files go (§5) and the toast that says so, the Put-in-a-slot grid (§3), the lightbox's order (§7), her turn's numbers and
-// its drag maths (§6), the templates (§12; three since TP1, 2026-11-13, each with its picture's ratio), the figures and the
-// expression marks, every new string (SLOT_COPY).
+// The References sheet's model (one row per slot, nothing "held", a man has no figure). Pure: no React, no DOM.
+// Everything the sheet of 18 needs as data and words — her pictures by slot and her extras, the count, the Characters
+// card's chips, where dropped files go and the toast that says so, the Put-in-a-slot grid, the lightbox's order, her
+// turn's numbers and its drag maths, the templates (three, each with its picture's ratio), the figures and the expression
+// marks, every new string (SLOT_COPY).
 // The 18 slots themselves (numbers, names, rows, the name rule, the label rule, the templates) are src/lib/characterSlots.ts —
-// used here, never copied. CH_COPY (characterModel.ts) keeps every string the page draws today; nothing is removed from it.
-// scripts/characters-ui-golden.mts (o) pins this file.
+// used here, never copied. CH_COPY (characterModel.ts) keeps the other strings the page draws.
+// scripts/characters-ui-golden.mts pins this file.
 //
-// SL1 (the neighbouring slice) adds `slot` and `nobg_url` to CharacterAsset and `turn` / `templates` to Character; until
-// its migration runs a row carries none of them, so every read here is defensive (an absent field = no slot / no copy / no
-// turn / no template) and this file compiles before and after SL1's types land.
+// `slot` / `nobg_url` on CharacterAsset and `turn` / `templates` on Character may be absent (a row read without those
+// columns), so every read here is defensive: an absent field = no slot / no copy / no turn / no template.
 
 import {
   SLOTS,
@@ -40,12 +37,9 @@ const listWords = (ns: readonly number[]): string => {
   return w.length < 2 ? w.join("") : `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}`;
 };
 
-/** Every NEW string of CHANGES.md (the sections named), with the titles and aria-labels; "{nn} · {name}" is
- *  characterSlots.slotTitle. Today's words the new page keeps saying (the failed upload's toast, "Pictures only") are here
- *  too, marked, so the rewrite reads one const. CHANGES §6's "later" strings (Make her turn, its price, Making her turn) are
- *  not here: that slice is not built yet. */
+/** The sheet's strings, with the titles and aria-labels; "{nn} · {name}" is characterSlots.slotTitle. */
 export const SLOT_COPY = {
-  // §1 the head row
+  // the head row
   count: (n: number) => `${n} of ${SLOT_COUNT}`,
   /** the Pictures · Templates switch's aria-label (the lightbox's No background · Original switch says the same) */
   show: "Show",
@@ -53,21 +47,21 @@ export const SLOT_COPY = {
   templates: "Templates",
   upload: "Upload",
   uploadTip: "Upload pictures",
-  // §2 a slot (its title is slotTitle: "04 · Face from above")
+  // a slot (its title is slotTitle: "04 · Face from above")
   addAria: (n: number) => `Add ${nnOf(n)} ${nameOf(n)}`,
   openAria: (n: number) => `Open ${nnOf(n)} ${nameOf(n)}`,
   options: "Options",
   optionsAria: (n: number) => `Options for ${nnOf(n)} ${nameOf(n)}`,
   uploadingTip: " · uploading",
   failedTip: " · upload failed",
-  /** today's toast, as is (CHANGES §2 "Failed") */
+  /** the failed upload's toast */
   uploadFailed: "Upload failed",
   uploadFailedDetail: (file: string, reason: string) => `${file}: ${reason}`,
-  // §3 Extras: an extra's menu gains Put in a slot
+  // Extras: an extra's menu gains Put in a slot
   putInSlot: "Put in a slot",
   putTip: (n: number, filled: boolean) => (filled ? `${slotTitle(n)} · swaps with the picture there` : slotTitle(n)),
   putAria: (n: number) => `Put in ${nnOf(n)} ${nameOf(n)}`,
-  // §4 the slot menu (1440) and the phone's (i) sheet (§7)
+  // the slot menu (1440) and the phone's (i) sheet
   replace: "Replace",
   moveToExtras: "Move to Extras",
   downloadOriginal: "Download original",
@@ -75,27 +69,26 @@ export const SLOT_COPY = {
   removeTitle: (n: number) => `Remove ${slotTitle(n)}?`,
   removeBody: "It leaves her slot. The file stays in storage.",
   keep: "Keep",
-  // §5 several files at once (and Upload)
+  // several files at once (and Upload)
   dropTitle: "Drop to add",
   dropRule: "01.png goes to 01. A file with no number goes to Extras.",
-  /** today's toast, as is */
   picturesOnly: "Pictures only",
   skipped: (n: number) => `${n} skipped`,
   /** "{a} to their slots, {b} to Extras", or only the part that is not zero */
   placed: (a: number, b: number) => [a ? `${a} to their slots` : "", b ? `${b} to Extras` : ""].filter(Boolean).join(", "),
   wentToExtras: (n: number, file: string, label: string) => `${nnOf(n)} was filled, so ${file} went to Extras as ${label}.`,
-  /** INT1 (the review): a picture for a slot that changed before it landed (a Replace replaces only the picture the person saw;
-   *  another there by then stays) */
+  /** a picture for a slot that changed before it landed (a Replace replaces only the picture the person saw; another
+   *  there by then stays) */
   changedInBetween: (n: number, file: string, label: string) => `${nnOf(n)} changed in between, so ${file} went to Extras as ${label}.`,
   needsLabel: (file: string) => `${file} needs a label.`,
   needLabels: (k: number) => `${k} files need a label.`,
-  // §6 her turn
+  // her turn
   turnTip: "Her turn · drag across her",
   turnAria: "Her turn · drag across her, or use the arrow keys",
   play: "Play her turn",
   /** without a turn: the stage's title (and its button's aria-label) */
   turnMadeFrom: `Her turn · made from ${listWords(TURN_SLOTS)}`,
-  // §7 the lightbox (its top bar's id is slotTitle)
+  // the lightbox (its top bar's id is slotTitle)
   lbMeta: (character: string, i: number, total: number) => `${character} · ${i} / ${total}`,
   noBackground: "No background",
   original: "Original",
@@ -106,7 +99,7 @@ export const SLOT_COPY = {
   infoFile: "File",
   infoAdded: "Added",
   infoAddedBy: "Added by",
-  /** an extra's row in place of Slot, as today */
+  /** an extra's row in place of Slot */
   infoLabel: "Label",
   size: (w: number, h: number) => `${w} × ${h}`,
   note: "The download is the original file, never re-encoded. The no-background copy is made from it.",
@@ -114,32 +107,32 @@ export const SLOT_COPY = {
   noBackgroundFormat: "PNG",
   openOriginal: "Open original",
   copyId: "Copy id",
-  // §8 the page around it
+  // the page around it
   notUsedYet: "Not used yet",
-  // §9 the Characters card
+  // the Characters card
   setChip: (n: number) => `Set · ${n} of ${SLOT_COUNT}`,
   setChipTip: (n: number) => `References: ${n} of ${SLOT_COUNT}`,
   noSet: "No set",
   noSetTip: `References: none of the ${SLOT_COUNT} yet`,
   turnChip: "Turn",
   turnChipTip: "She has a turn",
-  // §12 templates
+  // templates
   templateTip: (name: string, numbers: string) => `${name} · made from ${numbers}`,
   templateOpen: (name: string) => `Open the ${name.toLowerCase()} template`,
   templateDownload: (name: string) => `Download the ${name.toLowerCase()} template`,
   download: "Download",
-  /** a template made from all 18: its numbers under its name, and in its title (none since TP1: the three use 1 to 3 slots) */
+  /** a template made from all 18: its numbers under its name, and in its title (unused: the three use 1 to 3 slots) */
   allNumbers: `01–${SLOT_COUNT}`,
   allWords: `all ${SLOT_COUNT}`,
 } as const;
 
-// ── reading SL1's fields (see the header) ──
+// ── reading the optional fields (see the header) ──
 
 const field = (o: object, k: string): unknown => (o as unknown as Record<string, unknown>)[k];
 
-/** a picture's slot (1–18), else null (an extra, an old picture, a row read before SL1's migration). Private on purpose:
- *  SL1's characters.slotOfAsset is the exported reading; this one only spares this file a dependency on it while SL1 is
- *  in flight (the same rule — isSlot on the field). */
+/** a picture's slot (1–18), else null (an extra, an old picture, a row read without the column). Private on purpose:
+ *  characters.slotOfAsset is the exported reading; this one spares this file the dependency (the same rule — isSlot on
+ *  the field). */
 function slotNumberOf(a: CharacterAsset): number | null {
   const n = field(a, "slot");
   return isSlot(n) ? n : null;
@@ -149,12 +142,12 @@ export function nobgOf(a: CharacterAsset): string | null {
   const u = field(a, "nobg_url");
   return typeof u === "string" && u.trim() ? u : null;
 }
-/** what a tile and the lightbox's No background show: the copy, else the original (DECISIONS 5: until a copy exists the
- *  tile shows the original, contained) */
+/** what a tile and the lightbox's No background show: the copy, else the original (until a copy exists the tile shows
+ *  the original, contained) */
 export const slotPictureUrl = (a: CharacterAsset): string => nobgOf(a) ?? a.url;
 
 export type Turn = { base: string; frames: number; width: number; height: number };
-/** her turn (characters.turn, DECISIONS 7), else null: a base URL and a whole number of frames, with their size */
+/** her turn (characters.turn), else null: a base URL and a whole number of frames, with their size */
 export function turnOf(c: object): Turn | null {
   const t = field(c, "turn");
   if (!t || typeof t !== "object") return null;
@@ -162,7 +155,7 @@ export function turnOf(c: object): Turn | null {
   const pos = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
   return typeof base === "string" && base.trim() && Number.isInteger(frames) && pos(frames) && pos(width) && pos(height) ? { base, frames, width, height } : null;
 }
-/** her templates (characters.templates: key → URL, DECISIONS 7); only string URLs are kept */
+/** her templates (characters.templates: key → URL); only string URLs are kept */
 export function templatesOf(c: object): Record<string, string> {
   const t = field(c, "templates");
   if (!t || typeof t !== "object" || Array.isArray(t)) return {};
@@ -177,8 +170,8 @@ export type SlotAssets = {
   /** her extras (role extra, no slot), in row order (sort, then the older) */
   extras: CharacterAsset[];
 };
-/** Her pictures by slot and her extras. A face / body / expressions row with no slot (today's pictures, which leave the
- *  page — DECISIONS 4) is in neither. A second row for a slot already taken (the unique index refuses one) is not drawn. */
+/** Her pictures by slot and her extras. A face / body / expressions row with no slot (an old picture, not on the page)
+ *  is in neither. A second row for a slot already taken (the unique index refuses one) is not drawn. */
 export function slotAssets(c: Pick<CharacterWithAssets, "assets">): SlotAssets {
   const bySlot: Record<number, CharacterAsset | null> = {};
   for (const s of SLOTS) bySlot[s.n] = null;
@@ -195,11 +188,11 @@ export const filledSlots = (sa: SlotAssets): number[] => SLOTS.filter((s) => sa.
 /** how many of the 18 are filled (never the extras) — the head's "{n} of 18" */
 export const filledCount = (sa: SlotAssets): number => filledSlots(sa).length;
 
-// ── the Characters card (CHANGES §9) ──
+// ── the Characters card ──
 
 export type SetChip = RefChip & { title?: string };
 /** The card's chips: "Set · {n} of 18" (else "No set", --m-mute), "Turn" when she has one (there is no "No turn"), then
- *  the Voice chip exactly as today (characterModel.refChips' last). */
+ *  the Voice chip (characterModel.refChips' last). */
 export function setChips(c: Pick<CharacterWithAssets, "assets" | "agency_names">, voices: readonly AgencyVoice[] = []): SetChip[] {
   const n = filledCount(slotAssets(c));
   const chips: SetChip[] = [n ? { label: SLOT_COPY.setChip(n), ok: true, title: SLOT_COPY.setChipTip(n) } : { label: SLOT_COPY.noSet, ok: false, title: SLOT_COPY.noSetTip }];
@@ -209,13 +202,13 @@ export function setChips(c: Pick<CharacterWithAssets, "assets" | "agency_names">
   return chips;
 }
 
-/** Her page's meta line (CHANGES §8): a new character (no video, never used) reads "Not used yet"; else today's oneMeta. */
+/** Her page's meta line: a new character (no video, never used) reads "Not used yet"; else oneMeta. */
 export const pageMeta = (videos: number, lastUsed: string | null | undefined, now: number): string =>
   !videos && !lastUsedWords(lastUsed, now) ? SLOT_COPY.notUsedYet : oneMeta(videos, lastUsed, now);
 
 // ── the sheet ──
 
-/** the sheet at 1440 (CHANGES §1): rows of families — the heads row (her head turning · the expressions), the floor row
+/** the sheet at 1440: rows of families — the heads row (her head turning · the expressions), the floor row
  *  (06 07 · 10 08 09 11 · 12 13); the phone's rows are characterSlots.SLOT_ROWS_PHONE */
 export const SHEET_ROWS_DESKTOP: readonly (readonly (readonly number[])[])[] = [
   [SLOT_ROWS_DESKTOP.heads, SLOT_ROWS_DESKTOP.expressions],
@@ -224,7 +217,7 @@ export const SHEET_ROWS_DESKTOP: readonly (readonly (readonly number[])[])[] = [
 /** a tile's size at 1440, [width, height] (characters.css .ch-slot.sz-*) */
 export const SLOT_SIZE_PX: Readonly<Record<SlotSize, readonly [number, number]>> = { head: [87, 116], bust: [187, 250], half: [150, 250], full: [92, 250] };
 
-/** the five expression marks after 14 to 18's numbers (D-1440.dc.html MARK): 24 × 24 strokes, drawn 10 px */
+/** the five expression marks after 14 to 18's numbers: 24 × 24 strokes, drawn 10 px */
 export const SLOT_MARK_PATHS: Readonly<Record<SlotMark, string>> = {
   smile: "M7.5 13.5c1.2 1.5 2.7 2.25 4.5 2.25s3.3-.75 4.5-2.25",
   left: "M19 12H5 M11 6l-6 6 6 6",
@@ -242,8 +235,8 @@ export function slotMarkPath(n: number): string | null {
 
 /** the eleven drawings in public/figures/ (NN-shape.webp + NN-tone.webp; 03 is 02 mirrored, 09 is 10, 14–18 are 01) */
 export const FIGURE_NUMBERS: readonly number[] = [...new Set(SLOTS.map((s) => s.figure))].sort((a, b) => a - b);
-/** an empty slot's figure as the classes of its `.ch-fig` element ("ch-fig f02 mir"); a man has none (DECISIONS 12: the
- *  tile, its add mark and its number only) */
+/** an empty slot's figure as the classes of its `.ch-fig` element ("ch-fig f02 mir"); a man has none (the tile, its
+ *  add mark and its number only) */
 export function slotFigure(n: number, gender: WanGender = "woman"): string | null {
   const s = slotDef(n);
   if (!s || gender === "man") return null;
@@ -272,8 +265,8 @@ export type SlotTile = {
   /** the expression mark's path (14–18), else null */
   mark: string | null;
 };
-/** One tile as drawn (CHANGES §2). Uploading = the new picture at 50 % with the bar (an empty slot or one being replaced);
- *  failed = the figure again with the red outline, add mark and number. */
+/** One tile as drawn. Uploading = the new picture at 50 % with the bar (an empty slot or one being replaced); failed =
+ *  the figure again with the red outline, add mark and number. */
 export function slotTile(n: number, asset: CharacterAsset | null, opts: { state?: SlotState; gender?: WanGender } = {}): SlotTile {
   const s = slotDef(n);
   if (!s) throw new Error(`no slot ${n}`);
@@ -295,7 +288,7 @@ export function slotTile(n: number, asset: CharacterAsset | null, opts: { state?
   };
 }
 
-// ── several files at once (CHANGES §5) ──
+// ── several files at once ──
 
 export type FilePlace =
   /** to slot n — `replace` only when the file was dropped on that filled tile */
@@ -346,7 +339,7 @@ export function placeFiles(
   return { places, toast: { title: SLOT_COPY.placed(a, places.length - a), details, detail: details.join(" ") } };
 }
 
-// ── an extra's Put in a slot (CHANGES §3) ──
+// ── an extra's Put in a slot ──
 
 /** the slot whose name an extra's label starts with ("Left profile 2" → 2; the longest name wins; the name must end at a
  *  word's end — "Left profiles" is none), else null */
@@ -379,14 +372,14 @@ export function putInSlotGrid(sa: SlotAssets, label: string | null | undefined):
   });
 }
 
-// ── the lightbox (CHANGES §7) ──
+// ── the lightbox ──
 
 /** ← →: her filled slots in number order, then her extras in their row order (the strip shows them all) */
 export const lightboxOrder = (sa: SlotAssets): CharacterAsset[] => [...filledSlots(sa).map((n) => sa.bySlot[n] as CharacterAsset), ...sa.extras];
 
-/** INT1 (CHANGES §8 "The ambient background stays. On a character with no pictures it is off"): the picture the ambient blurs
- *  behind her page and the list — her avatar (characterAvatar: slot 01's original, else her thumbnail), else her first picture
- *  on the page (lightboxOrder: a slot by number, then an extra; the original); null = no picture: the ambient off */
+/** the picture the ambient blurs behind her page and the list — her avatar (characterAvatar: slot 01's original, else
+ *  her thumbnail), else her first picture on the page (lightboxOrder: a slot by number, then an extra; the original);
+ *  null = no picture: the ambient off */
 export const ambientPicture = (c: Pick<CharacterWithAssets, "assets" | "avatar_url">): string | null =>
   characterAvatar(c) ?? lightboxOrder(slotAssets(c))[0]?.url ?? null;
 
@@ -399,7 +392,7 @@ export function addedOn(iso: string | null | undefined, now: number = Date.now()
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() !== new Date(now).getFullYear() ? ` ${d.getFullYear()}` : ""}`;
 }
 
-// ── her turn (CHANGES §6) ──
+// ── her turn ──
 
 /** the frames of a turn (6° apart) */
 export const TURN_FRAMES = 60;
@@ -433,13 +426,13 @@ export function floorDot(frame: number, frames: number = TURN_FRAMES): { x: numb
   return { x: r(50 + 50 * Math.sin(th)), y, back: y < 50 };
 }
 
-// ── templates (CHANGES §12; TP1: the three) ──
+// ── templates ──
 
-/** TP1: a template picture's width / height, read from its stored file's name. The kit's pictures go up as
+/** a template picture's width / height, read from its stored file's name. The kit's pictures go up as
  *  "…/templates/kit-2026-11-13-<key>-<W>x<H>-<8 hex>.png" (scripts/references/import-kit.mts), so
  *  "kit-2026-11-13-bodies-2400x2070-0a1b2c3d.png" → 2400 / 2070. A name (or a URL: its last part, no query, no hash) that
- *  does not end "-<W>x<H>-<8 hex>.<ext>" — the sheets of before, "set-2026-11-10-face-0a1b2c3d.jpg" — or a zero size → null
- *  (the template's own `ar` stands). */
+ *  does not end "-<W>x<H>-<8 hex>.<ext>" (older sheets, "set-2026-11-10-face-0a1b2c3d.jpg") or a zero size → null (the
+ *  template's own `ar` stands). */
 export function templateRatioOf(nameOrUrl: string): number | null {
   const name = nameOrUrl.split("#")[0].split("?")[0].split("/").pop() ?? "";
   const m = /-(\d{1,5})x(\d{1,5})-[0-9a-f]{8}\.[a-z0-9]{2,5}$/i.exec(name);
@@ -462,14 +455,14 @@ export type TemplateView = {
   /** made and nothing missing: the picture and its Download */
   ready: boolean;
   url: string | null;
-  /** TP1: the picture's width / height — from its file's name (templateRatioOf), else the template's own (SLOT_TEMPLATES) */
+  /** the picture's width / height — from its file's name (templateRatioOf), else the template's own (SLOT_TEMPLATES) */
   ar: number;
   title: string;
   aria: string;
   downloadAria: string;
 };
-/** The templates (three since TP1) in the order drawn, each with what it is still missing for her and its picture's ratio.
- *  Only SLOT_TEMPLATES' keys are read from `urls`: any other key there (the eight of before) is ignored. */
+/** The templates in the order drawn, each with what it is still missing for her and its picture's ratio. Only
+ *  SLOT_TEMPLATES' keys are read from `urls`: any other key there is ignored. */
 export function templateViews(sa: SlotAssets, urls: Readonly<Record<string, string>> = {}): TemplateView[] {
   return SLOT_TEMPLATES.map((t) => {
     const all = t.slots.length === SLOT_COUNT;
@@ -491,5 +484,5 @@ export function templateViews(sa: SlotAssets, urls: Readonly<Record<string, stri
     };
   });
 }
-/** a character's templates (her slots + characters.templates; three since TP1) */
+/** a character's templates (her slots + characters.templates) */
 export const templatesFor = (c: Pick<CharacterWithAssets, "assets">): TemplateView[] => templateViews(slotAssets(c), templatesOf(c));

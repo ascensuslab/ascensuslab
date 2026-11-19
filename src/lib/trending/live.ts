@@ -1,16 +1,14 @@
-// Trending — the live doorbell, server side (RT1, 2026-10-31; docs/TRENDING.md "Live (RT1)"). SERVER-ONLY: it takes the
-// service-role client (the webhook route's, the walk's). Kept free of next/* and "server-only" so the Trigger.dev
-// worker's bundle (reconcile.ts) can import it too.
-// ringTrendingLive(admin, event) sends ONE Broadcast message on the public topic `trending:live` (event `changed`,
-// payload { event, at }) over HTTP — realtime-js 2.110's httpSend → POST /realtime/v1/api/broadcast — never a socket.
-// A 3 s timeout; it never throws: a failure is one log line ("trending live: ring failed (<why>)") and `false`. The
-// open Trending pages then re-read through their own routes (useTrending.ts); a page that missed the ring catches up on
-// its 3-minute / focus poll, so a lost ring costs a delay, never data.
+// Trending — the live doorbell, server side (docs/TRENDING.md "Live"). SERVER-ONLY (the service-role client), but free
+// of next/* and "server-only" so the Trigger.dev worker's bundle can import it too.
+// ringTrendingLive(admin, event) sends ONE Broadcast on the public topic `trending:live` over HTTP (realtime-js httpSend →
+// POST /realtime/v1/api/broadcast) — never a socket. 3 s timeout; never throws (a failure = one log line and `false`). The
+// open pages re-read through their own routes; a page that missed the ring catches up on its 3-minute / focus poll, so a
+// lost ring costs a delay, never data.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { TRENDING_LIVE_EVENT, TRENDING_LIVE_TOPIC, type TrendingLiveEvent, type TrendingLivePayload } from "@/lib/trending/liveTopic";
 
-/** the most a ring may take (Fable's probe, 2026-10-31: 312 ms) */
+/** the most a ring may take (measured ≈ 300 ms) */
 export const RING_TIMEOUT_MS = 3_000;
 
 const why = (e: unknown): string => {

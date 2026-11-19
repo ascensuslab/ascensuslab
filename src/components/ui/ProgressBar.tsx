@@ -1,9 +1,6 @@
-// The live progress bar (slice PG1, 2026-10-19) — Hairline's own element: 2 px, `--m-ink` filling `--m-edge`; on media
-// (a blurred card, a tile) white filling white at .3 (the designer's on-media bar, as the clip's "uses 0:00–0:14" bar).
-// It fills by a REAL number only (src/lib/progressView.ts: the Qwen worker's percent, the carousel's slides made of
-// planned): pct null and no sweep → nothing at all (Wan, Seedance — never a bar that pretends). `sweep` = work under way
-// without a number yet (the prompt being written): the fast shimmer. Width transitions 300 ms. Styles: hairline.css "PG1".
-// Pure markup from its props; scripts/progress-golden.mts renders it.
+// The live progress bar: 2 px, `--m-ink` filling `--m-edge`; on media, white filling white at .3. It fills by a REAL
+// number only (src/lib/progressView.ts): pct null and no sweep → nothing at all (never a bar that pretends). `sweep` =
+// work under way without a number yet: the fast shimmer. Styles: hairline.css "PG1". Pure markup from its props.
 
 import type { ReactNode } from "react";
 

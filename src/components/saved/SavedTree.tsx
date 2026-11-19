@@ -1,16 +1,10 @@
 "use client";
 
-// The Saved tab's folder pane (slice SV1, 2026-10-19; BRIEF §2 — the Library window's tree look, library.css .lib-tree /
-// .lib-frow): 260 wide, a hairline on the right. `All saved` at the top (the count of distinct reels); a row per folder —
-// 18 px a level, the disclosure chevron when it has subfolders, the folder glyph, the name, the count (its subtree's
-// reels), the ⋯ menu (Rename · New subfolder · Move to… · Delete); the selected row --m-sel, 600. `+ New folder` at the
-// bottom (a top-level folder; New subfolder nests). Rename and a new folder are an inline field (Enter keeps, Esc drops).
-// Delete asks first in the menu ("Delete “walking reels”? Its 6 saved reels leave Saved — the reels stay on Trending.").
-// A row takes a dropped reel (desktop drag from the grid — the page moves it there).
-// AR5 (2026-10-24): `Trash` last (a hairline above it; the trash glyph, the count — outputs moved out of the Feed): no
-// chevron, no ⋯ menu, no drop — it is never renamed, moved, nested or deleted; a click opens Saved › Trash.
-// SO1 (2026-10-28): the counts take the saved outputs too (All saved = reels + outputs; a folder = its distinct targets);
-// Delete's words name both kinds when it holds outputs.
+// The Saved tab's folder pane (library.css .lib-tree look): `All saved` at the top, a row per folder (chevron, glyph, name,
+// count of its subtree's saves, the ⋯ menu: Rename · New subfolder · Move to… · Delete), `+ New folder` at the bottom.
+// Rename and a new folder are an inline field (Enter keeps, Esc drops). Delete asks first and names what leaves Saved
+// (the reels stay on Trending). A row takes a dropped reel (desktop drag). `Trash` last: no chevron, no menu, no drop —
+// never renamed, moved, nested or deleted; a click opens Saved › Trash.
 
 import { useRef, useState, type ReactNode } from "react";
 import AnchoredPop from "@/components/workflows/editor/AnchoredPop";
@@ -27,9 +21,9 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
   tree: readonly SavedFolderNode[];
   reels: number;
   selected: string | null;
-  /** AR5: the Trash row's count (absent = no Trash row) */
+  /** the Trash row's count (absent = no Trash row) */
   trash?: { count: number } | null;
-  /** AR5: Saved › Trash is open */
+  /** Saved › Trash is open */
   trashOn?: boolean;
   onTrash?: () => void;
   open: ReadonlySet<string>;
@@ -85,7 +79,7 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
                 on={selected === r.id}
                 over={over === r.id}
                 onToggle={() => onToggle(r.id)}
-                onSelect={() => (onSelect(r.id), r.kids && !open.has(r.id) && onToggle(r.id))} // 2026-10-26 (Daniel: "when i click on the folder it doesnt expand"): a click opens a closed folder too; the chevron alone closes
+                onSelect={() => (onSelect(r.id), r.kids && !open.has(r.id) && onToggle(r.id))} // a click opens a closed folder too; the chevron alone closes
                 onDragOver={
                   onDrop
                     ? (e) => {

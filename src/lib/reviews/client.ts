@@ -1,7 +1,7 @@
-// Reviews — the BROWSER side (Hairline A1, 2026-10-12): the routes' fetches, the list and one review as hooks that follow
-// the rows over Realtime (phase-au put `reviews` in the publication: a new review from the agent, a plan turning done
-// after its run, the app's Results review — /reviews updates without a reload), and the strip's count of reviews
-// waiting for the user. Marks are optimistic: the move is drawn at once, the PATCH follows, the newest answer wins.
+// Reviews — the BROWSER side: the routes' fetches, the list and one review as hooks that follow the rows over Realtime
+// (`reviews` is in the publication: a new review from the agent, a plan turning done after its run, the app's Results
+// review — /reviews updates without a reload), and the strip's count of reviews waiting for the user. Marks are
+// optimistic: the move is drawn at once, the PATCH follows, the newest answer wins.
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -35,8 +35,8 @@ export const patchReview = (id: string, patch: DecisionsPatch) =>
 export const sendReview = (id: string) => call<ReviewAnswer>(`/api/reviews/${encodeURIComponent(id)}/send`, { method: "POST", body: "{}" });
 export const queueReview = (id: string) => call<ReviewAnswer>(`/api/reviews/${encodeURIComponent(id)}/queue`, { method: "POST", body: "{}" });
 
-/** one channel on the user's reviews rows; `onChange` fires (debounced) on any insert / update / delete. TM1: the
- *  ACCOUNT's rows (accountIdOf — a member's reviews are the owner's account's) */
+/** one channel on the user's reviews rows; `onChange` fires (debounced) on any insert / update / delete. The ACCOUNT's
+ *  rows (accountIdOf — a member's reviews are the owner's account's) */
 function useReviewsChannel(onChange: () => void): void {
   const ref = useRef(onChange);
   useEffect(() => {
@@ -223,8 +223,8 @@ const waitingStore = (() => {
   };
 })();
 
-/** The strip's reviews-waiting count (History's tab since R2, desktop + the phone's tab bar): reviews waiting for the user. One head count under
- *  RLS on mount and after any change on the user's reviews. */
+/** The strip's reviews-waiting count (History's tab, desktop + the phone's tab bar): reviews waiting for the user. One
+ *  head count under RLS on mount and after any change on the user's reviews. */
 export function useReviewsWaiting(): number {
   const n = useSyncExternalStore(waitingStore.subscribe, waitingStore.get, () => 0);
   const count = useCallback(() => {

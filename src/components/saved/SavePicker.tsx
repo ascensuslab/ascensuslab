@@ -1,21 +1,12 @@
 "use client";
 
-// Save to… / Move to… — the folder picker (slice SV1, 2026-10-19; BRIEF §3; the H2 picker's style — a compact popover on
-// the popup glass, portalled to <body>; the phone: a tall sheet with the same parts). Nothing is spent: no price anywhere.
-//   head      "Save to" / "Move to" + the count of reels when more than one
-//   search    "Find a folder" — filters the tree (a match shows with its ancestors)
-//   the tree  disclosure chevrons, the counts; a click highlights a row; a folder already holding every reel shows a check
-//             and "Already here" (it can't be picked for a save / a move)
-//   New folder…  inline: a name field, nested under the highlighted folder (top level when none / at the depth cap);
-//             Enter creates it and highlights it
-//   foot      the refusal's words (when the server says no) · Cancel · Save / Move here (primary)
+// Save to… / Move to… — the folder picker: a compact popover portalled to <body> (the phone: a tall sheet). Nothing is
+// spent. Parts: head (+ the count) · "Find a folder" search (a match shows with its ancestors) · the tree (a folder
+// already holding every item shows "Already here" and can't be picked) · New folder… inline (nested under the highlighted
+// folder, top level at the depth cap) · foot (the server's refusal · Cancel · Save / Move here).
 // Modes: "save" (ids + the For character) · "move" (ids from a folder) · "folder" (a folder moved: + Top level; it and
-// its subfolders can't take it).
-// SO1 (2026-10-28): a save / a move may carry `outputs` — the user's own generation rows (the Feed's and Made with's
-// lightbox, the Feed's set bar, the Saved tab's outputs); "Already here" counts both kinds; the head counts each kind.
-// PI1 (2026-10-28 — opus5-changes/2026-10-28-saved-pictures/BRIEF.md §C): a save from a post's slide (`slide`) carries a
-// two-way switch at its head — This picture (default) · Whole post (the Type filter's seg look; the phone: a row at the
-// sheet's top); the ids follow it (`<id>#<n>` — the picture's own pointer — or `<id>`), "Already here" too.
+// its subfolders can't take it). A save / move may carry `outputs` (the user's own generation rows). A save from a post's
+// slide gets a This picture · Whole post switch; the ids follow it (`<id>#<n>` or `<id>`).
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -25,9 +16,9 @@ import { SAVED_COPY, findNode, pictureRef, type SavedFolderNode } from "@/lib/sa
 import { canNest, pickerRowsOf } from "@/components/saved/savedView";
 import { createSavedFolder, moveSavedFolder, moveSavedItems, readHolding, saveOutputsToFolder, saveToFolder, useSavedTree } from "@/components/saved/useSaved";
 
-/** move: the reels grouped by the folder each leaves (a view with subfolders, or All saved, holds several); SO1:
- *  `outputs` = the user's own generation rows (beside or instead of `ids`); PI1: `slide` = a save from a post's slide (the
- *  post's id + the picture's 0-based index) — the switch decides the ids (`ids` is then ignored) */
+/** move: the reels grouped by the folder each leaves; `outputs` = the user's own generation rows (beside or instead of
+*  `ids`); `slide` = a save from a post's slide (post id + 0-based picture index) — the switch decides the ids (`ids` is
+*  then ignored) */
 export type PickerMode =
   | { kind: "save"; ids: string[]; characterId: string | null; outputs?: string[]; slide?: { post: string; index: number } }
   | { kind: "move"; groups: { from: string; ids: string[]; outputs?: string[] }[] }
@@ -76,13 +67,13 @@ export const Glyph = {
       <circle cx="18.5" cy="12" r="1.7" />
     </svg>
   ),
-  /** AR5: the Trash (the tree's row, the Feed's Move to Trash) */
+  /** the Trash (the tree's row, the Feed's Move to Trash) */
   trash: (s = 15) => (
     <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="ic">
       <path d="M4.5 7h15 M9.5 7V4.5h5V7 M6.5 7l1 12.5h9l1-12.5 M10 10.5v6 M14 10.5v6" />
     </svg>
   ),
-  /** AR5: Restore (the arrow back) */
+  /** Restore (the arrow back) */
   restore: (s = 14) => (
     <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M4.5 9.5h10a5 5 0 0 1 0 10H9 M8 5.5l-3.5 4 3.5 4" />
@@ -99,7 +90,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
   onDone: (d: PickerDone) => void;
 }) {
   const t = useSavedTree();
-  // PI1: This picture (the default) · Whole post
+  // This picture (the default) · Whole post
   const [whole, setWhole] = useState(false);
   const slide = mode.kind === "save" ? (mode.slide ?? null) : null;
   const ids = mode.kind === "folder" ? [] : mode.kind === "move" ? [...new Set(mode.groups.flatMap((g) => g.ids))] : slide ? [whole ? slide.post : pictureRef(slide.post, slide.index)] : mode.ids;
@@ -109,7 +100,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [sel, setSel] = useState<string | null>(null);
-  // the holding read for the ids it was asked for (PI1: the switch changes them — a stale read never shows)
+  // the holding read for the ids it was asked for (the switch changes them — a stale read never shows)
   const [held, setHeld] = useState<{ key: string; h: Record<string, number> }>({ key: "", h: {} });
   const holding = held.key === idsKey ? held.h : {};
   const [naming, setNaming] = useState<string | null>(null);
@@ -181,7 +172,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
     setError(null);
     try {
       if (mode.kind === "save") {
-        // the reels with the For character; SO1: the outputs with their own
+        // the reels with the For character; the outputs with their own
         const a = ids.length ? await saveToFolder(sel!, ids, mode.characterId) : null;
         const b = outs.length ? await saveOutputsToFolder(sel!, outs) : null;
         const folder = (a ?? b)?.folder ?? { id: sel!, path: selRow?.path ?? "" };
@@ -208,7 +199,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
 
   const title = mode.kind === "save" ? SAVED_COPY.pickerTitle : SAVED_COPY.pickerMoveTitle;
   const verb = mode.kind === "save" ? SAVED_COPY.save : SAVED_COPY.moveHere;
-  // PI1: the switch on a post's slide (the Type filter's seg)
+  // the switch on a post's slide (the Type filter's seg)
   const sw = slide && (
     <Seg
       phone={phone}

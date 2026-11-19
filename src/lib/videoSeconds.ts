@@ -1,12 +1,9 @@
-// A video's length in seconds, read by ffmpeg from its URL — SERVER ONLY. Moved here unchanged from the old app-model
-// helpers (AN1, 2026-10-29: the outfit pick and the wardrobe describe went, this one function stayed): a Copy-sheet run
-// (src/lib/trending/copyRun.ts) and the Studio's Prepare (src/lib/studio/prepare.ts) read a reel's length when the feed and
-// the copy carry none.
+// A video's length in seconds, read by ffmpeg from its URL — SERVER ONLY. A Copy-sheet run (src/lib/trending/copyRun.ts)
+// and the Studio's Prepare (src/lib/studio/prepare.ts) read a reel's length when the feed and the copy carry none.
 //   - ffmpeg reads the video BY URL with range requests (a 500 MB clip is never downloaded); the demuxer is forced from the
-//     extension (never auto-probed — a playlist format would fetch other URLs) and only http(s) is allowed (posterServer's
-//     and trimServer's rule). No output file: `-i <url>` alone prints the Duration line on stderr and exits.
-// Vercel: every route that calls it needs the ffmpeg binary in next.config's outputFileTracingIncludes
-// (/api/trending/copy-run and /api/studio have it).
+//     extension (never auto-probed — a playlist format would fetch other URLs) and only http(s) is allowed. No output
+//     file: `-i <url>` alone prints the Duration line on stderr and exits.
+// Vercel: every route that calls it needs the ffmpeg binary in next.config's outputFileTracingIncludes.
 import { spawn } from "node:child_process";
 import ffmpegPath from "ffmpeg-static";
 

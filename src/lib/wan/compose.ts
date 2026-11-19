@@ -1,13 +1,12 @@
-// Wan 3.0 character replacement — THE composer: fill.py ported function for function (handoff §4;
-// camelCase names, same behaviour). One job in → the upload order + the English prompt out.
-// Pure and isomorphic: the Studio's live preview and /api/video's real submit run this same code,
-// so the prompt the user skims IS the prompt that ships (rule 15) — unless the user edits it by
-// hand (wanStart.ts's promptOverride, 2026-09-25d). `npm run wan:golden` proves it still
-// reproduces the six golden prompts of the Python byte for byte, plus the repo's own cases (07-props).
-// Labelled references (props, 2026-09-25d) are the repo's addition: uploaded after the background,
-// one PROP line each in the References, one sentence in the Constraints.
-// No LLM here: Gemini (analyze.ts) only fills slots — targets, body sizes, keep, notes, changes,
-// description — through mergeAnalysis(); every word of the prompt comes from the templates.
+// Wan 3.0 character replacement — THE composer: fill.py ported function for function (handoff §4; camelCase names,
+// same behaviour). One job in → the upload order + the English prompt out.
+// Pure and isomorphic: the Studio's live preview and the real submit run this same code, so the prompt the user skims IS
+// the prompt that ships — unless the user edits it by hand (wanStart.ts's promptOverride). `npm run wan:golden` proves
+// it still reproduces the golden prompts of the Python byte for byte, plus the repo's own cases (07-props).
+// Labelled references (props) are the repo's addition: uploaded after the background, one PROP line each in the
+// References, one sentence in the Constraints.
+// No LLM here: the analysis (analyze.ts) only fills slots — targets, body sizes, keep, notes, changes, description —
+// through mergeAnalysis(); every word of the prompt comes from the templates.
 
 import { BODY_WORDS, type WanBodyWord } from "./bodyWords";
 import { SECTIONS, render, sections, tidy, type WanSection } from "./render";
@@ -264,8 +263,7 @@ export function compose(job: WanJob): ComposeResult {
   return { uploads: order, prompt: tidy(render(JOB, values)) + "\n" };
 }
 
-// ── a hand-edited prompt (2026-09-25d; loosened 2026-09-26, Daniel: "if i decide to edit the
-// prompt completely i will edit it") ─────────────────────────────────────────
+// ── a hand-edited prompt ──
 export type PromptOverrideCheck = { ok: true; prompt: string } | { ok: false; error: string };
 
 /** A hand-edited prompt → the text that ships (trimmed), or what to fix. Only two rules: not

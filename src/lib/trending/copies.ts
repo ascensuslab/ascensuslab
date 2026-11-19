@@ -1,14 +1,9 @@
-// Trending's copies (slice H2, 2026-10-14 — docs/TRENDING_HUB_PLAN.md "The contract", Fable's call 5; the table:
-// supabase/phase-ba-trending-hub.sql `trending_copies`). SERVER-ONLY.
-//   withCopies(userId, items)  the `copies` field on every trending item answer (GET /api/trending, a profile's reels /
-//                              posts): the user's rows for the page's items, newest first. A read that fails (the table
-//                              not there yet) leaves the field off — the page never breaks on it.
-//   settleTrendingCopy(…)      a child run reached a terminal state (runner.ts, where a run's status is written): the
-//                              copy row flips — done + the Done mark for its character through the MCP's own writer
-//                              (markDone: source_marks + the agency mirror on models_done), failed on a failure or a
-//                              cancel. Guarded by "is there a trending_copies row for this run" — one query, and only
-//                              for runs whose params carry the copy note (a child inherits its batch's params), so every
-//                              other run (and every golden's fake database) never reaches the table. Never throws.
+// Trending's copies (the `trending_copies` table). SERVER-ONLY.
+//   withCopies(userId, items)  the `copies` field on every trending item answer: the user's rows for the page's items,
+//                              newest first. A failed read leaves the field off — the page never breaks on it.
+//   settleTrendingCopy(…)      a child run reached a terminal state (runner.ts): the copy row flips done / failed.
+//                              Only runs whose params carry the copy note reach the table (a child inherits its
+//                              batch's params), so every other run never queries it. Never throws.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { COPY_RUN_NOTE, copiesByItem, settledStatusOf } from "@/components/trending/copy/copyModel";
@@ -54,8 +49,8 @@ export async function settleTrendingCopy(admin: SupabaseClient, run: RunLike, st
       .select("item_id, character_id, user_id");
     if (error) throw new Error(error.message);
     const rows = (data ?? []) as { item_id: string; character_id: string; user_id: string }[];
-    // Daniel, 2026-10-14 evening: the Done mark is set BY HAND only, per character — a settled copy never writes one
-    // (the row's `done` shows as `copied · run a41c` in Details; the tile's Done comes from the marks alone).
+    // the Done mark is set BY HAND only, per character — a settled copy never writes one (the row's `done` shows as
+    // `copied · run a41c` in Details; the tile's Done comes from the marks alone)
     void rows;
   } catch (e) {
     console.error(`trending copy ${run.id}: not settled: ${e instanceof Error ? e.message : String(e)}`);

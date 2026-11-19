@@ -1,19 +1,10 @@
 "use client";
 
-// Saved › Trash (slice AR5, 2026-10-24 — opus5-changes/2026-10-24-adam-review/BRIEFS.md "AR5"; docs/SAVED.md "Trash
-// (AR5)"). Daniel: "nobody can really delete — you can just move it from the feed to the saved". The outputs the Feed's
-// `Move {n} to Trash` took out, as the Feed's own media tiles (FeedGrid — the output's still, a video plays on hover),
-// newest made first. ONE verb: `Restore {n}` (the rows go back into the Feed, their pointers leave the folder). No empty,
-// no delete, no move — nothing else. The view is always in Select mode (there is nothing else to do with a tile): a click
-// picks its row (a swap ×4 comes back whole); the set bar sits where Saved's does (header row 1, desktop) — `{n}
-// selected` · `Select all {n}` · `Clear` · the black `Restore {n}`; the phone: the summary line atop the grid and the
-// bottom action bar (Clear · Restore {n}), the tab bar hidden. Before phase-bk: "The Trash migration is not applied yet —
-// nothing is in Trash." The page (SavedPage) places the parts this hook answers.
-// SP1 (2026-10-25): a mouse press that moves past 8 px paints (FeedGrid / useHold usePaint) — the first output takes the
-// opposite of its state, every output entered the same (its row in / out). Always selecting: an empty set stays here
-// (`0 selected` → the hint), nothing to leave.
-// DL1 (2026-10-27 — docs/HAIRLINE_2026-10.md §12): `Download {n}` beside Restore (desktop; the phone: the icon) — a
-// trashed row still has its files: the set's rows as a zip of the originals (useDownloadSet; one file directly).
+// Saved › Trash (docs/SAVED.md "Trash"): the outputs the Feed's `Move {n} to Trash` took out, as the Feed's media tiles,
+// newest made first. ONE verb, `Restore {n}` (the rows go back into the Feed, their pointers leave the folder), plus
+// `Download {n}` (a trashed row still has its files). No empty, no delete — nothing is ever deleted. The view is always in
+// Select mode: a click picks its row; a press that moves past 8 px paints (usePaint). The page (SavedPage) places the
+// parts this hook answers.
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import FeedGrid from "@/components/feed/FeedGrid";
@@ -95,7 +86,7 @@ export function useTrashView({ on, phone, shape }: { on: boolean; phone: boolean
     const it = items.find((x) => x.key === key);
     if (it) setSel((s) => toggleRow(s, it, restorableItem));
   };
-  // SP1: a paint over an output — its row in or out
+  // a paint over an output — its row in or out
   const onPaint = (key: string, value: boolean) => {
     const it = items.find((x) => x.key === key);
     if (it) setSel((s) => setRow(s, it, value, restorableItem));

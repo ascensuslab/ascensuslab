@@ -1,7 +1,6 @@
 "use client";
 
-// The provider keys' plumbing of the app shell (moved here from rail/AccountPopover.tsx in slice U0, 2026-10-12; PK1,
-// 2026-10-30 — docs/PROVIDER_KEYS.md: every provider, Atlas Cloud · OpenRouter · RunPod).
+// The provider keys' plumbing of the app shell (docs/PROVIDER_KEYS.md: Atlas Cloud · OpenRouter · RunPod).
 // - <KeyMetaProvider> holds every provider's key state for the whole app shell and shares it through useKeyMeta(). An
 //   account holds several named keys per provider, one active each: `states` = { atlas, openrouter, runpod } (KeyState
 //   each); `meta` = the Atlas one — { active, keys, deleted, set, last4 }, `set` / `last4` derived from `active` — for
@@ -10,8 +9,8 @@
 //   GET /api/account/keys on window focus so a key added / switched in another tab is seen.
 // - openProviderKeyDialog(provider, { add, activate }) is a tiny event bus: anything — a blocked run whose reason is a
 //   missing key, the account menu's key row, Settings › Keys' "+ Add key" — can open that provider's key dialog, which the
-//   provider always has mounted. openAtlasKeyDialog / openAddAtlasKeyDialog are its Atlas calls under the old names. A
-//   change there updates the shared states and fires the "rs-atlas-key" window event with the new Atlas KeyState (and
+//   provider always has mounted. openAtlasKeyDialog / openAddAtlasKeyDialog are its Atlas shortcuts. A change there
+//   updates the shared states and fires the "rs-atlas-key" window event with the new Atlas KeyState (and
 //   "rs-provider-keys" with all of them).
 // - initialOf(): the account's initial (the strip's button, the menu's avatar).
 
@@ -56,8 +55,8 @@ export function openAtlasKeyDialog() {
   openProviderKeyDialog("atlas", { add: false, activate: true });
 }
 
-/** Open the Atlas dialog straight on the add form, the new key NOT made active by default (Settings › Keys "+ Add key",
- *  2026-09-26: the list's toggle is where switching happens). */
+/** Open the Atlas dialog straight on the add form, the new key NOT made active by default (Settings › Keys "+ Add key":
+ *  the list's toggle is where switching happens). */
 export function openAddAtlasKeyDialog() {
   openProviderKeyDialog("atlas", { add: true, activate: false });
 }
@@ -139,7 +138,7 @@ export function KeyMetaProvider({ initial, children }: {
       return;
     }
     // the legacy {set, last4}: only "no key" is reported this way (a submit's 428) — nothing is active as far as the
-    // server knows; the lists themselves are re-read (2026-09-26)
+    // server knows; the lists themselves are re-read
     setStatesState((prev) => {
       const s = prev ?? NO_PROVIDER_KEYS;
       if (m.set) return s;
@@ -150,8 +149,7 @@ export function KeyMetaProvider({ initial, children }: {
   }, [refresh]);
 
   useEffect(() => {
-    // no mount fetch (the server answered already) — a focus re-read catches a key added or
-    // switched in another tab (what the per-page fetchers used to be for; 2026-09-26)
+    // no mount fetch (the server answered already) — a focus re-read catches a key added or switched in another tab
     const onFocus = () => refresh();
     const onOpen = (e: Event) => {
       const d = (e as CustomEvent<Partial<OpenDetail> | undefined>).detail;
@@ -193,7 +191,7 @@ function ProviderKeyDialog({ meta, mode, onChange, onClose }: {
   return (
     <div className="rs-modal-ov" onMouseDown={onClose}>
       <div
-        className="rs-dialog hl-keydlg" /* the popup glass (U0: look only, hairline.css) */
+        className="rs-dialog hl-keydlg" /* the popup glass (look only, hairline.css) */
         role="dialog"
         aria-label={mode.provider === "atlas" ? "API key" : `${PROVIDERS[mode.provider].name} key`}
         data-provider={mode.provider}

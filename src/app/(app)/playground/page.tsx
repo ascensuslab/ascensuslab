@@ -1,14 +1,12 @@
-// The Playground — the models catalogue /playground (slice U4, 2026-10-12 — Hairline README §4; the page is
-// src/components/playground/Catalog.tsx, its sheet playground.css loaded here — the pure goldens import the components,
-// which load no CSS). Shell + auth live in (app)/layout.tsx.
+// The Playground — the models catalogue /playground (the page is src/components/playground/Catalog.tsx, its sheet
+// playground.css loaded here — the pure goldens import the components, which load no CSS). Shell + auth live in
+// (app)/layout.tsx.
 // /playground?run=<generation id> (History's Reuse on a model run — modelsView.runHref): the run's model is read under
 // the user's own rows (RLS) and the address becomes /playground/<model>?run=<id>, where the form is filled from it. A
-// run that is not the user's, not a model run, or of a model the catalog no longer holds → the catalogue. PV1 (2026-10-30):
-// not a generation → a Playground workflow run of the user's (workflow_runs, params.source "playground" — the one-step run
+// run that is not the user's, not a model run, or of a model the catalog no longer holds → the catalogue. Not a
+// generation → a Playground workflow run of the user's (workflow_runs, params.source "playground" — the one-step run
 // the Run button makes) → its model's page with ?run=<run id>: /playground/<model> (Atlas Cloud), /playground/llm/<model>
 // (OpenRouter).
-// (AR4's two app prices read here went with PV1: the GPU worker's and the chat models' prices come with their rows —
-// src/lib/models/unified.ts.)
 
 import { redirect } from "next/navigation";
 import "@/components/playground/playground.css";
@@ -19,7 +17,7 @@ import { isRunId } from "@/components/playground/modelPageView";
 import { llmHref, modelHref } from "@/components/playground/catalogView";
 import { getLlmModel } from "@/lib/workflows/llmCatalog";
 
-/** PV1: a Playground workflow run of the user's (RLS) → its model's page with ?run=; null = none of those */
+/** a Playground workflow run of the user's (RLS) → its model's page with ?run=; null = none of those */
 async function playgroundRunHref(supabase: Awaited<ReturnType<typeof createClient>>, run: string): Promise<string | null> {
   const { data } = await supabase.from("workflow_runs").select("params").eq("id", run).maybeSingle();
   const p = (data as { params?: { source?: unknown; model?: unknown; provider?: unknown } | null } | null)?.params;

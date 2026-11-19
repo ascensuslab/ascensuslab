@@ -1,14 +1,11 @@
 "use client";
 
-// The Feed's data (Hairline U8, 2026-10-13 — HAIRLINE_PLAN D10): the live jobs feed (useJobsFeed: the snapshot,
-// Realtime, the swap poll, the backfills) and the user's characters (the tiles' names and faces). Until U8 the Feed
-// mounted the Studio's whole store for these two (useStudioState, with every bar's form); the Studio is retired, so
-// the Feed reads them itself. Nothing here generates.
-// FQ1 (2026-10-25): + the open runs (useQueuedRuns — the queued cards: a run with no row yet). A run that ends (done)
-// or made its row (`linked`) while no row of it is among the rows → the rows read again (useJobsFeed refresh, ≤ once per
-// FALLBACK_MS): a missed Realtime INSERT never leaves a gap where its card was. `onRunEnded` gets every run the page knew
-// while open, with whether a row of it is here (the Feed's failed toast reads both).
-// MP1 (2026-10-27): + useJobsFeed's older pages (loadOlder / olderOf — the Feed's sentinel reads them).
+// The Feed's data: the live jobs feed (useJobsFeed: the snapshot, Realtime, the swap poll, the backfills, the older
+// pages — loadOlder / olderOf) and the user's characters (the tiles' names and faces). Nothing here generates.
+// The open runs (useQueuedRuns — the queued cards: a run with no row yet): a run that ends (done) or made its row
+// (`linked`) while no row of it is among the rows → the rows read again (useJobsFeed refresh, ≤ once per FALLBACK_MS),
+// so a missed Realtime INSERT never leaves a gap where its card was. `onRunEnded` gets every run the page knew while
+// open, with whether a row of it is here (the Feed's failed toast reads both).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
@@ -21,7 +18,7 @@ import type { OlderKind, OlderState, OlderTarget } from "@/components/feed/older
 
 const hasRowOf = (jobs: readonly Job[], runId: string): boolean => jobs.some((j) => feedRunOf(j)?.runId === runId);
 
-/** `trashReady` (AR5): phase-bk is applied — the reads leave the rows in Trash out (the page asks the server) */
+/** `trashReady`: the reads leave the rows in Trash out (the page asks the server) */
 export function useFeedJobs(
   trashReady = false,
   onRunEnded?: (e: EndedRun, hasRow: boolean) => void,
@@ -34,7 +31,7 @@ export function useFeedJobs(
   olderOf: (kind?: OlderKind, characterId?: string) => OlderState;
 } {
   const { jobs, hydrateFilter, dropRows, refresh, loadOlder, olderOf } = useJobsFeed(trashReady);
-  // every kind the Feed shows (the Studio asked for the same four): videos, swap images, upscales, carousel slides
+  // every kind the Feed shows: videos, swap images, upscales, carousel slides
   useEffect(() => {
     hydrateFilter("video");
     hydrateFilter("swap");
@@ -60,7 +57,7 @@ export function useFeedJobs(
     };
   }, []);
 
-  // FQ1: the open runs (see the header)
+  // the open runs (see the header)
   const jobsRef = useRef(jobs);
   useEffect(() => {
     jobsRef.current = jobs;
@@ -86,6 +83,6 @@ export function useFeedJobs(
     if (missing) refreshSoon();
   }, [missing, refreshSoon]);
 
-  // AR5: rows moved to Trash leave the Feed at once (useJobsFeed dropRows)
+  // rows moved to Trash leave the Feed at once (useJobsFeed dropRows)
   return { jobs, characters, dropRows, queued, loadOlder, olderOf };
 }

@@ -1,44 +1,26 @@
 "use client";
 
-// The Playground's models catalogue /playground (slice U4, 2026-10-12 — Hairline README §4 "Playground — models
-// catalogue", ModelCatalog.dc.html inside Playground.dc.html; shot 28. Phone: the phone package CHANGES §5 "Models",
-// P-Models.dc.html; shot 35). Browse every model by what it does (input → output) and open one to try it.
-// Desktop: the Filters rail (220 px glass, rows 32 px: the 15 px box, the type icon, the label, the count — Input Text ·
-// Image · Video · Audio; Output Image · Video · Audio; "Used in my workflows"; "Clear"), the title row (56 px: "Models" +
-// "413 models · showing N"; the grid / list toggle and − / + float in the corner since VT3), the grid (square tiles,
+// The Playground's models catalogue /playground. Browse every model by what it does (input → output) and open one to
+// try it. ONE catalogue over every provider (GET /api/models?providers=all — media models, chat models, the GPU worker).
+// Desktop: the Filters rail (220 px glass: Input Text · Image · Video · Audio; Output Image · Video · Audio · Text;
+// "Used in my workflows"; Provider (one row per provider, with counts); while any language model is in play "Language
+// models" (JSON answers · Free); "Clear"), the title row ("Models" + "413 models · showing N"), the grid (square tiles,
 // N [9, 7, 6, 5] default 7, 2 px gaps: the picture with the "used" badge, the caption — the input icon(s) → the output
-// icon + the capability, the
-// name, the price "$0.0612 / s · your key") or the list (Model with a 36 px thumb + the id in mono, What it does as chips,
-// Price, Used in). NO search box (README §4: the strip's field does it). The view and size persist on this device.
-// Phone: the Workflows | Models switch in the strip, one sideways row of 36 px toggles, the meta row with Clear (only
-// while a filter is on), two cards across (no list, no − / +).
-// The picture (PC1, 2026-10-31 — Daniel: "show the input and output right in the cards"): the model's designed file, else
-// its family's (public/models/<slug>.webp — catalogView.pictureOf over the generated manifest modelPictures.ts), drawn as
-// it is; else the account's newest still made with the model (its own outputs), else the model's own cover; with none, an
-// audio model is a waveform on --m-btn, a chat model / the GPU worker its output's glyph. The provider is never named (the
-// ids read "realstagram/…" for its own models).
-// AR4 (2026-10-24 — Daniel: "display a couple that are important to us and then have others listed as others … maybe add
-// some to the favorites and they are displayed first"): the grid / list in three sections — Favourites (the user's own ★,
-// the order starred), the important set (src/lib/models/important.json, with the app's own Qwen 2.1 BFS and Gemini 3.8
-// Flash as tiles that open where they run), then a collapsed "Others  N" row that opens the rest of the catalogue; the
-// filters apply to every section (an empty one hides). A ★ on every tile (shown on hover, always when on; always on the
-// phone) — useFavourites; until the favourites table exists it says "not available yet". A twin's tile carries one line
-// under its name saying what it is for (catalogView.forLineOf). The Others row's state persists on this device.
-// VT3 (2026-10-26 — opus5-changes/2026-10-26-corner-filter/BRIEF.md; Daniel: "in playground put the + − and view to the
-// bottom right same way that it works in other tabs"): the grid / list toggle and − / + left the title row for the shell's
-// corner control (src/components/shell/ViewTools.tsx — CatalogTools through useViewTools): the view glyph (the state:
-// grid / list) · | · − · + (the grid only; − / + dim at the ends of COLS) — the same handlers, the size and the view kept
-// as before; no sound (no video plays here). The title row keeps "Models" + the meta; the main column keeps 68 px at its
-// foot (the last row scrolls clear of the control). The phone: no control (the catalogue has no toggle or − / + there).
-// PV1 (2026-10-30 — Daniel: "show both OpenRouter and Atlas … it needs to show if it's from OpenRouter or from Atlas";
-// decisions: the provider QUIET — a badge + a filter; the LLM list = the curated seven as tiles + "Others" with search and
-// filters over all of them): the ONE catalogue over every provider (GET /api/models?providers=all — media models, chat
-// models, the GPU worker). Each tile / list row carries a small `.pg-prov` badge beside the price (`data-provider`, its
-// title "Served by OpenRouter"); the rail adds a Provider group (one row per provider, with counts) and, while any
-// language model is in play, "Language models" (JSON answers · Free); the Others head carries a search box (desktop and
-// phone — a word filters every section and shows the matching Others). A chat model's tile opens /playground/llm/<id>
-// (PC1: the chat family's picture; its text glyph without one); the face swap's opens the Studio (`external`). The app's
-// own list (appModels.ts) is gone.
+// icon + the capability, the name, the price "$0.0612 / s · your key" with a quiet `.pg-prov` badge) or the list. The grid
+// / list toggle and − / + live in the shell's corner control (ViewTools.tsx — CatalogTools through useViewTools); the
+// main column keeps 68 px at its foot so the last row scrolls clear of it. The view and size persist on this device.
+// Sections: Favourites (the user's own ★, the order starred — useFavourites; "not available yet" until the favourites
+// table exists), the important set (src/lib/models/important.json), then a collapsed "Others N" row that opens the rest,
+// with a search box (a word filters every section and opens the matching Others). The filters apply to every section
+// (an empty one hides). A ★ on every tile (shown on hover, always when on; always on the phone). A twin's tile carries
+// one line under its name saying what it is for (catalogView.forLineOf).
+// The picture: the model's designed file, else its family's (public/models/<slug>.webp — catalogView.pictureOf over the
+// generated manifest modelPictures.ts), drawn as it is; else the account's newest still made with the model, else the
+// model's own cover; with none, an audio model is a waveform, a chat model / the GPU worker its output's glyph. The
+// provider's own models read "<brand>/…".
+// A chat model's tile opens /playground/llm/<id>; the face swap's opens the Studio (`external`).
+// Phone: one sideways row of 36 px toggles, the meta row with Clear (only while a filter is on), two cards across (no
+// list, no − / +, no corner control).
 
 import Link from "next/link";
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -90,7 +72,7 @@ function Icon({ d, size, stroke = 1.9, className, style }: { d: string; size: nu
   );
 }
 
-/** the tile's picture: PC1 a designed / family file as it is (our own square: no thumb, no Referer rule, never hidden);
+/** the tile's picture: a designed / family file as it is (our own square: no thumb, no Referer rule, never hidden);
  *  else the account's still through thumbUrl / VideoStill, the cover as it is */
 function Picture({ r }: { r: CatRow }) {
   const [gone, setGone] = useState(false);
@@ -133,7 +115,7 @@ function Picture({ r }: { r: CatRow }) {
   );
 }
 
-/** PV1: the quiet provider badge (beside the price): its short name, "Served by <name>" on hover */
+/** the quiet provider badge (beside the price): its short name, "Served by <name>" on hover */
 function Prov({ p }: { p: ProviderId }) {
   return (
     <span className="pg-prov" data-provider={p} title={CAT_COPY.providerTitle(PROVIDERS[p].name)}>
@@ -244,12 +226,12 @@ export type CatalogViewProps = {
   total: number;
   /** the catalog's rows (the filter counts are theirs) */
   rows: readonly CatRow[];
-  /** AR4: Favourites · the important set · Others (catalogSections); absent = every row as one grid (the old catalogue) */
+  /** Favourites · the important set · Others (catalogSections); absent = every row as one grid */
   sections?: CatSections;
-  /** AR4: the Others section is open */
+  /** the Others section is open */
   others?: boolean;
   onOthers?: () => void;
-  /** AR4: the user's favourites (ids) and the ★ */
+  /** the user's favourites (ids) and the ★ */
   favs?: ReadonlySet<string>;
   onStar?: (id: string) => void;
   counts: FilterCounts;
@@ -261,7 +243,7 @@ export type CatalogViewProps = {
   onOut: (t: OutType) => void;
   onUsed: () => void;
   onClear: () => void;
-  /** PV1: the Provider rows, the language models' two (JSON answers · Free), the Others head's search */
+  /** the Provider rows, the language models' two (JSON answers · Free), the Others head's search */
   onProvider?: (p: ProviderId) => void;
   onJson?: () => void;
   onFree?: () => void;
@@ -280,7 +262,7 @@ export function CatalogView(p: CatalogViewProps) {
   const favs = p.favs ?? NO_FAVS;
   const onStar = p.onStar ?? noStar;
   const keep = (list: readonly CatRow[]) => list.filter((r) => matchesFilters(r, p.filters));
-  // AR4: the three sections (or, without them, every row as one block)
+  // the three sections (or, without them, every row as one block)
   const secs = p.sections
     ? [
         { key: "favourites", label: CAT_COPY.favourites, rows: keep(p.sections.favourites), fold: false },
@@ -288,14 +270,14 @@ export function CatalogView(p: CatalogViewProps) {
         { key: "others", label: CAT_COPY.others, rows: keep(p.sections.others), fold: true },
       ]
     : [{ key: "all", label: "", rows: keep(p.rows), fold: false }];
-  // PV1: a search word shows the Others it matches (the fold opens while there is one)
+  // a search word shows the Others it matches (the fold opens while there is one)
   const q = p.filters.q ?? "";
   const open = (s: (typeof secs)[number]) => !s.fold || !!p.others || !!q.trim();
   const shown = secs.reduce((n, s) => n + (open(s) ? s.rows.length : 0), 0);
   const matching = secs.reduce((n, s) => n + s.rows.length, 0);
   const anyOn =
     p.filters.ins.length > 0 || p.filters.outs.length > 0 || p.filters.used || (p.filters.providers?.length ?? 0) > 0 || !!p.filters.json || !!p.filters.free || !!q.trim();
-  // PV1: the language models' two filters show while any of them is in play (none filtered away by the Provider rows)
+  // the language models' two filters show while any of them is in play (none filtered away by the Provider rows)
   const llmsInPlay = (p.counts.providers?.openrouter ?? 0) > 0 && (!(p.filters.providers?.length) || p.filters.providers.includes("openrouter"));
   const search = p.onQuery ? (
     <input
@@ -312,8 +294,8 @@ export function CatalogView(p: CatalogViewProps) {
   const grid = p.phone || p.layout === "grid";
   const empty = !matching && p.rows.length > 0;
   const cols = p.phone ? undefined : { gridTemplateColumns: `repeat(${COLS[clampZ(p.z)]},minmax(0,1fr))` };
-  /** a section's head: the label and its count; Others is a button that opens / closes the rest (PV1: + the search box
-   *  beside it) */
+  /** a section's head: the label and its count; Others is a button that opens / closes the rest (+ the search box beside
+   *  it) */
   const head = (s: (typeof secs)[number]) =>
     !s.label ? null : s.fold ? (
       <div key={`h:${s.key}`} className="pg-ohead">
@@ -332,8 +314,8 @@ export function CatalogView(p: CatalogViewProps) {
         <span className="n">{s.rows.length.toLocaleString("en-US")}</span>
       </div>
     );
-  // a section with nothing to show hides — but the Others row stays while it holds any match (it is how the rest opens);
-  // PV1: and while a search word is in its box (so the word can be taken back)
+  // a section with nothing to show hides — but the Others row stays while it holds any match (it is how the rest opens),
+  // and while a search word is in its box (so the word can be taken back)
   const visible = secs.filter((s) => s.rows.length > 0 || (s.fold && !!q.trim()));
   const body: ReactNode = empty && !q.trim() ? (
     <div className="pg-empty">{CAT_COPY.empty}</div>
@@ -523,8 +505,8 @@ export function CatalogView(p: CatalogViewProps) {
   );
 }
 
-/** VT3: the catalogue's view tools in the corner control (the desktop): the view glyph — the state, grid or list — · | ·
- *  − · + (the grid only; the ends of COLS dim). The same handlers the title row had. Pure (the golden renders it). */
+/** the catalogue's view tools in the corner control (the desktop): the view glyph — the state, grid or list — · | · − ·
+ *  + (the grid only; the ends of COLS dim). Pure (the golden renders it). */
 export function CatalogTools({ layout, z, onLayout, onZ }: { layout: CatLayout; z: number; onLayout: (l: CatLayout) => void; onZ: (z: number) => void }) {
   const grid = layout === "grid";
   return (
@@ -551,7 +533,7 @@ function readPrefs(): Prefs {
   }
 }
 
-/** PV1: every provider's models in one catalogue (the GPU worker's and the chat models' prices come with their rows) */
+/** every provider's models in one catalogue (the GPU worker's and the chat models' prices come with their rows) */
 export default function Catalog() {
   const phone = useIsPhone();
   const { all, curated } = useCatalogLists();
@@ -577,8 +559,8 @@ export default function Catalog() {
   const counts = useMemo(() => filterCounts(rows), [rows]);
 
   const [filters, setFilters] = useState<CatFilters>(NO_FILTERS);
-  // the view, the size and the Others section persist per screen on this device (README "Interactions": "The current
-  // choice should persist per screen"); read after mount (the server renders the default)
+  // the view, the size and the Others section persist per screen on this device; read after mount (the server renders
+  // the default)
   const [prefs, setPrefs] = useState<Prefs>({ layout: "grid", z: DEFAULT_Z, others: false });
   useEffect(() => {
     const p = readPrefs();
@@ -592,8 +574,7 @@ export default function Catalog() {
   }, []);
 
   const flip = <T,>(list: readonly T[], t: T): T[] => (list.includes(t) ? list.filter((x) => x !== t) : [...list, t]);
-  // NV1 (2026-11-05): no strip switch — the phone's root strip reads "Playground" (the bar's Create sheet holds Workflows)
-  // VT3: the view tools float in the corner (the desktop; the phone's catalogue has none)
+  // the phone's root strip reads "Playground"; the view tools float in the corner (the desktop only)
   useViewTools(
     phone ? null : <CatalogTools layout={prefs.layout} z={prefs.z} onLayout={(layout) => save({ ...prefs, layout })} onZ={(z) => save({ ...prefs, z: clampZ(z) })} />,
   );

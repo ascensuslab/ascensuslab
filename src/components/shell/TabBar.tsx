@@ -1,17 +1,15 @@
 "use client";
 
-// The phone's tab bar (U0 phone follow-up, 2026-10-12 — design/handoff-phone-2026-10-12/README.md "Tab bar"; replaces
-// the cheap PhoneBar of the first U0 pass). Below 700 px only (hairline.css): bottom 0, 64 px with 8 px bottom padding
-// (+ env(safe-area-inset-bottom)), z 20, the glass on a child span with a hairline on top. Each tab: a 22 px stroke icon
+// The phone's tab bar. Below 700 px only (hairline.css): bottom 0, 64 px with 8 px bottom padding (+
+// env(safe-area-inset-bottom)), z 20, the glass on a child span with a hairline on top. Each tab: a 22 px stroke icon
 // (1.7) over a 10.5 px label, gap 3; lit --m-ink 600, others --m-mute 500. Shown on tab roots and simple pushed screens
 // (Costs: no tab lit); hidden on task screens (useHideTabBar) and under the full-screen layers (Search draws over it).
-// NV1 (2026-11-05 — the contract at the top of dest.ts; before it, five tabs: Feed · Workflows · Studio · History ·
-// Characters): FOUR equal columns, the strip's top tabs — Feed · Create · Media · Trending Hub — with their marks (dest.ts
-// STRIP_MARKS). Feed and Trending Hub are links (`data-tab`); Create and Media (`data-group`) open a bottom sheet (Sheet.tsx)
-// with the group's pages as rows — the current one ticked; a tap navigates and closes. The lit tab follows the group
-// (phoneTabOf = groupOf: the Playground and Workflows light Create, Saved / the Library / History / Characters light Media).
-// History's count (the reviews waiting — they live at /reviews, which lights History) rides on the Media label (--m-ink,
-// tabular; none at 0) and on the sheet's History row.
+// FOUR equal columns, the strip's top tabs (the contract at the top of dest.ts) — Feed · Create · Media · Trending Hub —
+// with their marks (dest.ts STRIP_MARKS). Feed and Trending Hub are links (`data-tab`); Create and Media (`data-group`)
+// open a bottom sheet (Sheet.tsx) with the group's pages as rows — the current one ticked; a tap navigates and closes.
+// The lit tab follows the group (phoneTabOf = groupOf: the Playground and Workflows light Create, Saved / the Library /
+// History / Characters light Media). History's count (the reviews waiting — they live at /reviews, which lights History)
+// rides on the Media label (--m-ink, tabular; none at 0) and on the sheet's History row.
 
 import { useState } from "react";
 import Link from "next/link";
@@ -30,9 +28,9 @@ export const TAB_BAR: { tab: PhoneTab; label: string; href?: string; items?: Str
   d: g.mark,
 }));
 
-/** The tab a strip destination lights on the phone — its group (NV1); a pushed screen (Costs, a run) lights none. */
+/** The tab a strip destination lights on the phone — its group; a pushed screen (Costs, a run) lights none. */
 export function phoneTabOf(dest: StripDest | null, pushed = false): PhoneTab | null {
-  if (pushed) return null; // a pushed screen (Costs) lights no tab (P-Costs.dc.html)
+  if (pushed) return null; // a pushed screen (Costs) lights no tab
   return groupOf(dest);
 }
 

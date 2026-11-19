@@ -1,11 +1,9 @@
-// Carousels (docs/CAROUSELS.md, opus5-changes/2026-10-04-carousel/PLAN.md) — the client-safe contract:
-// the four pose styles, the slide plan (styles × poses per style, `now` capped at 2), the per-slide
-// `params.carousel` a generations row carries, the estimates and the declined-reason rule.
-// No server imports: the Studio bar, the feed, Bulk and the server all read this file.
-// The slide plan is make_carousels.py's: `per = {s: min(per_style, 2) if s == "now" else per_style}`,
-// slides in the order the styles were given, each named `<style>_<n>`. Since Slice D (2026-10-05) a plan
-// may carry one count per style (`counts`, the designer's stepper per style tile); `perStyle` stays the
-// default for a style without its own count, so a plan saved before (no `counts`) reads as it did.
+// Carousels (docs/CAROUSELS.md) — the client-safe contract: the four pose styles, the slide plan (styles × poses per
+// style, `now` capped at 2), the per-slide `params.carousel` a generations row carries, the estimates and the
+// declined-reason rule. No server imports.
+// The slide plan is make_carousels.py's: `per = {s: min(per_style, 2) if s == "now" else per_style}`, slides in the order
+// the styles were given, each named `<style>_<n>`. A plan may carry one count per style (`counts`); `perStyle` stays the
+// default for a style without its own count, so a plan without `counts` reads the same.
 
 export type CarouselStyle = "now" | "big" | "moment" | "pro";
 /** The order in the bar and in a plan (the script's default `--styles now,big,moment,pro`). */
@@ -20,16 +18,16 @@ export const PER_STYLE = { min: 1, max: 6 } as const;
 export type CarouselCounts = Partial<Record<CarouselStyle, number>>;
 /** `perStyle` = the default poses per style; `counts[style]` (when set) = that style's own count. */
 export type CarouselPlan = { styles: CarouselStyle[]; perStyle: number; counts?: CarouselCounts };
-/** All four × 2 = 8 slides per photo ≈ $0.23 (Daniel, 2026-10-04). */
+/** All four × 2 = 8 slides per photo. */
 export const DEFAULT_PLAN: CarouselPlan = { styles: [...CAROUSEL_STYLES], perStyle: 2 };
 /** 3 styles × 6 + now × 2. */
 export const MAX_CAROUSEL_SLIDES = 20;
-/** Photos per Bulk batch (like MAX_SWAP_PHOTOS); the Studio sends one photo per carousel. */
+/** Photos per batch; the Studio sends one photo per carousel. */
 export const MAX_CAROUSEL_PHOTOS = 50;
 
 /** Nano Banana 2 edit, 1K (and 2K), per slide — on the user's own Atlas key. */
 export const CAROUSEL_USD_PER_SLIDE = 0.028;
-/** The reading (one Gemini call per photo) — an estimate, app spend. */
+/** The reading (one LLM call per photo) — an estimate, app spend. */
 export const CAROUSEL_READ_USD = 0.004;
 /** generations.mode of a slide row. */
 export const CAROUSEL_MODE = "carousel";
@@ -50,16 +48,15 @@ export function planSlides(plan: CarouselPlan): PlannedSlide[] {
   const styles = [...new Set(plan.styles.filter(isCarouselStyle))];
   return styles.flatMap((style) => Array.from({ length: countFor(plan, style) }, (_, i) => ({ style, n: i + 1 })));
 }
-/** Poses the reading asks Gemini for, per pose style, in its ONE call: the largest count among the plan's
- *  pose styles (make_carousels.py: `merged_prompt(need, max(per[s] for s in need))`); each style then uses
- *  only its first countFor(plan, style). A plan without a pose style (now only) asks for none — perStyle. */
+/** Poses the reading asks for, per pose style, in its ONE call: the largest count among the plan's pose styles
+ *  (make_carousels.py: `merged_prompt(need, max(per[s] for s in need))`); each style then uses only its first
+ *  countFor(plan, style). A plan without a pose style (now only) asks for none — perStyle. */
 export function readCount(plan: CarouselPlan): number {
   const pose = [...new Set(plan.styles.filter((s) => isCarouselStyle(s) && s !== "now"))];
   return pose.length ? Math.max(...pose.map((s) => countFor(plan, s))) : clampInt(plan.perStyle, PER_STYLE.min, PER_STYLE.max);
 }
-/** The plan with `style` set to `n` poses (rounded, clamped to 1–6, 1–2 for `now`) — the Slide plan's stepper on
- *  one tile. An entry equal to the default (what the style counts without one) is dropped, and `counts` with it
- *  when none is left, so an untouched plan keeps the old `{ styles, perStyle }` shape. Pure. */
+/** The plan with `style` set to `n` poses (rounded, clamped to 1–6, 1–2 for `now`). An entry equal to the default is
+ *  dropped, and `counts` with it when none is left, so an untouched plan keeps the `{ styles, perStyle }` shape. Pure. */
 export function withCount(plan: CarouselPlan, style: CarouselStyle, n: number): CarouselPlan {
   const set = Math.min(style === "now" ? NOW_MAX : PER_STYLE.max, Math.max(PER_STYLE.min, Math.round(n)));
   const next: CarouselCounts = { ...plan.counts, [style]: set };
@@ -136,14 +133,14 @@ const usd6 = (x: number) => Math.round(x * 1e6) / 1e6;
 export function estCarouselUsd(plan: CarouselPlan, photos = 1): number {
   return usd6(slideCount(plan) * CAROUSEL_USD_PER_SLIDE * photos);
 }
-/** The reading's estimate (one Gemini call per photo, app spend). */
+/** The reading's estimate (one LLM call per photo, app spend). */
 export const estCarouselReadUsd = (photos = 1): number => usd6(CAROUSEL_READ_USD * photos);
 
 export type FaceVisible = "full" | "partial" | "hidden";
 export const FACE_VISIBLE: readonly FaceVisible[] = ["full", "partial", "hidden"];
 export const isFaceVisible = (v: unknown): v is FaceVisible =>
   typeof v === "string" && (FACE_VISIBLE as readonly string[]).includes(v);
-/** The designer's line under a slide (CAROUSEL.md). */
+/** The line under a slide. */
 export const faceLine = (fv: FaceVisible): string =>
   fv === "full"
     ? "face reference sent · face fully visible"
@@ -161,8 +158,8 @@ export type CarouselReading = {
   keep: string[];
 };
 
-/** A slide row's `params.carousel` (PLAN.md "The flow" step 2). The fields marked "null until the
- *  reading" are written when the Gemini answer lands (step 5), just before the slide is submitted. */
+/** A slide row's `params.carousel`. The fields marked "null until the reading" are written when the reading lands, just
+ *  before the slide is submitted. */
 export type CarouselParams = {
   /** the carousel's id — every slide row of one carousel shares it (the feed's group key) */
   id: string;
@@ -265,8 +262,7 @@ export function readCarouselParams(params: unknown): CarouselParams | null {
 export const isCarouselRow = (row: { mode?: string | null; params?: unknown }): boolean =>
   row.mode === CAROUSEL_MODE || readCarouselParams(row.params) !== null;
 
-/** Atlas's content-filter wording (the archived carousels.ts `failureCopy` rule) — matched broadly:
- *  "Content violates platform security policy and has been blocked…". */
+/** Atlas's content-filter wording — matched broadly: "Content violates platform security policy and has been blocked…". */
 export const DECLINED_WORDS = ["safety", "reject", "declined", "moderat", "violat", "block", "polic", "nsfw", "prohibit"] as const;
 export const isDeclinedReason = (error: string | null | undefined): boolean => {
   const e = (error ?? "").toLowerCase();

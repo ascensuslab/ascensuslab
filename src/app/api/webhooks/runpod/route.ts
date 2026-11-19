@@ -4,23 +4,18 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { mapRunPodStatus } from "@/lib/runpod";
 import { isSwapRow, settleSwapGeneration } from "@/lib/swapSettle";
 
-// 60 s (2026-10-07, docs/WORKFLOWS.md §4 EC): the settle's workflow hook gets 45 s after the swap row flips —
-// enough to start the run's next step; RunPod retries a 5xx, never a slow 200.
+// 60 s: the settle's workflow hook gets 45 s after the swap row flips — enough to start the run's next step; RunPod
+// retries a 5xx, never a slow 200.
 export const maxDuration = 60;
 
-// RunPod job-finished push (revived 2026-09-29 for swap, docs/SWAP_QWEN21.md; the image
-// pipeline's route at the tag image-pipeline-final, nearly verbatim). No session — the URL
-// carries a shared secret (?token=RUNPOD_WEBHOOK_TOKEN) plus the generation row id (&gen=<uuid>),
-// both set by us at submit time (runpodWebhookUrl). The payload is the same shape RunPod serves
-// on /status: { id, status, output }.
-//
-// Trust model: the token gates the route; the row lookup then requires the payload's job id to
-// match that row's stored provider_job_id, so even a leaked token can't mark an arbitrary row
-// completed with attacker-chosen image URLs (and settle stores only our own storage's URLs).
-// The terminal write goes through settleSwapGeneration, which is idempotent — RunPod retries,
-// the status poll, reconcile and the cron can all land after this and none writes twice.
-// Answers: bad token 401 · bad gen / body 400 · unknown row (or not yet stamped) 404 so RunPod
-// retries · job mismatch 409 · non-terminal 200 ignored · a failed database write 500 (retry).
+// RunPod job-finished push (docs/SWAP_QWEN21.md). No session — the URL carries a shared secret
+// (?token=RUNPOD_WEBHOOK_TOKEN) plus the generation row id (&gen=<uuid>), both set by us at submit time
+// (runpodWebhookUrl). The payload is the shape RunPod serves on /status: { id, status, output }.
+// Trust model: the token gates the route; the payload's job id must then match that row's stored provider_job_id, so even
+// a leaked token can't mark an arbitrary row completed with attacker-chosen URLs (and settle stores only our own
+// storage's URLs). settleSwapGeneration is idempotent — RunPod retries, the poll, reconcile and the cron never write twice.
+// Answers: bad token 401 · bad gen / body 400 · unknown row (or not yet stamped) 404 so RunPod retries · job mismatch 409
+// · non-terminal 200 ignored · a failed database write 500 (retry).
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -75,7 +70,7 @@ export async function POST(req: NextRequest) {
   if (status.status !== "done" && status.status !== "error") {
     return NextResponse.json({ ok: true, ignored: String(payload.status ?? "") });
   }
-  // only swap rows run on RunPod since the image pipeline went (2026-09-26)
+  // only swap rows run on RunPod
   if (!isSwapRow(row)) return NextResponse.json({ ok: true, ignored: "not a swap row" });
 
   try {

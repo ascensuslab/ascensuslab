@@ -1,15 +1,12 @@
-// MCP · export_zip (Hairline E3, 2026-10-12 — docs/HAIRLINE_2026-10.md §5.5 (11): "export with naming (a zip from job /
-// slide ids with a pattern)"). The agent hands the owner a zip of finished work, every file named by a pattern
-// ("{n}_{source}_{tag}" → "01_beach-reel_moment-2.png") instead of a folder of ids:
-//   ids      jobs (generate_* / run_model / a workflow's paid step — get_job's id), carousel slides (a slide IS a job),
-//            a whole carousel (its carousel_id: every done slide in slide order), or ONE output of a job ("<id>#2" — the
-//            second of its output_urls)
+// MCP · export_zip: a zip of finished work, every file named by a pattern ("{n}_{source}_{tag}" →
+// "01_beach-reel_moment-2.png"):
+//   ids      jobs (get_job's id), carousel slides, a whole carousel (its carousel_id: every done slide in order), or ONE
+//            output of a job ("<id>#2" — the second of its output_urls)
 //   pattern  the words of src/lib/zip.ts EXPORT_TOKENS; the default {n}_{source}_{tag}
-// The files are the owner's ORIGINALS from our storage, zipped byte for byte on the server (src/lib/zipServer.ts:
-// STORE, streamed) into ONE new object under exports/<user>/ — its URL is the answer. At most ZIP_MAX_FILES files (the
-// first 50; the cap sentence says the rest go in another zip), the same cap History's Download all keeps. Free (our
-// storage only): no cap, no slot; not stopped by the Agent switch (it starts nothing). Ids that are not the owner's →
-// the whole call refused, nothing written; a job not done is skipped with its state.
+// The owner's ORIGINALS from our storage, zipped byte for byte on the server (src/lib/zipServer.ts: STORE, streamed)
+// into ONE new object under exports/<user>/ — its URL is the answer. At most ZIP_MAX_FILES files. Free (our storage
+// only): no cap, no slot, not stopped by the Agent switch. An id not the owner's → the whole call refused, nothing
+// written; a job not done is skipped with its state.
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -38,8 +35,7 @@ const DEFAULTS: ExportDeps = {
   zip: async (userId, files) => (await import("@/lib/zipServer")).zipToStorage(userId, files),
 };
 
-// sourceNameOf, exportEntries and their types moved to src/lib/exportEntries.ts (DL1, 2026-10-27 — the session route
-// POST /api/export/zip reads the same rules); re-exported here for the goldens and any reader of this module.
+// re-exported from src/lib/exportEntries.ts (shared with POST /api/export/zip) for the goldens and readers of this module
 export { exportEntries, sourceNameOf, type Want } from "@/lib/exportEntries";
 
 export function registerExport(server: McpServer, ctx: McpCtx, deps: Partial<ExportDeps> = {}): void {

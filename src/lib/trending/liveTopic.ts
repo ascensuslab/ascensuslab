@@ -1,7 +1,6 @@
-// Trending — the live doorbell's names (RT1, 2026-10-31; docs/TRENDING.md "Live (RT1)"). CLIENT-SAFE: the webhook
-// (src/lib/trending/live.ts, server) rings a public Supabase Realtime Broadcast topic, the Trending page
-// (src/components/trending/useTrending.ts) listens on it. The payload is a doorbell, never data: the page then reads
-// through its own signed-in routes, exactly as it does when the window regains focus.
+// Trending — the live doorbell's names. CLIENT-SAFE: the webhook (live.ts) rings a public Realtime Broadcast topic and the
+// Trending page (useTrending.ts) listens. The payload is a doorbell, never data: the page then reads through its own
+// signed-in routes.
 
 /** the public Broadcast topic (no table, no publication, no migration) */
 export const TRENDING_LIVE_TOPIC = "trending:live";

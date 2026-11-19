@@ -1,8 +1,6 @@
-// The app's short ids, taken by the MCP tools (R1, 2026-10-15 — the review of Daniel's 14–15 Oct session: "ids in three
-// forms"; brief §2.2 (b)). The ids people see (src/lib/displayIds.ts): a run = the first 4 hex of its uuid ("5e35"), an
-// output = "{run}/c-NNN" (a clip) or "{run}/p-NNN" (a picture) — NNN = the item's place in its batch (History's and the
-// Feed's rule: item_index + 1); a single-output run is its run id alone; a job outside any run = its own first 4 hex.
-// The tools take any of: the whole uuid, 4–32 hex of it (dashes allowed), or an output id ("5e35/c-005", also
+// The app's short ids, taken by the MCP tools (src/lib/displayIds.ts): a run = the first 4 hex of its uuid ("5e35"), an
+// output = "{run}/c-NNN" (a clip) or "{run}/p-NNN" (a picture), NNN = item_index + 1; a single-output run is its run id
+// alone. The tools take the whole uuid, 4–32 hex of it (dashes allowed), or an output id ("5e35/c-005", also
 // "5e35/output_5"). Resolved scoped to the user; a prefix that matches two of his runs / jobs is refused in words.
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -27,7 +25,7 @@ export function parseIdRef(raw: string): IdRef | null {
   return /^[0-9a-f]{4,32}$/.test(hex) ? { kind: "hex", hex } : null;
 }
 
-/** a hex prefix → the uuid range it covers (the primary key serves it — phase-av: no id::text index). Pure. */
+/** a hex prefix → the uuid range it covers (the primary key serves it — there is no id::text index). Pure. */
 export function prefixRange(hex: string): { from: string; to: string } {
   const h = hex.toLowerCase().replace(/[^0-9a-f]/g, "").slice(0, 32);
   return { from: dashed(h.padEnd(32, "0")), to: dashed(h.padEnd(32, "f")) };

@@ -1,16 +1,13 @@
-// Picture pre-flight (Hairline E3, 2026-10-12 — docs/HAIRLINE_2026-10.md §5.5 (10): "pre-flight checks before paid
-// steps (picture ≥ 240 px, formats) in validate_workflow and save_to_wardrobe"). A picture too small or in a format the
-// paid models refuse failed only AFTER the money path had started (the prompt written, the row made); this answers it
-// first, in words, from the file's first bytes. SERVER ONLY (it fetches).
+// Picture pre-flight: a picture too small or in a format the paid models refuse is refused BEFORE the money path starts
+// (the prompt written, the row made), in words, from the file's first bytes. SERVER ONLY (it fetches).
 //   sniffPicture(bytes)   the format and the pixel size from the header alone (JPEG SOF, PNG IHDR, WebP VP8 / VP8L /
 //                         VP8X, GIF) — pure; AVIF / HEIC: the format only
 //   pictureProblem(f, w)  the sentence refusing it, or null: a format outside PICTURE_FORMATS, a size under
 //                         PICTURE_MIN_PX on either side, a header that is not a picture. Never "fixed" for the caller:
 //                         nothing is converted or upscaled silently (originals are sacred; the owner picks a better one)
 //   probePicture(url)     one Range read (≤ 2 MB) of one of OUR storage files → its facts; anything else → null
-// Used by: the workflow validation (validate.ts rule 13, the pictures a PAID step would be sent), the MCP's
-// save_to_wardrobe and character_asset_add (the Library / character-asset path: refused, nothing written), and the
-// Library's own upload route can call checkLibraryPicture (src/lib/wardrobeServer.ts) the same way.
+// Used by the workflow validation (the pictures a PAID step would be sent), the MCP's save_to_wardrobe and
+// character_asset_add (refused, nothing written), and the Library's checkLibraryPicture (src/lib/wardrobeServer.ts).
 import { isOwnStorageUrl } from "@/lib/media";
 
 /** The smallest side a picture may have before a paid step (the models' own floor; Wan refuses under 240). */

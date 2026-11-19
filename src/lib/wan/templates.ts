@@ -1,14 +1,11 @@
-// The Wan 3.0 wording — THE source of truth (since 2026-09-25d). Every word here is Daniel's: it
-// was copied verbatim from WAN3.0/prompts/wan30-replace-template (proven byte-identical to the
-// Python oracle), and from now on it is edited HERE, by hand, only with wording Daniel approved in
-// a plan or a reviewed diff — never reworded, "improved" or translated on an agent's own initiative.
-// scripts/wan-sync.mts was retired, then deleted 2026-09-26 (it would overwrite this file from the WAN3.0 folder).
-// After any edit: `npm run wan:golden`. The six Python-made golden cases (01–06) are regression
-// fixtures and must stay byte-identical; a wording change that moves them regenerates their
-// expected files deliberately, in a reviewed diff — never silently. New cases (07-props …) get
-// their expected prompt from the TS composer once, reviewed by eye.
-// 2026-09-25d (props): JOB's References block + Constraints sentence for labelled references,
-// the PROP line, and the reference sentence of ANALYZE_PROMPT's "You get:".
+// The Wan 3.0 wording — THE source of truth. Every word here is the owner's (copied verbatim from
+// WAN3.0/prompts/wan30-replace-template, proven byte-identical to the Python oracle): edit it HERE, by hand, only with
+// wording approved in a plan or a reviewed diff — never reworded, "improved" or translated on an agent's own initiative.
+// After any edit: `npm run wan:golden`. The six Python-made golden cases (01–06) are regression fixtures and must stay
+// byte-identical; a wording change that moves them regenerates their expected files deliberately, in a reviewed diff —
+// never silently. New cases (07-props …) get their expected prompt from the TS composer once, reviewed by eye.
+// The labelled references (props) — JOB's References block + Constraints sentence, the PROP line, and the reference
+// sentence of ANALYZE_PROMPT's "You get:" — are this repo's own wording (the WAN3.0 folder never had them).
 
 // job.txt
 export const JOB = `# Wan 3.0 character replacement: the whole job. fill.py fills it; never paste this file.
@@ -90,7 +87,7 @@ export const CHARACTER = `# One character. fill.py renders each @@ section once 
 [[if expressions]][[expressions]] is a reference sheet, not a shot. [[end]][[if body]][[label]]'s body, proportions and [[if woman]]breast size[[else]]build[[end]] are exactly as in [[body]] and never change between frames: [[if woman]]the same breasts, the same waist, the same hips and butt[[else]]the same chest, the same shoulders, the same waist[[end]] in every frame. Wherever [[video]] and [[body]] disagree about [[pos]] body, [[body]] wins. [[if figure]]In every frame: [[figure_list]]. [[end]][[if woman]][[if bust_fixed]][[bust_fixed]] [[else]]Her breasts move with every movement she makes throughout the whole video, with the weight of their real size. [[end]][[end]]The underwear in [[body]] is a body-measurement reference only — it must never appear and [[sub]] is never seen in underwear. [[end]][[if outfit]][[label]]'s clothing comes from [[outfit]] alone and never from [[video]].[[else]][[label]]'s clothes are the clothes of [[orig]], fitted to [[pos]] body, and nothing else.[[end]] Nothing of the face or hair of [[orig]] remains[[if body]], and nothing of the body shape, silhouette, proportions or [[if woman]]breast size[[else]]build[[end]] of [[orig]] either[[end]]. No tattoos on [[label]], and no skin markings beyond what [[face]] shows.
 `;
 
-// prop (2026-09-25d — the repo's own template; the WAN3.0 folder never had it)
+// prop (this repo's own template; the WAN3.0 folder never had it)
 export const PROP = `# One labelled reference. compose() renders it once per reference and joins the lines into
 # job.txt's [[props]]. Slots: [[token]] its @ImageN · [[label]] the user's label, e.g. "the red Porsche".
 [[token]] — [[label]]: keep it exactly as pictured — its shape, colours, markings and details; NOT its background, NOT its framing.

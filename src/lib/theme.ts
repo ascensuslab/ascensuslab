@@ -1,15 +1,14 @@
 "use client";
 
-// Theme preference (Addendum 02; Stone since REDESIGN_2026-09; Hairline since U0, 2026-10-12): tri-state
-// System · Light · Dark (the account menu's seg), persisted PER DEVICE in localStorage. "system" follows
-// prefers-color-scheme live; an explicit choice overrides it. The resolved theme lands as <html data-theme="...">:
-// hairline.css carries the --m-* tokens per theme (stone.css its own).
-// LIGHT IS THE DEFAULT (docs/HAIRLINE_PLAN.md D3): nothing stored → light, and light is also the fallback when the
-// OS can't be asked (no matchMedia, server render). So "system" is now stored as itself ("system"), not as an empty
-// key — an empty key means the default, light.
+// Theme preference: tri-state System · Light · Dark (the account menu's seg), persisted PER DEVICE in localStorage.
+// "system" follows prefers-color-scheme live; an explicit choice overrides it. The resolved theme lands as
+// <html data-theme="...">: hairline.css carries the --m-* tokens per theme (stone.css its own).
+// LIGHT IS THE DEFAULT: nothing stored → light, and light is also the fallback when the OS can't be asked (no
+// matchMedia, server render). So "system" is stored as itself ("system"), not as an empty key — an empty key means the
+// default, light.
 //
-// layout.tsx carries a tiny inline no-FOUC script (THEME_BOOT) that mirrors getThemePref() + resolveTheme() —
-// keep the two in sync if the storage key or logic ever changes (both flipped dark → light together in U0).
+// layout.tsx carries a tiny inline no-FOUC script (THEME_BOOT) that mirrors getThemePref() + resolveTheme() — keep the
+// two in sync if the storage key or logic ever changes.
 
 import { useEffect, useState } from "react";
 
@@ -23,7 +22,7 @@ function getThemePref(): ThemePref {
   try {
     v = localStorage.getItem(THEME_KEY);
   } catch {}
-  // nothing (or junk) stored → light (D3)
+  // nothing (or junk) stored → light
   return v === "system" || v === "dark" ? v : "light";
 }
 
@@ -35,7 +34,7 @@ function resolveTheme(pref: ThemePref): "light" | "dark" {
 
 function applyThemePref(pref: ThemePref) {
   try {
-    // "system" is stored as itself: an empty key is the default, light (D3)
+    // "system" is stored as itself: an empty key is the default, light
     localStorage.setItem(THEME_KEY, pref);
   } catch {}
   document.documentElement.dataset.theme = resolveTheme(pref);

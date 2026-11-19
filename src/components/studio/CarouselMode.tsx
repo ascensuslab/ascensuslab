@@ -1,13 +1,11 @@
 "use client";
 
-// The Studio · Carousel (slice ST2, 2026-10-17 — design/handoff-studio-2026-10-17/CHANGES.md §7, §9; Studio-Carousel*.dc.html
-// and P-Studio-Carousel*.dc.html are the reference). ST1's skeleton (StudioPage: the mode row, the three flush panes)
-// with Carousel's panes: inputs 360 (the photo, the character + her face pictures, how it's made) ∣ the plan 540 (the
-// four style tiles with their steppers — the old SlidePlan, kept —, the poses Gemini writes, the price and Run) ∣ the
-// stage (CS1, 2026-10-25: ONE big slide — the selected one at the largest 3:4 the pane allows — and under it a strip of
-// the photo and every slot in order; ← / →, the arrows, a swipe; Open · Download · Retry for that slide, the set's actions;
-// the session strip's stacks). Phone (§9): the tabs Inputs ∣ Plan ∣ Stage, the action bar (the breakdown + Run) above the
-// tab bar.
+// The Studio · Carousel: the Studio's skeleton (StudioPage: the mode row, the three flush panes) with Carousel's panes:
+// inputs 360 (the photo, the character + her face pictures, how it's made) ∣ the plan 540 (the four style tiles with
+// their steppers, the poses Gemini writes, the price and Run) ∣ the stage (ONE big slide — the selected one at the
+// largest 3:4 the pane allows — and under it a strip of the photo and every slot in order; ← / →, the arrows, a swipe;
+// Open · Download · Retry for that slide, the set's actions; the session strip's stacks). Phone: the tabs Inputs ∣ Plan
+// ∣ Stage, the action bar (the breakdown + Run) above the tab bar.
 // The state and the calls: useCarousel.ts; the words and the rules: carouselView.ts. Only Run and a slide's Retry spend.
 
 import Link from "next/link";
@@ -102,15 +100,15 @@ function useCar() {
   const { meta, states } = useKeyMeta();
   const balance = useKeyBalance();
   const hasKey = meta ? meta.keys.length > 0 : true;
-  const missing = missingProvidersOf(states, STUDIO_PROVIDERS.carousel); // PK1: the reading's LLM key too
-  // round 11 (SR2 follow-up): a missing key names the model ("No key for Nano Banana 2 yet. …"), never the provider
+  const missing = missingProvidersOf(states, STUDIO_PROVIDERS.carousel);
+  // a missing key names the model ("No key for Nano Banana 2 yet. …"), never the provider
   const refusal = d.photo && planned.length ? refusalOf({ label: CAROUSEL_COPY.model } as StudioModel, { hasKey, balance, usd: price.usd, missing, modelNamed: true }) : null;
   const rec = d.runId ? (s.runs[d.runId] ?? null) : null;
   const run: CarouselRun | null = d.runId && rec ? carouselRunOf(d.runId, rec.view, d.retries[d.runId], rec.sent ?? undefined) : null;
   const running = !!run && run.status === "running";
   const cname = rec?.characterName || St.characterOf(run?.characterId ?? null)?.name || c?.name || "";
   const stage = carouselStageOf({ hasPhoto: !!d.photo, planned, run, characterName: cname });
-  // CS1: the strip — the photo (the run's, else the page's) first, then the slots
+  // the strip — the photo (the run's, else the page's) first, then the slots
   const strip = carouselStripOf({ stage, run, photo: run?.photo ?? d.photo?.url ?? null });
   const poses = posesOf(run);
   const canRun = !!d.photo && !!c && planned.length > 0 && !running && !s.photoBusy && !refusal;
@@ -118,7 +116,7 @@ function useCar() {
 }
 type V = ReturnType<typeof useCar>;
 
-// ── the inputs pane (§7.1) ──────────────────────────────────────────────────────────────────────────────────────────
+// ── the inputs pane ─────────────────────────────────────────────────────────────────────────────────────────────────
 function PhotoSection({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: HTMLElement | null) => void }) {
   const btn = useRef<HTMLButtonElement>(null);
   const p = v.d.photo;
@@ -204,7 +202,7 @@ function CharacterList({ v, onDone }: { v: V; onDone: () => void }) {
     </div>
   );
 }
-/** the same dropdown as Video's (§7.1) */
+/** the same dropdown as Video's */
 function CharacterButton({ v, phone }: { v: V; phone: boolean }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -241,7 +239,7 @@ function CharacterButton({ v, phone }: { v: V; phone: boolean }) {
   );
 }
 
-/** her face pictures only, as thumbs: ★ first, the selected ringed; no +, no Library, no Upload (§7.1) */
+/** her face pictures only, as thumbs: ★ first, the selected ringed; no +, no Library, no Upload */
 function FaceRow({ v, phone }: { v: V; phone: boolean }) {
   const thumbs = faceThumbsOf(v.faces, v.d.faceAssetId);
   return (
@@ -306,7 +304,7 @@ function InputsPane({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: HT
   );
 }
 
-// ── the plan pane (§7.2–§7.4) ───────────────────────────────────────────────────────────────────────────────────────
+// ── the plan pane ───────────────────────────────────────────────────────────────────────────────────────────────────
 function Stepper({ t, phone }: { t: TileView; phone: boolean }) {
   return (
     <div className={phone ? "sc-pstep" : "sc-step"}>
@@ -416,7 +414,7 @@ function RunButton({ v, phone = false, onRan }: { v: V; phone?: boolean; onRan?:
     </button>
   );
 }
-/** OS1: the opened run's line (`Opened from run 8d2a · the photo, the plan and her face · the slides are made again, not
+/** the opened run's line (`Opened from run 8d2a · the photo, the plan and her face · the slides are made again, not
  *  the poses · Open the run`), "Opening run 8d2a…" while it reads, the refusal when it could not */
 function OpenedBlock({ v, phone = false }: { v: V; phone?: boolean }) {
   const o = v.d.opened;
@@ -474,8 +472,8 @@ function PlanPane({ v }: { v: V }) {
   );
 }
 
-// ── the stage (§7.5; CS1 2026-10-25: ONE big slide, a strip of the others) ─────────────────────────────────────────────
-/** which entry is big, and the moves (CS1): the stage's rule (carouselView.stageFocusOf) kept in the page's state — set
+// ── the stage: ONE big slide, a strip of the others ─────────────────────────────────────────────────────────────────
+/** which entry is big, and the moves: the stage's rule (carouselView.stageFocusOf) kept in the page's state — set
  *  during render when the rule moves it (React's "adjusting state when a prop changes"; it settles in one pass) */
 type Focus = { entries: StripEntry[]; sel: StripEntry | null; position: string; pick: (key: string) => void; step: (d: 1 | -1) => void };
 function useStageFocus(v: V, stage0?: string): Focus {
@@ -638,7 +636,7 @@ function Strip({ f, phone }: { f: Focus; phone: boolean }) {
   );
 }
 
-/** the set's own actions as they were: Download all (the zip), Open in History, Reuse */
+/** the set's own actions: Download all (the zip), Open in History, Reuse */
 function SetActions({ v, phone }: { v: V; phone: boolean }) {
   const r = v.run;
   const [busy, setBusy] = useState(false);
@@ -806,7 +804,7 @@ function SessionStrip({ v, phone }: { v: V; phone: boolean }) {
   );
 }
 
-/** PG1 (2026-10-19): while the set is made, a 2 px bar across the stage's header filling by slides made / planned */
+/** while the set is made, a 2 px bar across the stage's header filling by slides made / planned */
 function SetBar({ st }: { st: { kind: string; made: number; n: number; sub: string } }) {
   if (st.kind !== "running") return null;
   const p = progressOf({ done: st.made, total: st.n });
@@ -818,7 +816,7 @@ export default function CarouselMode({ phone, pane0 = "inputs", stage0 }: {
   phone: boolean;
   /** the phone tab it opens on (the golden renders each) */
   pane0?: CarouselPane;
-  /** CS1: the stage entry it opens on, as a click would pick it (the golden renders each) */
+  /** the stage entry it opens on, as a click would pick it (the golden renders each) */
   stage0?: string;
 }) {
   const v = useCar();
@@ -846,7 +844,7 @@ export default function CarouselMode({ phone, pane0 = "inputs", stage0 }: {
   }, []);
   const pickerNode = picker && <PhotoPicker phone={phone} anchor={picker.anchor} current={v.d.photo?.url ?? null} onClose={() => setPicker(null)} />;
   const st = v.stage;
-  // CS1: which entry is big; Open → the lightbox (Video's) on the photo + the made slides — its own ← / → move the stage too
+  // which entry is big; Open → the lightbox (Video's) on the photo + the made slides — its own ← / → move the stage too
   const f = useStageFocus(v, stage0);
   const [photoAr, setPhotoAr] = useState<number | null>(null);
   const [lb, setLb] = useState<string | null>(null);

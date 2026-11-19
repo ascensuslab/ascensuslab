@@ -1,36 +1,18 @@
-// The wardrobe library — SERVER ONLY reads on the service-role client, always scoped by user_id
-// (wardrobe_items has only a select-own RLS policy): getWardrobeItemForUser (how /api/wardrobe,
-// /api/characters checks an id it was given), listWardrobeForUser,
-// listWardrobeItemsByIds (the characters' default outfits, batched) and wardrobePrefix — the R2
-// folder of the user's library uploads.
+// The wardrobe library — SERVER ONLY, on the service-role client, always scoped by user_id (wardrobe_items has only a
+// select-own RLS policy). Reads (getWardrobeItemForUser, listWardrobeForUser, listWardrobeItemsByIds) and writes
+// (update / rename folder / delete / labels / folders), shared by /api/wardrobe and the MCP manage tools.
 //
-// Every read fails LOUD: a missing table or column (supabase/phase-ad-wardrobe.sql not run yet:
-// Postgres 42P01 / 42703, PostgREST PGRST205 / PGRST204) throws WardrobeDbError whose message is
-// "run supabase/phase-ad-wardrobe.sql" — the routes answer it as a 500. A 'misc' row the old kind
-// check refuses (supabase/phase-aj-wardrobe-misc.sql not run yet: Postgres 23514 on
-// wardrobe_items_kind_check) says "run supabase/phase-aj-wardrobe-misc.sql" the same way. Any other
-// database error throws with its own message. "Not the user's" is never an error: it is null (or
-// left out).
+// Every read fails LOUD: a missing table or column throws WardrobeDbError naming the supabase/*.sql to run (the routes
+// answer 500); any other DB error throws with its own message. "Not the user's" is never an error: it is null (or left
+// out). A DELETE removes the ROW only — the R2 file stays.
 //
-// The WRITES (2026-10-03, extracted from /api/wardrobe so the MCP manage tools — src/lib/mcp/tools/manage.ts
-// — run the same code): nextWardrobeSort, the PATCH body readers (readWardrobeFolder / readWardrobeName /
-// readWardrobeSort / readRenameFolder), updateWardrobeItem, renameWardrobeFolder, deleteWardrobeItem. The
-// route's answers are unchanged; a DELETE removes the ROW only — the R2 file stays. LB4 (2026-11-05): deleteWardrobeFolder —
-// an EMPTY folder's wardrobe_folders rows (its own and those under it); a folder with a picture in it or under it is refused.
+// Labels (docs/MCP.md "Wardrobe labels"): every read returns `labels` (the agent's JSON, {} = unlabelled) and `tags`.
+// listWardrobeForUser's filters run in SQL where the GIN indexes help (tags @> / &&, labels @> {…}) and in memory for
+// substring matches (color / setting / unlabelled).
 //
-// LABELS (2026-10-03, supabase/phase-al-wardrobe-labels.sql; docs/MCP.md "Wardrobe labels"): every read returns
-// `labels` (the agent's JSON description, {} = unlabelled) and `tags` (flat lowercase) through toWardrobeItem
-// (absent → {} / []). setWardrobeLabels writes them (mode set | merge; readWardrobeLabels is the pure check +
-// merge both MCP tools run first). listWardrobeForUser's optional filters: tags (ALL) / anyTags / category /
-// quality / labelFolder / season in SQL (tags @> / &&, labels @> {…} — the GIN indexes); color / setting /
-// unlabelled in memory (a substring of any element: "blue" finds "dark blue").
-//
-// LB5 (2026-11-06 — docs/LIBRARY.md "Flat (LB5)"): a character's folders ("character:<id>/…") are never a PICTURE's folder and
-// never a folder the MCP renames — readWardrobeFolder refuses one as a picture's folder, readRenameFolder refuses one with
-// FOLDER_FIXED, deleteWardrobeFolder leaves them to wardrobeLinks.deleteCharacterFolder (the route sends them there), and
-// listWardrobeFolders hides their wardrobe_folders rows unless asked (`{ characters: true }` — the Library's GET): the MCP's
-// list_wardrobe never sees them. readUploaders: who put each picture in (uploaded_by) for the Library's "Added by" line — its own
-// read, tolerant of the column missing (before phase-by: none), so no other reader of WARDROBE_COLS ever depends on it.
+// A character's folders ("character:<id>/…") are never a PICTURE's folder and never renamed here: readWardrobeFolder and
+// readRenameFolder refuse them, wardrobeLinks.deleteCharacterFolder deletes them, and listWardrobeFolders hides their rows
+// unless asked (`{ characters: true }`).
 
 import { pictureProblem, probePicture, type PictureFacts } from "@/lib/picturePreflight";
 import { DERIVED_MODEL, descriptionOfLabels } from "@/lib/wardrobeDescribe";
@@ -51,20 +33,19 @@ import {
 } from "@/lib/wardrobe";
 
 export const WARDROBE_MIGRATION = "run supabase/phase-ad-wardrobe.sql";
-/** the kind check before phase-aj still takes only outfit / background */
+/** the kind check without the misc migration takes only outfit / background */
 export const WARDROBE_MISC_MIGRATION = "run supabase/phase-aj-wardrobe-misc.sql";
-/** labels / tags / labelled_at (2026-10-03) */
+/** labels / tags / labelled_at */
 export const WARDROBE_LABELS_MIGRATION = "run supabase/phase-al-wardrobe-labels.sql";
 /** relation missing (Postgres / PostgREST), column missing (Postgres / PostgREST) */
 const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
-/** check_violation — on the kind check (phase-ad named it inline: <table>_<column>_check) */
+/** check_violation — on the kind check (<table>_<column>_check) */
 const CHECK_VIOLATION = "23514";
 const KIND_CHECK = "wardrobe_items_kind_check";
 
-/** The columns of the WardrobeItem type. */
-/** phase-bb (2026-10-14): + description, description_model (the sheets' outfit name — wardrobeDescribe.ts displayNameOf) */
+/** The columns of the WardrobeItem type (description = the outfit name — wardrobeDescribe.ts displayNameOf). */
 export const WARDROBE_COLS = "id, user_id, kind, folder, url, name, width, height, sort, created_at, labels, tags, made_by, description, description_model";
-/** phase-ap: the Library's folders that exist without pictures */
+/** the Library's folders that exist without pictures */
 export const LIBRARY_FOLDERS_MIGRATION = "run supabase/phase-ap-library-folders.sql";
 
 type Obj = Record<string, unknown>;
@@ -117,8 +98,8 @@ export async function getWardrobeItemForUser(
   return data ? toWardrobeItem(data) : null;
 }
 
-/** LB2 (2026-11-04): the user's item recorded for this exact URL (the oldest when there are several), or null — POST
- *  /api/wardrobe answers it instead of a second row (a reference picture used again files nothing twice). */
+/** the user's item recorded for this exact URL (the oldest when there are several), or null — POST /api/wardrobe answers
+ *  it instead of a second row (a reference picture used again files nothing twice). */
 export async function findWardrobeItemByUrl(admin: SupabaseClient, userId: string, url: string): Promise<WardrobeItem | null> {
   const { data, error } = await admin
     .from("wardrobe_items")
@@ -147,11 +128,10 @@ async function drain<T>(page: (from: number, to: number) => Page<T>, size = 1000
   return out;
 }
 
-/** listWardrobeForUser's label filters (2026-10-03). Values are compared lowercased-trimmed; every filter given
- *  must hold. SQL: tags (ALL of them: tags @> …), anyTags (at least one: tags && …), category / quality /
- *  labelFolder (the label's own `folder` field, e.g. "gym" — NOT the library folder) / season (an element of
- *  labels.season) as one jsonb containment `labels @> {…}` (exact values). In memory: color / setting (a substring
- *  of any element of labels.colors / labels.settings) and unlabelled (labels = {}). */
+/** listWardrobeForUser's label filters. Values are compared lowercased-trimmed; every filter given must hold. SQL: tags
+ *  (ALL: tags @> …), anyTags (at least one: tags && …), category / quality / labelFolder (the label's own `folder`
+ *  field, e.g. "gym" — NOT the library folder) / season as one jsonb containment `labels @> {…}` (exact values). In
+ *  memory: color / setting (a substring of any element of labels.colors / labels.settings) and unlabelled (labels = {}). */
 export type WardrobeFilters = {
   tags?: readonly string[];
   anyTags?: readonly string[];
@@ -234,7 +214,7 @@ export async function listWardrobeItemsByIds(
   return out;
 }
 
-// ── writes (the /api/wardrobe PATCH / DELETE cores; 2026-10-03) ─────────────────────────────────────
+// ── writes ──
 export const WARDROBE_BAD_KIND = "The kind must be outfit, background or misc.";
 export const WARDROBE_BAD_NAME = "The name must be text.";
 export const WARDROBE_BAD_SORT = "The sort must be a whole number.";
@@ -246,8 +226,8 @@ const TOO_LONG = `That would make a folder path longer than ${WARDROBE_FOLDER_MA
 const MAX_NAME = 200;
 const MAX_SORT = 2_147_483_647; // int
 
-/** A folder field: absent → undefined; null / "" → the top; else the stored form — or invalid. LB5: a character's folder
- *  ("character:…") is never a picture's folder (her folders are her links' paths) → invalid. */
+/** A folder field: absent → undefined; null / "" → the top; else the stored form — or invalid. A character's folder
+ *  ("character:…") is never a picture's folder → invalid. */
 export function readWardrobeFolder(v: unknown): { ok: true; folder?: string } | { ok: false } {
   if (v === undefined) return { ok: true };
   if (v === null) return { ok: true, folder: "" };
@@ -296,9 +276,8 @@ export async function updateWardrobeItem(
   const patch: { folder?: string; sort?: number; name?: string | null; kind?: WardrobeKind } = {};
   if (change.folder !== undefined && change.folder !== item.folder) {
     patch.folder = change.folder;
-    // phase-ap (the Library, U5): the kinds are top-level folders — a picture moved under "outfits/…",
-    // "backgrounds/…" or "props/…" takes that folder's kind (the old kind-scoped readers follow it); moved anywhere
-    // else (a character's folder, an agent's) it keeps its kind
+    // the kinds are top-level folders — a picture moved under "outfits/…", "backgrounds/…" or "props/…" takes that folder's
+    // kind; moved anywhere else it keeps its kind
     const k = topKindOf(change.folder);
     if (k && k !== item.kind) patch.kind = k;
     // moved without a sort: last in its new folder
@@ -330,7 +309,7 @@ export function readRenameFolder(raw: unknown): RenameFolder | { error: string }
   const to = normalizeFolder(raw.to);
   if (to === null) return { error: WARDROBE_FOLDER_ERROR };
   if (!to) return { error: NO_TO };
-  // LB5: a character's folders are her links' paths, never renamed as a picture folder
+  // a character's folders are her links' paths, never renamed as a picture folder
   if (isCharacterPath(from) || isCharacterPath(to)) return { error: FOLDER_FIXED };
   if (to !== from && to.startsWith(`${from}/`)) return { error: INSIDE };
   return { kind, from, to };
@@ -377,8 +356,8 @@ export async function deleteWardrobeItem(admin: SupabaseClient, userId: string, 
  *  in a like pattern as "%" too (it cannot be escaped): with one in the name the pattern matches MORE paths, never fewer. */
 const likeUnder = (path: string): string => `${path.replace(/[\\%_]/g, (c) => `\\${c}`)}/%`;
 
-/** LB4: does one of the account's pictures sit UNDER `path` (in a folder below it)? One row asked; a "*" in the name (likeUnder
- *  over-matches there) → every match read and compared exactly. */
+/** does one of the account's pictures sit UNDER `path`? One row asked; a "*" in the name (likeUnder over-matches there) →
+ *  every match read and compared exactly. */
 async function picturesUnder(admin: SupabaseClient, userId: string, path: string): Promise<boolean> {
   const star = path.includes("*");
   const rows = await drain<unknown>(
@@ -396,13 +375,10 @@ async function picturesUnder(admin: SupabaseClient, userId: string, path: string
   return rows.some((r) => isObj(r) && (normalizeFolder(r.folder) ?? String(r.folder)).startsWith(`${path}/`));
 }
 
-/** LB4 (2026-11-05 — docs/LIBRARY.md "Deleting a folder"; Daniel: "make sure i can delete a folder in the library, only if its
- *  empty tho"): delete one of the user's folders — only an EMPTY one. `raw` = the body's `folder`. Refused in words, nothing
- *  changed: not a folder path → 400 WARDROBE_FOLDER_ERROR; the top, a kind's top word, a character's virtual folder → 400
- *  FOLDER_FIXED (canDeleteFolder); a picture in it or under it (wardrobe_items, the service role) → 409 FOLDER_NOT_EMPTY. Else
- *  the wardrobe_folders rows for the path and for every path under it (all empty by that check) are deleted, each by its
- *  exact path → { removed } (rows; 0 = a folder that only ever existed as its pictures' paths — it is in no tree any more).
- *  Rows only: no picture, no file. */
+/** Delete one of the user's folders — only an EMPTY one. `raw` = the body's `folder`. Refused in words, nothing changed:
+ *  not a folder path → 400 WARDROBE_FOLDER_ERROR; a fixed folder → 400 FOLDER_FIXED; a picture in it or under it → 409
+ *  FOLDER_NOT_EMPTY. Else the wardrobe_folders rows for the path and every path under it are deleted, each by its exact
+ *  path → { removed } (0 = a folder that only existed as its pictures' paths). Rows only: no picture, no file. */
 export async function deleteWardrobeFolder(
   admin: SupabaseClient,
   userId: string,
@@ -410,7 +386,7 @@ export async function deleteWardrobeFolder(
 ): Promise<{ removed: number } | { error: string; status: 400 | 409 }> {
   const path = normalizeFolder(raw);
   if (path === null) return { error: WARDROBE_FOLDER_ERROR, status: 400 };
-  // LB5: a character's folder is wardrobeLinks.deleteCharacterFolder's (the route sends it there) — never deleted here
+  // a character's folder is wardrobeLinks.deleteCharacterFolder's — never deleted here
   if (!canDeleteFolder(path) || isCharacterPath(path)) return { error: FOLDER_FIXED, status: 400 };
   const [inIt, under] = await Promise.all([
     admin.from("wardrobe_items").select("id").eq("user_id", userId).eq("folder", path).limit(1),
@@ -432,9 +408,8 @@ export async function deleteWardrobeFolder(
   return { removed };
 }
 
-/** E3: a folder the AGENT puts a picture into (or moves one to) that did not exist — no picture in it or under it, no
- *  wardrobe_folders row — gets a row made_by 'agent' (the Library tree's sparkle). The three top words never get one; a
- *  folder that already exists is left as it is (never re-marked as the agent's). → true when a row was made. */
+/** A folder the AGENT puts a picture into that did not exist gets a row made_by 'agent' (the tree's sparkle). The three
+ *  top words never get one; a folder that already exists is never re-marked as the agent's. → true when a row was made. */
 export async function ensureAgentFolder(admin: SupabaseClient, userId: string, path: string): Promise<boolean> {
   if (!path || (["outfits", "backgrounds", "props"] as readonly string[]).includes(path)) return false;
   const like = likeUnder(path);
@@ -449,10 +424,10 @@ export async function ensureAgentFolder(admin: SupabaseClient, userId: string, p
   return true;
 }
 
-// ── the Library upload's pre-flight (Hairline E3, 2026-10-12; src/lib/picturePreflight.ts) ───────────────────────────
-/** A picture about to enter the Library (or a character's references): JPEG / PNG / WebP, ≥ 240 × 240 px — read from
- *  the file itself, never trusted from the caller. → its size, or the sentence refusing it (nothing is ever converted
- *  or upscaled). A file that could not be read at all → the sentence too (nothing is written on a guess). */
+// ── the Library upload's pre-flight (picturePreflight.ts) ──
+/** A picture about to enter the Library (or a character's references): JPEG / PNG / WebP, ≥ 240 × 240 px — read from the
+ *  file itself, never trusted from the caller. → its size, or the sentence refusing it (nothing is ever converted or
+ *  upscaled). A file that could not be read at all → the sentence too (nothing is written on a guess). */
 export async function checkLibraryPicture(
   url: string,
   probe: (url: string) => Promise<PictureFacts | null> = (u) => probePicture(u),
@@ -468,10 +443,9 @@ export async function checkLibraryPicture(
   return { ok: true, width: facts.width, height: facts.height };
 }
 
-/** LB2 follow-up (Fable, 2026-11-04 — "a random picture"): a REFERENCE (an input's picture under uploads/{account}/) is
- *  filed whatever its size or format — no pre-flight refusal. Its size is read from the file as the pre-flight reads it
- *  (one Range read); when the file gives none (AVIF / HEIC, a damaged head, a failed read) the browser's (`fallback`), else
- *  null. Never throws. */
+/** A REFERENCE (an input's picture under uploads/{account}/) is filed whatever its size or format — no pre-flight
+ *  refusal. Its size is read from the file (one Range read); when the file gives none (AVIF / HEIC, a damaged head, a
+ *  failed read) the browser's (`fallback`), else null. Never throws. */
 export async function referencePictureSize(
   url: string,
   fallback: { width: number | null; height: number | null },
@@ -489,10 +463,9 @@ export async function referencePictureSize(
   return w !== null && h !== null ? { width: w, height: h } : { width: fallback.width, height: fallback.height };
 }
 
-// ── the Library's folders (phase-ap, 2026-10-12 — Hairline U5) ───────────────────────────────────────────
-/** The user's folders that exist without pictures (wardrobe_folders), in path order. LB5: a character's folders' rows
- *  ("character:<id>/clean/<name>" …) only with `{ characters: true }` (the Library's GET) — every other reader (the MCP's
- *  list_wardrobe, a folder delete) sees the picture folders alone, as before. */
+// ── the Library's folders ──
+/** The user's folders that exist without pictures (wardrobe_folders), in path order. A character's folders' rows only
+ *  with `{ characters: true }` (the Library's GET) — every other reader sees the picture folders alone. */
 export async function listWardrobeFolders(admin: SupabaseClient, userId: string, opts: { characters?: boolean } = {}): Promise<WardrobeFolderRow[]> {
   const rows = await drain<unknown>((from, to) =>
     admin
@@ -512,9 +485,8 @@ export async function listWardrobeFolders(admin: SupabaseClient, userId: string,
     .filter((r) => opts.characters || !isCharacterPath(r.path));
 }
 
-/** LB5: who put each of the account's pictures in the Library — item id → uploaded_by (the person; null = not known), paged.
- *  Its OWN read (never part of WARDROBE_COLS): the column missing (phase-by not applied — Postgres 42703 / PostgREST PGRST204)
- *  → an empty map; any other error throws (the route answers 500). */
+/** who put each of the account's pictures in the Library — item id → uploaded_by (null = not known), paged. Its OWN read
+ *  (never part of WARDROBE_COLS): the column missing (42703 / PGRST204) → an empty map; any other error throws. */
 export async function readUploaders(admin: SupabaseClient, userId: string): Promise<Map<string, string | null>> {
   const out = new Map<string, string | null>();
   for (let page = 0; page < 50; page++) {
@@ -558,7 +530,7 @@ export async function createWardrobeFolder(
   return { path, made_by: r.made_by === "agent" ? "agent" : "user", created_at: String(r.created_at ?? new Date().toISOString()) };
 }
 
-// ── labels (2026-10-03; supabase/phase-al-wardrobe-labels.sql, docs/MCP.md "Wardrobe labels") ────────────────────
+// ── labels (docs/MCP.md "Wardrobe labels") ──
 export const WARDROBE_MAX_TAGS = 40;
 export const WARDROBE_MAX_TAG = 40;
 export const WARDROBE_MAX_LABELS_BYTES = 8 * 1024;
@@ -659,8 +631,8 @@ export async function writeWardrobeLabels(
     .maybeSingle();
   if (error) throw wardrobeDbError(error);
   if (!data) return null;
-  // phase-bb (H4 addendum): an outfit whose line came from its labels (or has none yet) follows the new labels — free;
-  // a line written from the picture before AN1 (description_model = that model's id) is kept
+  // an outfit whose line came from its labels (or has none yet) follows the new labels — free; a line written from the
+  // picture by a model (description_model = that model's id) is kept
   const item = toWardrobeItem(data);
   const line = item.kind === "outfit" ? descriptionOfLabels(item.labels) : null;
   if (line && (!item.description || item.description_model === DERIVED_MODEL) && line !== item.description) {

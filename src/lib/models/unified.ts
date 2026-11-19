@@ -1,11 +1,10 @@
-// Models — ONE catalog over every provider (PV1, 2026-10-30 — docs/MODELS.md "Providers (PV1)"; Daniel: "in the playground
-// section there's a lot of models … do the same thing with OpenRouter … have multiple providers in the playground … it
-// needs to show if it's from OpenRouter or from Atlas"). The media catalog (catalog.ts — Atlas Cloud), OpenRouter's chat
-// models (src/lib/workflows/llmCatalog.ts — the llm node's catalog) and the RunPod workers (runpod.json) as one list of
-// AnyEntry rows, each with its `provider` (src/lib/providers.ts). Adding a provider = one entry in the registry + one
-// adapter here + one node kind. SERVER ONLY (it reads catalog.ts, which reads the price overlay).
+// Models — ONE catalog over every provider (docs/MODELS.md "Providers"). The media catalog (catalog.ts — Atlas Cloud),
+// OpenRouter's chat models (src/lib/workflows/llmCatalog.ts — the llm node's catalog) and the RunPod workers
+// (runpod.json) as one list of AnyEntry rows, each with its `provider` (src/lib/providers.ts). Adding a provider = one
+// entry in the registry + one adapter here + one node kind. SERVER ONLY (it reads catalog.ts, which reads the price
+// overlay).
 //   listUnified({ all?, vertical?, kind?, query?, providers? }) — the media rows first (listCatalog's order: the curated
-//       set by default, every model with `all`), then the chat models (the curated seven in llm-curated.json's order by
+//       set by default, every model with `all`), then the chat models (the curated ones in llm-curated.json's order by
 //       default, every listable one sorted by id with `all`), then the workers (runpod.json's order, always). `providers`
 //       = the registry ids to list (absent / "all" = every one). `kind`: video · image · audio · tools narrow the media
 //       rows only (the other providers' rows leave), "llm" = the chat models only, "gpu" = the workers only. `vertical`
@@ -15,9 +14,9 @@
 //       model (providers.ts providerOfKey); null = none.
 //   llmEntryOf(LlmModel) · gpuEntryOf(worker) — the adapters (pure).
 //   unifiedSyncedAt() — { media, llm }: each snapshot's "prices as of".
-// The row keys are the ones the favourites table, src/lib/models/important.json and the "used" counts already speak: no
-// migration. `listCatalog` and its readers (the editor's picker, search, charactersUses, the builtins, openRuns) are
-// untouched — they read the media models only.
+// The row keys are the ones the favourites table, src/lib/models/important.json and the "used" counts speak.
+// `listCatalog` and its readers (the editor's picker, search, charactersUses, the builtins, openRuns) read the media
+// models only.
 
 import { listCatalog, snapshotSyncedAt, getCatalogEntry, type ListOptions } from "./catalog";
 import type { AnyEntry, GpuEntry, LlmEntry } from "./types";
@@ -29,7 +28,7 @@ import { PROVIDER_IDS, providerOf, providerOfKey, type ProviderId } from "@/lib/
 export const LLM_KEY_PREFIX = "llm:";
 export const GPU_KEY_PREFIX = "worker:";
 
-// ── the adapters ─────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the adapters ──
 /** a chat model of the llm node's catalog → its row (the key "llm:<id>") */
 export function llmEntryOf(m: LlmModel): LlmEntry {
   const audio = m.modalities.input.includes("audio");
@@ -55,7 +54,7 @@ export function llmEntryOf(m: LlmModel): LlmEntry {
 
 type WorkerJson = { id: string; title: string; inputs?: { name: string; default?: unknown }[] };
 const WORKERS = Object.values(workersJson as unknown as Record<string, WorkerJson>);
-/** where a worker runs (its tile opens it) — the Studio's Image runs the Qwen 2.1 swap (round 11: /studio/image) */
+/** where a worker runs (its tile opens it) — the Studio's Image runs the Qwen 2.1 swap */
 const GPU_HREF: Readonly<Record<string, string>> = { "qwen21-bfs": "/studio/image" };
 /** a worker's default steps, as runpod.json declares them (80 for qwen21-bfs) */
 const defaultSteps = (w: WorkerJson): number => {
@@ -77,7 +76,7 @@ export function gpuEntryOf(w: WorkerJson): GpuEntry {
   };
 }
 
-// ── the list ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the list ──
 export type UnifiedOptions = ListOptions & { providers?: readonly ProviderId[] | "all" };
 
 /** `providers=` as a query string gives it ("all" · "atlas,openrouter" …) → the ids, registry order; null = a word that is

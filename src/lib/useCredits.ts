@@ -5,13 +5,10 @@ import { createClient } from "@/lib/supabase/client";
 import { DEFAULT_GENERATION_COST } from "@/lib/credits";
 import { cachedUser } from "@/lib/useUser";
 
-// Client-side credits balance (RLS-guarded read of the caller's profile) plus
-// the DB-tunable per-generation cost. Balance updates arrive three ways:
-// a "credits-changed" window event (after submit/refund), a Supabase Realtime
-// subscription on the profile row (payments land via webhook), and the initial
-// fetch.
-// The user comes from cachedUser() (src/lib/useUser.ts, 2026-10-06): one /auth/v1/user per page
-// for every instance and every refresh, instead of two-plus each (docs/INSTANT.md §1 rule 5).
+// Client-side credits balance (RLS-guarded read of the caller's profile) plus the DB-tunable per-generation cost.
+// Balance updates arrive three ways: a "credits-changed" window event (after submit/refund), a Supabase Realtime
+// subscription on the profile row (payments land via webhook), and the initial fetch.
+// The user comes from cachedUser() (src/lib/useUser.ts): one /auth/v1/user per page for every instance and refresh.
 export function useCredits() {
   const [credits, setCredits] = useState<number | null>(null);
   const [email, setEmail] = useState<string | null>(null);

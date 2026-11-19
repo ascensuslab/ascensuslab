@@ -1,19 +1,9 @@
-// The strip's tabs, strings and the route → tab rule (slice U0, 2026-10-12 — round 7 CHANGES §1 "Copy (strip)"; the
-// Hairline README "History — Runs merged in"). Pure, shared by the desktop strip (Strip.tsx) and the phone kit.
-// ST1 (2026-10-17 — round 10 CHANGES §1, Daniel's pick "next to Feed"): the Studio sits second; the Agent tab is gone —
-// its reviews live at /reviews (slice R2), which lights History, and old /agent links do too.
-// SV1 (2026-10-19, docs/SAVED.md): Saved — the user's own folders of agency reels — sits between Trending and History.
-// Studio round 11 (SR1, 2026-10-31 — CHANGES §1.1, Daniel): Workflows moved from third to last.
-// LB1 (2026-11-04, Daniel: "we need library for clothing / background / misc items"): Library — the wardrobe as a page —
-// right after Saved.
-//
-// NV1 (2026-11-05 — Daniel: "we have a lot of tabs on the top right now … group them together … library, saved, characters
-// … are like media, and even history could go there … generation would be like studio, playground, and workflows. And then
-// trending hub is its own hub. And maybe add icons for those … you hover, and then they display under them"). THE CONTRACT:
+// The strip's tabs, strings and the route → tab rule. Pure, shared by the desktop strip (Strip.tsx) and the phone kit.
+// THE CONTRACT:
 // - STRIP_GROUPS = the strip's four TOP tabs, in order: **Feed** (a plain tab → /feed) · **Create** (a group: Studio ·
 //   Playground · Workflows) · **Media** (a group: Characters · Saved · Library · History) · **Trending Hub** (a plain tab →
-//   /trending). A group's items ARE the STRIP_TABS entries (STRIP_TABS stays the flat list of the nine pages — the palette
-//   and the goldens read it; destOf is unchanged).
+//   /trending). A group's items ARE the STRIP_TABS entries (STRIP_TABS is the flat list of the nine pages — the palette
+//   and the goldens read it; destOf maps a path to one).
 // - groupOf(dest) = the top tab that holds the page ("feed" · "create" · "media" · "trending"; null = none — `/`, Costs,
 //   Settings). groupTitleOf(dest) = what that top tab reads on the page: "Media · Library" inside a group, the plain label
 //   for Feed / Trending Hub ("" for none). GROUP_SEP is the " · " between the two.
@@ -31,8 +21,7 @@
 // - The phone (TabBar.tsx): the bar = the same four (Feed · Create · Media · Trending Hub); phoneTabOf(dest) = groupOf(dest)
 //   (none on a pushed screen); a tap on Create or Media opens a bottom sheet with the group's pages (the current one ticked;
 //   a tap navigates and closes); History's count rides on the Media label. The root strip's title is the page's own name
-//   (rootTitleOf — the old Feed · Trending Hub · Saved and Workflows · Models switches are retired). The Library is a tab
-//   root under Media (it was a pushed screen from the account menu in LB1; the menu's Library row stays).
+//   (rootTitleOf). The Library is a tab root under Media (the account menu's Library row stays).
 
 import { BRAND } from "@/lib/brand";
 
@@ -41,27 +30,26 @@ export type StripDest = "feed" | "studio" | "workflows" | "playground" | "charac
 /** One page of the strip (a plain tab's page, or an item of a group). */
 export type StripTab = { dest: StripDest; label: string; href: string };
 
-/** The pages, flat, in their old strip order (round 11 CHANGES §1.1: Feed · Studio · Playground · Characters · Trending ·
- *  Saved · History · Workflows — Workflows last; SV1 added Saved after Trending; LB1 Library after Saved). NV1: the strip
- *  draws STRIP_GROUPS; this list stays the pages' one source (their labels and hrefs) — the palette and the goldens read it. */
+/** The pages, flat (Feed · Studio · Playground · Characters · Trending · Saved · Library · History · Workflows). The strip
+ *  draws STRIP_GROUPS; this list is the pages' one source (their labels and hrefs) — the palette and the goldens read it. */
 export const STRIP_TABS: StripTab[] = [
   { dest: "feed", label: "Feed", href: "/feed" },
   { dest: "studio", label: "Studio", href: "/studio" },
-  { dest: "playground", label: "Playground", href: "/playground" }, // U4 (2026-10-12): /models redirects here
+  { dest: "playground", label: "Playground", href: "/playground" }, // /models redirects here
   { dest: "characters", label: "Characters", href: "/characters" },
-  { dest: "trending", label: "Trending Hub", href: "/trending" }, // LT1 (2026-11-04, Daniel): the page's name
-  { dest: "saved", label: "Saved", href: "/saved" }, // SV1 (2026-10-19)
-  { dest: "library", label: "Library", href: "/library" }, // LB1 (2026-11-04)
+  { dest: "trending", label: "Trending Hub", href: "/trending" },
+  { dest: "saved", label: "Saved", href: "/saved" },
+  { dest: "library", label: "Library", href: "/library" },
   { dest: "history", label: "History", href: "/history" },
-  { dest: "workflows", label: "Workflows", href: "/workflows" }, // round 11: last
+  { dest: "workflows", label: "Workflows", href: "/workflows" },
 ];
 
 const tab = (dest: StripDest): StripTab => STRIP_TABS.find((t) => t.dest === dest)!;
 
-/** NV1: a top tab's key — the two plain tabs are named after their page, the groups after what they hold. */
+/** a top tab's key — the two plain tabs are named after their page, the groups after what they hold. */
 export type StripGroupKey = "feed" | "create" | "media" | "trending";
 
-/** NV1: a top tab — a plain one (`href`, its one page) or a group (`items`, its pages in the menu's order). */
+/** a top tab — a plain one (`href`, its one page) or a group (`items`, its pages in the menu's order). */
 export type StripTop = {
   key: StripGroupKey;
   label: string;
@@ -71,24 +59,23 @@ export type StripTop = {
   mark: string;
 } & ({ href: string; items?: undefined } | { items: StripTab[]; href?: undefined });
 
-/** NV1 marks (24-unit box; stroked, never filled). */
+/** The top tabs' marks (24-unit box; stroked, never filled). */
 export const STRIP_MARKS = {
-  // Lucide icons (MIT — lucide.dev), as single paths: Daniel, 2026-11-05: "use some already established icons from a library …
-  // i need simpler icons". The outlines are Lucide's 24-px shapes verbatim (rects / circles / polylines written as path arcs
-  // and lines); our stroke 1.6 instead of Lucide's 2.
+  // Lucide icons (MIT — lucide.dev), as single paths: the outlines are Lucide's 24-px shapes verbatim (rects / circles /
+  // polylines written as path arcs and lines); our stroke 1.6 instead of Lucide's 2.
   /** lucide `layout-grid` — four rounded squares */
   feed: "M4 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M15 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M15 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z M4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z",
-  /** lucide `square-plus` — a plus in a rounded square (Daniel, 2026-11-05: the sparkle "looks very AI"; "i like the + in a square") */
+  /** lucide `square-plus` — a plus in a rounded square */
   create: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M8 12h8 M12 8v8",
   /** lucide `image` — a frame, a sun, a hill */
   media: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M9 7a2 2 0 1 1 0 4a2 2 0 1 1 0-4z M21 15l-3.086-3.086a2 2 0 0 0-2.828 0L6 21",
-  /** lucide `signal` — the rising bars (Daniel's pick, 2026-11-05: "the last network one") */
+  /** lucide `signal` — the rising bars */
   trending: "M2 20h.01 M7 20v-4 M12 20v-8 M17 20V8 M22 4v16",
 } as const;
 
 const groupOfItems = (items: StripTab[]) => ({ items, dests: items.map((t) => t.dest) });
 
-/** NV1: the strip's four top tabs, in order — Feed · Create · Media · Trending Hub (Daniel, 2026-11-05). */
+/** the strip's four top tabs, in order — Feed · Create · Media · Trending Hub. */
 export const STRIP_GROUPS: StripTop[] = [
   { key: "feed", label: tab("feed").label, href: tab("feed").href, dests: ["feed"], mark: STRIP_MARKS.feed },
   { key: "create", label: "Create", ...groupOfItems([tab("studio"), tab("playground"), tab("workflows")]), mark: STRIP_MARKS.create },
@@ -96,19 +83,19 @@ export const STRIP_GROUPS: StripTop[] = [
   { key: "trending", label: tab("trending").label, href: tab("trending").href, dests: ["trending"], mark: STRIP_MARKS.trending },
 ];
 
-/** NV1: between a group's name and its current page ("Media · Library"). */
+/** between a group's name and its current page ("Media · Library"). */
 export const GROUP_SEP = " · ";
 
-/** NV1: a group's menu on the desktop — a mouse hover opens it after `open` ms; a leave closes it after `close` ms. */
+/** a group's menu on the desktop — a mouse hover opens it after `open` ms; a leave closes it after `close` ms. */
 export const GROUP_HOVER = { open: 120, close: 200 } as const;
 
-/** NV1: the top tab that holds a page (null = none: `/`, Costs, Settings). */
+/** the top tab that holds a page (null = none: `/`, Costs, Settings). */
 export function groupOf(dest: StripDest | null): StripGroupKey | null {
   if (!dest) return null;
   return STRIP_GROUPS.find((g) => g.dests.includes(dest))?.key ?? null;
 }
 
-/** NV1: what the top tab reads on a page — "Media · Library" inside a group, the plain label for Feed / Trending Hub, "" for
+/** what the top tab reads on a page — "Media · Library" inside a group, the plain label for Feed / Trending Hub, "" for
  *  none. */
 export function groupTitleOf(dest: StripDest | null): string {
   const g = STRIP_GROUPS.find((x) => !!dest && x.dests.includes(dest));
@@ -116,9 +103,9 @@ export function groupTitleOf(dest: StripDest | null): string {
   return g.items ? `${g.label}${GROUP_SEP}${tab(dest).label}` : g.label;
 }
 
-/** The strip's strings (CHANGES §1 "Copy (strip)"; the field's accessible name from Main's inline copy). */
+/** The strip's strings. */
 export const STRIP_COPY = {
-  logo: BRAND.name, // BR1: the brand's name
+  logo: BRAND.name, // the brand's name
   field: "Search or jump to…",
   fieldKey: "⌘K",
   fieldTitle: "Search or jump to · ⌘K",
@@ -127,14 +114,14 @@ export const STRIP_COPY = {
   running: (n: number) => `${n} running`,
 } as const;
 
-/** History filtered to Running (D13) — the "{n} running" link. */
+/** History filtered to Running — the "{n} running" link. */
 export const RUNNING_HREF = "/history?status=running";
 
 const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
 
-/** The tab a path lights; null = none (`/` — it redirects to the Feed since U8 —, Costs `/credits`, Settings `/settings`). Runs merged into History
- *  (Hairline README "History — Runs merged in"), so `/runs*` lights History; so do the agent's reviews (`/reviews*`, and
- *  the old `/agent*` links that redirect there — ST1). Exported for the goldens. */
+/** The tab a path lights; null = none (`/` — it redirects to the Feed —, Costs `/credits`, Settings `/settings`).
+ *  `/runs*` lights History; so do the agent's reviews (`/reviews*`, and the old `/agent*` links that redirect there).
+ *  Exported for the goldens. */
 export function destOf(path: string): StripDest | null {
   const p = path.split("?")[0].split("#")[0] || "/";
   if (under(p, "/feed")) return "feed";

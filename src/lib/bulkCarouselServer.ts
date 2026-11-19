@@ -1,51 +1,28 @@
-// Bulk › Carousels (docs/BULK_CAROUSELS.md) — the two routes' cores, SERVER ONLY: createCarouselBatch
-// (Bulk's batch-carousel route) and submitCarouselItem (its generate-carousel route — both retired in U8, the MCP's carousel batch tools call these cores). The route
-// files only authenticate and answer; everything else is here, on the caller's service-role client, so
-// scripts/carousel-bulk-golden.mts runs it against a fake database. Each returns { status, body } — the
-// route answers exactly that. Nothing here is paid: the only paid steps are startCarousel's (the
-// Studio's core, docs/CAROUSELS.md "In the app") — one Gemini reading per photo (app spend) and one
-// Nano Banana edit per slide on the user's own Atlas key.
+// Carousel batches (docs/BULK_CAROUSELS.md) — SERVER ONLY cores called by the MCP's carousel batch tools:
+// createCarouselBatch and submitCarouselItem. They run on the caller's service-role client, so
+// scripts/carousel-bulk-golden.mts runs them against a fake database. Each returns { status, body }. Nothing here is
+// paid: the paid steps are startCarousel's (one LLM reading per photo, one Nano Banana edit per slide on the user's
+// own Atlas key).
 //
-// createCarouselBatch — nothing is spent here. Checks before any write, each a refusal in the words the
-// user reads: the slide plan
-// (readPlan: 1–4 distinct styles, 1–6 poses per style, optionally one count per style) · the character the user's (404) · its face
-// picture — the body's faceAssetId must be this character's face asset, else its ★ face; none → 400
-// "{Name} has no face picture" · 1–50 photos, every one a file in the user's own folders on our storage
-// (ownStoragePathError — startCarousel's own rule, so no photo is refused later for it), named · the
-// same photo twice, named (startCarousel answers 409 to a second carousel of a photo in flight) · the
-// user's active Atlas key (428 no_atlas_key) and OpenRouter key (the reader's — 428 no_openrouter_key, PK1 2026-10-30;
-// it was a 500 naming the app's env key) — a batch that cannot run is never created. Then the batch
-// row (status "preparing", params = CarouselBatchParams with the face resolved ONCE) and one bulk_items
-// row per photo (status "captioned" = ready, prompt null). No items → no batch.
-// OF1 (2026-11-05 — storageOwners.ts): "the user's own folders" = the account's id or one of its OWNER-ID SET (a photo
-// moved into the team keeps its former account's id in its key): createCarouselBatch's 4th parameter `ownerIds` (from the
-// caller's ctx — never the body); submitCarouselItem's `opts.ownerIds`, else read ONCE per submit (ownerIdsOf, before the
-// claim; unread → 503 in words, nothing claimed) — handed to startCarousel with the item's photo.
+// createCarouselBatch — checks before any write, each a refusal in words: the slide plan (readPlan: 1–4 distinct
+// styles, 1–6 poses per style) · the character is the user's (404) · its face picture (the body's faceAssetId, else the
+// ★ face; none → 400) · 1–50 photos, each a file in the account's own folders on our storage (startCarousel's rule, so
+// no photo is refused later) · no photo twice (startCarousel answers 409 to a second carousel of a photo in flight) ·
+// the user's Atlas and OpenRouter keys (428) — a batch that cannot run is never created. Then the batch row
+// ("preparing", the face resolved ONCE) and one bulk_items row per photo ("captioned" = ready). No items → no batch.
+// "The account's own folders" = its id or one of its owner-id set (storageOwners.ts), from the caller's ctx — never the
+// body.
 //
-// submitCarouselItem — one photo → one carousel, through startCarousel with the batch link. generate-
-// swap's structure and its CLAIM (generate-wan's, 2026-09-26): the user's carousel item (400 / 404) ·
-// batch not cancelled (409) · the item's carousel is alive — the linked row is a carousel's slide and
-// ANY slide of that carousel is pending / processing / completed → { generationId, skipped: true } (a
-// carousel whose slides ALL failed — the reading refused, every slide declined twice — is sent again) ·
-// the reader's OpenRouter key and the active Atlas key (428 { noKey, provider }) — both before
-// the claim: every photo would be refused the same way, so none is blamed · the second belt: a live
-// carousel of this item not linked yet (live by the settle's clock — wanSettle) → skipped; one older
-// than a request's lifetime (CLAIM_TTL) is a dead request's and is ADOPTED (its first slide linked: a
-// resend would be startCarousel's 409) · ONE conditional UPDATE claims the item; the loser answers
-// { skipped: true, claimed: true } · startCarousel({ ids: one fresh uuid per planned slide, photoUrl:
-// source_url, the batch's character / face / plan }, bulk { batchId, itemId, idx }). Its answers:
-//   ok → the item links the carousel's FIRST slide row (every slide row carries batch_id + params.bulk),
-//        batch preparing → running → { generationId, generationIds, carouselId, usd };
-//        every slide failed with Atlas's key refusal → as the refusal below;
-//   428 (the key went between the reads) → claim released, nothing blamed → 428 { noKey };
-//   428 no_openrouter_key (the reader's key went meanwhile) → released → 428 { noKey, provider: "openrouter" };
-//   a key Atlas refuses ("Atlas refused the key …") → released, the photo NOT blamed and NOT linked →
-//        502 { error, keyRefused: true, generationIds } (the engine stops with the words);
-//   409 (this photo + character already in flight — the Studio, another batch) → 502 with the words
-//        (409 means "batch cancelled" to the engine);
-//   the reading failed (422 / 502 with the rows written, all failed "Couldn't read the photo …") and
-//        anything else → bulk_items.error "submit: <error>" (+ the first slide row, when rows were
-//        written: the row shows the reason) and startCarousel's status.
+// submitCarouselItem — one photo → one carousel, through startCarousel with the batch link. Checks: the item (400 /
+// 404) · batch not cancelled (409) · the item's carousel is alive (any slide pending / processing / completed →
+// { skipped: true }; a carousel whose slides ALL failed is sent again) · both keys (428) before the claim, so no photo
+// is blamed · a live carousel of this item not linked yet → skipped; one older than CLAIM_TTL is a dead request's and
+// is ADOPTED · ONE conditional UPDATE claims the item (the loser answers { skipped: true, claimed: true }). Then:
+//   ok → the item links the carousel's FIRST slide row; the batch preparing → running;
+//   428 (a key went between the reads) → claim released, nothing blamed;
+//   a key Atlas refuses → released, the photo NOT blamed and NOT linked → 502 { keyRefused: true } (the engine stops);
+//   409 (this photo + character already in flight) → 502 (409 means "batch cancelled" to the engine);
+//   anything else → bulk_items.error "submit: <error>" and startCarousel's status.
 // Every exit after the claim drops params.submitClaim; a throw releases it and rethrows.
 
 import { randomUUID } from "node:crypto";
@@ -82,7 +59,7 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 const answer = (status: number, body: Record<string, unknown>): RouteAnswer => ({ status, body });
 const bad = (error: string): RouteAnswer => answer(400, { error });
-const MAX_NAME = 200; // a photo's display name (batch-wan's clip-name cap)
+const MAX_NAME = 200; // a photo's display name cap
 
 /** generate-carousel's maxDuration: the reading (≈ 10–20 s, one retry) + the uploads + up to 20 submits */
 export const GENERATE_CAROUSEL_MAX_DURATION_S = 300;
@@ -92,7 +69,7 @@ const CLAIM_TTL_MS = GENERATE_CAROUSEL_MAX_DURATION_S * 1000;
 /** The words the user reads. */
 export const CAROUSEL_BULK_WORDS = {
   noKey: "no_atlas_key",
-  /** PK1: the reader's key (the user's own OpenRouter key) */
+  /** the reader's key (the user's own OpenRouter key) */
   noLlmKey: "no_openrouter_key",
   badPlan: "Pick 1 to 4 styles (now, big, moment, pro) and 1 to 6 poses per style.",
   noCharacter: "character not found",
@@ -102,14 +79,14 @@ export const CAROUSEL_BULK_WORDS = {
 const notHerFace = (name: string) => `That face picture isn't ${name}'s`;
 const noFace = (name: string) => `${name} has no face picture`;
 
-// ── startCarousel's boundary (src/lib/carousel/start.ts, Slice A2) ──────────
-/** What startCarousel takes (PLAN.md "POST /api/carousel" — the Studio's route until U8 — + the bulk link). */
+// ── startCarousel's boundary (src/lib/carousel/start.ts) ──
+/** What startCarousel takes (+ the bulk link). */
 export type StartCarouselInput = {
   body: { ids: string[]; photoUrl: string; characterId: string; faceAssetId?: string; styles: CarouselStyle[]; perStyle: number; counts?: CarouselCounts };
   deadlineMs?: number;
   bulk?: { batchId: string; itemId: string; idx: number };
   extraParams?: Record<string, unknown>;
-  /** OF1: the account's owner-id set the photo is checked against (storageOwners); absent = [userId] */
+  /** the account's owner-id set the photo is checked against (storageOwners); absent = [userId] */
   ownerIds?: readonly string[];
 };
 /** What startCarousel answers (`jobs` = the rows as the feed's Job — read here only for status / error). */
@@ -118,19 +95,19 @@ export type StartCarouselResult =
   | { ok: false; status: number; error: string; generationIds?: string[] };
 export type StartCarouselFn = (admin: SupabaseClient, userId: string, input: StartCarouselInput) => Promise<StartCarouselResult>;
 
-/** The real one, loaded on first use (the golden passes its own — no Gemini, no Atlas, no sharp). */
+/** The real one, loaded on first use (the golden passes its own — no LLM, no Atlas, no sharp). */
 const realStart: StartCarouselFn = async (admin, userId, input) => {
   const { startCarousel } = await import("@/lib/carousel/start");
   return startCarousel(admin, userId, input);
 };
 
-// ── the photos (pure) ───────────────────────────────────────────────────────
+// ── the photos (pure) ──
 /** One photo as the batch takes it (the body's, checked). */
 export type CarouselPhotoIn = { url: string; name?: string; width?: number; height?: number };
 
-/** `photos` of a carousel batch's create → the checked photos, or the 400's words: 1–50 · every photo a
- *  file in THIS account's own folders on our storage (`owner`: its id, or its owner-id set — OF1) (named: its name in
- *  quotes, else "Photo n") · the same URL twice (named). Bad sizes are dropped; names cut to 200. Pure. */
+/** `photos` of a carousel batch's create → the checked photos, or the 400's words: 1–50 · every photo a file in THIS
+ *  account's own folders on our storage (`owner`: its id, or its owner-id set) · the same URL twice (named). Bad sizes
+ *  are dropped; names cut to 200. Pure. */
 export function readCarouselPhotos(raw: unknown, owner: string | readonly string[]): { ok: true; photos: CarouselPhotoIn[] } | { ok: false; error: string } {
   const list: Obj[] = Array.isArray(raw) ? raw.map((p) => (isObj(p) ? p : {})) : [];
   if (!list.length) return { ok: false, error: CAROUSEL_BULK_WORDS.noPhotos };
@@ -160,24 +137,22 @@ export function readCarouselPhotos(raw: unknown, owner: string | readonly string
   return { ok: true, photos };
 }
 
-/** The Atlas start's words for a key refused at the submit (401 / 403) — the batch stops, no photo is blamed. Pure.
- *  2026-10-06 (docs/MODELS.md §3 E): the words are `The key "<name>" was refused (HTTP …)`; rows failed before keep
- *  the older `Atlas refused the key "<name>"`, so both match. (Lived in Bulk › Upscale's server core until Bulk was
- *  retired — Hairline U8, 2026-10-13.) */
+/** The Atlas start's words for a key refused at the submit (401 / 403) — the batch stops, no photo is blamed. Matches
+ *  both `The key "<name>" was refused (HTTP …)` and the older `Atlas refused the key "<name>"` on stored rows. Pure. */
 export const isKeyRefusal = (error: string): boolean => /^(?:The key ".*" was refused \(HTTP |Atlas refused the key ")/.test(error);
 
-// ── a carousel batch's create ────────────────────────────────────────────────
+// ── a carousel batch's create ──
 /** A carousel batch's create (see the header; the MCP's create_carousel_batch). Body `{ characterId, faceAssetId?, plan:
- *  { styles, perStyle }, photos: [{ url, name?, width?, height? }] }` → 200 { batchId, total }. `ownerIds` (OF1) = the
+ *  { styles, perStyle }, photos: [{ url, name?, width?, height? }] }` → 200 { batchId, total }. `ownerIds` = the
  *  account's owner-id set the photos are checked against — from the caller's ctx, never the body; absent = [userId]. */
 export async function createCarouselBatch(admin: SupabaseClient, userId: string, raw: unknown, ownerIds?: readonly string[]): Promise<RouteAnswer> {
   const body: Obj = isObj(raw) ? raw : {};
 
-  // ── the plan ─────────────────────────────────────────────────────────────
+  // ── the plan ──
   const plan = readPlan(body.plan);
   if (!plan) return bad(CAROUSEL_BULK_WORDS.badPlan);
 
-  // ── the character, the user's own, and its face picture ──────────────────
+  // ── the character, the user's own, and its face picture ──
   const characterId = typeof body.characterId === "string" ? body.characterId : "";
   const c = await getCharacterForUser(admin, userId, characterId);
   if (!c) return answer(404, { error: CAROUSEL_BULK_WORDS.noCharacter });
@@ -192,16 +167,16 @@ export async function createCarouselBatch(admin: SupabaseClient, userId: string,
   }
   if (!face) return bad(noFace(c.name));
 
-  // ── the photos ───────────────────────────────────────────────────────────
+  // ── the photos ──
   const read = readCarouselPhotos(body.photos, ownerIds ?? userId);
   if (!read.ok) return bad(read.error);
   const { photos } = read;
 
-  // ── the keys: a batch that cannot run is never created ───────────────────
+  // ── the keys: a batch that cannot run is never created ──
   const keyRefusal = await missingKeys(admin, userId);
   if (keyRefusal) return keyRefusal;
 
-  // ── write: the batch, then its items (no items → no batch) ───────────────
+  // ── write: the batch, then its items (no items → no batch) ──
   const n = photos.length;
   const params: CarouselBatchParams = {
     kind: "carousel",
@@ -255,13 +230,13 @@ export async function createCarouselBatch(admin: SupabaseClient, userId: string,
   return answer(200, { batchId, total: n });
 }
 
-// ── a photo's submit ─────────────────────────────────────────────────────────
+// ── a photo's submit ──
 /** A slide row of this item as the belt reads it. */
 export type ItemSlideRow = { id: string; status: string; created_at: string; provider_job_id: string | null; params: unknown };
 
 const LIVE = new Set(["pending", "processing"]);
-/** A slide row the settle still counts as running: a prediction and ≤ 45 min old, or none yet and
- *  ≤ 15 min old (wanSettle fails the rest on its next sweep — upscale's liveItemRow rule). Pure. */
+/** A slide row the settle still counts as running: a prediction and ≤ 45 min old, or none yet and ≤ 15 min old
+ *  (wanSettle fails the rest on its next sweep). Pure. */
 const liveBySettle = (r: ItemSlideRow, now: number): boolean => {
   if (!LIVE.has(r.status)) return false;
   const age = now - Date.parse(r.created_at);
@@ -306,8 +281,8 @@ export function allKeyRefused(jobs: readonly unknown[]): string | null {
   return words;
 }
 
-/** The two keys a carousel runs on — the Atlas key (the slides) and the OpenRouter key (the reading, PK1) — → the 428
- *  answer for the first one missing, else null. */
+/** The two keys a carousel runs on — Atlas (the slides) and OpenRouter (the reading) — → the 428 answer for the first
+ *  one missing, else null. */
 async function missingKeys(admin: SupabaseClient, userId: string): Promise<RouteAnswer | null> {
   if (!(await getActiveAtlasKey(admin, userId))) return answer(428, { error: CAROUSEL_BULK_WORDS.noKey, noKey: true, provider: "atlas" });
   if (!(await getActiveProviderKey(admin, userId, "openrouter"))) {
@@ -316,10 +291,9 @@ async function missingKeys(admin: SupabaseClient, userId: string): Promise<Route
   return null;
 }
 
-/** A photo's submit (see the header; the MCP's run_carousel_batch). `budgetMs` = what startCarousel may still
- *  take (the route's budget less what has passed since its request began); `start` = the golden's
- *  stand-in for startCarousel (absent = the real one); `ownerIds` (OF1) = the account's owner-id set the photo is
- *  checked against (the caller's ctx) — absent = read once here, before the claim. */
+/** A photo's submit (see the header; the MCP's run_carousel_batch). `budgetMs` = what startCarousel may still take;
+ *  `start` = the golden's stand-in (absent = the real one); `ownerIds` = the account's owner-id set (the caller's ctx)
+ *  — absent = read once here, before the claim. */
 export async function submitCarouselItem(
   admin: SupabaseClient,
   userId: string,
@@ -366,8 +340,8 @@ export async function submitCarouselItem(
   // the two keys — before the claim: every photo would be refused the same way, so none is blamed
   const keyRefusal = await missingKeys(admin, userId);
   if (keyRefusal) return keyRefusal;
-  // OF1: the account's owner-id set startCarousel checks the photo against — the caller's, else read once (before the
-  // claim: unread → 503 in words, nothing claimed, the photo not blamed)
+  // the account's owner-id set startCarousel checks the photo against — the caller's, else read once (before the claim:
+  // unread → 503 in words, nothing claimed, the photo not blamed)
   let owners: readonly string[];
   try {
     owners = opts.ownerIds ?? (await ownerIdsOf(admin, userId));

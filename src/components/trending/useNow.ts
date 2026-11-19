@@ -1,6 +1,6 @@
 "use client";
 
-// Trending (2026-09-30) — a clock for "updated 2 min ago": the time now, re-read every `ms`.
+// Trending — a clock for "updated 2 min ago": the time now, re-read every `ms`.
 
 import { useEffect, useState } from "react";
 

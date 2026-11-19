@@ -1,9 +1,8 @@
-// Settings' "Your account" box (LG1 §6, 2026-11-05 — docs/SETTINGS.md, docs/TEAM.md "The logins"). Daniel: "the name should be
-// the username that they assign it to them freely, so username can be changed in settings for your account too". The
-// PERSON's own (every signed-in person, in a personal account or a team alike): their login email (read only) and their
-// username — the name they sign in with (lib/auth resolveLoginEmailWith). PURE (client + server): the words, the rule, the
-// answers. The route: src/app/api/account/profile/route.ts; the store: lib/loginLookup.ts (ownUsername, changeUsername); the
-// box: src/components/settings/AccountBox.tsx.
+// Settings' "Your account" box (docs/SETTINGS.md, docs/TEAM.md "The logins"). The PERSON's own (every signed-in person,
+// in a personal account or a team alike): their login email (read only) and their username — the name they sign in
+// with (lib/auth resolveLoginEmailWith). PURE (client + server): the words, the rule, the answers. The route:
+// src/app/api/account/profile/route.ts; the store: lib/loginLookup.ts (ownUsername, changeUsername); the box:
+// src/components/settings/AccountBox.tsx.
 
 import { MEMBER_USERNAME_RE } from "@/lib/team";
 

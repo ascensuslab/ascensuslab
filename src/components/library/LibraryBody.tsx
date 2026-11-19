@@ -1,61 +1,25 @@
 "use client";
 
-// The Library's body (LB1, 2026-11-04 — opus5-changes/2026-11-04-library-tab/BRIEF.md §1; docs/LIBRARY.md). The window's
-// parts as ONE reusable piece, so the pick window (Library.tsx — openLibrary) and the page (/library, LibraryPage.tsx) draw
-// the same folder tree, search, grid, Upload, Manage (Rename · Move to · Remove), New folder and phone parts from one place.
-// useLibraryBody(...) holds the state and the writes — moved here from Library.tsx as they were (upload = the presign
-// upload into the open folder, three at a time; move = a row update; remove = the ROW only — the file stays in storage:
-// originals are sacred) — and returns the parts; each frame places them (the window its modal / sheet exactly as before,
-// the page Saved's bands). A hook rather than one component: the window's header holds the body's search, Upload and
-// Manage beside its title and Close, the page puts the same controls in its own header line — the frames differ, the
-// parts and their logic do not.
-// What only the page uses: `nav` (the folder and the search live in its URL), `chipOf` (the ★ chip on a character's
-// default), `tick: false` (the open picture is ringed, not ticked), `hint: null` (nothing to pick), `grabEsc: false` (an Esc
-// with nothing of the page's open is left alone). The writes (renameItem · moveIds · removeIds) are returned too: the
-// page's detail runs them for its one picture. The data (useLibraryData — the pictures, the folders, the characters) is
-// read by the frame and handed in (`lib`): the page's ★ chips read the characters' default outfits from it.
-// LB3 (2026-11-05 — opus5-changes/2026-11-05-library-characters-lb3/BRIEF.md; docs/LIBRARY.md "The tree, the characters'
-// folders and the links (LB3)"): `characterFolders` (the page only — the window passes nothing and keeps its tree, parts and
-// markup byte for byte) draws libraryModel.pageTree: the characters' folders first ("Characters" over them; her LINKED
-// pictures + her ★ default outfit; a search there searches within her folder), then Everything with Clothing's folders
-// hoisted, Backgrounds and Misc. With it: Manage gains Add to… (a menu of the characters — addToRow's tick / toggle) and, in
-// a character's folder, "Remove from <name>" in place of Remove (a link is removed, never the picture); the desktop tiles
-// drag (one, or the selection it is part of) onto a character's row to link them ("text/x-wardrobe-items" — never "Files",
-// so the page's file overlay stays away); an upload — the tile's or a drop's (uploadPictures; the page's drop zone calls
-// addFiles) — into Everything / her folder lands in "outfits", and in her folder the new pictures are then linked to her
-// (ONE link POST); the list is read once at the end. linkIds (POST /api/wardrobe/links) is returned for the page's detail.
-// CH1 (2026-11-05): the Character page's Library section (CharacterFolder.tsx) mounts this body too — `characterFolders` with
-// its `nav` fixed on her folder (no tree, no search drawn: the grid, the Upload tile, the file input), `emptyLinked` its line.
-// LB4 (2026-11-05 — opus5-changes/2026-11-05-delete-folder-lb4/BRIEF.md; docs/LIBRARY.md "Deleting a folder"; Daniel: "make sure
-// i can delete a folder in the library, only if its empty tho"): the page's tree (`characterFolders` — never the window: its
-// markup is pinned byte for byte) gives every folder row but Everything, Backgrounds / Misc (the kinds' tops) and the
-// characters' a quiet "…" at its right (FolderRowMenu): Delete folder — live only while no picture sits in it or under it
-// (canDeleteFolder), else off with its title; a click → the shell's confirm → DELETE /api/wardrobe { folder } → the Library
-// read again (the deleted folder open → Everything). The phone's folder buttons have no menu: while an EMPTY folder is open
-// the page's sub-header line carries a Delete folder button in place of the count ("0 pictures" — the empty line says it).
-// LB5 (2026-11-06 — opus5-changes/2026-11-06-library-flat-lb5/BRIEF.md; docs/LIBRARY.md "Flat (LB5)"): ONE tree for every frame
-// (libraryModel.libraryTree — the window draws it too): "Characters" over each character (her row = her Clean · Raw · her raw
-// folders · Clean · her style folders), then Pictures — the whole Library flat, the kind chips All · Clothing · Backgrounds · Misc
-// over its grid (the phone: in the second row of buttons). `characterFolders` is gone; `page` (the Library page) adds what only it
-// does: the tiles drag onto ANY of her folder rows (linked / moved there), her Raw / Clean rows' "…" → New folder (an inline
-// field under the row), a folder under them "…" → Delete folder (empty only), Add to… in Manage, the phone's New folder / Delete
-// folder buttons. Manage: Rename · Tag as (Pictures — one PATCH per picture whose kind differs) or Move to (her folder: HER
-// folders, one link POST) · Add to… (the page) · Remove / Remove from <name>. `scope` (her character page): the menus list her
-// Clean folders only. An upload lands where the open view says (uploadTargetOf: Pictures → the chip's kind; her folder →
-// "outfits" + ONE link POST at its path).
-// LB6 (2026-11-06 — opus5-changes/2026-11-06-library-cuts-lb6/BRIEF.md; docs/LIBRARY.md "Cuts and Select (LB6)"): no ★ chip (`chipOf`
-// is gone — the default outfit left the Library's UI; the roster carries no default_outfit_id). `select` (the Library page and her
-// character page's section — never the pick window, which keeps one click = pick and its Manage) gives the grid Trending's Select mode
-// as VT2 made it: no Manage; every tile carries the hover box (desktop, top-left — Trending's checkbox; a click on it enters the mode
-// with that picture picked, Space too), the phone's hold (450 ms, useHold) enters it; in the mode a click / a tap toggles (the detail
-// does not open) and the box is drawn on every tile; the empty set leaves the mode (Clear, the last one unpicked, Remove …); Esc and
-// the bar's Done leave it. The set bar itself is LibrarySelect.tsx (the frames draw it); the body hands it the set, the live rule and
-// the verbs (Rename · Tag as / Move to · Add to… — the phone's only — · Remove / Remove from <name>). A selected tile dragged onto one
-// of her rows carries the whole selection; the drop leaves the mode. Move to and Remove from leave it too (the set left the view).
-// LB6b (2026-11-06 — opus5-changes/2026-11-06-library-drag-ghost-lb6b/BRIEF.md; docs/LIBRARY.md "Cuts and Select (LB6)"): a drag that
-// carries MORE than one picture shows a small stack under the cursor (dragGhostOf over libraryModel.dragStackOf — the dragged tile's
-// thumbnail in front, two more of the selection behind, the count of the whole selection on a badge) through setDragImage; one picture
-// keeps the browser's own ghost. The ghost is plain DOM built on dragstart and removed on the next frame — no state, no re-render.
+// The Library's body (docs/LIBRARY.md): the window's parts as ONE reusable piece, so the pick window (Library.tsx —
+// openLibrary), the page (/library, LibraryPage.tsx) and the Character page's section (CharacterFolder.tsx) draw the same
+// folder tree, search, grid, Upload, Manage / Select, New folder and phone parts from one place. useLibraryBody(...)
+// holds the state and the writes (upload = the presign upload into the open view, three at a time; move = a row update;
+// remove = the ROW only — the file stays in storage: originals are sacred) and returns the parts; each frame places them.
+// A hook rather than one component: the frames put the same controls in different headers.
+// - ONE tree for every frame (libraryModel.libraryTree): "Characters" over each character (her row = her Clean · Raw ·
+//   her raw folders · Clean · her style folders), then Pictures — the whole Library flat, with the kind chips All ·
+//   Clothing · Backgrounds · Misc over its grid.
+// - `page` (the Library page) adds: tiles drag onto any of her folder rows ("text/x-wardrobe-items" — never "Files", so
+//   the page's file overlay stays away); her Raw / Clean rows' "…" → New folder; a folder under them "…" → Delete folder
+//   (empty only — canDeleteFolder); Add to… in Manage; the phone's New folder / Delete folder buttons.
+// - `select` (the page, her section — never the pick window, which keeps one click = pick): Trending's Select mode — the
+//   hover box / Space / the phone's hold (450 ms) enter it; in the mode a click toggles; the empty set leaves it. The set
+//   bar is LibrarySelect.tsx; the body hands it the set and the verbs (Rename · Tag as / Move to · Add to… · Remove /
+//   Remove from <name> — in her folder a link is removed, never the picture).
+// - An upload lands where the open view says (uploadTargetOf: Pictures → the chip's kind; her folder → "outfits" + ONE
+//   link POST at its path); the list is read once at the end.
+// - A drag carrying more than one picture shows a small stack under the cursor (dragGhostOf) through setDragImage — plain
+//   DOM built on dragstart and removed on the next frame, no state.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Dialog";
@@ -126,7 +90,7 @@ import {
 export const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(" ");
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-// ── icons (Library.dc.html / P-Library.dc.html, verbatim paths) ──
+// ── icons (verbatim paths from the design) ──
 export const Ic = {
   search: (s = 13) => (
     <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={s > 13 ? 2 : 2.2} strokeLinecap="round" aria-hidden="true">
@@ -179,7 +143,7 @@ export const Ic = {
       <path d="M6 9l6 6 6-6" />
     </svg>
   ),
-  /** LB4: a folder row's "…" (the page's tree; = the Character page's References "…") */
+  /** a folder row's "…" (the page's tree) */
   more: () => (
     <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <circle cx="5" cy="12" r="1.8" />
@@ -187,7 +151,7 @@ export const Ic = {
       <circle cx="19" cy="12" r="1.8" />
     </svg>
   ),
-  /** LB3: a character's folder (the page's tree) */
+  /** a character's folder (the page's tree) */
   person: () => (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="ic">
       <circle cx="12" cy="8.5" r="3.5" />
@@ -196,11 +160,11 @@ export const Ic = {
   ),
 };
 
-/** LB3: what a tile dragged onto a character's row carries (the picture ids, one a line). Never "Files": the page's file
+/** what a tile dragged onto a character's row carries (the picture ids, one a line). Never "Files": the page's file
  *  overlay reacts to files only. */
 export const LIB_DRAG_TYPE = "text/x-wardrobe-items";
 
-/** LB6b: the drag image of a drag carrying more than one picture — library.css .lib-drag-ghost: the thumbnails stacked (`--i` = a
+/** the drag image of a drag carrying more than one picture — library.css .lib-drag-ghost: the thumbnails stacked (`--i` = a
  *  thumb's place, 0 = the front; appended back to front so the front paints on top; `--k` = the top one's place, where the badge
  *  sits) and the count of the whole selection on the badge. The caller appends it to the body (off-screen, painted — the browser
  *  snapshots it in setDragImage's wake) and removes it on the next frame. */
@@ -228,12 +192,12 @@ export function dragGhostOf(stack: DragStack): HTMLDivElement {
   return ghost;
 }
 
-/** LB3: one picture of an upload — the file and its object URL (the tile's preview; its size is read from it). */
+/** one picture of an upload — the file and its object URL (the tile's preview; its size is read from it). */
 export type UploadEntry = { file: File; preview: string };
-/** LB3: the upload's work, the Upload tile's and a drop's alike: each picture's size (read from its preview), the presign
- *  upload with the Library's scope for the folder's kind, POST /api/wardrobe (last in `folder`) — three at a time; then, for
- *  a character's folder (`characterId`), ONE link POST for the pictures added (LB5: at `path` — her Raw, Clean or a folder of
- *  hers; absent = the route's default, "raw"). Never throws: → the pictures added (in the batch's order), the failures in words
+/** the upload's work, the Upload tile's and a drop's alike: each picture's size (read from its preview), the presign upload
+ *  with the Library's scope for the folder's kind, POST /api/wardrobe (last in `folder`) — three at a time; then, for a
+ *  character's folder (`characterId`), ONE link POST for the pictures added (at `path` — her Raw, Clean or a folder of hers;
+ *  absent = the route's default, "raw"). Never throws: → the pictures added (in the batch's order), the failures in words
  *  ("name: why"), the link's error (null = linked, or nothing to link). */
 export async function uploadPictures<E extends UploadEntry>(
   batch: readonly E[],
@@ -275,13 +239,13 @@ export async function uploadPictures<E extends UploadEntry>(
  *  `roster` — the characters with their ids: the tree's character rows need the ids). */
 export type LibraryPreload = { items: WardrobeItem[]; folders: WardrobeFolderRow[]; characters: string[]; roster?: LibCharacter[] };
 
-/** LB6: her id and name only — the default outfit is not read (her folders are her links). */
+/** her id and name only — the default outfit is not read (her folders are her links). */
 const rosterOf = (cs: readonly CharacterWithAssets[]): LibCharacter[] => cs.map((c) => ({ id: c.id, name: c.name }));
 
-/** The Library's data: every picture + the folders that exist without pictures (LB5: her folders' rows among them), read once and
- *  again after a change; the characters (their order orders the tree; LB6: their names and ids only). LB3:
- *  `rosterReady` (the characters read once — a character's folder in the URL waits for it), `patchLinks` (a link write's answer →
- *  the pictures' `characters` and LB5's `paths`, no read again). */
+/** The Library's data: every picture + the folders that exist without pictures (her folders' rows among them), read once
+ *  and again after a change; the characters (their order orders the tree; names and ids only). `rosterReady` (the
+ *  characters read once — a character's folder in the URL waits for it), `patchLinks` (a link write's answer → the
+ *  pictures' `characters` and `paths`, no read again). */
 export function useLibraryData(preload?: LibraryPreload) {
   const [data, setData] = useState<{ items: WardrobeItem[]; folders: WardrobeFolderRow[] } | null>(
     preload ? { items: preload.items, folders: preload.folders } : null,
@@ -310,7 +274,7 @@ export function useLibraryData(preload?: LibraryPreload) {
       .catch(() => {})
       .finally(() => setRosterReady(true));
   }, []);
-  /** LB3: a link write's answer → those pictures' `characters` (LB5: and `paths`) — the list is not read again */
+  /** a link write's answer → those pictures' `characters` and `paths` — the list is not read again */
   const patchLinks = useCallback((links: readonly WardrobeItemLinks[]) => {
     const next = new Map(links.map((l) => [l.id, l]));
     setData((d) =>
@@ -335,7 +299,7 @@ export function useLibraryData(preload?: LibraryPreload) {
 type Up = { total: number; done: number; previews: { uid: number; url: string }[] };
 
 /** The page's view and search, kept in its URL: `go` writes the parts given (a folder pushes; the chip or the search alone
- *  rewrites). LB5: `kind` = the Pictures chip (null = All). */
+ *  rewrites). `kind` = the Pictures chip (null = All). */
 export type LibraryNav = {
   folder: string | null;
   kind?: WardrobeKind | null;
@@ -345,7 +309,7 @@ export type LibraryNav = {
 
 export type LibraryData = ReturnType<typeof useLibraryData>;
 
-/** LB5: the menus of Manage's sub-header (one open at a time): Tag as (Pictures), Move to (her folder: her folders), Add to… (the
+/** the menus of Manage's sub-header (one open at a time): Tag as (Pictures), Move to (her folder: her folders), Add to… (the
  *  page: every character's folders). */
 export type BodyMenu = "tag" | "move" | "add" | null;
 
@@ -371,19 +335,18 @@ export type LibraryBodyOptions = {
   nav?: LibraryNav;
   /** the current pick's tick (default true; the page rings its open picture without one) */
   tick?: boolean;
-  /** LB5 — the Library page's own parts (see the header). Absent = the window's (and her character page's section). */
+  /** the Library page's own parts (see the header). Absent = the window's (and her character page's section). */
   page?: boolean;
-  /** LB5 — her character page: the folder menus (Move to, Add to…) list her Clean folders only (Raw is never reachable there) */
+  /** her character page: the folder menus (Move to, Add to…) list her Clean folders only (Raw is never reachable there) */
   scope?: { character: string; root: "clean" };
-  /** LB6 — Trending's Select mode in place of Manage (the Library page, her character page's section; never the pick window) */
+  /** Trending's Select mode in place of Manage (the Library page, her character page's section; never the pick window) */
   select?: boolean;
-  /** LB6 — the mode entered (the hover box, the hold): the frame closes its detail */
+  /** the mode entered (the hover box, the hold): the frame closes its detail */
   onSelect?: () => void;
-  /** the goldens: Manage on at first (the window) / LB6: Select mode on with these pictures (`sel` — the page, the section), a menu
-   *  open (LB3's addOpen = the Add to… menu); LB4: this folder row's "…" menu open; LB5: the New folder field open under this folder
-   *  of hers */
+  /** the goldens: Manage on at first (the window) / Select mode on with these pictures (`sel`), the Add to… menu open, this
+   *  folder row's "…" menu open, the New folder field open under this folder of hers */
   start?: { manage?: boolean; sel?: readonly string[]; addOpen?: boolean; menu?: BodyMenu; folderMenu?: string; newFolder?: string };
-  /** CH1: a character's empty folder's line (the Character page's section says its own); absent = LIB_COPY.nothingLinked */
+  /** a character's empty folder's line (the Character page's section says its own); absent = LIB_COPY.nothingLinked */
   emptyLinked?: string;
 };
 
@@ -392,7 +355,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   const { data, refresh, roster, rosterReady } = lib;
   const items = useMemo(() => data?.items ?? [], [data]);
   const rows = useMemo(() => data?.folders ?? [], [data]);
-  // LB5: ONE tree (the page's and the window's)
+  // ONE tree (the page's and the window's)
   const tree = useMemo(() => libraryTree(items, rows, roster), [items, rows, roster]);
   const known = (p: string): boolean => tree.characters.some((f) => f.path === p) || (!rosterReady && characterIdOf(p) !== null);
   // the window's own view (undefined = not chosen yet: `want` decides); the page's comes from its URL. A character's folder the
@@ -408,21 +371,21 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   const [sel, setSel] = useState<ReadonlySet<string>>(() => new Set(o.start?.sel ?? []));
   const [renaming, setRenaming] = useState<{ id: string; draft: string } | null>(null);
   const [menu, setMenu] = useState<BodyMenu>(o.start?.menu ?? (o.start?.addOpen ? "add" : null));
-  // LB5: the New folder field, under one of her folders (its path) — the draft typed
+  // the New folder field, under one of her folders (its path) — the draft typed
   const [newFolder, setNewFolder] = useState<{ parent: string; draft: string } | null>(() => (o.start?.newFolder ? { parent: o.start.newFolder, draft: "" } : null));
   const [up, setUp] = useState<Up | null>(null);
   const [busy, setBusy] = useState(false);
-  // LB3: the character row a tile is dragged over (its path)
+  // the character row a tile is dragged over (its path)
   const [over, setOver] = useState<string | null>(null);
-  // LB4: the folder row whose "…" menu is open (the page), and where it sits (fixed, at the "…"; absent = not measured)
+  // the folder row whose "…" menu is open (the page), and where it sits (fixed, at the "…"; absent = not measured)
   const [folderMenu, setFolderMenu] = useState<{ path: string; at?: MenuAt } | null>(() => (o.start?.folderMenu ? { path: o.start.folderMenu } : null));
   const dragIds = useRef<string[]>([]);
-  // LB5: the New folder field's draft, synchronously — Enter saves, and the blur that follows (the field unmounting) must not save
+  // the New folder field's draft, synchronously — Enter saves, and the blur that follows (the field unmounting) must not save
   // it again
   const newFolderNow = useRef<{ parent: string; draft: string } | null>(o.start?.newFolder ? { parent: o.start.newFolder, draft: "" } : null);
   const fileRef = useRef<HTMLInputElement>(null);
   const uid = useRef(0);
-  // LB6: the tiles toggle — the window's Manage, or (select) Select mode = a non-empty selection (SP1: the empty set leaves it)
+  // the tiles toggle — the window's Manage, or (select) Select mode = a non-empty selection (the empty set leaves it)
   const selecting = select ? sel.size > 0 : manage;
   const state = useRef({ renaming, menu, newFolder, folderMenu: !!folderMenu, selOn: select && selecting });
   const esc = useRef({ onEscape: o.onEscape, grab: o.grabEsc });
@@ -446,7 +409,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   const live = manageLive(sel.size);
   const selItems = items.filter((x) => sel.has(x.id));
   const pageLive = pageManageLive(selItems, charFolder);
-  // LB6: the set bar's numbers (n selected · hidden from the view · Select all {n}); in her folder, how many of them are linked to her
+  // the set bar's numbers (n selected · hidden from the view · Select all {n}); in her folder, how many of them are linked to her
   // (Remove from <name> unlinks those)
   const set = selectSetOf(sel, shown);
   const linkedN = charFolder ? selItems.filter((it) => isLinked(it, charFolder)).length : 0;
@@ -459,14 +422,14 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     return c ? folderChoices(items, rows, [c], scope) : [];
   }, [items, rows, roster, folder, scope]);
 
-  // Esc (capture: the page under the window never sees it): a rename, a menu, a new-folder field first, then (LB6) Select mode,
+  // Esc (capture: the page under the window never sees it): a rename, a menu, a new-folder field first, then Select mode,
   // then the frame's own (the window closes; the page closes its detail)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (document.querySelector(".rs-modal-ov")) return; // a confirm owns its Esc
       const s = state.current;
-      // LB6: Select mode takes an Esc unless a layer above the page owns it (the pick window opened from her section, a lightbox)
+      // Select mode takes an Esc unless a layer above the page owns it (the pick window opened from her section, a lightbox)
       const selEsc = s.selOn && !document.querySelector(".lib-root, [data-lightbox]");
       const own = !!s.renaming || !!s.menu || s.folderMenu || s.newFolder !== null || selEsc;
       if (own || esc.current.grab) {
@@ -480,7 +443,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
         newFolderNow.current = null;
         setNewFolder(null);
       }
-      else if (selEsc) setSel(new Set()); // LB6: Esc leaves Select mode
+      else if (selEsc) setSel(new Set()); // Esc leaves Select mode
       else if (esc.current.onEscape()) {
         e.preventDefault();
         e.stopPropagation();
@@ -496,7 +459,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   };
 
   const openFolder = (path: string | null) => {
-    // CHANGES §7 "Behaviour": opening a folder clears the search (LB5: Pictures opens with All)
+    // opening a folder clears the search (Pictures opens with All)
     if (nav) nav.go({ folder: path, kind: null, q: "" });
     else {
       setChosen({ folder: path, kind: null });
@@ -505,7 +468,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     setMenu(null);
     setFolderMenu(null);
   };
-  /** LB5: a kind chip over Pictures — rewrites in place (the search stays) */
+  /** a kind chip over Pictures — rewrites in place (the search stays) */
   const setKind = (kind: WardrobeKind | null) => {
     if (nav) nav.go({ kind });
     else setChosen({ folder: null, kind });
@@ -522,27 +485,27 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     if (n.has(id)) n.delete(id);
     else n.add(id);
     setSel(n);
-    // LB6: the last one unpicked leaves Select mode — its menu and a rename with it
+    // the last one unpicked leaves Select mode — its menu and a rename with it
     if (select && n.size === 0) {
       setMenu(null);
       setRenaming(null);
     }
   };
 
-  /** LB6 — Select mode on with this picture picked (the hover box, Space, the phone's hold); the frame closes its detail */
+  /** Select mode on with this picture picked (the hover box, Space, the phone's hold); the frame closes its detail */
   const enterSelect = (id: string) => {
     setSel(new Set([id]));
     setMenu(null);
     setRenaming(null);
     o.onSelect?.();
   };
-  /** LB6 — leave Select mode (Done, Clear, Esc, a drop, Move to): the set empties */
+  /** leave Select mode (Done, Clear, Esc, a drop, Move to): the set empties */
   const endSelect = () => {
     setSel(new Set());
     setMenu(null);
     setRenaming(null);
   };
-  /** LB6 — Select all: the view's pictures join the set */
+  /** Select all: the view's pictures join the set */
   const selectAll = () => setSel((s) => selectAllOf(s, shown));
   /** Rename (Manage's, the set bar's): the one selected picture's caption becomes the field */
   const startRename = () => {
@@ -559,9 +522,9 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   };
 
   // ── writes ──
-  /** Upload pictures where the open view says (the Upload tile, the file dialog; LB3: a drop too) — pictures only (the rest
-   *  skipped, one toast); LB5: Pictures → the chip's kind's top ("outfits" for All), her folder → "outfits" + ONE link POST at
-   *  its path (uploadTargetOf). The list is read once at the end. */
+  /** Upload pictures where the open view says (the Upload tile, the file dialog, a drop) — pictures only (the rest skipped,
+   *  one toast); Pictures → the chip's kind's top ("outfits" for All), her folder → "outfits" + ONE link POST at its path
+   *  (uploadTargetOf). The list is read once at the end. */
   async function addFiles(files: File[]) {
     const pics = files.filter((f) => f.type.startsWith("image/"));
     if (pics.length < files.length) toast({ title: LIB_COPY.picturesOnly, detail: `${files.length - pics.length} skipped` });
@@ -584,10 +547,10 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     if (out.linkError) toast({ title: LIB_COPY.linkFailed, detail: out.linkError });
   }
 
-  /** LB3: link (`on`) or unlink pictures and a character — POST /api/wardrobe/links; the answer patches the pictures' links (no
-   *  read again). LB5: `path` = the folder of hers (a link elsewhere of hers MOVES there; absent = her Raw — the route's default).
-   *  Unlinking sends only the pictures linked to her (a default outfit alone has no link). → the ids written, or null (nothing to
-   *  write, or the write failed — a toast in words: the 503s' "not set up yet" among them). */
+  /** link (`on`) or unlink pictures and a character — POST /api/wardrobe/links; the answer patches the pictures' links (no
+   *  read again). `path` = the folder of hers (a link elsewhere of hers MOVES there; absent = her Raw — the route's default).
+   *  Unlinking sends only the pictures linked to her. → the ids written, or null (nothing to write, or the write failed — a
+   *  toast in words: the 503s' "not set up yet" among them). */
   async function linkIds(pick: readonly string[], c: LibCharacter, on: boolean, path?: string): Promise<string[] | null> {
     const ids = [...new Set(pick)].filter((id) => {
       const it = items.find((x) => x.id === id);
@@ -608,14 +571,14 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     }
   }
 
-  /** LB3: Manage's "Remove from <name>" in her folder — the selection's links to her go (the pictures stay in Pictures). */
+  /** "Remove from <name>" in her folder — the selection's links to her go (the pictures stay in Pictures). */
   async function unlinkSel() {
     if (!charFolder) return;
     const gone = await linkIds([...sel], charFolder, false);
     if (gone) setSel((s) => new Set([...s].filter((x) => !gone.includes(x))));
   }
 
-  /** LB5 — Add to… / Move to: a folder of hers chosen for these pictures (addToRow: the ticked one unlinks, another one links them
+  /** Add to… / Move to: a folder of hers chosen for these pictures (addToRow: the ticked one unlinks, another one links them
    *  all there — a link elsewhere of hers moves). */
   function chooseFolder(pick: readonly string[], ch: FolderChoice) {
     const c = roster.find((x) => x.id === ch.character);
@@ -624,14 +587,14 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     void linkIds(pick, c, addToRow(its, c, ch.path).link, ch.path);
   }
 
-  /** LB3: a tile's drag (the page, desktop): the picture — or the whole selection when it is part of it (LB6: in Select mode) — onto
-   *  one of her folder rows links them there (LB5: or moves them there). */
+  /** a tile's drag (the page, desktop): the picture — or the whole selection when it is part of it — onto one of her folder
+   *  rows links (or moves) them there. */
   const dragTile = (id: string, e: DragEvent<HTMLElement>) => {
     const ids = selecting && sel.has(id) ? [...sel] : [id];
     dragIds.current = ids;
     e.dataTransfer.setData(LIB_DRAG_TYPE, ids.join("\n"));
     e.dataTransfer.effectAllowed = "copy";
-    // LB6b: more than one picture → the stack under the cursor (the grab point near its centre); one keeps the browser's own ghost
+    // more than one picture → the stack under the cursor (the grab point near its centre); one keeps the browser's own ghost
     if (ids.length > 1) {
       const ghost = dragGhostOf(dragStackOf(ids, items, id));
       document.body.appendChild(ghost);
@@ -640,7 +603,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     }
   };
   const dragTiles = page && !phone;
-  /** LB3: a character's folder row as a drop target for dragged tiles (a hover state while one is over it); LB5: any of hers */
+  /** one of her folder rows as a drop target for dragged tiles (a hover state while one is over it) */
   const dropOn = (f: LibFolder): TreeRowDrop | undefined => {
     const c = f.character ? roster.find((x) => x.id === f.character) : undefined;
     if (!c || !dragTiles) return undefined;
@@ -659,7 +622,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
         setOver(null);
         const raw = e.dataTransfer.getData(LIB_DRAG_TYPE);
         const ids = raw ? raw.split("\n").filter(Boolean) : dragIds.current;
-        // LB6: the selection dropped (Select mode) → linked there, and the mode left (the toast says where they went)
+        // the selection dropped (Select mode) → linked there, and the mode left (the toast says where they went)
         const fromSel = select && selecting && ids.length > 0 && ids.every((x) => sel.has(x));
         void linkIds(ids, c, true, f.link ?? "clean").then((done) => {
           if (done && fromSel) endSelect();
@@ -691,8 +654,8 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     await renameItem(r.id, r.draft);
   }
 
-  /** Move pictures into a folder path (a row update each); the ones already there are left alone. LB5: the page uses it for
-   *  Tag as (tagIds) — a kind's top folder; the kind follows (updateWardrobeItem). */
+  /** Move pictures into a folder path (a row update each); the ones already there are left alone. Tag as (tagIds) uses it
+   *  with a kind's top folder; the kind follows (updateWardrobeItem). */
   async function moveIds(pick: readonly string[], path: string) {
     const ids = pick.filter((id) => {
       const it = items.find((x) => x.id === id);
@@ -713,7 +676,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     if (failed.length) toast({ title: LIB_COPY.tagFailed, detail: failed[0] });
   }
 
-  /** LB5 — Tag as: the pictures whose kind is not `kind` → PATCH { folder: LIBRARY_TOP[kind] } each (the kind follows the folder) */
+  /** Tag as: the pictures whose kind is not `kind` → PATCH { folder: LIBRARY_TOP[kind] } each (the kind follows the folder) */
   async function tagIds(pick: readonly string[], kind: WardrobeKind) {
     setMenu(null);
     await moveIds(toRetag(items.filter((x) => pick.includes(x.id)), kind), LIBRARY_TOP[kind]);
@@ -750,7 +713,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     return gone;
   }
 
-  /** LB5: make a folder of hers under `parent` (her Raw / Clean, or a folder of hers) — a wardrobe_folders row
+  /** make a folder of hers under `parent` (her Raw / Clean, or a folder of hers) — a wardrobe_folders row
    *  "character:<id>/clean/<name>" — then the Library read again and the new folder opened (`openIt`). → its path, or null. */
   async function makeFolder(parent: string, name: string, openIt = true): Promise<string | null> {
     const path = newCharacterFolderPath(parent, name);
@@ -777,13 +740,13 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     setNewFolderDraft(null);
     if (nf && nf.draft.trim()) await makeFolder(nf.parent, nf.draft);
   }
-  /** LB5: the New folder field under one of her folders (the page's "…" → New folder; the phone's button) */
+  /** the New folder field under one of her folders (the page's "…" → New folder; the phone's button) */
   const startNewFolder = (parent: string) => {
     setFolderMenu(null);
     setNewFolderDraft({ parent, draft: "" });
   };
 
-  /** LB4: a folder row's "…" (the page): its menu opens at the "…" — under it, or over it near the window's foot — and a second
+  /** a folder row's "…" (the page): its menu opens at the "…" — under it, or over it near the window's foot — and a second
    *  click closes it. */
   const toggleFolderMenu = (path: string, el: HTMLElement) => {
     if (folderMenu?.path === path) return setFolderMenu(null);
@@ -792,10 +755,10 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     setFolderMenu({ path, at: r.bottom + 60 <= window.innerHeight ? { top: r.bottom + 4, right } : { top: "auto", bottom: window.innerHeight - r.top + 4, right } });
   };
 
-  /** LB4: delete an EMPTY folder after the shell's confirm — DELETE /api/wardrobe { folder } (LB5: a folder of hers — its
-   *  wardrobe_folders rows and those under it; never a picture, never a link), then the Library read again; the open folder (or
-   *  one under it) gone → its parent opens (her Raw / Clean). A refusal (400 / 409 — a picture landed in it meanwhile) toasts the
-   *  route's words and reads the Library again. */
+  /** delete an EMPTY folder after the shell's confirm — DELETE /api/wardrobe { folder } (a folder of hers — its
+   *  wardrobe_folders rows and those under it; never a picture, never a link), then the Library read again; the open folder
+   *  (or one under it) gone → its parent opens (her Raw / Clean). A refusal (400 / 409 — a picture landed in it meanwhile)
+   *  toasts the route's words and reads the Library again. */
   async function deleteFolderAt(f: { path: string; label: string }) {
     setFolderMenu(null);
     if (!data || !canDeleteFolder(f.path, items)) return;
@@ -822,8 +785,8 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     }
   }
   const canDelete = (path: string) => !!data && canDeleteFolder(path, items);
-  // LB4 / LB5, the phone page (its buttons have no menu — the sub-header carries the button): an EMPTY folder of hers open →
-  // Delete folder; her Raw / Clean open (her row = her Clean) → New folder
+  // the phone page (its buttons have no menu — the sub-header carries the button): an EMPTY folder of hers open → Delete
+  // folder; her Raw / Clean open (her row = her Clean) → New folder
   const openRow = folder ? tree.characters.find((f) => f.path === folder) : undefined;
   const phoneDelete = page && phone && !searching && !!openRow && openRow.role === "sub" && canDelete(openRow.path);
   const phoneNew = page && phone && !searching && !!openRow && openRow.role !== "sub";
@@ -885,7 +848,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     ) : (
       <span className={cls("cap", !selecting && cur && "ink")}>{slug}</span>
     );
-    // LB6: the page's grid (the Library page, her section) — Trending's Select mode (SelectTile); the window keeps its tiles below
+    // the page's grid (the Library page, her section) — Trending's Select mode (SelectTile); the window keeps its tiles below
     if (select) {
       return (
         <SelectTile
@@ -980,7 +943,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     </div>
   );
 
-  /** LB5: the kind chips over Pictures — All · Clothing · Backgrounds · Misc (the open one lit); `phone` = the second row's buttons */
+  /** the kind chips over Pictures — All · Clothing · Backgrounds · Misc (the open one lit); `phone` = the second row's buttons */
   const kindChips = (asButtons: boolean) =>
     KIND_CHIPS.map((k) => {
       const on = view.kind === k;
@@ -1014,8 +977,8 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     </div>
   );
 
-  // the sub-header's menus (one at a time — LB6: the set bar's, only while the tiles toggle): Tag as (Pictures), Move to (her folders),
-  // Add to… (every character's folders — LB6: the phone page's only; the desktop drags onto her rows)
+  // the sub-header's menus (one at a time; the set bar's only while the tiles toggle): Tag as (Pictures), Move to (her
+  // folders), Add to… (every character's folders — the phone page's only; the desktop drags onto her rows)
   const selKind = selItems.length && selItems.every((it) => it.kind === selItems[0].kind) ? selItems[0].kind : null;
   const openMenu: BodyMenu = selecting ? menu : null;
   const moveMenu =
@@ -1030,7 +993,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
         onPick={(ch) => {
           setMenu(null);
           const r = addToRow(selItems, charFolder, ch.path);
-          // Move to never unlinks; LB6: the set moved — Select mode is left
+          // Move to never unlinks; the set moved — Select mode is left
           if (!r.on)
             void linkIds([...sel], charFolder, true, ch.path).then((done) => {
               if (done && select) endSelect();
@@ -1076,7 +1039,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
       </button>
       {charFolder ? menuButton("move", LIB_COPY.moveTo, live.move, { "data-move-to": "" }) : menuButton("tag", LIB_COPY.tagAs, live.move, { "data-tag-as": "" })}
       {charFolder ? (
-        // LB3: in her folder a link is removed, never the picture
+        // in her folder a link is removed, never the picture
         <button
           type="button"
           className="lib-act"
@@ -1103,7 +1066,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
 
   const fileInput = <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={onFiles} />;
 
-  /** LB5: the New folder field under one of her folders (Enter makes it, Esc / an empty blur drops it) */
+  /** the New folder field under one of her folders (Enter makes it, Esc / an empty blur drops it) */
   const newFolderField = (depth: number, extra?: string) =>
     newFolder ? (
       <label className={cls("lib-newf field", extra)} style={{ marginLeft: depth * 18 }} data-new-folder={newFolder.parent}>
@@ -1160,7 +1123,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     ];
   };
 
-  /** the desktop tree (LB5: the characters' folders under "Characters", then Pictures); `extra` = the frame's own class */
+  /** the desktop tree (the characters' folders under "Characters", then Pictures); `extra` = the frame's own class */
   const treeNav = (extra?: string) => (
     <nav className={cls("lib-tree", extra)} aria-label={LIB_COPY.folders}>
       <div className="list" onScroll={page ? () => setFolderMenu(null) : undefined}>
@@ -1171,7 +1134,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     </nav>
   );
 
-  /** the phone's sideways buttons, row 1 (LB5): the characters (her Clean's count; lit while any folder of hers is open), then
+  /** the phone's sideways buttons, row 1: the characters (her Clean's count; lit while any folder of hers is open), then
    *  Pictures; `extra` = the frame's own class */
   const folderButtons = (extra?: string) => (
     <nav className={cls("lib-fbtns", extra)} aria-label={LIB_COPY.folders}>
@@ -1184,7 +1147,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     </nav>
   );
 
-  /** the phone's row 2 (LB5): a character open → her folders (Raw · her raw folders · Clean · her style folders — the open one
+  /** the phone's row 2: a character open → her folders (Raw · her raw folders · Clean · her style folders — the open one
    *  lit; her row = her Clean); Pictures open → the kind chips */
   const subButtons = (extra?: string) => {
     const her = open ? tree.characters.filter((f) => f.character === open.c.id && f.role !== "her") : [];
@@ -1215,8 +1178,8 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     );
   };
 
-  /** the sub-header's line outside Manage: the heading · the count · spacer · the hint (null = none); LB4 / LB5 — the phone
-   *  page: Delete folder (an empty folder of hers) or New folder (her Raw / Clean) in place of the count */
+  /** the sub-header's line outside Manage: the heading · the count · spacer · the hint (null = none); the phone page:
+   *  Delete folder (an empty folder of hers) or New folder (her Raw / Clean) in place of the count */
   const subLine = (hint: string | null) => (
     <>
       <span className="h">{heading}</span>
@@ -1236,7 +1199,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
       )}
     </>
   );
-  /** the phone's New folder field (LB5 — under the sub-header while it is open) */
+  /** the phone's New folder field (under the sub-header while it is open) */
   const phoneNewField = phone && newFolder ? newFolderField(0, "ph") : null;
   const manageLabel = <span className="h tnum">{LIB_COPY.selectLabel(sel.size)}</span>;
 
@@ -1244,7 +1207,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     data,
     items,
     rows,
-    /** LB5: the one tree */
+    /** the one tree */
     tree,
     view,
     folder,
@@ -1252,7 +1215,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     /** the open character's folder (her), else null; `open` adds the link path the view shows */
     charFolder,
     open,
-    /** LB5: Add to…'s folders (every character's; her character page: her Clean ones) and Move to's (the open character's) */
+    /** Add to…'s folders (every character's; her character page: her Clean ones) and Move to's (the open character's) */
     choices,
     herChoices,
     scope,
@@ -1266,7 +1229,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     sel,
     busy,
     toggleManage,
-    /** LB6 — Select mode (the page, her section): on while the set holds a picture; the set bar's numbers, live rule and verbs */
+    /** Select mode (the page, her section): on while the set holds a picture; the set bar's numbers, live rule and verbs */
     select,
     selecting,
     set,
@@ -1305,11 +1268,11 @@ export function useLibraryBody(o: LibraryBodyOptions) {
 
 export type LibraryBody = ReturnType<typeof useLibraryBody>;
 
-/** LB6 — a tile of the page's grid (the Library page, her character page's section) in Trending's Select mode (VT2, change A: no
- *  Select button — the hover box and the hold enter the mode). Outside the mode a click opens the detail; the hover box (desktop:
- *  Trending's checkbox at the top-left — it fades in on hover / keyboard focus, library.css) enters the mode with this picture picked,
- *  Space too; the phone's hold (450 ms — useHold) enters it. In the mode the box is drawn on every tile, a click / a tap / a hold
- *  toggles (the detail stays shut). `onDrag` (the desktop page): the picture — or the selection it is part of — onto her rows. */
+/** a tile of the page's grid in Trending's Select mode. Outside the mode a click opens the detail; the hover box (desktop:
+ *  the checkbox at the top-left — it fades in on hover / keyboard focus, library.css) enters the mode with this picture
+ *  picked, Space too; the phone's hold (450 ms — useHold) enters it. In the mode the box is drawn on every tile, a click /
+ *  a tap / a hold toggles (the detail stays shut). `onDrag` (the desktop page): the picture — or the selection it is part
+ *  of — onto her rows. */
 function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing, onDrag, onOpen, onEnter, onToggle }: {
   id: string;
   slug: string;
@@ -1373,7 +1336,7 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
           phone
             ? undefined
             : (e) => {
-                // VT2: Space picks (the mode on with this picture), Enter opens
+                // Space picks (the mode on with this picture), Enter opens
                 if (e.key === " ") {
                   e.preventDefault();
                   onEnter();
@@ -1393,7 +1356,7 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
   );
 }
 
-/** LB3: a tree row as a drop target (one of her folder rows on the page — dragged tiles link to her there) */
+/** a tree row as a drop target (one of her folder rows on the page — dragged tiles link to her there) */
 export type TreeRowDrop = { onDragOver: (e: DragEvent) => void; onDragLeave: () => void; onDrop: (e: DragEvent) => void };
 
 export function TreeRow({ f, on, over = false, drop, onClick }: { f: LibFolder; on: boolean; over?: boolean; drop?: TreeRowDrop; onClick: () => void }) {
@@ -1425,9 +1388,9 @@ export function FolderButton({ label, icon, count, on, onClick }: { label: React
   );
 }
 
-/** LB5 — "Add to…" / Move to: her folders (or every character's) on the popup glass, a tick on the one the pictures are in
- *  (addToRow — LB6: every row a toggle, no default-outfit row). `short` = one character's folders: the row reads "Clean · gym girl"
- *  (her name left out). `className` = the frame's (the detail's libp-dmenu look). */
+/** "Add to…" / Move to: her folders (or every character's) on the popup glass, a tick on the one the pictures are in
+ *  (addToRow — every row a toggle). `short` = one character's folders: the row reads "Clean · gym girl" (her name left
+ *  out). `className` = the frame's (the detail's libp-dmenu look). */
 export function ChoiceMenu({
   label,
   choices,
@@ -1475,7 +1438,7 @@ export function ChoiceMenu({
   );
 }
 
-/** LB5 — Tag as: the three kinds (Clothing · Backgrounds · Misc), a tick on `current` (the picture's kind; the selection's when
+/** Tag as: the three kinds (Clothing · Backgrounds · Misc), a tick on `current` (the picture's kind; the selection's when
  *  they share one). `className` = the frame's. */
 export function KindMenu({ current, onPick, onClose, className }: { current: WardrobeKind | null; onPick: (k: WardrobeKind) => void; onClose: () => void; className?: string }) {
   return (
@@ -1495,13 +1458,13 @@ export function KindMenu({ current, onPick, onClose, className }: { current: War
   );
 }
 
-/** LB4: where a folder row's menu sits — fixed at its "…" (under it; over it near the window's foot). */
+/** where a folder row's menu sits — fixed at its "…" (under it; over it near the window's foot). */
 export type MenuAt = { top: number | "auto"; bottom?: number; right: number };
 
-/** LB4: a folder row's menu (the page's "…" — not drawn: the popup glass, the tree's 30 px rows, over a transparent scrim):
- *  Delete folder, live only while the folder holds no picture (`empty` — canDeleteFolder), else off with its title. LB5: her Raw /
- *  Clean rows' menu has New folder instead (`onNew`; a folder under them keeps Delete folder — `onDelete`). Fixed at the "…"
- *  (`at`; the tree's list scrolls — a scroll closes it). There is no folder rename in the Library. */
+/** a folder row's menu (the page's "…" — the popup glass, the tree's 30 px rows, over a transparent scrim): Delete
+ *  folder, live only while the folder holds no picture (`empty` — canDeleteFolder), else off with its title; her Raw /
+ *  Clean rows' menu has New folder instead (`onNew`). Fixed at the "…" (`at`; the tree's list scrolls — a scroll closes
+ *  it). There is no folder rename in the Library. */
 export function FolderRowMenu({ empty, busy, at, onDelete, onNew, onClose }: { empty: boolean; busy: boolean; at?: MenuAt; onDelete?: () => void; onNew?: () => void; onClose: () => void }) {
   return (
     <>
@@ -1522,5 +1485,5 @@ export function FolderRowMenu({ empty, busy, at, onDelete, onNew, onClose }: { e
   );
 }
 
-/** LB5: a character's folder (from the tree's path) → { id, path } — the frames' small helper (her row → her Clean). */
+/** a character's folder (from the tree's path) → { id, path } — the frames' small helper (her row → her Clean). */
 export const herFolderOf = (path: string | null | undefined) => readCharacterFolder(path);

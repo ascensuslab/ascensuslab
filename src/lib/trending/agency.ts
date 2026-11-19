@@ -1,34 +1,28 @@
-// Trending (2026-09-30) — the agency's read API as a TrendingSource. SERVER-ONLY.
+// Trending — the agency's read API as a TrendingSource. SERVER-ONLY.
 // Base = TRENDING_API_URL, `Authorization: Bearer TRENDING_API_KEY` (never logged, never echoed),
 // 15 s per call. Every answer is read through shape.ts: an item that can't be shown (the live feed's
 // `media: []` + `unavailable_reason`, an unknown type, no usable id) is skipped, never shown half-read —
 // ONE summary line per list call ("trending (agency): skipped 3 of 50 (no media)"), not one per item.
 // Failures become TrendingSourceError: 401 / 403 → 502 "refused our key", other non-2xx → 502 with the
 // agency's own `{ error }` text appended (passthrough, capped), timeout → 504, unreachable → 502.
-// get(id) is not in Daniel's spec: it asks GET /api/v1/trending/{id} first (harmless when that
-// route doesn't exist) and else scans the newest SCAN_PAGES pages of both states for the id — the
-// copy route re-reads an item by id so the client never sends a URL. PATCH (v1.1) answering 404 / 405
-// / 501 = "unsupported" (the page keeps its local state and says so).
-// Profiles (2026-09-30, Adam's second tab): profiles() = GET /api/v1/profiles; profileReels(handle) =
-// GET /api/v1/profiles/{handle}/reels?network&cursor&limit (404 = not followed → null). GET
-// /api/v1/trending/{id} now answers for every id, telegram and profile ("profile:instagram:CODE") alike:
-// get() takes its 404 as "gone"; only a 405 / 501 (the route missing) falls back to the scan.
-// Profile posts (2026-10-02): profilePosts(handle) = GET /api/v1/profiles/{handle}/posts — the same reader and
-// page as the reels (library()); each library keeps only its own type (posts = "carousel", reels = "reel"),
-// anything else is skipped into the one summary line ("not a carousel") — posts and reels never mix.
-// Multi-select (2026-09-30): getMany(ids) — the remembered items, then get() for the rest (4 at a time). The items every list call
-// read are kept for SEEN_TTL_MS (this server instance's memory, globalThis — each route is its own bundle),
-// so the copy that follows a page's Send finds them without asking again. (The live feed answers
-// GET /api/v1/trending/{id} with 405 — the route exists for PATCH — so without that it would scan.)
-// The source rule (Adam, 2026-10-03: /trending holds team-submitted trends only; a followed profile's reels are in
-// /profiles/{h}/reels only): list() leaves out any `source: "profile"` item (shape.inTrendingTab — defensive, the
-// live feed sends none since that morning; `total` loses the ones left out of the page), a library leaves out an item
-// the agency calls a trend (inLibrary) — both into the one summary line. NOT the id prefix: a "profile:instagram:CODE"
-// id submitted on Telegram is a trend. The SAME id can answer differently per endpoint (live: /trending's copy is
-// source telegram + the submitter + their note, /reels' copy is source profile, older) — `seen` keeps the copy with
-// the NEWER updated_at (Adam stamps an item.updated), so a library read never overwrites the trend the copy route /
+// get(id) asks GET /api/v1/trending/{id} (404 = gone); only a 405 / 501 (the route missing) falls back to scanning the
+// newest SCAN_PAGES pages of both states — the copy route re-reads an item by id so the client never sends a URL.
+// PATCH answering 404 / 405 / 501 = "unsupported" (the page keeps its local state and says so).
+// Profiles: profiles() = GET /api/v1/profiles; profileReels(handle) / profilePosts(handle) =
+// GET /api/v1/profiles/{handle}/reels | posts?network&cursor&limit (404 = not followed → null) — the same reader and
+// page (library()); each library keeps only its own type (posts = "carousel", reels = "reel"), anything else is
+// skipped into the one summary line ("not a carousel") — posts and reels never mix.
+// getMany(ids) — the remembered items, then get() for the rest (4 at a time). The items every list call read are kept
+// for SEEN_TTL_MS (this server instance's memory, globalThis — each route is its own bundle), so the copy that follows
+// a page's Send finds them without asking again.
+// The source rule (/trending holds team-submitted trends only; a followed profile's reels are in /profiles/{h}/reels
+// only): list() leaves out any `source: "profile"` item (shape.inTrendingTab — defensive; `total` loses the ones left
+// out of the page), a library leaves out an item the agency calls a trend (inLibrary) — both into the one summary line.
+// NOT the id prefix: a "profile:instagram:CODE" id submitted on Telegram is a trend. The SAME id can answer differently
+// per endpoint (/trending's copy is source telegram + the submitter + their note, /reels' copy is source profile,
+// older) — `seen` keeps the copy with the NEWER updated_at, so a library read never overwrites the trend the copy route /
 // the MCP tools get back by id. scan() reads the raw pages (no rule): it looks for an id, not for a tab.
-// Highlights (2026-10-03): profileHighlights(handle) = GET /api/v1/profiles/{handle}/highlights?network (404 → null;
+// Highlights: profileHighlights(handle) = GET /api/v1/profiles/{handle}/highlights?network (404 → null;
 // shape.readHighlights — a highlight with no media skipped, one log line); every answer is kept per handle + network
 // (HL_MAX entries) and `maxAgeMs` reuses one that young (the copy route: 60 s) — the page's own read is always fresh.
 
@@ -228,8 +222,8 @@ async function library(lib: TrendingProfileLibrary, handle: string, q: { network
   };
 }
 
-/** GET /api/v1/profiles/{handle}/highlights?network (2026-10-03) — 404 = not followed → null. Kept per handle +
- *  network; `maxAgeMs` takes the kept answer while it is that young. */
+/** GET /api/v1/profiles/{handle}/highlights?network — 404 = not followed → null. Kept per handle + network;
+*  `maxAgeMs` takes the kept answer while it is that young. */
 async function highlights(handle: string, q: { network?: string; maxAgeMs?: number }): Promise<TrendingProfileHighlights | null> {
   const key = `${handle.toLowerCase()}|${q.network ?? ""}`;
   const hit = hlSeen.get(key);
@@ -251,9 +245,9 @@ async function highlights(handle: string, q: { network?: string; maxAgeMs?: numb
 /** The agency's API is configured here (TRENDING_API_URL + TRENDING_API_KEY — source.ts getSource's rule) */
 export const agencyConfigured = (): boolean => !!process.env.TRENDING_API_URL && !!process.env.TRENDING_API_KEY;
 
-/** The store's walk (T1, 2026-10-14 — src/lib/trending/reconcile.ts): one GET of the agency's API through the same
- *  client (key, timeout, the error words), the answer RAW — the walk reads every row through shape.ts itself, because it
- *  keeps the agency's row as received. 404 → null (a profile no longer followed); any other failure throws. */
+/** The store's walk (src/lib/trending/reconcile.ts): one GET of the agency's API through the same client (key, timeout,
+*  the error words), the answer RAW — the walk reads every row through shape.ts itself, because it keeps the agency's
+*  row as received. 404 → null (a profile no longer followed); any other failure throws. */
 export async function agencyGet(path: string): Promise<unknown | null> {
   const a = await call("GET", path);
   if (a.status === 404) return null;
@@ -301,7 +295,7 @@ export function agencySource(): TrendingFeed {
     profileReels: (handle, q) => library("reels", handle, q),
     profilePosts: (handle, q) => library("posts", handle, q),
     profileHighlights: highlights,
-    // AT1 (2026-10-16): the full list, live (404 = the agency has none → an empty list); read-only
+    // the full list, live (404 = the agency has none → an empty list); read-only
     async accountTypes() {
       const a = await call("GET", "/api/v1/account-types");
       if (a.status === 404) return { account_types: [], source: "agency", as_of: new Date().toISOString() };
@@ -311,8 +305,8 @@ export function agencySource(): TrendingFeed {
       return { account_types: sortAccountTypes(read.entries.map((e) => e.type)), source: "agency", as_of: new Date().toISOString() };
     },
     async setModelsDone(id, names) {
-      // Fable's contract, pending Adam's word (2026-09-30): PATCH { models_done } replaces the list. A 400 /
-      // 422 is his validation — its text goes to the page verbatim.
+      // PATCH { models_done } replaces the list. A 400 / 422 is the agency's validation — its text goes to the page
+      // verbatim.
       const a = await call("PATCH", `/api/v1/trending/${encodeURIComponent(id)}`, { models_done: names });
       if (a.status >= 200 && a.status < 300) return "ok";
       if (a.status === 404 || a.status === 405 || a.status === 501) return "unsupported";

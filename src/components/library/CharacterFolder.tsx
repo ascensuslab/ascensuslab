@@ -1,36 +1,26 @@
 "use client";
 
-// A character's Library folder as a section of her page (CH1, 2026-11-05 — opus5-changes/2026-11-05-character-library-voices-
-// ch1/BRIEF.md §1; Daniel: "the character wardrobe or library … needs to be visible on the character page … any items you can
-// also add them through the character page … it should be exactly the same thing as in the library"). The Library's own
-// parts, mounted, not rewritten: useLibraryData (the whole Library + the characters — the Library page's read), useLibraryBody
-// with `characterFolders` and its `nav` fixed on `character:<id>` (her LINKED pictures + her ★ default outfit — LB3), and the
-// page's detail (LibraryDetail.tsx). Drawn: the grid (her pictures, the ★ chip, the Upload tile last "to <name>" — it opens
-// the file dialog), the empty line in the page's words (`words.empty`); a tile → the detail: on the desktop the Library's
-// panel inside the section, at its right (`chl-detail`, sticky while the page scrolls), on the phone the shell's tall sheet
-// (on document.body — Portal: the page's scroller is a stacking context under the strip). Manage, the tree and the search
-// are not drawn (the Library page has them — `head` carries the link there).
-// Adding: (a) the SECTION is a drop zone for files (a drag carrying "Files"; a dragged tile never does) — a quiet overlay
-// "Drop to upload to <name>" (`words.drop`); a drop runs the Library's upload (body.addFiles → uploadPictures: the size, the
-// Library's outfit scope, POST /api/wardrobe into "outfits", then ONE POST /api/wardrobe/links to her; the list read once);
-// (b) `head` gets `add` — "Add from the Library": the pick window (openLibrary — it picks ONE picture and closes, so one at
-// a time), opened in Clothing (the window's own folder rule; Everything is one click in its tree), the picture chosen →
-// POST /api/wardrobe/links { on: true } → the Library read again (the section refreshes) and a toast ("Added to Anna Lush").
-// Esc closes the detail's layers as on the Library page — not while the pick window or a lightbox owns the keys.
-// LB5 (2026-11-06 — opus5-changes/2026-11-06-library-flat-lb5/BRIEF.md F4; docs/LIBRARY.md "Flat (LB5)"; Daniel: "raw is completely
-// raw and never displayed in characters … when you go to Media › Characters and click on Anna, and there's like a library, you can
-// choose those folders only under clean. Any member can add or delete folders from the clean"): the section shows her CLEAN only —
-// above the grid a folder strip: All (= her Clean and every folder under it) · each of her Clean folders (a "…" → Delete folder,
-// empty only — LB4's menu) · New folder (+, an inline field → a wardrobe_folders row "character:<id>/clean/<name>"; any member).
-// The grid = the chosen one. Raw is never drawn or reachable here: the body's `scope` keeps the detail's Add to… / Move to on
-// her Clean folders (Raw is the Library page's). Drop / Upload / Add from the Library → the chosen folder (All → "clean"). The
-// empty line: "Nothing here yet." (LIB_COPY.nothingLinked — the frame's `words.empty` is no longer read).
-// LB6 (2026-11-06 — opus5-changes/2026-11-06-library-cuts-lb6/BRIEF.md; docs/LIBRARY.md "Cuts and Select (LB6)"): no ★ chip and no
-// Default for… (her folder = her links only; `onChange` — Default for…'s — is no longer called); the detail's Add to… on the phone only
-// (Move to — her Clean folders — stays). Trending's Select mode on the grid (the body's `select`): the hover box (desktop) / the hold
-// (the phone) enters it; the set bar (LibrarySelect.tsx) at the right end of the folder strip (desktop: Rename · Move to · Remove from
-// <name> · Done); the phone: the summary line in place of the strip, the bottom bar on document.body (Portal), the tab bar hidden.
+// A character's Library folder as a section of her page — the Library's own parts, mounted, not rewritten:
+// useLibraryData (the whole Library + the characters), useLibraryBody with its `nav` fixed on her folder, and the page's
+// detail (LibraryDetail.tsx).
+// The section shows her CLEAN folders only (Raw is never drawn or reachable here: the body's `scope` keeps the detail's
+// Add to… / Move to on her Clean folders). Above the grid a folder strip: All (= her Clean and every folder under it) ·
+// each of her Clean folders (a "…" → Delete folder, empty only) · New folder (+, an inline field → a wardrobe_folders row
+// "character:<id>/clean/<name>"; any member). The grid = the chosen one, the Upload tile last; the empty line "Nothing
+// here yet." (LIB_COPY.nothingLinked). A tile → the detail: on the desktop the Library's panel inside the section, at its
+// right (`chl-detail`, sticky while the page scrolls), on the phone the shell's tall sheet (on document.body — Portal:
+// the page's scroller is a stacking context under the strip). The tree and the search are not drawn (`head` links to the
+// Library page).
+// Adding (to the chosen folder; All → "clean"): (a) the SECTION is a drop zone for files (a drag carrying "Files"; a
+// dragged tile never does) — a quiet overlay "Drop to upload to <name>" (`words.drop`); a drop runs the Library's upload
+// (body.addFiles → uploadPictures, then ONE POST /api/wardrobe/links to her; the list read once); (b) `head` gets `add` —
+// "Add from the Library": the pick window (openLibrary — it picks ONE picture and closes), the picture chosen → POST
+// /api/wardrobe/links { on: true } → the Library read again and a toast ("Added to Anna Lush").
+// Trending's Select mode on the grid (the body's `select`): the hover box (desktop) / the hold (the phone) enters it; the
+// set bar (LibrarySelect.tsx) at the right end of the folder strip (desktop: Rename · Move to · Remove from <name> · Done);
+// the phone: the summary line in place of the strip, the bottom bar on document.body (Portal), the tab bar hidden.
 // trending.css (the bar's look) is loaded with the section (the character page does not import it).
+// Esc closes the detail's layers as on the Library page — not while the pick window or a lightbox owns the keys.
 
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import Portal from "@/components/characters/Portal";
@@ -56,10 +46,9 @@ export type CharacterFolderProps = {
   className?: string;
   /** the section's head; `add` = "Add from the Library" (the pick window → linked to her), `adding` while that link is written */
   head: (add: () => void, adding: boolean) => ReactNode;
-  /** the frame's words: the drop overlay's (LB5: `empty` is no longer read — the line is LIB_COPY.nothingLinked, "Nothing here yet.") */
+  /** the frame's words: the drop overlay's (`empty` is not read — the line is LIB_COPY.nothingLinked) */
   words: { empty?: string; drop: (name: string) => string };
-  /** CH1: after Default for… changed her default outfit here — LB6: no longer called (Default for… left the Library); kept for the
-   *  frame's call */
+  /** not called (the Library no longer edits her default outfit); kept for the frame's call */
   onChange?: () => void;
   /** the data to start from instead of the first read (scripts/characters-ui-golden.mts) */
   preload?: LibraryPreload;
@@ -67,9 +56,9 @@ export type CharacterFolderProps = {
   open?: string;
   /** the drop overlay shown, as while files are dragged over the section (the golden) */
   dropping?: boolean;
-  /** LB5 (the golden): the folder of her Clean chosen at first ("clean" = All; "clean/gym girl") */
+  /** the golden: the folder of her Clean chosen at first ("clean" = All; "clean/gym girl") */
   sub?: string;
-  /** LB6 (the golden): Select mode on at first with these pictures */
+  /** the golden: Select mode on at first with these pictures */
   startSel?: readonly string[];
 };
 
@@ -78,11 +67,11 @@ const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).i
 export default function CharacterFolder({ character, phone, className, head, words, preload, open, dropping: forceDropping, sub: firstSub, startSel }: CharacterFolderProps) {
   const lib = useLibraryData(preload);
   const detail = useLibraryDetail({ lib, phone, open });
-  // LB6: the set bar's look (trending.css) — the character page does not load it (openLibrary's way: fetched with the section)
+  // the set bar's look (trending.css) — the character page does not load it (openLibrary's way: fetched with the section)
   useEffect(() => {
     void import("@/components/trending/trending.css");
   }, []);
-  // LB5: the chosen folder of her Clean — "clean" (All: her Clean and every folder under it) or "clean/<name>"
+  // the chosen folder of her Clean — "clean" (All: her Clean and every folder under it) or "clean/<name>"
   const [sub, setSub] = useState(firstSub && firstSub.startsWith("clean") ? firstSub : "clean");
   const folder = sub === "clean" ? characterFolderOf(character.id) : characterFolderOf(character.id, sub);
   const nav = useMemo<LibraryNav>(
@@ -110,9 +99,9 @@ export default function CharacterFolder({ character, phone, className, head, wor
     onTile: detail.open,
     onEscape: () => (document.querySelector(KEYS_OWNED) ? false : detail.onEscape()),
     grabEsc: false,
-    // LB5: the detail's Add to… / Move to — her Clean folders only (Raw is never reachable here)
+    // the detail's Add to… / Move to — her Clean folders only (Raw is never reachable here)
     scope,
-    // LB6: Trending's Select mode on her grid; entering it closes the detail
+    // Trending's Select mode on her grid; entering it closes the detail
     select: true,
     onSelect: detail.close,
     start: startSel ? { sel: startSel } : undefined,
@@ -153,7 +142,7 @@ export default function CharacterFolder({ character, phone, className, head, wor
     });
   };
 
-  // ── LB5: the folder strip — All · her Clean folders (each with its "…") · New folder ──
+  // ── the folder strip — All · her Clean folders (each with its "…") · New folder ──
   const [draft, setDraftState] = useState<string | null>(null);
   // the draft, synchronously: Enter saves and the blur that follows (the field unmounting) must not save it again
   const draftNow = useRef<string | null>(null);

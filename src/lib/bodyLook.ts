@@ -1,19 +1,16 @@
-// The character's saved LOOK — the body inputs of "Video · Wan 3.0" (slice V1, 2026-10-14 — Daniel: "replace the
-// Video · Wan 3.0 with Wan one call"; brief opus5-changes/2026-10-14-trending-hub/v1/BRIEF.md §1). The one-call Video
-// reads no body sizes from Gemini: they are inputs — `sizes` ("use sizes" with bust / waist / hips / butt, or "picture
-// only" = no size words) and five switches whose lines go into the extra instruction verbatim (fitLine · naturalButt ·
-// clingyFabric · skinLine · handsLine). A character keeps her look in `characters.settings.body` (jsonb, no migration),
-// edited in her settings sheet; every run that starts with her gets it:
+// The character's saved LOOK — the body inputs of "Video · Wan 3.0". The Video reads no body sizes from Gemini: they are
+// inputs — `sizes` ("use sizes" with bust / waist / hips / butt, or "picture only" = no size words) and five switches
+// whose lines go into the extra instruction verbatim (fitLine · naturalButt · clingyFabric · skinLine · handsLine). A
+// character keeps her look in `characters.settings.body` (jsonb), edited in her settings sheet; every run that starts
+// with her gets it:
 //   - the Run popover (useRunValues): the look prefills the body inputs of the run's character;
-//   - the run route + MCP run_workflow (handlers.ts runWorkflowRoute / mcp/tools/workflows.ts runCore — both call
-//     withSavedLooks below, the ONE place the rule lives): an item (or a single run) whose OWN values give no body
-//     input gets the look of its characters[0] (else the run's character); the Copy sheet's runs go through the route;
-//   - no saved look → "picture only" (BODY_DEFAULTS: safe for every character — NOT Elena's look, which the saved
-//     "Wan 3.0 · one call" defaulted to).
+//   - the run route + MCP run_workflow (both call withSavedLooks below, the ONE place the rule lives): an item (or a
+//     single run) whose OWN values give no body input gets the look of its characters[0] (else the run's character);
+//   - no saved look → "picture only" (BODY_DEFAULTS: safe for every character).
 // The look wins over a preset's saved values (a look is the character's, a preset is the workflow's); only the run's own
 // values (an edit in the editor, a request's inputs / items) win over the look.
-// Pure and client-safe. The size words are the port contract's (src/lib/wan/bodyWords.ts — the scales' keys, smallest
-// first); builtins.ts pins the definition's options to them.
+// Pure and client-safe. The size words are src/lib/wan/bodyWords.ts's (the scales' keys, smallest first); builtins.ts
+// pins the definition's options to them.
 
 import { BODY_WORDS } from "@/lib/wan/bodyWords";
 import { WAN_SCALES, type WanScale } from "@/lib/wan/types";
@@ -34,7 +31,7 @@ export type BodyLook = { sizes: BodySizesMode } & Record<WanScale, string> & Rec
 export const bodySizesOf = (scale: WanScale): string[] => Object.keys(BODY_WORDS[scale]);
 
 /** The Video's defaults = a character with no saved look: picture only (the size selects sit in the middle of their
- *  scales, unused until "use sizes"); the switches as Daniel's saved workflow had them. */
+ *  scales, unused until "use sizes"); the switches as the built-in workflow has them. */
 export const BODY_DEFAULTS: Readonly<BodyLook> = Object.freeze({
   sizes: "picture only",
   bust: "medium",

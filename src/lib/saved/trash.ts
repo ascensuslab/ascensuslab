@@ -1,12 +1,12 @@
-// Trash — the store (slice AR5, 2026-10-24; docs/SAVED.md "Trash (AR5)"). SERVER-ONLY. The routes (/api/saved/trash,
-// /api/saved/trash/restore, the Saved tree's count on GET /api/saved/folders) and the MCP tools (list_feed · feed_trash ·
-// feed_restore in src/lib/mcp/tools/saved.ts) go through these functions; the words and rules are trashModel.ts's.
+// Trash — the store (docs/SAVED.md "Trash"). SERVER-ONLY. The routes (/api/saved/trash, /api/saved/trash/restore, the
+// Saved tree's count on GET /api/saved/folders) and the MCP tools (list_feed · feed_trash · feed_restore in
+// src/lib/mcp/tools/saved.ts) go through these functions; the words and rules are trashModel.ts's.
 // Nothing here deletes a row or touches a file (originals are sacred):
 //   trashRows     the owner's rows → generations.trashed_at = now + a POINTER each in the owner's Trash folder
 //                 (saved_folders.system = 'trash', made on first use — once per owner, the unique index); a row already in
 //                 Trash is `already` (its pointer made sure of); an id that is not the owner's is `missing`
-//   restoreRows   trashed_at back to null + the TRASH folder's pointers removed (SO1, 2026-10-28: a row may also sit in
-//                 the owner's own folders — those pointers stay); a row not in Trash is `already`
+//   restoreRows   trashed_at back to null + the TRASH folder's pointers removed (a row may also sit in the owner's own
+//                 folders — those pointers stay); a row not in Trash is `already`
 //   listTrash     the owner's trashed rows (ROW_COLUMNS + trashed_at), newest trashed first, + the total
 //   trashInfo     the Saved tree's Trash row: { count, ready } — ready false = phase-bk not applied (the row still shows)
 //   feedRows      the MCP's list_feed: the Feed's rows (no failed / error / cancelled, nothing in Trash unless asked)
@@ -50,8 +50,8 @@ export interface TrashDb {
   setTrashed(userId: string, ids: readonly string[], at: string | null): Promise<void>;
   /** one pointer per (folder, generation) — one already there is left as it is */
   addPointers(userId: string, folderId: string, ids: readonly string[]): Promise<void>;
-  /** the pointers to these generations in ONE folder (SO1: the Trash's — a row saved into the owner's own folders keeps
-   *  those) */
+  /** the pointers to these generations in ONE folder (the Trash's — a row saved into the owner's own folders keeps
+  *  those) */
   dropPointers(userId: string, folderId: string, ids: readonly string[]): Promise<void>;
   list(userId: string, limit: number): Promise<{ rows: TrashRow[]; total: number }>;
   count(userId: string): Promise<number>;
@@ -62,7 +62,7 @@ export interface TrashDb {
   trashedIds(userId: string): Promise<string[]>;
 }
 
-// ── the moves ────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the moves ──
 export type TrashAnswer = { trashed: number; already: number; missing: string[] };
 export type RestoreAnswer = { restored: number; already: number; missing: string[] };
 
@@ -91,7 +91,7 @@ export async function restoreRows(db: TrashDb, userId: string, ids: readonly str
   const mine = new Set(own.map((r) => r.id));
   const back = own.filter((r) => !!r.trashed_at).map((r) => r.id);
   if (back.length) await db.setTrashed(userId, back, null);
-  // the Trash folder's pointers of these rows go (a stale one too — the row is back in the Feed); SO1: a save of the row
+  // the Trash folder's pointers of these rows go (a stale one too — the row is back in the Feed); a save of the row
   // in one of the owner's own folders stays (it shows there again)
   const folder = own.length ? await db.folder(userId, false) : null;
   if (folder) await db.dropPointers(userId, folder, own.map((r) => r.id));
@@ -127,7 +127,7 @@ export async function trashedIds(db: TrashDb, userId: string): Promise<{ ids: st
   }
 }
 
-// ── is phase-bk applied (see the header) ─────────────────────────────────────────────────────────────────────────────
+// ── is phase-bk applied (see the header) ──
 let probed: { ready: boolean; at: number } | null = null;
 const PROBE_AGAIN_MS = 60_000;
 export async function trashReadyServer(admin: SupabaseClient): Promise<boolean> {
@@ -144,7 +144,7 @@ export async function trashReadyServer(admin: SupabaseClient): Promise<boolean> 
   return probed.ready;
 }
 
-// ── the database (phase-bk, the service role; every call scoped to the owner) ──────────────────────────────────────
+// ── the database (phase-bk, the service role; every call scoped to the owner) ──
 type PgErr = { code?: string | null; message: string } | null;
 const MISSING_TABLE = new Set(["42P01", "PGRST205"]);
 function check(e: PgErr, what: string, words: string = TRASH_ERR.missing): void {
@@ -246,7 +246,7 @@ export function dbTrash(admin: SupabaseClient): TrashDb {
       let res = await run(true);
       let trashReady = true;
       if (res.error && isMissingColumn(res.error)) {
-        // phase-bk not applied: nothing is in Trash — the Feed as before (asked for the Trash: say so)
+        // phase-bk not applied: nothing is in Trash — the Feed as is (asked for the Trash: say so)
         if (q.trash) throw new TrashMissingError(TRASH_ERR.missingList);
         trashReady = false;
         res = await run(false);

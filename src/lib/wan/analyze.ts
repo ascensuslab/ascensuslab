@@ -1,17 +1,15 @@
-// Wan 3.0 — SERVER ONLY: the Gemini step, analyze.py ported function for function (handoff §5).
-// Two google/gemini-3.8-flash calls through OpenRouter, at the same time:
-//   who's who   ANALYZE_PROMPT + the clip, the user's notes, faces, outfits, the background, the
-//               labelled references (props, 2026-09-25d — the repo's addition: one text part +
-//               the picture each, after the background; their tokens are allowed in the answer) →
-//               who replaces whom, who stays, clip notes, the requested changes, a description;
-//   body sizes  ANALYZE_BODY_PROMPT + each woman's body picture → one size per scale of
-//               body_words.json (the schema's enums), never words: the words stay fixed (rule 4).
-// The message TEXT is analyze.py's items() / body_items() byte for byte (plus the reference parts,
-// which analyze.py never had), and the system prompts are templates.ts's (scripts/wan-analysis-
-// dryrun.mts diffs both against a real run, with the one reviewed 2026-09-25d sentence applied).
-// Rule 2: that model only — a refusal or a failure drops that output and says so; no other
-// model is ever called. Nothing here writes prompt wording: the answer only fills slots
-// (compose.ts's mergeAnalysis). Body pictures and expression sheets never reach the who's-who call.
+// Wan 3.0 — SERVER ONLY: the analysis step, analyze.py ported function for function (handoff §5). Two
+// google/gemini-3.8-flash calls through OpenRouter, at the same time:
+//   who's who   ANALYZE_PROMPT + the clip, the user's notes, faces, outfits, the background, the labelled references
+//               (props — the repo's addition: one text part + the picture each, after the background; their tokens are
+//               allowed in the answer) → who replaces whom, who stays, clip notes, the requested changes, a description;
+//   body sizes  ANALYZE_BODY_PROMPT + each woman's body picture → one size per scale of body_words.json (the schema's
+//               enums), never words: the words stay fixed.
+// The message TEXT is analyze.py's items() / body_items() byte for byte (plus the reference parts), and the system
+// prompts are templates.ts's (scripts/wan-analysis-dryrun.mts diffs both against a real run).
+// That model only — a refusal or a failure drops that output and says so; no other model is ever called. Nothing here
+// writes prompt wording: the answer only fills slots (compose.ts's mergeAnalysis). Body pictures and expression sheets
+// never reach the who's-who call.
 
 import { chatJson, type ChatErr, type ChatMessage, type ContentPart, type JsonOk } from "@/lib/openrouter";
 import { MODELS } from "@/lib/llm-models";
@@ -95,7 +93,7 @@ export function whoMessageParts(job: WanJob, seconds: number): WanItem[] {
       { kind: "image", src: picUrl(job.background), what: "The background picture" },
     );
   }
-  // the labelled references (2026-09-25d), after the background, each with its label and token
+  // the labelled references, after the background, each with its label and token
   for (const u of order.filter((x) => x.role === "prop")) {
     out.push(
       { kind: "text", text: `The user's reference "${(u.label ?? "").trim()}", ${u.token} in the prompt:` },
@@ -223,9 +221,8 @@ function check(data: Obj, job: WanJob): string[] {
   return found;
 }
 
-/** Realstagram's guard AFTER analyze.py's checks: a blank target (empty, whitespace or only
- *  punctuation) would reach compose() as an empty [[target]] slot — a template error, a 500.
- *  Trims every target; drops an assignment without one and says so. */
+/** A guard AFTER analyze.py's checks: a blank target (empty, whitespace or only punctuation) would reach compose() as an
+ *  empty [[target]] slot — a template error, a 500. Trims every target; drops an assignment without one and says so. */
 function dropBlankTargets(analysis: WanAnalysis): string[] {
   const found: string[] = [];
   analysis.assignments = analysis.assignments.filter((a) => {
@@ -381,11 +378,10 @@ async function runBodies(
   return { bodies, usd, problem };
 }
 
-/** analyze.run(): both calls at the same time → {model, usd, analysis, bodies, checks}. A failed
- *  body call only drops the size words (+ a check); a failed who's-who call throws
- *  WanAnalysisError (a WanMediaError when one of the files cannot be read). `seconds` is the
- *  clip's measured length (0 = unknown: the message then gives none). `opts.key` = the acting user's own OpenRouter
- *  key (PK1, 2026-10-30 — the caller resolves it; the calls carry it as their Authorization header only). */
+/** analyze.run(): both calls at the same time → {model, usd, analysis, bodies, checks}. A failed body call only drops
+ *  the size words (+ a check); a failed who's-who call throws WanAnalysisError (a WanMediaError when one of the files
+ *  cannot be read). `seconds` is the clip's measured length (0 = unknown). `opts.key` = the acting user's own OpenRouter
+ *  key (the calls carry it as their Authorization header only). */
 export async function runAnalysis(
   job: WanJob,
   seconds: number,

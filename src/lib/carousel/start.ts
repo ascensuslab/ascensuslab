@@ -1,37 +1,27 @@
-// Carousels — starting ONE carousel: one photo × one character → one Gemini reading → one Nano Banana
-// edit per slide, on the user's own Atlas key (BYOK, creditCost 0). SERVER ONLY. The core of
-// POST /api/carousel and Bulk › Carousels (`bulk`). docs/CAROUSELS.md is the recipe;
-// opus5-changes/2026-10-04-carousel/PLAN.md "The flow" is the contract this follows step by step.
+// Carousels — starting ONE carousel: one photo × one character → one LLM reading → one Nano Banana edit per slide, on the
+// user's own Atlas key (BYOK, creditCost 0). SERVER ONLY. The core of the MCP's generate_carousel and the carousel
+// batches (`bulk`). docs/CAROUSELS.md is the recipe.
 //
-// Refusals, before anything is written, in this order (the route answers 401 itself):
-//   400 the body (ids = unique UUIDs, one per slide of the plan; photoUrl; characterId; styles 1–4
-//       distinct known; perStyle 1–6; counts optional, known styles → 1–6) · 400 the photo is not one of the user's own files
-//   (ownStoragePathError) or is a video · 404 the character · 400 the face picture is not the
-//   character's / the character has none · 428 no_atlas_key · 428 no_openrouter_key (the reader runs on the user's own
-//   OpenRouter key — PK1, 2026-10-30) ·
-//   409 the same photo + character already in flight (a live carousel row, by the settle's clock).
-// Then (rule 16 — nothing is lost if the page closes):
-//   1. ALL slide rows go in at once, `pending`, under the caller's ids (the optimistic cards), one
-//      R2 folder for the carousel (characters/{user}/{char}/carousels/{carouselId}), params.carousel
-//      with the reading's fields still null, params.progress { phase: "reading photo" }; an id taken
-//      → 409, nothing written. Then the claim, settled like upscale's: of two identical carousels
-//      racing, the oldest goes on; a later one takes its rows back and answers 409.
-//   2. the photo is fetched once (our storage) and read: readPhoto, ONE Gemini call asking for
-//      readCount(plan) poses per pose style (the largest style count — the script's rule; each style
-//      then uses its own first countFor(plan, style)). A failure fails
-//      every slide row "Couldn't read the photo: …" (nothing sent to Atlas) → 422 refused / 502.
-//   3. the photo is uploaded to Atlas once; the face reference once, ONLY when the face shows
-//      (face_visible full | partial) — hidden → no reference, base §2b, one image.
-//   4. per slide (4 at a time): the pose sentence (missing → that row fails "The reader gave n poses
-//      for <style>"), the prompt (buildSlidePrompt), the row updated { prompt, params filled,
-//      progress dropped } while still `pending`, generateImage (submitNanoEdit), the stamp
-//      { provider_job_id "atlas:<id>", processing } (tried twice; a stamp that fails after a
-//      submit that went through does NOT fail the row — it is running and billed). A failed submit
-//      fails THAT row; a key Atlas refused (401 / 403) fails it and every row not yet sent, and
-//      nothing more is sent. Past the deadline the unsent rows fail "The server stopped before the
-//      slide reached Atlas".
-// Settling is wanSettle's (the webhook, reconcile, the cron): the mirror at <r2_prefix>/<style>_<n>.jpg,
-// the content filter's "failed" sent again once (retry.ts). Keys and Atlas's URLs are never logged.
+// Refusals, before anything is written, in this order:
+//   400 the body (ids = unique UUIDs, one per slide of the plan; photoUrl; characterId; styles 1–4 distinct known;
+//   perStyle 1–6; counts optional, 1–6) · 400 the photo is not one of the account's own files or is a video · 404 the
+//   character · 400 the face picture is not the character's / none · 428 no_atlas_key · 428 no_openrouter_key (the
+//   reader runs on the user's own OpenRouter key) · 409 the same photo + character already in flight.
+// Then (nothing is lost if the page closes):
+//   1. ALL slide rows go in at once, `pending`, under the caller's ids, one R2 folder for the carousel
+//      (characters/{user}/{char}/carousels/{carouselId}), params.carousel with the reading's fields still null,
+//      params.progress { phase: "reading photo" }; an id taken → 409. Then the claim, settled like upscale's: of two
+//      identical carousels racing, the oldest goes on; a later one takes its rows back and answers 409.
+//   2. the photo is fetched once (our storage) and read: readPhoto, ONE LLM call asking for readCount(plan) poses per
+//      pose style (the largest style count; each style uses its own first countFor(plan, style)). A failure fails every
+//      slide row "Couldn't read the photo: …" (nothing sent to Atlas) → 422 refused / 502.
+//   3. the photo is uploaded to Atlas once; the face reference ONLY when the face shows (face_visible full | partial).
+//   4. per slide (4 at a time): the pose sentence (missing → that row fails), the prompt (buildSlidePrompt), the row
+//      updated while still `pending`, generateImage (submitNanoEdit), the stamp (tried twice; a stamp that fails after a
+//      submit that went through does NOT fail the row — it is running and billed). A failed submit fails THAT row; a key
+//      Atlas refused (401 / 403) fails it and every row not yet sent. Past the deadline the unsent rows fail.
+// Settling is wanSettle's: the mirror at <r2_prefix>/<style>_<n>.jpg, the content filter's "failed" sent again once
+// (retry.ts). Keys and Atlas's URLs are never logged.
 
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -64,9 +54,9 @@ import {
 } from "./types";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** submits in flight at once per carousel (PLAN: "Submits run 4 in parallel") */
+/** submits in flight at once per carousel */
 export const CAROUSEL_SUBMIT_PARALLEL = 4;
-/** Nano Banana 2 edit at 1K, 3:4 (docs/CAROUSELS.md: 896×1200) — the slide's nominal size */
+/** Nano Banana 2 edit at 1K, 3:4 (896×1200) — the slide's nominal size */
 export const SLIDE_SIZE = { width: 896, height: 1200 } as const;
 
 type Obj = Record<string, unknown>;
@@ -80,7 +70,7 @@ export const CAROUSEL_WORDS = {
   notPicture: "The photo must be a picture, not a video.",
   character: "That character was not found.",
   noKey: "no_atlas_key",
-  /** PK1: the reader's key (the user's own OpenRouter key) is missing — the code every caller switches on */
+  /** the reader's key (the user's own OpenRouter key) is missing — the code every caller switches on */
   noLlmKey: "no_openrouter_key",
   taken: "that carousel was already sent",
   stopped: "The server stopped before the slide was sent",
@@ -98,7 +88,7 @@ export type CarouselBody = {
   plan: CarouselPlan;
 };
 
-/** A carousel's body (the Studio's POST /api/carousel until U8; the MCP's generate_carousel now) → what to run, or its refusal in words (a 400). Pure. */
+/** A carousel's body (the MCP's generate_carousel) → what to run, or its refusal in words (a 400). Pure. */
 export function readCarouselBody(body: unknown): { ok: true; body: CarouselBody } | { ok: false; error: string } {
   if (!isObj(body)) return { ok: false, error: CAROUSEL_WORDS.body };
   const plan = readPlan(body);
@@ -128,7 +118,7 @@ export function readCarouselBody(body: unknown): { ok: true; body: CarouselBody 
   };
 }
 
-// ── the claim: one carousel per photo + character in flight ─────────────────
+// ── the claim: one carousel per photo + character in flight ──
 export type CarouselFlightRow = { id: string; created_at: string; provider_job_id: string | null; params: unknown };
 
 /** Of `rows` (this photo's carousel slide rows pending / processing for this character), the live
@@ -166,7 +156,7 @@ async function readInFlight(admin: SupabaseClient, userId: string, characterId: 
   return (data ?? []) as CarouselFlightRow[];
 }
 
-// ── the start ───────────────────────────────────────────────────────────────
+// ── the start ──
 export type StartCarouselResult =
   | { ok: true; carouselId: string; generationIds: string[]; usd: number; jobs: Job[] }
   | { ok: false; status: number; error: string; generationIds?: string[] };
@@ -194,8 +184,8 @@ async function pool<T>(items: readonly T[], n: number, fn: (t: T) => Promise<voi
   await Promise.all(lanes);
 }
 
-/** One slide's price on this key: the quote of the slide body's priced fields (the doc's Settings row, no prompt or
- *  pictures — they do not change the price), else the list's CAROUSEL_USD_PER_SLIDE. Only with ≥ 60 s left. */
+/** One slide's price on this key: the quote of the slide body's priced fields (no prompt or pictures — they do not
+ *  change the price), else the list's CAROUSEL_USD_PER_SLIDE. Only with ≥ 60 s left. */
 async function slideQuote(key: string, keyId: string, leftMs: number): Promise<number> {
   if (leftMs < 60_000) return CAROUSEL_USD_PER_SLIDE;
   const { prompt: _p, images: _i, ...priced } = nanoEditRequestBody("", []);
@@ -212,12 +202,12 @@ export async function startCarousel(
   input: {
     body: unknown;
     deadlineMs?: number;
-    /** Bulk › Carousels: the batch link → every slide row's batch_id + params.bulk { batchId, itemId, idx } */
+    /** the batch link → every slide row's batch_id + params.bulk { batchId, itemId, idx } */
     bulk?: { batchId: string; itemId: string; idx: number };
     /** extra keys merged into params first (the MCP server's `via` stamp); the core's own keys win */
     extraParams?: Record<string, unknown>;
-    /** OF1 (2026-11-05): the account's owner-id set the photo is checked against (storageOwners — the caller's ctx, never
-     *  a request body); absent = [userId]. The slides' folder stays the account's. */
+    /** the account's owner-id set the photo is checked against (storageOwners — the caller's ctx, never a request body);
+     *  absent = [userId]. The slides' folder stays the account's. */
     ownerIds?: readonly string[];
   },
 ): Promise<StartCarouselResult> {
@@ -225,7 +215,7 @@ export async function startCarousel(
   const left = () => deadline - Date.now();
   if (!UUID_RE.test(userId)) return { ok: false, status: 500, error: "unexpected non-UUID user id" };
 
-  // ── refusals ─────────────────────────────────────────────────────────────
+  // ── refusals ──
   const read = readCarouselBody(input.body);
   if (!read.ok) return { ok: false, status: 400, error: read.error };
   const { ids, photoUrl, characterId, plan } = read.body;
@@ -245,11 +235,11 @@ export async function startCarousel(
     return { ok: false, status: 409, error: inFlightWords(character.name) };
   }
 
-  // QP1 (2026-10-21): one slide's price = the provider's quote on this key (free, ≤ 8 s, cached 60 s — the Studio's dry
-  // run usually asked the same a moment ago); no answer → the list's CAROUSEL_USD_PER_SLIDE as before
+  // one slide's price = the provider's quote on this key (free, ≤ 8 s, cached 60 s); no answer → the list's
+  // CAROUSEL_USD_PER_SLIDE
   const slideUsd = await slideQuote(key, keyInfo.id, left());
 
-  // ── 1. the rows, first ───────────────────────────────────────────────────
+  // ── 1. the rows, first ──
   const carouselId = randomUUID();
   const slides = planSlides(plan);
   const of = slides.length;
@@ -333,7 +323,7 @@ export async function startCarousel(
   const baseOf = (id: string) => withoutProgress(base[ids.indexOf(id)]);
 
   try {
-    // ── the claim, settled: the oldest identical carousel goes on ──────────
+    // ── the claim, settled: the oldest identical carousel goes on ──
     const live = liveCarousels(await readInFlight(admin, userId, characterId, photoUrl), Date.now());
     if (live.length && live[0] !== carouselId) {
       const { data: gone, error: delErr } = await admin
@@ -350,7 +340,7 @@ export async function startCarousel(
       return { ok: false, status: 409, error: inFlightWords(character.name) };
     }
 
-    // ── 2. the photo, read ────────────────────────────────────────────────
+    // ── 2. the photo, read ──
     let photo: { bytes: Buffer; contentType: string };
     try {
       photo = await fetchOwnMedia(photoUrl, MAX_PICTURE_BYTES, "The photo");
@@ -405,7 +395,7 @@ export async function startCarousel(
       return { ok: false, status: 502, error: why, generationIds };
     }
 
-    // ── 4. per slide: the prompt, the submit, the stamp ───────────────────
+    // ── 4. per slide: the prompt, the submit, the stamp ──
     let keyRefused: string | null = null;
     let sent = 0;
     let firstFailure: string | null = null;

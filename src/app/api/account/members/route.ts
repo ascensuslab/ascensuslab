@@ -6,13 +6,10 @@ import { MEMBER_CAP_DEFAULT_USD, TEAM_COPY, readCapValue, readInviteInput, type 
 import { TeamNotSetUp, TeamRefusal, addByEmail, listMembers, removeMember, setMemberCap } from "@/lib/teamStore";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-// The account's members (TM1, 2026-11-04 — docs/TEAM.md "The Members page"; the Members box on Costs, /credits#members).
-// OWNER ONLY: a member gets 403 { error: "Only the account's owner manages its members." }. Session auth (requireActiveUser —
-// `user.id` is the account, `user.actorId` the signed-in person, `user.role` theirs). EM1 / EM2 (2026-11-05): POST ADDS by
-// email — the app emails the person itself (teamStore.addByEmail → lib/mail.ts; docs/TEAM.md "Emails (EM1 … EM4)").
-// EM3 (2026-11-05): POST seated a login that already existed only. EM4 (2026-11-09 — Daniel: "even if they dont have an
-// account they should be able to just add email and they will recieve an email invitation to the team"): an address with
-// no login gets one here too (teamStore.addByEmail makes it; `npm run login:make` stays for a login with no team).
+// The account's members (docs/TEAM.md "The Members page"). OWNER ONLY: a member gets 403 { error: "Only the account's
+// owner manages its members." }. Session auth (requireActiveUser — `user.id` is the account, `user.actorId` the signed-in
+// person, `user.role` theirs). POST ADDS by email and the app emails the person itself (teamStore.addByEmail →
+// lib/mail.ts); an address with no login gets one made here.
 //   GET                                                    → { members, defaultCapUsd } (members: MemberView — today's spend
 //                                                            per person, memberSpendToday; a figure that cannot be read = 0)
 //   POST   { email, display_name, role, daily_cap_usd? }   → { added: "new" | "existing", members, defaultCapUsd }
@@ -27,9 +24,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 //   DELETE { id }                                          → { members, defaultCapUsd }            (soft: removed_at; they
 //                                                            fall back to their personal account — the login is never
 //                                                            switched off; what they made in the team stays, signed).
-//                                                            EM2: any live seat, owner or member — not the account's self
+//                                                            any live seat, owner or member — not the account's self
 //                                                            row (400 ownerFixed), not your own (400 notYourself)
-// phase-by not applied → GET 200 { members: [], notSetUp } (the box shows the words); the writes 503 with the same words.
+// The team migration missing → GET 200 { members: [], notSetUp } (the box shows the words); the writes 503 with the same
+// words.
 
 export const dynamic = "force-dynamic";
 
@@ -48,9 +46,9 @@ function refusal(err: unknown): NextResponse {
   return failed(err);
 }
 
-/** the gate: a session, and an OWNER of the account — the account itself or an owner seat (TM1c; a member → 403 in words).
- *  `actorId` = the signed-in person (EM1: the one adding; = accountId in a personal account); `actorName` = their name (EM4:
- *  the invitation's "<name> added you to …"; null = none) */
+/** the gate: a session, and an OWNER of the account — the account itself or an owner seat (a member → 403 in words).
+*  `actorId` = the signed-in person (the one adding; = accountId in a personal account); `actorName` = their name (the
+*  invitation's "<name> added you to …"; null = none) */
 async function owner(): Promise<{ accountId: string; actorId: string; actorName: string | null; refused: null } | { accountId: null; actorId: null; refused: NextResponse }> {
   const { user, refusal } = await requireActiveUser();
   if (!user) return { accountId: null, actorId: null, refused: refusal };
@@ -81,7 +79,7 @@ export async function GET() {
   try {
     return answer(await state(createAdminClient(), o.accountId));
   } catch (err) {
-    // the box's read on every visit to Costs: the table missing is a state, not a failure
+    // the box's read on every visit: the table missing is a state, not a failure
     if (err instanceof TeamNotSetUp) return answer({ members: [], defaultCapUsd: MEMBER_CAP_DEFAULT_USD, notSetUp: err.message } satisfies MembersAnswer);
     return refusal(err);
   }
@@ -90,7 +88,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const o = await owner();
   if (o.refused) return o.refused;
-  // EM1: a personal account (the person acting for themself) adds nobody — the team is its own account (TM1e)
+  // a personal account (the person acting for themself) adds nobody — the team is its own account
   if (o.accountId === o.actorId) return answer({ error: TEAM_COPY.inviteFromTeam }, 403);
   const read = readInviteInput(await readBody(req));
   if ("error" in read) return answer({ error: read.error }, 400);
@@ -131,12 +129,12 @@ export async function DELETE(req: NextRequest) {
   const id = typeof body.id === "string" && UUID_RE.test(body.id) ? body.id.toLowerCase() : "";
   if (!id) return answer({ error: "which member? (id)" }, 400);
   if (id === o.accountId) return answer({ error: TEAM_COPY.ownerFixed }, 400);
-  // EM2: any other seat goes, owner or member — but never your own (another owner removes you)
+  // any other seat goes, owner or member — but never your own (another owner removes you)
   if (id === o.actorId) return answer({ error: TEAM_COPY.notYourself }, 400);
   try {
     const admin = sessionAdmin();
     await removeMember(admin, o.accountId, id);
-    // EM1 follow-up: their next request on this instance reads the profile again (now their personal account)
+    // their next request on this instance reads the profile again (now their personal account)
     forgetSession(id);
     console.info(`members: ${o.accountId} removed ${id}`);
     return answer(await state(admin, o.accountId));

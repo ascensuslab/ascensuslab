@@ -7,18 +7,15 @@ import { quoteEstimate } from "@/lib/models/quote";
 import { createAdminClient } from "@/lib/supabase/server";
 import { estimableInputs, type ModelEstimateAnswer } from "@/components/models/modelsView";
 
-// Models — what a run would cost, for the Models page's run column (docs/MODELS.md §5 "As built — F", 2026-10-07). The
-// page asks on every change of the form (debounced 300 ms); nothing is written, nothing is sent to the provider.
+// Models — what a run would cost, for the Models page's run column (debounced 300 ms); nothing is written or sent.
 //   POST { model, inputs } → ModelEstimateAnswer
-//     { ok: true, estimate, body }  the inputs pass validateInputs — the estimate on the exact body a run would send
-//     { ok: false, errors, estimate? }  every reason a run would be refused (validateInputs' words), and the estimate
-//          read off the inputs no error names (so the column shows a price while the form is being filled)
-// 401 not signed in · 400 no model · 404 a model the catalog does not hold · 502 its inputs could not be read.
-// An input clip's length is not measured here (the run core does it at Run): an input-duration model's estimate
-// reads its quoted length and is marked estimated. Never cached.
-// QP1 (2026-10-21): when the inputs validate, the estimate is the provider's QUOTE on the user's own active key
-// (models/quote.ts — free, 8 s, cached 60 s; `quoted: true`, the account's discount); no key / no answer → the price
-// list's tier as before (`quoted: false`). Inputs that do not validate keep the list's tier (nothing to quote yet).
+//     { ok: true, estimate, body }      the inputs pass validateInputs — the estimate on the exact body a run would send
+//     { ok: false, errors, estimate? }  every reason a run would be refused, and the estimate read off the inputs no
+//                                       error names (so the column shows a price while the form is being filled)
+// 401 · 400 no model · 404 not in the catalog · 502 its inputs could not be read. An input clip is not measured here: an
+// input-duration model's estimate reads its quoted length and is marked estimated. When the inputs validate, the
+// estimate is the provider's QUOTE on the user's active key (models/quote.ts — free, 8 s, cached 60 s; `quoted: true`);
+// no key / no answer → the price list's tier (`quoted: false`). Never cached.
 
 const NO_STORE = { "Cache-Control": "no-store" };
 

@@ -1,7 +1,6 @@
 "use client";
 
-// Download a selection — the client flow (DL1, 2026-10-27 — opus5-changes/2026-10-27-download-set/BRIEF.md §B;
-// docs/HAIRLINE_2026-10.md §12). The set bars' Download on the Feed, Saved and Trash:
+// Download a selection — the client flow. The set bars' Download on the Feed, Saved and Trash:
 //   1. the plan (POST /api/export/zip { …, plan: true } — free, writes nothing): every file of the set, named, sized
 //   2. one file → it downloads directly (src/lib/download.ts downloadUrl — the original, as the lightbox's Download)
 //   3. else the zips (src/lib/downloadSet.ts zipBatches: 50 files / 500 MB each) ONE AFTER ANOTHER: POST the batch, then

@@ -1,11 +1,10 @@
-// The app's secret box (TH2, 2026-11-01 — a pure MOVE out of providerKeyStore.ts, PK1 2026-10-30). SERVER-ONLY.
-// AES-256-GCM under a key derived from ATLAS_KEY_SECRET (sha256 of it — the name stays: it decrypts every stored provider
-// key). The format is unchanged — `v1:base64(iv 12 | authTag 16 | ciphertext)` — so every ciphertext already stored still
-// opens. Two users today: the provider keys (providerKeyStore.ts, which re-exports the error and the words below so its
-// importers do not change) and the Trend Hub connection (src/lib/trending/hubConnections.ts — the tokens — and the OAuth
+// The app's secret box. SERVER-ONLY. AES-256-GCM under a key derived from ATLAS_KEY_SECRET (sha256 of it — the name
+// stays: it decrypts every stored provider key). Format: `v1:base64(iv 12 | authTag 16 | ciphertext)` — do not change
+// it, every stored ciphertext must still open. Users: the provider keys (providerKeyStore.ts, which re-exports the error
+// and the words below) and the Trend Hub connection (src/lib/trending/hubConnections.ts — the tokens — and the OAuth
 // state cookie of src/app/api/agency/oauth/*).
-// A missing / too-short secret fails LOUD (ProviderKeyConfigError with KEY_SECRET_MISSING's words — PK1 C, Fable
-// 2026-10-30: it never reads as "no key"). The class keeps its name: `instanceof` holds wherever it was caught before.
+// A missing / too-short secret fails LOUD (ProviderKeyConfigError with KEY_SECRET_MISSING's words — it never reads as
+// "no key"). Keep the class name: callers catch it with `instanceof`.
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 

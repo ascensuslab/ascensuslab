@@ -1,11 +1,10 @@
-/** The 18 reference slots (design/2026-11-11-reference-slots-brief/handoff/reference-slots-round-1; Daniel, 2026-11-10:
- *  "drop 13 from everyone or put it in extra … so we have 18 main ones"). The number means the same picture for every
- *  character. Client-safe constants only: the page, the Studio's pickers, the server writers and the MCP all read them.
+/** The 18 reference slots (docs/CHARACTER_REFERENCES.md). The number means the same picture for every character.
+ *  Client-safe constants only: the page, the Studio's pickers, the server writers and the MCP all read them.
  *
  *  In the data a slot is `character_assets.slot` (1–18; null = an extra). The KIND of a slotted picture follows the slot
- *  (EX1's "four kinds, no other ever again" holds): 01 is the face ★, 08 is the body ★, every other slot is an `extra`
- *  whose label is the slot's fixed name — so every job that takes "her main face / body" takes 01 / 08 unchanged, and
- *  the other sixteen ride wherever an extra rides. One picture per slot; a second take is an extra. */
+ *  (there are only four kinds): 01 is the face ★, 08 is the body ★, every other slot is an `extra` whose label is the
+ *  slot's fixed name — so every job that takes "her main face / body" takes 01 / 08, and the other sixteen ride
+ *  wherever an extra rides. One picture per slot; a second take is an extra. */
 
 export type SlotFamily = "face" | "body" | "expression";
 /** which empty-slot drawing a slot shows (public/figures/NN-shape.webp + NN-tone.webp); 11 drawings cover the 18 */
@@ -52,13 +51,13 @@ export const SLOTS: readonly SlotDef[] = [
   def(18, "Looking up and away", "expression", "head", 1, false, "upaway"),
 ];
 
-/** the sheet at 1440 (CHANGES §1): the heads row = her head turning, then the expressions; the floor row */
+/** the sheet at 1440: the heads row = her head turning, then the expressions; the floor row */
 export const SLOT_ROWS_DESKTOP = {
   heads: [3, 4, 1, 5, 2],
   expressions: [16, 17, 14, 18, 15],
   floor: [6, 7, 10, 8, 9, 11, 12, 13],
 } as const;
-/** the sheet at 390 (CHANGES §11): 5 · 5 · 4 · 4 */
+/** the sheet at 390: 5 · 5 · 4 · 4 */
 export const SLOT_ROWS_PHONE: readonly (readonly number[])[] = [[3, 4, 1, 5, 2], [16, 17, 14, 18, 15], [10, 8, 9, 11], [6, 7, 12, 13]];
 /** the order her slotted pictures are listed in outside her page (the Studio's pickers): faces, bodies, expressions */
 export const SLOT_PAGE_ORDER: readonly number[] = [3, 4, 1, 5, 2, 6, 7, 10, 8, 9, 11, 12, 13, 16, 17, 14, 18, 15];
@@ -88,8 +87,8 @@ export function slotIsDefault(n: number): boolean {
   return n === FACE_SLOT || n === BODY_SLOT;
 }
 
-/** CHANGES §5, the name rule: a leading number from 1 to 18 names the slot — "01.png", "1.jpg", "07-half.webp".
- *  No number, a number above 18, or digits glued to more digits or letters ("100.png", "1a.png") → null (Extras). */
+/** the name rule: a leading number from 1 to 18 names the slot — "01.png", "1.jpg", "07-half.webp". No number, a number
+ *  above 18, or digits glued to more digits or letters ("100.png", "1a.png") → null (Extras). */
 export function slotOfFileName(fileName: string): number | null {
   const base = (fileName.split(/[\\/]/).pop() ?? "").trim();
   const m = /^0*(\d{1,2})(?![0-9A-Za-z])/.exec(base);
@@ -105,14 +104,13 @@ export function nextSlotLabel(name: string, taken: readonly string[]): string {
   for (let i = 2; ; i++) if (!have.has(`${name} ${i}`.toLowerCase())) return `${name} ${i}`;
 }
 
-/** TP1 (2026-11-13 — Daniel: "now remove all other templates and just add these 3"): the three templates made from her
- *  slots, in the order drawn. Each is one picture on white, put together from her no-background pictures by
- *  scripts/references/kit.py: her three bodies front · side · back cut just above the knee; her face from the front; a 2 × 2 of
- *  soft smile · three-quarter view / left profile · right profile (the three-quarter view is an extra, not a slot, so `faces`
- *  lists 14, 02, 03 only). `slots` = what "missing" and the numbers under the name read; `ar` = the picture's width / height
- *  when its stored file's name does not say it (slotsModel.templateRatioOf). New keys on purpose: the eight of before (face,
- *  angles, expressions, body, poses, upper-body, character, everything — CHANGES §12) may still sit in
- *  `characters.templates` until they are removed, and every key not listed here is ignored. */
+/** the three templates made from her slots, in the order drawn. Each is one picture on white, put together from her
+ *  no-background pictures by scripts/references/kit.py: her three bodies front · side · back cut just above the knee;
+ *  her face from the front; a 2 × 2 of soft smile · three-quarter view / left profile · right profile (the three-quarter
+ *  view is an extra, not a slot, so `faces` lists 14, 02, 03 only). `slots` = what "missing" and the numbers under the
+ *  name read; `ar` = the picture's width / height when its stored file's name does not say it
+ *  (slotsModel.templateRatioOf). Older template keys may still sit in `characters.templates`; every key not listed here
+ *  is ignored. */
 export const SLOT_TEMPLATES: readonly { key: string; name: string; slots: readonly number[]; ar: number }[] = [
   { key: "bodies", name: "Bodies", slots: [8, 9, 11], ar: 1.2 },
   { key: "face-front", name: "Face", slots: [1], ar: 0.77 },

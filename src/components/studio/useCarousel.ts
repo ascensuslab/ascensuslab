@@ -1,9 +1,8 @@
 "use client";
 
-// The Studio's Carousel mode — its state and its calls (slice ST2, 2026-10-17; CHANGES §7, §9; the brief §1). A module
-// store like Video's (useStudio.ts — it survives a navigation inside the app: the session strip is "this visit"), the
-// draft saved per user and per mode in localStorage (`rs.studio.v1.<user>.carousel` — CHANGES §12.5). The characters
-// are Video's list (useStudio.ensureCharacters — one read for both modes).
+// The Studio's Carousel mode — its state and its calls. A module store like Video's (useStudio.ts — it survives a
+// navigation inside the app: the session strip is "this visit"), the draft saved per user and per mode in localStorage
+// (`rs.studio.v1.<user>.carousel`). The characters are Video's list (useStudio.ensureCharacters — one read for both).
 //   - the hand-off: /studio/carousel?photo={source}:{id}[&for=<character>] — History "<row id>[#n]" (the row read
 //     under RLS: its n-th picture, its run, her), Trending "<post id>[#n]" (POST /api/trending/copy: the post's picture
 //     onto our storage — free; the first one when no n), Library "<item id>" (the wardrobe list), Upload "<own-storage
@@ -14,7 +13,7 @@
 //   - Retry (a declined slide): ONE model run of Nano Banana 2 with the plan step's prompt + pictures for that slide
 //     (POST /api/models/run — carouselView.retryBodyOf); its row is read every 4 s (RLS) until it lands; the slot fills.
 //   - Reuse: a run's inputs back on the page (photo, character, face, plan). Start over: the page emptied (free).
-// NOTHING here spends but Run and Retry (pressed); the dry run for the price is free.
+// Nothing here spends but Run and Retry (pressed); the dry run for the price is free.
 
 import { useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -52,9 +51,9 @@ export type CarouselDraft = {
   runId: string | null;
   /** the slides retried by hand, per run, per slide index */
   retries: Record<string, Record<string, Retry>>;
-  /** the address hand-off this draft was made from ("<source>:<id>|<for>"; OS1: "from:<id>") */
+  /** the address hand-off this draft was made from ("<source>:<id>|<for>", or "from:<id>") */
   handoff: string | null;
-  /** OS1: the run this draft was opened from (Open in the Studio) — its line over the tiles; null = not opened */
+  /** the run this draft was opened from (Open in the Studio) — its line over the tiles; null = not opened */
   opened: Opened | null;
 };
 const emptyDraft = (plan: PlanState = DEFAULT_PLAN_STATE): CarouselDraft => ({
@@ -73,9 +72,9 @@ type Store = {
   runs: Record<string, RunRec>;
   /** the dry run's per-slide rate (plan JSON + character → $) */
   rates: Record<string, number | null>;
-  /** QP1: the dry run's slide price for that key was quoted on the user's key */
+  /** the dry run's slide price for that key was quoted on the user's key */
   quotedRates: Record<string, boolean>;
-  /** OS1: the row / run being opened (?from=), and why it could not be */
+  /** the row / run being opened (?from=), and why it could not be */
   opening: string | null;
   openError: string | null;
 };
@@ -102,7 +101,7 @@ function save(): void {
   const user = S.user;
   saveT = setTimeout(() => {
     try {
-      // round 11 (SR1): `savedAt` (ms) — the front door's Continue row says when ("12 min ago") and orders the drafts by it
+      // `savedAt` (ms) — the front door's Continue row says when ("12 min ago") and orders the drafts by it
       localStorage.setItem(keyOf(user), JSON.stringify({ ...S.draft, savedAt: Date.now() }));
     } catch {
       // private mode / quota: the draft lives for this visit only
@@ -189,13 +188,12 @@ export async function resolvePhoto(source: PhotoSource, rawId: string): Promise<
   try {
     url = decodeURIComponent(rawId);
   } catch {
-    // as given
   }
   if (!isOwnStorageUrl(url)) throw new Error("an upload is one of your own files");
   return { url, source: "upload", id: null, title: (url.split("/").pop() ?? "").split("?")[0] };
 }
 /** a photo on the page (the picker, the hand-off): the stage goes back to the slots (the run stays in the strip); the
- *  Image mode opens with it too (photoShare — ST3) */
+ *  Image mode opens with it too (photoShare) */
 export function takePhoto(p: StudioPhoto, o: { keepRun?: boolean; shared?: boolean } = {}): void {
   set((s) => ({ ...s, photoBusy: false, photoError: null }));
   setDraft((x) => ({ ...x, photo: p, runId: o.keepRun ? x.runId : runningOnStage() ? x.runId : null }));
@@ -226,7 +224,7 @@ export function begin(user: string, search: string): void {
   }
   St.ensureCharacters();
   const p = readStudioParams(search);
-  // OS1: ?from=<slide row | carousel run> — the photo, the plan and her face (the slides are made again, not the poses)
+  // ?from=<slide row | carousel run> — the photo, the plan and her face (the slides are made again, not the poses)
   const fromKey = p.from ? `from:${p.from}` : null;
   const key = !fromKey && p.photo ? `${p.photo.source}:${p.photo.id}|${p.for ?? ""}` : null;
   if (fromKey) {
@@ -242,8 +240,8 @@ export function begin(user: string, search: string): void {
   } else if (!p.photo && p.for && p.for !== S.draft.characterId) {
     chooseCharacter(p.for);
   } else emit();
-  // no photo in the address: the Image mode's newer photo comes along (ST3 — switching keeps the photo) — not into an
-  // opened draft
+  // no photo in the address: the Image mode's newer photo comes along (switching keeps the photo) — not into an opened
+  // draft
   const shared = !p.photo && !fromKey && !S.draft.opened ? sharedPhotoFor("carousel", S.draft.photo?.url ?? null) : null;
   if (shared) {
     takePhoto(shared.photo, { shared: true });
@@ -254,7 +252,7 @@ export function begin(user: string, search: string): void {
   for (const [runId, per] of Object.entries(S.draft.retries)) for (const [i, r] of Object.entries(per)) if (r.status === "running") watchRetry(runId, i, r.generationId);
 }
 
-/** OS1: a slide row / a carousel run → the photo, the plan, her face (fromRow.carouselFromRow) */
+/** a slide row / a carousel run → the photo, the plan, her face (fromRow.carouselFromRow) */
 async function openFrom(id: string, why: string): Promise<void> {
   const [got, cs] = await Promise.all([loadFrom(id), St.charactersReady()]);
   if (S.draft.handoff !== why) return;
@@ -275,8 +273,8 @@ export function chooseCharacter(id: string): void {
 }
 export const closeAskCharacter = () => set((s) => ({ ...s, askCharacter: false }));
 export const chooseFace = (assetId: string) => setDraft((x) => ({ ...x, faceAssetId: assetId }));
-/** a plan change: the count and the price follow; a result on the stage gives way to the slots (§7.5, the mock's rule) —
- *  never while a run works (the plan is locked) */
+/** a plan change: the count and the price follow; a result on the stage gives way to the slots — never while a run
+ *  works (the plan is locked) */
 function setPlan(f: (p: PlanState) => PlanState): void {
   if (runningOnStage()) return;
   setDraft((x) => ({ ...x, plan: f(x.plan), runId: null }));
@@ -353,7 +351,7 @@ export function showRun(id: string): void {
   if (!S.runs[id]) void adopt(id);
 }
 
-// ── Retry one slide (§7.5) ──────────────────────────────────────────────────────────────────────────────────────────
+// ── Retry one slide ─────────────────────────────────────────────────────────────────────────────────────────────────
 const RETRY_MS = 4_000;
 const retryWatch = new Map<string, ReturnType<typeof setInterval>>();
 function patchRetry(runId: string, i: string, r: Retry): void {

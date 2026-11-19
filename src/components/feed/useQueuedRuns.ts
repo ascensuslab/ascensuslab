@@ -1,8 +1,8 @@
 "use client";
 
-// The Feed's open runs, live (slice FQ1, 2026-10-25 — the model and the rules: ./queuedRuns.ts). The feed's own
-// pattern (useJobsFeed): one Realtime channel per table on the user's own rows (useUserRowsChannel), the mount's read
-// right after the channel joined, a slow poll as the safety net.
+// The Feed's open runs, live (the model and the rules: ./queuedRuns.ts). The feed's own pattern (useJobsFeed): one
+// Realtime channel per table on the user's own rows (useUserRowsChannel), the mount's read right after the channel
+// joined, a slow poll as the safety net.
 //   - the hydrate: GET /api/workflows/runs?open=1 once the workflow_runs channel joined (the server answers the runs in
 //     words — openRuns.ts; the browser never reads a definition).
 //   - Realtime workflow_runs: a known run's status lands at once (applyRunRow — an end is reported to `onEnded`); a run

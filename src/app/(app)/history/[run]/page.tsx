@@ -1,6 +1,6 @@
-// The run view `/history/<run>` (slice U2, 2026-10-12 — round 7 CHANGES §7 "Run view"): a single-output run's one item,
-// or a batch's run-level page (its outputs). A short id ("fde5") or a batch item's own run id resolves to its canonical
-// path first (resolveRun.ts, under RLS). The page is src/components/history/run/RunView.tsx.
+// The run view `/history/<run>`: a single-output run's one item, or a batch's run-level page (its outputs). A short id
+// ("fde5") or a batch item's own run id resolves to its canonical path first (resolveRun.ts, under RLS). The page is
+// src/components/history/run/RunView.tsx.
 
 import { notFound, redirect } from "next/navigation";
 import RunView from "@/components/history/run/RunView";

@@ -1,15 +1,13 @@
-// The brand (BR1, 2026-10-29 — Daniel: Realstagram's code is copied once into the agency's own repository and becomes
-// "Ascensus Lab", a separate product on separate accounts; Realstagram itself stays Realstagram). THE one place the
-// product's name and hosts are spelled: every reader in src/ takes them from here. Each value comes from a NEXT_PUBLIC_
-// env with Realstagram's value as the default — no env set = Realstagram, byte for byte. A blank env counts as unset.
-// Server + client safe (no Node-only import): Next inlines the NEXT_PUBLIC_ reads at build time, so the browser and the
-// server read the same values. docs/BRAND.md has every setting, what is NOT one, and "Making a copy".
+// The brand — THE one place the product's name and hosts are spelled: every reader in src/ takes them from here. Each
+// value comes from a NEXT_PUBLIC_ env with Realstagram's value as the default (no env set = Realstagram, byte for byte);
+// a blank env counts as unset. Server + client safe (no Node-only import): Next inlines the NEXT_PUBLIC_ reads at build
+// time, so the browser and the server read the same values. docs/BRAND.md has every setting and what is NOT one.
 
 const pick = (v: string | undefined, d: string): string => (v && v.trim() ? v.trim() : d);
 const noSlash = (v: string): string => v.replace(/\/+$/, "");
 
-/** Realstagram's slug — also the LEGACY spelling a copy keeps accepting: model ids "realstagram/…" and workflow export
- *  files with app "realstagram" made before the copy (isOwnModelId, isOwnExportApp). */
+/** Realstagram's slug — also the LEGACY spelling the app keeps accepting: model ids "realstagram/…" and workflow
+ *  export files with app "realstagram" (isOwnModelId, isOwnExportApp). */
 export const LEGACY_SLUG = "realstagram";
 
 export const BRAND = {
@@ -26,7 +24,7 @@ export const BRAND = {
 } as const;
 
 /** The app's own origins: appUrl's and the apex (appUrl with a leading "www." removed), de-duplicated — the cross-site
- *  rule's production pair (lib/crossSite.ts APP_ORIGINS). Realstagram: www.realstagram.ai and realstagram.ai. */
+ *  rule's production pair (lib/crossSite.ts APP_ORIGINS). */
 export function appOrigins(): string[] {
   let origin = BRAND.appUrl;
   try {

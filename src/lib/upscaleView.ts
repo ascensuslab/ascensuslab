@@ -1,6 +1,5 @@
 // An upscale row read on the client (BytePlus's video upscaler on the user's Atlas key — docs/UPSCALE.md): pure, no
-// React. These lived beside the Studio's Upscale bar (its useUpscale hook) until the Studio was retired (Hairline U8,
-// 2026-10-13 — HAIRLINE_PLAN D10); History, Costs and the goldens still read old and new upscale rows with them.
+// React. History, Costs and the goldens read old and new upscale rows with these.
 //   UPSCALE_MODE (generations.mode) · toUpscaleResolution (720p unless 1080p) · isUpscaleJob / upscaleOf
 //   (params.upscale, read defensively) · upscaleUsdOf (the cost on the key: params.atlasUsd, else seconds × the rate).
 

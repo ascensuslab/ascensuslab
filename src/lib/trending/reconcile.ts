@@ -1,9 +1,11 @@
-// Trending — the store's walk (T1, 2026-10-14; BRIEF §5): what the Trigger.dev task trending-reconcile runs — daily at
-// 05:00 UTC (the agency checks its profiles once a day, and its webhook is sent once with no retry: this walk is what
-// makes the store complete) and, with { full: true }, the backfill (npm run trending:backfill). SERVER-ONLY.
+// Trending — the store's walk: what the Trigger.dev task trending-reconcile runs — daily at 05:00 UTC (the agency checks
+// its profiles once a day, and its webhook is sent once with no retry: this walk is what makes the store complete) and,
+// with { full: true }, the backfill (npm run trending:backfill). SERVER-ONLY.
 //   1. /api/v1/trending?status=all — incremental: since the newest stored trend's agency_updated_at (− 10 min); full:
 //      every page. Each page read with shape.readItem (the one reader) and written with store.upsertItems.
-//   2. /api/v1/profiles → every profile upserted, removed_at for a handle no longer listed.
+//   2. /api/v1/profiles → store.planProfiles: the /profiles fields + etag kept, a changed etag marks the library dirty
+//      (the mirror refreshes it within the hour), and a removal waits for the 50 % guard and cascades (library items
+//      deleted_at, highlights removed_at — soft).
 //   3. per profile, /reels and /posts newest first — incremental: page until a whole page is already known and
 //      unchanged, at most 20 pages per library per run; full: to the end.
 //   4. per Instagram profile, /highlights (no webhook exists for them).
@@ -11,23 +13,18 @@
 //      to the end — deleted_at on the items it no longer saw (seen_at older than the walk's start; the rows and their
 //      files stay). The incremental walk never deletes.
 //   6. enqueueCopies for every pending + failed (< 3 attempts) TREND (source <> 'profile') and highlight, and every avatar
-//      not copied yet. CP1 (2026-10-17): never a library item (lazy, or pending / failed with source 'profile' — copied
-//      on demand, store.ts askCopies); the rows it left are counted in the log line (copies_skipped).
+//      not copied yet. Never a library item (lazy, or pending / failed with source 'profile' — copied on demand,
+//      store.ts askCopies); the rows it left are counted in the log line (copies_skipped).
 //   7. the trending_sync row: the counts, the errors in words.
-//   8. RT1 (2026-10-31, docs/TRENDING.md "Live (RT1)"): a walk that stored ≥ 1 new trend (step 1) rings the open Trending
-//      pages once (live.ts ringTrendingLive, event "walk" — never throws; a failure is one log line).
+//   8. a walk that stored ≥ 1 new trend (step 1) rings the open Trending pages once (live.ts ringTrendingLive, event
+//      "walk" — never throws; a failure is one log line).
 // One profile's failure never stops the walk (its error is recorded, the next profile goes on).
 // Resume (a full walk): the sync row's `cursor` is written after every page — { walk_started_at, trends: "done" |
 // <cursor>, libs_done: […], at: { lib, cursor } }. A full walk that finds an unfinished backfill younger than
 // RESUME_WINDOW_MS takes its cursor over (that row is closed "resumed by <id>") — so a re-run, or Trigger.dev's retry of a
 // task that died, starts where the last one stopped and still deletes only what the WHOLE walk did not see.
-// `maxItems` (a bounded walk — the dev check of BRIEF §8): stop reading once that many items were read.
-// SY1 (2026-10-31, the mirror — mirror.ts; docs/TRENDING.md "The mirror (SY1)"): the per-library walk (walkLibrary), a
-// profile's highlights (refreshHighlights) and the deletion of what a library walk to the end did not see
-// (deleteUnseenLibrary) are factored out — the walk's steps 3 / 4 / 5 and the mirror's library refresh run the same code.
-// Step 2 goes through store.planProfiles: the /profiles fields + etag kept, a changed etag marks the library dirty (the
-// mirror refreshes it within the hour), and a removal waits for the 50 % guard and cascades (library items deleted_at,
-// highlights removed_at — soft).
+// `maxItems` (a bounded walk, for a dev check): stop reading once that many items were read.
+// walkLibrary, refreshHighlights and deleteUnseenLibrary are shared with the mirror's library refresh (mirror.ts).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { agencyGet } from "@/lib/trending/agency";
@@ -49,13 +46,13 @@ export type WalkResult = {
   highlights: number;
   deleted: number;
   copies_queued: number;
-  /** CP1: the library rows step 6 left to their ask — lazy, and pending / failed with source 'profile' (null = the count failed) */
+  /** the library rows step 6 left to their ask — lazy, and pending / failed with source 'profile' (null = the count failed) */
   copies_skipped: { lazy: number | null; library: number | null };
   errors: string[];
   ms: number;
 };
 
-/** an incremental library walk reads at most this many pages per library per run (BRIEF §5) */
+/** an incremental library walk reads at most this many pages per library per run */
 export const INCREMENTAL_PAGES = 20;
 const PAGE = 100;
 /** the incremental `since` starts this much before the newest stamp stored (a clock skew, a same-second write) */
@@ -142,7 +139,7 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
 
   // ── 1. the trends ──
   let trendsComplete = cursor.trends === "done";
-  let trendsNew = 0; // RT1 (step 8)
+  let trendsNew = 0; // for step 8
   if (!trendsComplete && budgetLeft()) {
     try {
       let since = "";
@@ -182,7 +179,7 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
     const raw = obj(await d.get("/api/v1/profiles")).profiles;
     const listed = (Array.isArray(raw) ? raw : []).map((r) => ({ profile: readProfile(r), raw: r })).filter((x): x is { profile: TrendingProfile; raw: unknown } => x.profile !== null);
     const pr = await upsertProfiles(admin, listed);
-    // SY1: a removal held back by the 50 % guard is said in the sync row's words
+    // a removal held back by the 50 % guard is said in the sync row's words
     if (pr.guard) res.errors.push(pr.guard);
     profiles = listed.map((x) => x.profile);
     res.profiles = profiles.length;
@@ -269,7 +266,7 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
     }
   }
 
-  // ── 6. the copies (eager only — CP1) ──
+  // ── 6. the copies (eager only) ──
   try {
     const q = await queueCopies(admin, d);
     res.copies_queued += q.tasks;
@@ -286,12 +283,12 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
     `trending walk (${kind}${res.resumed ? ", resumed" : ""}${opts.maxItems ? `, ≤ ${opts.maxItems} items` : ""}): ${res.items_seen} seen, ${res.items_new} new, ${res.items_changed} changed, ` +
       `${res.profiles} profiles, ${res.highlights} highlights, ${res.deleted} deleted, ${res.copies_queued} copy tasks, ${res.errors.length} errors, ${Math.round(res.ms / 1000)} s`,
   );
-  // ── 8. the doorbell (RT1) ──
+  // ── 8. the doorbell ──
   if (trendsNew > 0) await ringTrendingLive(admin, "walk", d.log);
   return res;
 }
 
-// ── the per-library code, shared with the mirror (SY1) ───────────────────────────────────────────────────────────────
+// ── the per-library code, shared with the mirror ──
 
 export type LibraryWalkOptions = {
   /** to the end (a backfill, the mirror's refresh); else incremental: until a whole page is already known as is, at most
@@ -376,7 +373,7 @@ export async function deleteUnseenLibrary(admin: SupabaseClient, p: Pick<Trendin
 export const DUE_FILTER = `copy_status.eq.pending,and(copy_status.eq.failed,copy_attempts.lt.${MAX_COPY_ATTEMPTS})`;
 
 /** every pending + failed (< MAX_COPY_ATTEMPTS) row of a table, queued (pages of 1 000) — for the items, the TRENDS only
- *  (source <> 'profile', CP1) → the ids queued and the tasks asked for */
+*  (source <> 'profile') → the ids queued and the tasks asked for */
 async function queueDue(admin: SupabaseClient, d: WalkDeps, table: "trending_items" | "trending_highlights", kind: CopyKind): Promise<{ ids: number; tasks: number }> {
   const out = { ids: 0, tasks: 0 };
   for (let from = 0; ; from += 1000) {
@@ -394,9 +391,9 @@ async function queueDue(admin: SupabaseClient, d: WalkDeps, table: "trending_ite
 /** what step 6 did: the ids queued per kind, the tasks asked for, the library rows left to their ask */
 export type CopyQueueResult = { trends: number; highlights: number; avatars: number; tasks: number; skipped: { lazy: number | null; library: number | null } };
 
-/** Step 6 (CP1): the eager copies — the trends' and the highlights' pending + failed rows, the avatars not copied yet —
- *  queued through `d.enqueue`; the library rows (lazy; pending / failed with source 'profile') are NOT queued, only
- *  counted (a failed count is null, never an error). One log line. Exported for the dry run (enqueue faked). */
+/** Step 6: the eager copies — the trends' and the highlights' pending + failed rows, the avatars not copied yet —
+*  queued through `d.enqueue`; the library rows (lazy; pending / failed with source 'profile') are NOT queued, only
+*  counted (a failed count is null, never an error). One log line. Exported for the dry run (enqueue faked). */
 export async function queueCopies(admin: SupabaseClient, d: Pick<WalkDeps, "enqueue" | "log">): Promise<CopyQueueResult> {
   const items = await queueDue(admin, d as WalkDeps, "trending_items", "items");
   const hl = await queueDue(admin, d as WalkDeps, "trending_highlights", "highlights");

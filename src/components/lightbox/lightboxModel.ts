@@ -1,24 +1,13 @@
-// The Hairline lightbox's data and words (slice U1, 2026-10-12 — Hairline README §2 "Lightbox", SharpLightbox.dc.html
-// look="panel"). Pure: the page hands the lightbox a list of LbItem (its own order and filters — the strip and the
-// arrows follow it), the lightbox draws them. The Feed builds its items in feed/feedItems.ts (lightboxItemOf); the
-// Trending variant (U6) fills the same shape with its Reel rows.
-// U9 (2026-10-13, Daniel: option A "Side by side" from design/showcase/sbs-mock/): compareSourceOf picks the original to
-// play beside the output; the words below are the brief's (opus5-changes/2026-10-12-hairline/u9/BRIEF.md).
-// LT1 (2026-10-25, Daniel: "i cant see LUT vs no LUT" — the Stone lightbox's switch did not survive Hairline): a Qwen 2.1
-// swap picture carries its RAW decode (`raw` — the worker's raw_<k>.png beside output_<k>.png, both originals) and the LUT
-// strength it was graded with (`lut`); lbShownOf answers what the lightbox shows with the "Raw" toggle on or off (the raw
-// file, its name in the File row, the LUT row's words) — the brief: opus5-changes/2026-10-25-lut-toggle/BRIEF.md.
-// UI3 (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI3-lightbox.md; the handoff CHANGES.md §7): a character's
-// reference picture (one of her 18 slots, or an extra) carries `reference` (characters/slotLightbox.ts builds them); the
-// lightbox then opens on its no-background copy (refStageOf), Copy id copies the asset's uuid (copyValueOf), and the phone's
-// (i) sheet carries the picture's actions. Every other item has no `reference` and is drawn exactly as before.
+// The lightbox's data and words. Pure: the page hands the lightbox a list of LbItem (its own order and filters — the
+// strip and the arrows follow it), the lightbox draws them. The Feed builds its items in feed/feedItems.ts; Trending
+// fills the same shape with its Reel rows. compareSourceOf picks the original to play Side by side; a swap picture
+// carries its RAW decode (`raw`) and LUT strength (`lut`), and lbShownOf answers what Raw on / off shows; a character's
+// reference picture carries `reference` (characters/slotLightbox.ts) and opens on its no-background copy (refStageOf).
 
 import { isOwnStorageUrl } from "@/lib/media";
 
 /** "feed" = an output (Made from + Info, Open workflow); "trending" = a reel (Reel rows, Open original ↗); "review" = a
- *  Sources review's reel (U10, 2026-10-14 — Daniel: "when in the lightbox I need to be able to select whether I want to copy
- *  that one or not"): the top bar's Pick / Picked ✓, the panel's first row repeats it, Space toggles it, the strip rings
- *  the picks; the phone's action bar carries it. */
+ *  Sources review's reel: Pick / Picked ✓ in the top bar and the panel, Space toggles it, the strip rings the picks. */
 export type LbVariant = "feed" | "trending" | "review";
 
 /** The review variant's pick (the page owns the marks: the same PATCH as its tiles, one at a time). */
@@ -31,18 +20,17 @@ export type LbPick = {
   locked?: boolean;
 };
 
-/** A "Made from" row (44 px): a 28 px thumb, the label ("Clip", "Face") and its meta ("clip01.mp4 · 0:12"). */
-/** `url` = the ORIGINAL file (Daniel, 2026-10-12: "when I click on the sources or references used it should open them in a
- *  new window full size like before") — the row is a link to it in a new tab when set. */
+/** A "Made from" row (44 px): a 28 px thumb, the label ("Clip", "Face") and its meta ("clip01.mp4 · 0:12").
+ *  `url` = the ORIGINAL file — the row links to it full size in a new tab when set. */
 export type LbSource = { label: string; meta: string; thumb: string | null; video?: boolean; url?: string | null };
 /** An Info / Reel row (28 px): the label in --m-mute, the value on the right (≤ 160 px, ellipsis). */
 export type LbRow = {
   label: string;
   value: string;
-  /** the phone shows this glyph (a 24 px stroke path) in place of the value — Trending's Platform row (phone CHANGES §6) */
+  /** the phone shows this glyph (a 24 px stroke path) in place of the value — Trending's Platform row */
   glyph?: string;
-  /** WD1 (2026-11-06): a who-did-it row ("By" / "Added by" — team mode only, team.ts whoRowOf): the desktop draws it with the
-   *  Info rows (the last one), the phone's details sheet as a line under the facts ("By daniel · 5 Nov") */
+  /** a who-did-it row ("By" / "Added by" — team mode only, team.ts whoRowOf): the desktop draws it as the last Info row,
+   *  the phone's details sheet as a line under the facts */
   who?: true;
 };
 
@@ -70,53 +58,50 @@ export type LbItem = {
   info: LbRow[];
   /** the file's type ("MP4", "PNG") and its size when known — "MP4 · 13.4 MB" */
   file: { type: string; bytes?: number | null };
-  /** Open workflow (feed: /workflows/<id>) / Open original (trending: the reel's page); null = no link */
+  /** Open workflow (feed) / Open original (trending: the reel's page); null = no link */
   link?: { href: string; external?: boolean } | null;
-  /** OS1: Open in the Studio (feed / History) — the output's row opened in the Studio exactly as sent
-   *  (studio/fromRow.studioTargetOf); null = the row cannot be mapped (an upscale, Seedance, another model's raw run) */
+  /** Open in the Studio — the output's row opened in the Studio exactly as sent (studio/fromRow.studioTargetOf); null = the
+   *  row cannot be mapped (an upscale, Seedance, another model's raw run) */
   studio?: { href: string; hint: string } | null;
   /** the phone details sheet's facts line ("7 Oct · 26 finished · 2 failed · $19.84 spent · run fde5") */
   facts?: string;
   /** the current row's thumb and the strip's (a picture's own URL or a video's — the still is derived) */
   thumb?: string | null;
-  /** a video's still, when the page has one (U6: a reel's poster on the agency's storage) — the stage's poster and every
+  /** a video's still, when the page has one (a reel's poster on the agency's storage) — the stage's poster and every
    *  thumb's still, so a strip never probes the mp4; absent = derived (posterUrlOf / VideoStill's chain) */
   poster?: string;
-  /** the phone's caption block between the picture and the strip (phone CHANGES §6 "Lightbox" — Trending only) */
+  /** the phone's caption block between the picture and the strip (Trending only) */
   caption?: LbCaption;
-  /** LT1: a swap picture's RAW decode (Qwen's plain decode, the LUT off — the original raw_<k>.png, paired with this
-   *  output_<k>.png); the "feed" variant's "Raw" toggle shows it and Download saves it. Absent / null = no toggle (a video,
-   *  an edit-model picture, an old swap whose raws don't pair). */
+  /** a swap picture's RAW decode (the LUT off — the original raw_<k>.png, paired with this output_<k>.png); the "feed"
+   *  variant's "Raw" toggle shows it and Download saves it. Absent / null = no toggle. */
   raw?: string | null;
-  /** LT1: the LUT strength the graded picture was made with (params.swap.lutStrength, 0–1); null = not known */
+  /** the LUT strength the graded picture was made with (params.swap.lutStrength, 0–1); null = not known */
   lut?: number | null;
-  /** PI1: a trending POST's picture (every slide of a carousel — a single photo too): the post's id, the picture's 0-based
-   *  index (media[index]), the post's pictures. Save to… offers This picture · Whole post on it; Do manually opens it. */
+  /** a trending POST's picture (every slide of a carousel, a single photo too): the post's id, the picture's 0-based index,
+   *  the post's picture count. Save to… offers This picture · Whole post on it; Do manually opens it. */
   post?: { id: string; index: number; of: number };
-  /** UI3: a character's reference picture (her slot or her extra) — the reference mode (see LbReference); absent = any other
-   *  picture or video, drawn as before */
+  /** a character's reference picture (her slot or her extra) — see LbReference; absent = any other picture or video */
   reference?: LbReference;
 };
 
-/** UI3: the phone (i) sheet's actions on a reference, each the page's handler bound to that picture; absent = not offered
- *  (an extra has no Replace and no Move to Extras; a picture the page holds, none). Download original and Copy id are the
- *  lightbox's own. */
+/** the phone (i) sheet's actions on a reference, each the page's handler bound to that picture; absent = not offered
+ *  (an extra has no Replace and no Move to Extras). Download original and Copy id are the lightbox's own. */
 export type LbRefActions = {
-  /** Replace: the lightbox opens the picker for ONE picture in the tap (iOS) and hands over the file chosen — so the page's
-   *  handler touches no ref of its own while the set is built in render (react-hooks/refs; UI3 repair) */
+  /** Replace: the lightbox opens the picker for ONE picture in the tap (iOS) and hands over the file chosen — so the
+   *  page's handler touches no ref of its own while the set is built in render (react-hooks/refs) */
   replace?: (file: File) => void;
   moveToExtras?: () => void;
   remove?: () => void;
 };
 
-/** UI3 (CHANGES §7): what a reference adds to its item. `url` stays the ORIGINAL (Download original, Open original, the
- *  Original view); the item's `id` is "{nn} · {name}" (an extra: its label), `name` the character's, `ratio` "" (so the meta
- *  reads "{Character} · {i} / {total}"), `info` the rows Slot (an extra: Label) · Size · File · Added · Added by (team only). */
+/** what a reference adds to its item. `url` stays the ORIGINAL (Download original, Open original, the Original view);
+ *  the item's `id` is "{nn} · {name}" (an extra: its label), `name` the character's, `ratio` "" (so the meta reads
+ *  "{Character} · {i} / {total}"), `info` the rows Slot (an extra: Label) · Size · File · Added · Added by (team only). */
 export type LbReference = {
   /** the no-background copy (a PNG on our storage): the stage opens on it, standing on the floor on --m-tile, and the top
    *  bar offers No background · Original; Download no background saves it. null = no copy yet: the original, no switch. */
   cut: string | null;
-  /** what Copy id copies: the asset's uuid (DECISIONS 9 — the top bar's "{nn} · {name}" is not an id) */
+  /** what Copy id copies: the asset's uuid (the top bar's "{nn} · {name}" is not an id) */
   copyId: string;
   /** the Details panel's current row: "{Character} · {nn}" over "{name}" (an extra: "{Character} · Extras" over its label) */
   card: { a: string; b: string };
@@ -126,31 +111,30 @@ export type LbReference = {
   actions?: LbRefActions;
 };
 
-/** UI3: what a reference's stage shows — its no-background copy (`cut` true: on --m-tile, standing on the floor) until
- *  Original is asked for, then the original file (contained on #000, as every picture); `canSwitch` = it has a copy, so the
- *  switch No background · Original is drawn. Not a reference, or no copy → the item's own file and no switch. */
+/** what a reference's stage shows — its no-background copy (`cut` true: on --m-tile, standing on the floor) until Original
+ *  is asked for, then the original file (contained on #000); `canSwitch` = it has a copy. Not a reference, or no copy →
+ *  the item's own file and no switch. */
 export function refStageOf(item: Pick<LbItem, "url" | "reference">, original: boolean): { url: string; cut: boolean; canSwitch: boolean } {
   const cut = item.reference?.cut || null;
   if (!cut) return { url: item.url, cut: false, canSwitch: false };
   return original ? { url: item.url, cut: false, canSwitch: true } : { url: cut, cut: true, canSwitch: true };
 }
 
-/** UI3: what Copy id copies — a reference's asset uuid, else the item's id (every other page, as before) */
+/** what Copy id copies — a reference's asset uuid, else the item's id */
 export const copyValueOf = (item: Pick<LbItem, "id" | "reference">): string => item.reference?.copyId || item.id;
 
-/** UI3 (every page): Tab inside the dialog — `stops` = its Tab stops, `at` = the focused one's index among them (−1: the
- *  dialog itself, or anything outside it). → the index of the stop to focus when Tab would leave the dialog (Tab on the last
- *  or from outside → the first; Shift+Tab on the first, the dialog or outside → the last), −1 = the dialog itself (it has
- *  no stop), null = the browser's own step (inside, not at an end). */
+/** Tab inside the dialog — `stops` = its Tab stops, `at` = the focused one's index among them (−1: the dialog itself, or
+ *  outside it). → the index of the stop to focus when Tab would leave the dialog (Tab on the last or from outside → the
+ *  first; Shift+Tab on the first, the dialog or outside → the last), −1 = the dialog itself (it has no stop), null = the
+ *  browser's own step (inside, not at an end). */
 export function tabWrapOf(stops: number, at: number, shift: boolean): number | null {
   if (stops <= 0) return -1;
   if (shift) return at <= 0 ? stops - 1 : null;
   return at < 0 || at >= stops - 1 ? 0 : null;
 }
 
-/** The phone Trending caption (phone CHANGES §6): line 1 = the platform logo (role img, its name), the handle 15/600,
- *  a spacer, "{views} views" (13 --m-mute, tabular — only when known); line 2 = our character's avatar (16 × 16,
- *  radius 3, only when assigned) + the status (13 --m-mute). */
+/** The phone Trending caption: line 1 = the platform logo, the handle, a spacer, "{views} views" (only when known);
+ *  line 2 = our character's avatar (only when assigned) + the status. */
 export type LbCaption = {
   /** the platform glyph's path (24 px viewBox, stroke) — null for a network without one */
   glyph: string | null;
@@ -162,18 +146,18 @@ export type LbCaption = {
   status: string;
 };
 
-/** a page's own Download original (U6: Trending copies the agency's file to our storage first) */
+/** a page's own Download original (Trending copies the agency's file to our storage first) */
 export type LbDownload = (item: LbItem) => Promise<void> | void;
 
-/** WD1: an item's who-did-it rows (LbRow.who) — the phone sheet's lines; none outside team mode */
+/** an item's who-did-it rows (LbRow.who) — the phone sheet's lines; none outside team mode */
 export const whoRowsOf = (item: Pick<LbItem, "info">): LbRow[] => item.info.filter((r) => r.who);
 
-/** WD1: the item with one who-did-it row last in its Info ("By | daniel · 5 Nov"); null / "" = the item as it is */
+/** the item with one who-did-it row last in its Info ("By | daniel · 5 Nov"); null / "" = the item as it is */
 export function withWhoRow<T extends Pick<LbItem, "info">>(item: T, label: string, value: string | null | undefined): T {
   return value ? { ...item, info: [...item.info, { label, value, who: true as const }] } : item;
 }
 
-/** Every string the lightbox shows (SharpLightbox.dc.html, verbatim). */
+/** Every string the lightbox shows. */
 export const LB_COPY = {
   details: "Details",
   hide: "Hide",
@@ -188,12 +172,12 @@ export const LB_COPY = {
   openOriginal: "Open original",
   copy: "Copy id",
   copied: "Copied",
-  // LT1 (2026-11-04): the page's name ("Trending Hub · 9:16 · 3 / 40", the second line "On Trending Hub")
+  // the page's name ("Trending Hub · 9:16 · 3 / 40", the second line "On Trending Hub")
   trending: "Trending Hub",
   onTrending: "On Trending Hub",
   keys: "← → · i · esc",
   keysOne: "i · esc",
-  // U9 "Side by side": the keys hint gains c when the item has an original to compare with
+  // "Side by side": the keys hint gains c when the item has an original to compare with
   keysCompare: "← → · i · c · esc",
   keysOneCompare: "i · c · esc",
   sideBySide: "Side by side",
@@ -201,7 +185,7 @@ export const LB_COPY = {
   swapSides: "⇄ Swap sides",
   original: "Original",
   output: "Output",
-  // the shared bar (Daniel 2026-10-13 ~07:40: each player has its own controls; the shared bar is the "together" one)
+  // the shared bar: each player has its own controls; the shared bar is the "together" one
   together: "Together",
   separate: "Separate",
   playBoth: "Play both",
@@ -212,13 +196,13 @@ export const LB_COPY = {
   tipPrev: "Previous · ←",
   tipNext: "Next · →",
   of: (i: number, n: number) => `${i} of ${n}`,
-  // U10 the review variant (the brief's words)
+  // the review variant
   pick: "Pick",
   picked: "Picked ✓",
   tipPick: "Pick · space",
   keysReview: "← → · space · i · esc",
   keysReviewOne: "space · i · esc",
-  // LT1 the LUT toggle (the brief's words): the top bar's "Raw", its tooltip, the Details LUT row
+  // the LUT toggle: the top bar's "Raw", its tooltip, the Details LUT row
   raw: "Raw",
   tipRaw: "Without the LUT (l)",
   lut: "LUT",
@@ -226,16 +210,15 @@ export const LB_COPY = {
   lutOn: (lut: string) => lut || "on",
   /** …and with the raw shown: "off (raw) · graded 0.3" ("off (raw)" when the strength is not known) */
   lutOff: (lut: string) => (lut ? `off (raw) · graded ${lut}` : "off (raw)"),
-  // the phone (phone CHANGES §1 "Lightbox" / "Details sheet")
+  // the phone
   close: "Close",
   openItem: (id: string) => `Open ${id}`,
   views: (v: string) => `${v} views`,
 } as const;
 
-/** The original to show beside the output (U9 "Side by side"): a video output → the first "Made from" source that is a
- *  video with a file (the Clip); a picture output → the first picture source with a file (a swap's photo, an edit's
- *  picture). Only a file on OUR storage plays (isOwnStorageUrl — own-storage URLs only reach the player, CLAUDE.md);
- *  anything else → null (no button, no key, nothing drawn). Trending reels carry no sources, so they never compare. */
+/** The original to show beside the output (Side by side): a video output → the first "Made from" source that is a video
+ *  with a file (the Clip); a picture output → the first picture source with a file. Only a file on OUR storage plays
+ *  (isOwnStorageUrl); anything else → null (no button, no key). Trending reels carry no sources, so they never compare. */
 export function compareSourceOf(item: Pick<LbItem, "video" | "sources">): LbSource | null {
   const s = item.sources.find((x) => (item.video ? x.video === true : !x.video) && !!x.url);
   return s && isOwnStorageUrl(s.url) ? s : null;
@@ -254,9 +237,8 @@ export function shortNameOf(url: string): string {
   return name.replace(/\.[a-z0-9]{2,5}$/i, "");
 }
 
-/** Side by side's link rules (Daniel 2026-10-13 ~07:40), pure so the golden can hold them:
- *  where the shared ▶ starts both — from 0 when either has ended, else from where the OUTPUT is (the original is
- *  re-synced to it); */
+/** Side by side's link rules, pure so the golden can hold them: where the shared ▶ starts both — from 0 when either has
+ *  ended, else from where the OUTPUT is (the original is re-synced to it); */
 export function togetherStartOf(out: { t: number; ended: boolean }, orig: { ended: boolean }): number {
   return out.ended || orig.ended ? 0 : Math.max(0, out.t);
 }
@@ -271,12 +253,12 @@ export function followOf(outT: number, origLen: number): { t: number; rest: bool
 /** …and the shared bar's word: "Together" while linked, "Separate" once a player's own controls were used. */
 export const linkWordOf = (linked: boolean): string => (linked ? LB_COPY.together : LB_COPY.separate);
 
-/** LT1: a LUT strength in words — "0.3", "0.25", "1" (two decimals at most, no trailing zeros); "" when not known. */
+/** a LUT strength in words — "0.3", "0.25", "1" (two decimals at most, no trailing zeros); "" when not known. */
 export function lutText(lut: number | null | undefined): string {
   return typeof lut === "number" && Number.isFinite(lut) && lut >= 0 ? String(Math.round(lut * 100) / 100) : "";
 }
 
-/** LT1: the keys hint with `l` (the item has a raw): "← → · i · c · esc" → "← → · i · c · l · esc". */
+/** the keys hint with `l` (the item has a raw): "← → · i · c · esc" → "← → · i · c · l · esc". */
 export const withLutKey = (keys: string): string => keys.replace(/ · esc$/, " · l · esc");
 
 const fileNameOfUrl = (url: string): string => {
@@ -288,10 +270,9 @@ const fileNameOfUrl = (url: string): string => {
   }
 };
 
-/** LT1: what the lightbox shows for an item with a raw — `raw` on: the raw file (the stage, Download, the current row's
+/** What the lightbox shows for an item with a raw — `raw` on: the raw file (the stage, Download, the current row's
  *  thumb), its type with no size (the graded one's is not its own), the File row naming it; on or off: the Details "LUT"
- *  row before File ("0.3" / "off (raw) · graded 0.3"). An item without a raw comes back as it is. Never a re-encode: both
- *  URLs are the stored originals. */
+ *  row before File. An item without a raw comes back as it is. Both URLs are the stored originals. */
 export function lbShownOf(item: LbItem, raw: boolean): LbItem {
   if (!item.raw) return item;
   const url = raw ? item.raw : item.url;
@@ -304,16 +285,15 @@ export function lbShownOf(item: LbItem, raw: boolean): LbItem {
   return { ...item, url, thumb: url, info, file: { type: ext || item.file.type, bytes: null } };
 }
 
-/** The players' height in Side by side on the desktop: what one player gets today, less the room the Swap button and
- *  the shared bar take — the mock's 601 px for a 9:16 at 900 (680 × 601 / 680), the same share for 3:4 and 16:9. The
- *  pair is then clamped to the room it has (ComparePair). */
+/** The players' height in Side by side on the desktop: one player's height less the room the Swap button and the shared
+ *  bar take (601 px for a 9:16 at 680), the same share for 3:4 and 16:9. ComparePair clamps the pair to its room. */
 export const compareHeightOf = (ar: number): number => Math.round((mediaHeightOf(ar) * 601) / 680);
 
-/** How long "Copied" shows (README "Copy id … shows Copied for 1.4 s"). */
+/** How long "Copied" shows. */
 export const COPIED_MS = 1400;
 
-/** The media's height by shape (README §2 "Media": 9:16 → 680, 3:4 → 620, 16:9 → 500; a square sits with 3:4, any
- *  wider shape with 16:9). The stage clamps it to the space it has. */
+/** The media's height by shape (9:16 → 680, 3:4 → 620, 16:9 → 500; a square sits with 3:4, any wider shape with 16:9).
+ *  The stage clamps it to the space it has. */
 export function mediaHeightOf(ar: number): number {
   if (!(ar > 0)) return 680;
   if (ar < 0.7) return 680;

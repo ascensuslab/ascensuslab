@@ -1,31 +1,23 @@
-// Trending — the agency's ACCOUNT TYPES (AT1, 2026-10-16; opus5-changes/2026-10-16-account-types/BRIEF.md §2; the agency's
-// spec docs/agency/ACCOUNT_TYPES_SPEC_2026-10-16.md; supabase/phase-bd-account-types.sql; docs/TRENDING.md "Account types
-// (AT1)"). SERVER-ONLY (the readers and the plan are pure — the store golden runs them).
+// Trending — the agency's ACCOUNT TYPES (docs/TRENDING.md "Account types"). SERVER-ONLY (the readers and the plan are
+// pure — the store golden runs them).
 // An account type = the agency's category of accounts used as inspiration ("viral seedance reels", "Biker girl" …): its
-// accounts + the models that use it. GET /api/v1/account-types answers the WHOLE list (≈ 20). The spec's sync rule: no
-// webhook — poll the full list (no `since`) every 10 minutes, upsert by id, DELETE the ids a full answer no longer carries
-// (the agency's own rule: these rows are a category list, no file hangs on them); also refresh when the user opens the
-// section. Read-only toward the agency (GETs only, through agency.ts's one client: the key, the 15 s timeout, the words).
-//   readAccountTypes   the answer, defensively (shape.ts's pattern): a type without a uuid id is skipped (one log line —
-//                      phase-bd's pk is a uuid; Fable's call 2026-10-16: skip + log), an account without a usable handle
-//                      is dropped from its type, every other field tolerated (defaults).
-//   planAccountTypes   pure: the stored rows + a full answer → the rows to upsert, the ids to delete, new / changed counts.
+// accounts + the models that use it. GET /api/v1/account-types answers the WHOLE list. Read-only toward the agency (GETs
+// only, through agency.ts's one client: the key, the 15 s timeout, the words).
+//   readAccountTypes   the answer, defensively (shape.ts's pattern): a type without a usable id is skipped (one log
+//                      line), an account without a usable handle is dropped from its type, every other field tolerated.
+//   planAccountTypes   pure: the stored rows + a full answer → the rows to upsert, the ids to remove, new / changed counts.
 //   syncAccountTypes   one GET, the plan written, one trending_sync row (kind account_types: items_seen = types listed,
 //                      items_new / items_changed, cursor = { deleted, skipped, synced_at }; the words on a failure).
 //   accountTypesFresh  what the section reads: the table; when its newest seen_at is older than 10 minutes, ONE sync first
 //                      (one per server instance at a time, and none while another instance's started < 30 s ago); a failed
 //                      sync answers the table as it is.
-// The mirror (SY1, 2026-10-31 — docs/TRENDING.md "The mirror (SY1)"; supabase/phase-bv-trending-mirror.sql):
-//   • the CRM ids: since the agency's CRM import, 152 of its 217 types (DE, IT, ES, NO, BR — empty placeholders today)
-//     carry `crm:<country>:<hex>` ids, which the uuid rule skipped (the table held 65 = the uuid ones, US 34 + FR 31).
-//     phase-bv widens the key to text; the reader takes any ACCOUNT_TYPE_ID_RE id (a uuid lower-cased, the rest as sent).
-//     Before phase-bv the writer keeps to the uuid ids (the key would refuse the others).
-//   • removals are SOFT (removed_at; a type listed again comes back) and wait for the 50 % guard — the AT1 spec's delete
-//     is retired. Every reader of the table (storedAccountTypes: the section, the profiles' tags, the MCP) leaves out a
-//     removed type.
-//   • etag kept; the webhook's account_type.updated / .deleted write through upsertAccountType / removeAccountType.
-//   • the 10-minute Trigger schedule `trending-account-types` is RETIRED (the agency now pushes account_type.* and the
-//     hourly mirror reconciles them); the section's own refresh (accountTypesFresh) stays.
+// The mirror:
+//   • ids are a uuid (lower-cased) or the agency's CRM id `crm:<country>:<hex>` (as sent) — ACCOUNT_TYPE_ID_RE. Without
+//     phase-bv (the key still a uuid) the writer keeps to the uuid ids.
+//   • removals are SOFT (removed_at; a type listed again comes back) and wait for the 50 % guard. Every reader of the
+//     table (storedAccountTypes: the section, the profiles' tags, the MCP) leaves out a removed type.
+//   • etag kept; the webhook's account_type.updated / .deleted write through upsertAccountType / removeAccountType; the
+//     hourly mirror reconciles them; the section's own refresh (accountTypesFresh) stays.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { agencyConfigured, agencyGet } from "@/lib/trending/agency";
@@ -35,7 +27,7 @@ import type { AccountType, AccountTypeProfile } from "@/lib/trending/types";
 
 export const ACCOUNT_TYPES_PATH = "/api/v1/account-types";
 export const ACCOUNT_TYPES_MIGRATION = "run supabase/phase-bd-account-types.sql";
-/** the spec: "within 10 minutes" — the schedule's period and the section's refresh age */
+/** "within 10 minutes" — the section's refresh age */
 export const ACCOUNT_TYPES_MAX_AGE_MS = 10 * 60_000;
 /** another instance's sync younger than this (unfinished) is left to finish — the section answers the table */
 const SYNC_BUSY_MS = 30_000;
@@ -50,7 +42,7 @@ const count = (v: unknown): number => Math.max(0, Math.round(num(v) ?? 0));
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// ── the reader (pure) ────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the reader (pure) ──
 
 /** one account of a type, or null (no usable handle) */
 export function readAccountTypeProfile(v: unknown): AccountTypeProfile | null {
@@ -63,7 +55,7 @@ export function readAccountTypeProfile(v: unknown): AccountTypeProfile | null {
     handle,
     network: NETWORK_RE.test(network) ? network : "instagram",
     status: str(o.status).trim().toLowerCase() || "ready",
-    // only an explicit false is "removed" (the spec: in_notion false = removed from the source page, kept in the type)
+    // only an explicit false is "removed" (in_notion false = removed from the source page, kept in the type)
     in_notion: o.in_notion !== false,
     added_at: stamp(o.added_at),
     name: str(o.name).trim(),
@@ -73,8 +65,8 @@ export function readAccountTypeProfile(v: unknown): AccountTypeProfile | null {
   };
 }
 
-/** one account type, or null with the reason (no usable id). SY1: a uuid (lower-cased, as before) or the agency's CRM id
- *  (`crm:DE:ce794d1a-cad` — kept as sent) */
+/** one account type, or null with the reason (no usable id). A uuid (lower-cased) or the agency's CRM id
+*  (`crm:DE:ce794d1a-cad` — kept as sent) */
 export function readAccountType(v: unknown, skip?: (s: { id: string; reason: string }) => void): AccountType | null {
   const o = obj(v);
   const given = str(o.id).trim();
@@ -154,7 +146,7 @@ export function sortAccountTypes<T extends Pick<AccountType, "country" | "positi
   return [...list].sort((a, b) => rank(a.country) - rank(b.country) || a.country.localeCompare(b.country) || a.position - b.position || a.name.localeCompare(b.name));
 }
 
-// ── the rows (pure) ──────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the rows (pure) ──
 
 export const ACCOUNT_TYPE_COLS = "id, name, country, position, models, notion_url, profiles, links, agency_created_at, agency_updated_at, seen_at, etag, removed_at";
 export type AccountTypeRow = {
@@ -169,7 +161,7 @@ export type AccountTypeRow = {
   agency_created_at: string | null;
   agency_updated_at: string | null;
   seen_at: string;
-  /** SY1 (phase-bv) — undefined when not read (the migration not applied) */
+  /** undefined when not read (the migration not applied) */
   etag?: string | null;
   removed_at?: string | null;
 };
@@ -186,7 +178,7 @@ export function accountTypeColumns(t: AccountType, raw: Obj) {
     links: t.links,
     agency_created_at: t.created_at,
     agency_updated_at: t.updated_at,
-    // SY1: the agency's etag; a written type is live (one listed again comes back)
+    // the agency's etag; a written type is live (one listed again comes back)
     etag: readEtag(raw.etag),
     removed_at: null,
     raw,
@@ -207,8 +199,8 @@ export const accountTypeOf = (r: AccountTypeRow): AccountType => ({
   updated_at: r.agency_updated_at,
 });
 
-/** SY1: key order aside — Postgres' jsonb hands objects back with their keys reordered, so a plain stringify called every
- *  stored type with accounts "changed" (28 of the 65 on 2026-10-31, nothing had changed) */
+/** key order aside — Postgres' jsonb hands objects back with their keys reordered, so a plain stringify would call every
+*  stored type with accounts "changed" */
 const stable = (v: unknown): string =>
   JSON.stringify(v ?? null, (_k, x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as Obj).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x));
 const same = (a: unknown, b: unknown): boolean => stable(a) === stable(b);
@@ -218,7 +210,7 @@ const sameStamp = (a: string | null, b: string | null): boolean => (a && b ? Dat
 export type AccountTypesPlan = {
   /** every listed type, its seen_at bumped (first_seen_at on a new one), removed_at cleared */
   upserts: (ReturnType<typeof accountTypeColumns> & { seen_at: string; first_seen_at?: string })[];
-  /** SY1: the LIVE stored ids a full answer no longer carries — removed_at (soft; empty under the guard) */
+  /** the LIVE stored ids a full answer no longer carries — removed_at (soft; empty under the guard) */
   removeIds: string[];
   new: number;
   changed: number;
@@ -229,9 +221,9 @@ export type AccountTypesPlan = {
   guard: string | null;
 };
 
-/** The rule, pure: upsert every listed type by id (a rename keeps its row; a removed one comes back), REMOVE (soft —
- *  SY1; the AT1 spec deleted) the live ids a FULL answer no longer carries, unless the answer holds under half of the
- *  live ones (the 50 % guard). `full: false` (no array in the answer) removes nothing. */
+/** The rule, pure: upsert every listed type by id (a rename keeps its row; a removed one comes back), REMOVE (soft) the
+*  live ids a FULL answer no longer carries, unless the answer holds under half of the live ones (the 50 % guard).
+*  `full: false` (no array in the answer) removes nothing. */
 export function planAccountTypes(prev: readonly AccountTypeRow[], read: Pick<ReadAccountTypes, "entries" | "full">, nowIso: string): AccountTypesPlan {
   const had = new Map(prev.map((r) => [r.id, r]));
   const listed = new Set(read.entries.map((e) => e.type.id));
@@ -254,7 +246,7 @@ export function planAccountTypes(prev: readonly AccountTypeRow[], read: Pick<Rea
       same(p.profiles, cols.profiles) &&
       same(p.links, cols.links) &&
       !p.removed_at &&
-      // SY1: a changed etag is a change (a first one, or none read before phase-bv, is not)
+      // a changed etag is a change (a first one, or none read without phase-bv, is not)
       (p.etag == null || cols.etag === null || p.etag === cols.etag)
     )
       unchanged++;
@@ -267,7 +259,7 @@ export function planAccountTypes(prev: readonly AccountTypeRow[], read: Pick<Rea
   return { upserts, removeIds: guard ? [] : gone, new: n, changed, unchanged, revived, guard };
 }
 
-/** what we hold of the account types (removed ones included) — SY1's columns when phase-bv is applied */
+/** what we hold of the account types (removed ones included) — the mirror's columns when present */
 export async function readAccountTypeRows(admin: SupabaseClient): Promise<AccountTypeRow[]> {
   const { data, error } = await sy1Read("trending_account_types", ACCOUNT_TYPE_COLS, (cols) => admin.from("trending_account_types").select(cols));
   if (error) throw fail(error, "read");
@@ -275,8 +267,8 @@ export async function readAccountTypeRows(admin: SupabaseClient): Promise<Accoun
 }
 
 /** An account-types plan written (the section's refresh, the mirror): new rows apart (first_seen_at), the others; then
- *  removed_at. Before phase-bv (no etag / removed_at column): only the uuid ids are written (the key is still a uuid) and
- *  nothing is removed — one log line each. → what was written and removed. */
+*  removed_at. Without phase-bv (no etag / removed_at column): only the uuid ids are written (the key is still a uuid)
+*  and nothing is removed — one log line each. → what was written and removed. */
 export async function writeAccountTypes(admin: SupabaseClient, plan: AccountTypesPlan, nowIso: string, log: (line: string) => void = (l) => console.info(l)): Promise<{ written: number; removed: number }> {
   let rows = plan.upserts;
   const legacy = sy1ColumnsMissing("trending_account_types");
@@ -300,8 +292,8 @@ export async function writeAccountTypes(admin: SupabaseClient, plan: AccountType
   return { written: rows.length, removed: data?.length ?? 0 };
 }
 
-/** account_type.updated (the webhook, SY1): one type upserted (a removed one comes back). → null when the body is not a
- *  readable type. */
+/** account_type.updated (the webhook): one type upserted (a removed one comes back). → null when the body is not a
+*  readable type. */
 export async function upsertAccountType(admin: SupabaseClient, raw: unknown, nowIso = new Date().toISOString()): Promise<{ created: boolean } | null> {
   const t = readAccountType(raw);
   if (!t) return null;
@@ -315,8 +307,8 @@ export async function upsertAccountType(admin: SupabaseClient, raw: unknown, now
   return { created };
 }
 
-/** account_type.deleted (the webhook, SY1): removed_at (the row stays). → whether a row was marked (before phase-bv:
- *  false — no column yet; the hourly mirror removes it once phase-bv is there) */
+/** account_type.deleted (the webhook): removed_at (the row stays). → whether a row was marked (without phase-bv:
+*  false — no column; the hourly mirror removes it later) */
 export async function removeAccountType(admin: SupabaseClient, id: string, nowIso = new Date().toISOString()): Promise<boolean> {
   const key = UUID_RE.test(id) ? id.toLowerCase() : id;
   if (sy1ColumnsMissing("trending_account_types")) return false;
@@ -328,7 +320,7 @@ export async function removeAccountType(admin: SupabaseClient, id: string, nowIs
   return !!data?.length;
 }
 
-// ── the sync ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the sync ──
 
 const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
 const fail = (e: { code?: string | null; message: string }, what: string): Error =>
@@ -339,7 +331,7 @@ export type AccountTypesSync = {
   seen: number;
   new: number;
   changed: number;
-  /** SY1: removed (soft) — the AT1 spec's delete retired */
+  /** removed (soft) */
   removed: number;
   skipped: number;
   ms: number;
@@ -351,7 +343,7 @@ export type AccountTypesSyncDeps = { get: (path: string) => Promise<unknown | nu
 const realDeps: AccountTypesSyncDeps = { get: (path) => agencyGet(path), now: () => Date.now(), log: (l) => console.info(l) };
 
 /** One sync: GET the full list, the plan written, the trending_sync row. Throws (after the row has the words) on a failed
- *  read or write — the schedule's retry / the section's fallback decide what follows. */
+*  read or write — the caller's retry / the section's fallback decide what follows. */
 export async function syncAccountTypes(admin: SupabaseClient, deps: Partial<AccountTypesSyncDeps> = {}): Promise<AccountTypesSync> {
   const d = { ...realDeps, ...deps };
   const t0 = d.now();
@@ -392,7 +384,7 @@ export async function syncAccountTypes(admin: SupabaseClient, deps: Partial<Acco
 /** the table, in the section's order, and when it was last read from the agency (its newest seen_at; an empty table: the
  *  last sync that went through) */
 export async function storedAccountTypes(admin: SupabaseClient): Promise<{ types: AccountType[]; as_of: string | null }> {
-  // SY1: a removed type (removed_at) is never answered — the section, the profiles' tags, the MCP
+  // a removed type (removed_at) is never answered — the section, the profiles' tags, the MCP
   const { data: got, error } = await sy1Read("trending_account_types", ACCOUNT_TYPE_COLS, (cols, sy1) => {
     const q = admin.from("trending_account_types").select(cols);
     return (sy1 ? q.is("removed_at", null) : q).order("country", { ascending: true }).order("position", { ascending: true });
@@ -422,9 +414,9 @@ async function busyElsewhere(admin: SupabaseClient, nowMs: number): Promise<bool
   return !error && (data ?? []).length > 0;
 }
 
-/** What the section reads ("refresh it when the user opens the Account types section" — the spec): the table, synced
- *  first when older than `maxAgeMs`. One sync per instance at a time (a second caller waits on the first); a failed sync
- *  is logged and the table answered as it is. */
+/** What the section reads (refreshed when the user opens the Account types section): the table, synced first when
+*  older than `maxAgeMs`. One sync per instance at a time (a second caller waits on the first); a failed sync is logged
+*  and the table answered as it is. */
 export async function accountTypesFresh(
   admin: SupabaseClient,
   opts: { maxAgeMs?: number; now?: () => number; sync?: (admin: SupabaseClient) => Promise<AccountTypesSync>; canSync?: () => boolean } = {},
@@ -447,7 +439,7 @@ export async function accountTypesFresh(
   }
 }
 
-// ── the profiles' tags ───────────────────────────────────────────────────────────────────────────────────────────────
+// ── the profiles' tags ──
 
 /** A profile's account types as the Profiles cards show them: every type whose account list holds it (network + handle —
  *  the table, ≤ 10 minutes old, so a rename or a delete shows here as fast as in the section) ∪ the ones /profiles named

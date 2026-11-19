@@ -1,13 +1,9 @@
 "use client";
 
-// Her templates (UI7, 2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI7-templates.md; the handoff
-// design/2026-11-11-reference-slots-brief/handoff/reference-slots-round-1/CHANGES.md §12, drawn 28: view="Templates" in
-// design/D-1440.dc.html and D-390.dc.html; DECISIONS.md 7: `characters.templates`, key → URL). What References shows in the
-// sheet's place when its switch says `Templates`. TP1 (2026-11-13 — opus5-changes/2026-11-13-three-templates/BRIEF.md;
-// Daniel: "now remove all other templates and just add these 3"): three templates, no longer 16:9 sheets.
+// Her templates: what References shows in the sheet's place when its switch says `Templates` (`characters.templates`,
+// key → URL).
 //   - the three templates made from her slots (characterSlots.SLOT_TEMPLATES, in the order drawn: Bodies · Face · Faces),
-//     3 to a row at 1440 and at 390 (characters.css UI1: .ch-tgrid / .ch-tcard, inside the sheet's own .ch-sheet, as the
-//     design's .dsheet > .tgrid);
+//     3 to a row at 1440 and at 390 (characters.css: .ch-tgrid / .ch-tcard, inside the sheet's own .ch-sheet);
 //   - each one in a square on white with a hairline (the stored picture contained, portrait or landscape, a 400 px preview
 //     — the file itself is never resized: the lightbox, Download and Open original are the original), its name (12 / 500)
 //     and its numbers (mono 10.5, --m-mute) under it;
@@ -20,10 +16,10 @@
 //   - Download, 24 px at the card's top right, 1440 only (none at 390): a real <a href download> to the stored picture; for
 //     a file on our storage the click saves the file itself (downloadUrl, the lightbox's: CORS, since the storage host is
 //     another origin and a browser ignores `download` across origins), anything else follows the link;
-//   - titles and aria-labels exactly as CHANGES §12 (slotsModel.SLOT_COPY): "{Name} · made from {numbers}", "Open the {name}
-//     template", "Download the {name} template".
+//   - titles and aria-labels from slotsModel.SLOT_COPY: "{Name} · made from {numbers}", "Open the {name} template",
+//     "Download the {name} template".
 // Props: the character (her slots and `templates`) and the phone flag. It renders nothing else and fetches nothing.
-//   scripts/slots-templates-golden.mts pins it.
+// scripts/slots-templates-golden.mts pins it.
 
 import { useMemo, useState, type MouseEvent } from "react";
 import { ratioWords } from "@/components/feed/feedItems";
@@ -88,7 +84,7 @@ export type TemplatesViewProps = {
 export default function TemplatesView({ c, phone = false }: TemplatesViewProps) {
   const views = useMemo(() => templatesFor(c), [c]);
   const items = useMemo(() => templateLightboxItems(c.name, views), [c.name, views]);
-  // the open template's key (null = closed); one that stops showing a picture (a re-read) closes it — and is forgotten (INT1),
+  // the open template's key (null = closed); one that stops showing a picture (a re-read) closes it — and is forgotten,
   // so it does not open again by itself when that template shows a picture later
   const [open, setOpen] = useState<string | null>(null);
   const openKey = open !== null && items.some((x) => x.key === open) ? open : null;

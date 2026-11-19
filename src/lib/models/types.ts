@@ -1,17 +1,12 @@
-// Models — the generic model layer's CONTRACT (docs/MODELS.md, 2026-10-06 — Daniel: "everything that's available
-// should be on Realstagram … for the agent, through the MCP … a very simple playground"). Zero code per model: a
-// model is a catalog record (the provider's public catalog + its pricing page, merged by id into a committed
-// snapshot) plus its input schema (OpenAPI, fetched lazily and normalised to FieldSpec). Every slice builds against
-// this file: the catalog (catalog.ts / schema.ts / validate.ts), the run core (run.ts — a `generations` row of
-// mode "model" with `params.run`), the MCP tools (mcp/tools/models.ts), the Models page.
-// The provider is NAMED AS DATA, the prose stays clean (PV1, 2026-10-30 — Daniel: "it needs to show if it's from OpenRouter
-// or from Atlas … trackable and visible if I want to, not necessarily always visible"): every entry carries `provider`
-// (src/lib/providers.ts — the Playground's quiet badge and filter, History's "· Atlas Cloud"); the catalog's own texts
-// (names, descriptions, readmes) and the agent's words keep the provider's name scrubbed (schema.ts scrubProvider, the
-// MCP's noProvider); the rows carry `params.run`; the internal transport (src/lib/atlas.ts, atlasKeyStore,
-// params.atlasUsd, endpoint "atlas") keeps its names as code. PV1 also adds the other providers' entries beside the media
-// catalog's — LlmEntry (OpenRouter's chat models) and GpuEntry (the RunPod workers) — one list (src/lib/models/unified.ts).
-// Pure and client-safe (no imports beyond types): the page and the goldens import it freely.
+// Models — the generic model layer's CONTRACT (docs/MODELS.md). Zero code per model: a model is a catalog record (the
+// provider's public catalog + its pricing page, merged by id into a committed snapshot) plus its input schema (OpenAPI,
+// fetched lazily and normalised to FieldSpec). Built against by catalog.ts / schema.ts / validate.ts, run.ts (a
+// `generations` row of mode "model" with `params.run`), the MCP tools and the Playground.
+// The provider is NAMED AS DATA, the prose stays clean: every entry carries `provider` (providers.ts — the Playground's
+// badge and filter); the catalog's own texts and the agent's words keep the provider's name scrubbed (schema.ts
+// scrubProvider); the internal transport (atlas.ts, params.atlasUsd) keeps its names as code. LlmEntry (OpenRouter) and
+// GpuEntry (RunPod workers) sit beside the media catalog in one list (unified.ts).
+// Pure and client-safe (no imports beyond types).
 
 import type { ProviderId } from "@/lib/providers";
 
@@ -54,8 +49,7 @@ export type PriceRow = {
   estimated: boolean;
   /** the inputs that select this tier, as the page keys them: { resolution: "1080P", sound: true, duration: 5 } */
   quoteDefaults: Record<string, unknown> | null;
-  /** QP1 (2026-10-21): the list says this tier is priced by a quote at run time (`requires_quote`) — absent in a
-   *  snapshot synced before it */
+  /** the list says this tier is priced by a quote at run time (`requires_quote`) — absent in older snapshots */
   requiresQuote?: boolean;
 };
 
@@ -68,11 +62,10 @@ export type ModelPrice = {
   /** "0.85" = 15 % off the official price */
   discount: number;
   rows: PriceRow[];
-  /** E3 (2026-10-12): the pricing page's billing explanation lines ("Total cost = price per image × output image count."),
-   *  provider name scrubbed — absent in a snapshot synced before it */
+  /** the pricing page's billing explanation lines, provider name scrubbed — absent in older snapshots */
   explanation?: string[];
-  /** QP1 (2026-10-21), the public list's new fields — absent in a snapshot synced before them (the daily task's rows
-   *  carry them): "runtime_estimate" · "per_second" · "fixed" · "default_estimate" */
+  /** the public list's pricing fields — absent in older snapshots: "runtime_estimate" · "per_second" · "fixed" ·
+   *  "default_estimate" */
   pricingMode?: string;
   /** the list says a run's price is only known from a quote (`requires_runtime_quote`) */
   requiresQuote?: boolean;
@@ -82,14 +75,12 @@ export type ModelPrice = {
   priceVersion?: string;
 };
 
-/** A catalog record as the snapshot stores it (the provider's catalog merged with its pricing page by id) — no
- *  `provider`: catalog.ts sets it at load (the snapshot file is unchanged by PV1). */
+/** A catalog record as the snapshot stores it — no `provider`: catalog.ts sets it at load. */
 export type SnapshotEntry = Omit<CatalogEntry, "provider">;
 
 /** A catalog record (the committed snapshot: the provider's catalog merged with its pricing page by id). */
 export type CatalogEntry = {
-  /** PV1 (2026-10-30): the provider that serves it — the media catalog is Atlas Cloud's (src/lib/providers.ts); set at
-   *  load, never in the snapshot */
+  /** the provider that serves it — the media catalog is Atlas Cloud's (providers.ts); set at load, never in the snapshot */
   provider: "atlas";
   /** the provider's model id — the body's `model`; never shown as a name */
   id: string;
@@ -109,11 +100,9 @@ export type CatalogEntry = {
   exampleUrl: string | null;
   readmeUrl: string | null;
   coverUrl: string | null;
-  /** present when the model is in src/lib/models/curated.json */
-  /** present when the model is in src/lib/models/curated.json — `example` overrides the provider's example inputs
-   *  (2026-10-06: ElevenLabs' sample text named the provider; ours replaces it) */
-  // `refusedBilled` (E3, 2026-10-12): whether a run the provider's content filter refused is billed — only what is KNOWN
-  // (observed on the ledger or stated by the provider); absent = model_info says "unknown — check the ledger"
+  /** present when the model is in src/lib/models/curated.json — `example` overrides the provider's example inputs (e.g.
+   *  sample text naming the provider). `refusedBilled`: whether a run the content filter refused is billed — only what is
+   *  KNOWN; absent = model_info says "unknown — check the ledger" */
   curated?: { vertical: string[]; note?: string; refusedBilled?: string; presets?: { name: string; inputs: Record<string, unknown> }[]; example?: Record<string, unknown> };
 };
 
@@ -136,7 +125,7 @@ export type FieldSpec = {
   maxItems?: number;
   /** uploads of objects (Wan's refers[{url,type}]): the item's url key, and the key the file's kind goes in */
   itemObject?: { urlKey: string; typeKey?: string };
-  /** the schema's `x-advanced`: folded under "Advanced N" on the page (the designer's handoff, 2026-10-06) */
+  /** the schema's `x-advanced`: folded under "Advanced N" on the page */
   advanced?: true;
   /** text fields: the schema's maxLength — the form's "412 / 2,500" counter */
   maxLength?: number;
@@ -169,8 +158,7 @@ export type ModelEstimate = {
   estimated: boolean;
   /** "1080P · Sound disabled · $0.0952 /s × 5 s ≈ $0.48" · quoted: "720P · $0.126 /s × 10 s · quoted on your key $1.26" */
   text: string;
-  /** QP1 (2026-10-21): the figure is the provider's QUOTE on the user's own key (src/lib/models/quote.ts) — false / absent
-   *  = the price list's tier (the snapshot, or the daily task's row) */
+  /** the figure is the provider's QUOTE on the user's own key (models/quote.ts) — false / absent = the price list's tier */
   quoted?: boolean;
   /** quoted, and part of the price is not in it yet (estimate_partial: a reference video's own tokens) — "estimated
    *  from the clip" */
@@ -181,13 +169,11 @@ export type ModelEstimate = {
   discount?: number;
 };
 
-/** `params.run` on a generic run's `generations` row (mode "model"). Written once at the insert; `sent` joins it with
- *  the stamp; `outputs` with the terminal write. `inputs` always holds OUR storage URLs (what Reuse and Review
- *  need); `sent` the body as the provider received it (its upload URLs; less our webhook_url).
- *  RB1 (2026-10-07 — Daniel: "in the end I want the workflows to be raw"): a run about a character also sets the row's
- *  `character_id` column (the feed, "Videos with X", the upscale's carry-over read it), and the row may carry
- *  `params.characterIds` (every person's character, in order) and `params.analysisUsd` (the app-paid LLM step before
- *  it) beside `params.run` — the keys a Wan row has, read by the same readers (run.ts's header). */
+/** `params.run` on a generic run's `generations` row (mode "model"). Written once at the insert; `sent` joins it with the
+ *  stamp; `outputs` with the terminal write. `inputs` always holds OUR storage URLs (what Reuse and Review need); `sent`
+ *  the body as the provider received it (its upload URLs; less our webhook_url). A run about a character also sets the
+ *  row's `character_id` column, and the row may carry `params.characterIds` and `params.analysisUsd` beside `params.run`
+ *  — the keys a Wan row has, read by the same readers. */
 export type RunParams = {
   model: string;
   /** the pricing page's name at the time of the run */
@@ -202,8 +188,7 @@ export type RunParams = {
   /** why it was made (the agent's or the user's words) */
   note: string | null;
   characterId: string | null;
-  /** the character's name when the run was made (RB1, 2026-10-07): a snapshot like a swap's params.swap.characterName —
-   *  History titles and searches a run by it, its rails say who it is about; absent on older rows and without one */
+  /** the character's name when the run was made: a snapshot (History titles and searches a run by it); absent without one */
   characterName?: string | null;
   vertical: string[];
   outputs?: { url: string; contentType: string; bytes: number; nsfw: boolean }[];
@@ -286,10 +271,9 @@ export type ModelListAnswer = {
 };
 export type ModelInfoAnswer = { model: CatalogModel; readme: string | null };
 
-// ── PV1 (2026-10-30): one catalog over every provider (src/lib/models/unified.ts listUnified; docs/MODELS.md "Providers
-//    (PV1)") — the media models above (Atlas Cloud), OpenRouter's chat models, the RunPod workers. A row's key keeps the
-//    prefixes the favourites table, important.json and the "used" counts already speak: a media model's catalog id,
-//    "llm:<model id>", "worker:<worker id>" (providers.ts providerOfKey reads them back). ─────────────────────────────
+// ── one catalog over every provider (unified.ts listUnified): the media models above (Atlas Cloud), OpenRouter's chat
+//    models, the RunPod workers. A row's key: a media model's catalog id, "llm:<model id>", "worker:<worker id>"
+//    (providers.ts providerOfKey reads them back; the favourites table and the "used" counts use the same keys). ──
 /** An OpenRouter chat model as the Playground lists it (src/lib/workflows/llmCatalog.ts's LlmModel, flattened). */
 export type LlmEntry = {
   provider: "openrouter";

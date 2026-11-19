@@ -1,26 +1,19 @@
 "use client";
 
-// The lightbox's "Side by side" (slice U9, 2026-10-13 — Daniel chose option A from design/showcase/sbs-mock/; the brief
-// opus5-changes/2026-10-12-hairline/u9/BRIEF.md; then Daniel ~07:40: "sometimes the output can be longer — you must be
-// able to manually control each one too; I like that both start together"). Lightbox.tsx (desktop) and
-// PhoneLightbox.tsx draw it in place of the single player while compare is on:
-//   - "⇄ Swap sides" above (26 px, radius 5, the glass + the hairline edge, 12 / 600), centred. It never changes the link.
-//   - Two players of the same height, 14 px apart (8 on the phone): Original on the left, Output on the right (swapped
-//     by the button — the row is reversed, never remounted, so neither restarts). Each keeps its own shape at that
-//     height. A tag at the top-left: 22 px, radius 4, rgba(0,0,0,.5), white 11.5 / 600 — "Original" + the file's short
-//     name (mono 11 at 80 %), "Output" + the item's id.
-//   - Each player has its OWN controls, the single player's (.lb-ctl: play / pause, "0:05 / 0:12", the sound, the 2 px
-//     track); they move that player only. The original starts muted, the output with the sound; either can be toggled.
-//     VT2 (2026-10-25 — the app's ONE volume, src/lib/ui/volume.ts): both play at the app's level; the output's speaker is
-//     the app's mute (as the single player's), the original's keeps its own (starts muted) and is silent while the app is.
-//     Play / pause / seek on a player's own controls (or a click on the picture) UNLINKS the two; the sound does not.
-//   - The shared bar under the pair (36 px, radius 6, the glass + the edge) is the "together" control: ▶ / ⏸ act on both
-//     ("Play both" / "Pause both"), its track seeks both to one time, its time and track follow the OUTPUT, and its word
-//     reads "Together" while linked, "Separate" (--m-mute) once unlinked. ▶ there re-links them and plays both from
-//     where they are — the original re-synced to the output's time — or both from 0 when either has ended.
-//   - While linked: the original follows the output — on play, on pause, on every seek, and every 2 s while playing
-//     (drift > 0.12 s). Neither loops. Lengths differ: the original past its end rests paused on its last frame while
-//     the output goes on; the output ending first leaves the original going on.
+// The lightbox's "Side by side". Lightbox.tsx (desktop) and PhoneLightbox.tsx draw it in place of the single player
+// while compare is on:
+//   - "⇄ Swap sides" above, centred. It never changes the link.
+//   - Two players of the same height: Original on the left, Output on the right (swapped by the button — the row is
+//     reversed, never remounted, so neither restarts). Each keeps its own shape at that height, with a tag.
+//   - Each player has its OWN controls; they move that player only. Both play at the app's one volume (ui/volume.ts):
+//     the output's speaker is the app's mute, the original's keeps its own (starts muted) and is silent while the app
+//     is. Play / pause / seek on a player's own controls (or a click on the picture) UNLINKS the two; the sound does not.
+//   - The shared bar under the pair is the "together" control: ▶ / ⏸ act on both, its track seeks both, its time and
+//     track follow the OUTPUT, its word reads "Together" while linked, "Separate" once unlinked. ▶ there re-links them
+//     and plays both from where they are — the original re-synced to the output — or both from 0 when either has ended.
+//   - While linked: the original follows the output — on play, on pause, on every seek, and every 2 s while playing.
+//     Neither loops. The original past its end rests paused on its last frame while the output goes on; the output
+//     ending first leaves the original going on.
 //   - Pictures: the same two-up with the two files (the originals, never thumbs), no controls, no bar.
 // Nothing is re-encoded: each video plays its own file from our storage (compareSourceOf only admits own-storage URLs);
 // the original's still is `<url>.poster.jpg` (posterUrlOf — never a probe of the mp4).
@@ -35,7 +28,7 @@ const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number
     <path d={d} />
   </svg>
 );
-// the lightbox's own paths (SharpLightbox.dc.html)
+// the lightbox's own icon paths
 const I_PLAY = "M7 4.5v15l12-7.5z";
 const I_PAUSE = "M7 5h3.5v14H7z M13.5 5H17v14h-3.5z";
 const I_VOL = "M4 9.5h4l5-4v13l-5-4H4z M16.5 9a4 4 0 0 1 0 6";
@@ -47,7 +40,7 @@ const DRIFT_S = 0.04;
 const SEEK_S = 1;
 /** the time a media event sees: `ended` is not yet true in the `pause` that comes with the end (Chrome) */
 const atEnd = (v: HTMLVideoElement): boolean => v.ended || (Number.isFinite(v.duration) && v.duration > 0 && v.currentTime >= v.duration - 0.05);
-/** the room the Swap button (26 + 8 desktop / 26 + 6 phone) and the shared bar (18 + 36 / 14 + 36) take — the mock */
+/** the room the Swap button (26 + 8 desktop / 26 + 6 phone) and the shared bar (18 + 36 / 14 + 36) take */
 const ROOM = { desk: { swap: 34, bar: 54, gap: 14 }, phone: { swap: 32, bar: 50, gap: 8 } } as const;
 
 /** one player's clock, as its own controls show it */
@@ -60,7 +53,7 @@ const timeAt = (e: React.MouseEvent<HTMLDivElement>, len: number): number | null
   return Math.max(0, Math.min(len, ((e.clientX - r.left) / r.width) * len));
 };
 
-/** A player's own controls (the single player's .lb-ctl, verbatim look) */
+/** A player's own controls (the single player's .lb-ctl look) */
 function OwnControls({ c, onToggle, onSeek, onSound }: { c: Clock; onToggle: () => void; onSeek: (e: React.MouseEvent<HTMLDivElement>) => void; onSound: () => void }) {
   return (
     <div className="lb-ctl" onClick={(e) => e.stopPropagation()}>
@@ -97,8 +90,8 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
   const box = useRef<HTMLDivElement | null>(null);
   const outRef = useRef<HTMLVideoElement | null>(null);
   const srcRef = useRef<HTMLVideoElement | null>(null);
-  // VT2: the output follows the app's volume (its speaker = the app's mute); the original plays at the app's level, muted
-  // by its own speaker (it starts muted) or while the app is
+  // the output follows the app's volume (its speaker = the app's mute); the original plays at the app's level, muted by
+  // its own speaker (it starts muted) or while the app is
   const setOutRef = useCallback((v: HTMLVideoElement | null) => {
     outRef.current = v;
     if (v) return followVolume(v);
@@ -115,8 +108,8 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
   // linked: the original follows the output. The ref is what the media events read (they fire between renders).
   const [linked, setLinkedState] = useState(true);
   const linkRef = useRef(true);
-  // "both start together" (Daniel): while linked, the output waits for the original to be able to play — set when the
-  // output's play was held back, cleared on the original's canplay (which starts the output again)
+  // "both start together": while linked, the output waits for the original to be able to play — set when the output's
+  // play was held back, cleared on the original's canplay (which starts the output again)
   const held = useRef(false);
   const setLinked = (v: boolean) => {
     linkRef.current = v;

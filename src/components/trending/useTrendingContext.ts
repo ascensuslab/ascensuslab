@@ -1,9 +1,7 @@
 "use client";
 
-// Trending's context reads (slice U6, 2026-10-12 — round 7 CHANGES §9 "Data it needs"): our characters (id, name,
-// avatar, agency names), and our done marks (source_marks, select-own RLS — supabase/phase-as-source-marks.sql). (The
-// Profiles table's "Latest" reads went with the table — round 9 §6, the cards carry none.) All read-only; a failed read leaves its part
-// empty (nothing resolves / nothing is recreated / no thumbs) — the page never breaks on it.
+// Trending's context reads: our characters (id, name, avatar, agency names) and our done marks (source_marks, select-own
+// RLS). Read-only; a failed read leaves its part empty — the page never breaks on it.
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";

@@ -1,13 +1,12 @@
-// The worker's live progress, as the UI draws it (slice PG1, 2026-10-19 — Daniel: "we're sending the state of the
-// generation from RunPod, so we know exactly where the generation is … I don't see it anymore" → "yeah, do that").
-// CLIENT-SAFE, pure: no React, no fetch. One view for every place that draws a running job:
+// The worker's live progress, as the UI draws it. CLIENT-SAFE, pure: no React, no fetch. One view for every place that
+// draws a running job:
 //   progressOf(row | job | progress | { done, total }) → { pct, sweep, words, elapsed }
-//     · the Qwen 2.1 swap (docs/SWAP_QWEN21.md "The one-click flow"): "writing prompt" (the row-level phase — pct 0, the
-//       fast sweep: an indeterminate 2 px shimmer), then the worker's own phases; "sampling {done} of {total}" with
-//       "stage 2 of 3" when the worker samples in more than one stage; pct = the worker's (clamped 0–100, rounded). A swap
-//       row in flight that has heard nothing yet reads "queued" at 0 (a real 0: nothing sampled).
+//     · the Qwen 2.1 swap (docs/SWAP_QWEN21.md): "writing prompt" (the row-level phase — pct 0, the sweep: an
+//       indeterminate 2 px shimmer), then the worker's own phases; "sampling {done} of {total}" with "stage 2 of 3" when
+//       the worker samples in more than one stage; pct = the worker's (clamped 0–100, rounded). A swap row in flight that
+//       has heard nothing yet reads "queued" at 0 (a real 0: nothing sampled).
 //     · the carousel: "{done} of {total} slides", pct = done / total.
-//     · Wan, Seedance and every other row: pct null — NO bar (never a bar that pretends) — and the time words as today.
+//     · Wan, Seedance and every other row: pct null — NO bar (never a bar that pretends) — and the time words.
 //   elapsed = the caller's clock (`{ now, startedAt }`, the card's one-second tick) when given, else the worker's own
 //   `elapsed` seconds; "" when neither has one.
 // The bar itself is src/components/ui/ProgressBar.tsx; scripts/progress-golden.mts pins all of it.
@@ -118,7 +117,7 @@ export function progressOf(x: unknown, clock?: ProgressClock): ProgressView {
     }
     return { pct: null, sweep: false, words: "", elapsed: "" };
   }
-  // Wan, Seedance, anything without a worker's number: no bar, the time words as today
+  // Wan, Seedance, anything without a worker's number: no bar, the time words
   return { pct: null, sweep: false, words: TIME_USUAL, elapsed: elapsedOf(clock, null) };
 }
 

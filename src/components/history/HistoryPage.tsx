@@ -1,24 +1,19 @@
 "use client";
 
-// History `/history` (slice U2, 2026-10-12 — Hairline README §8 "History — Runs merged in", round 7 CHANGES §7 "History
-// — what changed"; History.dc.html): the one page for every run — the workflow runs (the agent's and yours), the old
-// bar rows and the old Bulk batches (D10) — newest first, Running first, then per day. The title row (60 px): "History"
-// + "22 runs this week · $X spent"; the filters Any workflow · Any character · Any status (28 px outlined, ▾, popovers
-// on the popup glass; `?status=running` — the strip's "N running" link, D13 — preselects Running) and ONE layout icon
-// that cycles List → Board → Strips (kept in localStorage "rs.history.layout"). The layouts are HistoryViews.tsx; the
-// data useHistoryRuns.ts; the words historyModel.ts. The page scrolls inside the shell's panel, never the window.
-// Actions (CHANGES: "Copy id, Download, Open workflow — no retry buttons"): Copy run id (a tick for 1.4 s), Download /
-// Download all (the zip helper, the first 50 — D13 — with a toast past that), Open workflow. A done output opens the
-// Panel lightbox (U1's src/components/lightbox — PhoneLightbox below 700 px); a failed one's "Failed" opens its run view.
-// Phone (design/handoff-phone-2026-10-12 CHANGES §4 "History"): "History" is the strip's title (the shell's), the layout
-// button a 44 × 44 strip tool (until VT2 — now the floating control's), a 44 px row under the strip holds the week line and the three filters
-// (sideways; each opens a bottom Sheet), and the content scrolls under it in the phone layouts of HistoryViews.tsx.
-// VT2 (2026-10-25 — designer round 11 §2–§4 + Daniel's change B; opus5-changes/2026-10-25-view-tools/BRIEF.md): the layout
-// glyph and its divider left the title row (and the phone's strip) — the floating control (ViewTools.tsx) carries the one
-// cycling List / Board / Strips glyph (open point 3: kept) · | · the sound (the app's one volume); the content keeps 68 px
-// (72 on the phone) at its foot, clear of it.
-// WD1 (2026-11-06 — docs/TEAM.md "Who did it"): in team mode the lightbox's last Info row says who started the run ("By |
-// daniel · 5 Nov" — the run's started_by, an old bar row's own; whoRowOf); nothing else on the page changes.
+// History `/history`: the one page for every run — the workflow runs (the agent's and yours), the old bar rows and the
+// old Bulk batches — newest first, Running first, then per day. The title row (60 px): "History" + "22 runs this week ·
+// $X spent"; the filters Any workflow · Any character · Any status (28 px outlined, ▾, popovers on the popup glass;
+// `?status=running` — the strip's "N running" link — preselects Running). The layout (List → Board → Strips, kept in
+// localStorage "rs.history.layout") cycles from the floating control (ViewTools.tsx: the glyph · | · the sound); the
+// content keeps 68 px (72 on the phone) at its foot, clear of it. The layouts are HistoryViews.tsx; the data
+// useHistoryRuns.ts; the words historyModel.ts. The page scrolls inside the shell's panel, never the window.
+// Actions (no retry buttons): Copy run id (a tick for 1.4 s), Download / Download all (the zip helper, the first 50, with a
+// toast past that), Open workflow. A done output opens the Panel lightbox (src/components/lightbox — PhoneLightbox below
+// 700 px); a failed one's "Failed" opens its run view.
+// Phone: "History" is the strip's title (the shell's), a 44 px row under the strip holds the week line and the three
+// filters (sideways; each opens a bottom Sheet), and the content scrolls under it in the phone layouts of HistoryViews.tsx.
+// Team mode (docs/TEAM.md): the lightbox's last Info row says who started the run ("By | daniel · 5 Nov" — the run's
+// started_by, an old bar row's own; whoRowOf).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -205,8 +200,8 @@ export default function HistoryPage() {
   useAmbient(ambFixed);
 
   // ── expand (List rows, Board cards); an old batch's outputs are read when it opens ──
-  // ?run=<id>[&item=c-005] (the ⌘K palette's rows for old bar rows and batches, which have no run view — A2; Fable's
-  // glue 2026-10-13): that row opens expanded, its batch outputs are read, and the item (when named) opens the lightbox
+  // ?run=<id>[&item=c-005] (the ⌘K palette's rows for old bar rows and batches, which have no run view): that row opens
+  // expanded, its batch outputs are read, and the item (when named) opens the lightbox
   const qRun = (params.get("run") ?? "").trim().slice(0, 64) || null;
   const qItem = (params.get("item") ?? "").trim().slice(0, 16) || null;
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(qRun ? [qRun] : []));
@@ -246,7 +241,7 @@ export default function HistoryPage() {
     copyT.current = setTimeout(() => setCopied(null), COPIED_MS);
   }, []);
 
-  // ── Download / Download all (the first 50 — D13) ──
+  // ── Download / Download all (the first 50) ──
   const zipping = useRef(false);
   const onDownload = useCallback(async (r: HistRun) => {
     const { files, of } = zipEntriesOf(r);
@@ -278,7 +273,7 @@ export default function HistoryPage() {
     }
   }
   const lbRun = lb ? all.find((r) => r.id === lb.run) ?? null : null;
-  // WD1: who started it — the lightbox's last Info row "By | daniel · 5 Nov", team mode only (never on a row or a tile)
+  // who started it — the lightbox's last Info row "By | daniel · 5 Nov", team mode only (never on a row or a tile)
   const team = useTeam();
   const people = useMemo(() => peopleNames(team.people), [team.people]);
   const lbBy = lbRun ? whoRowOf(team.mode, lbRun.startedBy, people, lbRun.at) : null;
@@ -309,7 +304,7 @@ export default function HistoryPage() {
 
   // ── the phone ──
   const phone = useIsPhone();
-  // VT2: the floating control — the cycling layout glyph · | · the sound (a new element each render is fine: the slot's
+  // the floating control — the cycling layout glyph · | · the sound (a new element each render is fine: the slot's
   // setter lives in its own context, so this page never re-renders from it)
   useViewTools(
     <ViewToolsView phone={phone}>

@@ -1,20 +1,18 @@
-// MCP tools · trending (opus5-changes/2026-10-02-mcp/PLAN.md "Build contract", slice read): list_trending,
-// get_trending_item, list_profiles, list_profile_library, copy_trending_media, mark_trending — the Trending page's
-// routes (src/app/api/trending/**) as tools, through the same libs: getSource(userId) (src/lib/trending/source.ts:
-// the agency's API when TRENDING_API_URL + TRENDING_API_KEY are set, else the stand-in built from the user's own
-// storage — every answer says which in `source`), readQuery's whitelist (shape.ts), copyItemMedia (copy.ts:
-// originals byte for byte onto OUR storage, the item re-read by id — the agent never sends a URL), and the [id]
-// PATCH's rules for status / models_done. "Todo for model X" is filtered HERE (doneFor, format.ts): the agency
-// ignores not_done_by (types.ts NOT_DONE_BY_FILTER) and a profile's library ignores status — as the page does.
+// MCP tools · trending: list_trending, get_trending_item, list_profiles, list_profile_library, copy_trending_media,
+// mark_trending — the Trending page's routes (src/app/api/trending/**) as tools, through the same libs: getSource(userId)
+// (src/lib/trending/source.ts: the agency's API when TRENDING_API_URL + TRENDING_API_KEY are set, else the stand-in built
+// from the user's own storage — every answer says which in `source`), readQuery's whitelist (shape.ts), copyItemMedia
+// (copy.ts: originals byte for byte onto OUR storage, the item re-read by id — the agent never sends a URL), and the [id]
+// PATCH's rules for status / models_done. "Todo for model X" is filtered HERE (doneFor, format.ts): the agency ignores
+// not_done_by (types.ts NOT_DONE_BY_FILTER) and a profile's library ignores status — as the page does.
 // The agency's failures (TrendingSourceError) come back in its own words; signed media links are never returned.
-// E2 (2026-10-12, docs/HAIRLINE_PLAN.md E2):
 //   • done marks for ANY source — mark_done / unmark_done ({ trending_id } or { handle, network, post_id }, a character,
 //     a run): src/lib/trending/marks.ts (source_marks; a feed item also gets the character's agency name in models_done,
 //     the agency's answer in `agency`); every list_trending / list_profile_library item answers `done_for` [character ids].
 //   • batch copy — copy_trending_media `items` (1–50) answers at once with a job id; the copies run behind it
 //     (src/lib/trending/copyJobs.ts, kicked with next/server after()); get_copy_job(id) reports progress (and kicks a
 //     batch nobody is advancing). The single `id` path stays synchronous.
-//   (No follow / unfollow: the agency manages its followed profiles on its side — Daniel, 2026-10-12.)
+//   (No follow / unfollow: the agency manages its followed profiles on its side.)
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -47,19 +45,19 @@ type Obj = Record<string, unknown>;
 export type TrendingDeps = {
   source: (userId: string) => TrendingSource;
   copy: typeof copyItemMedia;
-  /** E2: the done marks (absent = the source_marks table on ctx.admin) */
+  /** the done marks (absent = the source_marks table on ctx.admin) */
   marks?: (admin: SupabaseClient, team?: { by?: string | null }) => MarksStore;
-  /** E2: the batch copies (absent = the copy_jobs table on ctx.admin) */
+  /** the batch copies (absent = the copy_jobs table on ctx.admin) */
   copyJobs?: (admin: SupabaseClient) => CopyJobStore;
-  /** E2: run work after the answer (absent = next/server after()) */
+  /** run work after the answer (absent = next/server after()) */
   background?: (work: () => Promise<unknown>) => void;
-  /** AT1: the account types (absent = the user's source — the store's table, synced when older than 10 minutes) */
+  /** the account types (absent = the user's source — the store's table, synced when older than 10 minutes) */
   accountTypes?: (userId: string) => Promise<AccountTypesAnswer>;
 };
 const DEPS: TrendingDeps = { source: getSource, copy: copyItemMedia };
 const accountTypesOf = (deps: TrendingDeps, userId: string): Promise<AccountTypesAnswer> => (deps.accountTypes ?? ((u) => getSource(u).accountTypes()))(userId);
 
-/** AT1 (2026-10-16): an account type as the agent reads it — compact: the counts, the models, each account's handle /
+/** an account type as the agent reads it — compact: the counts, the models, each account's handle /
  *  network / status (+ removed: true when in_notion is false); `full` adds every account's name, counts and the links */
 export function accountTypeView(t: AccountType, full = false): Obj {
   return {
@@ -86,9 +84,9 @@ const MOCK_NOTE =
   "source \"mock\": the agency's API is not configured on this server — these items are a stand-in built from the user's own storage.";
 
 /** An item as the agent reads it — its files as {index, kind, seconds, width, height} (copy one by index). width / height
- *  null = unknown. U10 (2026-10-14): a file on the agency's public media host (or our own storage — the mock) also carries
- *  `url` and `poster` (a picture: its own url) — for a Sources review's tiles only, DISPLAY ONLY (the owner looks, then the
- *  picks are copied); any other link (a signed one) still never leaves the server. */
+*  null = unknown. A file on the agency's public media host (or our own storage — the mock) also carries `url` and
+*  `poster` (a picture: its own url) — DISPLAY ONLY (the owner looks, then the picks are copied); any other link (a
+*  signed one) still never leaves the server. */
 export function itemView(i: TrendingItem): Obj {
   return {
     id: i.id,
@@ -124,13 +122,12 @@ export function itemView(i: TrendingItem): Obj {
   };
 }
 
-// ── R1 addendum (2026-10-15, Daniel: "in Trending / the profile tab I select, Copy ids, and transfer my selection to my
-//    agent — the agent actually understands what it picked and can work with it"): get_trending_item {ids} answers each
-//    selected item COMPACT and ready to run — with the store source (TRENDING_SOURCE=store, on in production) the media
-//    url IS our storage copy, so nothing is copied first; the agency's link stays display-only as before. ──
+// ── get_trending_item {ids}: the owner selects in Trending, Copy ids, and hands the selection to the agent — each item
+//    answers COMPACT and ready to run; with the store source (TRENDING_SOURCE=store) the media url IS our storage copy,
+//    so nothing is copied first; the agency's link stays display-only. ──
 export const MAX_GET_IDS = 50;
-/** the For character (D14: the reel's own models, else its profile's copy of them → the character carrying that agency
- *  name, case-insensitive; the first in the list order wins) */
+/** the For character (the reel's own models, else its profile's copy of them → the character carrying that agency
+*  name, case-insensitive; the first in the list order wins) */
 export function forCharacterOf(i: Pick<TrendingItem, "models" | "profile_models">, chars: readonly MarkCharacter[]): { id: string; name: string } | null {
   const index = new Map<string, { id: string; name: string }>();
   for (const c of chars) for (const n of agencyNamesOf(c)) if (!index.has(n.toLowerCase())) index.set(n.toLowerCase(), { id: c.id, name: c.name });
@@ -179,7 +176,7 @@ function checkNames(raw: string[]): string[] {
   return names;
 }
 
-// ── list_trending ────────────────────────────────────────────────────────────
+// ── list_trending ──
 export type ListTrendingArgs = {
   type?: "reel" | "carousel";
   status?: "todo" | "done" | "all";
@@ -195,7 +192,7 @@ export type ListTrendingArgs = {
 };
 const QUERY_KEYS = ["type", "status", "country", "network", "tag", "model", "added_by", "since", "cursor", "limit"] as const;
 
-/** E2: each item's view + done_for (the characters it was made for: our marks ∪ its models_done by agency name) */
+/** each item's view + done_for (the characters it was made for: our marks ∪ its models_done by agency name) */
 async function viewsWithDone(items: TrendingItem[], userId: string, marks?: MarksStore): Promise<Obj[]> {
   const done = marks ? await doneForItems(marks, userId, items) : new Map<string, string[]>();
   return items.map((i) => ({ ...itemView(i), done_for: done.get(i.id) ?? [] }));
@@ -231,7 +228,7 @@ export async function listTrending(deps: TrendingDeps, userId: string, args: Lis
   });
 }
 
-// ── list_profile_library ─────────────────────────────────────────────────────
+// ── list_profile_library ──
 export type LibraryArgs = {
   handle: string;
   kind?: "reels" | "posts";
@@ -273,7 +270,7 @@ export async function listProfileLibrary(deps: TrendingDeps, userId: string, arg
   });
 }
 
-// ── copy_trending_media ──────────────────────────────────────────────────────
+// ── copy_trending_media ──
 export async function copyTrendingMedia(deps: TrendingDeps, userId: string, args: { id: string; media: "all" | number[] }): Promise<Obj> {
   const source = deps.source(userId);
   const item = await source.get(args.id);
@@ -296,7 +293,7 @@ export async function copyTrendingMedia(deps: TrendingDeps, userId: string, args
   }
 }
 
-// ── mark_trending ────────────────────────────────────────────────────────────
+// ── mark_trending ──
 export type MarkArgs = { id: string; status?: "todo" | "done"; models_done?: string[]; done_for?: string; undo_for?: string };
 const UNSUPPORTED = "The agency has no sync for this yet (its PATCH answered 404 / 405 / 501) — nothing was saved on their side.";
 
@@ -323,7 +320,7 @@ export async function markTrending(deps: TrendingDeps, userId: string, args: Mar
   return withSource(source.kind, { id: args.id, result, models_done: names, ...(result === "unsupported" ? { note: UNSUPPORTED } : {}) });
 }
 
-// ── batch copy (E2) ──────────────────────────────────────────────────────────
+// ── batch copy ──
 export type CopyBatchCtx = { admin: SupabaseClient; userId: string; deadlineMs: number };
 
 const copyDeps = (deps: TrendingDeps, store: CopyJobStore) => ({ store, source: deps.source, copy: deps.copy });
@@ -358,7 +355,7 @@ export async function getCopyJob(deps: TrendingDeps, ctx: CopyBatchCtx, id: stri
   return { ...copyJobView(row), ...(resumed ? { note: "Nobody was copying it — resumed now; ask again in a little while." } : {}) };
 }
 
-// ── done marks (E2) ──────────────────────────────────────────────────────────
+// ── done marks ──
 export type MarkDoneArgs = {
   source: { trending_id?: string; handle?: string; network?: string; post_id?: string };
   character_id: string;
@@ -446,7 +443,7 @@ export async function markDone(deps: TrendingDeps, marks: MarksStore, userId: st
   };
 }
 
-// ── the tools' inputs (exported for the golden) ──────────────────────────────
+// ── the tools' inputs (exported for the golden) ──
 const itemId = z
   .string()
   .regex(ITEM_ID_RE, "an item id is letters, digits and . _ : - (1–200)")
@@ -550,14 +547,14 @@ export const TRENDING_SHAPES = {
   },
 } as const;
 
-// ── registration ─────────────────────────────────────────────────────────────
+// ── registration ──
 export function registerTrending(server: McpServer, ctx: McpCtx, deps: Partial<TrendingDeps> = {}): void {
   registerTrendingWith(server, ctx, { ...DEPS, ...deps });
 }
 
 /** registerTrending with its feed and copy injected (the golden). */
 export function registerTrendingWith(server: McpServer, ctx: McpCtx, deps: TrendingDeps): void {
-  // TM1 (2026-11-04): a mark carries marked_by = the token's person (team.ts actorOf — nothing before phase-by), as the route's
+  // a mark carries marked_by = the token's person (team.ts actorOf), as the route's
   const marksOf = (c: McpCtx): MarksStore => (deps.marks ?? dbMarks)(c.admin, { by: actorOf(c) });
   const batchCtx = (): CopyBatchCtx => ({ admin: ctx.admin, userId: ctx.userId, deadlineMs: ctx.deadlineMs ?? Date.now() + 240_000 }); // no deadline (a test): the route's own budget
   server.registerTool(
@@ -608,7 +605,7 @@ export function registerTrendingWith(server: McpServer, ctx: McpCtx, deps: Trend
                 if (it) got.push(it);
                 else missing.push(id);
               } catch (e) {
-                if (args.id !== undefined) throw e; // one id: its own words, as before
+                if (args.id !== undefined) throw e; // one id: its own words
                 failed.push({ id, error: e instanceof Error ? e.message : String(e) });
               }
             }),
@@ -652,8 +649,8 @@ export function registerTrendingWith(server: McpServer, ctx: McpCtx, deps: Trend
       }),
   );
 
-  // E4 (2026-10-12, docs/HAIRLINE_PLAN.md D14): the agency's model names (its /meta `models`, held 10 min) and which of
-  // the owner's characters carries each (characters.agency_names, phase-aq) — the same list as GET /api/trending/agency-names
+  // the agency's model names (its /meta `models`, held 10 min) and which of the owner's characters carries each
+  // (characters.agency_names) — the same list as GET /api/trending/agency-names
   server.registerTool(
     "list_agency_names",
     {
@@ -691,7 +688,7 @@ export function registerTrendingWith(server: McpServer, ctx: McpCtx, deps: Trend
       }),
   );
 
-  // AT1 (2026-10-16 — docs/agency/ACCOUNT_TYPES_SPEC_2026-10-16.md): the Account types section as a tool
+  // the Account types section as a tool
   server.registerTool(
     "list_account_types",
     {

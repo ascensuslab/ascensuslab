@@ -1,26 +1,21 @@
 "use client";
 
-// The floating view control (VT2, 2026-10-25 — designer round 11, design/handoff-view-tools-2026-10-25/CHANGES.md §2 + §4;
-// ViewTools.dc.html / ViewTools-States.dc.html; opus5-changes/2026-10-25-view-tools/BRIEF.md). Daniel: "put the + − and
-// the different views of the content on the bottom right instead but like it's floating … so then the search bar is
-// always on the same spot on the top." The page's view tools left the header; they float here.
+// The floating view control: the page's view tools float bottom-right, so the header (and its search box) is the same
+// on every page.
 //   - Where: fixed to the viewport, right 16 / bottom 16, z 25 (the phone: right 12 / bottom 76, above the 64 px tab bar) —
 //     above the content and the strips, under popovers and sheets (z 30) and the lightbox (z 40). It belongs to the page:
-//     useViewTools(node) puts the page's control in the shell's layer while the page is mounted (the strip's old
-//     useStripTools pattern — the setter in its own context, so the page never re-renders from the slot); pages without
-//     view tools put nothing and none is drawn.
-//   - The surface: one Hairline glass object — radius 6, padding 2, the glass on a child span (--m-panel, blur 30
-//     saturate 1.8, the --m-edge-2 ring + --m-float-sh); desktop 36 high (buttons 32, radius 4; the divider 1 × 16
-//     --m-edge-2, margin 0 3px), the phone 48 high (buttons 44; the divider 1 × 20). Buttons: rest transparent · hover
-//     --m-sel · pressed --m-press · keyboard focus the 1.5 px --m-ink inset ring · the ends of a range at .35,
-//     aria-disabled. `background-color 120ms ease-out`.
+//     useViewTools(node) puts the page's control in the shell's layer while the page is mounted (the setter in its own
+//     context, so the page never re-renders from the slot); pages without view tools put nothing and none is drawn.
+//   - The surface: one glass object — radius 6, padding 2, the glass on a child span (--m-panel, blur 30 saturate 1.8, the
+//     --m-edge-2 ring + --m-float-sh); desktop 36 high (buttons 32, radius 4; the divider 1 × 16 --m-edge-2, margin 0
+//     3px), the phone 48 high (buttons 44; the divider 1 × 20). Buttons: rest transparent · hover --m-sel · pressed
+//     --m-press · keyboard focus the 1.5 px --m-ink inset ring · the ends of a range at .35, aria-disabled.
 //   - The parts: ShapeZoomTools (shape · | · − · +), CycleTool (History's List / Board / Strips glyph, one button that
-//     cycles), FilterTool (the Filter, with its count badge — the phone's sheet; VT3: the desktop Feed's too, its popover
-//     opening above the control) and SoundTool (Daniel's change B: the app's ONE volume,
-//     src/lib/ui/volume.ts — the speaker at the right end after a divider; a click mutes / unmutes; hover (desktop) or a
-//     long press (the phone) opens the slider popover above it: 36 × 120 ◆, the popup glass, radius 8, the level "30 %",
-//     a vertical slider 0–100, the mute glyph at its foot; the wheel over the button and ← → ↑ ↓ step 5 %; Esc and leave
-//     close it).
+//     cycles), FilterTool (the Filter, with its count badge — the phone's sheet; the desktop Feed's popover opens above
+//     the control) and SoundTool (the app's ONE volume, src/lib/ui/volume.ts — the speaker at the right end after a
+//     divider; a click mutes / unmutes; hover (desktop) or a long press (the phone) opens the slider popover above it: 36
+//     × 120, the level "30 %", a vertical slider 0–100, the mute glyph at its foot; the wheel over the button and ← → ↑ ↓
+//     step 5 %; Esc and leave close it).
 //   - Hidden and moved (CSS, hairline.css "the floating view control"): not rendered (display:none — the glass above
 //     would blur it through) while a layer in VT_HIDE_UNDER is open (the lightbox, a sheet, the Copy / Recreate sheet,
 //     the Library window, Search, the palette, a dialog); the phone also hides it in Select mode and under an action bar;
@@ -32,7 +27,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { useHold } from "@/lib/ui/useHold";
 import { audibleOf, percentOf, setVolumeLevel, stepVolume, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
 
-/** Every string of the control (the header's old titles, CHANGES §2 "Copy"; the sound's, the brief §3). */
+/** Every string of the control. */
 export const VT_COPY = {
   group: "View",
   rowsTip: "Rows · switch to squares",
@@ -49,7 +44,7 @@ export const VT_COPY = {
   unmute: "Unmute",
 } as const;
 
-/** The glyph paths (CHANGES §2 "Glyph paths", unchanged from the header's; the speaker pair = trending's SPEAKER_PATH). */
+/** The glyph paths (the speaker pair = trending's SPEAKER_PATH). */
 export const VT_ICON = {
   rows: "M3 5h5v6H3z M10 5h11v6H10z M3 13h10v6H3z M15 13h6v6h-6z",
   squares: "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z",
@@ -60,10 +55,10 @@ export const VT_ICON = {
   soundOff: "M4 9.5h4l5-4v13l-5-4H4z M17 9.5l5 5 M22 9.5l-5 5",
 } as const;
 
-/** The layers the control is never drawn under (CHANGES §2 "Hidden and moved"): the lightbox (desktop · phone), every
- *  sheet (the shell's — the phone's Filter sheet, Saved's folders —, Trending's Copy and Recreate sheets), the Library
- *  window, the phone's full-screen Search, the ⌘K palette, the dialogs. hairline.css carries one `:has()` rule per entry
- *  (the shell golden checks they agree). */
+/** The layers the control is never drawn under: the lightbox (desktop · phone), every sheet (the shell's — the phone's
+ *  Filter sheet, Saved's folders —, Trending's Copy and Recreate sheets), the Library window, the phone's full-screen
+ *  Search, the ⌘K palette, the dialogs. hairline.css carries one `:has()` rule per entry (the shell golden checks they
+ *  agree). */
 export const VT_HIDE_UNDER = [".lb-root", ".plb-root", ".hl-sheet", ".cs-sheet", ".cs-phone", ".lib-root", ".hl-psearch", ".hl-pal", ".ch-dlg-ov", ".rs-modal-ov"] as const;
 
 // ── the slot ──
@@ -129,11 +124,11 @@ export function VtButton({ d, size, sw, label, off = false, onClick, tool, badge
   sw: number;
   label: string;
   off?: boolean;
-  /** VT3: the click (its event — the Feed's Filter places its popover from the control's rect) */
+  /** the click (its event — the Feed's Filter places its popover from the control's rect) */
   onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
   /** data-tool (the walks' handle) */
   tool: string;
-  /** the Filter's count (16 × 16, --m-btn; VT3: 14 × 14 at the 32 px button's corner on the desktop) */
+  /** the Filter's count (16 × 16, --m-btn; 14 × 14 at the 32 px button's corner on the desktop) */
   badge?: number;
   expanded?: boolean;
 }) {
@@ -167,7 +162,7 @@ export function ShapeZoomTools({ phone = false, square, onShape, onSmaller, onBi
   const big = phone ? 20 : 17;
   const small = phone ? 18 : 15;
   const shape = <VtButton d={square ? VT_ICON.squares : VT_ICON.rows} size={big} sw={1.6} label={square ? VT_COPY.squaresTip : VT_COPY.rowsTip} onClick={onShape} tool="shape" />;
-  // open point 2 (the brief): no − / + on the phone
+  // no − / + on the phone
   if (phone || !onSmaller || !onBigger) return shape;
   return (
     <>
@@ -179,7 +174,7 @@ export function ShapeZoomTools({ phone = false, square, onShape, onSmaller, onBi
   );
 }
 
-/** History's one cycling glyph (open point 3: kept) — `d` its current view's glyph, `label` "List · click for Board". */
+/** History's one cycling glyph — `d` its current view's glyph, `label` "List · click for Board". */
 export function CycleTool({ phone = false, d, label, onCycle, view }: { phone?: boolean; d: string; label: string; onCycle: () => void; view: string }) {
   return (
     <span className="vt-cyc" data-layout-btn={view}>
@@ -188,9 +183,9 @@ export function CycleTool({ phone = false, d, label, onCycle, view }: { phone?: 
   );
 }
 
-/** The Filter (the phone: it opens the page's sheet; VT3 — Daniel 2026-10-26 "put the filter also in the bottom right like
- *  the + − sound and view" — the desktop Feed: its popover above the control); `count` = the filters that differ from the
- *  defaults. The 19 px glyph on both sizes (its three bars read as wide as the 17 px shape glyph's rows). */
+/** The Filter (the phone: it opens the page's sheet; the desktop Feed: its popover above the control); `count` = the
+ *  filters that differ from the defaults. The 19 px glyph on both sizes (its three bars read as wide as the 17 px shape
+ *  glyph's rows). */
 export function FilterTool({ count = 0, open = false, onFilter }: { count?: number; open?: boolean; onFilter: (e: React.MouseEvent<HTMLButtonElement>) => void }) {
   return <VtButton d={VT_ICON.filter} size={19} sw={1.8} label={count ? VT_COPY.filterOn(count) : VT_COPY.filter} onClick={onFilter} tool="filter" badge={count} expanded={open} />;
 }
@@ -198,7 +193,7 @@ export function FilterTool({ count = 0, open = false, onFilter }: { count?: numb
 /** the hover popover closes this long after the pointer leaves the button and the popover (the gap between them) */
 const HOVER_CLOSE_MS = 160;
 
-/** The sound button (Daniel's change B) + its slider popover. Reads and writes the app's one volume. */
+/** The sound button + its slider popover. Reads and writes the app's one volume. */
 export function SoundTool({ phone = false, initialOpen = false }: { phone?: boolean; initialOpen?: boolean }) {
   const v = useAppVolume();
   const heard = audibleOf(v);

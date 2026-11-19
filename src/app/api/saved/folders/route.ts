@@ -7,22 +7,18 @@ import { dbTrash, trashInfo } from "@/lib/saved/trash";
 import { bad, savedFail } from "@/lib/saved/route";
 import { actorOf } from "@/lib/team";
 
-// Saved · the folders (slice SV1, 2026-10-19 — docs/SAVED.md; the rules in src/lib/saved/model.ts). Session auth; the
-// service role writes, scoped to the user in code (src/lib/saved/store.ts).
+// Saved · the folders (docs/SAVED.md; rules in src/lib/saved/model.ts). Session auth; service-role writes scoped to the
+// account in code (src/lib/saved/store.ts).
 //   GET    [?items=<id>,<id>][&generations=<uuid>,<uuid>]
-//                                       → { folders (nested, own / total / outputs counts), reels, outputs, folder_count,
-//                                         holding?, trash }
-//                                         holding = folder id → how many of those items (SO1: and of those outputs) it
-//                                         already holds (the picker's "Already here"); trash = { count, ready } (AR5: the
-//                                         Trash row, last in the tree; ready false = phase-bk not applied — the row still
-//                                         shows). SO1: the counts take both kinds, an output in Trash left out.
-//                                         PI1: `items` may name a picture (`<id>#<n>`, 1-based — that exact pointer).
-//   POST   { name, parent_id? }        → { id, path }                 (a sibling with that name → 409; deeper than 4 → 400)
-//   PATCH  { id, name } | { id, parent_id }  → { id, path }           (rename | move; parent_id null = the top level)
-//   DELETE ?id=&force=1                → { folders, unsaved }         (holding saves without force → 409; force deletes
-//                                                                      the POINTERS only — the reels stay on Trending)
-// The tables missing (phase-bg) → 503 { error, setup: true }.
-// TM1 (2026-11-04): the folders are the ACCOUNT's (user.id); a new one carries created_by = the person (team.ts actorOf).
+//          → { folders (nested, own / total / outputs counts), reels, outputs, folder_count, holding?, trash }
+//            holding = folder id → how many of those items / outputs it already holds (the picker's "Already here");
+//            trash = { count, ready } (ready false = the Trash migration is missing). `items` may name a picture
+//            (`<id>#<n>`, 1-based).
+//   POST   { name, parent_id? }              → { id, path }       (a sibling with that name → 409; deeper than 4 → 400)
+//   PATCH  { id, name } | { id, parent_id }  → { id, path }       (rename | move; parent_id null = the top level)
+//   DELETE ?id=&force=1                      → { folders, unsaved } (holding saves without force → 409; force deletes
+//                                                                   the POINTERS only — the reels stay on Trending)
+// The tables missing → 503 { error, setup: true }. A new folder carries created_by = the person.
 
 export async function GET(req: NextRequest) {
   const { user, refusal } = await requireActiveUser();

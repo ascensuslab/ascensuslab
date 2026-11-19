@@ -2,25 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { AUTH_ERRORS, WELCOME_SENT, firstSignInNext, type SignInAnswer } from "@/components/auth/authCopy";
 import { bodyStrings, loginDeps, rateLimited, resolveLogin, unreachable } from "@/lib/loginLookup";
 
-// Sign in by name or email (LG1, 2026-11-05 — docs/TEAM.md "The logins"). Daniel: "make it so i can login with daniel, adam can
-// login with adam, rhein can login just with rhein" → "same for andrei". PUBLIC (no session — the middleware lets it through:
-// crossSite.isPublicApiPath); a browser write, so the cross-site rule applies (a storage-origin POST is refused — no login
-// CSRF). The name is resolved HERE and only the sign-in itself learns the address:
+// Sign in by name or email (docs/TEAM.md "The logins"). PUBLIC (crossSite.isPublicApiPath); a browser write, so the
+// cross-site rule applies (a storage-origin POST is refused — no login CSRF). The name is resolved HERE:
 //   POST { login, password }
-//     login empty / no password      → 400 in words (the page's own lines)
-//     login → the address            lib/loginLookup.resolveLogin: with "@" → itself; a name → the person whose
-//                                    profiles.username it is → their auth email; no such username → <name>@<client domain>
-//                                    (the synthetic logins); the lookup failing → 503 in words
-//     the cookie server client's signInWithPassword({ email, password }) — the session cookies land on THIS answer
-//       refused (ANY refused grant: a wrong password, a name nobody has, an unconfirmed or banned login)
-//                                    → 401 { error: "Wrong login or password." } — never "no such user", never the address
-//       Supabase's rate limit        → 429 { error: "Too many tries. …" }
-//       the service not reached      → 503 { error: "Could not reach the server. Try again." }
-//     → 200 { ok: true, email, first } — `first` = the EM2 flag (user_metadata.first_password === true, firstSignInNext): the
-//       page asks for the "choose your password" email with `email` and goes to /welcome?sent=1. The address is handed out
-//       only after a correct password.
-// The audit line is Supabase's own (its auth log records the sign-in); nothing here logs the login, the address or the
-// password.
+//     login empty / no password      → 400 in words
+//     login → the address            lib/loginLookup.resolveLogin: with "@" → itself; a name → that username's auth
+//                                    email; no such username → <name>@<client domain>; the lookup failing → 503
+//     signInWithPassword on the cookie server client — the session cookies land on THIS answer
+//       refused (ANY refused grant)  → 401 { error: "Wrong login or password." } — never "no such user", never the address
+//       Supabase's rate limit        → 429 · the service not reached → 503
+//     → 200 { ok: true, email, first } — `first` = user_metadata.first_password === true (the page then asks for the
+//       "choose your password" email). The address is handed out only after a correct password.
+// Nothing here logs the login, the address or the password (Supabase's auth log records the sign-in).
 
 export const dynamic = "force-dynamic";
 

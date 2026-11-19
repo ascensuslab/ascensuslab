@@ -1,13 +1,12 @@
-// Carousels — the reading (docs/CAROUSELS.md §1, PLAN.md "The flow" step 3). SERVER ONLY.
-// ONE Gemini call per photo (make_carousels.py ask_gemini): the photo's facts (shot, face_visible,
-// face_notes, holding, framing, keep, left_panel / right_panel) AND n pose sentences per chosen
-// style. One user message: the merged prompt's text, then the photo as a JPEG data URL, long side
-// 1536 (carousel_prompts.py data_uri). Temperature 0.4, reasoning off (the script sends none), the
-// strict json_schema of prompts.ts (the script asked for json_object; chatJson speaks json_schema
-// only). One retry on a transient failure, never on a refusal. A `now`-only plan reads with ANALYSE
-// alone (mergedPrompt([], n)) and gets no `poses`.
-// The answer is checked here — a bad shape is a 502, nothing is guessed; fewer poses than asked is
-// NOT a bad shape (only those slides fail, start.ts). The usd is OpenRouter's usage.cost — on the user's own key (PK1).
+// Carousels — the reading (docs/CAROUSELS.md §1). SERVER ONLY.
+// ONE Gemini call per photo (make_carousels.py ask_gemini): the photo's facts (shot, face_visible, face_notes, holding,
+// framing, keep, left_panel / right_panel) AND n pose sentences per chosen style. One user message: the merged prompt's
+// text, then the photo as a JPEG data URL, long side 1536 (carousel_prompts.py data_uri). Temperature 0.4, reasoning off
+// (the script sends none), the strict json_schema of prompts.ts (chatJson speaks json_schema only). One retry on a
+// transient failure, never on a refusal. A `now`-only plan reads with ANALYSE alone (mergedPrompt([], n)) and gets no
+// `poses`.
+// The answer is checked here — a bad shape is a 502, nothing is guessed; fewer poses than asked is NOT a bad shape (only
+// those slides fail, start.ts). The usd is OpenRouter's usage.cost — on the user's own key.
 
 import { MODELS } from "@/lib/llm-models";
 import { chatJson, type ChatErr } from "@/lib/openrouter";
@@ -79,7 +78,7 @@ export async function readPhoto(
   src: string | Buffer,
   styles: PoseStyle[],
   perStyle: number,
-  opts: { deadlineMs: number; model?: string; /** PK1: the acting user's own OpenRouter key */ key: string },
+  opts: { deadlineMs: number; model?: string; /** the acting user's own OpenRouter key */ key: string },
 ): Promise<ReadPhotoResult> {
   const deadline = opts.deadlineMs;
   let dataUrl: string;
@@ -89,7 +88,7 @@ export async function readPhoto(
     const msg = e instanceof Error ? e.message : String(e);
     return { ok: false, error: msg, status: e instanceof WanMediaError ? 400 : 502 };
   }
-  const model = opts.model ?? MODELS.carouselRead; // the workflows' llm node may pick another (2026-10-07 glue)
+  const model = opts.model ?? MODELS.carouselRead; // the workflows' llm node may pick another
   const once = () =>
     chatJson<unknown>({
       key: opts.key,

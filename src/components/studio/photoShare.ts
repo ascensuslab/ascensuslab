@@ -1,8 +1,8 @@
-// The photo the Image and Carousel modes share (slice ST3, 2026-10-17 — the brief §1: "switching Image ↔ Carousel keeps
-// the photo"). Pure module state for this visit: the last photo either mode TOOK (the picker, an address hand-off, an
-// upload) and the character it was taken for. A mode that opens with no photo in its address takes it when its own draft
-// holds another one (useImage.begin / useCarousel.begin) — the newest photo wins, whichever mode chose it. No React, no
-// network; nothing persists (each mode's draft keeps its own photo in localStorage).
+// The photo the Image and Carousel modes share (switching Image ↔ Carousel keeps the photo). Pure module state for this
+// visit: the last photo either mode TOOK (the picker, an address hand-off, an upload) and the character it was taken
+// for. A mode that opens with no photo in its address takes it when its own draft holds another one (useImage.begin /
+// useCarousel.begin) — the newest photo wins, whichever mode chose it. No React, no network; nothing persists (each
+// mode's draft keeps its own photo in localStorage).
 
 import type { StudioPhoto } from "@/components/studio/carouselView";
 

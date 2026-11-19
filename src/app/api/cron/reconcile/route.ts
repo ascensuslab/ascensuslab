@@ -4,23 +4,13 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { reconcileUserGenerations } from "@/lib/generations";
 import { advanceDueRuns } from "@/lib/workflows/tick";
 
-// Server-side reconciliation sweep (the safety-net layer real job systems
-// pair with webhooks). Vercel Cron runs it (vercel.json) — a Wan row whose
-// Atlas webhook was lost self-heals with no client tab required (Atlas-only
-// since the image pipeline's removal, 2026-09-26). All writes inside are
-// idempotent transitions, so racing the webhook or a user's own reconcile is
-// harmless.
-// Time-boxed: each user's generations sweep gets an even share of the time
-// left (reconcileUserGenerations' budget — a Bulk Wan batch in flight can
-// take seconds per row), so the first users never starve the rest and 20
-// users stay inside maxDuration. A budget only stops a sweep from STARTING
-// rows; the headroom covers the row a sweep is in when its time runs out.
-// Users that no longer fit wait for the next run.
-// The describes sweep that ran beside each user's went with the Describe page
-// (Daniel, 2026-10-06).
-// Workflows (2026-10-07, docs/WORKFLOWS.md EC): after the sweep, every user's due
-// runs advance (advanceDueRuns) until the same deadline — the net under the minute
-// tick (pg_cron); a failure there never fails the sweep's answer.
+// Server-side reconciliation sweep (the safety net beside the webhooks). Vercel Cron runs it (vercel.json) — a Wan row
+// whose Atlas webhook was lost self-heals with no client tab. All writes are idempotent transitions, so racing the webhook
+// or a user's own reconcile is harmless.
+// Time-boxed: each user's sweep gets an even share of the time left, so the first users never starve the rest. A budget
+// only stops a sweep from STARTING rows; the headroom covers the row in progress. Users that don't fit wait for the next
+// run. After the sweep, every user's due workflow runs advance (advanceDueRuns) until the same deadline — the net under
+// the minute tick (pg_cron); a failure there never fails the sweep's answer.
 
 export const maxDuration = 60;
 

@@ -4,17 +4,12 @@ import { isCatalogKind, listCatalog, refreshPrices, snapshotSyncedAt } from "@/l
 import { listUnified, readProvidersParam, unifiedSyncedAt } from "@/lib/models/unified";
 import type { ModelListAnswer, UnifiedListAnswer } from "@/lib/models/types";
 
-// Models — the list (docs/MODELS.md §3 A, 2026-10-06): the curated set by default (curated.json's order), the
-// whole snapshot with all=1. The Models page and anything else signed in read it; the MCP's list_models calls
-// listCatalog directly.
+// Models — the list (docs/MODELS.md): the curated set by default (curated.json's order), the whole snapshot with all=1.
+// The MCP's list_models calls listCatalog directly.
 //   GET ?all=1 &vertical=influencer &kind=video|image|audio|tools &q=kling  → ModelListAnswer
-//       { models: CatalogEntry[], count, curated (false with all=1), pricesAsOf (the snapshot's syncedAt, or the daily
-//       task's newer rows' — QP1: their prices overlay the snapshot's, catalog.ts refreshPrices) }
-// PV1 (2026-10-30 — docs/MODELS.md "Providers (PV1)"): + &providers=all | atlas,openrouter,runpod → the ONE list over the
-// providers (src/lib/models/unified.ts listUnified) → UnifiedListAnswer { models: AnyEntry[] (each with its `provider`),
-// count, curated, providers, pricesAsOf, llmPricesAsOf }; `kind` may then also be llm | gpu. Without `providers` the answer
-// is the media list as before (listCatalog — the editor's picker and every other reader; its entries now carry
-// `provider: "atlas"`, set at load).
+//       { models, count, curated, pricesAsOf (the snapshot's syncedAt, or the daily price task's newer rows') }
+//   + &providers=all | atlas,openrouter,runpod → the ONE list over the providers (src/lib/models/unified.ts listUnified)
+//       → UnifiedListAnswer (each entry with its `provider`; + llmPricesAsOf); `kind` may then also be llm | gpu.
 // 401 not signed in · 400 an unknown kind or provider. Never cached (Cache-Control: no-store).
 
 const NO_STORE = { "Cache-Control": "no-store" };

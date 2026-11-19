@@ -1,22 +1,20 @@
-// Her references as the lightbox's set (UI3, 2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI3-lightbox.md; the
-// handoff design/2026-11-11-reference-slots-brief/handoff/reference-slots-round-1/CHANGES.md §7; DECISIONS.md 8, 9). Pure: the
-// page hands it the character, its model names, the picture's actions and the team; the lightbox (lightbox/Lightbox.tsx,
-// PhoneLightbox.tsx) draws the items in the reference mode (LbItem.reference).
+// Her references as the lightbox's set. Pure: the page hands it the character, its model names, the picture's actions
+// and the team; the lightbox (lightbox/Lightbox.tsx, PhoneLightbox.tsx) draws the items in the reference mode
+// (LbItem.reference).
 //   The set: her filled slots in number order, then her extras in their row order (slotsModel.lightboxOrder) — ← →, the strip.
 //   Each item: the ORIGINAL as `url` (Download original, Open original ↗, the Original view — never a thumb, never the copy)
 //   and the no-background copy as `reference.cut` (the stage opens on it; null = none yet: the original, no switch); the
-//   strip's thumb = the copy (else the original); the asset's id as the key and as what Copy id copies (DECISIONS 9). The top
-//   bar: "{nn} · {name}" (an extra: its label), "{Character} · {i} / {total}" (ratio ""); the Details card "{Character} ·
+//   strip's thumb = the copy (else the original); the asset's id as the key and as what Copy id copies. The top bar:
+//   "{nn} · {name}" (an extra: its label), "{Character} · {i} / {total}" (ratio ""); the Details card "{Character} ·
 //   {nn}" over "{name}" (an extra: "{Character} · Extras" over its label); Info: Slot "{nn} · {name}" (an extra: Label) ·
 //   Size "768 × 1024" (the original's, when known) · File (the name it came with, "01.jpg") · Added "11 November" · Added by
 //   (team accounts only — the person's name alone: team.ts whoRowOf with no date, the Added row says when). No Kind, no Use.
 //   The phone's (i) sheet: a slot's Replace · Move to Extras · Remove picture, an extra's Remove picture — each the page's
 //   handler bound to the picture (absent handler = no row; Replace's gets the file the lightbox's picker chose); Download
-//   original and Copy id are the lightbox's own. A picture
-//   the page says is HELD (handlers.held: one going up to its slot — a Replace in flight — or with a write in flight) offers
-//   none of the three, as its tile's Options are off then (UI3 repair: a second Replace on a slot being replaced raced the first).
-//   Today's Face / Body / Expression sheet rows with no slot are in no set (DECISIONS 4). scripts/slots-lightbox-golden.mts pins
-//   it.
+//   original and Copy id are the lightbox's own. A picture the page says is HELD (handlers.held: a Replace in flight, or a
+//   write in flight) offers none of the three, as its tile's Options are off then — a second Replace on a slot being
+//   replaced would race the first.
+//   Face / Body / Expression sheet rows with no slot are in no set. scripts/slots-lightbox-golden.mts pins it.
 
 import type { LbItem, LbReference, LbRow } from "@/components/lightbox/lightboxModel";
 import { slotDef, slotTitle } from "@/lib/characterSlots";

@@ -1,21 +1,21 @@
-// The per-member daily cap (TM1, 2026-11-04 — docs/TEAM.md "The cap"; docs/CREDITS.md). Daniel: "paid runs use the team's
-// keys (the owner's); the owner sets a per-member daily cap". SERVER-ONLY. ONE place:
+// The per-member daily cap (docs/TEAM.md "The cap"; docs/CREDITS.md): paid runs use the team's (the owner's) keys, and
+// the owner sets a per-member daily cap. SERVER-ONLY. ONE place:
 //   memberSpendToday(admin, accountId, actorId)   what the person started since 00:00 UTC, in USD, by the guard's own money
 //       rules (src/lib/mcp/guard.ts rowSpendUsd — the Costs page's): the account's generations rows of today that are
-//       theirs — started_by = them (a session start: /api/models/run), made by one of their MCP tokens (params.via.token —
-//       a token is a person's), or made by a step of one of their runs (params.workflow.runId ∈ the runs they started
-//       since yesterday's 00:00, workflow_runs.started_by) — each row once; + the workflow steps' own spend (an LLM step:
+//       theirs — started_by = them (a session start), made by one of their MCP tokens (params.via.token — a token is a
+//       person's), or made by a step of one of their runs (params.workflow.runId ∈ the runs they started since
+//       yesterday's 00:00, workflow_runs.started_by) — each row once; + the workflow steps' own spend (an LLM step:
 //       workflow_steps.usd, generation_id null) of those runs or tokens. A read error THROWS (the check fails closed).
 //   memberCapRefusal({ capUsd, spentUsd }, estUsd) the words, or null: spent ≥ cap → "used up"; spent + the run's
 //       estimate > cap → "would pass" (exactly up to the cap is allowed — the guard's rule)
 //   checkMemberCap(admin, who, estUsd)            the one call every paid start makes: an OWNER (or a user without a role
-//       — before phase-by, a golden's fake) → null, never a read; a MEMBER → their account_members.daily_cap_usd against
-//       memberSpendToday → null | { status 402, error, code "member_cap" } (503 in words when the spend cannot be read)
+//       — a golden's fake) → null, never a read; a MEMBER → their account_members.daily_cap_usd against memberSpendToday →
+//       null | { status 402, error, code "member_cap" } (503 in words when the spend cannot be read)
 //   capGuard(guard, check)                        the MCP's: every paid tool already calls guard.assertCanSpend(est, what)
 //       first — the member's cap is checked there too (the route wraps the request's guard; the claim's WeakMap key is the
 //       same object, so releasing / charging the claims still find it)
 // Owners are never capped. The cap is checked where a run (or a direct job) is CREATED — a run's later steps are not
-// re-checked (the brief: "checked where a run is created").
+// re-checked.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SPEND_SELECT, rowSpendUsd, utcDayStart, workflowStepSpendRow, type SpendRow } from "@/lib/mcp/guard";
 import { McpRefusal, type Guard } from "@/lib/mcp/types";
@@ -120,7 +120,7 @@ export function memberCapRefusal(s: { capUsd: number; spentUsd: number }, estUsd
   return null;
 }
 
-/** who is starting: the account (data) + the person + their role (absent role = an owner — before phase-by, a fake) */
+/** who is starting: the account (data) + the person + their role (absent role = an owner, e.g. a golden's fake) */
 export type CapWho = { id: string; actorId?: string | null; role?: TeamRole | null };
 export type CapRefusal = { status: 402 | 503; error: string; code?: typeof MEMBER_CAP_CODE };
 export type CapDeps = {

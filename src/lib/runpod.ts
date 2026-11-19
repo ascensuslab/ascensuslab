@@ -1,17 +1,13 @@
-// RunPod serverless transport for swap (Qwen 2.1 BFS, docs/SWAP_QWEN21.md) — revived from the
-// image pipeline's src/lib/runpod.ts (tag image-pipeline-final) WITHOUT compute pools. SERVER ONLY.
-// PK1 (2026-10-30 — docs/PROVIDER_KEYS.md): no app account any more — every call runs on the ACTING USER's own RunPod
-// key and their endpoint for the worker (providerKeyStore.getRunpodAuth: the key + extra.endpoints[worker]), passed in
-// explicitly; RUNPOD_API_KEY / RUNPOD_SWAP_ENDPOINT are read nowhere.
-//   submitJob   POST /run with { input, webhook? } on auth { key, endpoint } → the jobRef "{endpoint}:{jobId}" (the
-//               endpoint rides in the ref, so a status call needs only the key);
-//   fetchStatus GET /status/{jobId} → JobStatus (never cached: a stale IN_PROGRESS would keep a
-//               finished row in flight);
+// RunPod serverless transport for the swap (Qwen 2.1 BFS, docs/SWAP_QWEN21.md). SERVER ONLY.
+// Every call runs on the ACTING USER's own RunPod key and endpoint (providerKeyStore.getRunpodAuth; docs/PROVIDER_KEYS.md),
+// passed in explicitly.
+//   submitJob   POST /run → the jobRef "{endpoint}:{jobId}" (the endpoint rides in the ref, so a status call needs
+//               only the key);
+//   fetchStatus GET /status/{jobId} → JobStatus (never cached: a stale IN_PROGRESS would keep a finished row in flight);
 //   cancelJob   POST /cancel/{jobId}, best-effort (a row given up on stops costing GPU time);
-//   mapRunPodStatus  the payload → JobStatus, shared by the polls and the webhook (RunPod POSTs
-//               the same shape it serves on /status).
-// While a job runs, /status carries the worker's live progress as `output` (IN_PROGRESS): that is
-// SwapProgress. Never logs the key, the webhook URL (it carries RUNPOD_WEBHOOK_TOKEN) or a signed URL.
+//   mapRunPodStatus  the payload → JobStatus, shared by the polls and the webhook (RunPod POSTs the /status shape).
+// While a job runs, /status carries the worker's live progress as `output` (IN_PROGRESS): SwapProgress.
+// Never logs the key, the webhook URL (it carries RUNPOD_WEBHOOK_TOKEN) or a signed URL.
 
 const API_BASE = "https://api.runpod.ai/v2";
 
@@ -48,10 +44,9 @@ export type RunpodAuth = { key: string; endpoint: string };
 
 const ENDPOINT_RE = /^[A-Za-z0-9_-]+$/;
 
-/** The webhook RunPod calls when the job ends: /api/webhooks/runpod?token=…&gen=<id>. Built like
- *  atlasWebhookUrl(): the app's public https base is ATLAS_WEBHOOK_BASE_URL (prod
- *  https://www.realstagram.ai — the FINAL host, the apex redirects); unset / not https, or no
- *  RUNPOD_WEBHOOK_TOKEN → undefined → no webhook, the status poll / reconcile / cron settle. */
+/** The webhook RunPod calls when the job ends: /api/webhooks/runpod?token=…&gen=<id>. Built like atlasWebhookUrl():
+ *  the base is ATLAS_WEBHOOK_BASE_URL; unset / not https, or no RUNPOD_WEBHOOK_TOKEN → undefined → no webhook, the
+ *  status poll / reconcile / cron settle. */
 export function runpodWebhookUrl(generationId: string): string | undefined {
   const base = process.env.ATLAS_WEBHOOK_BASE_URL;
   const token = process.env.RUNPOD_WEBHOOK_TOKEN;
@@ -59,10 +54,9 @@ export function runpodWebhookUrl(generationId: string): string | undefined {
   return `${base.replace(/\/+$/, "")}/api/webhooks/runpod?token=${encodeURIComponent(token)}&gen=${encodeURIComponent(generationId)}`;
 }
 
-/** Save-time check of a user's RunPod key AND its endpoint (PK1, 2026-10-30 — docs/PROVIDER_KEYS.md): GET
- *  /v2/{endpoint}/health with the key — free, no job. A 2xx proves both; 401/403 = the key is refused; 404 = no such
- *  endpoint on the key's account; no answer or another status = it could not be checked (a key we could not test is not
- *  stored). The key is never logged or echoed. */
+/** Save-time check of a user's RunPod key AND endpoint: GET /v2/{endpoint}/health with the key — free, no job. 2xx
+ *  proves both; 401/403 = the key is refused; 404 = no such endpoint on the key's account; anything else = could not be
+ *  checked (a key we could not test is not stored). The key is never logged or echoed. */
 export async function validateRunpodKey(key: string, endpoint: string): Promise<{ valid: boolean; reason?: string }> {
   if (!/^[A-Za-z0-9_-]+$/.test(endpoint)) return { valid: false, reason: "that doesn't look like an endpoint id" };
   let res: Response;
@@ -182,9 +176,7 @@ function readOutputs(v: unknown): SwapOutput[] {
   });
 }
 
-/**
- * RunPod job payload → JobStatus. Shared by /status polling and the webhook receiver.
- */
+/** RunPod job payload → JobStatus. Shared by /status polling and the webhook receiver. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function mapRunPodStatus(data: any): JobStatus {
   switch (data?.status) {

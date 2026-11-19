@@ -1,6 +1,5 @@
-// MCP tools · carousels (2026-10-05, opus5-changes/2026-10-05-mcp-carousel) — Daniel: "make sure the MCP tool has
-// everything regarding carousels." The Studio's Carousel mode and Bulk › Carousels as tools, on the SAME server cores
-// (never our own HTTP), as the token's user, with the token's guard:
+// MCP tools · carousels: the Studio's Carousel mode and Bulk › Carousels as tools, on the SAME server cores (never our
+// own HTTP), as the token's user, with the token's guard:
 //   plan_carousel           a dry run: the slides in order, the count, the cost — pure, never paid
 //   generate_carousel       startCarousel (POST /api/carousel's core) with fresh ids
 //   carousel_again          the lightbox's "Make again": the same photo + character + face, a new carousel
@@ -15,12 +14,12 @@
 // the user's own picture, the character, its face picture, the active Atlas key) → ctx.guard.assertSlot() +
 // assertCanSpend(estimate) → only then the core, whose slide rows are the first write. Every row carries the guard's
 // stamp (params.via) through the cores' `extraParams`, so the daily cap sums them: atlasUsd 0.028 per slide (0 once
-// failed) + analysisUsd on slide 1 (guard.ts rowSpendUsd's fallback branch reads exactly those).
+// failed) + analysisUsd on slide 1 (guard.ts rowSpendUsd reads exactly those).
 // The estimate = slides × $0.028 (CAROUSEL_USD_PER_SLIDE, the user's Atlas key) + $0.004 per photo for the reading
 // (CAROUSEL_READ_USD, Gemini on the app's key) — what the rows will carry. The in-flight limit counts a carousel as ONE
-// job (guard.ts countInFlight, 2026-10-05: slide rows sharing params.carousel.id count once) until its last slide settles.
-// `note` (2026-10-06, docs/MCP.md "Sent + notes"): generate_carousel takes why it is made — beside the stamp in
-// extraParams, so every slide row carries it (params.note) and History's Why line shows it.
+// job (guard.ts countInFlight) until its last slide settles.
+// `note` (docs/MCP.md "Sent + notes"): generate_carousel takes why it is made — beside the stamp in extraParams, so
+// every slide row carries it (params.note) and History's Why line shows it.
 
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -86,7 +85,7 @@ export const CAROUSEL_TOOL_NAMES = [
   "cancel_carousel_batch",
 ] as const;
 
-// ── words ────────────────────────────────────────────────────────────────────────────────────────────
+// ── words ──
 /** generate_video's words for a missing key (act.ts activeKey), verbatim (src/lib/mcp/keyWords.ts). */
 export const NO_KEY_WORDS = NO_ATLAS_KEY_WORDS;
 const PHOTO_WORDS =
@@ -96,8 +95,8 @@ const PLAN_WORDS = `Not sent: ${CAROUSEL_WORDS.plan} (now takes at most ${NOW_MA
 const NO_CHARACTER = "Not sent: no character with that id in your account (list_characters has the ids).";
 const NO_CAROUSEL = "No carousel with that id in your account (list_carousels has the ids).";
 const NO_BATCH = "No carousels batch with that id in your account (create_carousel_batch answers its id).";
-/** E3 (docs/HAIRLINE_2026-10.md §5.5 (14)): a slide the content filter declined twice (the automatic resend included) —
- *  the same photo + prompt will be declined again, so it is never sent again. */
+/** a slide the content filter declined twice (the automatic resend included) — the same photo + prompt will be
+*  declined again, so it is never sent again. */
 export const KEEP_FAILING_WORDS = "this photo will keep failing";
 export const KEEP_FAILING_REFUSAL =
   `Not sent: the content filter declined this slide twice — ${KEEP_FAILING_WORDS}, so it is not sent again (nothing was spent). ` +
@@ -121,7 +120,7 @@ export const CAROUSEL_PRIMER =
   "the character's face picture is sent along only when the photo's face shows (full or partial); the reference is not sent when the " +
   "face is hidden. Slides take ≈ 1–2 min each and finish out of order.";
 
-// ── the plan (pure) ───────────────────────────────────────────────────────────────────────────────────
+// ── the plan (pure) ──
 const STY = CAROUSEL_STYLES as unknown as [CarouselStyle, ...CarouselStyle[]];
 const countField = (style: CarouselStyle) =>
   z
@@ -168,7 +167,7 @@ const mustPlan = (a: PlanArgs): CarouselPlan => {
 };
 
 /** What a plan costs for `photos` photos: the slides (the owner's key) + the reading (the app's), and the total.
- *  `slideUsd` (QP1): one slide's quote on the owner's key — absent = the list's $0.028. */
+*  `slideUsd`: one slide's quote on the owner's key — absent = the list's $0.028. */
 export function carouselEstimate(plan: CarouselPlan, photos = 1, slideUsd?: number): { key_usd: number; reading_usd: number; total_usd: number } {
   const atlas = slideUsd !== undefined && slideUsd > 0 ? r6(planSlides(plan).length * slideUsd * photos) : estCarouselUsd(plan, photos);
   const reading = estCarouselReadUsd(photos);
@@ -177,8 +176,8 @@ export function carouselEstimate(plan: CarouselPlan, photos = 1, slideUsd?: numb
 /** The guard's estimate for one carousel of `plan` (× photos). */
 export const estimateCarouselUsd = (plan: CarouselPlan, photos = 1): number => carouselEstimate(plan, photos).total_usd;
 
-/** plan_carousel's answer (pure). `quote` (QP1, 2026-10-21): one slide's quote on the owner's key (null = none: the
- *  list's $0.028, quoted: false) — facts only: quoted, the account's discount. */
+/** plan_carousel's answer (pure). `quote`: one slide's quote on the owner's key (null = none: the list's $0.028,
+*  quoted: false) — facts only: quoted, the account's discount. */
 export function planView(plan: CarouselPlan, photos = 1, quote: { usd: number; discount: number | null } | null = null): Obj {
   const slides = planSlides(plan);
   const per = quote && quote.usd > 0 ? r6(quote.usd) : CAROUSEL_USD_PER_SLIDE;
@@ -199,7 +198,7 @@ export function planView(plan: CarouselPlan, photos = 1, quote: { usd: number; d
   };
 }
 
-/** One slide's quote on the owner's ACTIVE key (QP1): the slide body's priced fields; no key / no answer → null. */
+/** One slide's quote on the owner's ACTIVE key: the slide body's priced fields; no key / no answer → null. */
 async function slideQuote(ctx: McpCtx): Promise<{ usd: number; discount: number | null } | null> {
   try {
     const [{ cachedQuote, quoteBodyOf }, { nanoEditRequestBody }] = await Promise.all([import("@/lib/models/quote"), import("@/lib/atlas")]);
@@ -215,7 +214,7 @@ async function slideQuote(ctx: McpCtx): Promise<{ usd: number; discount: number 
   }
 }
 
-// ── the slide rows → what the agent reads (pure) ─────────────────────────────────────────────────────
+// ── the slide rows → what the agent reads (pure) ──
 type SlideRow = GenRow & { batch_id?: string | null };
 export type Slide = { row: SlideRow; c: CarouselParams };
 const READING_FAILED = "Couldn't read the photo";
@@ -242,11 +241,11 @@ export function slideState(s: Slide): string {
 }
 
 /** Declined twice: the slide is declined now and was already resent once (the settle's automatic resend, or a manual
- *  retry) — E3: "this photo will keep failing", never sent again. Pure. */
+*  retry) — "this photo will keep failing", never sent again. Pure. */
 export function keepsFailing(s: Slide): boolean {
   return slideState(s) === "declined" && s.c.retried >= 1;
 }
-/** The done slides' pictures in slide order (E3: list_carousels and the batch answers carry them). Pure. */
+/** The done slides' pictures in slide order (list_carousels and the batch answers carry them). Pure. */
 export function slideUrls(slides: readonly Slide[]): { idx: number; name: string; url: string }[] {
   return slides.flatMap((s) => {
     const url = s.row.status === "completed" ? (s.row.image_urls?.[0] ?? null) : null;
@@ -400,7 +399,7 @@ export function groupCarousels(rows: readonly SlideRow[]): Slide[][] {
   return [...by.values()].map(slidesOf).sort((a, b) => (createdOf(a) < createdOf(b) ? 1 : createdOf(a) > createdOf(b) ? -1 : 0));
 }
 
-// ── a batch's photos from its items + slide rows (pure; carouselRowView's rules) ───────────────────────
+// ── a batch's photos from its items + slide rows (pure; carouselRowView's rules) ──
 export type BatchItemRow = {
   id: string;
   idx: number;
@@ -446,12 +445,12 @@ export function batchPhotoView(item: BatchItemRow, rows: readonly SlideRow[], sl
   };
 }
 
-// ── the cores, injectable (the golden runs fakes; the server passes nothing) ──────────────────────────
+// ── the cores, injectable (the golden runs fakes; the server passes nothing) ──
 export type CarouselDeps = {
   startCarousel: (
     admin: SupabaseClient,
     userId: string,
-    /** OF1: `ownerIds` = the account's owner-id set the photo is checked against (storageOwners) */
+    /** `ownerIds` = the account's owner-id set the photo is checked against (storageOwners) */
     input: { body: unknown; deadlineMs?: number; bulk?: { batchId: string; itemId: string; idx: number }; extraParams?: Obj; ownerIds?: readonly string[] },
   ) => Promise<StartCarouselResult | { ok: true; carouselId: string; generationIds: string[]; usd: number; jobs: readonly unknown[] }>;
   retryCarouselSlide: typeof retryCarouselSlide;
@@ -459,9 +458,9 @@ export type CarouselDeps = {
   submitCarouselItem: typeof submitCarouselItem;
   now: () => number;
   freshId: () => string;
-  /** E3: run_carousel_batch's work after the answer (absent = next/server after()) */
+  /** run_carousel_batch's work after the answer (absent = next/server after()) */
   background?: (work: () => Promise<unknown>) => void;
-  /** E3: the wait between two looks for a free job slot in the background run */
+  /** the wait between two looks for a free job slot in the background run */
   sleep?: (ms: number) => Promise<void>;
 };
 const DEFAULTS: CarouselDeps = {
@@ -472,9 +471,9 @@ const DEFAULTS: CarouselDeps = {
   now: () => Date.now(),
   freshId: () => randomUUID(),
 };
-/** E3: a run of more photos than this answers at once (the batch id) and sends them in the background */
+/** a run of more photos than this answers at once (the batch id) and sends them in the background */
 export const RUN_SYNC_MAX_PHOTOS = 3;
-/** E3: the background run looks for a free job slot this often (a carousel holds one until its last slide settles) */
+/** the background run looks for a free job slot this often (a carousel holds one until its last slide settles) */
 export const SLOT_WAIT_MS = 15_000;
 /** ctx.deadlineMs absent: the route's own budget (maxDuration 300 less a margin) */
 const DEFAULT_BUDGET_MS = 280_000;
@@ -484,14 +483,14 @@ export const PHOTO_RESERVE_MS = 120_000;
 export const RUN_MAX_PHOTOS = 10;
 const deadlineOf = (ctx: McpCtx, d: CarouselDeps): number => ctx.deadlineMs ?? d.now() + DEFAULT_BUDGET_MS;
 
-// ── shared reads ─────────────────────────────────────────────────────────────────────────────────────
-/** The Atlas key (the slides) and — when the photo is read — the OpenRouter key (the reading, PK1 2026-10-30). */
+// ── shared reads ──
+/** The Atlas key (the slides) and — when the photo is read — the OpenRouter key (the reading). */
 async function requireKey(ctx: McpCtx, reading = true): Promise<void> {
   if (!(await getActiveAtlasKey(ctx.admin, ctx.userId))) throw new McpRefusal(NO_KEY_WORDS);
   if (reading && !(await getActiveProviderKey(ctx.admin, ctx.userId, "openrouter"))) throw new McpRefusal(NO_OPENROUTER_KEY_WORDS);
 }
 function checkPhoto(ctx: McpCtx, url: string): void {
-  // OF1: the account's owner-id set (a photo moved into the team keeps its former account's id in its key)
+  // the account's owner-id set (a photo moved into the team keeps its former account's id in its key)
   if (ownStoragePathError(url, ownerSetOf(ctx))) throw new McpRefusal(PHOTO_WORDS);
   if (VIDEO_URL_RE.test(url)) throw new McpRefusal(`Not sent: ${CAROUSEL_WORDS.notPicture}`);
 }
@@ -569,7 +568,7 @@ async function guard(ctx: McpCtx, estUsd: number, what: string): Promise<void> {
   await ctx.guard.assertCanSpend(estUsd, what);
 }
 
-// ── one carousel: generate_carousel / carousel_again ─────────────────────────────────────────────────
+// ── one carousel: generate_carousel / carousel_again ──
 async function makeCarousel(
   ctx: McpCtx,
   d: CarouselDeps,
@@ -650,7 +649,7 @@ async function refusalOf(ctx: McpCtx, r: { status: number; error: string; genera
   return new McpRefusal(`Not made: ${r.error}${where}`);
 }
 
-// ── the tools ────────────────────────────────────────────────────────────────────────────────────────
+// ── the tools ──
 const uuid = (what: string) =>
   z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, `${what} must be a UUID`);
 const photoUrlField = z
@@ -734,7 +733,7 @@ export const CAROUSEL_SHAPES = {
 
 export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<CarouselDeps> = {}): void {
   const d: CarouselDeps = { ...DEFAULTS, ...deps };
-  /** answer() + the guard's claims closed when the call ends (phase-aw, Hairline E3 — guard.ts releasing) */
+  /** answer() + the guard's claims closed when the call ends (guard.ts releasing) */
   const paid = releasing(ctx.guard, answer);
 
   server.registerTool(
@@ -828,7 +827,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
         if (row.status === "pending" || row.status === "processing") throw new McpRefusal(`Not sent: ${RETRY_WORDS.inFlight}`);
         if (row.status === "completed") throw new McpRefusal(`Not sent: ${RETRY_WORDS.done}`);
         if (!(row.prompt ?? "").trim()) throw new McpRefusal(`Not sent: ${RETRY_WORDS.noPrompt} (carousel_again with carousel_id ${c.id}.)`);
-        // E3: declined twice → never again (before the key and the guard: nothing is spent)
+        // declined twice → never again (before the key and the guard: nothing is spent)
         if (row.status === "failed" && isDeclinedReason(row.error) && c.retried >= 1) throw new McpRefusal(KEEP_FAILING_REFUSAL);
         await requireKey(ctx, false); // a retry sends the stored reading's slide again: no reading
         // ── 2. the guard ──
@@ -1045,7 +1044,7 @@ export function registerCarousel(server: McpServer, ctx: McpCtx, deps: Partial<C
           return { submitted, skipped, failed, stopped };
         };
 
-        // E3: more than RUN_SYNC_MAX_PHOTOS → answer at once; the photos go in the background (progress: get_carousel_batch)
+        // more than RUN_SYNC_MAX_PHOTOS → answer at once; the photos go in the background (progress: get_carousel_batch)
         if (max > RUN_SYNC_MAX_PHOTOS) {
           const work = async () => {
             try {

@@ -1,31 +1,27 @@
 "use client";
 
-// Saved — the client's reads and writes (slice SV1, 2026-10-19; docs/SAVED.md). One module store for the folder tree,
-// shared by the Saved tab, the Save to… picker (Trending's lightbox and set bar, the Saved tab's) and the clip pickers:
-// a change anywhere re-reads it once and every reader sees it. The writes are the routes' (/api/saved/*); nothing here
-// spends — a save is a pointer.
-// SO1 (2026-10-28): a save may point at one of the user's own outputs (a generations row): `saveOutputsToFolder`, the
-// moves / removes take `generationIds`, the holding read asks `generations=`, the list answers `outputs`, the tree
-// counts `outputs` too.
-// LT1 (2026-11-04): the list reads a PAGE (`readSavedList`'s offset / limit — the Saved tab loads more on scroll).
+// Saved — the client's reads and writes (docs/SAVED.md). One module store for the folder tree, shared by the Saved tab,
+// the Save to… picker and the clip pickers: a change anywhere re-reads it once and every reader sees it. The writes are
+// the routes' (/api/saved/*); nothing here spends — a save is a pointer. A save may point at one of the user's own
+// outputs (`saveOutputsToFolder`, `generationIds`); the list reads a PAGE (offset / limit).
 
 import { useEffect, useState } from "react";
 import type { SavedFolderNode, SavedPageAnswer } from "@/lib/saved/model";
 import type { GenRow } from "@/lib/jobs";
 
-/** AR5: the Trash row (last in the tree): how many outputs are in Trash; ready false = phase-bk not applied yet */
+/** the Trash row (last in the tree): how many outputs are in Trash; ready false = the Trash migration is missing */
 export type TrashState = { count: number; ready: boolean };
 
 export type TreeState = {
   folders: SavedFolderNode[] | null;
   reels: number;
-  /** SO1: the distinct outputs saved across the tree (none in Trash) */
+  /** the distinct outputs saved across the tree (none in Trash) */
   outputs: number;
   folderCount: number;
   /** "Saved is being set up" (the tables are not there yet — the routes' 503 { setup: true }) */
   setup: boolean;
   error: string | null;
-  /** AR5: the Trash row — shown always (before phase-bk: count 0, ready false) */
+  /** the Trash row — shown always (count 0, ready false without the migration) */
   trash: TrashState;
 };
 
@@ -79,12 +75,12 @@ export function useSavedTree(): TreeState & { reload: () => void } {
   return { ...s, reload: () => void refreshSavedTree() };
 }
 
-// ── the reads ────────────────────────────────────────────────────────────────────────────────────────────────────────
-/** LT1 (2026-11-04): one page — `offset` / `limit` as the route cut them, `has_more`, each list's whole size (model's
- *  SavedPageAnswer; the Saved tab joins the pages with appendSavedPage) */
+// ── the reads ──
+/** one page — `offset` / `limit` as the route cut them, `has_more`, each list's whole size (model's
+*  SavedPageAnswer; the Saved tab joins the pages with appendSavedPage) */
 export type ListAnswer = SavedPageAnswer & { folder: { id: string; path: string } | null; recursive: boolean };
-/** a page of a folder's list (LT1: absent `offset` = 0, absent `limit` = the route's LIST_PAGE); the filters and the sort
- *  stay the page's own (it reads in the default order and loads the rest when a filter needs it) */
+/** a page of a folder's list (absent `offset` = 0, absent `limit` = the route's LIST_PAGE); the filters and the sort
+*  stay the page's own (it reads in the default order and loads the rest when a filter needs it) */
 export const readSavedList = (folder: string | null, recursive: boolean, page: { offset?: number; limit?: number } = {}) =>
   call<ListAnswer>(
     `/api/saved/items?${new URLSearchParams({
@@ -94,14 +90,14 @@ export const readSavedList = (folder: string | null, recursive: boolean, page: {
       ...(page.limit ? { limit: String(page.limit) } : {}),
     }).toString()}`,
   );
-/** folder id → how many of `ids` (reels) and `generationIds` (SO1: outputs) it already holds (the picker's "Already
- *  here") */
+/** folder id → how many of `ids` (reels) and `generationIds` (outputs) it already holds (the picker's "Already
+*  here") */
 export const readHolding = (ids: readonly string[], generationIds: readonly string[] = []) => {
   const q = new URLSearchParams({ ...(ids.length ? { items: ids.slice(0, 200).join(",") } : {}), ...(generationIds.length ? { generations: generationIds.slice(0, 200).join(",") } : {}) });
   return call<{ holding?: Record<string, number> }>(`/api/saved/folders?${q.toString()}`).then((b) => b.holding ?? {});
 };
 
-// ── the writes (each re-reads the tree) ──────────────────────────────────────────────────────────────────────────────
+// ── the writes (each re-reads the tree) ──
 const after = <T,>(p: Promise<T>): Promise<T> => p.then((v) => (void refreshSavedTree(), v));
 
 export const createSavedFolder = (name: string, parentId: string | null) =>
@@ -116,23 +112,23 @@ export const deleteSavedFolder = (id: string, force: boolean) =>
 export type SaveResult = { folder: { id: string; path: string }; saved: number; already: number; missing: string[] };
 export const saveToFolder = (folderId: string, ids: readonly string[], characterId: string | null) =>
   after(call<SaveResult>("/api/saved/items", { method: "POST", body: JSON.stringify({ folder_id: folderId, ids, character_id: characterId }) }));
-/** SO1: the user's own outputs (generation row ids) into a folder — the pointer carries the row's own character */
+/** the user's own outputs (generation row ids) into a folder — the pointer carries the row's own character */
 export const saveOutputsToFolder = (folderId: string, rowIds: readonly string[]) =>
   after(call<SaveResult>("/api/saved/items", { method: "POST", body: JSON.stringify({ folder_id: folderId, generation_ids: rowIds }) }));
-/** the two lists of a move / a remove (SO1: `generationIds` = outputs; a list left out when empty) */
+/** the two lists of a move / a remove (`generationIds` = outputs; a list left out when empty) */
 const targets = (ids: readonly string[], generationIds: readonly string[]) => ({ ...(ids.length || !generationIds.length ? { ids } : {}), ...(generationIds.length ? { generation_ids: generationIds } : {}) });
 export const moveSavedItems = (from: string, to: string, ids: readonly string[], generationIds: readonly string[] = []) =>
   after(call<{ moved: number; already: number; folder: { id: string; path: string } }>("/api/saved/items", { method: "PATCH", body: JSON.stringify({ from, to, ...targets(ids, generationIds) }) }));
 export const unsaveItems = (folderId: string | null, ids: readonly string[], generationIds: readonly string[] = []) =>
   after(call<{ removed: number }>("/api/saved/items", { method: "DELETE", body: JSON.stringify({ folder_id: folderId, ...targets(ids, generationIds) }) }));
 
-// ── Trash (AR5, 2026-10-24 — docs/SAVED.md "Trash (AR5)"): nothing is deleted; each re-reads the tree's count once a
-// reader has the tree (the Feed alone does not read it) ──────────────────────────────────────────────────────────────
+// ── Trash: nothing is deleted; each re-reads the tree's count once a reader has the tree (the Feed alone does not
+// read it) ──
 const afterTrash = <T,>(p: Promise<T>): Promise<T> => p.then((v) => (state.folders !== null && void refreshSavedTree(), v));
 export type TrashRowView = GenRow & { trashed_at: string | null };
-/** the owner's Trash, newest trashed first; ready false = phase-bk not applied (nothing in it) */
+/** the owner's Trash, newest trashed first; ready false = the Trash migration is missing (nothing in it) */
 export const readTrash = () => call<{ rows: TrashRowView[]; total: number; ready: boolean }>("/api/saved/trash");
-/** History's chip: the owner's trashed row ids; ready false = phase-bk not applied */
+/** History's chip: the owner's trashed row ids; ready false = the Trash migration is missing */
 export const readTrashedIds = () => call<{ ids: string[]; ready: boolean }>("/api/saved/trash?ids=1");
 /** the Feed's Move {n} to Trash → { trashed, already, missing } */
 export const moveToTrash = (ids: readonly string[]) =>

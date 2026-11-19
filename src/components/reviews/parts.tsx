@@ -1,9 +1,8 @@
 "use client";
 
-// The reviews' small parts (Hairline A1, 2026-10-12): the icons as drawn (round 7 CHANGES §4–§6: the sparkle, the
-// plug, the tick / ×, the chevrons, the hanger, the folder, the three dots), a media cell that shows a still for a clip
-// (VideoStill — no <video> at rest, INSTANT) and a picture through the thumb CDN, the id with mono runs, and the copy
-// hook ("Copied" for 1.4 s). R2 (2026-10-17): the review id chip went with the thread's cards.
+// The reviews' small parts: the icons as drawn (the sparkle, the plug, the tick / ×, the chevrons, the hanger, the
+// folder, the three dots), a media cell that shows a still for a clip (VideoStill — no <video> at rest) and a picture
+// through the thumb CDN, the id with mono runs, and the copy hook ("Copied" for 1.4 s).
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import VideoStill from "@/components/ui/VideoStill";
 import { thumbUrl } from "@/lib/thumb";
@@ -49,7 +48,7 @@ export function Media({ url, poster, alt = "", width = 400, title }: { url: stri
   return <img src={thumbUrl(poster || url, width)} alt={alt} title={title} loading="lazy" draggable={false} />;
 }
 
-/** Text with its ids in mono (CHANGES §4 Open: "the app needs to detect ids in text"). */
+/** Text with its ids in mono. */
 export function WithIds({ text }: { text: string }) {
   return (
     <>
@@ -58,7 +57,7 @@ export function WithIds({ text }: { text: string }) {
   );
 }
 
-/** Copy something; the label reads "Copied" for 1.4 s (CHANGES §4 "Review id chip"). */
+/** Copy something; the label reads "Copied" for 1.4 s. */
 export function useCopy(): [string | null, (key: string, text: string) => void] {
   const [copied, setCopied] = useState<string | null>(null);
   const t = useRef<ReturnType<typeof setTimeout> | null>(null);

@@ -1,24 +1,14 @@
-// The ONE LLM transport (2026-09-24): every vision/text call — the swap prompt writer (chatText,
-// 2026-09-29), the Wan 3.0 analysis and the carousel reading (chatJson) — goes through
-// OpenRouter's OpenAI-compatible chat endpoint. (The image pipeline's bulk captions, studio
-// "Describe → prompt" and carousel planner went on 2026-09-26; the Describe tab's describeImage
-// went with the Describe page on 2026-10-06, Daniel's decision.) It replaced two providers: xAI
-// (grok.ts, gone) and Atlas chat (Luna, gone). Model ids live in llm-models.ts; this file does not
-// care which model a caller picks. The key is the CALLER'S — the acting user's own OpenRouter key from
-// Costs › Keys (PK1, 2026-10-30 — docs/PROVIDER_KEYS.md: no app key, no app fallback; every caller resolves
-// getActiveProviderKey(…, "openrouter") and answers 428 no_openrouter_key without one). It rides in ChatArgs.key,
-// goes out only as the Authorization header (never in the body: chatBody is unchanged, the RAW request bytes too),
-// is never logged, and never reaches the browser.
+// The ONE LLM transport: every vision/text call — the swap prompt writer (chatText), the Wan 3.0 analysis and the
+// carousel reading (chatJson), the workflows' llm node — goes through OpenRouter's OpenAI-compatible chat endpoint.
+// Model ids live in llm-models.ts; this file does not care which model a caller picks. The key is the CALLER'S — the
+// acting user's own OpenRouter key (docs/PROVIDER_KEYS.md: no app key, no app fallback; every caller resolves
+// getActiveProviderKey(…, "openrouter") and answers 428 no_openrouter_key without one). It rides in ChatArgs.key, goes
+// out only as the Authorization header (never in the body), is never logged, and never reaches the browser.
 //
-// What carried over from grok.ts, because it was earned: every failure is typed — imageDl (the
-// provider could not fetch a media URL we passed), transient (429 / 5xx / network / empty: worth
-// one retry) and refused — and the first attempt is capped at 110 s to fit the routes'
-// maxDuration=120. The retry is each caller's. The inline-image recovery (fetch the image
-// ourselves, resend it as a data URL, one delayed retry under a 45 s budget) served only the
-// Describe tab and went with it (2026-10-06).
-// New here: real cost per call (OpenRouter returns usage.cost when asked) and a
-// refusal guard — Gemini declines suggestive images more readily than Grok did,
-// and a refusal must never be stored as a caption.
+// Every failure is typed — imageDl (the provider could not fetch a media URL we passed), transient (429 / 5xx / network
+// / empty: worth one retry) and refused — and the first attempt is capped at 110 s to fit the routes' maxDuration=120.
+// The retry is each caller's. Real cost per call comes from usage.cost; a refusal guard keeps a refusal from ever being
+// stored as a caption.
 
 import { BRAND } from "@/lib/brand";
 
@@ -29,8 +19,8 @@ export type ContentPart =
   | { type: "text"; text: string }
   | { type: "image_url"; image_url: { url: string; detail?: "high" | "low" | "auto" } }
   | { type: "video_url"; video_url: { url: string } }
-  /** a sound file, inline (OpenAI-compatible `input_audio`: the bytes as base64 — no data: prefix — and the format);
-   *  the workflows' llm node sends it to a model that hears audio (2026-10-08, slice AD) */
+  /** a sound file, inline (OpenAI-compatible `input_audio`: the bytes as base64 — no data: prefix — and the format); the
+   *  workflows' llm node sends it to a model that hears audio */
   | { type: "input_audio"; input_audio: { data: string; format: "wav" | "mp3" } };
 
 export type ChatMessage = {
@@ -41,7 +31,7 @@ export type ChatMessage = {
 export type JsonSchemaFormat = { name: string; schema: Record<string, unknown> };
 
 export type ChatArgs = {
-  /** the acting user's own OpenRouter key (PK1) — the Authorization header only, never in the body */
+  /** the acting user's own OpenRouter key — the Authorization header only, never in the body */
   key: string;
   model: string;
   messages: ChatMessage[];
@@ -116,9 +106,8 @@ function extractText(content: unknown): string {
 export const NO_OPENROUTER_KEY = "no_openrouter_key";
 
 /** The request body one chat completion sends, built from its args — exactly what goes on the wire (the key and the
- *  timeout are not in it). Exported (2026-10-07, the workflows' RAW llm node — Daniel: "we have to see every call exactly
- *  how it is") so a caller can store the literal request beside the answer; chat() builds its body here, so the two
- *  can never differ. Pure. */
+ *  timeout are not in it). Exported so a caller can store the literal request beside the answer; chat() builds its
+ *  body here, so the two can never differ. Pure. */
 export function chatBody(args: ChatArgs): Record<string, unknown> {
   const body: Record<string, unknown> = {
     model: args.model,
@@ -219,13 +208,10 @@ async function chat(args: ChatArgs): Promise<ChatResult> {
   return { ok: true, content, finishReason, usage };
 }
 
-/** One plain-text chat completion for a caller that builds its own messages and owns its retry
- *  policy (the swap prompt writer, src/lib/swapPrompt.ts): no inline fallback, no retry here.
- *  Content with a missing usage block or an odd finish_reason (the swap golden run's reply came
- *  back "finish=error, 0 tokens" with its full text) is still a success; only no text, a
- *  content_filter / refusal, or an error envelope fails. `responseFormat` may be given (2026-10-07, the workflows' RAW
- *  llm node: it keeps the answer's raw text and parses it itself) — chat() sends it as chatJson does; the text comes
- *  back unparsed. */
+/** One plain-text chat completion for a caller that builds its own messages and owns its retry policy (swapPrompt.ts):
+ *  no retry here. Content with a missing usage block or an odd finish_reason (a reply can come back "finish=error, 0
+ *  tokens" with its full text) is still a success; only no text, a content_filter / refusal, or an error envelope
+ *  fails. `responseFormat` may be given — chat() sends it as chatJson does; the text comes back unparsed. */
 export function chatText(args: ChatArgs): Promise<ChatOk | ChatErr> {
   return chat(args);
 }
@@ -251,10 +237,10 @@ export async function chatJson<T>(
   }
 }
 
-// ── a user's key (PK1, 2026-10-30 — docs/PROVIDER_KEYS.md) ──
-// GET /api/v1/key answers about the key it is called with — free, no model call: { data: { label, limit, limit_remaining,
-// usage, is_free_tier, … } } (USD; limit / limit_remaining null = the key has no cap). The save-time check of a key
-// (providerKeyStore.addProviderKey) and, from PK1 C, its row in Costs › Keys. The key is never logged or echoed.
+// ── a user's key (docs/PROVIDER_KEYS.md) ──
+// GET /api/v1/key answers about the key it is called with — free, no model call: { data: { label, limit,
+// limit_remaining, usage, is_free_tier, … } } (USD; limit / limit_remaining null = no cap). The save-time check of a key
+// and its row in Costs › Keys. The key is never logged or echoed.
 
 const KEY_INFO_ENDPOINT = "https://openrouter.ai/api/v1/key";
 

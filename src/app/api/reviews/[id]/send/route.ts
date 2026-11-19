@@ -1,5 +1,5 @@
 // POST /api/reviews/[id]/send — Send on a Sources / Results / Compare / Custom review: status marked, locked (the agent's
-// get_review reads the picks) → { review, names } (Hairline A1; docs/REVIEWS.md).
+// get_review reads the picks) → { review, names } (docs/REVIEWS.md).
 import type { NextRequest } from "next/server";
 import { sendReview } from "@/lib/reviews/store";
 import { json, paramId, viewOf, withUser } from "../../_lib";

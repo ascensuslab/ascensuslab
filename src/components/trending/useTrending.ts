@@ -1,41 +1,35 @@
 "use client";
 
-// Trending (2026-09-30, opus5-changes/2026-09-30-trending/PLAN.md §5) — the page's data: the feed's
-// pages for the current filters (the URL's), Load more by next_cursor, and the live merge.
+// Trending — the page's data: the feed's pages for the current filters (the URL's), Load more by next_cursor, and the
+// live merge.
 //   · the filters drive the QUERY (like History): a filter change replaces the list; Load more appends
 //     the next page (never one big fetch — 1 000 items = 20 clicks of 50, deduped by id);
 //   · the poll (window focus, tab visible again, every 3 min; ≥ 20 s apart) asks the same filters with
 //     status=all and `since` = the newest updated_at loaded, and merges by id: a known item is replaced
 //     in place (a done one dims — nothing jumps), a new one is added when it matches the status filter;
 //     more than a page of changes → a plain reload. An item marked done in another tab arrives this way.
-//   · RT1 (2026-10-31, docs/TRENDING.md "Live (RT1)"): the Trending feed (never a profile's library) also listens on
-//     the public Realtime Broadcast topic `trending:live` (liveTopic.ts) — the webhook rings it when a trend arrives or
-//     an item is deleted, the daily walk when it stored a new trend — and runs the same merge at once (the 20 s gap
-//     waived) after a trailing debounce of 1.5 s (a burst of rings → one merge; a steady stream still merges every 6 s),
-//     never beside a merge, a reload or a Load more already in flight (it waits for it and asks again). One channel per
-//     page (TrendingPage mounts this hook once). The timers above stay as the fallback: a tab whose socket died catches
-//     up on focus or within 3 min.
+//   · live (docs/TRENDING.md "Live"): the Trending feed (never a profile's library) also listens on the public Realtime
+//     Broadcast topic `trending:live` (liveTopic.ts) — the webhook rings it when a trend arrives or an item is deleted,
+//     the daily walk when it stored a new trend — and runs the same merge at once (the 20 s gap waived) after a trailing
+//     debounce of 1.5 s (a burst of rings → one merge; a steady stream still merges every 6 s), never beside a merge, a
+//     reload or a Load more already in flight (it waits for it and asks again). One channel per page (TrendingPage mounts
+//     this hook once). The timers above stay as the fallback: a tab whose socket died catches up on focus or within 3 min.
 //   · a failed fetch keeps what is shown (the same filters' last page) and says why, with Retry.
-//   · READ ONLY since slice U6 (2026-10-12, D9 — Trending is display only; Fable: the agent marks and retires over the
-//     MCP): the page's writes (Mark done / todo, Retire, Done by, the Send marks — setStatus, setStatusMany, markSent,
-//     setModelsDone, setModelsDoneMany, the browser's "rs.trending.marks", drop) are removed with their last caller.
-//     The PATCH route /api/trending/[id] stays (not this folder) with no UI caller.
-// Profiles (2026-09-30): the hook reads a FeedSource — the Trending query, or one followed profile's reels
-// (GET /api/trending/profiles/[handle]/reels): same list, Load more; no poll there.
-// Profile posts (2026-10-02): a profile's FeedSource names its library — "reels" (the default) or "posts"
-// (GET /api/trending/profiles/[handle]/posts — carousels); it is part of the list's key, so the two never mix.
-// Profile status (2026-10-02, Daniel): a library has the Todo / Done / All seg too (src.status, default todo).
-// Adam's /reels and /posts IGNORE `status` (probed: status=done answers the same todo items), so the split is
-// here, over the loaded pages, with Trending's All-models semantics (the agency's status);
-// it is NOT in the key — switching it re-filters what is loaded, no refetch. Load more then keeps reading pages
+//   · READ ONLY: the page writes nothing (the agent marks and retires over the MCP); PATCH /api/trending/[id] has no UI
+//     caller.
+// The hook reads a FeedSource — the Trending query, or one followed profile's library: "reels" (the default) or "posts"
+// (GET /api/trending/profiles/[handle]/reels | posts); the library is part of the list's key, so the two never mix; no
+// poll there. A library has the Todo / Done / All seg too (src.status, default todo). The agency's /reels and /posts
+// IGNORE `status`, so the split is here, over the loaded pages, with Trending's All-models semantics (the agency's
+// status); it is NOT in the key — switching it re-filters what is loaded, no refetch. Load more then keeps reading pages
 // (50, then up to SCAN_PAGES − 1 more of 100, per click) until it found a page's worth (50) of matches or the cursor ends.
-// Done by (2026-09-30, Adam's model selector): with a model X chosen (the Model chip, `model=X`) the list is
-// X's assignments, fetched WHOLE (status=all upstream) and split here — Todo = not done for X, Done = done
-// for X (in models_done, or retired). With All models, Todo / Done is the agency's `status` as before.
-// The source rule (Adam, 2026-10-03), client side too (the routes already apply it): the Trending list drops any
-// `source: "profile"` item, a library any item the agency calls a trend (shape.inTrendingTab / inLibrary) — FIRST,
-// before anything else. The same id may sit in Trending AND a library (live: a profile reel submitted on Telegram keeps
-// its "profile:…" id) — separate lists, separate keys.
+// Done by: with a model X chosen (`model=X`) the list is X's assignments, fetched WHOLE (status=all upstream) and split
+// here — Todo = not done for X, Done = done for X (in models_done, or retired). With All models, Todo / Done is the
+// agency's `status`.
+// The source rule, client side too (the routes already apply it): the Trending list drops any `source: "profile"` item,
+// a library any item the agency calls a trend (shape.inTrendingTab / inLibrary) — FIRST, before anything else. The same
+// id may sit in Trending AND a library (a profile reel submitted on Telegram keeps its "profile:…" id) — separate lists,
+// separate keys.
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -85,7 +79,7 @@ const SCAN_PAGES = 8;
 
 const POLL_MS = 3 * 60_000;
 const POLL_GAP_MS = 20_000;
-/** RT1: a ring merges this long after the LAST ring of a burst … */
+/** a ring merges this long after the LAST ring of a burst … */
 const RING_DEBOUNCE_MS = 1_500;
 /** … and never later than this after the burst's FIRST ring */
 const RING_MAX_WAIT_MS = 6_000;
@@ -141,7 +135,7 @@ export function useTrending(src: FeedSource) {
   /** bumps on every reload: an older answer (a slow page, a poll) is dropped */
   const gen = useRef(0);
   const lastFetch = useRef(0);
-  /** a live merge in flight — never two at once (RT1) */
+  /** a live merge in flight — never two at once */
   const polling = useRef(false);
 
   const reload = useCallback(async (k: string) => {
@@ -199,9 +193,9 @@ export function useTrending(src: FeedSource) {
     }
   }, [busy, data, key, scan, want]);
 
-  // the live merge (see the header) — an effect event, so the timers always see the current list. `rung` (RT1): a ring
-  // asked for it, the 20 s gap is waived. → false only when something already in flight made it stand down (the ring
-  // then asks again); true when it merged, reloaded or had nothing to do.
+  // the live merge (see the header) — an effect event, so the timers always see the current list. `rung`: a ring asked
+  // for it, the 20 s gap is waived. → false only when something already in flight made it stand down (the ring then asks
+  // again); true when it merged, reloaded or had nothing to do.
   const poll = useEffectEvent(async (rung = false): Promise<boolean> => {
     if (src.kind !== "trending") return true; // a profile's library: no poll, a plain Load more
     if (busy || polling.current) return false;
@@ -255,7 +249,7 @@ export function useTrending(src: FeedSource) {
     };
   }, []);
 
-  // RT1 (see the header): the doorbell — the Trending feed only (a library, or nothing listed, never subscribes)
+  // the doorbell (see the header) — the Trending feed only (a library, or nothing listed, never subscribes)
   const live = src.kind === "trending";
   useEffect(() => {
     if (!live) return;
@@ -346,9 +340,9 @@ export function useTrendingMeta() {
   return { meta, error, retry: () => setTick((t) => t + 1) };
 }
 
-/** A kind's size for the Type control's counts (round 9, CHANGES §1: `Reels · 22` ∣ `Carousels · 3`) — the page loads one
- *  kind at a time, so the other one's count is ONE read of the same route (status=all, limit 1) and its `total`;
- *  again when the window regains focus. null until it answered (the segment then shows no count — never a guess). */
+/** A kind's size for the Type control's counts (`Reels · 22` ∣ `Carousels · 3`) — the page loads one kind at a time,
+*  so the other one's count is ONE read of the same route (status=all, limit 1) and its `total`; again when the window
+*  regains focus. null until it answered (the segment then shows no count — never a guess). */
 export function useKindTotal(type: "reel" | "carousel" | null): number | null {
   const [got, setGot] = useState<{ type: string; total: number } | null>(null);
   const [tick, setTick] = useState(0);

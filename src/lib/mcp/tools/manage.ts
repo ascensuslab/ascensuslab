@@ -1,8 +1,6 @@
-// MCP tools · manage (2026-10-03, opus5-changes/2026-10-03-mcp-manage) — the agent EDITS the owner's library:
-// the wardrobe (wardrobe_update, wardrobe_rename_folder, wardrobe_move, wardrobe_delete) and the characters
-// (character_create, character_update, character_delete, character_asset_add, character_asset_update,
-// character_asset_delete). Daniel: "we need to be able to edit all of these, and in characters make sure we can
-// edit everything."
+// MCP tools · manage — the agent EDITS the owner's library: the wardrobe (wardrobe_update, wardrobe_rename_folder,
+// wardrobe_move, wardrobe_delete) and the characters (character_create, character_update, character_delete,
+// character_asset_add, character_asset_update, character_asset_delete).
 //
 // Every tool runs the SAME cores as the session routes (never our own HTTP), on the service-role client scoped to
 // ctx.userId: wardrobeServer.ts (updateWardrobeItem / renameWardrobeFolder / deleteWardrobeItem — /api/wardrobe's
@@ -11,35 +9,32 @@
 // /api/characters/assets). Two rules differ from the routes, on purpose:
 //   • URLs: the routes take a picture only from the character's own folder (the browser uploads it there first);
 //     here any of the user's OWN pictures on our storage is taken (isUserFile — the server's own-file rule, as
-//     save_to_wardrobe since 2026-10-02): a generated image, a wardrobe picture, a presign_upload into refs.
+//     save_to_wardrobe): a generated image, a wardrobe picture, a presign_upload into refs.
 //   • Deletes: `confirm: true` is required (only after the owner asked in the chat), and a paused token refuses
 //     them (the guard's budget().paused; nothing is spent, so no cap applies). Like the routes, a delete removes
 //     the ROW only: every R2 file stays.
 // Answers = the resulting rows in the shapes list_characters / list_wardrobe use (characterView; the wardrobe view
 // below mirrors read.ts's), so the agent can confirm what changed.
 //
-// LABELS (2026-10-03, docs/MCP.md "Wardrobe labels"): wardrobe_label / wardrobe_label_many write an item's
-// `labels` (the agent's structured description) and `tags` (flat, lowercase) through wardrobeServer's
-// readWardrobeLabels (pure check + merge) and writeWardrobeLabels. Daniel: tags live in ONE place in the app — the
-// finder's search box matches them; nothing else in the UI shows them. LABEL_SHAPE_WORDS / LABELS_INPUT /
-// TAGS_INPUT are shared with save_to_wardrobe (act.ts).
+// LABELS (docs/MCP.md "Wardrobe labels"): wardrobe_label / wardrobe_label_many write an item's `labels` (the agent's
+// structured description) and `tags` (flat, lowercase) through wardrobeServer's readWardrobeLabels (pure check + merge)
+// and writeWardrobeLabels. Tags live in ONE place in the app — the finder's search box matches them; nothing else in the
+// UI shows them. LABEL_SHAPE_WORDS / LABELS_INPUT / TAGS_INPUT are shared with save_to_wardrobe (act.ts).
 //
-// REFERENCES PER USE (E2, 2026-10-12, phase-ar): character_asset_add / character_asset_update take `for_use` (any ·
-// video · image · a model id — checked against the catalog with knownForUse: an id or a family such as
-// alibaba/wan-3.0-prime, or a GPU worker id) and `label` (a short name, ≤ 80); assetView shows both. The rule a job
-// follows (pickAsset, src/lib/characters.ts) is stated in FOR_USE_RULE, the one sentence every tool that mentions it uses.
+// REFERENCES PER USE: character_asset_add / character_asset_update take `for_use` (any · video · image · a model id —
+// checked against the catalog with knownForUse: an id or a family such as alibaba/wan-3.0-prime, or a GPU worker id)
+// and `label` (a short name, ≤ 80); assetView shows both. The rule a job follows (pickAsset, src/lib/characters.ts) is
+// stated in FOR_USE_RULE, the one sentence every tool that mentions it uses.
 //
-// WHO DID IT (WD1, 2026-11-06 — docs/TEAM.md "Who did it"): character_asset_add stamps character_assets.added_by and
-// character_create characters.created_by with the token's person (team.ts actorOf(ctx) — null before phase-by: nothing
-// written), as the session routes do. The edits (wardrobe_update / _move / _rename_folder, character_update, character_asset_
-// update) write no actor: a change is not an add. (save_to_wardrobe — the wardrobe's add — lives in act.ts.)
+// WHO DID IT (docs/TEAM.md "Who did it"): character_asset_add stamps character_assets.added_by and character_create
+// characters.created_by with the token's person (team.ts actorOf(ctx)), as the session routes do. The edits write no
+// actor: a change is not an add. (save_to_wardrobe — the wardrobe's add — lives in act.ts.)
 //
-// SLOTS (SL1, 2026-11-11, phase-cf — src/lib/characterSlots.ts; docs/CHARACTERS_BULK_WAN.md "Slots (SL1)"): character_asset_add
-// takes `slot` (1–18; role then follows the slot and may be left out), `replace` and `nobg_url`; character_asset_update takes
-// `slot` (Put in a slot — a filled one swaps — or null = Move to Extras) and `nobg_url`; assetView shows `slot` + `nobg_url`. The
-// same cores as the route (charactersServer addCharacterAsset / updateCharacterAsset); a copy must sit in HER folder (the
-// route's rule — characterFolderUrlError over the owner-id set), unlike `url`, and the core reads its file: a PNG
-// (copyPictureError — as the url's pre-flight reads the picture).
+// SLOTS (src/lib/characterSlots.ts; docs/CHARACTERS_BULK_WAN.md "Slots"): character_asset_add takes `slot` (1–18; role
+// then follows the slot and may be left out), `replace` and `nobg_url`; character_asset_update takes `slot` (Put in a
+// slot — a filled one swaps — or null = Move to Extras) and `nobg_url`; assetView shows `slot` + `nobg_url`. The same
+// cores as the route; a copy must sit in HER folder (the route's rule — characterFolderUrlError over the owner-id set),
+// unlike `url`, and the core reads its file: a PNG (copyPictureError — as the url's pre-flight reads the picture).
 
 import { LABEL_SHAPE_WORDS } from "@/lib/wardrobeDescribe";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -91,7 +86,7 @@ import {
 
 type Obj = Record<string, unknown>;
 
-// ── views (the read tools' shapes) ───────────────────────────────────────────────────────────────────
+// ── views (the read tools' shapes) ──
 /** list_wardrobe's item shape (read.ts keeps its own copy unexported). */
 export const wardrobeView = (i: WardrobeItem): Obj => ({
   id: i.id,
@@ -118,13 +113,13 @@ export const assetView = (a: CharacterAsset): Obj => ({
   sort: a.sort,
   for_use: forUseOf(a),
   label: a.label ?? null,
-  slot: slotOfAsset(a), // SL1: 1–18, null = in no slot
-  nobg_url: a.nobg_url ?? null, // SL1: its no-background copy, null = none yet
+  slot: slotOfAsset(a), // 1–18, null = in no slot
+  nobg_url: a.nobg_url ?? null, // its no-background copy, null = none yet
   width: a.width,
   height: a.height,
 });
 
-// ── words ────────────────────────────────────────────────────────────────────────────────────────────
+// ── words ──
 export const PAUSED_DELETE =
   "The agent is switched off (Settings › Claude connector › Safety) — nothing was deleted. The owner switches it on again there.";
 export const CONFIRM_WORDS =
@@ -135,7 +130,7 @@ const PICTURE_RE = /\.(jpe?g|png|webp|avif|gif|heic)$/i;
 const FILES_STAY = "The file stays on storage (old jobs may point at it); only the library entry is gone.";
 
 /** One of the user's own PICTURES on our storage (the server's own-file rule + a picture extension), else words. `owner`
- *  = the account's id or its owner-id set (OF1 — storageOwners.ownerSetOf(ctx)). */
+*  = the account's id or its owner-id set (storageOwners.ownerSetOf(ctx)). */
 function ownPictureError(url: unknown, owner: string | readonly string[], what: string): string | null {
   if (typeof url !== "string" || url.length > 2000 || !isUserFile(url.trim(), owner)) {
     return `${what} must be one of your own pictures on our storage (${BRAND.storageUrl}/…: a url from list_wardrobe, list_characters, a generate_image output, or presign_upload's public_url).`;
@@ -167,7 +162,7 @@ async function characterOrRefuse(ctx: McpCtx, id: string): Promise<Obj> {
   return characterView(c);
 }
 
-// ── inputs ───────────────────────────────────────────────────────────────────────────────────────────
+// ── inputs ──
 const uuid = (what: string) =>
   z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, `${what} must be a UUID`);
 const confirm = z
@@ -186,8 +181,7 @@ const settings = z
 const NAME = z.string().max(80);
 
 // ── labels (shared with act.ts's save_to_wardrobe) ──
-/** The label shape, verbatim from Daniel's labelling run — the agent reads it in every labels description. */
-// (moved to src/lib/wardrobeDescribe.ts 2026-10-14, beside the line derived from the labels; re-exported here)
+/** The label shape the agent reads in every labels description (lives in src/lib/wardrobeDescribe.ts). */
 export { LABEL_SHAPE_WORDS };
 export const LABELS_INPUT = z
   .record(z.string(), z.unknown())
@@ -212,7 +206,7 @@ const LABEL_MODE = z
   );
 const TEXT = z.string().max(10_000);
 
-// E2 (phase-ar): what a picture is for, and its short name
+// what a picture is for, and its short name
 const FOR_USE_INPUT = z
   .string()
   .max(200)
@@ -228,7 +222,7 @@ const LABEL_INPUT = z
   .nullable()
   .optional()
   .describe(`A short name you or the owner give it, e.g. "28 Sep sheet" (one line, ≤ ${ASSET_LABEL_MAX}); null or "" clears it.`);
-// SL1 (phase-cf): her reference slots and a picture's no-background copy
+// her reference slots and a picture's no-background copy
 const SLOT_INPUT = z.number().int().min(1).max(SLOT_COUNT);
 const NOBG_INPUT = z
   .string()
@@ -376,11 +370,11 @@ export const MANAGE_SHAPES = {
   },
 } as const;
 
-/** E2: the picker rule in one sentence (the tools' descriptions; docs/MCP.md) */
+/** the picker rule in one sentence (the tools' descriptions; docs/MCP.md) */
 export const FOR_USE_RULE =
   "For each role a job uses the picture whose for_use is the consuming model (an id or its family, e.g. alibaba/wan-3.0-prime), " +
   "else the one tagged with the model's kind (video / image), else the ★ default — a ref_assets pick always wins.";
-/** E2: read for_use / label (a model tag must be a catalog id or family, or a GPU worker) → the core's fields, or a refusal */
+/** read for_use / label (a model tag must be a catalog id or family, or a GPU worker) → the core's fields, or a refusal */
 function assetUse(args: { for_use?: string | null; label?: string | null }): { forUse?: string; label?: string | null } {
   const got = readAssetUse(args, knownForUse);
   if ("error" in got) throw new McpRefusal(got.error);
@@ -389,7 +383,7 @@ function assetUse(args: { for_use?: string | null; label?: string | null }): { f
 
 const DELETE_WORDS = "Only after the owner asked for this deletion in the chat (confirm: true). Free; refused while the agent is switched off.";
 
-// ── registration ─────────────────────────────────────────────────────────────────────────────────────
+// ── registration ──
 export function registerManage(server: McpServer, ctx: McpCtx): void {
   // ── wardrobe ──
   server.registerTool(
@@ -410,7 +404,7 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
         if (folder.folder === undefined && name.name === undefined && args.sort === undefined) {
           throw new McpRefusal("Nothing to change: give name, folder or sort.");
         }
-        // E3 (phase-ap): the folder under the item's kind's top folder ("gym" → "outfits/gym"); a new one is the agent's
+        // the folder under the item's kind's top folder ("gym" → "outfits/gym"); a new one is the agent's
         let path = folder.folder;
         if (path !== undefined) {
           const had = await getWardrobeItemForUser(ctx.admin, ctx.userId, args.id.toLowerCase());
@@ -442,7 +436,7 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
       answer("wardrobe_rename_folder", async () => {
         const raw = readRenameFolder({ kind: args.kind, from: args.from, to: args.to });
         if ("error" in raw) throw new McpRefusal(`Not renamed: ${raw.error}`);
-        // E3 (phase-ap): both under the kind's top folder; the three top folders keep their names
+        // both under the kind's top folder; the three top folders keep their names
         const tops = Object.values(LIBRARY_TOP) as string[];
         const [from, to] = [libraryPath(raw.kind, raw.from), libraryPath(raw.kind, raw.to)];
         if (tops.includes(from) || tops.includes(to)) {
@@ -482,7 +476,7 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
         const folder = readWardrobeFolder(args.folder);
         if (!folder.ok) throw new McpRefusal(`Nothing moved: ${WARDROBE_FOLDER_ERROR}`);
         const items = await ownWardrobeItems(ctx, args.ids, "moved");
-        // E3 (phase-ap): each item into the folder under ITS kind's top folder ("gym" → "outfits/gym" / "props/gym");
+        // each item into the folder under ITS kind's top folder ("gym" → "outfits/gym" / "props/gym");
         // a folder that did not exist is made first, marked as the agent's
         const pathOf = (it: WardrobeItem) => libraryPath(it.kind, folder.folder ?? "");
         const made: string[] = [];
@@ -546,7 +540,7 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
       answer("character_create", async () => {
         const fields = readCharacterFields({ ...args }, true);
         if ("error" in fields) throw new McpRefusal(`Not created: ${fields.error}`);
-        // WD1: created_by = the token's person (team.ts actorOf — null before phase-by: not written), as the route's
+        // created_by = the token's person (team.ts actorOf), as the route's
         return { character: characterView(await createCharacter(ctx.admin, ctx.userId, fields, actorOf(ctx))) };
       }),
   );
@@ -635,7 +629,7 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
     async (args) =>
       answer("character_asset_add", async () => {
         const characterId = args.character_id.toLowerCase();
-        // SL1: a slot sets the kind (role may be left out)
+        // a slot sets the kind (role may be left out)
         const slot = args.slot ?? null;
         const role = args.role ?? (slot !== null ? slotRole(slot) : undefined);
         if (!role) throw new McpRefusal(`Not added: give role (face, body, expressions or extra) or slot (1–${SLOT_COUNT}).`);
@@ -643,7 +637,7 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
         const url = args.url.trim();
         const own = ownPictureError(url, ownerSetOf(ctx), "url");
         if (own) throw new McpRefusal(`Not added: ${own}`);
-        // E3 pre-flight: JPEG / PNG / WebP, ≥ 240 × 240 px, read from the file (never converted or upscaled)
+        // pre-flight: JPEG / PNG / WebP, ≥ 240 × 240 px, read from the file (never converted or upscaled)
         const pic = await checkLibraryPicture(url);
         if (!pic.ok) throw new McpRefusal(`Not added: ${pic.error}`);
         const out = await addCharacterAsset(
@@ -658,16 +652,16 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
             height: pic.height,
             makeDefault: args.make_default === true,
             ...use,
-            addedBy: actorOf(ctx), // WD1 (phase-cd): who added it = the token's person (null before phase-by: not written)
+            addedBy: actorOf(ctx), // who added it = the token's person
             ...(slot !== null ? { slot } : {}),
             ...(args.replace === true ? { replace: true } : {}),
             ...(typeof args.nobg_url === "string" ? { nobgUrl: args.nobg_url.trim() } : {}),
           },
           (url) => ownPictureError(url, ownerSetOf(ctx), "url"),
-          characterFolderUrlError(ownerSetOf(ctx), characterId), // SL1: the copy sits in HER folder (the route's rule)
+          characterFolderUrlError(ownerSetOf(ctx), characterId), // the copy sits in HER folder (the route's rule)
         );
         if (!out.ok) throw new McpRefusal(out.status === 404 ? NO_CHARACTER : `Not added: ${out.error}`);
-        // SL1: where a slot add landed, in words
+        // where a slot add landed, in words
         const note = slot !== null && out.placed === "extras"
           ? `${slotTitle(slot)} was filled, so the picture went to her extras as "${out.asset.label ?? ""}"${args.replace ? "" : " (replace: true takes the slot)"}.`
           : null;
@@ -707,10 +701,10 @@ export function registerManage(server: McpServer, ctx: McpCtx): void {
               ...(args.is_default === true ? { isDefault: true as const } : {}),
               ...(args.sort !== undefined ? { sort: args.sort } : {}),
               ...use,
-              ...(args.slot !== undefined ? { slot: args.slot } : {}), // SL1: Put in a slot / Move to Extras (null)
+              ...(args.slot !== undefined ? { slot: args.slot } : {}), // Put in a slot / Move to Extras (null)
               ...(args.nobg_url !== undefined ? { nobgUrl: args.nobg_url === null ? null : args.nobg_url.trim() } : {}),
             }, (cid) => characterFolderUrlError(ownerSetOf(ctx), cid)).catch((e: unknown) => {
-              // EX1: an extra's ★ / its label cleared · SL1: a slot's ★ / use / name, a move with more, before phase-cf —
+              // an extra's ★ / its label cleared, a slot's ★ / use / name, a move with more, the slot column missing —
               // refused in the core's words
               if (e instanceof AssetRefusal) throw new McpRefusal(`Not changed: ${e.message}`);
               throw e;

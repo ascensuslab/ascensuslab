@@ -1,18 +1,17 @@
 "use client";
 
-// The Playground's LLM page /playground/llm/<id> (PV1, 2026-10-30 — Daniel: "do the same thing with OpenRouter … it needs
-// to show if it's from OpenRouter or from Atlas … everything needs to be reproducible with workflows"; docs/MODELS.md
-// "Providers (PV1)"). One chat model run directly, the model page's frame (ModelPage.tsx — the same classes, the same
-// InputsPanel): the inputs on the left — the llm node's OWN ports for this model (llmPageView.llmPageFields over GET
-// /api/workflows?nodes=1&model=<id>: pictures only when it reads them, a clip when it watches video, a sound when it hears
-// audio, the response format when it answers to a JSON schema) —, the answer on the right (TextStage: the text as it
-// came, pre-wrap; the parsed JSON in mono; Copy; the facts line "finish stop · 1210 → 14 tokens · $0.0042"; Open in
-// History), the runs at the bottom (text tiles), the crumb "Models › Google › Gemini 3.8 Flash › google/gemini-3.8-flash ·
-// OpenRouter" with the ★.
-// Run = a ONE-STEP WORKFLOW run: POST /api/workflows/run-definition with llmDefinition(entry, fields), the form's inputs,
-// the card's id as the run's id and the stamp { model, provider: "openrouter" } — History shows the run and its step's
-// request / answer; usePlaygroundRuns reads this model's runs back. 428 → the OpenRouter key dialog. "Use in a workflow"
-// opens the same one-step definition in the editor (/workflows/new?llm=<id>). ⌘ / Ctrl + Enter runs.
+// The Playground's LLM page /playground/llm/<id> (docs/MODELS.md "Providers"). One chat model run directly, the model
+// page's frame (ModelPage.tsx — the same classes, the same InputsPanel): the inputs on the left — the llm node's OWN ports
+// for this model (llmPageView.llmPageFields over GET /api/workflows?nodes=1&model=<id>: pictures only when it reads them,
+// a clip when it watches video, a sound when it hears audio, the response format when it answers to a JSON schema) —, the
+// answer on the right (TextStage: the text as it came, pre-wrap; the parsed JSON in mono; Copy; the facts line "finish
+// stop · 1210 → 14 tokens · $0.0042"; Open in History), the runs at the bottom (text tiles), the crumb "Models › Google ›
+// Gemini 3.8 Flash › google/gemini-3.8-flash · OpenRouter" with the ★.
+// Run = a ONE-STEP WORKFLOW run (so it is reproducible in a workflow): POST /api/workflows/run-definition with
+// llmDefinition(entry, fields), the form's inputs, the card's id as the run's id and the stamp { model, provider:
+// "openrouter" } — History shows the run and its step's request / answer; usePlaygroundRuns reads this model's runs back.
+// 428 → the OpenRouter key dialog. "Use in a workflow" opens the same one-step definition in the editor
+// (/workflows/new?llm=<id>). ⌘ / Ctrl + Enter runs.
 // /playground/llm/<id>?run=<run id> (History's Reuse) fills the form from that run and selects it.
 // This component imports only pure view modules (never src/lib/workflows/nodes/llm.ts — ffmpeg / sharp).
 

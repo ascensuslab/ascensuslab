@@ -1,16 +1,13 @@
-// Wan 3.0 — SERVER ONLY media prep (docs/WAN30_PORT.md "Slice B"): the pictures and the clip as
-// Gemini gets them (analyze.py's _parts: pictures shrunk to 1024 px JPEG, a clip over 8 MB
-// re-encoded to 720p), the clip's length and size (ffmpeg's own report), and the fetches of the
-// user's files for /api/video.
+// Wan 3.0 — SERVER ONLY media prep: the pictures and the clip as Gemini gets them (analyze.py's _parts: pictures shrunk
+// to 1024 px JPEG, a clip over 8 MB re-encoded to 720p), the clip's length and size (ffmpeg's own report), and the
+// fetches of the user's files.
 //
-// Every URL fetched here passes isOwnStorageUrl first, so the SSRF guard sits in front of every
-// fetch, not only in the routes (which check too, to answer 400 before any work). Redirects are
-// refused. Local paths are only ever files this server made (temp files) or, in
+// Every URL fetched here passes isOwnStorageUrl first, so the SSRF guard sits in front of every fetch, not only in the
+// routes. Redirects are refused. Local paths are only ever files this server made (temp files) or, in
 // scripts/wan-analysis-dryrun.mts, a run folder on this machine — never a path from a request.
-// ffmpeg never auto-probes: the demuxer is forced from the file's magic bytes and only the file
-// protocol is allowed, so a playlist dressed up as a clip cannot make it fetch anything (the
-// same rule as /api/board/trim). Temp folders live under os.tmpdir(); callers remove them in a
-// finally (dropTempDir).
+// ffmpeg never auto-probes: the demuxer is forced from the file's magic bytes and only the file protocol is allowed, so
+// a playlist dressed up as a clip cannot make it fetch anything. Temp folders live under os.tmpdir(); callers remove
+// them in a finally (dropTempDir).
 
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -37,7 +34,7 @@ const MAX_INLINE_CLIP_BYTES = 48 * 1024 * 1024; // never inline more than this i
 const mb = (n: number) => (n / 1024 / 1024).toFixed(1);
 const tooBig = (what: string, max: number) => new WanMediaError(`${what} is more than ${mb(max)} MB.`);
 
-// ── temp folders ───────────────────────────────────────────────────────────
+// ── temp folders ──
 export async function makeTempDir(): Promise<string> {
   return mkdtemp(join(tmpdir(), "wan-"));
 }
@@ -46,7 +43,7 @@ export async function dropTempDir(dir: string | null | undefined): Promise<void>
   if (dir) await rm(dir, { recursive: true, force: true }).catch(() => {});
 }
 
-// ── fetching the user's files (own storage only) ─────────────────────────────
+// ── fetching the user's files (own storage only) ──
 async function getOwn(url: string, what: string, timeoutMs: number, maxBytes: number): Promise<Response> {
   if (!isOwnStorageUrl(url)) throw new WanMediaError(`${what} must be one of your uploaded files.`);
   let res: Response;
@@ -122,7 +119,7 @@ export async function downloadOwnMedia(
   return { bytes: seen, contentType: res.headers.get("content-type")?.split(";")[0].trim() ?? "" };
 }
 
-// ── ffmpeg ───────────────────────────────────────────────────────────────────
+// ── ffmpeg ──
 type ClipKind = "mp4" | "webm";
 // the demuxer is forced — ffmpeg must never pick one from the content (see the header)
 const DEMUXER: Record<ClipKind, string> = { mp4: "mov,mp4,m4a,3gp,3g2,mj2", webm: "matroska,webm" };
@@ -144,7 +141,7 @@ async function clipKind(path: string): Promise<ClipKind> {
 
 type FfmpegRun = { code: number | null; stderr: string; timedOut: boolean };
 
-/** The /api/board/trim spawn pattern: stderr kept (its first 64 KB), SIGKILL on timeout. */
+/** spawn pattern: stderr kept (its first 64 KB), SIGKILL on timeout. */
 function runFfmpeg(args: string[], timeoutMs: number): Promise<FfmpegRun> {
   if (!ffmpegPath) return Promise.reject(new Error("ffmpeg binary unavailable"));
   return new Promise((resolve, reject) => {
@@ -189,7 +186,7 @@ export async function probeClip(path: string): Promise<ClipProbe> {
   let height = v ? Number(v[2]) : null;
   const rot = /displaymatrix: rotation of (-?\d+(?:\.\d+)?) degrees/.exec(r.stderr) ?? /\brotate\s*:\s*(-?\d+)/.exec(r.stderr);
   if (rot && Math.abs(Math.round(Number(rot[1]))) % 180 === 90) [width, height] = [height, width];
-  // the frame rate (2026-10-07, the workflows' measure node — "…, 30 fps," or ", 29.97 tbr," in ffmpeg's stream line)
+  // the frame rate ("…, 30 fps," or ", 29.97 tbr," in ffmpeg's stream line)
   const f = /, (\d+(?:\.\d+)?) (?:fps|tbr)\b/.exec(r.stderr);
   return { seconds, width, height, fps: f ? Number(f[1]) : null };
 }
@@ -234,8 +231,8 @@ export async function prepClipFileForLlm(path: string, tmpDir: string): Promise<
     const small = join(tmpDir, `clip-llm-${randomUUID().slice(0, 8)}.mp4`);
     if (await shrinkClip(path, small, kind)) src = small;
   }
-  // `src` is a parameter or a temp-folder join, never a project file: unignored, Turbopack's NFT
-  // trace read it as "any file" and pulled the whole project into both video routes' bundles
+  // `src` is a parameter or a temp-folder join, never a project file: without turbopackIgnore, Turbopack's NFT trace
+  // reads it as "any file" and pulls the whole project into the routes' bundles
   const bytes = await readFile(/*turbopackIgnore: true*/ src);
   if (bytes.length > MAX_INLINE_CLIP_BYTES) {
     throw new WanMediaError(`The clip is still ${mb(bytes.length)} MB after re-encoding; Gemini takes at most `

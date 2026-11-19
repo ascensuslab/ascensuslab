@@ -1,24 +1,18 @@
-// The account's event log (WD1 part 6, 2026-11-06 — supabase/phase-ce-account-events.sql; docs/TEAM.md "Who did it (WD1)";
-// opus5-changes/2026-11-06-who-did-it-wd1/BRIEF.md ADDENDUM). Daniel: "this should be for anything really — like when someone
-// generates content or marks content done" · "we just need a log on everything in the settings visible to all".
-// One row per WRITE a person makes — who (the person), for which account, what (the action), when, the ids it named — and
-// NEVER a body, a URL, a name, a prompt or a key: ids only. Written from two choke points, never per route or per tool:
-//   - the app   apiRoute.requireUser — the gate every session route opens with — once the person is known: a request whose
-//               method is POST / PATCH / PUT / DELETE (the middleware hands the gate the request's method + path in OP_HEADER;
-//               a header a client sent is dropped there). action = "<METHOD> <path>" with ids as :id (routeActionOf);
-//               target_ids = the uuid-shaped values of the path and the query (the gate never reads a body); status = NULL —
-//               the gate runs BEFORE the handler: these are the ATTEMPTS, the outcome is not recorded. GET / HEAD / OPTIONS,
-//               the machine paths (webhooks, cron, the tick, the MCP — no session) and the polls / previews listed in
-//               NOT_LOGGED (the 12 s reconcile, a run's advance nudges, an estimate, a validate, a presign) write nothing.
-//               At most one row per request (a request that opens the gate twice is noted once).
-//   - the MCP   mcp/server.ts buildServer wraps registerTool once: every tool that does NOT declare itself read-only
-//               (annotations.readOnlyHint) — but reconcile / presign_upload — logs one row per call: action = the tool's
-//               name, target_ids = the uuid-shaped values of its arguments (≤ 2 levels), status 200 · 400 (a refusal / an
-//               error answer) · 500 (it threw). The answer is the tool's own, untouched.
-// The insert runs AFTER the response (next/server after()); outside a request (a script, a golden) nothing is written — the
-// golden injects its own sink (setEventDeps). It never fails a request: the table missing → ONE console.warn per process
-// (the wardrobeUses idiom), any other failure → one warning too, then silence. The worker's own writes are not recorded (the
-// run's start is — the run route / run_workflow). Read by GET /api/account/events (Settings › Activity — lib/activityWords.ts).
+// The account's event log (docs/TEAM.md "Who did it"). One row per WRITE a person makes — who (the person), for which
+// account, what (the action), when, the ids it named — and NEVER a body, a URL, a name, a prompt or a key: ids only.
+// Written from two choke points, never per route or per tool:
+//   - the app   apiRoute.requireUser, once the person is known: a POST / PATCH / PUT / DELETE request (the middleware
+//               hands the gate the method + path in OP_HEADER; a header a client sent is dropped there). action =
+//               "<METHOD> <path>" with ids as :id (routeActionOf); target_ids = the uuid-shaped values of the path and
+//               the query (the gate never reads a body); status = NULL — the gate runs BEFORE the handler: these are the
+//               ATTEMPTS. GET / HEAD / OPTIONS, the machine paths (webhooks, cron, the tick, the MCP) and NOT_LOGGED
+//               write nothing. At most one row per request.
+//   - the MCP   mcp/server.ts wraps registerTool once: every tool that does NOT declare itself read-only (but
+//               MCP_NOT_LOGGED) logs one row per call: action = the tool's name, target_ids = the uuid-shaped values of
+//               its arguments (≤ 2 levels), status 200 · 400 (a refusal) · 500 (it threw).
+// The insert runs AFTER the response (next/server after()); outside a request nothing is written — the golden injects
+// its own sink (setEventDeps). It never fails a request: the table missing → ONE console.warn per process, any other
+// failure → one warning too, then silence. Read by GET /api/account/events (Settings › Activity).
 
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -145,7 +139,7 @@ export function mcpEventOf(tool: string, accountId: string, actorId: string | nu
   return { account_id: accountId, actor_id: actorId, source: "mcp", action: tool.slice(0, ACTION_MAX), target_ids: targetIdsOf(args), status };
 }
 
-// ── the writer ────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the writer ──
 type EventDeps = {
   /** the golden's sink (in place of the insert) */
   write?: (row: AccountEventRow) => Promise<void> | void;
@@ -198,7 +192,7 @@ export function recordEvent(admin: () => SupabaseClient, row: AccountEventRow | 
   }
 }
 
-// ── the read (GET /api/account/events) ───────────────────────────────────────────────────────────────────────────
+// ── the read (GET /api/account/events) ──
 export const EVENTS_PAGE = 50;
 export const EVENTS_PAGE_MAX = 100;
 /** `before` / `limit` as the route takes them: a positive whole id (else none), 1 … 100 (else the default 50) */

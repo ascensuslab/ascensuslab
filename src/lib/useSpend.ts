@@ -1,23 +1,13 @@
 "use client";
 
-// Live $-spend over a window (usd billing mode): sums real gpuSeconds where
-// the webhook captured them, estimates the rest. Powers the top-bar "$ this
-// week" chip and the Costs page summary. (The flat per-describe figure went
-// with the Describe page — Daniel, 2026-10-06.)
-// Refreshes on the same "credits-changed" event the balance uses (fired after
-// every submit/refund), so the chip moves as work lands.
-// Wan 3.0 videos (params.wan) are BYOK like carousels: Atlas bills the user's
-// own key, so their video cost (params.atlasUsd) is counted on its own line
-// (wanVideoUsd) and never in totalUsd. Only Gemini's analysis before them
-// (params.analysisUsd, the app's OpenRouter key) is app spend.
-// 2026-09-26 (Daniel: "'this week' should show the total combined: in-app + all atlas keys"):
-// combinedUsd = totalUsd + wanVideoUsd — every key the account has had, deleted ones included
-// (the chip shows it; Costs breaks it down per key).
-// Models (2026-10-06, docs/MODELS.md §3 D — Daniel: "everything that's available … for the agent, through the
-// MCP"): a generic model run (mode "model", params.run) is BYOK like a Wan video — isWanRow takes it (its
-// params.atlasUsd on the key's line, never app spend) and isVideoRow knows a video run by params.run.kind.
-// RB1 (2026-10-07): a raw run a workflow made (the `model` node) may carry params.analysisUsd — the llm step that wrote
-// its prompt (usdOnRow): wanAnalysisUsd reads it as a Wan row's, app spend, counted once (the step's own usd stays 0).
+// Live $-spend over a window (usd billing mode): sums real gpuSeconds where the webhook captured them, estimates the
+// rest. Powers the top-bar "$ this week" chip and the Costs page summary. Refreshes on the "credits-changed" event
+// (fired after every submit / refund), so the chip moves as work lands.
+// Atlas rows (Wan videos, upscales, carousel slides, model runs) bill the user's own key: their params.atlasUsd is counted
+// on its own line (wanVideoUsd), never in totalUsd. Only the Gemini analysis before them (params.analysisUsd, the app's
+// OpenRouter key — also an llm step's figure on a workflow's model run) is app spend, counted once.
+// combinedUsd = totalUsd + wanVideoUsd — every key the account has had, deleted ones included (the chip shows it; Costs
+// breaks it down per key).
 
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -43,7 +33,7 @@ export type SpendSummary = {
   wanVideoCount: number;
   /** their Atlas cost (sum of params.atlasUsd, over ALL the account's keys) — never part of totalUsd */
   wanVideoUsd: number;
-  /** app spend + every Atlas key: totalUsd + wanVideoUsd (the "this week" chip, 2026-09-26) */
+  /** app spend + every Atlas key: totalUsd + wanVideoUsd (the "this week" chip) */
   combinedUsd: number;
   /** avg captured gpu seconds per completed image (null until any captured) */
   avgImageGpuSec: number | null;
@@ -70,11 +60,9 @@ export type SpendRow = {
 };
 type Row = SpendRow;
 
-// Every video generation the app has ever written carries a mode starting with
-// "video" — today's "video", plus the legacy "video-wan" / "video-scail". Match
-// the prefix, not the exact string: a video-wan row that FAILED has no output
-// URL and a prompt that doesn't say [video], so exact-matching lost it (it then
-// priced as an image, and History's Video filter skipped it).
+// Every video generation carries a mode starting with "video" ("video", and the legacy "video-wan" / "video-scail").
+// Match the prefix: a failed video-wan row has no output URL and no [video] in its prompt, so an exact match would
+// price it as an image and drop it from History's Video filter.
 export const VIDEO_MODE_PREFIX = "video";
 
 export function isVideoRow(r: SpendRow): boolean {
@@ -92,10 +80,9 @@ const posUsd = (v: unknown) => {
   return Number.isFinite(n) && n > 0 ? n : 0;
 };
 
-/** A Wan 3.0 generation (/api/video stamps params.wan) — BYOK on Atlas. Also an upscale, (2026-10-04)
- *  a carousel slide (mode "carousel" / params.carousel) and (2026-10-06) a model run (mode "model" /
- *  params.run): params.atlasUsd is its BYOK line, slide 1's params.analysisUsd the reading's app
- *  spend — never priced as RunPod. */
+/** A Wan 3.0 generation (params.wan) — on the user's Atlas key. Also an upscale, a carousel slide (mode "carousel" /
+ *  params.carousel) and a model run (mode "model" / params.run): params.atlasUsd is its own-key line, slide 1's
+ *  params.analysisUsd the reading's app spend — never priced as RunPod. */
 export function isWanRow(r: WithParams): boolean {
   return (
     !!r.params?.wan ||
@@ -109,10 +96,9 @@ export const wanAtlasUsd = (r: WithParams): number => posUsd(r.params?.atlasUsd)
 /** Gemini's analysis before a Wan row (the app's OpenRouter key): app spend. */
 export const wanAnalysisUsd = (r: WithParams): number => posUsd(r.params?.analysisUsd);
 
-/** one row's APP $: exact when the webhook captured gpuSeconds, estimated
- *  otherwise. A Wan 3.0 row's video is $0 here (BYOK, like carousels) — its
- *  app spend is only the Gemini analysis that came before it, so History, the
- *  Costs ledger and totalUsd agree. */
+/** one row's APP $: exact when the webhook captured gpuSeconds, estimated otherwise. A Wan row's video is $0 here
+ *  (the user's key) — its app spend is only the Gemini analysis before it, so History, the Costs ledger and totalUsd
+ *  agree. */
 export function rowUsd(r: SpendRow): number {
   if (isWanRow(r)) return wanAnalysisUsd(r);
   const sec = rowGpuSeconds(r.params);
@@ -149,8 +135,7 @@ function summarizeSpend(rows: Row[], carouselCount = 0): SpendSummary {
       totalUsd += gpuUsd(video ? DEFAULT_VIDEO_GPU_SEC : DEFAULT_IMAGE_GPU_SEC);
     }
   }
-  // carousels are BYOK (Phase Z3): Atlas bills the user's own key directly,
-  // so slides are NOT app spend — carouselCount stays for context only
+  // carousels bill the user's own Atlas key, so slides are NOT app spend — carouselCount is for context only
   return {
     totalUsd,
     imageCount,
@@ -171,10 +156,8 @@ export function useSpend(days = 7): SpendSummary & { refresh: () => void } {
     (async () => {
       const supabase = createClient();
       const since = new Date(Date.now() - days * 86_400_000).toISOString();
-      // paged: PostgREST clamps at 1,000 rows and busy weeks exceed that —
-      // an unpaged read silently halved the spend figure. Archived rows are not
-      // counted (phase-ag, 2026-09-26): their spend is recorded once in
-      // archive/image-pipeline/ARCHIVED_SPEND_2026-09-26.md, not in the app.
+      // paged: PostgREST clamps at 1,000 rows and busy weeks exceed that. Archived rows are not counted (their spend is
+      // recorded once under archive/image-pipeline/).
       const [gens, carouselRes] = await Promise.all([
         pageAll<Row>((from, to) =>
           supabase

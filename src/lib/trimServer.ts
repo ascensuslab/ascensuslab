@@ -1,22 +1,13 @@
-// SERVER ONLY — frame-accurate clip trim, extracted from /api/board/trim (redesign 2026-09 §6) so
-// the Board and /api/video/trim (Studio on drop, Bulk at ingest: a clip over CLIP_MAX_SECONDS is
-// cut to its first 14 s) run the SAME ffmpeg command. ffmpeg reads the source DIRECTLY from its
-// R2 URL (the https demuxer seeks with range requests, so a 400MB source never downloads whole);
-// the small trimmed mp4 lands in uploads/{userId}/ — the original is never touched (undo-safe).
-// Vercel: Fluid Compute allows the ~80MB ffmpeg-static binary in the bundle (see next.config
-// outputFileTracingIncludes — every route that calls this needs its entry there).
-// 2026-10-06 (docs/INSTANT.md, "everything instant"): the trimmed mp4 is put immutable (IMMUTABLE_CACHE —
-// its key is new every time) and gets its still right after the put (posterServer.ensurePoster, the frame
-// read from the temp file this function just wrote — no second trip through the storage); a still that
-// could not be made is logged and never fails the trim. (The Board and its route were removed that day;
-// /api/video/trim and the MCP trim tools are the callers.)
-// H1 lockdown (2026-10-24, security audit S7 + S11): the source must be one of THE CALLER's files on our storage, or a
-// shared trending copy (lib/storagePath.isOwnStorageFile — ownStoragePathError's rule, parsed; before, any file on our storage
-// passed: the route's header promised "one of the user's storage files" but checked only the origin), and ffmpeg may
-// open only http(s) (-protocol_whitelist, as posterServer's remote read and videoSeconds.ts do).
-// OF1 (2026-11-05): "the caller's files" = under the account's id or one of its owner-id set (storageOwners.ts — a clip
-// moved into the team keeps its former account's id in its key): trimClip's `ownerIds`; the trimmed file still lands under
-// uploads/<the account>.
+// SERVER ONLY — frame-accurate clip trim, shared by /api/video/trim and the MCP trim tools so they run the SAME ffmpeg
+// command. ffmpeg reads the source DIRECTLY from its URL (the https demuxer seeks with range requests, so a 400 MB
+// source never downloads whole); the trimmed mp4 lands in uploads/{userId}/ — the original is never touched.
+// Vercel: the ~80 MB ffmpeg-static binary must be traced into each calling route (next.config
+// outputFileTracingIncludes).
+// The trimmed mp4 is put immutable (its key is new every time) and gets its still right after the put
+// (posterServer.ensurePoster, from the temp file — no second storage trip); a failed still is logged, never fails
+// the trim.
+// Security: the source must be one of THE CALLER's files (the account's owner-id set, storageOwners.ts) or a shared
+// trending copy (storagePath.isOwnStorageFile), and ffmpeg may open only http(s) (-protocol_whitelist).
 
 import { spawn } from "node:child_process";
 import { readFile, stat, unlink } from "node:fs/promises";
@@ -46,7 +37,7 @@ const DEMUXER_BY_EXT: Record<string, string> = {
   webm: "matroska,webm",
 };
 
-/** A refusal or failure with the HTTP status the route answers (the Board's texts, verbatim). */
+/** A refusal or failure with the HTTP status the route answers. */
 export class TrimError extends Error {
   constructor(
     readonly status: number,
@@ -56,9 +47,8 @@ export class TrimError extends Error {
   }
 }
 
-/** The Board's own-storage check (null = fine): never let a trim fetch arbitrary hosts. With `owner` (trimClip — H1,
- *  S7): one of that account's own files (OF1: its owner-id set) or a shared trending copy (isOwnStorageFile), never
- *  another account's. */
+/** The own-storage check (null = fine): never let a trim fetch arbitrary hosts. With `owner`: one of that account's
+ *  own files (its owner-id set) or a shared trending copy (isOwnStorageFile), never another account's. */
 function trimUrlError(url: string, owner?: string | readonly string[]): string | null {
   if (!url.startsWith(R2_PUBLIC() + "/") || url.length > 600 || url.includes("..")) {
     return "url must be one of your storage files";
@@ -79,15 +69,15 @@ export type TrimResult = {
 
 /**
  * Cut `seconds` from `start` of an own-storage mp4/mov/webm into a fresh H.264 + AAC mp4 on R2.
- * Throws TrimError (status + the Board's message) for a bad request or a failed encode; any other
- * throw is an infrastructure failure (the routes answer 500 with its message).
- * `requireVideo`: refuse (400) an output ffmpeg cannot describe — e.g. a start past the clip's
- * end — before anything is uploaded. The Board leaves it off (its behaviour predates the probe).
+ * Throws TrimError (status + message) for a bad request or a failed encode; any other throw is an infrastructure
+ * failure (the routes answer 500 with its message).
+ * `requireVideo`: refuse (400) an output ffmpeg cannot describe — e.g. a start past the clip's end — before anything
+ * is uploaded.
  */
 export async function trimClip(opts: {
   userId: string;
-  /** OF1: the ids whose files may be cut — the account's owner-id set (storageOwners); absent = [userId]. The output
-   *  always lands under uploads/<userId>. */
+  /** the ids whose files may be cut — the account's owner-id set (storageOwners); absent = [userId]. The output always
+   *  lands under uploads/<userId>. */
   ownerIds?: readonly string[];
   url: string;
   start: number;
@@ -111,10 +101,10 @@ export async function trimClip(opts: {
 
   const out = join(tmpdir(), `trim-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.mp4`);
   try {
-    // -ss before -i + re-encode = frame-accurate; identical to the local tool.
+    // -ss before -i + re-encode = frame-accurate
     const args = [
       "-y",
-      // H1 (S11): the source is a remote own-storage URL — ffmpeg opens http(s) and nothing else (no file:, no concat:)
+      // the source is a remote URL — ffmpeg opens http(s) and nothing else (no file:, no concat:)
       "-protocol_whitelist", "http,https,tcp,tls",
       "-ss", start.toFixed(3),
       "-f", demuxer,
@@ -123,9 +113,8 @@ export async function trimClip(opts: {
       "-c:v", "libx264",
       "-preset", "veryfast",
       "-crf", "18",
-      // dense keyframes (~1s): x264's default GOP (~250 frames) makes every
-      // later scrub/seek decode seconds of frames — trimmed clips feed the
-      // bulk frame-picker, where seek latency is the whole UX
+      // dense keyframes (~1 s): x264's default GOP (~250 frames) makes every later seek decode seconds of frames, and
+      // trimmed clips feed the frame-picker, where seek latency matters
       "-g", "30",
       "-keyint_min", "30",
       "-pix_fmt", "yuv420p",
@@ -185,7 +174,7 @@ export async function trimClip(opts: {
       }),
     );
     const trimmed = `${R2_PUBLIC()}/${key}`;
-    // its still, from the temp file (before the finally removes it); null tolerated (see the header)
+    // its still, from the temp file (before the finally removes it); a failure is tolerated
     await ensurePoster(trimmed, { localFile: out });
     return {
       url: trimmed,

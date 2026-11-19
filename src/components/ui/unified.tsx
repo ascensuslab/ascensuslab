@@ -5,8 +5,8 @@
 
 import type { ReactNode } from "react";
 
-/** §5 · in-tile failure — word · verbatim reason · money fact (+ optional retry);
- *  min = boxes under ~90px show the word only */
+/** in-tile failure — word · verbatim reason · money fact (+ optional retry); min = boxes under ~90px show the word
+*  only */
 export function TileFail({ word, reason, hint, money, min, onRetry, retryLabel }: {
   word: string;
   reason?: string;
@@ -33,7 +33,7 @@ export function TileFail({ word, reason, hint, money, min, onRetry, retryLabel }
   );
 }
 
-/** §16 · label/value row — key is a sm cap, value mono tabular right-aligned */
+/** label/value row — key is a sm cap, value mono tabular right-aligned */
 export function KV({ k, v }: { k: ReactNode; v: ReactNode }) {
   return (
     <div className="rs-kv">
@@ -43,9 +43,8 @@ export function KV({ k, v }: { k: ReactNode; v: ReactNode }) {
   );
 }
 
-/** §10 · THE selection bar — count · quiet fact · verbs · Done esc (rightmost).
- *  Sticky bottom of the scroll region via CSS; callers pass verbs as children
- *  in the canonical order and Done via onDone. */
+/** THE selection bar — count · quiet fact · verbs · Done esc (rightmost). Sticky bottom of the scroll region via CSS;
+*  callers pass verbs as children in the canonical order and Done via onDone. */
 export function Selbar({ count, breakdown, why, children, onDone }: {
   count: number;
   breakdown?: ReactNode;

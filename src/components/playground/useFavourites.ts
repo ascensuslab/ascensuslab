@@ -1,11 +1,11 @@
 "use client";
 
-// The user's favourite models, client side (AR4, 2026-10-24 — Daniel: "maybe add some to the favorites and they are
-// displayed first"; docs/MODELS.md "Favourites + Others (AR4)"). One store for the page's life, shared by the Playground
-// (the ★ on a tile and on the model page, the Favourites section), the Workflows model picker and the Studio's model
-// switch: GET /api/models/favourites once (re-read after a minute), a ★ is optimistic (PUT / DELETE, put back when the
-// route refuses). Until supabase/phase-bj-model-favourites.sql runs the route answers { available: false }: the lists
-// keep their order without favourites and a ★ says "Favourites aren't available yet" — nothing changes, nothing throws.
+// The user's favourite models, client side (docs/MODELS.md "Favourites + Others"). One store for the page's life,
+// shared by the Playground (the ★ on a tile and on the model page, the Favourites section), the Workflows model picker
+// and the Studio's model switch: GET /api/models/favourites once (re-read after a minute), a ★ is optimistic (PUT /
+// DELETE, put back when the route refuses). Without the table (supabase/phase-bj-model-favourites.sql) the route
+// answers { available: false }: the lists keep their order without favourites and a ★ says "Favourites aren't
+// available yet" — nothing changes, nothing throws.
 // Per-viewer UI state lives on the server (the user's own rows), never in localStorage.
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";

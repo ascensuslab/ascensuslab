@@ -1,8 +1,6 @@
-// Cloudflare Image Transformations (enabled on the realstagram.ai zone,
-// 2026-08-03): thumbs load ~1–10 KB AVIF variants instead of the ~1 MB R2
-// originals, via /cdn-cgi/image/<opts>/<path> on the same host. Originals in
-// R2 are untouched; drag payloads, downloads, lightbox stages and anything
-// used as a generation input must keep the ORIGINAL url.
+// Cloudflare Image Transformations (enabled on the storage zone): thumbs load ~1–10 KB AVIF variants instead of the
+// ~1 MB R2 originals, via /cdn-cgi/image/<opts>/<path> on the same host. Originals in R2 are untouched; drag payloads,
+// downloads, lightbox stages and anything used as a generation input must keep the ORIGINAL url.
 
 import type { SyntheticEvent } from "react";
 import { BRAND } from "@/lib/brand";
@@ -10,14 +8,13 @@ import { BRAND } from "@/lib/brand";
 // mirrors CardMedia's VIDEO_URL_RE (kept local — CardMedia imports us)
 const VIDEO_RE = /\.(mp4|webm)(\?|$)/i;
 
-// the public storage host (BR1: BRAND.storageUrl — the same value on the server and in the browser, so a server-rendered
-// thumb and the hydrated one agree; it ignored CLOUDFLARE_R2_PUBLIC_URL before, and still does)
+// the public storage host (BRAND.storageUrl — the same value on the server and in the browser, so a server-rendered
+// thumb and the hydrated one agree; CLOUDFLARE_R2_PUBLIC_URL is deliberately not read)
 const STORAGE = BRAND.storageUrl;
 const PREFIX_RE = /\/cdn-cgi\/image\/[^/]+/;
 
-/** Standard widths only — a small set keeps the edge cache hot and the
-    per-month "unique transformation" count (billing unit) low.
-    400 is the ceiling (Daniel, 2026-08-12); history surfaces use 200. */
+/** Standard widths only — a small set keeps the edge cache hot and the per-month "unique transformation" count
+ *  (billing unit) low. 400 is the ceiling; history surfaces use 200. */
 export type ThumbWidth = 64 | 200 | 400;
 
 /** Resized-variant URL. Non-storage URLs, videos and data: URIs pass through. */

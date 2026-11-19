@@ -1,14 +1,13 @@
-// Carousels on the client (Studio, History, the character page — opus5-changes/2026-10-04-carousel/PLAN.md
-// Slice B; the design: design/handoff-image 4/CAROUSEL.md). Pure, no React. What the gallery group, its
-// tiles and the lightbox read off a slide row (or its optimistic card):
-//   carouselOf / isCarouselJob — params.carousel (readCarouselParams, the frozen contract); a Job A2's
-//     rowToJob already dressed with `carousel` reads the same thing.
-//   carouselKeyOf — the group key: the Studio card's own key (set at the Generate click, kept through every
-//     merge — the server mints the carousel id, the cards exist before it answers) else params.carousel.id.
-//   groupCarousels — a newest-first list with the slides of one carousel collapsed into ONE entry (the
-//     first one met — the newest row's place — stands for the group; its slides by idx).
-//   slideStateOf / slideTooltip — the tile's state and its words (CAROUSEL.md "Copy (exact)").
-//   slidesUsd / fmtSlidesNote — the price line ("8 slides ≈ $0.23"): ceil(slides × $0.028) to the cent.
+// Carousels on the client (Studio, History, the character page; docs/CAROUSELS.md). Pure, no React. What the gallery
+// group, its tiles and the lightbox read off a slide row (or its optimistic card):
+//   carouselOf / isCarouselJob — params.carousel (readCarouselParams); a rowToJob already dressed with `carousel`
+//     reads the same thing.
+//   carouselKeyOf — the group key: the Studio card's own key (set at the Generate click, kept through every merge —
+//     the server mints the carousel id, the cards exist before it answers) else params.carousel.id.
+//   groupCarousels — a newest-first list with the slides of one carousel collapsed into ONE entry (the first one met —
+//     the newest row's place — stands for the group; its slides by idx).
+//   slideStateOf / slideTooltip — the tile's state and its words.
+//   slidesUsd / fmtSlidesNote — the price line ("8 slides ≈ $0.23"): ceil(slides × the slide price) to the cent.
 //   zip names — 00-original.<ext>, 01-now_1.jpg … by idx.
 
 import {
@@ -84,8 +83,8 @@ export function groupCarousels<T extends { id: string; params?: unknown }>(
   return { list: out, groups };
 }
 
-/** The tile's state (CAROUSEL.md "Gallery tile"): reading the photo · queued · generating share one look;
- *  done; declined (Atlas's content filter, after the server's own retry); failed (anything else). */
+/** The tile's state: reading the photo · queued · generating share one look; done; declined (Atlas's content filter,
+ *  after the server's own retry); failed (anything else). */
 export type SlideState = "reading" | "queued" | "generating" | "done" | "declined" | "failed";
 
 /** params.progress.phase ("reading photo" until the slide is submitted). */
@@ -120,7 +119,7 @@ export const fmtElapsed = (seconds: number): string => {
 export const slideFailReason = (error: string | null | undefined): string =>
   readingFailed(error) ? "Couldn't read the photo · nothing sent" : (error ?? "").trim() || "the slide could not be made";
 
-/** The tile's `title` (CAROUSEL.md "Tooltips"). */
+/** The tile's `title`. */
 export function slideTooltip(j: Pick<Job, "status" | "error" | "params" | "jobRef" | "startedAt">, now = Date.now()): string {
   const c = carouselOf(j);
   const label = slideLabelOf(c);
@@ -140,7 +139,7 @@ export function slideTooltip(j: Pick<Job, "status" | "error" | "params" | "jobRe
   }
 }
 
-/** The total for `slides` slides, rounded UP to the cent (CAROUSEL.md "Price"): 8 → 0.23. */
+/** The total for `slides` slides, rounded UP to the cent: 8 → 0.23. */
 export function slidesUsd(slides: number): number {
   const cents = Math.ceil(Number((Math.max(0, slides) * CAROUSEL_USD_PER_SLIDE * 100).toFixed(6)));
   return cents / 100;
@@ -159,8 +158,8 @@ export { planSummary } from "@/lib/carousel/types";
 export const extOfUrl = (url: string): string =>
   (/\.([a-z0-9]{2,4})$/i.exec(decodeURIComponent(url.split("?")[0].split("/").pop() ?? ""))?.[1] ?? "").toLowerCase();
 
-/** The zip's files, the original first, untouched (CAROUSEL.md "Download all"): 00-original.<ext>, then
- *  01-now_1.jpg … by idx (the slide's own extension). Slides without a picture are left out. */
+/** The zip's files, the original first, untouched: 00-original.<ext>, then 01-now_1.jpg … by idx (the slide's own
+ *  extension). Slides without a picture are left out. */
 export function carouselZipFiles(photoUrl: string, slides: readonly { url?: string; c: CarouselParams | null }[]): { url: string; name: string }[] {
   const out: { url: string; name: string }[] = [];
   if (photoUrl) out.push({ url: photoUrl, name: `00-original.${extOfUrl(photoUrl) || "jpg"}` });

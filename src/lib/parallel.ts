@@ -1,7 +1,5 @@
-// Bounded-concurrency runner for the client-orchestrated bulk phases (Phase K
-// §2): N lanes pull from a shared cursor until the list is drained. Workers
-// must not throw (handle their own errors) — a lane that throws would stop
-// pulling and strand the remaining items.
+// Bounded-concurrency runner: N lanes pull from a shared cursor until the list is drained. Workers must not throw
+// (handle their own errors) — a lane that throws would stop pulling and strand the remaining items.
 export async function parallel<T>(
   list: readonly T[],
   limit: number,

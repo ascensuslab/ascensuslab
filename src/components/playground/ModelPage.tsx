@@ -1,37 +1,31 @@
 "use client";
 
-// The Playground's one-model page /playground/<id> (slice U4, 2026-10-12 — Hairline README §5 "Playground — one model",
-// Playground.dc.html `start="model"`; shot 29. Phone: the phone package CHANGES §5 "One model", P-Model.dc.html; shot 36).
-// Run one model directly: the inputs on the left, the output on the right (not too big), the runs at the bottom, a
-// breadcrumb and a version switch — "about the inputs and how fast you can change them" (the Hairline CLAUDE.md).
-// Desktop: the breadcrumb bar (44 px glass: "Models › {developer} › {name} › {id}" — the id copies on click, "Copied"
-// 1.4 s; right: "Versions" + a segmented switch of the model's versions, each a link), the inputs panel (520 px —
-// InputsPanel; the footer Reset · "≈ $0.76 a run" · Run "⌘↵"; ⌘/Ctrl + Enter runs), the Output card (header "Output",
-// the status, the try's id in mono, Copy id / Download; the stage centred — a clip 9:16 at 440, a picture 3:4 at 400, a
-// sound as a waveform player; while it works the blurred preview and "Generating" — counts only, no %; the footer's
-// cost note from the real numbers and the Next chips), the Runs strip (176 px: "Runs", "N with this version", "All in
-// History"; 120 px tries at the output's shape, the selected one ringed).
-// Phone: the pushed strip (back to Models · the name · Reset), the version sub-bar (44 px), one column (the id row with
-// the price, the inputs, Settings, Output, the cost note + "Upscale it", Runs), the bottom bar ("Use in a workflow" ·
-// "Run · ≈ $0.76"); the tab bar hidden.
+// The Playground's one-model page /playground/<id>. Run one model directly: the inputs on the left, the output on the
+// right (not too big), the runs at the bottom, a breadcrumb and a version switch.
+// Desktop: the breadcrumb bar ("Models › {developer} › {name} › {id}" — the id copies on click, "Copied" 1.4 s; the
+// twin's "for" line and the ★; right: "Versions" + a segmented switch of the model's versions, each a link), the inputs
+// panel (520 px — InputsPanel; the footer Reset · "≈ $0.76 a run" · Run "⌘↵"; ⌘/Ctrl + Enter runs), the Output card
+// (header "Output", the status, the try's id in mono, Copy id / Download; the stage centred — a clip 9:16 at 440, a
+// picture 3:4 at 400, a sound as a waveform player; while it works the blurred preview and "Generating" — counts only,
+// no %; the footer's cost note from the real numbers and the Next chips), the Runs strip ("Runs", "N with this version",
+// "All in History"; 120 px tries at the output's shape, the selected one ringed).
+// Phone: the pushed strip (back to Models · the name · ★ · Reset), the version sub-bar, one column (the id row with the
+// price and the "for" line, the inputs, Settings, Output, the cost note + "Upscale it", Runs), the bottom bar ("Use in a
+// workflow" · "Run · ≈ $0.76"); the tab bar hidden.
 // Data: the entry and its versions come from the server page; the inputs (GET /api/models/info), the estimate (POST
 // /api/models/estimate, 300 ms after the last change — free), the runs (useModelRuns: the account's model runs, live)
 // plus the account's own finished outputs made with this model (a Wan bar clip is a try of Wan 3.0 Prime's
-// reference-to-video), the key's balance (the cost note). Run = PV1 (2026-10-30 — Daniel: "everything needs to be
-// reproducible with workflows"): a ONE-STEP WORKFLOW run — POST /api/workflows/run-definition with the model's one-step
-// definition (src/lib/workflows/oneStep.ts modelDefinition, the advanced fields too: the form's), the form's inputs, the
-// card's id as the RUN's id and the stamp { model, provider: "atlas" }; the row the model step makes lands on the card
-// (jobs.ts adoptRunRows — params.workflow.runId), History shows one run named after the model with its clip folded, and
+// reference-to-video), the key's balance (the cost note).
+// Run = a ONE-STEP WORKFLOW run, so every run is reproducible as a workflow: POST /api/workflows/run-definition with the
+// model's one-step definition (src/lib/workflows/oneStep.ts modelDefinition, the advanced fields too: the form's), the
+// form's inputs, the card's id as the RUN's id and the stamp { model, provider: "atlas" }; the row the model step makes
+// lands on the card (jobs.ts adoptRunRows — params.workflow.runId), History shows one run named after the model, and
 // the try's "Open in History" opens it. A refusal → a toast with the server's words; 428 → the missing provider's key
 // dialog (openProviderKeyDialog).
 // The form's values are kept per version for the session (switching versions or going back to the catalogue keeps
 // them). /playground/<id>?run=<id> (History's Reuse) fills the form from that run and selects it — a generation's id
-// (its params.run.inputs), else (PV1) a Playground workflow run's (GET /api/workflows/runs/<id> — its inputs).
-// ST1 (2026-10-17): the M1 "Do manually" layer moved to the Studio (src/components/studio/); the Playground is the raw
-// catalogue again — /playground/<model>?clip=&character= redirects to /studio?mode=video&reel=&for= (next.config.ts).
-// AR4 (2026-10-24): the header carries the twin's "for" line after the name (what this version is for — the server page
-// reads it) and the ★ (useFavourites — "not available yet" until the favourites table exists); the phone: the ★ in the
-// pushed strip beside Reset, the "for" line under the id row.
+// (its params.run.inputs), else a Playground workflow run's (GET /api/workflows/runs/<id> — its inputs).
+// /playground/<model>?clip=&character= redirects to the Studio (next.config.ts).
 
 import Link from "next/link";
 import { volumeRef } from "@/lib/ui/volume";
@@ -117,8 +111,8 @@ const readInfo = (id: string) => cachedFetch(`models:info:${id}`, () => getJson<
 // the form's values per version, for the session (a version switch is a navigation; the values stay)
 const memo = new Map<string, FormValues>();
 
-/** the page's own card at the click — PV1: its id = the RUN's id (no row yet: no dbId; the model step's row takes its
- *  place — jobs.ts adoptRunRows): params.run as the row will carry it */
+/** the page's own card at the click — its id = the RUN's id (no row yet: no dbId; the model step's row takes its place
+ *  — jobs.ts adoptRunRows): params.run as the row will carry it */
 function localCard(id: string, model: CatalogModel, inputs: Record<string, unknown>, estimate: ModelEstimate): Job {
   const run: RunParams = {
     model: model.id,
@@ -203,7 +197,7 @@ const WAVE_BIG = Array.from({ length: 60 }, (_, i) => `${Math.round(12 + 86 * Ma
 const WAVE_SMALL = Array.from({ length: 20 }, (_, i) => `${Math.round(18 + 70 * Math.abs(Math.sin(i * 0.9) * Math.cos(i * 0.31)))}%`);
 const fmtClock = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0")}`;
 
-/** the sound on the stage: play / pause, the waveform, "0:00 / 0:08" (README §5 "audio as a waveform player") */
+/** the sound on the stage: play / pause, the waveform, "0:00 / 0:08" */
 function AudioStage({ url }: { url: string }) {
   const ref = useRef<HTMLAudioElement | null>(null);
   const [on, setOn] = useState(false);
@@ -242,8 +236,8 @@ function AudioStage({ url }: { url: string }) {
   );
 }
 
-/** the stage's media (README §5 "Stage"): the still at rest (a click plays the clip), the blurred preview + "Generating"
- *  while it works, grey + "Failed" when it failed */
+/** the stage's media: the still at rest (a click plays the clip), the blurred preview + "Generating" while it works,
+ *  grey + "Failed" when it failed */
 function Stage({ t, phone, err }: { t: Try; phone: boolean; err: string | null }) {
   const [playing, setPlaying] = useState(false);
   if (t.kind === "audio" && t.state === "done" && t.url) return <AudioStage url={t.url} />;
@@ -253,7 +247,7 @@ function Stage({ t, phone, err }: { t: Try; phone: boolean; err: string | null }
     <div className={`pg-media-stage ${t.state}`} style={style} data-try={t.id}>
       {t.state === "done" && t.url && t.kind === "video" ? (
         playing ? (
-          // VT2: the app's one volume (src/lib/ui/volume.ts), followed while mounted
+          // the app's one volume (src/lib/ui/volume.ts), followed while mounted
           <video ref={volumeRef} className="pg-stm" src={t.url} controls autoPlay playsInline />
         ) : (
           <button type="button" className="pg-stplay" aria-label={`Play ${t.id}`} onClick={() => setPlaying(true)}>
@@ -413,7 +407,7 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
     return [...runs, ...more].sort((a, b) => b.startedAt - a.startedAt);
   }, [runsApi.runs, outputs, entry.id, kind]);
   const [sel, setSel] = useState<string | null>(null);
-  // PV1: a selection made on the card (the run's id) follows it onto the row that takes its place
+  // a selection made on the card (the run's id) follows it onto the row that takes its place
   const cur = tries.find((t) => t.key === sel || (t.dbId && t.dbId === sel) || (t.runId && t.runId === sel)) ?? tries[0] ?? null;
   const curJob = cur ? runsApi.runs.find((j) => j.id === cur.key) : undefined;
 
@@ -439,7 +433,7 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
     if (reasons.length) return explain(reasons[0]);
     if (!model) return;
     const api = runsRef.current;
-    // PV1: the card's id is the one-step workflow run's id (the row the model step makes carries it)
+    // the card's id is the one-step workflow run's id (the row the model step makes carries it)
     const id = crypto.randomUUID();
     const zero: ModelEstimate = { usd: 0, row: "", unit: "", units: 1, estimated: true, text: "" };
     api.addLocal(localCard(id, model, inputs, estimate ?? zero));
@@ -455,7 +449,7 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
     } catch (e) {
       api.drop(id);
       if (e instanceof WorkflowsApiError && e.status === 428) {
-        // the missing provider's key (PK1's `missing`, registry order) — its dialog
+        // the missing provider's key (the refusal's `missing`, registry order) — its dialog
         const p = providerOf(e.missing?.[0]) ?? "atlas";
         if (p === "atlas") setMeta({ set: false, last4: null });
         openProviderKeyDialog(p);
@@ -464,7 +458,7 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
       toast({ title: "Not sent", detail: e instanceof Error ? e.message : String(e) });
     }
   }, [reasons, explain, model, inputs, estimate, setMeta, entry.provider]);
-  // ⌘ / Ctrl + Enter runs (README §5 footer) — not while a dialog is up
+  // ⌘ / Ctrl + Enter runs — not while a dialog is up
   const runRef = useRef(run);
   useEffect(() => {
     runRef.current = run;
@@ -481,8 +475,8 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
   }, []);
 
   // ── ?run=<id>: History's Reuse — that run's inputs in the form, the run selected; the param goes at once. A generation's
-  //    id (its params.run), else (PV1) a Playground workflow run's (its view's inputs — the one-step definition's inputs
-  //    are the model's own fields) ──
+  //    id (its params.run), else a Playground workflow run's (its view's inputs — the one-step definition's inputs are the
+  //    model's own fields) ──
   const modelRef = useRef(model);
   useEffect(() => {
     modelRef.current = model;
@@ -499,7 +493,7 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
     void (held ? Promise.resolve(held) : fetchRun(id).catch(() => null)).then(async (j) => {
       const r = j ? readRunParams(j.params) : null;
       if (!j || !r) {
-        // PV1: a workflow run (the Playground's one-step run) — its inputs; the try is the row it made, when held
+        // a workflow run (the Playground's one-step run) — its inputs; the try is the row it made, when held
         const view = await getRun(id).catch(() => null);
         if (!view) return;
         setSel(id);
@@ -726,7 +720,7 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
         <button type="button" className="id" title={PG_COPY.copyModelId} aria-label={PG_COPY.copyModelId} onClick={() => copy("model", shownId)}>
           {idLabel}
         </button>
-        {/* PV1: who serves it — the crumb's quiet chip */}
+        {/* who serves it — the crumb's quiet chip */}
         <span className="pg-cprov" data-provider={entry.provider} title={CAT_COPY.providerTitle(PROVIDERS[entry.provider].name)}>
           {PROVIDERS[entry.provider].name}
         </span>

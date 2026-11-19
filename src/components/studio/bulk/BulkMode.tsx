@@ -1,35 +1,22 @@
 "use client";
 
-// Wan 3.0 bulk (round 11, slice SR4, 2026-10-31; round 12, slice SR5, 2026-11-05 — design/2026-10-31-saturday-studio-brief/
-// handoff/wan-bulk-round-12 CHANGES §1–§3, Bulk2.dc.html / Bulk2-Prepared / Bulk2-Running / Bulk2-Done / Bulk2-Reel are the
-// values; round 11's CHANGES §5.3, §5.5, §5.7, §5.8, §7, §8 and RULE-actions stand where round 12 is silent;
-// opus5-changes/2026-11-05-wan-bulk-round-12/BRIEF.md F1–F11). Daniel (2026-11-01): "we're basically never going to be using
-// same outfit, same background, same prop for all of them"; "I should be able to actually see what's happening in the reel";
-// "I should be able to add references from this big right side".
+// Wan 3.0 bulk: one set of shared inputs, a row per reel, each reel with its own outfit / background / props.
 //   Left, 360: FOR ALL THE REELS — only what goes to every reel: the band `For all 7 reels`, her pictures
-//   (inputs/HerPictures), the Note (`For every reel. Optional`), the Settings (2 × 2). No Outfit, Background or Props (F1:
-//   each reel's own).
+//   (inputs/HerPictures), the Note (`For every reel. Optional`), the Settings (2 × 2; the length is each reel's own). No
+//   Outfit, Background or Props (each reel's own).
 //   Right: THE REELS — the header (☐ select all · `Reels` · `6 in · 1 left out` · Simple prompts · Prepare all ≈ $0.07), the
 //   status line + `Open the workflow`, one tall row per reel (16 · 168 · 168 · 1fr · auto: ☐ · the original 168 × 299 that
-//   plays on hover · her version's slot · line 1 (# · @handle · `0:11 · ≈ $0.67` · its status), References (`Her pictures ·
-//   for all` ∣ `This reel · only here` with its outfit, its other pictures, `+ Outfit`, `+ Picture`, ×), the yellow chips ·
-//   ▶ `Open ›` × / `Put back`), the list scrolls (about two and a half rows at 1440 × 900 — SR7); the footer (round 11's).
-//   A REEL OPENED (`?open=3`): the single Wan screen (VideoMode) for that reel — no band (F5: the way back and ‹ › are in
-//   the mode row, StudioPage); `Only this reel` on her pictures and the note it has of its own; its Outfit / Background /
-//   Props rows ARE its own pictures (F6).
-//   The phone (round 11 decision 11; F9 — not drawn): tabs `Inputs ∣ Reels`; a row = the clip · the handle and the price ·
-//   the status (her version's still) · Open ›; `+ Outfit` / `+ Picture` are on the reel's own screen; the 72 px action bar.
-// The words and the states are studioView's bulkViewOf (pure, golden-pinned); the calls are useStudio's bulk actions. Never
-// a "$0", never "free" on the page (Simple prompts' tooltip is the designer's).
-// SR6 (2026-11-05 — opus5-changes/2026-11-05-wan-bulk-round-12/BRIEF-SR6-less-text.md; Daniel: "it should be intuitive what
-// goes where"): the band `For all 4 reels` alone; no `Her page`, no line under her grid, no length line under the settings
-// (the Settings header's title); set up, the status line says nothing (Open the workflow stays); the rows' groups read `For
-// all` ∣ `This reel` (the old words their titles), no name under a reference tile (its title), `+ Outfit` / `+ Picture` with
-// no word under them; the footer `4 reels · 43 s · on your key`. The phone: the same cuts.
-// SR7 (2026-11-05 — opus5-changes/2026-11-05-wan-bulk-round-12/BRIEF-SR7-bigger-media.md; Daniel: "ok we can make media
-// bigger on the reels panel now"): the original and her version 168 × 299 (was 112 × 199; the row 16 · 168 · 168 · 1fr ·
-// auto, about two and a half rows at 1440 × 900), the reference and add tiles 76 × 101 (was 60 × 80) — studio.css's .bk-
-// block; the markup and the model unchanged. The phone: unchanged.
+//   plays on hover · her version's slot · line 1 (# · @handle · `0:11 · ≈ $0.67` · its status), References (`For all` ∣
+//   `This reel` with its outfit, its other pictures, `+ Outfit`, `+ Picture`, ×; reference tiles 76 × 101), the yellow
+//   chips · ▶ `Open ›` × / `Put back`), the list scrolls (about two and a half rows at 1440 × 900); the footer (`4 reels ·
+//   43 s · on your key` · Run all).
+//   A REEL OPENED (`?open=3`): the single Wan screen (VideoMode) for that reel — no band (the way back and ‹ › are in the
+//   mode row, StudioPage); `Only this reel` on her pictures and the note it has of its own; its Outfit / Background /
+//   Props rows ARE its own pictures.
+//   The phone: tabs `Inputs ∣ Reels`; a row = the clip · the handle and the price · the status (her version's still) ·
+//   Open ›; `+ Outfit` / `+ Picture` are on the reel's own screen; the 72 px action bar.
+// The words and the states are studioView's bulkViewOf (pure, golden-pinned); the calls are useStudio's bulk actions.
+// Never a "$0", never "free" on the page.
 
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -98,14 +85,14 @@ function useBulkView(bulk: BulkDraft) {
   const s = St.useStudioStore();
   const c = St.characterOf(bulk.shared.characterId);
   const res = bulk.shared.settings.resolution;
-  // the Studio prices by the run route's dry run (nothing run — QP1), FALLBACK_RATE until it answers (round 11 §7)
+  // the Studio prices by the run route's dry run (nothing run), FALLBACK_RATE until it answers
   const { rate } = useRate(WAN, res, c?.id ?? null);
   const rateOf = useCallback((r: string) => (r === res && rate !== null ? rate : (FALLBACK_RATE.wan[r] ?? 0)), [res, rate]);
   const view = bulkViewOf(bulk, { c, rate: rateOf, now: s.now });
   return { s, c, view };
 }
 
-// ── the left pane (§2.1): only what goes to every reel ────────────────────────────────────────────────────────────────
+// ── the left pane: only what goes to every reel ───────────────────────────────────────────────────────────────────────
 function CharacterMenu({ onDone }: { onDone: () => void }) {
   const s = St.useStudioStore();
   const list = s.characters ?? [];
@@ -266,7 +253,7 @@ function ForAllPane({ bulk, view, phone }: { bulk: BulkDraft; view: BulkView; ph
   );
 }
 
-// ── the right pane (§2.2–§2.5) ───────────────────────────────────────────────────────────────────────────────────────
+// ── the right pane ───────────────────────────────────────────────────────────────────────────────────────────────────
 function Checkbox({ checked, label, disabled, onClick, data }: { checked: "true" | "false" | "mixed"; label: string; disabled: boolean; onClick: () => void; data?: Record<string, string | number> }) {
   return (
     <button type="button" role="checkbox" aria-checked={checked} aria-label={label} title={label} aria-disabled={disabled} className={`bk-cb${checked !== "false" ? " on" : ""}`} onClick={() => !disabled && onClick()} {...data}>
@@ -275,7 +262,7 @@ function Checkbox({ checked, label, disabled, onClick, data }: { checked: "true"
     </button>
   );
 }
-/** the phone's status cell (round 11's): the status over its sub line, her version's still once finished */
+/** the phone's status cell: the status over its sub line, her version's still once finished */
 function StatusCell({ r }: { r: BulkRowView }) {
   return (
     <span className={`bk-st ${r.tone}${r.strong ? " b" : ""}`} title={r.title ?? undefined} data-state={r.state}>
@@ -299,8 +286,8 @@ function StatusCell({ r }: { r: BulkRowView }) {
     </span>
   );
 }
-/** line 1's status (§2.3): a 1 × 12 divider, then `Not prepared` · `Preparing…` · ✓ `Prepared run 5e41` · ✓ `Written Simple
- *  prompt` · `Running 1:12` · `Finished run 7a14` (600) · `Left out` — and, not drawn, `Pictures changed` (F4) */
+/** line 1's status: a 1 × 12 divider, then `Not prepared` · `Preparing…` · ✓ `Prepared run 5e41` · ✓ `Written Simple
+ *  prompt` · `Running 1:12` · `Finished run 7a14` (600) · `Left out` — and, not drawn, `Pictures changed` */
 function StatusInline({ r }: { r: BulkRowView }) {
   return (
     <span className={`bk-sti ${r.tone}${r.strong ? " b" : ""}`} title={r.title ?? undefined} data-state={r.state}>
@@ -311,12 +298,12 @@ function StatusInline({ r }: { r: BulkRowView }) {
     </span>
   );
 }
-/** the phone's 36 × 64 clip (round 11's) */
+/** the phone's 36 × 64 clip */
 function ClipTile({ r, className }: { r: BulkRowView; className: string }) {
   if (!r.clip) return <span className={`${className} wait`} aria-hidden />;
   return <HoverClip url={r.clip.url} poster={r.clip.poster ?? posterUrlOf(r.clip.url)} className={className} />;
 }
-/** the chrome on a 168 × 299 video (§2.3; SR7): the chip top left, the 51 high gradient with ▶ and the length, the 3 px used bar */
+/** the chrome on a 168 × 299 video: the chip top left, the 51 high gradient with ▶ and the length, the 3 px used bar */
 function Chrome({ chip, len, used = null }: { chip: string; len: string; used?: number | null }) {
   return (
     <>
@@ -335,7 +322,7 @@ function Chrome({ chip, len, used = null }: { chip: string; len: string; used?: 
     </>
   );
 }
-/** the original (§2.3 item 2): 168 × 299 (SR7), plays on hover with sound */
+/** the original: 168 × 299, plays on hover with sound */
 function Original({ r, sound }: { r: BulkRowView; sound: boolean }) {
   if (!r.clip) return <span className="bk-vid wait" aria-hidden />;
   return (
@@ -344,8 +331,8 @@ function Original({ r, sound }: { r: BulkRowView; sound: boolean }) {
     </HoverClip>
   );
 }
-/** her version's slot (§2.3 item 3, F7): the dashed slot's two lines (a spinner while it prepares or runs), her video in the
- *  original's chrome once it is read, the stub until then */
+/** her version's slot: the dashed slot's two lines (a spinner while it prepares or runs), her video in the original's
+ *  chrome once it is read, the stub until then */
 function HerSlot({ r, sound }: { r: BulkRowView; sound: boolean }) {
   const s = r.slot;
   if (s.kind === "video" && s.video)
@@ -370,8 +357,8 @@ function HerSlot({ r, sound }: { r: BulkRowView; sound: boolean }) {
     </span>
   );
 }
-/** a 76 × 101 tile (§2.3 References; SR7): her picture (cover, 50 % 20 %) or this reel's (white, contain) — the token chip, its
- *  × (this reel's, while it can change); SR6: no name under it (its title and alt) */
+/** a 76 × 101 tile (References): her picture (cover, 50 % 20 %) or this reel's (white, contain) — the token chip, its ×
+ *  (this reel's, while it can change); no name under it (its title and alt) */
 function RefTile({ t, mine, onRemove }: { t: BulkTile; mine: boolean; onRemove: ((key: string) => void) | null }) {
   return (
     <span className={`bk-ref${mine ? " mine" : ""}`} title={t.title} data-ref={t.key}>
@@ -388,7 +375,7 @@ function RefTile({ t, mine, onRemove }: { t: BulkTile; mine: boolean; onRemove: 
     </span>
   );
 }
-/** `+ Outfit` / `+ Picture` (§2.3): a 76 × 101 dashed tile (SR7) and its word (SR6: no line under it — the title says the rest) */
+/** `+ Outfit` / `+ Picture`: a 76 × 101 dashed tile and its word (the title says the rest) */
 function AddTile({ word, tip, onClick, data }: { word: string; tip: string; onClick: () => void; data: Record<string, string | number> }) {
   return (
     <button type="button" className="bk-add" title={tip} onClick={onClick} {...data}>
@@ -438,7 +425,7 @@ function Row({ r, openHref, sound, onOpen }: { r: BulkRowView; openHref: string;
                 {BULK_COPY.mine}
               </span>
               <span className="tiles">
-                {/* the outfit's place comes first (§2.3: `+ Outfit` while it has none), then its other pictures — Fable glue, 2026-11-05 */}
+                {/* the outfit's place comes first (`+ Outfit` while it has none), then its other pictures */}
                 {r.askOutfit && <AddTile word={BULK_COPY.addOutfit} tip={BULK_COPY.addOutfitTip} onClick={() => St.bulkOutfitFromLibrary(r.i)} data={{ "data-add-outfit": r.n }} />}
                 {r.mine.map((t) => (
                   <RefTile key={t.key} t={t} mine onRemove={r.editable ? (key) => St.bulkRemovePicture(r.i, key) : null} />
@@ -484,8 +471,8 @@ function Row({ r, openHref, sound, onOpen }: { r: BulkRowView; openHref: string;
     </div>
   );
 }
-/** the phone's row (round 11 decision 11; F9): the clip · the handle and the price · the status · Open › (the references,
- *  `+ Outfit` and `+ Picture` are on the reel's own screen) */
+/** the phone's row: the clip · the handle and the price · the status · Open › (the references, `+ Outfit` and
+ *  `+ Picture` are on the reel's own screen) */
 function PhoneRow({ r, openHref, onOpen }: { r: BulkRowView; openHref: string; onOpen: () => void }) {
   return (
     <div role="listitem" className={`bk-prow${r.out ? " out" : ""}`} data-reel={r.n} data-state={r.state}>
@@ -549,7 +536,7 @@ function useDownload() {
   return { busy: dl.busy, onDownload };
 }
 
-/** F5: the list's scroll, kept while a reel is open (module state — the same bulk, the same layout) and put back when the
+/** the list's scroll, kept while a reel is open (module state — the same bulk, the same layout) and put back when the
  *  table mounts again */
 let LIST_AT: { key: string; top: number } | null = null;
 function useKeptScroll(key: string) {
@@ -564,7 +551,7 @@ function useKeptScroll(key: string) {
   return { ref, keep };
 }
 
-/** the table screen (§2) */
+/** the table screen */
 function BulkTable({ bulk, phone, path, search }: { bulk: BulkDraft; phone: boolean; path: string; search: string }) {
   const { view } = useBulkView(bulk);
   St.useTicker(view.rows.some((r) => r.state === "running"));
@@ -599,7 +586,7 @@ function BulkTable({ bulk, phone, path, search }: { bulk: BulkDraft; phone: bool
     <div className={`bk-status${phone ? " phone" : ""}`} data-bulk-status={view.status.kind}>
       {view.status.spin && <Spin />}
       {view.status.check && <Tick />}
-      {/* SR6: set up, nothing to say yet — the line keeps Open the workflow */}
+      {/* set up, nothing to say yet — the line keeps Open the workflow */}
       <span className="w">{view.status.kind === "setup" ? null : view.status.text}</span>
       <Link href={workflowHref(WAN)} className="ul" title={STUDIO_COPY.workflowTip(WORKFLOW_NAMES.wan)} data-open-workflow>
         {STUDIO_COPY.openWorkflow}
@@ -657,7 +644,7 @@ function BulkTable({ bulk, phone, path, search }: { bulk: BulkDraft; phone: bool
       </aside>
       <main className="bk-main" aria-label="The reels">
         <div className="bk-hd">
-          {/* §2.2: the select-all checkbox, left of `Reels` (the column header row is gone) */}
+          {/* the select-all checkbox, left of `Reels` */}
           <Checkbox checked={view.all.checked} label={BULK_COPY.selectAll} disabled={view.all.disabled} onClick={() => St.bulkTickAll(view.all.checked === "true" ? [] : tickable)} data={{ "data-tick-all": 1 }} />
           <span className="t">{BULK_COPY.reels}</span>
           <span className="c">{view.count}</span>

@@ -4,9 +4,8 @@ import { TrendingSourceError } from "@/lib/trending/errors";
 import { ITEM_ID_RE } from "@/lib/trending/shape";
 import { PrepareError, reelClip } from "@/lib/studio/prepare";
 
-// The Studio's clip from a reel (slice ST1, 2026-10-17; moved from M1's /api/playground/clip): POST { reel_id } → our
-// stored copy of it { reel_id, url, seconds, handle, network, poster } — the store's shared copy when it landed, else the
-// per-user copy first (copy.ts copyMany, as the copy-run route does). Nothing is spent. Session auth.
+// The Studio's clip from a reel: POST { reel_id } → our stored copy { reel_id, url, seconds, handle, network, poster } —
+// the store's shared copy when it landed, else the per-user copy (copy.ts copyMany). Nothing is spent. Session auth.
 
 export const maxDuration = 120;
 

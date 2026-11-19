@@ -1,8 +1,7 @@
-// "Made with X" — X as ANY subject (the character page's as built, R15 / RB1): Subject 1's column, params.characterIds
-// containing X, or a model run's params.run.characterId. One pure module (MP1, 2026-10-27 — opus5-changes/
-// 2026-10-27-made-with-paging/BRIEF.md): the character page's reads (useCharacterData — it re-exports this) and the
+// "Made with X" — X as ANY subject: Subject 1's column, params.characterIds containing X, or a model run's
+// params.run.characterId. One pure module: the character page's reads (useCharacterData — it re-exports this) and the
 // Feed's older pages for one character (useJobsFeed loadOlder) ask the same or(). Client-safe, no React.
-// (src/lib/search/server.ts repeats the words for the server; kept in step.)
+// (src/lib/search/server.ts repeats the words for the server; keep them in step.)
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

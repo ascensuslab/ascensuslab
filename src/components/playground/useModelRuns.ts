@@ -1,8 +1,7 @@
 "use client";
 
-// The Playground's runs (moved from components/models/ in slice U4, 2026-10-12; first built 2026-10-07, docs/MODELS.md §5
-// "As built — F"): every model run of the user's (generations rows
-// of mode "model" — the page's and the agent's alike), newest 60, live. The page filters them to the picked model.
+// The Playground's runs (docs/MODELS.md): every model run of the user's (generations rows of mode "model" — the page's
+// and the agent's alike), newest 60, live. The page filters them to the picked model.
 // The feed's pattern (feed/useJobsFeed): one Realtime channel on the user's own rows (useUserRowsChannel), the rows
 // merged as Jobs (jobs.ts mergeRows — a row heard without its params keeps the card's; a settled card never goes back
 // into flight), archived rows dropped. The first select goes through the client cache (clientCache — a revisit paints
@@ -11,11 +10,11 @@
 // sweeps and re-selects — local dev has no webhook, and a dropped Realtime connection heals.
 // The page's own run: `addLocal` puts its card in at the click, `patch` moves it, `drop` takes a refused one out.
 // `fetchRun(id)` reads one run (History's Reuse on a run older than the newest 60).
-// PV1 (2026-10-30 — docs/MODELS.md "Providers (PV1)"): the page's Run is a one-step WORKFLOW run (POST
-// /api/workflows/run-definition): its card's id is the RUN's id and the row the model step makes carries it as
-// params.workflow.runId — jobs.ts adoptRunRows lets that row take the card's place (whichever comes first). A run that
-// ends without a row (its model step refused before anything was sent) fails its card with the run's words: a second
-// channel on the user's workflow_runs, read only for the cards still waiting for their row.
+// The page's Run is a one-step WORKFLOW run (POST /api/workflows/run-definition): its card's id is the RUN's id and the
+// row the model step makes carries it as params.workflow.runId — jobs.ts adoptRunRows lets that row take the card's
+// place (whichever comes first). A run that ends without a row (its model step refused before anything was sent) fails
+// its card with the run's words: a second channel on the user's workflow_runs, read only for the cards still waiting
+// for their row.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -109,7 +108,7 @@ export function useModelRuns(): ModelRunsApi {
     },
   );
 
-  // PV1: a run of the page's that ended without its row — the card waiting for it fails in the run's words
+  // a run of the page's that ended without its row — the card waiting for it fails in the run's words
   useUserRowsChannel<{ id: string; status: string; error: string | null }>(
     "workflow_runs",
     "models-runs-wf",

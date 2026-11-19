@@ -1,5 +1,5 @@
-// Search · ⌘K — what the queries read besides the database, wired to the app's own modules (Hairline A2, 2026-10-13).
-// SERVER ONLY. The golden passes its own (scripts/search-golden.mts); the route passes these.
+// Search · ⌘K — what the queries read besides the database, wired to the app's own modules. SERVER ONLY. The golden
+// passes its own (scripts/search-golden.mts); the route passes these.
 import { listCatalog, getCatalogEntry } from "@/lib/models/catalog";
 import { DEFAULT_LLM, getLlmModel } from "@/lib/workflows/llmCatalog";
 import { getRunpodWorker } from "@/lib/workflows/runpodWorkers";

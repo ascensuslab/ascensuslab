@@ -1,19 +1,10 @@
 "use client";
 
-// The lightbox's Saved rows (slice SV1, 2026-10-19; BRIEF §2 §3). Trending's rail (and the Saved tab's — its items ARE
-// trending items) gets `Save to…` (outline, the bookmark glyph) under Do manually in the Studio; the phone's details
-// sheet the same. After a save: one line in the rail — `Saved to Anna / walking reels · Open` — and no navigation.
-// The Saved tab's context adds, above it: `In: Anna / walking reels`, `Move to…` (the same picker) and `Remove from
-// folder` (the pointer only — the reel stays on Trending).
-// SO1 (2026-10-28 — opus5-changes/2026-10-28-save-outputs/BRIEF.md §C): `target: "output"` — the Feed's and Made with's
-// lightbox (and the Saved tab's outputs) save the user's OWN output: the picker's `outputs` (the row id), the tip "Save
-// this output into one of your folders — a pointer, nothing is copied"; the rest (the words, the bookmark, the line,
-// Open) as for a reel. The Saved context's Move to… / Remove carry the output the same way.
-// PI1 (2026-10-28 — opus5-changes/2026-10-28-saved-pictures/BRIEF.md §C): on a post's slide (`picture` — the item's
-// `post`) the picker opens with the switch This picture (default) · Whole post — `<id>#<n>` or `<id>`. The Saved
-// context's rows act on the entry's id as given (`<id>#<n>` for a picture entry — that pointer).
-// TM1 (2026-11-04 — docs/TEAM.md): in team mode the Saved context adds `Saved by | <name> · <date>` under In: (byOf — the
-// newest save's person and day; an individual account never has the row). Never on a tile.
+// The lightbox's Saved rows (docs/SAVED.md). Trending's rail (and the Saved tab's) gets `Save to…` under Do manually in
+// the Studio; after a save, one line — `Saved to Anna / walking reels · Open` — and no navigation. The Saved tab's context
+// adds `In: …`, `Move to…` and `Remove from folder` (the pointer only). `target: "output"` saves the user's OWN output
+// (the Feed's and Made with's lightbox). On a post's slide the picker gets the This picture · Whole post switch. In team
+// mode the Saved context adds `Saved by | <name> · <date>` (never on a tile).
 
 import { useState } from "react";
 import Link from "next/link";
@@ -23,7 +14,7 @@ import { TEAM_COPY } from "@/lib/team";
 
 /** what a page tells the lightbox about Saved (absent = no Saved rows at all) */
 export type LbSaved = {
-  /** SO1: what the lightbox's item is — a trending reel (default) or one of the user's own outputs (its row id) */
+  /** what the lightbox's item is — a trending reel (default) or one of the user's own outputs (its row id) */
   target?: "reel" | "output";
   /** after a save from the lightbox (Trending patches the tile's bookmark at once) */
   onSaved?: (ids: string[], folder: { id: string; path: string }) => void;
@@ -35,16 +26,14 @@ export type LbSaved = {
   onRemove?: (itemId: string) => Promise<void> | void;
   /** the Remove row's words (All saved: "Remove from Saved" — every folder) */
   removeLabel?: string;
-  /** TM1: who saved the open reel / output and when — "Daniel · 4 Nov" (team mode only — null / absent = no row) */
+  /** who saved the open reel / output and when — "Daniel · 4 Nov" (team mode only — null / absent = no row) */
   byOf?: (itemId: string) => string | null;
 };
 
 export const savedHref = (folderId: string | null) => (folderId ? `/saved?folder=${encodeURIComponent(folderId)}` : "/saved");
 
-/** Save to… + its confirmation line. Remount it per reel (key = the reel's id): the line belongs to that reel. SO1:
- *  `target` "output" = `itemId` is one of the user's generation rows (the picker's `outputs`; its own character). PI1:
- *  `picture` = the post's slide on show (`itemId` = the post) — the picker's This picture · Whole post switch; remount it
- *  per slide (key = the item's key): the line belongs to that slide. */
+/** Save to… + its confirmation line. Remount it per reel / per slide (key): the line belongs to that one. `target`
+*  "output" = `itemId` is one of the user's generation rows; `picture` = the post's slide on show (`itemId` = the post). */
 export function SaveToRow({ itemId, characterId, phone = false, onSaved, target = "reel", picture = null }: { itemId: string; characterId: string | null; phone?: boolean; onSaved?: LbSaved["onSaved"]; target?: LbSaved["target"]; picture?: { index: number } | null }) {
   const out = target === "output";
   const [anchor, setAnchor] = useState<DOMRect | null | undefined>(undefined);

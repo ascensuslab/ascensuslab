@@ -1,9 +1,8 @@
 "use client";
 
-// The header's money chip (Stone .st-spend, REDESIGN_2026-09 §2), billing-mode aware: usd
-// mode shows "$2.05 this week · Costs" — since 2026-09-26 the COMBINED last 7 days (Daniel: "the total combined");
-// PK1 (2026-10-30): every part of it is on the user's own keys (Atlas Cloud · OpenRouter · RunPod — Costs breaks it
-// down per provider); credits mode keeps the balance + Buy more.
+// The header's money chip (.st-spend), billing-mode aware: usd mode shows "$2.05 this week · Costs" — the COMBINED last 7
+// days on the user's own keys (Atlas Cloud · OpenRouter · RunPod; Costs breaks it down); credits mode keeps the balance
+// + Buy more.
 
 import Link from "next/link";
 import { BILLING_MODE, fmtUsd } from "@/lib/pricing";

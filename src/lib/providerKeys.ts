@@ -1,8 +1,7 @@
-// Provider keys as a browser may see them (PK1, 2026-10-30 — docs/PROVIDER_KEYS.md; the shapes of the Atlas-only
-// src/lib/atlasKeys.ts of 2026-09-26, now per provider): what the key routes answer and the app shell shares, plus the
-// attribution words of a row's key. Client-safe: no key ever appears here, only names, last four characters and what a
-// key carries besides itself (`extra` — RunPod's endpoint ids, never secret). The server store (providerKeyStore.ts)
-// builds these shapes; atlasKeys.ts re-exports them for its importers.
+// Provider keys as a browser may see them (docs/PROVIDER_KEYS.md): what the key routes answer and the app shell shares,
+// plus the attribution words of a row's key. Client-safe: no key ever appears here, only names, last four characters
+// and what a key carries besides itself (`extra` — RunPod's endpoint ids, never secret). The server store
+// (providerKeyStore.ts) builds these shapes; atlasKeys.ts re-exports them for its importers.
 
 import { PROVIDER_IDS, type ProviderId } from "@/lib/providers";
 
@@ -19,8 +18,8 @@ export type KeyInfo = KeySummary & { active: boolean; createdAt: string; extra?:
 export type DeletedKey = KeySummary & { deletedAt: string };
 
 /** One provider's keys (GET /api/account/keys answers one per provider, and so does every write; the (app) layout seeds
- *  the shell with the same shape). `set` / `last4` are the pre-2026-09-26 fields, derived from `active` — the Studio /
- *  Bulk gating reads them unchanged. */
+ *  the shell with the same shape). `set` / `last4` are legacy fields derived from `active`, still read by older
+ *  gating code. */
 export type KeyState = {
   active: KeySummary | null;
   /** live keys: the active one first, then oldest → newest */
@@ -119,12 +118,11 @@ export function sameKeyState(a: KeyState, b: KeyState): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-// ── a key's remaining balance (Settings › Keys, 2026-09-26 — Daniel: "just convenient") ──
+// ── a key's remaining balance (Settings › Keys) ──
 // The balance route answers one row per live key (read on the server; a key never leaves it). Atlas: its
-// /public/v1/balance — money is USD there today; `currency` is kept so a non-USD answer is not mislabelled with a "$".
-// OpenRouter (PK1 C — Fable, 2026-10-30): its GET /api/v1/key, in its OWN shape (the Atlas rows keep their number):
-// what the key has spent, its cap and what is left under it — both null for a key with no cap ("$y used"). RunPod has
-// no balance read.
+// /public/v1/balance — USD today; `currency` is kept so a non-USD answer is not mislabelled with a "$". OpenRouter: its
+// GET /api/v1/key, in its OWN shape: what the key has spent, its cap and what is left under it — both null for a key
+// with no cap. RunPod has no balance read.
 
 /** One Atlas key's balance: `balance` = what it can still spend (`available`); `bonus` = promotional money (bonus +
  *  subscription_bonus); `frozen` = held for running jobs. */

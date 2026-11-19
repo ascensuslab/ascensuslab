@@ -1,66 +1,39 @@
 "use client";
 
-// /characters/[id] — one character (Hairline U5, 2026-10-12 — Hairline README §6 "One character"; round 7 CHANGES §9
-// "Agency names row + picker" and §7 ("the character page has NO Outfits row"); Characters.dc.html start="one",
-// H-Character-One / H-Character-Agency; shots 31 / 32; docs/HAIRLINE_PLAN.md D7 (voice = the empty tile only), D8
-// (reference versions), D14 (agency names); the phone package CHANGES §6 "Layout: one view" (P-Characters-One /
-// P-Characters-Agency)).
-//   The header block (padding 14 24 18, gap 10, the hairline under it): the breadcrumb "Characters › {name}"; the 44 px
-//   avatar (radius 6); the name 20/600 + the ▾ switcher (a 24 × 24 button → the 260 px popover on the popup glass: 40 px
-//   rows, avatar 26, the name 13, the count 12); "…" (U5: the old side panel's settings in a sheet — CharacterSettings);
-//   "196 videos · last used today" + the id chip (22 px, outlined, mono 11, copies the id, "Copied" 1.4 s); the Agency
-//   names row (AgencyNames).
-//   References (References.tsx — UI2, 2026-11-11: her sheet of 18 numbered slots, her turn, Extras; below), Voice (D7: the
-//   dashed "Add a voice: one clean recording, 10 to 30 seconds"; VO1 below),
-//   Made with {name} (MadeWith.tsx: the Feed's grid and lightbox; rows / squares · − · +, kept per screen in
-//   "rs.character.shape" / "rs.character.size"; "Open in the Feed"). No "Edit", no "Make a video".
-//   VT2 (2026-10-25 — round 11 §2; Daniel's change B): rows / squares · − · + left the header for the floating control
-//   (ViewTools.tsx): shape · | · − · + · | · the sound (the app's one volume); the phone: the sound alone.
-//   Phone: the pushed strip (Back to Characters · the name; no buttons on the right); the avatar 56 + the name 22/600 +
-//   the meta 13; the id chip 30 tall in a 44 px button; the Agency names row at touch size + its sheet; References (her
-//   turn over the sheet of 18 as 5 · 5 · 4 · 4, Extras a sideways row); the voice tile; Made with 3-across 9:16. The
-//   settings stay desktop-only (the phone strip has no buttons — phone §6), as before ("editing is desktop only",
-//   2026-09-27). UI2 (2026-11-11, DECISIONS 8): her references are added on the phone too — a tap on an empty slot (its
-//   picker), Upload, Add an extra; a picture's actions come through the lightbox's (i) sheet (the lightbox slice, UI3).
+// /characters/[id] — one character.
+//   The header block: the breadcrumb "Characters › {name}"; the 44 px avatar; the name + the ▾ switcher (a popover on the
+//   popup glass); "…" (her settings in a sheet — CharacterSettings); "196 videos · last used today" + the id chip (copies
+//   the id, "Copied" 1.4 s); the Agency names row (AgencyNames).
+//   Then References (References.tsx — her sheet of 18 numbered slots, her turn, Extras), Library (LibrarySection below —
+//   her Library folder, mounted from src/components/library/CharacterFolder.tsx), Voice (VoiceSection below), Made with
+//   {name} (MadeWith.tsx: the Feed's grid and lightbox; rows / squares · − · + in the floating control ViewTools.tsx,
+//   kept per screen in "rs.character.shape" / "rs.character.size"; "Open in the Feed").
+//   Phone: the pushed strip (Back to Characters · the name; no buttons on the right); References (her turn over the sheet
+//   of 18 as 5 · 5 · 4 · 4, Extras a sideways row); the voice tiles; Made with 3-across 9:16. The settings are
+//   desktop-only; references can be added on the phone (a tap on an empty slot, Upload, Add an extra; a picture's
+//   actions through the lightbox's (i) sheet).
 // Data: fetchCharacters (every character: the switcher and who carries which agency name), useCharacterStats (the
 // counts, the same match as the grid), GET /api/characters/uses (the tags' words + the tile menu), GET
-// /api/trending/agency-names (the agency's names: meta ∪ profiles — D14, 2026-10-25), useMadeWith (the character's rows),
-// useAgencyVoices (GET /api/trending/voices — VO1).
-// Writes: PATCH /api/characters (agency_names — the whole list; the settings), /api/characters/assets (upload →
-// record — to a slot, or to Extras with its label; Put in a slot / Move to Extras (PATCH slot); an extra's for_use /
-// label; remove — the file stays in storage). The page reads her again after each write.
-// EX1 (2026-10-25): Extras. A picture chosen for Extras waits for its label (asked in place: References' LabelAsk) and
-// only then goes up and is recorded with it; until Fable applies supabase/phase-bp-extras.sql (GET /api/characters/roles →
-// { extras: false }) an Extras upload says "Not added · the extras migration is not applied yet" before anything is
-// uploaded — SL1 (phase-cf): a slot's the same with { slots: false } and its words.
-// UI2 (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI2-references.md; the handoff's CHANGES §2, §5): files
-// are placed by slotsModel.placeFiles — one on a tile takes that tile (a filled one is replaced), several go by their
-// names (a leading 01–18 to that slot when it is empty, else to Extras as "{name} 2"; no number → Extras, asking for the
-// label) — and a toast says where they went. Each picture going up shows on its tile at 50 % with the 2 px bar (the upload
-// 0–70 %, the record 100 %) until the next read shows it; a failed one turns its slot red until the next try at that slot
-// or its toast closes. The ★ / "Make it the main one" and a slot's Use it for / Name are gone: a slot serves every model,
-// its name is fixed (01 is her face ★ and 08 her body ★ — characterSlots.ts).
-// INT1 (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-INT1-integration.md): one read per upload batch (a bar
-// leaves with the first read that began after its picture was recorded); a Put in a slot clears the slot's red and holds the
-// slot until a read that began after its PATCH lands; a Replace names the picture the person saw (the server replaces only it —
-// a slot changed in between: the new picture goes to Extras, said); the ambient blurs her avatar, else her first picture
-// (slotsModel.ambientPicture).
-// VO1 (2026-11-01 — opus5-changes/2026-11-01-agency-voices/BRIEF.md; docs/TRENDING.md "Agency voices (VO1)"): the Voice
-// section (VoiceSection below) shows the agency's voices for her agency names — one tile per voice (its name, its note,
-// the sample's native player, only for a sample on the agency's media host or our storage) under "Voice from the agency…";
-// none (or the listing not read) → D7's empty tile, untouched. No upload, no "Say this…" (VO2, parked).
-// CH1 (2026-11-05 — opus5-changes/2026-11-05-character-library-voices-ch1/BRIEF.md; Daniel: "the character wardrobe or library
-// … needs to be visible on the character page … any items you can also add them through the character page … it should be
-// exactly the same thing as in the library … the voices make it look better … a visual representation of the voice"):
-//   - the Library section (LibrarySection below), right after References and before Voice: "Library" + its line, "Add from
-//     the Library" (the pick window → the picture linked to her) and "Open in the Library" (/library?folder=character:<id>)
-//     in its head (the phone: the two under the head); the body = the Library's own character folder, mounted
-//     (src/components/library/CharacterFolder.tsx — the grid, the detail, the Upload tile; the section a drop zone for files);
-//   - each voice is a VoiceTile (VoiceTile.tsx): the waveform (48 bars from the sample's peaks, or the voice's seeded pattern),
-//     ◯▶, the time, Download · Open — no native player;
-//   - §1b (Daniel: "all the references on the character, when you click on them, they should show in full … in Lightbox"):
-//     References.tsx opens a picture in the app's lightbox (UI2: her filled slots, then her extras, the set); its menu on
-//     the tile's Options.
+// /api/trending/agency-names (the agency's names: meta ∪ profiles), useMadeWith (the character's rows), useAgencyVoices
+// (GET /api/trending/voices).
+// Writes: PATCH /api/characters (agency_names — the whole list; the settings), /api/characters/assets (upload → record —
+// to a slot, or to Extras with its label; Put in a slot / Move to Extras (PATCH slot); an extra's for_use / label;
+// remove — the file stays in storage). The page reads her again after each write.
+// - Extras: a picture chosen for Extras waits for its label (asked in place: References' LabelAsk) and only then goes up
+//   and is recorded with it. While GET /api/characters/roles answers { extras: false } (or { slots: false }) the upload
+//   is refused in words before anything is uploaded.
+// - Files are placed by slotsModel.placeFiles — one on a tile takes that tile (a filled one is replaced), several go by
+//   their names (a leading 01–18 to that slot when it is empty, else to Extras as "{name} 2"; no number → Extras, asking
+//   for the label) — and a toast says where they went. Each picture going up shows on its tile at 50 % with the 2 px bar
+//   (the upload 0–70 %, the record 100 %) until the next read shows it; a failed one turns its slot red until the next try
+//   at that slot or its toast closes. A slot serves every model; its name is fixed (01 is her face ★ and 08 her body ★ —
+//   characterSlots.ts).
+// - One read per upload batch (a bar leaves with the first read that began after its picture was recorded); a Put in a
+//   slot clears the slot's red and holds the slot until a read that began after its PATCH lands; a Replace names the
+//   picture the person saw (the server replaces only it — a slot changed in between: the new picture goes to Extras,
+//   said); the ambient blurs her avatar, else her first picture (slotsModel.ambientPicture).
+// - Voice: the agency's voices for her agency names (docs/TRENDING.md "Agency voices") — one VoiceTile per voice (the
+//   waveform, ◯▶, the time, Download · Open); none (or the listing not read) → the empty tile.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -110,7 +83,7 @@ import { useCharacterStats, useMadeWith } from "./useCharacterData";
 
 type Load = "loading" | "ok" | "missing" | "notfound" | "error";
 
-// the view, per screen (README "Interactions": "The current choice should persist per screen")
+// the view, per screen (the current choice persists per screen)
 const SHAPE_KEY = "rs.character.shape";
 const SIZE_KEY = "rs.character.size";
 function useView(): [FeedShape, number, (s: FeedShape) => void, (z: number) => void] {
@@ -149,9 +122,8 @@ function useView(): [FeedShape, number, (s: FeedShape) => void, (z: number) => v
   return [shape, size, setShape, setSize];
 }
 
-/** The agency's names: GET /api/trending/agency-names → `names` (D14; null = not known). Read once per page.
- *  2026-10-25 (Daniel: "i still dont see ember and isa"): the page read /api/trending/meta's `models` directly, which lags
- *  behind the names on the agency's profiles — the agency-names route answers meta ∪ profiles (src/lib/trending/agencyNames.ts). */
+/** The agency's names: GET /api/trending/agency-names → `names` (null = not known). Read once per page. The route
+ *  answers meta ∪ profiles (src/lib/trending/agencyNames.ts) — meta's `models` alone lags behind the profiles. */
 function useAgencyList(): string[] | null {
   const [list, setList] = useState<string[] | null>(null);
   useEffect(() => {
@@ -170,9 +142,8 @@ function useAgencyList(): string[] | null {
   return list;
 }
 
-/** EX1: can an extra be stored yet (GET /api/characters/roles — false until phase-bp is applied, with the words); SL1: a
- *  slot (false until phase-cf, with its words); null = not known (an upload then goes, and the route answers in the same
- *  words). */
+/** can an extra be stored yet (GET /api/characters/roles — false until the extras migration is applied, with the words);
+ *  a slot likewise; null = not known (an upload then goes, and the route answers in the same words). */
 type RolesReady = { extras: boolean | null; words: string; slots: boolean | null; slotsWords: string };
 function useRolesReady(): RolesReady {
   const [got, setGot] = useState<RolesReady>({ extras: null, words: EXTRAS_MIGRATION, slots: null, slotsWords: SLOTS_MIGRATION });
@@ -197,10 +168,10 @@ function useRolesReady(): RolesReady {
   return got;
 }
 
-/** UI2: the upload's share of a tile's bar (CHANGES §2 "Uploading": the upload fills 0–70 %; the record, the rest) */
+/** the upload's share of a tile's bar (the upload fills 0–70 %; the record, the rest) */
 const UPLOAD_PCT = 70;
-/** a picture to put up: to slot n (`replace` — the id of the picture the person saw there, which leaves; INT1: only it — null = a
- *  plain add), or to Extras under its label */
+/** a picture to put up: to slot n (`replace` — the id of the picture the person saw there, which leaves; only it — null
+ *  = a plain add), or to Extras under its label */
 type Upload = { file: File; preview?: string } & ({ slot: number; replace: string | null } | { label: string });
 const withoutSlots = (f: ReadonlyMap<number, number>, ns: readonly number[]): ReadonlyMap<number, number> => {
   if (!ns.some((n) => f.has(n))) return f;
@@ -234,7 +205,7 @@ export default function CharacterPage({ id }: { id: string }) {
   const [loadError, setLoadError] = useState("");
   const seq = useRef(0);
   const uid = useRef(0);
-  // UI2: the pictures going up, each with its percent (mirrored in a ref: the writers read where the others are going)
+  // the pictures going up, each with its percent (mirrored in a ref: the writers read where the others are going)
   const pendingRef = useRef<PendingUpload[]>([]);
   const [pending, setPendingState] = useState<PendingUpload[]>([]);
   // (an updater that hands the same list back changes nothing: no render — the upload's progress events land every ≈ 50 ms)
@@ -245,10 +216,10 @@ export default function CharacterPage({ id }: { id: string }) {
     pendingRef.current = now;
     setPendingState(now);
   }, []);
-  // INT1: when each picture was recorded — the read number (seq) at that moment; a read shows it only when it began later
+  // when each picture was recorded — the read number (seq) at that moment; a read shows it only when it began later
   const recordedAt = useRef(new Map<number, number>());
-  /** the recorded pictures leave their bars — called when read `read` has landed: the ones recorded before it began are in it
-   *  (INT1: one recorded while it was in flight keeps its bar for the next read — no per-picture read supersedes it now) */
+  /** the recorded pictures leave their bars — called when read `read` has landed: the ones recorded before it began are in
+   *  it (one recorded while it was in flight keeps its bar for the next read) */
   const dropDone = useCallback(
     (read: number) => {
       const gone = pendingRef.current.filter((x) => x.done && (recordedAt.current.get(x.uid) ?? Infinity) < read);
@@ -262,16 +233,16 @@ export default function CharacterPage({ id }: { id: string }) {
     },
     [setPending],
   );
-  // UI2: the slots whose last upload failed → the failed upload (its toast clears only its own red)
+  // the slots whose last upload failed → the failed upload (its toast clears only its own red)
   const [failed, setFailed] = useState<ReadonlyMap<number, number>>(() => new Map());
   const failedSlots = useMemo(() => new Set(failed.keys()), [failed]);
-  // EX1: pictures chosen for Extras, waiting for their labels (their File kept here, nothing uploaded yet)
+  // pictures chosen for Extras, waiting for their labels (their File kept here, nothing uploaded yet)
   const [labelling, setLabelling] = useState<(LabelPending & { file: File })[]>([]);
   const [working, setWorking] = useState<ReadonlySet<string>>(new Set());
-  // INT1: the slots an extra is being put in (a Put in a slot / swap in flight) — the picture there is held until the read lands
+  // the slots an extra is being put in (a Put in a slot / swap in flight) — the picture there is held until the read lands
   const [moving, setMoving] = useState<ReadonlySet<number>>(() => new Set());
-  // INT1 (the review): when each Put's PATCH answered — the read number (seq) then; its slot is let go only when a read that began
-  // later lands (the bars' rule: a read superseded by another or by a write's answer lets nothing go early)
+  // when each Put's PATCH answered — the read number (seq) then; its slot is let go only when a read that began later
+  // lands (a read superseded by another or by a write's answer lets nothing go early)
   const movedAt = useRef(new Map<number, number>());
   const letGo = useCallback((read: number) => {
     const gone = [...movedAt.current].flatMap(([n, at]) => (at < read ? [n] : []));
@@ -300,13 +271,13 @@ export default function CharacterPage({ id }: { id: string }) {
         if (my !== seq.current) return;
         setAll(list);
         setLoad(list.some((x) => x.id === cid) ? "ok" : "notfound");
-        // UI2: a picture recorded before this read began is in it (INT1: by its number — one recorded later waits for the next)
+        // a picture recorded before this read began is in it (by its number — one recorded later waits for the next)
         dropDone(my);
-        // INT1: a slot an extra moved into before this read began shows the move now
+        // a slot an extra moved into before this read began shows the move now
         letGo(my);
       } catch (e) {
         if (my !== seq.current) return;
-        // INT1: a failed read lets the moved slots go too (nothing else would; the toast says she was not read)
+        // a failed read lets the moved slots go too (nothing else would; the toast says she was not read)
         letGo(my);
         const msg = errText(e);
         if (quiet) {
@@ -339,12 +310,11 @@ export default function CharacterPage({ id }: { id: string }) {
   const made = useMadeWith(load === "ok" ? cid : null);
 
   const avatar = c ? characterAvatar(c) : null;
-  // INT1 (CHANGES §8 "The ambient background stays. On a character with no pictures it is off"): her avatar, else her first
-  // picture on the page (a slot by number, then an extra) — not only while she has an avatar
+  // the ambient: her avatar, else her first picture on the page (a slot by number, then an extra); none → off
   const ambient = c ? ambientPicture(c) : null;
   useAmbient(ambient ? thumbUrl(ambient, 400) : null);
 
-  // VT2: the floating control (desktop): rows / squares · | · − · + · | · the sound; the phone: the sound alone
+  // the floating control (desktop): rows / squares · | · − · + · | · the sound; the phone: the sound alone
   const ready = load === "ok";
   useViewTools(
     <ViewToolsView phone={phone}>
@@ -358,7 +328,7 @@ export default function CharacterPage({ id }: { id: string }) {
     </ViewToolsView>,
   );
 
-  // the phone: a pushed screen (phone §6: Back to Characters · the name, no buttons on the right)
+  // the phone: a pushed screen (Back to Characters · the name, no buttons on the right)
   const pushed = useMemo(() => (c ? { title: c.name, back: "/characters" } : { title: CH_COPY.title, back: "/characters" }), [c]);
   usePushedStrip(pushed);
 
@@ -392,12 +362,12 @@ export default function CharacterPage({ id }: { id: string }) {
     }
   }
 
-  /** UI2: pictures to place (CHANGES §5 — slotsModel.placeFiles): ONE on a tile (`tile`: its picker, Replace, a drop on it)
-   *  takes that tile — a filled one is replaced; several (the section's drop, Upload) go by their names — a leading 01–18 to
-   *  that slot when it is empty (and nobody's picture is going up to it), else to Extras as "{name} 2"; no number → Extras,
-   *  asking for its label. Not pictures → "Pictures only" (as today). The toast says where they went. INT1 (the review): `seen` =
-   *  the picture the person saw on that tile when they chose (its id) — a Replace names it, so only it is replaced (the server
-   *  keeps the new picture in Extras when the slot holds another by then); none seen → a plain add. */
+  /** pictures to place (slotsModel.placeFiles): ONE on a tile (`tile`: its picker, Replace, a drop on it) takes that tile
+   *  — a filled one is replaced; several (the section's drop, Upload) go by their names — a leading 01–18 to that slot
+   *  when it is empty (and nobody's picture is going up to it), else to Extras as "{name} 2"; no number → Extras, asking
+   *  for its label. Not pictures → "Pictures only". The toast says where they went. `seen` = the picture the person saw on
+   *  that tile when they chose (its id) — a Replace names it, so only it is replaced (the server keeps the new picture in
+   *  Extras when the slot holds another by then); none seen → a plain add. */
   async function addFiles(files: File[], tile?: number, seen?: string | null) {
     const cur = cRef.current;
     if (!cur) return;
@@ -414,7 +384,7 @@ export default function CharacterPage({ id }: { id: string }) {
       labels,
       tile !== undefined ? { tile } : {},
     );
-    // EX1 / SL1: before phase-bp / phase-cf is applied — said, and nothing is uploaded or written
+    // the migrations not applied yet — said, and nothing is uploaded or written
     if (roles.slots === false && places.some((p) => p.to === "slot")) {
       toast({ title: CH_COPY.extrasNotYet, detail: roles.slotsWords });
       return;
@@ -424,7 +394,7 @@ export default function CharacterPage({ id }: { id: string }) {
       return;
     }
     if (said) toast({ kind: "ok", title: said.title, ...(said.detail ? { detail: said.detail } : {}) });
-    // EX1: a picture with no number waits in Extras for its label (nothing goes up before)
+    // a picture with no number waits in Extras for its label (nothing goes up before)
     askLabels(places.flatMap((p, i) => (p.to === "extras" && p.label === null ? [pics[i]] : [])));
     const go = places.flatMap((p, i): Upload[] =>
       p.to === "slot" ? [{ file: pics[i], slot: p.n, replace: p.replace ? (seen ?? null) : null }] : p.label !== null ? [{ file: pics[i], label: p.label }] : [],
@@ -432,7 +402,7 @@ export default function CharacterPage({ id }: { id: string }) {
     if (go.length) await uploadMany(cur.id, go);
   }
 
-  /** EX1: the Extras add tile — every picture waits in place for its label (nothing goes up before) */
+  /** the Extras add tile — every picture waits in place for its label (nothing goes up before) */
   function addExtras(files: File[]) {
     if (roles.extras === false) {
       toast({ title: CH_COPY.extrasNotYet, detail: roles.words });
@@ -449,11 +419,10 @@ export default function CharacterPage({ id }: { id: string }) {
   }
 
   /** upload → record, three at a time. Each picture shows on its tile (its slot's, or a new one in Extras) at 50 % with the
-   *  2 px bar — the upload fills 0–70 % (uploadFile's onProgress), the record 100 % — and leaves when the next read shows it
-   *  (no no-background copy is made yet: DECISIONS 5). A failed one leaves at once and its slot turns red until the next try
-   *  at that slot or its toast closes (CHANGES §2 "Failed"); the toast as today ("Upload failed" · "{file}: {reason}").
-   *  INT1: ONE read for the batch, once every picture of it is recorded or failed (was one per recorded picture as well —
-   *  an 18-file drop read her 19 times); a recorded picture holds its full bar until then. */
+   *  2 px bar — the upload fills 0–70 % (uploadFile's onProgress), the record 100 % — and leaves when the next read shows
+   *  it. A failed one leaves at once and its slot turns red until the next try at that slot or its toast closes ("Upload
+   *  failed" · "{file}: {reason}"). ONE read for the batch, once every picture of it is recorded or failed (one per picture
+   *  would read her 19 times for an 18-file drop); a recorded picture holds its full bar until then. */
   async function uploadMany(characterId: string, list: readonly Upload[]) {
     const items = list.map((u) => ({ ...u, uid: ++uid.current, preview: u.preview ?? URL.createObjectURL(u.file) }));
     // the next try at a slot clears its red
@@ -477,8 +446,8 @@ export default function CharacterPage({ id }: { id: string }) {
         const pic = { characterId, url, name: it.file.name, width: sz?.w ?? null, height: sz?.h ?? null };
         if ("slot" in it) {
           const out = await addSlotAsset({ ...pic, slot: it.slot, ...(it.replace ? { replace: it.replace } : {}) });
-          // INT1 (the review): the slot changed before it landed (a Replace replaces only the picture the person saw; or it was
-          // filled in between) — it went to Extras, and the page says so
+          // the slot changed before it landed (a Replace replaces only the picture the person saw; or it was filled in between)
+          // — it went to Extras, and the page says so
           if (out.placed === "extras") toast({ kind: "ok", title: SLOT_COPY.placed(0, 1), detail: SLOT_COPY.changedInBetween(it.slot, it.file.name, out.asset.label ?? "") });
         } else await addCharacterAsset({ ...pic, role: EXTRA_ROLE, label: it.label });
         recordedAt.current.set(it.uid, seq.current);
@@ -508,7 +477,7 @@ export default function CharacterPage({ id }: { id: string }) {
     }
   }
 
-  /** EX1: a labelled extra goes up (its preview moves to the uploading tile) */
+  /** a labelled extra goes up (its preview moves to the uploading tile) */
   function addLabelled(u: number, label: string) {
     const cur = cRef.current;
     const item = labelling.find((x) => x.uid === u);
@@ -539,8 +508,8 @@ export default function CharacterPage({ id }: { id: string }) {
     }
   }
 
-  /** the remove dialog — a slot's (CHANGES §4: "Remove {nn} · {name}?" / "It leaves her slot. The file stays in storage.") or
-   *  an extra's (as built); Remove picture · Keep. The row goes, the file stays in storage. */
+  /** the remove dialog — a slot's ("Remove {nn} · {name}?" / "It leaves her slot. The file stays in storage.") or an
+   *  extra's; Remove picture · Keep. The row goes, the file stays in storage. */
   async function removePicture(a: CharacterAsset) {
     const n = slotOfAsset(a);
     const ok = await confirmDialog({
@@ -740,12 +709,12 @@ export default function CharacterPage({ id }: { id: string }) {
         onMoveToExtras={(a) => void changeAsset(a, () => setAssetSlot(a.id, null), "The picture could not be moved")}
         onPutInSlot={(a, n) => {
           // a slot with a picture going up to it takes no Put (References draws its number off): a swap there would be deleted
-          // by the Replace when it lands, a move into an empty one would send the upload to Extras. INT1 (the review): nor one an
-          // extra is being put in already (its number off too) — a second Put would let the first one's hold go mid-flight
+          // by the Replace when it lands, a move into an empty one would send the upload to Extras. Nor one an extra is being put
+          // in already (its number off too) — a second Put would let the first one's hold go mid-flight
           if (moving.has(n) || pendingRef.current.some((p) => p.slot === n)) return;
-          // INT1: a try at the slot clears its red (CHANGES §2 "Failed"), and the picture there is held — its Options, a drop, a
-          // tap and its sheet off — until a read that began after the PATCH lands (letGo in reload; the server replaces only the
-          // picture a Replace names in any case)
+          // a try at the slot clears its red, and the picture there is held — its Options, a drop, a tap and its sheet off — until
+          // a read that began after the PATCH lands (letGo in reload; the server replaces only the picture a Replace names in any
+          // case)
           setFailed((f) => withoutSlots(f, [n]));
           setMoving((m) => new Set(m).add(n));
           const put = async () => {
@@ -777,7 +746,7 @@ export default function CharacterPage({ id }: { id: string }) {
   );
 }
 
-/** CH1 — the Library section: her folder in the Library (CharacterFolder — the Library's own grid, detail and upload), the
+/** The Library section: her folder in the Library (CharacterFolder — the Library's own grid, detail and upload), the
  *  head's "Add from the Library" and "Open in the Library"; the section is a drop zone for files. `preload` / `open` /
  *  `dropping`: the golden's. */
 export function LibrarySection({ c, phone, onChange, preload, open, dropping }: {
@@ -840,11 +809,10 @@ export function LibrarySection({ c, phone, onChange, preload, open, dropping }: 
   );
 }
 
-/** The Voice section. VO1 (2026-11-01): with the agency's voices for her names, one tile per voice — the name, its note
- *  (when the agency gave one) — under "Voice from the agency…". CH1 (2026-11-05): each tile a VoiceTile — the waveform,
- *  ◯▶ and the time, Download · Open (no native player; one <audio preload="none"> per tile — nothing loads until it is
- *  played; only for a sample on the agency's media host or our storage — else the bars and a play button that is off).
- *  Without: D7's empty tile (the asset role and the upload come later). */
+/** The Voice section: with the agency's voices for her names, one tile per voice — the name, its note (when the agency
+ *  gave one) — under "Voice from the agency…". Each tile a VoiceTile — the waveform, ◯▶ and the time, Download · Open
+ *  (one <audio preload="none"> per tile — nothing loads until it is played; only for a sample on the agency's media host
+ *  or our storage — else the bars and a play button that is off). Without: the empty tile. */
 export function VoiceSection({ voices, phone }: { voices: readonly AgencyVoice[]; phone: boolean }) {
   return (
     <section className="ch-sec ch-voice">
@@ -859,7 +827,7 @@ export function VoiceSection({ voices, phone }: { voices: readonly AgencyVoice[]
           ))}
         </div>
       ) : (
-        // D7: the empty tile; the asset role and the upload come later
+        // the empty tile; the asset role and the upload come later
         <div className="ch-voiceadd">
           <svg width={phone ? 14 : 13} height={phone ? 14 : 13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M12 5v14 M5 12h14" />

@@ -1,33 +1,28 @@
 "use client";
 
-// VideoStill (2026-10-06, docs/INSTANT.md §1 rule 1 + §3 — Daniel: "everything needs to be instant"): THE way a
-// grid, a rail, a strip, a chip, a peek or a monitor row shows a video — its poster still, never the mp4. Every
-// video on our storage has `<key>.poster.jpg` beside it (src/lib/poster.ts); the still is that file through
-// thumbUrl (a ~10 KB Cloudflare variant, ≈ 35 ms, edge-cached) in an <img loading="lazy">. Before this, each
-// tile mounted <video preload="metadata|auto" src="…#t=0.5"> to show its first frame: a range request into an
-// uncached R2 mp4 (≈ 1 s per MB; two answered 503 on one load = black tiles), redone on every visit.
+// VideoStill (docs/INSTANT.md): THE way a grid, a rail, a strip, a chip, a peek or a monitor row shows a video — its
+// poster still, never the mp4. Every video on our storage has `<key>.poster.jpg` beside it (src/lib/poster.ts); the
+// still is that file through thumbUrl (a ~10 KB Cloudflare variant, edge-cached) in an <img loading="lazy">. A
+// <video preload> per tile instead means a range request into an uncached R2 mp4 per tile (slow, and 503s under load).
 // The still's error chain, each step once, in order:
 //   1. thumbUrl(poster, thumbWidth)            the resized variant
 //   2. the bare poster                         (thumbFallback's step: the transform failed)
 //   3. GET /api/media/poster?src= (ours only)  makes a missing poster, 302 → `<poster>?v=…` → step 1 on that URL
-//   4. the probe: <video preload="metadata" muted playsInline src="…#t=0.5"> — the pre-2026-10-06 look, so a video
-//      with no poster (yet) still shows its frame. A remote probe waits for the viewport and one of PROBE_MAX
-//      slots (the R15 cap that VideoGallery used to keep: a page of poster-less videos never bursts the CDN);
-//      a local blob:/data: preview (a file being uploaded) mounts at once, as it is (no fragment), no slot.
+//   4. the probe: <video preload="metadata" muted playsInline src="…#t=0.5">, so a video with no poster (yet) still
+//      shows its frame. A remote probe waits for the viewport and one of PROBE_MAX slots (a page of poster-less videos
+//      never bursts the CDN); a local blob:/data: preview (a file being uploaded) mounts at once, as it is (no
+//      fragment), no slot.
 // `src` not ours and no explicit `poster` (Trending's reels without one) → straight to the probe. The ensure step
 // is capped too (ENSURE_MAX) and remembered per video for the page's life.
 // Hover (`hoverPlay`, default on; never on the phone): a looping <video preload="auto"> mounts OVER the
 // still and goes on mouseleave — the still never leaves the DOM (no flash). `playing` hands the hover to the
 // parent (a tile whose overlays — ↓, chips — must not stop the clip): it then decides, the still only plays.
-// Keyboard focus never plays; nothing autoplays at rest. VT2 (2026-10-25 — Daniel's change B: "the sound should offer some
-// sort of volume level for the whole app"): the hover clip plays at the app's ONE volume (src/lib/ui/volume.ts — the level,
-// muted when the app is muted or at 0; it follows the floating control's slider while it plays). It was muted everywhere
-// but Trending / Saved with their own Sound toggle (round 9, H1), now gone. A refused unmuted play (the autoplay rule: no
-// gesture on the page yet) plays muted instead, quietly, and `onAudible` says which; `onProgress` hands the clip's
-// fraction to the tile (it draws its own 2 px line).
-// U10 (2026-10-14, the Sources review — Daniel: "I should be able to play the videos"): `touchPlay` lets the parent's
-// `playing` play it on the phone too (a tap on the tile's ▶ — the phone has no hover); `paused` holds that video at its
-// frame (the second tap) instead of taking it away.
+// Keyboard focus never plays; nothing autoplays at rest. The hover clip plays at the app's ONE volume
+// (src/lib/ui/volume.ts — muted when the app is muted or at 0; it follows the floating control's slider while it
+// plays). A refused unmuted play (the autoplay rule: no gesture on the page yet) plays muted instead, quietly, and
+// `onAudible` says which; `onProgress` hands the clip's fraction to the tile (it draws its own 2 px line).
+// `touchPlay` lets the parent's `playing` play it on the phone too (a tap on the tile's ▶ — the phone has no hover);
+// `paused` holds that video at its frame (the second tap) instead of taking it away.
 // `onReady` fires once: the still is drawn, or the chain ended (GenCard / the Studio tile reveal on it).
 // `onDuration`: the length, when the probe or the hover video reads it (old rows carry none).
 // A still that does nothing (no own hover, click, drag or title) is transparent to the pointer — the parent's
@@ -43,7 +38,7 @@ import { thumbUrl, type ThumbWidth } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { audibleOf, followVolume, useAppVolume } from "@/lib/ui/volume";
 
-/** Probes (step 4) loading at once, app-wide — the R15 lesson: ~26 metadata loads at once reset the CDN. */
+/** Probes (step 4) loading at once, app-wide — ~26 metadata loads at once reset the CDN. */
 export const PROBE_MAX = 4;
 /** Ensure calls (step 3) in flight at once — each may run ffmpeg on the server. */
 export const ENSURE_MAX = 4;
@@ -132,8 +127,7 @@ function ensurePoster(src: string): Promise<string | null> {
 }
 
 /** A video's length and size read by a DETACHED metadata probe (never a <video> in the page), under the same
- *  PROBE_MAX cap as the stills' probes — Bulk's remote clips (staged by URL, width -1) were measured by the grid's
- *  own <video>. `done` once (zeros = unreadable); → cancel (no `done` after it). Browser only. */
+*  PROBE_MAX cap as the stills' probes. `done` once (zeros = unreadable); → cancel (no `done` after it). Browser only. */
 export function readVideoMeta(src: string, done: (m: { duration: number; width: number; height: number }) => void): () => void {
   let v: HTMLVideoElement | null = null;
   let granted = false;
@@ -317,7 +311,7 @@ export default function VideoStill({
   const ownHover = canPlay && playing === undefined;
   const [hovering, setHovering] = useState(false);
   const on = canPlay && (playing ?? hovering);
-  // VT2: at the app's volume — unmuted when the app is heard and the browser allows it, else muted (reported, never an
+  // at the app's volume — unmuted when the app is heard and the browser allows it, else muted (reported, never an
   // error); it follows the slider while it plays; `paused` holds the frame (a tap-to-play tile's second tap)
   const heard = audibleOf(useAppVolume());
   const hoverRef = useRef<HTMLVideoElement | null>(null);

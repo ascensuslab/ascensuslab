@@ -1,6 +1,5 @@
-// MCP tools · models (2026-10-06, docs/MODELS.md slice C; opus5-changes/2026-10-07-models/c-mcp) — Daniel: "my agent,
-// through the MCP, gets full access to every model that matters … very agentic friendly." Any model of the catalog,
-// zero code per model: a model is a catalog record + its input schema (slice A), one run core (slice B).
+// MCP tools · models (docs/MODELS.md): any model of the catalog, zero code per model — a model is a catalog record + its
+// input schema, one run core.
 //   list_models   the curated set for the vertical (default influencer), or every model; kind / query narrow it
 //   model_info    one model: its inputs (FieldSpec, hidden ones left out), a working example, the readme, the price
 //                 tiers, how the estimate is made, how to send files
@@ -9,19 +8,17 @@
 //                 startModelRun (the row is the first write; params.via = the guard's stamp)
 // THE ORDER (act.ts's rule, every paid tool): reads only (the model, the inputs, the character, the key, the claim) →
 // ctx.guard.assertSlot() + assertCanSpend(estimate.usd, "model run") → only then the core. The cap sums the row's
-// params.atlasUsd (guard.ts rowSpendUsd's fallback branch reads it for mode "model"). Results come back through
-// get_job / wait_for_job / list_jobs {mode: "model"}: output_urls holds every output, `run` says what ran.
-// THE PROVIDER IS NEVER NAMED (Daniel, 2026-10-06: "we are Realstagram; it just enables us"): every catalog text
-// (names, profiles, families, tags, field descriptions, the readme, the example, refusals from the cores) passes
-// through read.ts noProvider; the provider's own models are shown as "realstagram/…" (agentModelId) and either
-// spelling runs (catalogModelId); the readme loses its API samples and links; example files become placeholders.
-// The agent's own inputs are echoed as given (data: URIs shortened — never megabytes back).
-// PV1 (2026-10-30 — docs/MODELS.md "Providers (PV1)"; still 92 tools): the providers are NAMED AS DATA — every entry
-// carries `provider` (the one place a name appears; the prose stays clean). list_models takes `provider` (default the
-// media models, as before; "openrouter" = the language models an llm step calls — the curated seven, all: true every
-// one; "runpod" = the GPU workers; "any" = all of them). model_info on a language model ("llm:<id>") answers its view, its
-// inputs (the llm node's ports for it) and `run_with` — the one-step workflow (oneStep.ts llmDefinition) run_workflow
-// runs; run_model refuses a language model (its answer is a step's output, not a job) and a GPU worker (generate_image).
+// params.atlasUsd (guard.ts rowSpendUsd reads it for mode "model"). Results come back through get_job / wait_for_job /
+// list_jobs {mode: "model"}: output_urls holds every output, `run` says what ran.
+// THE PROVIDER IS NEVER NAMED IN PROSE: every catalog text (names, profiles, families, tags, field descriptions, the
+// readme, the example, refusals from the cores) passes through read.ts noProvider; the provider's own models are shown
+// under the brand's prefix (agentModelId) and either spelling runs (catalogModelId); the readme loses its API samples
+// and links; example files become placeholders. The agent's own inputs are echoed as given (data: URIs shortened).
+// The providers are NAMED AS DATA — every entry carries `provider`. list_models takes `provider` (default the media
+// models; "openrouter" = the language models an llm step calls — the curated set, all: true every one; "runpod" = the
+// GPU workers; "any" = all of them). model_info on a language model ("llm:<id>") answers its view, its inputs (the llm
+// node's ports for it) and `run_with` — the one-step workflow (oneStep.ts llmDefinition) run_workflow runs; run_model
+// refuses a language model (its answer is a step's output, not a job) and a GPU worker (generate_image).
 
 import { createHash, randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
@@ -52,7 +49,7 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 
 export const MODEL_TOOL_NAMES = ["list_models", "model_info", "run_model"] as const;
 
-// ── the cores, injectable (the golden runs fakes; the server passes nothing) ─────────────────────────────────
+// ── the cores, injectable (the golden runs fakes; the server passes nothing) ──
 export type ListCatalogOpts = { all?: boolean; vertical?: string; kind?: string; query?: string };
 /** validate.ts's answer: every error at once (a string or an { field?, message }), or the body to send */
 export type ValidateResult = { ok: true; body: Obj } | { ok: false; errors: readonly unknown[] };
@@ -64,7 +61,7 @@ export type ModelsDeps = {
   /** entry + schema normalised + example; null = no such model */
   getModel: (id: string) => Promise<CatalogModel | null>;
   getModelReadme: (id: string) => Promise<string | null>;
-  /** OF1: `ownerIds` = the account's owner-id set the file values are checked against (storageOwners) */
+  /** `ownerIds` = the account's owner-id set the file values are checked against (storageOwners) */
   validateInputs: (model: CatalogModel, inputs: Obj, opts: { userId: string; ownerIds?: readonly string[] }) => ValidateResult | Promise<ValidateResult>;
   estimateUsd: (model: CatalogModel, body: Obj, opts?: { inputSeconds?: number }) => ModelEstimate | Promise<ModelEstimate>;
   /** a model billed by its INPUT clip's length: that clip measured (run.ts's rule — the first video file), else undefined */
@@ -77,28 +74,28 @@ export type ModelsDeps = {
   activeKey: (admin: SupabaseClient, userId: string) => Promise<(KeyName & { id: string }) | null>;
   /** the active key's name and last4 WITHOUT reading the key itself (dry_run) */
   keyOnFile: (admin: SupabaseClient, userId: string) => Promise<KeyName | null>;
-  /** QP1 (2026-10-21): the provider's quote on the owner's ACTIVE key for this body (models/quote.ts — free; never
+  /** the provider's quote on the owner's ACTIVE key for this body (models/quote.ts — free; never
    *  throws; no key / no answer → `base` with quoted: false) */
   quote: (admin: SupabaseClient, userId: string, i: { model: CatalogModel; body: Obj; base: ModelEstimate; inputSeconds?: number }) => Promise<ModelEstimate>;
-  /** PV1: the other providers' rows (unified.ts listUnified without the media models): the language models (curated, or
+  /** the other providers' rows (unified.ts listUnified without the media models): the language models (curated, or
    *  every one with `all`), the GPU workers; `query` = every word in the id / name / vendor / tags */
   listOthers: (opts: { providers: readonly ProviderId[]; all: boolean; query?: string }) => (LlmEntry | GpuEntry)[] | Promise<(LlmEntry | GpuEntry)[]>;
-  /** PV1: a row of another provider by its key ("llm:<id>" · "worker:<id>"; a bare listable LLM id too) — null = none */
+  /** a row of another provider by its key ("llm:<id>" · "worker:<id>"; a bare listable LLM id too) — null = none */
   otherEntry: (key: string) => LlmEntry | GpuEntry | null | Promise<LlmEntry | GpuEntry | null>;
-  /** PV1: a language model's inputs — the llm node's ports for it, as the Playground's LLM page shows them */
+  /** a language model's inputs — the llm node's ports for it, as the Playground's LLM page shows them */
   llmFields: (modelId: string) => FieldSpec[] | Promise<FieldSpec[]>;
   now: () => number;
   freshId: () => string;
 };
 
-// slice A's catalog (catalog.ts, validate.ts), loaded on the first call that needs it (run.ts's way: the snapshot is
-// ≈ 0.6 MB of JSON — every other tool of the server runs without it; the golden brings fakes)
+// the catalog (catalog.ts, validate.ts), loaded on the first call that needs it (the snapshot is ≈ 0.6 MB of JSON —
+// every other tool of the server runs without it; the golden brings fakes)
 const catalog = () => import("@/lib/models/catalog");
 const validate = () => import("@/lib/models/validate");
 const CATALOG_DEPS: Pick<ModelsDeps, "listCatalog" | "getModel" | "getModelReadme" | "validateInputs" | "estimateUsd" | "snapshotSyncedAt"> = {
   listCatalog: async (opts) => {
     const c = await catalog();
-    await c.refreshPrices(); // QP1: the daily task's newer prices over the snapshot's
+    await c.refreshPrices(); // the daily task's newer prices over the snapshot's
     return c.listCatalog(opts);
   },
   getModel: async (id) => (await catalog()).getModel(id),
@@ -181,10 +178,10 @@ const DEFAULTS: ModelsDeps = {
 /** ctx.deadlineMs absent: the route's own budget (maxDuration 300 less a margin) */
 const DEFAULT_BUDGET_MS = 280_000;
 
-// ── words ────────────────────────────────────────────────────────────────────────────────────────────────────
-/** PV1 (2026-10-30): the no-key refusal per provider — the one sentence src/lib/mcp/keyWords.ts holds for each (the media
- *  key's starts `no_key`, unnamed — the agent's prose stays clean; an LLM's `no_openrouter_key`, a GPU worker's
- *  `no_runpod_key`). A core's 428 passes its own `error` (no_atlas_key …) through the same function. */
+// ── words ──
+/** the no-key refusal per provider — the one sentence src/lib/mcp/keyWords.ts holds for each (the media
+*  key's starts `no_key`, unnamed — the agent's prose stays clean; an LLM's `no_openrouter_key`, a GPU worker's
+*  `no_runpod_key`). A core's 428 passes its own `error` (no_atlas_key …) through the same function. */
 export const noKeyWords = (provider: ProviderId | string = "atlas"): string => keyWordsFor(provider);
 /** the media key's (every model this tool runs is Atlas Cloud's) — what run_model says without one */
 export const NO_KEY_WORDS = noKeyWords("atlas");
@@ -195,7 +192,7 @@ const RUN_NEXT = "reconcile, then get_job(id) or wait_for_job(id); output_urls h
 /** list_models: a list longer than this shows no profile / tags / family (model_info has them) */
 export const LONG_LIST = 80;
 
-// ── views (pure; exported for the golden) ──────────────────────────────────────────────────────────────────────
+// ── views (pure; exported for the golden) ──
 const r6 = (n: number) => Math.round(n * 1e6) / 1e6;
 /** one of validate.ts's errors as words (a string, or an { field?, message } object — run.ts's errorText) */
 export function errorWords(e: unknown): string {
@@ -249,14 +246,14 @@ export function priceView(p: ModelPrice, withTiers = true): Obj {
 
 export type KindFilter = ModelKind | "tools" | "any";
 
-/** One list_models entry. The price is the cheapest tier unless `tiers` (Fable, 2026-10-07: the curated list without
- *  them is ≈ 35 KB instead of ≈ 69 KB — model_info always has them); `long` = a long list (all 400+ models): no
- *  profile / tags / family either — model_info has everything. */
+/** One list_models entry. The price is the cheapest tier unless `tiers` (the curated list without them is half the
+*  size — model_info always has them); `long` = a long list (all 400+ models): no profile / tags / family either —
+*  model_info has everything. */
 export function entryView(e: CatalogEntry, o: { tiers?: boolean; long?: boolean } = {}): Obj {
   const long = o.long === true;
   return {
     id: agentModelId(e.id),
-    // PV1: who serves it, as data (the media models: "atlas")
+    // who serves it, as data (the media models: "atlas")
     provider: e.provider ?? "atlas",
     name: noProvider(e.name) || agentModelId(e.id),
     kind: e.kind,
@@ -274,7 +271,7 @@ export function entryView(e: CatalogEntry, o: { tiers?: boolean; long?: boolean 
   };
 }
 
-/** PV1: a language model as list_models / model_info show it: its key (model_info takes it), who serves it, what it reads,
+/** a language model as list_models / model_info show it: its key (model_info takes it), who serves it, what it reads,
  *  JSON answers, the price per 1M tokens in / out, free. */
 export function llmEntryView(e: LlmEntry): Obj {
   return {
@@ -291,11 +288,11 @@ export function llmEntryView(e: LlmEntry): Obj {
     ...(e.curated?.note ? { curated_note: e.curated.note } : {}),
   };
 }
-/** PV1: a GPU worker as list_models / model_info show it — it runs through generate_image (or a workflow's gpu step) */
+/** a GPU worker as list_models / model_info show it — it runs through generate_image (or a workflow's gpu step) */
 export function gpuEntryView(e: GpuEntry): Obj {
   return { id: e.id, provider: e.provider, kind: "gpu", name: e.name, makes: e.out, price: { per_image_usd: r6(e.usdPerImage) }, run_with: "generate_image" };
 }
-/** PV1: run_model's refusal for a language model / a GPU worker (their results are a step's output / a swap job) */
+/** run_model's refusal for a language model / a GPU worker (their results are a step's output / a swap job) */
 export const runModelElsewhere = (e: LlmEntry | GpuEntry): string =>
   e.kind === "llm"
     ? `Not sent: ${e.id} is a language model — its answer is a workflow step's output, not a job. model_info("${e.id}") gives run_with { tool: "run_workflow", definition }: run_workflow { definition, inputs } runs it as a one-step workflow (one call, on the owner's own key); get_run shows the answer.`
@@ -368,10 +365,10 @@ export function readmeView(md: string | null | undefined): string | null {
   return t || null;
 }
 
-/** model_info's `quote` (QP1): the list's tiers are the public figures; the exact one is a free quote on the owner's key */
+/** model_info's `quote`: the list's tiers are the public figures; the exact one is a free quote on the owner's key */
 export const QUOTE_INFO = { how: "run_model dry_run quotes on your key" } as const;
 
-/** How the estimate is made for this model's billing (docs/MODELS.md §3 A estimateUsd). */
+/** How the estimate is made for this model's billing (docs/MODELS.md estimateUsd). */
 export function estimateRule(p: ModelPrice): string {
   const tail = " run_model with dry_run: true prices your exact inputs (free).";
   const rule: Record<string, string> = {
@@ -389,13 +386,13 @@ export function estimateRule(p: ModelPrice): string {
   return (rule[p?.category] ?? "One price per run, estimated (≈).") + tail;
 }
 
-/** QP1: `quoted` always said (true = the provider's quote on the owner's key; false = the price list's tier), with the
+/** `quoted` always said (true = the provider's quote on the owner's key; false = the price list's tier), with the
  *  account's `discount` and `partial` when the quote has them — facts only */
 const estimateView = (e: ModelEstimate): Obj => ({ ...e, usd: r6(e.usd), row: noProvider(String(e.row ?? "")), text: noProvider(String(e.text ?? "")), quoted: e.quoted === true });
 
-// ── shared reads ─────────────────────────────────────────────────────────────────────────────────────────────
-/** PV1: the model an id names — "llm:<id>" / "worker:<id>" another provider's row; any other id the media model (read
- *  first — a media id always wins), and only when there is none, a bare language-model id */
+// ── shared reads ──
+/** the model an id names — "llm:<id>" / "worker:<id>" another provider's row; any other id the media model (read
+*  first — a media id always wins), and only when there is none, a bare language-model id */
 async function readAnyModel(d: ModelsDeps, raw: string): Promise<{ media: CatalogModel } | { other: LlmEntry | GpuEntry }> {
   const t = raw.trim();
   if (t.startsWith("llm:") || t.startsWith("worker:")) {
@@ -462,7 +459,7 @@ const coreRefusal = (r: { status: number; error: string; errors?: readonly unkno
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
-// ── the input schemas ──────────────────────────────────────────────────────────────────────────────────────────
+// ── the input schemas ──
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 const modelId = z
   .string()
@@ -530,9 +527,9 @@ export const MODEL_SHAPES = {
   },
 } as const;
 
-// ── the tools ────────────────────────────────────────────────────────────────────────────────────────────────
-/** E3: model_info's `refused_billed` — curated.json's `refusedBilled` when it is known for this model (observed on the
- *  ledger or stated by the provider), else this sentence. */
+// ── the tools ──
+/** model_info's `refused_billed` — curated.json's `refusedBilled` when it is known for this model (observed on the
+*  ledger or stated by the provider), else this sentence. */
 export const REFUSED_BILLED_UNKNOWN = "unknown — check the ledger";
 export function refusedBilled(m: Pick<CatalogModel, "curated">): string {
   const known = m.curated?.refusedBilled;
@@ -540,7 +537,7 @@ export function refusedBilled(m: Pick<CatalogModel, "curated">): string {
 }
 
 export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<ModelsDeps> = {}): void {
-  /** answer() + the guard's claims closed when the call ends (phase-aw, Hairline E3 — guard.ts releasing) */
+  /** answer() + the guard's claims closed when the call ends (guard.ts releasing) */
   const paid = releasing(ctx.guard, answer);
   const d: ModelsDeps = { ...DEFAULTS, ...deps };
 
@@ -568,7 +565,7 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
         const vertical = args.vertical ?? "influencer";
         const kind = (args.kind ?? "any") as KindFilter;
         const query = args.query?.trim() || undefined;
-        // PV1: whose models — the media models (the default, as before), the language models, the GPU workers, or any
+        // whose models — the media models (the default), the language models, the GPU workers, or any
         const provider = (args.provider ?? "atlas") as ProviderId | "any";
         const media = provider === "atlas" || provider === "any";
         const models = media
@@ -638,7 +635,7 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
     },
     async (args) =>
       answer("model_info", async () => {
-        // PV1: a language model ("llm:<id>", or its bare id when no media model has it) or a GPU worker ("worker:<id>")
+        // a language model ("llm:<id>", or its bare id when no media model has it) or a GPU worker ("worker:<id>")
         const got = await readAnyModel(d, args.model);
         const other = "other" in got ? got.other : null;
         if (other?.kind === "llm") {
@@ -673,10 +670,10 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
           example_inputs: exampleView(m),
           readme,
           estimate_rule: estimateRule(m.price),
-          // QP1 (2026-10-21): where the exact figure comes from
+          // where the exact figure comes from
           quote: QUOTE_INFO,
-          // E3 (docs/HAIRLINE_2026-10.md §5.5 (12)): what is billed, in the pricing page's words, and whether a run the
-          // content filter refused is billed — only what is known, else the plain "unknown — check the ledger"
+          // what is billed, in the pricing page's words, and whether a run the content filter refused is billed — only what is
+          // known, else the plain "unknown — check the ledger"
           ...(m.price.explanation?.length ? { billing_note: noProvider(m.price.explanation.join(" ")) } : {}),
           refused_billed: refusedBilled(m),
           how_to_send_files: HOW_TO_SEND_FILES,
@@ -703,7 +700,7 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
       paid("run_model", async () => {
         const started = d.now();
         // ── 1. reads only ──
-        // PV1: a language model / a GPU worker is not run here — words pointing at run_workflow / generate_image
+        // a language model / a GPU worker is not run here — words pointing at run_workflow / generate_image
         const got = await readAnyModel(d, args.model);
         if ("other" in got) throw new McpRefusal(runModelElsewhere(got.other));
         const m = got.media;
@@ -718,7 +715,7 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
         const characterId = args.character_id ? await requireCharacter(ctx, args.character_id) : null;
         const inputSeconds = await d.measureInputSeconds(m, checked.body);
         const listed = await d.estimateUsd(m, checked.body, inputSeconds === undefined ? undefined : { inputSeconds });
-        // QP1: the quote on the owner's key (the dry run's answer, the cap check below); the list's tier when none
+        // the quote on the owner's key (the dry run's answer, the cap check below); the list's tier when none
         const estimate = await d.quote(ctx.admin, ctx.userId, { model: m, body: checked.body, base: listed, ...(inputSeconds !== undefined ? { inputSeconds } : {}) });
         if (args.dry_run) {
           const key = await d.keyOnFile(ctx.admin, ctx.userId);
@@ -758,9 +755,9 @@ export function registerModels(server: McpServer, ctx: McpCtx, deps: Partial<Mod
           characterId,
           id,
           deadlineMs: ctx.deadlineMs ?? started + DEFAULT_BUDGET_MS,
-          // the note also as params.note (2026-10-06, docs/MCP.md "Sent + notes"): the one key every row's Why reads
+          // the note also as params.note (docs/MCP.md "Sent + notes"): the one key every row's Why reads
           extraParams: { ...ctx.guard.stamp(), ...noteParams(args.note) },
-          // TM1: the token's person → generations.started_by (team.ts actorOf — null before phase-by: not written)
+          // the token's person → generations.started_by (team.ts actorOf — null when there is no team column: not written)
           ...(actorOf(ctx) ? { startedBy: actorOf(ctx) } : {}),
         });
         if (!run.ok) {

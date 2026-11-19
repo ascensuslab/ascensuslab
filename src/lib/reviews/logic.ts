@@ -1,7 +1,7 @@
-// Reviews — the pure core (Hairline A1, 2026-10-12): every string the reviews board (/reviews) and the opened reviews show (round 7
-// CHANGES §4–§6 verbatim; the phone package §2–§3), the board's columns, the decision moves (mark · move · press again =
-// undo), the estimate, the primary's label (never a zero), the card lines, the state machine. Client-safe and
-// side-effect free: the UI, the routes, the MCP tool and the goldens (reviews-golden, reviews-ui-golden) all read it.
+// Reviews — the pure core: every string the reviews board (/reviews) and the opened reviews show, the board's columns,
+// the decision moves (mark · move · press again = undo), the estimate, the primary's label (never a zero), the card
+// lines, the state machine. Client-safe and side-effect free: the UI, the routes, the MCP tool and the goldens
+// (reviews-golden, reviews-ui-golden) all read it.
 import { fmtUsd, fmtUsdFlat } from "@/lib/pricing";
 import { isDeclinedReason } from "@/lib/carousel/types";
 import type {
@@ -21,11 +21,10 @@ import type {
   SourcesItem,
 } from "@/lib/reviews/types";
 
-// ── the copy (CHANGES §4 "Copy", §5 "Copy (frame)" / Plan / Sources, §6 Results / Compare / Custom) ─────────────────
+// ── the copy ──
 export const REVIEW_COPY = {
-  // R2 (2026-10-17): the Agent tab went — its title ("Agent"), the Thread | Reviews switch and the Connect button's words
-  // (Claude · Connected · Off · N tools) with it; the board's title is "Reviews" (/reviews), the connector's words live
-  // with its box on Costs (src/components/costs/ConnectPanel.tsx)
+  // the board's title is "Reviews" (/reviews); the connector's words live with its box on Costs
+  // (src/components/costs/ConnectPanel.tsx)
   reviews: "Reviews",
   /** the empty board's link to the Claude connector box on Costs (the brief's "Connect") */
   connect: "Connect",
@@ -40,8 +39,7 @@ export const REVIEW_COPY = {
   moreClips: "more clips",
   legend: "Clip on the left, what goes with it on the right",
   toolLine: "Show what went in and out",
-  // the empty board at /reviews (first use). R1 (2026-10-15): the in-app chat is retired — the reviews are what Claude
-  // presents over MCP ("Ask the agent anything" was the chat's line); R2 (2026-10-17): the board is /reviews
+  // the empty board at /reviews (first use) — reviews are what Claude presents over MCP
   empty: "No reviews yet",
   emptySub: "Connect Claude, then ask in your chat. What it wants you to look at lands here as a review.",
   // the board
@@ -65,7 +63,7 @@ export const REVIEW_COPY = {
   flagAll: "Approve all",
 } as const;
 
-/** The board's columns (CHANGES §4 "Reviews board": label · hint), in their fixed order. */
+/** The board's columns (label · hint), in their fixed order. */
 export const BOARD_COLUMNS: { key: "waiting" | "queued" | "marked" | "done"; label: string; hint: string | null }[] = [
   { key: "waiting", label: "Waiting for you", hint: "the agent is blocked" },
   { key: "queued", label: "Queued", hint: "runs going" },
@@ -78,7 +76,7 @@ export const columnOfStatus = (s: ReviewStatus): (typeof BOARD_COLUMNS)[number][
 /** The kind's label ("Plan", "Results" — the cards' kind label, the title "Plan 3"). */
 export const KIND_LABEL: Record<ReviewKind, string> = { plan: "Plan", sources: "Sources", results: "Results", compare: "Compare", custom: "Custom" };
 
-/** The decision columns per template (CHANGES §5 / §6): to-do · yes · no, with their empty lines and bulk button. */
+/** The decision columns per template: to-do · yes · no, with their empty lines and bulk button. */
 export type DecisionColumnKey = "todo" | "yes" | "no";
 export const DECISION_COLUMNS: Record<Exclude<ReviewKind, "custom">, { key: DecisionColumnKey; label: string; empty: string }[]> = {
   plan: [
@@ -104,17 +102,16 @@ export const DECISION_COLUMNS: Record<Exclude<ReviewKind, "custom">, { key: Deci
 };
 /** the first column's bulk button (Plan "Approve all", Sources "Use all", Compare "After for all"; Results has none) */
 export const BULK_LABEL: Partial<Record<ReviewKind, string>> = { plan: "Approve all", sources: "Pick all", compare: "After for all" };
-/** U10 (2026-10-14, Daniel's Sources review): ONE grid of every reel at full width — no columns; this filter above it
- *  ("All 30 · Picked 3 · Skipped 1") filters the same grid (the phone: the same three as its segments). The keys are the
- *  decision columns' (todo = All). */
+/** Sources: ONE grid of every reel at full width — no columns; this filter above it ("All 30 · Picked 3 · Skipped 1")
+ *  filters the same grid. The keys are the decision columns' (todo = All). */
 export const SOURCES_FILTERS: { key: DecisionColumnKey; label: string; empty: string }[] = [
   { key: "todo", label: "All", empty: "No reels." },
   { key: "yes", label: "Picked", empty: "Nothing picked yet." },
   { key: "no", label: "Skipped", empty: "Nothing skipped." },
 ];
-/** the tile's footer word for its mark (U10: "Picked" / "Skipped"; nothing while undecided) */
+/** the tile's footer word for its mark ("Picked" / "Skipped"; nothing while undecided) */
 export const SOURCES_STATE: Record<DecisionColumnKey, string> = { todo: "", yes: "Picked", no: "Skipped" };
-/** the Sources count beside the primary: "3 picked · 27 not" (U10); nothing until one is picked — never a zero */
+/** the Sources count beside the primary: "3 picked · 27 not"; nothing until one is picked — never a zero */
 export const sourcesCountLine = (picked: number, total: number): string => (picked > 0 ? `${picked} picked · ${total - picked} not` : "");
 /** the yes / no words per template: the decision stored, the button's title */
 export const YES_NO: Record<"plan" | "sources" | "results", { yes: "approved" | "use" | "yes"; no: "rejected" | "skip" | "no"; yesTitle: string; noTitle: string }> = {
@@ -133,11 +130,11 @@ export const RESULTS_ACTIONS = ["Download", "Make carousels", "Upscale", "Redo t
 
 // ── small words ──────────────────────────────────────────────────────────────────────────────────────────────────
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/** "≈ $6.86" — an estimate, rounded once at the end (CHANGES §5 "Pricing maths"); a sub-cent figure keeps its tail */
+/** "≈ $6.86" — an estimate, rounded once at the end; a sub-cent figure keeps its tail */
 export const approx = (usd: number) => `≈ ${usd >= 0.01 ? fmtUsdFlat(usd) : fmtUsd(usd)}`;
 /** "$19.84" — a spent figure carries no ≈ */
 export const spent = (usd: number) => (usd >= 0.01 ? fmtUsdFlat(usd) : fmtUsd(usd));
-/** a length in m:ss ("0:15" for 14.5 s; "1:05" past a minute — the prototype's "0:NN" broke at 60 s) */
+/** a length in m:ss ("0:15" for 14.5 s; "1:05" past a minute) */
 export function clock(seconds: number | null | undefined): string {
   if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return "";
   const s = Math.round(seconds);
@@ -167,8 +164,8 @@ export const shortRun = (id: string) => id.replace(/[^0-9a-f]/gi, "").slice(0, 4
 /** the first name of a character name ("Elena/Valentine" → "Elena" — the strip's "For whom" shortens it) */
 export const firstName = (name: string | null | undefined) => (name ?? "").split(/[/·]/)[0].trim();
 
-/** Words in text that are ids, to set them in mono (CHANGES §4 Open: "ids are mono — the app needs to detect ids"):
- *  4-hex run ids, run/output ids (fde5/c-005), review ids (rv_3c1a). Returns the text cut into plain / id parts. */
+/** Words in text that are ids, to set them in mono: 4-hex run ids, run/output ids (fde5/c-005), review ids (rv_3c1a).
+ *  Returns the text cut into plain / id parts. */
 const ID_RE = /\b(rv_[0-9a-f]{4}|[0-9a-f]{4}\/[cp]-\d{3}|[0-9a-f]{4}(?=\b)(?![-\w]))\b/g;
 export function idParts(text: string): { t: string; id: boolean }[] {
   const out: { t: string; id: boolean }[] = [];
@@ -198,8 +195,8 @@ export function columnOf(kind: ReviewKind, d: ItemDecision | undefined): Decisio
   return "todo";
 }
 
-/** Press yes or no on an item (CHANGES §5 "Behaviour (frame)"): pressing the pressed one clears it (undo, back to the
- *  first column); pressing the other moves it straight over. Returns the item's next decision (other fields kept). */
+/** Press yes or no on an item: pressing the pressed one clears it (undo, back to the first column); pressing the other
+ *  moves it straight over. Returns the item's next decision (other fields kept). */
 export function pressYesNo(kind: "plan" | "sources" | "results", current: ItemDecision | undefined, which: "yes" | "no"): ItemDecision {
   const words = YES_NO[kind];
   const want = which === "yes" ? words.yes : words.no;
@@ -226,7 +223,7 @@ export function pressRank(current: ItemDecision | undefined, optionId: string): 
   else delete next.rank;
   return next;
 }
-// ── R1 (2026-10-15): the mark item — Good · Needs fix · Skip + a note (docs/MCP_CHEATSHEET.md "A media list with marks") ──
+// ── the mark item — Good · Needs fix · Skip + a note (docs/MCP_CHEATSHEET.md "A media list with marks") ──
 export const MARK_WORDS: Record<MarkWord, string> = { good: "Good", fix: "Needs fix", skip: "Skip" };
 /** the mark filter above a list of mark items (All · To mark · Good · Needs fix · Skip) */
 export const MARK_FILTERS: { key: "all" | "todo" | MarkWord; label: string; empty: string }[] = [
@@ -287,7 +284,7 @@ export function bulkYes(kind: ReviewKind, items: readonly ReviewItem[], d: Decis
   return out;
 }
 
-/** One results output's column: a failed output is always "no" and cannot be marked (CHANGES §6 Results "States"). */
+/** One results output's column: a failed output is always "no" and cannot be marked. */
 export const outputColumn = (o: ResultOutput, d: ItemDecision | undefined): DecisionColumnKey =>
   o.status === "failed" ? "no" : columnOf("results", d);
 
@@ -325,7 +322,7 @@ export function effectiveOutfit(it: PlanItem, d: ItemDecision | undefined): { id
   }
   return it.keep_own_clothes ? null : (it.outfit ?? null);
 }
-/** the outfit tiles: the proposal first, then the alternatives (CHANGES §5 Plan "Outfit row") */
+/** the outfit tiles: the proposal first, then the alternatives */
 export const outfitOptions = (it: PlanItem) => [...(it.outfit ? [it.outfit] : []), ...(it.outfit_alternatives ?? [])];
 /** The plan's estimate: Σ estimate_usd over the APPROVED items (or `keys` when given — "Queue the first N"), × the
  *  re-price factor. null = the engine could not price the changed settings (no price shown, never a wrong one). */
@@ -381,7 +378,7 @@ export function countsOf(r: Pick<ReviewRow, "kind" | "items" | "decisions">): Co
   if (r.kind === "custom") {
     for (const it of r.items as CustomItem[]) {
       c.total++;
-      // R1: a mark item — Good = yes, Needs fix / Skip = no
+      // a mark item — Good = yes, Needs fix / Skip = no
       if (it.choice === "mark") c[markColumn(dec(d, it.key))]++;
       else if (customDone(it, dec(d, it.key))) c.yes++;
       else c.todo++;
@@ -405,8 +402,8 @@ export function customDone(it: CustomItem, d: ItemDecision | undefined): boolean
 
 // ── the primary (the one filled button: count + price, never a zero) ──────────────────────────────────────────────
 export type Primary = { label: string; live: boolean; count: number; usd: number | null };
-/** The primary's label and whether it can act (CHANGES §5 / §6; the brief: "never a zero" — nothing to act on reads the
- *  verb alone, a zero price is never shown). After the click: Plan "Queued", the others "Sent". */
+/** The primary's label and whether it can act — nothing to act on reads the verb alone, a zero price is never shown.
+ *  After the click: Plan "Queued", the others "Sent". */
 export function primaryOf(r: Pick<ReviewRow, "kind" | "items" | "decisions" | "status" | "locked_at" | "settings">): Primary {
   const c = countsOf(r);
   const locked = isLocked(r);
@@ -422,7 +419,7 @@ export function primaryOf(r: Pick<ReviewRow, "kind" | "items" | "decisions" | "s
   if (locked) return { label: "Sent", live: false, count: c.yes, usd: null };
   if (r.kind === "custom") {
     const rank = (r.items as CustomItem[]).every((it) => it.choice === "rank");
-    // R1: a list of mark items sends every mark (Good, Needs fix and Skip alike)
+    // a list of mark items sends every mark (Good, Needs fix and Skip alike)
     if ((r.items as CustomItem[]).every((it) => it.choice === "mark")) {
       const n = c.yes + c.no;
       return n ? { label: `Send ${plural(n, "mark")}`, live: true, count: n, usd: null } : { label: "Send marks", live: false, count: 0, usd: null };
@@ -432,8 +429,8 @@ export function primaryOf(r: Pick<ReviewRow, "kind" | "items" | "decisions" | "s
   return c.yes ? { label: `Send ${plural(c.yes, "pick")}`, live: true, count: c.yes, usd: null } : { label: "Send picks", live: false, count: 0, usd: null };
 }
 
-/** The review bar's state word (CHANGES "Review cards → opened reviews"): Plan "Waiting for you" → "Queued"; the others
- *  → "Sent to the agent"; a settled plan "Done"; "Cancelled". */
+/** The review bar's state word: Plan "Waiting for you" → "Queued"; the others → "Sent to the agent"; a settled plan
+ *  "Done"; "Cancelled". */
 export function stateWord(r: Pick<ReviewRow, "kind" | "status">): string {
   if (r.status === "waiting") return REVIEW_COPY.waiting;
   if (r.status === "queued") return REVIEW_COPY.queued;
@@ -487,7 +484,7 @@ export function resultsMeta(r: Pick<ReviewRow, "items" | "settings">): { total: 
 }
 
 export type RunLite = { id: string; status: string; itemsDone?: number; items?: number; paidUsd?: number; estimatedUsd?: number };
-/** The board card's foot: the status line + the cost (CHANGES §4 "Reviews board" table). A free review has no cost. */
+/** The board card's foot: the status line + the cost. A free review has no cost. */
 export function boardFoot(r: ReviewRow, run: RunLite | null): { status: string; cost: string } {
   const c = countsOf(r);
   const runId = r.run_ids[0] ? shortRun(r.run_ids[0]) : null;

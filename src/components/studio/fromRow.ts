@@ -1,8 +1,7 @@
-// The Studio · "Open in the Studio" (slice OS1, 2026-10-19 — opus5-changes/2026-10-19-open-in-studio/BRIEF.md; Daniel:
-// "it takes the references, it takes the exact prompt without all the nodes, all the stuff, and displays it in the Studio
-// … we just take what was inputted and skip all the Gemini stuff, all the preparing stuff. For Qwen and Wan for now").
+// The Studio · "Open in the Studio": take an output's exact inputs and prompt — skipping the analysis and preparing
+// steps — and show them in the Studio.
 // PURE (no React, no network): the Feed's lightbox, the phone details sheet, History and the Studio's hand-off read it;
-// scripts/studio-ui-golden.mts (section OS) pins it on three REAL rows (scripts/fixtures/studio/).
+// scripts/studio-ui-golden.mts pins it on three REAL rows (scripts/fixtures/studio/).
 //   - studioTargetOf(row): which outputs open in the Studio, and where — a Qwen 2.1 swap → Image; a Wan 3.0 video (an old
 //     bar row: params.job + params.uploads; a workflow's model row: params.run with the workflow stamp / its references)
 //     → Video, one person only; a carousel slide → Carousel (the photo, the plan, her face — the slides are made again);
@@ -19,9 +18,9 @@
 //   Wan workflow row       → params.run.sent.prompt (the body Atlas received; = params.run.inputs.prompt)
 //   Wan bar row            → params.prompt, trimmed (startWanJob submits `override ?? composed.prompt.trim()`; the row keeps
 //                            the composed text with its closing "\n")
-//   an edit model's row    → params.run.sent.prompt (AR2, 2026-10-24: a builtin:image-edit run's model row — Nano Banana 2,
-//                            Grok Imagine Image 2.0, GPT Image 2 → Image on that model: the pictures by the run's `roles`
-//                            (its message step), the prompt, the model's settings)
+//   an edit model's row    → params.run.sent.prompt (a builtin:image-edit run's model row — Nano Banana 2, Grok Imagine
+//                            Image 2.0, GPT Image 2 → Image on that model: the pictures by the run's `roles` (its message
+//                            step), the prompt, the model's settings)
 
 import { runShortId } from "@/lib/displayIds";
 import { readPlan, type CarouselPlan } from "@/lib/carousel/types";
@@ -48,7 +47,7 @@ export const OPEN_COPY = {
     video: "Opens Wan 3.0 Prime with the clip, her pictures, the outfit, the props, the settings and the prompt exactly as Wan 3.0 Prime got them. Nothing is spent until you press Run.",
     carousel: "Opens Carousel with the photo, the plan and her face. The slides are made again, not the poses. Nothing is spent until you press Run.",
   } as Record<StudioMode, string>,
-  /** AR2: an edit model's row */
+  /** an edit model's row */
   hintEdit: (model: string) => `Opens Image on ${model} with the photo, her pictures, the clothing, the extras, the settings and the prompt exactly as ${model} got them. Nothing is spent until you press Run.`,
   opening: (run: string) => `Opening run ${run}…`,
   /** the status line, before the mono id */
@@ -63,7 +62,7 @@ export const OPEN_COPY = {
   noNote: "The row does not record its note.",
   stepsOutside: (n: number) => `The run used ${n} steps; the slider goes 40 to 80 and keeps ${n} until you move it.`,
   charGone: (name: string) => `${name || "Her character"} is not one of yours any more: the pictures still come from the run, but Run needs one of your characters.`,
-  /** EX1: an AR1 row's solo / full sheet went before the clothing; it opens as an extra, after it */
+  /** an older row's solo / full sheet went before the clothing; it opens as an extra, after it */
   sheetMoved: "Her sheet went before the clothing in this run; it now goes as an extra after it, so the prompt's numbers may not match.",
   // the refusals (the hand-off could not be mapped)
   notOpened: "Not opened",
@@ -72,7 +71,7 @@ export const OPEN_COPY = {
   cannot: "That output cannot be opened in the Studio: the row does not hold what was sent.",
   manyPeople: "That video has more than one person: the Studio makes one.",
 } as const;
-// round 11 (SR1 follow-up, Fable 2026-10-31): the Video mode is Wan 3.0 — the mode is the model (the hint above too)
+// the Video mode is Wan 3.0 — the mode is the model (the hint above too)
 const MODE_WORD: Record<StudioMode, string> = { video: "Wan 3.0 Prime", image: "Image", carousel: "Carousel" };
 
 // ── the rows ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -88,7 +87,7 @@ export const builtinOf = (slug: unknown): string | null => {
   const s = str(slug).replace(/^builtin:/, "");
   return ["video", "image", "carousel", "seedance", "upscale", "image-edit"].includes(s) ? s : null;
 };
-/** AR2: an edit model's row — its picture list (our files, the photo first) as the run sent it */
+/** an edit model's row — its picture list (our files, the photo first) as the run sent it */
 const editListOf = (run: Obj): string[] => {
   const inputs = isObj(run.inputs) ? run.inputs : {};
   const m = editModelOf(str(run.model));
@@ -142,12 +141,12 @@ export function rowKindOf(r: FromRow): RowKind | null {
   }
   const run = isObj(p.run) ? p.run : null;
   if (run) {
-    // AR2: an edit model's row a builtin:image-edit run made (the workflow stamp: its run view holds the pictures' roles)
+    // an edit model's row a builtin:image-edit run made (the workflow stamp: its run view holds the pictures' roles)
     if (editModelOf(str(run.model)) && workflowRunOf(p) && sentPromptOf(r) && editListOf(run).length) return "edit";
     if (run.model !== WAN_MODEL || !sentPromptOf(r)) return null;
     const inputs = isObj(run.inputs) ? run.inputs : {};
     if (!Array.isArray(inputs.refers)) return null;
-    // the roles come from the run's view (the workflow stamp) or the row's own references (E1)
+    // the roles come from the run's view (the workflow stamp) or the row's own references
     const refs = isObj(p.references) ? p.references : {};
     if (!workflowRunOf(p) && !(isObj(refs.face) && str(refs.face.url))) return null;
     return peopleOf(p) === 1 ? "wanRun" : null;
@@ -157,7 +156,7 @@ export function rowKindOf(r: FromRow): RowKind | null {
 }
 
 export type StudioTarget = { mode: StudioMode; from: string; href: string; hint: string };
-/** /studio/<path>?from=<id> (round 11 SR1: the mode's path — Video → /studio/wan; the legacy ?mode= is still read) */
+/** /studio/<path>?from=<id> (the mode's path — Video → /studio/wan) */
 export const studioFromHref = (mode: StudioMode, from: string): string => `${modeHref(mode)}?from=${encodeURIComponent(from)}`;
 /** the lightbox's / History's row: an output's row → the Studio's address, or null (hidden). A carousel slide a workflow
  *  made opens from its run (`workflowRef` = the run's workflow: its inputs hold the photo, the plan and her face). */
@@ -210,11 +209,11 @@ export function openedLineOf(o: Opened, now: { prompt?: string; sig: string }): 
 }
 /** the Image mode's three slots (imageView.IMAGE_ROLES — not imported: imageView imports this file's types) */
 const IMAGE_PICK_ROLES: readonly CharacterRole[] = ["face", "body", "expressions"];
-/** AR2: on an edit model the model and its settings count too (a Qwen 2.1 draft's signature is as before) */
+/** on an edit model the model and its settings count too */
 export const openedSigImage = (d: {
   photo: { url: string } | null; picks: Picks; clothing: Clothing; extras: readonly Extra[]; settings: ImageSettings;
   model?: string; edit?: Partial<Record<EditModelKey, Record<string, string | null>>>;
-  /** EX1: her extras toggled on (absent / none = the signature as before) */
+  /** her extras toggled on (absent / none = no extras in the signature) */
   herExtras?: readonly HerExtra[];
 }): string => {
   const base: unknown[] = [d.photo?.url ?? null, IMAGE_PICK_ROLES.map((r) => d.picks[r]?.url ?? null), d.clothing.mode === "pick" ? (d.clothing.byHand?.url ?? null) : null, d.extras.map((x) => x.url), d.settings];
@@ -224,7 +223,7 @@ export const openedSigImage = (d: {
 };
 export const openedSigVideo = (d: {
   clip: { url: string } | null; picks: Picks; outfitUrl: string | null; background: Background | null; props: readonly Prop[]; settings: Settings;
-  /** EX2: her extras toggled on (absent / none = the signature as before) */
+  /** her extras toggled on (absent / none = no extras in the signature) */
   herExtras?: readonly HerExtra[];
 }): string => {
   const base: unknown[] = [d.clip?.url ?? null, ROLES.map((r) => d.picks[r]?.url ?? null), d.outfitUrl, d.background?.url ?? null, d.props.map((p) => [p.url, p.label]), d.settings];
@@ -234,8 +233,8 @@ export const openedSigVideo = (d: {
 
 // ── the pictures ─────────────────────────────────────────────────────────────────────────────────────────────────────
 /** a slot's picture from the row: hers when it is still in her set (by the row's asset id with the same URL, else by the
- *  URL — EX1: any kind of hers, a slot is a position), else the URL itself marked "from the run" — never a re-pick,
- *  never her ★ */
+ *  URL — any kind of hers, a slot is a position), else the URL itself marked "from the run" — never a re-pick, never
+ *  her ★ */
 export function pickFromRow(c: CharacterWithAssets | null, role: CharacterRole, url: string, assetId: string | null): RolePick {
   const mine = c ? allAssetsOf(c) : [];
   const a = (assetId ? mine.find((x) => x.id === assetId && x.url === url) : undefined) ?? mine.find((x) => x.url === url);
@@ -250,11 +249,11 @@ const assetIdOf = (refs: Obj, role: CharacterRole): string | null => {
 // ── Image (a Qwen 2.1 swap row) ──────────────────────────────────────────────────────────────────────────────────────
 export type ImageFromRow = {
   photo: StudioPhoto; characterId: string | null; picks: Picks; clothing: Clothing; extras: Extra[]; task: string; prompt: string; settings: ImageSettings;
-  /** EX1: her extras the row sent (toggled on), the rest of its extras in `extras` */
+  /** her extras the row sent (toggled on), the rest of its extras in `extras` */
   herExtras: HerExtra[];
   opened: Opened;
 };
-/** EX1: a row's extras split — hers (by URL among her extras: the ids the row kept first, then any; an AR1 row's solo /
+/** a row's extras split — hers (by URL among her extras: the ids the row kept first, then any; an older row's solo /
  *  full sheet is an extra of hers now) toggled on, the rest as plain extras, in the row's order */
 function splitExtras(c: CharacterWithAssets | null, urls: readonly string[], ids: readonly string[]): { her: HerExtra[]; rest: Extra[] } {
   const mine: CharacterAsset[] = c ? allAssetsOf(c).filter((a) => a.role === EXTRA_ROLE) : [];
@@ -277,13 +276,13 @@ export function imageFromRow(r: FromRow, c: CharacterWithAssets | null): ImageFr
   const characterId = r.character_id ?? null;
   const wfRun = workflowRunOf(p);
   const runId = wfRun ?? r.id.toLowerCase();
-  // AR1: the row's exact pictures, every slot — one the swap did not send stays out (null), editable from there
+  // the row's exact pictures, every slot — one the swap did not send stays out (null), editable from there
   const picks: Picks = {};
   const urls: Record<string, string> = { face: str(refs.head), body: str(refs.body), expressions: str(refs.expressions) };
   for (const role of IMAGE_PICK_ROLES) picks[role] = urls[role] ? pickFromRow(c, role, urls[role], typeof ids[role] === "string" ? (ids[role] as string) : null) : null;
   const cloth = str(refs.clothing);
   const clothing: Clothing = cloth ? { mode: "pick", byHand: { id: cloth, url: cloth, name: fileNameOf(cloth) } } : { mode: "none", byHand: null };
-  // EX1: an AR1 row's sheets (they went before the clothing) open as extras, first; her extras toggled on
+  // an older row's sheets (they went before the clothing) open as extras, first; her extras toggled on
   const sheets = [str(refs.solo), str(refs.full)].filter(Boolean);
   const rowExtras = [...sheets, ...(Array.isArray(refs.extras) ? refs.extras.filter((u): u is string => typeof u === "string" && !!u) : [])];
   const herIds = Array.isArray(ids.extras) ? (ids.extras as unknown[]).filter((x): x is string => typeof x === "string") : [];
@@ -304,14 +303,14 @@ export function imageFromRow(r: FromRow, c: CharacterWithAssets | null): ImageFr
   return { ...out, opened: { rowId: r.id.toLowerCase(), runId, href: openedHrefOf(runId, !!wfRun), kind: "swap", prompt, sig: openedSigImage(out), notes, characterName: c?.name ?? name } };
 }
 
-// ── Image on an edit model (AR2 — a builtin:image-edit run's model row) ──────────────────────────────────────────────
+// ── Image on an edit model (a builtin:image-edit run's model row) ────────────────────────────────────────────────────
 export type EditFromRow = ImageFromRow & { model: EditModelKey; edit: Record<string, string | null> };
-/** the roles a builtin:image-edit message step names (EX1: v2 — photo, the three slots, clothing, extra; an AR2 v1 row's
- *  solo / full read as extras) */
+/** the roles a builtin:image-edit message step names (photo, the three slots, clothing, extra; an older row's solo /
+ *  full read as extras) */
 const EDIT_ROLES: readonly string[] = ["photo", "face", "body", "expressions", "solo", "full", "clothing", "extra"];
 /** the row's pictures with their roles: the run's message step says them in order (`roles`, its list the same URLs);
- *  else the row's references (E1: face / body / expressions / outfit by URL), the first picture the photo and any other
- *  one an extra */
+ *  else the row's references (face / body / expressions / outfit by URL), the first picture the photo and any other one
+ *  an extra */
 function editRolesOf(list: readonly string[], p: Obj, view: FromView | null): string[] {
   const steps = view && Array.isArray(view.steps) ? (view.steps as Obj[]) : [];
   const ms = steps.filter((s) => s.key === "message" && isObj(s.outputs)).pop();
@@ -345,7 +344,7 @@ export function editFromRow(r: FromRow, view: FromView | null, c: CharacterWithA
   const ck = roles.indexOf("clothing");
   const outfitName = isObj(refs.outfit) ? str((refs.outfit as Obj).name) : "";
   const clothing: Clothing = ck >= 0 ? { mode: "pick", byHand: { id: list[ck], url: list[ck], name: outfitName || fileNameOf(list[ck]) } } : { mode: "none", byHand: null };
-  // EX1: her extras (references.extras' ids, else by URL among hers; a v1 row's solo / full sheet too), the rest plain
+  // her extras (references.extras' ids, else by URL among hers; an older row's solo / full sheet too), the rest plain
   const sheetUrls = list.filter((_, i) => roles[i] === "solo" || roles[i] === "full");
   const herIds = Array.isArray(refs.extras) ? (refs.extras as unknown[]).flatMap((x) => (isObj(x) && typeof x.assetId === "string" ? [x.assetId] : [])) : [];
   const { her: herExtras, rest: extras } = splitExtras(c, [...sheetUrls, ...list.filter((_, i) => roles[i] === "extra")], herIds);
@@ -373,12 +372,12 @@ type Upload = { role: string; url: string; label?: string; index?: number; char?
 export type VideoFromRow = {
   model: "wan"; clip: StudioClip; characterId: string | null; picks: Picks; outfit: { mode: "pick" | "none"; byHand: { id: string; url: string; name: string } | null };
   background: Background | null; props: Prop[]; note: string; prompt: string; settings: Settings; opened: Opened;
-  /** EX2: the row's first props that are her extras (toggled on, in the row's order); the rest stay `props` */
+  /** the row's first props that are her extras (toggled on, in the row's order); the rest stay `props` */
   herExtras: HerExtra[];
 };
-/** EX2: a Wan row's props split — the LEADING ones that are her Extras pictures (by the ids its run's character entry
- *  named, else by URL) open as her extras toggled on; from the first that is not, every prop stays a prop (labelled as
- *  sent) — so the @ numbering opens exactly as the row ran (her extras are the first props: the who step's rule) */
+/** a Wan row's props split — the LEADING ones that are her Extras pictures (by the ids its run's character entry named,
+ *  else by URL) open as her extras toggled on; from the first that is not, every prop stays a prop (labelled as sent) —
+ *  so the @ numbering opens exactly as the row ran (her extras are the first props: the who step's rule) */
 function splitWanProps(c: CharacterWithAssets | null, props: readonly Prop[], ids: readonly string[]): { her: HerExtra[]; rest: Prop[] } {
   const mine: CharacterAsset[] = c ? allAssetsOf(c).filter((a) => a.role === EXTRA_ROLE) : [];
   const her: HerExtra[] = [];
@@ -396,7 +395,7 @@ const uploadOf = (v: unknown): Upload | null => {
   return { role: v.role, url: v.url, ...(typeof v.label === "string" ? { label: v.label } : {}), ...(typeof v.index === "number" ? { index: v.index } : {}), char: typeof v.char === "number" ? v.char : null };
 };
 /** a workflow row's refers → the uploads with their roles: the run view's prompt step (the job's own @ order, exact) when
- *  its pictures are the refers sent; else the row's references (E1) — any picture none of them names is the background
+ *  its pictures are the refers sent; else the row's references — any picture none of them names is the background
  *  (compose's order: face, body, expressions, outfit, background, props) */
 function rolesOfRefers(refers: Upload[], p: Obj, view: FromView | null): Upload[] | null {
   const steps = view && Array.isArray(view.steps) ? (view.steps as Obj[]) : [];
@@ -478,7 +477,7 @@ export function videoFromRow(r: FromRow, view: FromView | null, c: CharacterWith
   const sentProps: Prop[] = ups
     .filter((u) => u.role === "prop")
     .map((u, i) => ({ url: u.url, label: u.label ?? "", name: str(jobProps[u.index ?? i]?.name) || fileNameOf(u.url) }));
-  // EX2: the leading props that are her extras (the run's character entry names them by id) → her extras, toggled on
+  // the leading props that are her extras (the run's character entry names them by id) → her extras, toggled on
   const vin0 = view && isObj(view.inputs) && Array.isArray(view.inputs.characters) && isObj(view.inputs.characters[0]) ? (view.inputs.characters[0] as Obj) : {};
   const herIds = Array.isArray(vin0.extras) ? (vin0.extras as unknown[]).filter((x): x is string => typeof x === "string") : [];
   const { her: herExtras, rest: props } = splitWanProps(c, sentProps, herIds);

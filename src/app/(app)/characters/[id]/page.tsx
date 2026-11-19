@@ -1,7 +1,6 @@
 "use client";
 
-// One character (Hairline U5; README §6 "One character"): references, voice, agency names, Made with.
-// Shell + auth live in (app)/layout.tsx.
+// One character: references, voice, agency names, Made with. Shell + auth live in (app)/layout.tsx.
 
 import "@/components/characters/characters.css";
 import "@/components/feed/feed.css";

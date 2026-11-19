@@ -2,12 +2,11 @@
 //   instances/qwen21/HANDOFF/golden/graph_api.json, node 666 (StringConcatenate "Concatenate Text"):
 //   string_a = these appends (each followed by a blank line), string_b = the prompt writer's output
 //   (the head_swap trigger + Gemini's continuation), delimiter = "" (empty).
-// So the final prompt Qwen reads is SWAP_APPENDS + SWAP_DELIMITER + writer output
-// (assembleFinalPrompt in src/lib/swapPrompt.ts; docs/SWAP_PROMPT.md). The realism append sets the
-// photographic look and stays out of Gemini's hands so it is never paraphrased; the camera anchor
-// stops zoom/re-framing and points only at <image1>'s camera, never at the canvas person.
-// The wording is Daniel's / the specialist's: change it only through the HANDOFF —
-// `npm run swap:prompt-golden` proves SWAP_APPENDS equals node 666's string_a byte for byte.
+// So the final prompt Qwen reads is SWAP_APPENDS + SWAP_DELIMITER + writer output (assembleFinalPrompt in
+// src/lib/swapPrompt.ts; docs/SWAP_PROMPT.md). The realism append sets the photographic look and stays out of Gemini's
+// hands so it is never paraphrased; the camera anchor stops zoom/re-framing and points only at <image1>'s camera, never
+// at the canvas person. The wording is locked: change it only through the HANDOFF — `npm run swap:prompt-golden` proves
+// SWAP_APPENDS equals node 666's string_a byte for byte.
 
 /** The realism append (style): what makes the result read as a candid phone photo. */
 export const REALISM_APPEND =

@@ -1,7 +1,7 @@
-// Where a run id points (slice U2, 2026-10-12 — the run view lives at `/history/<run>/<item>`; ids are the hand-off to
-// the agent, so a short one works too). SERVER only (the cookie-bound client: RLS, the user's own runs). Used by the
-// History run routes and by the old run address (its redirect stays — D10): a child run (a batch's item) → its parent +
-// "c-NNN"; a short id ("fde5", up to the whole hex) → the newest of the user's runs that starts with it.
+// Where a run id points (the run view lives at `/history/<run>/<item>`; ids are the hand-off to the agent, so a short
+// one works too). SERVER only (the cookie-bound client: RLS, the user's own runs). Used by the History run routes and by
+// the old run address's redirect: a child run (a batch's item) → its parent + "c-NNN"; a short id ("fde5", up to the
+// whole hex) → the newest of the user's runs that starts with it.
 
 import { createClient } from "@/lib/supabase/server";
 import { nounOf } from "@/components/runs/runModel";

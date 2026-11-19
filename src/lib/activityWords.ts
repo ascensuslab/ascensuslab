@@ -1,10 +1,10 @@
-// Settings › Activity's words (WD1 part 7, 2026-11-06 — docs/SETTINGS.md "Activity (WD1)"; the log: src/lib/accountEvents.ts).
-// PURE, client-safe: the answer's shape (GET /api/account/events) and the one map from a STORED action — the app's
-// "<METHOD> <path>" (ids as :id) or the MCP's tool name — to a short phrase. One quiet line per event:
+// Settings › Activity's words (docs/SETTINGS.md "Activity"; the log: src/lib/accountEvents.ts). PURE, client-safe: the
+// answer's shape (GET /api/account/events) and the one map from a STORED action — the app's "<METHOD> <path>" (ids as
+// :id) or the MCP's tool name — to a short phrase. One quiet line per event:
 //   "daniel · 5 Nov 14:02 · Added a picture to the Library"            (the person · the viewer's day and time · the words)
 //   "adam · 5 Nov 14:05 · Generated a video · connector"               (a connector's tool call)
 //   "daniel · 5 Nov 14:07 · Deleted a character · failed"              (status ≥ 400 — the MCP's; the app's are attempts)
-// An action without words is shown as stored, in mono — never hidden. No target ids drawn, no counts, no explainers (SR6).
+// An action without words is shown as stored, in mono — never hidden. No target ids drawn, no counts, no explainers.
 
 export type ActivityEvent = {
   id: number;

@@ -1,10 +1,8 @@
-// MCP (slice read) — Gemini's analysis of one Wan job's clip, SERVER ONLY: the steps /api/video/analyze runs
-// around runAnalysis (src/app/api/video/analyze/route.ts:43-53; the same in bulk/analyze-wan/route.ts:88-98),
-// composed from the libs — src/lib/wan/** stays untouched. The clip (one of OUR storage files: media.ts checks
-// before every fetch) is downloaded once into a temp folder, measured (over 14 s → refused BEFORE any Gemini
-// call), inlined from there; pictures are fetched and shrunk per call; the folder is always removed.
-// Spend: the owner's own OpenRouter key (PK1 — the caller resolves it), ≈ $0.01 (result.usd). The caller checks the
-// guard first.
+// MCP — Gemini's analysis of one Wan job's clip. SERVER ONLY: the steps /api/video/analyze runs around runAnalysis,
+// composed from the libs (src/lib/wan/** stays untouched). The clip (one of OUR storage files: media.ts checks before every
+// fetch) is downloaded once into a temp folder, measured (over 14 s → refused BEFORE any Gemini call), inlined from
+// there; pictures are fetched and shrunk per call; the folder is always removed. Spend: ≈ $0.01 (result.usd) on the
+// owner's own OpenRouter key (the caller resolves it and checks the guard first).
 
 import { join } from "node:path";
 import { runAnalysis, type WanMediaLoader } from "@/lib/wan/analyze";

@@ -1,11 +1,10 @@
-// Trend Hub both ways — the person's writer (TH2, 2026-11-01 — the agency's contract §2,
-// docs/changes/2026-11-01-trend-hub-two-way.md; docs/TRENDING.md "Trend Hub both ways (TH2)"). SERVER-ONLY.
+// Trend Hub both ways — the person's writer (docs/TRENDING.md "Trend Hub both ways"). SERVER-ONLY.
 //   hubCall(admin, userId, call)   ONE allow-listed call (hubCalls.checkHubCall) to Trend Hub with the person's bearer
 //                                  (hubConnections.withHubToken) → { status, data } — the error mapping below; the route
 //                                  answers it as is (POST /api/trending/hub)
 //   asPerson(source, …)            a TrendingSource whose two writes (setStatus, setModelsDone) go to Trend Hub as the person
 //   markTrend(deps, userId, …)     the lightbox's Done / Retire (POST /api/trending/mark): as the person when connected,
-//                                  else EXACTLY today's path (the app key's PATCH) — no 428 there
+//                                  else the app key's PATCH — no 428 there
 //
 // The error mapping (one place): not connected / revoked → 428 { error, code: "no_hub_connection" } (HUB_NO_CONNECTION —
 // "Connect your CRM account on Settings to edit Trend Hub."); Trend Hub's 4xx (400 / 403 / 404 and the rest, 401 aside — that
@@ -15,9 +14,9 @@
 // Audit: ONE console.info line per call — `trend hub: <user id> <path> <action> → <status>` (no body, no token).
 //
 // The change comes back by the mirror: the CRM's item.updated webhook rewrites the row within seconds (the hourly mirror
-// heals a lost one). Until then the page shows what the person did through the SAME write-through today's path makes in
-// store mode (stored.ts setStatus / setModelsDone: the agency's answer first, then the row's status / models_done) —
-// `optimistic` below, store mode only; the webhook's version overwrites it (its etag differs from the one held).
+// heals a lost one). Until then the page shows what the person did through the SAME write-through the app-key path
+// makes in store mode (stored.ts setStatus / setModelsDone: the agency's answer first, then the row's status /
+// models_done) — `optimistic` below, store mode only; the webhook's version overwrites it (its etag differs).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MarkDoneArgs, TrendingDeps } from "@/lib/mcp/tools/trending";
@@ -106,15 +105,15 @@ export async function hubCall(admin: SupabaseClient, userId: string, call: HubCa
   return mapHubAnswer(crm);
 }
 
-// ── today's edits as the person ────────────────────────────────────────────────────────────────────────────────────
-/** what today's write-through writes on the stored row after the agency's answer (stored.ts) */
+// ── the app's edits as the person ──
+/** what the write-through writes on the stored row after the agency's answer (stored.ts) */
 export type RowPatch = { status?: TrendingStatus; models_done?: string[] };
 export type AsPersonOpts = {
   /** one call as the person (hubCall bound to the user) */
   hub: (call: HubCall) => Promise<HubAnswer>;
   /** the stored row's write-through after Trend Hub said yes (store mode) — null / absent = none */
   optimistic?: ((id: string, patch: RowPatch) => Promise<void>) | null;
-  /** which way the write went: "hub" (as the person) or "app" (the connection went meanwhile → today's path) */
+  /** which way the write went: "hub" (as the person) or "app" (the connection went meanwhile → the app key's path) */
   onVia?: (via: "hub" | "app") => void;
 };
 
@@ -125,13 +124,13 @@ const refusedBy = (a: HubAnswer): TrendingSourceError => {
 const ok2xx = (a: HubAnswer): boolean => a.status >= 200 && a.status < 300;
 
 /** `base` with its two writes sent to Trend Hub as the person:
- *   setStatus(id, done | todo)   → POST /api/trends { action: "done" | "undone", id }
- *   setModelsDone(id, names)     → POST /api/trends { action: "doneModel", id, model, done } per name added (done: true) /
- *                                  taken off (done: false) against the item this source last answered for `id` (markDone
- *                                  reads it first — the name is the character's agency name as marks.ts resolves it);
- *                                  no item read → today's path
- * A 428 (the connection went between the check and the call) → today's path (base's write) — never a 428 from here.
- * Trend Hub's refusal → TrendingSourceError with its words and status (markDone keeps it in `agency`, as today). */
+*   setStatus(id, done | todo)   → POST /api/trends { action: "done" | "undone", id }
+*   setModelsDone(id, names)     → POST /api/trends { action: "doneModel", id, model, done } per name added (done: true) /
+*                                  taken off (done: false) against the item this source last answered for `id` (markDone
+*                                  reads it first — the name is the character's agency name as marks.ts resolves it);
+*                                  no item read → base's write
+* A 428 (the connection went between the check and the call) → base's write — never a 428 from here.
+* Trend Hub's refusal → TrendingSourceError with its words and status (markDone keeps it in `agency`). */
 export function asPerson<T extends TrendingSource>(base: T, o: AsPersonOpts): T {
   const seen = new Map<string, TrendingItem>();
   const write = async (id: string, patch: RowPatch) => {
@@ -188,12 +187,12 @@ export function asPerson<T extends TrendingSource>(base: T, o: AsPersonOpts): T 
 
 export type MarkAction = "done" | "undo" | "retire" | "unretire";
 export type MarkDeps = {
-  /** today's source (getSource) */
+  /** the app-key source (getSource) */
   source: (userId: string) => TrendingSource;
   copy: TrendingDeps["copy"];
   marks: MarksStore;
   /** the MCP's mark_done / unmark_done writer (src/lib/mcp/tools/trending.ts markDone — OUR source_marks + the agency's
-   *  done-by), called in-process as today */
+  *  done-by), called in-process */
   markDone: (deps: TrendingDeps, marks: MarksStore, userId: string, args: MarkDoneArgs, undo: boolean) => Promise<Obj>;
   /** a live connection? (hubConnections.isHubConnected — a failure reads as no) */
   connected: (userId: string) => Promise<boolean>;
@@ -204,10 +203,10 @@ export type MarkDeps = {
 };
 
 /** The lightbox's For row: Retire / Unretire (the item's status), Done / Undo for a character (OUR mark + the agency's
- *  done-by). Connected → the agency's part goes as the person (asPerson); not connected → exactly today's path. Answers
- *  today's shape + `via` ("hub" | "app"). Throws what today's path throws (McpRefusal, TrendingSourceError).
- *  TM1 (2026-11-04): `userId` = the ACCOUNT (the marks, the characters — its rows); `personId` = the signed-in person whose
- *  OWN Trend Hub connection carries the agency's part (absent = the account itself — an owner, the MCP). */
+*  done-by). Connected → the agency's part goes as the person (asPerson); not connected → the app key's path. Answers
+*  that path's shape + `via` ("hub" | "app"). Throws what that path throws (McpRefusal, TrendingSourceError).
+*  `userId` = the ACCOUNT (the marks, the characters — its rows); `personId` = the signed-in person whose
+*  OWN Trend Hub connection carries the agency's part (absent = the account itself — an owner, the MCP). */
 export async function markTrend(deps: MarkDeps, userId: string, input: { id: string; action: MarkAction; character_id?: string }, personId: string = userId): Promise<Obj> {
   const live = await deps.connected(personId).catch(() => false);
   let via: "hub" | "app" = live ? "hub" : "app";

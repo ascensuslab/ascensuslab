@@ -1,50 +1,43 @@
-// Trending — the agency feed STORED at Realstagram: the writer (T1, 2026-10-14; BRIEF §2; supabase/phase-az-trending-store.sql;
-// docs/TRENDING.md "Stored (T1)"). SERVER-ONLY.
-// Daniel, 2026-10-14: "we should automatically store them once they arrive". One shared row per agency item (the feed is
-// agency-wide — never a copy per user), written by the webhook (/api/trending/webhook) and the walks (reconcile.ts);
-// the copies are made behind it by the Trigger.dev task trending-copy (storeCopy.ts). Every agency row is read with
-// shape.ts first (the one reader); this file only maps the read item to columns and decides what changes.
+// The agency feed stored on our side: the writer. SERVER-ONLY. See docs/TRENDING.md.
+// One shared row per agency item (the feed is agency-wide — never a copy per user), written by the webhook
+// (/api/trending/webhook) and the walks (reconcile.ts); the copies are made behind it by the Trigger.dev task
+// trending-copy (storeCopy.ts). Every agency row is read with shape.ts first; this file maps the read item to columns and
+// decides what changes.
 //
 // The rules (pure — planItem / planHighlight, the store golden runs them):
 //   • newer-or-equal wins: a write whose agency_updated_at is OLDER than the row's only bumps seen_at (an old webhook
-//     never overwrites a newer reconcile; the same id read from /profiles/{h}/reels after /trending — the library's
-//     copy is older — leaves the trend in place). An equal stamp with nothing changed is a "seen" too.
-//   • copy_status: unchanged media[].url → it stays what it was (done stays done); changed → pending (attempts 0 —
-//     the copier puts the new files under NEW key indexes, the old keys stay: originals are sacred); no readable file
-//     (`media: []`) or an unavailable_reason → skipped.
+//     never overwrites a newer reconcile; the same id read from /profiles/{h}/reels after /trending leaves the trend in
+//     place). An equal stamp with nothing changed is a "seen" too.
+//   • copy_status: unchanged media[].url → it stays what it was; changed → pending (attempts 0 — the copier puts the new
+//     files under NEW key indexes, the old keys stay: originals are sacred); no readable file (`media: []`) or an
+//     unavailable_reason → skipped.
 //   • profile_handle is kept once known: a profile reel re-posted on Telegram (source flips to telegram, profile null)
-//     stays in its library (docs/TRENDING.md "The source rule" — the agency answers it from both endpoints).
+//     stays in its library.
 //   • any read that returns an item clears deleted_at (the agency listing it is the truth); markDeleted sets it (the row
 //     and its files stay).
 // Writes under races: an existing row is updated conditionally (`agency_updated_at <= mine`), a new one inserted with
 // ON CONFLICT DO NOTHING — two writers never put an older version over a newer one.
-// enqueueCopies → tasks.trigger("trending-copy", …) in chunks of 25 through the app's one trigger wrapper
-// (workflows/worker.ts triggerTask), idempotencyKey = a hash of the chunk + the hour: the same ids twice in an hour = one
-// task. Never throws; with no TRIGGER_SECRET_KEY here (a dev box) it queues nothing and says so — the daily walk queues
-// every pending trend copy anyway.
-// Copies on demand (CP1, 2026-10-17 — docs/TRENDING.md "Copies on demand (CP1)"; supabase/phase-bf-copies-on-demand.sql):
-// the agency pushed ≈ 48 000 library items on 10-16 and one trending-copy run per item burned Trigger.dev's credit. Now
+// enqueueCopies → tasks.trigger("trending-copy", …) in chunks of 25 through workflows/worker.ts triggerTask,
+// idempotencyKey = a hash of the chunk + the hour: the same ids twice in an hour = one task. Never throws; with no
+// TRIGGER_SECRET_KEY (a dev box) it queues nothing and says so — the daily walk queues every pending trend copy anyway.
+// Copies on demand (one run per library item would burn Trigger.dev credit):
 //   • eager: a trend (source <> 'profile'), a highlight, an avatar — copy_status `pending`, queued by the webhook (trends
 //     only) and the walk;
 //   • on demand: a library item (source = 'profile') is written `lazy` (dueStatus) and copied when it is displayed in a
 //     library page, read by id (selected / sent / Do manually / the MCP — stored.ts) or used by the Copy sheet's run
-//     (copyRun.ts → storeCopy.copyStoredNow): askCopies flips lazy → pending and queues it. Before phase-bf is applied the
-//     database refuses `lazy` (the check) — the writer then writes `pending` (once per process, one log line) and every
-//     reader treats a pending LIBRARY row as lazy (copyDemand; the walk never queues one).
-//   • a cap: enqueueCopies asks for at most COPY_DAILY_CAP trending-copy runs per UTC day (phase-bf's
-//     trending_copy_reserve counts them in trending_sync, one `copy_cap` row the day it is hit; without the function, this
-//     process counts alone). Past it: nothing queued, one log line — the rows stay pending / lazy for the next ask.
-// The mirror (SY1, 2026-10-31 — docs/TRENDING.md "The mirror (SY1)"; supabase/phase-bv-trending-mirror.sql; mirror.ts):
+//     (copyRun.ts → storeCopy.copyStoredNow): askCopies flips lazy → pending and queues it. If the database refuses
+//     `lazy` (phase-bf not applied) the writer writes `pending` and every reader treats a pending LIBRARY row as lazy.
+//   • a cap: enqueueCopies asks for at most COPY_DAILY_CAP trending-copy runs per UTC day (trending_copy_reserve counts
+//     them in trending_sync; without the function, this process counts alone). Past it: nothing queued, one log line.
+// The mirror (mirror.ts):
 //   • every item, profile, account type and model brief keeps the agency's `etag`. planItem: a CHANGED etag is a new
-//     version (a first one alone is not — the first walk after phase-bv would otherwise rewrite every library item);
-//     `force` (the mirror's refetch — "compare etags, never dates") skips the date order and takes any etag difference.
-//   • profiles: planProfiles (the walk's step 2 and the mirror's) — the /profiles fields kept (readProfileExtras), the
-//     library marked dirty by libraryDirty (a changed etag; a first one never; library_etag decides once the agency sends
-//     it), removals under the 50 % guard and cascaded by removeProfiles (library items deleted_at, highlights removed_at).
+//     version (a first one alone is not — otherwise the first walk would rewrite every library item); `force` (the
+//     mirror's refetch — "compare etags, never dates") skips the date order and takes any etag difference.
+//   • profiles: planProfiles — the /profiles fields kept (readProfileExtras), the library marked dirty by libraryDirty,
+//     removals under the 50 % guard and cascaded by removeProfiles (library items deleted_at, highlights removed_at).
 //   • trending_model_briefs (planModelBriefs / writeModelBriefs, the webhook's upsertModelBrief / deleteModelBrief).
-//   • before phase-bv is applied, a write carrying its columns is refused (PGRST204 / 42703): sy1Write strips them and
-//     writes again, sy1Read reads without them — once per process, one log line — so the webhook and the walks keep
-//     working through a deploy that lands first.
+//   • if phase-bv's columns are missing, a write carrying them is refused (PGRST204 / 42703): sy1Write strips them and
+//     writes again, sy1Read reads without them — once per process, one log line.
 
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -55,16 +48,16 @@ import { triggerTask } from "@/lib/workflows/worker";
 export const STORE_MIGRATION = "run supabase/phase-az-trending-store.sql";
 export const COPY_TASK_ID = "trending-copy";
 export const RECONCILE_TASK_ID = "trending-reconcile";
-/** ids per copy task (BRIEF §2) */
+/** ids per copy task */
 export const COPY_CHUNK = 25;
-/** a failed copy is tried again until it has failed this often (BRIEF §4) */
+/** a failed copy is tried again until it has failed this often */
 export const MAX_COPY_ATTEMPTS = 3;
 
-/** at most this many trending-copy runs are asked for per UTC day (CP1 — the 10-16 burst asked 23 874): past it,
- *  enqueueCopies queues nothing more that day, logs it, and phase-bf writes one trending_sync `copy_cap` row */
+/** at most this many trending-copy runs are asked for per UTC day: past it, enqueueCopies queues nothing more that day,
+*  logs it, and writes one trending_sync `copy_cap` row */
 export const COPY_DAILY_CAP = 2000;
 
-/** `lazy` (CP1, phase-bf): a library item whose copy waits until it is displayed / used */
+/** `lazy`: a library item whose copy waits until it is displayed / used */
 export type CopyStatus = "pending" | "done" | "failed" | "skipped" | "lazy";
 export type CopyKind = "items" | "highlights" | "avatars";
 /** what trending-copy takes: item ids, highlight ids, and profiles as "network:handle" (≤ 25 in all) */
@@ -83,7 +76,7 @@ const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
 export const dbError = (e: { code?: string | null; message: string }, what: string): Error =>
   new Error(MISSING.has(e.code ?? "") ? `trending store: ${STORE_MIGRATION}` : `trending store ${what}: ${e.message}`);
 
-// ── SY1 (2026-10-31, phase-bv): the mirror's columns, tolerated before the migration ─────────────────────────────────
+// ── the mirror's columns, tolerated before the migration ──
 
 export const MIRROR_MIGRATION = "run supabase/phase-bv-trending-mirror.sql";
 /** the columns phase-bv adds, per table */
@@ -98,7 +91,7 @@ type DbError = { code?: string | null; message: string };
 const sy1Missing: Record<Sy1Table, boolean> = { trending_items: false, trending_profiles: false, trending_account_types: false };
 export const sy1ColumnsMissing = (t: Sy1Table): boolean => sy1Missing[t];
 export const resetSy1Columns = (): void => void Object.assign(sy1Missing, { trending_items: false, trending_profiles: false, trending_account_types: false });
-/** a refusal that names one of the table's SY1 columns (PostgREST's PGRST204 on a write, Postgres' 42703 on a read) */
+/** a refusal that names one of the table's mirror columns (PostgREST's PGRST204 on a write, Postgres' 42703 on a read) */
 export const isSy1Missing = (t: Sy1Table, e: DbError | null | undefined): boolean =>
   !!e && (e.code === "PGRST204" || e.code === "42703") && SY1_COLUMNS[t].some((c) => e.message.includes(c));
 function learnSy1(t: Sy1Table): void {
@@ -108,8 +101,8 @@ function learnSy1(t: Sy1Table): void {
 }
 const stripSy1 = (t: Sy1Table, rows: Obj[]): Obj[] =>
   rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !(SY1_COLUMNS[t] as readonly string[]).includes(k))));
-/** A write of rows that may carry SY1 columns: before phase-bv the database refuses them — the same rows are written
- *  without them, and every later write of this process too (one log line). */
+/** A write of rows that may carry mirror columns: without phase-bv the database refuses them — the same rows are
+*  written without them, and every later write of this process too (one log line). */
 export async function sy1Write<A extends { error: DbError | null }>(t: Sy1Table, rows: Obj[], write: (rows: Obj[]) => PromiseLike<A>): Promise<A> {
   if (sy1Missing[t]) return write(stripSy1(t, rows));
   const first = await write(rows);
@@ -117,8 +110,8 @@ export async function sy1Write<A extends { error: DbError | null }>(t: Sy1Table,
   learnSy1(t);
   return write(stripSy1(t, rows));
 }
-/** A read that names SY1 columns (and may filter on them — `sy1` says whether it can): before phase-bv, the same read
- *  without them (the rows then lack those keys — undefined, never null). */
+/** A read that names mirror columns (and may filter on them — `sy1` says whether it can): without phase-bv, the same
+*  read without them (the rows then lack those keys — undefined, never null). */
 export async function sy1Read<A extends { error: DbError | null }>(t: Sy1Table, cols: string, read: (cols: string, sy1: boolean) => PromiseLike<A>): Promise<A> {
   const without = () =>
     cols
@@ -133,14 +126,14 @@ export async function sy1Read<A extends { error: DbError | null }>(t: Sy1Table, 
   return read(without(), false);
 }
 
-/** SY1's guard, per collection: a list holding under half of what we hold live is not trusted to remove anything (a
- *  truncated answer, a bug on either side) — that run removes nothing of that collection and says so */
+/** the guard, per collection: a list holding under half of what we hold live is not trusted to remove anything (a
+*  truncated answer, a bug on either side) — that run removes nothing of that collection and says so */
 export const GUARD_RATIO = 0.5;
 export const guardBlocks = (listed: number, live: number): boolean => live > 0 && listed < live * GUARD_RATIO;
 export const guardWords = (what: string, listed: number, live: number): string =>
   `${what}: the list holds ${listed}, under half of the ${live} we hold live — nothing removed this run (the 50 % guard)`;
 
-// ── the items: the mapping (pure) ────────────────────────────────────────────────────────────────────────────────────
+// ── the items: the mapping (pure) ──
 
 /** the columns the writer reads back to decide (planItem's `prev`) */
 export const ITEM_STATE_COLS =
@@ -161,7 +154,7 @@ export type ItemState = {
   unavailable_reason: string | null;
   profile_models: string[] | null;
   deleted_at: string | null;
-  /** SY1: the agency's etag as stored (null = none yet); undefined = not read (phase-bv not applied) */
+  /** the agency's etag as stored (null = none yet); undefined = not read (phase-bv not applied) */
   etag?: string | null;
 };
 
@@ -190,7 +183,7 @@ export function itemColumns(item: TrendingItem, raw: unknown, ctx: ReadContext =
     agency_updated_at: item.updated_at,
     media: item.media,
     media_count: item.media.length,
-    // SY1: the agency's etag of this version (null when the row did not carry one)
+    // the agency's etag of this version (null when the row did not carry one)
     etag: readEtag(obj(raw).etag),
     raw: raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {},
   };
@@ -203,18 +196,18 @@ const sameList = (a: readonly unknown[] | null | undefined, b: readonly unknown[
 /** what the copier has to do for these columns: nothing to copy → skipped */
 const skipsCopy = (c: Pick<ItemColumns, "media_count" | "unavailable_reason">): boolean => c.media_count === 0 || !!c.unavailable_reason;
 
-// ── CP1: which copies are eager, which wait (pure — the store golden runs them) ──────────────────────────────────────
+// ── which copies are eager, which wait (pure) ──
 
 /** the status a copy that has to be made gets: a trend's is copied now (pending), a library item's waits to be asked
  *  for (lazy) */
 export const dueStatus = (source: string): CopyStatus => (source === "profile" ? "lazy" : "pending");
 
-/** phase-bf's backfill, row by row: a waiting LIBRARY row (pending) → lazy; anything else as it is */
+/** the backfill, row by row: a waiting LIBRARY row (pending) → lazy; anything else as it is */
 export const backfillStatus = (r: { source: string; copy_status: CopyStatus }): CopyStatus => (r.source === "profile" && r.copy_status === "pending" ? "lazy" : r.copy_status);
 
 /** a copy an ASK should queue (a library page displayed, an item read by id or used): a lazy row, or a library row that
- *  is pending (before phase-bf every waiting library row is pending — read as lazy) or failed with attempts left. A
- *  trend's copy is the eager path's (the webhook + the walk) — never asked for here. */
+*  is pending (read as lazy) or failed with attempts left. A trend's copy is the eager path's (the webhook + the walk) —
+*  never asked for here. */
 export const copyDemand = (r: { source: string; copy_status: CopyStatus | string; copy_attempts?: number | null }): boolean =>
   r.copy_status === "lazy" ||
   (r.source === "profile" && (r.copy_status === "pending" || (r.copy_status === "failed" && (r.copy_attempts ?? 0) < MAX_COPY_ATTEMPTS)));
@@ -225,8 +218,8 @@ export type ItemPlan =
   /** older or the same version: only seen_at (+ deleted_at cleared, + profile_handle when this read is the first to know it) */
   | { kind: "seen"; older: boolean; profile_handle?: string };
 
-/** how a write is decided: `force` = the mirror's refetch (SY1 — the agency's answer by id IS the current version:
- *  the date order is not consulted, any etag difference — a first one included — is a new version) */
+/** how a write is decided: `force` = the mirror's refetch (the agency's answer by id IS the current version: the date
+*  order is not consulted, any etag difference — a first one included — is a new version) */
 export type PlanOptions = { force?: boolean };
 
 /** Decide one write (see the header). Pure. */
@@ -240,7 +233,7 @@ export function planItem(prev: ItemState | null, item: TrendingItem, raw: unknow
   const handle = cols.profile_handle && !prev.profile_handle ? { profile_handle: cols.profile_handle } : {};
   if (!opts.force && Number.isFinite(theirs) && mine < theirs) return { kind: "seen", older: true, ...handle };
   const mediaChanged = !sameList(mediaUrls(prev.media), mediaUrls(cols.media));
-  // SY1: a changed etag is a new version whatever the compared fields say; a FIRST etag (none stored) only under force
+  // a changed etag is a new version whatever the compared fields say; a FIRST etag (none stored) only under force
   // (the mirror would refetch the item every hour otherwise). Not read (phase-bv not applied) → not compared.
   const etagSame = cols.etag === null || prev.etag === undefined || prev.etag === cols.etag || (!opts.force && prev.etag === null);
   const same =
@@ -270,7 +263,7 @@ export function planItem(prev: ItemState | null, item: TrendingItem, raw: unknow
 /** the copy status a plan leaves the row in (null = untouched) */
 export const plannedCopyStatus = (p: ItemPlan): CopyStatus | null => (p.kind === "seen" ? null : p.row.copy_status);
 
-// ── the items: the writes ────────────────────────────────────────────────────────────────────────────────────────────
+// ── the items: the writes ──
 
 export type UpsertCounts = {
   /** rows read in this call */
@@ -289,12 +282,12 @@ const chunks = <T,>(list: readonly T[], n: number): T[][] => {
   return out;
 };
 
-/** phase-bf not applied yet: the database's check refuses `lazy` — learnt on the first refusal, once per process */
+/** the database's check refuses `lazy` (phase-bf not applied) — learnt on the first refusal, once per process */
 let lazyRefused = false;
 type DbAnswer = { error: { code?: string | null; message: string } | null };
-/** a write of rows that may carry copy_status `lazy`: before phase-bf (the check refuses it — 23514) the same rows are
- *  written `pending` instead, and every later write of this process too. A pending LIBRARY row is read as lazy
- *  everywhere (copyDemand; the walk never queues one), so nothing is copied that was not asked for. */
+/** a write of rows that may carry copy_status `lazy`: if the check refuses it (23514) the same rows are written
+*  `pending` instead, and every later write of this process too. A pending LIBRARY row is read as lazy everywhere
+*  (copyDemand; the walk never queues one), so nothing is copied that was not asked for. */
 async function lazyTolerant(rows: Obj[], write: (rows: Obj[]) => PromiseLike<DbAnswer>): Promise<DbAnswer> {
   const asPending = (list: Obj[]) => list.map((r) => (r.copy_status === "lazy" ? { ...r, copy_status: "pending" } : r));
   if (lazyRefused) return write(asPending(rows));
@@ -306,7 +299,7 @@ async function lazyTolerant(rows: Obj[], write: (rows: Obj[]) => PromiseLike<DbA
 }
 
 /** Several read items at once (a walk's page). → the counts. Throws on a database error (the walk records it).
- *  `opts.force` (SY1, the mirror's refetch): planItem's force, and the update is not conditional on the stored stamp. */
+*  `opts.force` (the mirror's refetch): planItem's force, and the update is not conditional on the stored stamp. */
 export async function upsertItems(
   admin: SupabaseClient,
   entries: { item: TrendingItem; raw: unknown }[],
@@ -384,8 +377,8 @@ export async function markDeleted(admin: SupabaseClient, id: string, nowIso = ne
   return !!data?.length;
 }
 
-/** SY1 — the etag stored for an item (null: no row, none yet, or phase-bv not applied): the webhook's item.updated skip.
- *  Throws on any other database error (the webhook then writes as usual). */
+/** the etag stored for an item (null: no row, none yet, or phase-bv not applied): the webhook's item.updated skip.
+*  Throws on any other database error (the webhook then writes as usual). */
 export async function storedEtag(admin: SupabaseClient, id: string): Promise<string | null> {
   if (sy1Missing.trending_items) return null;
   const { data, error } = await admin.from("trending_items").select("etag").eq("id", id).limit(1);
@@ -399,13 +392,13 @@ export async function storedEtag(admin: SupabaseClient, id: string): Promise<str
   return readEtag(((data ?? [])[0] as { etag?: unknown } | undefined)?.etag);
 }
 
-// ── the profiles ─────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the profiles ──
 
 const stamp = (v: unknown): string | null => (typeof v === "string" && Number.isFinite(Date.parse(v)) ? v : null);
 
-/** the read profile → its columns (raw = the agency's row; the avatar copy is reset when the agency's avatar moved).
- *  SY1 (2026-10-31): + the /profiles fields readProfileExtras reads (the agency's id, added_at / added_by, auto_follow,
- *  state, error, note, etag) — and library_etag only when the row carries the key. */
+/** the read profile → its columns (raw = the agency's row; the avatar copy is reset when the agency's avatar moved),
+*  plus the /profiles fields readProfileExtras reads (the agency's id, added_at / added_by, auto_follow, state, error,
+*  note, etag) — and library_etag only when the row carries the key. */
 export function profileColumns(p: TrendingProfile, raw: unknown) {
   const o = obj(raw);
   const x = readProfileExtras(o);
@@ -420,7 +413,7 @@ export function profileColumns(p: TrendingProfile, raw: unknown) {
     last_check_at: p.last_check_at,
     status: p.status,
     models: p.models ?? null,
-    // AT1 (phase-bd): [{ id, name }] as /profiles sends; null = the answer did not carry it
+    // [{ id, name }] as /profiles sends; null = the answer did not carry it
     account_types: p.account_types ?? null,
     models_updated_at: stamp(o.models_updated_at),
     agency_updated_at: stamp(o.updated_at),
@@ -446,22 +439,21 @@ export type ProfileState = {
   raw: Obj;
   position: number;
   removed_at?: string | null;
-  /** SY1 (phase-bv) — undefined when not read (the migration not applied) */
+  /** undefined when not read (phase-bv not applied) */
   etag?: string | null;
   library_etag?: string | null;
   library_dirty_at?: string | null;
 };
 const profileKey = (r: { network: string; handle: string }): string => `${r.network}:${r.handle}`;
 
-/** SY1 — does this write make the profile's LIBRARY dirty (the mirror refreshes it, ≤ 10 an hour, oldest mark first)?
- *  Pure. A profile new to us: yes (its library is still to come). Else the etag that decides — the agency's per-library
- *  `library_etag` once the incoming row carries the key or one is stored (/api/v1/sync sends it since 2026-10-31 ≈ 14:50Z;
- *  /api/v1/profiles and the webhook do not — so a stored one keeps their profile etag from dirtying; its first value
- *  never dirties, so the switch dirties nothing by itself), else the profile's own `etag` — dirties when the stored one
- *  exists and differs. A first etag (none stored — every profile on the first run after phase-bv) never does. */
+/** Does this write make the profile's LIBRARY dirty (the mirror refreshes it, ≤ 10 an hour, oldest mark first)? Pure.
+*  A profile new to us: yes (its library is still to come). Else the etag decides — the agency's per-library
+*  `library_etag` once the incoming row carries the key or one is stored (/api/v1/sync sends it; /api/v1/profiles and the
+*  webhook do not — so a stored one keeps their profile etag from dirtying; its first value never dirties), else the
+*  profile's own `etag` — dirties when the stored one exists and differs. A first etag (none stored) never does. */
 export function libraryDirty(prev: Pick<ProfileState, "etag" | "library_etag"> | null, next: { etag: string | null; library_etag?: string | null }): boolean {
   if (!prev) return true;
-  const key = next.library_etag !== undefined || prev.library_etag != null ? "library_etag" : "etag"; // ← the switch
+  const key = next.library_etag !== undefined || prev.library_etag != null ? "library_etag" : "etag";
   const was = prev[key] ?? null;
   const now = next[key] ?? null;
   return was !== null && now !== null && was !== now;
@@ -476,7 +468,7 @@ export type ProfilesPlan = {
   new: number;
   /** a stored etag that differs */
   changed: number;
-  /** the etag stored for the first time (no stored one — the first run after phase-bv) */
+  /** the etag stored for the first time (no stored one) */
   first_etag: number;
   /** libraries newly marked dirty by this write (an already dirty one keeps its older mark) */
   dirty: number;
@@ -486,10 +478,10 @@ export type ProfilesPlan = {
 };
 
 /** The /api/v1/profiles answer against what we hold (pure — the walk's step 2, the mirror's step c): every listed
- *  profile written (position = its place, seen_at, removed_at cleared, the avatar copy reset when the avatar moved, the
- *  library marked dirty by libraryDirty — or when the profile comes back from removed); every LIVE profile the answer no
- *  longer lists removed, unless `keep` names it ("network:handle" — the mirror: /api/v1/sync still lists it) or the
- *  answer holds under half of the live ones (the guard — an empty answer included). */
+*  profile written (position = its place, seen_at, removed_at cleared, the avatar copy reset when the avatar moved, the
+*  library marked dirty by libraryDirty — or when the profile comes back from removed); every LIVE profile the answer no
+*  longer lists removed, unless `keep` names it ("network:handle" — the mirror: /api/v1/sync still lists it) or the
+*  answer holds under half of the live ones (the guard — an empty answer included). */
 export function planProfiles(prev: readonly ProfileState[], listed: readonly { profile: TrendingProfile; raw: unknown }[], nowIso: string, keep: ReadonlySet<string> = new Set()): ProfilesPlan {
   const had = new Map(prev.map((r) => [profileKey(r), r]));
   const n = { new: 0, changed: 0, first_etag: 0, dirty: 0 };
@@ -531,7 +523,7 @@ const byShape = (rows: readonly Obj[]): Obj[][] => {
   return [...shapes.values()];
 };
 
-/** what we hold of the profiles (every row, removed ones included) — SY1's columns when phase-bv is applied */
+/** what we hold of the profiles (every row, removed ones included) — the mirror's columns when present */
 export async function readProfileStates(admin: SupabaseClient): Promise<ProfileState[]> {
   const { data, error } = await sy1Read("trending_profiles", PROFILE_STATE_COLS, (cols) => admin.from("trending_profiles").select(cols));
   if (error) throw dbError(error, "profiles read");
@@ -548,7 +540,7 @@ export async function writeProfiles(admin: SupabaseClient, plan: ProfilesPlan, n
 }
 
 /** The /api/v1/profiles walk (reconcile.ts step 2): planProfiles over what we hold, written. → the plan's counts + what
- *  the removals touched. SY1: the removals now wait for the 50 % guard (an empty answer included, as before) and cascade. */
+*  the removals touched. The removals wait for the 50 % guard (an empty answer included) and cascade. */
 export async function upsertProfiles(
   admin: SupabaseClient,
   listed: { profile: TrendingProfile; raw: unknown }[],
@@ -560,10 +552,10 @@ export async function upsertProfiles(
   return { listed: n, new: added, changed, first_etag, dirty, guard, removed: done.profiles, cascade: { items: done.items, highlights: done.highlights } };
 }
 
-/** SY1 — profiles gone from the agency (the mirror, the walk, the webhook's profile.deleted): each one's row removed_at,
- *  its LIBRARY items (source 'profile') deleted_at — a trend it once posted stays a trend —, its highlights removed_at.
- *  Soft: every row and every file stays; a profile listed again comes back (its library dirty — refetched). No network
- *  → every network of that handle. → what was marked. */
+/** Profiles gone from the agency (the mirror, the walk, the webhook's profile.deleted): each one's row removed_at,
+*  its LIBRARY items (source 'profile') deleted_at — a trend it once posted stays a trend —, its highlights removed_at.
+*  Soft: every row and every file stays; a profile listed again comes back (its library dirty — refetched). No network
+*  → every network of that handle. → what was marked. */
 export async function removeProfiles(admin: SupabaseClient, keys: readonly { handle: string; network?: string | null }[], nowIso = new Date().toISOString()): Promise<{ profiles: number; items: number; highlights: number }> {
   const out = { profiles: 0, items: 0, highlights: 0 };
   for (const k of keys) {
@@ -588,9 +580,9 @@ export async function removeProfiles(admin: SupabaseClient, keys: readonly { han
   return out;
 }
 
-/** profile.updated (the webhook — E4: { handle, network, models, … }, maybe not every field): merged over the stored
- *  agency row, read with shape.readProfile, written. A profile new to us is added (its library comes with the next
- *  walk — never walked inside the webhook). → null when the body is not a readable profile. */
+/** profile.updated (the webhook — { handle, network, models, … }, maybe not every field): merged over the stored
+*  agency row, read with shape.readProfile, written. A profile new to us is added (its library comes with the next
+*  walk — never walked inside the webhook). → null when the body is not a readable profile. */
 export async function upsertProfile(admin: SupabaseClient, raw: unknown, nowIso = new Date().toISOString()): Promise<{ created: boolean; dirty?: boolean; profile: TrendingProfile } | null> {
   const o = obj(raw);
   const handle = String(o.handle ?? "").trim().replace(/^@/, "");
@@ -606,7 +598,7 @@ export async function upsertProfile(admin: SupabaseClient, raw: unknown, nowIso 
   const p = readProfile(merged);
   if (!p) return null;
   const cols = profileColumns(p, merged);
-  // SY1: the same library rule as the walk and the mirror (a changed etag dirties; new or back from removed too)
+  // the same library rule as the walk and the mirror (a changed etag dirties; new or back from removed too)
   const dirty = libraryDirty(had, cols) || !!had?.removed_at;
   const row = {
     ...cols,
@@ -621,7 +613,7 @@ export async function upsertProfile(admin: SupabaseClient, raw: unknown, nowIso 
   return { created: !had, dirty, profile: p };
 }
 
-// ── the model briefs (SY1, 2026-10-31 — phase-bv's trending_model_briefs; stored, no UI yet) ────────────────────────────
+// ── the model briefs (stored, no UI yet) ──
 
 const briefError = (e: DbError, what: string): Error =>
   new Error(MISSING.has(e.code ?? "") ? `trending store: no trending_model_briefs yet (${MIRROR_MIGRATION})` : `trending store ${what}: ${e.message}`);
@@ -704,7 +696,7 @@ export async function deleteModelBrief(admin: SupabaseClient, id: string, nowIso
   return !!data?.length;
 }
 
-// ── the highlights ───────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the highlights ──
 
 export type HighlightState = { id: string; handle: string; network: string; media: TrendingHighlightMedia[]; cover_url: string | null; scraped_at: string | null; copy_status: CopyStatus; copy_attempts: number; removed_at: string | null };
 const HL_STATE_COLS = "id, handle, network, media, cover_url, scraped_at, copy_status, copy_attempts, removed_at";
@@ -781,7 +773,7 @@ export async function upsertHighlights(
   return out;
 }
 
-// ── the copies' queue ────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the copies' queue ──
 
 /** what a reservation of trending-copy runs answered: how many of the wanted were granted, today's total after it, and
  *  whether this call was the one that hit the cap first today */
@@ -791,7 +783,7 @@ type StoreDeps = {
   trigger: (taskId: string, payload: unknown, options: Record<string, unknown>) => Promise<{ id: string }>;
   canTrigger: () => boolean;
   now: () => number;
-  /** reserve `want` runs of today's `cap` (phase-bf's trending_copy_reserve; this process's own count without it) */
+  /** reserve `want` runs of today's `cap` (trending_copy_reserve; this process's own count without it) */
   reserve: (admin: SupabaseClient | null, want: number, cap: number) => Promise<Reservation>;
   log: (line: string) => void;
 };
@@ -819,7 +811,7 @@ export function copyKey(kind: CopyKind, ids: readonly string[], nowMs: number): 
 /** how many runs of `want` fit under the cap with `used` already asked today (pure) */
 export const grantOf = (used: number, want: number, cap: number): number => Math.max(0, Math.min(want, cap - used));
 
-/** this process's own count per UTC day — the fallback when phase-bf's function is not there / the database failed */
+/** this process's own count per UTC day — the fallback when the database function is missing / failed */
 const local = { day: "", used: 0, capped: false };
 /** the local count (pure in its state: the golden drives it with a clock) */
 export function reserveLocal(want: number, cap: number, nowMs: number): Reservation {
@@ -836,8 +828,8 @@ export const resetLocalReservations = (): void => void Object.assign(local, { da
 
 const NO_FUNCTION = new Set(["PGRST202", "42883"]);
 let reserveMissing = false;
-/** phase-bf's atomic counter (trending_sync kind `copies`, one row per UTC day; the `copy_cap` row on the first refusal);
- *  without the function / with no client / on a database error → this process's own count (one log line). */
+/** the atomic counter (trending_sync kind `copies`, one row per UTC day; the `copy_cap` row on the first refusal);
+*  without the function / with no client / on a database error → this process's own count (one log line). */
 async function reserveRuns(admin: SupabaseClient | null, want: number, cap: number): Promise<Reservation> {
   if (admin && !reserveMissing) {
     try {
@@ -895,7 +887,7 @@ export async function enqueueCopies(admin: SupabaseClient | null, ids: readonly 
   return asked;
 }
 
-// ── CP1: the ask (a library page displayed, an item read by id, the MCP) ────────────────────────────────────────────
+// ── the ask (a library page displayed, an item read by id, the MCP) ──
 
 /** an id asked for by this process is not asked again within this long (Trigger.dev's idempotency key is per chunk +
  *  hour; this saves the reads and the runs a re-displayed page would otherwise ask for) */

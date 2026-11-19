@@ -1,13 +1,13 @@
 "use client";
 
-// The Playground's LLM runs (PV1, 2026-10-30 — docs/MODELS.md "Providers (PV1)"): a chat model's Run is a one-step
-// WORKFLOW run (POST /api/workflows/run-definition, params { source: "playground", model, provider }), so its tries are the
-// user's workflow_runs with params.source "playground" and params.model = this model's id (the newest 60, top-level), each
-// with its one llm step (workflow_steps: the answer in outputs.text / json, the call's cost in usd). Live: one Realtime
-// channel on each table (the editor's way — useUserRowsChannel); a step's event re-selects that step (a big outputs payload
-// may arrive truncated), a run's event merges the run (a run of another model is ignored). While a run works, a slow
-// re-read (FALLBACK_MS) heals a dropped connection. The page's own run: `addLocal` puts its card in at the click (id = the
-// run's id — the row that lands later IS that run), `drop` takes a refused one out.
+// The Playground's LLM runs (docs/MODELS.md "Providers"): a chat model's Run is a one-step WORKFLOW run (POST
+// /api/workflows/run-definition, params { source: "playground", model, provider }), so its tries are the user's
+// workflow_runs with params.source "playground" and params.model = this model's id (the newest 60, top-level), each with
+// its one llm step (workflow_steps: the answer in outputs.text / json, the call's cost in usd). Live: one Realtime
+// channel on each table (useUserRowsChannel); a step's event re-selects that step (a big outputs payload may arrive
+// truncated), a run's event merges the run (a run of another model is ignored). While a run works, a slow re-read
+// (FALLBACK_MS) heals a dropped connection. The page's own run: `addLocal` puts its card in at the click (id = the run's
+// id — the row that lands later IS that run), `drop` takes a refused one out.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";

@@ -1,7 +1,6 @@
 "use client";
 
-// The phone's bottom sheet and popover menu (U0 phone follow-up, 2026-10-12 — design/handoff-phone-2026-10-12/README.md
-// "Bottom sheet" / "Popover menu"; P-Feed.dc.html's filter sheet and account popover are the reference).
+// The phone's bottom sheet and popover menu.
 // - Sheet: a full-screen scrim BUTTON behind it (--m-scrim; a tap closes), the sheet fixed to the bottom, radius
 //   8px 8px 0 0, padding 8px 16px 24px (+ the bottom safe area), gap 16, the popup glass with the UPWARD shadow
 //   (inset 0 0 0 1px --m-edge-2, 0 -20px 60px -20px rgba(0,0,0,.35)); inside: the 36 × 4 grabber (radius 2,

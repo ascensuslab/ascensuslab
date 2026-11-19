@@ -1,67 +1,24 @@
 "use client";
 
-// Trending — the hub (round 9, slice H1, 2026-10-14 — design/handoff-trending-2026-10-14/CHANGES.md §1 the mirror, §3
-// Sound, §6 Profiles as cards, §7 a profile's library, §8 the phone; README "Global changes"; docs/TRENDING_HUB_PLAN.md).
-// Read-only toward the agency (no Add / Follow / Remove / Scrap Stories); Done / Retire per character stay the lightbox's.
-// Desktop (1440 × 900, the page never scrolls — the grid scrolls inside):
-//   - the glass strip: its view tools are shape · − · + only — the Filter button is gone on Trending (§1 "Layout").
-//   - header row 1 (top 48, 52 high, padding 0 16px, gap 12): Trending ∣ Profiles + the meta; a library's crumb instead.
-//     The right end is the set bar's (H3).
-//   - header row 2 (top 100, 44 high, padding 0 16px, gap 8, the hairline under it): the filter row, in the open (not
-//     glass). Neither row has a background (both sit on the ambient picture under the veil).
-//   - the grid (top 145 → the bottom, overflow auto, padding 2, the hairline scrollbar).
-// Every filter lives in the URL (reference-data/trending-filters.json) — `type country status network tag…
-// character added_by`; Profiles `view=profiles&network&country&character`; a library `profile=…[&network][&kind][&status]
-// &character`. A filter click rewrites the URL in place (history.replaceState — instant, no server round trip; Back
-// leaves Trending, not each click); a view change pushes. Sound is per browser (localStorage rs.trending.sound, not in
-// the URL); so are the shape / size (rs.trending.shape / rs.trending.cols) and the last character used
-// (rs.trending.character — §1 "Defaults: Character the last used"; the URL's `character` wins when it names one).
-// The data path is the one U6 / T1 left: the Trending tab read whole (pages of 50, up to 1,000) for the chosen kind with
-// status=all, split here per character; a library 200 by itself, more on scroll. The other kind's count is one extra
-// read of the same route (useKindTotal). Queued / Done come from `item.copies` (H2's field) and our marks.
-// Phone (≤ 700 px, §8): the shell's Feed | Trending switch; a 44 px second bar (Reels ∣ Profiles, or a library's
-// Reels · n ∣ Posts · n ∣ Highlights · n; Sound and Select on the right); the summary line; 2-up tiles; the filter as a
-// tall sheet with the row's controls (the strip's Filter carries a count badge); a library is a pushed screen.
-// Select mode (slice H3 — CHANGES §2, §4 "Queued", §7 "Select", §8; plan calls 1 + 6): the Select toggle enters it (on
-// Trending and on a library's Reels — not Posts / Highlights this round); a tile click toggles the reel; the set bar sits at
-// the right end of header row 1 (the phone: the summary line + the bottom action bar, the tab bar hidden). A reel a
-// filter hides stays selected (`3 selected · 1 hidden`). [Retired by SR3, below:] `Copy {n} reels…` mounted H2's CopySheet (`mode: "set"`, the page
-// placement — 440 wide under the strip; the phone's sheet at top 56) with the reels in grid order. After Queue: the
-// answered runs are patched onto the loaded items (the tiles read Queued at once), and ~0.7 s later the sheet closes,
-// Select mode ends and the toast shows. Another view (Profiles, a library, Posts) leaves the mode. No Shift-click, no ⌘A.
-// Press and hold (HS1, 2026-10-25 — opus5-changes/2026-10-25-hold-select/BRIEF.md): 450 ms on a tile the view's Select
-// could pick (the Trending tab: a reel; a library: a reel or a picture-first post — `pick`) enters the mode with it
-// picked (src/lib/ui/useHold.ts; the lightbox stays shut); in the mode a hold is a click (a toggle). Highlights and
-// Profiles have no mode: no hold.
-// SP1 (2026-10-25 — opus5-changes/2026-10-25-select-paint/BRIEF.md): a mouse press on a pickable tile's media that moves
-// past 8 px PAINTS (TrendingReels / useHold usePaint) — the first tile takes the opposite of its state (outside the mode:
-// the mode on with it, as the hold), every pickable tile entered the same; the lightbox stays shut. The empty set leaves
-// the mode (useHold selectModeOn): unpicking the last tile (a click, a paint, Clear — the phone's too — or the Copy
-// sheet's last ×) ends it at once — the set bar goes, the hover boxes are back.
-// Recreate (AR3, 2026-10-24 — opus5-changes/2026-10-24-adam-review/BRIEFS.md "AR3"): a profile's library selects on its
-// Reels AND its Posts (one selection per library — Reels ↔ Posts keeps it, Highlights leaves the mode); a post (slide 1 a
-// picture) is pickable there (recreateModel.libraryPick). [SR3: Recreate is an icon in the tools pill now.] The set bar gains `Recreate {n} with Qwen…` (n = the posts; the
-// Posts tab's black verb — Copy … reels drops to a text verb; the Reels tab's text verb), a mixed set says how many reels
-// are skipped ("reels go through Video"). It opens RecreateSheet (the Copy sheet's placement); after Run the sheet closes,
-// the mode ends and a toast points at History. Copy … reels and its price take the set's reels only.
-// VT2 (2026-10-25 — designer round 11 + Daniel's changes A and B; opus5-changes/2026-10-25-view-tools/BRIEF.md): the
-// header is the shell's alone (shape · − · + left it): the floating control (ViewTools.tsx) carries shape · | · − · + ·
-// | · the sound (the app's one volume — Trending's Sound toggle and its "rs.trending.sound" pref are gone; the old pref
-// seeds the mute once, src/lib/ui/volume.ts); the phone's corner holds Filter (+ its badge) · | · the sound (a library:
-// the sound — its Filter stays in the pushed strip). NO Select button (change A): the hover box on a pickable tile (or
-// the hold) enters the mode; Done (the set bar's right end / the phone's summary line), Esc, or the desktop's Clear leave
-// it. The grid's foot keeps 68 px (72 on the phone) clear of the control.
-// Saved (SV1, 2026-10-19 — opus5-changes/2026-10-19-saved/BRIEF.md §3): the lightbox's `Save to…` row and the set bar's
-// `Save to…` (the phone: a bookmark button in the action bar) open the folder picker; a save patches the loaded items'
-// `saved` count at once (the tiles' bookmark), the next read brings it from saved_items. Nothing spent.
-// SR3 (Studio round 11, 2026-10-31 — CHANGES §4, RULE-actions.md; BRIEF decisions 7 + 8): on the Trending tab the set bar
-// follows the rule (TrendingSelect ActionSetBar: the selection pill · Save to a collection · Download n originals · Copy n
-// ids · the black `Do in the Studio` · Done; the phone: PhoneActionBar) and `Do in the Studio` opens the Studio panel
-// (trending/panel/StudioPanel — Where they go + For, collapsible to §4.4's bar; `Open n in the Studio` → /studio/wan?reels=…
-// &for=&src=trending, then Select mode ends). The Copy sheet for a set, its Queue, the Queued toast and the bar's price are
-// retired. SR3 follow-up (Fable, 2026-10-31): a profile's library takes the same bar (its tools + AR3's Recreate as an icon
-// — RecreateSheet as before) and the panel; the Trending tab picks posts too (libraryPick: a post whose slide 1 is a
-// picture — the handoff's screen 22 is a mixed set from Trending). The lightbox's one-reel Copy sheet is untouched.
+// Trending — the hub. Read-only toward the agency (no Add / Follow / Remove); Done / Retire per character stay the
+// lightbox's. Desktop: the page never scrolls — the grid scrolls inside; header row 1 = Trending ∣ Profiles + the meta
+// (a library's crumb instead), the set bar at its right end; header row 2 = the filter row.
+// Every filter lives in the URL (reference-data/trending-filters.json) — `type country status network tag… character
+// added_by`; Profiles `view=profiles&network&country&character`; a library `profile=…[&network][&kind][&status]&character`.
+// A filter click rewrites the URL in place (history.replaceState — instant, no server round trip; Back leaves Trending,
+// not each click); a view change pushes. The shape / size (rs.trending.shape / rs.trending.cols) and the last character
+// used (rs.trending.character; the URL's `character` wins when it names one) are per browser.
+// The data: the Trending tab read whole (pages of 50, up to 1,000) for the chosen kind with status=all, split here per
+// character; a library 200 by itself, more on scroll. The other kind's count is one extra read (useKindTotal). Queued /
+// Done come from `item.copies` and our marks.
+// Phone (≤ 700 px): a 44 px second bar, the summary line, 2-up tiles, the filter as a tall sheet; a library is a pushed
+// screen.
+// Select mode: the hover box on a pickable tile, a 450 ms hold (useHold) or an 8 px paint enters it; a tile click
+// toggles; a reel a filter hides stays selected (`3 selected · 1 hidden`); the empty set, Done, Esc or Clear leave it.
+// Another view leaves the mode. A library selects on its Reels AND its Posts (one selection per library); Highlights and
+// Profiles have no mode. The set bar (TrendingSelect) has Save to…, Download, Copy ids, `Do in the Studio` (opens the
+// Studio panel → /studio/wan?reels=…&for=&src=trending) and, in a library, Recreate (RecreateSheet, Qwen).
+// A save patches the loaded items' `saved` count at once (the tiles' bookmark); the next read brings it from saved_items.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -182,7 +139,7 @@ const keep = (k: string, v: string) => {
 
 type Prefs = { shape: "rows" | "square"; zoom: number; lastChar: string | null };
 /** Select mode: the list it selects in (`key`) and the picked rows by id (kept as picked, so a Type switch that reloads
- *  the list does not drop them — plan, call 1) */
+*  the list does not drop them) */
 type SelState = { key: string; picks: ReadonlyMap<string, ReelRow> };
 const NONE: ReadonlySet<string> = new Set();
 
@@ -230,7 +187,7 @@ export default function TrendingPage() {
   const feed = useTrending(src);
   const { meta } = useTrendingMeta();
   const prof = useProfiles(true);
-  // AT1: the account types — read while their scope is open (the server syncs first when its copy is > 10 min old)
+  // the account types — read while their scope is open (the server syncs first when its copy is > 10 min old)
   const at = useAccountTypes(view === "types");
   // the search as typed (null = the URL's); the filter reads it at once, the URL follows in place
   const [qDraft, setQDraft] = useState<string | null>(null);
@@ -266,15 +223,15 @@ export default function TrendingPage() {
   };
 
   const charOf = useCallback((id: string | null): OurCharacter | null => (id ? (chars.find((c) => c.id === id) ?? null) : null), [chars]);
-  // a library opened without a character in the URL: the profile's own For character (the whole profile is for one —
-  // §7 "no character chip"), else the last used
+  // a library opened without a character in the URL: the profile's own For character (the whole profile is for one),
+  // else the last used
   const profileChar = shownProfile ? characterOfProfile(shownProfile, index) : null;
   const libCharId = url.characterGiven ? url.lib.character : (profileChar?.id ?? url.lib.character);
   const trChar = charOf(url.tr.character);
   const libChar = charOf(libCharId);
 
   const tagName = useCallback((slug: string) => meta?.tags.find((t) => t.slug === slug)?.name ?? slug, [meta]);
-  // SV1: the saves made here, on top of the loaded items' own `saved` counts (the tiles' bookmark at once)
+  // the saves made here, on top of the loaded items' own `saved` counts (the tiles' bookmark at once)
   const [localSaved, setLocalSaved] = useState<Record<string, number>>({});
   const items = useMemo(() => {
     const loaded = feed.items ?? [];
@@ -292,26 +249,26 @@ export default function TrendingPage() {
   const shown: ReelRow[] = view === "library" ? libRows(rows, { ...url.lib, character: libCharId }, libChar) : filterRows(rows, url.tr, trChar);
   const char = view === "library" ? libChar : trChar;
 
-  // ── Select mode (H3) ──
-  // AR3: a library selects on its Reels and its Posts (one selection — the key ignores the tab); Highlights: no mode
+  // ── Select mode ──
+  // a library selects on its Reels and its Posts (one selection — the key ignores the tab); Highlights: no mode
   const libSel = view === "library" && !!profile && libKind !== "highlights";
   const selKey = view === "library" && profile ? (libSel ? `lib|${profile.handle}|${profile.network ?? ""}` : null) : view === "reels" ? "reels" : null;
-  // SR3 follow-up: the Trending tab picks what a library picks — a reel with its video, a post whose slide 1 is a picture
+  // the Trending tab picks what a library picks — a reel with its video, a post whose slide 1 is a picture
   const pick = libraryPick;
   const [selState, setSelState] = useState<SelState | null>(null);
-  // SP1: the empty set leaves the mode
+  // the empty set leaves the mode
   const selOn = !!selState && !!selKey && selState.key === selKey && selectModeOn(selState.picks);
   const picks = selOn ? selState.picks : null;
   const selected: ReadonlySet<string> = picks ? new Set(picks.keys()) : NONE;
   const [recreateOpen, setRecreateOpen] = useState(false);
   const sheetOn = selOn && recreateOpen;
-  // SR3: the set bar follows the rule and opens the Studio panel (open / collapsed — null = not opened yet)
+  // the set bar follows the rule and opens the Studio panel (open / collapsed — null = not opened yet)
   const [panel, setPanel] = useState<"open" | "collapsed" | null>(null);
   const panelOpen = selOn && panel === "open";
   // the picked rows as loaded now (fresh marks), else as picked (a reloaded list)
   const rowIds = new Set(rows.map((r) => r.item.id));
   const bar = setBarOf(selected, picks ? [...rows, ...[...picks.values()].filter((r) => !rowIds.has(r.item.id))] : [], shown, pick);
-  // AR3: Recreate takes a library's posts (Qwen 2.1 — its own sheet, priced there); the panel takes the whole set (SR3)
+  // Recreate takes a library's posts (Qwen 2.1 — its own sheet, priced there); the panel takes the whole set
   const rset = recreateSetOf(libSel ? bar.rows : []);
   const shape = setShapeOf(bar.rows);
   const tdl = useTrendingDownload();
@@ -328,7 +285,7 @@ export default function TrendingPage() {
     setRecreateOpen(false);
     setPanel(null);
   };
-  // H4: the set sheet's kept inputs end with the mode, however it ends (Done / Select, another view, after Queue)
+  // the set sheet's kept inputs end with the mode, however it ends (Done / Select, another view, after Queue)
   useEffect(() => {
     if (!selOn) clearInputs("set");
   }, [selOn]);
@@ -343,7 +300,7 @@ export default function TrendingPage() {
       return { ...s, picks: m };
     });
   };
-  // HS1: a hold on a pickable tile — the mode on, that tile picked (false: not taken, the release clicks as usual)
+  // a hold on a pickable tile — the mode on, that tile picked (false: not taken, the release clicks as usual)
   const holdSelect = (id: string) => {
     const r = rows.find((x) => x.item.id === id);
     if (!selKey || !r || !pick(r)) return false;
@@ -352,7 +309,7 @@ export default function TrendingPage() {
     setPanel(null);
     setSelState({ key: selKey, picks: new Map([[id, r]]) });
   };
-  // SP1: a paint over a tile — set in or out (the mode is on: the paint's first tile went through the hold's own action;
+  // a paint over a tile — set in or out (the mode is on: the paint's first tile went through the hold's own action;
   // a paint that empties the set ends it)
   const paintPick = (id: string, value: boolean) => {
     const r = rows.find((x) => x.item.id === id);
@@ -371,15 +328,15 @@ export default function TrendingPage() {
       for (const r of shown) if (ids.has(r.item.id) && !m.has(r.item.id)) m.set(r.item.id, r);
       return { ...s, picks: m };
     });
-  // Clear empties the set — and the empty set leaves the mode (SP1: the phone's Clear too; the set's inputs go with it)
+  // Clear empties the set — and the empty set leaves the mode
   const clearSel = endSelect;
-  // AR3: after Run — the sheet closes, the mode ends, the toast points at the batch in History
+  // after Run — the sheet closes, the mode ends, the toast points at the batch in History
   const onRecreated = (a: { runId: string; n: number }) => {
     endSelect();
     toast({ kind: "ok", title: RC_COPY.toast(a.n), action: { label: RC_COPY.toastOpen, run: () => router.push(`/history?run=${encodeURIComponent(a.runId)}`) } });
   };
-  // Esc closes the Recreate sheet (a menu or the Library window inside it takes its own Esc first, in capture); SR3: the
-  // Studio panel collapses to its bar (its picks stay — H4's store)
+  // Esc closes the Recreate sheet (a menu or the Library window inside it takes its own Esc first, in capture); the
+  // Studio panel collapses to its bar (its picks stay)
   useEffect(() => {
     if (!sheetOn && !panelOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -391,7 +348,7 @@ export default function TrendingPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [sheetOn, panelOpen]);
-  // VT2: Esc leaves the mode (a sheet takes its own Esc first — it collapses, the mode stays)
+  // Esc leaves the mode (a sheet takes its own Esc first — it collapses, the mode stays)
   useEffect(() => {
     if (!selOn || sheetOn || panelOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -400,7 +357,7 @@ export default function TrendingPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selOn, sheetOn, panelOpen]);
-  // the phone: the tab bar hides while the mode's action bar is up (§8 "Select")
+  // the phone: the tab bar hides while the mode's action bar is up
   useHideTabBar(phone && selOn);
 
   const tiles: GridRow[] = shown.map((r) => ({
@@ -423,7 +380,7 @@ export default function TrendingPage() {
   const shownCards = cards.filter((c) => profilePasses(c.card, url.prof));
   const profRegions = useMemo(() => regionsOf((prof.profiles ?? []).map((p) => p.country)), [prof.profiles]);
   const profTypes = useMemo(() => profileTypeChoices(prof.profiles), [prof.profiles]);
-  // AT1: the account types as the section shows them
+  // the account types as the section shows them
   const typeList = at.types ?? [];
   const typeChoices = useMemo(() => modelChoicesOf(at.types ?? [], index), [at.types, index]);
   const typeChoice = modelChoiceOf(typeChoices, url.types.model);
@@ -492,7 +449,7 @@ export default function TrendingPage() {
   const setLib = (patch: Partial<LibFilters>) => {
     if (!profile) return;
     if ("character" in patch) keepChar(patch.character ?? null);
-    // AR3: Reels ↔ Posts keep the selection (one per library); Highlights leave the mode
+    // Reels ↔ Posts keep the selection (one per library); Highlights leave the mode
     if (patch.kind && patch.kind !== libKind && patch.kind === "highlights") endSelect();
     replaceQs(libSearch(profile, { ...url.lib, character: libCharId, ...patch }));
   };
@@ -513,7 +470,7 @@ export default function TrendingPage() {
     setLibFrom("profiles");
     pushQs(libSearch({ handle: p.handle, ...(twice ? { network: p.network } : {}) }, { kind: "reels", status: "all", character: c?.id ?? url.prof.character ?? prefs.lastChar }));
   };
-  // AT1: an account of a type → the existing library (never a not_followed one — its card is not a button)
+  // an account of a type → the existing library (never a not_followed one — its card is not a button)
   const openAccount = (a: AccountCard) => {
     if (!a.open) return;
     const followed = (prof.profiles ?? []).filter((x) => x.handle.toLowerCase() === a.handle.toLowerCase());
@@ -529,7 +486,7 @@ export default function TrendingPage() {
   };
   const toProfiles = () => pushQs(libFrom === "types" ? lastQs.current.types : lastQs.current.profiles);
 
-  // VT2: the floating control — desktop shape · | · − · + · | · sound; the phone Filter (+ its badge) · | · sound (a
+  // the floating control — desktop shape · | · − · + · | · sound; the phone Filter (+ its badge) · | · sound (a
   // library: the sound alone — its Filter is the pushed strip's)
   const badge = filterBadge(view, { ...url, lib: { ...url.lib, character: libCharId }, types: typeF });
   const zoomBy = (d: number) => {
@@ -733,7 +690,7 @@ export default function TrendingPage() {
         <Count text={countText} />
       </>
     );
-  // SR3: the set's items for Download (a post: every file) and the tools (a library adds AR3's Recreate)
+  // the set's items for Download (a post: every file) and the tools (a library adds Recreate)
   const dlItems = bar.rows.map((r) => ({ id: r.item.id, post: r.item.type === "carousel", files: r.item.media.length }));
   const toolsOf = (ph: boolean) => (
     <ToolsTrending
@@ -819,7 +776,7 @@ export default function TrendingPage() {
       </>
     );
 
-  // the phone's second bar + summary line (§8)
+  // the phone's second bar + summary line
   const subBar =
     view === "library" ? (
       <>
@@ -1073,10 +1030,10 @@ export default function TrendingPage() {
   );
 }
 
-/** Country: All · the codes (AT1 — the Region control's look, "All countries") */
+/** Country: All · the codes (the Region control's look, "All countries") */
 const countryOpts = (codes: readonly string[]): SegOpt[] => [{ key: "all", label: TR_COPY.all, aria: TR_COPY.allCountries }, ...codes.map((c) => ({ key: c, label: c, aria: c }))];
 
-/** Account type ▾ (AT1): All account types · each one (by name) */
+/** Account type ▾: All account types · each one (by name) */
 function TypeDrop({ types, value, onPick }: { types: readonly { id: string; name: string }[]; value: string | null; onPick: (id: string | null) => void }) {
   const t = types.find((x) => x.id === value) ?? null;
   return (

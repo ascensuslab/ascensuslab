@@ -1,20 +1,16 @@
 "use client";
 
-// The ONE place a result URL becomes a media element — img vs video by
-// extension, lazy images, drag-source payload, optional link-out. Used by the
-// studio grid, history rows and batch rows, so "how outputs
-// render" is defined once. Layout/placeholder chrome stays with the callers —
-// those are deliberately different per surface.
-// INSTANT (2026-10-06, docs/INSTANT.md): a video is its poster still (VideoStill — hover plays it muted;
-// no controls at rest, the lightbox has them); it was a <video controls loop> loading its mp4 in the grid.
-// The drag contract is the image's: the original URL (+ the generation id).
+// The ONE place a result URL becomes a media element — img vs video by extension, lazy images, drag-source payload,
+// optional link-out. Used by the studio grid, history rows and batch rows, so "how outputs render" is defined once.
+// Layout/placeholder chrome stays with the callers — those are deliberately different per surface.
+// A video is its poster still (VideoStill — hover plays it muted; no controls at rest, the lightbox has them;
+// docs/INSTANT.md). The drag contract is the image's: the original URL (+ the generation id).
 
 import VideoStill from "@/components/ui/VideoStill";
 import { thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
 import { GEN_DRAG_TYPE, VIDEO_URL_RE } from "@/lib/media";
 
-// Constants live in @/lib/media (drop 12); re-exported here so existing
-// importers keep working until the Phase-E sweep converts them.
+// Constants live in @/lib/media; re-exported here for existing importers.
 export { VIDEO_URL_RE };
 
 type Props = {

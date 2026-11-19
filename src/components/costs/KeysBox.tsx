@@ -1,23 +1,12 @@
 "use client";
 
-// Costs › Keys (2026-09-26, docs/ATLAS_KEYS.md — Daniel: "I can add multiple atlas keys in one account and inside Costs
-// toggle which one is currently active; custom names; keys will change regularly"; PK1, 2026-10-30 — docs/
-// PROVIDER_KEYS.md: "any user can add their own keys" — three sections, Atlas Cloud · OpenRouter · RunPod, the same rows
-// in each). The Summary's right column, under Rates, on the same .st-cbox/.rt vocabulary: one row per live key — the
-// active toggle (exactly one on per provider; a click on another switches) · the name (✎ → an inline input, Enter saves,
-// Escape cancels) · ····last4 · what is left (Atlas: the key's balance; OpenRouter: "$x left" under a cap, "$y used"
-// without one; RunPod: the endpoint id it runs on) · ✕ delete (a confirm: what it made keeps its name and says
-// "(deleted)"). "+ Add key" opens the shell's key dialog for that provider on its add form. Every write answers every
-// provider's state, which replaces the shell's copy (useKeyMeta) — the popover, the Studio gating and History follow.
-// The figures are read once on mount, again on the section's ↻ and when a key appears that has no figure yet
-// (useKeyBalances — the popover shares the Atlas read). "—" while it loads, "balance unavailable" (title = why) when the
-// provider or the server could not say.
-// ST1 (2026-11-05 — Daniel: "i should not be able as a member add keys to team"; "settings is where everything else thats not
-// costs"): the box lives on Settings (`/settings#keys`, SettingsPage.tsx), no longer on Costs. A MEMBER seat
-// (useTeam().role === "member") reads the keys — name, ····last4, which one is active (the switch drawn off-limits), the
-// balance and its ↻ — but gets NO "+ Add key", NO switch, NO ✎ rename, NO ✕ delete: one line TEAM_COPY.keysOwnerOnly
-// ("Only the owner manages the account's keys.") under the title in their place, and no per-provider notes (they are the
-// owner's how-to). The server refuses a member's writes anyway (403 in the same words — /api/account/keys, the MCP's key tools).
+// Settings › Keys (`/settings#keys`; docs/PROVIDER_KEYS.md): three sections — Atlas Cloud · OpenRouter · RunPod — one row
+// per live key: the active toggle (exactly one on per provider) · the name (✎ inline rename) · ····last4 · what is left
+// (Atlas: balance; OpenRouter: "$x left" under a cap, "$y used" without; RunPod: the endpoint id) · ✕ delete (what it made
+// keeps its name with "(deleted)"). Every write answers every provider's state, which replaces the shell's copy
+// (useKeyMeta). Figures are read on mount, on ↻ and when a key appears with no figure yet (useKeyBalances).
+// A MEMBER seat reads the keys but gets no add / switch / rename / delete — one line TEAM_COPY.keysOwnerOnly instead and
+// no per-provider notes. The server refuses a member's writes anyway (403).
 
 import { useEffect, useRef, useState } from "react";
 import { openProviderKeyDialog, useKeyMeta } from "@/components/shell/KeyMeta";
@@ -60,7 +49,7 @@ const WORDS: Record<ProviderId, { empty: string; uses: string; made: string; sto
 
 export default function KeysBox() {
   const { states } = useKeyMeta();
-  // ST1: a member seat reads the keys; the owner seats (and a personal account's owner) manage them
+  // a member seat reads the keys; the owner seats (and a personal account's owner) manage them
   const readOnly = useTeam().role === "member";
   if (!states) return null; // outside the app shell
   return (
@@ -89,12 +78,12 @@ function KeySection({ provider, meta, readOnly = false }: { provider: ProviderId
   const askedFor = useRef<string | null>(null);
   const w = WORDS[provider];
 
-  // the figures: once on mount (the ↻ re-reads) …
+  // the figures: once on mount (↻ re-reads) …
   useEffect(() => {
     if (reads) void loadKeyBalances(provider);
   }, [provider, reads]);
-  // … and again when the key list gained a key the last read did not cover (an add) — once per
-  // key list, so a key the server does not return cannot loop the read
+  // … and again when the key list gained a key the last read did not cover — once per key list, so a key the server does
+  // not return cannot loop the read
   useEffect(() => {
     if (!reads || !ids || bal.loading || bal.at === 0 || bal.error || askedFor.current === ids) return;
     if (ids.split(",").some((id) => !(id in bal.byId))) {
@@ -179,7 +168,7 @@ function KeySection({ provider, meta, readOnly = false }: { provider: ProviderId
         )}
       </div>
       {meta.keys.length === 0 ? (
-        // ST1: a member is not told to add one — the empty line's first half ("No OpenRouter key yet.")
+        // a member is not told to add one — the empty line's first half ("No OpenRouter key yet.")
         <span className="st-cempty">{readOnly ? `${w.empty.split(" — ")[0]}.` : w.empty}</span>
       ) : (
         <div role="radiogroup" aria-label={`Active ${PROVIDERS[provider].name} key`} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -192,7 +181,7 @@ function KeySection({ provider, meta, readOnly = false }: { provider: ProviderId
               style={{ alignItems: "center", minWidth: 0 }}
             >
               {readOnly ? (
-                // ST1: a member sees which key is active — the switch drawn, off-limits (no data-key-activate, no click)
+                // a member sees which key is active — the switch drawn, off-limits (no data-key-activate, no click)
                 <button
                   type="button"
                   role="radio"
@@ -339,7 +328,7 @@ function UsageCell({ id, bal }: { id: string; bal: BalancesSnap<UsageRow> }) {
   return <NoFigure bal={bal} failed={b && !b.ok ? b : null} />;
 }
 
-/** A RunPod row's endpoint id (the first worker's — runpod.json has one today), dim; "no endpoint" when it has none. */
+/** A RunPod row's endpoint id (the first worker's), dim; "no endpoint" when it has none. */
 function EndpointCell({ k }: { k: KeyInfo }) {
   const eps = Object.entries(k.extra?.endpoints ?? {});
   return (

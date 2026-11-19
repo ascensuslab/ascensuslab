@@ -1,7 +1,7 @@
-// The server-side zip (Hairline E3, 2026-10-12 — docs/HAIRLINE_2026-10.md §5.5 (11); docs/MCP.md "export_zip"). SERVER
-// ONLY. The agent asks for a zip of jobs / slides; the files are its owner's ORIGINALS on our storage, put in the zip
-// byte for byte (STORE, no compression — they are already compressed media, and originals are sacred: never re-encoded)
-// and streamed straight to our storage as one object, so neither the files nor the zip sit in memory whole:
+// The server-side zip (docs/MCP.md "export_zip"). SERVER ONLY. The agent asks for a zip of jobs / slides; the files are
+// its owner's ORIGINALS on our storage, put in the zip byte for byte (STORE, no compression — they are already
+// compressed media, and originals are never re-encoded) and streamed straight to our storage as one object, so neither
+// the files nor the zip sit in memory whole:
 //   for each file: a local header (sizes in a data descriptor after it — streaming), the bytes as they arrive, the CRC-32
 //   folded in; then the central directory and its end record. No zip64: the whole zip is capped (ZIP_MAX_BYTES) below
 //   4 GiB, so every size and offset fits 32 bits. ≤ ZIP_MAX_FILES files (the caller cuts and says so).

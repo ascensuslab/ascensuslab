@@ -1,12 +1,9 @@
 "use client";
 
-// One agency voice on the Character page (CH1, 2026-11-05 — opus5-changes/2026-11-05-character-library-voices-ch1/BRIEF.md
-// §2; Daniel: "the voices make it look better … instead make it like a … visual indicator of the voice, not just like the
-// basic play button … an option to download and or like open in new … a visual representation of the voice, so it looks
-// nice. Just a UI change, really"). Replaces VO1's native <audio controls>:
+// One agency voice on the Character page:
 //   - the head: the voice's name, and at its right the two small actions (.ch-vact) — Download (<a download>: our storage's
 //     file is fetched and saved as a file — downloadUrl, the lightbox's; the agency's host sends no CORS headers, so its
-//     file opens in a new tab instead — the brief: accept) and Open (a new tab); the note under it, as before
+//     file opens in a new tab instead) and Open (a new tab); the note under it
 //   - the player: ◯▶ (28 px, the hairline ring; Play / Pause) · the waveform — 48 bars (2 px, 1 px apart, rounded, 28 px
 //     box, --m-mute; the played part --m-ink) · the time "0:03 / 0:07" (tabular). A click on the bars seeks (before the
 //     sample is loaded it plays from there); ← → seek a second, Home / End the ends (the bars are a slider).
@@ -80,7 +77,7 @@ export default function VoiceTile({ voice }: { voice: AgencyVoice; phone?: boole
   const asked = useRef(false);
   const bars = barHeights(peaks ?? seededPattern);
 
-  // the app's one volume (VT2) — followed while mounted
+  // the app's one volume — followed while mounted
   const setRef = useCallback((a: HTMLAudioElement | null) => {
     audio.current = a;
     if (a) return followVolume(a as unknown as HTMLVideoElement);
@@ -155,7 +152,7 @@ export default function VoiceTile({ voice }: { voice: AgencyVoice; phone?: boole
     e.preventDefault();
   };
   const onDownload = (e: MouseEvent<HTMLAnchorElement>) => {
-    // our storage: the file itself, saved (CORS); the agency's host: the link's own way (a new tab — the brief: accept)
+    // our storage: the file itself, saved (CORS); the agency's host: the link's own way (a new tab)
     if (!src || !isOwnStorageUrl(src)) return;
     e.preventDefault();
     void downloadUrl(src);

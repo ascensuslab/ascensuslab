@@ -1,17 +1,16 @@
-// "Is this one of the caller's files on our storage?" — ONE parser for every own-file check (H1 lockdown, 2026-10-24 —
-// security audit S7). PURE.
+// "Is this one of the caller's files on our storage?" — ONE parser for every own-file check. PURE.
 //
-// The old checks compared the raw URL string with a prefix: "…/wardrobe/<me>/%2e%2e/<victim>/outfit/x.png" starts with
-// "…/wardrobe/<me>/", but every URL parser (fetch, browsers, ffmpeg's https reader) folds "%2e%2e" into ".." — the file
-// read is the victim's. Here the URL is parsed, and every RAW segment is checked BEFORE a parser could fold it away:
-//   - our origin (CLOUDFLARE_R2_PUBLIC_URL, default https://storage.realstagram.ai), no credentials, no query or fragment
+// A raw prefix comparison is not enough: "…/wardrobe/<me>/%2e%2e/<victim>/outfit/x.png" starts with "…/wardrobe/<me>/",
+// but every URL parser (fetch, browsers, ffmpeg's https reader) folds "%2e%2e" into ".." — the file read is the victim's.
+// Here the URL is parsed, and every RAW segment is checked BEFORE a parser could fold it away:
+//   - our origin (brand.ts storageBase), no credentials, no query or fragment
 //   - no backslash, no whitespace or control character anywhere
 //   - every segment non-empty and, percent-decoded, not "." / ".." and holding no "/", "\" or "%" (an encoded slash or
 //     backslash, or a double encoding like %252e)
 //   - the parsed pathname equals the raw one (nothing normalised away)
 // Then the DECODED segments are compared with the caller's own prefix (case-insensitively: the ids are lower-case UUIDs).
-// OF1 (2026-11-05): the owner may be a SET — the account + the former owners whose content was moved into it
-// (storageOwners.ts, public.account_file_owners): a moved file keeps its former account's id in its key (files never move).
+// The owner may be a SET — the account + the former owners whose content was moved into it (storageOwners.ts): a moved
+// file keeps its former account's id in its key.
 
 import { storageBase } from "@/lib/brand";
 
@@ -68,16 +67,14 @@ export const OWN_STORAGE_ROOTS: ReadonlySet<string> = new Set(["uploads", "gener
 /** the agency feed's stored copies (trending/<network>/<item>/<n>.<ext>, trending/highlights/<handle>/<id>/<n>.<ext>):
  *  shared, read-only inputs every signed-in user may run on */
 export const SHARED_STORAGE_ROOT = "trending";
-/** One storage (OS1, 2026-11-01 — docs/TRENDING.md): the agency feed's media as the ascensuslab bucket holds it since the flip —
- *  trends/media/<id>.<ext>, trends/profiles/<handle>/posts/<id>.<ext> … (≥ 3 segments). Found 2026-11-05 by the features session:
- *  the rule below knew only `trending/…`, so every Trending reel's clip was refused as "not one of your files" by Prepare, the
- *  measure node, trimServer and the llm node. Everyone's input, like `trending/…`. */
+/** The agency feed's media in the data bucket: trends/media/<id>.<ext>, trends/profiles/<handle>/posts/<id>.<ext> …
+ *  (≥ 3 segments; docs/TRENDING.md). Everyone's input, like `trending/…`. */
 export const SHARED_STORAGE_ROOT_2 = "trends";
 
 /** true when `url` is one of THIS account's files on our storage (<root>/<owner id>/<…>, root ∈ OWN_STORAGE_ROOTS, the
- *  owner id = the account's or one in its owner-id set — OF1, storageOwners.ts) or a shared trending copy
- *  (trending/<a>/<b>/<file>, trends/<a>/<file>) — upscaleStart.ownStoragePathError's rule, parsed as above. `owner`: one id
- *  (a string), or the set (an empty set → false, as an empty id) */
+ *  owner id = the account's or one in its owner-id set, storageOwners.ts) or a shared trending copy
+ *  (trending/<a>/<b>/<file>, trends/<a>/<file>) — upscaleStart.ownStoragePathError's rule, parsed as above. `owner`: one
+ *  id (a string), or the set (an empty set → false, as an empty id) */
 export function isOwnStorageFile(url: unknown, owner: string | readonly string[]): boolean {
   const ids = (typeof owner === "string" ? [owner] : Array.isArray(owner) ? owner : [])
     .filter((s): s is string => typeof s === "string" && !!s)

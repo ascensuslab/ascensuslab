@@ -1,17 +1,16 @@
 "use client";
 
-// The "read older" sentinel (MP1, 2026-10-27 — opus5-changes/2026-10-27-made-with-paging/BRIEF.md §A + §B): an empty
-// element after a grid, watched by ONE IntersectionObserver whose root is the enclosing scroller (`el.closest(root)`),
-// 800 px below its bottom edge. While it is in that zone and the page says there is more (`ask`), the next page is read;
-// a page that left the sentinel in the zone reads the next one (until `ask` goes false or the sentinel leaves).
+// The "read older" sentinel: an empty element after a grid, watched by ONE IntersectionObserver whose root is the
+// enclosing scroller (`el.closest(root)`), 800 px below its bottom edge. While it is in that zone and the page says there
+// is more (`ask`), the next page is read; a page that left the sentinel in the zone reads the next one (until `ask` goes
+// false or the sentinel leaves).
 // The zone is MEASURED before every read (inMoreZone), and asked about on three occasions: the observer's word, the
-// scroller's scroll (one look per frame), and a change of `ask` / `load` / a page landing. The observer alone was not
-// enough (the walk): its last word can be a layout behind — "in view" of the empty grid just before its first 200 rows
-// land (400 read where 200 fill the screen) — and it says nothing while the sentinel stays inside the zone, so a page
-// that landed while the zone was briefly out of reach (the scroller's anchoring moves the view as older rows go in above
-// it) left the next scroll unanswered. A FAILED read (`load` resolves to false) asks nothing more until the sentinel has
-// left the zone and come back — no retry loop. Used by the character page's "Made with" (MadeWith.tsx) and the Feed
-// (FeedNext.tsx).
+// scroller's scroll (one look per frame), and a change of `ask` / `load` / a page landing. The observer alone is not
+// enough: its last word can be a layout behind — "in view" of the empty grid just before its first 200 rows land — and
+// it says nothing while the sentinel stays inside the zone, so a page that landed while the zone was briefly out of
+// reach (scroll anchoring moves the view as older rows go in above it) would leave the next scroll unanswered. A FAILED
+// read (`load` resolves to false) asks nothing more until the sentinel has left the zone and come back — no retry loop.
+// Used by the character page's "Made with" (MadeWith.tsx) and the Feed (FeedNext.tsx).
 
 import { useEffect, useRef, useState } from "react";
 

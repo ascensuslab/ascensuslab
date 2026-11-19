@@ -1,7 +1,5 @@
-// The login's name, on the server (LG1, 2026-11-05 — docs/TEAM.md "The logins"). Daniel: "make it so i can login with
-// daniel, adam can login with adam, rhein can login just with rhein" → "same for andrei"; then "the name should be the
-// username that they assign it to them freely, so username can be changed in settings for your account too". SERVER ONLY
-// (the service role).
+// The login's name, on the server (docs/TEAM.md "The logins"): a person signs in with their username or their email.
+// SERVER ONLY (the service role).
 //   resolveLogin(login)        POST /api/auth/sign-in and /api/auth/forgot: lib/auth resolveLoginEmailWith with the lookup
 //                              below — an email as typed; a name → the person whose profiles.username it is → their auth
 //                              email (one profiles read + one admin read); no such username → <name>@<client domain>
@@ -13,9 +11,9 @@
 //                              injectable: scripts/hardening-golden.mts drives both routes offline with fakes
 //   ownUsername / changeUsername   Settings' "Your account" box (GET / PATCH /api/account/profile): the PERSON's username —
 //                              the rule (team.ts MEMBER_USERNAME_RE, checked by the route), unique across profiles, and never
-//                              another login's local part on the client domain (`admin`, `team`, `agent`, `poctest` — a name
-//                              must never shadow a synthetic login) → 409 "That username is taken — pick another."; a change
-//                              takes effect at the next sign-in (the session is untouched)
+//                              another login's local part on the client domain (`admin`, `team`, … — a name must never
+//                              shadow a synthetic login) → 409 "That username is taken — pick another."; a change takes
+//                              effect at the next sign-in (the session is untouched)
 // Nothing here logs a login, a password or an address.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -87,7 +85,7 @@ export function bodyStrings(raw: unknown, keys: readonly string[]): Record<strin
   return Object.fromEntries(keys.map((k) => [k, typeof o[k] === "string" ? (o[k] as string) : ""]));
 }
 
-// ── Settings' "Your account": the person's username ─────────────────────────────────────────────────────────────────
+// ── Settings' "Your account": the person's username ──
 
 /** a refusal in words (409 — the username is taken, or would shadow another login) */
 export class UsernameRefusal extends Error {

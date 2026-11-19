@@ -1,25 +1,16 @@
 "use client";
 
-// The character's settings behind "…" (Hairline U5, 2026-10-12 — brief U5 §2: "The side panel's remaining settings
-// (gender, default outfit, notes / extra / defaults, delete) move into a "…" menu → a sheet on the popup glass, same
-// logic; the default outfit is shown there as one Library-pick field (the designer's open point)"). Not drawn: the
-// layout is U5's (NOTES) — a 380 px panel on the popup glass under the "…", scrolling inside; Esc and a click outside
-// close it.
-// Same logic as the old side panel (as built 2026-10-07): the name saves on blur, Woman / Man at once (the thumbnail
-// too, until INT1 removed it), the defaults for her videos 600 ms after the last change (one PATCH after another), "Saving…" / "Saved · 21:40"
-// / why not; the default outfit = the Library (openLibrary, "Picking an outfit for {name}", None = no default outfit);
-// Delete asks first (her references go, her videos stay without a character, files stay in storage).
-// V1 (2026-10-14, the one-call Video): a "Body" group — her saved look (characters.settings.body, src/lib/bodyLook.ts):
-// Body sizes (Use sizes / Picture only), the four size selects (the port contract's words; off while Picture only)
-// and the five standard lines; saved with the other defaults (600 ms), prefilled wherever a run starts with her. No
-// look saved = Picture only (the group shows BODY_DEFAULTS until the first change writes one).
-// LB6 (2026-11-06 — opus5-changes/2026-11-06-library-cuts-lb6/BRIEF.md; Daniel: "I don't know what Default is. We need to remove the
-// default … function"): the Default outfit row (the Library pick, its clear, the PATCH of default_outfit_id) is gone, nothing in its
-// place; the column and its readers outside this sheet (the Studio, the routes, the MCP) stay — dormant (docs/TO_IMPLEMENT.md).
-// UI4 → INT1 (2026-11-11 — opus5-changes/2026-11-11-reference-slots/DECISIONS.md 6, BRIEF-INT1-integration.md): her avatar is
-// slot 01's original, so a thumbnail picked here would show nowhere — the Thumbnail row (its picker, its upload, its clear) and
-// its words are gone, nothing in their place. The column (characters.avatar_url) stays in the data: characterAvatar still falls
-// back to it while 01 is empty (then the 01 figure), and the routes and the MCP still read and write it.
+// The character's settings behind "…": a 380 px panel on the popup glass under the "…", scrolling inside; Esc and a
+// click outside close it. The name saves on blur, Woman / Man at once, the defaults for her videos 600 ms after the last
+// change (one PATCH after another), "Saving…" / "Saved · 21:40" / why not. Delete asks first (her references go, her
+// videos stay without a character, files stay in storage).
+// The "Body" group — her saved look (characters.settings.body, src/lib/bodyLook.ts): Body sizes (Use sizes / Picture
+// only), the four size selects (the port contract's words; off while Picture only) and the five standard lines; saved
+// with the other defaults (600 ms), prefilled wherever a run starts with her. No look saved = Picture only (the group
+// shows BODY_DEFAULTS until the first change writes one).
+// Not here on purpose: the default outfit (characters.default_outfit_id stays dormant for the Studio, the routes and the
+// MCP — docs/TO_IMPLEMENT.md) and the thumbnail (her avatar is slot 01's original; characters.avatar_url is only its
+// fallback, still read and written by the routes and the MCP).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -33,7 +24,7 @@ import { GenderSeg } from "./Characters";
 import { CH_COPY } from "./characterModel";
 import { errText } from "./characterUi";
 
-/** The sheet's words (not drawn — the old side panel's, kept; INT1: the Thumbnail's three went with its row). */
+/** The sheet's words. */
 export const SET_COPY = {
   name: "Name",
   gender: "Gender",
@@ -78,8 +69,7 @@ export default function CharacterSettings({ c, onSaved, onClose }: {
   /** a write answered with the whole character */
   onSaved: (next: CharacterWithAssets) => void;
   onClose: () => void;
-  /** the Library changed (a removed picture may have been the default outfit) — LB6: no longer called (the Default outfit row and its
-   *  Library pick are gone); kept for the frame's call */
+  /** not called (the sheet has no Library pick any more); kept for the frame's call */
   onReload?: () => void;
 }) {
   const router = useRouter();

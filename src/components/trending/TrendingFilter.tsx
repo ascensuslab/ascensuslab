@@ -1,18 +1,10 @@
 "use client";
 
-// Trending's filter controls (round 9, slice H1, 2026-10-14 — design/handoff-trending-2026-10-14/CHANGES.md §1 "Header
-// row 2: the filter row", §3 Sound, §6 / §7 their rows, §8 "The filter sheet"; Trending.dc.html / P-Trending.dc.html's
-// values verbatim). The round 7 popover is gone: the row is in the open (the page's second header row, not glass).
-//   Segmented   28 high, padding 2, radius 6, --m-sel; segments padding 0 10px, radius 4, gap 5; counts "· {n}" in
-//               --m-mute 500, tabular. On --m-glass-3 + 0 1px 2px rgba(0,0,0,.15), 600; off --m-mute, 500.
-//   Dropdowns   padding 0 8px 0 9px, radius 6, the --m-edge-2 ring, the 9 px chevron; a value chosen → --m-glass-3, 600.
-//               Their menus are not drawn: the existing Hairline popover menu (AnchoredPop — plan, call 4), portalled to
-//               <body> (a popup never sits inside an element with its own blur).
-//   (Sound and Select left the row with VT2, 2026-10-25 — Daniel's changes A and B: the app's one volume in the floating
-//   control, src/components/shell/ViewTools.tsx; the hover box / the hold enter Select mode, Done leaves it.)
-//   Count       min-width 64, right-aligned, 12.5 px --m-mute, tabular.
-// The phone (§8): the filter stays a sheet (tall, top 56): Type, Region, Status and Network as 36 high segmented controls;
-// Character as 44 high chips with 28 px round avatars; Tags and Added by as 36 high chips; the header shows the live count. Controls apply at once.
+// Trending's filter controls: the page's second header row (not glass) — segmented controls (counts "· {n}"), dropdowns
+// (their menus are the shared AnchoredPop popover, portalled to <body>: a popup never sits inside an element with its own
+// blur) and the count. Sound and Select live elsewhere (shell/ViewTools.tsx; the hover box / hold enters Select mode).
+// The phone: the filter is a tall sheet (top 56); Type, Region, Status, Network as segmented controls; Character as
+// avatar chips; Tags and Added by as chips; the header shows the live count. Controls apply at once.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import AnchoredPop from "@/components/workflows/editor/AnchoredPop";
@@ -61,7 +53,7 @@ export const networkOpts = (order: readonly Platform[]): SegOpt[] => [
 /** Region: All · the codes */
 export const regionOpts = (codes: readonly string[]): SegOpt[] => [{ key: "all", label: TR_COPY.all, aria: TR_COPY.allRegions }, ...codes.map((c) => ({ key: c, label: c, aria: c }))];
 
-/** a dropdown button + its Hairline popover menu (the menus are not drawn — CHANGES §10 "Menus not drawn") */
+/** a dropdown button + its popover menu */
 export function Drop({ label, avatar, chosen, title, control, children }: {
   label: string;
   avatar?: string | null | false;
@@ -142,9 +134,9 @@ export function Count({ text }: { text: string }) {
   );
 }
 
-// ── the phone's sheet (§8 "The filter sheet") ─────────────────────────────────────────────────────────────────────
+// ── the phone's sheet ─────────────────────────────────────────────────────────────────────────────────────────────────
 /** The shell's Sheet look (hl-sheet), tall from top 56, with the live count beside Done (the shell's Sheet has no slot
- *  for it — the same classes, drawn here). Esc and the scrim close it. */
+*  for it — the same classes, drawn here). Esc and the scrim close it. */
 export function FilterSheetFrame({ count, onClose, children }: { count: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

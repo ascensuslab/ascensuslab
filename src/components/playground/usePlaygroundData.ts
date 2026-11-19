@@ -1,18 +1,17 @@
 "use client";
 
-// The Playground's reads (slice U4, 2026-10-12 — Hairline README §4 / §5; State "Data the screens need: Models: id,
-// provider, capability, price unit, plus whether it's used in your workflows"). All through the client cache (a revisit
-// paints the last answer at once and reads behind it — docs/INSTANT.md):
-//   useCatalogLists — PV1 (2026-10-30): the ONE catalog over every provider (GET /api/models?providers=all&all=1 — the 413
-//     media models, every chat model, the GPU worker: AnyEntry rows, each with its `provider`) and the curated set of each
-//     (GET /api/models?providers=all — its order leads the grid); their own cache keys (the Workflows picker keeps reading
+// The Playground's reads. All through the client cache (a revisit paints the last answer at once and reads behind it —
+// docs/INSTANT.md):
+//   useCatalogLists — the ONE catalog over every provider (GET /api/models?providers=all&all=1 — the media models, every
+//     chat model, the GPU worker: AnyEntry rows, each with its `provider`) and the curated set of each (GET
+//     /api/models?providers=all — its order leads the grid); their own cache keys (the Workflows picker keeps reading
 //     the media lists — /api/models, ?all=1);
 //   useUsedCounts — the library (GET /api/workflows: the system workflows it lists + the account's own) → how many call
 //     each model (catalogView.usedCountsOf);
 //   useAccountOutputs — the account's newest finished outputs (one select under RLS: the row's mode, model, first file and
 //     params.run.model) → per catalog model: its newest still (the tile's picture) and its finished outputs (the Runs strip
-//     shows a Wan bar clip as a try of Wan 3.0 Prime's reference-to-video — it was one; AR4: a Qwen 2.1 swap row is the app's
-//     own "worker:qwen21-bfs" — its tile's still);
+//     shows a Wan bar clip as a try of Wan 3.0 Prime's reference-to-video; a Qwen 2.1 swap row is the app's own
+//     "worker:qwen21-bfs" — its tile's still);
 //   useKeyBalance — the active key's balance (the account menu's read, GET /api/account/key-balances?provider=atlas —
 //     free), for the cost note's "$16.34 left on your Atlas key".
 // No paid call here: reads only.
@@ -35,7 +34,7 @@ async function getJson<T>(url: string): Promise<T> {
   if (!res.ok || !body) throw new Error(body?.error ?? `HTTP ${res.status}`);
   return body;
 }
-/** PV1: the one catalog's keys (the media lists' "models:list" / "models:list:all" stay the Workflows picker's) */
+/** the one catalog's keys (the media lists' "models:list" / "models:list:all" stay the Workflows picker's) */
 export const listKey = (all: boolean) => (all ? "models:unified:all" : "models:unified");
 export const readList = (all: boolean) =>
   cachedFetch(listKey(all), () => getJson<UnifiedListAnswer>(`/api/models?providers=all${all ? "&all=1" : ""}`), { ttlMs: LIST_TTL });

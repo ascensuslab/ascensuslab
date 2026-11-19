@@ -1,15 +1,11 @@
 "use client";
 
-// Reviews `/reviews` (R2, 2026-10-17 — Daniel: "I think we can remove the agent tab completely … what it's doing in Claude
-// is doing fine"; opus5-changes/2026-10-17-agent-tab/BRIEF.md §2). What stayed of the Agent tab (Hairline A1, round 7
-// CHANGES §4 Reviews-Board.dc.html; the phone package CHANGES §2 "Agent · Reviews") is its board:
+// Reviews `/reviews` (docs/REVIEWS.md) — the board:
 //   - the title row: "Reviews" + "8 reviews · 1 waiting for you · 1 running", Any kind / Any character
 //   - the board by state (Waiting for you · Queued · Marked · Done), newest first in each column; every card opens its
 //     review at /reviews/<id>
-//   - no review yet: "No reviews yet" + Connect (→ the Claude connector box on Costs, /credits#connect)
-// What went: the Thread (the reviews in time order + their queue / send events), the Thread | Reviews switch and the
-// Connect button + its panel (the panel's body is Costs' "Claude connector" box now — src/components/costs/ConnectPanel.tsx).
-// The strip lights History for /reviews (ST1's destOf). Phone (< 700 px): a pushed screen (Back → History, "Reviews", the
+//   - no review yet: "No reviews yet" + Connect (→ the Claude connector box in Settings)
+// The strip lights History for /reviews (destOf). Phone (< 700 px): a pushed screen (Back → History, "Reviews", the
 // waiting count as its meta), the filters, the board as sections by state in one scroller.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -23,7 +19,7 @@ import { BOARD_COLUMNS, columnOfStatus, KIND_LABEL, REVIEW_COPY, tabMeta } from 
 import { REVIEW_KINDS, type ReviewKind, type ReviewRow } from "@/lib/reviews/types";
 import type { ReviewNamesMap } from "@/lib/reviews/store";
 
-/** The phone's Back when there is no screen to return to: the reviews belong to History now (ST1's destOf). */
+/** The phone's Back when there is no screen to return to: the reviews belong to History (destOf). */
 const PHONE_BACK = "/history";
 
 type MenuWhich = "kind" | "character";

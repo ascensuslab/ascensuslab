@@ -1,13 +1,10 @@
 "use client";
 
-// EM1 (2026-11-05 — docs/TEAM.md "Emails (EM1)"): /welcome and /reset — the state and the one auth call behind
-// PasswordView. Both are signed in already (the emailed link made the session: /auth/callback or /auth/confirm); the
-// middleware sends anyone without a session to /login.
-//   welcome  an invited person: their name (the invite's, editable) + a password → updateUser({ password, data:
-//            { display_name } }) → the Feed. "Later" → the Feed (the password can be set any time through "Forgot your
-//            password?" on /login). The team already knows them by the name the owner typed (the seat, written at invite).
-//            EM2: /welcome?sent=1 — the first sign-in with a first password; the "choose your password" email went
-//            (`sent`: the sub names the address); setting it right here works the same.
+// /welcome and /reset (docs/TEAM.md "Emails") — the state and the one auth call behind PasswordView. Both are signed in
+// already (the emailed link made the session); the middleware sends anyone without one to /login.
+//   welcome  an invited person: their name (editable) + a password → updateUser({ password, data: { display_name } }) →
+//            the Feed. "Later" → the Feed (a password can be set any time via "Forgot your password?"). /welcome?sent=1
+//            = the first sign-in with a first password; the "choose your password" email went (`sent` names the address).
 //   reset    the recovery link's session: a new password → updateUser({ password }) → the Feed.
 
 import { useRef, useState } from "react";

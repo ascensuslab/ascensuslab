@@ -1,5 +1,5 @@
-// The reviews routes' shared scaffolding (Hairline A1, 2026-10-12; docs/REVIEWS.md "Routes"): the session first, the
-// service-role client scoped to that user, a ReviewError → its status and words, anything else → 500 in words.
+// The reviews routes' shared scaffolding (docs/REVIEWS.md "Routes"): the session first, the service-role client scoped to
+// that user, a ReviewError → its status and words, anything else → 500 in words.
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireActiveUser } from "@/lib/apiRoute";
@@ -12,7 +12,7 @@ export const json = (body: unknown, status = 200) => NextResponse.json(body, { s
 
 export async function withUser(work: (userId: string, admin: SupabaseClient) => Promise<Response>): Promise<Response> {
   try {
-    const { user, refusal } = await requireActiveUser(); // 401 not signed in · 403 deactivated · 503 not checkable (H1)
+    const { user, refusal } = await requireActiveUser(); // 401 not signed in · 403 deactivated · 503 not checkable
     if (!user) return refusal;
     return await work(user.id, createAdminClient());
   } catch (e) {

@@ -1,7 +1,7 @@
-// Trending — the STORED source (T1, 2026-10-14; BRIEF §6; docs/TRENDING.md "Stored (T1)"). SERVER-ONLY.
-// `TrendingSource` + `TrendingHighlightsSource` over the three tables of phase-az, picked by getSource when
-// TRENDING_SOURCE=store (default agency — Fable flips Vercel after the backfill). Its `kind` stays "agency": it IS the
-// agency's feed, stored — the page, the MCP answers and the copy route's highlight check see no difference.
+// Trending — the STORED source (docs/TRENDING.md "Stored"). SERVER-ONLY.
+// `TrendingSource` + `TrendingHighlightsSource` over the store's tables, picked by getSource when TRENDING_SOURCE=store
+// (default agency). Its `kind` stays "agency": it IS the agency's feed, stored — the page, the MCP answers and the copy
+// route's highlight check see no difference.
 //   list        the Trending tab: `source <> 'profile'` (shape.inTrendingTab — the column, never the id prefix), not
 //               deleted, with a file; the same whitelist as shape.readQuery (type, status — todo by default, as the
 //               agency —, country, network, tag, model = assigned, added_by, since = agency_updated_at ≥); keyset cursor
@@ -9,22 +9,21 @@
 //   meta        the agency's own /meta when it answers (it names tags and lists models with no item yet); else the
 //               distinct values of the table.
 //   profiles    the table in the agency's order, the avatar = our copy when there is one; + stored_reels / stored_posts
-//               (ours — not displayed in T1). An empty table answers the agency's list (a flag flipped too early).
+//               (ours — not displayed). An empty table answers the agency's list.
 //   profileReels / profilePosts   the library by profile_handle (kept once known — a profile reel re-posted on Telegram
 //               stays in its library, answered as `source: "profile"`, as the agency's /reels answers it), the profile's
 //               current `models` as profile_models.
-//   profileHighlights   the agency first (Adam: ask when a profile is opened — no webhook), written to the table and its
+//   profileHighlights   the agency first (asked when a profile is opened — no webhook), written to the table and its
 //               copies queued; the table when the agency fails. Our copy for every story already copied.
 //   setStatus / setModelsDone   write-through: the agency's PATCH first (its answer is the truth), then the row.
 // Every item is re-read from its stored agency row with shape.readItem (the one reader), then: status / models_done from
 // the columns (write-through), and every media URL = OUR copy when files[n] was copied from the URL the item has now,
 // else the agency's (the page and the lightbox accept both — mediaHosts.ts).
-// Copies on demand (CP1, 2026-10-17 — docs/TRENDING.md "Copies on demand (CP1)"): a library item is copied when it is
-// looked at or used. profileReels / profilePosts ask for the displayed page's items, get / getMany for the items read by
-// id (a selection, a Send, the Copy sheet, Do manually, the MCP's get_trending_item / copy tools) — store.ts askCopies
-// for the rows in demand (copyDemand: lazy, or a library row pending / failed with attempts left), AFTER the answer
-// (next/server after(); outside a request, in the background) — never blocking it, never failing it. Until it is
-// copied, an item displays through the agency's URL (chooseMedia).
+// Copies on demand: a library item is copied when it is looked at or used. profileReels / profilePosts ask for the
+// displayed page's items, get / getMany for the items read by id (a selection, a Send, the Copy sheet, Do manually, the
+// MCP's get_trending_item / copy tools) — store.ts askCopies for the rows in demand (copyDemand: lazy, or a library row
+// pending / failed with attempts left), AFTER the answer (next/server after(); outside a request, in the background) —
+// never blocking it, never failing it. Until it is copied, an item displays through the agency's URL (chooseMedia).
 
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -51,7 +50,7 @@ import {
   type TrendingQuery,
 } from "@/lib/trending/types";
 
-// ── pure: the URL choice, the item out, the cursor ───────────────────────────────────────────────────────────────────
+// ── pure: the URL choice, the item out, the cursor ──
 
 /** the stored file for media position k — only when it was copied from the URL the media has now */
 export function fileFor(files: readonly StoredFile[] | null | undefined, k: number, src: string): StoredFile | null {
@@ -80,13 +79,13 @@ export type StoredItemRow = {
   profile_handle: string | null;
   profile_models: string[] | null;
   agency_created_at: string;
-  /** CP1: whether a view / a read asks for its copy (copyDemand) */
+  /** whether a view / a read asks for its copy (copyDemand) */
   copy_status?: CopyStatus;
   copy_attempts?: number;
 };
 export const ITEM_READ_COLS = "id, raw, media, files, status, models_done, source, profile_handle, profile_models, agency_created_at, copy_status, copy_attempts";
 
-/** CP1: the ids of these rows whose copy a view / a read asks for (pure) */
+/** the ids of these rows whose copy a view / a read asks for (pure) */
 export const demandOf = (rows: readonly Pick<StoredItemRow, "id" | "source" | "copy_status" | "copy_attempts">[]): string[] =>
   rows.filter((r) => r.copy_status != null && copyDemand({ source: r.source, copy_status: r.copy_status, copy_attempts: r.copy_attempts })).map((r) => r.id);
 
@@ -141,13 +140,13 @@ export function decodeCursor(s: string | undefined | null): Keyset | null {
   }
 }
 /** The PostgREST or() filter for "after this position" in (agency_created_at desc, id asc) order — the agency's own
- *  order (two items of the same second: the smaller id first, as its /trending answers them — compared live 2026-10-14).
- *  Values are quoted (PostgREST reserves "," "." ":" there; ids never hold a quote — ITEM_ID_RE). Pure. */
+*  order (two items of the same second: the smaller id first, as its /trending answers them). Values are quoted
+*  (PostgREST reserves "," "." ":" there; ids never hold a quote — ITEM_ID_RE). Pure. */
 export function keysetFilter(k: Keyset): string {
   return `agency_created_at.lt."${k.at}",and(agency_created_at.eq."${k.at}",id.gt."${k.id}")`;
 }
 
-// ── the reads ────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the reads ──
 
 const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
 /** a secondary read that failed (a count): one log line with everything PostgREST said — the page goes on without it */
@@ -269,7 +268,7 @@ export function highlightOut(h: TrendingHighlight, row: Pick<HighlightRow, "file
 
 export function storedSource(admin: SupabaseClient = createAdminClient(), opts: { ask?: (ids: string[]) => void } = {}): TrendingFeed {
   const agency = () => (agencyConfigured() ? agencySource() : null);
-  /** CP1: ask for the copies these rows are waiting for, after the answer (the golden passes its own `ask`) */
+  /** ask for the copies these rows are waiting for, after the answer (the golden passes its own `ask`) */
   const askFor = (rows: readonly StoredItemRow[]): void => {
     const ids = demandOf(rows);
     if (!ids.length) return;
@@ -303,7 +302,7 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
     if (count.error) softFail(count.error, "library count");
     const data = (rows.data ?? []) as StoredItemRow[];
     const page = pageOf(data, limit, (r) => itemOut(r, { library: { handle: p.handle, models: p.models } }));
-    // CP1: the displayed page's copies (≤ limit — never the look-ahead row)
+    // the displayed page's copies (≤ limit — never the look-ahead row)
     askFor(data.slice(0, limit));
     return { profile: { handle: p.handle, network: p.network, country: p.country }, ...page, total: Math.max(page.items.length, count.error ? 0 : count.count ?? 0) };
   }
@@ -330,8 +329,8 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
         trendFilters(admin.from("trending_items").select("id", { count: "exact", head: true }), q),
       ]);
       if (rows.error) storeFail(rows.error, "list");
-      // the count never fails the page (2026-10-16, Daniel: "The trending store's count failed ()" — a transient
-      // PostgREST error with no words while the pool was busy): the rows are the page; the total falls back to them
+      // the count never fails the page (PostgREST can fail it with no words while the pool is busy): the rows are the page;
+      // the total falls back to them
       if (count.error) softFail(count.error, "count");
       const page = pageOf((rows.data ?? []) as StoredItemRow[], limit, (r) => itemOut(r));
       return { ...page, total: Math.max(page.items.length, count.error ? 0 : count.count ?? 0) };
@@ -390,7 +389,7 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
       const rows = (data ?? []) as ProfileRow[];
       const a = agency();
       if (!rows.length && a) return a.profiles();
-      // AT1: the account-type tags from the account-types table (≤ 10 min old — a rename / delete shows here as fast as in
+      // the account-type tags from the account-types table (≤ 10 min old — a rename / delete shows here as fast as in
       // the section), joined by network + handle, ∪ the ones /profiles named; the table missing / failing → /profiles' own
       const types = await storedAccountTypes(admin).then((x) => x.types).catch(() => []);
       return rows
@@ -404,7 +403,7 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
         })
         .filter((p): p is TrendingProfile => p !== null);
     },
-    // AT1: the table, synced first when older than 10 minutes (one sync at a time; a failed one answers the table)
+    // the table, synced first when older than 10 minutes (one sync at a time; a failed one answers the table)
     async accountTypes() {
       try {
         const got = await accountTypesFresh(admin);

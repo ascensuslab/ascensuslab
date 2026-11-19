@@ -1,7 +1,7 @@
 // GET   /api/reviews/[id] → { review, names } (a queued plan whose run ended closes on this read)
 // PATCH /api/reviews/[id] { items?: { <item key | output id>: {decision?, pick?, rank?, outfit?, keep_own_clothes?, note?}
 //       | null }, settings_changes?: { <seg field key>: value } } → { review, names } — while the review waits; a
-//       `reprices` field asks the engine again (Hairline A1; docs/REVIEWS.md "Routes")
+//       `reprices` field asks the engine again (docs/REVIEWS.md "Routes")
 import type { NextRequest } from "next/server";
 import { DecisionsPatch } from "@/lib/reviews/types";
 import { patchReview, readReview, settleDue } from "@/lib/reviews/store";

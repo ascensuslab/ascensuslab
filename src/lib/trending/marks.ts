@@ -1,20 +1,14 @@
-// Done marks for ANY source (E2, 2026-10-12 — docs/HAIRLINE_PLAN.md E2; supabase/phase-as-source-marks.sql). SERVER-ONLY.
-// "Already made for Elena" was a hand-kept done.json: the agency's done-by (models_done, by the agency's model NAME)
-// exists only for its feed items, and a reel the agent scraped itself or a local file had nothing. One row of
-// `source_marks` = one source made for one of the user's characters (Fable's call: a table, not jsonb on the user's
-// row — two marks at once never lose one, it never grows a row read on every list, a character's marks cascade).
-//
-// The source, canonical (sourceKey): a post — { network, post_id } (handle kept as data: a handle can change, a post id
-// cannot) — is `post:<network>:<post id>`; a feed item is that same key when its id is `profile:<network>:<code>` or
-// its original_url is an Instagram / TikTok post (the same reel, whichever way it reached us), else
-// `trending:<item id>` (a Telegram pick with no post link). Marks are read by every key an item has (keysOfItem).
-//
-// The agency mirror (Fable, 2026-10-12): a mark on a FEED item (`trending_id`) also adds the character's agency name
-// to the item's models_done (unmark takes it off) — the character's `agency_names` (characters.agency_names, slice U5's
-// phase-aq; the read tolerates the column's absence), else its own name, matched case-insensitively against the
-// item's models so the agency's spelling is kept. The agency's answer rides in an `agency` field and never fails the
-// call. done_for (list_trending / list_profile_library) = our marks ∪ the characters whose agency name (or name) is in
-// the item's models_done.
+// Done marks for ANY source (supabase/phase-as-source-marks.sql). SERVER-ONLY. One row of `source_marks` = one source
+// made for one of the user's characters (a table, not jsonb on the user's row: two marks at once never lose one, and a
+// character's marks cascade).
+// The source, canonical (sourceKey): a post — { network, post_id } (a handle can change, a post id cannot) — is
+// `post:<network>:<post id>`; a feed item is that same key when its id is `profile:<network>:<code>` or its original_url
+// is an Instagram / TikTok post (the same reel, whichever way it reached us), else `trending:<item id>`. Marks are read
+// by every key an item has (keysOfItem).
+// A mark on a FEED item (`trending_id`) also adds the character's agency name to the item's models_done (unmark takes it
+// off) — the character's `agency_names`, else its own name, matched case-insensitively against the item's models so the
+// agency's spelling is kept. The agency's answer rides in an `agency` field and never fails the call. done_for = our
+// marks ∪ the characters whose agency name (or name) is in the item's models_done.
 // The store is an interface (MarksStore) so the MCP golden runs it in memory; dbMarks(admin) is the real one.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -39,7 +33,7 @@ export type MarkRow = {
   run_id: string | null;
   marked_at: string;
 };
-/** agency_names: null = the column is not there yet (phase-aq) → the name stands in; [] = the agency knows it by none */
+/** agency_names: null = the column is missing → the name stands in; [] = the agency knows it by none */
 export type MarkCharacter = { id: string; name: string; agency_names: string[] | null };
 
 /** what mark_done / unmark_done / the lists reach the table through (the golden passes an in-memory one) */
@@ -117,8 +111,8 @@ export function keysOfItem(item: Pick<TrendingItem, "id" | "original_url">): str
   return post ? [post, trendingKey(item.id)] : [trendingKey(item.id)];
 }
 
-/** the names the agency knows a character by: its agency_names once the column exists (an empty list = none — the
- *  agency does not know it), else (before phase-aq) its own name */
+/** the names the agency knows a character by: its agency_names when the column exists (an empty list = none), else its
+*  own name */
 export const agencyNamesOf = (c: MarkCharacter): string[] =>
   (c.agency_names ?? [c.name]).map((n) => n.trim()).filter(Boolean);
 
@@ -158,7 +152,7 @@ export function agencyNameFor(c: MarkCharacter, item: Pick<TrendingItem, "models
   return names[0] ?? null;
 }
 
-// ── the real store ───────────────────────────────────────────────────────────────────────────────────────────────
+// ── the real store ──
 const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
 const MARK_COLS = "user_id, source_key, character_id, handle, network, post_id, trending_id, run_id, marked_at";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -167,8 +161,7 @@ function dbError(e: { code?: string | null; message: string }): Error {
   return new Error(MISSING.has(e.code ?? "") && /source_marks/.test(e.message) ? MARKS_MIGRATION : e.message);
 }
 
-/** TM1: `by` = the person who marks (source_marks.marked_by on a new mark or a refreshed one — team.ts actorOf: null before
- *  phase-by, then nothing is stamped) */
+/** `by` = the person who marks (source_marks.marked_by on a new or refreshed mark — team.ts actorOf; null = not stamped) */
 export function dbMarks(admin: SupabaseClient, team: { by?: string | null } = {}): MarksStore {
   const stamp = team.by ? { marked_by: team.by } : {};
   return {
@@ -204,7 +197,7 @@ export function dbMarks(admin: SupabaseClient, team: { by?: string | null } = {}
       return !!data?.length;
     },
     async characters(userId) {
-      // agency_names arrives with phase-aq (slice U5): read with it, and without it while the column is not there
+      // agency_names may be missing as a column: read with it, and without it on refusal
       const read = (cols: string) => admin.from("characters").select(cols).eq("user_id", userId).order("created_at", { ascending: false }).limit(1000);
       let { data, error } = await read("id, name, agency_names");
       if (error && MISSING.has(error.code ?? "")) ({ data, error } = await read("id, name"));

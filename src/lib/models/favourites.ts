@@ -1,7 +1,6 @@
-// Model favourites — the user's starred models, server side (AR4, 2026-10-24 — Daniel: "maybe add some to the favorites
-// and they are displayed first"; docs/MODELS.md "Favourites + Others (AR4)"). One row per (user, model) in
-// model_favourites (supabase/phase-bj-model-favourites.sql — FOR DANIEL; until it runs every read answers "not available"
-// and nothing throws). The routes write through the service role, scoped to the user here; RLS lets a user read their own.
+// Model favourites — the user's starred models, server side (docs/MODELS.md "Favourites + Others"). One row per (user,
+// model) in model_favourites; until the table exists every read answers "not available" and nothing throws. The
+// routes write through the service role, scoped to the user here; RLS lets a user read their own.
 //   readFavourites(db, user)        → { available: true, ids (the order starred) } | { available: false }
 //   addFavourite(db, user, id)      → the same, after the insert (a second star is a no-op; > FAV_MAX refused)
 //   removeFavourite(db, user, id)   → the same, after the delete (an id not starred is a no-op)
@@ -22,7 +21,7 @@ export const FAV_WORDS = {
 
 export type FavouritesAnswer = { available: true; ids: string[] } | { available: false; ids: [] };
 
-/** null when `id` names a model the app knows — PV1: a row of the one catalog (the route's `known` = unified.ts
+/** null when `id` names a model the app knows — a row of the one catalog (the route's `known` = unified.ts
  *  getUnifiedEntry: a media model, "llm:<id>", "worker:<id>"), else the words */
 export function favouriteIdRefusal(id: unknown, known: (id: string) => boolean): string | null {
   if (typeof id !== "string" || !id.trim() || id.length > FAV_ID_MAX) return FAV_WORDS.badBody;

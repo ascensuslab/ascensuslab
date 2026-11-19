@@ -9,12 +9,11 @@ import { withCopies } from "@/lib/trending/copies";
 import { CopyRunError, copyPrice, copyRun, readCopyReq } from "@/lib/trending/copyRun";
 import { actorOf } from "@/lib/team";
 
-// Queue from Trending (slice H2, 2026-10-14 — src/lib/trending/copyRun.ts is the work; CHANGES §4 / §5).
-//   POST copy-request.json's shape → { run_id, items: [{ reel_id, run_id }] } · with dryRun: true → the price
-//        ({ steps, names, capSeconds, settings, workflow } — the run route's own dry run of one run)
-//   GET  ?id=<feed item id> → the lightbox's making part for one reel: { item: { id, handle, caption, seconds,
-//        added_by, created_at, network, status } | null (not a reel / gone), for_character_id (the reel's character by
-//        the agency's names — trendingModel's rule: the reel's own names, else its profile's copy), done_for, copies }
+// Queue from Trending (src/lib/trending/copyRun.ts is the work).
+//   POST copy-request.json's shape → { run_id, items: [{ reel_id, run_id }] } · with dryRun: true → the price (the run
+//        route's own dry run of one run)
+//   GET  ?id=<feed item id> → the lightbox's making part for one reel: { item | null (not a reel / gone),
+//        for_character_id (by the agency's names — the reel's own, else its profile's), done_for, copies }
 // Session auth. A refusal of the run route passes through with its status and words.
 
 export const maxDuration = 300;
@@ -26,7 +25,7 @@ export async function POST(req: NextRequest) {
   if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400 });
   try {
     if (read.req.dryRun) return NextResponse.json(await copyPrice(user.id, read.req));
-    // TM1: the account's copy (user.id), queued_by = the person (team.ts actorOf)
+    // the account's copy (user.id), queued_by = the person (team.ts actorOf)
     return NextResponse.json(await copyRun(createAdminClient(), user.id, read.req, actorOf(user)));
   } catch (err) {
     if (err instanceof CopyRunError) return NextResponse.json({ error: err.message, ...err.more }, { status: err.status });

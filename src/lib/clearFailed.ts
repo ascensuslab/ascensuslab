@@ -1,5 +1,5 @@
-// Client side of POST /api/video/clear-failed (phase-ah, 2026-09-26): the Studio header clears
-// every failed row, a character page only its own (characterId). Throws with the route's error.
+// Client side of POST /api/video/clear-failed: the Studio header clears every failed row, a character page only its own
+// (characterId). Throws with the route's error.
 
 export type ClearFailedResult = { cleared: number; ids: string[] };
 

@@ -1,4 +1,4 @@
-// Trending (2026-09-30) — the page's small words and numbers. CLIENT-SAFE.
+// Trending — the page's small words and numbers. CLIENT-SAFE.
 
 import type { TrendingItem } from "@/lib/trending/types";
 
@@ -49,7 +49,7 @@ export function matchesSearch(it: TrendingItem, q: string): boolean {
   );
 }
 
-/** Done by (2026-09-30): is the item done for model `x` — done by it, or retired (done for every model) */
+/** Done by: is the item done for model `x` — done by it, or retired (done for every model) */
 export const doneFor = (it: TrendingItem, x: string): boolean => it.status === "done" || it.models_done.includes(x);
 
 /** "Elena · Aria" — at most `max` names, then "+n" */

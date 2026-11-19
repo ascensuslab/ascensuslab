@@ -1,24 +1,19 @@
 "use client";
 
-// THE Copy sheet (slice H2, 2026-10-14 — design/handoff-trending-2026-10-14/CHANGES.md §4, every state; §8 the phone;
-// CopySheet.dc.html / P-CopySheet.dc.html are the reference). ONE REEL, from the lightbox (`mode: "one"`, over the Details
-// rail, 360 wide). SR3 (Studio round 11, 2026-10-31 — BRIEF decision 8): the set mode (Select's bar, 440 wide under the
-// strip, the per-reel rows, Remove from the set, Queue the first N, the queued-set line) is gone — a set goes through the
-// Studio panel (trending/panel/StudioPanel) on Trending, a profile's library and Saved; `mode` / `placement` stay as the
-// one-reel literals so the lightbox's caller is unchanged. It is the only place that spends, and Queue the only button that
-// does; nothing fires before it (AN1, 2026-10-29: the outfit pick is gone — Daniel: "We don't need the guessing of the
-// outfits").
-//   Header 56: the back chevron ("Back to details"), the title 15/600, the subtitle 12 --m-mute. The phone: `Collapse`. The
-//     inputs survive both (H4: the module store in useCopyData — collapse, don't close).
+// THE Copy sheet: ONE REEL, from the lightbox (`mode: "one"`, over the Details rail, 360 wide). A set goes through the
+// Studio panel (trending/panel/StudioPanel); `mode` / `placement` are one-reel literals. It is the only place that
+// spends, and Queue the only button that does; nothing fires before it.
+//   Header 56: the back chevron ("Back to details"), the title, the subtitle. The phone: `Collapse`. The inputs survive
+//     both (the module store in useCopyData — collapse, don't close).
 //   Workflow: a 32 px select (Video · Wan 3.0 + "480p · sound on"), its menu = the system workflow, the saved workflows
-//     that take a clip and a character, and their presets (the Hairline popover menu — plan call 4).
+//     that take a clip and a character, and their presets.
 //   Character: radio chips (32, a 24 px avatar), ONE character per copy.
 //   Outfit: Pick… · Own clothes · None (28 px segmented). The default (copyModel.outfitNowOf): her ★ default outfit when
 //     she has one (Pick… with it — "★ her default"), else None; a mode chosen stays. An outfit: 76 × 124, "Picked · <name>",
 //     its line, Open the Library. Pick… with nothing to wear → the Library window.
 //   The note: "Note to the agent" → the run's `extra` (on top of the fixed prompt template).
-//   Footer: the total 22/600 + the sub-line, the lines (each rounded on its own), the refused box (over the key's
-//     balance), Queue (36, black), the hint; after Queue the queued line.
+//   Footer: the total + the sub-line, the lines (each rounded on its own), the refused box (over the key's balance),
+//     Queue (36, black), the hint; after Queue the queued line.
 // The price is the run route's dry run (usePrice → copyModel.priceOf), never a second formula; a zero price is never shown.
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -63,7 +58,7 @@ export type CopyReel = {
   forCharacterId?: string | null;
 };
 
-/** the dashed-frame glyph (CHANGES §5: every control that leads to a copy) */
+/** the dashed-frame glyph (every control that leads to a copy) */
 export function CopyGlyph({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
@@ -89,7 +84,7 @@ export default function CopySheet({
   onClose,
   onQueued,
 }: {
-  /** the one-reel sheet (SR3: the set mode is gone — the Studio panel takes a set) */
+  /** the one-reel sheet (a set goes through the Studio panel) */
   mode: "one";
   /** the reel (the lightbox re-targets it as it steps) */
   reels: readonly CopyReel[];
@@ -107,7 +102,7 @@ export default function CopySheet({
   const choices = useWorkflowChoices();
   const balance = useKeyBalance();
 
-  // ── the inputs (H4: collapse, don't close): one object, read from the module store on mount (useCopyData "the sheet's
+  // ── the inputs (collapse, don't close): one object, read from the module store on mount (useCopyData "the sheet's
   // inputs"), written to it on every change; the reel changing (the lightbox's arrows) re-reads it for the new reel — the
   // shared settings stay, each reel brings its own note ──
   const ids = reels.map((r) => r.id);
@@ -148,7 +143,7 @@ export default function CopySheet({
   const [menu, setMenu] = useState(false);
   const menuBtn = useRef<HTMLButtonElement>(null);
 
-  // AN1: the outfit as worn now — the default rule (her ★ default outfit, else None) until a mode is chosen
+  // the outfit as worn now — the default rule (her ★ default outfit, else None) until a mode is chosen
   const def: Hand | null = ch?.outfit ?? null;
   const now = outfitNowOf(outfitMode, byHand, def);
 
@@ -170,7 +165,7 @@ export default function CopySheet({
       onPick: (item) => {
         // None in the Library = she keeps her own clothes
         if (!item) return setOutfitMode("own");
-        // H4 addendum: the outfit's name = its description (≤ 60 …), else labels.name humanized, else the file name
+        // the outfit's name = its description (≤ 60 …), else labels.name humanized, else the file name
         setByHand({ id: item.id, name: displayNameOf(item), url: item.url });
         setOutfitMode("pick");
       },

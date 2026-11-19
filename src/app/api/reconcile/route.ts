@@ -4,17 +4,11 @@ import { requireActiveUser } from "@/lib/apiRoute";
 import { reconcileUserGenerations } from "@/lib/generations";
 import { advanceDueRuns } from "@/lib/workflows/tick";
 
-// Rescue pass: sweep the caller's stuck generations against their providers
-// and apply terminal results. Fired on the feed / history mounts and by the slow
-// fallbacks while work is active; also the only resolver in local dev, where
-// provider webhooks can't reach us. Safe to spam — every write inside is an
-// idempotent transition.
-// The generations sweep stops after its 20 s budget (reconcileUserGenerations);
-// 60 s leaves room for the budget's last row. (The describes sweep beside it
-// went with the Describe page — Daniel, 2026-10-06.)
-// Workflows (2026-10-07, docs/WORKFLOWS.md EC): after the sweep the caller's due runs advance (advanceDueRuns —
-// a step whose row the sweep just settled starts its next steps here) with what is left, ≤ 20 s; a failure there
-// never fails the sweep's answer.
+// Rescue pass: sweep the caller's stuck generations against their providers and apply terminal results. Fired on the
+// feed / history mounts and by the slow fallbacks while work is active; the only resolver in local dev, where provider
+// webhooks can't reach us. Safe to spam — every write is an idempotent transition.
+// The sweep stops after its 20 s budget; 60 s leaves room for the budget's last row. After it, the caller's due workflow
+// runs advance (advanceDueRuns) with what is left, ≤ 20 s; a failure there never fails the sweep's answer.
 export const maxDuration = 60;
 const WORKFLOWS_MAX_MS = 20_000;
 const HEADROOM_MS = 12_000; // the sweep's last row overran its budget + the answer

@@ -1,8 +1,8 @@
 "use client";
 
-// The ambient (slice U0, 2026-10-12 — Hairline README "Global look": "each screen has a heavily blurred copy of a media
-// still behind everything (inset:-140px; background-size:cover; filter: blur(80px) saturate(1.5) brightness(1.05))
-// under a veil (--m-veil). It is fixed per screen and does not change on hover.")
+// The ambient: each screen has a heavily blurred copy of a media still behind everything (inset:-140px;
+// background-size:cover; filter: blur(80px) saturate(1.5) brightness(1.05)) under a veil (--m-veil), fixed per screen —
+// it does not change on hover.
 // The still: a page may set its own with useAmbient(src) (on navigation only — never from a hover); otherwise the
 // default the (app) layout read on the server (the account's newest finished output's still). No still → nothing is
 // drawn here and the body's veil (hairline.css) is the ground on its own.
@@ -42,7 +42,7 @@ export function useAmbientSrc(): string | null {
 
 /** The fixed layer behind everything: the blurred still + its veil; nothing without a still. The phone's full-screen
  *  layers (Search) draw it again inside themselves, so they never show the page through. On the phone (hairline.css)
- *  the layer is `inset:-100px` with blur 60 (the phone package's README "Frame"). */
+ *  the layer is `inset:-100px` with blur 60. */
 export default function Ambient() {
   const src = useAmbientSrc();
   if (!src) return null;

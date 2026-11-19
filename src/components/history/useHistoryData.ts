@@ -1,10 +1,7 @@
 "use client";
 
-// History data (Addendum 07): paged own-rows queries + Realtime prepend for
-// the Generations scope, and the day-grouping helpers the scopes (and Costs)
-// share. Query shapes are the legacy history ports (ROW_COLS, batch_id
-// fallback) with paging instead of a fixed cap. The Describes scope went with
-// the Describe page (Daniel's decision, 2026-10-06).
+// History data: paged own-rows queries + Realtime prepend for the Generations scope, and the day-grouping helpers the
+// scopes (and Costs) share. Query shapes: ROW_COLS with a batch_id fallback, paged.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -14,7 +11,7 @@ import { UPSCALE_MODE } from "@/lib/upscaleView";
 import { withSent, type SentMark } from "@/lib/jobNotes";
 
 // Lives here so the hook can narrow the query by it without importing its own consumer.
-// "sent" (2026-10-06, round 4 "History (small)"): the rows marked sent (params.sent — src/lib/jobNotes.ts).
+// "sent": the rows marked sent (params.sent — src/lib/jobNotes.ts).
 export type GenFilter = "all" | "images" | "video" | "sent" | "failed";
 
 // ── day grouping ──
@@ -79,17 +76,12 @@ export function groupByDay<T>(rows: T[], iso: (r: T) => string): { key: string; 
 
 // ── live rows ──
 
-// The Realtime prepend + lifetime count (2026-09-26: two scopes carried this
-// block verbatim; the channel plumbing itself is useUserRowsChannel). A known
-// id merges in place, a new one is prepended — regardless of the active
-// filter/search: the grid applies
-// the same predicates client-side, so a row the view excludes simply isn't
-// rendered. The count stays unfiltered — it labels the account, not the view.
-// Archived rows (phase-ag, 2026-09-26) are the one exception, everywhere here:
-// the pages never select them, a Realtime payload for one is dropped (a change
-// on an archived row must not pop it back in; a payload without the column
-// counts as live), and the count skips them — it counts what the list can
-// show, so an archived account reads 0, not a number with nothing under it.
+// The Realtime prepend + lifetime count (the channel plumbing is useUserRowsChannel). A known id merges in place, a
+// new one is prepended — regardless of the active filter/search: the grid applies the same predicates client-side, so a
+// row the view excludes simply isn't rendered. The count stays unfiltered — it labels the account, not the view.
+// Archived rows are the one exception, everywhere here: the pages never select them, a Realtime payload for one is
+// dropped (a change on an archived row must not pop it back in; a payload without the column counts as live), and the
+// count skips them — it counts what the list can show.
 function useHistoryLive<T extends { id: string; archived_at?: string | null }>(
   table: "generations",
   name: string,
@@ -151,9 +143,9 @@ export type GenRow = {
   /** stamped when the row settles (done or failed) — History's elapsed time */
   completed_at?: string | null;
   batch_id?: string | null;
-  /** the Atlas key a Wan video ran on (phase-ai, 2026-09-26; params.atlasKey snapshots it too) */
+  /** the Atlas key a Wan video ran on (params.atlasKey snapshots it too) */
   atlas_key_id?: string | null;
-  /** phase-ag soft hide (2026-09-26) — only Realtime payloads carry it; undefined = live */
+  /** soft hide — only Realtime payloads carry it; undefined = live */
   archived_at?: string | null;
 };
 
@@ -164,23 +156,18 @@ const GEN_PAGE = 100;
 const SEARCH_DEBOUNCE_MS = 300;
 
 /**
- * The filter/search chips must narrow the QUERY, not the page already in the
- * browser. Filtering client-side looks fine on a light account and lies on a
- * busy one: after a 628-image batch the newest 100 rows are all images, so
- * "Video" matched nothing and History claimed there were no videos at all —
- * while 53 sat a few pages down.
+ * The filter/search chips must narrow the QUERY, not the page already in the browser: on a busy account the newest
+ * 100 rows can all be images, so a client-side "Video" filter would match nothing while videos sit a few pages down.
  *
- * Predicates deliberately mirror isVideoRow()'s mode-prefix test so the server
- * and the client agree on what a video is (see VIDEO_MODE_PREFIX).
- * Upscale (2026-09-30): an upscale row (mode "upscale") is a video too — a pending or failed one has
- * no mp4 to tell it by, so the Videos pill asks for the mode, and Images leaves it out. (Two or()
- * filters AND together in PostgREST: the search's or() still narrows it.)
- * Models (2026-10-06, docs/MODELS.md §3 D): a model run (mode "model") says its kind in params.run.kind —
- * Videos adds `params->run->>kind.eq.video`, Images keeps only rows whose run kind is absent or not
- * "video" (so image AND audio runs land under Images). `runKind` = false (the fallback try) keeps the
- * shape from before; the client's matchesGenFilter (isVideoRow knows runs) still sorts what comes back.
- * Sent (2026-10-06): `params->sent->>at` is not null — a JSON path, so it rides the same rich-column tries as the
- * run kind; the fallback try asks for every row and matchesGenFilter keeps the sent ones.
+ * Predicates deliberately mirror isVideoRow()'s mode-prefix test so the server and the client agree on what a video
+ * is (see VIDEO_MODE_PREFIX). An upscale row (mode "upscale") is a video too — a pending or failed one has no mp4 to
+ * tell it by, so the Videos pill asks for the mode, and Images leaves it out. (Two or() filters AND together in
+ * PostgREST: the search's or() still narrows it.) A model run (mode "model") says its kind in params.run.kind —
+ * Videos adds `params->run->>kind.eq.video`, Images keeps only rows whose run kind is absent or not "video" (so image
+ * AND audio runs land under Images). `runKind` = false (the fallback try) leaves the JSON path out; the client's
+ * matchesGenFilter (isVideoRow knows runs) still sorts what comes back. Sent: `params->sent->>at` is not null — a JSON
+ * path, so it rides the same rich-column tries; the fallback try asks for every row and matchesGenFilter keeps the
+ * sent ones.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function applyGenFilter(q: any, filter: GenFilter, search: string, rich = true, runKind = rich) {
@@ -201,9 +188,8 @@ export function applyGenFilter(q: any, filter: GenFilter, search: string, rich =
     // double-quoted and any quote/backslash stripped — otherwise a prompt
     // containing a comma would silently break the whole filter.
     const safe = term.replace(/["\\]/g, "");
-    // "Search by character, clip or seed" (redesign 2026-09): a Wan row's first character's
-    // name and its clip's file name live in params.job. `rich` = false retries without the
-    // JSON paths (a PostgREST that refuses them must not blank the search).
+    // "Search by character, clip or seed": a Wan row's first character's name and its clip's file name live in
+    // params.job. `rich` = false retries without the JSON paths (a PostgREST that refuses them must not blank the search).
     const parts = [`prompt.ilike."%${safe}%"`, `params->>seed.eq."${safe}"`];
     if (rich) {
       parts.push(
@@ -242,14 +228,11 @@ export function useGenHistory(filter: GenFilter = "all", search = "") {
       const supabase = createClient();
       const from = reset ? 0 : offsetRef.current;
       const to = from + GEN_PAGE - 1;
-      // Prefer batch_id (Phase K grouping); fall back for a DB where the bulk
-      // migration hasn't run so history never breaks on the column.
+      // Prefer batch_id; fall back for a DB without the column so history never breaks on it.
       let data: GenRow[] | null = null;
-      // Rich search first; each fallback drops one thing an older DB / PostgREST may refuse
-      // (the JSON-path search terms, then batch_id).
-      // atlas_key_id rides with batch_id (phase-ai, applied 2026-09-26; attribution falls back to
-      // params.atlasKey without it). The model runs' kind path (params->run->>kind, 2026-10-06) rides the
-      // two rich-column tries; the last try is the shape from before.
+      // Rich search first; each fallback drops one thing an older DB / PostgREST may refuse (the JSON-path search terms,
+      // then batch_id). atlas_key_id rides with batch_id (attribution falls back to params.atlasKey without it). The model
+      // runs' kind path (params->run->>kind) rides the two rich-column tries; the last try is the plain shape.
       const tries: { cols: string; rich: boolean; runKind: boolean }[] = [
         { cols: `${ROW_COLS}, batch_id, atlas_key_id`, rich: true, runKind: true },
         { cols: `${ROW_COLS}, batch_id, atlas_key_id`, rich: false, runKind: true },
@@ -302,8 +285,8 @@ export function useGenHistory(filter: GenFilter = "all", search = "") {
     }
   }, [fetchPage]);
 
-  // The side panel's "Mark sent" / "Unmark" (2026-10-06): the mark lands on the loaded rows at once (the tile's chip,
-  // the panel), then the route's answer / the Realtime update confirms it — or the panel puts the old one back.
+  // The side panel's "Mark sent" / "Unmark": the mark lands on the loaded rows at once (the tile's chip, the panel),
+  // then the route's answer / the Realtime update confirms it — or the panel puts the old one back.
   const setSent = useCallback((ids: readonly string[], mark: SentMark | null) => {
     const want = new Set(ids);
     setRows((prev) => (prev ? prev.map((r) => (want.has(r.id) ? { ...r, params: withSent(r.params, mark) as GenParams } : r)) : prev));

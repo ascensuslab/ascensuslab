@@ -1,21 +1,15 @@
-// Trending — the page's model (slice U6, 2026-10-12; round 9 "Trending as the hub", slice H1, 2026-10-14). PURE and
-// client-safe: the page, the walks and scripts/trending-ui-golden.mts all read it.
-// Specs: design/handoff-trending-2026-10-14/CHANGES.md §1 (the mirror: the filter row in the open, the tiles, Queued),
-// §3 (Sound), §6 (Profiles as cards), §7 (a profile's library), §8 (the phone); reference-data/trending-filters.json (every
-// filter's URL parameter); docs/TRENDING_HUB_PLAN.md ("The contract": item.copies). Before them: round 7 CHANGES §9 "Our
-// character in Trending" + "Data mapping", docs/HAIRLINE_PLAN.md D14 (agency names → our characters).
+// Trending page model. Pure and client-safe: the page, the walks and scripts/trending-ui-golden.mts read it.
 //
-// Our character on a reel (the For chip — CHANGES §9 "How Trending resolves a name to our character", unchanged):
+// Our character on a reel (the For chip):
 //   1. a reel's names = its own `models` when not empty; else its `profile_models`; else the stored profile's `models`;
-//   2. each name → the character that carries it (case-insensitive — D14); 3. unknown names are dropped;
+//   2. each name → the character that carries it (case-insensitive); 3. unknown names are dropped;
 //   4. the FIRST name that resolves wins; none → nothing. A profile card's For applies 2–4 to the profile's `models`.
 //   The agency's name is NEVER shown.
-// Round 9's Character filter is NOT that: it picks WHOSE work Status and the Done / Queued marks speak of (§1 row 2 #7:
-// "drives Status and the Done mark"; the prototype filters nothing by it). Under All characters, Status is the agency's
-// own status (trending-filters.json) and the Done mark is any of ours.
+// The Character filter is different: it picks whose work Status and the Done / Queued marks speak of. Under All
+// characters, Status is the agency's own status and the Done mark is any of ours.
 // Done for a character = one of OUR marks for it on the reel (source_marks, any key — marks.ts keysOfItem) ∪ its agency
-// names in `models_done` ∪ a copy of ours for it that settled (`copies[].status === "done"`, H2) ∪ retired (the agency's
-// status "done" = done for every model). Queued = a copy for it still `queued` (H2's field; absent → never).
+// names in `models_done` ∪ retired (the agency's status "done" = done for every model). Queued = a copy for it still
+// `queued` (absent → never).
 
 import { runShortId } from "@/lib/displayIds";
 import { keysOfItem } from "@/lib/trending/marks";
@@ -24,13 +18,13 @@ import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
 import { SAVED_COPY, pictureRef } from "@/lib/saved/model";
 import { HUB_NO_CONNECTION, isHubNoConnection } from "@/lib/trending/hubCalls";
 
-// ── copy (verbatim from CHANGES; the few words it does not draw are marked "not drawn") ─────────────────────────────
+// ── copy ──
 export const TR_COPY = {
-  // LT1 (2026-11-04, Daniel: "rename the trending to 'Trending Hub'"): the page's name — the header's first segment
+  // the page's name — the header's first segment
   trending: "Trending Hub",
   profiles: "Profiles",
   views: "Trending or profiles",
-  // the row's controls (§1 "Header row 2")
+  // the row's controls
   type: "Type",
   reels: "Reels",
   carousels: "Carousels",
@@ -53,22 +47,20 @@ export const TR_COPY = {
   anyone: "Anyone",
   followedProfiles: "Followed profiles",
   followedProfile: (handle: string) => `Followed profile @${handle.replace(/^@/, "")}`,
-  /** not drawn: a Tags dropdown with several picked ("#grwm +2") */
+  /** a Tags dropdown with several picked ("#grwm +2") */
   tagsMore: (first: string, more: number) => (more > 0 ? `${first} +${more}` : first),
-  // (Sound's words went with VT2, 2026-10-25: the app's one volume — ViewTools' VT_COPY)
-  // Select (§2 — the toggle is drawn here; its behaviour is H3's)
+  // Select (the toggle)
   select: "Select",
   selectDone: "Done",
-  /** VT2: Done's tooltip (the set bar — leaves Select mode) */
+  /** Done's tooltip (the set bar — leaves Select mode) */
   leaveSelectTip: "Leave Select mode (esc)",
-  // Select mode and the set bar (§2, §8 — slice H3)
+  // Select mode and the set bar
   selected: (n: number, hidden = 0) => `${n.toLocaleString("en-US")} selected${hidden > 0 ? ` · ${hidden.toLocaleString("en-US")} hidden` : ""}`,
   selectNone: "Click reels to select them",
   selectNonePhone: "Tap reels to select them",
   selectAll: (n: number) => `Select all ${n.toLocaleString("en-US")}`,
   clear: "Clear",
-  /** R1 addendum (2026-10-15, Daniel: "I select, Copy ids, and transfer my selection to my agent"): the set's ids, one a
-   *  line; "Copied" for 1.4 s — the lightbox's Copy id words (lightboxModel LB_COPY) */
+  /** the set's ids, one a line; "Copied" for 1.4 s — the lightbox's Copy id words (lightboxModel LB_COPY) */
   copyIds: "Copy ids",
   copyIdsTip: "Copy the selected reels' ids, one per line — paste them to Claude (get_trending_item takes them)",
   copied: "Copied",
@@ -80,7 +72,7 @@ export const TR_COPY = {
   // header row 1
   meta: (tracked: number, recreated: number) => `${tracked.toLocaleString("en-US")} reels tracked this week · ${recreated.toLocaleString("en-US")} recreated`,
   profilesMeta: (n: number) => `${n.toLocaleString("en-US")} profiles the agency follows`,
-  // the tile (§1 "On the media" / "Under the media")
+  // the tile
   doneTip: (name: string | null) => (name ? `Done for ${name}` : "Done"),
   queued: "Queued",
   queuedTip: (run: string, name: string | null) => (name ? `Queued in run ${run}, for ${name}` : `Queued in run ${run}`),
@@ -88,16 +80,16 @@ export const TR_COPY = {
   downloadOriginal: "Download original",
   openTile: (handle: string) => `Open ${handle}`,
   forTip: (name: string) => `For ${name}`,
-  /** SV1 (2026-10-19): the tile's bookmark — the reel sits in one (or more) of the user's Saved folders */
+  /** the tile's bookmark — the reel sits in one (or more) of the user's Saved folders */
   savedTip: (n: number) => (n > 1 ? `Saved in ${n} folders` : "Saved"),
-  // the profile card (§6)
+  // the profile card
   forLine: (name: string) => `For ${name}`,
   noCharacter: "No character yet",
   openLibrary: "Open library",
   profileStats: (reels: number, posts: number, check: string | null) =>
     `${reels.toLocaleString("en-US")} ${reels === 1 ? "reel" : "reels"} · ${posts.toLocaleString("en-US")} ${posts === 1 ? "post" : "posts"}${check ? ` · last check ${check}` : ""}`,
   fresh: (n: number) => `+${n} new`,
-  // a profile's library (§7)
+  // a profile's library
   breadcrumb: "Breadcrumb",
   crumbBack: "Profiles",
   backToProfiles: "Back to Profiles",
@@ -108,7 +100,7 @@ export const TR_COPY = {
   highlights: "Highlights",
   highlightsHint: "Highlights hold videos only.",
   instagramOnly: "Instagram only",
-  // the phone (§8)
+  // the phone
   filter: "Filter",
   closeFilter: "Close the filter",
   /** "To do for Elena/Valentine · 20 reels" · "To do for all characters · 20 reels" */
@@ -116,11 +108,10 @@ export const TR_COPY = {
     `${STATUS_WORD[status]} for ${character ?? "all characters"} · ${TR_COPY.count(n, type)}`,
   /** the library's: "All · Elena/Valentine · 6" */
   libSummary: (status: TrStatus, character: string | null, n: number) => `${STATUS_WORD[status]} · ${character ?? "All characters"} · ${n.toLocaleString("en-US")}`,
-  // not drawn (the Feed's empty words, 2026-10-07)
+  // not drawn (the Feed's empty words)
   nothing: "Nothing here",
   reload: "Reload",
-  // Account types (AT1, 2026-10-16 — opus5-changes/2026-10-16-account-types/BRIEF.md §3; the agency's spec
-  // docs/agency/ACCOUNT_TYPES_SPEC_2026-10-16.md "UI to build"; no designer round — Daniel's call)
+  // Account types
   accountTypes: "Account types",
   viewsAll: "Trending Hub, profiles or account types",
   /** the meta line: "21 account types · 96 accounts" */
@@ -152,24 +143,24 @@ export const TR_COPY = {
   typeTag: (name: string) => `Account type ${name}`,
   noTypes: "No account types yet",
   nothingMatches: "Nothing matches",
-  // TH2 (2026-11-01, docs/TRENDING.md "Trend Hub both ways (TH2)"): an edit sent to Trend Hub as the person without a live
-  // connection — the route's 428 { code: "no_hub_connection" }. The toast says the words; its action "Settings" opens the box (ST1; "Costs" before).
+  // an edit sent to Trend Hub without a live connection — the route's 428 { code: "no_hub_connection" }. The toast says
+  // the words; its action "Settings" opens the box.
   hubConnect: HUB_NO_CONNECTION.error,
   hubConnectAction: "Settings",
   hubConnectHref: HUB_NO_CONNECTION.href,
 } as const;
 
-/** TH2: a failed edit's error → the toast it shows when it is the 428 "no connection" (null = another refusal: the
- *  caller's own words) */
+/** a failed edit's error → the toast it shows when it is the 428 "no connection" (null = another refusal: the
+*  caller's own words) */
 export function hubRefusalToast(e: unknown): { title: string; action: { label: string; href: string } } | null {
   return isHubNoConnection(e) ? { title: TR_COPY.hubConnect, action: { label: TR_COPY.hubConnectAction, href: TR_COPY.hubConnectHref } } : null;
 }
 
-/** the platforms drawn as logos (README §7: "Instagram or TikTok glyph"; never the word on a tile) */
+/** the platforms drawn as logos (never the word on a tile) */
 export type Platform = "instagram" | "tiktok";
 export const PLATFORMS: readonly Platform[] = ["instagram", "tiktok"];
 export const PLATFORM_NAME: Record<Platform, string> = { instagram: "Instagram", tiktok: "TikTok" };
-/** Trending.dc.html's glyphs, verbatim (24 px viewBox, stroke) */
+/** the platform glyphs (24 px viewBox, stroke) */
 export const PLATFORM_PATH: Record<Platform, string> = {
   instagram: "M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z M12 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z M17.2 6.8v.01",
   tiktok: "M14 3v11.3a3.3 3.3 0 1 1-3.3-3.3 M14 3c.5 2.6 2.4 4.4 5 4.6",
@@ -177,13 +168,13 @@ export const PLATFORM_PATH: Record<Platform, string> = {
 export const platformOf = (network: string): Platform | null => (network === "instagram" || network === "tiktok" ? network : null);
 /** the Network control's order as drawn: All · TikTok · Instagram */
 export const NETWORK_ORDER: readonly Platform[] = ["tiktok", "instagram"];
-/** Trending.dc.html's SPK, verbatim (§3: off = the speaker with an ×, on = with two waves) */
+/** off = the speaker with an ×, on = with two waves */
 export const SPEAKER_PATH = {
   on: "M4 9.5h4l5-4v13l-5-4H4z M16.5 9a4 4 0 0 1 0 6 M19 6.5a7.5 7.5 0 0 1 0 11",
   off: "M4 9.5h4l5-4v13l-5-4H4z M17 9.5l5 5 M22 9.5l-5 5",
 } as const;
 
-/** the region names (Trending.dc.html's RG), else the browser's English name for the code, else the code */
+/** the region names, else the browser's English name for the code, else the code */
 const RG: Record<string, string> = { US: "United States", FR: "France", UK: "United Kingdom", GB: "United Kingdom", DE: "Germany", BR: "Brazil" };
 export function regionName(code: string): string {
   const c = code.trim().toUpperCase();
@@ -196,7 +187,7 @@ export function regionName(code: string): string {
   }
 }
 
-/** "4.1M" · "986K" · "512" (Trending.dc.html's `views`) */
+/** "4.1M" · "986K" · "512" */
 export function countShort(n: number): string {
   if (!Number.isFinite(n) || n < 0) return "";
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
@@ -220,7 +211,7 @@ export function hostOf(url: string | null | undefined): string {
   }
 }
 
-/** "1 h" · "7 h" · "1 d" · "12 min" · "now" — the card's `last check {age}` (Trending-Profiles.dc.html) */
+/** "1 h" · "7 h" · "1 d" · "12 min" · "now" — the card's `last check {age}` */
 export function ageShort(iso: string | null | undefined, now: number): string | null {
   const t = iso ? Date.parse(iso) : NaN;
   if (!Number.isFinite(t)) return null;
@@ -246,7 +237,7 @@ export function ourCharactersOf(list: readonly { id: string; name: string; avata
   });
 }
 
-/** the phone's short name ("Elena" for "Elena/Valentine" — P-Trending.dc.html's CHARS.short) */
+/** the phone's short name ("Elena" for "Elena/Valentine") */
 export const shortName = (name: string): string => name.split("/")[0].trim() || name;
 
 /** lower-cased agency name → the character carrying it (the first in the list order, should two ever claim one) */
@@ -350,7 +341,7 @@ const lower = (s: string) => s.trim().toLowerCase();
 
 /** Done for `c` (see the header); `c` null = done for any of ours (marks, the mirror — never a settled copy). */
 export function isDoneFor(r: ReelRow, c: OurCharacter | null): boolean {
-  // Daniel (2026-10-14 evening): Done is set by hand only — a settled copy never counts
+  // Done is set by hand only — a settled copy never counts
   if (!c) return r.recreated.done;
   if (r.item.status === "done") return true;
   if (r.mine.some((m) => m.character_id === c.id)) return true;
@@ -373,26 +364,26 @@ export function doneNamesOf(r: ReelRow, chars: readonly OurCharacter[]): OurChar
 export const statusOfRow = (r: ReelRow, c: OurCharacter | null): "todo" | "done" => (c ? (isDoneFor(r, c) ? "done" : "todo") : r.item.status);
 
 export type TileMark = { kind: "done" | "queued"; tip: string } | null;
-/** The mark bottom-right (§1): Queued while a copy for the character is queued (it covers a Done — the prototype's
- *  `done && !queued`), else Done when made; the tooltips "Queued in run a41c, for Elena/Valentine" · "Done for …". */
+/** The mark bottom-right: Queued while a copy for the character is queued (it covers a Done), else Done when made;
+*  the tooltips "Queued in run a41c, for Elena/Valentine" · "Done for …". */
 export function markOf(r: ReelRow, c: OurCharacter | null, chars: readonly OurCharacter[]): TileMark {
   const q = queuedFor(r, c);
-  // the run named is the batch's (the History row — H2's batch_id), else the copy's own run
+  // the run named is the batch's (the History row's batch_id), else the copy's own run
   if (q) return { kind: "queued", tip: TR_COPY.queuedTip(runShortId(q.batch_id || q.run_id), (c ?? chars.find((x) => x.id === q.character_id))?.name ?? null) };
   if (!isDoneFor(r, c)) return null;
   return { kind: "done", tip: TR_COPY.doneTip(c?.name ?? doneNamesOf(r, chars)[0]?.name ?? null) };
 }
 
-/** The lightbox Status (round 7 CHANGES §9 Copy): "recreated in run fde5, for Elena/Valentine" · "not recreated yet, for
- *  Isabelle" · without a character the same words alone. (Round 9's per-character words, CHANGES §5, are H2's lightbox.) */
+/** The lightbox Status: "recreated in run fde5, for Elena/Valentine" · "not recreated yet, for Isabelle" · without a
+*  character the same words alone. */
 export function statusOf(r: Pick<ReelRow, "recreated" | "character">): string {
   const base = r.recreated.done ? (r.recreated.run ? `recreated in run ${r.recreated.run}` : "recreated") : "not recreated yet";
   return r.character ? `${base}, for ${r.character.name}` : base;
 }
 
-/** The lightbox's Trending variant item (README §2): Info = Platform, Region, Views, Status, Tags — each its own field;
- *  a field the feed does not carry is left out. PI1: a post's slide carries `post` ({ id, index 0-based, of }) — the
- *  picture Save to… / Do manually act on (the key stays the walk's own: the bare id for the first, "#<index>" past it). */
+/** The lightbox's Trending variant item: Info = Platform, Region, Views, Status, Tags — each its own field; a field
+*  the feed does not carry is left out. A post's slide carries `post` ({ id, index 0-based, of }) — the picture
+*  Save to… / Do manually act on (the key: the bare id for the first, "#<index>" past it). */
 export function lbItemOf(r: ReelRow, tagName: (slug: string) => string = (s) => s, slide = 0): LbItem {
   // a carousel is one lightbox item per slide (key "<id>#<n>" past the first, n = the 0-based index — the tile opens the
   // first; the key is the walk's, never an address: the address of a picture is pictureRef's 1-based "<id>#<n>")
@@ -437,9 +428,9 @@ export function lbItemOf(r: ReelRow, tagName: (slug: string) => string = (s) => 
   };
 }
 
-// ── PI1: a picture saved by itself (the Saved tab's entry) ──────────────────────────────────────────────────────────
+// ── a picture saved by itself (the Saved tab's entry) ──
 /** a picture entry's lightbox key: "pic:" + its address — never a whole post's slide key ("<id>" / "<id>#<index>"), so the
- *  post and its picture, both in one folder, open apart */
+*  post and its picture, both in one folder, open apart */
 export const PIC_KEY = "pic:";
 export const pictureLbKey = (postId: string, index: number): string => `${PIC_KEY}${pictureRef(postId, index)}`;
 /** a lightbox key → the Saved entry it belongs to: a picture's address ("<id>#<n>"), else the post / reel id (a whole
@@ -458,7 +449,7 @@ export function lbItemsOfEntry(r: ReelRow, slide: number | null, tagName: (slug:
   return [{ ...x, key: pictureLbKey(r.item.id, slide), id: pictureRef(r.item.id, slide), info: [{ label: SAVED_COPY.pictureRow, value: SAVED_COPY.pictureOf(slide + 1, of) }, ...x.info] }];
 }
 
-// ── the tile (§1 "Grid and tiles", §7 "Tiles", §8 phone) ────────────────────────────────────────────────────────────
+// ── the tile ──
 export type ReelTile = {
   platform: Platform | null;
   platformName: string;
@@ -475,13 +466,13 @@ export type ReelTile = {
   host: string;
   caption: string;
   date: string;
-  /** the media button's label (Trending-Select's `Open @handle`) */
+  /** the media button's label (`Open @handle`) */
   aria: string;
-  /** SV1: how many of the user's Saved folders hold it (0 = none — no bookmark) */
+  /** how many of the user's Saved folders hold it (0 = none — no bookmark) */
   saved: number;
 };
-/** PI1: `slide` = a picture saved by itself (the Saved tab — 0-based): its corner reads its place, `{slide + 1}/{N}` (the
- *  page draws media[slide] on the tile) */
+/** `slide` = a picture saved by itself (the Saved tab — 0-based): its corner reads its place, `{slide + 1}/{N}` (the
+*  page draws media[slide] on the tile) */
 export function tileOf(r: ReelRow, c: OurCharacter | null, chars: readonly OurCharacter[], opts: { phone?: boolean; library?: boolean; slide?: number | null } = {}): ReelTile {
   const pf = platformOf(r.item.network);
   const m = r.item.media[0];
@@ -507,12 +498,12 @@ export function tileOf(r: ReelRow, c: OurCharacter | null, chars: readonly OurCh
   };
 }
 
-/** the grid's columns (§1: 6 by default; − / + step through 9 · 8 · 7 · 6 · 5 · 4) */
+/** the grid's columns (6 by default; − / + step through 9 · 8 · 7 · 6 · 5 · 4) */
 export const TR_COLS = [9, 8, 7, 6, 5, 4] as const;
 export const TR_COLS_DEFAULT = 3;
 
-// ── the filters, all in the URL (reference-data/trending-filters.json) ──────────────────────────────────────────────
-/** Reels or Carousels (Daniel, 2026-10-13): the agency is asked for one kind at a time, reels by default */
+// ── the filters, all in the URL (reference-data/trending-filters.json) ──
+/** Reels or Carousels: the agency is asked for one kind at a time, reels by default */
 export type TrType = "reel" | "carousel";
 export type TrStatus = "todo" | "done" | "all";
 const STATUS_WORD: Record<TrStatus, string> = { todo: "To do", done: "Done", all: "All" };
@@ -537,10 +528,10 @@ export const ADDED_PROFILES = "profile";
 
 export type LibKind = "reels" | "posts" | "highlights";
 export type LibFilters = { kind: LibKind; status: TrStatus; character: string | null };
-/** `accountType` (AT1): a profile in that account type (its stored `account_types`) — `account_type=<id>` (the spec's) */
+/** `accountType`: a profile in that account type (its stored `account_types`) — `account_type=<id>` */
 export type ProfFilters = { network: Platform | null; country: string | null; character: string | null; accountType?: string | null };
-/** Account types (AT1): `country` (US | FR …), `model` (an agency model name — the URL keeps the agency's spelling), `q` (the
- *  search: a type's name or an account's @handle, client-side), `type` (one account type by id — a profile's tag) */
+/** Account types: `country` (US | FR …), `model` (an agency model name — the URL keeps the agency's spelling), `q` (the
+*  search: a type's name or an account's @handle, client-side), `type` (one account type by id — a profile's tag) */
 export type TypeFilters = { country: string | null; model: string | null; q: string; type: string | null };
 
 export type TrView = "reels" | "profiles" | "types" | "library";
@@ -551,7 +542,7 @@ export type TrUrl = {
   lib: LibFilters;
   prof: ProfFilters;
   types: TypeFilters;
-  /** the URL named the character (an id or "all"); else the page's default (the last used — §1 "Defaults") */
+  /** the URL named the character (an id or "all"); else the page's default (the last used) */
   characterGiven: boolean;
 };
 
@@ -576,7 +567,7 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
   const tags = [...new Set(sp.getAll("tag").map((t) => t.trim().replace(/^#/, "").slice(0, 80)).filter(Boolean))];
   const added = (sp.get("added_by") ?? "").trim().slice(0, 120);
   const tr: TrFilters = {
-    // ?type=carousel (2026-10-13) and the json's ?type=carousels both read as Carousels
+    // ?type=carousel and ?type=carousels both read as Carousels
     type: /^carousels?$/.test(sp.get("type") ?? "") ? "carousel" : "reel",
     country: countryParam(sp.get("country")),
     status: statusOfParam(sp.get("status"), "todo"),
@@ -592,7 +583,7 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
     network: view === "profiles" ? platformParam(sp.get("network")) : null,
     country: countryParam(sp.get("country")),
     character: ch === "all" || !ID.test(ch) ? null : ch,
-    // only when named (the earlier pins of the Profiles URL hold the three fields)
+    // only when named
     ...(ID.test(at) ? { accountType: at.toLowerCase() } : {}),
   };
   const model = (sp.get("model") ?? "").trim().slice(0, 80);
@@ -675,18 +666,18 @@ export function passes(r: ReelRow, f: TrFilters, c: OurCharacter | null, skip?: 
 
 const newest = (a: ReelRow, b: ReelRow) => Date.parse(b.item.created_at) - Date.parse(a.item.created_at) || a.item.id.localeCompare(b.item.id);
 
-/** what the filters leave, newest first (the feed carries no views — the round 7 Sort is not drawn in round 9) */
+/** what the filters leave, newest first (the feed carries no views, so there is no Sort) */
 export const filterRows = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null): ReelRow[] => rows.filter((r) => passes(r, f, c)).sort(newest);
 
 /** `To do · {n}`: the rows every other filter leaves that are to do */
 export const todoCount = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null): number =>
   rows.filter((r) => passes(r, f, c, "status") && statusOfRow(r, c) === "todo").length;
 
-/** a library's split (§7 — To do ∣ Done ∣ All, the same rule as Trending) */
+/** a library's split (To do ∣ Done ∣ All, the same rule as Trending) */
 export const libRows = (rows: readonly ReelRow[], f: LibFilters, c: OurCharacter | null): ReelRow[] =>
   rows.filter((r) => f.status === "all" || statusOfRow(r, c) === f.status).sort(newest);
 
-/** the filters that differ from the defaults (the phone's Filter badge, §8 — the prototype counts a chosen character) */
+/** the filters that differ from the defaults (the phone's Filter badge — a chosen character counts) */
 export function filterBadge(view: TrView, u: Pick<TrUrl, "tr" | "lib" | "prof"> & { types?: TypeFilters }): number {
   if (view === "profiles") return +!!u.prof.network + +!!u.prof.country + +!!u.prof.character + +!!u.prof.accountType;
   if (view === "types") return u.types ? +!!u.types.country + +!!u.types.model + +!!u.types.q.trim() + +!!u.types.type : 0;
@@ -695,7 +686,7 @@ export function filterBadge(view: TrView, u: Pick<TrUrl, "tr" | "lib" | "prof"> 
   return +(f.type !== "reel") + +!!f.country + +(f.status !== "todo") + +!!f.network + +(f.tags.length > 0) + +!!f.character + +!!f.addedBy;
 }
 
-/** the Region choices: the codes in the data (the meta's countries + the reels'), US and FR first (as drawn) */
+/** the Region choices: the codes in the data (the meta's countries + the reels'), US and FR first */
 export function regionsOf(codes: readonly string[]): string[] {
   const order = ["US", "FR", "UK", "GB", "DE", "BR"];
   const all = [...new Set(codes.map((c) => c.toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)))];
@@ -729,7 +720,7 @@ export function countsOf(rows: readonly ReelRow[], now: number): { tracked: numb
   return { tracked: rows.filter((r) => Date.parse(r.item.created_at) >= since).length, recreated: rows.filter((r) => isDoneFor(r, null)).length };
 }
 
-// ── Profiles as cards (§6) ──────────────────────────────────────────────────────────────────────────────────────────
+// ── Profiles as cards ──
 export type ProfileCard = {
   key: string;
   handle: string;
@@ -745,7 +736,7 @@ export type ProfileCard = {
   /** "+1 new" — only when the agency's numbers say it (its answer carries none today: null, the part left out) */
   fresh: string | null;
   character: OurCharacter | null;
-  /** its account types as tags (AT1) — [] when none / not said */
+  /** its account types as tags — [] when none / not said */
   types: TrendingRef[];
 };
 export function profileCardOf(p: TrendingProfile, index: Map<string, OurCharacter>, now: number, fresh: number | null = null): ProfileCard {
@@ -771,20 +762,19 @@ export const profilePasses = (card: ProfileCard, f: ProfFilters): boolean =>
   (!f.character || card.character?.id === f.character) &&
   (!f.accountType || card.types.some((t) => t.id === f.accountType));
 
-/** the Profiles row's "Account type ▾" choices: every account type a loaded profile carries, by name (AT1) */
+/** the Profiles row's "Account type ▾" choices: every account type a loaded profile carries, by name */
 export function profileTypeChoices(profiles: readonly Pick<TrendingProfile, "account_types">[] | null | undefined): TrendingRef[] {
   const m = new Map<string, TrendingRef>();
   for (const p of profiles ?? []) for (const t of p.account_types ?? []) if (!m.has(t.id)) m.set(t.id, t);
   return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
 }
 
-// ── Account types (AT1, 2026-10-16 — BRIEF §3; the agency's spec "UI to build") ──────────────────────────────────────
+// ── Account types ──
 // One collapsible block per account type (closed by default), ordered by `position` within a country, the countries as
 // sections when Country = All. A block's header: the name, "{n} accounts · {reels} reels", the model chips (our character
-// when D14 maps the agency's name — the agency's name otherwise), Notion ↗. Its body: one card per account, the Profiles
+// when one carries the agency's name — the agency's name otherwise), Notion ↗. Its body: one card per account, the Profiles
 // card's parts + a status badge. An account the agency follows (in /profiles) takes ITS counts, avatar (our copy), name and
-// status — the spec: "Profile counts and statuses keep coming from /api/v1/profiles"; an account not in /profiles answers
-// as the type lists it (not_followed, most likely).
+// status; an account not in /profiles answers as the type lists it (not_followed, most likely).
 
 /** a model chip: our character's (its avatar + name) when one carries the agency's name, else the agency's name */
 export type ModelChip = { key: string; label: string; avatar: string | null; character: OurCharacter | null };
@@ -836,7 +826,7 @@ export type AccountCard = {
   reels: number;
   /** "ready" | "downloading" | "not_followed" | … */
   status: string;
-  /** the muted chip — none for ready ("free of noise") */
+  /** the muted chip — none for ready */
   badge: string | null;
   /** in_notion false → the muted "removed" tag */
   removed: boolean;
@@ -937,35 +927,35 @@ export function typesMetaOf(types: readonly Pick<AccountType, "profiles">[]): { 
   return { types: types.length, accounts: seen.size };
 }
 
-/** the Country choices: US and FR always (the spec's two), then any other code the list carries */
+/** the Country choices: US and FR always, then any other code the list carries */
 export const typeCountriesOf = (types: readonly Pick<AccountType, "country">[]): string[] => regionsOf(["US", "FR", ...types.map((t) => t.country)]);
 
-// ── Select mode and the set bar (§2, §7 "Select", §8; slice H3, 2026-10-14) ───────────────────────────────────────────
-// A mode, not always-on checkboxes. Only reels are selectable (carousels: not this round — §2, §10 "Carousels"). The
-// selection is a set of item ids; the page resolves it against every loaded row of the view, so a reel a filter hides
-// STAYS selected (plan, call 1) and the bar reads `3 selected · 1 hidden`. `Select all {n}` adds every selectable reel the
-// filters leave (the hidden picks stay); `Clear` empties the whole selection (the hidden ones too).
+// ── Select mode and the set bar ──
+// A mode, not always-on checkboxes. Only reels are selectable. The selection is a set of item ids; the page resolves it
+// against every loaded row of the view, so a reel a filter hides STAYS selected and the bar reads `3 selected · 1 hidden`.
+// `Select all {n}` adds every selectable reel the filters leave (the hidden picks stay); `Clear` empties the whole
+// selection (the hidden ones too).
 
 /** a reel the set can take: a reel (not a carousel) with its video */
 export const selectable = (r: ReelRow): boolean => r.item.type === "reel" && r.item.media[0]?.kind === "video" && !!r.item.media[0]?.url;
 
 export type SetBar = {
-  /** the selected rows, in grid order (newest first — the order the set is copied in, §10 "The order of a set") */
+  /** the selected rows, in grid order (newest first — the order the set is copied in) */
   rows: ReelRow[];
   /** how many of them the filters hide */
   hidden: number;
   /** `Select all {n}`: the selectable reels the filters leave */
   allN: number;
 };
-/** `pick` = what the set may take (default: reels with a video; AR3 — a profile's library also takes its posts:
- *  recreateModel.libraryPick) */
+/** `pick` = what the set may take (default: reels with a video; a profile's library also takes its posts:
+*  recreateModel.libraryPick) */
 export function setBarOf(selected: ReadonlySet<string>, rows: readonly ReelRow[], shown: readonly ReelRow[], pick: (r: ReelRow) => boolean = selectable): SetBar {
   const shownIds = new Set(shown.map((r) => r.item.id));
   const picked = rows.filter((r) => selected.has(r.item.id) && pick(r)).sort(newest);
   return { rows: picked, hidden: picked.filter((r) => !shownIds.has(r.item.id)).length, allN: shown.filter(pick).length };
 }
-/** Copy ids (R1 addendum): the set's ids as the app shows them (the agency's: "-1004285810078:3492",
- *  "profile:instagram:DeaTVSPP0SO"), one a line, in the set's order (newest first) */
+/** Copy ids: the set's ids as the app shows them (the agency's: "-1004285810078:3492",
+*  "profile:instagram:DeaTVSPP0SO"), one a line, in the set's order (newest first) */
 export const setIdsText = (rows: readonly ReelRow[]): string => rows.map((r) => r.item.id).join("\n");
 
 /** Select all: every selectable reel the filters leave, added to what is selected (`pick` as setBarOf's) */
@@ -978,8 +968,8 @@ export const toggleOf = (selected: ReadonlySet<string>, id: string): Set<string>
   else n.add(id);
   return n;
 };
-/** SP1: a paint over a tile — set in (true, with its row) or out (false), never toggled; the same picks back when nothing
- *  changes. The empty set leaves the mode (useHold selectModeOn). */
+/** a paint over a tile — set in (true, with its row) or out (false), never toggled; the same picks back when nothing
+*  changes. The empty set leaves the mode (useHold selectModeOn). */
 export function setPickOf<V>(picks: ReadonlyMap<string, V>, id: string, row: V, value: boolean): ReadonlyMap<string, V> {
   if (picks.has(id) === value) return picks;
   const m = new Map(picks);
@@ -988,16 +978,16 @@ export function setPickOf<V>(picks: ReadonlyMap<string, V>, id: string, row: V, 
   return m;
 }
 
-/** The bar's estimate before the dry run answers (CHANGES §4 "Price": per reel = seconds × $0.0612 + $0.01, the seconds
- *  capped at the clip's 14 s — plan, call 3). The dry run's price replaces it as soon as it lands (TrendingSelect). */
+/** The bar's estimate before the dry run answers: per reel = seconds × $0.0612 + $0.01, the seconds capped at the
+*  clip's 14 s. The dry run's price replaces it as soon as it lands (TrendingSelect). */
 export const SET_PRICE_FALLBACK = { perSecond: 0.0612, enhance: 0.01, cap: 14 } as const;
 export function setEstimateFallback(seconds: readonly number[]): number {
   const f = SET_PRICE_FALLBACK;
   return seconds.reduce((sum, s) => sum + Math.round(Math.min(Number.isFinite(s) && s > 0 ? s : 0, f.cap)) * f.perSecond + f.enhance, 0);
 }
 
-/** the character the set's price is asked for — the sheet's own default (CHANGES §4 "Defaults"): the reels' For
- *  character when they all share one, else the Character filter, else the last used, else the first */
+/** the character the set's price is asked for — the sheet's own default: the reels' For character when they all share
+*  one, else the Character filter, else the last used, else the first */
 export function setCharacterOf(rows: readonly ReelRow[], hint: string | null, last: string | null, ids: readonly string[]): string | null {
   const f = rows[0]?.character?.id ?? null;
   const shared = f && rows.every((r) => r.character?.id === f) ? f : null;

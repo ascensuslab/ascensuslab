@@ -1,9 +1,9 @@
-// The poster convention (docs/INSTANT.md, 2026-10-06 — "everything instant"): every video on OUR storage has
-// a still next to it, `<video key>.poster.jpg` (output_0.mp4 → output_0.mp4.poster.jpg), made by whoever
-// writes the video — the settle (wanSettle), the trim (trimServer), the trending copy, the browser at upload
-// (uploadClient) — or, as the last resort, by GET /api/media/poster. Grids and thumbs draw the still (a
-// Cloudflare-resized variant through thumbUrl: ~10 KB, edge-cached) and never open the mp4 until someone
-// hovers or opens it. Pure and client-safe; the ffmpeg side lives in src/lib/posterServer.ts.
+// The poster convention (docs/INSTANT.md): every video on OUR storage has a still next to it, `<video key>.poster.jpg`
+// (output_0.mp4 → output_0.mp4.poster.jpg), made by whoever writes the video — the settle (wanSettle), the trim
+// (trimServer), the trending copy, the browser at upload (uploadClient) — or, as the last resort, by GET
+// /api/media/poster. Grids and thumbs draw the still (a Cloudflare-resized variant through thumbUrl: ~10 KB,
+// edge-cached) and never open the mp4 until someone hovers or opens it. Pure and client-safe; the ffmpeg side lives in
+// src/lib/posterServer.ts.
 
 import { isOwnStorageUrl } from "@/lib/media";
 

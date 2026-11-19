@@ -4,10 +4,9 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { ProviderKeyConfigError } from "@/lib/secretBox";
 import { deleteConnection, getConnectionState } from "@/lib/trending/hubConnections";
 
-// POST /api/agency/oauth/disconnect — Costs' "Disconnect" (TH2, 2026-11-01 — docs/TRENDING.md "Trend Hub both ways (TH2)").
-// Session auth; the middleware's cross-site rule applies (a write). The CRM is asked to forget the refresh token (best
-// effort), the row goes → { ok: true, removed, connection } (the box's new state). Edits go as the app again. TM1: the
-// PERSON's connection (user.actorId).
+// POST /api/agency/oauth/disconnect — Settings' "Disconnect" (docs/TRENDING.md "Trend Hub both ways"). Session auth; the
+// cross-site rule applies. The CRM is asked to forget the refresh token (best effort), the row goes → { ok: true, removed,
+// connection }. Edits go as the app again. The PERSON's connection (user.actorId).
 export async function POST() {
   const { user, refusal } = await requireActiveUser();
   if (!user) return refusal;

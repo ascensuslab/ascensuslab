@@ -1,9 +1,8 @@
 "use client";
 
-// The Atlas keys' balances, shared (2026-09-26 — Costs › Keys shows each key's balance, the Account popover the active
-// key's; docs/ATLAS_KEYS.md). PK1 (2026-10-30): the store is src/lib/useKeyBalances.ts, one snapshot per provider; this
-// file is its Atlas face under the old names, so its readers (the popover, the Studio, the editor, the Playground, the
-// Copy sheet, Costs) do not change.
+// The Atlas keys' balances, shared (Settings › Keys shows each key's balance, the Account popover the active key's). The
+// store is src/lib/useKeyBalances.ts, one snapshot per provider; this file is its Atlas face under Atlas names for the
+// popover, the Studio, the editor, the Playground, the Copy sheet and Costs.
 
 import { loadKeyBalances, loadKeyBalancesIfStale, useKeyBalances, type BalancesSnap as Snap } from "@/lib/useKeyBalances";
 

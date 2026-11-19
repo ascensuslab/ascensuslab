@@ -1,11 +1,9 @@
-// The Studio's front door and the mode row — the PURE part (round 11, slice SR1, 2026-10-31 — the designer's
-// design/2026-10-31-saturday-studio-brief/handoff/studio-round-11/CHANGES.md §1.3, §2; opus5-changes/2026-10-31-studio-
-// round-11/BRIEF.md "SR1"). No React, no network: StudioDoor.tsx, StudioPage.tsx and scripts/studio-ui-golden.mts read it.
-// Every string is the handoff's, verbatim; the few it does not draw are marked "not drawn" (listed in the program log).
-//   - the tiles (§2.2): the four modes, their pictures (public/studio/door/<path>.webp — scripts/studio-door-pictures.mts)
-//   - Continue (§2.3): one row per mode with a draft (the four localStorage drafts, newest first by `savedAt`)
-//   - Recent runs (§2.4): the user's last Studio-kind runs (GET /api/workflows/runs), prepared runs left out
-//   - the mode row (§1.3): `‹ Studio`, the mode's name, the source line with nothing loaded
+// The Studio's front door and the mode row — the pure part (no React, no network). StudioDoor.tsx, StudioPage.tsx and
+// scripts/studio-ui-golden.mts read it. A few strings are "not drawn" (kept for states the page does not show yet).
+//   - the tiles: the four modes, their pictures (public/studio/door/<path>.webp — scripts/studio-door-pictures.mts)
+//   - Continue: one row per mode with a draft (the four localStorage drafts, newest first by `savedAt`)
+//   - Recent runs: the user's last Studio-kind runs (GET /api/workflows/runs), prepared runs left out
+//   - the mode row: `‹ Studio`, the mode's name, the source line with nothing loaded
 
 import { BULK_COPY, STUDIO_COPY, bulkStateOf, type BulkReel, type ReelsSource, type StudioClip, type StudioPath } from "@/components/studio/studioView";
 import { CAROUSEL_COPY, carouselSourceLineOf, type StudioPhoto } from "@/components/studio/carouselView";
@@ -23,19 +21,16 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 export const MODE_NAMES: Record<StudioPath, string> = { wan: "Wan 3.0 Prime", seedance: "Seedance 2.5", image: "Image", carousel: "Carousel" };
 
 export const DOOR_COPY = {
-  // §2.1
   title: "Studio",
   sub: "One thing at a time, by hand. Pick what to make.",
-  /** Main.dc.html's nav label */
   tilesLabel: "What to make",
-  // §2.3
   continue: "Continue",
   onePerMode: "One draft per mode",
   continueEmpty: "Nothing in progress. Each mode keeps a draft of what you were making until you start over.",
   forName: (name: string) => `for ${name}`,
-  /** §2.3 the bulk's row (SR4): `Wan 3.0 · Bulk · 7 reels from Trending` (no source → `· Bulk · 7 reels`) */
+  /** the bulk's row: `Wan 3.0 · Bulk · 7 reels from Trending` (no source → `· Bulk · 7 reels`) */
   bulk: (n: number, src: string | null = null) => `Bulk · ${n} ${n === 1 ? "reel" : "reels"}${src ? ` from ${src}` : ""}`,
-  /** §2.3 line 2 of the bulk's row: `6 prepared, 1 left out, not run`; not drawn: the other counts and states */
+  /** line 2 of the bulk's row: `6 prepared, 1 left out, not run`; not drawn: the other counts and states */
   bulkParts: {
     finished: (n: number) => `${n} finished`,
     running: (n: number) => `${n} running`,
@@ -52,15 +47,14 @@ export const DOOR_COPY = {
   typed: "the prompt is in, not run",
   notPrepared: "not prepared yet",
   notRun: "not run yet",
-  // §2.4
   recent: "Recent runs",
   allHistory: "All in History",
   recentEmpty: "Runs you start in the Studio line up here, newest first.",
   runTitle: (mode: string, run: string) => `${mode} · run ${run} · Open the run`,
   running: "Running",
-  /** not drawn: a run that failed (the bulk's word, BRIEF decision 11) */
+  /** not drawn: a run that failed */
   failed: "Failed",
-  // the times (§2.3 / §2.4: "12 min ago", "1 h ago", "Yesterday", "2 days ago"); "just now" is not drawn
+  // the times ("12 min ago", "1 h ago", "Yesterday", "2 days ago"); "just now" is not drawn
   justNow: "just now",
   minAgo: (m: number) => `${m} min ago`,
   hAgo: (h: number) => `${h} h ago`,
@@ -68,26 +62,26 @@ export const DOOR_COPY = {
   daysAgo: (d: number) => `${d} days ago`,
 } as const;
 
-/** §1.3 the mode row (every mode screen) */
+/** the mode row (every mode screen) */
 export const MODE_ROW_COPY = {
   back: "Studio",
   backTitle: "Back to the Studio’s front door",
-  /** the source line with nothing loaded: Wan's is §1.3's; Image's and Carousel's are their tiles' lines (§2.2); Seedance
-   *  copies a reel today (BRIEF decision 3 — its template is not drawn yet), so it reads Wan's */
+  /** the source line with nothing loaded: Image's and Carousel's are their tiles' lines; Seedance copies a reel (its
+   *  template is not drawn yet), so it reads Wan's */
   idle: {
     wan: "Copy a reel. She does what the woman in the clip does.",
     seedance: "Copy a reel. She does what the woman in the clip does.",
     image: "Put her in a photo.",
     carousel: "Her version of a post.",
   } as Record<StudioPath, string>,
-  /** the bulk's tag after the name (SR4 passes it) */
+  /** the bulk's tag after the name */
   bulk: "Bulk",
 } as const;
 
-// ── the tiles (§2.2) ─────────────────────────────────────────────────────────────────────────────────────────────────
-/** `mark` (SR1b, Daniel 2026-10-31: "add icons for Seedance and Wan … a small logo on the card"): the model's logo, 16 px
- *  before the name — public/studio/marks/ (wan.png = the Playground's Wan mark at 64 px; seedance.svg = lobe-icons'
- *  bytedance-color, MIT — scripts/models-pictures/logos/ATTRIBUTION.md). Image and Carousel have none. */
+// ── the tiles ────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** `mark`: the model's logo, 16 px before the name — public/studio/marks/ (wan.png = the Playground's Wan mark at 64 px;
+ *  seedance.svg = lobe-icons' bytedance-color, MIT — scripts/models-pictures/logos/ATTRIBUTION.md). Image and Carousel
+ *  have none. */
 export type DoorTile = { path: StudioPath; href: string; name: string; line: string; takes: string; picture: string; dots: number; mark?: string };
 const tile = (path: StudioPath, line: string, takes: string, extra: { dots?: number; mark?: string } = {}): DoorTile => ({
   path, href: `/studio/${path}`, name: MODE_NAMES[path], line, takes, picture: `/studio/door/${path}.webp`, dots: extra.dots ?? 0,
@@ -95,7 +89,7 @@ const tile = (path: StudioPath, line: string, takes: string, extra: { dots?: num
 });
 export const DOOR_TILES: readonly DoorTile[] = [
   tile("wan", "Copy a reel. She does what the woman in the clip does.", "From a reel, up to 14 s", { mark: "/studio/marks/wan.png" }),
-  // BRIEF decision 3: the drawn "1 template · Cooking reel" would be false until the template exists
+  // no "1 template · Cooking reel" line: it would be false until the template exists
   tile("seedance", "Make an original from a template.", "Up to 30 s", { mark: "/studio/marks/seedance.svg" }),
   tile("image", "Put her in a photo.", "From a photo · Qwen 2.1 swap"),
   // the 4 slide dots on its picture (6 px, the first white, the rest 50 %)
@@ -114,10 +108,10 @@ export function agoOf(t: number, now: number): string {
   return d === 1 ? DOOR_COPY.yesterday : DOOR_COPY.daysAgo(d);
 }
 
-// ── Continue (§2.3) ──────────────────────────────────────────────────────────────────────────────────────────────────
-/** the person part of a draft's key: `(account.email || account.name || "me").toLowerCase()` (BRIEF "Drafts") */
+// ── Continue ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** the person part of a draft's key: `(account.email || account.name || "me").toLowerCase()` */
 export const studioUserOf = (a: { email?: string | null; name?: string | null }): string => (a.email || a.name || "me").toLowerCase();
-/** each mode's draft in localStorage — Wan keeps round 10's `.video` key (BRIEF decision 4: no draft is lost) */
+/** each mode's draft in localStorage — Wan's key is `.video` (do not rename: existing drafts would be lost) */
 const KEY_PART: Record<StudioPath, string> = { wan: "video", seedance: "seedance", image: "image", carousel: "carousel" };
 export const draftKeyOf = (user: string, path: StudioPath): string => `rs.studio.v1.${user}.${KEY_PART[path]}`;
 
@@ -150,7 +144,7 @@ function stateOf(d: Obj): string {
   return DOOR_COPY.notPrepared;
 }
 
-/** a bulk's state in words (§2.3 line 2): the reels finished / running / failed / prepared / written, left out, then
+/** a bulk's state in words (line 2): the reels finished / running / failed / prepared / written, left out, then
  *  `not run` (something prepared, nothing run yet) or `not prepared yet`; `preparing` while one prepares */
 export function bulkStateWords(reels: readonly Obj[]): string {
   const st = reels.map((r) =>
@@ -182,7 +176,7 @@ export function continueRowOf(path: StudioPath, raw: unknown, nameOf: (id: strin
   const cid = str(raw.characterId) || str(raw.for);
   const name = cid ? nameOf(cid) : null;
   const base = { path, href: `/studio/${path}`, mode: MODE_NAMES[path], when: savedAt ? agoOf(savedAt, now) : "", savedAt };
-  // the bulk (BRIEF decision 4 — SR4 writes it under the Wan key: studioView.BulkDraft)
+  // the bulk (written under the Wan key: studioView.BulkDraft)
   if (raw.kind === "bulk") {
     const reels = Array.isArray(raw.reels) ? raw.reels.filter(isObj) : [];
     if (!reels.length) return null;
@@ -220,9 +214,9 @@ export function continueRowsOf(drafts: Partial<Record<StudioPath, unknown>>, nam
   return rows.sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
 }
 
-// ── Recent runs (§2.4) ───────────────────────────────────────────────────────────────────────────────────────────────
+// ── Recent runs ──────────────────────────────────────────────────────────────────────────────────────────────────────
 export type RecentRun = { id: string; href: string; mode: string; when: string; title: string; thumb: string | null; running: boolean; failed: boolean };
-/** the four Studio built-ins → their label (BRIEF SR1 §3; Fable 2026-10-31: an edit model's run, builtin:image-edit, is not one) */
+/** the four Studio built-ins → their label (an edit model's run, builtin:image-edit, is not one) */
 const RUN_MODE: Record<string, string> = { video: MODE_NAMES.wan, seedance: MODE_NAMES.seedance, image: MODE_NAMES.image, carousel: MODE_NAMES.carousel };
 /** a still for a thumb: a video's poster (our storage), else the picture itself */
 const stillOf = (u: string | null | undefined): string | null => (!u ? null : (posterUrlOf(u) ?? (/\.(mp4|webm|mov)(\?|#|$)/i.test(u) ? null : u)));
@@ -231,7 +225,7 @@ export const isDoorRun = (r: RunSummary): boolean => {
   const b = builtinOf(r.workflow?.slug);
   return !!b && b in RUN_MODE && !r.stopAfter;
 };
-/** GET /api/workflows/runs?limit=40 → the door's runs: its kinds, newest first, the first `max` (BRIEF SR1 §3) */
+/** GET /api/workflows/runs?limit=40 → the door's runs: its kinds, newest first, the first `max` */
 export const doorRunsOf = (runs: readonly RunSummary[], max = 8): RunSummary[] =>
   runs.filter(isDoorRun).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, max);
 /** the runs → the door's tiles; `thumbs` = fetchRunThumbs' answer (run id → its first outputs) */

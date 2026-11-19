@@ -1,7 +1,6 @@
-// The Playground's LLM page /playground/llm/<id> — its pure parts (PV1, 2026-10-30 — Daniel: "do the same thing with
-// OpenRouter … everything needs to be reproducible with workflows … we describe the images with an OpenRouter LLM";
-// docs/MODELS.md "Providers (PV1)"). No React, no network, no server module (never src/lib/workflows/nodes/llm.ts — it
-// carries ffmpeg / sharp): LlmModelPage.tsx and scripts/models-page-golden.mts read these. What lives here:
+// The Playground's LLM page /playground/llm/<id> — its pure parts (docs/MODELS.md "Providers"). No React, no network,
+// no server module (never src/lib/workflows/nodes/llm.ts — it carries ffmpeg / sharp): LlmModelPage.tsx and
+// scripts/models-page-golden.mts read these. What lives here:
 //   the page's fields (llmPageFields): the llm node's OWN ports for this model (GET /api/workflows?nodes=1&model=<id> —
 //     llmShapeFor: pictures only when it reads them, a clip when it watches video, a sound when it hears audio, the
 //     response format when it answers to a JSON schema) less LLM_PAGE_HIDDEN (model — the page's; parts, vars,
@@ -12,7 +11,8 @@
 //     OpenRouter key"; a free model "free · on your OpenRouter key");
 //   a run as a try (llmTryOf — a Playground workflow run + its one llm step's outputs: the text, the JSON, the tokens, the
 //     cost, the finish) and its facts line (textFacts — callView's "finish stop · 1210 → 14 tokens · $0.0042").
-// The run IS a one-step workflow (src/lib/workflows/oneStep.ts llmDefinition, POST /api/workflows/run-definition).
+// The run IS a one-step workflow (src/lib/workflows/oneStep.ts llmDefinition, POST /api/workflows/run-definition), so
+// everything here is reproducible in a workflow.
 
 import type { FieldSpec, LlmEntry } from "@/lib/models/types";
 import { estimateLlmCall } from "@/lib/workflows/llmEstimate";

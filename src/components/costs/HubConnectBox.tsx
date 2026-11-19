@@ -1,14 +1,12 @@
 "use client";
 
-// Trend Hub (TH2, 2026-11-01 — opus5-changes/2026-11-01-trend-hub-two-way/BRIEF.md "UI"; docs/TRENDING.md "Trend Hub both
-// ways (TH2)"): a box on Settings (/settings — ST1, 2026-11-05; on Costs before) under the Claude connector, on the same
-// .co-keys frame and in the connector's tone; /settings#hub scrolls to it. Title "Trend Hub"; one line of state — Not connected / Connected since <date> · as the
-// account you signed in with / The connection expired — connect again; "Connect my CRM account" (a plain link to
+// Trend Hub (docs/TRENDING.md "Trend Hub both ways"): a box on Settings under the Claude connector; /settings#hub scrolls
+// to it. One line of state (Not connected / Connected since <date> / expired), "Connect my CRM account" (a plain link to
 // /api/agency/oauth/start — a full navigation to the CRM's sign-in and back) or "Disconnect" (POST
-// /api/agency/oauth/disconnect); under it the one sentence. After the sign-in the CRM sends the person back to
-// /settings?hub=connected | denied | failed#hub — one line in the box, and the query leaves the URL (history.replaceState).
-//   useHubBox()        the state (GET /api/agency/connection, once) + the notice + Disconnect — held by the page
-//                      (SettingsPage — ST1), so the desktop / phone switch never reads or loses them twice
+// /api/agency/oauth/disconnect). The CRM sends the person back to /settings?hub=connected | denied | failed#hub — one line
+// in the box, and the query leaves the URL (history.replaceState).
+//   useHubBox()        the state (GET /api/agency/connection, once) + the notice + Disconnect — held by SettingsPage, so
+//                      the desktop / phone switch never reads or loses them twice
 //   HubConnectBoxView  pure on that (the golden renders it)
 //   HubConnectBox      the section (id "hub") + the scroll to it
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -18,7 +16,7 @@ import { toast } from "@/components/ui/feedback";
 
 /** the id the box carries: /settings#hub (the 428's "Settings" link, the sign-in's way back) lands on it */
 export const HUB_ANCHOR = "hub";
-/** the Connect link: the sign-in starts here and comes back to the box (ST1: on Settings) */
+/** the Connect link: the sign-in starts here and comes back to the box on Settings */
 export const HUB_START = "/api/agency/oauth/start?return=/settings%23hub";
 
 export const HUB_COPY = {

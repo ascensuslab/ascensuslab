@@ -1,20 +1,19 @@
-// Trend Hub both ways — the connections (TH2, 2026-11-01 — docs/TRENDING.md "Trend Hub both ways (TH2)";
-// supabase/phase-bw-agency-connections.sql). SERVER-ONLY.
+// Trend Hub both ways — the connections (docs/TRENDING.md "Trend Hub both ways"). SERVER-ONLY.
 // One row of `agency_connections` per person (RLS on, zero policies: the service role only — like provider_keys): the
 // CRM's access + refresh tokens, each encrypted with the key secret (secretBox.ts — the provider keys' cipher), their
 // expiry, the scope, when it was connected / last used, and `revoked_at` + `last_error` once the CRM refused it. Nothing
 // of a token ever leaves this module unencrypted except as the argument of the caller's `fn` (the bearer of ONE call).
 //
-//   getConnectionState(admin, userId)   none | connected | revoked — no ciphertext, no token (the Costs box, the mark route)
-//   isHubConnected(admin, userId)       the cheap read the mark route asks (any failure → false: today's path)
+//   getConnectionState(admin, userId)   none | connected | revoked — no ciphertext, no token (the Settings box, the mark route)
+//   isHubConnected(admin, userId)       the cheap read the mark route asks (any failure → false)
 //   saveConnection(admin, userId, t)    connecting (again) OVERWRITES the row — the old refresh token is NOT revoked (below)
 //   deleteConnection(admin, userId)     Disconnect: the CRM told to forget it (best effort), the row deleted
 //   withHubToken(admin, userId, fn)     the bearer for one call, refreshed FIRST when under a minute is left
 //
-// Revoking at the CRM (Fable, 2026-11-01): ONLY on an explicit Disconnect (deleteConnection) and for a fresh pair that
-// could not be saved (the callback). A re-connect leaves the old refresh token to die by the CRM's idle limit (30 days):
-// until Adam says whether the CRM's revoke cascades to every token of the person for our client, revoking the old pair
-// on a re-connect could kill the new pair too.
+// Revoking at the CRM: ONLY on an explicit Disconnect (deleteConnection) and for a fresh pair that could not be saved
+// (the callback). A re-connect leaves the old refresh token to die by the CRM's idle limit (30 days): if the CRM's revoke
+// cascades to every token of the person for our client, revoking the old pair on a re-connect would kill the new pair
+// too.
 //
 // Refresh with rotation, safely (the contract: the old refresh token dies with the refresh; REUSING it revokes the
 // connection — so it must never be sent twice):
@@ -92,7 +91,7 @@ export class HubNotConnected extends Error {
     this.name = "HubNotConnected";
   }
 }
-/** phase-bw is not applied yet */
+/** the agency_connections table is missing */
 export class HubTableMissing extends Error {
   constructor() {
     super(`the Trend Hub connections table is missing — ${HUB_MIGRATION}`);
@@ -122,7 +121,7 @@ function open(ct: string): string | null {
   }
 }
 
-// ── the state (what a browser may see) ─────────────────────────────────────────────────────────────────────────────
+// ── the state (what a browser may see) ──
 export type HubConnectionState =
   | { state: "none"; configured: boolean; notSetUp?: string }
   | { state: "connected"; configured: boolean; connected_at: string; last_used_at: string | null; scope: string }
@@ -145,7 +144,7 @@ export async function getConnectionState(admin: SupabaseClient, userId: string, 
   }
 }
 
-/** the mark route's question: a live connection? Any failure (no table, the database down) → false — today's path. */
+/** the mark route's question: a live connection? Any failure (no table, the database down) → false. */
 export async function isHubConnected(admin: SupabaseClient, userId: string, deps: HubDeps = {}): Promise<boolean> {
   try {
     const st = await getConnectionState(admin, userId, deps);
@@ -156,9 +155,9 @@ export async function isHubConnected(admin: SupabaseClient, userId: string, deps
   }
 }
 
-// ── connect / disconnect ───────────────────────────────────────────────────────────────────────────────────────────
+// ── connect / disconnect ──
 /** Connecting (again) OVERWRITES the row. The old refresh token is NOT revoked at the CRM (see the header: a revoke that
- *  cascades per person + client would kill the new pair too) — it dies by the CRM's idle limit (30 days). */
+*  cascades per person + client would kill the new pair too) — it dies by the CRM's idle limit (30 days). */
 export async function saveConnection(admin: SupabaseClient, userId: string, tokens: HubTokens, deps: HubDeps = {}): Promise<HubConnectionState> {
   const store = deps.store ?? dbHubConnections(admin);
   const origin = deps.origin === undefined ? hubOrigin() : deps.origin;
@@ -199,7 +198,7 @@ export async function deleteConnection(admin: SupabaseClient, userId: string, de
   return store.remove(userId);
 }
 
-// ── the bearer for one call ────────────────────────────────────────────────────────────────────────────────────────
+// ── the bearer for one call ──
 export type HubAnswer = { status: number; data: unknown };
 
 const G = globalThis as typeof globalThis & { __rsHubRefresh?: Map<string, Promise<HubConnectionRow>> };
@@ -319,7 +318,7 @@ export async function withHubToken(admin: SupabaseClient, userId: string, fn: (a
   return answer;
 }
 
-// ── the real store ─────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the real store ──
 const MISSING = new Set(["42P01", "PGRST205"]);
 const COLS = "user_id, access_ciphertext, refresh_ciphertext, expires_at, scope, connected_at, updated_at, last_used_at, last_error, revoked_at";
 

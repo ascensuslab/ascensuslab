@@ -5,10 +5,10 @@ import { readTrashIds } from "@/lib/saved/trashModel";
 import { dbTrash, restoreRows } from "@/lib/saved/trash";
 import { trashFail } from "@/lib/saved/route";
 
-// Saved · Trash › Restore (slice AR5, 2026-10-24 — docs/SAVED.md "Trash (AR5)"): the rows go back into the Feed
-// (trashed_at cleared) and their pointers leave the Trash folder. The only verb Trash has — no empty, no delete.
+// Saved · Trash › Restore (docs/SAVED.md "Trash"): the rows go back into the Feed (trashed_at cleared) and their pointers
+// leave the Trash folder. The only verb Trash has — no empty, no delete.
 //   POST { ids: [uuid] } → { restored, already, missing }   (already = not in Trash; missing = not the owner's)
-// phase-bk not applied → 503 { error, setup: true }.
+// The migration missing → 503 { error, setup: true }.
 
 export async function POST(req: NextRequest) {
   const { user, refusal } = await requireActiveUser();

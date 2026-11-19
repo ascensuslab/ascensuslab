@@ -1,9 +1,9 @@
-// GET /api/search?q=&tzo=&group= — Search · ⌘K (Hairline A2, 2026-10-13; round 7 CHANGES §2; D14: search and jump only).
+// GET /api/search?q=&tzo=&group= — Search · ⌘K (search and jump only).
 //   q      the typed text (≥ 2 characters searches; shorter → the empty state's suggestions)
 //   tzo    the browser's getTimezoneOffset() — the day words ("yesterday") are the viewer's days
 //   group  "Show more": that group alone, up to 40 rows
-//   → { q, groups: [{ key, label, rows, more }] } in the fixed order (src/lib/search/model.ts). Session auth; the reads
-//     are the service role scoped to the caller (src/lib/search/server.ts). Nothing is written, nothing is spent.
+//   → { q, groups: [{ key, label, rows, more }] } in the fixed order (src/lib/search/model.ts). Session auth; service-role
+//     reads scoped to the caller (src/lib/search/server.ts). Nothing is written or spent.
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";

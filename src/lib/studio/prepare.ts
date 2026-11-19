@@ -1,33 +1,21 @@
-// The Studio's preparation — the server part (slice ST1, 2026-10-17; moved from M1's src/lib/playground/prepare.ts —
-// opus5-changes/2026-10-17-studio/st1/BRIEF.md §2). SERVER ONLY.
-//   reelClip(userId, reelId)  Do manually hands the Studio a reel's id (not a URL): the feed item → our stored copy
-//                             (copy.ts copyMany — the store's shared copy when it landed, else the per-user copy first),
-//                             as the copy-run route does → { url, seconds, handle, network, poster }. Nothing is spent.
-//   prepareStudio(userId, body)   Prepare ≈ $0.01 / ≈ $0.05: the workflow's steps up to the model step on what is in the
-//                             slots — ONE call of the run route (runWorkflowRoute, in-process, the session's user) with
-//                             stopAfter = the step before the model step (prepareView.prepareStopOf: Wan `prompt`,
-//                             Seedance `settings`), the run's id the page's own (it polls the steps meanwhile), then a
-//                             short poll of the run view (≤ 120 s from the start) → the paused run's step outputs as the
-//                             model's inputs (prepareView.preparedInputsOf), the notes, the prepared block, the clip the
-//                             run measured. A clip over the workflow's cap is trimmed to its first `cap` seconds first
-//                             (trimServer.trimClip — the copy-run's rule; the original stays). Still running at the
-//                             deadline → { pending: true, run_id } and the page asks again (preparedOfRun). The Gemini
-//                             calls are the app's (≈ a cent); the video step never starts. The run stays PAUSED until Run,
-//                             Start over or a new Prepare cancels it (CHANGES §12.2: no expiry). `dry_run` → the run
-//                             route's own dry run (nothing written, nothing spent).
-//   prepareImage(userId, body)  (ST3, 2026-10-17) the Image built-in's Prepare: ONE run of builtin:image with stopAfter =
-//                             `final` (its finished prompt — the writer's answer behind the template's opening and the two
-//                             appends), the same page's id, the same wait → { inputs: { prompt }, notes, prepared }. The
-//                             Gemini call is the app's (≈ a cent); the swap never starts. `dry_run` → the run route's.
-//                             AR2 (2026-10-24): the same for builtin:image-edit (Nano Banana 2 · Grok Imagine Image 2.0 ·
-//                             GPT Image 2 — `model` + its `settings`; every role a choice, the face too): stopped after
-//                             its `final` (the writer's answer for that model), the edit never starts.
-//                             EX1 (2026-10-25): `pictures` = the three slots (any picture of hers in each — an id or a
-//                             URL); `extra_assets` = her extras by id (→ `extraAssets`), ≤ 5 with `extras`.
-//   EX2 (2026-10-25) Video: `pictures` = the three slots (any picture of hers in each); `extra_assets` = her extras by id
-//                             (→ the character entry's `extras`: Wan — the first props, ≤ 6 with `props`; Seedance — after
-//                             the outfit, ≤ its extrasMax).
-// Deps are injectable (scripts/workflows-routes-golden.mts sections M and IM drive this with the fake engine).
+// The Studio's preparation — the server part (docs/STUDIO.md). SERVER ONLY.
+//   reelClip(userId, reelId)     Do manually hands the Studio a reel's id (not a URL): the feed item → our stored copy
+//                                (copy.ts copyMany) → { url, seconds, handle, network, poster }. Nothing is spent.
+//   prepareStudio(userId, body)  Prepare (≈ a cent of LLM): the workflow's steps up to the model step on what is in the
+//                                slots — ONE in-process call of the run route with stopAfter = the step before the model
+//                                step (prepareView.prepareStopOf: Wan `prompt`, Seedance `settings`), the run's id the
+//                                page's own, then a short poll of the run view (≤ 120 s) → the paused run's step outputs
+//                                as the model's inputs (prepareView.preparedInputsOf), the notes, the clip the run
+//                                measured. A clip over the workflow's cap is trimmed to its first `cap` seconds first
+//                                (the original stays). Still running at the deadline → { pending: true, run_id } and the
+//                                page asks again (preparedOfRun). The video step never starts; the run stays PAUSED until
+//                                Run, Start over or a new Prepare cancels it (no expiry). `dry_run` → the run route's own
+//                                dry run (nothing written, nothing spent).
+//   prepareImage(userId, body)   the same for builtin:image (stopAfter = `final`, its finished prompt) and
+//                                builtin:image-edit (`model` + its `settings`); the swap / edit never starts.
+// `pictures` = the three slots (any picture of hers in each — an id or a URL; null = not sent); `extra_assets` = her
+// extras by id. Deps are injectable (scripts/workflows-routes-golden.mts sections M and IM drive this with the fake
+// engine).
 
 import { getRunRoute, getWorkflowRoute, runWorkflowRoute } from "@/app/api/workflows/_lib/handlers";
 import { capOf } from "@/lib/trending/copyRun";
@@ -68,8 +56,8 @@ export type PrepareDeps = {
   getWorkflow: typeof getWorkflowRoute;
   /** the clip's length (ffmpeg) */
   seconds: (url: string) => Promise<number>;
-  /** the first `seconds` of a clip, as a new file of the user's (the original stays); `ownerIds` (OF1) = the account's
-   *  owner-id set the source is checked against */
+  /** the first `seconds` of a clip, as a new file of the user's (the original stays); `ownerIds` = the account's owner-id
+   *  set the source is checked against */
   trim: (o: { userId: string; ownerIds?: readonly string[]; url: string; start: number; seconds: number; requireVideo: boolean }) => Promise<{ url: string }>;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
@@ -98,8 +86,8 @@ async function answerOf(res: Response): Promise<Obj> {
 // ── the request ──────────────────────────────────────────────────────────────────────────────────────────────────
 const strOrNull = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 /** the body → the request, or the refusal in words (pure; the files' owner is checked by the engine's character step and
- *  the measure step — here only that the clip is one of the user's files on our storage). `owner` = the account's id or
- *  its owner-id set (OF1 — the route passes user.ownerIds: a clip moved into the team keeps its former account's id) */
+ *  the measure step — here only that the clip is one of the account's files on our storage). `owner` = the account's id
+ *  or its owner-id set (the route passes user.ownerIds) */
 export function readPrepareBody(v: unknown, owner: string | readonly string[]): { ok: true; body: PrepareBody; m: StudioModel } | { ok: false; error: string } {
   if (!isObj(v)) return { ok: false, error: "Send { workflow, clip, character_id, outfit_id, pictures }." };
   const m = studioModelOfWorkflow(typeof v.workflow === "string" ? v.workflow : null);
@@ -116,17 +104,17 @@ export function readPrepareBody(v: unknown, owner: string | readonly string[]): 
   for (const role of ["face", "body", "expressions"] as const) {
     const u = strOrNull(pics[role]);
     if (u) pictures[role] = u;
-    else if (pics[role] === null && role !== "face") pictures[role] = null; // ST4: "No picture" — the role left out
+    else if (pics[role] === null && role !== "face") pictures[role] = null; // "No picture" — the role left out
   }
   const extra = typeof v.extra === "string" ? v.extra.replace(/\s+/g, " ").trim() : "";
   if (extra.length > 1000) return { ok: false, error: "The note is at most 1000 characters." };
-  // EX2: her extras by id (the character step checks they are hers)
+  // her extras by id (the character step checks they are hers)
   if (v.extra_assets !== undefined && v.extra_assets !== null && !Array.isArray(v.extra_assets)) return { ok: false, error: "extra_assets are ids of her extra pictures." };
   const her = [...new Set((Array.isArray(v.extra_assets) ? v.extra_assets : []).filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim().toLowerCase()))];
   if (her.some((x) => !UUID_RE.test(x))) return { ok: false, error: "extra_assets are ids of her extra pictures." };
   if (her.length > m.extrasMax) return { ok: false, error: `Her extras: at most ${m.extrasMax} for ${m.label}.` };
   const voice = m.key === "seedance" ? strOrNull(v.voice) : null;
-  // Wan only (ST3 scope extension): the labelled props (≤ 6, our storage, a label compose takes) and the background
+  // Wan only: the labelled props (≤ 6, our storage, a label compose takes) and the background
   let props: { url: string; label: string }[] = [];
   if (m.key === "wan" && v.props !== undefined && v.props !== null) {
     if (!Array.isArray(v.props) || v.props.length > MAX_PROPS) return { ok: false, error: `props is a list of at most ${MAX_PROPS} { url, label }.` };
@@ -197,8 +185,8 @@ async function viewOf(d: PrepareDeps, userId: string, runId: string): Promise<Ob
   return answerOf(await d.getRun(new Request(`http://local/api/workflows/runs/${runId}`), ctxOf(runId), asUser(userId)));
 }
 
-/** Prepare (see the header). `opts.ownerIds` (OF1) = the account's owner-id set the clip's trim checks (the route's
- *  user.ownerIds); the trimmed copy lands under the account. */
+/** Prepare (see the header). `opts.ownerIds` = the account's owner-id set the clip's trim checks; the trimmed copy lands
+ *  under the account. */
 export async function prepareStudio(
   userId: string,
   body: PrepareBody,
@@ -281,14 +269,14 @@ export async function prepareStepsOf(userId: string, runId: string, given: Parti
   return { steps: steps.map((x) => ({ key: String(x.key ?? ""), title: String(x.title ?? ""), status: String(x.status ?? "") })) };
 }
 
-// ── the Image built-in (ST3) ─────────────────────────────────────────────────────────────────────────────────────
+// ── the Image built-ins ──
 export type ImagePrepareResult =
   | ({ status: "paused" } & ReturnType<typeof imagePreparedOf>)
   | { status: "pending"; pending: true; run_id: string; workflow: ImageWorkflow; notes: string[] }
   | { status: "dry_run"; dry_run: true; workflow: ImageWorkflow; stop_after: string; inputs: Obj; estimate: unknown; steps: unknown };
 const LABEL_URL = "must be one of your files on our storage";
-/** the Image body → the request, or the refusal in words (pure; the pictures' owner is checked by the engine). AR2:
- *  builtin:image-edit takes `model` (one of the three edit models) and its `settings`; the face may be left out too */
+/** the Image body → the request, or the refusal in words (pure; the pictures' owner is checked by the engine).
+ *  builtin:image-edit takes `model` (one of the edit models) and its `settings`; the face may be left out too */
 export function readImagePrepareBody(v: unknown): { ok: true; body: ImagePrepareBody } | { ok: false; error: string } {
   if (!isObj(v) || (v.workflow !== IMAGE_WORKFLOW && v.workflow !== IMAGE_EDIT_WORKFLOW)) return { ok: false, error: "workflow is builtin:image or builtin:image-edit." };
   const edit = v.workflow === IMAGE_EDIT_WORKFLOW;
@@ -304,14 +292,14 @@ export function readImagePrepareBody(v: unknown): { ok: true; body: ImagePrepare
   if (v.id !== undefined && v.id !== null && (typeof v.id !== "string" || !UUID_RE.test(v.id))) return { ok: false, error: "id is a UUID." };
   const pics = isObj(v.pictures) ? v.pictures : {};
   const pictures: ImagePrepareBody["pictures"] = {};
-  // AR1: every slot a choice — an id / a URL, or null = not sent (the face cannot be for Qwen: its head swap is built on
-  // it; AR2: for the edit models it can). EX1: any picture of hers in any slot (the engine checks she owns it).
+  // every slot a choice — an id / a URL, or null = not sent (not the face for Qwen: its head swap is built on it; for the
+  // edit models it can be). Any picture of hers in any slot (the engine checks she owns it).
   for (const role of ["face", "body", "expressions"] as const) {
     const u = strOrNull(pics[role]);
     if (u) pictures[role] = u;
     else if (pics[role] === null && (role !== "face" || edit)) pictures[role] = null;
   }
-  // EX1: her extras by id
+  // her extras by id
   const her = Array.isArray(v.extra_assets) ? v.extra_assets.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim().toLowerCase()) : [];
   if (her.some((x) => !UUID_RE.test(x))) return { ok: false, error: "extra_assets are ids of her extra pictures." };
   const extras = Array.isArray(v.extras) ? v.extras.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim()) : [];
@@ -336,7 +324,7 @@ function imageResultOf(view: Obj, sent: { pictures: ImagePrepareBody["pictures"]
   if (status === "failed" || status === "cancelled") throw new PrepareError(422, preparedErrorOf(v), { run_id: v.id });
   return { status: "pending", pending: true, run_id: v.id, workflow, notes: [] };
 }
-/** the Image built-in's Prepare (see the header) — AR2: and builtin:image-edit's (body.workflow) */
+/** the Image built-ins' Prepare (see the header) — builtin:image and builtin:image-edit (body.workflow) */
 export async function prepareImage(userId: string, body: ImagePrepareBody, given: Partial<PrepareDeps> = {}): Promise<ImagePrepareResult> {
   const d: PrepareDeps = { ...DEFAULT_DEPS, ...given };
   const started = d.now();
@@ -366,7 +354,7 @@ export async function prepareImage(userId: string, body: ImagePrepareBody, given
   }
 }
 
-// ── the reel → our stored copy ───────────────────────────────────────────────────────────────────────────────────
+// ── the reel → our stored copy ──
 export type ReelClip = { reel_id: string; url: string; seconds: number; handle: string; network: string; poster: string | null };
 export async function reelClip(userId: string, reelId: string): Promise<ReelClip> {
   const [{ getSource }, { copyMany }] = await Promise.all([import("@/lib/trending/source"), import("@/lib/trending/copy")]);

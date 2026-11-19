@@ -1,13 +1,11 @@
 "use client";
 
-// useWardrobe(kind?, enabled = true) — the user's wardrobe library for a component (the finder,
-// Bulk's Wan tab), the way the Studio reads the characters: once when `enabled` turns on, and
-// again whenever the window gets focus back (a picture added in another tab shows up), plus
-// refresh() after a change. `kind` = one kind, absent = both. A failed read keeps the items shown
-// and says why in `error` ("run supabase/phase-ad-wardrobe.sql" before that migration is applied).
-// Instant (2026-10-06, docs/INSTANT.md §1 rule 5): fetchWardrobe() answers from the client cache, so a
-// read may answer the last list at once and read it again behind — the hook listens to the cache and
-// shows that re-read when it lands (unless a setLocal is showing: it stays until the next refresh()).
+// useWardrobe(kind?, enabled = true) — the user's wardrobe library for a component: read once when `enabled` turns on,
+// and again whenever the window gets focus back (a picture added in another tab shows up), plus refresh() after a
+// change. `kind` = one kind, absent = both. A failed read keeps the items shown and says why in `error`.
+// fetchWardrobe() answers from the client cache, so a read may answer the last list at once and read it again behind —
+// the hook listens to the cache and shows that re-read when it lands (unless a setLocal is showing: it stays until the
+// next refresh()).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { peek, subscribe } from "@/lib/clientCache";

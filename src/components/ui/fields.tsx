@@ -1,8 +1,6 @@
 "use client";
 
-// Form primitives — sheet.css .rs-textarea/.rs-hint/.rs-check. (Label, Input, Select, Seg,
-// NumInput and the ParamRow slider served the image inspector and went with the image pipeline,
-// 2026-09-26 — tag image-pipeline-final.)
+// Form primitives — sheet.css .rs-textarea/.rs-hint/.rs-check.
 
 import { type ReactNode, type TextareaHTMLAttributes } from "react";
 

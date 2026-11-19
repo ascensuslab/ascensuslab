@@ -14,11 +14,8 @@ import {
 } from "@/lib/mcp/auth";
 import { countInFlight, spendTodayByToken } from "@/lib/mcp/guard";
 
-// The user's MCP API tokens — the Claude connector box on Costs (/credits#connect —
-// src/components/costs/ConnectPanel.tsx since R2, 2026-10-17; before, the Agent tab's Connect panel; 2026-10-02,
-// opus5-changes/2026-10-02-mcp/PLAN.md; table supabase/phase-ak-api-tokens.sql). The raw token comes OUT
-// exactly once — in a POST answer — and is never stored (sha256 + a hint "rs_8f3k…q2Lw") or logged.
-//
+// The user's MCP API tokens — the Claude connector box on Settings (src/components/costs/ConnectPanel.tsx). The raw token
+// comes OUT exactly once — in a POST answer — and is never stored (sha256 + a hint "rs_8f3k…q2Lw") or logged.
 //   GET                                                  → { tokens, inFlight }
 //   POST   { name?, daily_usd_cap?, max_in_flight? }     → { token: "rs_…" (once), id, tokens, inFlight }
 //          defaults: "Agent", $2 a day, 1 in flight, on
@@ -26,11 +23,10 @@ import { countInFlight, spendTodayByToken } from "@/lib/mcp/guard";
 //          cap / in flight / switch, then the old one revoked (+ oldRevoked: false if that failed)
 //   PATCH  { id, name?, daily_usd_cap?, max_in_flight?, paused? } → { tokens, inFlight }
 //   DELETE { id }                                        → revoke (revoked_at = now) → { tokens, inFlight }
-// tokens = the live ones, oldest first: { id, name, hint, createdAt, lastUsedAt, dailyUsdCap, maxInFlight,
-//   paused, spentTodayUsd } (spent = the guard's sum for that token since 00:00 UTC); inFlight = the account's
-//   pending / processing rows of the last 24 h (what the guard counts).
-// The table missing → the writes 503 "… run supabase/phase-ak-api-tokens.sql first" (GET: 200 + notSetUp, the
-// same words — the page reads it on every visit); a bad body → 400 with the words why; not a live token → 404.
+// tokens = the live ones, oldest first, each with spentTodayUsd (the guard's sum since 00:00 UTC); inFlight = the
+// account's pending / processing rows of the last 24 h (what the guard counts).
+// The table missing → the writes 503 "… run supabase/phase-ak-api-tokens.sql first" (GET: 200 + notSetUp); a bad body →
+// 400 with the words why; not a live token → 404.
 
 function refusal(err: unknown): NextResponse {
   if (err instanceof ApiTokenInputError) return NextResponse.json({ error: err.message }, { status: err.status });
@@ -47,8 +43,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** a token id from the body, or "" (a malformed one would be a Postgres cast error, not a 400) */
 const idOf = (v: unknown) => (typeof v === "string" && UUID_RE.test(v) ? v : "");
 
-// TM1 (2026-11-04 — docs/TEAM.md): a token is a PERSON's (api_tokens.user_id = user.actorId — each person's own connector);
-// what its jobs spent and the jobs in flight are the ACCOUNT's rows (user.id — every row's user_id).
+// a token is a PERSON's (api_tokens.user_id = user.actorId); what its jobs spent and the jobs in flight are the ACCOUNT's
+// rows (user.id)
 async function state(db: SupabaseClient, user: { id: string; actorId: string }): Promise<{ tokens: TokenView[]; inFlight: number }> {
   const [tokens, spent, inFlight] = await Promise.all([listTokens(user.actorId, db), spendTodayByToken(db, user.id), countInFlight(db, user.id)]);
   return { tokens: tokens.map((t) => ({ ...t, spentTodayUsd: spent.get(t.id) ?? 0 })), inFlight };

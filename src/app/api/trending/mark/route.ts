@@ -12,19 +12,14 @@ import { hubCall, markTrend, storedRowWriter, type MarkAction } from "@/lib/tren
 import { isHubConnected } from "@/lib/trending/hubConnections";
 import { actorOf } from "@/lib/team";
 
-// The lightbox's For row (slice H2, 2026-10-14 — CHANGES §5 item 5: "the existing Done / Retire per character,
-// unchanged" — the MCP's own writers, called in-process):
-//   POST { id, character_id, action: "done" | "undo" }   our Done mark for the character (mark_done / unmark_done:
-//        source_marks + the agency's models_done mirror)
+// The lightbox's For row — the MCP's own writers, called in-process:
+//   POST { id, character_id, action: "done" | "undo" }   our Done mark for the character (source_marks + the agency's
+//                                                        models_done mirror)
 //   POST { id, action: "retire" | "unretire" }           the agency's status (done = retired for every model; todo again)
 // → { ok: true, … the writer's answer, via } · 400 / 401 / 404 in words. Session auth.
-// TH2 (2026-11-01, docs/TRENDING.md "Trend Hub both ways (TH2)"): when the person has a live Trend Hub connection the
-// agency's part goes AS THE PERSON (src/lib/trending/hub.ts markTrend): retire → { action: "done", id }, unretire →
-// { action: "undone", id }, Done / Undo → { action: "doneModel", id, model: the character's agency name, done }; not
-// connected (or the connection went meanwhile) → exactly today's path, the app key's PATCH (`via: "app"`) — never a 428
-// here. OUR source_marks are written as today either way.
-// TM1 (2026-11-04): the marks are the ACCOUNT's (user.id); the connection is the PERSON's (user.actorId — markTrend's
-// personId); a new mark carries source_marks.marked_by = the person (team.ts actorOf; dbMarks' `by`).
+// With a live Trend Hub connection the agency's part goes AS THE PERSON (hub.ts markTrend); without one (or if it went
+// meanwhile) → the app key's PATCH (`via: "app"`) — never a 428 here. Our source_marks are written either way. The marks
+// are the ACCOUNT's (user.id); the connection is the PERSON's (user.actorId); a new mark carries marked_by = the person.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

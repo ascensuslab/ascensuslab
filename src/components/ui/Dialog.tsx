@@ -1,10 +1,8 @@
 "use client";
 
-// Confirm dialog — sheet.css .rs-dialog, centred over a scrim. Esc cancels.
-// Drop 12 (§8): tier-2 destructive confirm for actions triggered from bars or
-// menus with no anchoring panel. Also exports a promise-based `confirm()`
-// service (CustomEvent pattern, same as toast) so hooks — not just components
-// — can ask; `window.confirm()` is dead. Mount <ConfirmHost/> once in layout.
+// Confirm dialog — sheet.css .rs-dialog, centred over a scrim. Esc cancels. The destructive confirm for actions from bars
+// or menus with no anchoring panel. Also exports a promise-based `confirm()` (CustomEvent pattern, like toast) so hooks
+// can ask; never use `window.confirm()`. Mount <ConfirmHost/> once in layout.
 
 import { useEffect, useState, type ReactNode } from "react";
 import Button from "@/components/ui/Button";

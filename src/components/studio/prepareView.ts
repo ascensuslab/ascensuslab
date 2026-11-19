@@ -1,29 +1,23 @@
-// The Studio's preparation — the PURE part (slice ST1, 2026-10-17; moved from the M1 layer's
-// src/components/playground/manualView.ts — opus5-changes/2026-10-17-studio/st1/BRIEF.md §2–§3). No React, no network:
-// the Studio page (studioView.ts, useStudio.ts), the prepare route (src/lib/studio/prepare.ts) and
-// scripts/studio-ui-golden.mts + scripts/workflows-routes-golden.mts read it.
+// The Studio's preparation — the PURE part. No React, no network: the Studio page (studioView.ts, useStudio.ts), the
+// prepare route (src/lib/studio/prepare.ts) and scripts/studio-ui-golden.mts + scripts/workflows-routes-golden.mts read
+// it.
 //   - the two reference-to-video models the Video mode makes with, and their system workflows (STUDIO_MODELS; the golden
-//     pins them to the built-ins): their citation order, their clip cap, their tokens per slot (CHANGES §3.2)
+//     pins them to the built-ins): their citation order, their clip cap, their tokens per slot
 //   - the pictures per role: characters.pickAsset for the model (the picture tagged with the model, else "video", else
-//     the ★ default) — wanJobBuild's rule and the workflow character node's, so Prepare's pictures are the slots'
-//   - the slot menu's options (roleOptions — every picture of hers in the role, ★ = the default, the for_use tag)
-//   - the outfit (Pick… · Own clothes · None — the Copy sheet's control; AN1 2026-10-29: no Auto — the default is her ★
-//     default outfit, else None, copyModel.outfitNowOf): what the workflow's character entry receives (outfitId: an id / a
-//     URL / null)
+//     the ★ default) — the workflow character node's rule, so Prepare's pictures are the slots'
+//   - the slot menu's options (roleOptions / slotChoicesOf)
+//   - the outfit: what the workflow's character entry receives (outfitId: an id / a URL / null); the default is her ★
+//     default outfit, else None (copyModel.outfitNowOf)
 //   - Prepare: the request, the step it stops after (prepareStopOf), the paused run → the model's inputs, the notes, the
 //     prepared block, a failure's words
-// Carried over from M1 unchanged in behaviour: defaultPicks, roleOptions, forUseTag, the outfit helpers, prepareStopOf,
-// preparedInputsOf / preparedNotesOf / preparedOf / preparedErrorOf, prepCost. Not carried (the Playground's media
-// lists are gone from the hand-off): slotInfoOf, withReplaced, withOutfit, mergeValues, manualInputs, clipInForm,
-// prepareMenuOf, preparedValues — the Studio's slots are its thumb rows (studioView.slotRowOf / slotMenuOf).
 
 import { extraLabelOf, forUseOf, pickAsset, FOR_USE_ANY, type CharacterAsset, type CharacterRole, type CharacterWithAssets, type JobRole, type PickRule } from "@/lib/characters";
 import { runShortId } from "@/lib/displayIds";
 import { MAX_IMAGES as WAN_MAX_IMAGES, MAX_PROPS } from "@/lib/wan/compose";
 
-// ── the two models (CHANGES §3.5: Wan 3.0 ∣ Seedance 2.5) ────────────────────────────────────────────────────────────
+// ── the two models (Wan 3.0 ∣ Seedance 2.5) ──────────────────────────────────────────────────────────────────────────
 export type StudioKey = "wan" | "seedance";
-/** the Video mode's picture slots (the job roles — the sheet roles are the Image mode's, AR1) and the outfit */
+/** the Video mode's picture slots (the job roles) and the outfit */
 export type StudioRole = JobRole | "outfit";
 /** the slots a prompt cites: the clip, her three pictures, the outfit, the voice (Seedance) */
 export type TokenSlot = "clip" | StudioRole | "voice";
@@ -39,11 +33,11 @@ export type StudioModel = {
   order: readonly StudioRole[];
   /** the clip input's cap (the Measure step's maxSeconds — the golden pins it to the definition) */
   cap: number;
-  /** the token each slot is cited by in the prompt (CHANGES §3.2; "" = not sent — Seedance's clip) */
+  /** the token each slot is cited by in the prompt ("" = not sent — Seedance's clip) */
   tokens: Readonly<Record<TokenSlot, string>>;
-  /** EX2: the pictures one run takes — the model's schema (Wan's refers ≤ 10 images; Seedance's reference_images ≤ 30) */
+  /** the pictures one run takes — the model's schema (Wan's refers ≤ 10 images; Seedance's reference_images ≤ 30) */
   maxImages: number;
-  /** EX2: her extras one run takes — Wan: together with the props (MAX_PROPS 6; to Wan an extra IS a prop, hers first);
+  /** her extras one run takes — Wan: together with the props (MAX_PROPS 6; to Wan an extra IS a prop, hers first);
    *  Seedance: after the outfit, ≤ the character step's 10 a person (its PERSON_EXTRAS_MAX; 4 + 10 < 30) */
   extrasMax: number;
 };
@@ -79,28 +73,27 @@ export const studioModelOfWorkflow = (ref: string | null | undefined): StudioMod
 /** a slot's picture: her asset (id + URL), or a file picked in the Library / uploaded (URL only) */
 export type RolePick = {
   url: string; assetId: string | null; name: string | null; forUse: string; star: boolean; rule: PickRule | "picked";
-  /** OS1: a picture an opened run sent that is no longer in her set — shown from its URL, labelled "from the run" */
+  /** a picture an opened run sent that is no longer in her set — shown from its URL, labelled "from the run" */
   fromRun?: boolean;
 };
-/** a slot's picture; `null` = "No picture" — the slot emptied by hand (body / expressions, ST4): Prepare and Run send the
+/** a slot's picture; `null` = "No picture" — the slot emptied by hand (body / expressions): Prepare and Run send the
  *  role as null so the workflow's character step leaves it out (absent would give her the picker's picture) */
 export type Picks = Partial<Record<CharacterRole, RolePick | null>>;
-/** the Video mode's roles (Face · Body · Expressions); the Image mode's five are imageView.IMAGE_ROLES (AR1) */
+/** the Video mode's roles (Face · Body · Expressions); the Image mode's are imageView.IMAGE_ROLES */
 export const ROLES: readonly JobRole[] = ["face", "body", "expressions"];
 export const assetsOf = (c: CharacterWithAssets, role: CharacterRole): CharacterAsset[] =>
   [...(c.assets?.[role] ?? [])].sort((a, b) => a.sort - b.sort || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
 export const pickOfAsset = (a: CharacterAsset, rule: RolePick["rule"]): RolePick => ({ url: a.url, assetId: a.id, name: a.label ?? a.name ?? null, forUse: forUseOf(a), star: a.is_default, rule });
-/** EX1: the picture in a slot as one of hers (its kind and an extra's label — by its id, else its URL); null = not
- *  hers (a Library / Upload pick, a picture from a run no longer in her set). A slot is a position: the kind may
- *  differ from the slot's. */
+/** the picture in a slot as one of hers (its kind and an extra's label — by its id, else its URL); null = not hers (a
+ *  Library / Upload pick, a picture from a run no longer in her set). A slot is a position: the kind may differ from the
+ *  slot's. */
 export function herAssetOf(c: CharacterWithAssets | null, p: RolePick | null | undefined): CharacterAsset | null {
   if (!c || !p) return null;
   const all = (["face", "body", "expressions", "extra"] as const).flatMap((k) => c.assets?.[k] ?? []);
   return (p.assetId ? all.find((a) => a.id === p.assetId) : undefined) ?? all.find((a) => a.url === p.url) ?? null;
 }
 
-/** the slots' defaults (CHANGES §3.2 "Which picture is selected first"): per role pickAsset's picture for the model
- *  (tagged with it → "video" → the ★ default) */
+/** the slots' defaults: per role pickAsset's picture for the model (tagged with it → "video" → the ★ default) */
 export function defaultPicks(c: CharacterWithAssets, modelId: string): Picks {
   const out: Picks = {};
   for (const role of ROLES) {
@@ -128,17 +121,16 @@ export function roleOptions(c: CharacterWithAssets | null, role: CharacterRole, 
 /** the tag an option shows: "any" as stored (the slot menu's meta reads "★ her default · any"), else the tag */
 export const forUseTag = (forUse: string): string => (forUse && forUse.trim() ? forUse.trim() : FOR_USE_ANY);
 
-// ── EX1 (2026-10-25): a slot is a POSITION — its menu lists every picture of hers ─────────────────────────────────
+// ── a slot is a POSITION — its menu lists every picture of hers ─────────────────────────────────────────────────────
 /** the kinds' group titles in a slot menu */
 export const KIND_TITLES: Record<CharacterRole, string> = { face: "Face", body: "Body", expressions: "Expressions", extra: "Extras" };
 const KIND_ORDER: readonly CharacterRole[] = ["face", "body", "expressions"];
 export type SlotChoice = { key: string; url: string; assetId: string; kind: CharacterRole; name: string; meta: string; on: boolean; star: boolean; label: string | null };
 export type SlotChoiceGroup = { kind: CharacterRole; title: string; rows: SlotChoice[] };
 const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
-/** a slot's menu (EX1 — opus5-changes/2026-10-25-extras/BRIEFS.md decision 2): ALL of her pictures, grouped — the slot's
- *  own kind first (★ first, then her order), the other two kinds (each ★ first), then her extras by label (A–Z, their
- *  order on ties; no ★). The picture in the slot is lit (by its id, else its URL). Empty groups are left out. Pure;
- *  both Studio modes read it (the Image mode since EX1, the Video mode in EX2). */
+/** a slot's menu: ALL of her pictures, grouped — the slot's own kind first (★ first, then her order), the other two
+ *  kinds (each ★ first), then her extras by label (A–Z, their order on ties; no ★). The picture in the slot is lit (by
+ *  its id, else its URL). Empty groups are left out. Pure; both Studio modes read it. */
 export function slotChoicesOf(c: CharacterWithAssets | null, slot: JobRole, cur: RolePick | null | undefined): SlotChoiceGroup[] {
   if (!c) return [];
   const on = (a: CharacterAsset) => !!cur && (cur.assetId ? cur.assetId === a.id : cur.url === a.url);
@@ -171,29 +163,29 @@ export function slotChoicesOf(c: CharacterWithAssets | null, slot: JobRole, cur:
   }
   return out;
 }
-/** EX1: how many pictures she has in all (the menu's count) */
+/** how many pictures she has in all (the menu's count) */
 export const herPictureCount = (c: CharacterWithAssets | null): number => (c ? (["face", "body", "expressions", "extra"] as const).reduce((n, k) => n + (c.assets?.[k]?.length ?? 0), 0) : 0);
 
-// ── the outfit (CHANGES §3.3: the Copy sheet's row; AN1: Pick… · Own clothes · None, the default rule copyModel.outfitNowOf) ──
+// ── the outfit (the default rule: copyModel.outfitNowOf) ────────────────────────────────────────────────────────────
 export type OutfitLike = { id: string; url: string; name: string };
 
-// ── Prepare (CHANGES §4.1) ───────────────────────────────────────────────────────────────────────────────────────────
+// ── Prepare ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 export type PrepareBody = {
   workflow: StudioModel["workflow"];
   clip: string;
   character_id: string;
   /** a wardrobe id, the picture's URL, or null = no outfit (None / Own clothes) */
   outfit_id: string | null;
-  /** her pictures per role: an asset id or a URL (the character node takes both); null = no picture of that role (ST4) */
+  /** her pictures per role: an asset id or a URL (the character node takes both); null = no picture of that role */
   pictures: { face?: string; body?: string | null; expressions?: string | null };
   /** Seedance: the voice sample */
   voice?: string | null;
-  /** → the workflow's `extra` input (the Note, CHANGES §3.4) */
+  /** → the workflow's `extra` input (the Note) */
   extra?: string;
-  /** EX2: her extras (ids of her extra pictures) → the character entry's `extras` (Wan: the first props; Seedance: after
-   *  the outfit) */
+  /** her extras (ids of her extra pictures) → the character entry's `extras` (Wan: the first props; Seedance: after the
+   *  outfit) */
   extra_assets?: string[];
-  /** Wan only (ST3 scope extension): the labelled props → `props`, the background's wardrobe id → `backgroundId` */
+  /** Wan only: the labelled props → `props`, the background's wardrobe id → `backgroundId` */
   props?: { url: string; label: string }[];
   background_id?: string;
   /** the run's id, chosen by the page (it polls the run's steps while Prepare waits; a second send is a 409) */
@@ -204,17 +196,17 @@ export type PrepareBody = {
 export function prepareBodyOf(m: StudioModel, s: {
   clip: string; characterId: string; picks: Picks; outfitId: string | null; voice?: string | null; note?: string; id?: string;
   props?: readonly { url: string; label: string }[]; backgroundId?: string | null;
-  /** EX2: her extras toggled on (Wan: ≤ 6 with the props, hers first; Seedance: ≤ its extrasMax) */
+  /** her extras toggled on (Wan: ≤ 6 with the props, hers first; Seedance: ≤ its extrasMax) */
   herExtras?: readonly { assetId: string }[];
-  /** round 11 (SR2, Wan): her grid's extras when one is not one of her Extras pictures — by URL with its label, the first
-   *  props (studioView.herNumberingOf's `extraProps`; Run sends the same) */
+  /** Wan: her grid's extras when one is not one of her Extras pictures — by URL with its label, the first props
+   *  (studioView.herNumberingOf's `extraProps`; Run sends the same) */
   extraProps?: readonly { url: string; label: string }[];
 }): PrepareBody {
   const pictures: PrepareBody["pictures"] = {};
   for (const role of ROLES) {
     const p = s.picks[role];
     if (p) pictures[role] = p.assetId ?? p.url;
-    else if (p === null && role !== "face") pictures[role] = null; // ST4: "No picture"
+    else if (p === null && role !== "face") pictures[role] = null; // "No picture"
   }
   const note = (s.note ?? "").replace(/\s+/g, " ").trim();
   const her = (s.herExtras ?? []).slice(0, m.extrasMax).map((x) => x.assetId);
@@ -235,13 +227,14 @@ export function prepareBodyOf(m: StudioModel, s: {
   };
 }
 
-/** the step the preparation stops after (the Image built-in → `final`, its finished prompt — ST3): the model step's input that comes LAST — the one every other input of it
- *  feeds or that waits on the most steps (the engine pauses as soon as the stop step is done, so a step that does not
- *  wait for the prompt — Wan's `settings` reads only the inputs and the clip's length — would pause before the prompt
- *  is written). Wan → `prompt`; Seedance → `settings` (it reads the checked, patched prompt). null = no model step. */
+/** the step the preparation stops after (the Image built-in → `final`, its finished prompt): the model step's input that
+ *  comes LAST — the one every other input of it feeds or that waits on the most steps (the engine pauses as soon as the
+ *  stop step is done, so a step that does not wait for the prompt — Wan's `settings` reads only the inputs and the
+ *  clip's length — would pause before the prompt is written). Wan → `prompt`; Seedance → `settings` (it reads the
+ *  checked, patched prompt). null = no model step. */
 export function prepareStopOf(def: { steps: readonly { key: string; kind: string; with?: Record<string, unknown>; when?: unknown }[] }): string | null {
   const steps = def.steps;
-  // the paid step: a catalog model (Wan, Seedance) or a GPU worker (the Image built-in's Qwen 2.1 swap — ST3)
+  // the paid step: a catalog model (Wan, Seedance) or a GPU worker (the Image built-in's Qwen 2.1 swap)
   const video = steps.find((s) => s.kind === "model" || s.kind === "gpu");
   if (!video) return null;
   const refsOf = (s: (typeof steps)[number]): Set<string> => {
@@ -279,8 +272,8 @@ export type PreparedStep = { key: string; title: string; cost: number };
 export type Prepared = { run_id: string; steps: PreparedStep[]; cost_usd: number };
 export type PrepareAnswer = {
   run_id: string;
-  /** the two video workflows, or the Image built-ins (ST3: its answer's inputs are `{ prompt }`, its clip null; AR2: +
-   *  builtin:image-edit, the same answer) */
+  /** the two video workflows, or the Image built-ins (builtin:image — its answer's inputs are `{ prompt }`, its clip null
+   *  — and builtin:image-edit, the same answer) */
   workflow: StudioModel["workflow"] | "builtin:image" | "builtin:image-edit";
   /** the model's inputs as the workflow would send them (by the model's input names: prompt, the settings, …) */
   inputs: Record<string, unknown>;
@@ -333,9 +326,8 @@ export const PREPARE_NOTES = {
   replaced: (role: string) => `The ${role} is the one the workflow picked.`,
   roles: { face: "face picture", body: "body picture", expressions: "expression sheet", outfit: "outfit" } as Record<StudioRole, string>,
 } as const;
-/** the notes under the prepared line (prepare-answer.md `notes`): the reel not sent to Seedance, a picture the workflow
- *  picked differently from the slot (the character step's references). The trim is said in the Clip section (CHANGES
- *  §3.1), not here. */
+/** the notes under the prepared line: the reel not sent to Seedance, a picture the workflow picked differently from the
+ *  slot (the character step's references). The trim is said in the Clip section, not here. */
 export function preparedNotesOf(m: StudioModel, v: ViewLike, sent: { pictures: PrepareBody["pictures"]; pictureUrls?: Partial<Record<CharacterRole, string>>; outfitUrl?: string | null }): string[] {
   const notes: string[] = [];
   if (m.key === "seedance") notes.push(PREPARE_NOTES.clipNotSent);
@@ -377,8 +369,7 @@ export function preparedErrorOf(v: ViewLike): string {
   return v.error ?? (v.status === "cancelled" ? "the run was cancelled" : "the run did not get to the prompt");
 }
 
-/** "$0.0051" (Wan) · "$0.031" (Seedance) — a preparation's cost (prices.md "the run's actual cost"); null for a zero
- *  (never shown) */
+/** "$0.0051" (Wan) · "$0.031" (Seedance) — a preparation's cost; null for a zero (never shown) */
 export function prepCost(usd: number): string | null {
   if (!Number.isFinite(usd) || usd <= 0) return null;
   return usd >= 0.1 ? `$${usd.toFixed(2)}` : usd >= 0.01 ? `$${usd.toFixed(3)}` : `$${usd.toFixed(4)}`;

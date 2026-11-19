@@ -1,12 +1,11 @@
 "use client";
 
-// The model picker (2026-10-07, docs/MODELS.md §5 "As built — F"; CHANGES.md "Models › Picker", the look Models.dc.html):
-// the search ("Search 413 models" — it searches every model), the kinds seg All · Video · Image · Audio · Tools, the
-// rows grouped by kind (a tools model under Tools) — name · "Vendor · task" · the lowest price ("$0.0952 / s",
-// "$0.028 / image", "$0.10 / 1K chars") · a HOT tag (HOT only — Fable, 2026-10-07); the curated set by default with "+ N more · search
-// to find them", the "Show all 413" switch at the foot; "Nothing matches “q”". Desktop: the 300 px column (its list
-// scrolls on its own). Phone (1c): the same inside a bottom sheet (`sheet` — 52 px rows, no tags, no switch: the
-// prototype's sheet). Presentational: the lists come in (`all` null = not read yet), picks go out.
+// The model picker (docs/MODELS.md): the search ("Search 413 models" — it searches every model), the kinds seg All ·
+// Video · Image · Audio · Tools, the rows grouped by kind (a tools model under Tools) — name · "Vendor · task" · the
+// lowest price ("$0.0952 / s", "$0.028 / image", "$0.10 / 1K chars") · a HOT tag; the curated set by default with
+// "+ N more · search to find them", the "Show all 413" switch at the foot; "Nothing matches “q”". Desktop: the 300 px
+// column (its list scrolls on its own). Phone: the same inside a bottom sheet (`sheet` — 52 px rows, no tags, no
+// switch). Presentational: the lists come in (`all` null = not read yet), picks go out.
 
 import { useEffect, useRef, type Ref } from "react";
 import type { CatalogEntry } from "@/lib/models/types";
