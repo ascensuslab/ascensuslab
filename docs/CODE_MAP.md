@@ -52,6 +52,9 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
    `runner.advanceRun`. Without `WORKFLOWS_WORKER=trigger` + `TRIGGER_SECRET_KEY` the app runs in **tick mode** instead
    (inline advance + the minute tick `POST /api/workflows/tick`, called by Supabase `pg_cron`/`pg_net`). Both modes are
    live code paths — `docs/WORKER.md` has the table.
+   **Recipes (2026-11-19, replacing the graph engine in stages — `docs/RECIPES.md`):** a run stamped `params.recipe`
+   (today: a single `builtin:video` run) is run by its recipe in `src/lib/recipes/` (`runtime.ts` + `video.ts`) inside the
+   same task; `advanceRun` only wakes it.
 3. A node starts a provider job, always on the **acting account's own key** (`lib/providerKeyStore.ts`; missing key → 428):
    - **Atlas Cloud** `lib/atlas.ts` — video/image models (Wan 3.0 `lib/wanStart.ts`, Seedance, Nano Banana, upscale `lib/upscaleStart.ts`).
    - **OpenRouter** `lib/openrouter.ts` — the `llm` node, clip analysis, swap prompt writer (`lib/swapPrompt.ts`).
