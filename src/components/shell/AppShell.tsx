@@ -24,7 +24,6 @@ import TabBar, { phoneTabOf } from "@/components/shell/TabBar";
 import { RunHandoff } from "@/components/run/RunHandoff";
 import { ToastHost } from "@/components/ui/feedback";
 import type { ProviderKeyStates } from "@/lib/providerKeys";
-import { useReviewsWaiting } from "@/lib/reviews/client";
 import { soloSeed, type TeamSeed } from "@/lib/team";
 import { TeamProvider } from "@/lib/useTeam";
 import { seedAccount } from "@/lib/useUser";
@@ -80,16 +79,13 @@ function Frame({ account, children }: { account: { name: string; email: string |
   // a pushed screen lights no tab — unless it says it keeps its tab (a Studio mode under the door, `tab: true`)
   const pushedProps = slots.pushed ?? pushedOf(pathname);
   const pushed = !!pushedProps && !pushedProps.tab;
-  // the reviews waiting for the user (live; /reviews lights History) — shown on the Media tab (the strip and the phone
-  // bar) and on History's item
-  const waiting = useReviewsWaiting();
   return (
     <div className="st-app" data-tabbar={slots.tabBarHidden ? "off" : undefined}>
       <Ambient />
-      <Strip pathname={pathname} name={account.name} email={account.email} reviewsWaiting={waiting} />
+      <Strip pathname={pathname} name={account.name} email={account.email} />
       <main className="st-panel">{children}</main>
       {/* the page (`current`) ticks its row in the Create / Media sheets */}
-      {!slots.tabBarHidden && <TabBar active={phoneTabOf(destOf(pathname), pushed)} current={destOf(pathname)} reviewsWaiting={waiting} />}
+      {!slots.tabBarHidden && <TabBar active={phoneTabOf(destOf(pathname), pushed)} current={destOf(pathname)} />}
       {/* the page's floating view control (useViewTools — bottom-right, z 25; hidden under the layers, hairline.css) */}
       <ViewToolsLayer />
       {/* the run hand-off (every opener asks through useRunSheet → the editor's Run popover / a model's Playground page)

@@ -5,7 +5,6 @@
 //   Runs       the id prefix (a range on the pk), the workflow's name (trigram), the character, a state word
 //              ("failed", "running", "finished"), a day ("yesterday", "monday", "8 october" in the viewer's time zone)
 //   Outputs    the outputs of the runs an id prefix names ("fde5" → fde5/c-001 …), a batch item's label → its output
-//   Reviews    the title / the agent's note (trigram), "rv_3c1a" / an id prefix, "Plan 3", the runs an id names
 //   Characters the name and the agency's names (trigram), the 8-hex id
 //   Workflows  the user's (name, trigram), the System ones, and the workflows the matched runs used ("ran fde5")
 //   Models     the catalog (listCatalog's rule), curated first; never a host
@@ -16,8 +15,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { runFromBar, runFromBatch, runFromWorkflow, rowCells, stillOf, type BarGen, type BatchGenLite, type BatchLite, type CharacterIndex, type HistRun, type HistTile, type KidLite, type WfGenLite, type WfRunLite } from "@/components/history/historyModel";
 import { aggregateGens, type AggGen } from "@/components/history/batchAggs";
 import { DEFAULT_IMAGE_GPU_SEC, DEFAULT_VIDEO_GPU_SEC, gpuUsd, rowGpuSeconds } from "@/lib/pricing";
-import { KIND_LABEL, cardState, tilesOf } from "@/lib/reviews/logic";
-import type { ReviewRow } from "@/lib/reviews/types";
 import { chipLine, stepChips, type Names, type StepLike } from "@/components/workflows/libraryView";
 import { capabilityOf, cheapestTier, displayIdOf, modelHref, modelNameOf, unitOf } from "@/components/playground/catalogView";
 import { fmtRate } from "@/components/models/modelsView";
@@ -34,7 +31,6 @@ import {
   dayRange,
   idRange,
   ratioWord,
-  rowChip,
   snippetOf,
   type GroupKey,
   type Parsed,
@@ -83,7 +79,6 @@ const BATCH_GEN_COLS =
   "id, batch_id, status, image_urls, error, created_at, mode, w:params->width, h:params->height, swapOutputs:params->swapOutputs, swapBatch:params->swap->batch";
 const AGG_GEN_COLS =
   "batch_id, status, image_urls, atlasUsd:params->atlasUsd, analysisUsd:params->analysisUsd, swapBatch:params->swap->batch, swapOutputs:params->swapOutputs, gpuSeconds:params->gpuSeconds, promptUsd:params->promptMeta->usd, carouselId:params->carousel->>id, itemId:params->bulk->>itemId";
-const REVIEW_COLS = "id, number, kind, title, status, run_ids, items, decisions, settings, note, locked_at, character_id, workflow_id, model, created_at, updated_at";
 
 /** the rows a query answered (an error = none: search never fails the palette for one group) */
 async function rows<T = Obj>(q: PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
@@ -122,7 +117,7 @@ const characterRowsFilter = (id: string) => `character_id.eq.${id},params->chara
 
 // ── the characters (the run rows' names + avatars; the Characters group) ──
 // An avatar follows lib/characters characterAvatar's rule — slot 01's original, else her thumbnail (avatar_url), else
-// none. `faces` = each character's slot-01 picture (characterAvatarServer.ts, shared with the Reviews' names); without
+// none. `faces` = each character's slot-01 picture (characterAvatarServer.ts); without
 // the slot column it answers none. `gender` rides along — a woman with no avatar gets her 01 figure in the row.
 type CharRow = { id: string; name: string; gender?: string | null; avatar_url: string | null; created_at: string; updated_at?: string | null };
 async function readCharacters(admin: SupabaseClient, userId: string): Promise<{ list: CharRow[]; idx: CharacterIndex; faces: Map<string, string> }> {
@@ -240,27 +235,6 @@ export function outputRow(h: HistRun, t: HistTile, label?: string | null): Searc
     chip: t.displayId,
   };
 }
-type ReviewLite = Pick<ReviewRow, "id" | "number" | "kind" | "title" | "status" | "run_ids" | "items" | "decisions" | "settings" | "locked_at" | "updated_at" | "created_at">;
-/** a review's row (Reviews: "Plan 3" · "{title} · {state}[ · run {id}]") */
-export function reviewRow(r: ReviewLite): SearchRow {
-  const label = `${KIND_LABEL[r.kind] ?? r.kind} ${r.number}`;
-  const st = cardState(r as ReviewRow);
-  const sub = join([r.title, st.run ? `${st.word} ${st.run}` : st.word]);
-  const tile = tilesOf(r as ReviewRow, 1).tiles[0] ?? null;
-  const src = tile ? (tile.poster ?? (tile.video ? stillOf(tile.url) : tile.url)) : null;
-  return {
-    key: `review:${r.id}`,
-    kind: "review",
-    label,
-    mono: false,
-    sub,
-    failed: false,
-    at: r.updated_at ?? r.created_at,
-    href: HREF.review(r.id),
-    lead: { type: "still", src, ar: tile?.video === false ? 3 / 4 : 9 / 16, failed: !!tile?.failed },
-    chip: rowChip("review", label, sub),
-  };
-}
 /** a character's row ("57ca70db · 196 videos" — the client adds "· last used today"); no avatar and not a man → the lead
  *  draws her 01 figure (`figure`) */
 export function characterRow(c: { id: string; name: string; gender?: string | null }, avatar: string | null, videos: number | null, last: string | null): SearchRow {
@@ -320,7 +294,7 @@ type Ctx = {
   deps: SearchDeps;
   chars: Awaited<ReturnType<typeof readCharacters>>;
 };
-/** the top-level runs the query names, newest first (+ how they matched: the hex ones feed Outputs / Reviews / Workflows) */
+/** the top-level runs the query names, newest first (+ how they matched: the hex ones feed Outputs / Workflows) */
 async function matchRuns(x: Ctx, charIds: readonly string[]): Promise<{ all: WfRunLite[]; byHex: WfRunLite[] }> {
   const { admin, userId, p, limit } = x;
   const base = () => admin.from("workflow_runs").select(RUN_COLS).eq("user_id", userId).is("parent_run_id", null);
@@ -446,24 +420,6 @@ async function characterStats(admin: SupabaseClient, userId: string, id: string)
   }
 }
 
-async function matchReviews(x: Ctx, runUuids: readonly string[]): Promise<ReviewLite[]> {
-  const { admin, userId, p, limit } = x;
-  const L = limit + 1;
-  const base = () => admin.from("reviews").select(REVIEW_COLS).eq("user_id", userId);
-  const jobs: Promise<ReviewLite[]>[] = [];
-  if (!p.item) jobs.push(rows<ReviewLite>(base().or(`title.ilike.${p.like},note.ilike.${p.like}`).order("updated_at", { ascending: false }).limit(L)));
-  const prefix = p.review ?? (p.item ? null : p.hex);
-  if (prefix) jobs.push(rows<ReviewLite>(base().gte("id", idRange(prefix).gte).lte("id", idRange(prefix).lte).order("updated_at", { ascending: false }).limit(L)));
-  if (p.reviewKind) {
-    let q = base().eq("kind", p.reviewKind.kind);
-    if (p.reviewKind.number !== null) q = q.eq("number", p.reviewKind.number);
-    jobs.push(rows<ReviewLite>(q.order("updated_at", { ascending: false }).limit(L)));
-  }
-  if (runUuids.length) jobs.push(rows<ReviewLite>(base().overlaps("run_ids", [...runUuids]).order("updated_at", { ascending: false }).limit(L)));
-  const all = (await Promise.all(jobs)).flat();
-  return uniqBy(all, (r) => r.id).sort((a, b) => Date.parse(b.updated_at ?? b.created_at) - Date.parse(a.updated_at ?? a.created_at));
-}
-
 type WfLite = { ref: string; name: string; steps: readonly StepLike[]; system: boolean };
 const stepsOf = (def: unknown): StepLike[] => (isObj(def) && Array.isArray(def.steps) ? (def.steps as StepLike[]) : []);
 async function matchWorkflows(x: Ctx, ranBy: ReadonlyMap<string, string>): Promise<{ list: WfLite[]; ran: Map<string, string> }> {
@@ -519,7 +475,7 @@ const TRENDING_WAIT_MS = 1500;
 async function matchTrending(x: Ctx): Promise<SearchRow[]> {
   const { p } = x;
   // an id never names a handle or a tag; the agency is asked for words only
-  if (p.item || p.review || p.hex) return [];
+  if (p.item || p.hex) return [];
   const t = p.text.toLowerCase().replace(/^[@#]/, "");
   if (t.length < 2) return [];
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -652,7 +608,7 @@ export async function searchAll(admin: SupabaseClient, userId: string, p: Parsed
   const chars = await readCharacters(admin, userId);
   const x: Ctx = { admin, userId, p, limit, tzo: opts.tzo, deps, chars };
 
-  const needRuns = want("runs") || want("outputs") || want("reviews") || want("workflows");
+  const needRuns = want("runs") || want("outputs") || want("workflows");
   const charMatches = want("characters") || needRuns ? await matchCharacters(x) : [];
   const charIds = charMatches.map((c) => c.id);
   const [runMatch, barMatch, batchMatch] = needRuns
@@ -717,16 +673,13 @@ export async function searchAll(admin: SupabaseClient, userId: string, p: Parsed
   const ranBy = new Map<string, string>();
   for (const h of hexRuns) if (h.workflowRef && !ranBy.has(h.workflowRef)) ranBy.set(h.workflowRef, h.short);
   const shownChars = charMatches.slice(0, limit + 1);
-  const [reviews, stats, wfs, trending, text] = await Promise.all([
-    // Reviews (the runs an id names: Results 2 and Plan 2 match "fde5")
-    want("reviews") ? matchReviews(x, runMatch.byHex.map((r) => r.id)) : Promise.resolve([] as ReviewLite[]),
+  const [stats, wfs, trending, text] = await Promise.all([
     want("characters") ? Promise.all(shownChars.map((c) => characterStats(admin, userId, c.id))) : Promise.resolve([] as { videos: number | null; last: string | null }[]),
     // Workflows (+ the ones the id-named runs used: "ran fde5")
     want("workflows") ? matchWorkflows(x, ranBy) : Promise.resolve({ list: [] as WfLite[], ran: new Map<string, string>() }),
     want("trending") ? matchTrending(x) : Promise.resolve([] as SearchRow[]),
     want("text") ? matchText(x) : Promise.resolve([] as SearchRow[]),
   ]);
-  add("reviews", reviews.map(reviewRow));
   add("characters", shownChars.map((c, i) => characterRow(c, chars.idx.byId.get(c.id)?.avatar ?? null, stats[i]?.videos ?? null, stats[i]?.last ?? null)));
   add("workflows", wfs.list.map((wf) => workflowRow(wf, deps.names, wfs.ran.get(wf.ref) ?? null)));
   if (want("models")) add("models", matchModels(x).slice(0, limit + 1).map(modelRow));
@@ -738,14 +691,12 @@ export async function searchAll(admin: SupabaseClient, userId: string, p: Parsed
   return { q: p.text, groups };
 }
 
-/** The empty state's suggestions: the newest two runs, the reviews waiting for you (two), the newest character, the
- *  newest of your workflows. */
+/** The empty state's suggestions: the newest two runs, the newest character, the newest of your workflows. */
 export async function suggestions(admin: SupabaseClient, userId: string, deps: SearchDeps): Promise<SearchAnswer> {
   const chars = await readCharacters(admin, userId);
-  const [runRows, barRows, waiting, wfs] = await Promise.all([
+  const [runRows, barRows, wfs] = await Promise.all([
     rows<Obj>(admin.from("workflow_runs").select(RUN_COLS).eq("user_id", userId).is("parent_run_id", null).order("created_at", { ascending: false }).limit(2)),
     rows<BarGen>(admin.from("generations").select(BAR_COLS).eq("user_id", userId).is("archived_at", null).is("batch_id", null).is("params->workflow", null).order("created_at", { ascending: false }).limit(2)),
-    rows<ReviewLite>(admin.from("reviews").select(REVIEW_COLS).eq("user_id", userId).eq("status", "waiting").order("updated_at", { ascending: false }).limit(2)),
     rows<{ id: string; name: string; definition: unknown }>(admin.from("workflows").select("id, name, definition").eq("user_id", userId).is("archived_at", null).neq("created_by", "system").order("updated_at", { ascending: false }).limit(1)),
   ]);
   const built = [...(await histRuns(admin, userId, runRows.map(wfRunOf), chars.idx)), ...barRows.map((g) => runFromBar([g], barMoney, chars.idx))]
@@ -755,7 +706,6 @@ export async function suggestions(admin: SupabaseClient, userId: string, deps: S
   const cStats = c ? await characterStats(admin, userId, c.id) : null;
   const list: SearchRow[] = [
     ...built.map(runRow),
-    ...waiting.map(reviewRow),
     ...(c && cStats ? [characterRow(c, chars.idx.byId.get(c.id)?.avatar ?? null, cStats.videos, cStats.last)] : []),
     ...wfs.map((w) => workflowRow({ ref: w.id, name: w.name, steps: stepsOf(w.definition), system: false }, deps.names, null)),
   ];

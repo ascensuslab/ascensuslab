@@ -309,8 +309,6 @@ for (const short of RUNS) {
   check("W the step order: perception → the brief (+ one repair) → the prompt → patches → check → settings → Seedance",
     same(SD.steps.map((s) => s.key), ["measure", "who", "plan", "describe", "transcribeA", "transcribeB", "transcriptAgree", "transcribeTiebreak", "transcriptPick", "observe", "listen",
       "briefMessage", "brief", "briefCheck", "briefRepair", "writeMessage", "write", "patches", "check", "settings", "video"]));
-  const { PLAN_STOP_AFTER } = await import("@/lib/reviews/store");
-  check("W the human checkpoint: a Plan review stops builtin:seedance after `patches` (the prompt read before anything paid)", PLAN_STOP_AFTER["builtin:seedance"] === "patches" && SD.steps.some((s) => s.key === "patches"));
 }
 
 console.log(`\n${pass}/${pass + fails.length} passed${fails.length ? ` — ${fails.length} FAILED:\n  ${fails.join("\n  ")}` : ""}`);

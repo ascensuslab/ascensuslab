@@ -868,8 +868,8 @@ section("I the actor-site gate");
     /const rows = by \? \[parent, \.\.\.children\]\.map\(\(r\) => \(\{ \.\.\.r, started_by: by \}\)\) : \[parent, \.\.\.children\];/.test(src("src/lib/workflows/store.ts")) &&
       /const stamp = team\.by \? \{ marked_by: team\.by \} : \{\};/.test(src("src/lib/trending/marks.ts")) && /\.\.\.\(queuedBy \? \{ queued_by: queuedBy \} : \{\}\)/.test(src("src/lib/trending/copyRun.ts")) &&
       /\.\.\.\(createdBy \? \{ created_by: createdBy \} : \{\}\)/.test(src("src/lib/charactersServer.ts")));
-  const ch = src("src/lib/useUserRowsChannel.ts") + src("src/lib/reviews/client.ts");
-  check("I the browser's Realtime filters are the ACCOUNT's (accountIdOf), none still on user.id", (ch.match(/user_id=eq\.\$\{accountIdOf\(user\.id\)\}/g) ?? []).length === 2 && !/user_id=eq\.\$\{user\.id\}/.test(ch));
+  const ch = src("src/lib/useUserRowsChannel.ts");
+  check("I the browser's Realtime filters are the ACCOUNT's (accountIdOf), none still on user.id", (ch.match(/user_id=eq\.\$\{accountIdOf\(user\.id\)\}/g) ?? []).length === 1 && !/user_id=eq\.\$\{user\.id\}/.test(ch));
   const U = await import("@/lib/useUser");
   U.seedAccount(MEMBER, OWNER);
   check("I accountIdOf: the seeded person → the account; anyone else → their own id", U.accountIdOf(MEMBER) === OWNER && U.accountIdOf(OTHER) === OTHER);
@@ -2454,8 +2454,8 @@ section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)")
     ]) && !line({}).includes(CID));
   const built = SV.buildServer({ userId: OWNER, tokenId: "t", tokenName: "n", admin: {} as SupabaseClient, guard: {} } as never) as unknown as { _registeredTools: Record<string, { annotations?: { readOnlyHint?: boolean } }> };
   const loggedTools = Object.entries(built._registeredTools).filter(([n, t]) => !t.annotations?.readOnlyHint && !EV.MCP_NOT_LOGGED.includes(n)).map(([n]) => n).sort();
-  check("X every MCP tool the log records has words — exactly the 92 tools minus the read-only ones and reconcile / presign_upload (55)",
-    Object.keys(built._registeredTools).length === 92 && loggedTools.length === 55 && eq(loggedTools, Object.keys(AW.MCP_WORDS).sort()), { missing: loggedTools.filter((n) => !AW.MCP_WORDS[n]), extra: Object.keys(AW.MCP_WORDS).filter((n) => !loggedTools.includes(n)) });
+  check("X every MCP tool the log records has words — exactly the 88 tools minus the read-only ones and reconcile / presign_upload (53)",
+    Object.keys(built._registeredTools).length === 88 && loggedTools.length === 53 && eq(loggedTools, Object.keys(AW.MCP_WORDS).sort()), { missing: loggedTools.filter((n) => !AW.MCP_WORDS[n]), extra: Object.keys(AW.MCP_WORDS).filter((n) => !loggedTools.includes(n)) });
   // every gated write route the app has gets words (the route files read: their mutating exports, [id] / [handle] as ids)
   const routeFiles: string[] = [];
   const walkR = (dir: string) => {

@@ -19,7 +19,7 @@
 //      checks run over user.ownerIds (.some) and still parse
 //   E  the session gate's shape (apiRoute): failed() answers a SessionRefusal's own status; every session route opens
 //      with requireActiveUser (none still calls requireUser + unauthorized); trimServer's -protocol_whitelist
-//   F  next.config: the security headers on every path, the tracing entries (/api/reviews …)
+//   F  next.config: the security headers on every path, the tracing entries (/api/trending/mark …)
 //   G  (TM1, 2026-11-04) the members route: no session → 401 on every method; a write from another site refused (not a
 //      machine path); every method opens with requireActiveUser + the owner gate. TM1e (2026-11-04 late): the switch route
 //      (POST /api/account/switch) the same way — 401 without a session, a write from another site refused, requireActiveUser
@@ -464,10 +464,9 @@ section("E the session gate");
   const PUBLIC_API = /\/api\/auth\/(sign-in|forgot)\/route\.ts$/;
   const session = routes.filter((p) => !MACHINE.test(p.slice(ROOT.length - 1)) && !PUBLIC_API.test(p));
   const stale = session.filter((p) => /await requireUser\(\)/.test(readFileSync(p, "utf8")));
-  // the reviews routes open with their _lib's withUser, which opens with requireActiveUser (checked in the same list)
-  const ungated = session.filter((p) => !/requireActiveUser\(\)/.test(readFileSync(p, "utf8")) && !/return withUser\(/.test(readFileSync(p, "utf8")));
-  ok(`E every session route (${session.length}) opens with requireActiveUser (the reviews' through withUser); none calls requireUser directly`,
-    stale.length === 0 && ungated.length === 0 && /requireActiveUser\(\)/.test(src("src/app/api/reviews/_lib.ts")),
+  const ungated = session.filter((p) => !/requireActiveUser\(\)/.test(readFileSync(p, "utf8")));
+  ok(`E every session route (${session.length}) opens with requireActiveUser; none calls requireUser directly`,
+    stale.length === 0 && ungated.length === 0,
     { stale: stale.map((p) => p.slice(ROOT.length)), ungated: ungated.map((p) => p.slice(ROOT.length)) });
   const layout = src("src/app/(app)/layout.tsx");
   ok("E the (app) layout: getClaims, and a deactivated account → /login?error=deactivated", /auth\.getClaims\(\)/.test(layout) && !/auth\.getUser\(\)/.test(layout) &&
@@ -979,7 +978,6 @@ section("F next.config");
   const inc = cfg.outputFileTracingIncludes as Record<string, string[]>;
   const sharpBoth = (k: string) => (inc[k] ?? []).some((x) => x.includes("sharp-linux-x64")) && (inc[k] ?? []).some((x) => x.includes("sharp-libvips-linux-x64"));
   const ff = (k: string) => (inc[k] ?? []).includes("./node_modules/ffmpeg-static/ffmpeg");
-  ok("F tracing: /api/reviews ships sharp + ffmpeg (Queue runs the workflow handlers — P10)", sharpBoth("/api/reviews") && ff("/api/reviews"));
   ok("F tracing: /api/trending/mark (sharp + ffmpeg), /api/characters, /api/search, /api/models/estimate (sharp)",
     sharpBoth("/api/trending/mark") && ff("/api/trending/mark") && ["/api/characters", "/api/search", "/api/models/estimate"].every(sharpBoth));
   ok("F tracing: the existing entries untouched (/api/workflows, /api/mcp/*, /api/video/trim)", sharpBoth("/api/workflows") && ff("/api/workflows") && sharpBoth("/api/mcp/*") && ff("/api/video/trim"));

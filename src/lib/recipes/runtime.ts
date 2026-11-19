@@ -406,13 +406,6 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
   if (terminal && typeof (run.params as { note?: unknown } | null)?.note === "string") {
     await (await import("@/lib/trending/copies")).settleTrendingCopy(admin, run, status);
   }
-  if (terminal) {
-    try {
-      await (await import("@/lib/reviews/store")).afterRunSettled(admin, run.user_id, runId);
-    } catch (e) {
-      console.error(`recipe run ${runId}: reviews after the run:`, errText(e));
-    }
-  }
   log(`recipe ${recipe.slug} run ${runId}: ${status}${error ? ` — ${error}` : ""}`);
   return status === "done" ? "done" : status === "failed" ? "failed" : "paused";
 }

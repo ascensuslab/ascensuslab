@@ -8,8 +8,7 @@
 //   · Saved · Library · History) are group tabs reading "Media · Library" while one of their pages is open (lit, the inset
 //   underline), "Media" otherwise; a mouse hover opens the group's menu under it (120 ms; a leave closes it after
 //   200 ms), a click / Enter / Space toggles it, Escape / a click outside / focus leaving / a navigation close it.
-//   destOf → groupOf decides the lit one. The reviews waiting for the user ride on the Media tab and on the menu's
-//   History item, only when there is a count (an empty badge span would add 6 px to every tab).
+//   destOf → groupOf decides the lit one.
 // - Right group (gap 14): "{n} running" (the runs in flight; hidden at 0) → History filtered to Running, the Search field
 //   (a button → the palette; ⌘K / Ctrl-K too), the account button → the account menu. The header is the SAME on every
 //   page — logo · tabs · spacer · search · account; page view tools float bottom-right (ViewTools.tsx), so the search
@@ -84,7 +83,7 @@ export type GroupEvents = {
 export const groupMenuId = (key: StripGroupKey) => `hl-gmenu-${key}`;
 
 /** one group tab and, while open, its menu (pure). */
-function GroupTab({ g, active, open, reviewsWaiting, ev }: { g: StripTop & { items: NonNullable<StripTop["items"]> }; active: StripDest | null; open: boolean; reviewsWaiting: number; ev: GroupEvents }) {
+function GroupTab({ g, active, open, ev }: { g: StripTop & { items: NonNullable<StripTop["items"]> }; active: StripDest | null; open: boolean; ev: GroupEvents }) {
   const on = groupOf(active) === g.key;
   const here = on ? g.items.find((t) => t.dest === active) : undefined;
   const mouse = (e: ReactPointerEvent) => e.pointerType === "mouse";
@@ -114,7 +113,6 @@ function GroupTab({ g, active, open, reviewsWaiting, ev }: { g: StripTop & { ite
       >
         <TabMark d={g.mark} />
         {on ? groupTitleOf(active) : g.label}
-        {g.key === "media" && reviewsWaiting > 0 && <span className="hl-badge">{reviewsWaiting}</span>}
       </Link>
       {open && (
         <div className="hl-gmenu hl-pop" id={groupMenuId(g.key)} role="menu" aria-label={g.label} data-gmenu={g.key}>
@@ -123,7 +121,6 @@ function GroupTab({ g, active, open, reviewsWaiting, ev }: { g: StripTop & { ite
             return (
               <Link key={t.dest} href={t.href} role="menuitem" className={cur ? "on" : undefined} aria-current={cur ? "page" : undefined} data-tab={t.dest} onClick={ev.onPick}>
                 {t.label}
-                {t.dest === "history" && reviewsWaiting > 0 && <span className="hl-badge">{reviewsWaiting}</span>}
               </Link>
             );
           })}
@@ -139,8 +136,6 @@ export type StripViewProps = {
   name: string;
   /** the runs in flight; "{n} running" only when > 0 */
   running: number;
-  /** History's badge — reviews waiting for the user (on the Media tab and the menu's History item); none at 0 */
-  reviewsWaiting?: number;
   /** the group whose menu is open (Create / Media); null = none */
   group?: StripGroupKey | null;
   /** the group tabs' pointer, click and key reports */
@@ -153,7 +148,7 @@ export type StripViewProps = {
 };
 
 /** The strip's markup, pure (no hooks) — Strip wires it; the shell golden renders it. */
-export function StripView({ active, name, running, reviewsWaiting = 0, group = null, groupEvents = {}, menuOpen = false, menu = null, onSearch, onMenu }: StripViewProps) {
+export function StripView({ active, name, running, group = null, groupEvents = {}, menuOpen = false, menu = null, onSearch, onMenu }: StripViewProps) {
   return (
     <div className="hl-stripwrap">
       <header className="hl-strip">
@@ -163,7 +158,7 @@ export function StripView({ active, name, running, reviewsWaiting = 0, group = n
         </Link>
         <nav className="hl-nav" aria-label={STRIP_COPY.logo}>
           {STRIP_GROUPS.map((g) => {
-            if (g.items) return <GroupTab key={g.key} g={g} active={active} open={group === g.key} reviewsWaiting={reviewsWaiting} ev={groupEvents} />;
+            if (g.items) return <GroupTab key={g.key} g={g} active={active} open={group === g.key} ev={groupEvents} />;
             const on = groupOf(active) === g.key;
             return (
               <Link key={g.key} href={g.href} className={`hl-tab${on ? " on" : ""}`} aria-current={on ? "page" : undefined} data-tab={g.dests[0]}>
@@ -204,11 +199,10 @@ export function StripView({ active, name, running, reviewsWaiting = 0, group = n
   );
 }
 
-export default function Strip({ pathname, name, email, reviewsWaiting = 0 }: {
+export default function Strip({ pathname, name, email }: {
   pathname: string;
   name: string;
   email: string | null;
-  reviewsWaiting?: number;
 }) {
   const { inFlight } = useRunsInFlight();
   const phone = useIsPhone();
@@ -299,7 +293,6 @@ export default function Strip({ pathname, name, email, reviewsWaiting = 0 }: {
         active={active}
         name={name}
         running={inFlight}
-        reviewsWaiting={reviewsWaiting}
         group={phone ? null : group}
         groupEvents={groupEvents}
         menuOpen={menuOpen}

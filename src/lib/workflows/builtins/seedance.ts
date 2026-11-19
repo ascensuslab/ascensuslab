@@ -20,9 +20,7 @@
 // hers (her full-sheet extra may be the face); her `extras` (ids on the character entry → the who step's `extras`) are
 // appended to the references after the outfit, each named by its label (the writer reads "what each asset is for" from
 // the names), up to the model's own cap (SEEDANCE_MAX_IMAGES — the catalog schema's reference_images maxItems).
-// The human checkpoint (handoff §6 rule 1): a Plan review stops this workflow after `patches` (src/lib/reviews/store.ts
-// PLAN_STOP_AFTER) — the prompt is read before anything is paid. The paid step is never retried (§3 "Never retry a
-// submit": a lost answer can still be a billed job) — no `retry` on it.
+// The paid step is never retried (a lost answer can still be a billed job) — no `retry` on it.
 import {
   DESCRIBE_SYSTEM, LISTEN_SYSTEM, METAPROMPT_BRIEF, METAPROMPT_WRITE, OBSERVE_SYSTEM, SEEDANCE_GUIDE, TRANSCRIBE_SYSTEM,
 } from "@/lib/seedance/texts.generated";

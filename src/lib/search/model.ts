@@ -1,9 +1,9 @@
 // Search · ⌘K — the PURE core. Search is search and jump only. Client-safe, no React, no network: the route
 // (search/server.ts), the palette, the phone screen and the golden (scripts/search-golden.mts) all read it:
-//   - the copy and the groups in their fixed order (Runs · Outputs · Reviews · Characters · Workflows · Models ·
+//   - the copy and the groups in their fixed order (Runs · Outputs · Characters · Workflows · Models ·
 //     Trending · notes / prompts);
-//   - parseQuery: what a typed query asks for — an id prefix (the 4-hex short id, a whole uuid, "fde5/c-008", "rv_3c1a",
-//     a character's 8-hex id), a review "Plan 3", a state word, a day, and the words (the ilike pattern, escaped);
+//   - parseQuery: what a typed query asks for — an id prefix (the 4-hex short id, a whole uuid, "fde5/c-008",
+//     a character's 8-hex id), a state word, a day, and the words (the ilike pattern, escaped);
 //   - idRange: a hex prefix as a range on the uuid primary key (no id::text index — the pk btree serves it);
 //   - the routes per kind (Enter opens the thing), the context chip, the id grammar (mono), the stops for ↑ / ↓;
 //   - the words that depend on the viewer's clock — computed in the browser from the ISO the route sends, so the
@@ -31,13 +31,12 @@ export const SEARCH_COPY = {
 } as const;
 
 // ── the groups ──
-export type GroupKey = "runs" | "outputs" | "reviews" | "characters" | "workflows" | "models" | "trending" | "text";
+export type GroupKey = "runs" | "outputs" | "characters" | "workflows" | "models" | "trending" | "text";
 /** The fixed order. */
-export const GROUP_ORDER: readonly GroupKey[] = ["runs", "outputs", "reviews", "characters", "workflows", "models", "trending", "text"];
+export const GROUP_ORDER: readonly GroupKey[] = ["runs", "outputs", "characters", "workflows", "models", "trending", "text"];
 export const GROUP_LABEL: Record<GroupKey | "recent" | "suggest", string> = {
   runs: "Runs",
   outputs: "Outputs",
-  reviews: "Reviews",
   characters: "Characters",
   workflows: "Workflows",
   models: "Models",
@@ -58,7 +57,7 @@ export const MIN_QUERY = 2;
 export const DEBOUNCE_MS = 150;
 
 // ── the rows ──
-export type SearchKind = "run" | "output" | "review" | "character" | "workflow" | "model" | "profile" | "tag" | "text";
+export type SearchKind = "run" | "output" | "character" | "workflow" | "model" | "profile" | "tag" | "text";
 export type Lead =
   /** a still: its real shape (width ÷ height) — the phone draws it, the desktop keeps the 18 × 32 crop */
   | { type: "still"; src: string | null; ar: number; failed: boolean }
@@ -95,20 +94,15 @@ export type SearchAnswer = { q: string; groups: SearchGroup[] };
 
 // ── the query ──
 export type StatusWord = "failed" | "running" | "finished";
-export type ReviewKindWord = "plan" | "sources" | "results" | "compare" | "custom";
 export type Parsed = {
   /** the trimmed text (one space between words, ≤ 80 characters) */
   text: string;
   /** shorter than MIN_QUERY: no search (the empty state) */
   empty: boolean;
-  /** an id prefix, hex only, lower case, 4–32 digits (a run, a character, a review, a whole uuid) */
+  /** an id prefix, hex only, lower case, 4–32 digits (a run, a character, a whole uuid) */
   hex: string | null;
   /** "fde5/c-008" → the run's prefix in `hex` + the item */
   item: { letter: "c" | "p"; n: number } | null;
-  /** "rv_3c1a" → the review's prefix */
-  review: string | null;
-  /** "Plan 3" / "plan" → a review kind (+ its number) */
-  reviewKind: { kind: ReviewKindWord; number: number | null } | null;
   status: StatusWord | null;
   /** "today", "yesterday", "monday", "8 october" — resolved by dayRange with the viewer's offset */
   day: string | null;
@@ -120,8 +114,6 @@ export type Parsed = {
 const HEX_RE = /^[0-9a-f]{4,32}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ITEM_RE = /^([0-9a-f]{4,32})\s*\/\s*([cp])-?(\d{1,4})$/;
-const REVIEW_ID_RE = /^rv[_-]?([0-9a-f]{4,32})$/;
-const REVIEW_KIND_RE = /^(plan|sources|results|compare|custom)(?:\s*#?\s*(\d{1,5}))?$/;
 const STATUS: Record<string, StatusWord> = { failed: "failed", fail: "failed", running: "running", finished: "finished", done: "finished" };
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
@@ -147,7 +139,7 @@ export function likeOf(text: string): string {
 export function parseQuery(raw: string): Parsed {
   const text = String(raw ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
   const t = text.toLowerCase();
-  const out: Parsed = { text, empty: text.length < MIN_QUERY, hex: null, item: null, review: null, reviewKind: null, status: null, day: null, like: likeOf(text) };
+  const out: Parsed = { text, empty: text.length < MIN_QUERY, hex: null, item: null, status: null, day: null, like: likeOf(text) };
   if (out.empty) return out;
   const item = ITEM_RE.exec(t);
   if (item) {
@@ -160,10 +152,6 @@ export function parseQuery(raw: string): Parsed {
     const flat = t.replace(/-/g, "");
     if (HEX_RE.test(flat) && /^[0-9a-f-]+$/.test(t)) out.hex = flat;
   }
-  const rv = REVIEW_ID_RE.exec(t);
-  if (rv) out.review = rv[1];
-  const rk = REVIEW_KIND_RE.exec(t);
-  if (rk) out.reviewKind = { kind: rk[1] as ReviewKindWord, number: rk[2] ? Number(rk[2]) : null };
   out.status = STATUS[t] ?? null;
   out.day = dayWord(t);
   return out;
@@ -219,7 +207,6 @@ export const HREF = {
   barRun: (uuid: string, item?: string | null) => `/history?run=${uuid}${item ? `&item=${item}` : ""}`,
   /** "c-005" / "p-041" under its run (a short id or a child's uuid resolves server-side: resolveRun.ts) */
   output: (runUuid: string, item: string) => `/history/${runUuid}/${item}`,
-  review: (id: string) => `/reviews/${id}`,
   workflow: (ref: string) => `/workflows/${encodeURIComponent(ref)}`,
   character: (id: string) => `/characters/${id}`,
   profile: (handle: string, network?: string | null) => `/trending?profile=${encodeURIComponent(handle)}${network ? `&network=${encodeURIComponent(network)}` : ""}`,
@@ -229,19 +216,10 @@ export const HREF = {
 } as const;
 
 // ── ids, the chip ──
-/** The app's id grammar: a run "fde5", an output "fde5/c-008" / "41d2/p-1000", a review "rv_3c1a", a character
+/** The app's id grammar: a run "fde5", an output "fde5/c-008" / "41d2/p-1000", a character
  *  "57ca70db", a whole uuid. */
-export const ID_RE = /^([0-9a-f]{4}(\/[cp]-\d{3,4})?|rv_[0-9a-f]{4}|[0-9a-f]{8}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+export const ID_RE = /^([0-9a-f]{4}(\/[cp]-\d{3,4})?|[0-9a-f]{8}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 export const looksLikeId = (s: string): boolean => ID_RE.test(s.trim());
-
-/** The chip for a selected row: a review → "{label} · {first part of the sub-line}"; else the label. */
-export function rowChip(kind: SearchKind, label: string, sub: string): string {
-  if (kind === "review") {
-    const first = sub.split(" · ")[0];
-    return first ? `${label} · ${first}` : label;
-  }
-  return label;
-}
 
 /** The phone chip: the trimmed query, mono when it is an id; hidden when empty. */
 export function phoneChip(typed: string): { text: string; mono: boolean } | null {
@@ -270,7 +248,7 @@ const dayStart = (ms: number) => {
   d.setHours(0, 0, 0, 0);
   return d.getTime();
 };
-/** "13:54" today · "Yesterday" · "Tue" this week · "12 Oct" (the review board's whenWord, in local time) */
+/** "13:54" today · "Yesterday" · "Tue" this week · "12 Oct" (in local time) */
 export function whenWords(iso: string | null | undefined, now: number): string {
   const t = iso ? Date.parse(iso) : NaN;
   if (!Number.isFinite(t)) return "";

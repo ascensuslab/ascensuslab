@@ -22,7 +22,8 @@ When you move or add something a future agent would look for, fix the line here 
 ## Navigation (what the person sees → where it is)
 Top strip, `src/components/shell/dest.ts` (`STRIP_GROUPS`): **Feed** · **Create** (Studio, Playground, Workflows) ·
 **Media** (Characters, Saved, Library, History) · **Trending Hub**. Account menu (`shell/AccountMenu.tsx`): Costs
-(`/credits`), Settings, Library, theme. Not in the strip: `/reviews`, `/runs` (redirects to /history), `/` (redirects to /feed).
+(`/credits`), Settings, Library, theme. Not in the strip: `/runs` (redirects to /history), `/` (redirects to /feed). `/reviews` and
+`/agent` redirect to /history (the Reviews board was removed 2026-11-19; its `reviews` table stays, unread).
 
 ## Sections
 Tables are Supabase (`public.*`). "Docs" = the contract to read before a real change in that area.
@@ -40,10 +41,9 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
 | **Trending Hub** `/trending` (Adam's agency feed) | `components/trending/TrendingPage.tsx` (+`TrendingGrid`, `TrendingProfiles`, `TrendingReels`, `RecreateSheet`, `panel/`, `copy/`) | `lib/trending/**` (`store.ts` the mirror store, `webhook.ts`, `mirror.ts`, `copy*.ts` copying a reel into our storage, `hub*.ts` the Trend Hub OAuth + calls, `live.ts` realtime ring) | `trending`, `trending/*` (14 routes), `trending/webhook` (Adam's push in), `agency/*` (OAuth connect) | `trending_items`, `trending_profiles`, `trending_highlights`, `trending_sync`, `trending_account_types`, `trending_model_briefs`, `trending_copies`, `copy_jobs`, `source_marks` | TRENDING, TRENDING_HUB_PLAN, `docs/agency/` |
 | **Settings** `/settings` | `components/settings/SettingsPage.tsx` — **its boxes live in `components/costs/`** (`KeysBox`, `MembersBox`, `HubConnectBox`, `ConnectPanel`) | `lib/providerKeyStore.ts`, `providers.ts`, `team.ts`, `teamStore.ts`, `memberCap.ts`, `accountEvents.ts` (who-did-what log), `mail.ts` (Resend) | `account/*` (keys, key-balances, members, switch, profile, events, api-tokens), `agency/*` | `profiles` (`account_id` = the team), `account_members`, `api_tokens`, `app_settings` | SETTINGS, TEAM, PROVIDER_KEYS |
 | **Costs** `/credits` | `components/costs/CostsNext.tsx` | `lib/credits.ts`, `pricing.ts`, `useSpend.ts`, `useKeyBalances.ts` | `credits/checkout` (payments off), `account/key-balances` | `credit_transactions`, `credit_packs`, RPCs `claim_spend` / `settle_spend` / `release_spend` | CREDITS |
-| **Reviews** `/reviews` (agent shows options, Daniel picks) | `components/reviews/ReviewsBoard.tsx`, `ReviewPage.tsx` | `lib/reviews/**` | `reviews`, `reviews/[id]`, `…/queue`, `…/send` | `reviews` | REVIEWS |
 | **Search** ⌘K | `components/shell/Palette.tsx`, `components/search/` | `lib/search/**` | `search` | many (read) | — |
 | **Auth** `/login` `/signup` `/reset` `/welcome` | `components/auth/*` | `lib/loginLookup.ts` (sign in by name), `firstPassword.ts` | `auth/sign-in`, `auth/forgot` | `profiles` | TEAM |
-| **MCP connector** (Claude drives the app) | — | `lib/mcp/server.ts` + `lib/mcp/tools/*.ts` (92 tools; `workflows.ts` 2 100 lines) | `mcp/[token]` | via the libs above | MCP, MCP_CHEATSHEET |
+| **MCP connector** (Claude drives the app) | — | `lib/mcp/server.ts` + `lib/mcp/tools/*.ts` (88 tools; `workflows.ts` 2 100 lines) | `mcp/[token]` | via the libs above | MCP, MCP_CHEATSHEET |
 
 ## How a generation flows (the one path to understand)
 1. UI (Studio mode, Workflows Run popover, Playground Run) → `POST /api/workflows/runs` (or `/api/models/run`)

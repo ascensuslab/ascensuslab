@@ -4,7 +4,7 @@
 //   Your account #account AccountBox — the PERSON's login email + their username (the name they sign in with —
 //                         editable); EVERY signed-in person, personal or team alike
 //   Keys        #keys     KeysBox — the three providers' keys (a MEMBER seat reads them: no add / switch / rename / delete)
-//   Connectors  #connect  ConnectBox — the Claude connector (the account menu's Connect, the empty reviews board's Connect)
+//   Connectors  #connect  ConnectBox — the Claude connector (the account menu's Connect)
 //               #hub      HubConnectBox — Trend Hub (the CRM sign-in comes back to /settings?hub=<notice>#hub)
 //   Team        #members  MembersBox — an OWNER seat inside a TEAM only (team mode + the role)
 //   Activity    #activity ActivityBox — the account's event log, one quiet line per event; EVERYONE of the account (no

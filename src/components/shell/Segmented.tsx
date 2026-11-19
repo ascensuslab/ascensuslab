@@ -4,14 +4,14 @@
 // 12px, 13 px (13.5 in content); on = --m-glass-3 + 0 1px 2px rgba(0,0,0,.15), 600; off = transparent, 500, --m-mute.
 // The drawn 32 / 36 px keep their size; a 44 px hit area is added around them.
 // Two kinds: links (a switch between routes — <nav>, aria-current on the lit one) or buttons (local state —
-// role="group", aria-pressed). A segment's count (e.g. "Reviews 8") is tabular after the label.
+// role="group", aria-pressed). A segment's count (e.g. "Saved 8") is tabular after the label.
 
 import Link from "next/link";
 
 export type Segment = {
   key: string;
   label: string;
-  /** a number after the label ("Reviews 8"); none at 0 */
+  /** a number after the label ("Saved 8"); none at 0 */
   count?: number;
   /** a link segment (a route switch) */
   href?: string;

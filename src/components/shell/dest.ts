@@ -16,11 +16,10 @@
 //   (`.hl-gmenu`, role="menu") after GROUP_HOVER.open ms and a leave closes it after GROUP_HOVER.close ms (the pointer
 //   travels into it); a click / Enter / Space toggles it (the keyboard and touch path), ↓ opens it on the first item, ↑ / ↓ /
 //   Home / End move inside, Escape, a click outside, focus leaving and a navigation close it. Its items are links
-//   (role="menuitem", `data-tab=<dest>`, aria-current + lit on the current page). History's count (the reviews waiting)
-//   sits on the Media tab and on the History item.
+//   (role="menuitem", `data-tab=<dest>`, aria-current + lit on the current page).
 // - The phone (TabBar.tsx): the bar = the same four (Feed · Create · Media · Trending Hub); phoneTabOf(dest) = groupOf(dest)
 //   (none on a pushed screen); a tap on Create or Media opens a bottom sheet with the group's pages (the current one ticked;
-//   a tap navigates and closes); History's count rides on the Media label. The root strip's title is the page's own name
+//   a tap navigates and closes). The root strip's title is the page's own name
 //   (rootTitleOf). The Library is a tab root under Media (the account menu's Library row stays).
 
 import { BRAND } from "@/lib/brand";
@@ -120,7 +119,7 @@ export const RUNNING_HREF = "/history?status=running";
 const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
 
 /** The tab a path lights; null = none (`/` — it redirects to the Feed —, Costs `/credits`, Settings `/settings`).
- *  `/runs*` lights History; so do the agent's reviews (`/reviews*`, and the old `/agent*` links that redirect there).
+ *  `/runs*` lights History.
  *  Exported for the goldens. */
 export function destOf(path: string): StripDest | null {
   const p = path.split("?")[0].split("#")[0] || "/";
@@ -132,6 +131,6 @@ export function destOf(path: string): StripDest | null {
   if (under(p, "/trending")) return "trending";
   if (under(p, "/saved")) return "saved";
   if (under(p, "/library")) return "library";
-  if (under(p, "/history") || under(p, "/runs") || under(p, "/reviews") || under(p, "/agent")) return "history";
+  if (under(p, "/history") || under(p, "/runs")) return "history";
   return null;
 }

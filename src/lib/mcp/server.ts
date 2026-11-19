@@ -18,7 +18,6 @@ import { registerCarousel } from "@/lib/mcp/tools/carousel";
 import { registerModels } from "@/lib/mcp/tools/models";
 import { registerNotes } from "@/lib/mcp/tools/notes";
 import { registerWorkflows } from "@/lib/mcp/tools/workflows";
-import { registerReviews } from "@/lib/mcp/tools/reviews";
 import { registerExport } from "@/lib/mcp/tools/export";
 import { registerSaved } from "@/lib/mcp/tools/saved";
 import { MCP_INSTRUCTIONS, type McpCtx } from "@/lib/mcp/types";
@@ -46,7 +45,6 @@ export function buildServer(ctx: McpCtx): McpServer {
   registerModels(server, ctx);
   registerNotes(server, ctx);
   registerWorkflows(server, ctx);
-  registerReviews(server, ctx);
   registerExport(server, ctx); // export_zip
   registerSaved(server, ctx); // the Saved folders
   return server;

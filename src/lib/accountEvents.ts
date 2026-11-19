@@ -59,7 +59,6 @@ const ID_PARENTS: Readonly<Record<string, readonly string[]>> = {
   "api/workflows/runs": [],
   "api/workflows/presets": [],
   "api/workflows/export": [],
-  "api/reviews": [],
 };
 
 /** "<METHOD> <path>" with every id as :id — a uuid, a Trending profile's handle (:handle), anything that is not a plain

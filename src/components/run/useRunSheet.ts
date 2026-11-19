@@ -6,7 +6,7 @@
 // (`editorUrl`: /workflows/<ref>?run=1[&preset=<id>]) and the editor takes the request's values / items from here
 // (`takeHandoff`). A model (`model:<id>`) "opens" (isOpen) only until RunHandoff hands it to its Playground page (U4).
 // U8 (2026-10-13): the sheet's own files are gone (the sheet, its frame, its clip list and its model sheet → RunHandoff); the
-// store keeps its name and API (the editor and the Agent's reviews open through it). The openers are unchanged.
+// store keeps its name and API (the editor opens through it). The openers are unchanged.
 "use client";
 
 import { useSyncExternalStore } from "react";

@@ -31,7 +31,7 @@ export const CONNECT_COPY = {
   off: "Off",
 } as const;
 
-/** The id the box carries: /settings#connect (the account menu's Connect, the empty reviews board's Connect) lands on
+/** The id the box carries: /settings#connect (the account menu's Connect) lands on
 *  it. */
 export const CONNECT_ANCHOR = "connect";
 

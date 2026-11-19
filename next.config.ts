@@ -56,13 +56,10 @@ const nextConfig: NextConfig = {
     "/api/webhooks/runpod": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/swap/status": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     // H1 lockdown (2026-10-24, scaling P10): routes whose module graph reaches sharp (statically: wan/media.ts,
-    // swapPrompt.ts) or runs the workflow engine, and had no entry. /api/reviews — Queue / Send run the
-    // workflow handlers in-process (reviews/store.ts imports them: the nodes load sharp, measure / trim / posters spawn
-    // ffmpeg). /api/trending/mark — copyItemMedia (posters: ffmpeg) + mcp/tools/trending → read.ts → trimServer →
+    // swapPrompt.ts) or runs the workflow engine, and had no entry. /api/trending/mark — copyItemMedia (posters: ffmpeg) + mcp/tools/trending → read.ts → trimServer →
     // wan/media (sharp). /api/characters (every route under it: assets → nodes/character → … → wan/media; uses →
     // runpodWorkers → swapStart → swapPrompt), /api/search (search/deps → runpodWorkers → swapStart → swapPrompt),
     // /api/models/estimate (models/validate → upscaleStart → wan/media) — sharp only (none spawns ffmpeg).
-    "/api/reviews": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/trending/mark": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/characters": [...SHARP_LINUX],
     "/api/search": [...SHARP_LINUX],
@@ -126,10 +123,11 @@ const nextConfig: NextConfig = {
       // Board and Describe were removed 2026-10-06.
       { source: "/board", destination: "/feed", permanent: false },
       { source: "/describe", destination: "/feed", permanent: false },
-      // R2 (2026-10-17, Daniel: "remove the agent tab completely"): the reviews moved to /reviews (links Claude already
-      // holds keep working — present_review answered /agent/reviews/<id> before); Connect is a box on Costs now.
-      { source: "/agent", destination: "/reviews", permanent: false },
-      { source: "/agent/reviews/:id", destination: "/reviews/:id", permanent: false },
+      // The in-app agent (removed 2026-10-15) and its Reviews board (removed 2026-11-19): old links land on History.
+      { source: "/agent", destination: "/history", permanent: false },
+      { source: "/agent/:path*", destination: "/history", permanent: false },
+      { source: "/reviews", destination: "/history", permanent: false },
+      { source: "/reviews/:path*", destination: "/history", permanent: false },
     ];
   },
 };
